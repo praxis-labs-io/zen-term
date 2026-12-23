@@ -27,7 +27,7 @@ final class SettingsKeybindsSection: SettingsSection {
         (
             "Layout",
             PaneRearrangement.allCases.map { .rearrangePanes($0) } + [.movePaneTo, .movePaneToNewTab]
-                + DrawerEdge.allCases.map { .movePaneToDrawer($0) }
+                + DrawerEdge.allCases.map { .movePaneToDrawer($0) } + [.movePaneToScratch]
         ),
         (
             "Workspaces",

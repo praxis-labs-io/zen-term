@@ -55,6 +55,8 @@ extension ToolFloat {
         return "\(tab.raw)/\(id)"
     }
 
+    static func scratchKey(_ tab: TabID) -> String { registryKey(scratch.id, in: tab) }
+
     nonisolated static func isBuiltIn(_ id: String) -> Bool { builtInIDs.contains(id) }
 
     static var paneCard: ToolFloat { .scratch }

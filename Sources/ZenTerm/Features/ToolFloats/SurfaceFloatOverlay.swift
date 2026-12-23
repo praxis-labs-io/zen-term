@@ -11,6 +11,7 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
     private let elevation = OutsideShadowView(tier: .float)
     private let blur = NSVisualEffectView()
     private var dismiss = DismissGate()
+    var onThemeChange: (() -> Void)?
     let header: PaneHeader?
     var cardView: NSView { card }
 
@@ -132,6 +133,7 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
         CardChrome.reapplyEdge(to: card)
         elevation.reapplyTheme()
         applyBackground()
+        onThemeChange?()
     }
 
     func reapplyTerminalBehavior() { applyBackground() }

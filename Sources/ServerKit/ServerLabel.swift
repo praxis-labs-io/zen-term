@@ -28,7 +28,7 @@ public enum ServerLabel {
     public static let record: Set<String> = [name, parent, outlivesParent]
     /// Marks a tool float's terminal with the tool's id.
     public static let tool = "zen.tool"
-    /// Scratch's tool id. The layout never holds Scratch, so a relaunch finds its terminal by this label and its tab.
+    /// Scratch's tool id. A relaunch finds by this label and its tab a Scratch terminal the layout does not name.
     public static let scratchTool = "scratch"
 
     /// The labels placing a pane in `tab` of `workspace`.
@@ -37,6 +37,11 @@ public enum ServerLabel {
         labels[Self.workspace] = workspace?.uuidString
         labels[Self.tab] = tab?.uuidString
         return labels
+    }
+
+    /// `forPane` for a terminal already running, which stops being a tool's. The server removes a label sent empty.
+    public static func movingToPane(tab: UUID?, workspace: UUID?) -> [String: String] {
+        forPane(tab: tab, workspace: workspace).merging([tool: ""]) { $1 }
     }
 
     /// The labels of tool `id`'s float in `tab` of `workspace`.

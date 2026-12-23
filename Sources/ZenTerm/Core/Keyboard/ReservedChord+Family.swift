@@ -6,8 +6,7 @@ extension ReservedChord {
         case splitVertical, splitHorizontal, navLeft, navRight, navUp, navDown, prevPane, nextPane, closePane, closeTab,
             closeWindow, newTab, newWindow, selectTab, prevTab, nextTab, moveTabLeft, moveTabRight, renameTab,
             resizeLeft, resizeRight, resizeUp, resizeDown, rearrangePanes, movePaneTo, moveTabTo, movePaneToNewTab,
-            movePaneToDrawer,
-            toggleBottomDrawer,
+            movePaneToDrawer, movePaneToScratch, toggleBottomDrawer,
             toggleRightDrawer,
             toggleZoom, fillScreen, toggleSidebar, focusSidebar, peekSidebar, toggleToolFloat, toggleRepoPicker,
             newWorkspace,
@@ -35,9 +34,8 @@ extension ReservedChord {
             case .splitVertical, .splitHorizontal, .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane,
                 .closePane, .closeTab, .closeWindow, .newTab, .selectTab, .prevTab, .nextTab, .moveTabLeft,
                 .moveTabRight, .renameTab, .resizeLeft, .resizeRight, .resizeUp, .resizeDown,
-                .rearrangePanes, .movePaneTo, .moveTabTo, .movePaneToNewTab, .movePaneToDrawer, .toggleBottomDrawer,
-                .toggleRightDrawer,
-                .toggleZoom, .fillScreen,
+                .rearrangePanes, .movePaneTo, .moveTabTo, .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch,
+                .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .fillScreen,
                 .toggleSidebar,
                 .focusSidebar, .peekSidebar, .toggleToolFloat, .toggleRepoPicker, .newWorkspace, .openSettings,
                 .newTool, .toggleScrollMode, .toggleSearch, .scrollToTop, .scrollToBottom, .scrollPageUp,
@@ -93,6 +91,7 @@ extension ReservedChord {
             case .moveTabTo: return [.moveTabTo]
             case .movePaneToNewTab: return [.movePaneToNewTab]
             case .movePaneToDrawer: return DrawerEdge.allCases.map { .movePaneToDrawer($0) }
+            case .movePaneToScratch: return [.movePaneToScratch]
             case .toggleBottomDrawer: return [.toggleBottomDrawer]
             case .toggleRightDrawer: return [.toggleRightDrawer]
             case .toggleZoom: return [.toggleZoom]
@@ -183,6 +182,7 @@ extension ReservedChord {
         case .moveTabTo: return .moveTabTo
         case .movePaneToNewTab: return .movePaneToNewTab
         case .movePaneToDrawer: return .movePaneToDrawer
+        case .movePaneToScratch: return .movePaneToScratch
         case .toggleBottomDrawer: return .toggleBottomDrawer
         case .toggleRightDrawer: return .toggleRightDrawer
         case .toggleZoom: return .toggleZoom

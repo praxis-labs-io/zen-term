@@ -23,7 +23,7 @@ enum CloseWarning {
         static func closing(_ pane: PaneHandle?, isBusy: Bool, program: String?) -> Self {
             switch pane?.location {
             case .drawer: isBusy ? .drawer(running: program) : .idleDrawer
-            case .float: isBusy ? .float(running: program) : .idleFloat
+            case .float, .scratch: isBusy ? .float(running: program) : .idleFloat
             case .tree, nil: isBusy ? .pane(running: program) : .idlePane
             }
         }

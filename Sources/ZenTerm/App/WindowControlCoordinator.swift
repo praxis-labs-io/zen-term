@@ -21,6 +21,21 @@ final class WindowControlCoordinator {
         self.reattachments = reattachments
     }
 
+    // Scratch is recorded in the layout, and a page in it answers to its tab.
+    func wireScratch(_ floats: ToolFloatController) {
+        floats.scratchTab = { [weak owner] in owner?.controller($0) }
+        floats.onScratchChanged = { [weak owner] in owner?.onLayoutChanged?() }
+        floats.onScratchPageReleased = { [weak self] in self?.paneTokensReleased([$0]) }
+        floats.paneHeaderContent = { [weak self] in self?.floatPaneHeader($0, $1) }
+    }
+
+    private func floatPaneHeader(_ id: SurfaceID, _ surface: TerminalSurface) -> PaneHeader.Content? {
+        guard let found = pane(where: { $0.surfaceID == id }) else { return nil }
+        return PaneIdentity.header(
+            named: found.pane.record.name, running: AgentPanes.running(id, surface, in: owner.attentionCoordinator),
+            directory: found.pane.cwd)
+    }
+
     func configuredWorkspace(at path: URL) -> WorkspaceController? {
         owner.workspaces.first { $0.isConfiguredHere(at: path) }
     }
@@ -48,7 +63,7 @@ final class WindowControlCoordinator {
             return ViewResult.Tab(
                 key: tab.key, id: ControlAddress.tab(window: owner.windowID, tab: id.raw), title: owner.title(of: id),
                 active: id == workspace.activeID,
-                panes: (panes(in: id, of: tab) + tab.pageHandles).map {
+                panes: (panes(in: id, of: tab) + pages(in: id, of: tab)).map {
                     listing(of: $0, tabNamed: tab.pinnedTitle != nil)
                 }
                 .map(geometry.placing),
@@ -71,7 +86,7 @@ final class WindowControlCoordinator {
         let parentAddress = parent.flatMap(familyPane(token:))?.pane.surface.flatMap {
             owner.terminalServer?.address(of: $0)
         }
-        let float: Bool? = pane.location == .float ? true : nil
+        let float: Bool? = pane.location == .float || pane.location == .scratch ? true : nil
         switch pane.content {
         case .terminal(let surface):
             return ListResult.Pane(
@@ -102,20 +117,29 @@ final class WindowControlCoordinator {
     }
 
     func panes(in id: TabID, of tab: TabController?) -> [PaneHandle] {
-        (tab?.paneHandles ?? []) + [owner.floats.scratch(in: id)].compactMap { $0 }
+        (tab?.paneHandles ?? []) + [owner.floats.scratch(in: id)].compactMap(\.self).filter { $0.surface != nil }
+    }
+
+    private func pages(in id: TabID, of tab: TabController) -> [PaneHandle] {
+        tab.pageHandles + [owner.floats.scratch(in: id)].compactMap(\.self).filter { $0.page != nil }
     }
 
     func panes(childOf parent: Int) -> [(tab: TabID, pane: PaneHandle)] {
-        tabs.flatMap { tab in tab.tab.paneHandles.filter { $0.record.parent == parent }.map { (tab.id, $0) } }
+        tabs.flatMap { tab in panes(in: tab.id, of: tab.tab).filter { $0.record.parent == parent }.map { (tab.id, $0) }
+        }
     }
 
     func panes(named name: String) -> [(tab: TabID, pane: PaneHandle)] {
-        tabs.flatMap { tab in tab.tab.paneHandles.filter { $0.record.name == name }.map { (tab.id, $0) } }
+        tabs.flatMap { tab in panes(in: tab.id, of: tab.tab).filter { $0.record.name == name }.map { (tab.id, $0) } }
     }
 
     func updateRecord(pane token: Int, _ change: (inout PaneRecord) -> Void) {
         guard let (tab, _) = pane(token: token) else { return }
-        owner.controller(tab)?.updateRecord(pane: token, change)
+        if owner.floats.scratch(in: tab)?.token == token {
+            owner.floats.updateScratchRecord(in: tab, change)
+        } else {
+            owner.controller(tab)?.updateRecord(pane: token, change)
+        }
         owner.attentionCoordinator.renderAgents()
     }
 
@@ -145,7 +169,7 @@ final class WindowControlCoordinator {
     }
 
     func pages() -> [(tab: TabID, page: PaneHandle)] {
-        tabs.flatMap { tab in tab.tab.pageHandles.map { (tab.id, $0) } }
+        tabs.flatMap { tab in pages(in: tab.id, of: tab.tab).map { (tab.id, $0) } }
     }
 
     func tabsClosing(atPath path: URL) -> [TabID] {
@@ -331,7 +355,8 @@ final class WindowControlCoordinator {
             let control = owner.controlCoordinator
             let parents = parents.filter { !NavRegistry.shared.isLive(token: $0) }
             let pages = control.pages().map(\.page).filter { $0.record.closes(with: parents) }.map(\.token)
-            let panes = terminals ? control.tabs.flatMap(\.tab.paneHandles).filter { $0.closes(with: parents) } : []
+            let held = terminals ? control.tabs.flatMap { control.panes(in: $0.id, of: $0.tab) } : []
+            let panes = held.filter { $0.closes(with: parents) }
             for token in pages + panes.map(\.token) {
                 guard let tab = control.pane(token: token)?.tab ?? control.page(token: token)?.tab else { continue }
                 control.removePane(token, in: tab, by: .agent)
@@ -437,7 +462,16 @@ final class WindowControlCoordinator {
     func layout(address: (TerminalSurface) -> String?, where included: (WorkspaceController) -> Bool = { _ in true })
         -> [LayoutDocument.Workspace]
     {
-        owner.workspaces.filter { $0.isRecordedInLayout && included($0) }.map { $0.layout(address: address) }
+        owner.workspaces.filter { $0.isRecordedInLayout && included($0) }.map { workspace in
+            var layout = workspace.layout(address: address)
+            for id in workspace.tabIDs {
+                guard let index = layout.tabs.firstIndex(where: { $0.key == workspace.controller(id)?.key }) else {
+                    continue
+                }
+                layout.tabs[index].scratch = owner.floats.scratchLayout(in: id, address: address)
+            }
+            return layout
+        }
     }
 
     // Before `mountAndStart`, so the first workspace it replaces has started nothing.
@@ -561,6 +595,7 @@ final class WindowControlCoordinator {
         c.start()
         c.restoreDrawers(tab.drawers, view: view, transit: transit)
         c.restoreFloats(tab.floats, in: owner.floatPaneSize, transit: transit)
+        tab.scratch.map { TabPlace.restoreScratch($0, in: id, of: owner, transit: transit) }
         for terminal in tab.panes.terminals {
             guard let token = terminal.pane, let record = terminal.record else { continue }
             c.updateRecord(pane: token) { record.apply(to: &$0) }

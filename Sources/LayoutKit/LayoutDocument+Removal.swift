@@ -1,8 +1,8 @@
 import Foundation
 
 extension LayoutDocument {
-    /// The document without the panes, drawers and float panes whose terminal is in `addresses`. A tab whose pane tree
-    /// they empty goes with them, as does a workspace left with no tab.
+    /// The document without the panes, drawers, Scratch and float panes whose terminal is in `addresses`. A tab whose
+    /// pane tree they empty goes with them, as does a workspace left with no tab.
     public func removingTerminals(_ addresses: Set<String>) -> LayoutDocument {
         let ended: (Terminal?) -> Bool = { $0?.terminal.map(addresses.contains) == true }
         return LayoutDocument(
@@ -14,6 +14,7 @@ extension LayoutDocument {
                     tab.panes = panes
                     if ended(tab.drawers.bottom) { tab.drawers.bottom = nil }
                     if ended(tab.drawers.right) { tab.drawers.right = nil }
+                    if ended(tab.scratch) { tab.scratch = nil }
                     tab.floats.removeAll { ended($0.pane) }
                     return tab
                 }

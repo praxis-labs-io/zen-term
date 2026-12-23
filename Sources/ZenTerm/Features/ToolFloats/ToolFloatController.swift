@@ -1,4 +1,7 @@
 import AppKit
+import LayoutKit
+import PageKit
+import PaneKit
 import TabKit
 import TerminalKit
 import WorktreeKit
@@ -26,13 +29,10 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     private var holdsCover = false
 
     // A nil spec is a tab's float pane: shown here, owned and ended by its tab.
-    private var activeFloat: (spec: ToolFloat?, surface: TerminalSurface, overlay: SurfaceFloatOverlay, tab: TabID?)?
+    private var activeFloat: (spec: ToolFloat?, content: PaneContent, overlay: SurfaceFloatOverlay, tab: TabID?)?
 
     private var shownPane: SurfaceID?
-    private var scratchTokens: [ObjectIdentifier: (token: Int, keepsOnRestore: Bool)] = [:]
-
-    private var liveFloats:
-        [String: (surface: TerminalSurface, anchor: URL?, spec: ToolFloat, tab: TabID?, machine: ShellMachine)] = [:]
+    private var liveFloats: [String: LiveFloat] = [:]
 
     /// Its constraints can hold a persistent float's shared `surface.view`, so a fast re-show snaps it away first.
     private var dismissingOverlay: SurfaceFloatOverlay?
@@ -69,6 +69,11 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     // A float's program is read like a pane's, so an agent under a runtime shows as the agent.
     var program: ((SurfaceID, TerminalSurface) -> PaneIdentity.Running?)?
     var onHeaderControl: ((PaneHeader.Control) -> Void)?
+    // A page in Scratch still answers to its tab, which builds its header.
+    var scratchTab: ((TabID) -> TabController?)?
+    var onScratchChanged: (() -> Void)?
+    var onScratchPageReleased: ((Int) -> Void)?
+    var pageImages = PageImageStore.shared
 
     init(
         presentOverlay: @escaping (SurfaceFloatOverlay) -> Void,
@@ -109,17 +114,19 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
 
     var hasBusy: Bool { allSurfaces.contains(where: \.isBusy) }
 
-    func surfaces(in tab: TabID) -> [TerminalSurface] { liveFloats.values.filter { $0.tab == tab }.map(\.surface) }
+    func surfaces(in tab: TabID) -> [TerminalSurface] {
+        liveFloats.values.filter { $0.tab == tab }.compactMap(\.surface)
+    }
 
     func hasBusyInScope(_ tab: TabID) -> Bool { surfaces(in: tab).contains(where: \.isBusy) }
 
     func hiddenRunningTitles(scope tab: TabID?) -> [String] {
-        runningTitles(scope: tab) { [activeFloat] in activeFloat?.surface !== $0 }
+        runningTitles(scope: tab) { [shownSurface] in shownSurface !== $0 }
     }
 
     func runningTitles(scope tab: TabID?, where include: (TerminalSurface) -> Bool = { _ in true }) -> [String] {
         liveFloats.values
-            .filter { $0.tab == tab && $0.surface.isBusy && include($0.surface) }
+            .filter { $0.tab == tab && $0.surface.map { $0.isBusy && include($0) } == true }
             .map(\.spec.title)
             .sorted()
     }
@@ -140,13 +147,13 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     func isBusy(_ id: String) -> Bool {
-        if let live = liveFloats[id] { return live.surface.isBusy }
-        return liveFloats[ToolFloat.registryKey(id, in: currentTabID())]?.surface.isBusy == true
+        if let live = liveFloats[id] { return live.surface?.isBusy == true }
+        return liveFloats[ToolFloat.registryKey(id, in: currentTabID())]?.surface?.isBusy == true
     }
 
     func surfaceID(_ id: String) -> SurfaceID? {
         let live = liveFloats[id] ?? liveFloats[ToolFloat.registryKey(id, in: currentTabID())]
-        guard let surface = live?.surface ?? (activeID == id ? activeFloat?.surface : nil) else {
+        guard let surface = live?.surface ?? (activeID == id ? shownSurface : nil) else {
             return nil
         }
         return idBySurface[ObjectIdentifier(surface)]
@@ -157,25 +164,29 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     func float(of id: SurfaceID) -> (spec: ToolFloat, tab: TabID?)? {
-        if let active = activeFloat, let spec = active.spec, idBySurface[ObjectIdentifier(active.surface)] == id {
+        if let active = activeFloat, let spec = active.spec, active.content.terminal.flatMap(surfaceID(of:)) == id {
             return (spec, active.tab)
         }
-        return liveFloats.values.first { idBySurface[ObjectIdentifier($0.surface)] == id }.map { ($0.spec, $0.tab) }
+        return liveFloats.values.first { $0.surface.flatMap(surfaceID(of:)) == id }.map { ($0.spec, $0.tab) }
     }
 
+    private func surfaceID(of surface: TerminalSurface) -> SurfaceID? { idBySurface[ObjectIdentifier(surface)] }
+
     var allSurfaces: [TerminalSurface] {
-        var result = liveFloats.values.map(\.surface)
-        if let active = activeFloat, active.spec != nil, !result.contains(where: { $0 === active.surface }) {
-            result.append(active.surface)
+        var result = liveFloats.values.compactMap(\.surface)
+        if let active = activeFloat, active.spec != nil, let surface = active.content.terminal,
+            !result.contains(where: { $0 === surface })
+        {
+            result.append(surface)
         }
         return result
     }
 
-    var shownSurface: TerminalSurface? { activeFloat?.surface }
+    var shownSurface: TerminalSurface? { activeFloat?.content.terminal }
 
     func refocus() {
         guard let active = activeFloat else { return }
-        active.surface.focus()
+        active.content.focus()
         onFocusChanged?()
     }
 
@@ -194,8 +205,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     private var focusedSurfaceRendersFocused = true
 
     private func syncFocus() {
-        guard let active = activeFloat else { return }
-        active.surface.setFocused(holdsKeyFocus && focusedSurfaceRendersFocused)
+        shownSurface?.setFocused(holdsKeyFocus && focusedSurfaceRendersFocused)
     }
 
     func reapplyTerminalBehavior() { activeFloat?.overlay.reapplyTerminalBehavior() }
@@ -260,22 +270,26 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     func reveal(_ id: SurfaceID) {
-        if let active = activeFloat, idBySurface[ObjectIdentifier(active.surface)] == id {
-            return refocus()
-        }
-        guard let live = liveFloats.values.first(where: { idBySurface[ObjectIdentifier($0.surface)] == id }) else {
-            return
-        }
+        if shownSurface.flatMap(surfaceID(of:)) == id { return refocus() }
+        liveFloats.values.first { $0.surface.flatMap(surfaceID(of:)) == id }.map(reveal)
+    }
+
+    func revealScratch(in tab: TabID) {
+        if showsScratch(in: tab) { return refocus() }
+        liveFloats[ToolFloat.scratchKey(tab)].map(reveal)
+    }
+
+    private func reveal(_ live: LiveFloat) {
         cancelPendingOpen()
         if activeFloat != nil { close() }
-        present(live.spec, live.surface, tab: live.tab)
+        present(live.spec, live.content, tab: live.tab)
     }
 
     func showPane(_ surface: TerminalSurface, id: SurfaceID, tab: TabID, docks: Bool) {
         if shownPaneSurface == id { return refocus() }
         cancelPendingOpen()
         if activeFloat != nil { close() }
-        present(nil, surface, tab: tab, pane: id, docks: docks)
+        present(nil, .terminal(surface), tab: tab, pane: id, docks: docks)
     }
 
     func hidePane(_ id: SurfaceID) {
@@ -284,30 +298,54 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     private func show(_ spec: ToolFloat, cwd: URL?, anchor: URL?, on machine: ShellMachine) {
-        let surface = surfaceForFloat(spec, cwd: cwd, anchor: anchor, on: machine)
-        if idBySurface[ObjectIdentifier(surface)] != nil { present(spec, surface, tab: scopedTab(for: spec)) }
+        let content = contentForFloat(spec, cwd: cwd, anchor: anchor, on: machine)
+        if let surface = content.terminal, surfaceID(of: surface) == nil { return }
+        present(spec, content, tab: scopedTab(for: spec))
     }
 
     private func present(
-        _ spec: ToolFloat?, _ surface: TerminalSurface, tab: TabID?, pane: SurfaceID? = nil, docks: Bool = false
+        _ spec: ToolFloat?, _ content: PaneContent, tab: TabID?, pane: SurfaceID? = nil, docks: Bool = false
     ) {
-        let card = spec ?? ToolFloat.paneCard
-        if let dismissing = dismissingOverlay, surface.view.isDescendant(of: dismissing) {
+        if let dismissing = dismissingOverlay, content.view.isDescendant(of: dismissing) {
             dismissing.removeFromSuperview()
             dismissingOverlay = nil
         }
-        let overlay = SurfaceFloatOverlay(
-            card: card, surface: surface, headerContent: headerContent(spec, surface, pane: pane),
-            controls: spec?.headerControls ?? ToolFloat.paneHeaderControls(docks: docks), showsNotices: pane != nil,
-            onControl: { [weak self] in self?.onHeaderControl?($0) }, onDismiss: { [weak self] in self?.close() })
+        let overlay: SurfaceFloatOverlay
+        switch content {
+        case .terminal(let surface):
+            overlay = SurfaceFloatOverlay(
+                card: spec ?? ToolFloat.paneCard, surface: surface,
+                headerContent: headerContent(spec, surface, pane: pane),
+                controls: spec?.headerControls ?? ToolFloat.paneHeaderControls(docks: docks),
+                showsNotices: pane != nil, onControl: { [weak self] in self?.onHeaderControl?($0) },
+                onDismiss: { [weak self] in self?.close() })
+        case .page(let page):
+            guard let made = pageOverlay(page, in: tab) else { return }
+            overlay = made
+        }
         presentOverlay(overlay)
-        activeFloat = (spec, surface, overlay, tab)
+        activeFloat = (spec, content, overlay, tab)
         shownPane = pane
         yieldFocus()
         refocus()
         overlay.animateIn()
-        (pane ?? idBySurface[ObjectIdentifier(surface)]).map { onShown?($0) }
+        (pane ?? content.terminal.flatMap(surfaceID(of:))).map { onShown?($0) }
         onStateChanged?()
+    }
+
+    private func pageOverlay(_ page: PageSurface, in tab: TabID?) -> SurfaceFloatOverlay? {
+        guard let tab, let holder = scratchTab?(tab) else { return nil }
+        let header = holder.scratchHeader(
+            for: page, folder: { [weak self] in self?.liveFloats[ToolFloat.scratchKey(tab)]?.pane?.pageFolder },
+            onControl: { [weak self] control in
+                if control == .end { self?.onHeaderControl?(control) }
+                if control == .hideScratch { self?.close() }
+            })
+        page.theme = PageTheme.variables()
+        let overlay = SurfaceFloatOverlay(
+            card: .scratch, content: page.view, header: header, onDismiss: { [weak self] in self?.close() })
+        overlay.onThemeChange = { [weak page] in page?.theme = PageTheme.variables() }
+        return overlay
     }
 
     private func headerContent(_ spec: ToolFloat?, _ surface: TerminalSurface, pane: SurfaceID?) -> PaneHeader.Content {
@@ -317,8 +355,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     func refreshHeader() {
-        guard let active = activeFloat else { return }
-        active.overlay.header?.content = headerContent(active.spec, active.surface, pane: shownPane)
+        guard let active = activeFloat, let surface = active.content.terminal else { return }
+        active.overlay.header?.content = headerContent(active.spec, surface, pane: shownPane)
     }
 
     func applyHeaderShown() { activeFloat?.overlay.applyHeaderShown() }
@@ -327,31 +365,33 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         guard let active = activeFloat, active.spec != nil else { return }
         let persists = active.spec?.persist != .ephemeral
         close()
-        guard persists, removeEntry(forSurface: active.surface) else { return }
-        release(active.surface, by: .user)
-        onStateChanged?()
+        guard persists, let key = key(showing: active.content.view) else { return }
+        discard(key, by: .user)
     }
 
-    private func surfaceForFloat(_ spec: ToolFloat, cwd: URL?, anchor: URL?, on machine: ShellMachine)
-        -> TerminalSurface
-    {
+    private func contentForFloat(_ spec: ToolFloat, cwd: URL?, anchor: URL?, on machine: ShellMachine) -> PaneContent {
         let key = registryKey(for: spec)
         if let live = reusable(spec, anchor: anchor, on: machine) { return live }
         discard(key, by: .agent)
-        return spawn(spec, tab: scopedTab(for: spec), anchor: anchor, on: machine) { surface, id, token in
+        let surface = spawn(spec, tab: scopedTab(for: spec), anchor: anchor, on: machine) { surface, id, token in
             let launch = ToolFloatLaunch.config(spec, cwd: cwd, on: machine, token: token)
+            liveFloats[key]?.pane?.launch = launch
             startShell(spec.id, surface, id, launch, spec.command.isEmpty || machine.name != nil)
             if !spec.command.isEmpty { onProgramLaunched?(id, spec.command) }
         }
+        return .terminal(surface)
     }
 
     // A run that failed on another machine leaves its float showing the error with no terminal behind it.
-    private func reusable(_ spec: ToolFloat, anchor: URL?, on machine: ShellMachine) -> TerminalSurface? {
-        guard spec.persist != .ephemeral, let live = liveFloats[registryKey(for: spec)], live.machine == machine,
-            live.spec.command == spec.command, live.spec.dir == spec.dir,
+    private func reusable(_ spec: ToolFloat, anchor: URL?, on machine: ShellMachine) -> PaneContent? {
+        guard spec.persist != .ephemeral, let live = liveFloats[registryKey(for: spec)] else { return nil }
+        guard let surface = live.surface else { return live.content }
+        let isServed = machine.name == nil || servesSurface(surface)
+        if live.pane != nil { return isServed ? live.content : nil }
+        guard live.machine == machine, live.spec.command == spec.command, live.spec.dir == spec.dir,
             spec.persist != .directory || live.anchor?.path == anchor?.path
         else { return nil }
-        return machine.name == nil || servesSurface(live.surface) ? live.surface : nil
+        return isServed ? live.content : nil
     }
 
     /// Matches the stored spec's id, not the key: a `.tab` key carries a tab prefix the catalog does not.
@@ -365,38 +405,116 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     func scratch(in tab: TabID) -> PaneHandle? {
-        guard let surface = liveFloats[ToolFloat.registryKey(ToolFloat.scratch.id, in: tab)]?.surface,
-            let token = scratchTokens[ObjectIdentifier(surface)]?.token
-        else { return nil }
+        guard let live = liveFloats[ToolFloat.scratchKey(tab)], let pane = live.pane else { return nil }
         return PaneHandle(
-            token: token, content: .terminal(surface), location: .float,
-            surfaceID: idBySurface[ObjectIdentifier(surface)], cwd: surface.currentDirectory)
+            token: pane.token, content: live.content, location: .scratch,
+            surfaceID: live.surface.flatMap(surfaceID(of:)), cwd: live.surface?.currentDirectory ?? pane.pageFolder,
+            record: pane.record)
+    }
+
+    var showsScratch: Bool { activeID == ToolFloat.scratch.id }
+
+    func showsScratch(in tab: TabID) -> Bool { showsScratch && activeFloat?.tab == tab }
+
+    func scratchLayout(in tab: TabID, address: (TerminalSurface) -> String?) -> LayoutDocument.Terminal? {
+        liveFloats[ToolFloat.scratchKey(tab)]?.layout(address: address)
+    }
+
+    func updateScratchRecord(in tab: TabID, _ change: (inout PaneRecord) -> Void) {
+        guard var pane = liveFloats[ToolFloat.scratchKey(tab)]?.pane else { return }
+        change(&pane.record)
+        liveFloats[ToolFloat.scratchKey(tab)]?.pane = pane
+        onScratchChanged?()
+    }
+
+    func takeScratchPage(in tab: TabID, record: PaneRecord, folder: URL?) {
+        guard let live = liveFloats[ToolFloat.scratchKey(tab)] else { return }
+        if live.pane?.record.parent != record.parent { live.content.page?.messages.endPending() }
+        liveFloats[ToolFloat.scratchKey(tab)]?.pane?.pageFolder = folder
+        updateScratchRecord(in: tab) { $0 = record }
     }
 
     func startScratch(
         in tab: TabID, config: TerminalSurfaceConfig, on machine: ShellMachine, size: NSSize,
-        restoring token: Int? = nil, keepsOnRestore: Bool = false, command: String? = nil, start: SurfaceStart
+        restoring token: Int? = nil, keepsOnRestore: Bool = false, record: PaneRecord = PaneRecord(),
+        command: String? = nil, start: SurfaceStart
     ) {
-        _ = spawn(.scratch, tab: tab, on: machine, restoring: token, keepsOnRestore: keepsOnRestore) {
+        let surface = spawn(.scratch, tab: tab, on: machine, restoring: token, keepsOnRestore: keepsOnRestore) {
             surface, id, pane in
             var launch = config
             if let pane { launch.environment = PaneEnvironment.variables(base: launch.environment, token: pane) }
             if size.width > 0, size.height > 0 { surface.view.setFrameSize(size) }
+            liveFloats[ToolFloat.scratchKey(tab)]?.pane?.launch = launch
             start(surface, id, launch, [:])
             if let command { onProgramLaunched?(id, command) }
+        }
+        if surfaceID(of: surface) != nil {
+            liveFloats[ToolFloat.scratchKey(tab)]?.pane?.record = record
         }
         onStateChanged?()
     }
 
+    // Hands Scratch's pane over still running, and leaves Scratch empty.
+    func releaseScratch(in tab: TabID) -> PaneInTransit? {
+        let wasShown = showsScratch(in: tab)
+        guard let live = liveFloats.removeValue(forKey: ToolFloat.scratchKey(tab)), let pane = live.pane else {
+            return nil
+        }
+        for overlay in [wasShown ? activeFloat?.overlay : nil, dismissingOverlay].compactMap(\.self)
+        where live.content.view.isDescendant(of: overlay) {
+            overlay.removeFromSuperview()
+        }
+        if wasShown { activeFloat = nil }
+        let id = live.surface.flatMap { idBySurface.removeValue(forKey: ObjectIdentifier($0)) }
+        if wasShown { restoreFocus() }
+        onStateChanged?()
+        onScratchChanged?()
+        return PaneInTransit(
+            content: live.content, token: pane.token, surfaceID: id,
+            cwd: live.surface?.currentDirectory ?? pane.pageFolder, record: pane.record, launch: pane.launch)
+    }
+
+    // Takes a live pane, hidden. The caller has emptied Scratch.
+    func receiveScratch(_ pane: PaneInTransit, in tab: TabID, on machine: ShellMachine, size: NSSize = .zero) {
+        if let surface = pane.content.terminal {
+            surface.delegate = self
+            idBySurface[ObjectIdentifier(surface)] = pane.surfaceID
+        }
+        pane.content.page?.delegate = scratchTab?(tab)
+        pane.content.view.removeFromSuperview()
+        if size.width > 0, size.height > 0 { pane.content.view.setFrameSize(size) }
+        NavRegistry.shared.register(token: pane.token) { _ in }
+        liveFloats[ToolFloat.scratchKey(tab)] = LiveFloat(
+            content: pane.content, spec: .scratch, tab: tab, machine: machine,
+            pane: LiveFloat.Pane(
+                token: pane.token, keepsOnRestore: true, pageFolder: pane.content.page == nil ? nil : pane.cwd,
+                record: pane.record, launch: pane.launch))
+        onStateChanged?()
+        onScratchChanged?()
+    }
+
+    func scratchPageChanged(_ page: PageSurface) {
+        guard let live = liveFloats.values.first(where: { $0.content.page === page }) else { return }
+        if let active = activeFloat, active.content.page === page, let header = active.overlay.header,
+            let tab = live.tab
+        {
+            PagePanel.refresh(header, showing: page, workspace: scratchTab?(tab)?.openedCWD)
+        }
+        onScratchChanged?()
+    }
+
+    func scratchToken(of page: PageSurface) -> Int? {
+        liveFloats.values.first { $0.content.page === page }?.pane?.token
+    }
+
     func canRestoreScratch(in tab: TabID) -> Bool {
-        guard let surface = scratch(in: tab)?.surface else { return true }
-        return !surface.hasTakenInput && scratchTokens[ObjectIdentifier(surface)]?.keepsOnRestore != true
+        guard let live = liveFloats[ToolFloat.scratchKey(tab)] else { return true }
+        return live.surface?.hasTakenInput == false && live.pane?.keepsOnRestore != true
     }
 
     func endScratch(in tab: TabID, by closer: TerminalCloser) {
-        let key = ToolFloat.registryKey(ToolFloat.scratch.id, in: tab)
-        if let live = liveFloats[key], activeFloat?.surface === live.surface { close() }
-        discard(key, by: closer)
+        if showsScratch(in: tab) { close() }
+        discard(ToolFloat.scratchKey(tab), by: closer)
     }
 
     private func spawn(
@@ -408,42 +526,55 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         let id = SurfaceIDs.mint()
         let object = ObjectIdentifier(surface)
         idBySurface[object] = id
+        var pane: LiveFloat.Pane?
         if spec.id == ToolFloat.scratch.id {
             let token = NavRegistry.shared.mintToken(restoring: token)
             NavRegistry.shared.register(token: token) { _ in }
-            scratchTokens[object] = (token, keepsOnRestore)
+            pane = LiveFloat.Pane(token: token, keepsOnRestore: keepsOnRestore)
         }
         if spec.persist != .ephemeral {
-            liveFloats[ToolFloat.registryKey(spec.id, in: tab)] = (surface, anchor, spec, tab, machine)
+            liveFloats[ToolFloat.registryKey(spec.id, in: tab)] = LiveFloat(
+                content: .terminal(surface), spec: spec, tab: tab, machine: machine, anchor: anchor, pane: pane)
         }
         onSurfaceRegistered?(id, tab)
-        start(surface, id, scratchTokens[object]?.token)
+        start(surface, id, pane?.token)
+        if pane != nil { onScratchChanged?() }
         return surface
     }
 
     /// Clears the entry before terminate so a synchronous `surfaceDidExit` cannot resurrect it.
     private func discard(_ key: String, by closer: TerminalCloser) {
         guard let live = liveFloats.removeValue(forKey: key) else { return }
-        release(live.surface, by: closer)
+        end(live, by: closer)
         onStateChanged?()
     }
 
+    private func end(_ live: LiveFloat, by closer: TerminalCloser, keepingPageImage: Bool = false) {
+        if let surface = live.surface { release(surface, token: live.pane?.token, by: closer) }
+        guard let page = live.content.page, let token = live.pane?.token else { return }
+        page.end()
+        NavRegistry.shared.unregister(token: token)
+        if !keepingPageImage {
+            let store = pageImages
+            Task { await store.discard(token) }
+        }
+        onScratchPageReleased?(token)
+        onScratchChanged?()
+    }
+
     /// Terminates `surface` and drops its `SurfaceID`, so attention for a gone float cannot outlive it.
-    private func release(_ surface: TerminalSurface, by closer: TerminalCloser) {
+    private func release(_ surface: TerminalSurface, token: Int? = nil, by closer: TerminalCloser) {
         let object = ObjectIdentifier(surface)
         guard let id = idBySurface.removeValue(forKey: object) else { return }
-        let token = scratchTokens.removeValue(forKey: object)?.token
         token.map(NavRegistry.shared.unregister)
         onSurfaceReleased?(id, token)
         surface.terminate(by: closer)
+        if token != nil { onScratchChanged?() }
     }
 
-    /// By surface: a key rebuilt from a spec can disagree with the key the entry was filed under.
-    @discardableResult
-    private func removeEntry(forSurface s: TerminalSurface) -> Bool {
-        guard let key = liveFloats.first(where: { $0.value.surface === s })?.key else { return false }
-        liveFloats.removeValue(forKey: key)
-        return true
+    /// By view: a key rebuilt from a spec can disagree with the key the entry was filed under.
+    private func key(showing view: NSView) -> String? {
+        liveFloats.first { $0.value.content.view === view }?.key
     }
 
     /// Parks the overlay before `animateOut`: under Reduce Motion the completion runs synchronously and clears the slot.
@@ -460,20 +591,19 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             overlay.removeFromSuperview()
             if self?.dismissingOverlay === overlay { self?.dismissingOverlay = nil }
         }
-        if active.spec?.persist == .ephemeral { release(active.surface, by: .user) }
+        if active.spec?.persist == .ephemeral { active.content.terminal.map { release($0, by: .user) } }
         restoreFocus()
         onStateChanged?()
     }
 
-    func shutdownScope(_ tab: TabID, by closer: TerminalCloser) {
+    func shutdownScope(_ tab: TabID, by closer: TerminalCloser, keepingPageImages: Bool = false) {
         if let active = activeFloat, active.tab == tab {
             cancelPendingOpen()
             activeFloat = nil
             active.overlay.removeFromSuperview()
-            if active.spec != nil { release(active.surface, by: closer) }
         }
         for key in Array(liveFloats.keys) where liveFloats[key]?.tab == tab {
-            liveFloats.removeValue(forKey: key).map { release($0.surface, by: closer) }
+            liveFloats.removeValue(forKey: key).map { end($0, by: closer, keepingPageImage: keepingPageImages) }
         }
         onStateChanged?()
     }
@@ -481,13 +611,17 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     // Scratch is kept for its tab, but a tool float ends with the app, and a detach would leave a served one running.
     func endToolFloats() {
         for (key, live) in liveFloats where live.spec.id != ToolFloat.scratch.id { discard(key, by: .agent) }
-        if let active = activeFloat, active.spec?.persist == .ephemeral { release(active.surface, by: .agent) }
+        if let active = activeFloat, active.spec?.persist == .ephemeral {
+            active.content.terminal.map { release($0, by: .agent) }
+        }
     }
 
     func shutdown(by closer: TerminalCloser) {
         cancelPendingOpen()
         activeFloat?.overlay.removeFromSuperview()
-        if let active = activeFloat, active.spec != nil { release(active.surface, by: closer) }
+        if let active = activeFloat, active.spec?.persist == .ephemeral {
+            active.content.terminal.map { release($0, by: closer) }
+        }
         activeFloat = nil
         dismissingOverlay?.removeFromSuperview()
         dismissingOverlay = nil
@@ -495,12 +629,12 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     var shownTarget: (surface: TerminalSurface, host: TerminalModeHost)? {
-        guard let active = activeFloat else { return nil }
-        return (active.surface, active.overlay)
+        guard let active = activeFloat, let surface = active.content.terminal else { return nil }
+        return (surface, active.overlay)
     }
 
     private func relay(_ s: TerminalSurface, _ event: SurfaceEvent) {
-        guard let active = activeFloat, s === active.surface else { return }
+        guard s === shownSurface else { return }
         onSurfaceEvent?(s, event)
     }
     func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) { relay(s, .openRemoteFile(link)) }
@@ -513,7 +647,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         relay(s, .selectionChanged)
     }
     func surfaceWantsFocus(_ s: TerminalSurface) {
-        if s === activeFloat?.surface { refocus() }
+        if s === shownSurface { refocus() }
     }
     func surface(_ s: TerminalSurface, searchTotalDidChange total: Int?) {
         relay(s, .search(.total(total)))
@@ -549,11 +683,12 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     func surface(_ s: TerminalSurface, cwdDidChange url: URL) {
-        if activeFloat?.surface === s { refreshHeader() }
+        if shownSurface === s { refreshHeader() }
+        if liveFloats.values.contains(where: { $0.surface === s && $0.pane != nil }) { onScratchChanged?() }
     }
 
     func surface(_ s: TerminalSurface, backgroundDidChange color: TerminalColor) {
-        guard let active = activeFloat, s === active.surface else { return }
+        guard let active = activeFloat, s === shownSurface else { return }
         active.overlay.backgroundOverride = color
     }
 
@@ -566,34 +701,40 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
 
     // Scratch and a configured tool name their kind in the chip, so only a float pane shows its link or size owner.
     private func paneHeader(of s: TerminalSurface) -> PaneHeader? {
-        activeFloat.flatMap { s === $0.surface && shownPane != nil ? $0.overlay.header : nil }
+        activeFloat.flatMap { s === $0.content.terminal && shownPane != nil ? $0.overlay.header : nil }
     }
 
     func surface(_ s: TerminalSurface, hoveredLinkDidChange url: String?) {
-        guard let active = activeFloat, s === active.surface else { return }
+        guard let active = activeFloat, s === shownSurface else { return }
         LinkPreviewPresenter.shared.update(url, near: active.overlay)
     }
 
     func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {
         onSurfaceExited?(s)
-        if let active = activeFloat, s === active.surface {
+        let live = key(showing: s.view).flatMap { liveFloats.removeValue(forKey: $0) }
+        let shown = activeFloat.flatMap { s === $0.content.terminal ? $0.overlay : nil }
+        guard live != nil || shown != nil else { return }
+        if let shown {
             activeFloat = nil
-            removeEntry(forSurface: s)
-            active.overlay.animateOut { active.overlay.removeFromSuperview() }
-            release(active.surface, by: .agent)
-            restoreFocus()
-            onStateChanged?()
-            return
+            shown.animateOut { shown.removeFromSuperview() }
         }
-        if removeEntry(forSurface: s) {
-            release(s, by: .agent)
-            onStateChanged?()
-        }
+        release(s, token: live?.pane?.token, by: .agent)
+        if shown != nil { restoreFocus() }
+        onStateChanged?()
+    }
+
+    func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String] {
+        guard let key = key(showing: s.view), var pane = liveFloats[key]?.pane else { return [:] }
+        let unlabeled = pane.record.load(labels)
+        liveFloats[key]?.pane = pane
+        onSurfaceEvent?(s, .recordLoaded)
+        onScratchChanged?()
+        return unlabeled
     }
 
     func surfaceDidFailToStart(_ s: TerminalSurface) {
         guard let id = idBySurface[ObjectIdentifier(s)], float(of: id) != nil else { return }
-        let descriptor = activeFloat?.surface === s ? "This tool float" : "A background tool float"
+        let descriptor = shownSurface === s ? "This tool float" : "A background tool float"
         onRequestToast?(TabController.surfaceFailedToast(descriptor: descriptor))
         surfaceDidExit(s, code: nil)
     }

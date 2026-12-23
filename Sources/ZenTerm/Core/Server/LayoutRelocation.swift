@@ -36,7 +36,7 @@ nonisolated struct LayoutRelocation: Equatable {
     }
 
     // In the order a tab takes a terminal its document lists twice.
-    private enum Slot: CaseIterable { case tree, bottomDrawer, rightDrawer, float }
+    private enum Slot: CaseIterable { case tree, bottomDrawer, rightDrawer, scratch, float }
 
     private struct Listing: Equatable {
         let place: Place
@@ -104,7 +104,9 @@ nonisolated struct LayoutRelocation: Equatable {
 
     private static func panes(of tab: LayoutDocument.Tab) -> [(pane: Pane, slot: Slot)] {
         tab.panes.terminals.compactMap { Pane($0).map { ($0, .tree) } }
-            + [(tab.drawers.bottom, Slot.bottomDrawer), (tab.drawers.right, .rightDrawer)].compactMap { stored, slot in
+            + [
+                (tab.drawers.bottom, Slot.bottomDrawer), (tab.drawers.right, .rightDrawer), (tab.scratch, .scratch),
+            ].compactMap { stored, slot in
                 stored.flatMap(Pane.init).map { ($0, slot) }
             } + tab.floats.compactMap { Pane($0.pane).map { ($0, .float) } }
     }
