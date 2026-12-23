@@ -1,0 +1,179 @@
+import AppKit
+
+// Its own responder chain keeps samples out of the host window's panes and menu targets.
+final class ShowcaseWindow: NSWindow {
+    struct Composition {
+        let content: NSView
+        var scrolls = false
+        var controls: NSView?
+        var focusStops: [NSView] = []
+        var initialFocus: NSView?
+    }
+
+    private weak var returnWindow: NSWindow?
+    private let clock: MainClock
+    private let stage = NSView()
+    private var controls: NSView?
+    private var bottom: NSLayoutConstraint?
+    private var lifetime: ShowcaseLifetime?
+    private var isDismissing = false
+    private var focusStops: [NSView] = []
+    private lazy var editor = ChromeTextView.makeFieldEditor()
+    var onDismiss: (() -> Void)?
+
+    init(title: String, returningTo source: NSWindow?, clock: MainClock = TimerClock()) {
+        returnWindow = source
+        self.clock = clock
+        let size = source?.frame.size ?? NSSize(width: 1040, height: 720)
+        super.init(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered, defer: false)
+        self.title = title
+        titleVisibility = .hidden
+        titlebarAppearsTransparent = true
+        isMovableByWindowBackground = true
+        isReleasedWhenClosed = false
+        tabbingMode = .disallowed
+        contentMinSize = NSSize(width: 480, height: 320)
+        if let source {
+            setFrame(source.frame, display: false)
+        } else {
+            center()
+        }
+        let root = NSView()
+        contentView = root
+        stage.wantsLayer = true
+        stage.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(stage)
+        NSLayoutConstraint.activate([
+            stage.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            stage.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            stage.topAnchor.constraint(equalTo: root.topAnchor),
+        ])
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(refreshTheme), name: .configDidChange, object: nil)
+        refreshTheme()
+    }
+
+    @objc private func refreshTheme() {
+        backgroundColor = Theme.current.chrome.background.nsColor
+        contentView?.reapplyThemeTree()
+    }
+
+    func present(_ build: (ShowcaseLifetime) -> Composition) {
+        guard !isDismissing, let root = contentView else { return }
+        let replacing = lifetime != nil
+        lifetime?.cancel()
+        let visit = ShowcaseLifetime(clock: clock)
+        lifetime = visit
+        let composition = build(visit)
+        makeFirstResponder(nil)
+        if replacing, let layer = stage.layer {
+            Motion.crossfade(layer, duration: Motion.Showcase.departure)
+        }
+        for view in stage.subviews { view.removeFromSuperview() }
+        let content = composition.content
+        content.translatesAutoresizingMaskIntoConstraints = false
+        pin(composition.scrolls ? scrolling(content) : content, in: stage)
+        if bottom == nil || composition.controls !== controls {
+            bottom?.isActive = false
+            controls?.removeFromSuperview()
+            controls = composition.controls
+            if let controls {
+                controls.translatesAutoresizingMaskIntoConstraints = false
+                root.addSubview(controls)
+                NSLayoutConstraint.activate([
+                    controls.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+                    controls.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+                    controls.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+                ])
+            }
+            bottom = stage.bottomAnchor.constraint(equalTo: controls?.topAnchor ?? root.bottomAnchor)
+            bottom?.isActive = true
+        }
+        focusStops = composition.focusStops
+        if !isVisible { makeKeyAndOrderFront(nil) }
+        makeFirstResponder(composition.initialFocus ?? focusStops.first)
+    }
+
+    private func scrolling(_ content: NSView) -> NSView {
+        let document = FlippedView()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        pin(content, in: document)
+        let scroll = FadingScrollView(document: document)
+        let clip = scroll.contentView
+        let fit = document.heightAnchor.constraint(equalTo: clip.heightAnchor)
+        fit.priority = .defaultLow
+        NSLayoutConstraint.activate([
+            document.topAnchor.constraint(equalTo: clip.topAnchor),
+            document.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+            document.widthAnchor.constraint(equalTo: clip.widthAnchor),
+            document.heightAnchor.constraint(greaterThanOrEqualTo: clip.heightAnchor),
+            fit,
+        ])
+        return scroll
+    }
+
+    private func pin(_ child: NSView, in parent: NSView) {
+        parent.addSubview(child)
+        NSLayoutConstraint.activate([
+            child.leadingAnchor.constraint(equalTo: parent.leadingAnchor),
+            child.trailingAnchor.constraint(equalTo: parent.trailingAnchor),
+            child.topAnchor.constraint(equalTo: parent.topAnchor),
+            child.bottomAnchor.constraint(equalTo: parent.bottomAnchor),
+        ])
+    }
+
+    override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
+        guard object is NSTextField else { return super.fieldEditor(createFlag, for: object) }
+        return editor
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if isDismissing && event.type == .keyDown { return }
+        if event.type == .keyDown, case .tab(let shift) = KeyboardFocus.key(for: event),
+            event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+            !focusStops.isEmpty
+        {
+            let stops = focusStops.filter { !$0.isHiddenOrHasHiddenAncestor && $0.acceptsFirstResponder }
+            let current = stops.firstIndex { KeyboardFocus.isFocused($0, in: self) }
+            if let next = KeyboardFocus.step(from: current, delta: shift ? -1 : 1, count: stops.count, wrap: true) {
+                makeFirstResponder(stops[next])
+                (stops[next].enclosingScrollView as? FadingScrollView)?.reveal(stops[next])
+            }
+            return
+        }
+        super.sendEvent(event)
+    }
+
+    override func cancelOperation(_ sender: Any?) { close() }
+
+    func dismiss() {
+        guard !isDismissing else { return }
+        isDismissing = true
+        lifetime?.cancel()
+        Motion.Showcase.dissolve(self) { [weak self] in
+            guard self?.lifetime != nil else { return }
+            self?.close()
+        }
+    }
+
+    override func close() {
+        isDismissing = true
+        let restore = isKeyWindow && returnWindow?.isVisible == true
+        lifetime?.cancel()
+        lifetime = nil
+        NotificationCenter.default.removeObserver(self, name: .configDidChange, object: nil)
+        makeFirstResponder(nil)
+        focusStops = []
+        stage.layer?.removeAllAnimations()
+        for view in stage.subviews { view.removeFromSuperview() }
+        controls?.removeFromSuperview()
+        controls = nil
+        super.close()
+        if restore { returnWindow?.makeKeyAndOrderFront(nil) }
+        onDismiss?()
+        onDismiss = nil
+    }
+}

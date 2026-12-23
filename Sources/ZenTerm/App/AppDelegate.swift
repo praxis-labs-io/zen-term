@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         },
     ]
     private var controlResponder: ControlResponder?
-    private let keys = KeyInterceptor()
+    private let keys = KeyInterceptor(keepsLocal: { ($0.window ?? NSApp?.keyWindow) is ShowcaseWindow })
     private var navSocket: NavSocketServer?
     private var controlSocket: ControlServer?
     private var quitConfirmPending = false

@@ -34,6 +34,12 @@ enum ChromeType {
         }
     }
 
+    enum Showcase {
+        static let heading = NSFont.systemFont(ofSize: 30, weight: .semibold)
+        static let supporting = ChromeType.font(.title, weight: .regular)
+        static let action = ChromeType.font(.title)
+    }
+
     enum Face {
         case text, mono, digits
     }

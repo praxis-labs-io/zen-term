@@ -11,6 +11,12 @@ protocol KeyModeHosting: AnyObject {
 }
 
 final class KeyInterceptor {
+    private let keepsLocal: (NSEvent) -> Bool
+
+    init(keepsLocal: @escaping (NSEvent) -> Bool = { _ in false }) {
+        self.keepsLocal = keepsLocal
+    }
+
     var onReservedChord: ((ReservedChord) -> Void)?
 
     var passThroughGuard: ((Chord, ReservedChord) -> Bool)?
@@ -49,6 +55,8 @@ final class KeyInterceptor {
 
     func route(_ event: NSEvent) -> NSEvent? {
         if event.type == .keyDown { PointerRest.restUntilPointerMoves() }
+        // Local examples must reach their own responder before a capture, a chord or a terminal mode.
+        if keepsLocal(event) { return event }
         if event.type == .keyDown, KeyboardFocus.key(for: event) == .escape, let endDrag = Self.endDragOnEscape {
             endDrag()
             return nil
