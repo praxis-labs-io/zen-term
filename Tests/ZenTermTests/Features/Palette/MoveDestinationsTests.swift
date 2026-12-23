@@ -69,7 +69,7 @@ struct MoveDestinationsTests {
             Array(listed(sections).prefix(5)) == [
                 "# This Tab", "Bottom Drawer", "Right Drawer", "Scratch | Swaps With claude", "# New",
             ])
-        #expect(sections[0].rows[2].target == .pane(.scratch(of: TabID(1))))
+        #expect(sections[0].rows.last?.target == .pane(.scratch(of: TabID(1))))
     }
 
     @Test func aTabsOnlyPane_hasNoNewTabThere_butTakesAnyDrawerAndScratch() {
