@@ -240,9 +240,9 @@ custom_rules:
     name: "WebKit view in a unit test"
     included: "Tests/.*\\.swift"
     excluded: "Tests/IntegrationTests/.*"
-    regex: "\\bWKWebView\\b"
+    regex: "\\bWKWebView\\b|\\bPageSurface\\s*\\(|\\bopenPage\\s*\\((?!\\s*address:)"
     excluded_match_kinds: [comment, doccomment, string]
-    message: "Run live WebKit tests in IntegrationTests."
+    message: "A page is a live WebKit view: open pages and run live WebKit tests in IntegrationTests."
     severity: error
   ghostty_surface_in_unit_tests:
     name: "Ghostty surface in a unit test"
