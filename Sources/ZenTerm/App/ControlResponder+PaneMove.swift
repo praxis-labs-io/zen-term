@@ -54,18 +54,36 @@ extension ControlResponder {
         if toScratch, request.args.tab == nil { return .success(.scratch(of: nil)) }
         if let address = request.args.tab {
             return tab(address, for: request).flatMap { place in
-                place.window === window
-                    ? .success(
-                        toScratch ? .scratch(of: place.id) : edge.map { .drawer($0, of: place.id) } ?? .tab(place.id))
-                    : .failure(ControlError(.refused, "A pane cannot move to another window."))
+                Self.paneDestination(
+                    tab: (place.id, place.window === window), workspace: nil, edge: edge, scratch: toScratch)
             }
         }
         guard let address = request.args.workspace else { return .success(.newTab(in: nil)) }
         return workspace(address, for: request).flatMap { place in
-            place.window === window
-                ? .success(.newTab(in: place.id))
-                : .failure(ControlError(.refused, "A pane cannot move to another window."))
+            Self.paneDestination(
+                tab: nil, workspace: (place.id, place.window === window), edge: edge, scratch: toScratch)
         }
+    }
+
+    static func paneDestination(
+        tab: (id: TabID, sameWindow: Bool)?, workspace: (id: WorkspaceID, sameWindow: Bool)?,
+        edge: DrawerEdge?, scratch: Bool
+    ) -> Result<PaneMove.Destination, ControlError> {
+        if let tab {
+            guard tab.sameWindow else {
+                return .failure(ControlError(.refused, "A pane cannot move to another window."))
+            }
+            return .success(scratch ? .scratch(of: tab.id) : edge.map { .drawer($0, of: tab.id) } ?? .tab(tab.id))
+        }
+        if let workspace {
+            guard workspace.sameWindow else {
+                return .failure(ControlError(.refused, "A pane cannot move to another window."))
+            }
+            return .success(.newTab(in: workspace.id))
+        }
+        if let edge { return .success(.drawer(edge, of: nil)) }
+        if scratch { return .success(.scratch(of: nil)) }
+        return .success(.newTab(in: nil))
     }
 
     static func error(_ refusal: PaneMove.Refusal, moving token: Int) -> ControlError {

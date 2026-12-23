@@ -171,8 +171,6 @@ final class WindowWorkspacesCoordinator {
     ) -> Bool {
         guard let controller = source.release(id) else { return false }
         Log.info("tab moved to another workspace", category: .tabs)
-        controller.takeRecipe(nil, at: nil)
-        controller.workspaceEnv = [:]
         place(controller)
         relabel(controller, tab: id, into: target)
         return true

@@ -75,6 +75,7 @@ final class PaneHandoverTests {
 
         #expect(handed.tab == tabBID)
         #expect(handed.relabeled.count == 2)
+        #expect(handed.surfaces == [moving.surfaceID, displaced.surfaceID].compactMap(\.self))
         #expect(floats.scratch(in: tabBID)?.surface === moving.surface)
         #expect(floats.scratch(in: tabBID)?.token == moving.token)
         #expect(tabA.tab.paneHandles.contains { $0.token == displaced.token && $0.surface === displaced.surface })

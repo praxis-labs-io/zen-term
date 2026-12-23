@@ -196,4 +196,48 @@ struct LayoutRelocationTests {
 
         #expect(moved.panes.map(\.pane) == [.terminal("t2")])
     }
+
+    @Test func aTabMoveDoesNotDependOnWorkspaceListingOrder() {
+        let (a, b) = (Self.tab("t1"), Self.tab("t2"))
+        let (from, to) = (Self.workspace(a), Self.workspace(b))
+        let movedTargetFirst = LayoutRelocation(
+            from: [[from, to]],
+            to: [Self.workspace(b, a, key: to.key), Self.workspace(Self.tab("t3"), key: from.key)], opening: 0)
+        let movedSourceFirst = LayoutRelocation(
+            from: [[from, to]],
+            to: [Self.workspace(Self.tab("t3"), key: from.key), Self.workspace(b, a, key: to.key)], opening: 0)
+
+        #expect(movedTargetFirst.tabs == [.init(tab: Self.place(from, a), to: to.key, crossesWindows: false)])
+        #expect(movedSourceFirst.tabs == movedTargetFirst.tabs)
+    }
+
+    @Test func aPaneListedInTabsOfTwoWindowsStaysInItsOwnWindow_andAPaneToAnUnopenedTabMovesLocally() {
+        let (a, b) = (Self.tab("t1", "t2"), Self.tab("t3"))
+        let (first, second) = (Self.workspace(Self.tab("t0")), Self.workspace(a, b))
+        let duplicatedAcrossWindows = LayoutRelocation(
+            from: [[first], [second]],
+            to: [
+                Self.workspace(Self.tab("t1", key: a.key), Self.tab("t3", "t2", key: b.key), key: second.key),
+                Self.workspace(Self.tab("t0", "t2", key: first.tabs[0].key), key: first.key),
+            ],
+            opening: 0)
+        #expect(
+            duplicatedAcrossWindows.panes == [
+                .init(pane: .terminal("t2"), from: Self.place(second, a), crossesWindows: false)
+            ])
+        let duplicatedWhileHomeKeepsIt = LayoutRelocation(
+            from: [[first], [second]],
+            to: [
+                Self.workspace(Self.tab("t0", "t2", key: first.tabs[0].key), key: first.key),
+                second,
+            ],
+            opening: 0)
+        #expect(duplicatedWhileHomeKeepsIt.panes.isEmpty)
+
+        let added = Self.tab("t2")
+        let toNewTab = LayoutRelocation(
+            from: [[second]],
+            to: [Self.workspace(Self.tab("t1", key: a.key), added, key: second.key)], opening: 0)
+        #expect(toNewTab.panes == [.init(pane: .terminal("t2"), from: Self.place(second, a), crossesWindows: false)])
+    }
 }

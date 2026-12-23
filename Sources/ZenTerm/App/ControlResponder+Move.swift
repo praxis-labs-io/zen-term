@@ -68,25 +68,37 @@ extension ControlResponder {
         _ place: TabPlace, from source: WorkspaceController, for request: ControlRequest
     ) -> Result<WorkspaceController, ControlError> {
         workspace(request.args.workspace, for: request).flatMap { found in
-            guard found.window === place.window else {
-                return .failure(ControlError(.refused, "A tab cannot move to another window."))
+            if let error = Self.tabMoveRefusal(
+                sameWindow: found.window === place.window, sameWorkspace: false,
+                sourceMachine: source.machineID, targetName: "", targetMachine: source.machineID)
+            {
+                return .failure(error)
             }
             guard let target = found.window.workspace(id: found.id) else {
                 return .failure(ControlError(.notFound, "That workspace is gone."))
             }
-            guard target !== source else {
-                return .failure(ControlError(.refused, "That tab is already in \(target.name)."))
-            }
-            guard target.machineID == source.machineID else {
-                let machine = target.machineID.map(MachineNames.name) ?? "this Mac"
-                return .failure(
-                    ControlError(
-                        .refused, "\(target.name) is on \(machine), and a tab cannot move to another machine."))
+            if let error = Self.tabMoveRefusal(
+                sameWindow: true, sameWorkspace: target === source, sourceMachine: source.machineID,
+                targetName: target.name, targetMachine: target.machineID)
+            {
+                return .failure(error)
             }
             place.window.workspacesCoordinator.moveTab(
                 place.id, to: target.id, following: request.args.focus == true)
             return .success(target)
         }
+    }
+
+    static func tabMoveRefusal(
+        sameWindow: Bool, sameWorkspace: Bool, sourceMachine: String?, targetName: String, targetMachine: String?
+    ) -> ControlError? {
+        guard sameWindow else { return ControlError(.refused, "A tab cannot move to another window.") }
+        guard !sameWorkspace else { return ControlError(.refused, "That tab is already in \(targetName).") }
+        guard targetMachine == sourceMachine else {
+            let machine = targetMachine.map { MachineNames.name($0) } ?? "this Mac"
+            return ControlError(.refused, "\(targetName) is on \(machine), and a tab cannot move to another machine.")
+        }
+        return nil
     }
 
     private static func moved(to workspace: WorkspaceController, in window: WindowController) -> TabMoveResult {
