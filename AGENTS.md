@@ -286,6 +286,9 @@ to main.
 - **Wait for CI:** Use `bin/wait-ci` from the branch's worktree instead of
   `gh pr checks --watch`. It waits for the PR head to match `HEAD`, then for the
   required checks. Exit 2 means a merge conflict.
+- **Auto-merge overrides `ship-feature`’s “Never merge” rule only when Drew asks**
+  for a specific PR or a whole wave. The parent agent, never a helper, reviews each
+  PR’s final report and enables `gh pr merge <pr> --auto --squash --match-head-commit <reviewed-sha>`.
 - **Merge main into a PR only when GitHub reports a conflict.** The ruleset
   accepts branches behind main.
 - **Track CI flakes in Linear** under the `CI` label, even if a rerun passes.
