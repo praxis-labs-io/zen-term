@@ -32,7 +32,8 @@ final class TerminalServerLabelTests: ServedSurfaceSuite {
 
         server.label(surface, ["owner": ""])
         await waitUntil("the cleared label to drop", timeout: Self.serverTimeout) {
-            (try? await self.connection.terminal(address).labels["owner"]) == nil
+            guard let terminal = try? await self.connection.terminal(address) else { return false }
+            return terminal.labels["owner"] == nil && terminal.labels[ServerLabel.workspace] == "running"
         }
     }
 }

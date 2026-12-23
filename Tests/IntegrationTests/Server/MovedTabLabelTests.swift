@@ -37,7 +37,7 @@ final class MovedTabLabelTests: ServedSurfaceSuite {
         await expectPanes(3, labeled: target)
     }
 
-    @Test func aServedFloatDocksThroughPaneDock_andKeepsItsOutliveParentLabel() async throws {
+    @Test func aServedFloatDocksThroughPaneDock_andScratchMoveRelabelsOnTheServer() async throws {
         let server = terminalServer()
         let window = WindowController(
             contentRect: NSRect(x: 0, y: 0, width: 1200, height: 700), initialCWD: root.scratch,
@@ -71,8 +71,21 @@ final class MovedTabLabelTests: ServedSurfaceSuite {
         #expect(bounds.address == floatAddress)
         #expect(window.pane(token: floatToken)?.pane.location == .tree)
         await waitUntil("the outlive-parent label to reach the server", timeout: Self.serverTimeout) {
-            let terminal = try? await self.connection.terminal(floatAddress)
-            return terminal?.endsWithParent == false && terminal?.labels[ServerLabel.outlivesParent] == "true"
+            guard let terminal = try? await self.connection.terminal(floatAddress) else { return false }
+            return terminal.endsWithParent == false && terminal.labels[ServerLabel.outlivesParent] == "true"
+        }
+
+        #expect(
+            try window.workspacesCoordinator.movePane(floatToken, to: .scratch(of: tab), following: true).get() == tab)
+        await waitUntil("the Scratch tool label to reach the server", timeout: Self.serverTimeout) {
+            guard let terminal = try? await self.connection.terminal(floatAddress) else { return false }
+            return terminal.labels[ServerLabel.tool] == ServerLabel.scratchTool
+        }
+
+        #expect(try window.workspacesCoordinator.movePane(floatToken, to: .tab(tab), following: true).get() == tab)
+        await waitUntil("the Scratch tool label to clear on the server", timeout: Self.serverTimeout) {
+            guard let terminal = try? await self.connection.terminal(floatAddress) else { return false }
+            return terminal.labels[ServerLabel.tool] == nil
         }
     }
 

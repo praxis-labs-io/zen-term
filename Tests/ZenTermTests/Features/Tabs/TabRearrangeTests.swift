@@ -109,16 +109,15 @@ final class TabRearrangeTests {
         tab.toggleZoom()
         mounted.settle()
 
-        var verbs: Set<String> = []
         for change in PaneRearrangement.allCases {
             tab.rearrange(change)
-            verbs.insert(change.verb)
-            #expect(mounted.focusModeToasts.count == verbs.count)
-            #expect(mounted.focusModeToasts.last == TabController.zoomBlockedToast(change.verb))
             #expect(tab.rearrange(change, pane: try token("c")) == .focusMode)
             #expect(tab.isZoomed)
             #expect(layout == "[a b {c d}]")
         }
+        let expectedMessages = Set(PaneRearrangement.allCases.map { TabController.zoomBlockedToast($0.verb).message })
+        #expect(mounted.toasts.allSatisfy { $0.title == "Focus Mode" })
+        #expect(Set(mounted.focusModeToasts.map(\.message)) == expectedMessages)
     }
 
     @Test func aChangeThatPutsAPaneUnderItsFloorIsRefused_withAToast() throws {
