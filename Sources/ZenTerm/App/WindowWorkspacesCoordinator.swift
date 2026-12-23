@@ -276,11 +276,12 @@ final class WindowWorkspacesCoordinator {
             owner.handle(chord)
         }
         tab.onPaneDrop = { [weak self, weak tab] token, slot in
-            guard let self, let tab, !owner.offline.refuses(owner.workspace(of: id), .move) else { return }
-            if tab.holdsInDrawer(pane: token) {
-                movePaneByHand(token, to: .tab(id), at: slot)
-            } else {
-                tab.place(pane: token, at: slot)
+            guard let self, let tab else { return }
+            let offline = owner.offline.refuses(owner.workspace(of: id), .move)
+            switch PaneDropRoute(offline: offline, fromDrawer: tab.holdsInDrawer(pane: token)) {
+            case .refused: break
+            case .move: movePaneByHand(token, to: .tab(id), at: slot)
+            case .place: tab.place(pane: token, at: slot)
             }
         }
     }
