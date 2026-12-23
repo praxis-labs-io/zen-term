@@ -1,3 +1,4 @@
+import AppKit
 import Testing
 import ZenTermTestSupport
 
@@ -6,6 +7,23 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 struct OnboardingTests {
+    @Test func previewRechecksTerminalModesAfterMenuValidation() {
+        var modes = (find: false, scroll: false)
+        var presentations = 0
+        let command = OnboardingPreviewCommand(modes: { modes }, present: { presentations += 1 })
+        let item = NSMenuItem()
+        for blocked in [(true, false), (false, true), (true, true)] {
+            #expect(command.validateMenuItem(item))
+            modes = blocked
+            command.show(item)
+            #expect(presentations == 0)
+            #expect(!command.validateMenuItem(item))
+            modes = (false, false)
+        }
+        command.show(item)
+        #expect(presentations == 1)
+    }
+
     @Test func visitsEveryStepAndNeverReturnsToWelcome() {
         let navigation = OnboardingNavigation()
         #expect(navigation.screen == .welcome)
