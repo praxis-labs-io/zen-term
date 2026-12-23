@@ -59,6 +59,8 @@ final class BrandIcon {
         tilt = CATransform3DRotate(tilt, key(20, -2, 0) * .pi / 180, 1, 0, 0)
         tilt = CATransform3DRotate(tilt, key(-15, 2, 0) * .pi / 180, 0, 1, 0)
         tilt = CATransform3DRotate(tilt, key(-3, 0, 0) * .pi / 180, 0, 0, 1)
+        tilt.m13 = 0
+        tilt.m23 = 0
         layer.transform = CATransform3DScale(tilt, scale, scale, 1)
         facet.frame = layer.bounds.insetBy(dx: width * 0.099, dy: width * 0.099)
         facet.cornerRadius = facet.bounds.width / 4
