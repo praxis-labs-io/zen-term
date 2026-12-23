@@ -63,7 +63,7 @@ Three ways in, never a raw alpha:
 Accent is rare. It goes in these places only:
 
 - The focus border of a pane while another pane or drawer shares the screen, and a shortcut being recorded.
-- The primary button's fill, labeled and ringed in `onAccent`.
+- The primary button's fill, labeled and ringed in `onAccent`. Showcase's dimensional action uses a background surface with an accent glow, rim and keyboard outline. Its label takes the accent, shifted toward the foreground for contrast.
 - Loading: `Spinner` and the update progress bar. An agent's spinner takes `working` instead.
 - The sidebar update card's leading glyph. A critical update takes `warning` instead.
 - The live `StateDot`: a toolbar button's background dot, the collapsed sidebar's toggle while Keep Awake is on, the collapsed sidebar's update button, and the workspace form's opens-focused tab.
@@ -73,7 +73,7 @@ Accent is rare. It goes in these places only:
 - The mark of a dragged pane's drop (`PaneDropOverlay`): an area or a drawer's bar in a `tint` at `badgeTint` edged in accent at `Border.paneFocus`, since the pane takes focus where it lands, an `InsertionLine`, and the accent fill of a drawer bar's label.
 - The mark of a drag over the tab bar or the nav (`NavDropOverlay`): the chip or row that takes the drop in a `tint` at `badgeTint` edged at `Border.width`, and a reorder's `InsertionLine`.
 
-A control's focus or edit ring takes `chrome.focusRing`, a neutral. Never accent text, an
+Outside that Showcase action, a control's focus or edit ring takes `chrome.focusRing`, a neutral. Never accent text, an
 accent check mark, an accent selection or state fill, or `accent.withAlphaComponent`.
 
 ### Banned

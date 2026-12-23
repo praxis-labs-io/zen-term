@@ -62,6 +62,11 @@ enum MainMenu {
                 withTitle: "Component Gallery",
                 action: #selector(AppDelegate.showComponentGallery(_:)),
                 keyEquivalent: "")
+            debugMenu.addItem(
+                withTitle: "Preview Onboarding",
+                action: #selector(OnboardingPreviewCommand.show(_:)),
+                keyEquivalent: ""
+            ).target = OnboardingPreviewCommand.shared
             let simulatorItem = debugMenu.addItem(withTitle: "Update Simulator", action: nil, keyEquivalent: "")
             let simulatorMenu = NSMenu(title: "Update Simulator")
             simulatorItem.submenu = simulatorMenu

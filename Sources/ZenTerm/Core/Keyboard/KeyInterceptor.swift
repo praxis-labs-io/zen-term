@@ -11,6 +11,12 @@ protocol KeyModeHosting: AnyObject {
 }
 
 final class KeyInterceptor {
+    private let keepsLocal: (NSEvent) -> Bool
+
+    init(keepsLocal: @escaping (NSEvent) -> Bool = { _ in false }) {
+        self.keepsLocal = keepsLocal
+    }
+
     var onReservedChord: ((ReservedChord) -> Void)?
 
     var passThroughGuard: ((Chord, ReservedChord) -> Bool)?
@@ -49,16 +55,20 @@ final class KeyInterceptor {
 
     func route(_ event: NSEvent) -> NSEvent? {
         if event.type == .keyDown { PointerRest.restUntilPointerMoves() }
-        if event.type == .keyDown, KeyboardFocus.key(for: event) == .escape, let endDrag = Self.endDragOnEscape {
-            endDrag()
-            return nil
+        let local = keepsLocal(event)
+        if !local {
+            if event.type == .keyDown, KeyboardFocus.key(for: event) == .escape, let endDrag = Self.endDragOnEscape {
+                endDrag()
+                return nil
+            }
+            if let captureHandler {
+                captureHandler(event)
+                return nil
+            }
         }
-        if let captureHandler {
-            captureHandler(event)
-            return nil
-        }
+        // A modifier released in a local example can still be held by a pane in another window.
         if event.type == .flagsChanged { onModifierChange?(event) }
-        guard event.type == .keyDown else { return event }
+        guard !local, event.type == .keyDown else { return event }
         let reservableModifiers: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
         if !event.modifierFlags.intersection(reservableModifiers).isEmpty {
             switch resolve(Chord(event: event)) {

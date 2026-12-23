@@ -208,6 +208,10 @@ so read focus and text from the first responder whose delegate is the field, as 
 backing layers and resyncs `layer.shadowOpacity` from `NSView.shadow == nil`, so a pre-mount layer
 shadow disappears. Direct `layer.shadow*` writes are safe only after insertion.
 
+**A borderless `NSButton` can composite its title over a custom `updateLayer()` face.** When the face
+draws the label, set `imagePosition = .imageOnly` after each title change and name the action for accessibility. Otherwise
+the native title stays put while the drawn one moves.
+
 **A resting turn goes on `sublayerTransform`, not a backing layer's `transform`.** AppKit sets a
 layer-backed view's `layer.transform` back to identity whenever it moves the view's frame, and Auto Layout
 undoes `frameCenterRotation` the same way. `Motion.fold` turns the chevron's sublayers this way, and its

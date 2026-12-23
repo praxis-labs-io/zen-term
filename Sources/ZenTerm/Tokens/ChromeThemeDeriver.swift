@@ -88,6 +88,17 @@ enum ChromeThemeDeriver {
     static let solidGlyphContrast = 4.5
     private static let black = TerminalColor(red: 0, green: 0, blue: 0)
 
+    // The action face is brightest beneath the label. Preserve the accent until it loses text contrast.
+    static func showcaseInk(_ chrome: ChromeTheme) -> TerminalColor {
+        let top = blend(chrome.foreground, chrome.background, Double(ChromeTheme.hairline))
+        let face = blend(chrome.accent, top, Double(ChromeTheme.FillLevel.active.alpha))
+        for step in 0..<100 {
+            let ink = blend(chrome.foreground, chrome.accent, Double(step) / 100)
+            if contrastRatio(ink, face) >= solidGlyphContrast { return ink }
+        }
+        return chrome.foreground
+    }
+
     static func deepened(_ hue: TerminalColor) -> TerminalColor {
         for step in 0..<100 {
             let tile = blend(black, hue, Double(step) / 100)
