@@ -3,7 +3,7 @@ description: Restore the gitignored artifacts `swift build` needs, build them on
 
 inputs:
   save:
-    description: Save the artifacts after a cache miss. Only pushes save, because a PR's caches are scoped to that PR.
+    description: Save the artifacts after a cache miss. Main pushes and same-repo PRs save; fork PRs do not.
     required: true
   server:
     description: Restore or build ZenTerm Server alongside GhosttyKit.
