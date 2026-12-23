@@ -114,11 +114,12 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
     private var laidOutRows: [LaidOutRow] = []
     var laidOutIdentities: [AnyHashable?] { laidOutRows.map(\.id) }
-    // Shown as an example with no session behind it: the height holds, no row offers actions and only Escape cancels.
+    // Shown as an example with no session behind it: the height holds, no scroller or actions show and only Escape cancels.
     var presentsSample = false {
         didSet {
             guard presentsSample != oldValue else { return }
             if presentsSample { yieldWidthToWindow() }
+            scrollView.hasVerticalScroller = !presentsSample
             reapplyKeymap()
         }
     }
@@ -444,6 +445,10 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     func resetQuery() {
         searchField.stringValue = ""
         queryDidChange()
+        refreshRows()
+        stopScroll()
+        scrollView.contentView.scroll(to: .zero)
+        scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 
     var selectionFrameInWindow: NSRect? {

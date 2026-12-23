@@ -15,27 +15,33 @@ enum PickerFixtures {
         return picker
     }
 
-    private static let running: [(id: WorkspaceID, name: String, machine: String?)] = [
-        (WorkspaceID(raw: 1), "Pulse", nil),
-        (WorkspaceID(raw: 2), "Docs", nil),
-        (WorkspaceID(raw: 3), "Pulse API", "build-box"),
-        (WorkspaceID(raw: 4), "Infrastructure", "build-box"),
-    ]
+    private static func running(
+        _ id: Int, _ name: String, branch: String, on machine: String? = nil, isWorktree: Bool = false
+    ) -> RunningWorkspace {
+        RunningWorkspace(
+            window: 0, id: WorkspaceID(raw: id), name: name, folder: URL(fileURLWithPath: "/Examples/\(branch)"),
+            isWorktree: isWorktree, removedWorktreeName: nil, originName: branch, machine: machine)
+    }
 
     private static func workspaces(
         report: @escaping (String) -> Void, onCancel: @escaping () -> Void
     ) -> PaletteOverlay {
-        let open = running.map {
-            RunningWorkspace(
-                window: 0, id: $0.id, name: $0.name, folder: URL(fileURLWithPath: "/Examples/\($0.name)"),
-                isWorktree: false, removedWorktreeName: nil, machine: $0.machine)
-        }
+        let open = [
+            running(1, "Pulse", branch: "main"),
+            running(2, "Pulse", branch: "incident-history", isWorktree: true),
+            running(3, "Pulse", branch: "outage-alerts", isWorktree: true),
+            running(4, "Docs", branch: "release-notes"),
+            running(5, "Pulse API", branch: "alerts", on: "build-box"),
+            running(6, "Pulse API", branch: "retry-backoff", on: "build-box", isWorktree: true),
+            running(7, "Infrastructure", branch: "staging", on: "build-box"),
+            running(8, "Website", branch: "pricing-page", on: "build-box"),
+        ]
         return RepoPickerOverlay(
-            entries: [], open: open, current: running[0].id, readsGit: false,
+            entries: [], open: open, current: open[0].id, readsGit: false,
             onChoose: { workspace, _ in report("Open \(workspace.title)") },
             onSwitch: { id in
-                guard let workspace = running.first(where: { $0.id == id }) else { return }
-                report("Switch to \(workspace.name)")
+                guard let workspace = open.first(where: { $0.id == id }) else { return }
+                report("Switch to \(WorkspacePickerList.title(of: workspace, branch: nil))")
             },
             onAddWorkspace: { report("Add Workspace") },
             onNewWorkspace: { name in report(name.map { "New Workspace “\($0)”" } ?? "New Workspace") },
@@ -47,18 +53,24 @@ enum PickerFixtures {
         let here = SidebarAgentItem.Place(name: MachineWorkspaces.title(of: nil), order: 0)
         let remote = SidebarAgentItem.Place(name: "build-box", order: 1, machine: "build-box")
         func agent(
-            _ id: Int, _ summary: String, _ state: AttentionTone, at place: SidebarAgentItem.Place,
+            _ id: Int, _ summary: String, _ state: AttentionTone, _ name: String, at place: SidebarAgentItem.Place,
             role: SidebarAgentItem.Role = .agent
         ) -> SidebarAgentItem {
             SidebarAgentItem(
                 id: SurfaceID(raw: id), state: state, summary: summary, detail: "", message: nil, role: role,
-                level: role == .agent ? 0 : 1, process: ProcessIcon.forAgent("claude"), place: place)
+                level: role == .agent ? 0 : 1, process: ProcessIcon.forAgent(name), place: place)
         }
         let items = [
-            agent(1, "Build the status page", .working, at: here),
-            agent(2, "Test outage alerts", .working, at: here, role: .helper),
-            agent(3, "Deploy to staging", .blocked, at: here),
-            agent(4, "Write the API spec", .done, at: remote),
+            agent(1, "Build the status page", .working, "claude", at: here),
+            agent(2, "Test outage alerts", .working, "claude", at: here, role: .helper),
+            agent(3, "Check the chart on a narrow screen", .done, "pi", at: here, role: .helper),
+            agent(4, "Deploy to staging", .blocked, "claude", at: here),
+            agent(5, "Draft the release notes", .done, "pi", at: here),
+            agent(6, "Review the pricing copy", .idle, "antigravity", at: here),
+            agent(7, "Write the API spec", .done, "claude", at: remote),
+            agent(8, "Add retry backoff", .working, "pi", at: remote),
+            agent(9, "Run the API tests", .working, "pi", at: remote, role: .helper),
+            agent(10, "Rotate the staging token", .blocked, "antigravity", at: remote),
         ]
         return AgentPickerOverlay(
             items: items,
@@ -72,7 +84,13 @@ enum PickerFixtures {
     private static func commands(
         report: @escaping (String) -> Void, onCancel: @escaping () -> Void
     ) -> PaletteOverlay {
-        let chords: [ReservedChord] = [.keepAwake, .openSettings, .newPage(.newTab), .toggleAgentPicker]
+        let chords: [ReservedChord] = [
+            .toggleRepoPicker, .toggleAgentPicker, .nextWaitingAgent, .createWorktree,
+            .splitVertical, .splitHorizontal, .toggleZoom, .movePaneTo,
+            .newTab, .toggleRightDrawer,
+            .newPage(.newTab),
+            .openSettings, .keepAwake,
+        ]
         let listed = { chords.map { CommandCatalog.spec(for: $0) } }
         return CommandPaletteOverlay(
             commands: listed,

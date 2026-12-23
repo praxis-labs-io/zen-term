@@ -33,7 +33,11 @@ struct PickerExampleTests {
 
     @Test func workspacesFilterAndOfferANewOneWhenNothingMatches() {
         let sample = Sample(.workspaces)
-        #expect(sample.titles.suffix(4) == ["Pulse", "Docs", "Pulse API", "Infrastructure"])
+        #expect(
+            Array(sample.titles.dropFirst(2)) == [
+                "Pulse", "incident-history", "outage-alerts", "Docs", "Pulse API", "retry-backoff",
+                "Infrastructure", "Website",
+            ])
         sample.type("docs")
         #expect(sample.titles.contains("Docs"))
         #expect(!sample.titles.contains("Infrastructure"))
@@ -48,12 +52,11 @@ struct PickerExampleTests {
         sample.type("outage")
         #expect(sample.titles == ["Build the status page", "Test outage alerts"])
         sample.type("")
-        sample.press(#selector(NSResponder.moveDown(_:)))
-        sample.press(#selector(NSResponder.moveDown(_:)))
+        for _ in 0..<3 { sample.press(#selector(NSResponder.moveDown(_:))) }
         sample.pressReturn()
         sample.press(#selector(NSResponder.moveUp(_:)))
         sample.pressReturn()
-        #expect(sample.reports == ["Focus Deploy to staging", "Focus Test outage alerts"])
+        #expect(sample.reports == ["Focus Deploy to staging", "Focus Check the chart on a narrow screen"])
         sample.type("zzzz")
         #expect(sample.titles.isEmpty)
         sample.pressReturn()
@@ -92,6 +95,15 @@ struct PickerExampleTests {
         #expect(sample.cancels == 1)
     }
 
+    @Test(arguments: PickerExample.allCases)
+    func switchingBackStartsAtTheFirstRow(_ example: PickerExample) {
+        let sample = Sample(example)
+        let first = sample.picker.selected
+        sample.press(#selector(NSResponder.moveDown(_:)))
+        sample.picker.resetQuery()
+        #expect(sample.picker.selected == first)
+    }
+
     @Test func aTypedAddressOffersNoPage() throws {
         let sample = Sample(.commands)
         sample.type("example.com")
@@ -104,7 +116,7 @@ struct PickerExampleTests {
         var config = GeneralConfig.builtIn
         config.favoriteCommands = [.toggleAgentPicker]
         AppConfig.state.general = config
-        #expect(Sample(.commands).titles.first == "Keep Awake")
+        #expect(Sample(.commands).titles.first == "Open Workspace Picker")
     }
 
     @Test func shortcutsFollowTheKeymap() {
