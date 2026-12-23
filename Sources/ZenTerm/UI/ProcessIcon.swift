@@ -56,7 +56,8 @@ struct ProcessIcon: Equatable {
         case .artwork: return BrandMark.artwork(mark)
         case .favicon(let image): return image
         case .catalog: return IconCatalog.image(mark, weight: .regular)
-        case .brand, .neutral, .muted, .faint, .purpose, .accent, .warning: return BrandMark.image(mark)
+        case .purpose: return BrandMark.image(mark) ?? IconCatalog.image(mark, weight: .regular)
+        case .brand, .neutral, .muted, .faint, .accent, .warning: return BrandMark.image(mark)
         }
     }
 
@@ -88,6 +89,12 @@ struct ProcessIcon: Equatable {
     static let tab = purpose("Tab", "panel-top", .tab)
     static let pane = purpose("Pane", "columns-2", .pane)
     static let window = purpose("Window", "app-window", .window)
+
+    // A place a pane can move to: its own SF Symbol in the pane tint.
+    static func place(_ name: String, symbol: String) -> ProcessIcon {
+        ProcessIcon(name: name, mark: symbol, look: .purpose(.pane), scale: 1)
+    }
+
     static let terminal = neutral("Terminal", "terminal")
     static let web = kind("Web", "globe", .blue)
     static let find = neutral("Find", "search")
