@@ -1622,8 +1622,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .resizeRight: active?.resize(.right)
         case .resizeUp: active?.resize(.up)
         case .resizeDown: active?.resize(.down)
-        case .rearrangePanes(let change):
-            if !offline.refuses(activeWorkspace, .move) { active?.rearrange(change) }
+        case .rearrangePanes(let change): workspacesCoordinator.rearrangeFocusedRun(change)
         case .movePaneTo, .moveTabTo: movePickers.toggle(chord)
         case .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch, .movePaneToLayout:
             workspacesCoordinator.moveFocusedPane(chord)

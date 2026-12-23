@@ -247,6 +247,11 @@ final class WindowWorkspacesCoordinator {
         return workspace
     }
 
+    func rearrangeFocusedRun(_ change: PaneRearrangement) {
+        let workspace = owner.activeWorkspace
+        if !owner.offline.refuses(workspace, .move) { workspace.activeController?.rearrange(change) }
+    }
+
     // While Scratch shows, its pane is the focused one.
     func moveFocusedPane(_ command: ReservedChord) {
         let workspace = owner.activeWorkspace
