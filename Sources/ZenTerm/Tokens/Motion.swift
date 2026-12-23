@@ -207,11 +207,6 @@ enum Motion {
             }, completionHandler: landing(completion))
     }
 
-    static func cancelDrawerSlide(_ panel: NSView) {
-        panel.layer?.removeAnimation(forKey: "drawer.slide")
-        panel.layer?.transform = CATransform3DIdentity
-    }
-
     // Reduce Motion asks for a fade in place of movement, so this one keeps fading where the others snap.
     // A reveal can be reversed inside its own duration, so a run already in flight is picked up where it is.
     static func slideFade(

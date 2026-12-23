@@ -337,9 +337,11 @@ struct SampleSessionPlayerTests {
         shown[0].onVisibilityChange?(true)
         clock.advance(by: Motion.Sample.keystroke)
         #expect(kept.terminals[0].input == "ls")
+        let lateChange = shown[0].onVisibilityChange
         player.stop()
+        lateChange?(false)
+        lateChange?(true)
         #expect(!clock.hasPendingWork)
-        #expect(shown[0].onVisibilityChange == nil)
     }
 
     @Test(ReducedMotion(enabled: false)) func aClosedDrawerDoesNotKeepAHiddenSessionPlaying() {
