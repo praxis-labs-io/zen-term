@@ -104,18 +104,21 @@ final class TabRearrangeTests {
         #expect(abs(try frame("a").width - frame("b").width) <= ChromeMetrics.panelGap)
     }
 
-    @Test(arguments: PaneRearrangement.allCases)
-    func aZoomedTabRefusesWithAToast(_ change: PaneRearrangement) throws {
+    @Test func aZoomedTabRefusesEveryRearrangementWithAToast() throws {
         tab.focusPane(token: try token("c"))
         tab.toggleZoom()
         mounted.settle()
 
-        tab.rearrange(change)
-
-        #expect(mounted.focusModeToasts.count == 1)
-        #expect(tab.rearrange(change, pane: try token("c")) == .focusMode)
-        #expect(tab.isZoomed)
-        #expect(layout == "[a b {c d}]")
+        var verbs: Set<String> = []
+        for change in PaneRearrangement.allCases {
+            tab.rearrange(change)
+            verbs.insert(change.verb)
+            #expect(mounted.focusModeToasts.count == verbs.count)
+            #expect(mounted.focusModeToasts.last == TabController.zoomBlockedToast(change.verb))
+            #expect(tab.rearrange(change, pane: try token("c")) == .focusMode)
+            #expect(tab.isZoomed)
+            #expect(layout == "[a b {c d}]")
+        }
     }
 
     @Test func aChangeThatPutsAPaneUnderItsFloorIsRefused_withAToast() throws {
