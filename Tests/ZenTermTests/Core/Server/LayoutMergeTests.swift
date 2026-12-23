@@ -142,16 +142,31 @@ struct LayoutMergeTests {
         #expect(merged.map(\.folder) == ["/b", "/a", "/d", "/c"])
     }
 
+    private static func configured(_ folder: String, worktreeOf parent: String? = nil) -> Workspace {
+        Workspace(
+            key: UUID(), folder: folder, configured: true, name: nil, pinnedName: nil,
+            worktree: parent.map { LayoutDocument.Worktree(parentTitle: "a", parentFolder: $0, name: "one") },
+            tabs: [tab(folder)])
+    }
+
+    @Test func aWorktreeMovedInItsBlockHereKeepsItsPlace_besideOneOpenedElsewhere() {
+        let app = Self.configured("/app")
+        let trees = ["one", "two", "three"].map { Self.configured("/app-\($0)", worktreeOf: "/app") }
+        let (added, last) = (Self.configured("/app-new", worktreeOf: "/app"), Self.configured("/last"))
+
+        let merged = Self.merged(
+            base: [app] + trees + [last], mine: [app, trees[1], trees[2], trees[0], last],
+            stored: [app] + trees + [added, last])
+
+        #expect(merged.map(\.folder) == ["/app", "/app-two", "/app-three", "/app-one", "/app-new", "/last"])
+    }
+
     @Test func aWorktreeOpenedElsewhereFollowsItsWorkspaceMovedHere() {
-        func configured(_ folder: String, worktreeOf parent: String? = nil) -> Workspace {
-            Workspace(
-                key: UUID(), folder: folder, configured: true, name: nil, pinnedName: nil,
-                worktree: parent.map { LayoutDocument.Worktree(parentTitle: "a", parentFolder: $0, name: "one") },
-                tabs: [Self.tab(folder)])
-        }
-        let (app, other) = (configured("/app"), configured("/other"))
-        let (one, two) = (configured("/app-one", worktreeOf: "/app"), configured("/app-two", worktreeOf: "/app"))
-        let last = configured("/last")
+        let (app, other) = (Self.configured("/app"), Self.configured("/other"))
+        let (one, two) = (
+            Self.configured("/app-one", worktreeOf: "/app"), Self.configured("/app-two", worktreeOf: "/app")
+        )
+        let last = Self.configured("/last")
 
         let merged = Self.merged(
             base: [app, one, other, last], mine: [other, last, app, one], stored: [app, one, two, other, last])

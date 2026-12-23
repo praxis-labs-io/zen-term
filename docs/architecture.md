@@ -657,7 +657,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   parent is closed. A group is a folder on one machine. A new member joins the list after the group's last one
   (`WorkspaceOrder.adding`), so the group holds its place as members close and reopen. A workspace with no config
   entry is never in a group. Move Workspace Up and Down and `workspace.move` reorder the list by whole groups, inside
-  one machine's section (`WorkspaceOrder.moving`). The list's order is the layout document's, so it reaches a restart
+  one machine's section, and a worktree among its group's worktrees (`WorkspaceOrder.moving`). The list's order is the layout document's, so it reaches a restart
   and every other Mac. `navigableWorkspaces` skips ghosts, and with folded machines skipped
   drives the sidebar's numbers, ⌘⌃1…9, ⌘⌃[ ], the Command Palette's Select Workspace entries,
   attention card shortcuts and a close's landing (falling back to full order only when no unfolded
@@ -1990,7 +1990,7 @@ reports none.
   over Scratch over a float. When both filled one drawer or Scratch, this Mac's pane keeps it and the stored one joins the tree. An
   older app drops a Scratch terminal from what it writes, so its absence there closes no pane the other Mac moved out. A pane one Mac
   moved to a drawer or Scratch goes back to the tree when the other closed every other tiled pane. A tab or workspace one Mac closed stays with only the panes another added to its trees
-  meanwhile. A workspace this Mac moved goes to its new place, and its worktrees opened elsewhere go with it. When both changed the tree, the stored one's split ratios stand. The base is this Mac's capture, never the merge, so a merge reads only this Mac's own
+  meanwhile. A workspace this Mac moved goes to its new place, and its worktrees opened elsewhere go with it, after the ones open here in this Mac's order. When both changed the tree, the stored one's split ratios stand. The base is this Mac's capture, never the merge, so a merge reads only this Mac's own
   edits as its change. Any field change an older app cannot ignore bumps
   `LayoutDocument.currentSchema`, since apps of several versions write the same document. A
   schema 1 document migrates on read: its SSH host workspaces drop and a tab with no key gets
