@@ -13,6 +13,7 @@ import ZenTermTestSupport
 final class ScratchAdoptionTests {
     private let tab = TabID(1)
     private var spawned: [RecordingSurface] = []
+    private var overflowed: [PaneInTransit] = []
     private lazy var floats = ToolFloatController(
         presentOverlay: { _ in }, sessionCWD: { nil }, yieldFocus: {}, restoreFocus: {},
         currentTabID: { [unowned self] in tab },
@@ -23,16 +24,23 @@ final class ScratchAdoptionTests {
         },
         startShell: { _, _, _, _, _ in })
 
-    isolated deinit { floats.shutdown(by: .agent) }
+    isolated deinit {
+        for pane in overflowed { pane.content.end(by: .agent) }
+        floats.shutdown(by: .agent)
+    }
 
-    private func adopt() -> Bool {
-        guard floats.canRestoreScratch(in: tab) else { return false }
-        let wasShown = floats.isOpen
-        floats.endScratch(in: tab, by: .agent)
-        floats.startScratch(
-            in: tab, config: ShellLaunch.shell(cwd: nil), on: .thisMac, size: .zero, start: { _, _, _, _ in })
-        if wasShown, let surface = floats.scratch(in: tab)?.surfaceID { floats.reveal(surface) }
-        return true
+    private func adopt() -> [PaneInTransit] {
+        var extra: [PaneInTransit] = []
+        floats.adoptScratch(
+            in: tab, on: .thisMac, size: .zero,
+            start: { [self] in
+                floats.startScratch(
+                    in: tab, config: ShellLaunch.shell(cwd: nil), on: .thisMac, size: .zero,
+                    start: { _, _, _, _ in })
+            },
+            overflow: { extra.append($0) })
+        overflowed.append(contentsOf: extra)
+        return extra
     }
 
     private var held: TerminalSurface? {
@@ -92,7 +100,7 @@ final class ScratchAdoptionTests {
     }
 
     @Test func aTabWithNoScratch_adoptsTheRestoredOne() {
-        #expect(adopt())
+        #expect(adopt().isEmpty)
         #expect(spawned.count == 1)
         #expect(held === spawned.first)
     }
@@ -101,7 +109,7 @@ final class ScratchAdoptionTests {
         floats.toggle(.scratch)
         let opened = try #require(spawned.first)
 
-        #expect(adopt())
+        #expect(adopt().isEmpty)
 
         let restored = try #require(spawned.last)
         #expect(spawned.count == 2)
@@ -110,13 +118,15 @@ final class ScratchAdoptionTests {
         #expect(floats.shownSurface === restored)
     }
 
-    @Test func aShownScratchThatTookInput_staysAlone_andTheRestoredOneIsRefused() throws {
+    @Test func aShownScratchThatTookInput_staysAlone_andTheRestoredOneOverflows() throws {
         floats.toggle(.scratch)
         let opened = try #require(spawned.first)
         opened.hasTakenInput = true
 
-        #expect(!adopt(), "the late restore gave the shown Scratch a second surface")
-        #expect(spawned.count == 1)
+        let extra = adopt()
+
+        #expect(extra.count == 1)
+        #expect(extra.first?.content.terminal === spawned.last)
         #expect(!opened.terminated)
         #expect(held === opened)
         #expect(floats.shownSurface === opened)
@@ -127,21 +137,23 @@ final class ScratchAdoptionTests {
         floats.toggle(.scratch)
         let opened = try #require(spawned.first)
 
-        #expect(adopt())
+        #expect(adopt().isEmpty)
 
         #expect(opened.terminated)
         #expect(held === spawned.last)
         #expect(floats.shownSurface == nil)
     }
 
-    @Test func aHiddenScratchThatTookInput_refusesTheRestoredOne() throws {
+    @Test func aHiddenScratchThatTookInput_staysAlone_andTheRestoredOneOverflows() throws {
         floats.toggle(.scratch)
         floats.toggle(.scratch)
         let opened = try #require(spawned.first)
         opened.hasTakenInput = true
 
-        #expect(!adopt())
+        let extra = adopt()
 
+        #expect(extra.count == 1)
+        #expect(extra.first?.content.terminal === spawned.last)
         #expect(!opened.terminated)
         #expect(held === opened)
         #expect(floats.shownSurface == nil)

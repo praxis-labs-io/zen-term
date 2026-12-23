@@ -1,16 +1,16 @@
-# Saves build-input caches on a branch that open PRs target, so those PRs restore them.
+# Saves build-input caches on main when a pin or build script changes (without being cancelled by later Swift merges),
+# and on any other branch that open PRs target.
 name: Build Caches
 
 on:
   push:
-    branches-ignore: [main]
 
 permissions:
   contents: read
 
 concurrency:
   group: build-caches-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # The same Xcode as ci.yml, so the artifacts it caches are the ones CI would build.
 env:
@@ -25,11 +25,23 @@ jobs:
     outputs:
       targeted: ${{ steps.prs.outputs.targeted }}
     steps:
+      - uses: actions/checkout@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          fetch-depth: 2
+
       - id: prs
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.ref_name }}
+          REF: ${{ github.ref }}
         run: |
+          if [[ "$REF" == 'refs/heads/main' ]]; then
+            changed=$(git diff --name-only HEAD^1 HEAD -- vendor/zen-server vendor/ghostty bin/build-zenterm-server bin/build-ghosttykit bin/lib/ghostty-patches.sh mise.toml 'patches/ghostty-*.patch' 2>/dev/null || true)
+            echo "main build-input changes: ${changed:-none}"
+            echo "targeted=$([ -n "$changed" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           count=$(gh pr list --repo "$GITHUB_REPOSITORY" --base "$BRANCH" --state open --limit 1 --json number --jq length)
           echo "open PRs into $BRANCH: $count"
           echo "targeted=$([ "$count" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"

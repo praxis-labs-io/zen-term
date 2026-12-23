@@ -3,19 +3,25 @@ import TabKit
 // Gathers what Move Pane To and Move Tab To offer, and performs the pick.
 @MainActor
 final class MovePickers {
+    struct RecentTabs: Equatable {
+        private(set) var tabs: [TabID] = []
+
+        mutating func noteShown(_ tab: TabID?) {
+            guard let tab, tabs.first != tab else { return }
+            tabs.removeAll { $0 == tab }
+            tabs.insert(tab, at: 0)
+        }
+    }
+
     private unowned let owner: WindowController
     // Newest first. It starts empty at each launch.
-    private var shownTabs: [TabID] = []
+    private var recent = RecentTabs()
 
     init(owner: WindowController) {
         self.owner = owner
     }
 
-    func noteShown(_ tab: TabID?) {
-        guard let tab, shownTabs.first != tab else { return }
-        shownTabs.removeAll { $0 == tab }
-        shownTabs.insert(tab, at: 0)
-    }
+    func noteShown(_ tab: TabID?) { recent.noteShown(tab) }
 
     func toggle(_ command: ReservedChord) {
         let kind: ModalKind = command == .moveTabTo ? .moveTab : .movePane
@@ -73,7 +79,7 @@ final class MovePickers {
             scratchOccupant: owner.floats.scratch(in: tab).map(name), floatAgent: floatAgent(of: pane))
         return MoveDestinations.forPane(
             source, in: workspaces { machine, tab in machine == workspace.machineID && takesPane(tab) },
-            recent: shownTabs)
+            recent: recent.tabs)
     }
 
     private func floatAgent(of token: Int) -> String? {

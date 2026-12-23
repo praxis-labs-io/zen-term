@@ -526,6 +526,24 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         return live.surface?.hasTakenInput == false && live.pane?.keepsOnRestore != true
     }
 
+    func adoptScratch(
+        in tab: TabID, on machine: ShellMachine, size: NSSize, start: () -> Void, overflow: (PaneInTransit) -> Void
+    ) {
+        let shown = showsScratch(in: tab)
+        guard canRestoreScratch(in: tab) else {
+            let own = releaseScratch(in: tab)
+            start()
+            let found = releaseScratch(in: tab)
+            own.map { receiveScratch($0, in: tab, on: machine, size: size) }
+            if shown { revealScratch(in: tab) }
+            found.map(overflow)
+            return
+        }
+        endScratch(in: tab, by: .agent)
+        start()
+        if shown { revealScratch(in: tab) }
+    }
+
     func endScratch(in tab: TabID, by closer: TerminalCloser) {
         if showsScratch(in: tab) { removePresentation() }
         discard(ToolFloat.scratchKey(tab), by: closer)

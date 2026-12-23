@@ -157,6 +157,9 @@ final class ControlPaneTests: WindowTestCase {
         XCTAssertTrue(c.window.firstResponder === (try surface(second)).view)
         XCTAssertEqual(
             try error(send(.paneMove, ControlArgs(pane: .token(second), toward: .right))).code, .refused)
+
+        c.handle(.rearrangePanes(.moveLeft))
+        XCTAssertEqual(panes(c).map(\.token), [second, first])
     }
 
     func test_anAgentsLayoutChangeLeavesTheUserTypingInFind() throws {

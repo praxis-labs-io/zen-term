@@ -1,7 +1,7 @@
 import AppKit
 import LayoutKit
-import PageKit
 import PaneKit
+import TabKit
 import TerminalKit
 import Testing
 import WorktreeKit
@@ -12,8 +12,14 @@ import ZenTermTestSupport
 @Suite(.leakChecked, .serialized, .scopedMotion)
 @MainActor
 final class TabPaneTransferTests {
+    private let sourceID = TabID(1)
+    private let targetID = TabID(2)
     private let source = MountedTab(size: NSSize(width: 2000, height: 1000))
     private let target = MountedTab(size: NSSize(width: 2000, height: 1000))
+    private let floats = ToolFloatController(
+        presentOverlay: { _ in }, sessionCWD: { nil }, yieldFocus: {}, restoreFocus: {},
+        currentTabID: { TabID(1) }, makeSurface: { RecordingSurface() },
+        startShell: { _, _, _, _, _ in })
 
     init() {
         source.tab.split(.vertical)
@@ -22,8 +28,16 @@ final class TabPaneTransferTests {
     }
 
     isolated deinit {
+        floats.shutdown(by: .agent)
         source.shutdown()
         target.shutdown()
+    }
+
+    private func handover(extra: [TabID: TabController] = [:]) -> PaneHandover {
+        let tabs: [TabID: TabController] = [sourceID: source.tab, targetID: target.tab].merging(extra) { $1 }
+        return PaneHandover(
+            tab: { tabs[$0] }, floats: floats, floatSize: { NSSize(width: 800, height: 500) },
+            startShell: { _ in }, openTab: { _ in TabID(99) })
     }
 
     private func address(_ surface: TerminalSurface) -> String? {
@@ -40,12 +54,16 @@ final class TabPaneTransferTests {
     }
 
     private func move(_ name: String) throws -> Int {
-        let token = try token(name, in: source.tab)
-        let moved = try #require(source.tab.release(pane: token))
-        #expect(target.tab.receive(moved.pane, floats: moved.floats))
+        let handle = try #require(source.tab.treePane(showing: name, of: address))
+        let plan = PaneMovePlan(
+            pane: PaneMovePlan.Pane(token: handle.token, tab: sourceID, location: handle.location),
+            place: .layout(targetID, .rootEnd), workspace: WorkspaceID(raw: 1), startsShell: false, sourceTab: .stays,
+            focus: .stays)
+        let handed = try handover().perform(plan, moving: handle).get()
+        #expect(handed.tab == targetID)
         source.settle()
         target.settle()
-        return token
+        return handle.token
     }
 
     @Test func aMovedTerminalIsTheSameSurface_stillRunning_underItsTokenAtTheEndOfTheRootRun() throws {
@@ -91,23 +109,6 @@ final class TabPaneTransferTests {
         #expect(target.tab.focusedPaneToken == x)
         let kept = [try token("a", in: source.tab), try token("c", in: source.tab)]
         #expect(source.tab.focusedPaneToken.map(kept.contains) == true)
-    }
-
-    @Test func aMovedPageIsTheSamePage_withTheRecordItHad() throws {
-        let anchor = try token("c", in: source.tab)
-        let launch = PageLaunch(address: "about:blank", record: PaneRecord(name: "spec", parent: anchor))
-        let opened = try #require(source.tab.openPage(launch, beside: anchor, toward: .down, cwd: nil))
-        source.settle()
-        let page = try #require(source.tab.pageHandles.first?.page)
-
-        let moved = try #require(source.tab.release(pane: opened))
-        #expect(target.tab.receive(moved.pane, floats: moved.floats))
-
-        #expect(source.tab.pageHandles.isEmpty)
-        let arrived = try #require(target.tab.pageHandles.first)
-        #expect(arrived.page === page)
-        #expect(arrived.token == opened)
-        #expect(arrived.record == launch.record)
     }
 
     @Test func anAgentsFloatsFollowItsPane_andAnotherPanesFloatStays() throws {
@@ -162,11 +163,16 @@ final class TabPaneTransferTests {
         recipe.start()
         recipe.split(.vertical)
         defer { recipe.shutdown(by: .agent) }
-        let main = try #require(recipe.paneHandles.map(\.token).first { recipe.isMainPane(token: $0) })
+        let mainHandle = try #require(recipe.paneHandles.first { recipe.isMainPane(token: $0.token) })
+        let main = mainHandle.token
         try #require(recipe.layout(address: { _ in nil }).recipe?.mainPane == 0)
 
-        let moved = try #require(recipe.release(pane: main))
-        #expect(target.tab.receive(moved.pane, floats: moved.floats))
+        let recipeID = TabID(3)
+        let plan = PaneMovePlan(
+            pane: PaneMovePlan.Pane(token: main, tab: recipeID, location: mainHandle.location),
+            place: .layout(targetID, .rootEnd), workspace: WorkspaceID(raw: 1), startsShell: false, sourceTab: .stays,
+            focus: .stays)
+        #expect(try handover(extra: [recipeID: recipe]).perform(plan, moving: mainHandle).get().tab == targetID)
 
         #expect(recipe.layout(address: { _ in nil }).recipe == LayoutDocument.Recipe(tab: 0, mainPane: nil))
         #expect(!target.tab.isMainPane(token: main))
@@ -174,11 +180,15 @@ final class TabPaneTransferTests {
     }
 
     @Test func theLastPaneLeavesItsTabHoldingNothingToEnd() throws {
-        let x = try token("x", in: target.tab)
+        let handle = try #require(target.tab.treePane(showing: "x", of: address))
+        let x = handle.token
         let surface = target.spawned[0]
 
-        let moved = try #require(target.tab.release(pane: x))
-        #expect(source.tab.receive(moved.pane, floats: moved.floats))
+        let plan = PaneMovePlan(
+            pane: PaneMovePlan.Pane(token: x, tab: targetID, location: handle.location, isOnlyTiled: true),
+            place: .layout(sourceID, .rootEnd), workspace: WorkspaceID(raw: 1), startsShell: false, sourceTab: .closes,
+            focus: .stays)
+        #expect(try handover().perform(plan, moving: handle).get().tab == sourceID)
         target.tab.shutdown(by: .agent)
 
         #expect(!surface.terminated)

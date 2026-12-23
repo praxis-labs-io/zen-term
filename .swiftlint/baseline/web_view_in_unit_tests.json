@@ -19,6 +19,5 @@
 {"file":"Tests/ZenTermTests/Features/Tabs/SyncedPageTests.swift","text":"        _ = studio.tab.openDrawerPage(","character":24},
 {"file":"Tests/ZenTermTests/Features/Tabs/SyncedPageTests.swift","text":"        case .drawer: token = studio.tab.openDrawerPage(launch, at: .right, cwd: nil)","character":42},
 {"file":"Tests/ZenTermTests/Features/Tabs/SyncedPageTests.swift","text":"        let token = studio.tab.openDrawerPage(","character":32},
-{"file":"Tests/ZenTermTests/Features/Tabs/TabGeometryTests.swift","text":"            tab.openPage(.init(address: \"\", record: .init()), beside: pane, toward: .right, cwd: nil))","character":17},
-{"file":"Tests/ZenTermTests/Features/Tabs/TabPaneTransferTests.swift","text":"        let opened = try #require(source.tab.openPage(launch, beside: anchor, toward: .down, cwd: nil))","character":46}
+{"file":"Tests/ZenTermTests/Features/Tabs/TabGeometryTests.swift","text":"            tab.openPage(.init(address: \"\", record: .init()), beside: pane, toward: .right, cwd: nil))","character":17}
 ]
