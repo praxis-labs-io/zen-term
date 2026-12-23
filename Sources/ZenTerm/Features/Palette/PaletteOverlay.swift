@@ -114,6 +114,14 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
     private var laidOutRows: [LaidOutRow] = []
     var laidOutIdentities: [AnyHashable?] { laidOutRows.map(\.id) }
+    // Shown as an example with no session behind it: the height holds, no row offers actions and only Escape cancels.
+    var presentsSample = false {
+        didSet {
+            guard presentsSample != oldValue else { return }
+            if presentsSample { yieldWidthToWindow() }
+            reapplyKeymap()
+        }
+    }
     private(set) var selected = 0
     // False once an arrow or the pointer moved the selection. A subclass that reselects across a refresh carries it over.
     var selectionIsDefault = true
@@ -395,7 +403,8 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
         emptyLabel.isHidden = count != 0
         if count == 0 { emptyLabel.stringValue = emptyText(for: currentQuery) }
-        setListHeight(count == 0 ? Self.emptyListHeight : min(total + 2 * listVerticalInset, Self.maxListHeight))
+        let fitted = count == 0 ? Self.emptyListHeight : min(total + 2 * listVerticalInset, Self.maxListHeight)
+        setListHeight(presentsSample ? Self.maxListHeight : fitted)
         selected = defaultSelectionIndex()
         selectionIsDefault = true
         updateHighlight()
@@ -429,6 +438,37 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     var rowViews: [PaletteRowView] { laidOutRows.map(\.view) }
+
+    var queryField: NSTextField { searchField }
+
+    func resetQuery() {
+        searchField.stringValue = ""
+        queryDidChange()
+    }
+
+    var selectionFrameInWindow: NSRect? {
+        guard laidOutRows.indices.contains(selected), isSelectable(at: selected) else { return nil }
+        let row = laidOutRows[selected].view
+        return row.window == nil ? nil : row.convert(row.bounds, to: nil)
+    }
+
+    // Slides the highlight to the selected row from where another panel drew its own.
+    func glideSelection(fromWindow frame: NSRect) {
+        guard laidOutRows.indices.contains(selected), isSelectable(at: selected) else { return }
+        layoutSubtreeIfNeeded()
+        let row = laidOutRows[selected].view
+        fillSlide.placeInPlace { row.isSelected = false }
+        fillSlide.seedDeparture(.highlight, from: rowsStack.convert(frame, from: nil))
+        row.isSelected = true
+    }
+
+    private func queryDidChange() {
+        guard currentQuery != appliedQuery else { return }
+        appliedQuery = currentQuery
+        actionsMenu.close()
+        applyFilter(query: appliedQuery)
+        reloadRows()
+    }
 
     var currentQuery: String { String(searchField.stringValue.drop(while: \.isWhitespace)) }
 
@@ -508,10 +548,15 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     private func hasActions(at index: Int) -> Bool {
-        offersActions && menuGroups(at: index).joined().contains { $0.shortcut != .returnKey }
+        !presentsSample && offersActions && menuGroups(at: index).joined().contains { $0.shortcut != .returnKey }
     }
 
-    func owns(_ chord: Chord) -> Bool { offersActions && chord == Self.actionsChord }
+    func owns(_ chord: Chord) -> Bool { !presentsSample && offersActions && chord == Self.actionsChord }
+
+    // The backdrop's click. A sample has nowhere to close to.
+    override func dismiss() {
+        if !presentsSample { super.dismiss() }
+    }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard !isDismissing, let chord = Chord(event: event), owns(chord) else {
@@ -598,13 +643,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 }
 
 extension PaletteOverlay: NSTextFieldDelegate {
-    func controlTextDidChange(_ obj: Notification) {
-        guard currentQuery != appliedQuery else { return }
-        appliedQuery = currentQuery
-        actionsMenu.close()
-        applyFilter(query: appliedQuery)
-        reloadRows()
-    }
+    func controlTextDidChange(_ obj: Notification) { queryDidChange() }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
         switch sel {

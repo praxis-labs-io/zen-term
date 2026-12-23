@@ -87,6 +87,13 @@ final class RowFillSlide {
         resolve(mark)
     }
 
+    // The next row to take `mark` slides from `frame`, in host coordinates, as from a row that had just lost it.
+    func seedDeparture(_ mark: Mark, from frame: CGRect) {
+        guard let track = tracks[mark] else { return }
+        let stop = Motion.FillStop(frame: frame, color: fill(of: mark, on: nil).cgColor)
+        depart(track, row: nil, from: stop, generation: track.generation)
+    }
+
     var holdsKeyboardFocus: Bool { rows.allObjects.contains { $0.hasKeyboardFocus } }
 
     // A slide carries only its own mark's fill; a row keeping another mark paints that one over it.
