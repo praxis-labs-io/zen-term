@@ -69,6 +69,28 @@ final class ScratchAdoptionTests {
         #expect(!NavRegistry.shared.isLive(token: pane.token))
     }
 
+    @Test func aToggledScratchsPane_leavesWithTheLaunchThatRestartsIt() throws {
+        floats.toggle(.scratch)
+
+        let pane = try #require(floats.releaseScratch(in: tab))
+        defer { pane.content.terminal?.terminate(by: .agent) }
+
+        #expect(pane.launch != nil)
+        #expect(floats.scratch(in: tab) == nil)
+        #expect(!floats.isOpen)
+        #expect(spawned.first?.terminated == false)
+    }
+
+    @Test func aStartedScratchsPane_leavesWithTheTokenItsRestartNeeds() throws {
+        floats.startScratch(
+            in: tab, config: ShellLaunch.shell(cwd: nil), on: .thisMac, size: .zero, start: { _, _, _, _ in })
+
+        let pane = try #require(floats.releaseScratch(in: tab))
+        defer { pane.content.terminal?.terminate(by: .agent) }
+
+        #expect(pane.launch?.environment[NavSocketServer.paneTokenKey] == String(pane.token))
+    }
+
     @Test func aTabWithNoScratch_adoptsTheRestoredOne() {
         #expect(adopt())
         #expect(spawned.count == 1)

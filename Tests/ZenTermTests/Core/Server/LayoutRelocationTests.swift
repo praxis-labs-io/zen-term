@@ -155,6 +155,24 @@ struct LayoutRelocationTests {
         #expect(moved(to: Self.drawn("t1", bottom: "t2", key: key)).isEmpty)
     }
 
+    @Test func aPaneMovesBetweenScratchAndTheTreeOrADrawer_andOneStillInScratchStays() {
+        let key = UUID()
+        func holding(_ tree: String, bottom: String? = nil, scratch: String?) -> Tab {
+            var tab = Self.drawn(tree, bottom: bottom, key: key)
+            tab.scratch = scratch.map { Terminal(cwd: nil, terminal: $0) }
+            return tab
+        }
+        let open = Self.workspace(holding("t1", bottom: "t2", scratch: "t3"))
+        func moved(to tab: Tab) -> [LayoutRelocation.Pane] {
+            LayoutRelocation(from: [[open]], to: [Self.workspace(tab, key: open.key)], opening: 0).panes.map(\.pane)
+        }
+
+        #expect(moved(to: holding("t1", bottom: "t2", scratch: "t3")).isEmpty)
+        #expect(moved(to: holding("t3", bottom: "t2", scratch: "t1")) == [.terminal("t1"), .terminal("t3")])
+        #expect(moved(to: holding("t1", bottom: "t3", scratch: "t2")) == [.terminal("t2"), .terminal("t3")])
+        #expect(moved(to: holding("t1", bottom: "t2", scratch: nil)).isEmpty)
+    }
+
     @Test func aDrawersPaneAnotherTabListsMovesFromTheTabThatHasItOpen() {
         let (a, b) = (Self.drawn("t1", bottom: "t2", key: UUID()), Self.tab("t3"))
         let open = Self.workspace(a, b)

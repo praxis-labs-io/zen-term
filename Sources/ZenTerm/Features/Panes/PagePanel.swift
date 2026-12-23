@@ -18,7 +18,7 @@ struct PagePanel {
     let onAddressBegin: () -> Void
     let onFocusRequest: () -> Void
 
-    func host(for page: PageSurface) -> PanelHostView {
+    func header(for page: PageSurface) -> PaneHeader {
         let header = PaneHeader(
             content: PaneCanvasController.pageHeaderContent(page, workspace: workspace), controls: controls,
             onControl: { [weak page, onControl] control in
@@ -43,13 +43,13 @@ struct PagePanel {
             of: page, workspace: workspace, openPages: openPages, recent: recent, focus: focusOpenPage,
             open: openRecentPage)
         header.onAddressEnd = { [weak page] in page?.focus() }
-        page.view.wantsLayer = true
-        page.view.layer?.cornerRadius = ChromeMetrics.Radius.control
-        page.view.layer?.cornerCurve = .continuous
-        page.view.layer?.masksToBounds = true
-        let host = PanelHostView(content: page.view, header: header, onFocusRequest: onFocusRequest)
-        host.onThemeChange = { [weak page] in page?.theme = PageTheme.variables() }
         Self.refresh(header, showing: page, workspace: workspace)
+        return header
+    }
+
+    func host(for page: PageSurface) -> PanelHostView {
+        let host = PanelHostView(content: page.view, header: header(for: page), onFocusRequest: onFocusRequest)
+        host.onThemeChange = { [weak page] in page?.theme = PageTheme.variables() }
         return host
     }
 
@@ -65,6 +65,10 @@ extension PageSurface {
         loading address: String, in folder: URL?, restoring stored: LayoutDocument.Page?, token: Int,
         on machine: ShellMachine, images: PageImageStore
     ) {
+        view.wantsLayer = true
+        view.layer?.cornerRadius = ChromeMetrics.Radius.control
+        view.layer?.cornerCurve = .continuous
+        view.layer?.masksToBounds = true
         theme = PageTheme.variables()
         tunnel = machine.name.map { PageForwards.shared.tunnel(on: $0) }
         agentNavigation = stored?.agentNavigation.map { PageAgentNavigation(id: $0.id, url: $0.url) }

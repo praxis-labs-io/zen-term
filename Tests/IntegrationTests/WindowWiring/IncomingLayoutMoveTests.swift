@@ -53,7 +53,7 @@ final class IncomingLayoutMoveTests: WindowTestCase {
     // Another Mac's document, changed from what the windows show. Addresses are read before it applies, as a rebuilt
     // surface has none yet.
     private func applyDocument(
-        opening opened: UUID? = nil, in target: WindowController? = nil,
+        opening opened: UUID? = nil, in target: WindowController? = nil, running: [LiveTerminal] = [],
         _ change: (inout [LayoutDocument.Workspace]) throws -> Void
     ) throws {
         let known = Dictionary(
@@ -67,8 +67,9 @@ final class IncomingLayoutMoveTests: WindowTestCase {
         var workspaces = windows.flatMap { $0.layout(address: address) }
         try change(&workspaces)
         let document = try LayoutDocument.decode(LayoutDocument(workspaces: workspaces).encoded())
-        let restored = LayoutRestore(document: document, live: live, views: [], configs: [], repoRoot: { _ in nil })
-            .windows.flatMap(\.workspaces)
+        let restored = LayoutRestore(
+            document: document, live: live + running, views: [], configs: [], repoRoot: { _ in nil }
+        ).windows.flatMap(\.workspaces)
         IncomingLayout(
             workspaces: document.workspaces, machine: nil, opening: restored.filter { $0.layout.key == opened },
             gaining: Dictionary(uniqueKeysWithValues: restored.map { ($0.layout.key, $0) }), address: address,
@@ -144,6 +145,128 @@ final class IncomingLayoutMoveTests: WindowTestCase {
         XCTAssertEqual(spawned.count, started)
         XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
         XCTAssertEqual(detached, [])
+    }
+
+    func test_anotherMacsSwapWithScratch_keepsBothSurfacesAndTheirTokens() throws {
+        let c = makeWindow()
+        let id = try XCTUnwrap(c.activeWorkspace.activeID)
+        c.controller(id)?.split(.vertical)
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        let moved = try XCTUnwrap(c.controller(id)?.paneHandles.last)
+        let displaced = try XCTUnwrap(c.floats.scratch(in: id))
+
+        try applyDocument { workspaces in
+            let terminals = workspaces[0].tabs[0].panes.terminals
+            let scratch = try XCTUnwrap(workspaces[0].tabs[0].scratch)
+            workspaces[0].tabs[0].panes = Self.row(.leaf(terminals[0]), scratch)
+            workspaces[0].tabs[0].scratch = terminals[1]
+        }
+
+        XCTAssertEqual(c.floats.scratch(in: id)?.token, moved.token)
+        XCTAssertTrue(c.floats.scratch(in: id)?.surface === moved.surface)
+        XCTAssertTrue(c.controller(id)?.paneHandles.last?.surface === displaced.surface)
+        XCTAssertEqual(c.controller(id)?.paneHandles.last?.token, displaced.token)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+        XCTAssertEqual(detached, [])
+    }
+
+    func test_anotherMacsSwapWithAShownScratch_showsThePaneThatArrives() throws {
+        let c = makeWindow()
+        let id = try XCTUnwrap(c.activeWorkspace.activeID)
+        c.controller(id)?.split(.vertical)
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        let moved = try XCTUnwrap(c.controller(id)?.paneHandles.last)
+
+        try applyDocument { workspaces in
+            let terminals = workspaces[0].tabs[0].panes.terminals
+            let scratch = try XCTUnwrap(workspaces[0].tabs[0].scratch)
+            workspaces[0].tabs[0].panes = Self.row(.leaf(terminals[0]), scratch)
+            workspaces[0].tabs[0].scratch = terminals[1]
+        }
+
+        XCTAssertTrue(c.floats.shownSurface === moved.surface)
+    }
+
+    func test_aScratchWithNoAddress_orOneTheLayoutAlsoLists_startsNothingHere() throws {
+        let c = makeWindow()
+        let id = try XCTUnwrap(c.activeWorkspace.activeID)
+
+        try applyDocument { $0[0].tabs[0].scratch = LayoutDocument.Terminal(cwd: "/tmp") }
+        XCTAssertNil(c.floats.scratch(in: id))
+
+        try applyDocument { $0[0].tabs[0].scratch = $0[0].tabs[0].panes.terminals[0] }
+        XCTAssertNil(c.floats.scratch(in: id))
+        XCTAssertEqual(spawned.count, 1)
+    }
+
+    func test_aSecondScratchFoundForATab_joinsTheEndOfItsLayout() throws {
+        let c = makeWindow()
+        let id = try XCTUnwrap(c.activeWorkspace.activeID)
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        spawned.last?.hasTakenInput = true
+        let own = try XCTUnwrap(c.floats.scratch(in: id)?.token)
+        let key = try XCTUnwrap(c.controller(id)?.key)
+        let found = LiveTerminal(address: "t99", cwd: "/tmp", labels: [ServerLabel.pane: "9099"])
+
+        XCTAssertTrue(c.adoptScratch(found, forTab: key))
+
+        XCTAssertEqual(c.floats.scratch(in: id)?.token, own)
+        XCTAssertEqual(c.controller(id)?.paneHandles.map(\.token).last, 9099)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+    }
+
+    func test_aRestoredTab_putsThePaneItsScratchHeldBackInScratch() throws {
+        let c = makeWindow()
+        let scratch = LayoutDocument.Terminal(
+            cwd: "/tmp", terminal: "t77", record: PaneRecord(name: "notes", labelsPending: true))
+        let running = LiveTerminal(
+            address: "t77", cwd: "/tmp",
+            labels: ServerLabel.forTool(tab: nil, workspace: nil).merging([ServerLabel.pane: "9077"]) { $1 })
+
+        let key = UUID()
+        try applyDocument(running: [running]) { workspaces in
+            workspaces[0].tabs.append(
+                LayoutDocument.Tab(
+                    key: key, name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/tmp")),
+                    drawers: LayoutDocument.Drawers(), scratch: scratch, floats: []))
+        }
+
+        let id = try XCTUnwrap(c.allTabIDs.first { c.controller($0)?.key == key })
+        XCTAssertEqual(c.floats.scratch(in: id)?.token, 9077)
+        XCTAssertEqual(c.floats.scratch(in: id)?.record.name, "notes")
+        XCTAssertFalse(c.floats.isOpen)
+    }
+
+    func test_anotherMacsPageMoveIntoScratch_keepsThePage_andATabItOpensRestoresItsOwn() throws {
+        let c = makeWindow()
+        let id = try XCTUnwrap(c.activeWorkspace.activeID)
+        let anchor = try XCTUnwrap(c.controller(id)?.focusedPaneToken)
+        let token = try XCTUnwrap(
+            c.openPage(PageLaunch(address: "about:blank"), beside: anchor, in: id, toward: .right, cwd: nil))
+        let page = try XCTUnwrap(c.page(token: token)?.page.page)
+        let key = UUID()
+
+        try applyDocument { workspaces in
+            let terminals = workspaces[0].tabs[0].panes.terminals
+            workspaces[0].tabs[0].panes = .leaf(terminals[0])
+            workspaces[0].tabs[0].scratch = terminals[1]
+            workspaces[0].tabs.append(
+                LayoutDocument.Tab(
+                    key: key, name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/tmp")),
+                    drawers: LayoutDocument.Drawers(),
+                    scratch: LayoutDocument.Terminal(
+                        cwd: "/tmp", page: LayoutDocument.Page(url: "about:blank", token: 9088)),
+                    floats: []))
+        }
+
+        XCTAssertEqual(c.floats.scratch(in: id)?.token, token)
+        XCTAssertTrue(c.floats.scratch(in: id)?.page === page)
+        XCTAssertTrue(page.delegate === c.controller(id), "a hidden Scratch's page reports to no one")
+        let opened = try XCTUnwrap(c.allTabIDs.first { c.controller($0)?.key == key })
+        XCTAssertEqual(c.floats.scratch(in: opened)?.token, 9088)
+        XCTAssertNotNil(c.floats.scratch(in: opened)?.page)
     }
 
     func test_anotherMacsPageMoveBetweenOpenTabs_keepsThePage() throws {

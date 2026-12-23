@@ -4,7 +4,8 @@ import TabKit
 extension ControlResponder {
     static let paneMoveNeeds =
         "pane.move needs one of: a toward (left, right, up or down), "
-        + "a tab, new_tab, or an edge (bottom or right). A workspace goes with new_tab, and a tab can go with an edge."
+        + "a tab, new_tab, an edge (bottom or right), or scratch. A workspace goes with new_tab, and a tab can go "
+        + "with an edge or scratch."
 
     func movePaneToAContainer(_ request: ControlRequest) -> ControlReply {
         terminalOrPage(request).flatMap { window, _, token in
@@ -30,11 +31,14 @@ extension ControlResponder {
         of request: ControlRequest, in window: WindowController
     ) -> Result<PaneMove.Destination, ControlError> {
         let edge = request.args.edge.map { DrawerEdge($0) }
+        let toScratch = request.args.scratch == true
         if let edge, request.args.tab == nil { return .success(.drawer(edge, of: nil)) }
+        if toScratch, request.args.tab == nil { return .success(.scratch(of: nil)) }
         if let address = request.args.tab {
             return tab(address, for: request).flatMap { place in
                 place.window === window
-                    ? .success(edge.map { .drawer($0, of: place.id) } ?? .tab(place.id))
+                    ? .success(
+                        toScratch ? .scratch(of: place.id) : edge.map { .drawer($0, of: place.id) } ?? .tab(place.id))
                     : .failure(ControlError(.refused, "A pane cannot move to another window."))
             }
         }
@@ -53,7 +57,8 @@ extension ControlResponder {
         let code: ControlErrorCode =
             switch refusal {
             case .float: .badRequest
-            case .sameTab, .sameDrawer, .onlyPane, .onlyPaneInLayout, .otherMachine, .offline, .focusMode, .endsWork:
+            case .sameTab, .sameDrawer, .sameScratch, .onlyPane, .onlyPaneInLayout, .otherMachine, .offline,
+                .focusMode, .endsWork:
                 .refused
             case .noRoom, .notStarted: .failed
             case .gone: .notFound

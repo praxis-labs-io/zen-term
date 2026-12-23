@@ -70,8 +70,10 @@ struct OrphanPlacerMachineTests {
         await placeAppeared(placer)
 
         #expect(window.placed.map(\.address) == [float.address], "the listing missed another machine's terminal")
-        #expect(window.adoptedScratch == [scratch.address], "a machine's Scratch never went to its tab")
-        #expect(server.isWithheld(secondScratch.address), "a second Scratch for a tab kept running")
+        #expect(
+            window.adoptedScratch == [scratch.address, secondScratch.address],
+            "a machine's Scratch never went to its tab")
+        #expect(!server.isWithheld(secondScratch.address), "the pass ended a second Scratch its tab took")
         #expect(server.isWithheld(untabbedScratch.address), "a Scratch with no tab kept running")
         #expect(server.isWithheld(toolFloat.address), "a machine's leftover tool float kept running")
         #expect(!server.isWithheld(theirScratch.address), "the pass ended another app's Scratch")

@@ -314,8 +314,9 @@ alive: `PaneCanvasController.release` and `PaneFloats.release` give up a `PaneIn
 `PaneContent`, the token, the `SurfaceID` and the record, and `receive` on either files it in the other tab, so
 nothing detaches or restarts. `TabController` releases and receives a drawer's pane the same way. A move onto an occupied
 drawer swaps: `PaneCanvasController.exchange` puts the drawer's pane in the leaf the moved pane held, so every split
-and ratio stays. `WindowWorkspacesCoordinator.movePane` moves the pane's attention entry, relabels
-its terminal for the new tab and workspace, and closes a tab left with no tiled pane. An incoming layout uses the
+and ratio stays. Scratch gives up and takes a pane by `ToolFloatController.releaseScratch` and `receiveScratch`, and swaps
+as a drawer does. `WindowWorkspacesCoordinator.movePane` moves the pane's attention entry, relabels
+its terminal for the new tab and workspace, sets or clears `zen.tool` when Scratch is involved, and closes a tab left with no tiled pane. An incoming layout uses the
 same release.
 
 Move Pane To and Move Tab To open `MovePickerOverlay`. `MoveDestinations` builds its rows and leaves out every
@@ -351,6 +352,10 @@ unblocked `PaneRecord.parent` agent.
 **A drawer can hold a page.** `TabController` keeps one `Drawer` per edge: its `PaneContent`, panel and
 token, and the record a pane brings when it moves in. `PagePanel` builds the header and host for a page in a pane or a drawer. A drawer's page runs no
 program, so it counts as no busy or hidden running drawer, and closing it frees the edge for a shell.
+
+**Scratch can hold a page.** `LiveFloat` holds its `PaneContent`, and the page's delegate stays the tab. Its
+`PaneHandle.location` is `.scratch`, which `zen` reads as it reads a split. An agent's page float is `.float`, which
+`PageResponder.floatRefusal` keeps unread.
 
 **A page loads any http address.** The bundle's Info.plist, which `bin/package-app` writes, sets
 `NSAllowsArbitraryLoadsInWebContent`: App Transport Security stops applying to WebKit, and the app's
@@ -501,7 +506,8 @@ and mints the stored token when it is free. A page whose parent has no live term
 restore, as it would have when its parent closed. Another writer's tree matches a page leaf by
 its token, so the page keeps its history and the URL shown here until an agent navigates it. A drawer's page is stored in its
 edge and restores there, open or closed as it was. A page in another machine's
-workspace loads its URL on the Mac that shows it. A document with an agent-owned page uses schema
+workspace loads its URL on the Mac that shows it. A document with a page in Scratch uses schema 5,
+since an older app would drop the page on its next write. One with an agent-owned page elsewhere uses schema
 4 so older clients cannot reopen the page in the person's website store or remove its ownership.
 A document with other pages uses schema 3. A document without pages uses schema 2.
 
@@ -1808,7 +1814,7 @@ reports none.
   `zen.workspace` and `zen.tab` hold the workspace's and tab's document keys, and `zen.pane` the
   pane's `$ZEN_PANE` token. `TerminalServer.runRequest` adds `zen.started-by`, the core id of the
   app's own server, because two Macs' apps mint the same tokens on one server. Scratch and a tool float carry `zen.tool` with the float's id
-  (`scratch` for Scratch) and no token.
+  (`scratch` for Scratch). Scratch carries its pane's token too, and a tool float carries none.
   It runs the terminal first, then starts the surface on the external backend and attaches,
   so a server that cannot run it leaves the pane to start directly, and the surface reports
   `TerminalLinkState.direct`. The server reflows the
@@ -1936,7 +1942,7 @@ reports none.
   banner, so closing the window posts nothing. A click reopens the last layout and focuses the
   pane whose surface the server binds to that address, once the reattach lands.
 - **Each machine's layout lives in its server's `zenterm` document.** `LayoutDocument` holds
-  that machine's workspaces in order, each with its tabs by key, pane tree, drawers and pane floats,
+  that machine's workspaces in order, each with its tabs by key, pane tree, drawers, Scratch and pane floats,
   and each pane's folder and terminal address. A pane's token, and the name, parent and outlive-parent
   flag `zen` gave it, are not stored for a pane with a server terminal: its terminal's `zen.pane`,
   `zen.name`, `zen.parent` and `zen.outlive-parent` labels hold them, so every Mac reads the same, and a
@@ -1962,8 +1968,9 @@ reports none.
   since the base onto the stored copy by workspace key, tab key and pane, and it writes again, up to five
   times. `LayoutTabMerge` tells panes apart by terminal address or page token: a pane either Mac added
   stays, one either Mac closed goes, and a terminal both placed is held once, in the tree over a drawer
-  over a float. When both filled one drawer, this Mac's pane keeps it and the stored one joins the tree. A pane one Mac
-  moved to a drawer goes back to the tree when the other closed every other tiled pane. A tab or workspace one Mac closed stays with only the panes another added to its trees
+  over Scratch over a float. When both filled one drawer or Scratch, this Mac's pane keeps it and the stored one joins the tree. An
+  older app drops a Scratch terminal from what it writes, so its absence there closes no pane the other Mac moved out. A pane one Mac
+  moved to a drawer or Scratch goes back to the tree when the other closed every other tiled pane. A tab or workspace one Mac closed stays with only the panes another added to its trees
   meanwhile. A workspace this Mac moved goes to its new place, and its worktrees opened elsewhere go with it. When both changed the tree, the stored one's split ratios stand. The base is this Mac's capture, never the merge, so a merge reads only this Mac's own
   edits as its change. Any field change an older app cannot ignore bumps
   `LayoutDocument.currentSchema`, since apps of several versions write the same document. A
@@ -1989,9 +1996,9 @@ reports none.
   stored copy, or a write that merged onto another writer's change, shows that copy live through
   `AppDelegate.applyLayout`, one document at a time. `IncomingLayout`
   first hands over what moved: `LayoutRelocation` plans, from the document and what every window shows, each open tab,
-  tiled pane, drawer pane and float the document lists in another container and no longer in its own. Then every window
+  tiled pane, drawer pane, Scratch pane and float the document lists in another container and no longer in its own. Then every window
   releases, places and closes in turn (`WindowLayoutChange`), so nothing closes before its new container holds it. A
-  released pane waits live in `LayoutTransit`, and the tree, drawer or floats that list it take it from there. A thing that
+  released pane waits live in `LayoutTransit`, and the tree, drawer, Scratch or floats that list it take it from there. A thing that
   changes window is detached instead and built again under the same token, and its Scratch is adopted. A new workspace builds as a restore builds
   it, in the window holding its machine's others, else the key window. Each window's workspaces take the
   document's order. Windows that share a machine cannot show that order across them, so a launch takes their order as
@@ -2008,7 +2015,7 @@ reports none.
   A drawer or pane float the document adds to a kept tab, on an address the tab does not show, opens
   hidden as a restore opens it. A drawer takes the terminal the document names in place of another, which detaches, and
   keeps its own when the document names none. A pane that moves into a drawer shows it. An added pane attaches as an adoption does, so a terminal
-  gone meanwhile ends it rather than starting a fresh shell. A page the document adds to a drawer takes the
+  gone meanwhile ends it rather than starting a fresh shell. Scratch follows the drawer's rules, but stays hidden when a pane moves in. A page the document adds to a drawer takes the
   edge from a shell, which detaches, and a drawer's page the document dropped closes. Whether one shows stays per Mac, so in an open drawer a page that replaces a page shows,
   and so does a terminal that replaces any pane.
   `LayoutRecorder.applying` then takes what the app shows as written and the slot takes it as its
@@ -2136,14 +2143,15 @@ reports none.
   found in any window and across relaunches by its fixed key
   (`WorkspaceController.recoveredKey`). Nothing placed is selected. An adopted terminal that
   ended before its pane attached closes the pane, where a restored pane starts a fresh shell.
-- **A live Scratch terminal reattaches as its tab's hidden Scratch.** The window holding the
+- **A live Scratch terminal the layout does not name reattaches as its tab's hidden Scratch.** The window holding the
   tab its `zen.tab` label names attaches it at the Scratch card's size, so it counts as a
   running float in that tab like any hidden Scratch, and the next toggle shows it. One with no
-  tab label, a second one for a tab, or one whose tab did not come back is ended, as is any
+  tab label or whose tab did not come back is ended, as is any
   other tool float's terminal a crash left, since no pane holds it. A Scratch
   the tab opened while the load ran late gives way to it, as the fresh launch window does, and
   the restored one shows in its place if it was showing. One that has taken input stays, and
-  the restored one counts as a second one for the tab. Another machine's Scratch and tool
+  the restored one joins the end of the tab's layout, or opens as a tab when the layout has no room. So does a
+  second one found for a tab, as two Macs can each start one. Another machine's Scratch and tool
   floats follow the same rules, but only the ones this app started (`zen.started-by`), since
   another Mac's app runs its own on a shared machine. Each machine gets that pass once a launch,
   never again on a reconnect: on the first listing after its own layout document settles

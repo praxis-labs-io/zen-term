@@ -15,6 +15,7 @@ nonisolated enum ReservedChord: Hashable, Sendable {
     case movePaneTo, moveTabTo
     case movePaneToNewTab
     case movePaneToDrawer(DrawerEdge)
+    case movePaneToScratch
     case toggleBottomDrawer
     case toggleRightDrawer
     case toggleZoom

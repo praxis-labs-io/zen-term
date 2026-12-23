@@ -30,7 +30,7 @@ zen pane arrange tests --equalize-all        # even out every one in the tab
   `bounds`.
 - The user's focus stays where it is. Pass `--focus` only when the user asked to
   see the result.
-- A drawer and a float are not in the layout, so neither moves this way.
+- A drawer, Scratch and a float are not in the layout, so none moves this way.
 - They need ZenTerm running on this Mac, and exit 3 without it.
 - Move only a pane you started, or one the user names.
 
@@ -40,7 +40,7 @@ A refusal exits 1 with a code:
 | --- | --- |
 | `refused` | it is already at that edge, it has no row or column to change, its tab is in Focus Mode, or its machine is not connected |
 | `failed` | the panes don't fit that way: each needs 320 by 240 points |
-| `bad_request` | it is a drawer or a float |
+| `bad_request` | it is in a drawer or Scratch, or it is a float |
 | `not_found` | no pane has that address, name or token |
 | `ambiguous` | more than one pane has that name |
 
@@ -67,8 +67,8 @@ zen pane move tests --new-tab --workspace api   # to a new tab in another worksp
 - The user's focus stays where it is. Pass `--focus` only when the user asked to
   see the pane.
 - A tab in Focus Mode takes no pane, and a pane leaving a tab ends Focus Mode there.
-- A drawer's pane moves too. `--tab` with its own tab puts it back in that tab's
-  layout. A float does not move.
+- A drawer's or Scratch's pane moves too. `--tab` with its own tab puts it back in
+  that tab's layout. An agent's float does not move.
 
 A refusal exits 1 with a code:
 
@@ -102,6 +102,34 @@ A refusal exits 1 with a code:
 | --- | --- |
 | `refused` | it is already in that drawer, it is the only pane in its tab's layout and that tab's drawer is empty, or a move to another tab would be refused |
 | `bad_request` | it is a float, or the command names `--dir` or `--new-tab` too |
+| `not_found` | no pane or tab has that address, name or token |
+
+## Move a pane into Scratch
+
+```sh
+zen pane move tests --scratch                # its own tab's Scratch
+zen pane move tests --tab w1.t3 --scratch    # another tab's Scratch
+zen pane move notes --tab w1.t1              # out again, to the end of a tab's layout
+zen pane move notes --drawer bottom          # out again, into a drawer
+```
+
+- Scratch is the one float a tab has of its own. A pane, a page included, keeps
+  running in it while it is hidden.
+- Scratch stays hidden when a pane moves in, unless you pass `--focus`.
+- Scratch holds one pane. A pane already there takes the exact place the moved
+  pane left, so the two swap and nothing ends.
+- It prints the tiled panes of the tab, so a pane in Scratch is not listed.
+  `zen list` shows it as a float.
+- The rules for a move to another tab apply, but Focus Mode in the target tab
+  does not stop it. An empty Scratch takes the last tiled pane of another tab,
+  and that tab closes. A swap closes nothing.
+
+A refusal exits 1 with a code:
+
+| Code | Means |
+| --- | --- |
+| `refused` | it is already in that Scratch, it is the only pane in its tab's layout and that tab's Scratch is empty, or a move to another tab would be refused |
+| `bad_request` | it is an agent's float, or the command names `--dir`, `--new-tab` or `--drawer` too |
 | `not_found` | no pane or tab has that address, name or token |
 
 ## Move a workspace

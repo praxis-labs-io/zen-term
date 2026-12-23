@@ -298,4 +298,78 @@ struct LayoutMergePaneMoveTests {
         #expect(Self.merged(base: [base], mine: [closed], stored: [moved]) == [closed])
         #expect(Self.merged(base: [base], mine: [moved], stored: [closed]) == [closed])
     }
+
+    private static func scratching(_ tab: Tab, _ panes: Pane, _ address: String?, bottom: String? = nil) -> Tab {
+        var tab = showing(tab, panes, bottom: bottom)
+        tab.scratch = address.map { LayoutDocument.Terminal(cwd: "/a", terminal: $0) }
+        return tab
+    }
+
+    @Test func aPaneMovedBetweenTheTreeAndScratchIsHeldOnce_whileTheOtherSideSplits() {
+        let tiled = Self.scratching(source, Self.row("t1", "t2"), nil)
+        let held = Self.scratching(source, Self.leaf("t1"), "t2")
+
+        for (base, moved, split) in [
+            (tiled, held, Self.scratching(source, Self.row("t1", "t2", "t4"), nil)),
+            (held, tiled, Self.scratching(source, Self.row("t1", "t4"), "t2")),
+        ] {
+            for (mine, stored) in [(moved, split), (split, moved)] {
+                let merged = Self.merged(base: base, mine: mine, stored: stored)
+
+                #expect(Self.served(in: merged) == ["t1", "t2", "t4"])
+                #expect(merged?.scratch == moved.scratch)
+            }
+        }
+    }
+
+    @Test func twoSidesFillingAnEmptyScratch_putTheStoredPaneInTheLayout() {
+        let base = Self.scratching(source, Self.row("t1", "t2"), nil)
+
+        let merged = Self.merged(
+            base: base, mine: Self.scratching(source, base.panes, "t8"),
+            stored: Self.scratching(source, base.panes, "t9"))
+
+        #expect(merged?.scratch?.terminal == "t8")
+        #expect(merged?.panes == Self.row("t1", "t2", "t9"))
+    }
+
+    @Test func scratchEndedOnOneSideStaysEnded() {
+        let base = Self.scratching(source, Self.row("t1", "t2"), "t9")
+        let ended = Self.scratching(source, base.panes, nil)
+        let split = Self.scratching(source, Self.row("t1", "t2", "t4"), "t9")
+
+        for (mine, stored) in [(ended, split), (split, ended)] {
+            #expect(Self.served(in: Self.merged(base: base, mine: mine, stored: stored)) == ["t1", "t2", "t4"])
+        }
+    }
+
+    @Test func aPaneMovedOutOfScratchStays_whenAnOlderAppDroppedScratchFromTheStoredCopy() {
+        let base = Self.scratching(source, Self.row("t1", "t2"), "t9")
+        let dropped = Self.scratching(source, base.panes, nil)
+        let tiled = Self.scratching(source, Self.row("t1", "t2", "t9"), nil)
+        let drawn = Self.scratching(source, base.panes, nil, bottom: "t9")
+
+        #expect(Self.merged(base: base, mine: tiled, stored: dropped) == tiled)
+        #expect(Self.merged(base: base, mine: drawn, stored: dropped) == drawn)
+    }
+
+    @Test func aPaneMovedIntoScratchKeepsTheTab_whenTheOtherSideClosedTheRest() {
+        let base = Self.scratching(source, Self.row("t1", "t2"), nil)
+        let mine = Self.scratching(source, Self.leaf("t1"), "t2")
+        let stored = Self.scratching(source, Self.leaf("t2"), nil)
+
+        let merged = Self.merged(base: base, mine: mine, stored: stored)
+
+        #expect(merged?.panes == Self.leaf("t2"))
+        #expect(merged?.scratch == nil)
+    }
+
+    @Test func aPaneTwoSidesMovedToTwoTabsLeavesScratchWhereTheStoredCopyLacksIt() {
+        let base = Self.workspace("/a", [Self.scratching(source, Self.leaf("t1"), "t2"), target, other])
+        let left = Self.scratching(source, Self.leaf("t1"), nil)
+        let mine = Self.holding(base, [left, Self.scratching(target, Self.leaf("t3"), "t2"), other])
+        let stored = Self.holding(base, [left, target, Self.showing(other, Self.row("t5", "t2"))])
+
+        #expect(Self.merged(base: [base], mine: [mine], stored: [stored]) == [stored])
+    }
 }

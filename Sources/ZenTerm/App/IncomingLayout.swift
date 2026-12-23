@@ -28,7 +28,8 @@ struct IncomingLayout {
         let tokens = changes.reduce(into: [:]) { $0.merge($1.tokensLetGo) { first, _ in first } }
         for change in changes { change.place(opening: change.owner === target ? opening : [], naming: tokens) }
         for change in changes { change.close() }
-        for (tab, terminal) in changes.flatMap(\.scratchesLetGo) {
+        let named = Set(workspaces.flatMap(\.tabs).compactMap(\.scratch?.terminal))
+        for (tab, terminal) in changes.flatMap(\.scratchesLetGo) where !named.contains(terminal.address) {
             _ = windows.first { $0.adoptScratch(terminal, forTab: tab) }
         }
     }

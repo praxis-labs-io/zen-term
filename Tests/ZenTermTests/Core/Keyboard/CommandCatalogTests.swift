@@ -57,8 +57,7 @@ final class CommandCatalogTests: XCTestCase {
                 "Move Pane Left", "Move Pane Right", "Move Pane Up", "Move Pane Down",
                 "Flip Vertical", "Flip Horizontal", "Rotate Panes", "Equalize Panes", "Equalize All Panes",
                 "Move Pane To…", "Move Pane to New Tab", "Move Pane to Bottom Drawer", "Move Pane to Right Drawer",
-                "Focus Mode",
-                "Close Pane",
+                "Move Pane to Scratch", "Focus Mode", "Close Pane",
                 "Scroll Mode", "Find in Scrollback", "Find Selection",
                 "Scroll Page Up", "Scroll Page Down", "Scroll to Top", "Scroll to Bottom",
                 "Jump to Previous Prompt", "Jump to Next Prompt", "Scroll to Selection",
@@ -181,6 +180,7 @@ final class CommandCatalogTests: XCTestCase {
             ReservedChord.movePaneToNewTab.actionToken,
             ReservedChord.movePaneToDrawer(.bottom).actionToken,
             ReservedChord.movePaneToDrawer(.right).actionToken,
+            ReservedChord.movePaneToScratch.actionToken,
         ]
         let unbound = listed.union(
             PagePlacement.allCases.map { ReservedChord.newPage($0).actionToken })

@@ -285,6 +285,35 @@ final class LayoutDocumentTests: XCTestCase {
             try written(document()), LayoutDocument.pagelessSchema, "a document with no page shut out older apps")
     }
 
+    func test_onlyAPageInScratchRaisesTheSchema_andBothKindsRoundTrip() throws {
+        func document(scratch: LayoutDocument.Terminal?) -> LayoutDocument {
+            LayoutDocument(workspaces: [
+                LayoutDocument.Workspace(
+                    key: UUID(), folder: "/repo", configured: true, name: nil, pinnedName: nil, worktree: nil,
+                    tabs: [
+                        LayoutDocument.Tab(
+                            key: UUID(), name: nil, panes: .leaf(terminal("/repo", "t1")), drawers: .init(),
+                            scratch: scratch, floats: [])
+                    ])
+            ])
+        }
+        let shell = document(scratch: terminal("/repo", "t2"))
+        let page = document(
+            scratch: LayoutDocument.Terminal(
+                cwd: "/repo", page: LayoutDocument.Page(url: "http://localhost:3000/a", token: 12)))
+
+        XCTAssertEqual(shell.schema, 2, "a shell in Scratch shut out older apps")
+        XCTAssertEqual(page.schema, 5, "an older app would drop the page on its next write")
+        for written in [shell, page] {
+            XCTAssertEqual(try LayoutDocument.decode(written.encoded()), written)
+        }
+        XCTAssertEqual(shell.workspaces[0].tabs[0].terminals.map(\.terminal), ["t1", "t2"])
+        XCTAssertNil(shell.removingTerminals(["t2"]).workspaces[0].tabs[0].scratch)
+        XCTAssertEqual(
+            shell.stored(on: nil, core: nil, ids: .init(core: "c1")).seen(from: "air", ids: .init(core: "c2"))
+                .workspaces[0].tabs[0].scratch?.terminal, "air/t2")
+    }
+
     func test_aPaneWithNoServerTerminal_keepsItsRecord() {
         let record = PaneRecord(name: "review", parent: 1)
 

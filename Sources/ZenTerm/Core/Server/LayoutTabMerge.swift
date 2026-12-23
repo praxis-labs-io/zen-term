@@ -18,15 +18,16 @@ nonisolated enum LayoutTabMerge {
 
     private typealias Identified = (id: PaneIdentity, terminal: Terminal)
 
-    // A drawer both sides filled keeps `mine`, and the pane `stored` put there joins the layout.
+    // A drawer or Scratch both sides filled keeps `mine`, and the pane `stored` put there joins the layout.
     // Nil when the two sides closed every pane between them. With no `base`, both sides added the tab.
     static func merged(base: Tab?, mine: Tab, stored: Tab) -> Tab? {
         let closed = served(base?.terminals ?? []).subtracting(
-            served(mine.terminals).intersection(served(stored.terminals)))
+            served(mine.terminals).intersection(served(stored.terminals))
+        ).subtracting(movedOutOfScratch(of: base, by: [mine, stored]))
         guard
             var panes = mergedPanes(base: base?.panes, mine: mine.panes, stored: stored.panes)
                 .flatMap({ keeping($0, where: { !closed.contains($0) }) })
-                ?? leftInDrawer(base: base, mine: mine, stored: stored).map(Pane.leaf)
+                ?? leftOutsideTree(base: base, mine: mine, stored: stored).map(Pane.leaf)
         else { return nil }
         var shown = served(panes.terminals).union(closed)
         func unshown(_ terminal: Terminal?) -> Terminal? {
@@ -40,24 +41,41 @@ nonisolated enum LayoutTabMerge {
             bottom: unshown(
                 changed(base: base?.drawers.bottom, mine: mine.drawers.bottom, stored: stored.drawers.bottom)),
             right: unshown(changed(base: base?.drawers.right, mine: mine.drawers.right, stored: stored.drawers.right)))
+        let scratch = unshown(changed(base: base?.scratch, mine: mine.scratch, stored: stored.scratch))
         let floats = mergedFloats(base: base?.floats ?? [], mine: mine.floats, stored: stored.floats).filter {
             unshown($0.pane) != nil
         }
-        for (id, terminal) in identified([stored.drawers.bottom, stored.drawers.right].compactMap { $0 })
+        for (id, terminal) in identified(outsideTree(stored))
         where id.isServed && shown.insert(id).inserted {
             panes = inserting(terminal, id, into: panes, asIn: stored.panes)
         }
         return Tab(
             key: stored.key, name: changed(base: base?.name, mine: mine.name, stored: stored.name), panes: panes,
-            drawers: drawers, floats: floats, recipe: mergedRecipe(base: base, mine: mine, stored: stored, in: panes))
+            drawers: drawers, scratch: scratch, floats: floats,
+            recipe: mergedRecipe(base: base, mine: mine, stored: stored, in: panes))
+    }
+
+    // An older app drops Scratch from the document it writes, so a terminal one side moved out of it is not closed by
+    // the other side's lack of it.
+    private static func movedOutOfScratch(of base: Tab?, by sides: [Tab]) -> Set<PaneIdentity> {
+        guard let terminal = base?.scratch, terminal.page == nil else { return [] }
+        let elsewhere = sides.flatMap { side in
+            var side = side
+            side.scratch = nil
+            return side.terminals
+        }
+        return served([terminal]).intersection(served(elsewhere))
+    }
+
+    private static func outsideTree(_ tab: Tab) -> [Terminal] {
+        [tab.drawers.bottom, tab.drawers.right, tab.scratch].compactMap { $0 }
     }
 
     // One side moved this pane out of the layout and the other closed the rest, so it goes back to keep the tab.
-    private static func leftInDrawer(base: Tab?, mine: Tab, stored: Tab) -> Terminal? {
+    private static func leftOutsideTree(base: Tab?, mine: Tab, stored: Tab) -> Terminal? {
         let open = served(mine.terminals).intersection(served(stored.terminals))
             .intersection(served(base?.panes.terminals ?? []))
-        let drawers = [mine.drawers.bottom, mine.drawers.right, stored.drawers.bottom, stored.drawers.right]
-        return drawers.compactMap { $0 }.first { !served([$0]).isDisjoint(with: open) }
+        return (outsideTree(mine) + outsideTree(stored)).first { !served([$0]).isDisjoint(with: open) }
     }
 
     // What one side added to a tab the other closed, or nil when it added no pane to the tree.
@@ -76,6 +94,7 @@ nonisolated enum LayoutTabMerge {
         added.panes = panes
         added.drawers.bottom = tab.drawers.bottom.flatMap { isNew($0) ? $0 : nil }
         added.drawers.right = tab.drawers.right.flatMap { isNew($0) ? $0 : nil }
+        added.scratch = tab.scratch.flatMap { isNew($0) ? $0 : nil }
         added.floats = tab.floats.filter { isNew($0.pane) }
         added.recipe = tab.recipe.map { recipe in
             let main = mainPane(of: tab)
@@ -109,6 +128,7 @@ nonisolated enum LayoutTabMerge {
             let isKept = { (terminal: Terminal) in served([terminal]).isDisjoint(with: strays) }
             kept.drawers.bottom = tab.drawers.bottom.flatMap { isKept($0) ? $0 : nil }
             kept.drawers.right = tab.drawers.right.flatMap { isKept($0) ? $0 : nil }
+            kept.scratch = tab.scratch.flatMap { isKept($0) ? $0 : nil }
             kept.floats = tab.floats.filter { isKept($0.pane) }
             kept.recipe = tab.recipe.map {
                 LayoutDocument.Recipe(tab: $0.tab, mainPane: main.flatMap { index(of: $0, in: panes) })

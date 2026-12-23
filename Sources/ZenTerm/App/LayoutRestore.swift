@@ -98,8 +98,8 @@ nonisolated struct LayoutRestore {
 
     let windows: [Window]
     let orphans: [Orphan]
-    let scratchByTab: [UUID: LiveTerminal]
-    // A tool float is no pane and only a tab's one Scratch is kept, so every other tool float's terminal is stray too.
+    let scratchByTab: [UUID: [LiveTerminal]]
+    // A tool float is no pane, so its terminal is stray, as is a Scratch with no tab.
     let strayScratch: [String]
     // Running drawer and float pane terminals of a tab that closed with its last pane.
     let closedWithTab: [String]
@@ -198,18 +198,17 @@ nonisolated struct LayoutRestore {
         orphans = Self.orphans(among: unnamed, configuredFolders: Dictionary(folders) { first, _ in first })
     }
 
-    // Each tab keeps its first Scratch. Every other tool float's terminal, and a Scratch with no tab or a second one, is stray.
-    static func tools(among terminals: [LiveTerminal]) -> (scratchByTab: [UUID: LiveTerminal], stray: [String]) {
-        var scratchByTab: [UUID: LiveTerminal] = [:]
+    static func tools(among terminals: [LiveTerminal]) -> (scratchByTab: [UUID: [LiveTerminal]], stray: [String]) {
+        var scratchByTab: [UUID: [LiveTerminal]] = [:]
         var stray: [String] = []
         for terminal in terminals where terminal.labels[ServerLabel.tool] != nil {
             guard terminal.labels[ServerLabel.tool] == ServerLabel.scratchTool,
-                let tab = terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)), scratchByTab[tab] == nil
+                let tab = terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:))
             else {
                 stray.append(terminal.address)
                 continue
             }
-            scratchByTab[tab] = terminal
+            scratchByTab[tab, default: []].append(terminal)
         }
         return (scratchByTab, stray)
     }
@@ -333,6 +332,7 @@ nonisolated struct LayoutRestore {
             tab.panes = panes
             if let bottom = tab.drawers.bottom, isEnded(bottom) { tab.drawers.bottom = nil }
             if let right = tab.drawers.right, isEnded(right) { tab.drawers.right = nil }
+            if let scratch = tab.scratch, isEnded(scratch) { tab.scratch = nil }
             tab.floats.removeAll { isEnded($0.pane) }
             tab.recipe = tab.recipe.map { recipe in
                 LayoutDocument.Recipe(tab: recipe.tab, mainPane: recipe.mainPane.flatMap(left.firstIndex(of:)))

@@ -23,11 +23,12 @@ struct MoveDestinationsTests {
     }
 
     private func source(
-        drawer: DrawerEdge? = nil, isOnlyTiled: Bool = false, occupants: [DrawerEdge: String] = [:]
+        drawer: DrawerEdge? = nil, isOnlyTiled: Bool = false, occupants: [DrawerEdge: String] = [:],
+        scratch: String? = nil
     ) -> Destinations.Source {
         Destinations.Source(
             tab: TabID(1), workspace: WorkspaceID(raw: 1), drawer: drawer, isOnlyTiled: isOnlyTiled,
-            occupants: occupants)
+            occupants: occupants, scratchOccupant: scratch)
     }
 
     private func listed(_ sections: [Destinations.Section]) -> [String] {
@@ -42,13 +43,14 @@ struct MoveDestinationsTests {
 
         #expect(
             listed(sections) == [
-                "# This Tab", "Bottom Drawer", "Right Drawer",
+                "# This Tab", "Bottom Drawer", "Right Drawer", "Scratch",
                 "# New", "New Tab", "New Tab in web",
                 "# Tabs", "logs | api", "vite | web",
             ])
         #expect(
             sections.flatMap(\.rows).map(\.target) == [
                 .pane(.drawer(.bottom, of: TabID(1))), .pane(.drawer(.right, of: TabID(1))),
+                .pane(.scratch(of: TabID(1))),
                 .pane(.newTab(in: nil)), .pane(.newTab(in: WorkspaceID(raw: 2))),
                 .pane(.tab(TabID(2))), .pane(.tab(TabID(3))),
             ])
@@ -58,6 +60,13 @@ struct MoveDestinationsTests {
         let sections = Destinations.forPane(source(occupants: [.right: "lazygit"]), in: workspaces, recent: [])
 
         #expect(Array(listed(sections)[1...2]) == ["Bottom Drawer", "Right Drawer | Swaps With lazygit"])
+    }
+
+    @Test func anOccupiedScratch_namesWhatItSwapsWith_andTakesATabsOnlyPane() {
+        let sections = Destinations.forPane(source(isOnlyTiled: true, scratch: "claude"), in: workspaces, recent: [])
+
+        #expect(Array(listed(sections).prefix(3)) == ["# This Tab", "Scratch | Swaps With claude", "# New"])
+        #expect(sections[0].rows[0].target == .pane(.scratch(of: TabID(1))))
     }
 
     @Test func aTabsOnlyPane_hasNoNewTabThere_andNoEmptyDrawer_butCanSwapWithAFullOne() {
@@ -76,7 +85,10 @@ struct MoveDestinationsTests {
         let sections = Destinations.forPane(
             source(drawer: .bottom, isOnlyTiled: true, occupants: [.bottom: "htop"]), in: workspaces, recent: [])
 
-        #expect(Array(listed(sections).prefix(5)) == ["# This Tab", "Tab Layout", "Right Drawer", "# New", "New Tab"])
+        #expect(
+            Array(listed(sections).prefix(6)) == [
+                "# This Tab", "Tab Layout", "Right Drawer", "Scratch", "# New", "New Tab",
+            ])
         #expect(sections[0].rows[0].target == .pane(.tab(TabID(1))))
     }
 

@@ -12,13 +12,6 @@ final class PageFloats: NSObject {
     }
 
     private final class Overlay: SurfaceFloatOverlay {
-        var onThemeChange: (() -> Void)?
-
-        override func reapplyTheme() {
-            super.reapplyTheme()
-            onThemeChange?()
-        }
-
         override func viewWillMove(toWindow newWindow: NSWindow?) {
             if let window, window !== newWindow {
                 let visibility = PageFloats.visibility(in: window)

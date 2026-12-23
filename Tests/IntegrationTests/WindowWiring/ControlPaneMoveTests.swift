@@ -316,6 +316,124 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
     }
 
+    func test_theScratchCommandMovesTheFocusedPaneIn_andRunAgainMovesItBack() throws {
+        let c = makeWindow()
+        let id = try XCTUnwrap(try api(in: c).activeID)
+        let tab = try XCTUnwrap(c.controller(id))
+        c.handle(.movePaneToScratch)
+        XCTAssertNil(c.floats.scratch(in: id), "the layout's only pane left it empty")
+        c.handle(.splitVertical)
+        let pane = try XCTUnwrap(tab.focusedPaneToken)
+        let surface = try XCTUnwrap(c.pane(token: pane)?.pane.surface)
+
+        c.handle(.movePaneToScratch)
+
+        XCTAssertEqual(c.floats.scratch(in: id)?.token, pane)
+        XCTAssertTrue(c.floats.shownSurface === surface)
+        XCTAssertEqual(tiled(tab).count, 1)
+
+        c.handle(.movePaneToScratch)
+
+        XCTAssertNil(c.floats.scratch(in: id))
+        XCTAssertFalse(c.floats.isOpen)
+        XCTAssertEqual(tiled(tab).last, pane)
+        XCTAssertEqual(tab.focusedPaneToken, pane)
+        XCTAssertTrue(c.pane(token: pane)?.pane.surface === surface)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+    }
+
+    func test_theScratchCommandOverTheLayout_swapsAHiddenScratchsPaneIntoTheFocusedPlace() throws {
+        let c = makeWindow()
+        let id = try XCTUnwrap(try api(in: c).activeID)
+        let tab = try XCTUnwrap(c.controller(id))
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        let scratch = try XCTUnwrap(c.floats.scratch(in: id)?.token)
+        c.handle(.splitVertical)
+        let before = tiled(tab)
+        let focused = try XCTUnwrap(tab.focusedPaneToken)
+
+        c.handle(.movePaneToScratch)
+
+        XCTAssertEqual(tiled(tab), before.map { $0 == focused ? scratch : $0 })
+        XCTAssertEqual(c.floats.scratch(in: id)?.token, focused)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+    }
+
+    func test_aPaneSwapsWithAnotherTabsScratch_andEachRefusalLeavesItInPlace() throws {
+        let c = makeWindow()
+        let source = try api(in: c)
+        let to = try XCTUnwrap(source.activeID)
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        let displaced = try XCTUnwrap(c.floats.scratch(in: to))
+        c.handle(.newTab)
+        let from = try XCTUnwrap(source.activeID)
+        let pane = try XCTUnwrap(c.controller(from)?.paneHandles.first)
+        XCTAssertEqual(try code(c, ControlArgs(pane: .token(pane.token), scratch: true)), .refused)
+        XCTAssertEqual(try code(c, ControlArgs(pane: .token(displaced.token), scratch: true)), .refused)
+
+        _ = try move(c, ControlArgs(tab: address(to, in: c), pane: .token(pane.token), scratch: true)).get()
+
+        XCTAssertEqual(source.activeID, from)
+        XCTAssertFalse(c.floats.isOpen)
+        XCTAssertEqual(tiled(c.controller(from)), [displaced.token])
+        XCTAssertEqual(c.floats.scratch(in: to)?.token, pane.token)
+        XCTAssertEqual(pane.surfaceID.flatMap(c.attentionCoordinator.registeredTab), to)
+        XCTAssertEqual(displaced.surfaceID.flatMap(c.attentionCoordinator.registeredTab), from)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+    }
+
+    func test_scratchAndADrawerSwap_eachTakingTheOthersPlace() throws {
+        let c = makeWindow()
+        let id = try XCTUnwrap(try api(in: c).activeID)
+        let tab = try XCTUnwrap(c.controller(id))
+        c.handle(.toggleBottomDrawer)
+        let drawer = try XCTUnwrap(tab.drawerHandle(.bottom)?.token)
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        let scratch = try XCTUnwrap(c.floats.scratch(in: id)?.token)
+
+        _ = try move(c, ControlArgs(pane: .token(scratch), edge: .bottom)).get()
+
+        XCTAssertEqual(tab.drawerHandle(.bottom)?.token, scratch)
+        XCTAssertEqual(c.floats.scratch(in: id)?.token, drawer)
+
+        _ = try move(c, ControlArgs(pane: .token(scratch), scratch: true)).get()
+
+        XCTAssertEqual(tab.drawerHandle(.bottom)?.token, drawer)
+        XCTAssertEqual(c.floats.scratch(in: id)?.token, scratch)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+    }
+
+    func test_aPageInScratchKeepsItsSession_andZenReadsIt_butNotAnAgentsFloatPage() throws {
+        let c = makeWindow()
+        let id = try XCTUnwrap(try api(in: c).activeID)
+        let tab = try XCTUnwrap(c.controller(id))
+        let anchor = try XCTUnwrap(tab.focusedPaneToken)
+        let token = try XCTUnwrap(
+            c.openPage(PageLaunch(address: "about:blank"), beside: anchor, in: id, toward: .right, cwd: nil))
+        let page = try XCTUnwrap(c.page(token: token)?.page.page)
+        let login = tab.openFloatPage(PageLaunch(address: "", record: PaneRecord(parent: anchor)), cwd: nil)
+
+        _ = try move(c, ControlArgs(pane: .token(token), scratch: true)).get()
+
+        let held = try XCTUnwrap(c.page(token: token))
+        XCTAssertEqual(held.page.location, .scratch)
+        XCTAssertTrue(held.page.page === page)
+        let inScratch = try XCTUnwrap(PagePlace(window: c, tab: id, pane: held.page))
+        XCTAssertNil(PageResponder.floatRefusal(inScratch))
+        let float = try XCTUnwrap(c.page(token: login))
+        let signingIn = try XCTUnwrap(PagePlace(window: c, tab: id, pane: float.page))
+        XCTAssertEqual(PageResponder.floatRefusal(signingIn)?.code, .refused)
+        XCTAssertEqual(try code(c, ControlArgs(pane: .token(login), scratch: true)), .badRequest)
+
+        _ = try move(c, ControlArgs(tab: address(id, in: c), pane: .token(token))).get()
+
+        XCTAssertEqual(c.page(token: token)?.page.location, .tree)
+        XCTAssertTrue(c.page(token: token)?.page.page === page)
+    }
+
     func test_aWaitingAgentsDrawerCardGoes_whenItsPaneMovesToTheLayout() throws {
         let config = GeneralConfig.current
         defer { AppConfig.state.general = config }
