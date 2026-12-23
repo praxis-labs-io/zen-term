@@ -161,6 +161,12 @@ final class SidebarController {
     var view: SidebarView { column.rows }
     var floatFlightFloor: NSView { column }
 
+    func floatHome(for surface: SurfaceID) -> NSView? {
+        guard !isSliding, isDocked || isRevealed else { return nil }
+        if let layer = column.layer, Motion.isRunning(on: layer, keyPath: "opacity") { return nil }
+        return view.floatHome(for: surface)
+    }
+
     var footer: SidebarFooter { column.footer }
 
     var edgeAnchor: NSLayoutXAxisAnchor { edge.leadingAnchor }

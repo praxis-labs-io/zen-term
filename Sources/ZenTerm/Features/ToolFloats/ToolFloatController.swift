@@ -10,6 +10,7 @@ import WorktreeKit
 final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     private let presentOverlay: (SurfaceFloatOverlay) -> Void
     private let toolHome: (String) -> NSView?
+    private let paneHome: (SurfaceID) -> NSView?
     private let sessionCWD: () -> URL?
     private let sessionMachine: () -> ShellMachine
     private let servesSurface: (TerminalSurface) -> Bool
@@ -78,6 +79,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     init(
         presentOverlay: @escaping (SurfaceFloatOverlay) -> Void,
         toolHome: @escaping (String) -> NSView? = { _ in nil },
+        paneHome: @escaping (SurfaceID) -> NSView? = { _ in nil },
         sessionCWD: @escaping () -> URL?,
         sessionMachine: @escaping () -> ShellMachine = { .thisMac },
         servesSurface: @escaping (TerminalSurface) -> Bool = { _ in true },
@@ -93,6 +95,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     ) {
         self.presentOverlay = presentOverlay
         self.toolHome = toolHome
+        self.paneHome = paneHome
         self.sessionCWD = sessionCWD
         self.sessionMachine = sessionMachine
         self.servesSurface = servesSurface
@@ -334,15 +337,16 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         presentOverlay(overlay)
         activeFloat = (spec, content, overlay, tab)
         shownPane = pane
-        overlay.flyIn(from: home(of: spec), swapping: swapping, resuming: pose)
+        overlay.flyIn(from: home(of: spec, pane: pane), swapping: swapping, resuming: pose)
         yieldFocus()
         refocus()
         (pane ?? content.terminal.flatMap(surfaceID(of:))).map { onShown?($0) }
         onStateChanged?()
     }
 
-    private func home(of spec: ToolFloat?) -> FloatHome? {
-        spec.flatMap { toolHome($0.id) }.map { FloatHome(view: $0, edge: .above) }
+    private func home(of spec: ToolFloat?, pane: SurfaceID?) -> FloatHome? {
+        if let spec { return toolHome(spec.id).map { FloatHome(view: $0, edge: .above) } }
+        return pane.flatMap(paneHome).map { FloatHome(view: $0, edge: .trailing) }
     }
 
     private func pageOverlay(_ page: PageSurface, in tab: TabID?) -> SurfaceFloatOverlay? {
@@ -623,7 +627,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             if self?.departures[key]?.overlay === overlay { self?.departures[key] = nil }
         }
         if let transition, survives {
-            overlay.flyOut(to: home(of: active.spec), swapping: transition == .swapOut, completion: cleanup)
+            overlay.flyOut(
+                to: home(of: active.spec, pane: shownPane), swapping: transition == .swapOut, completion: cleanup)
         } else {
             overlay.animateOut(completion: cleanup)
         }

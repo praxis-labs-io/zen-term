@@ -171,7 +171,7 @@ Use one or two smoke tests per external contract.
 **Tests use deterministic timing.** Drive an injected clock or drain queued work.
 Reserve `waitUntil` for integration tests that await an external event. The unit tier
 has a 5 s per-test limit and a 90 s summed duration limit. The integration tier has a
-10 s per-test limit and a 120 s summed duration limit. `bin/check-test-times` enforces
+10 s per-test limit and a 150 s summed duration limit. `bin/check-test-times` enforces
 both limits per tier. `bin/check` uses the default 10 s per-test limit for the combined run.
 
 **The event has to be real too.** AppKit puts `.function` and `.numericPad` on

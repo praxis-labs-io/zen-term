@@ -173,7 +173,8 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
     }
 
     func mount(in root: NSView, above floor: NSView, covering area: NSLayoutGuide) {
-        root.addSubview(self, positioned: .above, relativeTo: floor)
+        let topFloat = root.subviews.last { $0 is SurfaceFloatOverlay }
+        root.addSubview(self, positioned: .above, relativeTo: topFloat ?? floor)
         pinArea(area.leadingAnchor, area.trailingAnchor, area.topAnchor, area.bottomAnchor)
         NSLayoutConstraint.activate([
             leadingAnchor.constraint(equalTo: root.leadingAnchor),

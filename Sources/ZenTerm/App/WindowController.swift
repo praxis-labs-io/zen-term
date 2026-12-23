@@ -94,6 +94,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let controller = ToolFloatController(
             presentOverlay: { [weak self] overlay in self?.presentWindowFloat(overlay) },
             toolHome: { [weak self] in self?.dock.floatButton($0) },
+            paneHome: { [weak self] in self?.sidebar.floatHome(for: $0) },
             sessionCWD: { [weak self] in self?.activeController?.sessionCWD },
             sessionMachine: { [weak self] in self?.activeController?.machine() ?? .thisMac },
             servesSurface: { [weak self] in self?.terminalServer?.serves($0) == true },
@@ -974,8 +975,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func presentWindowFloat(_ overlay: SurfaceFloatOverlay) {
-        let floor = container.subviews.last { $0 is SurfaceFloatOverlay } ?? sidebar.floatFlightFloor
-        overlay.mount(in: container, above: floor, covering: floatArea)
+        overlay.mount(in: container, above: sidebar.floatFlightFloor, covering: floatArea)
     }
 
     private func installFloatArea() {
