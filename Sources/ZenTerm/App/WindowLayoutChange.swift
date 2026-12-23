@@ -41,7 +41,7 @@ final class WindowLayoutChange {
                 let pane = owner.floats.scratch(in: id)?.token == token
                     ? owner.floats.releaseScratch(in: id) : tab.release(only: token)
             else { continue }
-            pane.surfaceID.map(owner.floats.hidePane)
+            pane.surfaceID.map(owner.floats.removePanePresentation)
             if move.crossesWindows {
                 letGo(pane)
             } else {
