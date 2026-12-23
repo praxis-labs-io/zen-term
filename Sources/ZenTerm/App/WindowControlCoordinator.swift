@@ -309,7 +309,13 @@ final class WindowControlCoordinator {
     }
 
     func floatHeaderPressed(_ control: PaneHeader.Control) {
-        if control == .dock { dockShownFloat() } else { owner.requestCloseFloat() }
+        switch control {
+        case .dock: dockShownFloat()
+        case .moveToLayout:
+            guard owner.floats.showsScratch else { return }
+            owner.workspacesCoordinator.moveFocusedPane(.movePaneToLayout)
+        default: owner.requestCloseFloat()
+        }
     }
 
     // A terminal that has not started has no address yet, and docks or is refused once it has one.

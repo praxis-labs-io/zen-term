@@ -52,7 +52,7 @@ final class MovedTabLabelTests: ServedSurfaceSuite {
         window.handle(.movePaneToScratch)
         await expectScratchTerminals(1)
 
-        window.handle(.movePaneToScratch)
+        window.handle(.movePaneToLayout)
         await expectScratchTerminals(0)
         await expectPanes(2, labeled: workspace)
     }

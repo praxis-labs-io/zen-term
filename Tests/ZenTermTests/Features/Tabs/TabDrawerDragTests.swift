@@ -130,15 +130,15 @@ final class TabDrawerDragTests {
         try expect("drawer", took: preview)
     }
 
-    @Test func theOnlyTiledPaneIsRefusedByAnEmptyDrawer() throws {
+    @Test func theOnlyTiledPaneIsTakenByAnEmptyDrawer() throws {
         tab.close(pane: try token("b"), by: .agent)
         mounted.settle()
-        guard case .refused = try drag("a", to: 600, 985) else {
-            Issue.record("the layout's only pane was offered an empty drawer")
+        guard case .preview = try drag("a", to: 600, 985) else {
+            Issue.record("the layout's only pane was refused an empty drawer")
             return
         }
         try drop("a", at: 600, 985)
-        #expect(mounted.headerChords.isEmpty)
+        #expect(mounted.headerChords == [.movePaneToDrawer(.bottom)])
     }
 
     @Test func aDrawersPaneDropsOnASlot_takesThePreviewedFrame_andItsDrawerCloses() throws {

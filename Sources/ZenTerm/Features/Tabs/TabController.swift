@@ -683,11 +683,7 @@ final class TabController: NSObject {
     }
 
     private func drawerAnswer(_ edge: DrawerEdge, for token: Int, in view: NSView) -> PaneDrag.Answer? {
-        let source = drawerEdge(token: token)
         let occupant = drawers[edge]
-        if source == nil, occupant == nil, isSinglePane {
-            return PaneDrag.Answer(target: .drawer(edge), shows: .refused(PaneGeometry.flipped(canvas, in: view)))
-        }
         let name = edge == .bottom ? "Bottom Drawer" : "Right Drawer"
         guard let occupant else {
             let reach = PaneCanvasController.dropReach
@@ -708,7 +704,7 @@ final class TabController: NSObject {
         return "Swaps With \(name ?? fallback)"
     }
 
-    // The window performs a drop, as it does a command, so the offline gate, the confirm and the refusals are one.
+    // The window performs a drop, as it does a command, so the offline gate and the refusals are one.
     private func drop(_ token: Int, on target: PaneDrag.Target) {
         switch target {
         case .slot(let slot):
@@ -765,6 +761,13 @@ final class TabController: NSObject {
         exitZoomIfNeeded(animated: false)
         let following = floats(following: token)
         guard let pane = releaseTiledOrDrawer(token) else { return nil }
+        return (pane, following.compactMap(paneFloats.release))
+    }
+
+    func releaseLastPane(_ token: Int) -> Moved? {
+        exitZoomIfNeeded(animated: false)
+        let following = floats(following: token)
+        guard let pane = paneCanvas.release(token: token, startingShellIn: sessionCWD) else { return nil }
         return (pane, following.compactMap(paneFloats.release))
     }
 
