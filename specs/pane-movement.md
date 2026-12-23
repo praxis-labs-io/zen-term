@@ -282,7 +282,8 @@ empty drawer shows a 20 point bar along its edge of the tab, and the bottom one 
 holds a pane shows its whole frame and reads Swaps With and the occupant's name.
 
 A pane header and a pane's padding do not move the window, in the top row too. The window moves by the sidebar, the
-tab bar and the gutter. Escape during a press on a header ends that press, before the drag begins too.
+tab bar and the gutter. In the titlebar's strip a `TitlebarStillView` covers each card, because there AppKit ignores
+what the card's views answer. Escape during a press on a header ends that press, before the drag begins too.
 
 - **A drop on a slot** places a tiled pane with `PaneCanvasController.place`. A drawer's pane lands there through
   `movePane`, measured with the room its drawer gives back. An offline machine's workspace refuses both, as it

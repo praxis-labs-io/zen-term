@@ -107,4 +107,34 @@ final class PaneDropWiringTests: WindowTestCase {
         }
         XCTAssertGreaterThan(padding, 50, "the card's padding was pressed")
     }
+
+    func test_aPaneCardUnderTheTitlebar_isCoveredByAViewThatRefusesTheWindowMove() throws {
+        let (c, _) = try makeWindow()
+        let contentView = try XCTUnwrap(c.window.contentView)
+        let frameView = try XCTUnwrap(contentView.superview)
+        let header = PaneHeader(
+            content: PaneHeader.Content(process: .shell, name: "zsh", path: "~/Dev"), controls: [.close],
+            onControl: { _ in })
+        let panel = PanelHostView(content: NSView(), header: header, onFocusRequest: {})
+        panel.frame = NSRect(x: 300, y: contentView.bounds.maxY - 308, width: 400, height: 300)
+        contentView.addSubview(panel)
+
+        c.window.update()
+
+        let card = panel.convert(panel.bounds, to: nil)
+        let covering: () -> [TitlebarStillView] = {
+            frameView.descendants(ofType: TitlebarStillView.self).filter {
+                let covered = $0.convert($0.bounds, to: nil)
+                return covered.minX == card.minX && covered.maxX == card.maxX && covered.maxY == card.maxY
+                    && covered.height > 0
+            }
+        }
+        XCTAssertEqual(covering().count, 1)
+        XCTAssertEqual(covering().first?.mouseDownCanMoveWindow, false)
+
+        panel.removeFromSuperview()
+        c.window.update()
+
+        XCTAssertTrue(covering().isEmpty)
+    }
 }

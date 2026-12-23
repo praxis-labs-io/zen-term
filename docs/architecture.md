@@ -324,7 +324,10 @@ and a point into a `PaneSlot`, and `PaneTree.drop` gives the frame the pane take
 `PaneNode.frames(in:gap:)`, or refuses under `PaneFloor`. The middle of a pane is `PaneSlot.swap`, which `placing`
 answers with `PaneTree.swapping`: the two leaves trade places and no split changes. A pane's card never moves the
 window: a terminal, a `PaneHeader` and a `PanelHostView` answer false to `mouseDownCanMoveWindow`, and
-`PanelHostView.hitTest` takes a press on its padding itself. The overlay previews that frame and no pane moves until the
+`PanelHostView.hitTest` takes a press on its padding itself. Inside the titlebar AppKit moves the window whatever the
+content view under the press answers, and `HostWindow` stretches the titlebar over the top of the canvas to place the
+window buttons. So `HostWindow.update` keeps a `TitlebarStillView` in the titlebar over each pane card that reaches
+into it. The gutter around the cards stays uncovered and moves the window. The overlay previews that frame and no pane moves until the
 release. The window performs the drop (`WindowWorkspacesCoordinator.connectHeaders`), behind the offline gate the
 keyboard move has: a slot takes a tiled pane through `PaneCanvasController.place` and a drawer's pane through
 `movePane`, and a drawer takes the drawer's Move Pane command, so its confirm and refusals are the command's. `TabPanelFrames` gives the frame a drawer takes once it opens.
