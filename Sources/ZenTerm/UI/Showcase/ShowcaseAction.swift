@@ -35,9 +35,9 @@ final class ShowcaseAction: NSButton, HoverSuppressing, ThemeReapplying {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    // Setting a title restores AppKit's text layer above the moving face.
     override var title: String {
         didSet {
-            // Setting a title restores AppKit's text layer above the moving face.
             imagePosition = .imageOnly
             setAccessibilityLabel(title)
             invalidateIntrinsicContentSize()

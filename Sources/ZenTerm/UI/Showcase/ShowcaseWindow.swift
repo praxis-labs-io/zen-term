@@ -17,6 +17,8 @@ final class ShowcaseWindow: NSWindow {
     private var bottom: NSLayoutConstraint?
     private var lifetime: ShowcaseLifetime?
     private var isDismissing = false
+    // A button can replace the composition during dispatch. Don't carry that input into a later presentation.
+    private var dispatchingKeyDown = false
     private var focusStops: [NSView] = []
     private lazy var editor = ChromeTextView.makeFieldEditor()
     var onDismiss: (() -> Void)?
@@ -94,7 +96,10 @@ final class ShowcaseWindow: NSWindow {
         }
         focusStops = composition.focusStops
         if !isVisible { makeKeyAndOrderFront(nil) }
-        makeFirstResponder(composition.initialFocus ?? focusStops.first)
+        let target = composition.initialFocus ?? focusStops.first
+        if makeFirstResponder(target), dispatchingKeyDown {
+            (target as? ShowcaseAction)?.showKeyboardFocus()
+        }
     }
 
     private func scrolling(_ content: NSView) -> NSView {
@@ -145,6 +150,9 @@ final class ShowcaseWindow: NSWindow {
             }
             return
         }
+        let previous = dispatchingKeyDown
+        dispatchingKeyDown = event.type == .keyDown
+        defer { dispatchingKeyDown = previous }
         super.sendEvent(event)
     }
 
