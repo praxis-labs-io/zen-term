@@ -791,7 +791,6 @@
 {"file":"Tests/ZenTermTests/Features/Toasts/ToastStackTests.swift","text":"        let pile = presenter.pileForTesting","character":30},
 {"file":"Tests/ZenTermTests/Features/Toasts/ToastStackTests.swift","text":"        let pile = presenter.pileForTesting","character":30},
 {"file":"Tests/ZenTermTests/Features/Toasts/ToastStackTests.swift","text":"        return try #require(presenter.pileForTesting.cards.last as? ToastView)","character":39},
-{"file":"Tests/ZenTermTests/Features/ToolFloats/ToolFloatHeaderTests.swift","text":"        #expect(cards.last?.header?.controlsForTesting == [.hideScratch, .end])","character":37},
 {"file":"Tests/ZenTermTests/Features/ToolFloats/ToolFloatHeaderTests.swift","text":"        #expect(header?.controlsForTesting == [.end], \"minimize would end it too, so it is not offered\")","character":25},
 {"file":"Tests/ZenTermTests/Features/ToolFloats/ToolFloatHeaderTests.swift","text":"        #expect(header?.controlsForTesting == [.minimize, .end])","character":25},
 {"file":"Tests/ZenTermTests/Features/ToolFloats/ToolFloatHeaderTests.swift","text":"        #expect(header?.nameForTesting == \"Probe\", \"a tool float is named by its float\")","character":25},

@@ -48,7 +48,7 @@
                             label: "Drawer",
                             samples: [header(shell, controls: [.hideBottomDrawer, .focusMode, .close])]),
                         GallerySection.Row(
-                            label: "Scratch", samples: [header(shell, controls: [.hideScratch, .end])]),
+                            label: "Scratch", samples: [header(shell, controls: ToolFloat.scratch.headerControls)]),
                         GallerySection.Row(
                             label: "Tool float",
                             samples: [

@@ -342,6 +342,25 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
     }
 
+    func test_scratchsHeaderButtonMovesItsPaneToTheEndOfTheLayout() throws {
+        let c = makeWindow()
+        let id = try XCTUnwrap(try api(in: c).activeID)
+        let tab = try XCTUnwrap(c.controller(id))
+        c.handle(.splitVertical)
+        let pane = try XCTUnwrap(tab.focusedPaneToken)
+        let surface = try XCTUnwrap(c.pane(token: pane)?.pane.surface)
+        c.handle(.movePaneToScratch)
+
+        c.controlCoordinator.floatHeaderPressed(.moveToLayout)
+
+        XCTAssertNil(c.floats.scratch(in: id))
+        XCTAssertFalse(c.floats.isOpen)
+        XCTAssertEqual(tiled(tab).last, pane)
+        XCTAssertEqual(tab.focusedPaneToken, pane)
+        XCTAssertTrue(c.pane(token: pane)?.pane.surface === surface)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+    }
+
     func test_theScratchCommandOverTheLayout_swapsAHiddenScratchsPaneIntoTheFocusedPlace() throws {
         let c = makeWindow()
         let id = try XCTUnwrap(try api(in: c).activeID)

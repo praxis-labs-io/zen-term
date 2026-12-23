@@ -338,7 +338,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         let header = holder.scratchHeader(
             for: page, folder: { [weak self] in self?.liveFloats[ToolFloat.scratchKey(tab)]?.pane?.pageFolder },
             onControl: { [weak self] control in
-                if control == .end { self?.onHeaderControl?(control) }
+                if control.isDecidedByWindow { self?.onHeaderControl?(control) }
                 if control == .hideScratch { self?.close() }
             })
         page.theme = PageTheme.variables()

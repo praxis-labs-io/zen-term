@@ -357,6 +357,9 @@ program, so it counts as no busy or hidden running drawer, and closing it frees 
 `PaneHandle.location` is `.scratch`, which `zen` reads as it reads a split. An agent's page float is `.float`, which
 `PageResponder.floatRefusal` keeps unread.
 
+**Scratch's header moves its pane back.** The palette closes a float to open, so the header has a button
+(`PaneHeader.Control.moveToLayout`) that runs Move Pane to Scratch on Scratch's own pane.
+
 **A page loads any http address.** The bundle's Info.plist, which `bin/package-app` writes, sets
 `NSAllowsArbitraryLoadsInWebContent`: App Transport Security stops applying to WebKit, and the app's
 own connections, Sparkle's among them, keep it. `PageFavicons` fetches through its own session, so a
