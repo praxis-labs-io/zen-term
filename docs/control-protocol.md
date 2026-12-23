@@ -495,8 +495,9 @@ moves inside its tab or to another, and a drawer's or Scratch's pane moves into 
 of the tab the pane is now in. `refused` when the pane is already in that place, when the `between` panes are not
 neighbors, when the target tab is in Focus Mode, and for what a move to another tab refuses. `failed` when the layout
 would put a pane under its floor. A `beside` or `between` pane that is not tiled is a `bad_request`, as is `beside`
-without `side`. `zen pane move <pane> --beside <other> --side left`, `--between <a> <b>` and
-`[--tab w1.t3] --layout-edge down` send them.
+without `side`. `zen pane move <pane>` sends `beside` and `side` from `--left-of <other>`, `--right-of <other>`,
+`--above <other>` (`side` `up`) or `--below <other>` (`side` `down`), `between` from `--between <a> <b>`, and
+`layout_edge` from `[--tab w1.t3] --edge down`.
 
 With `edge` (`bottom` or `right`) in place of `toward`, the pane moves into that drawer of its own tab, or of the one
 `tab` names, and the drawer shows. A pane already there swaps: it takes the exact place the moved pane left, in the

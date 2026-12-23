@@ -3,9 +3,9 @@
 | You want to | Run |
 | --- | --- |
 | step a pane left, right, up or down | `zen pane move tests --dir left` |
-| put a pane beside another | `zen pane move tests --beside api --side right` |
+| put a pane beside another | `zen pane move tests --right-of api`, or `--left-of`, `--above`, `--below` |
 | put a pane between two neighbors | `zen pane move tests --between api logs` |
-| give a pane a whole edge of the tab | `zen pane move tests --layout-edge down` |
+| give a pane a whole edge of the tab | `zen pane move tests --edge down` |
 | flip, rotate or even out a row or column | `zen pane arrange tests --rotate` |
 | send a pane to another tab | `zen pane move tests --tab w1.t3` |
 | send a pane to a new tab | `zen pane move tests --new-tab` |
@@ -60,17 +60,19 @@ zen pane move tests --dir left
 The other three name the place:
 
 ```sh
-zen pane move tests --beside api --side right    # half of api, on its right
+zen pane move tests --right-of api               # the right half of api
 zen pane move tests --between api logs           # on the divider between them
-zen pane move tests --layout-edge down           # the whole bottom edge
-zen pane move tests --tab w1.t3 --layout-edge left
+zen pane move tests --edge down                  # the whole bottom edge
+zen pane move tests --tab w1.t3 --edge left
 ```
 
 - `--between` takes two neighbors of one row or column, and gives the pane an
   even share of it. Above, A and B are neighbors and A and C are not. B is a
   neighbor of both C and D, since the column is one member of the row.
-- `--beside` and `--between` use the tab their panes are in, so a pane can come
-  from another tab. `--layout-edge` uses the pane's own tab, or the `--tab` one.
+- `--left-of`, `--right-of`, `--above` and `--below` take the pane to split, and
+  one move takes one of them.
+- Those four and `--between` use the tab their panes are in, so a pane can come
+  from another tab. `--edge` uses the pane's own tab, or the `--tab` one.
 
 `zen pane arrange <pane>` changes the pane's row or column, not its place:
 
@@ -107,8 +109,8 @@ Start from the layout above, with panes named `a`, `b`, `c` and `d`. The goal is
 A over D on the left, B to their right, and C across the bottom.
 
 ```sh
-zen pane move d --beside a --side down       # A over D, then B, then C
-zen pane move c --layout-edge down           # C across the bottom
+zen pane move d --below a                    # A over D, then B, then C
+zen pane move c --edge down                  # C across the bottom
 ```
 
 ```text
@@ -137,7 +139,7 @@ zen pane move tests --new-tab --workspace api       # to a new tab in another wo
   is refused until you pass `--force`. Pass it only when the user asked for what
   it ends.
 - Leaving a tab ends Focus Mode there. A tab in Focus Mode takes no pane from
-  another tab, and `--beside`, `--between` and `--layout-edge` are refused in it.
+  another tab, and a move to a place in its layout is refused.
 
 ## Drawers and Scratch
 
@@ -147,7 +149,7 @@ zen pane move tests --tab w1.t3 --drawer right   # another tab's right drawer
 zen pane move tests --scratch                    # its own tab's Scratch
 zen pane move tests --tab w1.t3 --scratch        # another tab's Scratch
 zen pane move tests --tab w1.t1                  # out, to the end of that tab's layout
-zen pane move tests --beside api --side left     # out, beside a tiled pane
+zen pane move tests --left-of api                # out, beside a tiled pane
 ```
 
 - A drawer and Scratch each hold one pane. A pane already there takes the exact
@@ -156,7 +158,7 @@ zen pane move tests --beside api --side left     # out, beside a tiled pane
   pass `--focus`, and its program keeps running.
 - A tab's only tiled pane can't go into that tab's own empty drawer or Scratch.
 - `--dir` and `arrange` act on tiled panes only. Bring a pane out with `--tab`
-  and its own tab, `--beside`, `--between` or `--layout-edge`.
+  and its own tab, or a place: `--left-of`, `--between`, `--edge` and the like.
 - The output lists tiled panes only. `zen list` shows the rest.
 
 ## Tabs and workspaces
@@ -224,10 +226,10 @@ combination of flags exits 2. A pane move's message can start with
 
 | The message says | Code | Do |
 | --- | --- | --- |
-| `already at the left edge of its tab`, or right, top, bottom | `refused` | stop, or use `--layout-edge` |
+| `already at the left edge of its tab`, or right, top, bottom | `refused` | stop, or use `--edge` |
 | `is not in a column`, `is not in a row`, `is the only pane in its tab's layout` | `refused` | nothing to flip, rotate or equalize |
 | `already in that place`, `that tab`, `that drawer` or `in Scratch` | `refused` | nothing, it is there |
-| `are not neighbors in a row or column` | `refused` | name two neighbors, or use `--beside` |
+| `are not neighbors in a row or column` | `refused` | name two neighbors, or use `--right-of` or the like |
 | `is in Focus Mode. Exit Focus Mode` | `refused` | ask the user to exit Focus Mode in that tab |
 | `only one in its tab, so a new tab would hold what this one does` | `refused` | leave it where it is |
 | `The layout needs a pane` | `refused` | split the tab first, or keep the pane in the layout |

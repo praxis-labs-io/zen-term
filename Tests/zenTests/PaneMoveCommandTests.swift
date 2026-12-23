@@ -54,25 +54,28 @@ final class PaneMoveCommandTests: XCTestCase {
     }
 
     func test_aMoveTakesAPlaceInALayout() throws {
-        XCTAssertEqual(
-            try move("31", "--beside", "logs", "--side", "left").args,
-            ControlArgs(pane: 31, beside: "logs".pane, side: .left))
+        let halves: [(String, PaneSide)] = [
+            ("--left-of", .left), ("--right-of", .right), ("--above", .up), ("--below", .down),
+        ]
+        for (flag, side) in halves {
+            XCTAssertEqual(try move("31", flag, "logs").args, ControlArgs(pane: 31, beside: "logs".pane, side: side))
+        }
         XCTAssertEqual(
             try move("31", "--between", "api", "7").args, ControlArgs(pane: 31, between: ["api".pane, 7]))
-        XCTAssertEqual(try move("31", "--layout-edge", "down").args, ControlArgs(pane: 31, layoutEdge: .down))
+        XCTAssertEqual(try move("31", "--edge", "down").args, ControlArgs(pane: 31, layoutEdge: .down))
         XCTAssertEqual(
-            try move("31", "--tab", "w1.t3", "--layout-edge", "up").args,
+            try move("31", "--tab", "w1.t3", "--edge", "up").args,
             ControlArgs(tab: "w1.t3", pane: 31, layoutEdge: .up))
     }
 
     func test_aPlaceInALayoutTakesNoOtherWay() {
         for words in [
-            ["31", "--beside", "5"], ["31", "--side", "left"], ["31", "--between", "5"],
-            ["31", "--between", "5", "6", "7"], ["31", "--beside", "5", "--side", "left", "--dir", "up"],
-            ["31", "--beside", "5", "--side", "left", "--tab", "w1.t3"],
-            ["31", "--between", "5", "6", "--tab", "w1.t3"], ["31", "--layout-edge", "left", "--new-tab"],
-            ["31", "--layout-edge", "left", "--drawer", "right"], ["31", "--layout-edge", "left", "--scratch"],
-            ["31", "--layout-edge", "top"],
+            ["31", "--left-of"], ["31", "--between", "5"], ["31", "--between", "5", "6", "7"],
+            ["31", "--left-of", "5", "--right-of", "6"], ["31", "--above", "5", "--below", "5"],
+            ["31", "--left-of", "5", "--dir", "up"], ["31", "--right-of", "5", "--tab", "w1.t3"],
+            ["31", "--above", "5", "--edge", "up"], ["31", "--between", "5", "6", "--tab", "w1.t3"],
+            ["31", "--edge", "left", "--new-tab"], ["31", "--edge", "left", "--drawer", "right"],
+            ["31", "--edge", "left", "--scratch"], ["31", "--edge", "top"],
         ] {
             XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "move"] + words), "\(words)")
         }

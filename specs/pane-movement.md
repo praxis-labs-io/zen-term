@@ -325,7 +325,8 @@ refusal has a code. `docs/control-protocol.md` changes with each verb.
 **Every move a person can make, an agent can make.** No move is mouse only or keyboard only: each row of the mouse
 tables and each command maps to one of the five verbs. A positional drop maps to `pane.move` with a place in a
 layout: a target pane and a side (`beside`), the two neighbors its divider separates (`between`), or a layout edge
-(`layout_edge`). Each reaches the `PaneSlot` a drag does and is refused as the drag is. A drawer's or Scratch's pane
+(`layout_edge`). `zen pane move` spells these `--left-of`, `--right-of`, `--above`, `--below`, `--between` and
+`--edge`. Each reaches the `PaneSlot` a drag does and is refused as the drag is. A drawer's or Scratch's pane
 goes into the layout at that place.
 
 ### The move guide
