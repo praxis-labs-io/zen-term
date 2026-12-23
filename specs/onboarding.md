@@ -23,7 +23,11 @@ A full-window surface, not a modal, a marketing page or a miniature window insid
 | 5 | Ask your agent for a page | Switch between a spec, tracker, design and Markdown beside the request. |
 | 6 | Connect your agents | Opt in per agent or enter ZenTerm without connecting any. |
 
-Only Continue and Back change steps. Demos don't gate progress. Skip Setup leaves from any of the first five steps without applying setup. On the last step, Start Using ZenTerm works with nothing selected. With a selection, the button names the consequence: Connect and Start Using ZenTerm. Both exits hand focus to the real terminal, not a sample shell or a replay screen.
+For the first onboarding release, show the full welcome once to everyone, including existing users upgrading with a saved layout. Track completion of this onboarding version, not whether ZenTerm has launched before. An ordinary app update does not reset it.
+
+Save the current step on entry. Closing the window or quitting before Get Started returns to the welcome. After Get Started, resume at the last step on the next launch without replaying the splash. Only Skip Setup or finishing marks this version complete.
+
+Only Continue and Back change steps. Demos don't gate progress. Skip Setup leaves from any of the first five steps without applying setup. On the last step, Start Using ZenTerm works with nothing selected. With a selection, the button names the consequence: Connect and Start Using ZenTerm. Skip and finish dissolve into the normal session. Restore an existing user's session as they left it. With no session to restore, open a terminal in the user's home directory. Replay returns to the session it was opened from. No workspace prompt, automatic agent launch or success screen.
 
 ### Welcome
 
@@ -110,7 +114,7 @@ A new action settles or supersedes the previous transition. No double entrance, 
 - A window-local coordinator owns welcome, step, direction, example selections, pending integrations and exit. A single navigation path handles Continue, Back, Skip, finish and replay. Do not add sample windows, tabs, panes, agents, alerts or sessions to the live workspace model, persistence, control socket or restoration.
 - Model each demo as fixture state plus actions, with an injected clock for timed changes. Bind real AppKit views to fixtures and local actions. Separate presentation from live dependencies where needed. Reuse sidebar rows, tabs, pane headers, palette rows, spinner, toasts and toggles at 1:1 size. Don't recreate these in HTML or use screenshots. Use inert transcripts instead of live shells or processes.
 - Use the existing `PageSurface` boundary for actual page content. WebKit stays in PageKit. No new external protocol, agent permission, machine connection or background install. Keep file work off the main thread. Use current keymap values for all shortcut hints. Real setup is the only demo-related external write, after consent.
-- Launch must preserve normal workspace restore, explicit open requests and terminal focus. No extra shell on completion. Replaying must not reset setup or discard work. No live keyboard monitor should route a demo action into the underlying session.
+- Use one eligibility rule for all GUI launches. Server and CLI activity alone do not trigger onboarding. Preserve normal workspace restore and terminal focus. No extra shell on completion. Replay lives in Help → Welcome to ZenTerm, not Settings. Start replay at the splash, reflect existing integrations and leave saved onboarding progress and completion untouched. Replay must not reset setup or discard work. No live keyboard monitor should route a demo action into the underlying session.
 
 ## Tickets
 
@@ -124,12 +128,6 @@ Each entry is one reviewable change. Keep the first-run trigger disabled until t
 6. **Agents.** Done when parent tabs, helper floats, state indicators, automatic switch and contained toast lifecycle agree on selection.
 7. **Pages.** Done when all four local results work beside their requests, use the page boundary and cannot send actions outside the demo.
 8. **Agent opt-in.** Done when staged choices use the existing setup machinery, including conflict, retry and partial-success paths, and skipping cannot mutate integrations.
-9. **Launch and replay.** Done when the agreed first-run policy is active, replay is reachable, normal restore and explicit opens remain intact, and exit lands in the right session. Update affected docs and the website at shipment.
+9. **Launch and replay.** Done when first launch and upgrades show the welcome, interrupted sessions resume, Skip and Finish persist completion, Help can replay without changing progress, and exit lands in the right session. Update affected docs and the website at shipment.
 
 Unit-test the silent failures: launch eligibility, state transitions, timer cancellation, selection retention, setup consent and retries. Use deterministic clocks and injected dependencies. Review appearance and motion in the native app, not through view-tree assertions. No new live integration scope is assumed.
-
-## Decisions before enabling first launch
-
-- Which durable existing-install signal excludes upgraders, and how should a first launch with an explicit open request behave? A missing new preference alone cannot distinguish a fresh install.
-- Does closing the window before Skip or Finish resume next time? Should replay live in Help, Settings or both?
-- Should the first release offer a real workspace choice on exit, or keep the reference's direct handoff to the normal terminal? The reference assumes the latter.
