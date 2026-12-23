@@ -103,7 +103,7 @@ extension ToolFloat {
     static let toolHeaderControls: [PaneHeader.Control] = [.minimize, .end]
 
     static func paneHeaderControls(docks: Bool) -> [PaneHeader.Control] {
-        docks ? [.minimize, .dock, .end] : toolHeaderControls
+        docks ? [.dock, .minimize, .end] : toolHeaderControls
     }
 
     // Scratch hides with its toolbar toggle's glyph, as a drawer does.

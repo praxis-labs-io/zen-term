@@ -104,8 +104,13 @@ final class TabDrawerDragTests {
         #expect(drawerDrops == ["a \(edge)"], "the dragged pane moves, focused or not")
     }
 
-    @Test(arguments: [(DrawerEdge.bottom, 600.0, 985.0), (.right, 1978.0, 400.0)])
-    func aHiddenDrawerThatHoldsAPaneShowsTheBar_andAsksForTheSwap(_ edge: DrawerEdge, x: Double, y: Double) throws {
+    @Test(arguments: [
+        (DrawerEdge.bottom, 600.0, 985.0, "Swaps With Bottom Drawer"),
+        (.right, 1978.0, 400.0, "Swaps With Right Drawer"),
+    ])
+    func aHiddenDrawerThatHoldsAPaneShowsTheBar_andAsksForTheSwap(
+        _ edge: DrawerEdge, x: Double, y: Double, label: String
+    ) throws {
         tab.toggleDrawer(edge)
         tab.toggleDrawer(edge)
         mounted.settle()
@@ -116,12 +121,12 @@ final class TabDrawerDragTests {
             edge == .bottom
             ? CGRect(x: 0, y: 972, width: 1984, height: 20) : CGRect(x: 1964, y: 0, width: 20, height: 992)
         #expect(mark.shape == .bar(bar, edge))
-        #expect(mark.label?.hasPrefix("Swaps With ") == true)
+        #expect(mark.label == label)
         try drop("a", at: x, y)
         #expect(drawerDrops == ["a \(edge)"])
     }
 
-    @Test func anOpenDrawerThatHoldsAPaneShowsTheSameBar_namingThePaneItSwapsOut() throws {
+    @Test func anOpenDrawerThatHoldsAPaneShowsTheSameBar_namingTheDrawer() throws {
         tab.toggleDrawer(.bottom)
         mounted.settle()
         let occupied = try drawn("drawer")
@@ -129,15 +134,13 @@ final class TabDrawerDragTests {
 
         let open = try #require(try drag("a", to: 600, occupied.midY))
         #expect(open.shape == bar)
-        let label = try #require(open.label)
-        #expect(label.hasPrefix("Swaps With "))
-        #expect(label.count > "Swaps With ".count)
+        #expect(open.label == "Swaps With Bottom Drawer")
         try drop("a", at: 600, occupied.midY)
         #expect(drawerDrops == ["a bottom"])
 
         tab.toggleDrawer(.bottom)
         mounted.settle()
-        #expect(try drag("a", to: 600, 985) == PaneDropMark(shape: bar, label: label))
+        #expect(try drag("a", to: 600, 985) == PaneDropMark(shape: bar, label: "Swaps With Bottom Drawer"))
     }
 
     @Test func aPaneOfAnotherTabMarksAnEdge_andDropsOnADrawer_andSwapsWithNoTiledPane() {
