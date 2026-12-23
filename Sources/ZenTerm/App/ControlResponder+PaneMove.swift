@@ -3,9 +3,9 @@ import TabKit
 
 extension ControlResponder {
     static let paneMoveNeeds =
-        "pane.move needs one of: a toward (left, right, up or down), "
-        + "a tab, new_tab, an edge (bottom or right), or scratch. A workspace goes with new_tab, and a tab can go "
-        + "with an edge or scratch."
+        "pane.move needs one of: a toward (left, right, up or down), beside with a side, between two panes, swap, "
+        + "a layout_edge, a tab, new_tab, an edge (bottom or right), or scratch. A workspace goes with new_tab, and "
+        + "a tab can go with a layout_edge, an edge or scratch."
 
     func movePaneToAContainer(_ request: ControlRequest) -> ControlReply {
         terminalOrPage(request).flatMap { window, _, token in

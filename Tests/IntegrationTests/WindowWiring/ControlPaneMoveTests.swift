@@ -7,6 +7,7 @@ import XCTest
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import zen
 
 @MainActor
 final class ControlPaneMoveTests: WindowTestCase {
@@ -531,5 +532,69 @@ final class ControlPaneMoveTests: WindowTestCase {
         drainMainQueue()
         XCTAssertEqual(cards(), 0)
         XCTAssertEqual(c.attentionCoordinator.agentListing(for: surface)?.state, .waiting)
+    }
+
+    func test_aPlaceInALayoutTakesAPaneFromAnotherTab() throws {
+        let c = makeWindow()
+        let source = try api(in: c)
+        let from = try XCTUnwrap(source.activeID)
+        c.handle(.splitVertical)
+        let pane = try XCTUnwrap(c.controller(from)?.focusedPaneToken)
+        c.handle(.newTab)
+        let tab = try XCTUnwrap(source.activeController)
+        let target = try XCTUnwrap(tab.focusedPaneToken)
+
+        _ = try move(c, ControlArgs(pane: .token(pane), beside: .token(target), side: .up)).get()
+
+        XCTAssertEqual(tiled(tab), [pane, target])
+        XCTAssertEqual(tab.focusedPaneToken, target)
+    }
+
+    private func guideExample() throws -> [PaneCommands.Move] {
+        let guide = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/AgentSetup/Shared/Guides/move.md")
+        let text = try String(contentsOf: guide, encoding: .utf8)
+        let example = try XCTUnwrap(text.components(separatedBy: "### Worked example").last)
+        let block = try XCTUnwrap(example.components(separatedBy: "```sh\n").dropFirst().first)
+        return try XCTUnwrap(block.components(separatedBy: "```").first).split(separator: "\n").map { line in
+            let words = line.prefix { $0 != "#" }.split(separator: " ").dropFirst().map(String.init)
+            return try XCTUnwrap(try Zen.parseAsRoot(words) as? PaneCommands.Move)
+        }
+    }
+
+    func test_theMoveGuidesWorkedExampleLandsInTheLayoutItDraws() throws {
+        let c = makeWindow()
+        let tab = try XCTUnwrap(try api(in: c).activeController)
+        c.handle(.splitVertical)
+        c.handle(.splitVertical)
+        c.handle(.splitHorizontal)
+        let tokens = Dictionary(uniqueKeysWithValues: zip(["a", "b", "c", "d"], tiled(tab)))
+        func token(_ address: ControlAddress.Pane?) throws -> ControlAddress.Pane? {
+            guard case .name(let name)? = address else { return address }
+            return .token(try XCTUnwrap(tokens[name]))
+        }
+
+        let focused = tab.focusedPaneToken
+
+        for command in try guideExample() {
+            var args = command.args
+            args.pane = try token(args.pane)
+            args.beside = try token(args.beside)
+            _ = try move(c, args).get()
+        }
+
+        XCTAssertEqual(tab.focusedPaneToken, focused)
+        let frames = Dictionary(uniqueKeysWithValues: tab.tiledFrames.map { ($0.token, $0.frame) })
+        let a = try XCTUnwrap(frames[try XCTUnwrap(tokens["a"])])
+        let b = try XCTUnwrap(frames[try XCTUnwrap(tokens["b"])])
+        let below = try XCTUnwrap(frames[try XCTUnwrap(tokens["c"])])
+        let d = try XCTUnwrap(frames[try XCTUnwrap(tokens["d"])])
+        XCTAssertEqual(a.minX, d.minX)
+        XCTAssertNotEqual(a.minY, d.minY)
+        XCTAssertGreaterThan(b.minX, a.maxX)
+        XCTAssertEqual(b.height, a.union(d).height, accuracy: 1)
+        XCTAssertEqual(below.width, a.union(b).width, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(abs(below.midY - a.union(d).midY), a.union(d).height / 2)
     }
 }

@@ -332,6 +332,7 @@ into it. The gutter around the cards stays uncovered and moves the window. The o
 release. The window performs the drop (`WindowWorkspacesCoordinator.connectHeaders`), behind the offline gate the
 keyboard move has: a slot takes a tiled pane through `PaneCanvasController.place` and a drawer's pane through
 `movePane`, and a drawer takes the drawer's Move Pane command, so its refusals are the command's. `TabPanelFrames` gives the frame a drawer takes once it opens.
+`pane.move` with `beside`, `between`, `swap` or `layout_edge` reaches the same slots (`ControlResponder+PaneSlot`).
 
 Move Pane To and Move Tab To open `MovePickerOverlay`. `MoveDestinations` builds its rows and leaves out every
 place the move would refuse, since a palette row has no disabled state. `MovePickers` gathers the window's

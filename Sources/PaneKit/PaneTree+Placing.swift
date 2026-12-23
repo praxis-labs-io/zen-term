@@ -31,6 +31,21 @@ extension PaneTree {
         return placed.map { PaneTree(root: $0, focusedLeaf: focusedLeaf) }
     }
 
+    /// The split whose divider separates `a` from `b`, when they sit in neighboring members of one row or column.
+    /// A `leaf` about to be placed there is left out first, so it may already sit between them.
+    public func divider(between a: PaneID, and b: PaneID, placing leaf: PaneID? = nil) -> SplitID? {
+        var root = root
+        if let leaf, leaf != a, leaf != b, let closed = PaneNode.close(node: root, leaf: leaf) { root = closed.node }
+        let common = zip(root.path(to: .leaf(a)), root.path(to: .leaf(b))).prefix { $0.ref == $1.ref }.map(\.0)
+        guard let parting = common.last, case .split(let id, let axis, _, _, _) = parting,
+            let top = common.reversed().prefix(while: { $0.splitAxis == axis }).last,
+            let run = PaneRun(flattening: top),
+            let first = run.members.firstIndex(where: { $0.node.contains(a) }),
+            let second = run.members.firstIndex(where: { $0.node.contains(b) }), abs(first - second) == 1
+        else { return nil }
+        return id
+    }
+
     /// The two panes trade places and every split and ratio stays. Focus stays. Nil when either is not in the tree,
     /// or they are one pane.
     public func swapping(_ leaf: PaneID, with other: PaneID) -> PaneTree? {

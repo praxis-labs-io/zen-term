@@ -475,8 +475,8 @@ prints the answer.
 
 ### `pane.move`
 
-`args`: `pane`, one of `toward` (`left`, `right`, `up` or `down`), `edge`, `scratch`, `tab` and `new_tab`,
-`workspace`, `focus`. With `toward` it moves the pane one step in its
+`args`: `pane`, one of `toward` (`left`, `right`, `up` or `down`), `beside`, `between`, `swap`, `layout_edge`, `edge`,
+`scratch`, `tab` and `new_tab`, `side`, `workspace`, `focus`. With `toward` it moves the pane one step in its
 tab's layout. It exchanges places with the pane beside it, joins the row or column beside it, leaves its own for
 the one around it, or takes the full height or width at that edge of the tab. Focus stays where it is unless
 `focus` is true. A hidden tab is laid out first, as `pane.resize` does.
@@ -485,6 +485,21 @@ Answers the tab's new layout: its canvas `size`, and each tiled pane's token, te
 `bounds`, as `view` gives them. `refused` when the pane is already at that edge, in a tab in Focus Mode, or
 when the workspace's machine is not connected. `failed` when the new layout would put a pane under its floor. A
 pane in a drawer or Scratch, or a float pane, is a `bad_request`. `zen pane move <pane> --dir left` sends it.
+
+Four more forms name a place in a tab's layout, as a drag of the pane does. `beside` (a pane) with `side` (`left`,
+`right`, `up` or `down`) gives the moved pane that half of it. `between` (two panes) puts it on the divider that
+separates them, where it takes an even share of their row or column. They must be neighbors in one row or column.
+`swap` (a pane) trades places with that tiled pane of the same tab, and every split keeps its size.
+`layout_edge` (`left`, `right`, `up` or `down`) puts it at that edge of the layout, at full height or width. `beside`
+and `between` take their panes' tab, and `layout_edge` takes the pane's own tab or the one `tab` names. A tiled pane
+moves inside its tab or to another, and a drawer's or Scratch's pane moves into the layout. The answer is the layout
+of the tab the pane is now in. `refused` when the pane is already in that place, when the `between` panes are not
+neighbors, when the target tab is in Focus Mode, and for what a move to another tab refuses. `failed` when the layout
+would put a pane under its floor. A `swap` pane in another tab is `refused`, and a drawer's or Scratch's pane cannot swap. A `beside`, `between`
+or `swap` pane that is not tiled is a `bad_request`, as is `beside` without `side`. `zen pane move <pane>` sends `beside` and `side` from `--left-of <other>`, `--right-of <other>`,
+`--above <other>` (`side` `up`) or `--below <other>` (`side` `down`), `between` from `--between <a> <b>`,
+`swap` from `--swap <other>`, and
+`layout_edge` from `[--tab w1.t3] --edge down`.
 
 With `edge` (`bottom` or `right`) in place of `toward`, the pane moves into that drawer of its own tab, or of the one
 `tab` names, and the drawer shows. A pane already there swaps: it takes the exact place the moved pane left, in the
@@ -496,8 +511,9 @@ moved pane out the same way.
 
 With `tab` (an address like `w1.t3`) or `new_tab` in place of `toward`, the pane leaves its tab for that tab, or
 for a new tab in its own workspace or the one `workspace` names by folder or title. A drawer's or
-Scratch's pane can name its own tab, which moves it to the end of that tab's layout. Exactly one of `toward`, `tab`,
-`edge`, `scratch` and `new_tab` is given, except that `tab` can go with `edge` or `scratch`, and `workspace` goes only with `new_tab`: anything else is a
+Scratch's pane can name its own tab, which moves it to the end of that tab's layout. Exactly one of `toward`,
+`beside`, `between`, `swap`, `layout_edge`, `tab`, `edge`, `scratch` and `new_tab` is given, except that `tab` can go with
+`layout_edge`, `edge` or `scratch`, and `workspace` goes only with `new_tab`: anything else is a
 `bad_request`, as is a float pane. The pane keeps
 what it shows, its token and its address, and joins the end of the target's root run. Its float panes go with it, and a page it floated stays.
 A tab left with no tiled pane closes, and a workspace left with no tab closes. When that close would stop a
@@ -509,8 +525,9 @@ drawer or Scratch starts when first shown, a drawer's configured command include
 `refused` when the target is a tiled pane's own tab, or the drawer or Scratch the pane is in, when the target is in another window, on another machine or in Focus Mode,
 which does not stop a move to Scratch, when the pane is the only one in its tab, the new tab would open in the same workspace and closing the tab would stop
 nothing, and when the workspace's machine is
-not connected. `failed` when the target's layout has no room for another pane at the floor, which a drawer or Scratch never is. `not_found`
-for a tab or workspace that is not open. `zen pane move <pane> --tab w1.t3`, `--new-tab [--workspace <name>]`
+not connected. `failed` when the target's layout has no room for another pane at the floor, which a drawer or Scratch never is, or when the pane's terminal has not
+started. `not_found` for a pane, tab or workspace that is not open. `ambiguous` for a pane name or workspace title
+that two have. `zen pane move <pane> --tab w1.t3`, `--new-tab [--workspace <name>]`
 `[--tab w1.t3] --drawer bottom` and `[--tab w1.t3] --scratch` send it.
 
 ```json
