@@ -67,7 +67,6 @@ final class TabRearrangeTests {
         ("d", .moveUp, "[a b {d c}]"),
         ("c", .flipVertical, "[a b {d c}]"),
         ("c", .flipHorizontal, "[{c d} b a]"),
-        ("c", .rotate, "[a b c d]"),
     ])
     func aCommandChangesTheLiveLayout_andTheKeyboardStaysWithThePane(
         from pane: String, _ change: PaneRearrangement, gives expected: String
@@ -125,10 +124,10 @@ final class TabRearrangeTests {
         mounted.resize(to: NSSize(width: 1200, height: 1000))
         tab.focusPane(token: try token("c"))
 
-        tab.rearrange(.rotate)
+        tab.rearrange(.moveLeft)
 
         #expect(layout == "[a b {c d}]")
-        #expect(mounted.toasts.map(\.title) == ["Rotate Panes"])
+        #expect(mounted.toasts.map(\.title) == ["Move Pane Left"])
         #expect(tab.rearrange(.moveLeft, pane: try token("c")) == .tooSmall)
         #expect(tab.rearrange(.moveRight, pane: try token("a")) == nil)
     }

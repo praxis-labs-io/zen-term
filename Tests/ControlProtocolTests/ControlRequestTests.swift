@@ -65,6 +65,12 @@ final class ControlRequestTests: XCTestCase {
         XCTAssertEqual(rejection?.id, 6)
     }
 
+    func test_anArrangementThisVersionDoesNotHaveIsABadRequest() {
+        let rejection = rejection(#"{"v":1,"id":9,"cmd":"pane.arrange","args":{"pane":5,"arrangement":"rotate"}}"#)
+        XCTAssertEqual(rejection?.error.code, .badRequest)
+        XCTAssertEqual(rejection?.id, 9)
+    }
+
     func test_newerVersionIsUnsupportedAndNamesTheSpokenOne() {
         let rejection = rejection(#"{"v":2,"id":8,"cmd":"view"}"#)
         XCTAssertEqual(rejection?.error.code, .unsupportedVersion)

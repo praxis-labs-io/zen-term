@@ -97,7 +97,7 @@ import WorktreeKit
                 (
                     "Layout",
                     [
-                        TabController.rearrangeRefusedToast(.tooSmall, .rotate),
+                        TabController.rearrangeRefusedToast(.tooSmall, .moveRight),
                         TabController.rearrangeRefusedToast(.drawer, .moveLeft),
                     ]
                 ),

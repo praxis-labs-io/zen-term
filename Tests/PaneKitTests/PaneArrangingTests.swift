@@ -48,18 +48,6 @@ struct PaneArrangingTests {
             [c: cell(0, 0, 0.3, 0.2), d: cell(0, 0.2, 0.3, 0.8), b: cell(0.3, 0, 0.2, 1), a: cell(0.5, 0, 0.5, 1)])
     }
 
-    @Test func rotatingFromC_setsCAndDSideBySide() {
-        Fixture.expectFrames(
-            uneven.rotatingRun(of: c, newSplit: ids.mint),
-            [a: cell(0, 0, 0.5, 1), b: cell(0.5, 0, 0.2, 1), c: cell(0.7, 0, 0.06, 1), d: cell(0.76, 0, 0.24, 1)])
-    }
-
-    @Test func rotatingFromA_stacksTheRowsMembers() {
-        Fixture.expectFrames(
-            Fixture.example(rowWeights: (5, 2, 3)).rotatingRun(of: a, newSplit: ids.mint),
-            [a: cell(0, 0, 1, 0.5), b: cell(0, 0.5, 1, 0.2), c: cell(0, 0.7, 1, 0.15), d: cell(0, 0.85, 1, 0.15)])
-    }
-
     @Test func equalizing_evensThePanesOwnRunAndNoOther() {
         Fixture.expectFrames(
             uneven.equalizingRun(of: c, newSplit: ids.mint),
@@ -102,16 +90,14 @@ struct PaneArrangingTests {
         let single = PaneTree(singleLeaf: a)
         #expect(uneven.flippingRun(on: .horizontal, around: a, newSplit: ids.mint) == nil)
         #expect(single.flippingRun(on: .vertical, around: a, newSplit: ids.mint) == nil)
-        #expect(single.rotatingRun(of: a, newSplit: ids.mint) == nil)
         #expect(single.equalizingRun(of: a, newSplit: ids.mint) == nil)
         #expect(single.equalizingAllRuns(newSplit: ids.mint) == nil)
-        #expect(uneven.rotatingRun(of: PaneID(77), newSplit: ids.mint) == nil)
+        #expect(uneven.equalizingRun(of: PaneID(77), newSplit: ids.mint) == nil)
     }
 
     @Test func focusStaysWhereItWas() {
         let tree = Fixture.tree(uneven.root, focused: d)
         #expect(tree.flippingRun(on: .vertical, around: c, newSplit: ids.mint)?.focusedLeaf == d)
-        #expect(tree.rotatingRun(of: c, newSplit: ids.mint)?.focusedLeaf == d)
         #expect(tree.equalizingRun(of: c, newSplit: ids.mint)?.focusedLeaf == d)
         #expect(tree.equalizingAllRuns(newSplit: ids.mint)?.focusedLeaf == d)
     }
@@ -133,18 +119,6 @@ struct PaneArrangingTests {
         flipped[b] = cell(third, 0.5, sixth, 0.5)
         flipped[c] = cell(0.5, 0.5, sixth, 0.5)
         Fixture.expectFrames(Fixture.nested().flippingRun(on: .horizontal, around: b, newSplit: ids.mint), flipped)
-    }
-
-    @Test func nested_rotating_turnsOnlyThePanesOwnRun() {
-        var innerRow = nestedFrames
-        innerRow[b] = cell(third, 0, third, 0.25)
-        innerRow[c] = cell(third, 0.25, third, 0.25)
-        Fixture.expectFrames(Fixture.nested().rotatingRun(of: b, newSplit: ids.mint), innerRow)
-        var column = nestedFrames
-        column[b] = cell(third, 0, third / 4, 1)
-        column[c] = cell(third * 1.25, 0, third / 4, 1)
-        column[d] = cell(0.5, 0, sixth, 1)
-        Fixture.expectFrames(Fixture.nested().rotatingRun(of: d, newSplit: ids.mint), column)
     }
 
     @Test func nested_equalizingFromD_evensTheColumnAndNoOtherRun() {

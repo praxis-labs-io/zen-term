@@ -7,7 +7,7 @@
 | put a pane between two neighbors | `zen pane move tests --between api logs` |
 | trade two panes' places | `zen pane move tests --swap api` |
 | give a pane a whole edge of the tab | `zen pane move tests --edge down` |
-| flip, rotate or even out a row or column | `zen pane arrange tests --rotate` |
+| flip or even out a row or column | `zen pane arrange tests --flip horizontal` |
 | send a pane to another tab | `zen pane move tests --tab w1.t3` |
 | send a pane to a new tab | `zen pane move tests --new-tab` |
 | put a pane in a drawer or Scratch | `zen pane move tests --drawer bottom` |
@@ -86,13 +86,9 @@ zen pane move tests --tab w1.t3 --edge left
 ```sh
 zen pane arrange tests --flip vertical       # reverse its column, top to bottom
 zen pane arrange tests --flip horizontal     # reverse its row, left to right
-zen pane arrange tests --rotate              # turn its row into a column, or back
 zen pane arrange tests --equalize            # even out its row or column
 zen pane arrange tests --equalize-all        # even out every one in the tab
 ```
-
-A rotated row or column joins the one around it, so a second `--rotate` turns the
-larger one.
 
 `move` and `arrange` print the tab's canvas `size` and every tiled pane's
 `bounds`:
@@ -239,7 +235,7 @@ combination of flags exits 2. A pane move's message can start with
 | The message says | Code | Do |
 | --- | --- | --- |
 | `already at the left edge of its tab`, or right, top, bottom | `refused` | stop, or use `--edge` |
-| `is not in a column`, `is not in a row`, `is the only pane in its tab's layout` | `refused` | nothing to flip, rotate or equalize |
+| `is not in a column`, `is not in a row`, `is the only pane in its tab's layout` | `refused` | nothing to flip or equalize |
 | `already in that place`, `that tab`, `that drawer` or `in Scratch` | `refused` | nothing, it is there |
 | `are not neighbors in a row or column` | `refused` | name two neighbors, or use `--right-of` or the like |
 | `is in Focus Mode. Exit Focus Mode` | `refused` | ask the user to exit Focus Mode in that tab |

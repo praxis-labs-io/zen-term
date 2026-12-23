@@ -5,7 +5,7 @@ import PaneKit
 nonisolated enum PaneRearrangement: CaseIterable, Hashable, Sendable {
     case moveLeft, moveRight, moveUp, moveDown
     case flipVertical, flipHorizontal
-    case rotate, equalize, equalizeAll
+    case equalize, equalizeAll
 
     var actionToken: String {
         switch self {
@@ -15,7 +15,6 @@ nonisolated enum PaneRearrangement: CaseIterable, Hashable, Sendable {
         case .moveDown: return "move_pane_down"
         case .flipVertical: return "flip_vertical"
         case .flipHorizontal: return "flip_horizontal"
-        case .rotate: return "rotate_panes"
         case .equalize: return "equalize_panes"
         case .equalizeAll: return "equalize_all_panes"
         }
@@ -29,7 +28,6 @@ nonisolated enum PaneRearrangement: CaseIterable, Hashable, Sendable {
         case .moveDown: return "Move Pane Down"
         case .flipVertical: return "Flip Vertical"
         case .flipHorizontal: return "Flip Horizontal"
-        case .rotate: return "Rotate Panes"
         case .equalize: return "Equalize Panes"
         case .equalizeAll: return "Equalize All Panes"
         }
@@ -40,7 +38,6 @@ nonisolated enum PaneRearrangement: CaseIterable, Hashable, Sendable {
         switch self {
         case .moveLeft, .moveRight, .moveUp, .moveDown: return "move a pane"
         case .flipVertical, .flipHorizontal: return "flip panes"
-        case .rotate: return "rotate panes"
         case .equalize, .equalizeAll: return "equalize panes"
         }
     }
@@ -56,7 +53,6 @@ nonisolated enum PaneRearrangement: CaseIterable, Hashable, Sendable {
         case .moveDown: return tree.moving(leaf, .down, frames: frames, newSplit: newSplit)
         case .flipVertical: return tree.flippingRun(on: .horizontal, around: leaf, newSplit: newSplit)
         case .flipHorizontal: return tree.flippingRun(on: .vertical, around: leaf, newSplit: newSplit)
-        case .rotate: return tree.rotatingRun(of: leaf, newSplit: newSplit)
         case .equalize: return tree.equalizingRun(of: leaf, newSplit: newSplit)
         case .equalizeAll: return tree.equalizingAllRuns(newSplit: newSplit)
         }
