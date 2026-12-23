@@ -66,6 +66,16 @@ final class ToolFloatHeaderTests {
         #expect(!surface.terminated, "hiding keeps the program running")
     }
 
+    @Test(arguments: [ToolFloat.scratch.id, "probe"])
+    func aClickOnTheHeaderOrTheCardAroundIt_leavesTheFloatOpen(id: String) throws {
+        let (header, _) = try open(id == "probe" ? probe() : .scratch)
+
+        try sendClick(to: try #require(header))
+        try sendClick(to: try #require(cards.last?.cardView))
+
+        #expect(floats.isOpen)
+    }
+
     @Test func aKeptToolFloatsMinimize_hidesIt_andKeepsItsProgram() throws {
         let (header, surface) = try open(probe())
         #expect(header?.controlsForTesting == [.minimize, .end])

@@ -5,8 +5,7 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
     private let onDismiss: () -> Void
     private let content: NSView
     private let contentInset: CGFloat
-    /// Not `CardView`, so the hosted terminal receives `mouseDown`.
-    private let card = ShadowCardView()
+    private let card = CardView()
     private let ring = RingFillView()
     private let elevation = OutsideShadowView(tier: .float)
     private let blur = NSVisualEffectView()
