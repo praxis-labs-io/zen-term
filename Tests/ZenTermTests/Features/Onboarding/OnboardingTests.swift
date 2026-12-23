@@ -45,6 +45,23 @@ struct OnboardingTests {
         #expect(navigation.screen == .workspaces)
     }
 
+    @Test func backKeepsFocusUntilTheFirstStep() {
+        let navigation = OnboardingNavigation()
+        for _ in 0..<4 {
+            navigation.send(.advance)
+            #expect(!navigation.prefersBackFocus)
+        }
+        navigation.send(.back)
+        #expect(navigation.prefersBackFocus)
+        navigation.send(.back)
+        #expect(navigation.prefersBackFocus)
+        navigation.send(.back)
+        #expect(navigation.screen == .workspaces)
+        #expect(!navigation.prefersBackFocus)
+        navigation.send(.advance)
+        #expect(!navigation.prefersBackFocus)
+    }
+
     @Test func exitsOnce() {
         for screen in OnboardingNavigation.Screen.allCases {
             let navigation = OnboardingNavigation()
@@ -66,6 +83,22 @@ struct OnboardingTests {
         }
     }
 
+    @Test func modifierReleaseInPreviewReachesEverySurfaceOnce() throws {
+        for capturing in [false, true] {
+            var previewIsKey = false
+            let keys = KeyInterceptor(keepsLocal: { _ in previewIsKey })
+            var changes: [NSEvent] = []
+            keys.onModifierChange = { changes.append($0) }
+            let press = try TypedKey.commandDown.event()
+            let release = try TypedKey.commandUp.event()
+            #expect(keys.route(press) === press)
+            previewIsKey = true
+            if capturing { keys.beginCapture { _ in Issue.record("Preview leaked into shortcut capture") } }
+            #expect(keys.route(release) === release)
+            #expect(changes == [press, release])
+        }
+    }
+
     @Test func localKeysBypassSessionChordsModesAndCapture() throws {
         let keys = KeyInterceptor(keepsLocal: { _ in true })
         keys.setKeymap([Chord(command: true, key: "t"): .newTab])
@@ -80,7 +113,7 @@ struct OnboardingTests {
             routed += 1
             return false
         }
-        for key in [TypedKey.commandDown, .chord("t", .command, keyCode: 17), .arrowDown, .returnKey] {
+        for key in [TypedKey.chord("t", .command, keyCode: 17), .arrowDown, .returnKey] {
             let event = try key.event()
             #expect(keys.route(event) === event)
         }

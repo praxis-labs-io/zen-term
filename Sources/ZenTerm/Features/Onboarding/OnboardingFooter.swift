@@ -3,7 +3,7 @@ import AppKit
 final class OnboardingFooter: NSView {
     private typealias Space = ChromeMetrics.Spacing
     private let skip = AppButton(title: "Skip Setup", variant: .quietLink)
-    private let back = AppButton(title: "Back", variant: .link)
+    let back = AppButton(title: "Back", variant: .link)
     private let progress = OnboardingProgress()
     let primary: ShowcaseAction
 

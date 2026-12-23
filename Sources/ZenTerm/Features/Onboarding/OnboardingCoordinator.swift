@@ -46,7 +46,9 @@ final class OnboardingCoordinator {
                 footer.update(screen)
                 composition.controls = footer
                 composition.focusStops += footer.focusStops
-                composition.initialFocus = composition.initialFocus ?? footer.primary
+                if composition.initialFocus == nil {
+                    composition.initialFocus = navigation.prefersBackFocus ? footer.back : footer.primary
+                }
             }
             return composition
         }

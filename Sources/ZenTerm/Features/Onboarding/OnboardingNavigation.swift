@@ -16,6 +16,8 @@ final class OnboardingNavigation {
     private(set) var direction = Direction.forward
     private(set) var exit: Exit?
 
+    var prefersBackFocus: Bool { direction == .backward && screen.canGoBack }
+
     @discardableResult
     func send(_ action: Action) -> Bool {
         guard exit == nil else { return false }
