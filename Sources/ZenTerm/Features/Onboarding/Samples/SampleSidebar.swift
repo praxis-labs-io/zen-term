@@ -69,7 +69,6 @@ final class SampleSidebar: NSView {
         let snug = above.map { bottomAnchor.constraint(equalTo: $0) }
         snug?.priority = .fittingSizeCompression
         snug?.isActive = true
-        widthAnchor.constraint(equalToConstant: SidebarView.width).isActive = true
         setAccessibilityElement(true)
         setAccessibilityRole(.list)
         setAccessibilityLabel(sections.map(\.title).joined(separator: ", "))

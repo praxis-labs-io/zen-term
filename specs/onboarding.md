@@ -49,11 +49,15 @@ The reference is a wide composition. At narrower sizes preserve reading order, u
 
 ### 1. Workspaces and machines
 
-Show the workspace sidebar on the left, the selected layout on the right and clickable tabs under the panes column. Group Pulse and Docs under this Mac, Pulse API and Infrastructure under a Linux machine connected over SSH. Give each a distinct layout and at least two tabs. The opening view pairs the agent starting the status page with its dev server. These are examples, not real folders or hosts.
+Show the workspace sidebar on the left, the selected layout on the right and clickable tabs under the panes column. Group Pulse and Docs under this Mac, Pulse API and Infrastructure under a Linux machine connected over SSH. Give each a distinct layout and at least two tabs. The opening view pairs Claude Code with the dev server of the page it works on. These are examples, not real folders or hosts.
+
+The sidebar has one rounded border, and the panes with their tab strip share another. Neither border moves or resizes when a tab, a workspace or a terminal's contents change. A terminal that outgrows its pane scrolls by whole rows.
+
+The dev server starts once: the pnpm script, the Next.js version and addresses, then Ready. Claude Code is asked for a change after that, the server compiles it, and Claude Code answers. Every other tab has one short activity of its own. A tab left behind finishes, and never plays again.
 
 Changing workspace moves **only the panes vertically**, entering from below for a later row and above for an earlier one. Replace the tab labels in place. Remember each workspace's selection. Changing tabs moves only the panes horizontally, entering from the direction of the new tab. Never move the sidebar or tab strip with the panes.
 
-After the entrance, alternate a tab move with a workspace move between this Mac and the Linux machine. Start with a short beat after assembly, then allow about 4.2 s per move. Automatic and manual moves use the same speed. Pause while the pointer is over the example or keyboard focus is inside it. Resume from the user's selection after a full interval. Stop offscreen.
+After the entrance, alternate a tab move with a workspace move between this Mac and the Linux machine. Allow about 4.2 s per move, and never move until the terminals on screen have finished and 1.6 s have passed to read them. The opening view takes about 8 s. Automatic and manual moves use the same speed. Pause while the pointer is over the example or keyboard focus is inside it. Resume from the user's selection after a full interval. Stop offscreen.
 
 ### 2. Tools
 

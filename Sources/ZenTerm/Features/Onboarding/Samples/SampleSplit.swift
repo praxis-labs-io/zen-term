@@ -1,8 +1,8 @@
 import AppKit
 
-// One pane, or two stacked with the first taller.
+// One pane, or two stacked. The lower one is taller, for a server's startup lines.
 final class SampleSplit: NSView {
-    private static let firstShare: CGFloat = 0.6
+    private static let firstShare: CGFloat = 0.48
 
     init(_ panes: [NSView]) {
         super.init(frame: .zero)

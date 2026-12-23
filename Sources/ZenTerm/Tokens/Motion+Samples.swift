@@ -6,9 +6,14 @@ extension Motion {
         static let interval: TimeInterval = 4.2
         static let firstMove: TimeInterval = 2.24
         static let returnMove: TimeInterval = 2.1
+        // Between a sample terminal's last change and the tour's next move.
+        static let readingBeat: TimeInterval = 1.6
+        static let keystroke: TimeInterval = 0.04
+        private static let blinkPeriod: TimeInterval = 1.2
 
         enum Piece {
             case sidebar
+            case workspace
             case pane(Int)
             case tabs
             case tab(Int)
@@ -16,6 +21,7 @@ extension Motion {
             fileprivate var offset: NSSize {
                 switch self {
                 case .sidebar: NSSize(width: -125, height: 0)
+                case .workspace: .zero
                 case .pane(let index): NSSize(width: 72, height: index == 0 ? 100 : -100)
                 case .tabs: NSSize(width: 48, height: -22)
                 case .tab: NSSize(width: 48, height: 0)
@@ -24,7 +30,7 @@ extension Motion {
 
             fileprivate var delay: CFTimeInterval {
                 switch self {
-                case .sidebar: 0
+                case .sidebar, .workspace: 0
                 case .pane(let index): 0.145 * Double(index + 1)
                 case .tabs: 0.61
                 case .tab(let index): 0.61 + 0.08 * Double(index + 1)
@@ -34,6 +40,7 @@ extension Motion {
             fileprivate var duration: CFTimeInterval {
                 switch self {
                 case .sidebar: 0.73
+                case .workspace: 0.3
                 case .pane: 0.77
                 case .tabs, .tab: 0.48
                 }
@@ -58,6 +65,19 @@ extension Motion {
             arrival.fillMode = .backwards
             layer.add(arrival, forKey: "sample.arrival")
         }
+
+        static func blink(_ view: NSView) {
+            guard let layer = view.layer, layer.animation(forKey: "sample.blink") == nil else { return }
+            let blink = CAKeyframeAnimation(keyPath: "opacity")
+            blink.values = [1, 0]
+            blink.keyTimes = [0, 0.5, 1]
+            blink.calculationMode = .discrete
+            blink.duration = blinkPeriod
+            blink.repeatCount = .infinity
+            layer.add(blink, forKey: "sample.blink")
+        }
+
+        static func stopBlinking(_ view: NSView) { view.layer?.removeAnimation(forKey: "sample.blink") }
 
         static func settle(_ view: NSView) { view.layer?.removeAnimation(forKey: "sample.arrival") }
     }

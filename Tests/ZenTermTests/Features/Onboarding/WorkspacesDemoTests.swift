@@ -27,10 +27,14 @@ struct WorkspacesDemoTests {
             tabs = try #require(stops[1] as? SampleTabStrip)
         }
 
+        // How long the tour waits here: a full interval, or for the terminals and a beat to read them.
+        var pace: TimeInterval {
+            max(Motion.Sample.interval, screen.demo.session.remaining + Motion.Sample.readingBeat)
+        }
+
         var place: Place { Place(workspace: screen.demo.workspace, tab: screen.demo.tab) }
     }
 
-    private static let first = Motion.Sample.firstMove
     private static let interval = Motion.Sample.interval
 
     @Test func eachWorkspaceKeepsItsTab() {
@@ -52,17 +56,23 @@ struct WorkspacesDemoTests {
         let demo = WorkspacesDemo()
         let workspaces = demo.machines.flatMap(\.workspaces)
         #expect(demo.machines.map(\.workspaces.count) == [2, 2])
-        #expect(workspaces.allSatisfy { $0.tabs.count >= 2 && $0.tabs.allSatisfy { !$0.panes.isEmpty } })
+        #expect(
+            workspaces.allSatisfy {
+                $0.tabs.count >= 2
+                    && $0.tabs.allSatisfy { !$0.headers.isEmpty && $0.headers.count == $0.session.terminals.count }
+            })
     }
 
     @Test func tourAlternatesTabsWithMachines() throws {
         let mounted = try Mounted()
-        mounted.clock.advance(by: Self.first - 0.1)
+        #expect(mounted.pace > Self.interval)
+        mounted.clock.advance(by: mounted.pace - 0.1)
         #expect(mounted.place == Place(workspace: 0, tab: 0))
+        #expect(mounted.screen.demo.session.remaining == 0)
         mounted.clock.advance(by: 0.1)
         var visited = [mounted.place]
         for _ in 0..<4 {
-            mounted.clock.advance(by: Self.interval)
+            mounted.clock.advance(by: mounted.pace)
             visited.append(mounted.place)
         }
         #expect(
@@ -74,12 +84,12 @@ struct WorkspacesDemoTests {
 
     @Test func aChoiceRestartsTheIntervalFromThere() throws {
         let mounted = try Mounted()
-        mounted.clock.advance(by: Self.first + Self.interval - 0.1)
+        mounted.clock.advance(by: mounted.pace - 0.1)
         mounted.sidebar.onSelect?(1)
         #expect(mounted.place == Place(workspace: 1, tab: 0))
         mounted.clock.advance(by: Self.interval - 0.1)
         #expect(mounted.place == Place(workspace: 1, tab: 0))
-        mounted.clock.advance(by: 0.1)
+        mounted.clock.advance(by: 0.2)
         #expect(mounted.place == Place(workspace: 1, tab: 1))
     }
 
@@ -111,11 +121,45 @@ struct WorkspacesDemoTests {
         #expect(mounted.place == Place(workspace: 1, tab: 1))
     }
 
+    @Test func theServerIsReadyBeforeClaudeIsAskedAndCompilesBeforeClaudeAnswers() {
+        var session = WorkspacesDemo().session
+        var seen: [String] = []
+        while session.nextDelay != nil {
+            session.advance()
+            let text = String(describing: session.terminals)
+            for mark in ["next dev", "Next.js", "Ready in", "request(", "Compiled in", "reply("]
+            where text.contains(mark) && !seen.contains(mark) {
+                seen.append(mark)
+            }
+        }
+        #expect(seen == ["next dev", "Next.js", "Ready in", "request(", "Compiled in", "reply("])
+        #expect(session.terminals[1].input == nil)
+    }
+
+    @Test func aTabLeftBehindFinishesAndDoesNotPlayAgain() throws {
+        let mounted = try Mounted()
+        mounted.clock.advance(by: 1.2)
+        #expect(mounted.screen.demo.session.remaining > 0)
+        mounted.tabs.onSelect?(1)
+        #expect(mounted.screen.demo.session.remaining > 0)
+        mounted.tabs.onSelect?(0)
+        #expect(mounted.screen.demo.session.remaining == 0)
+    }
+
+    @Test(ReducedMotion(enabled: true)) func reducedMotionShowsEveryTabFinished() throws {
+        let mounted = try Mounted()
+        #expect(mounted.screen.demo.session.remaining == 0)
+        mounted.tabs.onSelect?(1)
+        #expect(mounted.screen.demo.session.remaining == 0)
+        #expect(!mounted.clock.hasPendingWork)
+    }
+
     @Test func theFixtureOutlivesItsVisitAndTheTourDoesNot() throws {
         let mounted = try Mounted()
         mounted.tabs.onSelect?(2)
         mounted.lifetime.cancel()
         #expect(!mounted.clock.hasPendingWork)
+        #expect(mounted.screen.demo.session.remaining == 0)
         let next = ShowcaseLifetime(clock: mounted.clock)
         _ = mounted.screen.mount(OnboardingScreenContext(lifetime: next, direction: .backward, advance: {}))
         #expect(mounted.place == Place(workspace: 0, tab: 2))
@@ -129,7 +173,7 @@ struct SampleTourTests {
     @Test(ReducedMotion(enabled: false)) func overlappingHoldsResumeAfterAFullInterval() {
         let clock = ManualClock()
         var moves = 0
-        let tour = SampleTour(clock: clock, every: 4) { moves += 1 }
+        let tour = SampleTour(clock: clock, every: { 4 }, advance: { moves += 1 })
         tour.hold(.hidden, true)
         tour.start(after: 2)
         clock.advance(by: 10)
@@ -154,7 +198,7 @@ struct SampleTourTests {
     @Test(ReducedMotion(enabled: false)) func thePointerInTheExampleHoldsTheTour() throws {
         let clock = ManualClock()
         var moves = 0
-        let tour = SampleTour(clock: clock, every: 4) { moves += 1 }
+        let tour = SampleTour(clock: clock, every: { 4 }, advance: { moves += 1 })
         let stage = SampleStage(sidebar: [], selection: 0)
         stage.pause(tour)
         tour.start(after: 2)
@@ -172,7 +216,7 @@ struct SampleTourTests {
         Motion.isReduceMotionEnabled = { isReduced }
         let clock = ManualClock()
         var moves = 0
-        let tour = SampleTour(clock: clock, every: 4) { moves += 1 }
+        let tour = SampleTour(clock: clock, every: { 4 }, advance: { moves += 1 })
         let stage = SampleStage(sidebar: [], selection: 0)
         let center = NotificationCenter()
         stage.pause(tour, center: center)
@@ -196,5 +240,65 @@ struct SampleTourTests {
             NSEvent.enterExitEvent(
                 with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
                 eventNumber: 0, trackingNumber: 0, userData: nil))
+    }
+}
+
+@Suite(.leakChecked)
+struct SampleSessionPlayerTests {
+    private static let session = SampleSession(
+        [SampleTerminal()],
+        steps: [
+            .init(delay: 1, action: .type("ls")), .init(delay: 1, action: .submit),
+            .init(delay: 1, action: .write([[.init(text: "src")]])), .init(delay: 1, action: .prompt),
+        ])
+
+    @Test(ReducedMotion(enabled: false)) func aCommandIsTypedRunAndAnswered() {
+        let clock = ManualClock()
+        let player = SampleSessionPlayer(clock: clock)
+        var kept = Self.session
+        let shown = player.play(Self.session) { kept = $0 }
+        clock.advance(by: 1)
+        #expect(shown[0].terminal.input == "l")
+        clock.advance(by: Motion.Sample.keystroke)
+        #expect(shown[0].terminal.input == "ls")
+        clock.advance(by: 1)
+        #expect(shown[0].terminal.input == nil)
+        #expect(shown[0].terminal.blocks == [.output([SampleTerminal.command("ls")])])
+        clock.advance(by: 2)
+        #expect(shown[0].terminal.input == "")
+        #expect(shown[0].terminal.blocks == [.output([SampleTerminal.command("ls"), [.init(text: "src")]])])
+        #expect(kept.terminals == [shown[0].terminal])
+        #expect(!clock.hasPendingWork)
+    }
+
+    @Test(ReducedMotion(enabled: false)) func aHiddenWindowHoldsTheSessionWhereItWas() {
+        let clock = ManualClock()
+        let player = SampleSessionPlayer(clock: clock)
+        let shown = player.play(Self.session, onChange: { _ in })
+        clock.advance(by: 1)
+        shown[0].onVisibilityChange?(false)
+        clock.advance(by: 10)
+        #expect(shown[0].terminal.input == "l")
+        #expect(!clock.hasPendingWork)
+        shown[0].onVisibilityChange?(true)
+        clock.advance(by: Motion.Sample.keystroke)
+        #expect(shown[0].terminal.input == "ls")
+        player.stop()
+        #expect(!clock.hasPendingWork)
+        #expect(shown[0].onVisibilityChange == nil)
+    }
+
+    @Test(ReducedMotion(enabled: nil)) func reducedMotionTurnedOnShowsTheEnd() {
+        var isReduced = false
+        Motion.isReduceMotionEnabled = { isReduced }
+        let clock = ManualClock()
+        let center = NotificationCenter()
+        let player = SampleSessionPlayer(clock: clock, center: center)
+        let shown = player.play(Self.session, onChange: { _ in })
+        clock.advance(by: 1)
+        isReduced = true
+        center.post(name: .configDidChange, object: nil)
+        #expect(shown[0].terminal.input == "")
+        #expect(!clock.hasPendingWork)
     }
 }
