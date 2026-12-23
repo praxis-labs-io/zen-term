@@ -14,6 +14,7 @@ struct AgentOptInTests {
         var holdsConnects = false
         private(set) var reads: [ManagedAgent] = []
         private(set) var connects: [ManagedAgent] = []
+        private(set) var resumed: [Bool] = []
         private var held: [() -> Void] = []
 
         var setup: AgentOptIn.Setup {
@@ -23,8 +24,9 @@ struct AgentOptInTests {
                     let outcome = states[agent] ?? .success(.notInstalled)
                     holdsReads ? held.append { complete(outcome) } : complete(outcome)
                 },
-                connect: { [self] agent, complete in
+                connect: { [self] agent, resuming, complete in
                     connects.append(agent)
+                    resumed.append(resuming)
                     let outcome = outcomes[agent] ?? .success(.current)
                     holdsConnects ? held.append { complete(outcome) } : complete(outcome)
                 })
@@ -165,6 +167,7 @@ struct AgentOptInTests {
         fake.outcomes[.pi] = nil
         send(.advance)
         #expect(fake.connects == [.claude, .pi, .agy, .pi])
+        #expect(fake.resumed == [false, false, false, true])
         #expect(navigation.exit == .finished)
     }
 
@@ -189,19 +192,44 @@ struct AgentOptInTests {
         #expect(optIn.finalAction == .init(title: "Start Using ZenTerm"))
     }
 
-    @Test func aFailureStaysRetryableAcrossBackUntilItIsConnected() {
+    @Test func aFailureStaysRetryableAcrossBackUntilTheRetrySucceeds() {
         fake.outcomes[.claude] = .failure(Self.error)
         optIn.select(.claude, true)
         send(.advance)
-        for state in [AgentSetupState.notInstalled, .edited] {
+        for state in [AgentSetupState.notInstalled, .edited, .current] {
             fake.states[.claude] = .success(state)
             optIn.begin {}
             #expect(optIn.status(of: .claude) == .failed(Self.error.message))
             #expect(optIn.isSelected(.claude))
         }
-        fake.states[.claude] = .success(.current)
+        fake.outcomes[.claude] = nil
+        send(.advance)
+        #expect(fake.resumed == [false, true])
+        #expect(navigation.exit == .finished)
+    }
+
+    @Test func aFailureReselectedAfterBackStillResumes() {
+        fake.outcomes[.claude] = .failure(Self.error)
+        optIn.select(.claude, true)
+        send(.advance)
+        optIn.select(.claude, false)
+        fake.states[.claude] = .success(.edited)
         optIn.begin {}
-        #expect(optIn.status(of: .claude) == .existing(.current))
+        #expect(!optIn.isSelected(.claude))
+        fake.outcomes[.claude] = nil
+        optIn.select(.claude, true)
+        send(.advance)
+        #expect(fake.resumed == [false, true])
+        #expect(navigation.exit == .finished)
+    }
+
+    @Test func aSetupReplacedAfterAFailureIsNoLongerRetried() {
+        fake.outcomes[.claude] = .failure(Self.error)
+        optIn.select(.claude, true)
+        send(.advance)
+        fake.states[.claude] = .success(.newer)
+        optIn.begin {}
+        #expect(optIn.status(of: .claude) == .existing(.newer))
         #expect(!optIn.isSelected(.claude))
     }
 

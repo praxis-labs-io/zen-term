@@ -2,7 +2,10 @@ import AgentSetup
 import Foundation
 
 enum AgentCodeSetup {
-    enum Change { case install, installIfMissing, remove }
+    enum Change {
+        case install, remove
+        case installIfMissing(resuming: Bool)
+    }
 
     enum Startup: Equatable {
         case notInstalled
@@ -46,7 +49,7 @@ enum AgentCodeSetup {
             case .install:
                 if agent == .pi, try setup.state() == .newer { return .newer }
                 _ = try setup.install()
-            case .installIfMissing: return try setup.installIfMissing()
+            case .installIfMissing(let resuming): return try setup.installIfMissing(resuming: resuming)
             case .remove: _ = try setup.remove()
             case nil: break
             }

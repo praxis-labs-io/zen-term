@@ -8,7 +8,7 @@
             var failures: Set<ManagedAgent> = [.agy]
             return Setup(
                 read: { $1(.success(states[$0] ?? .notInstalled)) },
-                connect: { agent, complete in
+                connect: { agent, _, complete in
                     _ = clock.schedule(after: Motion.Linger.ack) {
                         guard failures.remove(agent) == nil else {
                             return complete(.failure(AgentSetupError(message: "Couldn't write the sample plugin.")))

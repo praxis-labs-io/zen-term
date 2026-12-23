@@ -885,7 +885,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   build. Nothing that runs on its own does, so two builds never replace each other's copies in turn.
   Onboarding's Connect step stages its choices in `AgentOptIn` and applies them through
   `AgentSetup.installIfMissing`, which rechecks the state and installs in one pass on `AgentCodeSetup`'s queue. It installs
-  only where nothing is set up, or finishes an install that stopped partway, and leaves every other state alone.
+  only where nothing is set up, or on a retry finishes its own install that stopped partway, and leaves every other
+  state alone.
   `AgentOptIn.Setup` is what it calls, so the debug preview runs on an in-memory one.
 - **The Agents list is an agent queue: only agents are top-level, and it lists only what an
   agent owns.** `AgentFamilies` reads each row's `PaneRecord` parent and climbs through every

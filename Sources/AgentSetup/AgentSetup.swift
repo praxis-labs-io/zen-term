@@ -174,13 +174,13 @@ public struct AgentSetup: Sendable {
         private static let macOSAliases = ["/etc": "private/etc", "/tmp": "private/tmp", "/var": "private/var"]
     #endif
 
-    /// Installs when nothing is set up, or finishes an install that stopped partway, and returns the state it leaves.
-    /// Any other setup stays as it is.
-    public func installIfMissing() throws(AgentSetupError) -> AgentSetupState {
+    /// Installs when nothing is set up and returns the state it leaves. Any other setup stays as it is, except that
+    /// `resuming`, for a caller whose own attempt threw, finishes one that holds only shipped files and has no stamp.
+    public func installIfMissing(resuming: Bool = false) throws(AgentSetupError) -> AgentSetupState {
         let found = try state()
         switch found {
         case .notInstalled: break
-        case .edited, .current: guard try isUnfinished() else { return found }
+        case .edited, .current: guard resuming, try isUnfinished() else { return found }
         case .outdated, .newer, .conflict: return found
         }
         _ = try install()

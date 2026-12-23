@@ -49,8 +49,8 @@ final class InstallIfMissingTests: XCTestCase {
         XCTAssertThrowsError(try setup.installIfMissing())
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hooks)
         XCTAssertEqual(try Data(contentsOf: skillURL), files.contents[0])
-        XCTAssertEqual(try setup.state(), .edited)
-        XCTAssertEqual(try setup.installIfMissing(), .current)
+        XCTAssertEqual(try setup.installIfMissing(), .edited)
+        XCTAssertEqual(try setup.installIfMissing(resuming: true), .current)
     }
 
     func test_aRetryWritesTheStampAFailedInstallLeftOut() throws {
@@ -60,13 +60,15 @@ final class InstallIfMissingTests: XCTestCase {
         XCTAssertEqual(try setup.state(), .current)
         try FileManager.default.removeItem(at: stamp)
         XCTAssertEqual(try setup.installIfMissing(), .current)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stamp.path))
+        XCTAssertEqual(try setup.installIfMissing(resuming: true), .current)
         XCTAssertEqual(try String(contentsOf: stamp, encoding: .utf8), "20 \(files.version)\n")
     }
 
     func test_leavesAnEditedFileInAnUnfinishedInstall() throws {
         try write("my skill", to: skillURL)
         let before = try contents()
-        XCTAssertEqual(try setup.installIfMissing(), .edited)
+        XCTAssertEqual(try setup.installIfMissing(resuming: true), .edited)
         XCTAssertEqual(try contents(), before)
     }
 
@@ -77,12 +79,14 @@ final class InstallIfMissingTests: XCTestCase {
             try? FileManager.default.removeItem(at: root)
             _ = try setup(with: installed).install()
             let before = try contents()
-            XCTAssertEqual(try setup.installIfMissing(), expected)
-            XCTAssertEqual(try contents(), before)
+            for resuming in [false, true] {
+                XCTAssertEqual(try setup.installIfMissing(resuming: resuming), expected)
+                XCTAssertEqual(try contents(), before)
+            }
         }
         try FileManager.default.removeItem(at: hookURL)
         let withoutHook = try contents()
-        XCTAssertEqual(try setup.installIfMissing(), .edited)
+        XCTAssertEqual(try setup.installIfMissing(resuming: true), .edited)
         XCTAssertEqual(try contents(), withoutHook)
     }
 

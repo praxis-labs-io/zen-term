@@ -5,11 +5,11 @@ final class AgentOptIn {
     struct Setup {
         typealias Completion = (Result<AgentSetupState, AgentSetupError>) -> Void
         let read: (ManagedAgent, @escaping Completion) -> Void
-        let connect: (ManagedAgent, @escaping Completion) -> Void
+        let connect: (_ agent: ManagedAgent, _ resuming: Bool, @escaping Completion) -> Void
 
         static let live = Setup(
             read: { AgentCodeSetup.refresh($0, completion: $1) },
-            connect: { AgentCodeSetup.refresh($0, applying: .installIfMissing, completion: $1) })
+            connect: { AgentCodeSetup.refresh($0, applying: .installIfMissing(resuming: $1), completion: $2) })
     }
 
     enum Status: Equatable {
@@ -31,6 +31,7 @@ final class AgentOptIn {
     private var staged: Set<ManagedAgent> = []
     private var connecting: [ManagedAgent] = []
     private var attempted: Set<ManagedAgent> = []
+    private var interrupted: Set<ManagedAgent> = []
     private var visit = 0
     private var onChange: (() -> Void)?
 
@@ -111,18 +112,18 @@ final class AgentOptIn {
     }
 
     private func read(_ agent: ManagedAgent, _ result: Result<AgentSetupState, AgentSetupError>) {
-        if hasFailed(agent), !Self.settlesFailure(result) { return }
+        if interrupted.contains(agent), Self.couldBeInterrupted(result) { return }
         switch result {
         case .success(let state): settle(agent, state)
         case .failure(let error): statuses[agent] = .unreadable(error.message)
         }
     }
 
-    // An install that stopped partway reads as edited, so only the next attempt can tell it from someone's edits.
-    private static func settlesFailure(_ result: Result<AgentSetupState, AgentSetupError>) -> Bool {
+    // An install that stopped partway can read as any of these, so only the next attempt can settle it.
+    private static func couldBeInterrupted(_ result: Result<AgentSetupState, AgentSetupError>) -> Bool {
         switch result {
-        case .success(.notInstalled), .success(.edited), .failure: false
-        case .success: true
+        case .success(.notInstalled), .success(.edited), .success(.current), .failure: true
+        case .success: false
         }
     }
 
@@ -140,12 +141,16 @@ final class AgentOptIn {
             if allCurrent { finish() }
             return
         }
-        setup.connect(agent) { [weak self] result in
+        setup.connect(agent, interrupted.contains(agent)) { [weak self] result in
             guard let self, visit == self.visit else { return }
             connecting.removeFirst()
             switch result {
-            case .success(let state): settle(agent, state)
-            case .failure(let error): statuses[agent] = .failed(error.message)
+            case .success(let state):
+                interrupted.remove(agent)
+                settle(agent, state)
+            case .failure(let error):
+                interrupted.insert(agent)
+                statuses[agent] = .failed(error.message)
             }
             onChange?()
             connectNext(visit: visit, allCurrent: allCurrent && result == .success(.current), finish: finish)
