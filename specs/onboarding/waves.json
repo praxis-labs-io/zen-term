@@ -1,0 +1,227 @@
+{
+  "title": "Web Panes · Wave Tracker",
+  "updated": "14 Dec, 20:03",
+  "refs": [
+    { "label": "Linear", "value": "P-ZEN-108" },
+    { "label": "origin/main", "value": "9ab3d2ca2" }
+  ],
+  "summary": "1 PR open · 2 helpers working · 3 set aside",
+  "needsYou": {
+    "items": [
+      "Merge PR #856 (ZEN-1269). Required checks are green.",
+      "ZEN-1335 and ZEN-1288 are committed and ready to ship. Say ship to push both."
+    ],
+    "after": "Wave 2 starts when ZEN-1273 and ZEN-1274 land."
+  },
+  "decisions": [
+    {
+      "id": "ZEN-1275",
+      "text": "Per machine and agent persistent `WKWebsiteDataStore`. Local callers mirror `RelayedCallerScope` through `hasAgent(atOrAbove:)`."
+    },
+    {
+      "id": "ZEN-1334",
+      "text": "One shared list tagged by machine id. Clear History in the palette and menu. Files by path, 200 entries, JSON in Application Support."
+    },
+    {
+      "id": "ZEN-1282",
+      "text": "Probe hidden-tab `takeSnapshot` first. Fall back to an offscreen window inside PageKit if blank."
+    },
+    {
+      "id": "ZEN-1277",
+      "text": "Extend zen-server `tagged()` and `held_for()` for a page sender. `window.zen.send` (16 KiB JSON) answers `zen wait <page>` with exit 6."
+    },
+    { "text": "Skill copy changes update all four `Sources/AgentSetup/*/SKILL.md` files." }
+  ],
+  "waves": [
+    {
+      "title": "Wave 1 · Foundations and Cleanup",
+      "state": "Running",
+      "role": "working",
+      "meta": "4 tickets",
+      "goal": "Land the two refactors before feature churn on `PageSurface.swift` (1,483 lines) and `PaneCanvasController.swift` (1,178 lines).",
+      "items": [
+        {
+          "id": "ZEN-1269",
+          "state": "review",
+          "title": "Fold the web pane spec into the architecture doc and delete it",
+          "pr": { "n": 856, "ci": "green" },
+          "priority": "Low",
+          "size": "S",
+          "kind": "Chore",
+          "needsYou": true,
+          "note": "Deleted the stale `specs/web-pane-agent-tools.html` (`27bbc9d38`). Required checks green."
+        },
+        {
+          "id": "ZEN-1273",
+          "state": "working",
+          "title": "A pane's content is a terminal or a page, held in one type",
+          "priority": "High",
+          "size": "L",
+          "kind": "Chore",
+          "helper": { "name": "zen-1273", "pane": 6934, "state": "working" },
+          "note": "Adds `PaneContent` in PaneKit, drops `pageByLeaf` and `pageAddressByLeaf`, adds the `webkit_below_seam` lint."
+        },
+        {
+          "id": "ZEN-1274",
+          "state": "working",
+          "title": "PageSurface hands served folders, restore, downloads and script races to types of their own",
+          "priority": "Medium",
+          "size": "M",
+          "kind": "Chore",
+          "helper": { "name": "zen-1274", "pane": 6935, "state": "working" },
+          "note": "Splits the 1,483-line `PageSurface.swift` to under 600 lines with its public API unchanged."
+        },
+        {
+          "id": "ZEN-1300",
+          "state": "blocked",
+          "label": "Stopped by You",
+          "title": "A folder served for another machine stops when the app that asked for it is gone",
+          "priority": "Low",
+          "size": "S",
+          "kind": "Bug",
+          "repo": "zen-server",
+          "helper": { "name": "zen-1300", "state": "idle", "word": "exited" },
+          "note": "The helper exited after your input. Not relaunched."
+        }
+      ]
+    },
+    {
+      "title": "Wave 2 · Restore, Snapshots and Served-Page Theming",
+      "state": "After Wave 1",
+      "meta": "3 tickets · disjoint files",
+      "goal": "Fix the High file-restore bug, ship hidden-tab snapshots after a probe, and give served pages the theme.",
+      "items": [
+        {
+          "id": "ZEN-1323",
+          "state": "ready",
+          "title": "A page opened from a file can come back at its old served address after a relaunch",
+          "priority": "High",
+          "kind": "Bug",
+          "blocks": ["ZEN-1294"],
+          "note": "Restore points at a dead `127.0.0.1:<old-port>` URL. Lands first so both stale-URL fixes share one path."
+        },
+        {
+          "id": "ZEN-1282",
+          "state": "design",
+          "label": "Probe First",
+          "title": "zen pane snapshot captures a page in a tab that is not showing",
+          "priority": "Medium",
+          "size": "M",
+          "kind": "Improvement",
+          "note": "Probe `WKWebView.takeSnapshot` in a hidden tab, then fall back to page capture."
+        },
+        {
+          "id": "ZEN-1270",
+          "state": "ready",
+          "title": "A page ZenTerm Server serves takes the theme",
+          "priority": "Medium",
+          "size": "S",
+          "kind": "Feature",
+          "blocks": ["ZEN-1271"],
+          "note": "Injects `--zen-*` variables and the opt-in `zen-theme` stylesheet on served pages, in panes and floats."
+        }
+      ]
+    },
+    {
+      "title": "Wave 3 · Agent Isolation, Restart History and Web Drawers",
+      "state": "After Wave 2",
+      "meta": "3 tickets · low overlap",
+      "items": [
+        {
+          "id": "ZEN-1275",
+          "state": "ready",
+          "label": "Contract Locked",
+          "title": "Agents' pages keep their own sessions, and an agent reaches only its own pages",
+          "priority": "High",
+          "size": "M",
+          "kind": "Feature"
+        },
+        {
+          "id": "ZEN-1294",
+          "state": "waiting",
+          "title": "Back after a server restart loads a file page's old address",
+          "priority": "Medium",
+          "size": "S",
+          "kind": "Bug",
+          "blockedBy": ["ZEN-1323"]
+        },
+        {
+          "id": "ZEN-1276",
+          "state": "waiting",
+          "title": "A web page opens in the right or bottom drawer",
+          "priority": "Medium",
+          "size": "M",
+          "kind": "Feature",
+          "blockedBy": ["ZEN-1273"]
+        }
+      ]
+    },
+    {
+      "title": "Wave 4 · Address History, Mermaid and Page Messaging",
+      "state": "After Wave 3",
+      "meta": "3 tickets · disjoint files",
+      "items": [
+        {
+          "id": "ZEN-1334",
+          "state": "ready",
+          "label": "Calls Locked",
+          "title": "The address field lists recent pages from every web pane, kept across relaunches",
+          "priority": "Medium",
+          "kind": "Feature"
+        },
+        {
+          "id": "ZEN-1271",
+          "state": "waiting",
+          "title": "Rendered Markdown draws mermaid blocks as diagrams",
+          "priority": "Low",
+          "size": "S",
+          "kind": "Feature",
+          "blockedBy": ["ZEN-1270"],
+          "note": "Vendor Mermaid (approved 12 Dec) and load it only for a file with a mermaid fence."
+        },
+        {
+          "id": "ZEN-1277",
+          "state": "design",
+          "label": "Server Audit First",
+          "title": "A page answers the pane that opened it",
+          "priority": "Medium",
+          "size": "M",
+          "kind": "Feature",
+          "repo": "zen-server"
+        }
+      ]
+    },
+    {
+      "title": "Designed · Building",
+      "state": "Board Done",
+      "role": "done",
+      "meta": "2 tickets",
+      "goal": "Board: \"When a page's file is missing\". One button at most, only for what the header can't do.",
+      "items": [
+        {
+          "id": "ZEN-1335",
+          "state": "ship",
+          "title": "A web pane whose file is missing shows a native, branded missing-file state",
+          "priority": "Medium",
+          "kind": "Feature",
+          "note": "Committed `c1b6eac79`, not pushed. Unit and server tests pass, and each new test goes red without the fix.",
+          "details": [
+            "File Not Found (Show in Finder), Folder Not Found and Can't Reach a Mac (no button).",
+            "Each state clears when the file comes back.",
+            "The message wraps at a new 280 point token."
+          ]
+        },
+        {
+          "id": "ZEN-1288",
+          "state": "ship",
+          "title": "A page opened from a file shows blank in another Mac's app",
+          "priority": "High",
+          "size": "S/M",
+          "kind": "Bug",
+          "note": "The blank page is fixed on main (`cc3ae3d99`). The tunnel test is committed as `cf6fef1b8`, not pushed."
+        }
+      ]
+    }
+  ],
+  "closed": { "done": 33, "other": "1 duplicate · 1 canceled" }
+}

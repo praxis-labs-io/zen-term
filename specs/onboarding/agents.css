@@ -1,0 +1,258 @@
+#content {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-block: 16px 32px;
+  flex: 1;
+}
+.glyph.search {
+  padding: 0;
+  border: 0;
+}
+#content .intro {
+  order: -1;
+  min-height: 0;
+  margin: 0 auto 30px;
+}
+#content .intro h1 {
+  margin-bottom: 8px;
+}
+#content .intro p {
+  max-width: 560px;
+}
+#content .stage {
+  height: auto;
+  min-height: 0;
+  margin: 0 auto;
+  width: 100%;
+}
+#content .setup {
+  margin: 0 auto;
+}
+#content .pages {
+  width: 100%;
+  margin: 0 auto;
+}
+#content > .tabbar,
+#content .demoBody > .tabbar {
+  margin: 20px auto 0;
+}
+#content .demoBody > .duo {
+  margin-top: 0;
+}
+#content .intro:has(+ .pages) {
+  margin-bottom: 18px;
+}
+#content .pages .intro {
+  margin-bottom: 18px;
+}
+#content .picker .results {
+  overflow: clip;
+  scrollbar-width: none;
+}
+.picker .results::-webkit-scrollbar {
+  display: none;
+}
+#content:has(.picker) .intro {
+  width: min(100%, 580px);
+}
+.picker .past {
+  overflow: clip;
+}
+.agentScene {
+  position: relative;
+}
+.demoNotice {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  z-index: 5;
+  width: min(300px, calc(100vw - 36px));
+  background: var(--raised);
+  border: 1px solid var(--l);
+  border-radius: 12px;
+  box-shadow: 0 9px 24px color-mix(in srgb, var(--zen-ansi-0) 38%, transparent);
+  padding: 14px 16px 10px;
+  font:
+    12px/1.45 -apple-system,
+    sans-serif;
+  text-align: left;
+}
+.demoNotice .glyph {
+  color: var(--b);
+  width: 16px;
+  height: 16px;
+}
+.demoNotice strong {
+  font-size: 13px;
+  font-weight: 550;
+}
+.demoNotice span {
+  color: var(--s);
+  margin-left: auto;
+  font-size: 11px;
+}
+.demoNotice p {
+  margin: 9px 0;
+  color: var(--s);
+}
+.noticeActions {
+  display: flex;
+  gap: 5px;
+  justify-content: flex-end;
+}
+.noticeActions button {
+  font-size: 12px;
+  padding: 5px 10px;
+}
+.noticeActions button:last-child {
+  color: var(--zen-on-accent);
+  background: var(--a);
+}
+@media (max-width: 720px) {
+  .demoNotice {
+    top: auto;
+    bottom: 44px;
+    right: 10px;
+  }
+}
+.agentDeck {
+  height: var(--room);
+  min-width: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 29px;
+  gap: 5px;
+}
+.agentClip {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+}
+.agentClip .paper.thread {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  width: 100%;
+  transition: opacity 0.22s;
+}
+.agentClip.helping .thread:not(.helperCard) {
+  opacity: 0.36;
+}
+.agentClip .paper.helperCard {
+  width: 88%;
+  height: 74%;
+  inset: 16% 6% auto;
+  background: var(--raised);
+  box-shadow: 0 14px 44px var(--bg);
+  transform-origin: center 75%;
+}
+.helperCard .dismissHelper {
+  font-size: 17px;
+  padding: 0 6px;
+}
+.agentTabs .dot {
+  width: 6px;
+  height: 6px;
+}
+.agentTabs .busy {
+  width: 11px;
+  height: 11px;
+  border-width: 2px;
+}
+.agentDeck .agentTabs {
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.agentDeck .agentTabs button {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agentDeck .agentTabs .mark {
+  flex-shrink: 0;
+}
+@media (max-width: 760px) {
+  .agentDeck .agentTabs button {
+    padding: 0 5px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  .agentClip .paper.helperCard {
+    inset: 10% 3% auto;
+    width: 94%;
+    height: 83%;
+  }
+  .agentDeck .agentTabs .dot {
+    display: none;
+  }
+}
+.agentScene .roster {
+  width: 100%;
+  height: auto;
+  padding: 9px 8px;
+  box-shadow: none;
+  background: none;
+}
+.agentScene button.agent {
+  width: 100%;
+  padding: 0 8px;
+  text-align: left;
+  border-radius: 6px;
+  font-weight: 400;
+  color: var(--s);
+  grid-template-columns: 16px minmax(0, 1fr) 13px;
+  animation: none;
+}
+.agentScene button.child {
+  width: calc(100% - 22px);
+}
+.agentScene .agent[aria-pressed="true"] {
+  background: var(--zen-fill-active);
+  color: var(--t);
+}
+.agentScene .agent small {
+  color: var(--m);
+}
+.thread .tools span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.thread .dot {
+  width: 7px;
+  height: 7px;
+}
+.thread .busy {
+  width: 12px;
+  height: 12px;
+  border-width: 2px;
+}
+.workline {
+  padding: 11px 0 0 16px;
+  font-size: 12px;
+  color: var(--m);
+}
+.agentScene .agentList .tools {
+  font: 500 13px -apple-system;
+}
+.thread .transcript {
+  animation: enter 0.26s both;
+}
+.agentScene .thread .response {
+  max-width: 58ch;
+}
+@media (max-width: 720px) {
+  .demoBody .agentScene {
+    --room: 255px;
+  }
+  .agentScene .agentList {
+    height: 222px;
+  }
+  .agentScene .thread .tools span {
+    display: flex;
+  }
+  .agentScene .thread .ready,
+  .agentScene .thread .contextline {
+    display: block;
+  }
+}

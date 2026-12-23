@@ -1,0 +1,410 @@
+#content {
+  margin: 0 auto;
+  padding: clamp(10px, 3.8vh, 48px) 24px 16px;
+  flex: 1;
+}
+.intro {
+  min-height: 108px;
+  margin: 0 auto;
+}
+.intro p,
+.pages .intro p {
+  max-width: 590px;
+  font-size: 16px;
+}
+.intro h1 {
+  font-size: 28px;
+  margin: 0 0 10px;
+}
+.pages {
+  max-width: 1040px;
+}
+.pages .tabbar {
+  margin: 0 auto;
+}
+.stage {
+  margin-bottom: 0;
+}
+.setup {
+  margin-top: clamp(40px, 11vh, 128px);
+}
+.demoBody .duo {
+  --room: clamp(350px, calc(100svh - 414px), 590px);
+}
+#content > .tabbar {
+  margin-top: 4px;
+}
+.machine .shell {
+  margin-top: 26px;
+}
+@media (max-height: 810px) {
+  body > header,
+  body > footer {
+    height: 62px;
+  }
+  #content {
+    padding-top: 8px;
+  }
+  .intro {
+    min-height: 100px;
+  }
+  .demoBody .duo {
+    --room: clamp(310px, calc(100svh - 340px), 510px);
+  }
+  .stage {
+    min-height: 280px;
+    height: 40vh;
+  }
+  .setup {
+    margin-top: 42px;
+  }
+}
+@media (max-width: 720px) {
+  #content {
+    padding-inline: 12px;
+  }
+  .intro {
+    min-height: 124px;
+  }
+  .intro h1 {
+    font-size: 24px;
+  }
+}
+.pages .tabbar {
+  margin-top: 17px;
+}
+.duo {
+  display: grid;
+  grid-template-columns: minmax(245px, 31fr) minmax(0, 69fr);
+  gap: 9px;
+  margin: 22px auto 0;
+  --room: clamp(385px, 52svh, 610px);
+  text-align: left;
+}
+.duo .paper {
+  height: var(--room);
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  min-width: 0;
+}
+.duo .scroll {
+  height: auto;
+  min-height: 0;
+  flex: 1;
+}
+.duo .tools {
+  height: 40px;
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 0 13px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.tools .mark {
+  width: 18px;
+  height: 18px;
+}
+.transcript {
+  font: 13px/1.65 var(--mono);
+  padding: 18px 15px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+}
+.userline {
+  display: flex;
+  gap: 8px;
+  background: var(--w);
+  padding: 10px 12px;
+  border-radius: 5px;
+  margin-bottom: 22px;
+}
+.userline:before,
+.ready:before {
+  content: "❯";
+  color: var(--a);
+}
+.response {
+  display: flex;
+  gap: 8px;
+  color: var(--s);
+  animation: enter 0.35s both;
+}
+.response:before {
+  content: "●";
+  color: var(--g);
+}
+.ready {
+  margin-top: auto;
+  padding: 10px 4px;
+  border-top: 1px solid var(--l);
+  border-bottom: 1px solid var(--l);
+}
+.ready:after {
+  content: "";
+  display: inline-block;
+  margin-left: 9px;
+  width: 8px;
+  height: 15px;
+  background: var(--a);
+  vertical-align: middle;
+}
+.contextline {
+  font: 12px var(--mono);
+  color: var(--m);
+  padding-top: 9px;
+}
+.md {
+  font-size: 15px;
+  padding: 22px 28px;
+}
+.md p {
+  line-height: 1.65;
+  color: var(--s);
+  margin: 0 0 14px;
+}
+.md h2 {
+  font-size: 21px;
+  letter-spacing: -0.02em;
+  margin: 18px 0 7px;
+}
+.md strong {
+  color: var(--t);
+}
+.md code {
+  font: 13px var(--mono);
+  background: var(--w);
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.duo .doc {
+  padding: 22px;
+}
+.duo .diagram {
+  grid-template-columns: 1fr 24px 1fr 24px 1fr;
+}
+.duo .box {
+  font-size: 13px;
+}
+.duo .tag {
+  white-space: nowrap;
+}
+.duo .tile {
+  padding: 13px;
+}
+.duo .tile .flex {
+  gap: 5px;
+}
+.duo .tools span {
+  font: 11px -apple-system;
+}
+.roster {
+  width: 240px;
+  height: 222px;
+  padding: 12px 14px;
+  border: none;
+  background: var(--bg);
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px var(--l),
+    0 14px 60px color-mix(in srgb, var(--zen-ansi-0) 22%, transparent);
+}
+.roster .sub {
+  font-size: 11px;
+  line-height: 20px;
+  margin-bottom: 5px;
+}
+.roster .agent {
+  grid-template-columns: 16px minmax(0, 1fr) 16px;
+  grid-template-rows: 20px 18px;
+  column-gap: 6px;
+  row-gap: 0;
+  font-size: 13px;
+  line-height: 18px;
+  height: 46px;
+  margin: 0;
+  align-content: center;
+}
+.roster .agent small {
+  font-size: 11px;
+}
+.roster .agent.child {
+  height: 28px;
+  grid-template-rows: 20px;
+  margin: 0 0 0 22px;
+}
+.roster .agent span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.roster .mark {
+  width: 16px;
+  height: 16px;
+  padding: 3px;
+  border-radius: 4px;
+}
+.roster .dot,
+.legend .dot {
+  width: 6px;
+  height: 6px;
+}
+.roster .busy,
+.legend .busy {
+  width: 11px;
+  height: 11px;
+  border-width: 2px;
+}
+.mark.claude {
+  background: var(--zen-ansi-3);
+}
+.legend {
+  font-size: 12px;
+}
+.stage {
+  height: clamp(330px, 44vh, 465px);
+}
+.picker {
+  width: min(560px, 100%);
+  border-radius: 10px;
+}
+.picker > .search {
+  height: 49px;
+  padding: 0 12px;
+  gap: 8px;
+}
+.picker .search input {
+  font-size: 15px;
+  padding: 0;
+}
+.picker .glyph.search {
+  width: 14px;
+  height: 14px;
+}
+.picker .results {
+  height: 196px;
+  min-height: 0;
+  padding: 8px;
+  overflow: auto;
+}
+.picker .pick {
+  height: 32px;
+  font-size: 13px;
+  padding: 0 10px;
+  gap: 8px;
+  border-radius: 6px;
+}
+.picker .pick small,
+.picker .place {
+  font-size: 11px;
+}
+.picker .place {
+  height: 26px;
+  padding: 5px 10px;
+}
+.picker .pick .mark,
+.picker .pick .glyph {
+  width: 16px;
+  height: 16px;
+  padding: 2px;
+  border-radius: 4px;
+}
+.picker .pick .dot {
+  width: 6px;
+  height: 6px;
+}
+.picker .pick .busy {
+  width: 11px;
+  height: 11px;
+  border-width: 2px;
+}
+.picker .keys {
+  height: 33px;
+  font-size: 11px;
+  gap: 6px;
+  padding: 0 12px;
+}
+.picker .keys kbd,
+.intro kbd {
+  font-size: 11px;
+  line-height: 16px;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+#content > .tabbar button {
+  font-size: 12px;
+  padding: 6px 12px;
+}
+.duo .zv {
+  --zen-space-32: 24px;
+  --zen-space-20: 16px;
+}
+.duo .zv button {
+  padding: 6px 10px;
+}
+.duo .zv-top {
+  top: 0;
+}
+.duo .zv a {
+  pointer-events: none;
+}
+@media (max-width: 890px) {
+  .duo .pair {
+    grid-template-columns: 1fr;
+  }
+  .duo .diagram {
+    grid-template-columns: 1fr;
+  }
+  .duo .arrow {
+    display: none;
+  }
+  .duo .box {
+    margin: 3px;
+  }
+  .duo .doc {
+    padding: 15px;
+  }
+  .duo .tools span {
+    display: none;
+  }
+  .duo .eyebrow {
+    font-size: 10px;
+  }
+}
+@media (max-width: 720px) {
+  .duo {
+    grid-template-columns: 1fr;
+    --room: 370px;
+  }
+  .duo .conversation {
+    height: 166px;
+  }
+  .transcript {
+    font-size: 12px;
+    padding: 9px;
+  }
+  .userline {
+    margin: 0 0 5px;
+    padding: 5px;
+  }
+  .ready,
+  .contextline {
+    display: none;
+  }
+  .duo .tools {
+    height: 30px;
+  }
+  .tabbar button {
+    padding-inline: 7px;
+  }
+  .stage {
+    height: auto;
+  }
+  .duo .pair {
+    grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  }
+}

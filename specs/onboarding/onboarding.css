@@ -1,0 +1,158 @@
+@font-face {
+  font-family: WelcomeInter;
+  src: url("inter-regular.ttf") format("truetype");
+  font-weight: 400;
+}
+@font-face {
+  font-family: WelcomeInter;
+  src: url("inter-semibold.ttf") format("truetype");
+  font-weight: 600;
+}
+.welcomeLockup .start {
+  margin-top: 36px;
+}
+.welcomeLockup .start,
+body > footer.between .primary {
+  position: relative;
+  padding: 0 29px;
+  height: 45px;
+  border-radius: 13px;
+  font-family:
+    WelcomeInter,
+    -apple-system,
+    sans-serif;
+  font-size: 15px;
+  letter-spacing: -0.015em;
+  font-weight: 600;
+  color: var(--a);
+  background:
+    radial-gradient(ellipse at 52% 45%, color-mix(in srgb, var(--a) 12%, transparent), transparent 76%),
+    linear-gradient(165deg, color-mix(in srgb, var(--bg) 92%, var(--t)), var(--bg) 94%);
+  --base: color-mix(in srgb, var(--bg) 95%, var(--a));
+  --lip:
+    inset 0 1px 0 color-mix(in srgb, var(--t) 16%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--a) 15%, transparent),
+    inset 0 -2px 3px color-mix(in srgb, var(--bg) 65%, transparent);
+  box-shadow:
+    var(--lip),
+    0 3px 0 var(--base),
+    0 6px 10px var(--bg),
+    0 10px 32px color-mix(in srgb, var(--a) 8%, transparent);
+  transition:
+    filter 0.36s ease-in-out,
+    translate 0.32s cubic-bezier(0.22, 0.61, 0.36, 1),
+    box-shadow 0.4s ease-in-out;
+}
+:is(.welcomeLockup .start, body > footer .primary):hover {
+  filter: brightness(1.04);
+  translate: 0 -1px;
+  opacity: 1;
+  box-shadow:
+    var(--lip),
+    0 4px 0 var(--base),
+    0 7px 12px var(--bg),
+    0 10px 40px color-mix(in srgb, var(--a) 12%, transparent);
+}
+:is(.welcomeLockup .start, body > footer .primary):active {
+  transition-duration: 0.09s;
+  translate: 0 2px;
+  box-shadow:
+    var(--lip),
+    0 1px 0 var(--base),
+    0 3px 18px color-mix(in srgb, var(--a) 14%, transparent);
+}
+:is(.welcomeLockup .start, body > footer .primary):focus-visible {
+  outline-offset: 6px;
+}
+body > footer.between .primary {
+  margin: 0;
+  padding: 0 23px;
+  height: 39px;
+  border-radius: 11px;
+  font-size: 14px;
+}
+#content .intro {
+  font-family:
+    WelcomeInter,
+    -apple-system,
+    sans-serif;
+}
+#content .dot.busy {
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  background: none;
+  border: 0;
+  animation: none;
+  color: var(--zen-working, var(--y));
+}
+#content .dot.busy::before {
+  content: "";
+  width: 2.25px;
+  height: 2.25px;
+  border-radius: 50%;
+  --dim: color-mix(in srgb, currentColor 20%, transparent);
+  box-shadow:
+    0 -5px currentColor,
+    3.536px -3.536px var(--dim),
+    5px 0 var(--dim),
+    3.536px 3.536px var(--dim),
+    0 5px var(--dim),
+    -3.536px 3.536px var(--dim),
+    -5px 0 color-mix(in srgb, currentColor 45%, transparent),
+    -3.536px -3.536px color-mix(in srgb, currentColor 70%, transparent);
+  animation: spin 0.8s steps(8, end) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  #content .dot.busy::before {
+    animation: none;
+    box-shadow: none;
+    background: currentColor;
+    width: 6px;
+    height: 6px;
+  }
+}
+#content .intro h1 {
+  font-size: clamp(25px, 2.7vw, 32px);
+  line-height: 1.16;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  margin: 0 0 7px;
+}
+#content .intro p {
+  font-size: 15px;
+  line-height: 1.45;
+  letter-spacing: -0.015em;
+  font-weight: 400;
+  max-width: 580px;
+}
+#content .intro strong {
+  font-weight: 600;
+}
+#content {
+  position: relative;
+  isolation: isolate;
+}
+.afterglow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(
+    ellipse 56% 46% at 50% 37%,
+    color-mix(in srgb, var(--a) 16%, transparent),
+    color-mix(in srgb, var(--a) 6%, transparent) 55%,
+    transparent
+  );
+}
+@media (max-width: 680px) {
+  body > footer.between .primary {
+    font-size: 13px;
+    padding-inline: 15px;
+  }
+  #content .intro p {
+    font-size: 14px;
+  }
+}

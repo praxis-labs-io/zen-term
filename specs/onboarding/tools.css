@@ -1,0 +1,337 @@
+.floatDemo .floatStage {
+  height: var(--room);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.floatCanvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+.floatCanvas.sideBySide,
+.floatCanvas.stacked {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.floatCanvas.stacked {
+  grid-template-columns: 1fr;
+  grid-template-rows: 60% 1fr;
+}
+.floatCanvas.sideBySide .paper,
+.floatCanvas .paper.sampleShell {
+  position: static;
+  transform: none;
+  box-shadow: none;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+}
+.floatCanvas.sideBySide .backdrop .transcript {
+  opacity: 1;
+}
+.floatCanvas.sideBySide .backdrop {
+  min-width: 0;
+  overflow: auto;
+}
+.floatCanvas.sideBySide .transcript {
+  padding: 16px;
+}
+.floatCanvas .samplePalette {
+  position: absolute;
+  width: min(450px, 85%);
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  animation: none;
+  padding: 8px;
+}
+.floatCanvas .samplePalette .search {
+  padding: 8px;
+}
+.demoBar,
+.barButtons,
+.toolControls,
+.activeTab {
+  display: flex;
+  align-items: center;
+}
+.demoBar {
+  width: 100%;
+  height: 30px;
+  gap: 5px;
+}
+.demoBar button,
+.floatStage .toolControls button,
+.sampleShell .toolkey {
+  padding: 0;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+}
+.demoBar .activeTab {
+  width: auto;
+  display: flex;
+  gap: 7px;
+  background: var(--zen-fill-active);
+  color: var(--t);
+  padding: 0 9px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.demoBar .inactive {
+  background: none;
+  color: var(--m);
+}
+.activeTab .mark {
+  width: 16px;
+  height: 16px;
+  padding: 2px;
+  border-radius: 4px;
+}
+.activeTab .busy {
+  height: 10px;
+  width: 10px;
+  border-width: 2px;
+}
+.barButtons,
+.toolControls,
+.sampleShell .toolkey {
+  margin-left: auto;
+}
+.barButtons {
+  gap: 3px;
+}
+.toolkey .glyph {
+  width: 15px;
+  height: 15px;
+}
+.toolControls .glyph {
+  width: 13px;
+  height: 13px;
+}
+.barButtons .lit {
+  background: var(--zen-fill-active);
+  color: var(--a);
+}
+.barButtons .sep {
+  width: 1px;
+  height: 16px;
+  background: var(--l);
+  margin: 0 4px;
+}
+.floatStage .toolCard .tools .toolControls button {
+  margin: 0;
+  padding: 0;
+}
+.floatStage .gitExample .gitmock {
+  font-size: 11px;
+}
+.floatStage .gitExample .files {
+  min-height: 105px;
+}
+@media (max-width: 560px) {
+  .demoBar .activeTab {
+    max-width: 100px;
+  }
+  .barButtons {
+    gap: 0;
+  }
+  .floatCanvas.sideBySide {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+}
+.floatStage .backdrop {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--l);
+  border-radius: 10px;
+  overflow: hidden;
+  transition: opacity 0.22s;
+}
+.floatStage .backdrop .transcript {
+  opacity: 0.36;
+  transition: opacity 0.22s;
+}
+.backdrop .tools {
+  display: none;
+}
+.backdrop .transcript {
+  padding: 8px 9%;
+}
+.backdrop .userline {
+  padding: 4px 0;
+  background: none;
+  margin-bottom: 10px;
+}
+.backdrop .ready {
+  border: 0;
+}
+.backdrop .contextline {
+  padding: 0;
+}
+.floatStage:not(:has(.toolCard)) .backdrop .transcript {
+  opacity: 1;
+}
+.floatStage .paper.toolCard {
+  top: 52%;
+  background: var(--bg);
+  border: 1px solid var(--l);
+  box-shadow: 0 16px 46px color-mix(in srgb, var(--zen-ansi-0) 28%, transparent);
+  border-radius: 9px;
+}
+.floatStage .paper.gitExample {
+  width: min(88%, 654px);
+  height: min(73%, 380px);
+}
+.toolCard .tools {
+  height: 32px;
+  border: 0;
+  background: none;
+  font: 12px var(--mono);
+  gap: 8px;
+  min-height: 32px;
+}
+.toolCard .tools span {
+  margin: 0;
+  font: 11px var(--mono);
+  color: var(--m);
+}
+.toolCard .tools button {
+  margin-left: auto;
+}
+.gitmock {
+  padding: 0 10px 7px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  font: 12px/1.45 var(--mono);
+  color: var(--s);
+  overflow: hidden;
+}
+.gitcols {
+  display: grid;
+  grid-template-columns: 36% 1fr;
+  gap: 5px;
+  flex: 1;
+  min-height: 0;
+}
+.gitnav {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.gitmock fieldset {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--l);
+  border-radius: 5px;
+  padding: 1px 7px 5px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.gitmock legend {
+  padding: 0 4px;
+}
+.gitmock b,
+.files legend {
+  color: var(--g);
+  font-weight: 400;
+}
+.gitmock em {
+  font-style: normal;
+  color: var(--y);
+}
+.gitmock .files {
+  border-color: var(--g);
+  flex: 1;
+  min-height: 115px;
+}
+.gitmock button {
+  font: inherit;
+  text-align: left;
+  padding: 0 4px;
+  border-radius: 2px;
+  display: block;
+  width: 100%;
+  white-space: pre;
+}
+.gitmock button[aria-pressed="true"] {
+  background: var(--zen-fill-active);
+  color: var(--t);
+}
+.gitmock .history span,
+.gitmock .hunk {
+  color: var(--v);
+}
+.gitmock .gitdiff {
+  padding: 2px 0;
+}
+.gitmock .hunk {
+  margin: 16px 0 5px;
+  padding: 3px 9px;
+  background: var(--w);
+}
+.diffpath {
+  font-weight: 400;
+  color: var(--t);
+}
+.patch div {
+  padding: 1px 6px;
+  white-space: pre;
+}
+.addition {
+  background: color-mix(in srgb, var(--g) 12%, transparent);
+  color: var(--g);
+}
+.deletion {
+  background: color-mix(in srgb, var(--r) 12%, transparent);
+  color: var(--r);
+}
+.githelp {
+  padding-top: 6px;
+  color: var(--m);
+  font-size: 11px;
+  white-space: nowrap;
+}
+@media (max-height: 870px), (max-width: 720px) {
+  .gitmock .history {
+    display: none;
+  }
+  .gitmock {
+    font-size: 11px;
+  }
+  .floatStage .paper.gitExample {
+    height: 79%;
+  }
+}
+@media (max-height: 750px), (max-width: 550px) {
+  .gitnav fieldset:not(.files),
+  .githelp {
+    display: none;
+  }
+  .gitmock {
+    font-size: 10px;
+  }
+  .gitmock .hunk {
+    margin: 2px 0;
+  }
+  .floatStage .paper.gitExample {
+    width: 96%;
+  }
+  .gitmock .gitcols {
+    grid-template-columns: 40% 1fr;
+  }
+  .gitmock .patch div {
+    white-space: pre-wrap;
+  }
+}

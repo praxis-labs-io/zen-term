@@ -1,0 +1,135 @@
+# First launch: welcome to ZenTerm
+
+**One workspace for you and your agents.** Show someone how to follow real development work, step in when an agent needs them, and ask for something they can use beside the conversation. Then let them connect the agents they use. Someone who wants a shell can go straight to it.
+
+## Reference
+
+Run `specs/onboarding/preview` from the repo root on a Mac with ZenTerm. It stages a local copy in `.build/onboarding-preview/` and opens a page in a new tab. The [interactive reference](onboarding/index.html) is the agreed sequence, composition and motion study. Its setup controls and terminal are simulations. **Do not ship the prototype as the onboarding UI.**
+
+The reference uses the app icon, agent glyphs, Markdown parser and 2.1 release notes from this tree. The tracker is a snapshot of the `spec/zen-doc` kit and sample data at `95d30dd80`, adapted to an embedded scroll area. Inter Regular and Semibold come from the website, with the [Inter license](onboarding/OFL.txt). No website checkout, separate branch, server process, live agent or network connection is needed.
+
+Use this spec for behavior and the native components for appearance. If the HTML differs from a real picker, row, control, shortcut or tool capability, the app wins. See [positioning](../product-docs/positioning.md) for the voice.
+
+## The flow
+
+A full-window surface, not a modal, a marketing page or a miniature window inside the window. A welcome followed by **six steps**. No separate lesson on tabs and panes, keyboard quiz, setup prerequisite, theme choice, or completion screen.
+
+| Step | Title | What the person can do |
+| --- | --- | --- |
+| 1 | Workspaces and machines | Move between local and remote workspaces, then between tabs in one workspace. |
+| 2 | Keep tools close at hand | Open lazygit, switch to Scratch and dock Scratch. |
+| 3 | Find your way around | Search workspaces, agents and commands. |
+| 4 | Follow your agents | Visit a conversation, open a helper and answer a request for attention. |
+| 5 | Ask your agent for a page | Switch between a spec, tracker, design and Markdown beside the request. |
+| 6 | Connect your agents | Opt in per agent or enter ZenTerm without connecting any. |
+
+Only Continue and Back change steps. Demos don't gate progress. Skip Setup leaves from any of the first five steps without applying setup. On the last step, Start Using ZenTerm works with nothing selected. With a selection, the button names the consequence: Connect and Start Using ZenTerm. Both exits hand focus to the real terminal, not a sample shell or a replay screen.
+
+### Welcome
+
+Use the production app icon, centered, with the mark and type as one composition. Show **Welcome to ZenTerm**, then **One workspace for you and your agents.** A dimensional **Get Started** button waits for a click or Return. No timeout and no other action required. The workspace loop must not start behind the welcome.
+
+- Particles converge on the strokes of the mark as two ribbons meet behind it. The icon resolves around the mark, settles with a small overshoot, then catches one diagonal glimmer and a highlight on the upper corner.
+- The title and subtitle follow the icon. The button arrives last. Hold the finished composition. At rest, slow, low-amplitude waves and particles changing brightness, not a repeated entrance. Let the background extend behind the text without a visible cutoff.
+- Get Started dissolves the composition. Carry the accent glow into the workspace entrance and let it fade. No persistent splash effects on later steps.
+
+### Shared layout
+
+One title above a short, tightly spaced subtitle, then the example. Keep the two close. Place every example selector **below** its graphic. Keep the stage and selector in place when changing examples, even if the content is shorter or the page scrolls. No branded header. The footer has no divider: Skip Setup at left, six centered progress dots, Back and the primary action at right, all on one vertical center. The footer stays put during transitions.
+
+Inter belongs to onboarding headings, supporting copy and primary actions. Use the native fonts inside the examples. Carry the icon's background-based surface, soft accent tint, highlight and pressed depth through Get Started, Continue and the final action. Keep secondary controls quiet. Theme the halo, ribbons and shadows from the active accent, not ANSI blue. Use [the design system](../docs/design-system.md) for chrome. Introduce scoped tokens for the welcome type, dimensional action and bespoke motion rather than changing buttons across the app. Bundle Inter with its license and include its notice if distributed.
+
+The reference is a wide composition. At narrower sizes preserve reading order, usable controls and real component sizes. Reflow rather than shrinking text, stretching screenshots or clipping actions. Support keyboard navigation and accessible names, focus and state for every action. Don't steal focus on an automatic change.
+
+## Demonstrations
+
+### 1. Workspaces and machines
+
+Show the workspace sidebar on the left, the selected layout on the right and clickable tabs under the panes column. Group Pulse and Docs under this Mac, Pulse API and Infrastructure under a Linux machine connected over SSH. Give each a distinct layout and at least two tabs. The opening view pairs the agent starting the status page with its dev server. These are examples, not real folders or hosts.
+
+Changing workspace moves **only the panes vertically**, entering from below for a later row and above for an earlier one. Replace the tab labels in place. Remember each workspace's selection. Changing tabs moves only the panes horizontally, entering from the direction of the new tab. Never move the sidebar or tab strip with the panes.
+
+After the entrance, alternate a tab move with a workspace move between this Mac and the Linux machine. Start with a short beat after assembly, then allow about 4.2 s per move. Automatic and manual moves use the same speed. Pause while the pointer is over the example or keyboard focus is inside it. Resume from the user's selection after a full interval. Stop offscreen.
+
+### 2. Tools
+
+Explain that Settings → Tools assigns a command and shortcut. Show the current Scratch shortcut. Use one normal pane border, a faded conversation behind the float, a bottom tab and the toolbar buttons. The choices are **lazygit**, **Scratch**, **Dock Tool**.
+
+- Lead with a recognizable lazygit example. Selecting a file changes the diff. It is an example custom command, not a bundled program.
+- Scratch is the built-in shell. Minimize into the associated toolbar icon and restore from it. Preserve the tool's sample state. Switching tools overlaps the two scale animations. Do not swipe the whole scene.
+- Dock Tool demonstrates Scratch moving into the layout beside the terminal. Resize the other pane without distorting its text. Do not imply every custom tool can dock. Use the real header controls and tool eligibility rules.
+
+### 3. Pickers
+
+Workspaces, Agents and Commands share a stationary picker frame at native size. Show the active shortcut alongside a short explanation. Use realistic rows, machine groups, status glyphs and footer hints. Support typing, arrow navigation, Return and empty results within the sample. Never dispatch real commands.
+
+Switching picker keeps the frame and controls anchored. Glide the segmented selection and row highlight, ease the shortcut and placeholder between values, then stagger the results. No page swipe, transient scrollbars or second vertical movement at the end.
+
+### 4. Agents
+
+Use the same sidebar, conversation and tab geometry as Workspaces. Each parent has a tab. Sidebar and tab selection agree. Selecting a parent slides the conversation horizontally. Selecting a helper brings its parent's tab forward and opens the helper in a float over it. Minimize back to the same parent. Use the real working spinner everywhere, and the real done and blocked dots.
+
+Start on **Build the status page**, with **Test outage alerts** nested under it. **Write the API spec** is done. **Deploy to staging** is waiting for approval. A Needs You toast enters at the top right **inside the example**, not in the host window. Its Switch action and the first automatic move both go to the waiting agent and remove the toast. Give it about 3.8 s from entry. Any manual selection or dismissal cancels that move.
+
+The toast stays gone on the blocked conversation. It returns when leaving that conversation. Dismiss clears it without switching and allows it to replay after 4.2 s elsewhere in this demo. This is a staged illustration of optional attention notices, not a change to the user's toast settings or notification permissions.
+
+### 5. Pages
+
+The request is half the illustration. Keep the agent conversation on the left and its usable result in a page on the right. Emphasize that an agent can make a page for the task or open an existing file. The four examples are not a menu of supported formats.
+
+1. **Spec**: ask when to send an uptime alert. Show a rich engineering spec, diagram and expandable failure scenarios.
+2. **Tracker**: ask what needs attention across a wave of implementations. Use the wave tracker with counts, filters, agent progress, dependencies and expandable work rows.
+3. **Design**: ask for two approaches to a status page. Show polished latency and uptime visualizations. Selecting one previews a reply without sending it.
+4. **Markdown**: ask for the release notes. Render an actual bundled `.md` file through the app's Markdown path.
+
+Move the entire conversation and result together horizontally. Keep the title, selector and footer still. No additional entrance after the slide. Use deterministic bundled content; do not fetch a branch or a user's repo at runtime. Keep page navigation and messages inside the demo.
+
+### 6. Connect
+
+Show Claude Code, Pi and Antigravity (beta) from the managed agent list. Explain that setup adds ZenTerm instructions, does not install the agent, and can be removed in Settings. Do not ask for a shell command. Do not confuse existing integration state with an agent executable being present.
+
+Reading state is non-mutating. New selections are off by default and staged until the final action. Preserve them across Back. Show existing integrations without scheduling changes. An unchecked choice never uninstalls anything. Use the Settings setup path, including its protections for edited files, newer versions and conflicts. Recheck before applying. No silent replacement. No double submission. Surface failures per agent and allow retry of only failed selections or continuation without retry. Preserve successes. Don't run the launch-time updater as a status probe.
+
+## Motion contract
+
+The opening is the most expressive moment. Share easing and rhythm, not identical movements. Timing below is a reference for native motion tokens, not a second source of truth for existing tab or picker behavior.
+
+| Moment | Reference |
+| --- | --- |
+| Welcome | Mark forms over ~1.6 s. Icon resolves, copy follows, glimmer crosses. Get Started finishes appearing around 3.8 s. Wait for input. |
+| Workspace reveal | Sidebar from the left, panes meeting from above and below, tabs arriving in sequence. ~1.25 s of assembly. |
+| Step change | Current composition recedes over ~200 ms. Title settles, then the illustration assembles. Stagger elements with the same soft landing. Move the progress highlight, not the footer. |
+| Tools entrance | Reveal terminal and tab bar before the tool grows from its button. For swaps, ~340 ms out, ~410 ms in, ~25 ms between starts. |
+| Pickers, Agents, Pages, Connect | Picker opens before its rows. Agent list leads the conversation. Conversation leads its page. Agent choices arrive in sequence. |
+| Pane movement | Use `Motion.slideSwap` and the existing tab landing curve. The reference uses 280 ms. One axis per change. |
+
+A new action settles or supersedes the previous transition. No double entrance, layout jump or late completion that resets selection. Respect ZenTerm's effective Reduce Motion setting: immediate usable content, no looping, particles, spatial transitions or automatic switches. Pause ambient work when hidden. Release timers, observers, animations and example pages on exit.
+
+## Model and boundaries
+
+- A window-local coordinator owns welcome, step, direction, example selections, pending integrations and exit. A single navigation path handles Continue, Back, Skip, finish and replay. Do not add sample windows, tabs, panes, agents, alerts or sessions to the live workspace model, persistence, control socket or restoration.
+- Model each demo as fixture state plus actions, with an injected clock for timed changes. Bind real AppKit views to fixtures and local actions. Separate presentation from live dependencies where needed. Reuse sidebar rows, tabs, pane headers, palette rows, spinner, toasts and toggles at 1:1 size. Don't recreate these in HTML or use screenshots. Use inert transcripts instead of live shells or processes.
+- Use the existing `PageSurface` boundary for actual page content. WebKit stays in PageKit. No new external protocol, agent permission, machine connection or background install. Keep file work off the main thread. Use current keymap values for all shortcut hints. Real setup is the only demo-related external write, after consent.
+- Launch must preserve normal workspace restore, explicit open requests and terminal focus. No extra shell on completion. Replaying must not reset setup or discard work. No live keyboard monitor should route a demo action into the underlying session.
+
+## Tickets
+
+Each entry is one reviewable change. Keep the first-run trigger disabled until the flow is complete.
+
+1. **Onboarding host and navigation.** Done when a full-window host can be opened on demand, a fixture-only coordinator handles the six steps and exit, and shared heading, footer, motion, focus and cancellation behavior are in place.
+2. **Welcome and handoff.** Done when the icon, particle reveal, idle state, Inter assets and license, Get Started and reduced-motion alternative work, and no demo plays behind the welcome.
+3. **Workspaces and machines.** Done when local and remote examples remember tabs, both axes are correct and the injected-clock loop pauses and resumes without moving the tab bar.
+4. **Tools.** Done when the native pane, tab and toolbar host the two sample tools, with minimize, restore, overlapping swap and Scratch docking.
+5. **Pickers.** Done when all three real picker presentations filter sample data, show current shortcuts and transition in place without performing live actions.
+6. **Agents.** Done when parent tabs, helper floats, state indicators, automatic switch and contained toast lifecycle agree on selection.
+7. **Pages.** Done when all four local results work beside their requests, use the page boundary and cannot send actions outside the demo.
+8. **Agent opt-in.** Done when staged choices use the existing setup machinery, including conflict, retry and partial-success paths, and skipping cannot mutate integrations.
+9. **Launch and replay.** Done when the agreed first-run policy is active, replay is reachable, normal restore and explicit opens remain intact, and exit lands in the right session. Update affected docs and the website at shipment.
+
+Unit-test the silent failures: launch eligibility, state transitions, timer cancellation, selection retention, setup consent and retries. Use deterministic clocks and injected dependencies. Review appearance and motion in the native app, not through view-tree assertions. No new live integration scope is assumed.
+
+## Decisions before enabling first launch
+
+- Which durable existing-install signal excludes upgraders, and how should a first launch with an explicit open request behave? A missing new preference alone cannot distinguish a fresh install.
+- Does closing the window before Skip or Finish resume next time? Should replay live in Help, Settings or both?
+- Should the first release offer a real workspace choice on exit, or keep the reference's direct handoff to the normal terminal? The reference assumes the latter.
