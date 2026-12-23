@@ -121,8 +121,8 @@ final class ToolFloatHeaderTests {
         #expect(spawned.count == 2, "reopening starts a fresh program")
     }
 
-    @Test func aFloatPaneThatCanDock_hasDockBesideClose_andTheWindowDecidesBoth() {
-        #expect(ToolFloat.paneHeaderControls(docks: true) == [.minimize, .dock, .end])
+    @Test func aFloatPaneThatCanDock_leadsWithDock_andTheWindowDecidesBoth() {
+        #expect(ToolFloat.paneHeaderControls(docks: true) == [.dock, .minimize, .end])
         #expect(ToolFloat.paneHeaderControls(docks: false) == [.minimize, .end])
         #expect(ToolFloat.scratch.headerControls == [.moveToLayout, .hideScratch, .end])
         #expect(!ToolFloat.paneHeaderControls(docks: true).contains(.moveToLayout))

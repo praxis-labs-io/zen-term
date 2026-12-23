@@ -191,7 +191,7 @@ Dock turns an agent float into a tiled pane that outlives its parent.
 - A float running on another machine is refused: a tab's tiled panes all run on the workspace's machine.
 
 - Dock Float acts only on the float that is showing. The command palette closes a float to open, so the palette
-  does not list it. The float's header has a Dock button beside its close button, which is the main path, and
+  does not list it. The float's header leads with a Dock button, which is the main path, and
   the command takes a shortcut in Settings. The button shows on an agent float only: not on Scratch or a tool
   float, and not on a float known to run on another machine than its workspace.
 - Dock hands the float's live surface to the tree: `PaneFloats.release(token:)` gives a `PaneInTransit` and
