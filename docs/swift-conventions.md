@@ -254,6 +254,10 @@ movement (`slideFade`). A caller whose remaining work sits
 after the call sees completion work run first.
 A call that may or may not animate should report which, and let the caller sequence it.
 
+**A card that travels over window chrome needs a window-wide host.** Clearing a canvas-sized
+host's clipping does not put its layers above sibling chrome. Keep the card and backdrop pinned
+to the canvas guide, and let hit testing pass through outside it.
+
 **Every completion that waits on Core Animation goes through `Motion.landing`.** Wrap the block before
 handing it to `CATransaction.setCompletionBlock` or `runAnimationGroup`'s `completionHandler`. A window
 test holds what passes through it until `landings.land()`, so a completion set directly fires on Core

@@ -159,6 +159,7 @@ final class SidebarController {
     }
 
     var view: SidebarView { column.rows }
+    var floatFlightFloor: NSView { column }
 
     var footer: SidebarFooter { column.footer }
 

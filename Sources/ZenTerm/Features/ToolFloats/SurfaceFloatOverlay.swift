@@ -6,6 +6,9 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
     private let content: NSView
     private let contentInset: CGFloat
     private let card = CardView()
+    private let backdrop: BackdropView
+    private let cardArea = NSLayoutGuide()
+    private var areaPins: [NSLayoutConstraint] = []
     private let ring = RingFillView()
     private let elevation = OutsideShadowView(tier: .float)
     private let blur = NSVisualEffectView()
@@ -36,6 +39,7 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
         onDismiss: @escaping () -> Void
     ) {
         self.onDismiss = onDismiss
+        self.backdrop = BackdropView(onClick: onDismiss)
         self.header = header
         self.content = content
         self.contentInset = contentInset
@@ -43,7 +47,8 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
 
-        let backdrop = BackdropView(onClick: onDismiss)
+        addLayoutGuide(cardArea)
+        pinArea(leadingAnchor, trailingAnchor, topAnchor, bottomAnchor)
         backdrop.wantsLayer = true
         backdrop.translatesAutoresizingMaskIntoConstraints = false
         addSubview(backdrop)
@@ -78,17 +83,17 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
         content.setContentHuggingPriority(.defaultLow, for: .vertical)
         card.addSubview(content)
 
-        let w = card.widthAnchor.constraint(equalTo: widthAnchor, multiplier: widthFraction)
+        let w = card.widthAnchor.constraint(equalTo: cardArea.widthAnchor, multiplier: widthFraction)
         w.priority = .defaultHigh
-        let h = card.heightAnchor.constraint(equalTo: heightAnchor, multiplier: heightFraction)
+        let h = card.heightAnchor.constraint(equalTo: cardArea.heightAnchor, multiplier: heightFraction)
         h.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            backdrop.leadingAnchor.constraint(equalTo: leadingAnchor),
-            backdrop.trailingAnchor.constraint(equalTo: trailingAnchor),
-            backdrop.topAnchor.constraint(equalTo: topAnchor),
-            backdrop.bottomAnchor.constraint(equalTo: bottomAnchor),
-            card.centerXAnchor.constraint(equalTo: centerXAnchor),
-            card.centerYAnchor.constraint(equalTo: centerYAnchor),
+            backdrop.leadingAnchor.constraint(equalTo: cardArea.leadingAnchor),
+            backdrop.trailingAnchor.constraint(equalTo: cardArea.trailingAnchor),
+            backdrop.topAnchor.constraint(equalTo: cardArea.topAnchor),
+            backdrop.bottomAnchor.constraint(equalTo: cardArea.bottomAnchor),
+            card.centerXAnchor.constraint(equalTo: cardArea.centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: cardArea.centerYAnchor),
             w, h,
             elevation.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: -FloatShadow.Tier.float.reach),
             elevation.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: FloatShadow.Tier.float.reach),
@@ -162,11 +167,62 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
 
     func animateOut(completion: @escaping () -> Void) {
         guard dismiss.begin() else { return }
+        Motion.FloatFlight.cancel(on: card)
         Motion.springScaleFade(card, appearing: false, completion: completion)
     }
 
+    func mount(in root: NSView, above floor: NSView, covering area: NSLayoutGuide) {
+        root.addSubview(self, positioned: .above, relativeTo: floor)
+        pinArea(area.leadingAnchor, area.trailingAnchor, area.topAnchor, area.bottomAnchor)
+        NSLayoutConstraint.activate([
+            leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            topAnchor.constraint(equalTo: root.topAnchor),
+            bottomAnchor.constraint(equalTo: root.bottomAnchor),
+        ])
+    }
+
+    private func pinArea(
+        _ leading: NSLayoutXAxisAnchor, _ trailing: NSLayoutXAxisAnchor,
+        _ top: NSLayoutYAxisAnchor, _ bottom: NSLayoutYAxisAnchor
+    ) {
+        NSLayoutConstraint.deactivate(areaPins)
+        areaPins = [
+            cardArea.leadingAnchor.constraint(equalTo: leading),
+            cardArea.trailingAnchor.constraint(equalTo: trailing),
+            cardArea.topAnchor.constraint(equalTo: top),
+            cardArea.bottomAnchor.constraint(equalTo: bottom),
+        ]
+        NSLayoutConstraint.activate(areaPins)
+    }
+
+    var flightPose: Motion.FloatFlight.Pose? { Motion.FloatFlight.presentation(of: card) }
+
+    func flyIn(from home: NSView?, swapping: Bool, resuming: Motion.FloatFlight.Pose?) {
+        superview?.layoutSubtreeIfNeeded()
+        Motion.floatFlight(card, home: homeRect(home), phase: swapping ? .swapIn : .show, resuming: resuming)
+    }
+
+    func flyOut(to home: NSView?, swapping: Bool, completion: @escaping () -> Void) {
+        guard dismiss.begin() else { return }
+        superview?.layoutSubtreeIfNeeded()
+        Motion.floatFlight(card, home: homeRect(home), phase: swapping ? .swapOut : .hide, completion: completion)
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        dismiss.isDismissing ? [] : super.accessibilityChildren()
+    }
+
+    private func homeRect(_ view: NSView?) -> CGRect? {
+        guard let view, let window, view.window === window, !view.isHiddenOrHasHiddenAncestor,
+            !view.bounds.isEmpty, view.visibleRect.contains(view.bounds)
+        else { return nil }
+        return view.convert(view.bounds, to: nil)
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
-        dismiss.isDismissing ? nil : super.hitTest(point)
+        guard !dismiss.isDismissing, cardArea.frame.contains(convert(point, from: superview)) else { return nil }
+        return super.hitTest(point)
     }
 }
 

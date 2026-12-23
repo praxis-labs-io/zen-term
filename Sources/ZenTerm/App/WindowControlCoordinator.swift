@@ -311,7 +311,7 @@ final class WindowControlCoordinator {
             endWithParent: { try await server.endWithParent($0) })
         let refusal = await docks.run(token) { _ in await dock.dock(token, in: c) }
         guard refusal == nil, !owner.didTearDown else { return refusal }
-        shown.map(owner.floats.hidePane)
+        shown.map(owner.floats.removePanePresentation)
         owner.attentionCoordinator.renderAgents()
         owner.onLayoutChanged?()
         return nil

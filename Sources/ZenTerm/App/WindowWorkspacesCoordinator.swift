@@ -179,7 +179,7 @@ final class WindowWorkspacesCoordinator {
     }
 
     func dismissOverShowingTab() {
-        if owner.floats.isOpen { owner.floats.close() }
+        if owner.floats.isOpen { owner.floats.removePresentation() }
         owner.forms.cancelConfirm(navigating: true)
     }
 
@@ -476,7 +476,7 @@ final class WindowWorkspacesCoordinator {
     }
 
     private func settle(_ moved: TabController.Moved, in tab: TabID, of workspace: WorkspaceController) {
-        for float in moved.floats { float.surfaceID.map(owner.floats.hidePane) }
+        for float in moved.floats { float.surfaceID.map(owner.floats.removePanePresentation) }
         settle([moved.pane] + moved.floats, in: tab, of: workspace)
     }
 

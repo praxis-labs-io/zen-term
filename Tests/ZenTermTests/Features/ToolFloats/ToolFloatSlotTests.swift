@@ -7,7 +7,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 // What a window's float slot keeps across tabs, folder moves and the float panes it shows, with no window.
-@Suite(.leakChecked)
+@Suite(.leakChecked, .scopedMotion)
 @MainActor
 struct ToolFloatSlotTests {
     private final class Slot {
@@ -15,11 +15,12 @@ struct ToolFloatSlotTests {
         var tab = TabID(1)
         var cwd = FileManager.default.temporaryDirectory
         var spawned: [RecordingSurface] = []
+        var focusRestores = 0
         lazy var floats = ToolFloatController(
             presentOverlay: { [host] in host.addSubview($0) },
             sessionCWD: { [unowned self] in cwd },
             yieldFocus: {},
-            restoreFocus: {},
+            restoreFocus: { [unowned self] in focusRestores += 1 },
             currentTabID: { [unowned self] in tab },
             makeSurface: { [unowned self] in
                 let surface = RecordingSurface()
@@ -56,6 +57,33 @@ struct ToolFloatSlotTests {
         #expect(all.first?.startCount == 1, "the shared surface must not be restarted")
         #expect(all.first?.terminated == false)
         #expect(slot.floats.shownSurface === all.first)
+    }
+
+    @Test(arguments: [false, true])
+    func readySwapFocusesItsReplacementWithoutRestoringTheTab(_ reduced: Bool) throws {
+        let slot = Slot()
+        let landings = MotionLandings()
+        Motion.isReduceMotionEnabled = { reduced }
+        Motion.landing = landings.hold
+        defer { landings.discard() }
+
+        slot.floats.toggle(.scratch)
+        let scratch = try #require(slot.floats.shownSurface as? RecordingSurface)
+        slot.floats.toggle(Self.btop)
+        let tool = try #require(slot.floats.shownSurface as? RecordingSurface)
+        #expect(tool.focusCount == 1)
+        slot.floats.toggle(.scratch)
+        #expect(slot.floats.shownSurface === scratch)
+        #expect(scratch.focusCount == 2)
+        #expect(slot.focusRestores == 0, "a ready swap must not revisit the responder behind the float")
+
+        landings.land()
+        #expect(slot.floats.shownSurface === scratch)
+        #expect(!scratch.terminated && !tool.terminated)
+        #expect(slot.focusRestores == 0, "landing a stale departure must not steal focus")
+
+        slot.floats.close()
+        #expect(slot.focusRestores == 1)
     }
 
     @Test func aWindowFloatSurvivesTheTabItWasOpenedIn() {

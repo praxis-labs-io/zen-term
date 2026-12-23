@@ -421,8 +421,8 @@ machine for a loopback page on another machine, whose fetch goes to this Mac's e
 forward. A page showing a file has no site, so it fetches nothing.
 
 **A page float holds a page a person acts on.** `PageFloats`, which each `TabController` owns, shows
-one in a `SurfaceFloatOverlay` inside the tab's own view, so a tab switch hides it with its tab,
-and it never passes through `ToolFloatController`, which holds only terminals. Its `PaneHandle` is
+one in a `SurfaceFloatOverlay` inside the tab's own view, so a tab switch hides it with its tab
+and it never passes through `ToolFloatController`. Its `PaneHandle` is
 a float, so `PageResponder` refuses to read it, run script in it or capture it, a snapshot of
 any pane of its tab is refused since the capture would show the float, and the layout keeps none. `PageSurface.visits` keeps the main-frame URLs a page goes to, from its `url`, so
 `page.wait` answers a callback the person reached before the agent asked.

@@ -479,9 +479,9 @@ enum Motion {
         layer.animation(forKey: key(keyPath)) != nil
     }
 
-    private static func key(_ keyPath: String) -> String { "motion.\(keyPath)" }
+    static func key(_ keyPath: String) -> String { "motion.\(keyPath)" }
 
-    private static func run(completion: (() -> Void)?, _ add: () -> Void) {
+    static func run(completion: (() -> Void)?, _ add: () -> Void) {
         CATransaction.begin()
         CATransaction.setCompletionBlock(completion.map(landing))
         add()
