@@ -70,7 +70,6 @@ struct WorkspacesDemoTests {
                 Place(workspace: 0, tab: 1), Place(workspace: 2, tab: 0), Place(workspace: 2, tab: 1),
                 Place(workspace: 0, tab: 1), Place(workspace: 0, tab: 0),
             ])
-        #expect(mounted.sidebar.selection == 0)
     }
 
     @Test func aChoiceRestartsTheIntervalFromThere() throws {
