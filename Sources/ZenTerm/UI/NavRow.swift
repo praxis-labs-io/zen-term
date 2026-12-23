@@ -79,6 +79,21 @@ final class NavRow: ListRow {
         }
     }
 
+    // The row drags by its text and chip too. Left to themselves they would move the window.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        return hoverAccessory.map(hit.isDescendant) == true ? hit : self
+    }
+
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    let dragHandle = DragHandle()
+
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        if isPressed { dragHandle.press(event, in: window) }
+    }
+
     var titleForTesting: String { content.title }
 
     override func reapplyTheme() {

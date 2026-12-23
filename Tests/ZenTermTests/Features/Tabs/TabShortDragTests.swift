@@ -32,7 +32,7 @@ final class TabShortDragTests {
             NSPoint(x: gutter + point.x, y: mounted.root.bounds.height - gutter - point.y), to: nil)
     }
 
-    @Test func aShortDragEndedWithEscapeLeavesEveryRowItsHeight() throws {
+    @Test func aShortCancelledDragLeavesEveryRowItsHeight() {
         let before = tab.tiledFrames.map(\.frame)
         #expect(before.map(\.height) == [408, 240, 240])
         for (token, frame) in tab.tiledFrames {
@@ -41,7 +41,7 @@ final class TabShortDragTests {
                 let to = CGPoint(x: press.x + dx, y: press.y + dy)
                 tab.dragPane(token, .began, at: pointer(press))
                 tab.dragPane(token, .moved, at: pointer(to))
-                #expect(KeyInterceptor().route(try TypedKey.escape.event()) == nil)
+                tab.dragPane(token, .cancelled, at: .zero)
                 tab.dragPane(token, .moved, at: pointer(to))
                 tab.dragPane(token, .ended, at: pointer(to))
                 mounted.settle()

@@ -264,6 +264,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private(set) lazy var controlCoordinator = WindowControlCoordinator(owner: self, reattachments: reattachments)
     private(set) lazy var workspacesCoordinator = WindowWorkspacesCoordinator(owner: self)
     private(set) lazy var movePickers = MovePickers(owner: self)
+    private lazy var navDrags = NavDrags(owner: self)
 
     var isConfirmOpen: Bool { forms.isConfirmOpen }
     var isModalOverlayOpen: Bool { modal != nil }
@@ -1927,11 +1928,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self.attentionCoordinator.renderAttention()
         }
         c.onLastPaneClosed = { [weak self] in self?.closeTab(id, by: $0) }
-        c.onPaneTokensReleased = { [weak self] tokens in
-            self?.workspace(of: id)?.recipeReadEnded(panes: Set(tokens))
-            guard let self else { return }
-            self.controlCoordinator.paneTokensReleased(tokens)
-        }
+        navDrags.connect(c, id: id)
         AgentPanes.connect(c, to: attentionCoordinator)
         workspacesCoordinator.connectHeaders(of: c, id: id)
         c.floatPanePresenter = floats

@@ -11,16 +11,18 @@ struct PaneHeaderDragTests {
         content: PaneHeader.Content(process: .shell, name: "zsh", path: "~/Dev"), controls: [.close],
         onControl: { _ in })
 
-    private func send(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) throws {
+    // Whether the drag kept the event from the pressed view.
+    @discardableResult
+    private func send(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) throws -> Bool {
         let event = try #require(
             NSEvent.mouseEvent(
                 with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: 0, windowNumber: 0,
                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         switch type {
         case .leftMouseDown: header.mouseDown(with: event)
-        case .leftMouseDragged: header.mouseDragged(with: event)
-        default: header.mouseUp(with: event)
+        default: return header.dragHandle.follow(event) == nil
         }
+        return false
     }
 
     private func phases() -> () -> [String] {
@@ -64,5 +66,36 @@ struct PaneHeaderDragTests {
         try send(.leftMouseUp, 50, 10)
         try send(.leftMouseDragged, 200, 200)
         #expect(seen().isEmpty)
+    }
+
+    @Test func escapeEndsADrag_beforeACaptureOrAMode_andTheReleaseIsNoClick() throws {
+        let seen = phases()
+        let keys = KeyInterceptor()
+        var modeKeys = 0
+        keys.modeHandler = { _ in
+            modeKeys += 1
+            return true
+        }
+        keys.beginCapture { _ in modeKeys += 1 }
+        try send(.leftMouseDown, 50, 10)
+        try send(.leftMouseDragged, 90, 40)
+
+        #expect(keys.route(try TypedKey.escape.event()) == nil)
+
+        #expect(modeKeys == 0)
+        #expect(try send(.leftMouseDragged, 95, 40))
+        #expect(try send(.leftMouseUp, 95, 40), "the pressed view would take the release as a click")
+        #expect(seen() == ["began 50,10", "moved 90,40", "cancelled 0,0"])
+        #expect(keys.route(try TypedKey.escape.event()) == nil)
+        #expect(modeKeys == 1, "with the drag over, Escape is the chrome's again")
+    }
+
+    @Test func aDragKeepsItsRelease_andAClickLeavesItToTheView() throws {
+        _ = phases()
+        try send(.leftMouseDown, 50, 10)
+        #expect(try !send(.leftMouseUp, 50, 10))
+        try send(.leftMouseDown, 50, 10)
+        #expect(try send(.leftMouseDragged, 90, 40))
+        #expect(try send(.leftMouseUp, 90, 40))
     }
 }

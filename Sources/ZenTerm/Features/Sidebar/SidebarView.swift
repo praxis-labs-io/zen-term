@@ -82,6 +82,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private var agentViews: [NSView] = []
     var onHoverCoverChanged: ((Bool) -> Void)?
     var onLeave: (() -> Void)?
+    var onDragWorkspace: ((WorkspaceID, DragHandle.Phase, NSPoint) -> Void)?
     private let agentNote = EmptyStateLabel("")
     private let agentNoteRow = NSView()
     var onFocusChanged: (() -> Void)?
@@ -466,7 +467,11 @@ final class SidebarView: NSView, ThemeReapplying {
         let row = NavRow(title: item.name, variant: item.variant, focusesOnClick: false) {
             [weak self] in if self?.labels.contains(id) == false { self?.onActivate(id) }
         }
-        if case .workspace = id {
+        if case .workspace(let workspace) = id {
+            row.dragHandle.onDrag = { [weak self, weak row] phase, point in
+                if phase == .began { row?.abandonPress() }
+                self?.onDragWorkspace?(workspace, phase, point)
+            }
             row.tooltip = TooltipHost(label: "Switch workspace") { [weak self] in
                 Self.selectShortcut(self?.numbers[id])
             }
@@ -625,6 +630,15 @@ final class SidebarView: NSView, ThemeReapplying {
         default: super.keyDown(with: event)
         }
     }
+
+    // The rows on screen or scrolled off it, top first, and the area they show in.
+    func rowFrames(in view: NSView) -> [(id: SidebarRowID, frame: CGRect)] {
+        orderedRows.compactMap { row in
+            rows.first { $0.value === row }.map { ($0.key, PaneGeometry.flipped(row, in: view)) }
+        }
+    }
+
+    func rowArea(in view: NSView) -> CGRect { PaneGeometry.flipped(scroll, in: view) }
 
     private var orderedRows: [NavRow] {
         sections.flatMap { section in section.rows.filter(section.shows).compactMap { $0 as? NavRow } }

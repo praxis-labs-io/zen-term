@@ -202,11 +202,7 @@ final class WorkspaceTabStrip: NSView, ThemeReapplying {
         let widths = chips.map(\.fittingWidth)
         let origins = slotOrigins(widths)
         let center = origins[drag.index] + drag.offset + widths[drag.index] / 2
-        var target = 0
-        for index in chips.indices where index != drag.index {
-            if center > origins[index] + widths[index] / 2 { target += 1 }
-        }
-        return target
+        return ReorderSlot.index(moving: drag.index, to: center, among: zip(origins, widths).map { $0...$0 + $1 })
     }
 
     private func makeChip() -> WorkspaceTabChip {

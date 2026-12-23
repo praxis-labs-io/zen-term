@@ -96,7 +96,7 @@ final class PaneCanvasController: NSObject {
 
     var onHeaderControl: ((ReservedChord) -> Void)?
     // The token is nil once the pane has gone, which ends its drag.
-    var onHeaderDrag: ((Int?, PaneHeader.Drag, NSPoint) -> Void)?
+    var onHeaderDrag: ((Int?, DragHandle.Phase, NSPoint) -> Void)?
 
     var running: (SurfaceID, TerminalSurface) -> PaneIdentity.Running = { PaneIdentity.running(in: $1) }
     var reportedTask: (SurfaceID, TerminalSurface) -> String? = { _, _ in nil }

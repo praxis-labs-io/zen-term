@@ -50,23 +50,11 @@ final class PaneDragTests {
         #expect(dropped.isEmpty)
     }
 
-    @Test func escapeEndsTheDrag_andALaterReleaseDropsNothing() throws {
+    @Test func aCancelledDragDropsNothingLater() {
         let drag = drag()
         drag.move(to: NSPoint(x: 50, y: 300))
-        let keys = KeyInterceptor()
-        var modeKeys = 0
-        keys.modeHandler = { _ in
-            modeKeys += 1
-            return true
-        }
-        keys.beginCapture { _ in modeKeys += 1 }
-
-        #expect(keys.route(try TypedKey.escape.event()) == nil)
-
+        drag.cancel()
         #expect(drag.isOver)
-        #expect(modeKeys == 0, "the drag takes Escape before a capture or a mode")
-        #expect(keys.route(try TypedKey.escape.event()) == nil)
-        #expect(modeKeys == 1, "with the drag over, Escape is the chrome's again")
         drag.end(at: NSPoint(x: 50, y: 300))
         #expect(dropped.isEmpty)
     }

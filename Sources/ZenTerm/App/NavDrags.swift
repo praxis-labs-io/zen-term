@@ -1,0 +1,191 @@
+import AppKit
+import TabKit
+
+// Runs one window's drags of a pane, a tab and a workspace over its tab bar and its nav, and performs their drops
+// through the moves the commands use.
+@MainActor
+final class NavDrags {
+    private enum Dragged {
+        case pane(Int)
+        case tab(TabID)
+        case workspace(WorkspaceID)
+    }
+
+    private unowned let owner: WindowController
+    private var drag: NavDrag?
+    private var dragged: Dragged?
+    // The tab on screen, whose layout previews a dragged pane too. Resting on a chip or a row changes it.
+    private var layout: TabController?
+    private var arrivals: [TabID: NavDropPlan.Arrival] = [:]
+
+    init(owner: WindowController) {
+        self.owner = owner
+        owner.tabBar.onDrag = { [weak self] in self?.follow(.tab($0), $1, at: $2) }
+        owner.sidebar.view.onDragWorkspace = { [weak self] in self?.follow(.workspace($0), $1, at: $2) }
+    }
+
+    func connect(_ tab: TabController, id: TabID) {
+        tab.onPaneDrag = { [weak self, weak tab] token, phase, point in
+            guard let self, let tab else { return }
+            if phase == .began { return begin(token, in: tab, at: point) }
+            follow(nil, phase, at: point)
+        }
+        tab.onPaneTokensReleased = { [weak self] tokens in
+            guard let self else { return }
+            owner.workspace(of: id)?.recipeReadEnded(panes: Set(tokens))
+            if case .pane(let token) = dragged, tokens.contains(token) { cancel() }
+            owner.controlCoordinator.paneTokensReleased(tokens)
+        }
+    }
+
+    // A tab that refuses the drag says why, and nothing drags.
+    private func begin(_ token: Int?, in tab: TabController, at point: NSPoint) {
+        guard let token else { return }
+        tab.dragPane(token, .began, at: point)
+        guard tab.paneDrag != nil else { return }
+        layout = tab
+        start(.pane(token))
+    }
+
+    private func start(_ item: Dragged) {
+        guard let host = owner.window.contentView else { return }
+        dragged = item
+        arrivals = [:]
+        drag = NavDrag(
+            over: host, clock: WindowController.clock,
+            answer: { [weak self] point in self?.plan(of: item, in: host)?.answer(at: point) ?? NavDropPlan.Answer() },
+            show: { [weak self] in self?.show($0) })
+    }
+
+    // `item` is what a tab chip or a nav row starts dragging. A pane begins through its tab.
+    private func follow(_ item: Dragged?, _ phase: DragHandle.Phase, at point: NSPoint) {
+        switch phase {
+        case .began:
+            guard let item, !owner.offline.refuses(home(of: item), .move) else { return }
+            start(item)
+        case .moved:
+            lastPoint = point
+            if case .pane(let token) = dragged { layout?.dragPane(token, .moved, at: point) }
+            drag?.move(to: point)
+        case .ended:
+            guard let drag, let dragged else { return }
+            let landing = drag.end(at: point)
+            if case .pane(let token) = dragged {
+                layout?.dragPane(token, landing == nil ? .ended : .cancelled, at: point)
+            }
+            finish()
+            if let landing { perform(landing, of: dragged) }
+        case .cancelled:
+            cancel()
+        }
+    }
+
+    private var lastPoint = NSPoint.zero
+
+    private func cancel() {
+        if case .pane(let token) = dragged { layout?.dragPane(token, .cancelled, at: .zero) }
+        finish()
+    }
+
+    private func finish() {
+        drag = nil
+        dragged = nil
+        layout = nil
+    }
+
+    private func home(of item: Dragged) -> WorkspaceController? {
+        switch item {
+        case .pane(let token): return holder(of: token).flatMap(owner.workspace(of:))
+        case .tab(let id): return owner.workspace(of: id)
+        case .workspace(let id): return owner.workspace(id: id)
+        }
+    }
+
+    private func holder(of token: Int) -> TabID? { owner.pane(token: token)?.tab ?? owner.page(token: token)?.tab }
+
+    // The pane's drag goes on in the layout of the tab that shows.
+    private func show(_ place: NavDropPlan.Place) {
+        guard let dragged, let drag else { return }
+        if case .pane(let token) = dragged { layout?.dragPane(token, .cancelled, at: lastPoint) }
+        switch place {
+        case .tab(let id): owner.reveal(id)
+        case .workspace(let id): owner.activate(id)
+        }
+        arrivals = [:]
+        if case .pane(let token) = dragged {
+            layout = owner.activeController
+            layout?.dragPane(token, .began, at: lastPoint)
+        }
+        drag.move(to: lastPoint)
+    }
+
+    private func perform(_ drop: NavDropPlan.Drop, of item: Dragged) {
+        let moves = owner.workspacesCoordinator
+        switch (item, drop) {
+        case (.pane(let token), .into(.tab(let id))): moves.movePaneByHand(token, to: .tab(id))
+        case (.pane(let token), .into(.workspace(let id))): moves.movePaneByHand(token, to: .newTab(in: id))
+        case (.tab(let id), .into(.workspace(let target))): moves.moveTab(id, to: target, following: true)
+        case (.tab(let id), .step(let step)): moves.stepTab(id, by: step)
+        case (.workspace(let id), .step(let step)): moves.moveWorkspace(id, by: step)
+        case (.tab, .into(.tab)), (.workspace, .into), (.pane, .step): break
+        }
+    }
+
+    // Nil once what is dragged has closed.
+    private func plan(of dragged: Dragged, in view: NSView) -> NavDropPlan? {
+        guard let home = home(of: dragged) else { return nil }
+        let item: NavDropPlan.Item
+        switch dragged {
+        case .pane(let token):
+            let onlyPane = holder(of: token).flatMap(owner.controller).map {
+                $0.isSinglePane && !$0.holdsInDrawer(pane: token)
+            }
+            item = .pane(in: home.id, opensTabHere: onlyPane != true)
+        case .tab(let id): item = .tab(id, in: home.id)
+        case .workspace(let id): item = .workspace(id, isWorktree: home.origin != nil)
+        }
+        let shown = owner.activeWorkspace
+        return NavDropPlan(
+            item: item, machine: home.machineID,
+            bar: NavDropPlan.Bar(
+                workspace: shown.id, shownTab: shown.activeID, machine: shown.machineID,
+                frame: PaneGeometry.flipped(owner.tabBar, in: view),
+                chips: owner.tabBar.chipFrames(in: view).map { NavDropPlan.Chip(id: $0.id, frame: $0.frame) }),
+            nav: owner.sidebar.isShown ? owner.sidebar.view.rowArea(in: view) : .zero, rows: rows(in: view),
+            peers: WorkspaceOrder.peers(of: home.id, in: owner.workspaces).map { $0.map(\.id) },
+            arrival: { [weak self] in self?.arrival(of: dragged, in: $0) ?? .isHere })
+    }
+
+    private func rows(in view: NSView) -> [NavDropPlan.Row] {
+        var headed: WorkspaceController?
+        return owner.sidebar.view.rowFrames(in: view).reversed().compactMap { id, frame in
+            guard case .workspace(let id) = id, let workspace = owner.workspace(id: id) else {
+                return headed.map {
+                    NavDropPlan.Row(id: $0.id, machine: $0.machineID, frame: frame, isHeading: true)
+                }
+            }
+            headed = workspace
+            return NavDropPlan.Row(id: id, machine: workspace.machineID, frame: frame)
+        }.reversed()
+    }
+
+    // Kept until another tab shows: a hidden tab is laid out to answer, and a drag asks at every move.
+    private func arrival(of dragged: Dragged, in id: TabID) -> NavDropPlan.Arrival {
+        if let known = arrivals[id] { return known }
+        guard case .pane(let token) = dragged, let tab = owner.controller(id) else { return .isHere }
+        let arrival: NavDropPlan.Arrival
+        if holder(of: token) == id {
+            let drawer = tab.drawerEdge(token: token)
+            arrival = drawer.map { tab.layoutTakesDrawerPane($0) ? .takes : .full } ?? .isHere
+        } else {
+            owner.layOutUnmounted(tab)
+            switch tab.arrivalRefusal {
+            case nil: arrival = .takes
+            case .focusMode?: arrival = .inFocusMode
+            case .some: arrival = .full
+            }
+        }
+        arrivals[id] = arrival
+        return arrival
+    }
+}
