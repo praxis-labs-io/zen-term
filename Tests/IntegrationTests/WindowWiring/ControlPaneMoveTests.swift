@@ -216,6 +216,10 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
     }
 
+    private func descendants(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + descendants(of: $0) }
+    }
+
     func test_aMoveThatEmptiesATabWithOnlyThePaneAndItsFloatBusy_goesThrough() throws {
         let c = makeWindow()
         let source = try api(in: c)
