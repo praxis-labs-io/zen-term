@@ -33,7 +33,7 @@ final class NavDrag {
         guard next.holds != held else { return }
         rest?()
         rest = next.holds.map { place in
-            clock.schedule(after: Motion.hoverIntent) { [weak self] in
+            clock.schedule(after: Motion.dragHold) { [weak self] in
                 self?.rest = nil
                 self?.show(place)
             }

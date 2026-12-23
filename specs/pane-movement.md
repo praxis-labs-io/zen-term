@@ -282,9 +282,10 @@ share of its width and height. The dragged pane's own frame is no
 slot, and neither is a slot that would leave every pane where it is.
 
 An open drawer takes a drop anywhere on it. A closed drawer takes it in the outermost 20 points of its edge of the
-tab, and there the layout's root edge is the 20 points inside that band. A drawer is no target for its own pane. An
-empty drawer shows a 20 point bar along its edge of the tab, and the bottom one reads Bottom Drawer. A drawer that
-holds a pane shows its whole frame and reads Swaps With and the occupant's name.
+tab, and there the layout's root edge is the 20 points inside that band. A drawer is no target for its own pane. A
+closed drawer, empty or hidden with a pane in it, shows a 20 point bar along its edge of the tab. The bottom one reads
+Bottom Drawer, or Swaps With and the occupant's name. The right one is too narrow to read. An open drawer shows its
+whole frame and reads Swaps With and the occupant's name.
 
 A pane header and a pane's padding do not move the window, in the top row too. The window moves by the sidebar, the
 tab bar and the gutter. In the titlebar's strip a `TitlebarStillView` covers each card, because there AppKit ignores
@@ -301,17 +302,19 @@ what the card's views answer. Escape during a press on a header ends that press,
 - **A layout already short of room refuses every slot,** since no frame can be previewed for it. The keyboard move
   still applies its own rule.
 
-**The preview.** A tinted rectangle shows the exact frame the pane will take. An empty drawer is the exception:
+**The preview.** A tinted rectangle shows the exact frame the pane will take. A closed drawer is the exception:
 it shows a bar along its edge. The panes on screen hold still until
 the drop. A tab bar or nav reorder shows an insertion line. A workspace row or tab chip that will take the drop
-highlights. A refused target dims and shows no preview. A swap names the pane it displaces. Every color, radius and
+highlights. A refused target dims and shows no preview. A swap names the pane it displaces, except on a closed right drawer's bar. Every color, radius and
 duration comes from a chrome token.
 
 **The tab bar and the nav.** `NavDropPlan` decides every drop there.
 
 - **A reorder** lands past each other chip or block whose middle the pointer passed, the rule `WorkspaceTabStrip`
   has (`ReorderSlot`). A drop on the thing's own place does nothing.
-- **A hold** lasts `Motion.hoverIntent`. A tab with no room for the pane dims and still shows, since its drawers may
+- **A press on a chip** selects its tab on the release, when it did not become a drag.
+- **A hold** lasts `Motion.dragHold`, 1 second, and only a pane has one. A dragged tab never changes the shown tab or
+  workspace before its drop. A tab with no room for the pane dims and still shows, since its drawers may
   take it. A tab in Focus Mode dims and does not show. Neither does anything on another machine.
 - **A tab dropped on a pane, or on the bar of a workspace it is not in,** does nothing. It moves by the row.
 - **A new tab in the pane's own workspace** follows the only-pane rule: its row dims, and the bar's empty end takes

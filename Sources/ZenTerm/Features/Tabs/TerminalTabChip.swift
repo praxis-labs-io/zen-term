@@ -8,7 +8,9 @@ final class TerminalTabChip: TabChip {
     private let onClose: () -> Void
     private let onDoubleClick: () -> Void
     private let directory: () -> URL?
+    var onDrag: ((DragHandle.Phase, NSPoint) -> Void)?
     let dragHandle = DragHandle()
+    private var press = TabChipPress()
     private lazy var tooltip = TooltipHost(label: "") { [weak self] in
         guard let self, self.tabIndex <= 9 else { return nil }
         return CommandCatalog.spec(for: .selectTab(self.tabIndex)).shortcut
@@ -31,6 +33,10 @@ final class TerminalTabChip: TabChip {
         self.directory = directory
         super.init(closeLabel: "Close tab")
         onCloseButton = { [weak self] in self?.onClose() }
+        dragHandle.onDrag = { [weak self] phase, point in
+            if phase == .began { self?.press.becameDrag() }
+            self?.onDrag?(phase, point)
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -56,12 +62,17 @@ final class TerminalTabChip: TabChip {
 
     override func mouseDown(with event: NSEvent) {
         tooltip.hide(from: self)
-        if isSecondClickOfOwnPair(event) {
+        let isSecond = isSecondClickOfOwnPair(event)
+        press.begin(isSecondOfPair: isSecond)
+        if isSecond {
             onDoubleClick()
         } else {
-            onClick()
             dragHandle.press(event, in: window)
         }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if press.end(inside: bounds.contains(convert(event.locationInWindow, from: nil))) { onClick() }
     }
 
     // A press on the tab bar around the chips moves the window.
