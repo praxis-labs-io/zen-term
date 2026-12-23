@@ -321,7 +321,8 @@ same release. A pane also moves by a drag of its `PaneHeader`, in a tiled pane o
 `PaneDrag` per drag: it mounts a `PaneDropOverlay` over the canvas and drawers, asks what lies under the pointer,
 and takes Escape first in `KeyInterceptor.route`, before a capture, a chord or a mode. `PaneTree.slot(at:)` turns the drawn frames
 and a point into a `PaneSlot`, and `PaneTree.drop` gives the frame the pane takes there from `placing` and
-`PaneNode.frames(in:gap:)`, or refuses under `PaneFloor`. A pane's card never moves the
+`PaneNode.frames(in:gap:)`, or refuses under `PaneFloor`. The middle of a pane is `PaneSlot.swap`, which `placing`
+answers with `PaneTree.swapping`: the two leaves trade places and no split changes. A pane's card never moves the
 window: a terminal, a `PaneHeader` and a `PanelHostView` answer false to `mouseDownCanMoveWindow`, and
 `PanelHostView.hitTest` takes a press on its padding itself. The overlay previews that frame and no pane moves until the
 release. The window performs the drop (`WindowWorkspacesCoordinator.connectHeaders`), behind the offline gate the

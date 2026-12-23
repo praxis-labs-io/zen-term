@@ -3,6 +3,7 @@ extension PaneTree {
     /// joining a run of n takes 1/(n+1) of it and the others keep their proportions. Focus stays. Nil when the slot is
     /// not in the tree, names `leaf` itself, or `leaf` is the only pane.
     public func placing(_ leaf: PaneID, at slot: PaneSlot, newSplit: () -> SplitID) -> PaneTree? {
+        if case .swap(let other) = slot { return swapping(leaf, with: other) }
         var base = root
         if root.contains(leaf) {
             guard let closed = PaneNode.close(node: root, leaf: leaf) else { return nil }
@@ -24,12 +25,32 @@ extension PaneTree {
         case .rootEnd:
             placed = base.inserting(
                 leaf, beside: base.ref, on: base.splitAxis ?? .vertical, after: true, newSplit: newSplit)
+        case .swap:
+            placed = nil
         }
         return placed.map { PaneTree(root: $0, focusedLeaf: focusedLeaf) }
+    }
+
+    /// The two panes trade places and every split and ratio stays. Focus stays. Nil when either is not in the tree,
+    /// or they are one pane.
+    public func swapping(_ leaf: PaneID, with other: PaneID) -> PaneTree? {
+        guard leaf != other, root.contains(leaf), root.contains(other) else { return nil }
+        return PaneTree(root: root.exchanging(leaf, other), focusedLeaf: focusedLeaf)
     }
 }
 
 extension PaneNode {
+    fileprivate func exchanging(_ first: PaneID, _ second: PaneID) -> PaneNode {
+        switch self {
+        case .leaf(first): return .leaf(second)
+        case .leaf(second): return .leaf(first)
+        case .leaf: return self
+        case .split(let id, let axis, let ratio, let a, let b):
+            return .split(
+                id: id, axis: axis, ratio: ratio, a: a.exchanging(first, second), b: b.exchanging(first, second))
+        }
+    }
+
     func inserting(
         _ leaf: PaneID, beside ref: Ref, on axis: SplitAxis, after: Bool, newSplit: () -> SplitID
     ) -> PaneNode? {

@@ -808,6 +808,8 @@ final class PaneCanvasController: NSObject {
 
     static let dropReach = ChromeMetrics.Spacing.s20
 
+    func headerContent(of leaf: PaneID) -> PaneHeader.Content? { hostByLeaf[leaf]?.header?.content }
+
     // A person's move, so the pane takes the keyboard where it lands. Nil once the layout changed.
     func place(token: Int, at slot: PaneSlot) -> PaneRearrangeRefusal? {
         guard zoomedLeaf == nil else { return .focusMode }

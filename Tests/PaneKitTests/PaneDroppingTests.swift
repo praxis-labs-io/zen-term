@@ -57,9 +57,27 @@ struct PaneDroppingTests {
         #expect(slot(5000, 2600) == .edge(of: d, .down))
     }
 
+    @Test func theMiddleHalfOfAPaneSwapsWithADraggedPaneOfTheLayout_andItsRimIsAnEdge() {
+        #expect(slot(1000, 1500, dragging: b) == .swap(with: a))
+        #expect(slot(600, 800, dragging: b) == .swap(with: a))
+        #expect(slot(1400, 2200, dragging: b) == .swap(with: a))
+        #expect(slot(400, 1500, dragging: b) == .edge(of: a, .left))
+        #expect(slot(1000, 700, dragging: b) == .edge(of: a, .up))
+        #expect(slot(1000, 1500, dragging: new) == .edge(of: a, .down), "a pane from outside has no place to trade")
+        #expect(slot(1000, 1500) == .edge(of: a, .down))
+    }
+
+    @Test func aSwapLandsOnTheOtherPanesFrame() {
+        let tree = Fixture.example()
+        let frames = Fixture.frames(tree)
+        #expect(tree.drop(a, at: .swap(with: d), in: Fixture.canvas, gap: 0) == frames[d].map(PaneDrop.lands))
+        #expect(tree.drop(new, at: .swap(with: d), in: Fixture.canvas, gap: 0) == nil)
+        #expect(tree.drop(a, at: .swap(with: a), in: Fixture.canvas, gap: 0) == nil)
+    }
+
     @Test func theDraggedPaneAndAPointOutsideTheLayout_giveNoSlot() {
         #expect(slot(1000, 1500, dragging: a) == nil)
-        #expect(slot(1000, 1500, dragging: b) == .edge(of: a, .down))
+        #expect(slot(1000, 2600, dragging: b) == .edge(of: a, .down))
         #expect(slot(-5, 1500) == nil)
         #expect(slot(1000, 3001) == nil)
     }

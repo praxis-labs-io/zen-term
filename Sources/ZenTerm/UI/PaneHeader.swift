@@ -259,7 +259,10 @@ final class PaneHeader: ControlView, ThemeReapplying {
     var chipTrailingAnchor: NSLayoutXAxisAnchor { chip.trailingAnchor }
 
     var isZoomed = false {
-        didSet { buttons[.focusMode]?.isActive = isZoomed }
+        didSet {
+            buttons[.focusMode]?.isActive = isZoomed
+            window?.invalidateCursorRects(for: self)
+        }
     }
 
     func setEnabled(_ enabled: Bool, _ control: Control) {
@@ -406,7 +409,29 @@ final class PaneHeader: ControlView, ThemeReapplying {
     enum Drag { case began, moved, ended, cancelled }
 
     // The strip is the handle that moves its pane. Its buttons and a page's address pill keep their own presses.
-    var onDrag: ((Drag, NSPoint) -> Void)?
+    var onDrag: ((Drag, NSPoint) -> Void)? {
+        didSet { window?.invalidateCursorRects(for: self) }
+    }
+
+    // The open hand shows what drags the pane: the strip but its buttons and a page's address pill.
+    override func resetCursorRects() {
+        guard onDrag != nil, !isZoomed else { return }
+        var kept = [controlStack.frame]
+        if holdsAddress { kept.append(addressBox.frame) }
+        var from = bounds.minX
+        for frame in kept.sorted(by: { $0.minX < $1.minX }) {
+            addCursorRect(
+                NSRect(x: from, y: 0, width: max(frame.minX - from, 0), height: bounds.height), cursor: .openHand)
+            from = max(from, frame.maxX)
+        }
+        addCursorRect(
+            NSRect(x: from, y: 0, width: max(bounds.maxX - from, 0), height: bounds.height), cursor: .openHand)
+    }
+
+    override func layout() {
+        super.layout()
+        window?.invalidateCursorRects(for: self)
+    }
     private var pressPoint: NSPoint?
     private var isDragging = false
 

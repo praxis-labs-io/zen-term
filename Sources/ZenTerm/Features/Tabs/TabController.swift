@@ -670,7 +670,11 @@ final class TabController: NSObject {
         else { return nil }
         switch drop {
         case .lands(let frame):
-            return PaneDrag.Answer(target: .slot(slot), shows: .preview(frame, label: nil))
+            var label: String?
+            if case .swap(let pane) = slot {
+                label = Self.swapLabel(naming: paneCanvas.headerContent(of: pane), else: "Pane")
+            }
+            return PaneDrag.Answer(target: .slot(slot), shows: .preview(frame, label: label))
         case .refused:
             var refusing = drawn
             if case .edge(let pane, _) = slot { refusing = paneCanvas.leafFrames(in: view)[pane] ?? refusing }
@@ -684,18 +688,24 @@ final class TabController: NSObject {
         if source == nil, occupant == nil, isSinglePane {
             return PaneDrag.Answer(target: .drawer(edge), shows: .refused(PaneGeometry.flipped(canvas, in: view)))
         }
-        var open = openDrawers.union([edge])
-        if occupant == nil, let source { open.remove(source) }
-        guard let frame = panelFrames(in: view, open: open).drawers[edge] else { return nil }
-        return PaneDrag.Answer(target: .drawer(edge), shows: .preview(frame, label: Self.dropLabel(occupant, at: edge)))
+        let name = edge == .bottom ? "Bottom Drawer" : "Right Drawer"
+        guard let occupant else {
+            let reach = PaneCanvasController.dropReach
+            var bar = view.bounds
+            switch edge {
+            case .bottom: (bar.origin.y, bar.size.height) = (bar.maxY - reach, reach)
+            case .right: (bar.origin.x, bar.size.width) = (bar.maxX - reach, reach)
+            }
+            return PaneDrag.Answer(target: .drawer(edge), shows: .preview(bar, label: edge == .bottom ? name : nil))
+        }
+        guard let frame = panelFrames(in: view, open: openDrawers.union([edge])).drawers[edge] else { return nil }
+        let label = Self.swapLabel(naming: occupant.panel.header?.content, else: name)
+        return PaneDrag.Answer(target: .drawer(edge), shows: .preview(frame, label: label))
     }
 
-    // An empty drawer is named, since at a closed edge its preview differs from the layout's only in size.
-    static func dropLabel(_ occupant: Drawer?, at edge: DrawerEdge) -> String {
-        let drawer = edge == .bottom ? "Bottom Drawer" : "Right Drawer"
-        guard let content = occupant?.panel.header?.content else { return drawer }
-        let name = [content.name, content.address?.name].compactMap { $0 }.first { !$0.isEmpty }
-        return "Swaps With \(name ?? drawer)"
+    static func swapLabel(naming content: PaneHeader.Content?, else fallback: String) -> String {
+        let name = [content?.name, content?.address?.name].compactMap { $0 }.first { !$0.isEmpty }
+        return "Swaps With \(name ?? fallback)"
     }
 
     // The window performs a drop, as it does a command, so the offline gate, the confirm and the refusals are one.

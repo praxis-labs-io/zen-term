@@ -250,6 +250,7 @@ cancels a drag.
 
 | A pane dropped on | Does |
 | --- | --- |
+| the middle of a tiled pane | swaps the two panes. Every split and ratio stays |
 | an edge of a tiled pane | splits that pane on that side |
 | a divider between two members | joins that run between them |
 | an outer edge of the tab's layout | joins the root at full height or width |
@@ -269,13 +270,16 @@ cancels a drag.
 | a gap in its machine's section | reorders |
 
 **Drop zones in a tab.** The layout takes a drop anywhere in it. Within 20 points of one of its outer edges the
-slot is that root edge. Within 20 points of a divider it is that divider. Anywhere else it is the nearest edge of the
-pane under the pointer, by the pointer's share of the pane's width and height. The dragged pane's own frame is no
+slot is that root edge. Within 20 points of a divider it is that divider. Anywhere else it is the pane under
+the pointer. The middle half of its width and of its height swaps the two panes (`PaneSlot.swap`,
+`PaneTree.swapping`), for a pane of this tab's layout only. The rest is the pane's nearest edge, by the pointer's
+share of its width and height. The dragged pane's own frame is no
 slot, and neither is a slot that would leave every pane where it is.
 
 An open drawer takes a drop anywhere on it. A closed drawer takes it in the outermost 20 points of its edge of the
-tab, and there the layout's root edge is the 20 points inside that band. A drawer is no target for its own pane. A drawer's preview is labeled Bottom Drawer or Right Drawer, or Swaps With and
-the occupant's name, since at a closed edge it differs from the root edge's preview only in size.
+tab, and there the layout's root edge is the 20 points inside that band. A drawer is no target for its own pane. An
+empty drawer shows a 20 point bar along its edge of the tab, and the bottom one reads Bottom Drawer. A drawer that
+holds a pane shows its whole frame and reads Swaps With and the occupant's name.
 
 A pane header and a pane's padding do not move the window, in the top row too. The window moves by the sidebar, the
 tab bar and the gutter. Escape during a press on a header ends that press, before the drag begins too.
@@ -291,7 +295,8 @@ tab bar and the gutter. Escape during a press on a header ends that press, befor
   still applies its own rule.
 - **Scratch** is one more `PaneDrag.Target` beside `slot` and `drawer`, answered in `TabController.dropAnswer`.
 
-**The preview.** A tinted rectangle shows the exact frame the pane will take. The panes on screen hold still until
+**The preview.** A tinted rectangle shows the exact frame the pane will take. An empty drawer is the exception:
+it shows a bar along its edge. The panes on screen hold still until
 the drop. A tab bar or nav reorder shows an insertion line. A workspace row or tab chip that will take the drop
 highlights. A refused target dims and shows no preview. A swap names the pane it displaces. Every color, radius and
 duration comes from a chrome token.
