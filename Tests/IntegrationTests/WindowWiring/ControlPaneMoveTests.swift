@@ -351,7 +351,7 @@ final class ControlPaneMoveTests: WindowTestCase {
         let surface = try XCTUnwrap(c.pane(token: pane)?.pane.surface)
         c.handle(.movePaneToScratch)
 
-        c.controlCoordinator.floatHeaderPressed(.moveToLayout)
+        try pressMoveToLayout(in: c)
 
         XCTAssertNil(c.floats.scratch(in: id))
         XCTAssertFalse(c.floats.isOpen)
@@ -359,6 +359,30 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertEqual(tab.focusedPaneToken, pane)
         XCTAssertTrue(c.pane(token: pane)?.pane.surface === surface)
         XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+
+        let page = try XCTUnwrap(
+            c.openPage(PageLaunch(address: "about:blank"), beside: pane, in: id, toward: .right, cwd: nil))
+        _ = try move(c, ControlArgs(pane: .token(page), scratch: true)).get()
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+
+        try pressMoveToLayout(in: c)
+
+        XCTAssertNil(c.floats.scratch(in: id))
+        XCTAssertEqual(tiled(tab).last, page)
+        XCTAssertEqual(tab.focusedPaneToken, page)
+    }
+
+    private func pressMoveToLayout(in c: WindowController) throws {
+        var views = [try XCTUnwrap(c.window.contentView)]
+        while let view = views.popLast() {
+            if let button = view as? IconButton,
+                button.accessibilityLabel() == PaneHeader.Control.moveToLayout.label
+            {
+                return button.onClick()
+            }
+            views += view.subviews
+        }
+        XCTFail("no header button moves a pane to the tab layout")
     }
 
     func test_theScratchCommandOverTheLayout_swapsAHiddenScratchsPaneIntoTheFocusedPlace() throws {
