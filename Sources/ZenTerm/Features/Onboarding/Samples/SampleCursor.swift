@@ -2,7 +2,7 @@ import AppKit
 import TerminalKit
 
 // The terminal's cursor over one cell. It covers the text and takes no room in it, so nothing shifts as it blinks.
-// As in a real pane, it is filled and blinks with the keyboard, and is hollow and steady without.
+// It is filled with the keyboard and hollow without.
 final class SampleCursor: NSView, ThemeReapplying {
     private let isFocused: Bool
     private let glyph: SampleText?
@@ -35,9 +35,9 @@ final class SampleCursor: NSView, ThemeReapplying {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    // Starts over from lit, so a cursor that just moved shows.
+    // Starts over, so a focused cursor that just moved shows.
     func blink(_ blinks: Bool) {
-        isBlinking = blinks && isFocused
+        isBlinking = blinks
         Motion.Sample.stopBlinking(self)
         needsDisplay = true
     }
@@ -45,7 +45,7 @@ final class SampleCursor: NSView, ThemeReapplying {
     // AppKit attaches the layers on the way to the first draw, which drops an animation added before it.
     override func viewWillDraw() {
         super.viewWillDraw()
-        if isBlinking, layer?.superlayer != nil { Motion.Sample.blink(self) }
+        if isBlinking, layer?.superlayer != nil { Motion.Sample.blink(self, isFocused: isFocused) }
     }
 
     func reapplyTheme() {

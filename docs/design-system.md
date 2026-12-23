@@ -256,6 +256,7 @@ Animation goes through `Motion`. Its helpers check Reduce Motion themselves, exc
 | `dragHold` | How long a dragged pane or tab is held over a tab chip or a workspace row before that tab or workspace shows |
 | `Linger.ack`, `.readout`, `.notice`, `.toast` | How long a confirmation, a readout, a notice and a toast stay on screen |
 | `Sample.arrive` | An onboarding example's sidebar, panes and tabs assembling |
+| `Sample.blink` | A sample terminal's cursor. The one without the keyboard only dims, out of phase with the other |
 | `springScaleFade` | Modals and floats appearing and leaving, toasts leaving |
 | `fade` | Plain opacity changes, tooltips, the link preview, and find in the header |
 | `crossfade` | A process chip swapping its mark when its program changes, find or scroll mode takes its header, or its link state changes; with `whenReduced`, a dissolve that stands in for movement |

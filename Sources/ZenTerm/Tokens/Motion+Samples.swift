@@ -10,6 +10,7 @@ extension Motion {
         static let readingBeat: TimeInterval = 1.6
         static let keystroke: TimeInterval = 0.04
         private static let blinkPeriod: TimeInterval = 1.2
+        private static let unfocusedBlinkLow = 0.35
 
         enum Piece {
             case sidebar
@@ -66,10 +67,11 @@ extension Motion {
             layer.add(arrival, forKey: "sample.arrival")
         }
 
-        static func blink(_ view: NSView) {
+        // Without the keyboard a cursor only dims, and does so while the focused one is lit.
+        static func blink(_ view: NSView, isFocused: Bool) {
             guard let layer = view.layer, layer.animation(forKey: "sample.blink") == nil else { return }
             let blink = CAKeyframeAnimation(keyPath: "opacity")
-            blink.values = [1, 0]
+            blink.values = isFocused ? [1, 0] : [unfocusedBlinkLow, 1]
             blink.keyTimes = [0, 0.5, 1]
             blink.calculationMode = .discrete
             blink.duration = blinkPeriod

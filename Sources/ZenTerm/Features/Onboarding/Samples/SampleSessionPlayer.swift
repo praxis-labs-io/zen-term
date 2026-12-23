@@ -53,8 +53,12 @@ final class SampleSessionPlayer {
         show()
     }
 
+    // Every cursor starts its blink over together, so no two are ever lit in step.
     private func show() {
-        for (transcript, terminal) in zip(transcripts, session.terminals) { transcript.terminal = terminal }
+        for (transcript, terminal) in zip(transcripts, session.terminals) {
+            transcript.terminal = terminal
+            transcript.refreshBlink()
+        }
         onChange(session)
     }
 

@@ -23,7 +23,7 @@ struct SampleSession {
 
     init(_ terminals: [SampleTerminal], steps: [Step] = []) {
         self.terminals = terminals
-        self.steps = steps.flatMap(Self.keystrokes)[...]
+        self.steps = steps.flatMap { Self.keystrokes($0) }[...]
     }
 
     var nextDelay: TimeInterval? { steps.first?.delay }
