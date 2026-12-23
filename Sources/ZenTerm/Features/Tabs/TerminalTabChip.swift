@@ -41,13 +41,19 @@ final class TerminalTabChip: TabChip {
         self.directory = directory
         super.init(closeLabel: "Close tab")
         onCloseButton = { [weak self] in self?.onClose() }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.radioButton)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func update(index: Int, title: String, isCurrent: Bool, indicator: Indicator?, process: ProcessIcon?) {
+    func update(
+        index: Int, title: String, isCurrent: Bool, isClosable: Bool, indicator: Indicator?, process: ProcessIcon?
+    ) {
         tabIndex = index
-        apply(title: title, isCurrent: isCurrent, isClosable: true, indicator: indicator, process: process)
+        apply(title: title, isCurrent: isCurrent, isClosable: isClosable, indicator: indicator, process: process)
+        setAccessibilityLabel(title)
+        setAccessibilityValue(isCurrent)
     }
 
     override func viewDidMoveToWindow() {
@@ -77,6 +83,11 @@ final class TerminalTabChip: TabChip {
 
     override func mouseUp(with event: NSEvent) {
         if press.end(inside: bounds.contains(convert(event.locationInWindow, from: nil))) { onClick() }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        onClick()
+        return true
     }
 
     // A press on the tab bar around the chips moves the window.
