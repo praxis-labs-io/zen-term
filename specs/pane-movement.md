@@ -165,7 +165,7 @@ scope, one per tab, outside the pane tree.
   --tab` with the pane's own tab make the same move.
 - **A drawer's or Scratch's own command refuses its own pane** as already there. The command palette closes a float to
   open, so from the palette a command acts on the layout's focused pane.
-- **Scratch's header has a button** beside its close button, in `pip.exit`, that runs Move Pane to Tab Layout. A
+- **Scratch's header has a button** before Hide Scratch, in `pip.exit`, that runs Move Pane to Tab Layout. A
   page in Scratch has it too.
 - **A person's move shows Scratch.** A move by `zen` leaves it hidden without `--focus`.
 - **Focus Mode in the target tab does not refuse a move into Scratch**, which is outside the layout.

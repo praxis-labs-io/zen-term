@@ -109,7 +109,7 @@ extension ToolFloat {
     // Scratch hides with its toolbar toggle's glyph, as a drawer does.
     var headerControls: [PaneHeader.Control] {
         if persist == .ephemeral { return [.end] }
-        return id == Self.scratch.id ? [.hideScratch, .moveToLayout, .end] : Self.toolHeaderControls
+        return id == Self.scratch.id ? [.moveToLayout, .hideScratch, .end] : Self.toolHeaderControls
     }
 
     // The launch shell is in front until it starts the command; a prompt in front means the command is done.
