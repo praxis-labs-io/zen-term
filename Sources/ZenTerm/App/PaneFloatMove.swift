@@ -40,9 +40,10 @@ struct PaneFloatMove {
     }
 
     // The server call runs before the pane moves, so a pane it refused stays as it was. `move` decides again, since the
-    // parent can close while the call is out. The pane then stays put and ends with its parent.
+    // parent can close while the call is out. The pane then stays put and ends with its parent, which `endsAgain` records.
+    // A second request that was out at the same time finds the pane moved, and has what it asked for.
     func run(
-        _ token: Int, at address: String?, endWithParent: (String) async throws -> Void,
+        _ token: Int, at address: String?, endWithParent: (String) async throws -> Void, endsAgain: () -> Void,
         move: () -> Result<TabID, PaneMove.Refusal>
     ) async -> Result<TabID, PaneMove.Refusal> {
         if case .failure(let refusal) = target(of: token) { return .failure(refusal) }
@@ -54,6 +55,9 @@ struct PaneFloatMove {
         } catch {
             return .failure(.serverFailed(error.localizedDescription))
         }
-        return move()
+        endsAgain()
+        let moved = move()
+        if moved == .failure(.float), let parent = pane(token)?.parent.flatMap(parent) { return .success(parent.tab) }
+        return moved
     }
 }

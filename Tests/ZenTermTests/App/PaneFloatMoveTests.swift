@@ -18,6 +18,7 @@ final class PaneFloatMoveTests {
     ]
     private var asked: [String] = []
     private var moved: [TabID] = []
+    private var endsAgain = 0
 
     private var floatMove: PaneFloatMove { PaneFloatMove(pane: { self.panes[$0] }, parent: { self.parents[$0] }) }
 
@@ -30,6 +31,7 @@ final class PaneFloatMoveTests {
                 try call()
                 self.asked.append($0)
             },
+            endsAgain: { self.endsAgain += 1 },
             move: {
                 self.floatMove.target(of: 9).map {
                     self.moved.append($0)
@@ -93,10 +95,17 @@ final class PaneFloatMoveTests {
             return
         }
         #expect(moved.isEmpty)
+        #expect(endsAgain == 0)
     }
 
-    @Test func aParentThatClosesWhileTheServerAnswersStopsTheMove() async {
+    @Test func aParentThatClosesWhileTheServerAnswersStopsTheMove_andThePaneIsRecordedAsEndingWithIt() async {
         #expect(await run(during: { self.parents[7] = nil }) == .failure(.parentClosed))
+        #expect(moved.isEmpty)
+        #expect(endsAgain == 1)
+    }
+
+    @Test func aSecondRequestThatFindsThePaneMovedSucceeds_andMovesNothing() async {
+        #expect(await run(during: { self.panes[9]?.isFloat = true }) == .success(TabID(2)))
         #expect(moved.isEmpty)
     }
 

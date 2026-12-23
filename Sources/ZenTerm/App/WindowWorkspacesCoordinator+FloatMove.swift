@@ -27,6 +27,10 @@ extension WindowWorkspacesCoordinator {
         return await floatMove.run(
             token, at: owner.pane(token: token)?.pane.surface.flatMap(server.address),
             endWithParent: { try await server.endWithParent($0) },
+            endsAgain: {
+                owner.updateRecord(pane: token) { $0.outlivesParent = false }
+                owner.onLayoutChanged?()
+            },
             move: { owner.didTearDown ? .failure(.gone) : movePane(token, to: .float, following: following) })
     }
 }
