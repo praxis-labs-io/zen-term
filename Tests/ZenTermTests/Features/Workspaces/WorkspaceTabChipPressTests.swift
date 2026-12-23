@@ -42,6 +42,10 @@ final class WorkspaceTabChipPressTests {
         #expect(seen == ["select 1"])
     }
 
+    @Test func aPressAsksForNoFocus_soADragLeavesItOnTheSelectedTab() {
+        for chip in strip.chips { #expect(!chip.acceptsFirstResponder) }
+    }
+
     @Test func aDraggedChipMoves_andNeverSelects() throws {
         try send(.leftMouseDown, 50)
         try send(.leftMouseDragged, 900)

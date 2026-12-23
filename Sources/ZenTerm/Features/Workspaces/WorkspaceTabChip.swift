@@ -90,7 +90,8 @@ final class WorkspaceTabChip: TabChip, NSTextFieldDelegate {
         showFocusRing(hasKeyboardFocus || isRenaming)
     }
 
-    override var acceptsFirstResponder: Bool { true }
+    // AppKit focuses a pressed view that accepts, and a press that becomes a drag must leave focus where it was.
+    override var acceptsFirstResponder: Bool { false }
 
     override func focusDidChange() { restyle() }
 
@@ -131,8 +132,8 @@ final class WorkspaceTabChip: TabChip, NSTextFieldDelegate {
     }
 
     private func select() {
-        onSelect?()
         window?.makeFirstResponder(self)
+        onSelect?()
     }
 
     override func mouseDragged(with event: NSEvent) {
