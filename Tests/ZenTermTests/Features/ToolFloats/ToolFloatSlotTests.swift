@@ -16,8 +16,18 @@ struct ToolFloatSlotTests {
         var cwd = FileManager.default.temporaryDirectory
         var spawned: [RecordingSurface] = []
         var focusRestores = 0
+        var paneHomes: [SurfaceID] = []
+        var toolHomes: [String] = []
         lazy var floats = ToolFloatController(
             presentOverlay: { [host] in host.addSubview($0) },
+            toolHome: { [unowned self] id in
+                toolHomes.append(id)
+                return nil
+            },
+            paneHome: { [unowned self] id in
+                paneHomes.append(id)
+                return nil
+            },
             sessionCWD: { [unowned self] in cwd },
             yieldFocus: {},
             restoreFocus: { [unowned self] in focusRestores += 1 },
@@ -154,6 +164,30 @@ struct ToolFloatSlotTests {
         slot.floats.close()
         #expect(slot.floats.shownSurface == nil)
         #expect(!pane.terminated)
+    }
+
+    @Test func helperFlightsResolveTheirOwnHomesAgainOnHide_butNotOnRemoval() {
+        let slot = Slot()
+        Motion.isReduceMotionEnabled = { true }
+        let first = SurfaceIDs.mint()
+        let second = SurfaceIDs.mint()
+        let a = RecordingSurface()
+        let b = RecordingSurface()
+
+        slot.floats.showPane(a, id: first, tab: slot.tab, docks: true)
+        slot.floats.showPane(b, id: second, tab: slot.tab, docks: true)
+        slot.floats.hidePane(second)
+
+        #expect(slot.paneHomes == [first, first, second, second])
+        #expect(!a.terminated && !b.terminated)
+
+        slot.floats.showPane(a, id: first, tab: slot.tab, docks: true)
+        slot.floats.removePanePresentation(first)
+        slot.floats.toggle(Self.btop)
+        slot.floats.close()
+
+        #expect(slot.paneHomes == [first, first, second, second, first])
+        #expect(slot.toolHomes == [Self.btop.id, Self.btop.id])
     }
 
     @Test func anotherFloatHidesAFloatPane_andAConfigChangeLeavesItShown() {

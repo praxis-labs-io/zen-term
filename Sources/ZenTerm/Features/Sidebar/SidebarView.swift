@@ -615,6 +615,16 @@ final class SidebarView: NSView, ThemeReapplying {
         orderedRows.filter { row in !labels.contains { rows[$0] === row } } + orderedAgentRows
     }
 
+    func floatHome(for surface: SurfaceID) -> NSView? {
+        guard let row = agentRows[surface], orderedAgentRows.contains(row) else { return nil }
+        if let section = agentSections.values.first(where: { row.superview === $0.rowStack }),
+            !section.holdsVisibleFlightHomes
+        {
+            return nil
+        }
+        return row
+    }
+
     private var orderedAgentRows: [SidebarAgentRow] {
         agentStack.arrangedSubviews.flatMap { view -> [SidebarAgentRow] in
             guard let section = view as? SidebarMachineSection else {
