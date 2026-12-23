@@ -15,7 +15,7 @@
                 }
                 let window = ShowcaseWindow(title: "Welcome to ZenTerm", returningTo: NSApp.keyWindow)
                 preview = window
-                OnboardingCoordinator(window: window).start()
+                OnboardingCoordinator(window: window, agentSetup: AgentOptIn.previewSetup()).start()
             })
 
         private let modes: () -> (find: Bool, scroll: Bool)

@@ -96,13 +96,7 @@ public struct AgentSetup: Sendable {
         if plugin.edited { return .edited }
         let registrationIsCurrent = registration?.isRegistered() != false
         guard installed.allSatisfy({ $0 != nil }), registrationIsCurrent else {
-            if preservingLinks,
-                registration?.hasOwnEntry() != true || registrationIsCurrent,
-                zip(installed, recognized).allSatisfy({ $0.0 == nil || $0.1 }), retired != .unrecognized,
-                (try? contents(of: stampURL) == nil) == true
-            {
-                return .outdated
-            }
+            if preservingLinks, (try? isUnfinished()) == true { return .outdated }
             return .edited
         }
         let matchesBuild = installed == files.contents.map(Optional.some)
@@ -118,6 +112,16 @@ public struct AgentSetup: Sendable {
         }
         if recognizedOldCopies, retired != .unrecognized || ownedStampMatches { return .outdated }
         return .edited
+    }
+
+    private func isUnfinished() throws(AgentSetupError) -> Bool {
+        let registration = try agent.readRegistration(in: configRoot)
+        let onlyShippedFiles = zip(try installedCopies(), copies).allSatisfy { $0 == nil || recognizes($0, $1) }
+        guard onlyShippedFiles, registration?.hasOwnEntry() != true || registration?.isRegistered() == true else {
+            return false
+        }
+        guard try retiredSkill() != .unrecognized else { return false }
+        return try contents(of: stampURL) == nil
     }
 
     private func stampMatchesOwnedCopies(_ installed: [Data?]) throws(AgentSetupError) -> Bool {
@@ -169,6 +173,19 @@ public struct AgentSetup: Sendable {
     #if os(macOS)
         private static let macOSAliases = ["/etc": "private/etc", "/tmp": "private/tmp", "/var": "private/var"]
     #endif
+
+    /// Installs when nothing is set up, or finishes an install that stopped partway, and returns the state it leaves.
+    /// Any other setup stays as it is.
+    public func installIfMissing() throws(AgentSetupError) -> AgentSetupState {
+        let found = try state()
+        if found == .edited {
+            guard try isUnfinished() else { return found }
+        } else if found != .notInstalled {
+            return found
+        }
+        _ = try install()
+        return try state()
+    }
 
     public func install(replacingAnyBuild: Bool = false) throws(AgentSetupError) -> [String] {
         let registration = try agent.readRegistration(in: configRoot)

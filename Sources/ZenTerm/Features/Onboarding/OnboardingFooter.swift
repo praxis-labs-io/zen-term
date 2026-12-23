@@ -7,7 +7,7 @@ final class OnboardingFooter: NSView {
     private let progress = OnboardingProgress()
     let primary: ShowcaseAction
 
-    var focusStops: [NSView] { [skip, back, primary].filter { !$0.isHidden } }
+    var focusStops: [NSView] { [skip, back, primary] }
 
     init(send: @escaping (OnboardingNavigation.Action) -> Void) {
         primary = ShowcaseAction("Continue", size: .footer) { send(.advance) }
@@ -24,10 +24,13 @@ final class OnboardingFooter: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func update(_ screen: OnboardingNavigation.Screen) {
-        skip.isHidden = !screen.canSkip
+    func update(_ screen: OnboardingNavigation.Screen, final: AgentOptIn.FinalAction? = nil) {
+        skip.isHidden = !(final?.offersExit ?? screen.canSkip)
+        skip.setTitle(final == nil ? "Skip Setup" : AgentOptIn.FinalAction.exitTitle)
         back.isHidden = !screen.canGoBack
-        primary.title = screen == .connect ? "Start Using ZenTerm" : "Continue"
+        back.isEnabled = final?.isEnabled ?? true
+        primary.isEnabled = back.isEnabled
+        primary.title = final?.title ?? "Continue"
         progress.select(screen.rawValue)
         needsLayout = true
     }
