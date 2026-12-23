@@ -318,7 +318,20 @@ and ratio stays. Scratch gives up and takes a pane by `ToolFloatController.relea
 as a drawer does. `WindowWorkspacesCoordinator.movePane` moves the pane's attention entry, relabels
 its terminal for the new tab and workspace, sets or clears `zen.tool` when Scratch is involved, and closes a tab left with no tiled pane. When that close would stop a
 program, `PaneCanvasController.release(token:startingShellIn:)` keeps the leaf and starts a shell there. An incoming
-layout uses the same release.
+layout uses the same release. A pane also moves by a drag of its `PaneHeader`, in a tiled pane or a drawer. `TabController` runs one
+`PaneDrag` per drag: it mounts a `PaneDropOverlay` over the canvas and drawers, asks what lies under the pointer,
+and takes Escape first in `KeyInterceptor.route`, before a capture, a chord or a mode. `PaneTree.slot(at:)` turns the drawn frames
+and a point into a `PaneSlot`, and `PaneTree.drop` gives the frame the pane takes there from `placing` and
+`PaneNode.frames(in:gap:)`, or refuses under `PaneFloor`. The middle of a pane is `PaneSlot.swap`, which `placing`
+answers with `PaneTree.swapping`: the two leaves trade places and no split changes. A pane's card never moves the
+window: a terminal, a `PaneHeader` and a `PanelHostView` answer false to `mouseDownCanMoveWindow`, and
+`PanelHostView.hitTest` takes a press on its padding itself. Inside the titlebar AppKit moves the window whatever the
+content view under the press answers, and `HostWindow` stretches the titlebar over the top of the canvas to place the
+window buttons. So `HostWindow.update` keeps a `TitlebarStillView` in the titlebar over each pane card that reaches
+into it. The gutter around the cards stays uncovered and moves the window. The overlay previews that frame and no pane moves until the
+release. The window performs the drop (`WindowWorkspacesCoordinator.connectHeaders`), behind the offline gate the
+keyboard move has: a slot takes a tiled pane through `PaneCanvasController.place` and a drawer's pane through
+`movePane`, and a drawer takes the drawer's Move Pane command, so its refusals are the command's. `TabPanelFrames` gives the frame a drawer takes once it opens.
 
 Move Pane To and Move Tab To open `MovePickerOverlay`. `MoveDestinations` builds its rows and leaves out every
 place the move would refuse, since a palette row has no disabled state. `MovePickers` gathers the window's

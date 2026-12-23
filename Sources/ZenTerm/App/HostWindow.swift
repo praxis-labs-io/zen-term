@@ -223,6 +223,33 @@ final class HostWindow: NSWindow {
         if windowButtonPlacement != nil { layoutWindowButtons() }
     }
 
+    private var paneCards: [PanelHostView]?
+    private var paneCovers: [TitlebarStillView] = []
+
+    func paneCardsChanged() { paneCards = nil }
+
+    // AppKit calls this after every event, so a cover is in place before the next press.
+    override func update() {
+        super.update()
+        coverPaneCards()
+    }
+
+    private func coverPaneCards() {
+        guard let titlebarContainer else { return }
+        let cards = paneCards ?? contentView?.descendants(ofType: PanelHostView.self) ?? []
+        paneCards = cards
+        let band = titlebarContainer.bounds
+        let covered = cards.filter { !$0.isHiddenOrHasHiddenAncestor }
+            .map { titlebarContainer.convert($0.bounds, from: $0).intersection(band) }
+            .filter { !$0.isEmpty }
+        while paneCovers.count > covered.count { paneCovers.removeLast().removeFromSuperview() }
+        while paneCovers.count < covered.count { paneCovers.append(TitlebarStillView()) }
+        for (cover, frame) in zip(paneCovers, covered) {
+            if cover.superview !== titlebarContainer { titlebarContainer.addSubview(cover) }
+            if cover.frame != frame { cover.frame = frame }
+        }
+    }
+
     private var titlebarContainer: NSView? { standardWindowButton(.closeButton)?.superview?.superview }
 
     private func currentWindowButtonLayout() -> WindowButtonLayout? {
