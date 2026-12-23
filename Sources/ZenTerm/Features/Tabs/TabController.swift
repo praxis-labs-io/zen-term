@@ -686,20 +686,11 @@ final class TabController: NSObject {
     }
 
     private func drawerAnswer(_ edge: DrawerEdge, for token: Int, in view: NSView) -> PaneDrag.Answer? {
-        let occupant = drawers[edge]
-        let name = edge == .bottom ? "Bottom Drawer" : "Right Drawer"
-        guard let occupant else {
-            let reach = PaneCanvasController.dropReach
-            var bar = view.bounds
-            switch edge {
-            case .bottom: (bar.origin.y, bar.size.height) = (bar.maxY - reach, reach)
-            case .right: (bar.origin.x, bar.size.width) = (bar.maxX - reach, reach)
-            }
-            return PaneDrag.Answer(target: .drawer(edge), shows: .preview(bar, label: edge == .bottom ? name : nil))
+        let swap = drawers[edge].map {
+            Self.swapLabel(naming: $0.panel.header?.content, else: DrawerDrop.name(of: edge))
         }
-        guard let frame = panelFrames(in: view, open: openDrawers.union([edge])).drawers[edge] else { return nil }
-        let label = Self.swapLabel(naming: occupant.panel.header?.content, else: name)
-        return PaneDrag.Answer(target: .drawer(edge), shows: .preview(frame, label: label))
+        let drop = DrawerDrop(edge: edge, swap: swap, openFrame: panelFrames(in: view, open: openDrawers).drawers[edge])
+        return PaneDrag.Answer(target: .drawer(edge), shows: drop.shown(in: view.bounds))
     }
 
     static func swapLabel(naming content: PaneHeader.Content?, else fallback: String) -> String {

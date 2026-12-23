@@ -103,7 +103,7 @@ final class TabBarView: NSView, ThemeReapplying {
                         onClose: { [weak self] in self?.onClose(id) },
                         onDoubleClick: { [weak self] in self?.onRename(id) },
                         directory: { [weak self] in self?.directory(id) })
-                    fresh.dragHandle.onDrag = { [weak self] in self?.onDrag?(id, $0, $1) }
+                    fresh.onDrag = { [weak self] in self?.onDrag?(id, $0, $1) }
                     docView.addSubview(fresh)
                     return fresh
                 }()

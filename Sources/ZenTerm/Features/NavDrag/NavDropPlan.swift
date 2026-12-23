@@ -55,7 +55,7 @@ struct NavDropPlan {
     struct Answer: Equatable {
         var shows = Shown.nothing
         var drop: Drop?
-        // What shows once the pointer rests here.
+        // What shows once a pane rests here. A dragged tab or workspace changes nothing on screen.
         var holds: Place?
     }
 
@@ -125,11 +125,14 @@ struct NavDropPlan {
 
     private func rowAnswer(_ row: Row) -> Answer {
         guard row.machine == machine else { return Answer(shows: .refused(row.frame)) }
-        let holds = row.id == bar.workspace ? nil : Place.workspace(row.id)
+        let takes = Answer(shows: .takes(row.frame), drop: .into(.workspace(row.id)))
         switch item {
-        case .tab(_, in: row.id): return Answer(holds: holds)
-        case .pane(in: row.id, opensTabHere: false): return Answer(shows: .refused(row.frame), holds: holds)
-        default: return Answer(shows: .takes(row.frame), drop: .into(.workspace(row.id)), holds: holds)
+        case .workspace, .tab(_, in: row.id): return Answer()
+        case .tab: return takes
+        case .pane(let home, let opensTabHere):
+            var answer = home == row.id && !opensTabHere ? Answer(shows: .refused(row.frame)) : takes
+            if row.id != bar.workspace { answer.holds = .workspace(row.id) }
+            return answer
         }
     }
 
