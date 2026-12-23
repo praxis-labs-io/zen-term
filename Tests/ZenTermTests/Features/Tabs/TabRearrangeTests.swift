@@ -189,6 +189,31 @@ final class TabRearrangeTests {
         }
     }
 
+    private static func moveRefusal(after refusal: PaneMove.Refusal) -> PaneMove.Refusal? {
+        switch refusal {
+        case .float: .sameTab
+        case .sameTab: .sameDrawer
+        case .sameDrawer: .sameScratch
+        case .sameScratch: .onlyPane
+        case .onlyPane: .otherMachine("studio")
+        case .otherMachine: .offline("studio")
+        case .offline: .focusMode
+        case .focusMode: .noRoom
+        case .noRoom: .notStarted
+        case .notStarted: .page
+        case .page: .noParent
+        case .noParent: .parentClosed
+        case .parentClosed: .parentAgentEnded
+        case .parentAgentEnded: .otherWindow
+        case .otherWindow: .serverNeedsUpdate(machine: "studio")
+        case .serverNeedsUpdate: .serverFailed("The request timed out.")
+        case .serverFailed: .serverUnconfirmed
+        case .serverUnconfirmed: .endsWithParentNow(after: .noRoom)
+        case .endsWithParentNow: .gone
+        case .gone: nil
+        }
+    }
+
     @Test func theRefusalToastsFitWithoutWrapping() {
         let docks = sequence(first: FloatDock.Refusal.notAgentFloat, next: Self.dockRefusal(after:))
         let toasts =
@@ -196,6 +221,7 @@ final class TabRearrangeTests {
                 TabController.rearrangeRefusedToast($0, .equalizeAll)
             } + PaneRearrangement.allCases.map { TabController.zoomBlockedToast($0.verb) }
             + docks.map(\.toast)
+            + sequence(first: PaneMove.Refusal.float, next: Self.moveRefusal(after:)).map(\.toast)
         for line in toasts.compactMap(\.message).flatMap({ $0.split(separator: "\n") }) {
             let width = (String(line) as NSString).size(withAttributes: [.font: ToastView.messageFont]).width
             #expect(width <= ToastView.messageMaxWidth, "wraps at \(Int(width))pt: \(line)")
