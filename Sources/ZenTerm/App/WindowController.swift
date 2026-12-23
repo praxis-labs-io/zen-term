@@ -975,8 +975,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func presentWindowFloat(_ overlay: SurfaceFloatOverlay) {
-        let floor = container.subviews.last { $0 is SurfaceFloatOverlay } ?? sidebar.floatFlightFloor
-        overlay.mount(in: container, above: floor, covering: floatArea)
+        overlay.mount(in: container, above: sidebar.floatFlightFloor, covering: floatArea)
     }
 
     private func installFloatArea() {
