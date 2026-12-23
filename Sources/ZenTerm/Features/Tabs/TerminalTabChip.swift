@@ -8,7 +8,15 @@ final class TerminalTabChip: TabChip {
     private let onClose: () -> Void
     private let onDoubleClick: () -> Void
     private let directory: () -> URL?
-    var onDrag: ((DragHandle.Phase, NSPoint) -> Void)?
+    // Handed to the handle itself, since a hold that shows another workspace releases this chip mid-drag.
+    var onDrag: ((DragHandle.Phase, NSPoint) -> Void)? {
+        didSet {
+            dragHandle.onDrag = { [weak self, onDrag] phase, point in
+                if phase == .began { self?.press.becameDrag() }
+                onDrag?(phase, point)
+            }
+        }
+    }
     let dragHandle = DragHandle()
     private var press = TabChipPress()
     private lazy var tooltip = TooltipHost(label: "") { [weak self] in
@@ -33,10 +41,6 @@ final class TerminalTabChip: TabChip {
         self.directory = directory
         super.init(closeLabel: "Close tab")
         onCloseButton = { [weak self] in self?.onClose() }
-        dragHandle.onDrag = { [weak self] phase, point in
-            if phase == .began { self?.press.becameDrag() }
-            self?.onDrag?(phase, point)
-        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
