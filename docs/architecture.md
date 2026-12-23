@@ -324,7 +324,8 @@ and a point into a `PaneSlot`, and `PaneTree.drop` gives the frame the pane take
 `PaneNode.frames(in:gap:)`, or refuses under `PaneFloor`. `HostWindow` is not movable by AppKit, since
 the titlebar's strip lies over the top row of panes and would move the window under a press on a pane header. A press
 no view takes comes up to `HostWindow.mouseDown`, which starts the move with `performDrag` unless the view under it
-answers false to `mouseDownCanMoveWindow`, as a terminal, a pane's header, its padding and a divider do. The overlay previews that frame and no pane moves until the
+answers false to `mouseDownCanMoveWindow`, as a terminal, a pane's header and a divider do, or sits inside a
+`PanelHostView`. A double-click on the titlebar's strip does what System Settings says (`TitlebarDoubleClick`). The overlay previews that frame and no pane moves until the
 release. The window performs the drop (`WindowWorkspacesCoordinator.connectHeaders`), behind the offline gate the
 keyboard move has: a slot takes a tiled pane through `PaneCanvasController.place` and a drawer's pane through
 `movePane`, and a drawer takes the drawer's Move Pane command, so its confirm and refusals are the command's. `TabPanelFrames` gives the frame a drawer takes once it opens.

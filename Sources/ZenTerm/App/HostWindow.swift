@@ -138,10 +138,20 @@ final class HostWindow: NSWindow {
         guard Self.movesWindow(pressOn: contentView?.superview?.hitTest(event.locationInWindow)) else {
             return super.mouseDown(with: event)
         }
-        performDrag(with: event)
+        let isOnTitlebar = titlebarContainer?.frame.contains(event.locationInWindow) ?? false
+        guard event.clickCount == 2, isOnTitlebar else { return performDrag(with: event) }
+        switch TitlebarDoubleClick(setting: UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")) {
+        case .zoom: zoom(nil)
+        case .minimize: miniaturize(nil)
+        case .nothing: break
+        }
     }
 
-    static func movesWindow(pressOn view: NSView?) -> Bool { view?.mouseDownCanMoveWindow ?? true }
+    // A pane's card is the pane's all the way through: its padding hits plain views that answer true themselves.
+    static func movesWindow(pressOn view: NSView?) -> Bool {
+        guard let view else { return true }
+        return view.mouseDownCanMoveWindow && !sequence(first: view, next: \.superview).contains { $0 is PanelHostView }
+    }
 
     // A menu shortcut such as Paste comes here and never through `sendEvent`.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {

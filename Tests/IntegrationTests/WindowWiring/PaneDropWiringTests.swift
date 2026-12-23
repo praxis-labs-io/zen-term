@@ -91,8 +91,20 @@ final class PaneDropWiringTests: WindowTestCase {
         XCTAssertFalse(c.window.isMovable)
         XCTAssertFalse(c.window.isMovableByWindowBackground)
         XCTAssertFalse(HostWindow.movesWindow(pressOn: header))
-        XCTAssertFalse(
-            HostWindow.movesWindow(pressOn: PanelHostView(content: NSView(), header: header, onFocusRequest: {})))
+        let panel = PanelHostView(content: NSView(), header: header, onFocusRequest: {})
+        XCTAssertFalse(HostWindow.movesWindow(pressOn: panel))
+        var inside = panel.subviews
+        var checked = 0
+        while let view = inside.popLast() {
+            checked += 1
+            XCTAssertFalse(HostWindow.movesWindow(pressOn: view), "\(type(of: view)) inside a pane's card")
+            inside += view.subviews
+        }
+        XCTAssertGreaterThan(checked, 3, "the card's own views were checked")
+        let (sidebar, row) = (NSView(), NSView())
+        sidebar.addSubview(row)
+        c.window.contentView?.addSubview(sidebar)
+        XCTAssertTrue(HostWindow.movesWindow(pressOn: row), "a plain view outside a pane")
         XCTAssertTrue(HostWindow.movesWindow(pressOn: c.window.contentView))
         XCTAssertTrue(HostWindow.movesWindow(pressOn: nil))
     }
