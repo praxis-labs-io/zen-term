@@ -2,36 +2,39 @@ import AppKit
 
 final class WorkspacesScreen: OnboardingScreen {
     private(set) var demo = WorkspacesDemo()
+    private weak var tour: SampleTour?
+    // The soonest the tour leaves what is on screen.
+    private var earliestMove = Date.distantPast
 
     func mount(_ context: OnboardingScreenContext) -> ShowcaseWindow.Composition {
         let clock = context.lifetime.clock
         let player = SampleSessionPlayer(clock: clock)
         let stage = SampleStage(sidebar: Self.sidebar(demo), selection: demo.workspace)
-        stage.assemble(render(in: stage, playing: player, from: nil))
+        stage.assemble(render(in: stage, playing: player, on: clock, from: nil))
         let tour = SampleTour(
-            clock: clock, every: { [weak self] in self?.pace(atLeast: Motion.Sample.interval) },
+            clock: clock, every: { [weak self] in self?.pace(atLeast: Motion.Sample.interval, on: clock) },
             advance: { [weak self, weak stage] in
-                guard let self, let stage, let edge = demo.tour() else { return }
-                render(in: stage, playing: player, from: edge)
+                guard let self, let stage, demo.session.remaining == 0, let edge = demo.tour() else { return }
+                render(in: stage, playing: player, on: clock, from: edge)
             })
         let choose = {
             [weak self, weak stage, weak tour] (move: (inout WorkspacesDemo) -> WindowController.SlideEdge?) in
             guard let self, let stage else { return }
-            if let edge = move(&demo) { render(in: stage, playing: player, from: edge) }
+            if let edge = move(&demo) { render(in: stage, playing: player, on: clock, from: edge) }
             tour?.restart()
         }
         stage.sidebar.onSelect = { index in choose { $0.selectWorkspace(index) } }
         stage.tabs.onSelect = { index in choose { $0.selectTab(index) } }
         stage.pause(tour)
+        self.tour = tour
         context.lifetime.onCancel { [self] in
             tour.cancel()
             player.stop()
             demo.finishSession()
             stage.settle()
         }
-        tour.start(
-            after: pace(
-                atLeast: context.direction == .forward ? Motion.Sample.firstMove : Motion.Sample.returnMove))
+        let firstMove = context.direction == .forward ? Motion.Sample.firstMove : Motion.Sample.returnMove
+        tour.start(after: pace(atLeast: firstMove, on: clock))
         return ShowcaseWindow.Composition(
             content: SamplePage(
                 "Workspaces and machines", subtitle: "Workspaces keep their tabs and panes, on this Mac or over SSH.",
@@ -40,16 +43,27 @@ final class WorkspacesScreen: OnboardingScreen {
     }
 
     // The tour never cuts off the terminals on screen.
-    private func pace(atLeast interval: TimeInterval) -> TimeInterval {
+    private func pace(atLeast interval: TimeInterval, on clock: MainClock) -> TimeInterval {
+        earliestMove = clock.now + interval
         let remaining = demo.session.remaining
         return remaining == 0 ? interval : max(interval, remaining + Motion.Sample.readingBeat)
     }
 
+    // Counts the reading time from when the terminals finish, which a busy main thread can make later than planned.
+    private func readThenMove(on clock: MainClock) {
+        guard demo.session.remaining == 0 else { return }
+        tour?.start(after: max(Motion.Sample.readingBeat, earliestMove.timeIntervalSince(clock.now)))
+    }
+
     @discardableResult
     private func render(
-        in stage: SampleStage, playing player: SampleSessionPlayer, from edge: WindowController.SlideEdge?
+        in stage: SampleStage, playing player: SampleSessionPlayer, on clock: MainClock,
+        from edge: WindowController.SlideEdge?
     ) -> [NSView] {
-        let transcripts = player.play(demo.session) { [weak self] in self?.demo.session = $0 }
+        let transcripts = player.play(demo.session) { [weak self] in
+            self?.demo.session = $0
+            self?.readThenMove(on: clock)
+        }
         let headers = demo.shown.tabs[demo.tab].headers
         let panes = zip(headers, transcripts).enumerated().map { index, pane in
             SamplePane.make(pane.0, content: pane.1, isFocused: headers.count > 1 && index == 0)

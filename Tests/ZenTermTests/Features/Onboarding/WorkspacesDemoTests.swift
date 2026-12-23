@@ -14,13 +14,14 @@ struct WorkspacesDemoTests {
 
     private struct Mounted {
         let screen = WorkspacesScreen()
-        let clock = ManualClock()
+        let clock: ManualClock
         let lifetime: ShowcaseLifetime
         let sidebar: SampleSidebar
         let tabs: SampleTabStrip
 
-        init() throws {
-            lifetime = ShowcaseLifetime(clock: clock)
+        init(clock: ManualClock = ManualClock(), running main: MainClock? = nil) throws {
+            self.clock = clock
+            lifetime = ShowcaseLifetime(clock: main ?? clock)
             let context = OnboardingScreenContext(lifetime: lifetime, direction: .forward, advance: {})
             let stops = screen.mount(context).focusStops
             sidebar = try #require(stops[0] as? SampleSidebar)
@@ -80,6 +81,30 @@ struct WorkspacesDemoTests {
                 Place(workspace: 0, tab: 1), Place(workspace: 2, tab: 0), Place(workspace: 2, tab: 1),
                 Place(workspace: 0, tab: 1), Place(workspace: 0, tab: 0),
             ])
+    }
+
+    @Test func aLateMainThreadNeverCutsOffTheTerminals() throws {
+        let clock = ManualClock()
+        let mounted = try Mounted(clock: clock, running: LateClock(clock))
+        var finishedAt: Date?
+        while mounted.place == Place(workspace: 0, tab: 0), clock.now.timeIntervalSinceReferenceDate < 60 {
+            clock.advance(by: 0.1)
+            if finishedAt == nil, mounted.screen.demo.session.remaining == 0 { finishedAt = clock.now }
+        }
+        #expect(mounted.place == Place(workspace: 0, tab: 1))
+        let finished = try #require(finishedAt)
+        #expect(clock.now.timeIntervalSince(finished) > Motion.Sample.readingBeat - 0.1)
+    }
+
+    @Test func aHoldReleasedWhileTheTerminalsPlayStillGetsAFullInterval() throws {
+        let mounted = try Mounted()
+        _ = mounted.tabs.becomeFirstResponder()
+        while mounted.screen.demo.session.remaining > 1 { mounted.clock.advance(by: 0.1) }
+        _ = mounted.tabs.resignFirstResponder()
+        mounted.clock.advance(by: Self.interval - 0.1)
+        #expect(mounted.place == Place(workspace: 0, tab: 0))
+        mounted.clock.advance(by: 0.2)
+        #expect(mounted.place == Place(workspace: 0, tab: 1))
     }
 
     @Test func aChoiceRestartsTheIntervalFromThere() throws {
@@ -165,6 +190,19 @@ struct WorkspacesDemoTests {
         #expect(mounted.place == Place(workspace: 0, tab: 2))
         next.cancel()
         #expect(!mounted.clock.hasPendingWork)
+    }
+}
+
+// Runs everything a tenth of a second after it was due.
+private final class LateClock: MainClock {
+    private let clock: ManualClock
+
+    init(_ clock: ManualClock) { self.clock = clock }
+
+    var now: Date { clock.now }
+
+    func schedule(after seconds: TimeInterval, _ fire: @escaping () -> Void) -> Cancel {
+        clock.schedule(after: seconds + 0.1, fire)
     }
 }
 
