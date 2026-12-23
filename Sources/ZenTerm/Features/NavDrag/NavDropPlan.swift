@@ -55,7 +55,7 @@ struct NavDropPlan {
     struct Answer: Equatable {
         var shows = Shown.nothing
         var drop: Drop?
-        // What shows once a pane rests here. A dragged tab or workspace changes nothing on screen.
+        // What shows once a pane or a tab rests here. A dragged workspace changes nothing on screen.
         var holds: Place?
     }
 
@@ -126,14 +126,15 @@ struct NavDropPlan {
     private func rowAnswer(_ row: Row) -> Answer {
         guard row.machine == machine else { return Answer(shows: .refused(row.frame)) }
         let takes = Answer(shows: .takes(row.frame), drop: .into(.workspace(row.id)))
+        var answer: Answer
         switch item {
-        case .workspace, .tab(_, in: row.id): return Answer()
-        case .tab: return takes
+        case .workspace: return Answer()
+        case .tab(_, let home): answer = home == row.id ? Answer() : takes
         case .pane(let home, let opensTabHere):
-            var answer = home == row.id && !opensTabHere ? Answer(shows: .refused(row.frame)) : takes
-            if row.id != bar.workspace { answer.holds = .workspace(row.id) }
-            return answer
+            answer = home == row.id && !opensTabHere ? Answer(shows: .refused(row.frame)) : takes
         }
+        if row.id != bar.workspace { answer.holds = .workspace(row.id) }
+        return answer
     }
 
     // Nothing outside the peers, which is outside the machine's section or the worktree's block. A folded section

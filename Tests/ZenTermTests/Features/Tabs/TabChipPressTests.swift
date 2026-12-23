@@ -18,12 +18,16 @@ final class TabChipPressTests {
         return chip
     }()
 
-    // As the app delivers it: the drag sees each event first, and the chip gets what the drag leaves.
-    private func send(_ type: NSEvent.EventType, _ x: CGFloat, clicks: Int = 1) throws {
-        let event = try #require(
+    private func event(_ type: NSEvent.EventType, _ x: CGFloat, clicks: Int = 1) throws -> NSEvent {
+        try #require(
             NSEvent.mouseEvent(
                 with: type, location: NSPoint(x: x, y: 10), modifierFlags: [], timestamp: 0, windowNumber: 0,
                 context: nil, eventNumber: 0, clickCount: clicks, pressure: 1))
+    }
+
+    // As the app delivers it: the drag sees each event first, and the chip gets what the drag leaves.
+    private func send(_ type: NSEvent.EventType, _ x: CGFloat, clicks: Int = 1) throws {
+        let event = try event(type, x, clicks: clicks)
         guard let left = chip.dragHandle.follow(event) else { return }
         switch type {
         case .leftMouseDown: chip.mouseDown(with: left)
@@ -62,6 +66,23 @@ final class TabChipPressTests {
         try send(.leftMouseDown, 50)
         try send(.leftMouseDragged, 90)
         try send(.leftMouseUp, 90)
+        #expect(seen == ["began", "moved", "ended"])
+    }
+
+    @Test func aDragGoesOnAfterItsChipIsReleased() throws {
+        weak var released: TerminalTabChip?
+        let press = try event(.leftMouseDown, 50)
+        let handle = autoreleasepool {
+            let chip = TerminalTabChip(
+                id: TabID(2), index: 2, onClick: {}, onClose: {}, onDoubleClick: {}, directory: { nil })
+            chip.onDrag = { [weak self] phase, _ in self?.seen.append("\(phase)") }
+            chip.dragHandle.press(press, in: nil)
+            released = chip
+            return chip.dragHandle
+        }
+        #expect(released == nil)
+        _ = handle.follow(try event(.leftMouseDragged, 90))
+        _ = handle.follow(try event(.leftMouseUp, 90))
         #expect(seen == ["began", "moved", "ended"])
     }
 

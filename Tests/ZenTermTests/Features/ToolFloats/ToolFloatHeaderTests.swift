@@ -124,7 +124,7 @@ final class ToolFloatHeaderTests {
     @Test func aFloatPaneThatCanDock_hasDockBesideClose_andTheWindowDecidesBoth() {
         #expect(ToolFloat.paneHeaderControls(docks: true) == [.minimize, .dock, .end])
         #expect(ToolFloat.paneHeaderControls(docks: false) == [.minimize, .end])
-        #expect(ToolFloat.scratch.headerControls == [.hideScratch, .moveToLayout, .end])
+        #expect(ToolFloat.scratch.headerControls == [.moveToLayout, .hideScratch, .end])
         #expect(!ToolFloat.paneHeaderControls(docks: true).contains(.moveToLayout))
         #expect(probe().headerControls == [.minimize, .end], "a tool float never docks")
 

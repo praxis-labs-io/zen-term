@@ -691,10 +691,13 @@ final class TabController: NSObject {
         return openDrawers.contains(edge) ? drawers[edge].map { PaneGeometry.flipped($0.panel, in: view) } : nil
     }
 
-    func carried(pane token: Int) -> DragPill.Content? {
+    func carried(pane token: Int) -> DragTooltip? {
         let edge = drawerEdge(token: token)
         let content = edge.flatMap { drawers[$0]?.panel.header?.content } ?? paneCanvas.headerContent(token: token)
-        return content.map { DragPill.Content(process: $0.process, title: Self.name(of: $0) ?? "Pane") }
+        return content.map {
+            let title = Self.name(of: $0) ?? "Pane"
+            return DragTooltip(process: $0.process, title: title, detail: DragTooltip.detail(of: $0, after: title))
+        }
     }
 
     func token(tradingPlacesAt slot: PaneSlot) -> Int? { paneCanvas.token(tradingPlacesAt: slot) }

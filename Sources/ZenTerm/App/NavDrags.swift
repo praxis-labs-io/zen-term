@@ -104,7 +104,7 @@ final class NavDrags {
         layout = nil
     }
 
-    private func carried(_ item: Dragged) -> DragPill.Content? {
+    private func carried(_ item: Dragged) -> DragTooltip? {
         switch item {
         case .pane(let token): layout?.carried(pane: token)
         case .tab(let id): owner.tabBar.carried(id)
@@ -122,9 +122,14 @@ final class NavDrags {
 
     private func holder(of token: Int) -> TabID? { owner.pane(token: token)?.tab ?? owner.page(token: token)?.tab }
 
-    // The pane's drag goes on in the layout of the tab that shows.
+    // A tab's drag goes on over the workspace that shows, and a pane's in the layout of the tab that shows.
     private func show(_ place: NavDropPlan.Place) {
-        guard case .pane(let token) = dragged, let drag else { return }
+        guard let drag else { return }
+        if case .tab = dragged, case .workspace(let id) = place {
+            owner.activate(id)
+            drag.move(to: lastPoint)
+        }
+        guard case .pane(let token) = dragged else { return }
         layout?.dragPane(token, .cancelled, at: lastPoint)
         switch place {
         case .tab(let id): owner.reveal(id)
