@@ -67,7 +67,9 @@ final class MovePickers {
         let source = MoveDestinations.Source(
             tab: tab, workspace: workspace.id, drawer: drawer,
             layoutTakesPane: drawer.map(controller.layoutTakesDrawerPane) ?? true,
-            isOnlyTiled: controller.isSinglePane, occupants: Dictionary(uniqueKeysWithValues: occupants),
+            takesNewTabHere: owner.workspacesCoordinator.lastPaneMove(pane, leaving: tab, toNewTabBeside: true)
+                != .refused,
+            occupants: Dictionary(uniqueKeysWithValues: occupants),
             scratchOccupant: owner.floats.scratch(in: tab).map(name))
         return MoveDestinations.forPane(
             source, in: workspaces { machine, tab in machine == workspace.machineID && takesPane(tab) },

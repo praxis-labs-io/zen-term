@@ -74,7 +74,7 @@ A refusal exits 1 with a code:
 
 | Code | Means |
 | --- | --- |
-| `refused` | it is a tiled pane already in that tab, it is the only pane in its tab and the new tab is in the same workspace, the target is in another window, on another machine or in Focus Mode, or its machine is not connected |
+| `refused` | it is a tiled pane already in that tab, it is the only pane in its tab, the new tab is in the same workspace and closing the tab would stop nothing, the target is in another window, on another machine or in Focus Mode, or its machine is not connected |
 | `failed` | the tab has no room: each pane needs 320 by 240 points |
 | `bad_request` | it is a float, or the command names more than one of `--dir`, `--tab` and `--new-tab` |
 | `not_found` | no pane, tab or workspace has that address, name or token |
