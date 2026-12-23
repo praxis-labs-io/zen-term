@@ -471,6 +471,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         guard currentQuery != appliedQuery else { return }
         appliedQuery = currentQuery
         actionsMenu.close()
+        for row in rowViews { Motion.Pickers.settle(row) }
         applyFilter(query: appliedQuery)
         reloadRows()
     }
