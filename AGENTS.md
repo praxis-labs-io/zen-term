@@ -80,7 +80,10 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   `bin/ci-test` run tests with `--no-parallel`. A whole-tree run also
   fails a branch that makes a type listed in `bin/oversized-types.txt` longer than on its
   merge base with `origin/main`: move code out of the type first. It also fails a listed
-  type that has dropped to the file's threshold: delete its line. `bin/check` and CI run
+  type that has dropped to the file's threshold: delete its line. It also runs
+  `bin/check-integration-test-counts` against `bin/integration-test-counts.txt`, failing when
+  a file under `Tests/IntegrationTests/` adds a test, drops below its listed count, or is
+  unlisted while declaring tests. `bin/check` and CI run
   tests with `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, so an XCTest assertion fails a
   Swift Testing test. Xcode 27.0 is the reference toolchain, the one CI selects.
 - The Linux zen CI job uses `bin/linux-zen compile` to build static aarch64 and

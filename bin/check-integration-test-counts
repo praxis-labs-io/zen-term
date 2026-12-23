@@ -1,0 +1,381 @@
+#!/usr/bin/env python3
+# Fails when Tests/IntegrationTests/ adds a test, drops below its listed count, or has an unlisted test file. bin/lint runs it.
+from __future__ import annotations
+
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+LIST = ROOT / "bin/integration-test-counts.txt"
+TESTS_DIR = ROOT / "Tests/IntegrationTests"
+
+CLASS_DECL_RE = re.compile(
+    r"\b(?:(?:public|internal|private|fileprivate|open|final|indirect|nonisolated)\s+)*"
+    r"class\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([^{]+)\{"
+)
+TYPE_DECL_RE = re.compile(
+    r"(?:(?:public|internal|private|fileprivate|open|final|indirect|nonisolated|@MainActor)\s+)*"
+    r"(class|struct|enum|actor|protocol|extension)\s+([A-Za-z_][A-Za-z0-9_.]*)"
+)
+FUNC_HEAD_RE = re.compile(r"\bfunc\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>]*>\s*)?\(")
+MODIFIERS = {
+    "public",
+    "internal",
+    "private",
+    "fileprivate",
+    "open",
+    "override",
+    "final",
+    "static",
+    "class",
+    "mutating",
+    "nonmutating",
+    "nonisolated",
+}
+VOID_RETURN_RE = re.compile(r"^\s*(?:async\s*)?(?:throws(?:\s*\([^)]*\))?\s*)?(?:->\s*(?:Void|\(\s*\))\s*)?$")
+
+
+def strip_comments_and_strings(source: str) -> str:
+    out: list[str] = []
+    i = 0
+    n = len(source)
+    block_depth = 0
+    # Each entry is [hashes, is_triple, interp_paren_depth_or_None]
+    string_stack: list[list[object]] = []
+
+    while i < n:
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < n else ""
+
+        if block_depth > 0:
+            if ch == "/" and nxt == "*":
+                block_depth += 1
+                i += 2
+            elif ch == "*" and nxt == "/":
+                block_depth -= 1
+                i += 2
+            else:
+                out.append("\n" if ch == "\n" else " ")
+                i += 1
+            continue
+
+        in_string = bool(string_stack and string_stack[-1][2] is None)
+        if in_string:
+            hashes = int(string_stack[-1][0])  # type: ignore[arg-type]
+            is_triple = bool(string_stack[-1][1])
+            escape = "\\" + ("#" * hashes)
+            closing = ('"""' if is_triple else '"') + ("#" * hashes)
+            if source[i : i + len(escape)] == escape:
+                after = i + len(escape)
+                if after < n and source[after] == "(":
+                    string_stack[-1][2] = 1
+                    out.append(" " * (len(escape) + 1))
+                    i = after + 1
+                elif after < n:
+                    out.append(" " * len(escape))
+                    out.append("\n" if source[after] == "\n" else " ")
+                    i = after + 1
+                else:
+                    out.append(" " * len(escape))
+                    i = after
+            elif source[i : i + len(closing)] == closing:
+                string_stack.pop()
+                out.append(" " * len(closing))
+                i += len(closing)
+            else:
+                out.append("\n" if ch == "\n" else " ")
+                i += 1
+            continue
+
+        if ch == "/" and nxt == "/":
+            while i < n and source[i] != "\n":
+                out.append(" ")
+                i += 1
+            continue
+        if ch == "/" and nxt == "*":
+            block_depth = 1
+            out.append("  ")
+            i += 2
+            continue
+        if ch == "#":
+            j = i
+            while j < n and source[j] == "#":
+                j += 1
+            if j < n and source[j] == '"':
+                hashes = j - i
+                if source[j : j + 3] == '"""':
+                    string_stack.append([hashes, True, None])
+                    out.append(" " * (hashes + 3))
+                    i = j + 3
+                else:
+                    string_stack.append([hashes, False, None])
+                    out.append(" " * (hashes + 1))
+                    i = j + 1
+                continue
+            if j < n and source[j] == "/":
+                hashes = j - i
+                closing = "/" + ("#" * hashes)
+                out.append(" " * (hashes + 1))
+                i = j + 1
+                while i < n:
+                    if source[i] == "\\" and i + 1 < n:
+                        out.append(" ")
+                        out.append("\n" if source[i + 1] == "\n" else " ")
+                        i += 2
+                    elif source[i : i + len(closing)] == closing:
+                        out.append(" " * len(closing))
+                        i += len(closing)
+                        break
+                    else:
+                        out.append("\n" if source[i] == "\n" else " ")
+                        i += 1
+                continue
+            out.append(source[i:j])
+            i = j
+            continue
+        if source[i : i + 3] == '"""':
+            string_stack.append([0, True, None])
+            out.append("   ")
+            i += 3
+            continue
+        if ch == '"':
+            string_stack.append([0, False, None])
+            out.append(" ")
+            i += 1
+            continue
+
+        if string_stack and string_stack[-1][2] is not None:
+            depth = int(string_stack[-1][2])  # type: ignore[arg-type]
+            if ch == "(":
+                string_stack[-1][2] = depth + 1
+            elif ch == ")":
+                if depth == 1:
+                    string_stack[-1][2] = None
+                    out.append(" ")
+                    i += 1
+                    continue
+                string_stack[-1][2] = depth - 1
+
+        out.append(ch)
+        i += 1
+
+    return "".join(out)
+
+
+def collect_xctest_classes(tests_root: Path) -> set[str]:
+    parents: dict[str, list[str]] = {}
+    for swift_file in tests_root.rglob("*.swift"):
+        stripped = strip_comments_and_strings(swift_file.read_text(encoding="utf-8"))
+        for match in CLASS_DECL_RE.finditer(stripped):
+            name = match.group(1)
+            bases = [part.strip().split("<", 1)[0].split(".")[-1] for part in match.group(2).split(",")]
+            parents.setdefault(name, []).extend(bases)
+
+    xctest_classes = {"XCTestCase"}
+    changed = True
+    while changed:
+        changed = False
+        for name, bases in parents.items():
+            if name not in xctest_classes and any(base in xctest_classes for base in bases):
+                xctest_classes.add(name)
+                changed = True
+    return xctest_classes
+
+
+def scan_declaration_prefix(stripped: str, func_start: int) -> tuple[bool, set[str]]:
+    has_test_attr = False
+    mods: set[str] = set()
+    i = func_start - 1
+    while i >= 0:
+        while i >= 0 and stripped[i].isspace():
+            i -= 1
+        if i < 0:
+            break
+        if stripped[i] == ")":
+            depth = 1
+            j = i - 1
+            while j >= 0 and depth > 0:
+                if stripped[j] == ")":
+                    depth += 1
+                elif stripped[j] == "(":
+                    depth -= 1
+                j -= 1
+            if depth != 0:
+                break
+            k = j
+            while k >= 0 and (stripped[k].isalnum() or stripped[k] == "_"):
+                k -= 1
+            if k >= 0 and stripped[k] == "@":
+                attr_name = stripped[k + 1 : j + 1]
+                if attr_name == "Test":
+                    has_test_attr = True
+                i = k - 1
+                continue
+            break
+        if stripped[i].isalnum() or stripped[i] == "_":
+            j = i
+            while j >= 0 and (stripped[j].isalnum() or stripped[j] == "_"):
+                j -= 1
+            word = stripped[j + 1 : i + 1]
+            if j >= 0 and stripped[j] == "@":
+                if word == "Test":
+                    has_test_attr = True
+                i = j - 1
+                continue
+            if word in MODIFIERS:
+                mods.add(word)
+                i = j
+                continue
+            break
+        break
+    return has_test_attr, mods
+
+
+def find_matching_paren(stripped: str, open_index: int) -> int | None:
+    depth = 1
+    i = open_index + 1
+    n = len(stripped)
+    while i < n and depth > 0:
+        if stripped[i] == "(":
+            depth += 1
+        elif stripped[i] == ")":
+            depth -= 1
+        i += 1
+    return i - 1 if depth == 0 else None
+
+
+def enclosing_type_at(stripped: str, pos: int) -> tuple[str, str] | None:
+    scopes: list[tuple[str, str]] = []
+    i = 0
+    n = len(stripped)
+    while i < pos and i < n:
+        ch = stripped[i]
+        if ch == "{":
+            lookback = max(0, i - 300)
+            chunk = stripped[lookback:i]
+            last_brace = max(chunk.rfind("{"), chunk.rfind("}"), chunk.rfind(";"))
+            header = chunk[last_brace + 1 :] if last_brace != -1 else chunk
+            type_matches = list(TYPE_DECL_RE.finditer(header))
+            if type_matches and not re.search(r"\bfunc\b", header[type_matches[-1].end() :]):
+                m = type_matches[-1]
+                scopes.append((m.group(1), m.group(2).split(".")[-1]))
+            elif re.search(r"\bfunc\b", header) or re.search(r"\b(?:init|deinit|subscript)\b", header):
+                scopes.append(("func", ""))
+            else:
+                scopes.append(("block", ""))
+        elif ch == "}":
+            if scopes:
+                scopes.pop()
+        i += 1
+    return scopes[-1] if scopes else None
+
+
+def count_tests(path: Path, xctest_classes: set[str] | None = None) -> int:
+    stripped = strip_comments_and_strings(path.read_text(encoding="utf-8"))
+    known_xctest = set(xctest_classes) if xctest_classes is not None else {"XCTestCase"}
+    for match in CLASS_DECL_RE.finditer(stripped):
+        name = match.group(1)
+        bases = [part.strip().split("<", 1)[0].split(".")[-1] for part in match.group(2).split(",")]
+        if any(base in known_xctest for base in bases):
+            known_xctest.add(name)
+
+    count = 0
+    for match in FUNC_HEAD_RE.finditer(stripped):
+        name = match.group(1)
+        close_paren = find_matching_paren(stripped, match.end() - 1)
+        if close_paren is None:
+            continue
+        params = stripped[match.end() : close_paren].strip()
+        tail_end = close_paren + 1
+        while tail_end < len(stripped) and stripped[tail_end] not in "{;":
+            tail_end += 1
+        if tail_end >= len(stripped) or stripped[tail_end] != "{":
+            continue
+        tail = stripped[close_paren + 1 : tail_end]
+        has_test_attr, mods = scan_declaration_prefix(stripped, match.start())
+        scope = enclosing_type_at(stripped, match.start())
+
+        if has_test_attr:
+            if scope is None or scope[0] in ("class", "struct", "enum", "actor", "extension"):
+                count += 1
+            continue
+
+        if (
+            scope is not None
+            and scope[0] in ("class", "extension")
+            and scope[1] in known_xctest
+            and name.startswith("test")
+            and params == ""
+            and not (mods & {"private", "fileprivate", "static", "class"})
+            and VOID_RETURN_RE.match(tail)
+        ):
+            count += 1
+    return count
+
+
+def load_list(list_path: Path) -> tuple[dict[str, int], list[str]]:
+    listed: dict[str, int] = {}
+    errors: list[str] = []
+    if not list_path.is_file():
+        return listed, [f"{list_path} does not exist"]
+    for lineno, raw in enumerate(list_path.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(None, 1)
+        if len(parts) != 2 or not parts[0].isdigit():
+            errors.append(f"{list_path.name}:{lineno} is malformed: expected '<count> <path>'")
+            continue
+        expected = int(parts[0])
+        rel = parts[1].strip()
+        if expected <= 0:
+            errors.append(f"{list_path.name}:{lineno} lists {rel} with count {expected}: delete its line")
+            continue
+        if rel in listed:
+            errors.append(f"{list_path.name}:{lineno} lists {rel} more than once")
+            continue
+        listed[rel] = expected
+    return listed, errors
+
+
+def check(root: Path = ROOT, list_path: Path = LIST, tests_dir: Path = TESTS_DIR) -> int:
+    listed, errors = load_list(list_path)
+    xctest_classes = collect_xctest_classes(root / "Tests") if (root / "Tests").is_dir() else {"XCTestCase"}
+    seen: set[str] = set()
+    rel_list = list_path.relative_to(root) if list_path.is_relative_to(root) else list_path
+
+    for swift_file in sorted(tests_dir.rglob("*.swift")):
+        rel = swift_file.relative_to(root).as_posix()
+        actual = count_tests(swift_file, xctest_classes)
+        if rel in listed:
+            seen.add(rel)
+            expected = listed[rel]
+            if actual == 0:
+                errors.append(f"{rel} has 0 tests, listed as {expected}: delete its line from {rel_list}")
+            elif actual > expected:
+                errors.append(
+                    f"{rel} grew from {expected} to {actual} integration tests. "
+                    f"Keep logic in ZenTermTests; if a new integration smoke test is in scope, update {rel_list}."
+                )
+            elif actual < expected:
+                errors.append(
+                    f"{rel} dropped from {expected} to {actual} integration tests: lower its count in {rel_list}."
+                )
+        elif actual > 0:
+            errors.append(
+                f"{rel} declares {actual} integration test(s) and is not in {rel_list}. "
+                f"Keep logic in ZenTermTests; if a new integration file is in scope, add it to {rel_list}."
+            )
+
+    for rel in listed:
+        if rel not in seen:
+            errors.append(f"{rel} is listed in {rel_list} but does not exist: delete its line")
+
+    for err in errors:
+        print(f"✗ {err}", file=sys.stderr)
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(check())
