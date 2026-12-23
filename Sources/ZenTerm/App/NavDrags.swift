@@ -16,6 +16,7 @@ final class NavDrags {
     private var dragged: Dragged?
     // The tab on screen, whose layout previews a dragged pane too. Resting on a chip or a row changes it.
     private var layout: TabController?
+    private var coversPanes = false
     private var opensTabHere = true
     private var arrivals: [TabID: NavDropPlan.Arrival] = [:]
 
@@ -58,7 +59,11 @@ final class NavDrags {
         arrivals = [:]
         drag = NavDrag(
             over: host, clock: WindowController.clock,
-            answer: { [weak self] point in self?.plan(of: item, in: host)?.answer(at: point) ?? NavDropPlan.Answer() },
+            answer: { [weak self] point in
+                guard let self, let plan = plan(of: item, in: host) else { return NavDropPlan.Answer() }
+                coversPanes = plan.coversPanes(at: point)
+                return plan.answer(at: point)
+            },
             show: { [weak self] in self?.show($0) })
     }
 
@@ -70,13 +75,14 @@ final class NavDrags {
             start(item)
         case .moved:
             lastPoint = point
-            if case .pane(let token) = dragged { layout?.dragPane(token, .moved, at: point) }
             drag?.move(to: point)
+            guard case .pane(let token) = dragged else { return }
+            if coversPanes { layout?.paneDrag?.leave() } else { layout?.dragPane(token, .moved, at: point) }
         case .ended:
             guard let drag, let dragged else { return }
             let landing = drag.end(at: point)
             if case .pane(let token) = dragged {
-                layout?.dragPane(token, landing == nil ? .ended : .cancelled, at: point)
+                layout?.dragPane(token, coversPanes ? .cancelled : .ended, at: point)
             }
             finish()
             if let landing { perform(landing, of: dragged) }
@@ -141,8 +147,7 @@ final class NavDrags {
         guard let home = home(of: dragged) else { return nil }
         let item: NavDropPlan.Item
         switch dragged {
-        case .pane:
-            item = .pane(in: home.id, opensTabHere: opensTabHere)
+        case .pane: item = .pane(in: home.id, opensTabHere: opensTabHere)
         case .tab(let id): item = .tab(id, in: home.id)
         case .workspace(let id): item = .workspace(id, isWorktree: home.origin != nil)
         }
@@ -153,6 +158,7 @@ final class NavDrags {
                 workspace: shown.id, shownTab: shown.activeID, machine: shown.machineID,
                 frame: PaneGeometry.flipped(owner.tabBar, in: view),
                 chips: owner.tabBar.chipFrames(in: view).map { NavDropPlan.Chip(id: $0.id, frame: $0.frame) }),
+            sidebar: owner.sidebar.isShown ? PaneGeometry.flipped(owner.sidebar.view, in: view) : .zero,
             nav: owner.sidebar.isShown ? owner.sidebar.view.rowArea(in: view) : .zero, rows: rows(in: view),
             peers: WorkspaceOrder.peers(of: home.id, in: owner.workspaces).map { $0.map(\.id) },
             arrival: { [weak self] in self?.arrival(of: dragged, in: $0) ?? .isHere })

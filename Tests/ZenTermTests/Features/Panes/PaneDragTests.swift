@@ -36,6 +36,16 @@ final class PaneDragTests {
         drag.cancel()
     }
 
+    @Test func leavingThePanesShowsNoPreview() {
+        let drag = drag()
+        drag.move(to: NSPoint(x: 50, y: 300))
+        drag.leave()
+        #expect(drag.shown == .nothing)
+        drag.move(to: NSPoint(x: 50, y: 300))
+        #expect(drag.shown == landing.shows)
+        drag.cancel()
+    }
+
     @Test func aReleaseOverAPreviewedSlotDropsThere() {
         let drag = drag()
         drag.move(to: NSPoint(x: 400, y: 300))

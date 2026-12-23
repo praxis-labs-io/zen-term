@@ -317,6 +317,8 @@ duration comes from a chrome token.
 - **A new tab in the pane's own workspace** follows the only-pane rule: its row dims, and the bar's empty end takes
   nothing.
 - **A drawer's pane dropped on its own tab's chip** moves to the layout.
+- **The sidebar and the tab bar cover the panes.** A pane released there never lands in a slot beneath, as under an
+  undocked sidebar.
 - **A closed workspace's row** is part of its block and takes no drop. In a folded section nothing reorders.
 - **An offline machine's** tab or workspace refuses the drag with the move's toast.
 

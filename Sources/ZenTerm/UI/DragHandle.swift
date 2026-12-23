@@ -14,19 +14,23 @@ final class DragHandle {
 
     func press(_ event: NSEvent, in window: NSWindow?) {
         guard onDrag != nil else { return }
-        abandon()
         self.window = window
         pressPoint = event.locationInWindow
         travelled = false
         KeyInterceptor.endDragOnEscape = { [weak self] in self?.cancel() }
         // Held by the monitor, since the view that owns this can leave its window before the release.
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { [self] in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) {
+            [self] in
             follow($0)
         }
     }
 
     // Nil once the press has become a drag, so the pressed view never takes the release as a click.
     func follow(_ event: NSEvent) -> NSEvent? {
+        if event.type == .leftMouseDown {
+            abandon()
+            return event
+        }
         let point = event.locationInWindow
         guard event.type != .leftMouseUp else {
             let wasDragging = travelled && pressPoint != nil
@@ -51,7 +55,7 @@ final class DragHandle {
         if wasDragging { onDrag?(.cancelled, .zero) }
     }
 
-    // A menu that opens during a press takes its release, so the next press ends what that one left.
+    // A menu that opens during a press takes its release, so the next press anywhere ends what that one left.
     private func abandon() {
         cancel()
         finish()

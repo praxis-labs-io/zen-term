@@ -61,11 +61,16 @@ struct NavDropPlan {
     let item: Item
     let machine: String?
     let bar: Bar
+    // The whole sidebar, over the panes while it is undocked, and the part its rows show in.
+    let sidebar: CGRect
     let nav: CGRect
     let rows: [Row]
     // What a dragged workspace reorders among, top first.
     let peers: [[WorkspaceID]]
     let arrival: (TabID) -> Arrival
+
+    // Whether a pane slot under the point is out of reach.
+    func coversPanes(at point: CGPoint) -> Bool { bar.frame.contains(point) || sidebar.contains(point) }
 
     func answer(at point: CGPoint) -> Answer {
         if bar.frame.contains(point) { return barAnswer(at: point.x) }

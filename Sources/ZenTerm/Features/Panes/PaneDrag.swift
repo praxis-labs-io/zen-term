@@ -37,6 +37,12 @@ final class PaneDrag {
         overlay.shown = under?.shows ?? .nothing
     }
 
+    // The pointer is over something that covers the panes.
+    func leave() {
+        under = nil
+        overlay.shown = .nothing
+    }
+
     func end(at windowPoint: NSPoint) {
         guard !isOver else { return }
         move(to: windowPoint)

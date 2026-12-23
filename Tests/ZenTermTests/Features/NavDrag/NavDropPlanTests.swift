@@ -44,7 +44,8 @@ struct NavDropPlanTests {
                 workspace: workspace ?? one, shownTab: tabs[0], machine: barMachine,
                 frame: CGRect(x: 200, y: 600, width: 800, height: 36),
                 chips: tabs.enumerated().map { Plan.Chip(id: $1, frame: Self.chip($0)) }),
-            nav: CGRect(x: 0, y: 50, width: 200, height: 500), rows: rows ?? self.rows,
+            sidebar: CGRect(x: 0, y: 0, width: 200, height: 600), nav: CGRect(x: 0, y: 50, width: 200, height: 500),
+            rows: rows ?? self.rows,
             peers: peers ?? [[one, two, three], [four], [five], [six]], arrival: { arrivals[$0] ?? .takes })
     }
 
@@ -150,6 +151,14 @@ struct NavDropPlanTests {
 
     @Test func aClosedWorkspacesRowTakesNothing() {
         #expect(plan(pane()).answer(at: at(row: 4)) == Plan.Answer())
+    }
+
+    @Test func theSidebarAndTheTabBarCoverThePanes_whereNothingTakesTheDropToo() {
+        let plan = plan(pane())
+        for point in [at(row: 8), CGPoint(x: 100, y: 10), at(chip: 0)] {
+            #expect(plan.coversPanes(at: point))
+        }
+        #expect(!plan.coversPanes(at: CGPoint(x: 500, y: 300)))
     }
 
     @Test func aRowScrolledOutOfTheNavTakesNothing() {

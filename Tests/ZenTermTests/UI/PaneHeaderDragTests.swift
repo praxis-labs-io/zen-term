@@ -18,11 +18,9 @@ struct PaneHeaderDragTests {
             NSEvent.mouseEvent(
                 with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: 0, windowNumber: 0,
                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        switch type {
-        case .leftMouseDown: header.mouseDown(with: event)
-        default: return header.dragHandle.follow(event) == nil
-        }
-        return false
+        let kept = header.dragHandle.follow(event) == nil
+        if type == .leftMouseDown { header.mouseDown(with: event) }
+        return kept
     }
 
     private func phases() -> () -> [String] {
@@ -99,7 +97,20 @@ struct PaneHeaderDragTests {
         #expect(try send(.leftMouseUp, 90, 40))
     }
 
-    @Test func aPressWhoseReleaseWasLostEndsItsDragAtTheNextPress() throws {
+    @Test func aPressWhoseReleaseWasLostIsOverAtTheNextPressAnywhere() throws {
+        let seen = phases()
+        try send(.leftMouseDown, 50, 10)
+        let elsewhere = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown, location: NSPoint(x: 400, y: 400), modifierFlags: [], timestamp: 0,
+                windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        #expect(header.dragHandle.follow(elsewhere) === elsewhere)
+        #expect(try !send(.leftMouseDragged, 450, 400), "that press keeps its own drag")
+        #expect(seen().isEmpty)
+        #expect(KeyInterceptor.endDragOnEscape == nil)
+    }
+
+    @Test func aDragWhoseReleaseWasLostEndsAtTheNextPress() throws {
         let seen = phases()
         try send(.leftMouseDown, 50, 10)
         try send(.leftMouseDragged, 90, 40)
