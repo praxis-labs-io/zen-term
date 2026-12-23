@@ -70,13 +70,16 @@ final class TabChipPressTests {
     }
 
     @Test func aDragGoesOnAfterItsChipIsReleased() throws {
-        var chip: TerminalTabChip? = TerminalTabChip(
-            id: TabID(2), index: 2, onClick: {}, onClose: {}, onDoubleClick: {}, directory: { nil })
-        chip?.onDrag = { [weak self] phase, _ in self?.seen.append("\(phase)") }
-        let handle = try #require(chip?.dragHandle)
-        handle.press(try event(.leftMouseDown, 50), in: nil)
-        weak let released = chip
-        chip = nil
+        weak var released: TerminalTabChip?
+        let press = try event(.leftMouseDown, 50)
+        let handle = autoreleasepool {
+            let chip = TerminalTabChip(
+                id: TabID(2), index: 2, onClick: {}, onClose: {}, onDoubleClick: {}, directory: { nil })
+            chip.onDrag = { [weak self] phase, _ in self?.seen.append("\(phase)") }
+            chip.dragHandle.press(press, in: nil)
+            released = chip
+            return chip.dragHandle
+        }
         #expect(released == nil)
         _ = handle.follow(try event(.leftMouseDragged, 90))
         _ = handle.follow(try event(.leftMouseUp, 90))
