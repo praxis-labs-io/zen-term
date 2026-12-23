@@ -139,13 +139,33 @@ final class HostWindow: NSWindow {
             return super.mouseDown(with: event)
         }
         let isOnTitlebar = titlebarContainer?.frame.contains(event.locationInWindow) ?? false
-        guard event.clickCount == 2, isOnTitlebar else { return performDrag(with: event) }
+        guard event.clickCount == 2, isOnTitlebar else { return move(from: event) }
         switch TitlebarDoubleClick(setting: UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")) {
         case .zoom: zoom(nil)
         case .minimize: miniaturize(nil)
         case .nothing: break
         }
     }
+
+    // `performDrag` moves only a movable window, and it may return before the move ends, with no `mouseUp` after
+    // it. So the window is movable from this press until the button is up, and never while a pane header can be pressed.
+    private func move(from event: NSEvent) {
+        isMovable = true
+        performDrag(with: event)
+        moveWatch?.invalidate()
+        let watch = Timer(timeInterval: Self.buttonCheck, repeats: true) { [weak self] timer in
+            guard NSEvent.pressedMouseButtons & 1 == 0 else { return }
+            timer.invalidate()
+            MainActor.assumeIsolated { self?.isMovable = false }
+        }
+        RunLoop.main.add(watch, forMode: .common)
+        moveWatch = watch
+    }
+
+    private var moveWatch: Timer?
+
+    // Sooner than a person can press again after a release.
+    private static let buttonCheck: TimeInterval = 1.0 / 60
 
     // A pane's card is the pane's all the way through: its padding hits plain views that answer true themselves.
     static func movesWindow(pressOn view: NSView?) -> Bool {
