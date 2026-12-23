@@ -687,14 +687,15 @@ final class TabController: NSObject {
         var open = openDrawers.union([edge])
         if occupant == nil, let source { open.remove(source) }
         guard let frame = panelFrames(in: view, open: open).drawers[edge] else { return nil }
-        return PaneDrag.Answer(
-            target: .drawer(edge), shows: .preview(frame, label: occupant.map { Self.swapLabel(naming: $0, at: edge) }))
+        return PaneDrag.Answer(target: .drawer(edge), shows: .preview(frame, label: Self.dropLabel(occupant, at: edge)))
     }
 
-    static func swapLabel(naming occupant: Drawer, at edge: DrawerEdge) -> String {
-        let content = occupant.panel.header?.content
-        let name = [content?.name, content?.address?.name].compactMap { $0 }.first { !$0.isEmpty }
-        return "Swaps With \(name ?? (edge == .bottom ? "Bottom Drawer" : "Right Drawer"))"
+    // An empty drawer is named, since at a closed edge its preview differs from the layout's only in size.
+    static func dropLabel(_ occupant: Drawer?, at edge: DrawerEdge) -> String {
+        let drawer = edge == .bottom ? "Bottom Drawer" : "Right Drawer"
+        guard let content = occupant?.panel.header?.content else { return drawer }
+        let name = [content.name, content.address?.name].compactMap { $0 }.first { !$0.isEmpty }
+        return "Swaps With \(name ?? drawer)"
     }
 
     // The window performs a drop, as it does a command, so the offline gate, the confirm and the refusals are one.
@@ -800,10 +801,26 @@ final class TabController: NSObject {
         receive(floats: moved.floats)
     }
 
-    // The drawer closes, so the layout is measured with the room it gives back.
     func moveToLayout(drawerPane token: Int, at slot: PaneSlot = .rootEnd) -> PaneRearrangeRefusal? {
-        guard let edge = drawerEdge(token: token), let panel = drawers[edge]?.panel else { return .drawer }
+        guard let edge = drawerEdge(token: token) else { return .drawer }
         exitZoomIfNeeded(animated: false)
+        guard layoutTakesDrawerPane(edge, at: slot), let pane = lift(edge) else { return .tooSmall }
+        settleEmptied(edge)
+        view.layoutSubtreeIfNeeded()
+        guard paneCanvas.receive(pane, at: slot) else {
+            put(pane, in: edge, revealing: true)
+            return .tooSmall
+        }
+        return nil
+    }
+
+    // The drawer closes, so the layout is measured with the room it gives back. Focus Mode hides that room, and the
+    // move leaves Focus Mode first.
+    func layoutTakesDrawerPane(_ edge: DrawerEdge) -> Bool { layoutTakesDrawerPane(edge, at: .rootEnd) }
+
+    private func layoutTakesDrawerPane(_ edge: DrawerEdge, at slot: PaneSlot) -> Bool {
+        guard let panel = drawers[edge]?.panel else { return false }
+        if isZoomed { return true }
         view.layoutSubtreeIfNeeded()
         var room = canvas.bounds.size
         if openDrawers.contains(edge) {
@@ -812,14 +829,7 @@ final class TabController: NSObject {
             case .right: room.width += panel.frame.width + ChromeMetrics.panelGap
             }
         }
-        guard paneCanvas.hasRoomForArrival(in: room, at: slot), let pane = lift(edge) else { return .tooSmall }
-        settleEmptied(edge)
-        view.layoutSubtreeIfNeeded()
-        guard paneCanvas.receive(pane, at: slot) else {
-            put(pane, in: edge, revealing: true)
-            return .tooSmall
-        }
-        return nil
+        return paneCanvas.hasRoomForArrival(in: room, at: slot)
     }
 
     private func lift(_ edge: DrawerEdge) -> PaneInTransit? {

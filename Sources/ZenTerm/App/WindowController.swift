@@ -271,6 +271,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private(set) lazy var attentionCoordinator = WindowAttentionCoordinator(owner: self)
     private(set) lazy var controlCoordinator = WindowControlCoordinator(owner: self, reattachments: reattachments)
     private(set) lazy var workspacesCoordinator = WindowWorkspacesCoordinator(owner: self)
+    private(set) lazy var movePickers = MovePickers(owner: self)
 
     var isConfirmOpen: Bool { forms.isConfirmOpen }
     var isModalOverlayOpen: Bool { modal != nil }
@@ -839,6 +840,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return finished()
         }
         activeController?.refreshHeaders()
+        movePickers.noteShown(activeWorkspace.activeID)
         guard mountedCanvas !== canvas else {
             restoreFocusToActive()
             attentionCoordinator.renderDock()
@@ -1356,13 +1358,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var machineNames: [(id: String?, name: String)] { sidebar.machineNames }
 
-    func paletteCommands() -> [PaletteCommand] {
-        CommandCatalog.commands(
-            tabCount: activeTabIDs.count, workspaceCount: workspacesCoordinator.navigableWorkspaces().count,
-            keepAwakeIsOn: keepAwake?.isOn ?? false, agentsWorking: (keepAwake?.activeCount ?? 0) > 0,
-            machines: machineActions?() == nil ? nil : listMachines?())
-    }
-
     // Closing restores sidebar focus, and ending modes gives the confirm Return and Esc.
     func prepareForConfirm() {
         closeModal()
@@ -1581,8 +1576,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             case .toggleSidebar:
                 toggleSidebar()
                 return
-            case .toggleRepoPicker, .toggleCommandPalette, .toggleAgentPicker, .openSettings, .toggleToolFloat,
-                .reportIssue, .newTool:
+            case .toggleRepoPicker, .toggleCommandPalette, .toggleAgentPicker, .movePaneTo, .moveTabTo, .openSettings,
+                .toggleToolFloat, .reportIssue, .newTool:
                 guard !modal.kind.isForm else { return }
                 forms.closingModalKind = modal.kind
                 if !(modal.overlay is PaletteOverlay && chord.opensPalette) { closeModal() }
@@ -1597,11 +1592,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 return
             case .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane, .focusSidebar,
                 .splitVertical, .splitHorizontal, .resizeLeft, .resizeRight, .resizeUp, .resizeDown, .rearrangePanes,
-                .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .movePaneToNewTab, .movePaneToDrawer:
+                .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .movePaneTo, .movePaneToNewTab, .movePaneToDrawer:
                 toastFloatBlocked()
                 return
             case .toggleCommandPalette, .toggleRepoPicker, .toggleAgentPicker, .openSettings, .reportIssue, .newTool,
-                .renameTab, .renameWorkspace:
+                .renameTab, .renameWorkspace, .moveTabTo:
                 floats.close()
             case .toggleToolFloat, .newTab, .newWindow, .closeTab, .closeWindow,
                 .selectTab, .prevTab, .nextTab,
@@ -1639,6 +1634,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .resizeDown: active?.resize(.down)
         case .rearrangePanes(let change):
             if !offline.refuses(activeWorkspace, .move) { active?.rearrange(change) }
+        case .movePaneTo, .moveTabTo: movePickers.toggle(chord)
         case .movePaneToNewTab, .movePaneToDrawer: workspacesCoordinator.moveFocusedPane(chord)
         case .newTab: newTab()
         case .selectTab(let n):

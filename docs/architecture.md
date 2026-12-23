@@ -320,10 +320,17 @@ same release. A pane also moves by a drag of its `PaneHeader`, in a tiled pane o
 `PaneDrag` per drag: it mounts a `PaneDropOverlay` over the canvas and drawers, asks what lies under the pointer,
 and takes Escape first in `KeyInterceptor.route`, before a capture, a chord or a mode. `PaneTree.slot(at:)` turns the drawn frames
 and a point into a `PaneSlot`, and `PaneTree.drop` gives the frame the pane takes there from `placing` and
-`PaneNode.frames(in:gap:)`, or refuses under `PaneFloor`. The overlay previews that frame and no pane moves until the
+`PaneNode.frames(in:gap:)`, or refuses under `PaneFloor`. A header that drags its pane sets the window's
+`isMovable` off while the pointer is over it or pressed on it, since in the titlebar's strip a press moves the window
+whatever `mouseDownCanMoveWindow` says. The overlay previews that frame and no pane moves until the
 release. The window performs the drop (`WindowWorkspacesCoordinator.connectHeaders`), behind the offline gate the
 keyboard move has: a slot takes a tiled pane through `PaneCanvasController.place` and a drawer's pane through
-`movePane`, and a drawer takes the drawer's Move Pane command, so its confirm and refusals are the command's. `TabPanelFrames` gives the frame a drawer takes once it opens. A split refuses
+`movePane`, and a drawer takes the drawer's Move Pane command, so its confirm and refusals are the command's. `TabPanelFrames` gives the frame a drawer takes once it opens.
+
+Move Pane To and Move Tab To open `MovePickerOverlay`. `MoveDestinations` builds its rows and leaves out every
+place the move would refuse, since a palette row has no disabled state. `MovePickers` gathers the window's
+workspaces for it, performs a pick through `movePaneByHand` or `moveTab`, and keeps the order tabs were last shown
+in, which is not saved. A split refuses
 unless the pane holds two panes at the floor, and its other side meets its floor too. A window
 resize drag stops where a pane of the active tab meets its floor (`HostWindow.sizeKeepingPaneFloors`), and
 `setFrameWithinLimits` grows a restored or pre-fill frame to hold the floors, as far as the screen allows.
@@ -929,6 +936,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
 | Sidebar | `SidebarController` | per window |
 | Tool floats | `ToolFloatController` | per window (Scratch per tab) |
 | Settings, palette, workspace and agent pickers | `WindowFormsCoordinator` | per window |
+| Move Pane To and Move Tab To pickers | `MovePickers` | per window |
 | Toasts | `ToastPresenter` | per window |
 | Close and quit confirms | `WindowFormsCoordinator.confirmCard` | per window |
 | Terminal font size | `SessionFontSize` | per app |
@@ -1080,8 +1088,8 @@ New modal surfaces compose the existing primitives.
   back one step, a click outside closes the stack; a form whose inputs differ from its opening
   snapshot asks first, and its Cancel button never asks), `FormCard` for forms (body scrolls, footer pinned,
   capped at `FormCard.maxHeight`; the workspace form takes its own taller cap).
-- **Palette panels provide content only.** The command palette, workspace picker and agent picker subclass
-  `PaletteOverlay` and supply `numberOfRows`, `makeRow`, `rowIdentity`, `isSelectable`,
+- **Palette panels provide content only.** The command palette, workspace picker, agent picker and move picker
+  subclass `PaletteOverlay` and supply `numberOfRows`, `makeRow`, `rowIdentity`, `isSelectable`,
   `updateRow` (what a reused row shows that its identity does not hold), `applyFilter`, `activate`,
   `returnAction`, `shortcutHints`, `toggleFold(at:)` (Tab, true where the panel takes it), `offersActions`, `menuTitle`, `menuGroups`,
   `emptyText(for:)` (the empty state's words for the current query, the init's text by default). Rows are
