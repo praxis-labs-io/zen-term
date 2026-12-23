@@ -2,7 +2,7 @@ import AppKit
 
 // A terminal's contents in an example's pane, with no program behind them. The last row stays in view when the rows
 // outgrow the pane.
-final class SampleTranscript: NSView {
+final class SampleTranscript: NSView, ThemeReapplying {
     var terminal: SampleTerminal { didSet { if terminal != oldValue { update() } } }
     var onVisibilityChange: ((Bool) -> Void)?
 
@@ -11,6 +11,8 @@ final class SampleTranscript: NSView {
 
     private let isFocused: Bool
     private let sheet = NSView()
+    private let viewport: SampleViewport
+    private var cell = SampleText.cellSize
     private var rows: [(block: SampleTerminal.Block, view: NSView)] = []
     private var end: NSLayoutConstraint?
     // The row with the cursor in it. An agent's is in its composer, and the others' is under the last row.
@@ -23,8 +25,8 @@ final class SampleTranscript: NSView {
     init(_ terminal: SampleTerminal, isFocused: Bool = false) {
         self.terminal = terminal
         self.isFocused = isFocused
+        viewport = SampleViewport(sheet)
         super.init(frame: .zero)
-        let viewport = SampleViewport(sheet)
         viewport.onScroll = { [weak self] in self?.hideBanner($0) }
         pin(viewport, in: self)
         let floor = terminal.composer.map { add($0) } ?? bottomAnchor
@@ -68,6 +70,16 @@ final class SampleTranscript: NSView {
         refreshBlink()
     }
 
+    // A new font changes the cell that every row and the cursor are laid out on.
+    func reapplyTheme() {
+        guard SampleText.cellSize != cell else { return }
+        cell = SampleText.cellSize
+        for row in rows { row.view.removeFromSuperview() }
+        rows = []
+        viewport.fitRows()
+        update()
+    }
+
     private func update() {
         inputRow?.removeFromSuperview()
         end?.isActive = false
@@ -76,7 +88,7 @@ final class SampleTranscript: NSView {
         rows.removeSubrange(kept...)
         for block in terminal.blocks[kept...] {
             let view = view(for: block)
-            place(view, gap: SampleText.cellSize.height)
+            place(view, gap: cell.height)
             rows.append((block, view))
         }
         let input = inputLine()
@@ -122,7 +134,6 @@ final class SampleTranscript: NSView {
         self.cursor = cursor
         pin(text, in: row)
         row.addSubview(cursor)
-        let cell = SampleText.cellSize
         let column = CGFloat(mark.count + typed.count)
         NSLayoutConstraint.activate([
             row.heightAnchor.constraint(equalToConstant: cell.height),
@@ -146,7 +157,6 @@ final class SampleTranscript: NSView {
 
     private func view(for banner: SampleTerminal.Banner) -> NSView {
         let row = NSView()
-        let cell = SampleText.cellSize
         let mascot = SampleMascot(cell: cell)
         let text = SampleText(
             [

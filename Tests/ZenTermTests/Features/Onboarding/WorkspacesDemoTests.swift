@@ -294,33 +294,33 @@ struct SampleSessionPlayerTests {
         let clock = ManualClock()
         let player = SampleSessionPlayer(clock: clock)
         var kept = Self.session
-        let shown = player.play(Self.session) { kept = $0 }
+        _ = player.play(Self.session) { kept = $0 }
         clock.advance(by: 1)
-        #expect(shown[0].terminal.input == "l")
+        #expect(kept.terminals[0].input == "l")
         clock.advance(by: Motion.Sample.keystroke)
-        #expect(shown[0].terminal.input == "ls")
+        #expect(kept.terminals[0].input == "ls")
         clock.advance(by: 1)
-        #expect(shown[0].terminal.input == nil)
-        #expect(shown[0].terminal.blocks == [.output([SampleTerminal.command("ls")])])
+        #expect(kept.terminals[0].input == nil)
+        #expect(kept.terminals[0].blocks == [.output([SampleTerminal.command("ls")])])
         clock.advance(by: 2)
-        #expect(shown[0].terminal.input == "")
-        #expect(shown[0].terminal.blocks == [.output([SampleTerminal.command("ls"), [.init(text: "src")]])])
-        #expect(kept.terminals == [shown[0].terminal])
+        #expect(kept.terminals[0].input == "")
+        #expect(kept.terminals[0].blocks == [.output([SampleTerminal.command("ls"), [.init(text: "src")]])])
         #expect(!clock.hasPendingWork)
     }
 
     @Test(ReducedMotion(enabled: false)) func aHiddenWindowHoldsTheSessionWhereItWas() {
         let clock = ManualClock()
         let player = SampleSessionPlayer(clock: clock)
-        let shown = player.play(Self.session, onChange: { _ in })
+        var kept = Self.session
+        let shown = player.play(Self.session) { kept = $0 }
         clock.advance(by: 1)
         shown[0].onVisibilityChange?(false)
         clock.advance(by: 10)
-        #expect(shown[0].terminal.input == "l")
+        #expect(kept.terminals[0].input == "l")
         #expect(!clock.hasPendingWork)
         shown[0].onVisibilityChange?(true)
         clock.advance(by: Motion.Sample.keystroke)
-        #expect(shown[0].terminal.input == "ls")
+        #expect(kept.terminals[0].input == "ls")
         player.stop()
         #expect(!clock.hasPendingWork)
         #expect(shown[0].onVisibilityChange == nil)
@@ -332,11 +332,12 @@ struct SampleSessionPlayerTests {
         let clock = ManualClock()
         let center = NotificationCenter()
         let player = SampleSessionPlayer(clock: clock, center: center)
-        let shown = player.play(Self.session, onChange: { _ in })
+        var kept = Self.session
+        _ = player.play(Self.session) { kept = $0 }
         clock.advance(by: 1)
         isReduced = true
         center.post(name: .configDidChange, object: nil)
-        #expect(shown[0].terminal.input == "")
+        #expect(kept.terminals[0].input == "")
         #expect(!clock.hasPendingWork)
     }
 }

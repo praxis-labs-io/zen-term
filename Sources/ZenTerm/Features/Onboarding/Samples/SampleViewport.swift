@@ -37,7 +37,11 @@ final class SampleViewport: NSView {
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
+        fitRows()
+    }
+
+    func fitRows() {
         let row = SampleText.cellSize.height
-        screenHeight.constant = max(0, (newSize.height / row).rounded(.down) * row)
+        screenHeight.constant = max(0, (frame.height / row).rounded(.down) * row)
     }
 }
