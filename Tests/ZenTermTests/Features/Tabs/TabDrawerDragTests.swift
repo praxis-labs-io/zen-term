@@ -21,7 +21,7 @@ final class TabDrawerDragTests {
             if tab.holdsInDrawer(pane: token) {
                 _ = tab.moveToLayout(drawerPane: token, at: slot)
             } else {
-                tab.place(pane: token, at: slot)
+                tab.place(pane: token, at: slot, focusing: true)
             }
         }
     }

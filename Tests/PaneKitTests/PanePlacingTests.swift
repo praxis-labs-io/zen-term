@@ -191,4 +191,18 @@ struct PanePlacingTests {
         #expect(placing(new, at: .rootEnd, in: tree)?.focusedLeaf == c)
         #expect(placing(c, at: .rootEdge(.left), in: tree)?.focusedLeaf == c)
     }
+
+    @Test func theDividerBetweenTwoPanes_isTheOneThatSeparatesNeighboringMembers() {
+        let tree = Fixture.example()
+        #expect(tree.divider(between: a, and: b) == SplitID(1))
+        #expect(tree.divider(between: b, and: a) == SplitID(1))
+        #expect(tree.divider(between: b, and: c) == SplitID(2))
+        #expect(tree.divider(between: b, and: d) == SplitID(2))
+        #expect(tree.divider(between: c, and: d) == SplitID(3))
+        #expect(tree.divider(between: a, and: c) == nil)
+        #expect(tree.divider(between: a, and: a) == nil)
+        #expect(tree.divider(between: a, and: new) == nil)
+        #expect(Fixture.nested().divider(between: b, and: d) == SplitID(3))
+        #expect(Fixture.nested().divider(between: d, and: e) == SplitID(2))
+    }
 }

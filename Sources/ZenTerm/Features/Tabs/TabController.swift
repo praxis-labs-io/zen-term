@@ -713,10 +713,16 @@ final class TabController: NSObject {
 
     func holdsInDrawer(pane token: Int) -> Bool { drawerEdge(token: token) != nil }
 
-    func place(pane token: Int, at slot: PaneSlot) {
-        guard paneCanvas.place(token: token, at: slot) == nil else { return NSSound.beep() }
-        Log.info("pane dragged to a slot", category: .panes)
+    @discardableResult
+    func place(pane token: Int, at slot: PaneSlot, focusing: Bool) -> PaneRearrangeRefusal? {
+        let refusal = paneCanvas.place(token: token, at: slot, focusing: focusing)
+        if refusal == nil { Log.info("pane moved to a slot", category: .panes) }
+        return refusal
     }
+
+    func slot(beside token: Int, _ side: Direction) -> PaneSlot? { paneCanvas.slot(beside: token, side) }
+
+    func slot(between first: Int, and second: Int) -> PaneSlot? { paneCanvas.slot(between: first, and: second) }
 
     func rearrange(_ change: PaneRearrangement, pane token: Int) -> PaneRearrangeRefusal? {
         switch location(ofPane: token) {
@@ -742,9 +748,11 @@ final class TabController: NSObject {
 
     var focusedPaneToken: Int? { isDrawerFocused ? focusedDrawer?.token : paneCanvas.focusedPaneToken }
 
-    var arrivalRefusal: PaneRearrangeRefusal? {
+    var arrivalRefusal: PaneRearrangeRefusal? { arrivalRefusal(at: .rootEnd) }
+
+    func arrivalRefusal(at slot: PaneSlot) -> PaneRearrangeRefusal? {
         if isZoomed { return .focusMode }
-        return paneCanvas.hasRoomForArrival() ? nil : .tooSmall
+        return paneCanvas.hasRoomForArrival(at: slot) ? nil : .tooSmall
     }
 
     // A pane and the floats that follow it.
@@ -873,8 +881,8 @@ final class TabController: NSObject {
         focusDrawer(edge)
     }
 
-    func receive(_ pane: PaneInTransit, floats: [PaneInTransit]) -> Bool {
-        guard paneCanvas.receive(pane) else { return false }
+    func receive(_ pane: PaneInTransit, floats: [PaneInTransit], at slot: PaneSlot = .rootEnd) -> Bool {
+        guard paneCanvas.receive(pane, at: slot) else { return false }
         receive(floats: floats)
         return true
     }
