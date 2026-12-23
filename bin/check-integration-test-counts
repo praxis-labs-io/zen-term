@@ -113,6 +113,24 @@ def strip_comments_and_strings(source: str) -> str:
                     out.append(" " * (hashes + 1))
                     i = j + 1
                 continue
+            if j < n and source[j] == "/":
+                hashes = j - i
+                closing = "/" + ("#" * hashes)
+                out.append(" " * (hashes + 1))
+                i = j + 1
+                while i < n:
+                    if source[i] == "\\" and i + 1 < n:
+                        out.append(" ")
+                        out.append("\n" if source[i + 1] == "\n" else " ")
+                        i += 2
+                    elif source[i : i + len(closing)] == closing:
+                        out.append(" " * len(closing))
+                        i += len(closing)
+                        break
+                    else:
+                        out.append("\n" if source[i] == "\n" else " ")
+                        i += 1
+                continue
             out.append(source[i:j])
             i = j
             continue
