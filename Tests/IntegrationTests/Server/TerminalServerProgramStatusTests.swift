@@ -6,6 +6,7 @@ import ZenTermTestSupport
 
 @testable import TerminalKit
 
+// Each reporter says blocked once and holds it, so the test's connection starts the server with no settle wait.
 @MainActor
 @Suite(.leakChecked, .enabled(if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)))
 struct TerminalServerProgramStatusTests {
@@ -22,12 +23,13 @@ struct TerminalServerProgramStatusTests {
             root.end()
             standIn.end()
         }
-        let connection = root.connection()
+        let settled = ["HC_BLOCK_SETTLE_MS": "0"]
+        let connection = root.connection(adding: settled)
         let server = root.terminalServer()
         var changes = 0
         server.onProgramStatusesChanged = { changes += 1 }
-        _ = try await server.liveTerminals()
         try await connection.connect()
+        _ = try await server.liveTerminals()
         let line = try StandInLine(standIn)
         #expect(try await root.hc(["machine", "add", "--via", line.via.path, "--name", "standin"]) == 0)
 

@@ -17,8 +17,10 @@ final class ServerPaneRunTests: ServerSuite {
 
     private static let waitSeconds = Int(serverTimeout.components.seconds)
 
-    // The fixture stays idle after the first task, so watching for working would use the full send window.
-    override class var serverEnvironment: [String: String] { ["HC_STARTED_MS": "0", "HC_SETTLE_MS": "0"] }
+    // The fixtures stay idle after a task and report blocked once, so neither server window needs waiting out.
+    override class var serverEnvironment: [String: String] {
+        ["HC_STARTED_MS": "0", "HC_SETTLE_MS": "0", "HC_BLOCK_SETTLE_MS": "0"]
+    }
 
     private func parent() async throws -> ServerTerminal {
         try await connection.run(
