@@ -640,12 +640,12 @@ final class SidebarView: NSView, ThemeReapplying {
 
     func rowArea(in view: NSView) -> CGRect { PaneGeometry.flipped(scroll, in: view) }
 
-    func carried(_ id: SidebarRowID) -> DragPill.Content? {
+    func carried(_ id: SidebarRowID) -> DragTooltip? {
         guard let content = rows[id]?.content else { return nil }
         guard case .process(let process, _)? = content.leading else {
-            return DragPill.Content(process: nil, title: content.title)
+            return DragTooltip(process: nil, title: content.title)
         }
-        return DragPill.Content(process: process, title: content.title)
+        return DragTooltip(process: process, title: content.title)
     }
 
     private var orderedRows: [NavRow] {

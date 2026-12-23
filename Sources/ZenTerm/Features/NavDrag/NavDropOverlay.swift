@@ -1,19 +1,19 @@
 import AppKit
 
-// Drawn over the window during a drag: the pill of what is in hand, and in the tab bar and the nav the target that takes
+// Drawn over the window during a drag: the tooltip naming what is in hand, and in the tab bar and the nav the target that takes
 // the drop, the one that refuses it, or the line where a reorder lands.
 final class NavDropOverlay: NSView {
     private let target = NSView()
     private let line = InsertionLine()
-    private var pill: DragPill?
-    private var pillSize = CGSize.zero
+    private var tooltip: ChromeTooltip?
+    private var tooltipSize = CGSize.zero
 
     var shown: NavDropPlan.Shown = .nothing {
         didSet { if shown != oldValue { show() } }
     }
 
     // Measured with autoresizing off: a 0x0 autoresizing frame conflicts with the card's own constraints.
-    init(carrying content: DragPill.Content?) {
+    init(carrying content: DragTooltip?) {
         super.init(frame: .zero)
         wantsLayer = true
         target.wantsLayer = true
@@ -23,13 +23,15 @@ final class NavDropOverlay: NSView {
         target.layer?.cornerRadius = ChromeMetrics.Radius.control
         for view in [target, line] { addSubview(view) }
         guard let content else { return }
-        let pill = DragPill(content)
-        pill.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(pill)
-        pill.layoutSubtreeIfNeeded()
-        pill.translatesAutoresizingMaskIntoConstraints = true
-        pillSize = pill.fittingSize
-        self.pill = pill
+        let tooltip = ChromeTooltip(
+            label: content.title, shortcut: nil, style: .title, process: content.process, detail: content.detail)
+        tooltip.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(tooltip)
+        tooltip.layoutSubtreeIfNeeded()
+        tooltip.translatesAutoresizingMaskIntoConstraints = true
+        tooltip.layer?.opacity = 0
+        tooltipSize = tooltip.fittingSize
+        self.tooltip = tooltip
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -40,11 +42,11 @@ final class NavDropOverlay: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     // `point` is measured from this view's top left.
-    func movePill(to point: CGPoint) {
-        guard let pill else { return }
-        let frame = DragPill.frame(of: pillSize, at: point, in: bounds)
-        pill.frame = backingAlignedRect(frame, options: .alignAllEdgesNearest)
-        if pill.layer?.opacity == 0 { Motion.fade(pill, to: 1) }
+    func moveTooltip(to point: CGPoint) {
+        guard let tooltip else { return }
+        let frame = DragTooltip.frame(of: tooltipSize, at: point, in: bounds)
+        tooltip.frame = backingAlignedRect(frame, options: .alignAllEdgesNearest)
+        if tooltip.layer?.opacity == 0 { Motion.fade(tooltip, to: 1) }
     }
 
     private func show() {

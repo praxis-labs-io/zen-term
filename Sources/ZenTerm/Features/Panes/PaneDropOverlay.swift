@@ -89,7 +89,7 @@ final class PaneDropOverlay: NSView {
 
     // Measured with autoresizing off: a 0x0 autoresizing frame conflicts with the card's own constraints.
     private func showTag(_ text: String, for mark: PaneDropMark) {
-        let tag = ChromeTooltip(label: text, shortcut: nil)
+        let tag = ChromeTooltip(label: text, shortcut: nil, tone: mark.tone == .takes ? .takes : .refused)
         tag.translatesAutoresizingMaskIntoConstraints = false
         addSubview(tag)
         tag.layoutSubtreeIfNeeded()

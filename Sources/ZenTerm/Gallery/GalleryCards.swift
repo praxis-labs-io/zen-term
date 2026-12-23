@@ -144,6 +144,19 @@ import WorktreeKit
                                 shortcut: nil, style: .paragraph)
                         ]),
                     GallerySection.Row(
+                        label: "Tooltip with chip",
+                        samples: [
+                            ChromeTooltip(
+                                label: "zsh", shortcut: nil, style: .title, process: .workspace,
+                                detail: "~/Dev/zen-term")
+                        ]),
+                    GallerySection.Row(
+                        label: "Tooltip on a drop",
+                        samples: [
+                            ChromeTooltip(label: "Bottom Drawer", shortcut: nil, tone: .takes),
+                            ChromeTooltip(label: "No Room", shortcut: nil, tone: .refused),
+                        ]),
+                    GallerySection.Row(
                         label: "Link preview",
                         samples: [LinkPreviewView(url: "https://example.com/docs/config/general#window-chrome")]),
                 ])

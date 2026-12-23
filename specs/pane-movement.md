@@ -282,7 +282,7 @@ slot, and neither is a slot that would leave every pane where it is.
 An open drawer takes a drop anywhere on it. A closed drawer takes it in the outermost 20 points of its edge of the
 tab, and there the layout's root edge is the 20 points inside that band. A drawer is no target for its own pane. A
 drawer shows a 20 point bar along its edge of the tab, open, hidden or empty. An empty one reads Bottom Drawer or Right
-Drawer. One that holds a pane reads Swaps With and the occupant's name.
+Drawer. One that holds a pane reads Swaps With and the occupant's name. The label sits beside the bar, on an accent fill.
 
 A pane header and a pane's padding do not move the window, in the top row too. The window moves by the sidebar, the
 tab bar and the gutter. In the titlebar's strip a `TitlebarStillView` covers each card, because there AppKit ignores
@@ -301,8 +301,8 @@ what the card's views answer. Escape during a press on a header ends that press,
 - **A layout already short of room refuses every slot,** since no frame can be previewed for it. The keyboard move
   still applies its own rule.
 
-**What a drag shows.** A pill follows the pointer through every drag, of a pane, a tab or a workspace: the icon and
-the title of what is dragged. The dragged pane dims in place, and no area is drawn over it. The panes on screen hold
+**What a drag shows.** A tooltip follows centered below the pointer through every drag, of a pane, a tab or a workspace:
+the icon and the title of what is dragged, and for a pane what its header shows after the name. The dragged pane dims in place, and no area is drawn over it. The panes on screen hold
 still until the drop. Each mark means one thing:
 
 - **An area inside a pane** is that part of that pane. An edge drop is the half the dragged pane takes. A swap is the
@@ -321,8 +321,8 @@ token.
 - **A reorder** lands past each other chip or block whose middle the pointer passed, the rule `WorkspaceTabStrip`
   has (`ReorderSlot`). A drop on the thing's own place does nothing.
 - **A press on a chip** selects its tab on the release, when it did not become a drag.
-- **A hold** lasts `Motion.dragHold`, 1 second, and only a pane has one. A dragged tab never changes the shown tab or
-  workspace before its drop. A tab with no room for the pane is marked refused and still shows, since its drawers may
+- **A hold** lasts `Motion.dragHold`, 1 second. A pane held over a chip or row shows its tab or workspace. A tab held
+  over a row shows that workspace, and a workspace has no hold. A tab with no room for the pane is marked refused and still shows, since its drawers may
   take it. A tab in Focus Mode is marked refused and does not show. Neither does anything on another machine.
 - **A tab dropped on a pane, or on the bar of a workspace it is not in,** does nothing. It moves by the row.
 - **A new tab in the pane's own workspace** follows the only-pane rule: its row is marked refused, and the bar's empty end takes

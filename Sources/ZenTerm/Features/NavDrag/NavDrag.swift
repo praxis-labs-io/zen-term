@@ -1,6 +1,6 @@
 import AppKit
 
-// One drag over the window: the pill of what is in hand, and in the tab bar and the nav what lies under the pointer,
+// One drag over the window: the tooltip naming what is in hand, and in the tab bar and the nav what lies under the pointer,
 // its mark, and what shows once the pointer rests.
 final class NavDrag {
     private let overlay: NavDropOverlay
@@ -14,7 +14,7 @@ final class NavDrag {
 
     // `answer` takes a point in `host`'s coordinates, from its top left.
     init(
-        over host: NSView, carrying content: DragPill.Content? = nil, clock: MainClock,
+        over host: NSView, carrying content: DragTooltip? = nil, clock: MainClock,
         answer: @escaping (CGPoint) -> NavDropPlan.Answer, show: @escaping (NavDropPlan.Place) -> Void
     ) {
         overlay = NavDropOverlay(carrying: content)
@@ -29,7 +29,7 @@ final class NavDrag {
     func move(to windowPoint: NSPoint) {
         NSCursor.closedHand.set()
         let point = overlay.convert(windowPoint, from: nil)
-        overlay.movePill(to: point)
+        overlay.moveTooltip(to: point)
         let next = answer(point)
         overlay.shown = next.shows
         let held = under.holds
