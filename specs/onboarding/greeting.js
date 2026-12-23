@@ -181,21 +181,20 @@ function greet(startWorkspace) {
   part(
     ".waves",
     [
-      { opacity: 0, transform: "scaleY(.45)" },
-      { opacity: 0.92, transform: "scaleY(1.05)", offset: 0.38 },
-      { opacity: 0.65, transform: "scaleY(.94)" },
+      { opacity: 0 },
+      { opacity: 0.92, offset: 0.38 },
+      { opacity: 0.65 },
     ],
     5700,
     0,
     "ease-in-out",
   );
-  splash.querySelector(".waves").style.transformOrigin = "center";
   part(
     ".halo",
     [
-      { opacity: 0, transform: "scale(.5)" },
-      { opacity: 1, transform: "scale(1.12)", offset: 0.4 },
-      { opacity: 0.7, transform: "scale(1)" },
+      { opacity: 0 },
+      { opacity: 1, offset: 0.4 },
+      { opacity: 0.7 },
     ],
     3800,
     0,
