@@ -75,6 +75,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var between: [ControlAddress.Pane]?
     /// `pane.move` puts the pane at this edge of the layout, at full height or width. Sent as `layout_edge`.
     public var layoutEdge: PaneSide?
+    /// `pane.move` trades this pane's place with another tiled pane of its tab.
+    public var swap: ControlAddress.Pane?
     /// `page.open` keeps the page open after its parent closes. Sent as `outlive_parent`.
     public var outliveParent: Bool?
 
@@ -91,7 +93,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         edge: ListResult.Drawer? = nil, drawer: ListResult.Drawer? = nil, cwd: String? = nil, command: String? = nil,
         outliveParent: Bool? = nil, step: Int? = nil, toward: PaneSide? = nil, arrangement: PaneArrangement? = nil,
         scratch: Bool? = nil, beside: ControlAddress.Pane? = nil, side: PaneSide? = nil,
-        between: [ControlAddress.Pane]? = nil, layoutEdge: PaneSide? = nil
+        between: [ControlAddress.Pane]? = nil, layoutEdge: PaneSide? = nil, swap: ControlAddress.Pane? = nil
     ) {
         self.workspace = workspace
         self.path = path
@@ -137,6 +139,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         self.side = side
         self.between = between
         self.layoutEdge = layoutEdge
+        self.swap = swap
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -151,7 +154,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         case exactPath = "exact_path"
         case script, after, float, url, timeout, edge, drawer, cwd, command, step
         case toward, arrangement, scratch
-        case beside, side, between
+        case beside, side, between, swap
         case layoutEdge = "layout_edge"
         case outliveParent = "outlive_parent"
     }

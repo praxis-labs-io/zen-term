@@ -3,7 +3,7 @@ import PaneKit
 import TabKit
 
 extension ControlResponder {
-    // `beside`, `between` and `layout_edge`: a place in a tab's layout, as a drag of the pane's header picks one.
+    // `beside`, `between`, `swap` and `layout_edge`: a place in a tab's layout, as a drag of the pane's header picks one.
     func movePaneToASlot(_ request: ControlRequest) -> ControlReply {
         terminalOrPage(request).flatMap { window, own, token in
             landing(of: request, moving: token, from: own, in: window).flatMap { id, slot in
@@ -12,24 +12,29 @@ extension ControlResponder {
                 }
                 let following = request.args.focus == true
                 let found = window.pane(token: token) ?? window.page(token: token).map { ($0.tab, $0.page) }
-                if tab.isZoomed, found?.pane.location != .float {
-                    return .failure(Self.focusModeRefusal(moving: token))
-                }
-                if id == own, found?.pane.location == .tree {
-                    return place(token, at: slot, in: id, of: window, following: following)
-                }
-                let move = window.workspacesCoordinator.movePane(token, to: .tab(id), at: slot, following: following)
-                switch move {
-                case .failure(let refusal): return .failure(Self.error(refusal, moving: token))
-                case .success(let landed):
-                    guard let tab = window.controller(landed) else {
-                        return .failure(ControlError(.notFound, "Pane \(token) closed as it moved."))
-                    }
-                    if following { raise(window) }
-                    window.layOutUnmounted(tab)
-                    return .success(layout(of: tab, landed, in: window))
+                let route = PaneSlotRoute(
+                    isZoomed: tab.isZoomed, location: found?.pane.location, staysInItsTab: id == own)
+                switch route {
+                case .focusMode: return .failure(Self.focusModeRefusal(moving: token))
+                case .place: return place(token, at: slot, in: id, of: window, following: following)
+                case .move: return move(token, to: id, at: slot, of: window, following: following)
                 }
             }
+        }
+    }
+
+    private func move(
+        _ token: Int, to id: TabID, at slot: PaneSlot, of window: WindowController, following: Bool
+    ) -> ControlReply {
+        switch window.workspacesCoordinator.movePane(token, to: .tab(id), at: slot, following: following) {
+        case .failure(let refusal): return .failure(Self.error(refusal, moving: token))
+        case .success(let landed):
+            guard let tab = window.controller(landed) else {
+                return .failure(ControlError(.notFound, "Pane \(token) closed as it moved."))
+            }
+            if following { raise(window) }
+            window.layOutUnmounted(tab)
+            return .success(layout(of: tab, landed, in: window))
         }
     }
 
@@ -71,7 +76,12 @@ extension ControlResponder {
             return tiled(beside, for: request, in: window).flatMap { target in
                 let slot = window.controller(target.tab)?.slot(beside: target.token, Direction(side))
                 return slot.map { .success((target.tab, $0)) }
-                    ?? .failure(Self.notInALayout(target.token))
+                    ?? .failure(PaneSlotRoute.notInALayout(target.token))
+            }
+        }
+        if let other = args.swap {
+            return tiled(other, for: request, in: window).flatMap { target in
+                swapSlot(token, with: target, from: own, in: window).map { (own, $0) }
             }
         }
         let neighbors = args.between ?? []
@@ -80,18 +90,26 @@ extension ControlResponder {
                 guard first.tab == second.tab,
                     let slot = window.controller(first.tab)?.slot(between: first.token, and: second.token, for: token)
                 else {
-                    return .failure(
-                        ControlError(
-                            .refused,
-                            "Pane \(token) did not move. Panes \(first.token) and \(second.token) are not neighbors "
-                                + "in a row or column."))
+                    return .failure(PaneSlotRoute.notNeighbors(moving: token, first.token, second.token))
                 }
                 return .success((first.tab, slot))
             }
         }
     }
 
-    // A pane another is placed against, which must be tiled in a tab of the moved pane's window.
+    private func swapSlot(
+        _ token: Int, with target: (tab: TabID, token: Int), from own: TabID, in window: WindowController
+    ) -> Result<PaneSlot, ControlError> {
+        let moving = window.pane(token: token)?.pane ?? window.page(token: token)?.page
+        if let refusal = PaneSlotRoute.refusal(
+            swapping: token, location: moving?.location, with: target.token, sharesTab: target.tab == own)
+        {
+            return .failure(refusal)
+        }
+        return window.controller(own)?.slot(swapping: target.token).map { .success($0) }
+            ?? .failure(PaneSlotRoute.notInALayout(target.token))
+    }
+
     private func tiled(
         _ address: ControlAddress.Pane, for request: ControlRequest, in window: WindowController
     ) -> Result<(tab: TabID, token: Int), ControlError> {
@@ -99,17 +117,11 @@ extension ControlResponder {
         args.pane = address
         let target = ControlRequest(id: request.id, cmd: request.cmd, args: args, caller: request.caller)
         return terminalOrPage(target).flatMap { found, tab, token in
-            guard found === window else {
-                return .failure(ControlError(.refused, "A pane cannot move to another window."))
-            }
-            let pane = window.pane(token: token)?.pane ?? window.page(token: token)?.page
-            return pane?.location == .tree ? .success((tab, token)) : .failure(Self.notInALayout(token))
+            let pane = found.pane(token: token)?.pane ?? found.page(token: token)?.page
+            let refusal = PaneSlotRoute.refusal(
+                against: token, location: pane?.location, sharesWindow: found === window)
+            return refusal.map { .failure($0) } ?? .success((tab, token))
         }
-    }
-
-    static func notInALayout(_ token: Int) -> ControlError {
-        ControlError(
-            .badRequest, "Pane \(token) is not in a tab's layout, so nothing can be placed against it.")
     }
 
     static func focusModeRefusal(moving token: Int) -> ControlError {

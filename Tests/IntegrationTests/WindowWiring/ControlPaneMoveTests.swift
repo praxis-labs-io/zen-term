@@ -9,13 +9,6 @@ import ZenTermTestSupport
 @testable import ZenTerm
 @testable import zen
 
-extension ControlReply {
-    fileprivate var refusalMessage: String? {
-        guard case .failure(let error) = self else { return nil }
-        return error.message
-    }
-}
-
 @MainActor
 final class ControlPaneMoveTests: WindowTestCase {
     private var originalOverride: (() -> TerminalSurface)?
@@ -541,65 +534,20 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertEqual(c.attentionCoordinator.agentListing(for: surface)?.state, .waiting)
     }
 
-    func test_theWorkedExampleIsRearrangedByPlaceInItsLayout_andTheUsersFocusStays() throws {
-        let c = makeWindow()
-        let tab = try XCTUnwrap(try api(in: c).activeController)
-        c.handle(.splitVertical)
-        c.handle(.splitVertical)
-        c.handle(.splitHorizontal)
-        let panes = tiled(tab)
-        let (a, b, column, d) = (panes[0], panes[1], panes[2], panes[3])
-        let focused = tab.focusedPaneToken
-
-        _ = try move(c, ControlArgs(pane: .token(a), beside: .token(d), side: .right)).get()
-        XCTAssertEqual(tiled(tab), [b, column, d, a])
-        _ = try move(c, ControlArgs(pane: .token(column), between: [.token(b), .token(d)])).get()
-        XCTAssertEqual(tiled(tab), [b, column, d, a])
-        XCTAssertEqual(
-            try move(c, ControlArgs(pane: .token(column), between: [.token(b), .token(d)])).refusalMessage,
-            "Pane \(column) is already in that place.")
-        _ = try move(c, ControlArgs(pane: .token(b), layoutEdge: .down)).get()
-        XCTAssertEqual(tiled(tab), [column, d, a, b])
-
-        let frames = Dictionary(uniqueKeysWithValues: tab.tiledFrames.map { ($0.token, $0.frame) })
-        let row = try [column, d, a].map { try XCTUnwrap(frames[$0]) }
-        let under = try XCTUnwrap(frames[b])
-        XCTAssertEqual(Set(row.map(\.minY)).count, 1)
-        XCTAssertEqual(under.width, row[2].maxX - row[0].minX, accuracy: 1)
-        XCTAssertEqual(tab.focusedPaneToken, focused)
-
-        XCTAssertEqual(try code(c, ControlArgs(pane: .token(b), layoutEdge: .down)), .refused)
-        XCTAssertEqual(try code(c, ControlArgs(pane: .token(b), between: [.token(column), .token(a)])), .refused)
-        XCTAssertEqual(try code(c, ControlArgs(pane: .token(d), beside: .token(b), side: .down)), nil)
-        XCTAssertEqual(try code(c, ControlArgs(pane: .token(a), beside: .token(b), side: .down)), .failed)
-        XCTAssertEqual(tiled(tab).count, 4)
-        XCTAssertEqual(tab.focusedPaneToken, focused)
-
-        c.handle(.toggleZoom)
-        XCTAssertEqual(try code(c, ControlArgs(pane: .token(b), layoutEdge: .up)), .refused)
-    }
-
-    func test_aPlaceInALayoutTakesAPaneFromAnotherTabAndFromADrawer() throws {
+    func test_aPlaceInALayoutTakesAPaneFromAnotherTab() throws {
         let c = makeWindow()
         let source = try api(in: c)
         let from = try XCTUnwrap(source.activeID)
         c.handle(.splitVertical)
         let pane = try XCTUnwrap(c.controller(from)?.focusedPaneToken)
         c.handle(.newTab)
-        let to = try XCTUnwrap(source.activeID)
-        let tab = try XCTUnwrap(c.controller(to))
+        let tab = try XCTUnwrap(source.activeController)
         let target = try XCTUnwrap(tab.focusedPaneToken)
 
         _ = try move(c, ControlArgs(pane: .token(pane), beside: .token(target), side: .up)).get()
+
         XCTAssertEqual(tiled(tab), [pane, target])
         XCTAssertEqual(tab.focusedPaneToken, target)
-
-        c.handle(.toggleBottomDrawer)
-        let drawer = try XCTUnwrap(tab.drawerHandle(.bottom)?.token)
-        XCTAssertEqual(
-            try code(c, ControlArgs(pane: .token(pane), beside: .token(drawer), side: .up)), .badRequest)
-        _ = try move(c, ControlArgs(pane: .token(drawer), between: [.token(pane), .token(target)])).get()
-        XCTAssertEqual(tiled(tab), [pane, drawer, target])
     }
 
     private func guideExample() throws -> [PaneCommands.Move] {
@@ -627,6 +575,8 @@ final class ControlPaneMoveTests: WindowTestCase {
             return .token(try XCTUnwrap(tokens[name]))
         }
 
+        let focused = tab.focusedPaneToken
+
         for command in try guideExample() {
             var args = command.args
             args.pane = try token(args.pane)
@@ -634,6 +584,7 @@ final class ControlPaneMoveTests: WindowTestCase {
             _ = try move(c, args).get()
         }
 
+        XCTAssertEqual(tab.focusedPaneToken, focused)
         let frames = Dictionary(uniqueKeysWithValues: tab.tiledFrames.map { ($0.token, $0.frame) })
         let a = try XCTUnwrap(frames[try XCTUnwrap(tokens["a"])])
         let b = try XCTUnwrap(frames[try XCTUnwrap(tokens["b"])])

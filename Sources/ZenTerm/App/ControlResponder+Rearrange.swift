@@ -7,14 +7,15 @@ extension ControlResponder {
         let args = request.args
         let isToAContainer = args.edge != nil || args.scratch == true || args.tab != nil && args.layoutEdge == nil
         let ways = [
-            args.toward != nil, args.beside != nil, args.between != nil, args.layoutEdge != nil, isToAContainer,
-            args.newTab == true,
+            args.toward != nil, args.beside != nil, args.between != nil, args.swap != nil, args.layoutEdge != nil,
+            isToAContainer, args.newTab == true,
         ]
         guard ways.filter({ $0 }).count == 1, args.edge == nil || args.scratch != true,
             args.tab == nil || isToAContainer || args.layoutEdge != nil, (args.beside == nil) == (args.side == nil),
             args.between.map({ $0.count == 2 }) != false, args.workspace == nil || args.newTab == true
         else { return .failure(ControlError(.badRequest, Self.paneMoveNeeds)) }
-        if args.beside != nil || args.between != nil || args.layoutEdge != nil { return movePaneToASlot(request) }
+        let namesAPlace = args.beside != nil || args.between != nil || args.swap != nil || args.layoutEdge != nil
+        if namesAPlace { return movePaneToASlot(request) }
         guard let side = args.toward else { return movePaneToAContainer(request) }
         return rearrange(PaneRearrangement(moving: side), for: request)
     }

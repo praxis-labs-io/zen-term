@@ -826,6 +826,10 @@ final class PaneCanvasController: NSObject {
         leafID(token: token).map { .edge(of: $0, side) }
     }
 
+    func slot(swapping token: Int) -> PaneSlot? {
+        leafID(token: token).map { .swap(with: $0) }
+    }
+
     func slot(between first: Int, and second: Int, for moving: Int) -> PaneSlot? {
         guard let a = leafID(token: first), let b = leafID(token: second) else { return nil }
         return tree.divider(between: a, and: b, placing: leafID(token: moving)).map(PaneSlot.divider)

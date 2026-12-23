@@ -62,6 +62,7 @@ final class PaneMoveCommandTests: XCTestCase {
         }
         XCTAssertEqual(
             try move("31", "--between", "api", "7").args, ControlArgs(pane: 31, between: ["api".pane, 7]))
+        XCTAssertEqual(try move("31", "--swap", "logs").args, ControlArgs(pane: 31, swap: "logs".pane))
         XCTAssertEqual(try move("31", "--edge", "down").args, ControlArgs(pane: 31, layoutEdge: .down))
         XCTAssertEqual(
             try move("31", "--tab", "w1.t3", "--edge", "up").args,
@@ -74,6 +75,7 @@ final class PaneMoveCommandTests: XCTestCase {
             ["31", "--left-of", "5", "--right-of", "6"], ["31", "--above", "5", "--below", "5"],
             ["31", "--left-of", "5", "--dir", "up"], ["31", "--right-of", "5", "--tab", "w1.t3"],
             ["31", "--above", "5", "--edge", "up"], ["31", "--between", "5", "6", "--tab", "w1.t3"],
+            ["31", "--swap", "5", "--dir", "up"], ["31", "--swap", "5", "--tab", "w1.t3"],
             ["31", "--edge", "left", "--new-tab"], ["31", "--edge", "left", "--drawer", "right"],
             ["31", "--edge", "left", "--scratch"], ["31", "--edge", "top"],
         ] {

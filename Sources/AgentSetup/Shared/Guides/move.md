@@ -5,6 +5,7 @@
 | step a pane left, right, up or down | `zen pane move tests --dir left` |
 | put a pane beside another | `zen pane move tests --right-of api`, or `--left-of`, `--above`, `--below` |
 | put a pane between two neighbors | `zen pane move tests --between api logs` |
+| trade two panes' places | `zen pane move tests --swap api` |
 | give a pane a whole edge of the tab | `zen pane move tests --edge down` |
 | flip, rotate or even out a row or column | `zen pane arrange tests --rotate` |
 | send a pane to another tab | `zen pane move tests --tab w1.t3` |
@@ -60,11 +61,12 @@ zen pane move tests --dir left
   and D, at full height.
 - At the edge of the tab, the move is refused.
 
-The other three name the place:
+The others name the place:
 
 ```sh
 zen pane move tests --right-of api               # the right half of api
 zen pane move tests --between api logs           # on the divider between them
+zen pane move tests --swap api                   # tests and api trade places
 zen pane move tests --edge down                  # the whole bottom edge
 zen pane move tests --tab w1.t3 --edge left
 ```
@@ -76,6 +78,8 @@ zen pane move tests --tab w1.t3 --edge left
   one move takes one of them.
 - Those four and `--between` use the tab their panes are in, so a pane can come
   from another tab. `--edge` uses the pane's own tab, or the `--tab` one.
+- `--swap` takes two tiled panes of one tab. Every row and column keeps its
+  size.
 
 `zen pane arrange <pane>` changes the pane's row or column, not its place:
 
@@ -138,9 +142,8 @@ zen pane move tests --new-tab --workspace api       # to a new tab in another wo
 - An agent's float panes go with its pane. A page it floated stays in the tab it
   left, and ends if that tab closes.
 - A tab closes when its last tiled pane leaves, and a workspace when its last tab
-  does. A drawer or Scratch still running there ends with the tab, so that move
-  is refused until you pass `--force`. Pass it only when the user asked for what
-  it ends.
+  does. A move never stops a program: when a drawer, Scratch or float there is
+  running one, the tab stays and a new shell takes the pane's place.
 - Leaving a tab ends Focus Mode there. A tab in Focus Mode takes no pane from
   another tab, and a move to a place in its layout is refused.
 
@@ -159,7 +162,9 @@ zen pane move tests --left-of api                # out, beside a tiled pane
   place the moved pane left, so the two swap and nothing ends.
 - A hidden drawer shows when a pane moves in. Scratch stays hidden unless you
   pass `--focus`, and its program keeps running.
-- A tab's only tiled pane can't go into that tab's own empty drawer or Scratch.
+- A tab's only tiled pane can go into its own empty drawer or Scratch. What
+  that drawer or Scratch starts when first shown, a configured command or a
+  shell, takes the pane's place.
 - `--dir` and `arrange` act on tiled panes only. Bring a pane out with `--tab`
   and its own tab, or a place: `--left-of`, `--between`, `--edge` and the like.
 - The output lists tiled panes only. `zen list` shows the rest.
@@ -235,8 +240,7 @@ combination of flags exits 2. A pane move's message can start with
 | `are not neighbors in a row or column` | `refused` | name two neighbors, or use `--right-of` or the like |
 | `is in Focus Mode. Exit Focus Mode` | `refused` | ask the user to exit Focus Mode in that tab |
 | `only one in its tab, so a new tab would hold what this one does` | `refused` | leave it where it is |
-| `The layout needs a pane` | `refused` | split the tab first, or keep the pane in the layout |
-| `It is the last pane in its tab. Closing that tab would stop` | `refused` | ask the user, then pass `--force` |
+| `two panes swap only inside one` | `refused` | move one into the other's tab first |
 | `cannot move to another window` | `refused` | pick a place in the pane's or tab's window |
 | `cannot move to another machine` | `refused` | pick a place on the same machine |
 | `is not connected, so its workspaces can't change` | `refused` | tell the user |
@@ -260,5 +264,5 @@ combination of flags exits 2. A pane move's message can start with
 | `No ZenTerm window is open`, `No tab is open`, `No pane is open` | `not_found` | tell the user |
 | `panes are named`, `open workspaces`, `is the name of pane` | `ambiguous` | use the address or token, or the folder |
 
-The Move Pane To and Move Tab To pickers and the mouse drag are the user's. Each
-place they reach has a command above, so look for no other.
+The Move Pane To and Move Tab To pickers, the header buttons and the mouse drag
+are the user's. Each place they reach has a command above, so look for no other.

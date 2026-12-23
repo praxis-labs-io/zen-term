@@ -728,6 +728,8 @@ final class TabController: NSObject {
 
     func slot(beside token: Int, _ side: Direction) -> PaneSlot? { paneCanvas.slot(beside: token, side) }
 
+    func slot(swapping token: Int) -> PaneSlot? { paneCanvas.slot(swapping: token) }
+
     func slot(between first: Int, and second: Int, for moving: Int) -> PaneSlot? {
         paneCanvas.slot(between: first, and: second, for: moving)
     }

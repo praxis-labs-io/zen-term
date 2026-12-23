@@ -9,10 +9,10 @@ extension PaneCommands {
     struct Move: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Move a pane in its tab's layout, or to another tab, a new tab, a drawer or Scratch.",
-            discussion: "Pass one of --dir, --left-of, --right-of, --above, --below, --between, --edge, --tab, "
-                + "--new-tab, --drawer and --scratch. --tab can go with --drawer, --scratch or --edge to name another tab's. With "
+            discussion: "Pass one of --dir, --left-of, --right-of, --above, --below, --between, --swap, --edge, "
+                + "--tab, --new-tab, --drawer and --scratch. --tab can go with --drawer, --scratch or --edge to name another tab's. With "
                 + "--left-of, --right-of, --above or --below it takes that half of the pane named. With --between it "
-                + "goes on the divider between two neighbors. With --edge it takes that edge of the layout at full "
+                + "goes on the divider between two neighbors. With --swap it trades places with a pane of its own tab. With --edge it takes that edge of the layout at full "
                 + "height or width. With --dir it exchanges places with the pane beside it, joins the row or column beside it, or leaves its own, and refuses at the edge of the tab. With "
                 + "--tab or --new-tab it joins the end of that tab's layout with its program still running, in the "
                 + "same window and on the same machine, and prints that tab's layout. --tab with the own tab of a "
@@ -42,6 +42,9 @@ extension PaneCommands {
 
         @Option(parsing: .upToNextOption, help: "Two neighbor panes of a row or column, to go between them.")
         var between: [ControlAddress.Pane] = []
+
+        @Option(help: "A pane of the same tab to trade places with.")
+        var swap: ControlAddress.Pane?
 
         @Option(help: "left, right, up or down: that edge of the layout.")
         var edge: PaneSide?
@@ -75,19 +78,19 @@ extension PaneCommands {
                 workspace: workspace.map(CommandPath.workspace), tab: tab, focus: focus ? true : nil,
                 pane: target.pane, newTab: newTab ? true : nil, edge: drawer, toward: dir,
                 scratch: scratch ? true : nil, beside: halves.first?.pane, side: halves.first?.side,
-                between: between.isEmpty ? nil : between, layoutEdge: edge)
+                between: between.isEmpty ? nil : between, layoutEdge: edge, swap: swap)
         }
 
         func validate() throws {
             _ = try target.required()
             let toContainer = drawer != nil || scratch || tab != nil && edge == nil
-            let ways = [dir != nil, !between.isEmpty, edge != nil, toContainer, newTab]
+            let ways = [dir != nil, !between.isEmpty, swap != nil, edge != nil, toContainer, newTab]
             guard ways.filter({ $0 }).count + halves.count == 1, drawer == nil || !scratch,
                 tab == nil || toContainer || edge != nil
             else {
                 throw ValidationError(
-                    "Pass one of --dir, --left-of, --right-of, --above, --below, --between, --edge, --tab, --new-tab, "
-                        + "--drawer and --scratch.")
+                    "Pass one of --dir, --left-of, --right-of, --above, --below, --between, --swap, --edge, --tab, "
+                        + "--new-tab, --drawer and --scratch.")
             }
             guard between.isEmpty || between.count == 2 else { throw ValidationError("--between takes two panes.") }
             guard workspace == nil || newTab else { throw ValidationError("--workspace goes with --new-tab.") }
