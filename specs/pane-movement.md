@@ -282,7 +282,7 @@ slot, and neither is a slot that would leave every pane where it is.
 An open drawer takes a drop anywhere on it. A closed drawer takes it in the outermost 20 points of its edge of the
 tab, and there the layout's root edge is the 20 points inside that band. A drawer is no target for its own pane. A
 drawer shows a 20 point bar along its edge of the tab, open, hidden or empty. An empty one reads Bottom Drawer or Right
-Drawer. One that holds a pane reads Swaps With and the occupant's name. The label sits beside the bar, on an accent fill.
+Drawer. One that holds a pane reads Swaps With and the drawer's name. The label sits beside the bar, on an accent fill.
 
 A pane header and a pane's padding do not move the window, in the top row too. The window moves by the sidebar, the
 tab bar and the gutter. In the titlebar's strip a `TitlebarStillView` covers each card, because there AppKit ignores
