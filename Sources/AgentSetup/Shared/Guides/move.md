@@ -45,6 +45,9 @@ make a row, and the column holds C over D:
 +---+---+---+
 ```
 
+A row or column left with one pane goes away, and that pane takes its place:
+move D out and C stands at full height beside B.
+
 `--dir` steps a pane one place:
 
 ```sh
