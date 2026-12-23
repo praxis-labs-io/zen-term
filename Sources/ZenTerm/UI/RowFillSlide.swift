@@ -87,6 +87,23 @@ final class RowFillSlide {
         resolve(mark)
     }
 
+    // The next row to take `mark` slides from `frame`, in host coordinates, as from a row that had just lost it.
+    func seedDeparture(_ mark: Mark, from frame: CGRect) {
+        guard let track = tracks[mark] else { return }
+        let stop = Motion.FillStop(frame: frame, color: fill(of: mark, on: nil).cgColor)
+        depart(track, row: nil, from: stop, generation: track.generation)
+    }
+
+    // Where `mark` is drawn now, in host coordinates: on its row, or on its way there.
+    func shownFrame(of mark: Mark) -> CGRect? {
+        slidingFrame(of: mark) ?? tracks[mark]?.marked.flatMap(frame)
+    }
+
+    func slidingFrame(of mark: Mark) -> CGRect? {
+        guard let track = tracks[mark], track.arriving != nil else { return nil }
+        return inFlightStop(of: leader(of: track) ?? track)?.frame
+    }
+
     var holdsKeyboardFocus: Bool { rows.allObjects.contains { $0.hasKeyboardFocus } }
 
     // A slide carries only its own mark's fill; a row keeping another mark paints that one over it.
@@ -252,10 +269,9 @@ final class RowFillSlide {
         return Motion.FillStop(frame: frame, color: color)
     }
 
+    // From the views, because a list just mounted has not placed its layers yet.
     private func frame(of row: ListRow) -> CGRect? {
-        guard let host, host.window != nil, row.window === host.window, let hostLayer = host.layer,
-            let rowLayer = row.layer, !row.bounds.isEmpty
-        else { return nil }
-        return hostLayer.convert(rowLayer.bounds, from: rowLayer)
+        guard let host, host.window != nil, row.window === host.window, !row.bounds.isEmpty else { return nil }
+        return host.convert(row.bounds, from: row)
     }
 }
