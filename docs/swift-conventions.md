@@ -32,6 +32,10 @@ its press and leaves `mouseUp` to `super` hands the release to its superview, so
 release fires under a click on its own button. Choose only on a release whose press the view took
 (`ListRow`).
 
+**An unhandled `mouseDown` also reaches a sibling behind the view.** A card over a `BackdropView` that
+leaves a press to `super` hands it to the backdrop, which dismisses. A card over a backdrop is a
+`CardView`, which takes the press. The views in it still get their own.
+
 **Some keys never reach `keyDown`, because key-equivalent dispatch takes them first.** Ctrl-Return
 goes to a context-menu equivalent, Ctrl-/ is offered to the first view in the hierarchy (and beeps),
 and a command key can arrive only through `doCommand(by:)`. `GhosttyHostView.performKeyEquivalent`

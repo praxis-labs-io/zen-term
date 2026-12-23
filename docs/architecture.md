@@ -340,10 +340,10 @@ the path. A drawer's pane on a swap slot is the tiled pane's `movePane` to that 
 `pane.move` with `beside`, `between`, `swap` or `layout_edge` reaches the same slots (`ControlResponder+PaneSlot`).
 
 `NavDrags` runs a window's drags over the tab bar and the nav, of a pane, a tab or a workspace. At each move it hands
-the chip and row frames to `NavDropPlan`, a pure type that answers what shows, what a release does, and what a rest
-there shows. `NavDrag` draws that answer in a `NavDropOverlay` over the window and waits out the rest. The overlay also
+the chip and row frames to `NavDropPlan`, a pure type that answers what shows, what a release does, and what holding
+a pane there shows. `NavDrag` draws that answer in a `NavDropOverlay` over the window and waits out the hold. The overlay also
 holds the `DragPill` that follows the pointer through every drag. A dragged pane
-also has its tab's `PaneDrag`, which starts again in the tab a rest shows. A target in the bar or the nav wins over a
+also has its tab's `PaneDrag`, which starts again in the tab a hold shows. A target in the bar or the nav wins over a
 slot. A drop runs `movePane`, `moveTab`, `stepTab` or `moveWorkspace`, so its refusals are the commands'. A pane that
 closes ends its drag through `onPaneTokensReleased`.
 

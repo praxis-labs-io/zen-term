@@ -24,6 +24,7 @@ enum Motion {
     static let fadeDuration: CFTimeInterval = 0.18
     static let entranceFadeDuration: CFTimeInterval = 0.11
     static let hoverIntent: TimeInterval = 0.45
+    static let dragHold: TimeInterval = 1
     static let entranceScale: CGFloat = 0.97
     static let zoomScale: CGFloat = 0.9
 

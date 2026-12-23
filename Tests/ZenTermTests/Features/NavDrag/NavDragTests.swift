@@ -30,25 +30,25 @@ final class NavDragTests {
     @Test func aPlaceShowsOnceThePointerRestsOnIt_andOnlyOnce() {
         let drag = drag()
         drag.move(to: point(10))
-        clock.advance(by: Motion.hoverIntent - 0.01)
+        clock.advance(by: Motion.dragHold - 0.01)
         drag.move(to: point(20))
         #expect(shown.isEmpty)
         clock.advance(by: 0.01)
         #expect(shown == [.tab(TabID(1))], "moving inside one place does not start the wait again")
         drag.move(to: point(30))
-        clock.advance(by: Motion.hoverIntent * 2)
+        clock.advance(by: Motion.dragHold * 2)
         #expect(shown.count == 1)
     }
 
     @Test func aPlaceThePointerLeavesDoesNotShow() {
         let drag = drag()
         drag.move(to: point(10))
-        clock.advance(by: Motion.hoverIntent / 2)
+        clock.advance(by: Motion.dragHold / 2)
         drag.move(to: point(110))
-        clock.advance(by: Motion.hoverIntent * 0.75)
+        clock.advance(by: Motion.dragHold * 0.75)
         #expect(shown.isEmpty, "the second place starts its own wait")
         drag.move(to: point(500))
-        clock.advance(by: Motion.hoverIntent * 2)
+        clock.advance(by: Motion.dragHold * 2)
         #expect(shown.isEmpty)
     }
 

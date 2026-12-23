@@ -91,20 +91,4 @@ struct PaneDropAreasTests {
         #expect(mark(.swap(with: PaneID(9))) == nil)
         #expect(mark(.divider(SplitID(9))) == nil)
     }
-
-    @Test func aDrawerIsABarAlongItsEdgeOfTheTab_labeledOnBothEdges() {
-        let tab = CGRect(x: 0, y: 0, width: 1000, height: 600)
-        let thickness = PaneDropAreas.barThickness
-        #expect(
-            PaneDropAreas.bar(.bottom, in: tab, label: "Bottom Drawer")
-                == PaneDropMark(
-                    shape: .bar(CGRect(x: 0, y: 600 - thickness, width: 1000, height: thickness), .bottom),
-                    label: "Bottom Drawer"))
-        #expect(
-            PaneDropAreas.bar(.right, in: tab, label: "Swaps With htop")
-                == PaneDropMark(
-                    shape: .bar(CGRect(x: 1000 - thickness, y: 0, width: thickness, height: 600), .right),
-                    label: "Swaps With htop"))
-        #expect(thickness > 2 * line, "a bar that thin reads as an insertion line")
-    }
 }

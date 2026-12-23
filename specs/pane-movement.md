@@ -322,7 +322,9 @@ token.
 
 - **A reorder** lands past each other chip or block whose middle the pointer passed, the rule `WorkspaceTabStrip`
   has (`ReorderSlot`). A drop on the thing's own place does nothing.
-- **A hold** lasts `Motion.hoverIntent`. A tab with no room for the pane is marked refused and still shows, since its drawers may
+- **A press on a chip** selects its tab on the release, when it did not become a drag.
+- **A hold** lasts `Motion.dragHold`, 1 second, and only a pane has one. A dragged tab never changes the shown tab or
+  workspace before its drop. A tab with no room for the pane is marked refused and still shows, since its drawers may
   take it. A tab in Focus Mode is marked refused and does not show. Neither does anything on another machine.
 - **A tab dropped on a pane, or on the bar of a workspace it is not in,** does nothing. It moves by the row.
 - **A new tab in the pane's own workspace** follows the only-pane rule: its row is marked refused, and the bar's empty end takes

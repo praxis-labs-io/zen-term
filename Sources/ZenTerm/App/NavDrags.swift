@@ -14,7 +14,7 @@ final class NavDrags {
     private unowned let owner: WindowController
     private var drag: NavDrag?
     private var dragged: Dragged?
-    // The tab on screen, whose layout previews a dragged pane too. Resting on a chip or a row changes it.
+    // The tab on screen, whose layout previews a dragged pane too. Holding the pane over a chip or a row changes it.
     private var layout: TabController?
     private var coversPanes = false
     private var opensTabHere = true
@@ -124,17 +124,15 @@ final class NavDrags {
 
     // The pane's drag goes on in the layout of the tab that shows.
     private func show(_ place: NavDropPlan.Place) {
-        guard let dragged, let drag else { return }
-        if case .pane(let token) = dragged { layout?.dragPane(token, .cancelled, at: lastPoint) }
+        guard case .pane(let token) = dragged, let drag else { return }
+        layout?.dragPane(token, .cancelled, at: lastPoint)
         switch place {
         case .tab(let id): owner.reveal(id)
         case .workspace(let id): owner.activate(id)
         }
         arrivals = [:]
-        if case .pane(let token) = dragged {
-            layout = owner.activeController
-            layout?.dragPane(token, .began, at: lastPoint)
-        }
+        layout = owner.activeController
+        layout?.dragPane(token, .began, at: lastPoint)
         drag.move(to: lastPoint)
     }
 

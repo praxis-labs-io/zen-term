@@ -77,13 +77,13 @@ struct NavDropPlanTests {
         #expect(plan(.tab(tabs[1], in: one)).answer(at: at(chip: 0, 0.8)) == Plan.Answer())
     }
 
-    @Test func aTabMovesToAWorkspaceRow_andItsOwnRowTakesNothing() {
+    @Test func aTabMovesToAWorkspaceRow_andNoRowItRestsOnShows() {
         let plan = plan(.tab(tabs[0], in: one))
         #expect(
-            plan.answer(at: at(row: 3))
-                == Plan.Answer(
-                    shows: .takes(Self.row(3)), drop: .into(.workspace(four)), holds: .workspace(four)))
+            plan.answer(at: at(row: 3)) == Plan.Answer(shows: .takes(Self.row(3)), drop: .into(.workspace(four))))
         #expect(plan.answer(at: at(row: 0)) == Plan.Answer())
+        let away = self.plan(.tab(tabs[0], in: one), showing: four)
+        #expect(away.answer(at: at(row: 0)) == Plan.Answer(), "its own row, while another workspace shows")
     }
 
     @Test func aTabDroppedOnAPaneOrOnAnotherWorkspacesBarDoesNothing() {

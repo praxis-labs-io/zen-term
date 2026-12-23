@@ -104,7 +104,24 @@ final class TabDrawerDragTests {
         #expect(drawerDrops == ["a \(edge)"], "the dragged pane moves, focused or not")
     }
 
-    @Test func anOccupiedDrawerShowsTheSameBar_namingThePaneItSwapsOut_openOrHidden() throws {
+    @Test(arguments: [(DrawerEdge.bottom, 600.0, 985.0), (.right, 1978.0, 400.0)])
+    func aHiddenDrawerThatHoldsAPaneShowsTheBar_andAsksForTheSwap(_ edge: DrawerEdge, x: Double, y: Double) throws {
+        tab.toggleDrawer(edge)
+        tab.toggleDrawer(edge)
+        mounted.settle()
+        #expect(tab.drawerHandle(edge) != nil, "premise: the hidden drawer keeps its pane")
+
+        let mark = try #require(try drag("a", to: x, y), "a hidden drawer's edge showed no bar")
+        let bar =
+            edge == .bottom
+            ? CGRect(x: 0, y: 972, width: 1984, height: 20) : CGRect(x: 1964, y: 0, width: 20, height: 992)
+        #expect(mark.shape == .bar(bar, edge))
+        #expect(mark.label?.hasPrefix("Swaps With ") == true)
+        try drop("a", at: x, y)
+        #expect(drawerDrops == ["a \(edge)"])
+    }
+
+    @Test func anOpenDrawerThatHoldsAPaneShowsTheSameBar_namingThePaneItSwapsOut() throws {
         tab.toggleDrawer(.bottom)
         mounted.settle()
         let occupied = try drawn("drawer")

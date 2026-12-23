@@ -679,12 +679,11 @@ final class TabController: NSObject {
         return PaneDrag.Answer(target: .slot(slot), shows: mark)
     }
 
-    // A drawer shows its bar whether it is open, hidden or empty, and one that holds a pane names it.
     private func drawerAnswer(_ edge: DrawerEdge, in view: NSView) -> PaneDrag.Answer {
-        let name = edge == .bottom ? "Bottom Drawer" : "Right Drawer"
-        let label = drawers[edge].map { Self.swapLabel(naming: $0.panel.header?.content, else: name) } ?? name
-        return PaneDrag.Answer(
-            target: .drawer(edge), shows: PaneDropAreas.bar(edge, in: view.bounds, label: label))
+        let swap = drawers[edge].map {
+            Self.swapLabel(naming: $0.panel.header?.content, else: DrawerDrop.name(of: edge))
+        }
+        return PaneDrag.Answer(target: .drawer(edge), shows: DrawerDrop(edge: edge, swap: swap).mark(in: view.bounds))
     }
 
     private func frame(ofDragged token: Int, in view: NSView) -> CGRect? {

@@ -31,13 +31,6 @@ struct PaneDropAreas {
         }
     }
 
-    static func bar(_ edge: DrawerEdge, in tab: CGRect, label: String) -> PaneDropMark {
-        let bar = strip(of: tab, on: edge == .bottom ? .down : .right, thickness: barThickness)
-        return PaneDropMark(shape: .bar(bar, edge), label: label)
-    }
-
-    static let barThickness = ChromeMetrics.Spacing.s20
-
     private static func half(of frame: CGRect, on side: Direction) -> CGRect {
         let isSideways = side == .left || side == .right
         return strip(of: frame, on: side, thickness: (isSideways ? frame.width : frame.height) / 2)
