@@ -113,6 +113,7 @@ final class AgentOptIn {
 
     private func read(_ agent: ManagedAgent, _ result: Result<AgentSetupState, AgentSetupError>) {
         if interrupted.contains(agent), Self.couldBeInterrupted(result) { return }
+        interrupted.remove(agent)
         switch result {
         case .success(let state): settle(agent, state)
         case .failure(let error): statuses[agent] = .unreadable(error.message)

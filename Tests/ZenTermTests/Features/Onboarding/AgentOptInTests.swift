@@ -231,6 +231,9 @@ struct AgentOptInTests {
         optIn.begin {}
         #expect(optIn.status(of: .claude) == .existing(.newer))
         #expect(!optIn.isSelected(.claude))
+        fake.states[.claude] = .success(.notInstalled)
+        optIn.begin {}
+        #expect(optIn.status(of: .claude) == .available)
     }
 
     @Test func leavingPartwayConnectsNothingMore() {
