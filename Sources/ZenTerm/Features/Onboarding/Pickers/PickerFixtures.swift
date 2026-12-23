@@ -19,7 +19,8 @@ enum PickerFixtures {
         _ id: Int, _ name: String, branch: String, on machine: String? = nil, isWorktree: Bool = false
     ) -> RunningWorkspace {
         RunningWorkspace(
-            window: 0, id: WorkspaceID(raw: id), name: name, folder: URL(fileURLWithPath: "/Examples/\(branch)"),
+            window: 0, id: WorkspaceID(raw: id), name: name,
+            folder: URL(fileURLWithPath: "/Examples/\(branch)", isDirectory: true),
             isWorktree: isWorktree, removedWorktreeName: nil, originName: branch, machine: machine)
     }
 
