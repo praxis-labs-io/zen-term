@@ -1,4 +1,5 @@
 import AppKit
+import ControlProtocol
 import ServerTestSupport
 import TabKit
 import TerminalKit
@@ -36,31 +37,42 @@ final class MovedTabLabelTests: ServedSurfaceSuite {
         await expectPanes(3, labeled: target)
     }
 
-    @Test func aPaneMovedIntoScratchCarriesItsToolLabel_andLosesItOnTheWayOut() async throws {
+    @Test func aServedFloatDocksThroughPaneDock_andKeepsItsOutliveParentLabel() async throws {
+        let server = terminalServer()
         let window = WindowController(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: root.scratch,
-            terminalServer: terminalServer())
+            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 700), initialCWD: root.scratch,
+            terminalServer: server)
         window.mountAndStart()
         defer {
             window.windowWillClose(Notification(name: NSWindow.willCloseNotification))
             AttentionCenter.shared.forget(windowID: window.windowID)
         }
-        let workspace = window.workspaces[0]
-        window.handle(.splitVertical)
-        await expectPanes(2, labeled: workspace)
+        let tab = try #require(window.activeWorkspace.activeID)
+        let controller = try #require(window.controller(tab))
+        let parent = try #require(controller.paneHandles.first?.token)
+        let floatToken = try #require(window.openFloatPane(in: tab, running: nil, cwd: nil))
+        controller.updateRecord(pane: floatToken) { $0.parent = parent }
+        let floatSurface = try #require(window.pane(token: floatToken)?.pane.surface)
+        await waitUntil("the float terminal to launch on the server", timeout: Self.serverTimeout) {
+            server.address(of: floatSurface) != nil
+        }
+        let floatAddress = try #require(server.address(of: floatSurface))
 
-        window.handle(.movePaneToScratch)
-        await expectScratchTerminals(1)
+        let reply: ControlReply = await withCheckedContinuation { continuation in
+            ControlResponder(
+                windows: { [window] }, keyWindow: { window }, terminalAddress: { server.address(of: $0) }
+            ).respond(
+                to: ControlRequest(id: 1, cmd: .paneDock, args: ControlArgs(pane: .token(floatToken)))
+            ) { continuation.resume(returning: $0) }
+        }
 
-        window.handle(.movePaneToLayout)
-        await expectScratchTerminals(0)
-        await expectPanes(2, labeled: workspace)
-    }
-
-    private func expectScratchTerminals(_ count: Int) async {
-        await waitUntil("\(count) terminals labeled as Scratch", timeout: Self.serverTimeout) {
-            let terminals = try? await self.connection.terminals()
-            return terminals?.filter { $0.labels[ServerLabel.tool] == ServerLabel.scratchTool }.count == count
+        let bounds = try #require(try reply.get() as? PaneBoundsResult)
+        #expect(bounds.pane == floatToken)
+        #expect(bounds.address == floatAddress)
+        #expect(window.pane(token: floatToken)?.pane.location == .tree)
+        await waitUntil("the outlive-parent label to reach the server", timeout: Self.serverTimeout) {
+            let terminal = try? await self.connection.terminal(floatAddress)
+            return terminal?.endsWithParent == false && terminal?.labels[ServerLabel.outlivesParent] == "true"
         }
     }
 

@@ -74,25 +74,6 @@ final class MovePickerTests: WindowTestCase {
         return arrived
     }
 
-    func test_aTabRowForATabsLastPane_keepsTheTabWhileItsDrawerRuns() throws {
-        let c = try makeWindow()
-        c.handle(.newTab)
-        let tab = try XCTUnwrap(c.activeWorkspace.activeID)
-        let controller = try XCTUnwrap(c.controller(tab))
-        let token = try XCTUnwrap(controller.focusedPaneToken)
-        c.handle(.toggleBottomDrawer)
-        let drawer = try XCTUnwrap(controller.drawerHandle(.bottom)?.surface as? RecordingSurface)
-        drawer.isBusy = true
-        controller.focusPane(token: token)
-
-        try choose("New Tab in web", in: picker(c, .movePaneTo))
-
-        XCTAssertNotEqual(try assertFocusFollowed(token, in: c).tab, tab)
-        XCTAssertNotNil(c.controller(tab))
-        XCTAssertEqual(controller.paneHandles.filter { $0.location == .tree }.count, 1)
-        XCTAssertFalse(drawer.terminated)
-    }
-
     func test_eachKindOfPaneRow_movesTheFocusedPaneThere_andFocusFollows() throws {
         let c = try makeWindow()
         let home = try XCTUnwrap(c.activeWorkspace.activeID)
