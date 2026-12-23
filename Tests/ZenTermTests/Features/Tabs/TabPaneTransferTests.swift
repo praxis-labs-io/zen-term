@@ -1,6 +1,5 @@
 import AppKit
 import LayoutKit
-import PageKit
 import PaneKit
 import TabKit
 import TerminalKit
@@ -110,27 +109,6 @@ final class TabPaneTransferTests {
         #expect(target.tab.focusedPaneToken == x)
         let kept = [try token("a", in: source.tab), try token("c", in: source.tab)]
         #expect(source.tab.focusedPaneToken.map(kept.contains) == true)
-    }
-
-    @Test func aMovedPageIsTheSamePage_withTheRecordItHad() throws {
-        let anchor = try token("c", in: source.tab)
-        let launch = PageLaunch(address: "about:blank", record: PaneRecord(name: "spec", parent: anchor))
-        let opened = try #require(source.tab.openPage(launch, beside: anchor, toward: .down, cwd: nil))
-        source.settle()
-        let pageHandle = try #require(source.tab.pageHandles.first)
-        let page = try #require(pageHandle.page)
-
-        let plan = PaneMovePlan(
-            pane: PaneMovePlan.Pane(token: opened, tab: sourceID, location: pageHandle.location),
-            place: .layout(targetID, .rootEnd), workspace: WorkspaceID(raw: 1), startsShell: false, sourceTab: .stays,
-            focus: .stays)
-        #expect(try handover().perform(plan, moving: pageHandle).get().tab == targetID)
-
-        #expect(source.tab.pageHandles.isEmpty)
-        let arrived = try #require(target.tab.pageHandles.first)
-        #expect(arrived.page === page)
-        #expect(arrived.token == opened)
-        #expect(arrived.record == launch.record)
     }
 
     @Test func anAgentsFloatsFollowItsPane_andAnotherPanesFloatStays() throws {

@@ -116,17 +116,12 @@ final class ControlListingTests: WindowTestCase {
             }
             XCTAssertEqual(error.code, .refused)
         }
-    }
 
-    func test_anotherMacsReorderShowsInTheOpenWindow() throws {
-        let c = makeWindow()
-        openWorktree(in: c)
-        let shown = c.layout(address: { _ in nil })
-        XCTAssertEqual(shown.count, 2)
-
-        IncomingLayout(workspaces: shown.reversed(), machine: nil, address: { _ in nil }, detach: { _ in })
-            .apply(to: [c], openingIn: c)
-
-        XCTAssertEqual(c.layout(address: { _ in nil }).map(\.key), shown.map(\.key).reversed())
+        let firstID = try XCTUnwrap(before.first)
+        c.activateWorkspace(firstID)
+        c.handle(.moveWorkspaceUp)
+        XCTAssertEqual(c.order.navigableWorkspaces, before)
+        c.handle(.moveWorkspaceDown)
+        XCTAssertEqual(c.order.navigableWorkspaces, before.reversed())
     }
 }

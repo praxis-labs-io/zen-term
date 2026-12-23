@@ -1,3 +1,4 @@
+import LayoutKit
 import TabKit
 import TerminalKit
 import WorktreeKit
@@ -129,6 +130,49 @@ final class WorkspaceControllerTests: XCTestCase {
         XCTAssertEqual(target.activeID, TabID(2))
         XCTAssertTrue(target.controller(TabID(3)) === controller)
         XCTAssertEqual(target.title(TabID(3)), "editor")
+    }
+
+    func test_afterARestore_theSourceLacksTheMovedTab_andTheTargetHoldsItOnceWithNoRecipe() throws {
+        let config = Workspace(
+            title: "recipes", path: URL(fileURLWithPath: "/usr"),
+            tabs: [Workspace.Tab(name: "one"), Workspace.Tab(name: "two"), Workspace.Tab(name: "three")],
+            env: ["FROM": "recipes"])
+        let api = Workspace(title: "api", path: URL(fileURLWithPath: "/tmp"), tabs: config.tabs, env: [:])
+        let source = WorkspaceController(
+            id: WorkspaceID(raw: 1), isConfigured: true, name: "recipes", folder: config.path, firstTab: TabID(1))
+        let target = WorkspaceController(
+            id: WorkspaceID(raw: 2), isConfigured: true, name: "api", folder: api.path, firstTab: TabID(10))
+        for (index, raw) in [1, 2, 3].enumerated() {
+            let id = TabID(raw)
+            if index > 0 { source.append(id) }
+            let controller = makeController()
+            controller.workspaceEnv = config.env
+            controller.takeRecipe(config.tabs[index], at: index)
+            controller.start()
+            source.setController(controller, for: id)
+        }
+        let targetTab = makeController()
+        targetTab.start()
+        target.setController(targetTab, for: TabID(10))
+        let movedKey = try XCTUnwrap(source.controller(TabID(2))?.key)
+
+        let released = try XCTUnwrap(source.release(TabID(2)))
+        target.receive(released, as: TabID(2))
+
+        XCTAssertEqual(released.workspaceEnv, [:])
+        XCTAssertNil(released.recipeTab)
+        let restore = LayoutRestore(
+            document: LayoutDocument(workspaces: [
+                source.layout(address: { _ in nil }), target.layout(address: { _ in nil }),
+            ]),
+            live: [], views: [], configs: [config, api], repoRoot: { _ in nil })
+        let restored = try XCTUnwrap(restore.windows.first?.workspaces)
+        let restoredSource = try XCTUnwrap(restored.first { $0.layout.key == source.key })
+        let restoredTarget = try XCTUnwrap(restored.first { $0.layout.key == target.key })
+        XCTAssertEqual(restoredSource.layout.tabs.compactMap(\.recipe?.tab), [0, 2])
+        XCTAssertEqual(restored.flatMap(\.layout.tabs).filter { $0.key == movedKey }.count, 1)
+        let arrived = try XCTUnwrap(restoredTarget.layout.tabs.first { $0.key == movedKey })
+        XCTAssertNil(arrived.recipe)
     }
 
     func test_closeDropsTheTabAndItsController() {

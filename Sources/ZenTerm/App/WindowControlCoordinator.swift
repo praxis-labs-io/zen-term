@@ -317,13 +317,22 @@ final class WindowControlCoordinator {
         return nil
     }
 
-    func floatHeaderPressed(_ control: PaneHeader.Control) {
+    enum FloatHeaderAction: Equatable { case dock, moveScratchToLayout, close, ignore }
+
+    static func floatHeaderAction(for control: PaneHeader.Control, showsScratch: Bool) -> FloatHeaderAction {
         switch control {
+        case .dock: .dock
+        case .moveToLayout: showsScratch ? .moveScratchToLayout : .ignore
+        default: .close
+        }
+    }
+
+    func floatHeaderPressed(_ control: PaneHeader.Control) {
+        switch Self.floatHeaderAction(for: control, showsScratch: owner.floats.showsScratch) {
         case .dock: dockShownFloat()
-        case .moveToLayout:
-            guard owner.floats.showsScratch else { return }
-            owner.workspacesCoordinator.moveFocusedPane(.movePaneToLayout)
-        default: owner.requestCloseFloat()
+        case .moveScratchToLayout: owner.workspacesCoordinator.moveFocusedPane(.movePaneToLayout)
+        case .close: owner.requestCloseFloat()
+        case .ignore: break
         }
     }
 
@@ -359,6 +368,13 @@ final class WindowControlCoordinator {
         for peer in familyWindows { peer.controlCoordinator.closeChildren(of: tokens, terminals: !appliesElsewhere) }
     }
 
+    static func closingChildTokens(
+        of releasedParents: Set<Int>, isLive: (Int) -> Bool, panes: [PaneHandle]
+    ) -> [Int] {
+        let ended = releasedParents.filter { !isLive($0) }
+        return panes.filter { $0.closes(with: ended) }.map(\.token)
+    }
+
     // Async: a release lands mid-rebuild of the canvas it came from, which may hold a child too.
     // A parent another window built again by then is live under its old token.
     // A page lives only in this app, so the app closes it with its parent even where the server closes terminals.
@@ -368,11 +384,11 @@ final class WindowControlCoordinator {
         DispatchQueue.main.async { [weak owner] in
             guard let owner, !owner.didTearDown else { return }
             let control = owner.controlCoordinator
-            let parents = parents.filter { !NavRegistry.shared.isLive(token: $0) }
-            let pages = control.pages().map(\.page).filter { $0.record.closes(with: parents) }.map(\.token)
+            let pages = Self.closingChildTokens(
+                of: parents, isLive: NavRegistry.shared.isLive(token:), panes: control.pages().map(\.page))
             let held = terminals ? control.tabs.flatMap { control.panes(in: $0.id, of: $0.tab) } : []
-            let panes = held.filter { $0.closes(with: parents) }
-            for token in pages + panes.map(\.token) {
+            let panes = Self.closingChildTokens(of: parents, isLive: NavRegistry.shared.isLive(token:), panes: held)
+            for token in pages + panes {
                 guard let tab = control.pane(token: token)?.tab ?? control.page(token: token)?.tab else { continue }
                 control.removePane(token, in: tab, by: .agent)
             }

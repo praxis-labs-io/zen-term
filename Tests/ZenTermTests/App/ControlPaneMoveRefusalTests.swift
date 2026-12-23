@@ -1,4 +1,5 @@
 import ControlProtocol
+import TabKit
 import Testing
 import ZenTermTestSupport
 
@@ -93,5 +94,36 @@ struct ControlPaneMoveRefusalTests {
         }
         #expect(codes == [.refused, .refused, .failed, .badRequest, .badRequest])
         #expect(ControlResponder.error(.nothingToChange, placing: 5).message == "Pane 5 is already in that place.")
+    }
+
+    @Test func aTargetInAnotherWindowIsRefused_andSameWindowDestinationsResolve() throws {
+        if case .failure(let error) = ControlResponder.paneDestination(
+            tab: (TabID(2), false), workspace: nil, edge: nil, scratch: false)
+        {
+            #expect(error.code == .refused)
+            #expect(error.message == "A pane cannot move to another window.")
+        } else {
+            Issue.record("expected cross-window tab refusal")
+        }
+        if case .failure(let error) = ControlResponder.paneDestination(
+            tab: nil, workspace: (WorkspaceID(raw: 2), false), edge: nil, scratch: false)
+        {
+            #expect(error.code == .refused)
+            #expect(error.message == "A pane cannot move to another window.")
+        } else {
+            Issue.record("expected cross-window workspace refusal")
+        }
+        #expect(
+            try ControlResponder.paneDestination(
+                tab: (TabID(2), true), workspace: nil, edge: .bottom, scratch: false
+            ).get() == .drawer(.bottom, of: TabID(2)))
+        #expect(
+            try ControlResponder.paneDestination(
+                tab: (TabID(2), true), workspace: nil, edge: nil, scratch: true
+            ).get() == .scratch(of: TabID(2)))
+        #expect(
+            try ControlResponder.paneDestination(
+                tab: nil, workspace: (WorkspaceID(raw: 2), true), edge: nil, scratch: false
+            ).get() == .newTab(in: WorkspaceID(raw: 2)))
     }
 }
