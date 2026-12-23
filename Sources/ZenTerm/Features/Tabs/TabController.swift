@@ -677,16 +677,14 @@ final class TabController: NSObject {
                 of: token, at: point, in: view, within: area, landingIn: room, holdsPlace: source != nil),
             let mark = paneCanvas.dropAreas(in: view, layout: drawn).mark(
                 of: slot, drop,
-                swapLabel: { [paneCanvas] in Self.swapLabel(naming: paneCanvas.headerContent(of: $0), else: "Pane") })
+                swapLabel: { [paneCanvas] in Self.swapLabel(naming: paneCanvas.headerContent(of: $0)) })
         else { return nil }
         return PaneDrag.Answer(target: .slot(slot), shows: mark)
     }
 
     private func drawerAnswer(_ edge: DrawerEdge, in view: NSView) -> PaneDrag.Answer {
-        let swap = drawers[edge].map {
-            Self.swapLabel(naming: $0.panel.header?.content, else: DrawerDrop.name(of: edge))
-        }
-        return PaneDrag.Answer(target: .drawer(edge), shows: DrawerDrop(edge: edge, swap: swap).mark(in: view.bounds))
+        let drop = DrawerDrop(edge: edge, swaps: drawers[edge] != nil)
+        return PaneDrag.Answer(target: .drawer(edge), shows: drop.mark(in: view.bounds))
     }
 
     private func frame(ofDragged token: Int, in view: NSView) -> CGRect? {
@@ -705,8 +703,8 @@ final class TabController: NSObject {
 
     func token(tradingPlacesAt slot: PaneSlot) -> Int? { paneCanvas.token(tradingPlacesAt: slot) }
 
-    static func swapLabel(naming content: PaneHeader.Content?, else fallback: String) -> String {
-        "Swaps With \(content.flatMap { name(of: $0) } ?? fallback)"
+    static func swapLabel(naming content: PaneHeader.Content?) -> String {
+        "Swaps With \(content.flatMap { name(of: $0) } ?? "Pane")"
     }
 
     private static func name(of content: PaneHeader.Content) -> String? {

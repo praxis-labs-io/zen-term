@@ -191,7 +191,7 @@ Dock turns an agent float into a tiled pane that outlives its parent.
 - A float running on another machine is refused: a tab's tiled panes all run on the workspace's machine.
 
 - Dock Float acts only on the float that is showing. The command palette closes a float to open, so the palette
-  does not list it. The float's header has a Dock button beside its close button, which is the main path, and
+  does not list it. The float's header leads with a Dock button, which is the main path, and
   the command takes a shortcut in Settings. The button shows on an agent float only: not on Scratch or a tool
   float, and not on a float known to run on another machine than its workspace.
 - Dock hands the float's live surface to the tree: `PaneFloats.release(token:)` gives a `PaneInTransit` and
@@ -302,7 +302,7 @@ slot, and neither is a slot that would leave every pane where it is.
 An open drawer takes a drop anywhere on it. A closed drawer takes it in the outermost 20 points of its edge of the
 tab, and there the layout's root edge is the 20 points inside that band. A drawer is no target for its own pane. A
 drawer shows a 20 point bar along its edge of the tab, open, hidden or empty. An empty one reads Bottom Drawer or Right
-Drawer. One that holds a pane reads Swaps With and the occupant's name. The label sits beside the bar, on an accent fill.
+Drawer. One that holds a pane reads Swaps With and the drawer's name. The label sits beside the bar, on an accent fill.
 
 A pane header and a pane's padding do not move the window, in the top row too. The window moves by the sidebar, the
 tab bar and the gutter. In the titlebar's strip a `TitlebarStillView` covers each card, because there AppKit ignores

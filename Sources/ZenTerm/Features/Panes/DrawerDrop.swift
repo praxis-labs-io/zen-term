@@ -4,8 +4,7 @@ import CoreGraphics
 // is open, hidden or empty.
 struct DrawerDrop {
     let edge: DrawerEdge
-    // Names the pane the drop swaps out, held in a hidden drawer too.
-    let swap: String?
+    let swaps: Bool
 
     static func name(of edge: DrawerEdge) -> String { edge == .bottom ? "Bottom Drawer" : "Right Drawer" }
 
@@ -18,6 +17,7 @@ struct DrawerDrop {
             case .bottom: CGRect(x: bounds.minX, y: bounds.maxY - thickness, width: bounds.width, height: thickness)
             case .right: CGRect(x: bounds.maxX - thickness, y: bounds.minY, width: thickness, height: bounds.height)
             }
-        return PaneDropMark(shape: .bar(bar, edge), label: swap ?? Self.name(of: edge))
+        let name = Self.name(of: edge)
+        return PaneDropMark(shape: .bar(bar, edge), label: swaps ? "Swaps With \(name)" : name)
     }
 }
