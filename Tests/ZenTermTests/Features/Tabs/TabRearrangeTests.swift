@@ -178,9 +178,9 @@ final class TabRearrangeTests {
         switch refusal {
         case .notAgentFloat: .notStarted
         case .notStarted: .focusMode
-        case .focusMode: .otherMachine("studio")
+        case .focusMode: .otherMachine("drews-macbook-pro-16.local")
         case .otherMachine: .noRoom
-        case .noRoom: .serverNeedsUpdate(machine: "studio")
+        case .noRoom: .serverNeedsUpdate(machine: "drews-macbook-pro-16.local")
         case .serverNeedsUpdate: .serverFailed("The request timed out.")
         case .serverFailed: .serverUnconfirmed
         case .serverUnconfirmed: .outlivesParentNow(after: .noRoom)
@@ -196,7 +196,7 @@ final class TabRearrangeTests {
         case .sameDrawer: .sameScratch
         case .sameScratch: .onlyPane
         case .onlyPane: .otherMachine("drews-macbook-pro-16.local")
-        case .otherMachine: .offline("studio")
+        case .otherMachine: .offline("drews-macbook-pro-16.local")
         case .offline: .focusMode
         case .focusMode: .noRoom
         case .noRoom: .notStarted
