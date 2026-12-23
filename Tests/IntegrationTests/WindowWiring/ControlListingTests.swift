@@ -88,28 +88,34 @@ final class ControlListingTests: WindowTestCase {
         XCTAssertEqual(workspace.tabs[0].panes.count, 1)
     }
 
-    func test_workspaceMove_answersTheNewOrder_keepsTheActiveWorkspace_andRefusesAtTheEnd() throws {
+    func test_workspaceMove_answersTheNewOrder_keepsTheActiveWorkspace_andRefusesAtTheEnd_orForALoneWorktree() throws {
         let c = makeWindow()
         openWorktree(in: c)
         let active = c.activeWorkspaceID
-        func move(by step: Int) throws -> ControlReply {
+        let first = try XCTUnwrap(c.workspaces.first?.name)
+        func move(_ workspace: String, by step: Int) throws -> ControlReply {
             var reply: ControlReply?
             ControlResponder(windows: { [c] }, keyWindow: { c }).respond(
-                to: ControlRequest(id: 1, cmd: .workspaceMove, args: ControlArgs(workspace: "alpha: one", step: step))
+                to: ControlRequest(id: 1, cmd: .workspaceMove, args: ControlArgs(workspace: workspace, step: step))
             ) { reply = $0 }
             return try XCTUnwrap(reply)
         }
         let before = c.order.navigableWorkspaces
 
-        let moved = try XCTUnwrap(try move(by: -1).get() as? WorkspaceMoveResult)
+        let moved = try XCTUnwrap(try move(first, by: 1).get() as? WorkspaceMoveResult)
 
         XCTAssertEqual(moved.workspaces.first?.title, "alpha: one")
         XCTAssertEqual(moved.workspaces.first?.worktree?.name, "one")
         XCTAssertEqual(moved.workspaces.count, before.count)
         XCTAssertEqual(c.order.navigableWorkspaces, before.reversed())
         XCTAssertEqual(c.activeWorkspaceID, active)
-        guard case .failure(let error) = try move(by: -1) else { return XCTFail("a move past the end was answered") }
-        XCTAssertEqual(error.code, .refused)
+        for (workspace, step) in [(first, 1), ("alpha: one", 1)] {
+            guard case .failure(let error) = try move(workspace, by: step) else {
+                XCTFail("\(workspace) moved past its end")
+                continue
+            }
+            XCTAssertEqual(error.code, .refused)
+        }
     }
 
     func test_anotherMacsReorderShowsInTheOpenWindow() throws {
