@@ -168,8 +168,8 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
 
     func animateOut(completion: @escaping () -> Void) {
         guard dismiss.begin() else { return }
-        Motion.FloatFlight.cancel(on: card)
-        Motion.springScaleFade(card, appearing: false, completion: completion)
+        let resuming = Motion.FloatFlight.springResume(on: card)
+        Motion.springScaleFade(card, appearing: false, resuming: resuming, completion: completion)
     }
 
     func mount(in root: NSView, above floor: NSView, covering area: NSLayoutGuide) {
@@ -217,8 +217,12 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard !dismiss.isDismissing, cardArea.frame.contains(convert(point, from: superview)) else { return nil }
-        if usesWindowFlight, Motion.FloatFlight.isRunning(on: card) { return card }
+        let local = convert(point, from: superview)
+        guard !dismiss.isDismissing, cardArea.frame.contains(local) else { return nil }
+        if usesWindowFlight, Motion.FloatFlight.isRunning(on: card) {
+            let visible = Motion.FloatFlight.presentation(of: card)?.frame
+            return visible?.contains(convert(local, to: nil)) == true ? card : backdrop
+        }
         return super.hitTest(point)
     }
 }
