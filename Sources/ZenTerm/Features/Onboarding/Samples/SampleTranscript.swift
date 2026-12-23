@@ -18,24 +18,30 @@ final class SampleTranscript: NSView, ThemeReapplying {
         case output([Line])
     }
 
+    // Clips above the composer, so a conversation too long for its pane never runs into the prompt.
+    private let conversation = NSView()
     private var texts: [(label: NSTextField, lines: [Line])] = []
     private var requests: [NSView] = []
 
     // `composer` is the folder an agent's empty prompt names, below its conversation.
     init(_ blocks: [Block], composer: String? = nil) {
         super.init(frame: .zero)
-        wantsLayer = true
-        layer?.masksToBounds = true
+        conversation.wantsLayer = true
+        conversation.layer?.masksToBounds = true
+        pin(conversation, in: self)
+        conversation.topAnchor.constraint(equalTo: topAnchor).isActive = true
         var above: NSView?
         for block in blocks {
             let view = view(for: block)
-            pin(view)
+            pin(view, in: conversation)
             view.topAnchor.constraint(
-                equalTo: above?.bottomAnchor ?? topAnchor, constant: above == nil ? 0 : ChromeMetrics.Spacing.s12
+                equalTo: above?.bottomAnchor ?? conversation.topAnchor,
+                constant: above == nil ? 0 : ChromeMetrics.Spacing.s12
             ).isActive = true
             above = view
         }
-        if let composer { addComposer(composer) }
+        let floor = composer.map { addComposer($0) } ?? bottomAnchor
+        conversation.bottomAnchor.constraint(equalTo: floor).isActive = true
         reapplyTheme()
     }
 
@@ -71,12 +77,12 @@ final class SampleTranscript: NSView, ThemeReapplying {
         }
     }
 
-    private func addComposer(_ path: String) {
+    private func addComposer(_ path: String) -> NSLayoutYAxisAnchor {
         let top = Divider()
         let prompt = label([Self.waiting])
         let bottom = Divider()
         let place = label([[Span(text: path, tone: .subtle)]])
-        for view in [top, prompt, bottom, place] { pin(view) }
+        for view in [top, prompt, bottom, place] { pin(view, in: self) }
         let gap = ChromeMetrics.Spacing.s6
         NSLayoutConstraint.activate([
             prompt.topAnchor.constraint(equalTo: top.bottomAnchor, constant: gap),
@@ -84,14 +90,15 @@ final class SampleTranscript: NSView, ThemeReapplying {
             place.topAnchor.constraint(equalTo: bottom.bottomAnchor, constant: gap),
             place.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
+        return top.topAnchor
     }
 
-    private func pin(_ view: NSView) {
+    private func pin(_ view: NSView, in parent: NSView) {
         view.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(view)
+        parent.addSubview(view)
         NSLayoutConstraint.activate([
-            view.leadingAnchor.constraint(equalTo: leadingAnchor),
-            view.trailingAnchor.constraint(equalTo: trailingAnchor),
+            view.leadingAnchor.constraint(equalTo: parent.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: parent.trailingAnchor),
         ])
     }
 
