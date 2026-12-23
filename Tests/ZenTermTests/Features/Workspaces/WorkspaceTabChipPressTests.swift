@@ -42,10 +42,6 @@ final class WorkspaceTabChipPressTests {
         #expect(seen == ["select 1"])
     }
 
-    @Test func aPressAsksForNoFocus_soADragLeavesItOnTheSelectedTab() {
-        for chip in strip.chips { #expect(!chip.acceptsFirstResponder) }
-    }
-
     @Test func aDraggedChipMoves_andNeverSelects() throws {
         try send(.leftMouseDown, 50)
         try send(.leftMouseDragged, 900)
@@ -60,14 +56,23 @@ final class WorkspaceTabChipPressTests {
         #expect(seen.isEmpty)
     }
 
-    @Test func aDragCommitsAnOpenRename_beforeTheTabsMove() throws {
-        strip.beginRenamingSelected()
-        seen = []
+    @Test func aPressThatSelectsNothing_givesFocusBack_afterTheTabsMove() throws {
+        strip.chips[1].onPressEndedUnselected = { [weak self] in self?.seen.append("give back") }
         try send(.leftMouseDown, 50)
         try send(.leftMouseDragged, 900)
         try send(.leftMouseUp, 900)
-        #expect(!strip.isRenaming)
-        #expect(seen == ["rename 0", "move 1 to 2"])
+        try send(.leftMouseDown, 50)
+        try send(.leftMouseUp, 900)
+        #expect(seen == ["move 1 to 2", "give back", "give back"])
+    }
+
+    @Test func aClickAndADoubleClickKeepFocus() throws {
+        strip.chips[1].onPressEndedUnselected = { [weak self] in self?.seen.append("give back") }
+        for clicks in [1, 2] {
+            try send(.leftMouseDown, 50, clicks: clicks)
+            try send(.leftMouseUp, 50, clicks: clicks)
+        }
+        #expect(!seen.contains("give back"))
     }
 
     @Test func aDoubleClickSelects_thenRenames() throws {

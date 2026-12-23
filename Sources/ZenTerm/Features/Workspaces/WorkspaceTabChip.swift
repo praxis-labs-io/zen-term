@@ -15,6 +15,8 @@ final class WorkspaceTabChip: TabChip, NSTextFieldDelegate {
     var onDragBegan: (() -> Void)?
     var onDragged: ((CGFloat) -> Void)?
     var onDragEnded: (() -> Void)?
+    // AppKit focuses the chip on the press, so a press that ends without selecting has to give focus back.
+    var onPressEndedUnselected: (() -> Void)?
 
     private var defaultName = ""
     private(set) var opensFocused = false
@@ -90,8 +92,7 @@ final class WorkspaceTabChip: TabChip, NSTextFieldDelegate {
         showFocusRing(hasKeyboardFocus || isRenaming)
     }
 
-    // AppKit focuses a pressed view that accepts, and a press that becomes a drag must leave focus where it was.
-    override var acceptsFirstResponder: Bool { false }
+    override var acceptsFirstResponder: Bool { true }
 
     override func focusDidChange() { restyle() }
 
@@ -132,8 +133,8 @@ final class WorkspaceTabChip: TabChip, NSTextFieldDelegate {
     }
 
     private func select() {
-        window?.makeFirstResponder(self)
         onSelect?()
+        window?.makeFirstResponder(self)
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -149,11 +150,17 @@ final class WorkspaceTabChip: TabChip, NSTextFieldDelegate {
     }
 
     override func mouseUp(with event: NSEvent) {
+        guard dragStartX != nil else { return }
         dragStartX = nil
-        if press.end(inside: bounds.contains(convert(event.locationInWindow, from: nil))) { select() }
-        guard isDragging else { return }
-        isDragging = false
-        onDragEnded?()
+        if isDragging {
+            isDragging = false
+            onDragEnded?()
+        }
+        if press.end(inside: bounds.contains(convert(event.locationInWindow, from: nil))) {
+            select()
+        } else {
+            onPressEndedUnselected?()
+        }
     }
 
     func beginRename() {
