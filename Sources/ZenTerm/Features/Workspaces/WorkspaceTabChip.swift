@@ -15,10 +15,13 @@ final class WorkspaceTabChip: TabChip, NSTextFieldDelegate {
     var onDragBegan: (() -> Void)?
     var onDragged: ((CGFloat) -> Void)?
     var onDragEnded: (() -> Void)?
+    // AppKit focuses the chip on the press, so a press that ends without selecting has to give focus back.
+    var onPressEndedUnselected: (() -> Void)?
 
     private var defaultName = ""
     private(set) var opensFocused = false
     private(set) var isRemovable = false
+    private var press = TabChipPress()
     private var dragStartX: CGFloat?
     private var isDragging = false
     private var isCancellingRename = false
@@ -113,21 +116,25 @@ final class WorkspaceTabChip: TabChip, NSTextFieldDelegate {
 
     override func mouseDown(with event: NSEvent) {
         guard !isRenaming else { return super.mouseDown(with: event) }
-        if isSecondClickOfOwnPair(event) {
+        let isSecond = isSecondClickOfOwnPair(event)
+        press.begin(isSecondOfPair: isSecond)
+        if isSecond {
             beginRename()
             return
         }
-        onSelect?()
-        window?.makeFirstResponder(self)
         dragStartX = superview?.convert(event.locationInWindow, from: nil).x
         isDragging = false
     }
 
     override func accessibilityPerformPress() -> Bool {
         guard !isRenaming else { return false }
+        select()
+        return true
+    }
+
+    private func select() {
         onSelect?()
         window?.makeFirstResponder(self)
-        return true
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -136,16 +143,24 @@ final class WorkspaceTabChip: TabChip, NSTextFieldDelegate {
         if !isDragging {
             guard abs(offset) > 3 else { return }
             isDragging = true
+            press.becameDrag()
             onDragBegan?()
         }
         onDragged?(offset)
     }
 
     override func mouseUp(with event: NSEvent) {
+        guard dragStartX != nil else { return }
         dragStartX = nil
-        guard isDragging else { return }
-        isDragging = false
-        onDragEnded?()
+        if isDragging {
+            isDragging = false
+            onDragEnded?()
+        }
+        if press.end(inside: bounds.contains(convert(event.locationInWindow, from: nil))) {
+            select()
+        } else {
+            onPressEndedUnselected?()
+        }
     }
 
     func beginRename() {

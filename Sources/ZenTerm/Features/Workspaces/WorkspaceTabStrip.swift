@@ -236,6 +236,7 @@ final class WorkspaceTabStrip: NSView, ThemeReapplying {
             self.needsLayout = true
         }
         chip.onDragEnded = { [weak self] in self?.endDrag() }
+        chip.onPressEndedUnselected = { [weak self] in self?.focusSelectedChip() }
         return chip
     }
 
