@@ -190,9 +190,9 @@ struct NavDropPlanTests {
         #expect(down.answer(at: at(row: 3)) == Plan.Answer(), "never in the block below")
     }
 
-    @Test func aFoldedSectionReordersNothing() {
-        let shown = plan(
-            .workspace(one, isWorktree: false), rows: [Plan.Row(id: one, machine: nil, frame: Self.row(0))])
-        #expect(shown.answer(at: CGPoint(x: 100, y: 135)) == Plan.Answer())
+    @Test func aFoldedSectionReordersNothing_sinceItShowsOnlyTheCurrentRow() {
+        let folded = plan(
+            .workspace(four, isWorktree: false), rows: [Plan.Row(id: four, machine: nil, frame: Self.row(0))])
+        #expect(folded.answer(at: at(row: 0, 0.1)) == Plan.Answer())
     }
 }
