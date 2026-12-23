@@ -20,7 +20,7 @@ struct ControlRearrangeTests {
         #expect(refusal(.paneMove, ControlArgs(pane: 5)) == .badRequest)
         #expect(refusal(.paneMove, ControlArgs(pane: 5, toward: .left)) == .notFound)
         #expect(refusal(.paneArrange, ControlArgs(pane: 5)) == .badRequest)
-        #expect(refusal(.paneArrange, ControlArgs(pane: 5, arrangement: .rotate)) == .notFound)
+        #expect(refusal(.paneArrange, ControlArgs(pane: 5, arrangement: .equalize)) == .notFound)
     }
 
     @Test func eachRefusalHasItsCode() {
@@ -34,6 +34,6 @@ struct ControlRearrangeTests {
         #expect(PaneSide.allCases.map(PaneRearrangement.init(moving:)) == [.moveLeft, .moveRight, .moveUp, .moveDown])
         #expect(
             PaneArrangement.allCases.map(PaneRearrangement.init)
-                == [.flipVertical, .flipHorizontal, .rotate, .equalize, .equalizeAll])
+                == [.flipVertical, .flipHorizontal, .equalize, .equalizeAll])
     }
 }

@@ -55,7 +55,7 @@ final class CommandCatalogTests: XCTestCase {
                 "Focus Previous Pane", "Focus Next Pane",
                 "Resize Pane Left", "Resize Pane Down", "Resize Pane Up", "Resize Pane Right",
                 "Move Pane Left", "Move Pane Right", "Move Pane Up", "Move Pane Down",
-                "Flip Vertical", "Flip Horizontal", "Rotate Panes", "Equalize Panes", "Equalize All Panes",
+                "Flip Vertical", "Flip Horizontal", "Equalize Panes", "Equalize All Panes",
                 "Move Pane To…", "Move Pane to New Tab", "Move Pane to Bottom Drawer", "Move Pane to Right Drawer",
                 "Move Pane to Scratch", "Move Pane to Tab Layout", "Focus Mode", "Close Pane",
                 "Scroll Mode", "Find in Scrollback", "Find Selection",
@@ -163,7 +163,6 @@ final class CommandCatalogTests: XCTestCase {
             ReservedChord.renameTab.actionToken,
             ReservedChord.rearrangePanes(.flipVertical).actionToken,
             ReservedChord.rearrangePanes(.flipHorizontal).actionToken,
-            ReservedChord.rearrangePanes(.rotate).actionToken,
             ReservedChord.rearrangePanes(.equalize).actionToken,
             ReservedChord.rearrangePanes(.equalizeAll).actionToken,
             ReservedChord.renameWorkspace.actionToken,
@@ -287,7 +286,7 @@ final class CommandCatalogTests: XCTestCase {
 
     func test_theMoveCommandsShipOnArrows_andTheLayoutCommandsShipUnbound() {
         let shortcuts = PaneRearrangement.allCases.map { CommandCatalog.spec(for: .rearrangePanes($0)).shortcut }
-        XCTAssertEqual(shortcuts, ["⌘⇧⌥←", "⌘⇧⌥→", "⌘⇧⌥↑", "⌘⇧⌥↓", "", "", "", "", ""])
+        XCTAssertEqual(shortcuts, ["⌘⇧⌥←", "⌘⇧⌥→", "⌘⇧⌥↑", "⌘⇧⌥↓", "", "", "", ""])
         for change in PaneRearrangement.allCases {
             let chord = ReservedChord.rearrangePanes(change)
             XCTAssertTrue(chord.isEditableInSettings, change.commandTitle)

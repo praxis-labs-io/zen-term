@@ -3,7 +3,7 @@
 A person can rearrange what is open without closing and reopening it. A pane, a tab or a workspace is picked up
 and dropped in a slot, by keyboard, by mouse, or by `zen`.
 
-`PaneKit` holds the tree operations: `PaneTree.placing`, `moving`, `flippingRun`, `rotatingRun`, `equalizingRun` and
+`PaneKit` holds the tree operations: `PaneTree.placing`, `moving`, `flippingRun`, `equalizingRun` and
 `equalizingAllRuns`. A `PaneRearrangement` runs each of them but `placing` on a live tab, from its command,
 `pane.move` or `pane.arrange`. A pane drags by its header, a tab by its chip and a workspace by its nav row.
 
@@ -38,7 +38,7 @@ A page pane moves under every rule a terminal pane does.
   environment as any tab there does. Programs that are running keep running.
 - **A move that would push a pane under `PaneFloor` is refused** with a toast that names the floor. On an axis
   where the layout is already short of room, as beside a wide drawer, a move is refused only when it needs more.
-- **Focus Mode.** A directional move, a flip, a rotate and an equalize are refused with a toast while a pane is
+- **Focus Mode.** A directional move, a flip and an equalize are refused with a toast while a pane is
   zoomed, as split and resize are today. A move to another container exits Focus Mode first, and the pane arrives
   unzoomed.
 - **A tab's recipe main pane stays the same pane** through a move inside the tab. A main pane that leaves its tab
@@ -138,13 +138,11 @@ left leaves the column and sits between B and the column, at full height. C move
 | --- | --- | --- |
 | Flip Vertical | the nearest column above the focused pane | C and D exchange |
 | Flip Horizontal | the nearest row above the focused pane | the order becomes column, B, A |
-| Rotate Panes | the focused pane's own run | C and D sit side by side |
 | Equalize Panes | the focused pane's own run | C and D get equal height |
 | Equalize All Panes | every run in the tab | every run evens out |
 
-A flip reverses the members, and each member keeps its weight, so the result is a mirror. A flip or rotate with no
-matching run does nothing. Rotate is one way: a rotated run joins its parent run, so a second Rotate turns the
-larger run. An outer run on the same axis as an inner one is reached by focusing a pane that sits in
+A flip reverses the members, and each member keeps its weight, so the result is a mirror. A flip with no matching run
+does nothing. No command turns a row into a column: a drag to a pane's edge does that, with a preview. An outer run on the same axis as an inner one is reached by focusing a pane that sits in
 the outer run.
 
 ## Single-pane containers
@@ -345,7 +343,7 @@ duration comes from a chrome token.
 | --- | --- |
 | `pane.move` | a pane, and one of: a direction, a place in a layout, a tab, a new tab with an optional workspace, a drawer edge, Scratch |
 | `pane.dock` | a float pane |
-| `pane.arrange` | a pane, and one of: flip with an axis, rotate, equalize, equalize all |
+| `pane.arrange` | a pane, and one of: flip with an axis, equalize, equalize all |
 | `tab.move` | a tab, and one of: a step in the tab bar, a workspace |
 | `workspace.move` | a workspace and a step |
 
@@ -408,7 +406,7 @@ A pane is matched across Macs by its terminal address or page token.
 ## Tickets
 
 1. **PaneKit: runs and tree operations.** Run flattening and rebuilding, insert an existing leaf at a pane edge, a
-   run position or a root edge, remove without closing, the four directional rules, flip, rotate, equalize.
+   run position or a root edge, remove without closing, the four directional rules, flip, equalize.
    Done when: unit tests cover each rule on the worked example and on a row inside a column inside a row; a flatten
    then rebuild of any tree draws the same frames at gap 0; an insert into n members gives 1/(n+1); a flip mirrors
    weights; each test is shown to fail by breaking its rule in the source, since `bin/red-proof` cannot build a

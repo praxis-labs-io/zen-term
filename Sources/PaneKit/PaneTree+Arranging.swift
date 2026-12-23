@@ -5,14 +5,6 @@ extension PaneTree {
         changingRun(around: leaf, on: axis, newSplit: newSplit) { $0.reverse() }
     }
 
-    /// Turns the run that holds `leaf` as a member onto the other axis. Its members keep their order and weights. Nil
-    /// when `leaf` is the only pane.
-    public func rotatingRun(of leaf: PaneID, newSplit: () -> SplitID) -> PaneTree? {
-        changingRun(around: leaf, on: nil, newSplit: newSplit) {
-            $0.axis = $0.axis == .vertical ? .horizontal : .vertical
-        }
-    }
-
     /// Gives every member of the run that holds `leaf` as a member the same weight. Nil when `leaf` is the only pane.
     public func equalizingRun(of leaf: PaneID, newSplit: () -> SplitID) -> PaneTree? {
         changingRun(around: leaf, on: nil, newSplit: newSplit) { $0.equalize() }
