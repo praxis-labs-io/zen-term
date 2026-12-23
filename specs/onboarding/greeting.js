@@ -182,6 +182,7 @@ function greet(startWorkspace) {
     ".waves",
     [
       { opacity: 0 },
+      { opacity: 0.86, offset: 0.04 },
       { opacity: 0.92, offset: 0.38 },
       { opacity: 0.65 },
     ],
@@ -279,7 +280,7 @@ function greet(startWorkspace) {
   function drift(now) {
     if (!splash.isConnected || motionPreference.matches) return;
     loop = requestAnimationFrame(drift);
-    if (now - last < 40) return;
+    if (now - born > 2400 && now - last < 40) return;
     last = now;
     const age = Math.max(0, (now - born) / 1000);
     const t = (age - 2.6) * 0.43;
@@ -293,10 +294,15 @@ function greet(startWorkspace) {
     strands.forEach((el, i) => {
       const q = i / 25,
         k = q - 0.5;
+      if (age < 2.4) {
+        const travel = Math.max(0, (age - 0.08 - 0.22 * q) / (1.5 + 0.48 * q + 0.07 * sin(i * 2.4)));
+        el.style.strokeDasharray = `${800 * travel * (1.42 - 0.42 * travel)} 1200`;
+      } else if (el.style.strokeDasharray) el.style.removeProperty("stroke-dasharray");
+      const flutter = strength * sin(1.63 * t + 5.1 * q + 0.4 * sin(t * 0.71));
       const y = 150 + q * 144 + strength * (64 * sweep + 78 * k * fold);
-      const crest = -40 + q * 370 + strength * (118 * lift - 220 * k * (1 + fold) + 64 * tilt);
+      const crest = -40 + q * 370 + strength * (118 * lift - 220 * k * (1 + fold) + 64 * tilt) + 32 * flutter;
       const trough = 425 - q * 230 + strength * (96 * sin(0.94 * t + 2) + 185 * k * (1 + sweep));
-      const bend = 210 - 58 * q + strength * (42 * sin(t + q * 2.2) + 36 * k * lift + 42 * tilt);
+      const bend = 210 - 58 * q + strength * (42 * sin(t + q * 2.2) + 36 * k * lift + 42 * tilt) - 17 * flutter;
       const pivot = 346 + strength * (58 * fold + 18 * sin(t + q));
       el.setAttribute(
         "d",
@@ -307,14 +313,15 @@ function greet(startWorkspace) {
       const phase = (1 + t / (4.6 + i * 0.72) + i * 0.31) % 1;
       el.setAttribute("d", strands[index].getAttribute("d"));
       el.style.strokeDashoffset = String(58 - phase * 770);
-      el.style.opacity = String(strength * 0.75 * sin(Math.PI * phase) ** 2);
+      el.style.opacity = String(Math.min(1, Math.max(0, age - 2)) * strength * 0.75 * sin(Math.PI * phase) ** 2);
     });
     dust.forEach(({ el, x, y }, i) => {
       el.setAttribute("cx", x + strength * 7 * sin(t * 0.53 + i));
       el.setAttribute("cy", y + strength * (7 * sin(t * 0.8 + i * 2) + 12 * tilt));
       const flicker = 0.5 + 0.5 * sin(t * (1.3 + (i % 5) * 0.4) + i * 5);
       el.style.opacity = String(
-        (0.18 + 0.08 * (i % 6)) * (1 - mix) + mix * (0.11 + 0.13 * flicker + 0.48 * flicker ** 14),
+        Math.min(1, Math.max(0, (age - x / 430) * 2)) *
+          ((0.18 + 0.08 * (i % 6)) * (1 - mix) + mix * (0.11 + 0.13 * flicker + 0.48 * flicker ** 14)),
       );
       el.setAttribute("r", 0.6 + (i % 3) * 0.35 + mix * 0.42 * flicker ** 12);
     });
