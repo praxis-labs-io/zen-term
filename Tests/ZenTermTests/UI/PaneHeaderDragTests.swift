@@ -11,7 +11,6 @@ struct PaneHeaderDragTests {
         content: PaneHeader.Content(process: .shell, name: "zsh", path: "~/Dev"), controls: [.close],
         onControl: { _ in })
 
-    // Whether the drag kept the event from the pressed view.
     @discardableResult
     private func send(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) throws -> Bool {
         let event = try #require(

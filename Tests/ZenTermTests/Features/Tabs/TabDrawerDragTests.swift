@@ -7,7 +7,6 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-// A tab 2000 by 1000 with a beside b. Its content is 1984 by 992.
 @Suite(.leakChecked, .serialized, .scopedMotion)
 @MainActor
 final class TabDrawerDragTests {
@@ -65,7 +64,6 @@ final class TabDrawerDragTests {
         mounted.settle()
     }
 
-    // In the tab's content, from its top left, as a mark is.
     private func drawn(_ pane: String) throws -> CGRect {
         let frame = try #require(tab.geometry(in: mounted.root).byToken[try token(pane)]?.frame)
         let inWindow = tab.paneHandles.first { $0.surface.flatMap(address) == pane }?.location != .tree

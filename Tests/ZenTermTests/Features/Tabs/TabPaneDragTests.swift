@@ -7,7 +7,6 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-// The spec's worked example, 2000 by 1000: a row of a, b and a column that holds c over d.
 @Suite(.leakChecked, .serialized, .scopedMotion)
 @MainActor
 final class TabPaneDragTests {
@@ -59,7 +58,6 @@ final class TabPaneDragTests {
         return run(a, on: axis) + run(b, on: axis)
     }
 
-    // A point given from the canvas's top left, as the root view's window would report it.
     private func pointer(_ x: CGFloat, _ y: CGFloat) -> NSPoint {
         let gutter = ChromeMetrics.windowGutter
         return mounted.root.convert(NSPoint(x: gutter + x, y: mounted.root.bounds.height - gutter - y), to: nil)

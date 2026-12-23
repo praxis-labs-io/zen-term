@@ -11,7 +11,6 @@ struct MoveGuideTests {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Sources/AgentSetup/Shared/Guides/move.md")
 
-    // The commands of the `sh` blocks, and the ones the verb table quotes.
     private static func commands() throws -> [String] {
         var found: [String] = []
         var isShell = false

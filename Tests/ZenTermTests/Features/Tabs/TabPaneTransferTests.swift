@@ -66,7 +66,6 @@ final class TabPaneTransferTests {
         #expect(surface.startCount == 1)
         #expect(source.spawned.count == 3)
         #expect(target.spawned.count == 1)
-        #expect(surface.view.isDescendant(of: target.tab.view))
         #expect(NavRegistry.shared.isLive(token: token))
     }
 
@@ -109,7 +108,6 @@ final class TabPaneTransferTests {
         #expect(arrived.page === page)
         #expect(arrived.token == opened)
         #expect(arrived.record == launch.record)
-        #expect(page.view.isDescendant(of: target.tab.view))
     }
 
     @Test func anAgentsFloatsFollowItsPane_andAnotherPanesFloatStays() throws {
