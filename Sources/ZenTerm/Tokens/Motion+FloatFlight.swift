@@ -58,9 +58,13 @@ extension Motion {
             if let layer = view.layer { Motion.cancel(layer, keyPath: animationKey) }
         }
 
+        static func isRunning(on view: NSView) -> Bool {
+            view.layer.map { Motion.isRunning(on: $0, keyPath: animationKey) } ?? false
+        }
+
         static func presentation(of view: NSView) -> Pose? {
-            guard let parent = view.superview, let layer = view.layer,
-                Motion.isRunning(on: layer, keyPath: animationKey), let shown = layer.presentation()
+            guard isRunning(on: view), let parent = view.superview,
+                let shown = view.layer?.presentation()
             else { return nil }
             return Pose(frame: parent.convert(shown.frame, to: nil), opacity: shown.opacity)
         }

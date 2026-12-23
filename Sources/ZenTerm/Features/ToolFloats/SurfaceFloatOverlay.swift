@@ -222,6 +222,7 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard !dismiss.isDismissing, cardArea.frame.contains(convert(point, from: superview)) else { return nil }
+        if Motion.FloatFlight.isRunning(on: card) { return card }
         return super.hitTest(point)
     }
 }
