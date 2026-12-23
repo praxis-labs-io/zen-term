@@ -38,7 +38,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .splitVertical: return .splitVertical
             case .focusMode: return .toggleZoom
             case .dock: return .dockFloat
-            case .moveToLayout: return .movePaneToScratch
+            case .moveToLayout: return .movePaneToLayout
             case .close: return .closePane
             case .hideBottomDrawer: return DrawerEdge.bottom.toggleChord
             case .hideRightDrawer: return DrawerEdge.right.toggleChord
@@ -51,7 +51,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
             switch self {
             case .minimize: return "Minimize"
             case .end: return "Close"
-            case .moveToLayout: return "Move Pane to Tab Layout"
             case .hideBottomDrawer, .hideRightDrawer: return "Hide Drawer"
             case .hideScratch: return "Hide \(ToolFloat.scratch.title)"
             case .back: return "Back"

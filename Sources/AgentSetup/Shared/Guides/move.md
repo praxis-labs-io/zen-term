@@ -91,6 +91,8 @@ zen pane move tests --tab w1.t1                  # out again, to the end of a ta
 - A hidden drawer shows when a pane moves in.
 - A drawer holds one pane. A pane already there takes the exact place the moved
   pane left, so the two swap and nothing ends.
+- A tab's only tiled pane can go into its own empty drawer. A new shell, the one
+  that drawer starts when first shown, takes the pane's place in the layout.
 - It prints the tiled panes of the tab, so a pane in a drawer is not listed.
   `zen list` shows it.
 - The rules for a move to another tab apply. An empty drawer takes the last
@@ -100,7 +102,7 @@ A refusal exits 1 with a code:
 
 | Code | Means |
 | --- | --- |
-| `refused` | it is already in that drawer, it is the only pane in its tab's layout and that tab's drawer is empty, or a move to another tab would be refused |
+| `refused` | it is already in that drawer, or a move to another tab would be refused |
 | `bad_request` | it is a float, or the command names `--dir` or `--new-tab` too |
 | `not_found` | no pane or tab has that address, name or token |
 
@@ -118,6 +120,8 @@ zen pane move notes --drawer bottom          # out again, into a drawer
 - Scratch stays hidden when a pane moves in, unless you pass `--focus`.
 - Scratch holds one pane. A pane already there takes the exact place the moved
   pane left, so the two swap and nothing ends.
+- A tab's only tiled pane can go into its own empty Scratch. A new shell takes
+  the pane's place in the layout.
 - It prints the tiled panes of the tab, so a pane in Scratch is not listed.
   `zen list` shows it as a float.
 - The rules for a move to another tab apply, but Focus Mode in the target tab
@@ -128,7 +132,7 @@ A refusal exits 1 with a code:
 
 | Code | Means |
 | --- | --- |
-| `refused` | it is already in that Scratch, it is the only pane in its tab's layout and that tab's Scratch is empty, or a move to another tab would be refused |
+| `refused` | it is already in that Scratch, or a move to another tab would be refused |
 | `bad_request` | it is an agent's float, or the command names `--dir`, `--new-tab` or `--drawer` too |
 | `not_found` | no pane or tab has that address, name or token |
 

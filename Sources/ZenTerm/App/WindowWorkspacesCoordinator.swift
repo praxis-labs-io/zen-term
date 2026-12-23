@@ -247,22 +247,18 @@ final class WindowWorkspacesCoordinator {
         return workspace
     }
 
-    // A drawer's or Scratch's own command takes the pane it holds back to the tab's layout.
+    // While Scratch shows, its pane is the focused one.
     func moveFocusedPane(_ command: ReservedChord) {
         let workspace = owner.activeWorkspace
         guard !owner.offline.refuses(workspace, .move), let id = workspace.activeID,
             let tab = workspace.activeController
         else { return }
-        if command == .movePaneToScratch, owner.floats.showsScratch(in: id),
-            let pane = owner.floats.scratch(in: id)?.token
-        {
-            return movePaneByHand(pane, to: .tab(id))
-        }
-        guard let pane = tab.focusedPaneToken else { return }
+        let inScratch = owner.floats.showsScratch(in: id) ? owner.floats.scratch(in: id)?.token : nil
+        guard let pane = inScratch ?? tab.focusedPaneToken else { return }
         switch command {
-        case .movePaneToDrawer(let edge):
-            movePaneByHand(pane, to: tab.drawerHandle(edge)?.token == pane ? .tab(id) : .drawer(edge, of: nil))
+        case .movePaneToDrawer(let edge): movePaneByHand(pane, to: .drawer(edge, of: nil))
         case .movePaneToScratch: movePaneByHand(pane, to: .scratch(of: nil))
+        case .movePaneToLayout: movePaneByHand(pane, to: .tab(id))
         default: movePaneByHand(pane, to: .newTab(in: nil))
         }
     }
@@ -309,24 +305,14 @@ final class WindowWorkspacesCoordinator {
             guard let controller = owner.controller(tab), let workspace = owner.workspace(of: tab) else {
                 return .failure(.gone)
             }
-            if controller === source {
-                if found.pane.drawer == edge { return .failure(.sameDrawer) }
-                if isTiled, source.isSinglePane, source.drawerHandle(edge) == nil {
-                    return .failure(.onlyPaneInLayout)
-                }
-            }
+            if controller === source, found.pane.drawer == edge { return .failure(.sameDrawer) }
             (target, to) = (controller, workspace)
         case .scratch(let id):
             let tab = id ?? found.tab
             guard let controller = owner.controller(tab), let workspace = owner.workspace(of: tab) else {
                 return .failure(.gone)
             }
-            if controller === source {
-                if found.pane.location == .scratch { return .failure(.sameScratch) }
-                if isTiled, source.isSinglePane, owner.floats.scratch(in: tab) == nil {
-                    return .failure(.onlyPaneInLayout)
-                }
-            }
+            if controller === source, found.pane.location == .scratch { return .failure(.sameScratch) }
             (target, to) = (controller, workspace)
         }
         guard to.machineID == from.machineID else {
@@ -343,6 +329,10 @@ final class WindowWorkspacesCoordinator {
             case .some where slot == nil: return .failure(.noRoom)
             case .some, nil: break
             }
+        }
+        if isTiled, source.isSinglePane, target === source, let slot, occupant(of: slot) == nil {
+            startShell(in: slot)
+            guard occupant(of: slot) != nil else { return .failure(.notStarted) }
         }
         let displaced = slot.flatMap(occupant)
         let scratches = Set([found.tab, slot?.tab].compactMap(\.self).filter(owner.floats.showsScratch(in:)))
@@ -454,6 +444,13 @@ final class WindowWorkspacesCoordinator {
 
     private func occupant(of slot: Slot) -> PaneHandle? {
         slot.edge.map { owner.controller(slot.tab)?.drawerHandle($0) } ?? owner.floats.scratch(in: slot.tab)
+    }
+
+    // The shell an empty drawer or Scratch starts when first shown.
+    private func startShell(in slot: Slot) {
+        guard let tab = owner.controller(slot.tab) else { return }
+        if let edge = slot.edge { return tab.startDrawer(edge, command: nil, cwd: nil) }
+        TabPlace.startScratch(in: tab, of: slot.tab, in: owner, command: nil, cwd: nil, on: tab.machine())
     }
 
     private func releaseOccupant(of slot: Slot) -> TabController.Moved? {

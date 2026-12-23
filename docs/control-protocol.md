@@ -503,8 +503,10 @@ what it shows, its token and its address, and joins the end of the target's root
 A tab left with no tiled pane closes, and a workspace left with no tab closes. `force` lets that close end a
 drawer or Scratch that is running. The answer is the layout of the tab the pane is now in.
 
-`refused` when the target is a tiled pane's own tab, or the drawer or Scratch the pane is in, when the pane is the only
-one in its tab's layout and the target is that tab's empty drawer or Scratch, when the target is in another window, on another machine or in Focus Mode,
+A tab's only tiled pane sent to that tab's empty drawer or Scratch leaves a new shell in its place, the one that
+drawer or Scratch starts when first shown.
+
+`refused` when the target is a tiled pane's own tab, or the drawer or Scratch the pane is in, when the target is in another window, on another machine or in Focus Mode,
 which does not stop a move to Scratch, when the pane is the only one in its tab and the new tab would open in the same workspace, when the workspace's machine is
 not connected, and when the tab the move empties has a program running and `force` is not true: that error
 carries `details` as a close does. `failed` when the target's layout has no room for another pane at the floor, which a drawer or Scratch never is. `not_found`

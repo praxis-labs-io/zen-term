@@ -282,7 +282,6 @@ final class ControlPaneMoveTests: WindowTestCase {
         c.handle(.newTab)
         let from = try XCTUnwrap(source.activeID)
         let pane = try XCTUnwrap(c.controller(from)?.paneHandles.first)
-        XCTAssertEqual(try code(c, ControlArgs(pane: .token(pane.token), edge: .right)), .refused)
         XCTAssertEqual(try code(c, ControlArgs(pane: .token(displaced.token), edge: .bottom)), .refused)
 
         _ = try move(c, ControlArgs(tab: address(to, in: c), pane: .token(pane.token), edge: .bottom)).get()
@@ -296,7 +295,7 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
     }
 
-    func test_theDrawerCommandMovesTheFocusedPaneIn_andRunAgainMovesItBack() throws {
+    func test_theDrawerCommandMovesTheFocusedPaneIn_andTheLayoutCommandTakesItBack() throws {
         let c = makeWindow()
         let tab = try XCTUnwrap(try api(in: c).activeController)
         c.handle(.splitVertical)
@@ -310,18 +309,20 @@ final class ControlPaneMoveTests: WindowTestCase {
 
         c.handle(.movePaneToDrawer(.right))
 
+        XCTAssertEqual(tab.drawerHandle(.right)?.token, pane, "it is already there")
+
+        c.handle(.movePaneToLayout)
+
         XCTAssertNil(tab.drawerHandle(.right))
         XCTAssertEqual(tiled(tab).last, pane)
         XCTAssertEqual(tab.focusedPaneToken, pane)
         XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
     }
 
-    func test_theScratchCommandMovesTheFocusedPaneIn_andRunAgainMovesItBack() throws {
+    func test_theScratchCommandMovesTheFocusedPaneIn_andTheLayoutCommandTakesItBack() throws {
         let c = makeWindow()
         let id = try XCTUnwrap(try api(in: c).activeID)
         let tab = try XCTUnwrap(c.controller(id))
-        c.handle(.movePaneToScratch)
-        XCTAssertNil(c.floats.scratch(in: id), "the layout's only pane left it empty")
         c.handle(.splitVertical)
         let pane = try XCTUnwrap(tab.focusedPaneToken)
         let surface = try XCTUnwrap(c.pane(token: pane)?.pane.surface)
@@ -333,6 +334,10 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertEqual(tiled(tab).count, 1)
 
         c.handle(.movePaneToScratch)
+
+        XCTAssertEqual(c.floats.scratch(in: id)?.token, pane, "it is already there")
+
+        c.handle(.movePaneToLayout)
 
         XCTAssertNil(c.floats.scratch(in: id))
         XCTAssertFalse(c.floats.isOpen)
@@ -376,13 +381,48 @@ final class ControlPaneMoveTests: WindowTestCase {
         let c = makeWindow()
         let id = try XCTUnwrap(try api(in: c).activeID)
         let tab = try XCTUnwrap(c.controller(id))
-        c.handle(.splitVertical)
-        let before = tiled(tab)
+        c.handle(.toggleBottomDrawer)
+        let drawer = try XCTUnwrap(tab.drawerHandle(.bottom)?.token)
 
         c.controlCoordinator.floatHeaderPressed(.moveToLayout)
 
-        XCTAssertEqual(tiled(tab), before)
+        XCTAssertEqual(tab.drawerHandle(.bottom)?.token, drawer)
         XCTAssertNil(c.floats.scratch(in: id))
+    }
+
+    func test_aTabsOnlyPaneGoesToAnEmptyDrawer_andANewShellTakesItsPlace() throws {
+        let c = makeWindow()
+        let tab = try XCTUnwrap(try api(in: c).activeController)
+        let pane = try XCTUnwrap(tab.focusedPaneToken)
+        let surface = try XCTUnwrap(c.pane(token: pane)?.pane.surface)
+        let started = spawned.count
+
+        c.handle(.movePaneToDrawer(.bottom))
+
+        XCTAssertEqual(tab.drawerHandle(.bottom)?.token, pane)
+        XCTAssertTrue(tab.drawerHandle(.bottom)?.surface === surface)
+        XCTAssertEqual(tab.focusedPaneToken, pane)
+        XCTAssertEqual(tiled(tab).count, 1)
+        XCTAssertNotEqual(tiled(tab).first, pane)
+        XCTAssertEqual(spawned.count, started + 1)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+    }
+
+    func test_aTabsOnlyPaneGoesToAnEmptyScratch_andZenLeavesItHidden() throws {
+        let c = makeWindow()
+        let id = try XCTUnwrap(try api(in: c).activeID)
+        let tab = try XCTUnwrap(c.controller(id))
+        let pane = try XCTUnwrap(tab.focusedPaneToken)
+
+        _ = try move(c, ControlArgs(pane: .token(pane), scratch: true)).get()
+
+        XCTAssertFalse(c.floats.isOpen)
+        XCTAssertEqual(c.floats.scratch(in: id)?.token, pane)
+        let shell = try XCTUnwrap(tiled(tab).first)
+        XCTAssertEqual(tiled(tab).count, 1)
+        XCTAssertNotEqual(shell, pane)
+        XCTAssertEqual(tab.focusedPaneToken, shell)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
     }
 
     private func pressMoveToLayout(in c: WindowController) throws {
@@ -426,7 +466,6 @@ final class ControlPaneMoveTests: WindowTestCase {
         c.handle(.newTab)
         let from = try XCTUnwrap(source.activeID)
         let pane = try XCTUnwrap(c.controller(from)?.paneHandles.first)
-        XCTAssertEqual(try code(c, ControlArgs(pane: .token(pane.token), scratch: true)), .refused)
         XCTAssertEqual(try code(c, ControlArgs(pane: .token(displaced.token), scratch: true)), .refused)
 
         _ = try move(c, ControlArgs(tab: address(to, in: c), pane: .token(pane.token), scratch: true)).get()

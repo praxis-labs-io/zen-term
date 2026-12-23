@@ -173,7 +173,7 @@ extension TabPlace {
     }
 
     // Takes window directly because Swift 6.4 release builds falsely flag a temporary TabPlace as a dead weak store.
-    private static func startScratch(
+    static func startScratch(
         in tab: TabController, of id: TabID, in window: WindowController, command: String?, cwd: URL?,
         on machine: ShellMachine, reattaching terminal: LiveTerminal? = nil, restoring token: Int? = nil,
         record: PaneRecord = PaneRecord(), requiresServer: Bool = false

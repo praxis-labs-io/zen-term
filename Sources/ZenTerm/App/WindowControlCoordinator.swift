@@ -313,7 +313,7 @@ final class WindowControlCoordinator {
         case .dock: dockShownFloat()
         case .moveToLayout:
             guard owner.floats.showsScratch else { return }
-            owner.workspacesCoordinator.moveFocusedPane(.movePaneToScratch)
+            owner.workspacesCoordinator.moveFocusedPane(.movePaneToLayout)
         default: owner.requestCloseFloat()
         }
     }

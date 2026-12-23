@@ -358,7 +358,9 @@ program, so it counts as no busy or hidden running drawer, and closing it frees 
 `PageResponder.floatRefusal` keeps unread.
 
 **Scratch's header moves its pane back.** The palette closes a float to open, so the header has a button
-(`PaneHeader.Control.moveToLayout`) that runs Move Pane to Scratch on Scratch's own pane.
+(`PaneHeader.Control.moveToLayout`) that runs Move Pane to Tab Layout. That command, the picker's
+Tab Layout row and `pane.move` with the pane's own tab all reach `movePane(_:to: .tab)`. A tab's only tiled pane sent
+to its own empty drawer or Scratch starts that place's shell first, then swaps with it.
 
 **A page loads any http address.** The bundle's Info.plist, which `bin/package-app` writes, sets
 `NSAllowsArbitraryLoadsInWebContent`: App Transport Security stops applying to WebKit, and the app's

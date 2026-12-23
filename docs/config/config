@@ -422,11 +422,12 @@
 #                        a new tab or another tab)
 #   move_pane_to_new_tab  (no default binding; the focused pane leaves its tab for a new one, still running)
 #   move_pane_to_bottom_drawer  move_pane_to_right_drawer
-#                       (no default binding; the focused pane swaps with the drawer's. From the drawer
-#                        itself, its pane goes back to the tab's layout)
+#                       (no default binding; the focused pane swaps with the drawer's. A tab's only
+#                        pane leaves a new shell in its place)
 #   move_pane_to_scratch
-#                       (no default binding; the focused pane swaps with Scratch's. From Scratch itself,
-#                        its pane goes back to the tab's layout, as Scratch's header button does)
+#                       (no default binding; the focused pane swaps with Scratch's, as for a drawer)
+#   move_pane_to_layout (no default binding; a drawer's pane, or Scratch's while it shows, goes back to
+#                        the tab's layout, as Scratch's header button does)
 #   rename_tab          (no default binding; double-click a tab, or use the palette)
 #   toggle_sidebar  toggle_bottom_drawer  toggle_right_drawer  toggle_focus_mode  fill_screen
 #   focus_sidebar       (no default binding; ⌘⌥← past the leftmost pane gets there too)

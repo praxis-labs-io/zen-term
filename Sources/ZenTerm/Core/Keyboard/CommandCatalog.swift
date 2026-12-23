@@ -78,6 +78,7 @@ enum CommandCatalog {
         case .movePaneToDrawer(.bottom): return pane("Move Pane to Bottom Drawer", glyph, chord)
         case .movePaneToDrawer(.right): return pane("Move Pane to Right Drawer", glyph, chord)
         case .movePaneToScratch: return pane("Move Pane to Scratch", glyph, chord)
+        case .movePaneToLayout: return pane("Move Pane to Tab Layout", glyph, chord)
         case .toggleZoom: return pane("Focus Mode", glyph, chord)
         case .fillScreen: return window("Fill Screen", glyph, chord)
         case .toggleSidebar: return window("Toggle Sidebar", glyph, chord)
@@ -186,7 +187,8 @@ enum CommandCatalog {
             .resizeLeft, .resizeDown, .resizeUp, .resizeRight,
         ]
         chords += PaneRearrangement.allCases.map { .rearrangePanes($0) } + [.movePaneTo, .movePaneToNewTab]
-        chords += DrawerEdge.allCases.map { .movePaneToDrawer($0) } + [.movePaneToScratch, .toggleZoom, .closePane]
+        chords += DrawerEdge.allCases.map { .movePaneToDrawer($0) } + [.movePaneToScratch, .movePaneToLayout]
+        chords += [.toggleZoom, .closePane]
         chords += [
             .toggleScrollMode, .toggleSearch, .searchSelection,
             .scrollPageUp, .scrollPageDown, .scrollToTop, .scrollToBottom,

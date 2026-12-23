@@ -6,7 +6,8 @@ extension ReservedChord {
         case splitVertical, splitHorizontal, navLeft, navRight, navUp, navDown, prevPane, nextPane, closePane, closeTab,
             closeWindow, newTab, newWindow, selectTab, prevTab, nextTab, moveTabLeft, moveTabRight, renameTab,
             resizeLeft, resizeRight, resizeUp, resizeDown, rearrangePanes, movePaneTo, moveTabTo, movePaneToNewTab,
-            movePaneToDrawer, movePaneToScratch, toggleBottomDrawer,
+            movePaneToDrawer, movePaneToScratch, movePaneToLayout,
+            toggleBottomDrawer,
             toggleRightDrawer,
             toggleZoom, fillScreen, toggleSidebar, focusSidebar, peekSidebar, toggleToolFloat, toggleRepoPicker,
             newWorkspace,
@@ -35,6 +36,7 @@ extension ReservedChord {
                 .closePane, .closeTab, .closeWindow, .newTab, .selectTab, .prevTab, .nextTab, .moveTabLeft,
                 .moveTabRight, .renameTab, .resizeLeft, .resizeRight, .resizeUp, .resizeDown,
                 .rearrangePanes, .movePaneTo, .moveTabTo, .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch,
+                .movePaneToLayout,
                 .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .fillScreen,
                 .toggleSidebar,
                 .focusSidebar, .peekSidebar, .toggleToolFloat, .toggleRepoPicker, .newWorkspace, .openSettings,
@@ -92,6 +94,7 @@ extension ReservedChord {
             case .movePaneToNewTab: return [.movePaneToNewTab]
             case .movePaneToDrawer: return DrawerEdge.allCases.map { .movePaneToDrawer($0) }
             case .movePaneToScratch: return [.movePaneToScratch]
+            case .movePaneToLayout: return [.movePaneToLayout]
             case .toggleBottomDrawer: return [.toggleBottomDrawer]
             case .toggleRightDrawer: return [.toggleRightDrawer]
             case .toggleZoom: return [.toggleZoom]
@@ -183,6 +186,7 @@ extension ReservedChord {
         case .movePaneToNewTab: return .movePaneToNewTab
         case .movePaneToDrawer: return .movePaneToDrawer
         case .movePaneToScratch: return .movePaneToScratch
+        case .movePaneToLayout: return .movePaneToLayout
         case .toggleBottomDrawer: return .toggleBottomDrawer
         case .toggleRightDrawer: return .toggleRightDrawer
         case .toggleZoom: return .toggleZoom

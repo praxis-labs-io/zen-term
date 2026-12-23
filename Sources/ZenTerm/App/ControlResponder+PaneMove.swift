@@ -57,7 +57,7 @@ extension ControlResponder {
         let code: ControlErrorCode =
             switch refusal {
             case .float: .badRequest
-            case .sameTab, .sameDrawer, .sameScratch, .onlyPane, .onlyPaneInLayout, .otherMachine, .offline,
+            case .sameTab, .sameDrawer, .sameScratch, .onlyPane, .otherMachine, .offline,
                 .focusMode, .endsWork:
                 .refused
             case .noRoom, .notStarted: .failed

@@ -42,7 +42,7 @@ struct ControlPaneMoveRefusalTests {
 
     @Test func eachRefusalHasItsCode() {
         let refusals: [PaneMove.Refusal] = [
-            .float, .sameTab, .sameDrawer, .sameScratch, .onlyPane, .onlyPaneInLayout, .otherMachine("air"),
+            .float, .sameTab, .sameDrawer, .sameScratch, .onlyPane, .otherMachine("air"),
             .offline("air"),
             .focusMode, .noRoom,
             .notStarted, .gone,
@@ -51,7 +51,7 @@ struct ControlPaneMoveRefusalTests {
         let codes = refusals.map { ControlResponder.error($0, moving: 5).code }
         #expect(
             codes == [
-                .badRequest, .refused, .refused, .refused, .refused, .refused, .refused, .refused, .refused, .failed,
+                .badRequest, .refused, .refused, .refused, .refused, .refused, .refused, .refused, .failed,
                 .failed,
                 .notFound, .refused,
             ])

@@ -82,22 +82,18 @@ enum MoveDestinations {
                 Row(title: layoutTitle, target: .pane(.tab(source.tab)), searched: [layoutTitle]))
         }
         for edge in [DrawerEdge.bottom, .right] where source.drawer != edge {
-            rows += container(
-                title(of: edge), holding: source.occupants[edge], as: .drawer(edge, of: source.tab), for: source)
+            rows.append(container(title(of: edge), holding: source.occupants[edge], as: .drawer(edge, of: source.tab)))
         }
         return rows
-            + container(scratchTitle, holding: source.scratchOccupant, as: .scratch(of: source.tab), for: source)
+            + [container(scratchTitle, holding: source.scratchOccupant, as: .scratch(of: source.tab))]
     }
 
     private static func container(
-        _ title: String, holding occupant: String?, as destination: PaneMove.Destination, for source: Source
-    ) -> [Row] {
-        if source.drawer == nil, source.isOnlyTiled, occupant == nil { return [] }
-        return [
-            Row(
-                title: title, detail: occupant.map { "Swaps With \($0)" } ?? "", target: .pane(destination),
-                searched: [title] + [occupant].compactMap { $0 })
-        ]
+        _ title: String, holding occupant: String?, as destination: PaneMove.Destination
+    ) -> Row {
+        Row(
+            title: title, detail: occupant.map { "Swaps With \($0)" } ?? "", target: .pane(destination),
+            searched: [title] + [occupant].compactMap { $0 })
     }
 
     private static func newTabs(_ source: Source, home: Workspace, among reachable: [Workspace]) -> [Row] {

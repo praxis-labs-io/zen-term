@@ -139,12 +139,12 @@ final class ToolFloatHeaderTests {
 
     @Test func theMoveToLayoutButton_namesTheMove_andReadsItsShortcutFromTheKeymap() {
         AppConfig.state.general = GeneralConfigParser.parse(
-            "keybind = move_pane_to_scratch=cmd+alt+s", fallback: .builtIn)
+            "keybind = move_pane_to_layout=cmd+alt+s", fallback: .builtIn)
 
         #expect(PaneHeader.Control.moveToLayout.label == "Move Pane to Tab Layout")
         let shortcut = PaneHeader.Control.moveToLayout.shortcut
         #expect(shortcut?.isEmpty == false, "premise: the rebind took")
-        #expect(shortcut == CommandCatalog.spec(for: .movePaneToScratch).shortcut)
+        #expect(shortcut == CommandCatalog.spec(for: .movePaneToLayout).shortcut)
     }
 
     @Test func aFloatThatEndsOnDismiss_offersOnlyClose() throws {

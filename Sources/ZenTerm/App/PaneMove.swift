@@ -16,7 +16,7 @@ enum PaneMove {
     enum Refusal: Error, Equatable {
         case float
         case sameTab, sameDrawer, sameScratch
-        case onlyPane, onlyPaneInLayout
+        case onlyPane
         case otherMachine(String?)
         case offline(String)
         case focusMode
@@ -37,8 +37,6 @@ extension PaneMove.Refusal {
         case .sameTab: "The pane is already in that tab."
         case .sameDrawer: "The pane is already in that drawer."
         case .sameScratch: "The pane is already in Scratch."
-        case .onlyPaneInLayout:
-            "The pane is the only one in its tab's layout, and no pane would take its place. The layout needs a pane."
         case .onlyPane: "The pane is the only one in its tab, so a new tab would hold what this one does."
         case .otherMachine(let machine):
             "That workspace is on \(machine ?? "this Mac"), and a pane cannot move to another machine."

@@ -65,17 +65,20 @@ struct MoveDestinationsTests {
     @Test func anOccupiedScratch_namesWhatItSwapsWith_andTakesATabsOnlyPane() {
         let sections = Destinations.forPane(source(isOnlyTiled: true, scratch: "claude"), in: workspaces, recent: [])
 
-        #expect(Array(listed(sections).prefix(3)) == ["# This Tab", "Scratch | Swaps With claude", "# New"])
-        #expect(sections[0].rows[0].target == .pane(.scratch(of: TabID(1))))
+        #expect(
+            Array(listed(sections).prefix(5)) == [
+                "# This Tab", "Bottom Drawer", "Right Drawer", "Scratch | Swaps With claude", "# New",
+            ])
+        #expect(sections[0].rows[2].target == .pane(.scratch(of: TabID(1))))
     }
 
-    @Test func aTabsOnlyPane_hasNoNewTabThere_andNoEmptyDrawer_butCanSwapWithAFullOne() {
+    @Test func aTabsOnlyPane_hasNoNewTabThere_butTakesAnyDrawerAndScratch() {
         let sections = Destinations.forPane(
             source(isOnlyTiled: true, occupants: [.bottom: "htop"]), in: workspaces, recent: [])
 
         #expect(
             listed(sections) == [
-                "# This Tab", "Bottom Drawer | Swaps With htop",
+                "# This Tab", "Bottom Drawer | Swaps With htop", "Right Drawer", "Scratch",
                 "# New", "New Tab in web",
                 "# Tabs", "logs | api", "vite | web",
             ])
