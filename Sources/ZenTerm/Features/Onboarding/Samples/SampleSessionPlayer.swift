@@ -49,7 +49,8 @@ final class SampleSessionPlayer {
 
     private func setInSight(_ isInSight: Bool, at index: Int) {
         if isInSight { outOfSight.remove(index) } else { outOfSight.insert(index) }
-        steps.hold(.hidden, !transcripts.isEmpty && outOfSight.count == transcripts.count)
+        let shown = session.isDrawerOpen ? transcripts.indices : transcripts.indices.prefix(1)
+        steps.hold(.hidden, !shown.isEmpty && outOfSight.isSuperset(of: shown))
     }
 
     private func advance() {

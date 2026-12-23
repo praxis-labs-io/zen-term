@@ -11,6 +11,8 @@ struct SampleSession {
             case write([SampleTerminal.Line])
             // The program ended, and the shell asks for the next command.
             case prompt
+            // The second terminal comes up under the first.
+            case openDrawer
         }
 
         let delay: TimeInterval
@@ -27,6 +29,11 @@ struct SampleSession {
     }
 
     var nextDelay: TimeInterval? { steps.first?.delay }
+    var isDrawerOpen: Bool {
+        !steps.contains {
+            if case .openDrawer = $0.action { true } else { false }
+        }
+    }
     var remaining: TimeInterval { steps.map(\.delay).reduce(0, +) }
 
     mutating func advance() {
@@ -37,6 +44,7 @@ struct SampleSession {
         case .add(let block): terminals[step.pane].add(block)
         case .write(let lines): terminals[step.pane].write(lines)
         case .prompt: terminals[step.pane].input = ""
+        case .openDrawer: break
         }
     }
 

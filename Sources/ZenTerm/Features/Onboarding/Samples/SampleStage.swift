@@ -1,17 +1,16 @@
 import AppKit
 
-// The app's geometry for an example: the sidebar's card beside the workspace's, which holds the panes and the tab bar
-// under them. The sidebar goes on top when narrow. Only what is inside a card moves.
+// The app's geometry for an example: on one frame, the sidebar beside the panes and the tab bar under them. The sidebar
+// goes on top when narrow. Only what is inside the frame moves.
 final class SampleStage: NSView {
     let sidebar: SampleSidebar
     let deck = SampleDeck()
     let tabs = SampleTabStrip()
     var focusStops: [NSView] { [sidebar, tabs] }
 
-    private let sidebarCard: SampleCard
-    private let workspaceCard: SampleCard
+    private let appFrame: SampleFrame
     private var tour: SampleTour?
-    private lazy var visibility = SampleVisibility(of: workspaceCard) { [weak self] isVisible in
+    private lazy var visibility = SampleVisibility(of: deck) { [weak self] isVisible in
         self?.tour?.hold(.hidden, !isVisible)
     }
     private var pendingArrivals: [NSView]?
@@ -22,31 +21,25 @@ final class SampleStage: NSView {
 
     init(sidebar sections: [SampleSidebar.Section], selection: Int) {
         sidebar = SampleSidebar(sections, selection: selection)
-        sidebarCard = SampleCard([sidebar])
-        workspaceCard = SampleCard([deck, tabs])
+        appFrame = SampleFrame([sidebar, deck, tabs])
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         deck.translatesAutoresizingMaskIntoConstraints = false
-        for card in [workspaceCard, sidebarCard] { addSubview(card) }
+        addSubview(appFrame)
         let gutter = ChromeMetrics.windowGutter
         let edge = ChromeMetrics.Spacing.s4
         NSLayoutConstraint.activate([
-            sidebarCard.leadingAnchor.constraint(equalTo: leadingAnchor),
-            sidebarCard.topAnchor.constraint(equalTo: topAnchor),
-            sidebar.leadingAnchor.constraint(equalTo: sidebarCard.leadingAnchor),
-            sidebar.trailingAnchor.constraint(equalTo: sidebarCard.trailingAnchor),
-            sidebar.topAnchor.constraint(equalTo: sidebarCard.topAnchor, constant: edge),
-            sidebar.bottomAnchor.constraint(equalTo: sidebarCard.bottomAnchor, constant: -gutter),
-            workspaceCard.trailingAnchor.constraint(equalTo: trailingAnchor),
-            workspaceCard.bottomAnchor.constraint(equalTo: bottomAnchor),
-            workspaceCard.heightAnchor.constraint(greaterThanOrEqualToConstant: ChromeMetrics.Sample.minHeight),
-            deck.leadingAnchor.constraint(equalTo: workspaceCard.leadingAnchor, constant: gutter),
-            deck.trailingAnchor.constraint(equalTo: workspaceCard.trailingAnchor, constant: -gutter),
-            deck.topAnchor.constraint(equalTo: workspaceCard.topAnchor, constant: gutter),
+            appFrame.leadingAnchor.constraint(equalTo: leadingAnchor),
+            appFrame.trailingAnchor.constraint(equalTo: trailingAnchor),
+            appFrame.topAnchor.constraint(equalTo: topAnchor),
+            appFrame.bottomAnchor.constraint(equalTo: bottomAnchor),
+            sidebar.leadingAnchor.constraint(equalTo: appFrame.leadingAnchor),
+            sidebar.topAnchor.constraint(equalTo: appFrame.topAnchor, constant: edge),
+            deck.trailingAnchor.constraint(equalTo: appFrame.trailingAnchor, constant: -gutter),
             tabs.topAnchor.constraint(equalTo: deck.bottomAnchor, constant: ChromeMetrics.footerGap),
             tabs.leadingAnchor.constraint(equalTo: deck.leadingAnchor),
             tabs.trailingAnchor.constraint(equalTo: deck.trailingAnchor),
-            tabs.bottomAnchor.constraint(equalTo: workspaceCard.bottomAnchor, constant: -edge),
+            tabs.bottomAnchor.constraint(equalTo: appFrame.bottomAnchor, constant: -edge),
         ])
         place(stacked: false)
     }
@@ -68,19 +61,22 @@ final class SampleStage: NSView {
     private func place(stacked: Bool) {
         isStacked = stacked
         NSLayoutConstraint.deactivate(placement)
-        let gap = ChromeMetrics.windowGutter
+        let gutter = ChromeMetrics.windowGutter
+        let minHeight = ChromeMetrics.Sample.minHeight
         placement =
             stacked
             ? [
-                sidebarCard.trailingAnchor.constraint(equalTo: trailingAnchor),
-                workspaceCard.leadingAnchor.constraint(equalTo: leadingAnchor),
-                workspaceCard.topAnchor.constraint(equalTo: sidebarCard.bottomAnchor, constant: gap),
+                sidebar.trailingAnchor.constraint(equalTo: appFrame.trailingAnchor),
+                deck.leadingAnchor.constraint(equalTo: appFrame.leadingAnchor, constant: gutter),
+                deck.topAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: gutter),
+                appFrame.bottomAnchor.constraint(greaterThanOrEqualTo: deck.topAnchor, constant: minHeight),
             ]
             : [
-                sidebarCard.widthAnchor.constraint(equalToConstant: SidebarView.width),
-                sidebarCard.bottomAnchor.constraint(equalTo: bottomAnchor),
-                workspaceCard.leadingAnchor.constraint(equalTo: sidebarCard.trailingAnchor, constant: gap),
-                workspaceCard.topAnchor.constraint(equalTo: topAnchor),
+                sidebar.widthAnchor.constraint(equalToConstant: SidebarView.width),
+                sidebar.bottomAnchor.constraint(equalTo: appFrame.bottomAnchor, constant: -gutter),
+                deck.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: gutter),
+                deck.topAnchor.constraint(equalTo: appFrame.topAnchor, constant: gutter),
+                appFrame.heightAnchor.constraint(greaterThanOrEqualToConstant: minHeight),
             ]
         NSLayoutConstraint.activate(placement)
     }
@@ -100,12 +96,12 @@ final class SampleStage: NSView {
     }
 
     private func runArrivals() {
-        guard sidebarCard.layer?.superlayer != nil, let panes = pendingArrivals else { return }
+        guard sidebar.layer?.superlayer != nil, let panes = pendingArrivals else { return }
         pendingArrivals = nil
         let followers = tabs.chips.filter { !$0.isCurrent }
-        arrivals = [sidebarCard, workspaceCard] + panes + [tabs] + followers
-        Motion.Sample.arrive(sidebarCard, as: .sidebar)
-        Motion.Sample.arrive(workspaceCard, as: .workspace)
+        arrivals = [appFrame, sidebar] + panes + [tabs] + followers
+        Motion.Sample.arrive(appFrame, as: .frame)
+        Motion.Sample.arrive(sidebar, as: .sidebar)
         for (index, pane) in panes.enumerated() { Motion.Sample.arrive(pane, as: .pane(index)) }
         Motion.Sample.arrive(tabs, as: .tabs)
         for (index, chip) in followers.enumerated() { Motion.Sample.arrive(chip, as: .tab(index)) }

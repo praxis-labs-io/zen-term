@@ -14,7 +14,7 @@ extension Motion {
 
         enum Piece {
             case sidebar
-            case workspace
+            case frame
             case pane(Int)
             case tabs
             case tab(Int)
@@ -22,7 +22,7 @@ extension Motion {
             fileprivate var offset: NSSize {
                 switch self {
                 case .sidebar: NSSize(width: -125, height: 0)
-                case .workspace: .zero
+                case .frame: .zero
                 case .pane(let index): NSSize(width: 72, height: index == 0 ? 100 : -100)
                 case .tabs: NSSize(width: 48, height: -22)
                 case .tab: NSSize(width: 48, height: 0)
@@ -31,7 +31,7 @@ extension Motion {
 
             fileprivate var delay: CFTimeInterval {
                 switch self {
-                case .sidebar, .workspace: 0
+                case .frame, .sidebar: 0
                 case .pane(let index): 0.145 * Double(index + 1)
                 case .tabs: 0.61
                 case .tab(let index): 0.61 + 0.08 * Double(index + 1)
@@ -41,7 +41,7 @@ extension Motion {
             fileprivate var duration: CFTimeInterval {
                 switch self {
                 case .sidebar: 0.73
-                case .workspace: 0.3
+                case .frame: 0.3
                 case .pane: 0.77
                 case .tabs, .tab: 0.48
                 }

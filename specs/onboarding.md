@@ -49,15 +49,17 @@ The reference is a wide composition. At narrower sizes preserve reading order, u
 
 ### 1. Workspaces and machines
 
-Show the workspace sidebar on the left, the selected layout on the right and clickable tabs under the panes column. Group Pulse and Docs under this Mac, Pulse API and Infrastructure under a Linux machine connected over SSH. Give each a distinct layout and at least two tabs. The opening view pairs Claude Code with the dev server of the page it works on. These are examples, not real folders or hosts.
+Show the workspace sidebar on the left, the selected layout on the right and clickable tabs under the panes column. Group Pulse and Docs under this Mac, Pulse API and Infrastructure under a Linux machine connected over SSH. Give each a distinct layout and at least two tabs. The opening view is Claude Code alone, and the dev server of the page it works on opens under it later. These are examples, not real folders or hosts.
 
-The sidebar has one rounded border, and the panes with their tab strip share another. Neither border moves or resizes when a tab, a workspace or a terminal's contents change. A terminal that outgrows its pane scrolls by whole rows.
+One app frame holds the sidebar, the panes and the tab strip, as ZenTerm's window does. It is a see-through surface with a soft shadow and light along its top edge, all from the theme. Only the panes have borders. It has no traffic lights and no outline around the sidebar or the tab strip. `SampleStage` draws this frame, and Tools, Agents and Pages use the same one. Center the heading and the frame together in the space above the footer. When they don't fit, start at the top and scroll.
 
-The dev server starts once: the pnpm script, the Next.js version and addresses, then Ready. Claude Code is asked for a change after that, the server compiles it, and Claude Code answers. Every other tab has one short activity of its own. A tab left behind finishes, and never plays again.
+The frame, the sidebar and the tab strip never move or resize when a tab, a workspace or a terminal's contents change. A terminal that outgrows its pane scrolls by whole rows.
+
+Claude Code is asked for a change first. The dev server then slides up as a bottom drawer while Claude Code's pane gives up the height, with its text at the same size. The server prints the pnpm script, the Next.js version and addresses, then Ready. It compiles the change, and Claude Code answers. The API tests open in a drawer the same way. No drawer is open the first time its tab shows. Once opened, it stays open. Every other tab has one short activity of its own. A tab left behind finishes, and never plays again.
 
 Changing workspace moves **only the panes vertically**, entering from below for a later row and above for an earlier one. Replace the tab labels in place. Remember each workspace's selection. Changing tabs moves only the panes horizontally, entering from the direction of the new tab. Never move the sidebar or tab strip with the panes.
 
-After the entrance, alternate a tab move with a workspace move between this Mac and the Linux machine. Allow about 4.2 s per move, and never move until the terminals on screen have finished and 1.6 s have passed to read them. The opening view takes about 8 s. Automatic and manual moves use the same speed. Pause while the pointer is over the example or keyboard focus is inside it. Resume from the user's selection after a full interval. Stop offscreen.
+After the entrance, alternate a tab move with a workspace move between this Mac and the Linux machine. Allow about 4.2 s per move, and never move until the terminals on screen have finished and 1.6 s have passed to read them. The opening view takes about 8.5 s. Automatic and manual moves use the same speed. Pause while the pointer is over the example or keyboard focus is inside it. Resume from the user's selection after a full interval. Stop offscreen.
 
 ### 2. Tools
 

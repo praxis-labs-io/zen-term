@@ -3,6 +3,7 @@ import AppKit
 final class WorkspacesScreen: OnboardingScreen {
     private(set) var demo = WorkspacesDemo()
     private weak var tour: SampleTour?
+    private weak var layout: SampleLayout?
     // The soonest the tour leaves what is on screen.
     private var earliestMove = Date.distantPast
 
@@ -32,6 +33,7 @@ final class WorkspacesScreen: OnboardingScreen {
             player.stop()
             demo.finishSession()
             stage.settle()
+            layout?.settle()
         }
         let firstMove = context.direction == .forward ? Motion.Sample.firstMove : Motion.Sample.returnMove
         tour.start(after: pace(atLeast: firstMove, on: clock))
@@ -62,19 +64,21 @@ final class WorkspacesScreen: OnboardingScreen {
     ) -> [NSView] {
         let transcripts = player.play(demo.session) { [weak self] in
             self?.demo.session = $0
+            if $0.isDrawerOpen { self?.layout?.openDrawer() }
             self?.readThenMove(on: clock)
         }
-        let headers = demo.shown.tabs[demo.tab].headers
-        let panes = zip(headers, transcripts).enumerated().map { index, pane in
-            SamplePane.make(pane.0, content: pane.1, isFocused: headers.count > 1 && index == 0)
-        }
+        let panes = zip(demo.shown.tabs[demo.tab].headers, transcripts).map { SamplePane.make($0, content: $1) }
         stage.settle()
-        stage.deck.show(SampleSplit(panes), from: edge)
+        layout?.settle()
+        let next = SampleLayout(panes[0], drawer: panes.dropFirst().first)
+        if demo.session.isDrawerOpen { next.openDrawer() }
+        layout = next
+        stage.deck.show(next, from: edge)
         stage.sidebar.selection = demo.workspace
         stage.tabs.render(
             demo.shown.tabs.map { SampleTabStrip.Tab(title: $0.title, process: $0.headers[0].process) },
             selection: demo.tab)
-        return panes
+        return panes.filter { $0.superview != nil }
     }
 
     private static func sidebar(_ demo: WorkspacesDemo) -> [SampleSidebar.Section] {

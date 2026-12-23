@@ -146,19 +146,35 @@ struct WorkspacesDemoTests {
         #expect(mounted.place == Place(workspace: 1, tab: 1))
     }
 
-    @Test func theServerIsReadyBeforeClaudeIsAskedAndCompilesBeforeClaudeAnswers() {
+    @Test func claudeIsAskedAloneThenTheServerOpensUnderItAndCompilesBeforeClaudeAnswers() {
         var session = WorkspacesDemo().session
         var seen: [String] = []
         while session.nextDelay != nil {
             session.advance()
-            let text = String(describing: session.terminals)
-            for mark in ["next dev", "Next.js", "Ready in", "request(", "Compiled in", "reply("]
+            let text = String(describing: session.terminals) + (session.isDrawerOpen ? "drawer" : "")
+            for mark in ["request(", "drawer", "next dev", "Next.js", "Ready in", "Compiled in", "reply("]
             where text.contains(mark) && !seen.contains(mark) {
                 seen.append(mark)
             }
         }
-        #expect(seen == ["next dev", "Next.js", "Ready in", "request(", "Compiled in", "reply("])
+        #expect(seen == ["request(", "drawer", "next dev", "Next.js", "Ready in", "Compiled in", "reply("])
         #expect(session.terminals[1].input == nil)
+    }
+
+    @Test func everySecondTerminalStartsInAClosedDrawer() {
+        let sessions = WorkspacesDemo().machines.flatMap(\.workspaces).flatMap(\.tabs).map(\.session)
+        let pairs = sessions.filter { $0.terminals.count > 1 }
+        #expect(pairs.count == 2)
+        #expect(pairs.allSatisfy { !$0.isDrawerOpen })
+    }
+
+    @Test func aDrawerOpenedOnceIsOpenOnTheNextVisitToItsTab() throws {
+        let mounted = try Mounted()
+        mounted.clock.advance(by: 1)
+        #expect(!mounted.screen.demo.session.isDrawerOpen)
+        mounted.tabs.onSelect?(1)
+        mounted.tabs.onSelect?(0)
+        #expect(mounted.screen.demo.session.isDrawerOpen)
     }
 
     @Test func aTabLeftBehindFinishesAndDoesNotPlayAgain() throws {
@@ -324,6 +340,26 @@ struct SampleSessionPlayerTests {
         player.stop()
         #expect(!clock.hasPendingWork)
         #expect(shown[0].onVisibilityChange == nil)
+    }
+
+    @Test(ReducedMotion(enabled: false)) func aClosedDrawerDoesNotKeepAHiddenSessionPlaying() {
+        let clock = ManualClock()
+        let player = SampleSessionPlayer(clock: clock)
+        let session = SampleSession(
+            [SampleTerminal(), SampleTerminal()],
+            steps: [.init(delay: 1, action: .openDrawer), .init(delay: 1, action: .submit)])
+        var kept = session
+        let shown = player.play(session) { kept = $0 }
+        shown[0].onVisibilityChange?(false)
+        #expect(!clock.hasPendingWork)
+        clock.advance(by: 10)
+        #expect(!kept.isDrawerOpen)
+        shown[0].onVisibilityChange?(true)
+        clock.advance(by: 1)
+        #expect(kept.isDrawerOpen)
+        shown[0].onVisibilityChange?(false)
+        #expect(clock.hasPendingWork)
+        player.stop()
     }
 
     @Test(ReducedMotion(enabled: false)) func theSessionPlaysOnWhileEitherTerminalIsInSight() {

@@ -95,8 +95,12 @@ extension WorkspacesDemo {
                         SampleTerminal(input: nil),
                     ],
                     steps: [
+                        .init(delay: 1.1, action: .type("Add uptime to the status page")),
+                        .init(delay: 0.25, action: .submit),
+                        .init(delay: 0.2, action: .add(.working("Working…"))),
+                        .init(delay: 0.7, action: .openDrawer),
                         .init(
-                            delay: 1.1, pane: 1,
+                            delay: 0.5, pane: 1,
                             action: .write([
                                 [.init(text: "> pulse@0.1.0 dev /Users/sam/Dev/pulse")], [.init(text: "> next dev")],
                             ])),
@@ -110,10 +114,7 @@ extension WorkspacesDemo {
                             ])),
                         .init(delay: 0.3, pane: 1, action: .write([[], passed("Starting...")])),
                         .init(delay: 1.1, pane: 1, action: .write([passed("Ready in 1108ms")])),
-                        .init(delay: 0.4, action: .type("Add uptime to the status page")),
-                        .init(delay: 0.25, action: .submit),
-                        .init(delay: 0.2, action: .add(.working("Working…"))),
-                        .init(delay: 0.9, pane: 1, action: .write([passed("Compiled in 84ms")])),
+                        .init(delay: 0.7, pane: 1, action: .write([passed("Compiled in 84ms")])),
                         .init(delay: 0.4, action: .add(.reply("Added 30-day uptime to src/StatusPage.tsx."))),
                     ])),
             shell(
@@ -164,6 +165,7 @@ extension WorkspacesDemo {
                         running([SampleTerminal.command("npm run test:watch"), []]),
                     ],
                     steps: [
+                        .init(delay: 1, action: .openDrawer),
                         .init(delay: 0.7, pane: 1, action: .write([passed("Notify on the third failure")])),
                         .init(delay: 0.5, pane: 1, action: .write([passed("Check recovery after an outage")])),
                         .init(
