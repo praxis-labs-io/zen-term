@@ -81,4 +81,45 @@ final class PaneDropWiringTests: WindowTestCase {
         XCTAssertNil(tab.drawerHandle(.bottom))
         XCTAssertEqual(tab.focusedPaneToken, drawer.token)
     }
+
+    private func pointer(_ type: NSEvent.EventType, y: CGFloat) throws -> NSEvent {
+        if type == .mouseEntered || type == .mouseExited {
+            return try XCTUnwrap(
+                NSEvent.enterExitEvent(
+                    with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                    eventNumber: 0, trackingNumber: 0, userData: nil))
+        }
+        return try XCTUnwrap(
+            NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: 50, y: y), modifierFlags: [], timestamp: 0, windowNumber: 0,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+
+    func test_aHeaderThatDragsItsPane_holdsTheWindowStillUnderThePointer() throws {
+        let (c, _) = try makeWindow()
+        let window = c.window
+        let header = PaneHeader(
+            content: PaneHeader.Content(process: .shell, name: "zsh", path: "~/Dev"), controls: [.close],
+            onControl: { _ in })
+        header.frame = NSRect(x: 0, y: 870, width: 400, height: 30)
+        window.contentView?.addSubview(header)
+
+        header.mouseEntered(with: try pointer(.mouseEntered, y: 880))
+        XCTAssertTrue(window.isMovable, "a header with no drag leaves the window as it was")
+
+        header.onDrag = { _, _ in }
+        header.mouseEntered(with: try pointer(.mouseEntered, y: 880))
+        XCTAssertFalse(window.isMovable)
+        header.mouseExited(with: try pointer(.mouseExited, y: 880))
+        XCTAssertTrue(window.isMovable)
+
+        header.mouseDown(with: try pointer(.leftMouseDown, y: 880))
+        XCTAssertFalse(window.isMovable, "a press the pointer never entered for")
+        header.mouseUp(with: try pointer(.leftMouseUp, y: 100))
+        XCTAssertTrue(window.isMovable, "a release outside the header")
+
+        header.mouseEntered(with: try pointer(.mouseEntered, y: 880))
+        header.removeFromSuperview()
+        XCTAssertTrue(window.isMovable)
+    }
 }

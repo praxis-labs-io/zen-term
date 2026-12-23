@@ -419,8 +419,37 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     override func mouseDown(with event: NSEvent) {
         pressPoint = onDrag == nil ? nil : event.locationInWindow
+        holdWindowStill(onDrag != nil)
         super.mouseDown(with: event)
     }
+
+    // In the titlebar's strip of the window a press moves the window whatever `mouseDownCanMoveWindow` says.
+    private var hoverArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        hoverArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        holdWindowStill(onDrag != nil)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        holdWindowStill(false)
+    }
+
+    private func holdWindowStill(_ holds: Bool) {
+        guard holdsWindowStill != holds else { return }
+        holdsWindowStill = holds
+        window?.isMovable = !holds
+    }
+
+    private var holdsWindowStill = false
 
     override func mouseDragged(with event: NSEvent) {
         guard let pressPoint else { return super.mouseDragged(with: event) }
@@ -435,6 +464,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     override func mouseUp(with event: NSEvent) {
         pressPoint = nil
+        if !bounds.contains(convert(event.locationInWindow, from: nil)) { holdWindowStill(false) }
         guard isDragging else { return super.mouseUp(with: event) }
         isDragging = false
         onDrag?(.ended, event.locationInWindow)
@@ -443,6 +473,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
     // A layout change mid-drag takes the header out of its window, and its release may never arrive.
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
+        holdWindowStill(false)
         guard newWindow == nil, isDragging else { return }
         pressPoint = nil
         isDragging = false

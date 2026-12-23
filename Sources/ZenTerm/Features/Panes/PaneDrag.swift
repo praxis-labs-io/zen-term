@@ -28,13 +28,13 @@ final class PaneDrag {
         overlay.frame = host.bounds
         overlay.autoresizingMask = [.width, .height]
         host.addSubview(overlay)
-        NSCursor.closedHand.push()
         KeyInterceptor.endDragOnEscape = { [weak self] in self?.cancel() }
     }
 
     func move(to windowPoint: NSPoint) {
         guard !isOver else { return }
         under = answer(overlay.convert(windowPoint, from: nil), overlay)
+        NSCursor.closedHand.set()
         overlay.shown = under?.shows ?? .nothing
     }
 
@@ -54,7 +54,7 @@ final class PaneDrag {
     private func finish() {
         isOver = true
         KeyInterceptor.endDragOnEscape = nil
-        NSCursor.pop()
+        NSCursor.arrow.set()
         overlay.removeFromSuperview()
     }
 

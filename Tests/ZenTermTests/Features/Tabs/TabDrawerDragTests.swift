@@ -80,7 +80,7 @@ final class TabDrawerDragTests {
     }
 
     @Test func theOutermostBandOfAClosedDrawersEdgeIsTheDrawer_andTheBandInsideItIsTheLayoutsEdge() throws {
-        guard case .preview(let drawer, nil) = try drag("a", to: 600, 985) else {
+        guard case .preview(let drawer, "Bottom Drawer") = try drag("a", to: 600, 985) else {
             Issue.record("the bottom edge showed no drawer")
             return
         }
@@ -101,8 +101,9 @@ final class TabDrawerDragTests {
     func aDropOnAClosedDrawersEdgeAsksForTheDrawerMove_andThePaneTakesThePreviewedFrame(
         _ edge: DrawerEdge, x: Double, y: Double
     ) throws {
-        guard case .preview(let preview, nil) = try drag("a", to: x, y) else {
-            Issue.record("the \(edge) edge showed no drawer")
+        let name = edge == .bottom ? "Bottom Drawer" : "Right Drawer"
+        guard case .preview(let preview, name) = try drag("a", to: x, y) else {
+            Issue.record("the \(edge) edge showed no drawer named \(name)")
             return
         }
         let a = try token("a")

@@ -267,7 +267,11 @@ pane under the pointer, by the pointer's share of the pane's width and height. T
 slot, and neither is a slot that would leave every pane where it is.
 
 An open drawer takes a drop anywhere on it. A closed drawer takes it in the outermost 20 points of its edge of the
-tab, and there the layout's root edge is the 20 points inside that band. A drawer is no target for its own pane.
+tab, and there the layout's root edge is the 20 points inside that band. A drawer is no target for its own pane. A drawer's preview is labeled Bottom Drawer or Right Drawer, or Swaps With and
+the occupant's name, since at a closed edge it differs from the root edge's preview only in size.
+
+A pane header does not move the window, in the top row too. The window moves by the sidebar, the tab bar and the
+gutter.
 
 - **A drop on a slot** places a tiled pane with `PaneCanvasController.place`. A drawer's pane lands there through
   `movePane`, measured with the room its drawer gives back. An offline machine's workspace refuses both, as it
