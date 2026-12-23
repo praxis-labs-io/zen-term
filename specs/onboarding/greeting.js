@@ -210,7 +210,7 @@ function greet(startWorkspace) {
         { strokeDashoffset: "-630", opacity: 0 },
       ],
       1660,
-      110,
+      230,
       "ease-in",
     ),
   );
@@ -295,7 +295,7 @@ function greet(startWorkspace) {
       const q = i / 25,
         k = q - 0.5;
       if (age < 2.4) {
-        const travel = Math.max(0, (age - 0.08 - 0.22 * q) / (1.5 + 0.48 * q + 0.07 * sin(i * 2.4)));
+        const travel = Math.max(0, (age - 0.2 - 0.22 * q) / (1.5 + 0.48 * q + 0.07 * sin(i * 2.4)));
         el.style.strokeDasharray = `${800 * travel * (1.42 - 0.42 * travel)} 1200`;
       } else if (el.style.strokeDasharray) el.style.removeProperty("stroke-dasharray");
       const flutter = strength * sin(1.63 * t + 5.1 * q + 0.4 * sin(t * 0.71));
@@ -320,7 +320,7 @@ function greet(startWorkspace) {
       el.setAttribute("cy", y + strength * (7 * sin(t * 0.8 + i * 2) + 12 * tilt));
       const flicker = 0.5 + 0.5 * sin(t * (1.3 + (i % 5) * 0.4) + i * 5);
       el.style.opacity = String(
-        Math.min(1, Math.max(0, (age - x / 430) * 2)) *
+        Math.min(1, Math.max(0, (age - 0.12 - x / 430) * 2)) *
           ((0.18 + 0.08 * (i % 6)) * (1 - mix) + mix * (0.11 + 0.13 * flicker + 0.48 * flicker ** 14)),
       );
       el.setAttribute("r", 0.6 + (i % 3) * 0.35 + mix * 0.42 * flicker ** 12);
