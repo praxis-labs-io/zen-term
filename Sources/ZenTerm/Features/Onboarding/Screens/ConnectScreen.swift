@@ -21,28 +21,7 @@ final class ConnectScreen: OnboardingScreen {
             "ZenTerm adds instructions to the agents you select.\n"
                 + "You can remove them in Settings. This doesn't install an agent.")
         note.alignment = .center
-        let content = NSView()
-        let list = NSStackView(views: rows + [note])
-        list.orientation = .vertical
-        list.spacing = 0
-        list.setCustomSpacing(Space.s16, after: rows[rows.count - 1])
-        for view in [heading, list] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            content.addSubview(view)
-        }
-        let width = list.widthAnchor.constraint(equalToConstant: ChromeMetrics.Modal.standard)
-        width.priority = .defaultHigh
-        NSLayoutConstraint.activate(
-            [
-                heading.topAnchor.constraint(equalTo: content.topAnchor, constant: Space.s32),
-                heading.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Space.s32),
-                heading.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Space.s32),
-                list.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: Space.s32),
-                list.centerXAnchor.constraint(equalTo: content.centerXAnchor),
-                list.leadingAnchor.constraint(greaterThanOrEqualTo: heading.leadingAnchor),
-                list.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -Space.s32),
-                width,
-            ] + (rows + [note]).map { $0.widthAnchor.constraint(equalTo: list.widthAnchor) })
+        let content = AgentOptInColumn(heading: heading, rows: rows, note: note)
         optIn.begin { [weak self, optIn] in
             for row in rows { row.update() }
             self?.onFinalAction?(optIn.finalAction)

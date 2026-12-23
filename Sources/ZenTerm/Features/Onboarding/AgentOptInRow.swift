@@ -9,6 +9,7 @@ final class AgentOptInRow: NSView, ThemeReapplying {
     private let spinner = Spinner()
     private let state = NSTextField(labelWithString: "")
     let toggle: ToggleSwitch
+    let resting = NSLayoutGuide()
 
     init(agent: ManagedAgent, optIn: AgentOptIn, separated: Bool) {
         self.agent = agent
@@ -25,6 +26,7 @@ final class AgentOptInRow: NSView, ThemeReapplying {
         let badge = IconBadge(process: ProcessIcon.forAgent(agent.displayName), size: .regular)
         addSubview(badge)
         addSubview(row)
+        addLayoutGuide(resting)
         NSLayoutConstraint.activate([
             badge.leadingAnchor.constraint(equalTo: leadingAnchor),
             badge.topAnchor.constraint(equalTo: topAnchor, constant: Space.s12),
@@ -32,6 +34,8 @@ final class AgentOptInRow: NSView, ThemeReapplying {
             row.trailingAnchor.constraint(equalTo: trailingAnchor),
             row.topAnchor.constraint(equalTo: topAnchor, constant: Space.s10),
             row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Space.s10),
+            resting.topAnchor.constraint(equalTo: topAnchor),
+            resting.bottomAnchor.constraint(equalTo: row.withoutMessage.bottomAnchor, constant: Space.s10),
         ])
         if separated {
             let divider = Divider()
