@@ -95,6 +95,8 @@ final class PaneCanvasController: NSObject {
     var onZoomEnded: (() -> Void)?
 
     var onHeaderControl: ((ReservedChord) -> Void)?
+    // The token is nil once the pane has gone, which ends its drag.
+    var onHeaderDrag: ((Int?, PaneHeader.Drag, NSPoint) -> Void)?
 
     var running: (SurfaceID, TerminalSurface) -> PaneIdentity.Running = { PaneIdentity.running(in: $1) }
     var reportedTask: (SurfaceID, TerminalSurface) -> String? = { _, _ in nil }
@@ -384,6 +386,9 @@ final class PaneCanvasController: NSObject {
         host.backgroundOverride = surface.backgroundOverride
         hostByLeaf[id] = host
         refreshHeaderControls(of: id, host)
+        host.header?.onDrag = { [weak self] phase, point in
+            self?.onHeaderDrag?(self?.tokenByLeaf[id], phase, point)
+        }
         return host
     }
 
@@ -407,6 +412,9 @@ final class PaneCanvasController: NSObject {
         }
         hostByLeaf[id] = host
         refreshHeaderControls(of: id, host)
+        host.header?.onDrag = { [weak self] phase, point in
+            self?.onHeaderDrag?(self?.tokenByLeaf[id], phase, point)
+        }
         return host
     }
 
@@ -779,6 +787,38 @@ final class PaneCanvasController: NSObject {
             let next = change.applied(
                 to: tree, around: leaf, frames: leafFrames(in: canvasView), newSplit: mintSplitID)
         else { return .nothingToChange }
+        return adopt(next, focusing: focusing)
+    }
+
+    // The slot under `point`, in `view`'s coordinates from its top left, and what dropping the pane there does. The
+    // layout takes drops inside `area` and fills `room` once the pane has left where it was. A pane outside the
+    // layout arrives.
+    func drop(
+        of token: Int, at point: CGPoint, in view: NSView, within area: CGRect, landingIn room: CGRect
+    ) -> (slot: PaneSlot, drop: PaneDrop)? {
+        guard zoomedLeaf == nil else { return nil }
+        let leaf = leafID(token: token)
+        guard
+            let slot = tree.slot(
+                at: point, dragging: leaf, frames: leafFrames(in: view), in: area, reach: Double(Self.dropReach)),
+            let drop = tree.drop(leaf ?? PaneID(nextID), at: slot, in: room, gap: Double(ChromeMetrics.panelGap))
+        else { return nil }
+        return (slot, drop)
+    }
+
+    static let dropReach = ChromeMetrics.Spacing.s20
+
+    // A person's move, so the pane takes the keyboard where it lands. Nil once the layout changed.
+    func place(token: Int, at slot: PaneSlot) -> PaneRearrangeRefusal? {
+        guard zoomedLeaf == nil else { return .focusMode }
+        canvasView.layoutSubtreeIfNeeded()
+        guard let leaf = leafID(token: token), var next = tree.placing(leaf, at: slot, newSplit: mintSplitID)
+        else { return .nothingToChange }
+        next.focusedLeaf = leaf
+        return adopt(next, focusing: true)
+    }
+
+    private func adopt(_ next: PaneTree, focusing: Bool) -> PaneRearrangeRefusal? {
         guard
             next.root.keepsFloors(
                 in: canvasView.bounds.size, gap: Double(ChromeMetrics.panelGap), replacing: tree.root)
@@ -831,11 +871,13 @@ final class PaneCanvasController: NSObject {
         return pane
     }
 
-    func hasRoomForArrival(in size: NSSize? = nil) -> Bool { placingAtRootEnd(mintPaneID(), in: size) != nil }
+    func hasRoomForArrival(in size: NSSize? = nil, at slot: PaneSlot = .rootEnd) -> Bool {
+        placing(mintPaneID(), at: slot, in: size) != nil
+    }
 
-    func receive(_ pane: PaneInTransit) -> Bool {
+    func receive(_ pane: PaneInTransit, at slot: PaneSlot = .rootEnd) -> Bool {
         let leaf = mintPaneID()
-        guard let next = placingAtRootEnd(leaf) else { return false }
+        guard let next = placing(leaf, at: slot) else { return false }
         let held = keyFocusInCanvas
         take(pane, as: leaf)
         tree = next
@@ -845,10 +887,10 @@ final class PaneCanvasController: NSObject {
         return true
     }
 
-    private func placingAtRootEnd(_ leaf: PaneID, in size: NSSize? = nil) -> PaneTree? {
+    private func placing(_ leaf: PaneID, at slot: PaneSlot, in size: NSSize? = nil) -> PaneTree? {
         guard zoomedLeaf == nil else { return nil }
         canvasView.layoutSubtreeIfNeeded()
-        guard let next = tree.placing(leaf, at: .rootEnd, newSplit: mintSplitID),
+        guard let next = tree.placing(leaf, at: slot, newSplit: mintSplitID),
             next.root.keepsFloors(
                 in: size ?? canvasView.bounds.size, gap: Double(ChromeMetrics.panelGap), replacing: tree.root)
         else { return nil }

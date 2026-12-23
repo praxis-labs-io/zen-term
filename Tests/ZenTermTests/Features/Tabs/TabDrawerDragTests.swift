@@ -1,0 +1,180 @@
+import AppKit
+import LayoutKit
+import PaneKit
+import TerminalKit
+import Testing
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+// A tab 2000 by 1000 with a beside b. Its content is 1984 by 992.
+@Suite(.leakChecked, .serialized, .scopedMotion)
+@MainActor
+final class TabDrawerDragTests {
+    private let mounted = MountedTab(size: NSSize(width: 2000, height: 1000))
+
+    init() {
+        tab.split(.vertical)
+        mounted.settle()
+        tab.onPaneDrop = { [weak tab = mounted.tab] token, slot in
+            guard let tab else { return }
+            if tab.holdsInDrawer(pane: token) {
+                _ = tab.moveToLayout(drawerPane: token, at: slot)
+            } else {
+                tab.place(pane: token, at: slot)
+            }
+        }
+    }
+
+    isolated deinit {
+        mounted.shutdown()
+    }
+
+    private var tab: TabController { mounted.tab }
+
+    private func address(_ surface: TerminalSurface) -> String? {
+        zip(["a", "b", "drawer"], mounted.spawned).first { $1 === surface }?.0
+    }
+
+    private func token(_ name: String) throws -> Int {
+        try #require(tab.paneHandles.first { $0.surface.flatMap(address) == name }?.token)
+    }
+
+    private var tiled: [String] { tab.layout(address: address).panes.terminals.compactMap(\.terminal) }
+
+    private func pointer(_ x: CGFloat, _ y: CGFloat) -> NSPoint {
+        let gutter = ChromeMetrics.windowGutter
+        return mounted.root.convert(NSPoint(x: gutter + x, y: mounted.root.bounds.height - gutter - y), to: nil)
+    }
+
+    private func drag(_ pane: String, to x: CGFloat, _ y: CGFloat) throws -> PaneDropOverlay.Shown {
+        let token = try token(pane)
+        tab.dragPane(token, .began, at: pointer(10, 10))
+        tab.dragPane(token, .moved, at: pointer(x, y))
+        return try #require(tab.paneDrag?.shown)
+    }
+
+    private func drop(_ pane: String, at x: CGFloat, _ y: CGFloat) throws {
+        tab.dragPane(try token(pane), .ended, at: pointer(x, y))
+        mounted.settle()
+    }
+
+    // In the tab's content, from its top left, as a preview is.
+    private func drawn(_ pane: String) throws -> CGRect {
+        let frame = try #require(tab.geometry(in: mounted.root).byToken[try token(pane)]?.frame)
+        let inWindow = tab.paneHandles.first { $0.surface.flatMap(address) == pane }?.location != .tree
+        let gutter = inWindow ? ChromeMetrics.windowGutter : 0
+        return frame.offsetBy(dx: -gutter, dy: -gutter)
+    }
+
+    private func expect(_ pane: String, took preview: CGRect, sourceLocation: SourceLocation = #_sourceLocation) throws
+    {
+        let taken = try drawn(pane)
+        let offsets = [
+            taken.minX - preview.minX, taken.minY - preview.minY, taken.width - preview.width,
+            taken.height - preview.height,
+        ]
+        #expect(
+            offsets.allSatisfy { abs($0) <= 1 }, "the preview showed \(preview) and the pane took \(taken)",
+            sourceLocation: sourceLocation)
+    }
+
+    @Test func theOutermostBandOfAClosedDrawersEdgeIsTheDrawer_andTheBandInsideItIsTheLayoutsEdge() throws {
+        guard case .preview(let drawer, "Bottom Drawer") = try drag("a", to: 600, 985) else {
+            Issue.record("the bottom edge showed no drawer")
+            return
+        }
+        guard case .preview(let rootEdge, nil) = try drag("a", to: 600, 960) else {
+            Issue.record("the band inside the bottom edge showed no slot")
+            return
+        }
+        #expect(drawer != rootEdge)
+        #expect(drawer.maxY == 992 && drawer.width == 1984)
+
+        try drop("a", at: 600, 960)
+        try expect("a", took: rootEdge)
+        #expect(tab.drawerHandle(.bottom) == nil)
+        #expect(mounted.headerChords.isEmpty)
+    }
+
+    @Test(arguments: [(DrawerEdge.bottom, 600.0, 985.0), (.right, 1978.0, 400.0)])
+    func aDropOnAClosedDrawersEdgeAsksForTheDrawerMove_andThePaneTakesThePreviewedFrame(
+        _ edge: DrawerEdge, x: Double, y: Double
+    ) throws {
+        let name = edge == .bottom ? "Bottom Drawer" : "Right Drawer"
+        guard case .preview(let preview, name) = try drag("a", to: x, y) else {
+            Issue.record("the \(edge) edge showed no drawer named \(name)")
+            return
+        }
+        let a = try token("a")
+        tab.focusPane(token: try token("b"))
+        try drop("a", at: x, y)
+        #expect(mounted.headerChords == [.movePaneToDrawer(edge)])
+        #expect(tab.focusedPaneToken == a, "the command moves the focused pane")
+
+        tab.receive(try #require(tab.release(pane: a)), in: edge)
+        mounted.settle()
+        try expect("a", took: preview)
+    }
+
+    @Test func anOccupiedDrawerNamesThePaneItSwapsOut_andThePreviewIsTheDrawer() throws {
+        tab.toggleDrawer(.bottom)
+        mounted.settle()
+        let occupied = try drawn("drawer")
+
+        let shown = try drag("a", to: 600, occupied.midY)
+        guard case .preview(let preview, let label?) = shown else {
+            Issue.record("an occupied drawer showed \(shown)")
+            return
+        }
+        #expect(label.hasPrefix("Swaps With "))
+        #expect(label.count > "Swaps With ".count)
+        try drop("a", at: 600, occupied.midY)
+        #expect(mounted.headerChords == [.movePaneToDrawer(.bottom)])
+        try expect("drawer", took: preview)
+    }
+
+    @Test func theOnlyTiledPaneIsRefusedByAnEmptyDrawer() throws {
+        tab.close(pane: try token("b"), by: .agent)
+        mounted.settle()
+        guard case .refused = try drag("a", to: 600, 985) else {
+            Issue.record("the layout's only pane was offered an empty drawer")
+            return
+        }
+        try drop("a", at: 600, 985)
+        #expect(mounted.headerChords.isEmpty)
+    }
+
+    @Test func aDrawersPaneDropsOnASlot_takesThePreviewedFrame_andItsDrawerCloses() throws {
+        tab.toggleDrawer(.bottom)
+        mounted.settle()
+        let own = try drawn("drawer")
+        #expect(try drag("drawer", to: own.midX, own.midY) == .nothing, "a drawer is no target for its own pane")
+
+        guard case .preview(let preview, nil) = try drag("drawer", to: 100, 300) else {
+            Issue.record("a pane's left edge showed no slot for a drawer's pane")
+            return
+        }
+        #expect(preview.height > own.minY, "the layout was measured with the drawer still open")
+        try drop("drawer", at: 100, 300)
+
+        #expect(tiled == ["drawer", "a", "b"])
+        #expect(tab.drawerHandle(.bottom) == nil)
+        try expect("drawer", took: preview)
+        #expect(mounted.spawned.count == 3)
+    }
+
+    @Test func aDrawerThatOpensMidDragEndsTheDrag_andTheReleaseDropsNothing() throws {
+        _ = try drag("a", to: 1500, 300)
+        tab.toggleDrawer(.bottom)
+        #expect(tab.paneDrag == nil)
+        try drop("a", at: 1500, 300)
+        #expect(tiled == ["a", "b"])
+    }
+
+    @Test func aHeaderWhosePaneHasGoneEndsItsDrag() throws {
+        _ = try drag("a", to: 1500, 300)
+        tab.dragPane(nil, .cancelled, at: .zero)
+        #expect(tab.paneDrag == nil)
+    }
+}

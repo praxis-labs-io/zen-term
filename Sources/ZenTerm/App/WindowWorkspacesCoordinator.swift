@@ -1,5 +1,6 @@
 import AppLog
 import Foundation
+import PaneKit
 import ServerKit
 import TabKit
 import TerminalKit
@@ -267,14 +268,32 @@ final class WindowWorkspacesCoordinator {
         }
     }
 
-    func movePaneByHand(_ token: Int, to destination: PaneMove.Destination) {
-        switch movePane(token, to: destination, following: true) {
+    // What a pane's header asks of its window: a command, or a drop on a slot of its own tab.
+    func connectHeaders(of tab: TabController, id: TabID) {
+        tab.onHeaderControl = { [weak self, weak tab] chord in
+            guard let self, tab === owner.activeController else { return }
+            owner.handle(chord)
+        }
+        tab.onPaneDrop = { [weak self, weak tab] token, slot in
+            guard let self, let tab, !owner.offline.refuses(owner.workspace(of: id), .move) else { return }
+            if tab.holdsInDrawer(pane: token) {
+                movePaneByHand(token, to: .tab(id), at: slot)
+            } else {
+                tab.place(pane: token, at: slot)
+            }
+        }
+    }
+
+    func movePaneByHand(_ token: Int, to destination: PaneMove.Destination, at landing: PaneSlot = .rootEnd) {
+        switch movePane(token, to: destination, at: landing, following: true) {
         case .success: break
         case .failure(.endsWork(let close)):
             guard let tab = owner.pane(token: token)?.tab ?? owner.page(token: token)?.tab else { return }
             owner.forms.presentConfirm(PaneMove.Refusal.confirm(ending: close), scope: .tab(tab)) { [weak self] in
                 guard let self else { return }
-                if case .failure(let refusal) = movePane(token, to: destination, following: true, force: true) {
+                if case .failure(let refusal) = movePane(
+                    token, to: destination, at: landing, following: true, force: true)
+                {
                     owner.toasts.show(refusal.toast)
                 }
             }
@@ -282,8 +301,10 @@ final class WindowWorkspacesCoordinator {
         }
     }
 
+    // `slot` is where a drawer's pane lands in its own tab's layout.
     func movePane(
-        _ token: Int, to destination: PaneMove.Destination, following: Bool, force: Bool = false
+        _ token: Int, to destination: PaneMove.Destination, at landing: PaneSlot = .rootEnd, following: Bool,
+        force: Bool = false
     ) -> Result<TabID, PaneMove.Refusal> {
         let page = owner.page(token: token).map { (tab: $0.tab, pane: $0.page) }
         guard let found = owner.pane(token: token) ?? page, let source = owner.controller(found.tab),
@@ -355,7 +376,7 @@ final class WindowWorkspacesCoordinator {
         }
         let landed: TabID
         if case .tab(found.tab) = destination {
-            guard moveToLayout(found.pane, of: found.tab, in: source) else { return .failure(.noRoom) }
+            guard moveToLayout(found.pane, of: found.tab, in: source, at: landing) else { return .failure(.noRoom) }
             landed = found.tab
         } else {
             let occupant = slot.flatMap(releaseOccupant)
@@ -487,8 +508,8 @@ final class WindowWorkspacesCoordinator {
         return left
     }
 
-    private func moveToLayout(_ pane: PaneHandle, of id: TabID, in tab: TabController) -> Bool {
-        guard pane.location == .scratch else { return tab.moveToLayout(drawerPane: pane.token) == nil }
+    private func moveToLayout(_ pane: PaneHandle, of id: TabID, in tab: TabController, at landing: PaneSlot) -> Bool {
+        guard pane.location == .scratch else { return tab.moveToLayout(drawerPane: pane.token, at: landing) == nil }
         tab.exitZoomIfNeeded(animated: false)
         guard tab.arrivalRefusal == nil, let left = owner.floats.releaseScratch(in: id),
             let workspace = owner.workspace(of: id)

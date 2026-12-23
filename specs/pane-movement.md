@@ -5,7 +5,7 @@ and dropped in a slot, by keyboard, by mouse, or by `zen`.
 
 `PaneKit` holds the tree operations: `PaneTree.placing`, `moving`, `flippingRun`, `rotatingRun`, `equalizingRun` and
 `equalizingAllRuns`. A `PaneRearrangement` runs each of them but `placing` on a live tab, from its command,
-`pane.move` or `pane.arrange`. There is no drag source or drop destination anywhere in the app.
+`pane.move` or `pane.arrange`. A pane drags by its header inside its tab. A tab chip and a nav row do not drag yet.
 
 ## The model
 
@@ -243,8 +243,10 @@ Pane To… and Move Tab To…, both unbound by default.
 
 ## Mouse
 
-`PaneHeader` is the drag handle. Tiled panes, drawers and floats all use it, so one handle serves every source. A
-tab chip and a nav workspace row are the handles for a tab and a workspace. Escape cancels a drag.
+`PaneHeader` is the drag handle. Tiled panes and drawers use it. A float's header is the same handle, and it is not
+built yet: no move takes a float but Dock, so its drag would be `PaneHeader.onDrag` on the float's header calling
+`FloatDock` with the slot. A tab chip and a nav workspace row are the handles for a tab and a workspace. Escape
+cancels a drag.
 
 | A pane dropped on | Does |
 | --- | --- |
@@ -265,6 +267,29 @@ tab chip and a nav workspace row are the handles for a tab and a workspace. Esca
 | A workspace dropped on | Does |
 | --- | --- |
 | a gap in its machine's section | reorders |
+
+**Drop zones in a tab.** The layout takes a drop anywhere in it. Within 20 points of one of its outer edges the
+slot is that root edge. Within 20 points of a divider it is that divider. Anywhere else it is the nearest edge of the
+pane under the pointer, by the pointer's share of the pane's width and height. The dragged pane's own frame is no
+slot, and neither is a slot that would leave every pane where it is.
+
+An open drawer takes a drop anywhere on it. A closed drawer takes it in the outermost 20 points of its edge of the
+tab, and there the layout's root edge is the 20 points inside that band. A drawer is no target for its own pane. A drawer's preview is labeled Bottom Drawer or Right Drawer, or Swaps With and
+the occupant's name, since at a closed edge it differs from the root edge's preview only in size.
+
+A pane header does not move the window, in the top row too. The window moves by the sidebar, the tab bar and the
+gutter.
+
+- **A drop on a slot** places a tiled pane with `PaneCanvasController.place`. A drawer's pane lands there through
+  `movePane`, measured with the room its drawer gives back. An offline machine's workspace refuses both, as it
+  refuses the keyboard move.
+- **A drop on a drawer** sends that drawer's Move Pane command for the dragged pane, so the swap, the confirm and
+  the refusals are the command's.
+- **A tab in Focus Mode refuses a drag** with the Focus Mode toast.
+- **Escape goes to the drag first,** before scroll mode, find or a shortcut capture.
+- **A layout already short of room refuses every slot,** since no frame can be previewed for it. The keyboard move
+  still applies its own rule.
+- **Scratch** is one more `PaneDrag.Target` beside `slot` and `drawer`, answered in `TabController.dropAnswer`.
 
 **The preview.** A tinted rectangle shows the exact frame the pane will take. The panes on screen hold still until
 the drop. A tab bar or nav reorder shows an insertion line. A workspace row or tab chip that will take the drop
@@ -386,8 +411,8 @@ A pane is matched across Macs by its terminal address or page token.
 7. **The picker.** The `PaletteOverlay` subclass, Move Pane To and Move Tab To.
    Done when: every row performs its move; the current place and other machines are absent; an occupied drawer or
    Scratch row names what it swaps with; the tooltip or hint that names a shortcut reads it from the keymap.
-8. **Pane drag.** The `PaneHeader` handle, the drop zones in a tab, the drawer and Scratch targets, the preview,
-   Escape.
+8. **Pane drag.** The `PaneHeader` handle on tiled panes and drawers, the drop zones in a tab, the drawer targets, the
+   preview, Escape. The float handle and the Scratch target are not built.
    Done when: each row of the pane table that stays inside one tab works by mouse; the preview frame equals the
    frame the pane takes; a refused target shows no preview; a runbook covers the zones and the preview.
 9. **Tab bar and nav drags.** Tab reorder with `WorkspaceTabStrip`'s drag, a pane or tab held over a chip or a
