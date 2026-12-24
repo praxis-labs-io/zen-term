@@ -1981,7 +1981,8 @@ reports none.
   machine reads its agent from the 7501 reports the relay passes through, as a pane here does.
   While its workspace's machine is offline, by `OfflineMachineGate.offlineState`, the row takes
   the faint treatment that machine's workspace rows take, `NavRow`'s faint ink with a muted chip
-  faded, and speaks the machine's state word. A machine change renders the Agents list again.
+  faded, and speaks the machine's state word. Next Waiting Agent and the agent picker's opening selection skip it
+  (`SidebarAgentItem.isWaiting`). A machine change renders the Agents list again.
 - **The same subscription carries documents and machines.** A `doc` event reaches
   `TerminalServer.onDocumentChanged` with the document's name, version and, for an added
   machine's document, that machine's name. A `missed` notification and every subscribe reach

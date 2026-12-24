@@ -810,10 +810,9 @@ final class WindowAttentionCoordinator {
 
     // Steps from where you are rather than tracking a cursor, so answering or a new wait cannot strand the cycle.
     func jumpToNextWaitingAgent() {
-        let waiting = agentItems().filter(\.state.isWaiting)
-        guard !waiting.isEmpty else { return toastNothingWaiting() }
-        let current = waiting.firstIndex { $0.id == focusedSurface }
-        let next = waiting[((current ?? -1) + 1) % waiting.count]
+        guard let next = SidebarAgentItem.nextWaiting(in: agentItems(), after: focusedSurface) else {
+            return toastNothingWaiting()
+        }
         Log.info("jump to waiting agent", category: .workspace)
         jumpToAgent(next.id)
     }
