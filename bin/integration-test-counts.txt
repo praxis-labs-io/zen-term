@@ -63,6 +63,7 @@
 1 Tests/IntegrationTests/Server/TerminalServerRelaunchLogTests.swift
 2 Tests/IntegrationTests/Server/TerminalServerUserQuitTests.swift
 1 Tests/IntegrationTests/Server/TestServerRootSweepTests.swift
+1 Tests/IntegrationTests/Terminal/ControlInterruptSignalTests.swift
 1 Tests/IntegrationTests/Terminal/GhosttyBusyTrackingTests.swift
 1 Tests/IntegrationTests/Terminal/GhosttyChildExitCodeTests.swift
 5 Tests/IntegrationTests/Terminal/GhosttyClipboardTests.swift

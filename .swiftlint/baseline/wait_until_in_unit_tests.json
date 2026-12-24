@@ -13,8 +13,6 @@
 {"file":"Tests/ZenTermTestSupport/XCTestCase+WaitUntil.swift","text":"    public func waitUntil(","character":17},
 {"file":"Tests/ZenTermTestSupport/XCTestCase+WaitUntil.swift","text":"    public func waitUntil(","character":17},
 {"file":"Tests/ZenTermTests/App/AppKeyRoutingTests.swift","text":"        await waitUntil(\"the image's path to paste\") { !surface.inputs.isEmpty }","character":15},
-{"file":"Tests/ZenTermTests/App/ControlInterruptSignalTests.swift","text":"        await waitUntil(\"a tick after the interrupt\", timeout: .seconds(10)) {","character":15},
-{"file":"Tests/ZenTermTests/App/ControlInterruptSignalTests.swift","text":"        await waitUntil(\"the loop to start\", timeout: .seconds(10)) { self.lines(of: surface).contains(\"TICK\") }","character":15},
 {"file":"Tests/ZenTermTests/App/OrphanPlacementTests.swift","text":"            await waitUntil(\"the listing to finish\", timeout: .seconds(5)) { !placer.isPlacing }","character":19},
 {"file":"Tests/ZenTermTests/App/OrphanPlacementTests.swift","text":"        await waitUntil(\"the failed listing to finish\", timeout: .seconds(5)) { !placer.isPlacing }","character":15},
 {"file":"Tests/ZenTermTests/App/OrphanPlacementTests.swift","text":"        await waitUntil(\"the failed listing to finish\", timeout: .seconds(5)) { !placer.isPlacing }","character":15},
