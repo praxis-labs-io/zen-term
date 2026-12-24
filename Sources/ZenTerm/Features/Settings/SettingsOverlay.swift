@@ -91,7 +91,10 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
         for (index, section) in sections.enumerated() {
             section.onExitToNav = { [weak self] in self?.focusNav() }
-            let row = NavRow(title: section.navTitle) { [weak self] in self?.selectSection(index) }
+            if section.landing == .machines { addNavDivider() }
+            let row = NavRow(title: section.navTitle, variant: .symbol(section.landing.navSymbol)) { [weak self] in
+                self?.selectSection(index)
+            }
             row.onArrowUp = { [weak self] in self?.moveNav(-1) }
             row.onArrowDown = { [weak self] in self?.moveNav(1) }
             row.onBacktab = { [weak self] in self?.moveNav(-1, wrap: true) }
@@ -171,6 +174,16 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         return root
     }
 
+    private func addNavDivider() {
+        let rule = Divider()
+        if let last = navRows.last { navStack.setCustomSpacing(ChromeMetrics.Spacing.s8, after: last) }
+        navStack.addArrangedSubview(rule)
+        navStack.setCustomSpacing(ChromeMetrics.Spacing.s8, after: rule)
+        rule.widthAnchor.constraint(
+            equalTo: navStack.widthAnchor, constant: -(navStack.edgeInsets.left + navStack.edgeInsets.right)
+        ).isActive = true
+    }
+
     private func makeNavFooter() -> NSView {
         brandMark.image = BrandMark.image("origami")
         brandMark.contentTintColor = Theme.current.chrome.ink(.muted)
@@ -230,7 +243,14 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         hideSelectedSection()
         mountedIndex = index
         for subview in detailContainer.subviews { subview.removeFromSuperview() }
-        let detail = sections[index].makeDetailView()
+        let section = sections[index]
+        let header = FormCard.insetRow(ModalHeader(title: section.navTitle))
+        var parts = [header, section.makeDetailView()]
+        if let footer = section.footer {
+            parts.append(Divider())
+            parts.append(FormCard.insetRow(footer))
+        }
+        let detail = FormCard.verticalStack(parts, spacing: 0)
         detail.translatesAutoresizingMaskIntoConstraints = false
         detailContainer.addSubview(detail)
         NSLayoutConstraint.activate([

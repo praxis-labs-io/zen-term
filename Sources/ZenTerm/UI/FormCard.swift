@@ -38,17 +38,7 @@ enum FormCard {
         fits.isActive = true
         body.setContentCompressionResistancePriority(.required, for: .vertical)
 
-        let footerRow = NSView()
-        footerRow.translatesAutoresizingMaskIntoConstraints = false
-        footerRow.addSubview(footer)
-        NSLayoutConstraint.activate([
-            footer.leadingAnchor.constraint(
-                equalTo: footerRow.leadingAnchor, constant: ChromeMetrics.Spacing.modalInsets.left),
-            footer.trailingAnchor.constraint(
-                equalTo: footerRow.trailingAnchor, constant: -ChromeMetrics.Spacing.modalInsets.right),
-            footer.topAnchor.constraint(equalTo: footerRow.topAnchor, constant: footerInset),
-            footer.bottomAnchor.constraint(equalTo: footerRow.bottomAnchor, constant: -footerInset),
-        ])
+        let footerRow = insetRow(footer)
 
         let divider = Divider()
 
@@ -61,6 +51,21 @@ enum FormCard {
         divider.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
         footerRow.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
         return content
+    }
+
+    static func insetRow(_ view: NSView) -> NSView {
+        let row = NSView()
+        row.translatesAutoresizingMaskIntoConstraints = false
+        row.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(
+                equalTo: row.leadingAnchor, constant: ChromeMetrics.Spacing.modalInsets.left),
+            view.trailingAnchor.constraint(
+                equalTo: row.trailingAnchor, constant: -ChromeMetrics.Spacing.modalInsets.right),
+            view.topAnchor.constraint(equalTo: row.topAnchor, constant: footerInset),
+            view.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -footerInset),
+        ])
+        return row
     }
 
     static func footer(_ actions: ModalActionBar, failure: FormErrorLabel) -> NSStackView {

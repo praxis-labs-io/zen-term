@@ -1,7 +1,8 @@
 import AppKit
 
 protocol SettingsSection: AnyObject {
-    var navTitle: String { get }
+    var landing: SettingsLanding { get }
+    var footer: ModalActionBar? { get }
     var onExitToNav: (() -> Void)? { get set }
     func makeDetailView() -> NSView
     func detailStops() -> [NSView]
@@ -10,6 +11,7 @@ protocol SettingsSection: AnyObject {
 }
 
 extension SettingsSection {
+    var navTitle: String { landing.navTitle ?? "Settings" }
     func sectionWillHide() {}
     func reapplyTheme() {}
 }

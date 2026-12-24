@@ -1,7 +1,8 @@
 import AppKit
 
 final class SettingsKeybindsSection: SettingsSection {
-    var navTitle: String { "Shortcuts" }
+    var landing: SettingsLanding { .shortcuts }
+    private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)?
 
     static let groups: [(String, [ReservedChord])] = [
@@ -134,7 +135,7 @@ final class SettingsKeybindsSection: SettingsSection {
             }
         }
 
-        let resetAllButton = AppButton(title: "Reset All to Defaults", variant: .muted)
+        let resetAllButton = AppButton(title: "Reset \(navTitle)", variant: .muted)
         let resetAllMessage = ResetFlashLabel()
         self.resetAllButton = resetAllButton
         self.resetAllMessage = resetAllMessage
@@ -153,15 +154,7 @@ final class SettingsKeybindsSection: SettingsSection {
             self.moveTab(from: resetAllButton, delta: -1)
         }
         resetAllButton.onTap = { [weak self] in self?.resetAll() }
-        let resetRow = SettingsDetail.trailingRow(resetAllButton)
-        rowsStack.addArrangedSubview(resetRow)
-        resetRow.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true
-        if let previous { rowsStack.setCustomSpacing(ChromeMetrics.Spacing.s16, after: previous) }
-
-        let messageRow = SettingsDetail.trailingRow(resetAllMessage)
-        rowsStack.addArrangedSubview(messageRow)
-        messageRow.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true
-        rowsStack.setCustomSpacing(ChromeMetrics.Spacing.s6, after: resetRow)
+        footer = ModalActionBar(leading: [resetAllButton], trailing: [resetAllMessage])
 
         let scroll = SettingsDetail.scroll(for: rowsStack)
         detailScroll = scroll

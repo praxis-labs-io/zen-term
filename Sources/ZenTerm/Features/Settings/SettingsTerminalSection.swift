@@ -2,7 +2,7 @@ import AppKit
 import TerminalKit
 
 final class SettingsTerminalSection: SettingsFormSection {
-    override var navTitle: String { "Terminal" }
+    override var landing: SettingsLanding { .terminal }
 
     private static let cursorStyles: [TerminalBehavior.CursorStyle] = [.block, .bar, .underline]
 

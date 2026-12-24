@@ -59,17 +59,6 @@ enum SettingsDetail {
         return hint
     }
 
-    static func headerRow(caption: NSTextField, hint: NSTextField?) -> NSView {
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let row = NSStackView(views: [caption, spacer] + (hint.map { [$0] } ?? []))
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = ChromeMetrics.Spacing.s8
-        row.translatesAutoresizingMaskIntoConstraints = false
-        return row
-    }
-
     static func moveFocus(
         stops: [NSView], from anchor: Int?, delta: Int, wrap: Bool = false, holding fillSlide: RowFillSlide? = nil,
         scrollTarget: (NSView) -> NSView
@@ -89,15 +78,6 @@ enum SettingsDetail {
         if let fillSlide { fillSlide.holdInViewport(while: reveal) } else { reveal() }
     }
 
-    static func trailingRow(_ view: NSView) -> NSStackView {
-        view.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let row = NSStackView(views: [spacer, view])
-        row.orientation = .horizontal
-        row.translatesAutoresizingMaskIntoConstraints = false
-        return row
-    }
 }
 
 final class ResetFlashLabel: NSTextField, ThemeReapplying {
