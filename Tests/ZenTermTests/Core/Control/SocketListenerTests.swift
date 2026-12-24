@@ -177,9 +177,11 @@ final class SocketListenerTests: XCTestCase {
 
     func test_sweep_removesADeadStableSocketAndItsLock_andKeepsALiveOne() throws {
         let dir = try stableDirectory()
-        let live = makeStableListener(in: dir, flavor: "live")
+        let queue = DispatchQueue(label: "com.zenterm.test-listener.sweep")
+        let live = makeStableListener(in: dir, flavor: "live", queue: queue)
         XCTAssertTrue(live.start())
         defer { live.stop() }
+        queue.sync {}
         let livePath = try XCTUnwrap(live.path)
         let dead = "\(dir)/test.crashed.sock"
         try leaveDeadSocket(at: dead)
@@ -191,6 +193,17 @@ final class SocketListenerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: SocketListener.lockPath(for: dead)))
         XCTAssertTrue(answers(livePath))
         XCTAssertTrue(FileManager.default.fileExists(atPath: SocketListener.lockPath(for: livePath)))
+    }
+
+    func test_sweep_ignoresALockThatVanishedAfterListing() throws {
+        let dir = try stableDirectory()
+        let replacement = "\(dir)/test.vanished.sock"
+        FileManager.default.createFile(atPath: replacement, contents: nil)
+
+        SocketListener.sweepStaleSockets(prefix: "test.", in: dir) { _ in ["test.vanished.lock"] }
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: replacement))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: SocketListener.lockPath(for: replacement)))
     }
 
     func test_sweep_keepsAStableSocketWhoseOwnerIsStillStarting() throws {
@@ -214,11 +227,14 @@ final class SocketListenerTests: XCTestCase {
     }
 
     private func makeStableListener(
-        in dir: String, flavor: String = "flavor", accept: @escaping (Int32) -> Void = { close($0) }
+        in dir: String, flavor: String = "flavor", queue: DispatchQueue? = nil,
+        accept: @escaping (Int32) -> Void = { close($0) }
     ) -> SocketListener {
-        SocketListener(
+        let queue = queue ?? DispatchQueue(label: "com.zenterm.test-listener")
+        addTeardownBlock { queue.sync {} }
+        return SocketListener(
             prefix: "test.", placement: .stable(directory: dir, flavor: flavor), name: "Test", category: .app,
-            accept: accept)
+            queue: queue, accept: accept)
     }
 
     private func answers(_ path: String) -> Bool {

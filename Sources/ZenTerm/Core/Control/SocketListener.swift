@@ -29,8 +29,11 @@ final class SocketListener {
     private static var claims: [String: String] = [:]
 
     // Probes a pid-named socket with a connect rather than a pid check, which pid recycling could fool.
-    nonisolated static func sweepStaleSockets(prefix: String, in directory: String, keeping kept: Set<String> = []) {
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return }
+    nonisolated static func sweepStaleSockets(
+        prefix: String, in directory: String, keeping kept: Set<String> = [],
+        listDirectory: (String) -> [String]? = { try? FileManager.default.contentsOfDirectory(atPath: $0) }
+    ) {
+        guard let names = listDirectory(directory) else { return }
         for name in names where name.hasPrefix(prefix) {
             let path = directory + "/" + name
             if kept.contains(path) { continue }
@@ -60,8 +63,8 @@ final class SocketListener {
     }
 
     // The flavor's owner holds this for its life and the kernel drops it on a crash, so whoever takes it owns the path.
-    private nonisolated static func takeFlavorLock(at path: String) -> Int32? {
-        let fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, socketMode)
+    private nonisolated static func takeFlavorLock(at path: String, create: Bool = true) -> Int32? {
+        let fd = create ? open(path, O_RDWR | O_CREAT | O_CLOEXEC, socketMode) : open(path, O_RDWR | O_CLOEXEC)
         guard fd >= 0 else { return nil }
         var held = stat()
         var named = stat()
@@ -75,7 +78,7 @@ final class SocketListener {
     }
 
     private nonisolated static func removeIfUnowned(lockPath: String) {
-        guard let fd = takeFlavorLock(at: lockPath) else { return }
+        guard let fd = takeFlavorLock(at: lockPath, create: false) else { return }
         let stem = String(lockPath.dropLast(lockSuffix.count))
         unlink(stem + ControlEndpoint.fileNameSuffix)
         unlink(lockPath)
@@ -148,7 +151,7 @@ final class SocketListener {
 
     init(
         prefix: String, placement: Placement = .standard, name: String, category: LogCategory,
-        ownerUID: uid_t = geteuid(), accept: @escaping (Int32) -> Void
+        ownerUID: uid_t = geteuid(), queue: DispatchQueue? = nil, accept: @escaping (Int32) -> Void
     ) {
         self.prefix = prefix
         self.placement = placement
@@ -156,7 +159,7 @@ final class SocketListener {
         self.category = category
         self.ownerUID = ownerUID
         self.accept = accept
-        queue = DispatchQueue(label: "com.zenterm.\(name)-listener")
+        self.queue = queue ?? DispatchQueue(label: "com.zenterm.\(name)-listener")
     }
 
     @discardableResult
