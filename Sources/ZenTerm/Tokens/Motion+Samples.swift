@@ -9,8 +9,8 @@ extension Motion {
         static let returnMove: TimeInterval = 2.1
         // Between a sample terminal's last change and the tour's next move.
         static let readingBeat: TimeInterval = 1.3
-        static let pagesReadingBeat: TimeInterval = 1.9
-        static let pagesInterval: TimeInterval = 3.8
+        static let pagesReadingBeat: TimeInterval = 3.5
+        static let pagesInterval: TimeInterval = 5.5
         static let keystroke: TimeInterval = 0.03
         static let commandBurst = keystroke * 0.65
         static let commandWordGap = keystroke * 2
