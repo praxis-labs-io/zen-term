@@ -18,6 +18,7 @@ struct TabPaneFlight {
         guard let scope, let tab else { return }
         scope.layoutSubtreeIfNeeded()
         let tiles = tab.flightTiles.merging(extra) { _, auxiliary in auxiliary }
-        capture.play(in: scope, to: tiles, pointerOverlay: pointerOverlay)
+        let destinationScope = pointerOverlay == nil ? tab.view : scope
+        capture.play(in: destinationScope, to: tiles, pointerOverlay: pointerOverlay)
     }
 }

@@ -101,7 +101,8 @@ final class PaneFlights {
                     width: target.step.start.width, height: target.step.start.height)
                 Motion.PaneSlide.move(layer, from: start, lifted: target.step.lifts)
                 if target.step.lifts {
-                    for branch in route {
+                    // A shown float sits above the tab and below its window's chrome.
+                    for branch in route.prefix(while: { $0 !== flight.pointerOverlay?.layer }) {
                         Motion.PaneSlide.raise(branch)
                         flight.raised.append(branch)
                     }
