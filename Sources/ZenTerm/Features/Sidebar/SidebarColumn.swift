@@ -142,8 +142,10 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
     func showUpdateEntry(_ entry: UpdateEntryPoint?) {
         updateSlot.edgeInsets.bottom = entry == nil ? 0 : ChromeMetrics.Spacing.s8
         guard let entry else {
+            let removesFocus = rows.updateCard?.holdsKeyboardFocus == true
             rows.updateCard?.removeFromSuperview()
             rows.updateCard = nil
+            if removesFocus { rows.onLeave?() }
             return
         }
         if let card = rows.updateCard { return card.update(to: entry) }

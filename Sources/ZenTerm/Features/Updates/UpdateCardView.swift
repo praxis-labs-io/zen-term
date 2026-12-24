@@ -55,6 +55,7 @@ final class UpdateCardView: ControlView, ThemeReapplying {
             action.trailingAnchor.constraint(equalTo: glass.trailingAnchor, constant: -inset),
             action.bottomAnchor.constraint(equalTo: glass.bottomAnchor, constant: -inset),
         ])
+        action.onFocusChanged = { [weak self] in self?.onFocusChanged() }
         render()
     }
 
@@ -103,10 +104,15 @@ final class UpdateCardView: ControlView, ThemeReapplying {
 
     var holdsKeyboardFocus: Bool { KeyboardFocus.isFocused(action, in: window) }
 
-    func takeKeyboardFocus() {
-        action.takeKeyboardFocus()
-        onFocusChanged()
+    func takeKeyboardFocus() { action.takeKeyboardFocus() }
+
+    // The card is clicked by its text and mark too. Left to themselves they would move the window.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        return hit.isDescendant(of: action) ? hit : self
     }
+
+    override var mouseDownCanMoveWindow: Bool { false }
 
     override func mouseDown(with event: NSEvent) { isPressed = true }
 

@@ -5,6 +5,7 @@ final class ShowcaseAction: NSButton, HoverSuppressing, ThemeReapplying {
     private let size: Size
     private let focusesOnClick: Bool
     private var isTakingKeyboardFocus = false
+    var onFocusChanged: () -> Void = {}
     private let onTap: () -> Void
     private let base = CALayer()
     private let face = CALayer()
@@ -12,7 +13,10 @@ final class ShowcaseAction: NSButton, HoverSuppressing, ThemeReapplying {
     private var lastState: ShowcaseActionSkin.State?
     private lazy var controlState = ControlState(
         host: self, hoverChanged: { [weak self] in self?.needsDisplay = true },
-        focusChanged: { [weak self] in self?.updateFocus() })
+        focusChanged: { [weak self] in
+            self?.updateFocus()
+            self?.onFocusChanged()
+        })
 
     init(_ title: String, size: Size, focusesOnClick: Bool = true, onTap: @escaping () -> Void) {
         self.size = size
@@ -150,6 +154,11 @@ final class ShowcaseAction: NSButton, HoverSuppressing, ThemeReapplying {
     }
 
     func reapplyTheme() { needsDisplay = true }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        controlState.clearHover()
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
