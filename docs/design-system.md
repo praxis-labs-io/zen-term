@@ -162,7 +162,7 @@ none.
 Use `ChromeType.font(_:weight:face:)` for chrome. Showcase uses bundled Inter through
 `ChromeType.Showcase` for headings, supporting copy and dimensional actions. Examples
 keep their native fonts. Outside onboarding, only the update surfaces use Showcase: the dialog's heading in
-`Showcase.heading`, and one `ShowcaseAction` at `.footer` on the card and on the dialog.
+`Showcase.heading`, and one `ShowcaseAction` at `.sidebar` on the card or `.footer` in the dialog.
 
 | Role | For |
 |---|---|

@@ -55,7 +55,11 @@ enum ChromeType {
 
         static let titleTracking: CGFloat = -0.045
         static func action(_ size: ChromeMetrics.ShowcaseAction) -> NSFont {
-            inter(size == .welcome ? 15 : 14, weight: .semibold)
+            switch size {
+            case .welcome: inter(Role.title.pointSize, weight: .semibold)
+            case .footer: inter(14, weight: .semibold)
+            case .sidebar: inter(Role.body.pointSize, weight: .semibold)
+            }
         }
         static let actionTracking: CGFloat = -0.015
     }
