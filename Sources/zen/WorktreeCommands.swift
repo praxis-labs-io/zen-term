@@ -4,11 +4,11 @@ import Foundation
 import WorktreeKit
 
 // The worktree verbs run here, on the machine zen runs on: git and the carry in this process, the layout through this
-// machine's server. Only --open and --focus need the app, to show the worktree.
+// machine's server. Only open, --open and --focus need the app, to show the worktree.
 struct WorktreeCommands: ParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "worktree", abstract: "List, create and remove a workspace's worktrees.",
-        subcommands: [List.self, Create.self, Remove.self])
+        commandName: "worktree", abstract: "List, create, open and remove a workspace's worktrees.",
+        subcommands: [List.self, Create.self, Open.self, Remove.self])
 
     struct List: AsyncParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Print the worktrees of a workspace's repo as JSON.")
@@ -72,18 +72,13 @@ struct WorktreeCommands: ParsableCommand {
         }
 
         func run() async throws {
-            var app = open || focus ? try connection.client(for: .worktreeOpen) : nil
-            _ = try app?.send(.view, expecting: ViewResult.self)
-            app?.replyTimeout = time_t(ControlWire.longestReplyWait)
+            let app = open || focus ? try WorktreeCommands.app(connection) : nil
             let cwd = FileManager.default.currentDirectoryPath
             let (entry, made) = try await WorktreeVerbs.here().create(
                 request, workspace: workspace.map { CommandPath.workspace($0, in: cwd) }, cwd: cwd)
             let shown = try app.map { app throws(ZenFailure) in
                 do throws(ZenFailure) {
-                    return try app.send(
-                        .worktreeOpen,
-                        ControlArgs(workspace: entry.path.path, path: made.worktree.path.path, focus: focus),
-                        expecting: WorkspaceResult.self)
+                    return try WorktreeCommands.show(made.worktree, of: entry, focus: focus, in: app)
                 } catch {
                     let path = made.worktree.path.path
                     throw ZenFailure(
@@ -92,6 +87,35 @@ struct WorktreeCommands: ParsableCommand {
                 }
             }
             print(try JSONOutput.text(WorktreeCommands.result(made, shown: shown)))
+        }
+    }
+
+    struct Open: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract:
+                "Open a worktree that exists as a workspace behind the view, or find it already open, and print it as JSON. Needs ZenTerm running on this Mac."
+        )
+
+        @OptionGroup var connection: ConnectionOptions
+
+        @Argument(help: "Its folder (starting with /, ~ or .), its branch, or its folder's name.")
+        var worktree: String
+
+        @Option(
+            help: "A folder, or a title. By default, the workspace this folder is in, else this pane's.")
+        var workspace: String?
+
+        @Flag(help: "Switch to it.")
+        var focus = false
+
+        func run() async throws {
+            let app = try WorktreeCommands.app(connection)
+            let cwd = FileManager.default.currentDirectoryPath
+            let (entry, found) = try await WorktreeVerbs.here().existing(
+                WorktreeVerbs.Target(worktree, in: cwd),
+                workspace: workspace.map { CommandPath.workspace($0, in: cwd) }, cwd: cwd)
+            let shown = try WorktreeCommands.show(found, of: entry, focus: focus, in: app)
+            print(try JSONOutput.text(WorktreeCommands.result(found, shown: shown)))
         }
     }
 
@@ -125,6 +149,26 @@ struct WorktreeCommands: ParsableCommand {
                 workspace: workspace.map { CommandPath.workspace($0, in: cwd) },
                 cwd: cwd, force: force, through: route)
         }
+    }
+
+    // Asked for its view first, so a missing app is refused before git runs.
+    private static func app(_ connection: ConnectionOptions) throws -> ControlClient {
+        var app = try connection.client(for: .worktreeOpen)
+        _ = try app.send(.view, expecting: ViewResult.self)
+        app.replyTimeout = time_t(ControlWire.longestReplyWait)
+        return app
+    }
+
+    static func show(_ worktree: Worktree, of entry: Workspace, focus: Bool, in app: ControlClient)
+        throws(ZenFailure) -> WorkspaceResult
+    {
+        try app.send(
+            .worktreeOpen, ControlArgs(workspace: entry.path.path, path: worktree.path.path, focus: focus),
+            expecting: WorkspaceResult.self)
+    }
+
+    static func result(_ found: Worktree, shown: WorkspaceResult) -> WorktreeResult {
+        WorktreeResult(path: found.path.path, window: shown.window, workspace: shown.workspace)
     }
 
     static func result(_ made: WorktreeStore.Made, shown: WorkspaceResult?) -> WorktreeResult {

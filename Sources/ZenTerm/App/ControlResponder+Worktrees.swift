@@ -50,20 +50,26 @@ extension ControlResponder {
         -> ControlReply
     {
         let path = worktree.path.path
-        guard
-            let window = windows().first(where: { $0.holdsWorkspace(at: entry.path) }) ?? callerWindow(request)
-        else { return .failure(ControlError(.failed, "The worktree is at \(path), but no window is open to show it.")) }
+        if let removing = removalUnderway(worktree.path) { return .failure(removing) }
         let opened = RepoPickerOverlay.workspace(for: worktree, parent: entry, repoRoot: repoRoot)
-        let id = window.workspacesCoordinator.openConfiguredWorkspace(
-            opened, origin: WorktreeOrigin(parent: entry, worktree: worktree))
-        if request.args.focus == true {
-            window.activateWorkspace(id)
-            raise(window)
+        let origin = WorktreeOrigin(parent: entry, worktree: worktree)
+        guard let place = openPlace(of: opened) ?? open(opened, origin: origin, for: request) else {
+            return .failure(ControlError(.failed, "The worktree is at \(path), but no window is open to show it."))
         }
-        guard let listing = window.listing(of: id) else {
-            return .failure(ControlError(.failed, "The worktree is at \(path), but its workspace closed."))
-        }
-        return .success(WorkspaceResult(window: ControlAddress.window(window.windowID), workspace: .init(listing)))
+        return .success(present(place, focus: request.args.focus))
+    }
+
+    private func open(_ workspace: Workspace, origin: WorktreeOrigin, for request: ControlRequest) -> WorkspacePlace? {
+        let holder = windows().first { $0.holdsWorkspace(at: origin.parent.path) }
+        guard let window = holder ?? callerWindow(request) else { return nil }
+        let id = window.workspacesCoordinator.openConfiguredWorkspace(workspace, origin: origin)
+        return WorkspacePlace(window: window, id: id)
+    }
+
+    private func removalUnderway(_ folder: URL) -> ControlError? {
+        guard worktreeRemovals.isRemoving(folder) else { return nil }
+        let removing = WorktreeStore.WorktreeError.alreadyRemoving(folder.lastPathComponent).localizedDescription
+        return ControlError(.failed, removing)
     }
 
     // A dry run answers what closing the worktree's tabs would stop as a refusal, and closes nothing.
@@ -72,10 +78,7 @@ extension ControlResponder {
             return .failure(ControlError(.badRequest, "worktree.close needs the worktree's absolute path."))
         }
         let folder = URL(fileURLWithPath: path, isDirectory: true)
-        guard !worktreeRemovals.isRemoving(folder) else {
-            let removing = WorktreeStore.WorktreeError.alreadyRemoving(folder.lastPathComponent).localizedDescription
-            return .failure(ControlError(.failed, removing))
-        }
+        if let removing = removalUnderway(folder) { return .failure(removing) }
         guard request.args.dryRun == true else {
             worktreeRemovals.removedElsewhere(folder)
             return .success(NoPayload())

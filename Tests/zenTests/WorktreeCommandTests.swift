@@ -53,11 +53,57 @@ final class WorktreeCommandTests: XCTestCase {
         let git = FakeRunner.install()
         defer { MachineCommand.runOverrideForTesting = nil }
 
-        let code = await Zen.exitCode(
-            running: ["worktree", "create", "feat/x", "--open", "--socket", Zen.unreachableSocket])
-
-        XCTAssertEqual(code, 3)
+        for verb in [["create", "feat/x", "--open"], ["open", "feat/x"]] {
+            let code = await Zen.exitCode(running: ["worktree"] + verb + ["--socket", Zen.unreachableSocket])
+            XCTAssertEqual(code, 3, verb[0])
+        }
         XCTAssertEqual(git.ran, [])
+    }
+
+    func test_openParsesItsWorktreeWorkspaceAndFocus() throws {
+        let plain = try XCTUnwrap(
+            try Zen.parseAsRoot(["worktree", "open", "feat/x"]) as? WorktreeCommands.Open)
+        XCTAssertEqual(plain.worktree, "feat/x")
+        XCTAssertNil(plain.workspace)
+        XCTAssertFalse(plain.focus)
+
+        let focused = try XCTUnwrap(
+            try Zen.parseAsRoot(["worktree", "open", "../wt", "--workspace", "Repo", "--focus"])
+                as? WorktreeCommands.Open)
+        XCTAssertEqual(focused.workspace, "Repo")
+        XCTAssertTrue(focused.focus)
+    }
+
+    func test_showSendsTheWorktreeItsWorkspaceAndTheFocusAsked_andTheAnswerHasNoCarry() throws {
+        let entry = Workspace(title: "Repo", path: URL(fileURLWithPath: "/src/repo"), tabs: [], env: [:])
+        let found = Worktree(
+            path: URL(fileURLWithPath: "/wt/feat-x"), branch: "feat/x", head: "2222222", isLocked: false)
+        let answer = WorkspaceResult(
+            window: "w1",
+            workspace: ListResult.Workspace(
+                title: "Repo: feat-x", folder: "/wt/feat-x", configured: true,
+                worktree: .init(name: "feat-x", parent: "/src/repo"), active: false, tabs: []))
+
+        for focus in [false, true] {
+            var sockets: [Int32] = [-1, -1]
+            XCTAssertEqual(socketpair(AF_UNIX, SOCK_STREAM, 0, &sockets), 0)
+            let (near, far) = (sockets[0], sockets[1])
+            defer { close(far) }
+            XCTAssertTrue(UnixSocket.writeAll(try answer.responseLine(id: 1), to: far))
+
+            let shown = try WorktreeCommands.show(
+                found, of: entry, focus: focus, in: ControlClient(path: "", caller: nil, connect: { _ in near }))
+
+            var sent = [UInt8](repeating: 0, count: 4096)
+            let count = read(far, &sent, sent.count)
+            let request = try ControlRequest.decode(Data(sent.prefix(count)).dropLast()).get()
+            XCTAssertEqual(request.cmd, .worktreeOpen)
+            XCTAssertEqual(request.args, ControlArgs(workspace: "/src/repo", path: "/wt/feat-x", focus: focus))
+            let printed = try JSONEncoder().encode(WorktreeCommands.result(found, shown: shown))
+            let wire = try XCTUnwrap(try JSONSerialization.jsonObject(with: printed) as? [String: Any])
+            XCTAssertEqual(Set(wire.keys), ["path", "window", "workspace"])
+            XCTAssertEqual(wire["path"] as? String, "/wt/feat-x")
+        }
     }
 
     func test_aWorktreeLeftClosedAnswersItsPathAndTheCarryItLost_andNothingElse() throws {

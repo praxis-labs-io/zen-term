@@ -55,6 +55,7 @@ Use `zen pane drawer bottom`, `zen pane drawer right`, or `zen pane scratch` to 
 ```sh
 zen worktree list
 zen worktree create my-branch    # --open also opens it as a workspace
+zen worktree open my-branch      # opens one that exists, behind the view
 zen worktree remove my-branch
 ```
 
@@ -62,7 +63,10 @@ zen worktree remove my-branch
   workspace on another machine, run them in a pane there.
 - Use `zen worktree` instead of `git worktree` or your own worktree tool, so the
   worktree gets the workspace's files and the user can open it from the
-  workspace picker. Pass `--open` only when asked to open it.
+  workspace picker. Pass `--open`, or run `zen worktree open`, only when asked to
+  open it.
+- `open` and `remove` take a branch, the worktree's folder name or its folder.
+  `open` on a worktree that is already open prints the open workspace.
 
 ## Verbs that need the app
 
@@ -80,7 +84,7 @@ The rest run on this machine's server, with or without a window:
 `zen tab new`, `zen workspace new`, `zen wait`, `zen list`, `zen machine ls`,
 `zen awake` and `zen context`. `zen pane close`, `tab close`, `workspace close` and the
 renames go through the app when it runs, else the server. `zen worktree` runs
-git on this machine itself, so it needs no app either, except `--open` and
-`--focus`. With no app,
+git on this machine itself, so it needs no app either, except `zen worktree open`,
+`--open` and `--focus`. With no app,
 `zen list` shows one window, and `zen tab new` outside a pane needs
 `--workspace`.

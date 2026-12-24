@@ -1,11 +1,12 @@
-/// The worktree a command made, what its carry copied and missed, and the workspace opened on it when it opened one.
+/// The worktree a command made or opened, what the carry copied and missed when it made one, and the workspace opened
+/// on it when one was.
 public struct WorktreeResult: ControlPayload, Equatable {
     public let path: String
-    public let carry: Carry
+    public let carry: Carry?
     public let window: String?
     public let workspace: ListResult.Workspace?
 
-    public init(path: String, carry: Carry, window: String? = nil, workspace: ListResult.Workspace? = nil) {
+    public init(path: String, carry: Carry? = nil, window: String? = nil, workspace: ListResult.Workspace? = nil) {
         self.path = path
         self.carry = carry
         self.window = window

@@ -2,6 +2,7 @@ import AppKit
 import ControlProtocol
 import TabKit
 import TerminalKit
+import WorktreeKit
 import XCTest
 import ZenTermTestSupport
 
@@ -232,6 +233,61 @@ final class ControlPaneTests: WindowTestCase {
         XCTAssertTrue(try send(.tabClose, ControlArgs(), from: callers).isSuccess)
         XCTAssertEqual(c.listing().workspaces.map(\.tabs.count), [1])
         XCTAssertEqual(panes(c).map(\.token), [front])
+    }
+
+    func test_worktreeOpen_nestsItBehindTheView_thenFindsItFromAnotherWindow_andFocusShowsIt() async throws {
+        let git = FakeRunner.install()
+        let repo = URL(fileURLWithPath: "/zenterm-worktree-open/repo", isDirectory: true)
+        let checkout = URL(fileURLWithPath: "/zenterm-worktree-open/feat-x")
+        let head = String(repeating: "1", count: 40)
+        git.repo(at: repo)
+        git.reply(
+            WorktreePorcelain.argv,
+            WorktreePorcelain.listing([
+                WorktreePorcelain.record(repo, head: head, branch: "main"),
+                WorktreePorcelain.record(checkout, head: head, branch: "feat/x"),
+            ]), in: repo)
+        let entry = Workspace(title: "Repo", path: repo, tabs: [], env: [:])
+        let front = makeWindow()
+        let holder = makeWindow()
+        _ = holder.workspacesCoordinator.openConfiguredWorkspace(entry)
+        let showing = [front, holder].map(\.activeWorkspaceID)
+        let removals = WorktreeRemovalTracker()
+        var raised: [WindowController] = []
+        let responder = ControlResponder(
+            windows: { [front, holder] }, keyWindow: { front }, bringForward: { raised.append($0) },
+            loadWorkspaces: { $0([entry]) }, worktreeRemovals: removals)
+        func open(focus: Bool) async throws -> ControlReply {
+            var reply: ControlReply?
+            responder.respond(
+                to: ControlRequest(
+                    id: 1, cmd: .worktreeOpen,
+                    args: ControlArgs(workspace: repo.path, path: checkout.path, focus: focus))
+            ) { reply = $0 }
+            await waitUntil("worktree.open to answer") { reply != nil }
+            return try XCTUnwrap(reply)
+        }
+
+        let first = try await open(focus: false)
+        let opened = try XCTUnwrap(try first.get() as? WorkspaceResult)
+        XCTAssertEqual(opened.window, ControlAddress.window(holder.windowID))
+        XCTAssertEqual(opened.workspace.worktree?.parent, repo.path)
+        XCTAssertEqual([front, holder].map(\.activeWorkspaceID), showing)
+        XCTAssertTrue(raised.isEmpty)
+        let counts = [front, holder].map(\.workspaces.count)
+
+        let second = try await open(focus: true)
+        let found = try XCTUnwrap(try second.get() as? WorkspaceResult)
+        XCTAssertEqual([front, holder].map(\.workspaces.count), counts, "the open worktree was opened again")
+        XCTAssertEqual(found.window, opened.window)
+        XCTAssertEqual(found.workspace.tabs.map(\.id), opened.workspace.tabs.map(\.id))
+        XCTAssertEqual(holder.configuredWorkspaceID(at: checkout), holder.activeWorkspaceID)
+        XCTAssertEqual(front.activeWorkspaceID, showing[0])
+        XCTAssertTrue(raised.count == 1 && raised.first === holder)
+
+        removals.begin(checkout)
+        let refused = try await open(focus: false)
+        XCTAssertEqual(try error(refused).code, .failed)
     }
 }
 
