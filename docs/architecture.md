@@ -2139,9 +2139,12 @@ reports none.
 - **The GUI launch owns onboarding, not session restoration.** `OnboardingNavigation` records the
   current screen on entry and completion on Skip or finish under one defaults key per tour
   version. Help brings an open tour forward or starts a replay without that store.
-  `OnboardingPresentation` orders
-  its own `ShowcaseWindow` before the launch windows, which open behind it. A late layout
-  replaces the focus fallback, not the tour. No tour creates or records a terminal.
+  `OnboardingPresentation` orders its own `ShowcaseWindow` before the launch windows, which
+  open behind it. A late layout replaces the focus fallback, not the tour.
+- **Showcase owns window focus and the lifetime of each mounted screen.** The onboarding
+  coordinator owns navigation and consent. Examples bind native views to isolated fixtures
+  and local `PageSurface` content, never to a live workspace, shell or agent. Input stays
+  in the tour window. Unmounting cancels the screen's timers and observations.
 - **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window
   and never reads or writes the document. Otherwise `AppDelegate` waits for `TerminalServer.loadDocument` or its time budget before opening a terminal window, and makes the
   `LayoutSync` only after the restore, so its first write never replaces a layout it has
