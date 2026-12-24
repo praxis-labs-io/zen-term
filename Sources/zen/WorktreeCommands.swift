@@ -93,7 +93,7 @@ struct WorktreeCommands: ParsableCommand {
     struct Open: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract:
-                "Open a worktree that exists as a workspace behind the view, or find it already open, and print it as JSON. Needs ZenTerm running on this Mac."
+                "Open an existing worktree as a workspace behind the view, or find it already open, and print it as JSON. Needs ZenTerm running on this Mac."
         )
 
         @OptionGroup var connection: ConnectionOptions
