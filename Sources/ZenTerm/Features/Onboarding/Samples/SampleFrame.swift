@@ -7,7 +7,8 @@ final class SampleFrame: NSView, ThemeReapplying {
     private static let translucency: Float = 0.7
 
     private let shadowView = OutsideShadowView(tier: .float)
-    private let surface = LitGlassView(radius: radius, glow: .bottomLeft, translucency: translucency)
+    private let surface = LitGlassView(
+        radius: radius, glow: .bottomLeft, translucency: translucency, shadesLightBackground: true)
 
     init(_ parts: [NSView]) {
         super.init(frame: .zero)
