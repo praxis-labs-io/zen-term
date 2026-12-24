@@ -28,6 +28,19 @@ final class AttentionStoreTests: XCTestCase {
         XCTAssertEqual(store.blockedCount, 1)
     }
 
+    func test_turnEnds_listsOnlyTurnsStillWaiting_neverAnAskOrASeenTurn() {
+        let store = makeStore()
+        let (finished, seen, asked) = (SurfaceIDs.mint(), SurfaceIDs.mint(), SurfaceIDs.mint())
+        for pane in [finished, seen, asked] { store.register(pane, tab: tab) }
+        store.endTurn(finished, seen: false)
+        store.endTurn(seen, seen: true)
+        store.ask(asked, seen: false)
+
+        XCTAssertEqual(store.turnEnds, [finished])
+        store.release(finished)
+        XCTAssertEqual(store.turnEnds, [])
+    }
+
     func test_anAskAnsweredUnseen_staysBlockedUntilYouLook() {
         let store = makeStore()
         let pane = SurfaceIDs.mint()
