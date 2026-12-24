@@ -31,7 +31,9 @@ button {
 }
 button:hover, summary:hover { background: var(--zen-fill-hover) }
 button[aria-pressed=true] { background: var(--zen-accent); color: var(--zen-on-accent) }
-:is(button,summary):focus-visible { outline: 2px solid var(--zen-accent); outline-offset: -2px }
+:is(button,summary):focus-visible, [data-example-focus] {
+    outline: 2px solid var(--zen-accent); outline-offset: 1px;
+}
 details { border-top: var(--edge) }
 summary { padding: .85em .3em; font-weight: 500 }
 summary::marker { color: var(--zen-ink-muted) }

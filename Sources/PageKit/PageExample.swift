@@ -51,10 +51,12 @@ final class PageExample: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
     }
 
     private static let keyboard = """
+        const clearMark = () => document.querySelector('[data-example-focus]')?.removeAttribute('data-example-focus');
+        document.addEventListener('pointerdown', clearMark);
         window.exampleKey = action => {
             const controls = [...document.querySelectorAll('button, summary')].filter(el => el.checkVisibility());
-            const current = document.activeElement;
-            if (action === 'blur') return current?.blur();
+            const current = document.querySelector('[data-example-focus]') || document.activeElement;
+            if (action === 'blur') return clearMark();
             if (action === 'activate') return current?.click();
             const delta = action === 'previous' ? -1 : 1;
             if (!controls.length) {
@@ -63,6 +65,8 @@ final class PageExample: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
             }
             const index = controls.indexOf(current);
             const next = action === 'focus' || index < 0 ? 0 : (index + delta + controls.length) % controls.length;
+            clearMark();
+            controls[next].setAttribute('data-example-focus', '');
             controls[next].focus({focusVisible: true});
             controls[next].scrollIntoView({block: 'nearest'});
         };

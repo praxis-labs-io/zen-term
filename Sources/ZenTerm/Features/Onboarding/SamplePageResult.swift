@@ -15,7 +15,7 @@ final class SamplePageResult: NSView, ThemeReapplying {
             guard let (data, markdown) = await Self.read(file), !Task.isCancelled else { return }
             guard let self else { return }
             let page = PageSurface(example: data, theme: PageTheme.variables(), markdown: markdown) { [weak self] in
-                self?.onFocusChange?($0)
+                self?.focusChanged($0)
             }
             display(page)
         }
@@ -67,15 +67,14 @@ final class SamplePageResult: NSView, ThemeReapplying {
 
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
-        onFocusChange?(true)
+        focusChanged(true)
         command("focus")
         return true
     }
 
     override func resignFirstResponder() -> Bool {
         guard super.resignFirstResponder() else { return false }
-        onFocusChange?(false)
-        command("blur")
+        focusChanged(false)
         return true
     }
 
@@ -88,9 +87,17 @@ final class SamplePageResult: NSView, ThemeReapplying {
         }
     }
 
+    private func focusChanged(_ focused: Bool) {
+        onFocusChange?(focused)
+        if !focused { command("blur") }
+    }
+
     private func command(_ action: String) {
         Task { [weak self] in
-            guard let surface = self?.surface else { return }
+            guard let self, let surface else { return }
+            if action == "blur", let responder = window?.firstResponder as? NSView, responder.isDescendant(of: self) {
+                return
+            }
             _ = try? await surface.evaluate("window.exampleKey?.('\(action)')", within: 1)
         }
     }
