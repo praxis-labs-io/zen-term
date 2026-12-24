@@ -1006,7 +1006,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .settings:
             guard let target = controlTarget() else { return }
             Self.bringForward(target)
-            target.handle(.openSettings)
+            if target.modal?.kind != .settings { target.handle(.openSettings) }
         case .workspace(let token):
             guard let (wc, place) = window(holdingPane: token), let id = wc.workspaceID(of: place.tab) else { return }
             wc.activateWorkspace(id)
