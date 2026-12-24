@@ -21,6 +21,21 @@ struct PageThemeTests {
         #expect(variables["--zen-color-scheme"] == "light")
     }
 
+    @Test func everyCalloutTitleReadsOnItsBox_inEveryBundledTheme() throws {
+        for entry in ThemeCatalog.bundled {
+            let url = try #require(ThemeCatalog.bundledURL(for: entry.token))
+            let terminal = GhosttyThemeParser.parse(
+                try String(contentsOf: url, encoding: .utf8), fontName: "Menlo", fontSize: 12, fallback: Theme.zenInk)
+            let variables = PageTheme.variables(AppTheme(terminal: terminal))
+            for (kind, _) in PageTheme.calloutHues {
+                let title = try #require(variables["--zen-callout-\(kind)"].flatMap(TerminalColor.init(hex:)))
+                let box = try #require(variables["--zen-callout-\(kind)-fill"].flatMap(TerminalColor.init(hex:)))
+                let contrast = ChromeThemeDeriver.contrastRatio(title, box)
+                #expect(contrast >= 4.5, "\(entry.token) \(kind) is \(contrast)")
+            }
+        }
+    }
+
     @Test func theMarkdownStylesheetIsBuiltOnTheBase() throws {
         let base = try #require(PageTheme.base, "the app ships no base stylesheet")
         #expect(try #require(MarkdownPage.renderer).stylesheet.hasPrefix(base))

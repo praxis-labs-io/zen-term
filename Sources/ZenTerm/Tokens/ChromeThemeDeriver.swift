@@ -98,15 +98,32 @@ enum ChromeThemeDeriver {
     }
 
     static func deepened(_ hue: TerminalColor) -> TerminalColor {
-        guard contrastRatio(whiteGlyph, hue) < solidGlyphContrast else { return hue }
+        shifted(hue, toward: black, against: whiteGlyph)
+    }
+
+    static func calloutFill(_ hue: TerminalColor, on background: TerminalColor) -> TerminalColor {
+        blend(hue, background, Double(ChromeTheme.calloutTint))
+    }
+
+    // Toward black or white, not the theme's foreground, which misses the contrast itself on some themes.
+    static func calloutInk(_ hue: TerminalColor, on background: TerminalColor) -> TerminalColor {
+        let fill = calloutFill(hue, on: background)
+        let pole = contrastRatio(black, fill) > contrastRatio(whiteGlyph, fill) ? black : whiteGlyph
+        return shifted(hue, toward: pole, against: fill)
+    }
+
+    private static func shifted(
+        _ hue: TerminalColor, toward pole: TerminalColor, against other: TerminalColor
+    ) -> TerminalColor {
+        guard contrastRatio(other, hue) < solidGlyphContrast else { return hue }
         var low = 1
         var high = 100
         while low < high {
             let mid = (low + high) / 2
-            let tile = blend(black, hue, Double(mid) / 100)
-            if contrastRatio(whiteGlyph, tile) < solidGlyphContrast { low = mid + 1 } else { high = mid }
+            let shade = blend(pole, hue, Double(mid) / 100)
+            if contrastRatio(other, shade) < solidGlyphContrast { low = mid + 1 } else { high = mid }
         }
-        return blend(black, hue, Double(low) / 100)
+        return blend(pole, hue, Double(low) / 100)
     }
 
     // Ink is the foreground at an alpha, so a dark float lifts at most this share of the way toward it.
