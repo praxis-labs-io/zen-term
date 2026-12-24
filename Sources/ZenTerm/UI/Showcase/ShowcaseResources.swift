@@ -11,18 +11,22 @@ struct ShowcaseResources {
 
     let icon: Artwork?
     let softIcon: Artwork?
+    let clearance: BrandForge.Clearance
 
     private(set) static var current: Self?
 
     static func prepare() async {
         guard current == nil else { return }
+        async let clearance = BrandForge.Clearance.prepare(
+            scale: ChromeMetrics.Brand.markScale, width: ChromeMetrics.Brand.markWidth)
         let (regular, semibold, icon, softIcon) = await load(
             scale: ChromeMetrics.Brand.markScale, width: ChromeMetrics.Brand.markWidth)
         func font(_ data: Data?) -> CGFont? {
             guard let data, let provider = CGDataProvider(data: data as CFData) else { return nil }
             return CGFont(provider)
         }
-        current = Self(regular: font(regular), semibold: font(semibold), icon: icon, softIcon: softIcon)
+        current = await Self(
+            regular: font(regular), semibold: font(semibold), icon: icon, softIcon: softIcon, clearance: clearance)
     }
 
     @concurrent private static func load(

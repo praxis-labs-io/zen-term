@@ -42,6 +42,8 @@ final class BrandIcon {
         sheen.colors = [accent(0), accent(0.1), shine(0.36), shine(0.58), shine(0), accent(0.12), accent(0)]
         if chrome.background.isDark {
             guard let light else { return }
+            facet.isHidden = false
+            facet.addSublayer(sheen)
             light.soft.face.removeFromSuperlayer()
             light.sharp.face.removeFromSuperlayer()
             self.light = nil
@@ -55,6 +57,9 @@ final class BrandIcon {
                 sharp.contents = nil
                 layer.insertSublayer(soft.face, below: sharp)
                 sharp.addSublayer(clear.face)
+                // Clip the sweep with the artwork itself. The rounded facet's corners are not the tile's contour.
+                facet.isHidden = true
+                clear.face.addSublayer(sheen)
                 soft.face.isHidden = resolved
                 soft.fit(layer.bounds)
                 clear.fit(layer.bounds)
@@ -99,7 +104,7 @@ final class BrandIcon {
         let sweep = beat.progress(2.22, 1.45, curve: .glimmer)
         sheen.isHidden = sweep == 0 || sweep == 1
         let outset = -facet.bounds.width * 0.6
-        let field = facet.bounds.insetBy(dx: outset, dy: outset)
+        let field = (light == nil ? facet.bounds : facet.frame).insetBy(dx: outset, dy: outset)
         sheen.frame = field.offsetBy(dx: field.width * Beat.mix(-0.61, 0.61, sweep), dy: 0)
         let flash = beat.progress(2.58, 0.8)
         let size = Beat.three(flash, 0.38, 0.1, 1, 0.06) * width * 0.0022

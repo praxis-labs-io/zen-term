@@ -4,6 +4,7 @@ final class BrandForge {
     private typealias Beat = Motion.Brand
     private var strokes: [CAShapeLayer] = []
     private let particles: [Particle]
+    private var clearance: Clearance?
     let layer = CALayer()
 
     init() {
@@ -33,7 +34,10 @@ final class BrandForge {
         for particle in particles { layer.addSublayer(particle.dot) }
     }
 
-    func tint(_ accent: CGColor, shine: CGColor) {
+    func tint(_ chrome: ChromeTheme) {
+        let accent = chrome.accent.nsColor.cgColor
+        let shine = (chrome.background.isDark ? chrome.foreground : ChromeThemeDeriver.whiteGlyph).nsColor.cgColor
+        clearance = chrome.background.isDark ? nil : ShowcaseResources.current?.clearance
         for trace in strokes {
             trace.strokeColor = accent
             trace.shadowColor = accent
@@ -57,7 +61,10 @@ final class BrandForge {
             trace.lineWidth = width * Beat.mix(0.28, 1, progress)
         }
         let spread = CGSize(width: canvas.width / scale, height: min(440, canvas.height * 0.52) / scale)
-        for particle in particles { particle.draw(beat, spread: spread) }
+        for particle in particles {
+            particle.draw(beat, spread: spread)
+            clearance?.fade(particle.dot)
+        }
     }
 
     func release(_ beat: Motion.Brand, icon: CALayer) {
@@ -72,7 +79,10 @@ final class BrandForge {
             trace.opacity = Float(1 - dissolve)
             trace.lineWidth = ChromeMetrics.Brand.markWidth * (1 - dissolve)
         }
-        for particle in particles { particle.release(beat) }
+        for particle in particles {
+            particle.release(beat)
+            clearance?.fade(particle.dot)
+        }
     }
 
     private func align(with icon: CALayer) -> CGFloat {
