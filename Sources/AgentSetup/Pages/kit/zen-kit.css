@@ -25,7 +25,7 @@
 
   .zd-header { display: flex; flex-direction: column; gap: var(--zen-space-6); }
   .zd-eyebrow { display: flex; align-items: center; gap: var(--zen-space-8); color: var(--zen-ink-muted); font-size: var(--zen-size-caption); }
-  .zd-title { margin: 0; font-size: var(--zen-size-display); font-weight: var(--zen-weight-semibold); letter-spacing: -0.01em; }
+  .zd-title { margin: 0; padding: 0; border: 0; color: var(--zen-ink-normal); font-size: var(--zen-size-display); font-weight: var(--zen-weight-semibold); letter-spacing: -0.01em; }
   .zd-lede { margin: 0; color: var(--zen-ink-subtle); max-width: 68ch; }
 
   .zd-caption { margin: 0 0 var(--zen-space-8); color: var(--zen-ink-muted); font-size: var(--zen-size-caption); font-weight: var(--zen-weight-medium); }
