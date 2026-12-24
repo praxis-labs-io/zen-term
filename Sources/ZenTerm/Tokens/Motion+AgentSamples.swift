@@ -10,6 +10,5 @@ extension Motion {
         static let report: TimeInterval = 4
         static let finishSpec: TimeInterval = 1.5
         static let block: TimeInterval = 1.25
-        static var noticeEntrance: TimeInterval { delegate + inspect + report + finishSpec + block }
     }
 }

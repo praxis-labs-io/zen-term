@@ -5,6 +5,10 @@ import ZenTermTestSupport
 @testable import ZenTerm
 @testable import ZenTermAppTestSupport
 
+extension Motion.AgentSample {
+    fileprivate static var noticeEntrance: TimeInterval { delegate + inspect + report + finishSpec + block }
+}
+
 @Suite(.leakChecked, ReducedMotion(enabled: false))
 struct AgentsDemoTests {
     private static let status = 0

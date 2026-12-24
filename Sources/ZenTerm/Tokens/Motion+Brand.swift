@@ -45,14 +45,13 @@ extension Motion {
         }
 
         enum Curve {
-            case linear, smooth, gather, trace, resolve, settle, glimmer, rise, spark
+            case linear, smooth, gather, resolve, settle, glimmer, rise, spark
 
             private var points: (Double, Double, Double, Double) {
                 switch self {
                 case .linear: (0, 0, 1, 1)
                 case .smooth: (0.42, 0, 0.58, 1)
                 case .gather: (0.28, 0.04, 0.3, 1)
-                case .trace: (0.37, 0, 0.22, 1)
                 case .resolve: (0.22, 0.62, 0.25, 1)
                 case .settle: (0.25, 0.05, 0.22, 1)
                 case .glimmer: (0.42, 0, 0.26, 1)
