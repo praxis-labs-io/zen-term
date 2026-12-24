@@ -368,7 +368,7 @@ final class WindowWorkspacesCoordinator {
         switch plan.focus {
         case .pane:
             if case .float = plan.place, let surface = found.pane.surfaceID {
-                arrived.focus(surface, transferringPane: transfersToShownFloat)
+                arrived.focus(surface, transferringPane: flight != nil)
                 if let flight, let overlay = owner.floats.paneOverlay(surface, in: handed.tab) {
                     flight.play(including: [token: overlay.cardView], pointerOverlay: overlay)
                 }
