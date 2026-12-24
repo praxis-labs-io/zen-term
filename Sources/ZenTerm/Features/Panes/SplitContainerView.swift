@@ -36,6 +36,16 @@ final class SplitContainerView: NSView {
 
     var extent: CGFloat { splitAxis == .horizontal ? bounds.height : bounds.width }
 
+    override func viewWillDraw() {
+        super.viewWillDraw()
+        (window as? HostWindow)?.paneFlights.willDraw(self)
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow !== window { (window as? HostWindow)?.paneFlights.cancel(containing: self) }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
     func setGutter(_ next: CGFloat) {
         guard gutter != next else { return }
         gutter = next
