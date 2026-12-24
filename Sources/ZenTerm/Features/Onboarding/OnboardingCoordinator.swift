@@ -4,18 +4,21 @@ final class OnboardingCoordinator {
     private let window: ShowcaseWindow
     private let navigation = OnboardingNavigation()
     private lazy var footer = OnboardingFooter { [weak self] in self?.send($0) }
-    private let screens: [OnboardingNavigation.Screen: any OnboardingScreen] = [
+    private let connect: ConnectScreen
+    private lazy var screens: [OnboardingNavigation.Screen: any OnboardingScreen] = [
         .welcome: WelcomeScreen(),
         .workspaces: WorkspacesScreen(),
         .tools: ToolsScreen(),
         .pickers: PickersScreen(),
         .agents: AgentsScreen(),
         .pages: PagesScreen(),
-        .connect: ConnectScreen(),
+        .connect: connect,
     ]
 
-    init(window: ShowcaseWindow) {
+    init(window: ShowcaseWindow, agentSetup: AgentOptIn.Setup) {
         self.window = window
+        connect = ConnectScreen(setup: agentSetup)
+        connect.onFinalAction = { [weak self] in self?.footer.update(.connect, final: $0) }
     }
 
     func start() {
@@ -24,6 +27,11 @@ final class OnboardingCoordinator {
     }
 
     private func send(_ action: OnboardingNavigation.Action) {
+        guard navigation.screen == .connect else { return navigate(action) }
+        connect.optIn.handle(action) { [weak self] in self?.navigate($0) }
+    }
+
+    private func navigate(_ action: OnboardingNavigation.Action) {
         let leavingWelcome = navigation.screen == .welcome
         guard navigation.send(action) else { return }
         if navigation.exit != nil {
@@ -48,7 +56,7 @@ final class OnboardingCoordinator {
                 handoff(in: window, lifetime: visit)
             }
             if screen != .welcome {
-                footer.update(screen)
+                footer.update(screen, final: screen == .connect ? connect.optIn.finalAction : nil)
                 composition.controls = footer
                 composition.focusStops += footer.focusStops
                 if composition.initialFocus == nil {

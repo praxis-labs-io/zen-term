@@ -6,11 +6,13 @@ final class OnboardingFooter: NSView {
     let back = AppButton(title: "Back", variant: .link)
     private let progress = OnboardingProgress()
     let primary: ShowcaseAction
+    private let widestPrimary: CGFloat
 
-    var focusStops: [NSView] { [skip, back, primary].filter { !$0.isHidden } }
+    var focusStops: [NSView] { [skip, back, primary] }
 
     init(send: @escaping (OnboardingNavigation.Action) -> Void) {
-        primary = ShowcaseAction("Continue", size: .footer) { send(.advance) }
+        primary = ShowcaseAction(AgentOptIn.FinalAction.connectTitle, size: .footer) { send(.advance) }
+        widestPrimary = primary.intrinsicContentSize.width
         super.init(frame: .zero)
         skip.onTap = { send(.skip) }
         back.onTap = { send(.back) }
@@ -24,15 +26,22 @@ final class OnboardingFooter: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func update(_ screen: OnboardingNavigation.Screen) {
-        skip.isHidden = !screen.canSkip
+    func update(_ screen: OnboardingNavigation.Screen, final: AgentOptIn.FinalAction? = nil) {
+        skip.isHidden = !(final?.offersExit ?? screen.canSkip)
+        skip.setTitle(final == nil ? "Skip Setup" : AgentOptIn.FinalAction.exitTitle)
         back.isHidden = !screen.canGoBack
-        primary.title = screen == .connect ? "Start Using ZenTerm" : "Continue"
+        back.isEnabled = final?.isEnabled ?? true
+        primary.isEnabled = back.isEnabled
+        primary.title = final?.title ?? "Continue"
         progress.select(screen.rawValue)
         needsLayout = true
     }
 
-    private var compact: Bool { bounds.width < ChromeMetrics.Modal.wide }
+    // Fits the longest title whatever the current one is, so a new title never changes the footer's height.
+    private var compact: Bool {
+        let actions = Space.s24 + widestPrimary + Space.s12 + back.intrinsicContentSize.width
+        return bounds.width / 2 < actions + Space.s12 + progress.intrinsicContentSize.width / 2
+    }
 
     override func setFrameSize(_ newSize: NSSize) {
         let wasCompact = compact

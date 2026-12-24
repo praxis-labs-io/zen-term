@@ -78,7 +78,7 @@ final class SettingsGeneralSection: SettingsFormSection {
         let caption = "Teach \(agent.displayName) to use zen" + (agent == .agy ? " (beta)" : "")
         addCustomRow(
             key: Self.setupKey(for: agent), caption: caption,
-            description: setupDescription(for: agent, state: .notInstalled), control: setup, focusStop: setup,
+            description: AgentCodeSetup.summary(for: agent, state: .notInstalled), control: setup, focusStop: setup,
             width: nil, refresh: {})
         addCustomRow(
             key: Self.updateKey(for: agent), caption: "Update zen for \(agent.displayName)",
@@ -117,7 +117,7 @@ final class SettingsGeneralSection: SettingsFormSection {
                 row.showMessage(error.message)
             }
             let state = setupStates[agent] ?? .notInstalled
-            row.setDescription(setupDescription(for: agent, state: state))
+            row.setDescription(AgentCodeSetup.summary(for: agent, state: state))
             setup.setTitle(state == .notInstalled ? "Set Up" : "Remove")
             setup.isEnabled = true
             let description = updateDescription(for: agent, state: state)
@@ -125,20 +125,6 @@ final class SettingsGeneralSection: SettingsFormSection {
             updateRow?.isHidden = description == nil
             update.isHidden = description == nil
             update.isEnabled = agent.permitsReplacingEdits || description != nil
-        }
-    }
-
-    private func setupDescription(for agent: ManagedAgent, state: AgentSetupState) -> String {
-        let folder = AgentCodeSetup.folderName(for: agent)
-        if state == .newer, !agent.permitsReplacingEdits {
-            return "Installed by a newer ZenTerm"
-        }
-        switch agent {
-        case .claude: return "Skill and session hook in \(folder)"
-        case .pi:
-            return state == .conflict
-                ? "Move skills/zen/SKILL.md out of \(folder)" : "Extension in \(folder)"
-        case .agy: return "Plugin in \(folder)"
         }
     }
 

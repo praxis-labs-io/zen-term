@@ -170,6 +170,12 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTFail("no header button moves a pane to the tab layout")
     }
 
+    private func hidingScratchButton<Result>(_ body: () throws -> Result) rethrows -> Result {
+        let state = AppConfig.State()
+        state.general.hiddenToolbarButtons = [.scratch]
+        return try AppConfig.$scopedState.withValue(state, operation: body)
+    }
+
     func test_aPageInScratchKeepsItsSession_andZenReadsIt_butNotAnAgentsFloatPage() throws {
         let c = makeWindow()
         let source = try api(in: c)
@@ -183,7 +189,10 @@ final class ControlPaneMoveTests: WindowTestCase {
         let page = try XCTUnwrap(c.page(token: token)?.page.page)
         let login = tab.openFloatPage(PageLaunch(address: "", record: PaneRecord(parent: anchor)), cwd: nil)
 
-        _ = try move(c, ControlArgs(pane: .token(token), scratch: true)).get()
+        _ = try hidingScratchButton { try move(c, ControlArgs(pane: .token(token), scratch: true)).get() }
+
+        let scratchButton = try XCTUnwrap(c.dock.floatButton(ToolFloat.scratch.id))
+        XCTAssertFalse(scratchButton.isHidden, "the page in Scratch has no button in the toolbar")
 
         let held = try XCTUnwrap(c.page(token: token))
         XCTAssertEqual(held.page.location, .scratch)
@@ -195,7 +204,8 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertEqual(PageResponder.floatRefusal(signingIn)?.code, .refused)
         XCTAssertEqual(try code(c, ControlArgs(pane: .token(login), scratch: true)), .badRequest)
 
-        c.handle(.newTab)
+        hidingScratchButton { c.handle(.newTab) }
+        XCTAssertTrue(scratchButton.isHidden, "another tab's page kept the button up")
         let other = try XCTUnwrap(source.activeID)
         _ = try move(c, ControlArgs(tab: address(other, in: c), pane: .token(token))).get()
 
