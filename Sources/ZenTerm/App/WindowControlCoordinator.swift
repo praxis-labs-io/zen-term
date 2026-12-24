@@ -100,7 +100,8 @@ final class WindowControlCoordinator {
             return ListResult.Pane(
                 token: pane.token, drawer: pane.drawer.map(ListResult.drawer), float: float, title: page.title,
                 cwd: nil, busy: false, agent: nil, name: pane.record.name, parent: parent,
-                parentAddress: parentAddress, kind: "page", url: page.url?.absoluteString)
+                parentAddress: parentAddress, kind: "page", url: page.url?.absoluteString,
+                file: page.source?.path)
         }
     }
 

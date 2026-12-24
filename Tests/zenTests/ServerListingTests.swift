@@ -266,6 +266,28 @@ final class ServerListingTests: XCTestCase {
         XCTAssertEqual(panes.map(\.kind), [nil, "page"])
     }
 
+    func test_withNoApp_aStoredPageListsItsFile_onlyWhenItShowsOne() throws {
+        let stored = ["file:///src/app/the%20spec.md", "http://localhost:3000/"].map {
+            LayoutDocument.Terminal(cwd: "/src/app", page: LayoutDocument.Page(url: $0, token: 40))
+        }
+        let local = LayoutDocument.Workspace(
+            key: workspaceKey, folder: "/src/app", configured: true, name: "app", pinnedName: nil, worktree: nil,
+            tabs: [
+                LayoutDocument.Tab(
+                    key: tabKey, name: nil,
+                    panes: .split(axis: .vertical, ratio: 0.5, a: .leaf(stored[0]), b: .leaf(stored[1])),
+                    drawers: LayoutDocument.Drawers(), floats: [])
+            ])
+        let documents = [
+            ServerLayout.held(LayoutDocument(workspaces: [local], core: "mac-core"), on: nil, ids: Self.ids)
+        ]
+
+        let listed = ServerListing.list(layout(try terminals(), documents: documents), view: nil)
+
+        let panes = try XCTUnwrap(listed.windows.first?.workspaces.first?.tabs.first?.panes)
+        XCTAssertEqual(panes.map(\.file), ["/src/app/the spec.md", nil])
+    }
+
     func test_withNoApp_aTerminalZenStartedThatNoDocumentPlaces_isListedWhereItsLabelsPlaceIt() throws {
         let local = LayoutDocument.Workspace(
             key: workspaceKey, folder: "/src/app", configured: true, name: "app", pinnedName: nil, worktree: nil,

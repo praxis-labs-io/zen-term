@@ -284,8 +284,10 @@ or a server `zen` can't read, keeps the app's fields.
 - `kind`: `page` for a page, a pane that shows a `WKWebView` instead of a terminal. Absent for a
   terminal. A page has a `token`, `title`, `name` and `parent`, `busy` false, and `url`, the
   page it shows. It has no `address`, `cwd`, `process` or `agent`, since no server terminal backs it.
-  With no app, `zen list` lists a page from the layout document, with its `name` and the last
-  `url` the app saved, and no `token`.
+  With no app, `zen list` lists a page from the layout document, with its `name`, the last
+  `url` the app saved and its `file`, and no `token`.
+- `file`: the path of the file or folder a page shows, on its tab's machine. Absent for a terminal
+  and for a page that shows a site.
 
 ### `workspace.open`
 
@@ -1139,7 +1141,7 @@ caller's children first, then any pane's:
   exits 0 on `url`, 4 on `closed` and 5 on `timeout`. Both waits wait for the app's answer 10 seconds
   past `--timeout`. `--url` takes no `--output` or `--children`, and on a terminal pane it exits 1.
 
-`zen list --pretty` prints `page` and the `url` on a page's line.
+`zen list --pretty` prints `page`, the `url` and any `file` on a page's line.
 
 `--socket` names the app to use. For `zen pane open`, `navigate`, `eval`, `console`, `wait`
 and `snapshot`, the local app takes precedence when it shows the calling terminal. Otherwise

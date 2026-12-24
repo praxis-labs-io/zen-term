@@ -45,6 +45,31 @@ final class ListTreeTests: XCTestCase {
             """)
     }
 
+    func test_aPageOfAFile_namesTheFileAfterItsURL() {
+        let list = ListResult(windows: [
+            .init(
+                id: "w1", key: true,
+                workspaces: [
+                    .init(
+                        title: "app", folder: "/src/app", configured: false, worktree: nil, active: true,
+                        tabs: [
+                            .init(
+                                id: "w1.t4", title: "", active: true,
+                                panes: [
+                                    .init(
+                                        token: 9, drawer: nil, title: "Spec", cwd: nil, busy: false, agent: nil,
+                                        kind: "page", url: "http://127.0.0.1:4555/tok/spec.md",
+                                        file: "/src/app/spec.md")
+                                ])
+                        ])
+                ])
+        ])
+
+        XCTAssertEqual(
+            ListTree.text(list).split(separator: "\n").last,
+            "      9  page  Spec  http://127.0.0.1:4555/tok/spec.md  /src/app/spec.md")
+    }
+
     func test_aFloatPaneIsMarkedAsOne() {
         let list = ListResult(windows: [
             .init(
