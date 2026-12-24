@@ -59,6 +59,12 @@ Three ways in, never a raw alpha:
 - **A role-toned surface behind text** takes `chrome.tint(_:alpha:)` with `ChromeTheme.badgeTint`
   or `.flashTint`. It sits outside the per-theme fill scale, so it never goes next to a
   sibling `fill(_:)`.
+- **A Markdown callout** (`PageTheme.calloutHues`) fills with its ANSI hue at `calloutTint` over the page. Its title
+  is that hue, blended toward black or white in 1% steps until it reaches `solidGlyphContrast` on the fill
+  (`ChromeThemeDeriver.legible`).
+- **A Markdown link** (`--zen-link`) is the accent, blended the same way until it reaches `solidGlyphContrast` on the
+  page and on all five callout fills. An accent that already does is unchanged. Code in a link (`--zen-link-code`)
+  does the same against the code fill over each of them.
 
 ### Accent
 

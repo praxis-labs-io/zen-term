@@ -58,6 +58,18 @@ enum PageTheme {
             "--zen-reading-cell": px(ChromeMetrics.Reading.cell),
         ]
         for (index, color) in terminal.ansi.enumerated() { values["--zen-ansi-\(index)"] = color.hex }
+        var linkSurfaces = [chrome.background]
+        for (kind, slot) in calloutHues {
+            let hue = slot.color(in: terminal)
+            let fill = ChromeThemeDeriver.calloutFill(hue, on: chrome.background)
+            values["--zen-callout-\(kind)"] = ChromeThemeDeriver.legible(hue, on: [fill]).hex
+            values["--zen-callout-\(kind)-fill"] = fill.hex
+            linkSurfaces.append(fill)
+        }
+        values["--zen-link"] = ChromeThemeDeriver.legible(chrome.accent, on: linkSurfaces).hex
+        let chipAlpha = Double(chrome.fill(.rest).alphaComponent)
+        let chips = linkSurfaces.map { ChromeThemeDeriver.blend(chrome.foreground, $0, chipAlpha) }
+        values["--zen-link-code"] = ChromeThemeDeriver.legible(chrome.accent, on: chips).hex
         for role in ChromeType.Role.allCases { values["--zen-size-\(role)"] = px(role.pointSize) }
         let steps: [(Int, CGFloat)] = [
             (2, Spacing.s2), (4, Spacing.s4), (6, Spacing.s6), (8, Spacing.s8), (10, Spacing.s10),
@@ -66,6 +78,10 @@ enum PageTheme {
         for (step, value) in steps { values["--zen-space-\(step)"] = px(value) }
         return values
     }
+
+    static let calloutHues: [(kind: String, slot: AccentSlot)] = [
+        ("note", .blue), ("tip", .green), ("important", .magenta), ("warning", .yellow), ("caution", .red),
+    ]
 
     private static func px(_ points: CGFloat) -> String { "\(Double(points))px" }
 

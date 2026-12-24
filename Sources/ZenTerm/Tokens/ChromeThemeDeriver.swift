@@ -98,15 +98,35 @@ enum ChromeThemeDeriver {
     }
 
     static func deepened(_ hue: TerminalColor) -> TerminalColor {
-        guard contrastRatio(whiteGlyph, hue) < solidGlyphContrast else { return hue }
+        shifted(hue, toward: black, against: [whiteGlyph])
+    }
+
+    static func calloutFill(_ hue: TerminalColor, on background: TerminalColor) -> TerminalColor {
+        blend(hue, background, Double(ChromeTheme.calloutTint))
+    }
+
+    // Toward black or white, not the theme's foreground, which misses the contrast itself on some themes.
+    static func legible(_ hue: TerminalColor, on surfaces: [TerminalColor]) -> TerminalColor {
+        let pole = lowestContrast(black, surfaces) > lowestContrast(whiteGlyph, surfaces) ? black : whiteGlyph
+        return shifted(hue, toward: pole, against: surfaces)
+    }
+
+    private static func lowestContrast(_ color: TerminalColor, _ surfaces: [TerminalColor]) -> Double {
+        surfaces.map { contrastRatio(color, $0) }.min() ?? .infinity
+    }
+
+    private static func shifted(
+        _ hue: TerminalColor, toward pole: TerminalColor, against surfaces: [TerminalColor]
+    ) -> TerminalColor {
+        guard lowestContrast(hue, surfaces) < solidGlyphContrast else { return hue }
         var low = 1
         var high = 100
         while low < high {
             let mid = (low + high) / 2
-            let tile = blend(black, hue, Double(mid) / 100)
-            if contrastRatio(whiteGlyph, tile) < solidGlyphContrast { low = mid + 1 } else { high = mid }
+            let shade = blend(pole, hue, Double(mid) / 100)
+            if lowestContrast(shade, surfaces) < solidGlyphContrast { low = mid + 1 } else { high = mid }
         }
-        return blend(black, hue, Double(low) / 100)
+        return blend(pole, hue, Double(low) / 100)
     }
 
     // Ink is the foreground at an alpha, so a dark float lifts at most this share of the way toward it.
@@ -177,7 +197,7 @@ enum ChromeThemeDeriver {
         return theme
     }
 
-    private static func blend(_ a: TerminalColor, _ b: TerminalColor, _ t: Double) -> TerminalColor {
+    static func blend(_ a: TerminalColor, _ b: TerminalColor, _ t: Double) -> TerminalColor {
         func mix(_ ca: UInt8, _ cb: UInt8) -> UInt8 {
             UInt8((Double(ca) * t + Double(cb) * (1 - t)).rounded())
         }

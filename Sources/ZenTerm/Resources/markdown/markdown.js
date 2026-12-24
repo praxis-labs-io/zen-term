@@ -77,7 +77,12 @@
         return `#${mixed.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
     };
 
-    const diagramStyle = (token, decision) => `
+    const luminance = (color) => {
+        const [red, green, blue] = channels(color);
+        return (0.299 * red + 0.587 * green + 0.114 * blue) / 255;
+    };
+
+    const diagramStyle = (token, decision, color) => `
         .node[id*="-flowchart-"] > rect, rect.actor, rect.note {
             rx: ${token('radius-control')}; ry: ${token('radius-control')};
         }
@@ -89,13 +94,18 @@
         [id$="-sequencenumber"] circle { r: 5.5px; }
         .sequenceNumber[font-size="12px"] { font-size: ${token('size-caption')}; }
         .marker.er circle { fill: ${token('background')}; }
-        .grid .tick line { stroke: ${token('divider')}; }`;
+        .grid .tick line { stroke: ${token('divider')}; }
+        .actor-man line, .actor-man circle, .node.usecase-actor .usecase-actor-glyph .usecase-actor-stick { stroke: ${color('ink-muted')}; }
+        [class^="bar-plot"] rect { fill-opacity: 0.4; }
+        text[fill="#444444"] { fill: ${color('ink-subtle')}; }
+        line[stroke="#444444"], path[stroke="#444444"], rect[stroke="#444444"] { stroke: ${color('ink-muted')}; }
+        line[stroke="blue"] { stroke: ${token('ansi-4')}; }`;
 
     const diagramTheme = () => {
         const style = getComputedStyle(document.documentElement);
         const token = (name) => style.getPropertyValue(`--zen-${name}`).trim();
         const background = token('background');
-        if (!background) return {};
+        if (!background) return luminance(style.color) > 0.5 ? { theme: 'dark' } : {};
         const color = (name) => opaque(token(name), background);
         const palette = [4, 2, 3, 5, 6, 1].map((index) => token(`ansi-${index}`));
         const tint = (solid, alpha) => opaque(`rgb(${channels(solid).slice(0, 3).join(' ')} / ${alpha})`, background);
@@ -147,6 +157,15 @@
             archEdgeArrowColor: color('ink-muted'),
             archGroupBorderColor: color('ink-faint'),
             wardleyEvolutionColor: token('ansi-1'),
+            xyChart: { plotColorPalette: [4, 3, 2, 5, 6, 1].map((index) => token(`ansi-${index}`)).join() },
+            packet: {
+                startByteColor: color('ink-subtle'), endByteColor: color('ink-subtle'), labelColor: color('ink-normal'),
+                titleColor: color('ink-normal'), blockStrokeColor: color('ink-faint'), blockFillColor: color('fill-rest'),
+            },
+            treeView: {
+                labelColor: color('ink-normal'), lineColor: color('ink-muted'), iconColor: color('ink-subtle'),
+                descriptionColor: color('ink-subtle'), highlightBg: fill(2), highlightStroke: palette[2],
+            },
             radar: { graticuleColor: color('divider') },
             cynefin: {
                 cliffColor: token('ansi-1'), complexBg: fill(1), complicatedBg: fill(0),
@@ -171,6 +190,8 @@
             ...slots('cScale', 0, 12, fill),
             ...slots('cScaleLabel', 0, 12, () => color('ink-normal')),
             ...slots('git', 0, 8, (i) => palette[i % palette.length]),
+            ...slots('gitInv', 0, 8, (i) => palette[i % palette.length]),
+            ...slots('venn', 1, 8, (i) => palette[i % palette.length]),
             ...slots('gitBranchLabel', 0, 8, () => background),
         };
         return {
@@ -182,7 +203,10 @@
                 fontSize: parseFloat(token('size-small')),
                 sectionFontSize: parseFloat(token('size-small')),
             },
-            themeCSS: diagramStyle(token, { fill: tint(token('accent'), 0.14), line: tint(token('accent'), 0.55) }),
+            railroad: { terminalFill: fill(0), terminalStroke: palette[0], terminalTextColor: color('ink-normal') },
+            journey: { titleFontFamily: themeVariables.fontFamily },
+            themeCSS: diagramStyle(
+                token, { fill: tint(token('accent'), 0.14), line: tint(token('accent'), 0.55) }, color),
         };
     };
 
@@ -205,6 +229,8 @@
         const box = drawing.viewBox.baseVal;
         if (box?.width) drawing.style.minWidth = `${Math.round(box.width * smallestScale)}px`;
         for (const line of drawing.querySelectorAll(unendedLifeline)) line.setAttribute('y2', box.y + box.height);
+        for (const flow of drawing.querySelectorAll('.links > .link')) flow.style.mixBlendMode = 'normal';
+        for (const flows of drawing.querySelectorAll('.links:has(> .link)')) flows.parentNode.prepend(flows);
         for (const shape of drawing.querySelectorAll('.node[id*="-flowchart-"] > polygon'))
             if (isDiamond(shape)) shape.classList.add('decision');
     };

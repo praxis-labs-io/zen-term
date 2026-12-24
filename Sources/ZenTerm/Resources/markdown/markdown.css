@@ -59,6 +59,7 @@ body {
 }
 
 .markdown a {
+    color: var(--zen-link);
     text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
     text-underline-offset: var(--zen-space-4);
 }
@@ -104,7 +105,11 @@ body {
     font-size: var(--zen-size-code);
 }
 
-.markdown a :is(code, strong),
+.markdown a code {
+    color: var(--zen-link-code);
+}
+
+.markdown a strong,
 .markdown .diagram strong {
     color: inherit;
 }
@@ -123,7 +128,7 @@ body {
     padding: var(--zen-space-12) var(--zen-space-16);
     border: 0;
     border-radius: var(--zen-radius-surface);
-    background: color-mix(in srgb, var(--role) 10%, transparent);
+    background: var(--box);
     color: inherit;
 }
 
@@ -131,27 +136,32 @@ body {
     margin-bottom: 0;
     font-size: var(--zen-size-body);
     font-weight: var(--zen-weight-semibold);
-    color: color-mix(in srgb, var(--role) 60%, var(--zen-ink-normal));
+    color: var(--title);
 }
 
 .markdown .note {
-    --role: var(--zen-ansi-4);
+    --title: var(--zen-callout-note);
+    --box: var(--zen-callout-note-fill);
 }
 
 .markdown .tip {
-    --role: var(--zen-ansi-2);
+    --title: var(--zen-callout-tip);
+    --box: var(--zen-callout-tip-fill);
 }
 
 .markdown .important {
-    --role: var(--zen-ansi-5);
+    --title: var(--zen-callout-important);
+    --box: var(--zen-callout-important-fill);
 }
 
 .markdown .warning {
-    --role: var(--zen-ansi-3);
+    --title: var(--zen-callout-warning);
+    --box: var(--zen-callout-warning-fill);
 }
 
 .markdown .caution {
-    --role: var(--zen-ansi-1);
+    --title: var(--zen-callout-caution);
+    --box: var(--zen-callout-caution-fill);
 }
 
 .markdown .table {
@@ -216,6 +226,14 @@ body {
 .markdown .diagram > svg {
     display: block;
     margin-inline: auto;
+}
+
+.markdown .diagram .wardley-node-label[font-weight="bold"] {
+    fill: var(--zen-ink-normal, currentColor);
+}
+
+.markdown .diagram .wardley-stages line {
+    stroke: var(--zen-ink-faint, currentColor);
 }
 
 .markdown .diagram > :is(pre, .error) {

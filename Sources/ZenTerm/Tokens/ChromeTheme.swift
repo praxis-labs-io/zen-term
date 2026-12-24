@@ -109,6 +109,7 @@ struct ChromeTheme: Equatable {
     }
 
     static let badgeTint: CGFloat = 0.15
+    static let calloutTint: CGFloat = 0.10
     static let flashTint: CGFloat = 0.5
     // A layer opacity, not a fill: the pane's own background laid over it while a float is up.
     static let paneVeil: CGFloat = 0.5
