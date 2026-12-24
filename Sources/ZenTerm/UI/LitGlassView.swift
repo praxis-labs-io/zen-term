@@ -10,6 +10,7 @@ final class LitGlassView: NSView, ThemeReapplying {
     }
 
     private let radius: CGFloat
+    // The rim interpolates RGB as well as alpha. Light glass fades from its own hue to avoid gray sides.
     private let shadesLightBackground: Bool
     private let glass = CAGradientLayer()
     private let glow = CAGradientLayer()
@@ -57,12 +58,15 @@ final class LitGlassView: NSView, ThemeReapplying {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let light: NSColor
+        let clear: NSColor
         if shadesLightBackground && !chrome.background.isDark {
             glass.colors = [
                 chrome.fill(alpha: ChromeTheme.border).cgColor, chrome.fill(alpha: ChromeTheme.hairline).cgColor,
             ]
             light = chrome.background.nsColor
+            clear = chrome.tint(chrome.background, alpha: 0)
         } else {
+            clear = chrome.fill(alpha: 0)
             glass.colors = [chrome.raised(.modal).cgColor, chrome.raised(.overlay).cgColor]
             light = chrome.background.isDark ? chrome.fill(alpha: ChromeTheme.divider) : chrome.raised(.overlay)
         }
@@ -70,7 +74,7 @@ final class LitGlassView: NSView, ThemeReapplying {
             chrome.tint(chrome.accent, alpha: ChromeTheme.hairline).cgColor,
             chrome.tint(chrome.accent, alpha: 0).cgColor,
         ]
-        edge.colors = [chrome.fill(alpha: 0).cgColor, light.cgColor]
+        edge.colors = [clear.cgColor, light.cgColor]
         CATransaction.commit()
     }
 }

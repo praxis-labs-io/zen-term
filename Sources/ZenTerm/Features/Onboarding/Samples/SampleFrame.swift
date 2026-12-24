@@ -6,7 +6,7 @@ final class SampleFrame: NSView, ThemeReapplying {
     private static let radius = ChromeMetrics.Radius.surface + ChromeMetrics.windowGutter
     private static let translucency: Float = 0.7
 
-    private let shadowView = OutsideShadowView(tier: .float)
+    private let shadowView = OutsideShadowView(tier: .float, isolatesLightShadow: true)
     private let surface = LitGlassView(
         radius: radius, glow: .bottomLeft, translucency: translucency, shadesLightBackground: true)
 
