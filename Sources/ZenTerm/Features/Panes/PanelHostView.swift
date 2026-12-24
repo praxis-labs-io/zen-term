@@ -43,12 +43,13 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
         ring.needsDisplay = true
     }
 
-    private let padding: CGFloat = ChromeMetrics.Spacing.s10
+    private let padding: CGFloat
 
     init(
         content: NSView, header: PaneHeader? = nil, fillsContent: Bool = false,
-        onFocusRequest: @escaping () -> Void
+        edgeToEdge: Bool = false, onFocusRequest: @escaping () -> Void
     ) {
+        padding = edgeToEdge ? 0 : ChromeMetrics.Spacing.s10
         self.onFocusRequest = onFocusRequest
         self.fillsContent = fillsContent
         self.content = content

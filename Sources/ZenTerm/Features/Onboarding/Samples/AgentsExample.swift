@@ -19,10 +19,10 @@ final class AgentsExample {
     private var cancelReplay: MainClock.Cancel?
     private var isInSight = true
     private lazy var tour = SampleTour(
-        clock: clock, every: { [weak self] in self?.nextMove }, advance: { [weak self] in self?.visitWaiting() })
+        clock: clock, every: { [weak self] in self?.nextMove }, advance: { [weak self] in self?.advance() })
 
     private var demo: AgentsDemo { read() }
-    private var nextMove: TimeInterval? { demo.isMovePending ? Motion.AgentSample.attentionMove : nil }
+    private var nextMove: TimeInterval? { demo.beat?.delay }
 
     init(
         clock: MainClock, read: @escaping () -> AgentsDemo, write: @escaping ((inout AgentsDemo) -> Void) -> Void
@@ -54,11 +54,27 @@ final class AgentsExample {
             self?.isInSight = $0
             self?.scheduleReplay()
         }
+        tour.target = { [weak self] in
+            guard let self, !noticeHasKeyboard else { return nil }
+            switch demo.beat {
+            case .inspect: return stage.sidebar.target(1)
+            case .report: return stage.sidebar.target(0)
+            case .visit: return notice.actionStops.last
+            default: return nil
+            }
+        }
+        if Motion.isReduceMotionEnabled() { write { $0.settle() } }
+        stage.onReducedMotion = { [weak self] in
+            guard let self else { return }
+            write { $0.settle() }
+            tour.cancel()
+            show(from: nil)
+        }
         stage.assemble([render(from: nil)])
         stage.pause(tour)
-        syncNotice(after: Motion.AgentSample.noticeEntrance)
+        syncNotice(after: 0)
         scheduleReplay()
-        tour.start(after: demo.isMovePending ? Motion.AgentSample.attentionMove : nil)
+        tour.start(after: nextMove)
     }
 
     func stop() {
@@ -79,10 +95,26 @@ final class AgentsExample {
     }
 
     // A move the person did not make never takes the keyboard from them.
-    private func visitWaiting() {
+    private func advance() {
         guard !noticeHasKeyboard else { return }
-        let edge = edge(to: demo.waiting)
-        write { $0.visitWaiting() }
+        if demo.beat == .delegate && demo.conversations[0].session.remaining > 0 { return }
+        if demo.beat == .report && demo.conversations[1].session.remaining > 0 { return }
+        let edge = demo.beat == .visit ? edge(to: demo.waiting) : nil
+        let reporting = demo.beat == .report
+        write {
+            $0.advance()
+            if reporting {
+                $0.conversations[0].session = SampleSession(
+                    $0.conversations[0].session.terminals,
+                    steps: [
+                        .init(delay: 0.45, action: .add(.reply("Pi confirmed the third miss sends one alert."))),
+                        .init(delay: 0.6, action: .add(.working("Checking staging against the API spec…"))),
+                    ])
+            }
+        }
+        if reporting {
+            players.parent.follow(demo.conversations[0].session)
+        }
         show(from: edge)
     }
 
@@ -121,6 +153,9 @@ final class AgentsExample {
     private func render(from edge: WindowController.SlideEdge?) -> PanelHostView {
         cancelFloat?()
         cancelFloat = nil
+        for index in demo.conversations.indices {
+            stage.sidebar.update(Self.item(demo, at: index))
+        }
         stage.sidebar.selection = demo.selection
         stage.tabs.render(
             demo.tabs.map { parent in
@@ -196,8 +231,7 @@ final class AgentsExample {
     }
 
     private var home: FloatHome? {
-        let chips = stage.tabs.chips
-        return chips.indices.contains(demo.tab) ? FloatHome(view: chips[demo.tab], edge: .above) : nil
+        stage.sidebar.target(1).map { FloatHome(view: $0, edge: .trailing) }
     }
 
     // Each step restarts the other pane's cursor too, so the two stay in opposite phase.
@@ -268,14 +302,16 @@ final class AgentsExample {
         }
     }
 
+    private static func item(_ demo: AgentsDemo, at index: Int) -> SidebarAgentItem {
+        let conversation = demo.conversations[index]
+        return SidebarAgentItem(
+            id: SurfaceID(raw: index), state: conversation.state, summary: conversation.title,
+            detail: conversation.project, message: nil, role: conversation.parent == nil ? .agent : .helper,
+            level: conversation.parent == nil ? 0 : 1, process: conversation.header.process)
+    }
+
     private static func sidebar(_ demo: AgentsDemo) -> [SampleSidebar.Section] {
-        let rows = demo.conversations.enumerated().map { index, conversation in
-            SampleSidebar.Row.agent(
-                SidebarAgentItem(
-                    id: SurfaceID(raw: index), state: conversation.state, summary: conversation.title,
-                    detail: conversation.project, message: nil, role: conversation.parent == nil ? .agent : .helper,
-                    level: conversation.parent == nil ? 0 : 1, process: conversation.header.process))
-        }
+        let rows = demo.conversations.indices.map { SampleSidebar.Row.agent(item(demo, at: $0)) }
         return [SampleSidebar.Section(title: "Agents", rows: .plain(rows))]
     }
 }

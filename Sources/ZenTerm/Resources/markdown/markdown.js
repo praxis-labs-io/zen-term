@@ -129,7 +129,7 @@
         };
     };
 
-    const post = (message) => window.webkit.messageHandlers.zenMarkdown.postMessage(message);
+    const post = (message) => window.webkit?.messageHandlers?.zenMarkdown?.postMessage(message);
     const describe = (error) => String((error && error.message) || error);
 
     const longestSource = 50000;
@@ -147,7 +147,7 @@
         };
         let loading = null;
         const prepare = async (themeVariables) => {
-            loading ??= post({ load: 'mermaid' });
+            if (!globalThis.mermaid) loading ??= post({ load: 'mermaid' });
             await loading;
             mermaid.initialize({
                 startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, maxTextSize: Infinity,

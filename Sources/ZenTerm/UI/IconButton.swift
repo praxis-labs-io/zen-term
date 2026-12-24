@@ -8,6 +8,8 @@ final class IconButton: ControlView, ThemeReapplying {
     private var isPressed = false
 
     var isKeyboardFocusable = false
+    var focusesOnClick = true
+    var onFocusChange: ((Bool) -> Void)?
     var onArrowUp: (() -> Void)?
     var onArrowDown: (() -> Void)?
     var onArrowLeft: (() -> Void)?
@@ -103,7 +105,10 @@ final class IconButton: ControlView, ThemeReapplying {
         update()
     }
 
-    override func focusDidChange() { update() }
+    override func focusDidChange() {
+        update()
+        onFocusChange?(hasKeyboardFocus)
+    }
 
     override func pointerDidArrive() { tooltip.show(from: self) }
 
@@ -137,7 +142,11 @@ final class IconButton: ControlView, ThemeReapplying {
         return true
     }
 
-    override var acceptsFirstResponder: Bool { isKeyboardFocusable }
+    override var acceptsFirstResponder: Bool { acceptsFocus(during: NSApp?.currentEvent?.type) }
+
+    func acceptsFocus(during event: NSEvent.EventType?) -> Bool {
+        isKeyboardFocusable && (focusesOnClick || event != .leftMouseDown)
+    }
 
     // The focus ring is drawn on a layer border instead.
     override func drawFocusRingMask() {}

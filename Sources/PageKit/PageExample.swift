@@ -3,6 +3,7 @@ import WebKit
 // The scheme handler owns one response. There is no file grant, live data store, bridge or download delegate.
 @MainActor
 final class PageExample: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
+    var onReady: (() -> Void)?
     private let data: Data
     private let markdown: PageMarkdown?
     private let scheme = "zen-example"
@@ -57,7 +58,7 @@ final class PageExample: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
             if (!target.hasAttribute('data-example-focus')) clearMark();
         });
         window.exampleKey = action => {
-            const controls = [...document.querySelectorAll('button, summary')].filter(el => el.checkVisibility());
+            const controls = [...document.querySelectorAll('button, summary, [role="button"], input[type="search"]')].filter(el => !el.closest('[inert]') && el.checkVisibility());
             const current = document.querySelector('[data-example-focus]') || document.activeElement;
             if (action === 'blur') return clearMark();
             if (action === 'activate') return current?.click();
@@ -74,6 +75,8 @@ final class PageExample: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
             controls[next].scrollIntoView({block: 'nearest'});
         };
         document.addEventListener('keydown', event => {
+            if (event.target instanceof HTMLInputElement &&
+                !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
             const actions = {ArrowDown: 'next', ArrowRight: 'next', ArrowUp: 'previous', ArrowLeft: 'previous'};
             if (actions[event.key]) {
                 event.preventDefault();
@@ -81,6 +84,18 @@ final class PageExample: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
             }
         });
         """
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
+        guard markdown != nil else { return ready() }
+        webView.callAsyncJavaScript(PageMarkdown.awaitsDiagrams, arguments: [:], in: nil, in: PageMarkdown.world) {
+            [weak self] _ in self?.ready()
+        }
+    }
+
+    private func ready() {
+        onReady?()
+        onReady = nil
+    }
 
     func admit(_ request: URL?, mainFrame: Bool, download: Bool) -> Bool {
         guard pending, mainFrame, !download, request == url else { return false }
@@ -100,7 +115,7 @@ final class PageExample: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         let type = markdown == nil ? "text/html" : "text/plain"
         let policy =
-            "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+            "default-src 'none'; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
             + "base-uri 'none'; form-action 'none'"
         guard task.request.url == url,
             let response = HTTPURLResponse(

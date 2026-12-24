@@ -20,19 +20,20 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
     override var isFlipped: Bool { true }
 
     init(
-        title: String, subtitle: String, actions: NSView, entrance: BrandPlayback.Entrance = .full,
+        title: String, subtitle: String, actions: NSView? = nil, entrance: BrandPlayback.Entrance = .full,
         lifetime: ShowcaseLifetime
     ) {
         self.title = NSTextField(wrappingLabelWithString: title)
         detail = NSTextField(wrappingLabelWithString: subtitle)
         self.title.isSelectable = false
         detail.isSelectable = false
-        self.actions = actions
+        self.actions = actions ?? NSView()
+        self.actions.isHidden = actions == nil
         playback = BrandPlayback(entrance)
         super.init(frame: .zero)
         wantsLayer = true
         for art in [halo, ribbons.layer, icon.layer, forge.layer] { layer?.addSublayer(art) }
-        for view in [self.title, detail, actions] {
+        for view in [self.title, detail, self.actions] {
             view.wantsLayer = true
             addSubview(view)
         }
@@ -69,6 +70,7 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
     }
 
     override func mouseMoved(with event: NSEvent) {
+        guard !actions.isHidden else { return }
         aim = convert(event.locationInWindow, from: nil).y / max(1, bounds.height) - 0.5
     }
 
@@ -134,7 +136,7 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
         )
         let compact = bounds.height < Size.compactHeight
         let gap = compact ? 10 : min(34, max(20, bounds.height * 0.031))
-        let space = compact ? Size.compactActionGap : Size.actionGap
+        let space = actions.isHidden ? 0 : (compact ? Size.compactActionGap : Size.actionGap)
         let action = actions.fittingSize
         let copyHeight = gap + title.frame.height + Size.copyGap + detail.frame.height + space + action.height
         let side = min(
@@ -173,15 +175,25 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
         label.setFrameSize(CGSize(width: width, height: ceil(size.height)))
     }
 
+    private func resolve(_ beat: Beat) {
+        ribbons.layer.isHidden = true
+        icon.draw(Beat(age: 0, reduced: true), icon: iconRect)
+        let fade = beat.reduced ? 0 : beat.progress(Beat.hold, 0.46)
+        icon.layer.opacity = Float(1 - fade)
+        halo.opacity = Float(0.7 * (1 - fade))
+        forge.release(beat, icon: icon.layer)
+    }
+
     func render(_ beat: Motion.Brand) {
         guard !iconRect.isEmpty else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
+        if playback.entrance == .finish { return resolve(beat) }
         halo.opacity = beat.halo
         ribbons.draw(beat, tilt: tilt)
         icon.draw(beat, icon: iconRect)
-        forge.draw(beat, icon: iconRect, canvas: bounds.size)
+        forge.draw(beat, icon: icon.layer, canvas: bounds.size)
         for (view, start, span, offset) in [
             (title as NSView, 2.02, 0.92, 13.0), (detail, 2.37, 0.92, 13.0), (actions, 3.1, 0.66, 8.0),
         ] {

@@ -6,8 +6,26 @@ final class SampleStage: NSView {
     let sidebar: SampleSidebar
     let deck = SampleDeck()
     let tabs = SampleTabStrip()
-    var focusStops: [NSView] { [sidebar, tabs] }
+    private(set) var action: IconButton?
+    private lazy var tabsEnd = tabs.trailingAnchor.constraint(equalTo: deck.trailingAnchor)
+    private weak var focusAction: IconButton?
+    private var focused: Set<ObjectIdentifier> = []
+    var focusStops: [NSView] { [sidebar, tabs, focusAction].compactMap { $0 } }
+
+    func setFocusAction(_ button: IconButton?) {
+        if let focusAction { trackFocus(focusAction, false) }
+        focusAction?.onFocusChange = nil
+        focusAction?.isKeyboardFocusable = false
+        focusAction?.focusesOnClick = true
+        focusAction = button
+        button?.isKeyboardFocusable = true
+        button?.focusesOnClick = false
+        button?.onFocusChange = { [weak self, weak button] held in
+            if let button { self?.trackFocus(button, held) }
+        }
+    }
     // The panes went out of sight or came back.
+    var onReducedMotion: (() -> Void)?
     var onVisibilityChange: ((Bool) -> Void)?
 
     private let appFrame: SampleFrame
@@ -41,7 +59,7 @@ final class SampleStage: NSView {
             deck.trailingAnchor.constraint(equalTo: appFrame.trailingAnchor, constant: -gutter),
             tabs.topAnchor.constraint(equalTo: deck.bottomAnchor, constant: ChromeMetrics.footerGap),
             tabs.leadingAnchor.constraint(equalTo: deck.leadingAnchor),
-            tabs.trailingAnchor.constraint(equalTo: deck.trailingAnchor),
+            tabsEnd,
             tabs.bottomAnchor.constraint(equalTo: appFrame.bottomAnchor, constant: -edge),
         ])
         place(stacked: false)
@@ -84,6 +102,17 @@ final class SampleStage: NSView {
         NSLayoutConstraint.activate(placement)
     }
 
+    func addAction(_ button: IconButton) {
+        action = button
+        appFrame.addSubview(button)
+        tabsEnd.isActive = false
+        NSLayoutConstraint.activate([
+            tabs.trailingAnchor.constraint(equalTo: button.leadingAnchor, constant: -ChromeMetrics.Spacing.s8),
+            button.trailingAnchor.constraint(equalTo: deck.trailingAnchor),
+            button.centerYAnchor.constraint(equalTo: tabs.chipCenterYAnchor),
+        ])
+    }
+
     // The pieces assemble on the stage's first draw. `panes` arrive in order, the first from above.
     func assemble(_ panes: [NSView]) { pendingArrivals = panes }
 
@@ -107,26 +136,42 @@ final class SampleStage: NSView {
         Motion.Sample.arrive(sidebar, as: .sidebar)
         for (index, pane) in panes.enumerated() { Motion.Sample.arrive(pane, as: .pane(index)) }
         Motion.Sample.arrive(tabs, as: .tabs)
+        if let action {
+            arrivals.append(action)
+            Motion.Sample.arrive(action, as: .tabs)
+        }
         for (index, chip) in followers.enumerated() { Motion.Sample.arrive(chip, as: .tab(index)) }
     }
 
     // The tour waits while the pointer or the keyboard is in the example, the panes are out of sight or motion is reduced.
     func pause(_ tour: SampleTour, center: NotificationCenter = .default) {
         self.tour = tour
-        var focused: Set<ObjectIdentifier> = []
-        let track = { [weak tour] (stop: NSView, held: Bool) in
-            if held { focused.insert(ObjectIdentifier(stop)) } else { focused.remove(ObjectIdentifier(stop)) }
-            tour?.hold(.focus, !focused.isEmpty)
+        sidebar.onFocusChange = { [weak self] held in
+            guard let self else { return }
+            trackFocus(sidebar, held)
         }
-        sidebar.onFocusChange = { [weak sidebar] held in sidebar.map { track($0, held) } }
-        tabs.onFocusChange = { [weak tabs] held in tabs.map { track($0, held) } }
+        tabs.onFocusChange = { [weak self] held in
+            guard let self else { return }
+            trackFocus(tabs, held)
+        }
         center.addObserver(self, selector: #selector(motionChanged), name: .configDidChange, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(motionChanged),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
     }
 
-    @objc private func motionChanged() { tour?.refreshMotion() }
+    private func trackFocus(_ stop: NSView, _ held: Bool) {
+        if held { focused.insert(ObjectIdentifier(stop)) } else { focused.remove(ObjectIdentifier(stop)) }
+        tour?.hold(.focus, !focused.isEmpty)
+    }
+
+    @objc private func motionChanged() {
+        tour?.refreshMotion()
+        if Motion.isReduceMotionEnabled() {
+            settle()
+            onReducedMotion?()
+        }
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

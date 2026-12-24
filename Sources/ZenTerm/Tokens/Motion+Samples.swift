@@ -1,4 +1,5 @@
 import AppKit
+import TerminalKit
 
 extension Motion {
     // An onboarding example's entrance, and the pace of the moves it makes on its own.
@@ -13,6 +14,43 @@ extension Motion {
         static let arrival: TimeInterval = 1.1
         private static let blinkPeriod: TimeInterval = 1.2
         private static let unfocusedBlinkLow = 0.35
+
+        static let cue: TimeInterval = 0.38
+        static let pressDuration: TimeInterval = 0.11
+
+        @discardableResult
+        static func signal(_ view: NSView) -> CALayer? {
+            guard !Motion.isReduceMotionEnabled(), let host = view.window?.contentView,
+                let layer = host.layer, !view.visibleRect.isEmpty
+            else { return nil }
+            let side = ChromeMetrics.Height.xl
+            let ring = CALayer()
+            ring.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+            let rect = host.convert(view.visibleRect, from: view)
+            ring.position = CGPoint(x: rect.midX, y: rect.midY)
+            ring.cornerRadius = ChromeMetrics.Radius.capsule(side)
+            ring.borderColor = Theme.current.chrome.accent.nsColor.cgColor
+            ring.borderWidth = ChromeMetrics.Border.paneFocus
+            ring.opacity = 0
+            // AppKit can reorder a window's view-backed sublayers when a float mounts.
+            ring.zPosition = 1
+            layer.addSublayer(ring)
+            let grow = CABasicAnimation(keyPath: "transform.scale")
+            grow.fromValue = 0.22
+            grow.toValue = 1
+            let fade = CAKeyframeAnimation(keyPath: "opacity")
+            fade.values = [0, 1, 0.8, 0]
+            fade.keyTimes = [0, 0.12, 0.6, 1]
+            let pulse = CAAnimationGroup()
+            pulse.animations = [grow, fade]
+            pulse.duration = cue + pressDuration
+            grow.timingFunction = Motion.easeOutTiming
+            CATransaction.begin()
+            CATransaction.setCompletionBlock(Motion.landing { [weak ring] in ring?.removeFromSuperlayer() })
+            ring.add(pulse, forKey: "sample.signal")
+            CATransaction.commit()
+            return ring
+        }
 
         enum Piece {
             case sidebar

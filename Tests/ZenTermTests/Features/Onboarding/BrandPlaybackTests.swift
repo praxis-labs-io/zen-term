@@ -22,16 +22,17 @@ struct BrandPlaybackTests {
         #expect(!playback.playing)
     }
 
-    @Test func shortEntranceReturnsToNormalSpeedAtRest() {
-        var playback = BrandPlayback(.short)
+    @Test func finishSharesTheDismissalClocksTimeline() {
+        var playback = BrandPlayback(.finish)
         playback.update(visible: true, reduced: false, at: 0)
-        #expect(playback.age(at: 10) - playback.age(at: 9) == 1)
+        #expect(playback.age(at: 0) == 0)
+        #expect(playback.age(at: Motion.Brand.resolution) == Motion.Brand.resolution)
     }
 
     @Test func reduceMotionSettlesWithoutReplaying() {
-        var playback = BrandPlayback(.short)
+        var playback = BrandPlayback(.finish)
         playback.update(visible: true, reduced: false, at: 0)
-        #expect(playback.age(at: 1) == 2)
+        #expect(playback.age(at: 1) == 1)
         playback.update(visible: true, reduced: true, at: 1)
         #expect(playback.settled)
         #expect(!playback.playing)

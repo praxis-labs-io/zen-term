@@ -28,16 +28,32 @@ final class OnboardingCoordinator {
 
     private func send(_ action: OnboardingNavigation.Action) {
         guard navigation.screen == .connect else { return navigate(action) }
-        connect.optIn.handle(action) { [weak self] in self?.navigate($0) }
+        connect.optIn.handle(action) { [weak self] in self?.navigate($0, resolving: action == .advance) }
     }
 
-    private func navigate(_ action: OnboardingNavigation.Action) {
+    private func navigate(_ action: OnboardingNavigation.Action, resolving: Bool = false) {
         let leavingWelcome = navigation.screen == .welcome
         guard navigation.send(action) else { return }
-        if navigation.exit != nil {
+        if navigation.exit == .finished, resolving {
+            resolve()
+        } else if navigation.exit != nil {
             window.dismiss()
         } else {
             present(fromWelcome: leavingWelcome)
+        }
+    }
+
+    private func resolve() {
+        window.present { visit in
+            let stage = ShowcaseBrandStage(
+                title: "You're ready.", subtitle: "One workspace for you and your agents.",
+                entrance: .finish, lifetime: visit)
+            let delay = Motion.isReduceMotionEnabled() ? Motion.Brand.hold : Motion.Brand.resolution
+            let finish = visit.clock.schedule(after: delay) { [weak window] in
+                window?.dismiss(keepingPlayback: true)
+            }
+            visit.onCancel(finish)
+            return ShowcaseWindow.Composition(content: stage)
         }
     }
 

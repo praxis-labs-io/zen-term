@@ -5,6 +5,10 @@ import ZenTermTestSupport
 @testable import ZenTerm
 @testable import ZenTermAppTestSupport
 
+extension Motion.AgentSample {
+    fileprivate static var noticeEntrance: TimeInterval { delegate + inspect + report + finishSpec + block }
+}
+
 @Suite(.leakChecked, ReducedMotion(enabled: false))
 struct AgentsDemoTests {
     private static let status = 0
@@ -50,6 +54,14 @@ struct AgentsDemoTests {
 
     @Test func theExampleVisitsTheWaitingAgentOnce() {
         let mounted = Mounted()
+        mounted.clock.advance(by: Motion.AgentSample.delegate + Motion.AgentSample.inspect)
+        #expect(mounted.selection == Self.helper)
+        #expect(!mounted.showsToast)
+        mounted.clock.advance(by: Motion.AgentSample.report)
+        #expect(mounted.selection == Self.status)
+        #expect(mounted.screen.demo.conversations[Self.helper].state == .done)
+        mounted.clock.advance(by: Motion.AgentSample.finishSpec + Motion.AgentSample.block)
+        #expect(mounted.showsToast)
         mounted.clock.advance(by: Self.move - 0.1)
         #expect(mounted.selection == Self.status)
         mounted.clock.advance(by: 0.1)
@@ -169,7 +181,7 @@ struct AgentsDemoTests {
         example.stage.onVisibilityChange?(true)
         clock.advance(by: Self.replay - 0.1)
         #expect(fixture.demo.isNoticeDismissed)
-        clock.advance(by: 0.1)
+        clock.advance(by: 0.11)
         #expect(!fixture.demo.isNoticeDismissed)
         example.stop()
     }

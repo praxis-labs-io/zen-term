@@ -477,6 +477,8 @@ final class PaneHeader: ControlView, ThemeReapplying {
     var visibleControlsForTesting: [Control] {
         controls.filter { buttons[$0]?.isHidden == false }
     }
+    func controlView(_ control: Control) -> IconButton? { buttons[control] }
+
     func buttonForTesting(_ control: Control) -> IconButton? { buttons[control] }
 
     private func applyTitleShown() {

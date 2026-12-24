@@ -1,5 +1,5 @@
 final class PickersScreen: OnboardingScreen {
-    private(set) var selected = PickerExample.workspaces
+    private(set) var selected = PickerExample.commands
 
     func mount(_ context: OnboardingScreenContext) -> ShowcaseWindow.Composition {
         let view = PickersView(selected: selected) { [weak self] in self?.selected = $0 }

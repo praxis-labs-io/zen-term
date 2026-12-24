@@ -1,5 +1,5 @@
 enum PickerExample: CaseIterable {
-    case workspaces, agents, commands
+    case commands, workspaces, agents
 
     var title: String {
         switch self {

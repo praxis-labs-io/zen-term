@@ -7,6 +7,36 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 struct OnboardingTests {
+    @Test func claudeStartsTheServerOpensItsPageAndDelegatesTheTestsInOrder() {
+        var demo = CollaborationDemo()
+        #expect(!demo.showsServer && demo.command == nil)
+        demo.advance()
+        #expect(demo.command == "zen pane run --split down -- pnpm dev")
+        demo.advance()
+        #expect(demo.showsServer && !demo.showsPreview)
+        demo.advance()
+        #expect(demo.step == .ready)
+        demo.advance()
+        #expect(demo.command == "zen pane open localhost:3000 --drawer right")
+        demo.advance()
+        #expect(demo.showsPreview && !demo.showsHelper)
+        demo.advance()
+        #expect(demo.command == #"zen pane run --name tests --task "Run pnpm test" pi"#)
+        demo.advance()
+        #expect(demo.showsHelper && !demo.testsPassed)
+        demo.advance()
+        #expect(demo.testsPassed && demo.delay != nil)
+        demo.advance()
+        #expect(demo.command == nil && demo.delay == nil)
+    }
+
+    @Test func reducedMotionShowsTheWholeWorkspaceWithoutPendingCommands() {
+        var demo = CollaborationDemo()
+        demo.finish()
+        #expect(demo.showsServer && demo.showsPreview && demo.showsHelper && demo.testsPassed)
+        #expect(demo.command == nil && demo.delay == nil)
+    }
+
     @Test func previewRechecksTerminalModesAfterMenuValidation() {
         var modes = (find: false, scroll: false)
         var presentations = 0

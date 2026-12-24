@@ -38,6 +38,11 @@ final class PickersView: NSView, ThemeReapplying {
         super.init(frame: .zero)
         report = { [weak self] in self?.receipt.stringValue = "Example only: \($0)" }
         cancel = { [weak self] in self?.cancel() }
+        for sample in built.values {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(clearReceipt), name: NSControl.textDidChangeNotification,
+                object: sample.queryField)
+        }
         selector.onArrowUp = { [weak self] in self?.focusQuery() }
         assemble()
         reapplyTheme()
@@ -71,6 +76,7 @@ final class PickersView: NSView, ThemeReapplying {
         stack.alignment = .centerX
         stack.spacing = Space.s8
         stack.setCustomSpacing(Space.s6, after: heading)
+        stack.setCustomSpacing(Space.s32, after: shortcutRow)
         for view in [self, stack, stage] { view.translatesAutoresizingMaskIntoConstraints = false }
         addSubview(stack)
         let width = stage.widthAnchor.constraint(equalToConstant: ChromeMetrics.Modal.wide)
@@ -115,10 +121,13 @@ final class PickersView: NSView, ThemeReapplying {
 
     func focusQuery() { picker.focusQuery() }
 
+    @objc private func clearReceipt() { receipt.stringValue = "" }
+
     private func cancel() {
         if picker.queryField.stringValue.isEmpty {
             window?.cancelOperation(nil)
         } else {
+            clearReceipt()
             picker.resetQuery()
         }
     }

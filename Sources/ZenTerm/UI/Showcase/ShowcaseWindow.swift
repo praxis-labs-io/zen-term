@@ -6,7 +6,11 @@ final class ShowcaseWindow: NSWindow {
         let content: NSView
         var scrolls = false
         var controls: NSView?
+        var leadingFocusStops: (() -> [NSView])?
         var focusStops: [NSView] = []
+        var orderedFocusStops: () -> [NSView] {
+            { [leadingFocusStops, focusStops] in (leadingFocusStops?() ?? []) + focusStops }
+        }
         var initialFocus: NSView?
         var transitionDuration = Motion.Showcase.departure
     }
@@ -20,7 +24,7 @@ final class ShowcaseWindow: NSWindow {
     private var isDismissing = false
     // A button can replace the composition during dispatch. Don't carry that input into a later presentation.
     private var dispatchingKeyDown = false
-    private var focusStops: [NSView] = []
+    private var focusStops: () -> [NSView] = { [] }
     private lazy var editor = ChromeTextView.makeFieldEditor()
     var onDismiss: (() -> Void)?
 
@@ -45,6 +49,7 @@ final class ShowcaseWindow: NSWindow {
             center()
         }
         let root = NSView()
+        root.wantsLayer = true
         contentView = root
         stage.wantsLayer = true
         stage.translatesAutoresizingMaskIntoConstraints = false
@@ -95,9 +100,9 @@ final class ShowcaseWindow: NSWindow {
             bottom = stage.bottomAnchor.constraint(equalTo: controls?.topAnchor ?? root.bottomAnchor)
             bottom?.isActive = true
         }
-        focusStops = composition.focusStops
+        focusStops = composition.orderedFocusStops
         if !isVisible { makeKeyAndOrderFront(nil) }
-        let target = composition.initialFocus ?? focusStops.first
+        let target = composition.initialFocus ?? focusStops().first
         if makeFirstResponder(target), dispatchingKeyDown {
             (target as? ShowcaseAction)?.showKeyboardFocus()
         }
@@ -161,9 +166,9 @@ final class ShowcaseWindow: NSWindow {
         if isDismissing && event.type == .keyDown { return }
         if event.type == .keyDown, case .tab(let shift) = KeyboardFocus.key(for: event),
             event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
-            !focusStops.isEmpty
+            !focusStops().isEmpty
         {
-            if let next = Self.nextStop(in: focusStops, window: self, shift: shift) {
+            if let next = Self.nextStop(in: focusStops(), window: self, shift: shift) {
                 guard makeFirstResponder(next) else { return }
                 (next as? ShowcaseAction)?.showKeyboardFocus()
                 (next.enclosingScrollView as? FadingScrollView)?.reveal(next)
@@ -178,10 +183,10 @@ final class ShowcaseWindow: NSWindow {
 
     override func cancelOperation(_ sender: Any?) { close() }
 
-    func dismiss() {
+    func dismiss(keepingPlayback: Bool = false) {
         guard !isDismissing else { return }
         isDismissing = true
-        lifetime?.cancel()
+        if !keepingPlayback { lifetime?.cancel() }
         Motion.Showcase.dissolve(self) { [weak self] in
             guard self?.lifetime != nil else { return }
             self?.close()
@@ -195,7 +200,7 @@ final class ShowcaseWindow: NSWindow {
         lifetime = nil
         NotificationCenter.default.removeObserver(self, name: .configDidChange, object: nil)
         makeFirstResponder(nil)
-        focusStops = []
+        focusStops = { [] }
         stage.layer?.removeAllAnimations()
         for view in stage.subviews { view.removeFromSuperview() }
         controls?.removeFromSuperview()

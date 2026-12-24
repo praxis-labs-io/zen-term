@@ -13,7 +13,7 @@ final class ConnectScreen: OnboardingScreen {
     func mount(_ context: OnboardingScreenContext) -> ShowcaseWindow.Composition {
         let heading = ShowcaseHeading(
             "Connect your agents",
-            subtitle: "Choose which agents can use ZenTerm to open pages, run commands and start helpers.")
+            subtitle: "With the zen CLI, agents can open panes and pages and start helpers.")
         let rows = ManagedAgent.allCases.enumerated().map { index, agent in
             AgentOptInRow(agent: agent, optIn: optIn, separated: index > 0)
         }
@@ -21,7 +21,8 @@ final class ConnectScreen: OnboardingScreen {
             "ZenTerm adds instructions to the agents you select.\n"
                 + "You can remove them in Settings. This doesn't install an agent.")
         note.alignment = .center
-        let content = AgentOptInColumn(heading: heading, rows: rows, note: note)
+        let commands = CommandExample(context.lifetime)
+        let content = AgentOptInColumn(heading: heading, commands: commands, rows: rows, note: note)
         optIn.begin { [weak self, optIn] in
             for row in rows { row.update() }
             self?.onFinalAction?(optIn.finalAction)
@@ -29,7 +30,8 @@ final class ConnectScreen: OnboardingScreen {
         context.lifetime.onCancel { [optIn] in optIn.end() }
         heading.wantsLayer = true
         Motion.Showcase.assemble(heading, from: context.direction == .forward ? -Space.s16 : Space.s16)
-        Motion.Showcase.cascade(rows + [note], from: -Space.s20)
-        return ShowcaseWindow.Composition(content: content, scrolls: true, focusStops: rows.map(\.toggle))
+        Motion.Showcase.cascade([commands] + rows + [note], from: -Space.s20)
+        return ShowcaseWindow.Composition(
+            content: content, scrolls: true, focusStops: rows.map(\.toggle))
     }
 }

@@ -24,6 +24,8 @@ struct WorkspacesDemo {
     private(set) var workspace = 0
     private var tabs: [Int]
     private var tourMovesTab = true
+    private var visited: Set<Int> = []
+    var hasNext: Bool { tourMovesTab || visited.count + 1 < workspaces.count }
 
     var tab: Int { tabs[workspace] }
     var shown: Workspace { workspaces[workspace] }
@@ -47,11 +49,13 @@ struct WorkspacesDemo {
     // doing, as a program out of sight would. The person's move starts the tour over.
     mutating func selectWorkspace(_ index: Int) -> WindowController.SlideEdge? {
         tourMovesTab = true
+        visited.removeAll()
         return moveToWorkspace(index)
     }
 
     mutating func selectTab(_ index: Int) -> WindowController.SlideEdge? {
         tourMovesTab = true
+        visited.removeAll()
         return moveToTab(index)
     }
 
@@ -59,7 +63,10 @@ struct WorkspacesDemo {
         defer { tourMovesTab.toggle() }
         if tourMovesTab { return moveToTab(tab == 0 ? 1 : 0) }
         let next = (machineOf[workspace] + 1) % machines.count
-        return machineOf.firstIndex(of: next).flatMap { moveToWorkspace($0) }
+        visited.insert(workspace)
+        let candidates = workspaces.indices.filter { !visited.contains($0) }
+        let destination = candidates.first { machineOf[$0] == next } ?? candidates.first
+        return destination.flatMap { moveToWorkspace($0) }
     }
 
     private mutating func moveToWorkspace(_ index: Int) -> WindowController.SlideEdge? {
@@ -92,13 +99,21 @@ extension WorkspacesDemo {
                 session: SampleSession(
                     [
                         .claude(in: "pulse", at: "~/Dev/pulse", suggesting: "Try \"add uptime to the status page\""),
-                        SampleTerminal(input: nil),
+                        SampleTerminal(),
                     ],
                     steps: [
                         .init(delay: 1.1, action: .type("Add uptime to the status page")),
                         .init(delay: 0.25, action: .submit),
-                        .init(delay: 0.2, action: .add(.working("Working…"))),
+                        .init(delay: 0.2, action: .add(.working("Reading src/StatusPage.tsx…"))),
+                        .init(
+                            delay: 0.55,
+                            action: .write([
+                                [.init(text: "● Read(src/api/checks.ts)", tone: .strong)],
+                                [.init(text: "  Found 30 days of checks", tone: .subtle)],
+                            ])),
                         .init(delay: 0.7, action: .openDrawer),
+                        .init(delay: 0.5, pane: 1, action: .type("pnpm dev")),
+                        .init(delay: 0.2, pane: 1, action: .submit),
                         .init(
                             delay: 0.5, pane: 1,
                             action: .write([
@@ -113,14 +128,30 @@ extension WorkspacesDemo {
                                 [.init(text: "- Environments:  .env.local")],
                             ])),
                         .init(delay: 0.3, pane: 1, action: .write([[], passed("Starting...")])),
-                        .init(delay: 1.1, pane: 1, action: .write([passed("Ready in 1108ms")])),
+                        .init(
+                            delay: 0.4,
+                            action: .write([
+                                [.init(text: "● Update(src/StatusPage.tsx)", tone: .strong)],
+                                [.init(text: "  + <UptimeChart days={30} />", tone: .success)],
+                            ])),
+                        .init(delay: 0.7, pane: 1, action: .write([passed("Ready in 1108ms")])),
                         .init(delay: 0.7, pane: 1, action: .write([passed("Compiled in 84ms")])),
                         .init(delay: 0.4, action: .add(.reply("Added 30-day uptime to src/StatusPage.tsx."))),
+                        .init(delay: 0.6, action: .type("Check the incident feed too.")),
+                        .init(delay: 0.2, action: .submit),
+                        .init(
+                            delay: 0.35, pane: 1,
+                            action: .write([
+                                request("09:41:05", "/incidents"),
+                                [.init(text: "  2 records · 38 ms", tone: .subtle)],
+                            ])),
+                        .init(delay: 0.45, action: .add(.reply("Two resolved incidents. Uptime is 99.98%."))),
                     ])),
             shell(
                 "Tests", at: "~/Dev/pulse", typing: "pnpm test",
                 printing: [
-                    [], passed("Status chart renders the last 24 hours"),
+                    [.init(text: " RUN  v4.0.2  ~/Dev/pulse", tone: .product)], [],
+                    passed("Status chart renders the last 24 hours"),
                     passed("Incident list shows the latest outage"), passed("Alert badge clears on recovery"), [],
                     [.init(text: "18 passed", tone: .success), .init(text: " in 3 suites")], [],
                 ]),
@@ -139,7 +170,19 @@ extension WorkspacesDemo {
                 title: "Alert guide", headers: [agent("Pi", "pi", at: "~/Dev/docs")],
                 session: SampleSession(
                     [pi("Document how we send outage alerts.", at: "~/Dev/docs")],
-                    steps: [.init(delay: 1.4, action: .add(.reply("Saved the guide to docs/alerts.md.")))])),
+                    steps: [
+                        .init(
+                            delay: 0.4,
+                            action: .write([
+                                [.init(text: "● Read(src/alerts.ts)", tone: .strong)],
+                                [.init(text: "  threshold = 3", tone: .place)],
+                            ])),
+                        .init(
+                            delay: 0.6, action: .add(.reply("Three misses trigger a page. Recovery resets the count."))),
+                        .init(
+                            delay: 0.4, action: .write([[.init(text: "+ docs/alerts.md  26 lines", tone: .success)]])),
+                        .init(delay: 0.55, action: .add(.reply("Saved the guide to docs/alerts.md."))),
+                    ])),
             Tab(
                 title: "Preview", headers: [program("npm", at: "~/Dev/docs")],
                 session: SampleSession(
@@ -150,7 +193,13 @@ extension WorkspacesDemo {
                             [.init(text: "Watching docs/alerts.md", tone: .subtle)],
                         ])
                     ],
-                    steps: [.init(delay: 1.2, action: .write([passed("Reloaded docs/alerts.md")]))])),
+                    steps: [
+                        .init(
+                            delay: 0.6,
+                            action: .write([[.init(text: "09:42:16  docs/alerts.md changed", tone: .place)]])),
+                        .init(delay: 0.55, action: .write([passed("Reloaded docs/alerts.md")])),
+                        .init(delay: 0.45, action: .write([request("09:42:17", "/alerts")])),
+                    ])),
         ])
 
     private static let pulseAPI = Workspace(
@@ -161,11 +210,19 @@ extension WorkspacesDemo {
                 headers: [agent("Pi", "pi", at: "~/src/pulse-api"), program("npm", at: "~/src/pulse-api")],
                 session: SampleSession(
                     [
-                        pi("Run the API tests.", at: "~/src/pulse-api"),
-                        running([SampleTerminal.command("npm run test:watch"), []]),
+                        pi("Test the alert threshold on Linux.", at: "~/src/pulse-api"),
+                        SampleTerminal(),
                     ],
                     steps: [
-                        .init(delay: 1, action: .openDrawer),
+                        .init(delay: 0.5, action: .add(.reply("I'll watch failures and recovery on build-box."))),
+                        .init(delay: 0.8, action: .split),
+                        .init(delay: 0.5, pane: 1, action: .type("npm run test:watch")),
+                        .init(delay: 0.2, pane: 1, action: .submit),
+                        .init(
+                            delay: 0.3, pane: 1,
+                            action: .write([
+                                [.init(text: "> vitest --watch tests/api", tone: .subtle)]
+                            ])),
                         .init(delay: 0.7, pane: 1, action: .write([passed("Notify on the third failure")])),
                         .init(delay: 0.5, pane: 1, action: .write([passed("Check recovery after an outage")])),
                         .init(
@@ -211,7 +268,12 @@ extension WorkspacesDemo {
                             in: "infrastructure", at: "~/src/infrastructure",
                             after: [.request("Check staging before we deploy."), .working("Working…")])
                     ],
-                    steps: [.init(delay: 1.6, action: .add(.reply("All checks passed. Ready to deploy.")))])),
+                    steps: [
+                        .init(
+                            delay: 0.6, action: .write([SampleTerminal.command("docker compose ps --status running")])),
+                        .init(delay: 0.45, action: .write([passed("api"), passed("worker"), passed("postgres")])),
+                        .init(delay: 0.45, action: .add(.reply("All three services are healthy. Ready to deploy."))),
+                    ])),
         ])
 
     private static func agent(_ kind: String, _ name: String, at path: String) -> PaneHeader.Content {
@@ -242,8 +304,12 @@ extension WorkspacesDemo {
                 [SampleTerminal(blocks: lines.isEmpty ? [] : [.output(lines)])],
                 steps: [
                     .init(delay: 0.6, action: .type(command)), .init(delay: 0.25, action: .submit),
-                    .init(delay: 0.5, action: .write(output)), .init(delay: 0.1, action: .prompt),
-                ]))
+                ]
+                    + output.enumerated().map { index, line in
+                        SampleSession.Step(delay: index == 0 ? 0.4 : 0.16, action: .write([line]))
+                    } + [
+                        .init(delay: 0.1, action: .prompt)
+                    ]))
     }
 
     private static func passed(_ test: String) -> SampleTerminal.Line {

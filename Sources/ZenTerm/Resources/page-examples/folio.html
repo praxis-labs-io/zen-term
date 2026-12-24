@@ -1,0 +1,1271 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Folio</title>
+    <style>
+      @font-face {
+        font-family: Folio;
+        src: url("{{REGULAR}}");
+      }
+      @font-face {
+        font-family: Folio;
+        src: url("{{SEMIBOLD}}");
+        font-weight: 550 900;
+      }
+      body {
+        display: block;
+        color: var(--zen-ink-normal);
+        font: 13px var(--zen-font-text);
+        --deep: #34203f;
+        --accent: #9063bb;
+        --pale: #dbc3f9;
+        --mint: #a1d8c0;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      button {
+        border: 0;
+        padding: 0;
+        color: inherit;
+        background: none;
+        font: inherit;
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 2px solid var(--zen-accent);
+        outline-offset: 2px;
+      }
+      button:active {
+        transform: scale(0.97);
+      }
+      button,
+      svg {
+        flex-shrink: 0;
+      }
+      button:disabled {
+        opacity: 0.32;
+        cursor: default;
+      }
+      .bar,
+      .row,
+      .brand,
+      .controls,
+      .dock,
+      .actions,
+      .legend {
+        display: flex;
+        align-items: center;
+      }
+      .bar,
+      .row,
+      .dock,
+      .legend {
+        justify-content: space-between;
+      }
+      .bar {
+        padding: 16px 18px 12px;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .heading {
+        font-weight: 600;
+        font-size: 16px;
+        letter-spacing: -0.4px;
+      }
+      .sub {
+        color: var(--zen-ink-muted);
+        font-size: 12px;
+        margin-top: 4px;
+      }
+      .controls {
+        gap: 5px;
+      }
+      .controls button,
+      .legend button {
+        display: grid;
+        place-items: center;
+        width: 29px;
+        height: 29px;
+        border-radius: 7px;
+      }
+      .controls button:hover,
+      .legend button:not([data-color]):hover,
+      .controls button[aria-pressed="true"] {
+        background: var(--zen-fill-hover);
+      }
+      .controls span {
+        width: 39px;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+      }
+      .canvas {
+        overflow: auto;
+        scrollbar-width: none;
+        display: flex;
+        align-items: center;
+        position: relative;
+        background:
+          radial-gradient(circle at center, var(--zen-border) 0.9px, transparent 1px) 0 0/16px 16px,
+          var(--zen-fill-rest);
+        border-block: 1px solid var(--zen-divider);
+        height: clamp(370px, calc(100dvh - 205px), 850px);
+        overscroll-behavior: contain;
+        cursor: grab;
+      }
+      .track {
+        display: flex;
+        align-items: center;
+        gap: var(--gap);
+        padding-inline: var(--pad);
+        margin: auto;
+        flex: none;
+        min-height: 100%;
+        padding-block: 14px;
+      }
+      .box {
+        position: relative;
+        flex: none;
+        width: var(--w);
+        height: var(--h);
+        min-width: 0;
+      }
+      .board {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 350px;
+        transform-origin: top left;
+        transform: scale(var(--scale));
+      }
+      .label {
+        font: 500 12px var(--zen-font-text);
+        height: 28px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        color: var(--zen-ink-muted);
+        width: 100%;
+        text-align: left;
+      }
+      .label b {
+        font: 11px var(--zen-font-mono);
+        color: var(--zen-ink-faint);
+      }
+      .label em {
+        margin-left: auto;
+        font: 10px var(--zen-font-mono);
+        opacity: 0;
+      }
+      .selected .label {
+        color: var(--zen-ink-normal);
+      }
+      .selected em {
+        opacity: 0.8;
+      }
+      .legend {
+        padding: 12px 16px;
+        gap: 8px;
+      }
+      .swatches {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .swatches button {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--chip);
+        outline-offset: 3px;
+      }
+      .swatches [aria-pressed="true"] {
+        outline: 1px solid var(--zen-ink-subtle);
+      }
+      .swatches small {
+        color: var(--zen-ink-subtle);
+        font: 12px var(--zen-font-text);
+      }
+      .where {
+        font-size: 12px;
+        font-weight: 550;
+        min-width: 96px;
+        text-align: center;
+      }
+      .phone {
+        position: relative;
+        background: #fbfaf6;
+        color: #231f25;
+        font:
+          13px Folio,
+          sans-serif;
+        height: 630px;
+        border-radius: 19px;
+        overflow: hidden;
+        box-shadow: 0 8px 20px #0002;
+        cursor: default;
+        letter-spacing: -0.24px;
+        display: flex;
+        flex-direction: column;
+        text-align: left;
+      }
+      .phone button {
+        outline-color: var(--accent);
+      }
+      .phone button:hover {
+        filter: brightness(0.96);
+      }
+      .body {
+        padding: 19px 19px 0;
+        flex: 1;
+      }
+      .brand {
+        font: italic 700 28px/1 Georgia;
+        letter-spacing: -2px;
+        gap: 3px;
+        color: var(--deep);
+      }
+      .profile {
+        background: var(--deep);
+        color: #fff;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        width: 30px;
+        height: 30px;
+        font: 12px Folio;
+      }
+      .org {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 12px;
+      }
+      .muted,
+      .phone small {
+        color: #726f76;
+        font-size: 11.5px;
+        line-height: 1.45;
+      }
+      .hero {
+        margin: 26px 0 0;
+      }
+      .balance {
+        font: 40px/1.15 Georgia;
+        letter-spacing: -1.9px;
+        margin: 4px 0;
+        color: var(--deep);
+        font-variant-numeric: lining-nums;
+      }
+      .balance span {
+        color: #83798a;
+      }
+      .up {
+        font-size: 11px;
+        color: #16705a;
+        font-weight: 600;
+      }
+      .pill {
+        background: #edebe7;
+        border-radius: 32px;
+        padding: 6px 10px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .chart {
+        display: block;
+        margin: 3px -2px 0;
+        width: calc(100% + 4px);
+        height: 118px;
+      }
+      .ranges {
+        display: flex;
+        justify-content: space-between;
+        padding: 0 9px;
+        margin: 0 0 16px;
+      }
+      .ranges button {
+        font-size: 11px;
+        color: #6e686f;
+        padding: 4px 12px;
+        border-radius: 20px;
+      }
+      .ranges .on {
+        background: var(--deep);
+        color: white;
+      }
+      .actions {
+        gap: 7px;
+        margin: 13px 0 20px;
+      }
+      .actions button,
+      .primary {
+        background: var(--deep);
+        color: white;
+        border-radius: 11px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 12px;
+        font-weight: 600;
+        flex: 1;
+      }
+      .actions button + button {
+        background: color-mix(in srgb, var(--pale) 42%, white);
+        color: var(--deep);
+      }
+      h2 {
+        font: normal 30px/1.15 Georgia;
+        letter-spacing: -1px;
+        color: var(--deep);
+        margin: 22px 0 16px;
+      }
+      h3 {
+        margin: 0;
+        font-size: 15px;
+        letter-spacing: -0.45px;
+      }
+      .line {
+        height: 51px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        border-bottom: 1px solid #29203412;
+      }
+      .line:last-child {
+        border: 0;
+      }
+      .line strong,
+      .line small {
+        display: block;
+      }
+      .line strong {
+        font-size: 12.5px;
+      }
+      .line > div:nth-child(2) {
+        flex: 1;
+      }
+      .line > b {
+        font-size: 12.5px;
+      }
+      .merchant {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        font: bold 17px Georgia;
+      }
+      .dock {
+        border-top: 1px solid #26203513;
+        margin-top: auto;
+        padding: 10px 18px 13px;
+      }
+      .dock button {
+        display: grid;
+        justify-items: center;
+        gap: 4px;
+        font-size: 10px;
+        min-width: 54px;
+        color: #89838b;
+      }
+      .dock .on {
+        font-weight: 600;
+        color: var(--deep);
+      }
+      .dock svg {
+        width: 20px;
+        height: 20px;
+      }
+      .phone[data-view="1"] h2 {
+        margin: 14px 0 11px;
+      }
+      .phone[data-view="1"] .actions {
+        margin: 11px 0 14px;
+      }
+      .phone[data-view="1"] .line {
+        height: 44px;
+      }
+      .phone[data-view="2"] .panel {
+        margin: 12px 0;
+      }
+      .phone[data-view="2"] .line {
+        height: 43px;
+      }
+      .card {
+        margin: 0 0 11px;
+        color: white;
+        position: relative;
+        height: 187px;
+        overflow: hidden;
+        border-radius: 15px;
+        background:
+          radial-gradient(ellipse at 102% 120%, var(--mint), transparent 62%),
+          radial-gradient(ellipse at 85% 75%, var(--accent), transparent 69%), var(--deep);
+        box-shadow: 0 9px 18px -7px #170e3950;
+        padding: 17px;
+      }
+      .card .brand {
+        color: white;
+      }
+      .card .row {
+        position: relative;
+      }
+      .foil {
+        position: absolute;
+        inset: 0;
+      }
+      .digits {
+        font:
+          15px ui-monospace,
+          monospace;
+        letter-spacing: 1.6px;
+        margin: 45px 0 17px;
+      }
+      .chip {
+        position: absolute;
+        right: 20px;
+        top: 66px;
+        border-radius: 5px;
+        height: 25px;
+        width: 32px;
+        background: linear-gradient(130deg, #dfc79e, #fff8e2, #b09a85);
+        opacity: 0.93;
+      }
+      .cardfoot {
+        font-size: 10px;
+        letter-spacing: 1px;
+      }
+      .circles {
+        display: inline-block;
+        background: #ffffffdd;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        box-shadow: -14px 0 0 #ffffff80;
+      }
+      .barline {
+        height: 7px;
+        background: #e8e4e6;
+        border-radius: 7px;
+        overflow: hidden;
+        margin: 12px 0 6px;
+      }
+      .barline i {
+        display: block;
+        height: 100%;
+        background: linear-gradient(100deg, var(--deep), var(--accent));
+        border-radius: 8px;
+      }
+      .eyebrow {
+        font-weight: 600;
+        font-size: 10px;
+        letter-spacing: 1.3px;
+      }
+      .panel {
+        border: 1px solid #3223421a;
+        border-radius: 14px;
+        padding: 15px;
+        margin: 17px 0 20px;
+        background: white;
+      }
+      .panel .balance {
+        font-size: 31px;
+      }
+      .calendar {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 3px;
+        padding: 14px 0 0;
+      }
+      .calendar span {
+        text-align: center;
+        font-size: 10px;
+        color: #746d79;
+      }
+      .calendar b {
+        font-size: 12px;
+        padding: 8px 0;
+        text-align: center;
+        border-radius: 9px;
+        color: var(--deep);
+      }
+      .calendar .day {
+        background: var(--deep);
+        color: white;
+      }
+      .calendar .marked {
+        background: var(--pale);
+      }
+      .schedule {
+        padding: 15px 0;
+        border-bottom: 1px solid #29203419;
+      }
+      .schedule b {
+        font-size: 12px;
+      }
+      .primary {
+        width: 100%;
+        margin-top: 16px;
+      }
+      .note {
+        text-align: center;
+        font-size: 11px;
+        color: #736d77;
+        margin-top: 10px;
+      }
+      .money {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        flex-direction: column;
+        margin: 24px 0 22px;
+      }
+      .money .merchant {
+        width: 54px;
+        height: 54px;
+        font-size: 30px;
+        border-radius: 50%;
+        margin-bottom: 9px;
+      }
+      .money .balance {
+        font-size: 44px;
+        margin: 11px 0 0;
+      }
+      .feedback {
+        background: var(--deep);
+        color: white;
+        position: absolute;
+        bottom: 74px;
+        left: 18px;
+        right: 18px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        font-weight: 600;
+        box-shadow: 0 3px 18px #0002;
+      }
+      .feedback[hidden] {
+        display: none;
+      }
+      .fit .track {
+        display: grid;
+        grid-template-columns: repeat(2, auto);
+      }
+      .fit .box {
+        cursor: zoom-in;
+      }
+      .fit .phone {
+        pointer-events: none;
+      }
+      .fit .selected .phone {
+        outline: 3px solid var(--zen-accent);
+        outline-offset: 5px;
+      }
+      @media (max-width: 440px) {
+        .swatches small {
+          display: none;
+        }
+        .bar {
+          padding: 10px;
+        }
+        .controls {
+          gap: 0;
+        }
+        .legend {
+          padding: 10px;
+        }
+        .heading {
+          font-size: 14px;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .feedback {
+          animation: pop 0.22s ease-out;
+        }
+        @keyframes pop {
+          from {
+            transform: translateY(6px);
+            opacity: 0;
+          }
+        }
+      }
+
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+      }
+      body {
+        background: var(--zen-background);
+        display: flex;
+        flex-direction: column;
+      }
+      [data-example-focus] {
+        outline: 2px solid var(--zen-accent);
+        outline-offset: 2px;
+      }
+      .phone {
+        color-scheme: light;
+      }
+      .phone .body {
+        min-height: 0;
+        overflow: auto;
+        scrollbar-width: none;
+      }
+      .phone .dock {
+        flex-shrink: 0;
+      }
+      .canvas {
+        height: auto;
+        flex: 1;
+        min-height: 0;
+      }
+      .bar,
+      .legend {
+        flex: none;
+      }
+      .bar {
+        padding: 10px 14px;
+      }
+      .legend {
+        padding: 8px 14px;
+      }
+      .track {
+        align-items: start;
+      }
+      .fit .track {
+        align-items: center;
+      }
+      .board .phone {
+        cursor: default;
+      }
+      .board .card {
+        cursor: grab;
+      }
+      .board .phone .body {
+        overflow: hidden;
+      }
+      .card .foil {
+        width: 100%;
+        height: 100%;
+      }
+      .app {
+        background: #fbfaf6;
+      }
+      .app .phone {
+        height: 100%;
+        border-radius: 0;
+        box-shadow: none;
+      }
+      .app .body {
+        padding: 14px clamp(17px, 5vw, 32px) 24px;
+        scroll-padding-block: 12px 24px;
+      }
+      .app .phone .dock {
+        padding: 10px 7% 12px;
+        background: #fbfaf6;
+      }
+      .app .phone .dock button {
+        font-size: 11px;
+      }
+      .app h2 {
+        margin: 14px 0 12px;
+      }
+      .app .phone[data-view="1"] h2 {
+        margin: 12px 0 9px;
+      }
+      .app .card {
+        container-type: inline-size;
+        aspect-ratio: 312/187;
+        height: auto;
+        margin: auto auto 12px;
+        max-width: min(580px, max(310px, calc((100vh - 232px) * 1.668)));
+        padding: 0;
+      }
+      .app .card > .row:first-of-type {
+        position: absolute;
+        inset: 9.09% 5.45% auto;
+      }
+      .app .card .brand {
+        font-size: 8.97cqw;
+        letter-spacing: -0.065em;
+      }
+      .app .card .brand svg {
+        width: 9.29cqw;
+        height: 8.97cqw;
+      }
+      .app .card .eyebrow {
+        font-size: 3.2cqw;
+        letter-spacing: 0.13em;
+      }
+      .app .card .digits {
+        position: absolute;
+        left: 5.45%;
+        top: 49%;
+        margin: 0;
+        font-size: 4.81cqw;
+        letter-spacing: 0.11em;
+      }
+      .app .card .chip {
+        top: 35.3%;
+        right: 6.41%;
+        height: 13.37%;
+        width: 10.26%;
+      }
+      .app .card .cardfoot {
+        position: absolute;
+        inset: 68% 5.45% auto;
+        font-size: 3.21cqw;
+      }
+      .app .card .circles {
+        height: 7.69cqw;
+        width: 7.69cqw;
+        box-shadow: -4.49cqw 0 0 #ffffff80;
+      }
+      .app footer {
+        flex: none;
+        padding: 10px clamp(17px, 5vw, 32px) 12px;
+      }
+      .app footer .primary {
+        margin: 0;
+      }
+      .app [data-view="3"] .body {
+        padding-bottom: 0;
+        scrollbar-width: auto;
+      }
+      .app .schedule {
+        padding: 9px 0;
+      }
+      .app [data-view="3"] .body > .row:first-child {
+        margin-bottom: 12px;
+      }
+      .app .money {
+        margin: 12px 0;
+      }
+      .app .money .merchant {
+        width: 38px;
+        height: 38px;
+        font-size: 24px;
+        margin-bottom: 4px;
+      }
+      .app .money .balance {
+        margin-top: 4px;
+        font-size: 38px;
+      }
+      @media (max-height: 500px) {
+        .app [data-view="3"] .body {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          column-gap: 14px;
+          align-content: space-evenly;
+          padding-top: 6px;
+        }
+        .app [data-view="3"] .body > .row:first-child,
+        .app .money .merchant,
+        .app .money small {
+          display: none;
+        }
+        .app [data-view="3"] .body > .row:nth-child(2),
+        .app .money {
+          grid-column: 1 / -1;
+          margin: 0;
+        }
+        .app .money {
+          flex-direction: row;
+          justify-content: space-between;
+        }
+        .app .money .balance {
+          margin: 0;
+          font-size: 26px;
+          letter-spacing: -1px;
+        }
+        .app .schedule {
+          flex-direction: column;
+          align-items: flex-start;
+          padding: 1px 0;
+          gap: 0;
+        }
+        .app footer {
+          padding-block: 6px;
+        }
+        .app footer .primary {
+          height: 34px;
+          padding: 0;
+        }
+        .app footer .note {
+          margin-top: 4px;
+        }
+      }
+      .app .actions button,
+      .app .primary {
+        font-size: 14px;
+      }
+      .app .actions {
+        margin-bottom: 18px;
+      }
+      .app .chart {
+        height: clamp(118px, 28vh, 200px);
+      }
+      .app .line {
+        height: 55px;
+      }
+      .app .card .brand {
+        color: white;
+      }
+      .app .phone {
+        font-size: 14px;
+      }
+      .app .phone small,
+      .app .muted {
+        font-size: 12px;
+      }
+      .app .line strong,
+      .app .line > b {
+        font-size: 13px;
+      }
+      .mini {
+        color-scheme: light;
+        background: #fbfaf6;
+        color: #231f25;
+        font: 12px Folio, sans-serif;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 14px;
+      }
+      .mini .barline {
+        margin: 7px 0 0;
+        height: 6px;
+      }
+      .mini .card {
+        margin: 0;
+        width: 100%;
+        max-width: none;
+        box-shadow: none;
+        color: white;
+        border-radius: 10px;
+      }
+      .mini .card .brand {
+        font-size: max(15px, 9cqw);
+        color: white;
+      }
+      .mini .card .eyebrow {
+        display: none;
+      }
+      .mini .card .digits {
+        font-size: max(10px, 5cqw);
+        letter-spacing: 0.05em;
+      }
+      .mini .card .cardfoot {
+        font-size: 0;
+      }
+      @media (max-height: 410px) {
+        .bar {
+          padding: 5px 10px;
+        }
+        .sub {
+          display: none;
+        }
+        .heading {
+          font-size: 14px;
+        }
+        .legend {
+          padding: 4px 10px;
+        }
+        .app .body {
+          padding: 10px 16px 14px;
+        }
+        .app footer {
+          padding-inline: 16px;
+        }
+        .app .body > .row:first-child {
+          margin-bottom: 8px;
+        }
+        .app .phone .dock {
+          padding: 6px 12px;
+        }
+        .app .dock button {
+          gap: 1px;
+        }
+        .app .brand {
+          font-size: 22px;
+        }
+        .app .brand svg {
+          height: 21px;
+          width: 22px;
+        }
+        .app .profile {
+          width: 24px;
+          height: 24px;
+          font-size: 10px;
+        }
+        .app .cardGroup .card {
+          max-width: min(100%, calc((100vh - 102px) * 1.668));
+          margin-bottom: 10px;
+        }
+        .app .phone[data-view="1"] h2 {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+        .app .actions {
+          margin: 8px 0 13px;
+        }
+        .app .actions button {
+          padding: 9px;
+        }
+      }
+      @media (max-height: 350px) {
+        .fit .track {
+          grid-template-columns: repeat(4, auto);
+        }
+        .app .cardGroup {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 120px;
+          min-height: calc(100vh - 94px);
+          gap: 12px;
+          align-items: center;
+          margin-bottom: 16px;
+        }
+        .app .cardGroup .card {
+          width: 100%;
+          margin: 0 auto;
+        }
+        .app .cardGroup .actions {
+          flex-direction: column;
+          align-items: stretch;
+          margin: 0;
+        }
+        .app .cardGroup .actions button {
+          font-size: 12px;
+          padding: 11px 5px;
+        }
+      }
+      @media (max-width: 400px) {
+        .heading span {
+          display: none;
+        }
+        .bar {
+          padding-inline: 9px;
+        }
+        .legend {
+          gap: 4px;
+        }
+        .controls {
+          gap: 1px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body class="{{MODE}}">
+    <script>
+      const paths = {
+        home: "M3 10 12 3l9 7v11h-6v-7H9v7H3Z",
+        cards: "M3 5h18v14H3ZM3 10h18m-14 5h4",
+        pay: "M3 8h17l-4-4m5 12H4l4 4",
+        clock: "M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0M12 6v6l4 2",
+        send: "M5 19 19 5M6 5h13v13",
+        down: "M19 5 5 19m0-13v13h13",
+        right: "m9 5 7 7-7 7",
+        left: "m15 5-7 7 7 7",
+        plus: "M12 4v16M4 12h16",
+        check: "m4 12 5 5L20 6",
+        lock: "M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3",
+        eye: "M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+        pause: "M8 6v12M16 6v12",
+        grid: "M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z",
+        fit: "M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5",
+        repeat: "M4 10V7h15l-3-3m4 10v3H5l3 3",
+      };
+      const icon = (k) =>
+        `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`;
+      const brand = `<span class="brand"><svg width="29" height="28" viewBox="0 0 30 30" fill="currentColor"><path d="M2 24C2 7 10 2 28 2 22 12 16 15 8 15L25 6C14 10 7 13 2 24M3 29c2-10 9-13 20-13-4 7-8 10-15 10l11-7C12 22 7 24 3 29"/></svg>Folio</span>`;
+      const names = ["Overview", "Cards", "Payments", "Schedule"];
+      const palettes = [
+        ["Aubergine", "#34203f", "#9063bb", "#dbc3f9", "#a1d8c0"],
+        ["Juniper", "#103d38", "#388e79", "#b3e4ca", "#ffd39d"],
+        ["Cobalt", "#1e306c", "#5478e3", "#b6d3ff", "#e1bdf5"],
+      ];
+      const state = { range: 2, shown: false, frozen: false, paid: false, frequency: 0 };
+      const tx = (letter, bg, fg, title, desc, amount) =>
+        `<div class="line"><span class="merchant" style="background:${bg};color:${fg}">${letter}</span><div><strong>${title}</strong><small>${desc}</small></div><b>${amount}</b></div>`;
+      const rent = () => tx("n", "#ede5d9", "#69533b", "Northline Studio", "Studio rent · Jan 8", "$2,400.00");
+      const stripe = () =>
+        tx("s", "#6658ed", "white", "Stripe", "Payout · Today", '<span class="up">+$4,820.00</span>');
+      const figma = () => tx("✣", "#231e29", "#f3b2aa", "Figma", "Software · Today", "−$48.00");
+      const cloud = () => tx("▲", "#202323", "white", "Vercel", "Hosting · Yesterday", "−$120.00");
+      const action = (label, ic, doit) => `<button data-action="${doit}">${icon(ic)}${label}</button>`;
+      function graph() {
+        const values = [
+          0, 4, 3, 7, 9, 4, 8, 11, 13, 12, 19, 17, 22, 21, 18, 17, 20, 25, 23, 33, 31, 33, 32, 37, 34, 36, 33,
+          31, 25, 26, 24, 29, 27, 30, 39, 36, 42, 41, 48, 45, 47, 43, 41, 44, 51, 56, 54, 57, 54, 60, 58, 63,
+        ];
+        const points = values.map((y, i) => [
+          4 + i * 6,
+          99 - y * 1.23 - (i % 51 ? Math.sin(i * 0.33) * 6 + Math.sin(i * 0.47) * 5 * (state.range - 2) : 0),
+        ]);
+        const d = points.map(([x, y], i) => (i ? "L" : "M") + x + " " + y).join(" ");
+        return `<svg class="chart" viewBox="0 0 316 118"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="var(--accent)" stop-opacity=".38"/><stop offset="1" stop-color="var(--pale)" stop-opacity="0"/></linearGradient></defs>${[22, 60, 98].map((y) => `<path d="M4 ${y}H310" stroke="#32234224" stroke-dasharray="2 4"/>`).join("")}<path d="${d}V115H4Z" fill="url(#sky)"/><path d="${d}" fill="none" stroke="var(--accent)" stroke-linejoin="round" stroke-width="2.3"/><circle cx="310" cy="21.51" r="6" fill="var(--pale)"/><circle cx="310" cy="21.51" r="3" fill="var(--deep)"/></svg>`;
+      }
+      function screen(i) {
+        let body = "";
+        const confirmation =
+          i === 3
+            ? `<button class="primary" data-action="confirm">${icon(state.paid ? "check" : "clock")}${state.paid ? "View payments" : "Confirm schedule"}</button><div class="note">${state.paid ? "Scheduled for January 8" : "No funds move today."}</div>`
+            : "";
+        const top = `<div class="row">${brand}<div class="org">Morrow Studio<span class="profile">AS</span></div></div>`;
+        if (i === 0)
+          body = `<div class="hero"><div class="row"><span class="muted">Total balance · USD</span><span class="pill">3 accounts</span></div><div class="balance">$128,450<span>.62</span></div><span class="up">↗ ${["$2,750", " $5,608", "$14,320", "$28,402", "$41,912"][state.range]}</span> <small>${["this week", "this month", "in 3 months", "in 6 months", "this year"][state.range]}</small></div>${graph()}<div class="ranges">${["1W", "1M", "3M", "6M", "1Y"].map((s, j) => `<button class="${j === state.range ? "on" : ""}" data-range="${j}" aria-pressed="${j === state.range}">${s}</button>`).join("")}</div><div class="actions">${action("Send", "send", "send")}${action("Request", "down", "request")}</div><div class="row"><h3>Recent activity</h3><small>Dec 24</small></div>${stripe()}${figma()}${cloud()}`;
+        if (i === 1)
+          body = `<h2>Studio card</h2><div class="cardGroup">${creditCard()}<div class="actions">${action(state.shown ? "Hide digits" : "Show digits", "eye", "reveal")}${action(state.frozen ? "Unfreeze" : "Freeze", "lock", "freeze")}</div></div><div class="row"><h3>Monthly spend</h3><small>66%</small></div><div class="barline"><i style="width:66%"></i></div><small>$3,294.50 of $5,000.00</small><h3 style="margin:19px 0 3px">Card activity</h3>${figma()}${cloud()}`;
+        if (i === 2)
+          body = `<h2>Payments</h2><div class="panel"><div class="row"><span class="muted">Upcoming · January</span><span class="pill">${state.paid ? "3 transfers" : "2 transfers"}</span></div><div class="balance">${state.paid ? "$4,980" : "$2,580"}<span>.00</span></div><div class="calendar">${["M", "T", "W", "T", "F", "S", "S"].map((d) => `<span>${d}</span>`).join("")}${Array.from({ length: 14 }, (_, k) => `<b class="${k === 7 && state.paid ? "day" : [3, 10].includes(k) ? "marked" : ""}">${k + 1}</b>`).join("")}</div></div><div class="row"><h3>Scheduled</h3><small>Next 14 days</small></div>${tx("A", "#ffe6c6", "#8e4e25", "Arden Print", "Production · Jan 4", "$980.00")}${state.paid ? rent() : ""}${tx("M", "#d9ebeb", "#285861", "Mira Chen", "Illustration · Jan 11", "$1,600.00")}<button class="primary" data-action="send">${icon(state.paid ? "repeat" : "plus")}${state.paid ? "View recurring payment" : "Schedule a payment"}</button>`;
+        if (i === 3)
+          body = `<div class="row" style="margin-top:${design ? 22 : 0}px"><button aria-label="Back to payments" data-go="2">${icon("left")}</button><strong>${state.paid ? "Scheduled payment" : "Recurring payment"}</strong>${icon("repeat")}</div><div class="money"><span class="merchant" style="background:#ede5d9;color:#69533b">n</span><strong>Northline Studio</strong><div class="balance">$2,400<span>.00</span></div><small>Studio rent</small></div>${[
+            ["From", "Operating ·· 4619"],
+            ["First payment", "Jan 8, 2029"],
+            ["Repeat", state.frequency ? "Every 3 months" : "Every month"],
+            ["Delivery", "ACH · Free"],
+          ]
+            .map(
+              ([k, v]) =>
+                `<div class="row schedule"><span class="muted">${k}</span>${k === "Repeat" && !state.paid ? `<button class="row" data-action="freq"><b>${v}</b>${icon("right")}</button>` : `<b>${v}</b>`}</div>`,
+            )
+            .join("")}${design ? confirmation : ""}`;
+        return `<section class="phone" data-view="${i}" aria-label="${names[i]}"><div class="body">${top}${body}</div>${!design && confirmation ? `<footer>${confirmation}</footer>` : ""}<nav class="dock">${["home", "cards", "pay", "clock"].map((ic, k) => `<button class="${k === i ? "on" : ""}" data-go="${k}" aria-current="${i === k ? "page" : "false"}">${icon(ic)}${names[k]}</button>`).join("")}</nav><div hidden class="feedback" role="status"></div></section>`;
+      }
+      function creditCard() {
+        return `<div class="card"><svg class="foil" width="312" height="187" viewBox="0 0 312 187">${Array.from({ length: 58 }, (_, k) => `<path d="M${-45 + k * 2} 225Q${145 + k * 2} ${-180 + k * 6} 340 ${20 + k * 3}" fill="none" stroke="white" opacity=".34" stroke-width=".65"/>`).join("")}</svg><div class="row">${brand}<span class="eyebrow">${state.frozen ? "FROZEN" : "BUSINESS"}</span></div><div class="chip"></div><div class="digits">${state.shown ? "4042  1054  6618" : "••••  ••••  ••••"} 4821</div><div class="row cardfoot">ARI SHAW<span class="circles"></span></div></div>`;
+      }
+
+      const root = document.body;
+      const $ = (selector) => root.querySelector(selector);
+      const design = root.classList.contains("design");
+      const miniature = root.classList.contains("mini");
+      const boxes = [];
+      let current = 1,
+        grid = false,
+        zoom = 0,
+        drag,
+        following = false,
+        toast;
+      function recolor(index) {
+        const [name, ...colors] = palettes[index];
+        ["deep", "accent", "pale", "mint"].forEach((key, i) => root.style.setProperty("--" + key, colors[i]));
+        if (design) {
+          $(".swatches small").textContent = name;
+          document
+            .querySelectorAll("[data-color]")
+            .forEach((b) => b.setAttribute("aria-pressed", +b.dataset.color === index));
+        }
+      }
+      function canAnimate() {
+        return (
+          getComputedStyle(document.documentElement).getPropertyValue("--allow-motion").trim() === "1" &&
+          !matchMedia("(prefers-reduced-motion:reduce)").matches
+        );
+      }
+      function mark(index) {
+        current = index;
+        boxes.forEach((b, j) => {
+          b.classList.toggle("selected", index === j);
+          b.querySelector(".label").setAttribute("aria-pressed", index === j);
+        });
+        $(".where").textContent = `${index + 1} / 4   ${names[index]}`;
+        $("[data-fn=prev]").disabled = index === 0;
+        $("[data-fn=next]").disabled = index === 3;
+      }
+      function center(smooth = false) {
+        following = false;
+        const b = boxes[current];
+        let top = 0;
+        if (!grid && current === 1 && !zoom && canvas.clientHeight < 315) {
+          const title = b.querySelector("h2").getBoundingClientRect();
+          const card = b.querySelector(".card").getBoundingClientRect();
+          const inset = (canvas.clientHeight - (card.bottom - title.top)) / 2;
+          top = canvas.scrollTop + title.top - canvas.getBoundingClientRect().top - inset;
+        }
+        canvas.scrollTo({
+          left: grid ? 0 : b.offsetLeft + (b.offsetWidth - canvas.clientWidth) / 2,
+          top,
+          behavior: smooth && canAnimate() && !document.hidden ? "smooth" : "instant",
+        });
+      }
+      function layout() {
+        const w = canvas.clientWidth,
+          h = canvas.clientHeight;
+        if (!w || !h) return;
+        // The opening view shows the selected card and the edges of its neighbors.
+        const card = boxes[1].querySelector(".card");
+        const title = boxes[1].querySelector("h2");
+        const cardHeight = card.offsetTop + card.offsetHeight - title.offsetTop;
+        const initial = Math.min((w - 110) / 350, Math.max(0.7, h / 436), (h - 14) / cardHeight, 1.08);
+        const z = grid
+          ? innerHeight <= 350
+            ? Math.min((w - 48) / 1400, (h - 20) / 658)
+            : Math.min((w - 46) / 700, (h - 28) / 1316)
+          : zoom === "fit"
+            ? Math.min((w - 46) / 350, (h - 24) / 658, 1.16)
+            : zoom || initial;
+        canvas.classList.toggle("fit", grid);
+        for (const [key, v] of Object.entries({
+          scale: z,
+          w: 350 * z + "px",
+          h: 658 * z + "px",
+          pad: (grid ? 8 : Math.max(18, (w - 350 * z) / 2)) + "px",
+          gap: grid ? "10px" : "24px",
+        }))
+          canvas.style.setProperty("--" + key, v);
+        canvas.querySelector(".track").style.paddingBlock = grid ? "8px" : "12px";
+        $("#scale").textContent = Math.round(z * 100) + "%";
+        $("[data-fn=grid]").setAttribute("aria-pressed", grid);
+        $("[data-fn=fit]").setAttribute("aria-pressed", zoom === "fit");
+        boxes.forEach((box) => (box.querySelector(".phone").inert = grid));
+        center();
+      }
+      function go(index) {
+        if (index < 0 || index >= names.length) return;
+        if (!design) {
+          current = index;
+          root.innerHTML = screen(index);
+          return;
+        }
+        mark(index);
+        if (grid) {
+          grid = false;
+          zoom = 0;
+          layout();
+        } else center(true);
+      }
+      function refresh(index) {
+        if (!design && current !== index) return;
+        const section = (design ? boxes[index] : root).querySelector(".phone");
+        const scroll = section.querySelector(".body").scrollTop;
+        const focused = section.querySelector(":focus");
+        const selector = focused?.dataset.action
+          ? '[data-action="' + focused.dataset.action + '"]'
+          : focused?.dataset.range
+            ? '[data-range="' + focused.dataset.range + '"]'
+            : null;
+        section.outerHTML = screen(index);
+        const updated = (design ? boxes[index] : root).querySelector(".phone");
+        updated.querySelector(".body").scrollTop = scroll;
+        if (selector) updated.querySelector(selector)?.focus({ preventScroll: true });
+      }
+      function interact(e) {
+        if (drag?.moved) return;
+        const box = e.target.closest(".box");
+        const b = e.target.closest("button");
+        if (box && (grid || !b)) return go(+box.dataset.id);
+        if (!b) return;
+        const { go: g, fn, color, action, range } = b.dataset;
+        if (g != null) return go(+g);
+        if (color != null) return recolor(+color);
+        if (fn) {
+          if (fn === "prev" || fn === "next") return go(current + (fn === "prev" ? -1 : 1));
+          const s = parseFloat($("#scale").textContent) / 100;
+          grid = fn === "grid" && !grid;
+          zoom =
+            fn === "fit"
+              ? "fit"
+              : ["in", "out"].includes(fn)
+                ? Math.max(0.3, Math.min(1.65, s + (fn === "in" ? 0.15 : -0.15)))
+                : 0;
+          layout();
+          return;
+        }
+        if (range != null) {
+          state.range = +range;
+          refresh(0);
+        }
+        if (action === "send") go(3);
+        if (action === "request") {
+          const f = $(".feedback");
+          f.innerHTML = icon("check") + " Request link ready to share";
+          f.hidden = false;
+          clearTimeout(toast);
+          toast = setTimeout(() => (f.hidden = true), 2300);
+        }
+        if (action === "freeze" || action === "reveal") {
+          const key = action === "freeze" ? "frozen" : "shown";
+          state[key] = !state[key];
+          refresh(1);
+        }
+        if (action === "freq") {
+          state.frequency = 1 - state.frequency;
+          refresh(3);
+        }
+        if (action === "confirm") {
+          if (state.paid) return go(2);
+          state.paid = true;
+          refresh(2);
+          refresh(3);
+          go(2);
+        }
+      }
+      let canvas;
+      if (design) {
+        root.innerHTML = `<div class="bar"><div><div class="heading">Folio <span style="color:var(--zen-ink-muted);font-weight:400">/ Mobile banking</span></div><div class="sub">Morrow Studio · Recurring payments</div></div><div class="controls"><button data-fn="out" aria-label="Zoom out">−</button><span id="scale"></span><button data-fn="in" aria-label="Zoom in">+</button><button data-fn="grid" title="All artboards" aria-label="All artboards">${icon("grid")}</button><button data-fn="fit" title="Fit selected artboard" aria-label="Fit selected artboard">${icon("fit")}</button></div></div><div class="canvas"><div class="track">${names.map((n, i) => `<div class="box" data-id="${i}"><div class="board"><button class="label" data-go="${i}"><b>0${i + 1}</b>${n}<em>350 × 630</em></button>${screen(i)}</div></div>`).join("")}</div></div><div class="legend"><div class="swatches">${palettes.map(([n, d, a, p], i) => `<button aria-label="${n}" title="${n}" style="--chip:linear-gradient(130deg,${p},${a} 50%,${d} 51%)" data-color="${i}" aria-pressed="${i === 1}"></button>`).join("")}<small>Juniper</small></div><div class="controls"><button data-fn="prev" aria-label="Previous artboard">${icon("left")}</button><div class="where"></div><button data-fn="next" aria-label="Next artboard">${icon("right")}</button></div></div>`;
+        canvas = $(".canvas");
+        boxes.push(...root.querySelectorAll(".box"));
+        canvas.onpointerdown = (e) => {
+          following = true;
+          drag = { x: e.clientX, y: e.clientY, l: canvas.scrollLeft, t: canvas.scrollTop };
+        };
+        canvas.onpointermove = (e) => {
+          if (!drag || !e.buttons) return;
+          const dx = e.clientX - drag.x,
+            dy = e.clientY - drag.y;
+          if (!drag.moved && Math.hypot(dx, dy) > 5) {
+            drag.moved = true;
+            canvas.setPointerCapture(e.pointerId);
+          }
+          if (drag.moved) {
+            canvas.scrollLeft = drag.l - dx;
+            canvas.scrollTop = drag.t - dy;
+            followCanvas();
+            e.preventDefault();
+          }
+        };
+        canvas.onpointerup = () => {
+          setTimeout(() => (drag = null), 0);
+        };
+        canvas.onpointercancel = () => (drag = null);
+        canvas.onselectstart = () => false;
+        function followCanvas() {
+          if (grid || !canvas.clientWidth || !following) return;
+          const x = canvas.scrollLeft + canvas.clientWidth / 2;
+          const distance = (b) => Math.abs(b.offsetLeft + b.offsetWidth / 2 - x);
+          mark(boxes.reduce((winner, b, j) => (distance(b) < distance(boxes[winner]) ? j : winner), 0));
+        }
+        canvas.onwheel = () => {
+          following = true;
+        };
+        canvas.onscroll = followCanvas;
+        mark(1);
+        layout();
+        new ResizeObserver(layout).observe(canvas);
+      } else if (miniature) {
+        root.innerHTML = `${creditCard()}<div><div class="row"><strong>Monthly spend</strong><span>66%</span></div><div class="barline"><i style="width:66%"></i></div></div>`;
+      } else go(1);
+      recolor(1);
+      if (!miniature) root.addEventListener("click", interact);
+    </script>
+  </body>
+</html>

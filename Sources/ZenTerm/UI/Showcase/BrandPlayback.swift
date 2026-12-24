@@ -1,7 +1,7 @@
 import Foundation
 
 struct BrandPlayback {
-    enum Entrance { case full, short }
+    enum Entrance { case full, finish }
 
     let entrance: Entrance
     private var resumed: TimeInterval?
@@ -14,8 +14,7 @@ struct BrandPlayback {
 
     func age(at now: TimeInterval) -> TimeInterval {
         let active = resumed.map { max(0, now - $0) } ?? 0
-        let time = elapsed + active
-        return entrance == .short ? time + min(time, Motion.Brand.idle / 2) : time
+        return elapsed + active
     }
 
     mutating func update(visible: Bool, reduced: Bool, at now: TimeInterval) {

@@ -145,10 +145,11 @@ struct PickerExampleTests {
         }
         let first = try visit()
         first.picker.queryField.stringValue = "docs"
-        first.select(.commands)
         #expect(screen.selected == .commands)
-        #expect(try visit().selected == .commands)
         first.select(.workspaces)
+        #expect(screen.selected == .workspaces)
+        #expect(try visit().selected == .workspaces)
+        first.select(.commands)
         #expect(first.picker.currentQuery.isEmpty)
     }
 }

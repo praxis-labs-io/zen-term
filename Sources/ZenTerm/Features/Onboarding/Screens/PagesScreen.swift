@@ -34,24 +34,44 @@ final class PagesScreen: OnboardingScreen {
         edge: WindowController.SlideEdge?
     ) {
         stage.settle()
-        let transcript = player.play(demo.session) { [weak self] in self?.demo.session = $0 }[0]
+        let result = results[demo.selection]
+        let transcript = player.play(demo.session) { [weak self, weak result, weak player] session in
+            self?.demo.session = session
+            guard let result else { return }
+            player?.waitForPage(session.isExpanded && !result.revealed)
+            result.progress(session)
+        }[0]
         let example = PagesDemo.examples[demo.selection]
         let agent = PaneHeader.Content(
             process: .forAgent("Claude Code"), name: "claude", path: example.path)
         let file = URL(filePath: "/\(example.file)", directoryHint: .notDirectory)
         let header = PaneHeader.Content(
-            process: .forPage(file: file, contentType: nil), name: example.file, path: nil)
-        for (index, result) in results.enumerated() { result.selected = index == demo.selection }
-        let result = results[demo.selection]
+            process: .forPage(file: file, contentType: nil), name: example.isApp ? "Folio" : example.file,
+            path: example.isApp ? "dist/folio.html" : nil)
+        for (index, result) in results.enumerated() {
+            result.selected = index == demo.selection
+            result.onReveal = nil
+        }
         result.removeFromSuperview()
         result.reapplyTheme()
         let conversation = SamplePane.make(agent, content: transcript, isFocused: true)
-        let page = SamplePane.make(header, content: result)
+        let page = PanelHostView(
+            content: result, header: PaneHeader(content: header, controls: [], onControl: { _ in }),
+            fillsContent: true, edgeToEdge: example.isApp || example.file == "artboards.html", onFocusRequest: {})
         result.onFocusChange = { [weak conversation, weak page, weak transcript] focused in
             conversation?.isFocused = !focused
             transcript?.isFocused = !focused
             page?.isFocused = focused
         }
-        stage.show(conversation: conversation, result: page, from: edge)
+        let pair = PagePair(conversation, page)
+        pair.onLand = { [weak result] in result?.endTransition() }
+        result.onReveal = { [weak pair, weak player] in
+            pair?.open(animated: true)
+            player?.waitForPage(false)
+        }
+        player.waitForPage(demo.session.isExpanded && !result.revealed)
+        result.progress(demo.session)
+        if result.revealed { pair.open(animated: false) }
+        stage.show(pair, from: edge)
     }
 }

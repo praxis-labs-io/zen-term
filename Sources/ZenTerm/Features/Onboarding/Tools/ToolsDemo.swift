@@ -18,6 +18,22 @@ struct ToolsDemo {
     enum Choice: CaseIterable {
         case lazygit, scratch, dock
 
+        var shortcut: String {
+            guard self == .scratch else { return "" }
+            return CommandCatalog.spec(for: .toggleToolFloat(ToolFloat.scratch.id)).shortcut
+        }
+
+        var explanation: String {
+            switch self {
+            case .lazygit: "Add lazygit and its shortcut in Settings → Tools."
+            case .scratch:
+                shortcut.isEmpty
+                    ? "Open Scratch, the built-in shell, from the toolbar."
+                    : "Open Scratch, the built-in shell."
+            case .dock: "Dock Scratch to keep a shell beside your work."
+            }
+        }
+
         var title: String {
             switch self {
             case .lazygit: ToolsDemo.lazygit.title
@@ -106,12 +122,36 @@ extension ToolsDemo {
         [
             .claude(
                 in: "pulse", at: project,
-                after: [.request("Add the uptime chart and test the alert rules."), .working("Working…")])
+                after: [
+                    .request("Replace the latency table with uptime and recent incidents."),
+                    .output([
+                        [.init(text: "● Update(src/StatusPage.tsx)", tone: .strong)],
+                        [.init(text: "  - <LatencyTable />", tone: .failure)],
+                        [.init(text: "  + <UptimeChart />", tone: .success)],
+                        [.init(text: "  + <IncidentList />", tone: .success)],
+                    ]),
+                    .reply("The chart uses 30 days of checks. Incidents link to their timelines."),
+                    .request("Wait for three misses before paging. Cover a brief outage too."),
+                    .output([
+                        [.init(text: "● Update(src/alerts.ts)", tone: .strong)],
+                        [.init(text: "  + if (check.misses >= 3) {", tone: .success)],
+                        [.init(text: "  +   recordIncident(check)", tone: .success)],
+                    ]),
+                ])
         ],
         steps: [
-            .init(delay: 1.4, action: .add(.reply("The chart is in place. Next, a test for brief outages."))),
+            .init(delay: 0.7, action: .add(.working("Reading tests/checks.test.ts…"))),
+            .init(delay: 0.8, action: .add(.reply("I'll simulate two misses and a recovery."))),
             .init(delay: 0.3, action: .add(.working("Writing tests/alerts.test.ts…"))),
-            .init(delay: 2.2, action: .add(.reply("Added the test. A brief outage no longer pages the team."))),
+            .init(
+                delay: 1.3,
+                action: .write([
+                    [.init(text: "● Write(tests/alerts.test.ts)", tone: .strong)],
+                    [.init(text: "  + expect(alerts).toHaveLength(0)", tone: .success)],
+                ])),
+            .init(
+                delay: 0.6,
+                action: .add(.reply("The regression test is ready. Run pnpm test to check all three suites."))),
         ])
 
     private static let newShell = SampleSession(
@@ -125,7 +165,7 @@ extension ToolsDemo {
                     stat("src/alerts.ts     ", "3 ", added: "++", removed: "-"),
                     [.init(text: " 2 files changed, 4 insertions(+), 2 deletions(-)")], [],
                 ])),
-            .init(delay: 0.1, action: .prompt), .init(delay: 0.9, action: .type("pnpm test")),
+            .init(delay: 0.1, action: .prompt), .init(delay: 0.65, action: .type("pnpm test")),
             .init(delay: 0.25, action: .submit),
             .init(
                 delay: 0.9,

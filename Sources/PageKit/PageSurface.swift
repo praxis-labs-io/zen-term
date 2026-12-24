@@ -193,11 +193,13 @@ public final class PageSurface: NSObject, ServedPage {
 
     public convenience init(
         example: Data, theme: [String: String], markdown: PageMarkdown? = nil,
+        onReady: (() -> Void)? = nil,
         onFocusChange: @escaping (Bool) -> Void
     ) {
         self.init()
         self.theme = theme
         let document = PageExample(example, markdown: markdown)
+        document.onReady = onReady
         let view = document.makeView(theme: theme)
         view.onFocus = { onFocusChange(true) }
         view.onResign = { onFocusChange(false) }
