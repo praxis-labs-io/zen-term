@@ -918,7 +918,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   The confirm leaves when its agent does.
   An agent in a drawer or a tool float cannot close. `zen action close_pane` does nothing there
   (`ModalKind.ignoresFromZen`).
-  It opens on the first listed agent that waits (blocked or done) and is not on screen, else the first not on screen.
+  It opens on the first listed agent that waits (blocked or done) on a connected machine and is not on screen, else
+  the first not on screen.
   A query selects the first row that matches it, never a row kept only because it sits above a match.
 - **The Agents list groups families by machine, in sidebar order.** `AgentGroups` buckets each
   family by its head's machine and keeps urgency order inside a bucket. Once a second machine

@@ -135,7 +135,7 @@ final class AgentPickerOverlay: PaletteOverlay {
 
     private func isWaiting(at index: Int) -> Bool {
         guard case .agent(let item) = rows[index] else { return false }
-        return item.state.isWaiting
+        return item.state.isWaiting && item.offlineState == nil
     }
 
     private func isOnScreen(at index: Int) -> Bool {

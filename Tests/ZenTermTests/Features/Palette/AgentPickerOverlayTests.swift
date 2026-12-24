@@ -140,6 +140,17 @@ struct AgentPickerOverlayTests {
         #expect(selected?.item.summary == "First waiting")
     }
 
+    @Test func opening_skipsAnOfflineAgentsLastState() {
+        var offline = item(1, "Offline", state: .blocked, place: home)
+        offline.offlineState = .unreachable
+        let picker = AgentPickerOverlay(
+            items: [offline, item(2, "Waiting", state: .blocked, place: notes)], onFocus: { _ in },
+            onClose: { _ in }, onDismiss: {})
+
+        let selected = picker.rowViews[picker.selected] as? AgentPickerOverlay.AgentRowView
+        #expect(selected?.item.summary == "Waiting")
+    }
+
     @Test func whenTheSelectedAgentLeaves_theNextOneIsSelected() {
         let picker = AgentPickerOverlay(
             items: closableFamily, onScreen: SurfaceID(raw: 1), onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
