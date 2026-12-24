@@ -86,8 +86,8 @@
         .messageLine0, .messageLine1, .actor-line, .loopLine { stroke-width: ${token('border-width')}; }
         rect.actor ~ text.actor > tspan, .noteText > tspan { dominant-baseline: central; }
         .actor-man > text.actor > tspan { dominant-baseline: hanging; }
-        [id$="-sequencenumber"] circle { r: 4.5px; }
-        .sequenceNumber { font-size: ${token('size-caption')}; }
+        [id$="-sequencenumber"] circle { r: 5.5px; }
+        .sequenceNumber[font-size="12px"] { font-size: ${token('size-caption')}; }
         .marker.er circle { fill: ${token('background')}; }
         .grid .tick line { stroke: ${token('divider')}; }`;
 
@@ -178,7 +178,7 @@
             fontFamily: themeVariables.fontFamily,
             fontSize: parseFloat(themeVariables.fontSize),
             gantt: {
-                useWidth: parseFloat(token('reading-column')),
+                useWidth: parseFloat(token('reading-diagram')),
                 fontSize: parseFloat(token('size-small')),
                 sectionFontSize: parseFloat(token('size-small')),
             },
@@ -200,9 +200,11 @@
     const longestSource = 50000;
     const smallestScale = 0.8;
     const isDiamond = ({ points }) => points.length === 4 && points[0].x === points[2].x;
+    const unendedLifeline = '.actor-line[y2="2000"]';
     const refine = (drawing) => {
-        const width = drawing.viewBox.baseVal?.width;
-        if (width) drawing.style.minWidth = `${Math.round(width * smallestScale)}px`;
+        const box = drawing.viewBox.baseVal;
+        if (box?.width) drawing.style.minWidth = `${Math.round(box.width * smallestScale)}px`;
+        for (const line of drawing.querySelectorAll(unendedLifeline)) line.setAttribute('y2', box.y + box.height);
         for (const shape of drawing.querySelectorAll('.node[id*="-flowchart-"] > polygon'))
             if (isDiamond(shape)) shape.classList.add('decision');
     };

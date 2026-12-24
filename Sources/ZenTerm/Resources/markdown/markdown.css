@@ -104,6 +104,11 @@ body {
     font-size: var(--zen-size-code);
 }
 
+.markdown a :is(code, strong),
+.markdown .diagram strong {
+    color: inherit;
+}
+
 .markdown blockquote {
     padding: 0 0 0 var(--zen-space-16);
     border-left-width: var(--zen-space-2);
@@ -126,7 +131,7 @@ body {
     margin-bottom: 0;
     font-size: var(--zen-size-body);
     font-weight: var(--zen-weight-semibold);
-    color: var(--role);
+    color: color-mix(in srgb, var(--role) 60%, var(--zen-ink-normal));
 }
 
 .markdown .note {

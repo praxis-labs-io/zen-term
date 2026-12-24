@@ -16,6 +16,7 @@ struct MarkdownDiagramTests {
         let loads = true;
         let theme = {};
         let viewBox = null;
+        let found = {};
         const library = {
             initialize: (config) => configs.push(config),
             render: async (id, source) => {
@@ -35,7 +36,7 @@ struct MarkdownDiagramTests {
                 this.tag = tag;
                 this.children = [];
                 this.busy = true;
-                this.drawing = { viewBox: { baseVal: viewBox }, style: {}, querySelectorAll: () => [] };
+                this.drawing = { viewBox: { baseVal: viewBox }, style: {}, querySelectorAll: (query) => found[query] || [] };
             }
             set innerHTML(html) {
                 this.html = html;
@@ -151,6 +152,18 @@ struct MarkdownDiagramTests {
         try render(Self.block("one"), before: "viewBox = \(viewBox);")
 
         #expect(run("String(article.figures[0].drawing.style.minWidth)") == width)
+    }
+
+    @Test func aLongSequenceKeepsItsLifelinesToTheEnd() throws {
+        try render(
+            Self.block("one"),
+            before: """
+                viewBox = { y: -10, width: 500, height: 2828 };
+                const ends = [];
+                found['.actor-line[y2="2000"]'] = [{ setAttribute: (name, value) => ends.push(name, value) }];
+                """)
+
+        #expect(run("ends.join()") == "y2,2818")
     }
 
     @Test func aNewThemeRedrawsWithoutAskingAgain_andTheSameOneDoesNot() throws {
