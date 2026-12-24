@@ -130,7 +130,7 @@
   .zv-section { display: flex; flex-direction: column; gap: var(--zen-space-6); }
   .zv-section[hidden] { display: none; }
   .zv-head { display: flex; align-items: baseline; gap: var(--zen-space-8); padding: 0 var(--zen-space-4); }
-  .zv-head h2 { min-width: 0; margin: 0; font-size: var(--zen-size-small); font-weight: var(--zen-weight-semibold); color: var(--zen-ink-normal); }
+  .zv-head h2 { min-width: 0; margin: 0; padding: 0; border: 0; font-size: var(--zen-size-small); font-weight: var(--zen-weight-semibold); color: var(--zen-ink-normal); }
   .zv-head .zv-when { white-space: nowrap; font-size: var(--zen-size-caption); color: var(--role, var(--zen-ink-faint)); }
   .zv-head .zv-count { white-space: nowrap; margin-left: auto; font-size: var(--zen-size-caption); color: var(--zen-ink-faint); font-variant-numeric: tabular-nums; }
   .zv-goal { margin: 0; padding: 0 var(--zen-space-4); color: var(--zen-ink-muted); font-size: var(--zen-size-small); }
