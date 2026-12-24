@@ -12,7 +12,7 @@ struct AuxiliaryPaneFlight {
     init?(_ plan: PaneMovePlan, in window: WindowController, tab: TabController, leading token: Int) {
         guard plan.transfersAuxiliaryPane(in: window.activeWorkspace.activeID) else { return nil }
         let holder = plan.pane.tab
-        var cards = tab.flightDrawers
+        var cards = tab.flightDrawers(includingClosing: true)
         if plan.touchesScratch, let overlay = window.floats.scratchOverlay(in: holder),
             let scratch = window.floats.scratch(in: holder)
         {
@@ -36,7 +36,7 @@ struct AuxiliaryPaneFlight {
 
     func play() {
         guard let tab, let floats else { return }
-        var cards = tab.flightDrawers.filter { !Motion.isSlidingDrawer($0.value) }
+        var cards = tab.flightDrawers().filter { !Motion.isSlidingDrawer($0.value) }
         let overlay = touchesScratch ? floats.scratchOverlay(in: tabID) : nil
         if let overlay, let scratch = floats.scratch(in: tabID) { cards[scratch.token] = overlay.cardView }
         flight.play(including: cards, pointerOverlay: overlay, isolating: overlay == nil ? [] : occupants)

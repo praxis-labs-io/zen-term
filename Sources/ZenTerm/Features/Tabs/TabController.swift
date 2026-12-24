@@ -930,9 +930,12 @@ final class TabController: NSObject {
 
     var flightTiles: [Int: NSView] { paneCanvas.flightTiles }
 
-    var flightDrawers: [Int: NSView] {
+    func flightDrawers(includingClosing: Bool = false) -> [Int: NSView] {
         drawers.reduce(into: [:]) { cards, entry in
-            if openDrawers.contains(entry.key) { cards[entry.value.token] = entry.value.panel }
+            let panel = entry.value.panel
+            if openDrawers.contains(entry.key) || (includingClosing && Motion.isSlidingDrawer(panel)) {
+                cards[entry.value.token] = panel
+            }
         }
     }
 
