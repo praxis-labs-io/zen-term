@@ -122,8 +122,6 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     // A detached list has no viewport to scroll into, so its reveal waits for the presented layout.
     private var revealsOnPresent = false
     private lazy var fillSlide = RowFillSlide(host: rowsStack)
-    // True for the pickers whose rows arrive one after another and that switch into each other without a cut.
-    var animatesPresentation: Bool { false }
     private(set) lazy var transition = PaletteTransition(in: card)
     private let contents = NSStackView()
     // Set as the panel takes another's place. Read it through `isStillSwitching`, which ends it with the motion.
@@ -598,12 +596,12 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     override func animateIn() {
         super.animateIn()
         revealSelectionOnPresent()
-        if animatesPresentation { transition.open(shownRows()) }
+        transition.open(shownRows())
     }
 
     func takePlace(of previous: PaletteOverlay) {
         superview?.layoutSubtreeIfNeeded()
-        guard animatesPresentation, previous.animatesPresentation, !Motion.isReduceMotionEnabled() else {
+        guard !Motion.isReduceMotionEnabled() else {
             previous.removeFromSuperview()
             revealSelectionOnPresent()
             return
@@ -635,7 +633,6 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     // Ends the motion where it was headed, as the person types, moves or scrolls. A list resizing for any other reason
     // keeps its own pace.
     @objc func settlePresentation() {
-        guard animatesPresentation else { return }
         let endsResize = isStillSwitching()
         isSwitching = false
         transition.settle()

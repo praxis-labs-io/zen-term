@@ -52,8 +52,6 @@ final class CommandPaletteOverlay: PaletteOverlay {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    override var animatesPresentation: Bool { true }
-
     override var readsConfig: ConfigChange { super.readsConfig.union(.favorites) }
 
     override func reapplyKeymap() {

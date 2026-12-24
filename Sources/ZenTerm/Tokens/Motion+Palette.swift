@@ -13,14 +13,15 @@ extension Motion {
             view.wantsLayer = true
             guard !Motion.isReduceMotionEnabled(), let layer = view.layer else { return }
             let below: CGFloat = view.superview?.isFlipped == true ? 1 : -1
-            let rise = CABasicAnimation(keyPath: "transform.translation.y")
-            rise.fromValue = below * ChromeMetrics.Spacing.s8
-            rise.toValue = 0
+            let slide = CABasicAnimation(keyPath: "transform.translation")
+            let offset = NSSize(width: -ChromeMetrics.Spacing.s6, height: below * ChromeMetrics.Spacing.s8)
+            slide.fromValue = NSValue(size: offset)
+            slide.toValue = NSValue(size: .zero)
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = 0
             fade.toValue = layer.opacity
             let group = CAAnimationGroup()
-            group.animations = [rise, fade]
+            group.animations = [slide, fade]
             group.duration = arrival
             group.timingFunction = Motion.landingTiming
             group.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + delay(ofRow: order)
