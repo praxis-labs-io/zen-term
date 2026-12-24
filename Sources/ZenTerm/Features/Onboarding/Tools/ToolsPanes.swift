@@ -163,6 +163,7 @@ final class ToolsPanes: NSView {
 
     private func castShadow(under pane: NSView, appearing: Bool) {
         addSubview(floatShadow, positioned: .below, relativeTo: pane)
+        floatShadow.reapplyTheme()
         floatShadow.surround(pane)
         floatShadow.layer?.opacity = appearing ? 0 : 1
         Motion.fade(floatShadow, to: appearing ? 1 : 0)
