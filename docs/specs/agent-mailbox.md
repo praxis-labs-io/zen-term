@@ -9,6 +9,18 @@ server and the CLI only, and it stands whether or not the rest is built. **Build
 adapters and its view in the chrome. It waits on the proof its Claude hooks section still lacks, and on whether the
 costs under Problem bite often enough to pay for a second delivery path.
 
+**Status: parked on 24 December 2026.** Nothing here is scheduled. Agents still report with `zen pane send`.
+
+- **The cost it removes is small.** The [24 December eval](../agent-evals/2026-12-24.md) measured a second turn for the
+  parent in 34 of 150 waits that a message ended, and found no lost message.
+- **A report in a wait's answer can go unread.** Claude Code's notice that a background wait ended does not carry the
+  answer. In the same week, agents opened the file that holds it after 17 of 150 such waits.
+- **A check against the code found parts of Build now wrong.** The server does not verify the caller. `terminal.list`
+  and events share the terminal's record, so a report kept there reaches both. A terminal gets one first task, so a new
+  one never replaces a report. Correct these before any ticket is written.
+
+Take it up again if a later eval finds second turns or lost results that cost more.
+
 ## Problem
 
 Typing does two jobs at once: it carries the content and it starts the receiver's turn. That keeps any program with a
