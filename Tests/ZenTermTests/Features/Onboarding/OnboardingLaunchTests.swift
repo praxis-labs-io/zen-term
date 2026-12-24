@@ -51,6 +51,22 @@ struct OnboardingLaunchTests {
         }
     }
 
+    @Test func dockLeavesAMinimizedTourAloneWhenASessionIsVisible() {
+        let recovery = OnboardingPresentation.Recovery<NSObject>()
+        let hidden = OnboardingPresentation.Source.dock(hasVisibleWindows: false, minimized: true)
+        let visible = OnboardingPresentation.Source.dock(hasVisibleWindows: true, minimized: true)
+        #expect(recovery.request(hasSession: true, blocked: false, via: hidden) == .unavailable)
+        recovery.window = NSObject()
+        #expect(recovery.request(hasSession: true, blocked: false, via: visible) == .unavailable)
+        #expect(recovery.request(hasSession: true, blocked: false, via: hidden) == .recover)
+        #expect(recovery.request(hasSession: true, blocked: true, via: hidden) == .unavailable)
+        #expect(recovery.request(hasSession: false, blocked: false, via: visible) == .recover)
+        let open = OnboardingPresentation.Source.dock(hasVisibleWindows: false, minimized: false)
+        #expect(recovery.request(hasSession: true, blocked: false, via: open) == .unavailable)
+        #expect(recovery.request(hasSession: false, blocked: false, via: open) == .recover)
+        #expect(recovery.request(hasSession: true, blocked: false) == .recover)
+    }
+
     @Test func cancellingQuitRestoresOnlyTheSameKeyVisitWithoutOverridingASwitch() throws {
         let recovery = OnboardingPresentation.Recovery<NSObject>()
         let original = NSObject()

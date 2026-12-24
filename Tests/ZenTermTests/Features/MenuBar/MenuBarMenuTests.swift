@@ -113,18 +113,6 @@ struct MenuBarMenuTests {
         #expect(chosen == [.agent(address: "t2"), .workspace(pane: 4), .layout, .settings])
     }
 
-    @Test func openingTheMenuRechecksWhetherSettingsHasATarget() throws {
-        var available = true
-        let menu = MenuBarMenu(choose: { _ in }, refresh: {}, canOpenSettings: { available })
-        for target in [false, true] {
-            available = target
-            menu.menuWillOpen(menu.menu)
-            let settings = try #require(menu.menu.items.first { $0.title == "Settings…" })
-            #expect(settings.isEnabled == target)
-            menu.menuDidClose(menu.menu)
-        }
-    }
-
     @Test func openingTheMenuAsksForAFreshRead() {
         var refreshed = 0
         let menu = MenuBarMenu(choose: { _ in }, refresh: { refreshed += 1 })

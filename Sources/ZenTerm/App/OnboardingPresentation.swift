@@ -2,12 +2,20 @@ import AppKit
 
 final class OnboardingPresentation: NSObject, NSMenuItemValidation {
     enum Request { case recover, replay, unavailable }
+    enum Source {
+        case help
+        case dock(hasVisibleWindows: Bool, minimized: Bool)
+    }
 
     final class Recovery<Window: AnyObject> {
         var window: Window?
 
-        func request(hasSession: Bool, blocked: Bool) -> Request {
+        func request(hasSession: Bool, blocked: Bool, via source: Source = .help) -> Request {
             guard !blocked else { return .unavailable }
+            if case .dock(let visible, let minimized) = source {
+                guard window != nil, !hasSession || (minimized && !visible) else { return .unavailable }
+                return .recover
+            }
             if window != nil { return .recover }
             return hasSession ? .replay : .unavailable
         }
@@ -52,7 +60,7 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
         present(navigation, returningTo: nil, frame: frame)
     }
 
-    private func request(from source: WindowController?) -> Request {
+    private func request(from source: WindowController?, via origin: Source = .help) -> Request {
         let key = NSApp.keyWindow
         let blocked =
             source.map {
@@ -61,7 +69,8 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
             } ?? false
         return recovery.request(
             hasSession: source != nil,
-            blocked: blocked || (key is ShowcaseWindow && key !== window) || window?.isDismissing == true)
+            blocked: blocked || (key is ShowcaseWindow && key !== window) || window?.isDismissing == true,
+            via: origin)
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { request(from: session()) != .unavailable }
@@ -115,10 +124,10 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
         window?.makeKeyAndOrderFront(nil)
     }
 
-    func reopen() -> Bool {
+    func reopen(hasVisibleWindows: Bool) -> Bool {
         guard let window else { return false }
-        let source = session()
-        guard source == nil || window.isMiniaturized, request(from: source) == .recover else { return false }
+        let dock = Source.dock(hasVisibleWindows: hasVisibleWindows, minimized: window.isMiniaturized)
+        guard request(from: session(), via: dock) == .recover else { return false }
         recover()
         return true
     }

@@ -933,8 +933,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
         case #selector(reportAnIssue(_:)), #selector(exportDiagnostics(_:)):
-            guard let target = keyController() else { return false }
-            return !target.isConfirmOpen && !target.isModalOverlayOpen
+            return keyController() != nil
         default: return true
         }
     }
@@ -952,7 +951,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if onboarding.reopen() { return false }
+        if onboarding.reopen(hasVisibleWindows: flag) { return false }
         guard windows.isEmpty else { return true }
         reopenWindows()
         return false
@@ -1004,7 +1003,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func reveal(_ target: MenuBarTarget) {
         switch target {
         case .layout: (keyController() ?? windows.first).map(Self.bringForward)
-        case .settings: keyController()?.handle(.openSettings)
+        case .settings:
+            guard let target = controlTarget() else { return }
+            Self.bringForward(target)
+            target.handle(.openSettings)
         case .workspace(let token):
             guard let (wc, place) = window(holdingPane: token), let id = wc.workspaceID(of: place.tab) else { return }
             wc.activateWorkspace(id)

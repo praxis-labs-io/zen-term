@@ -9,16 +9,10 @@ final class MenuBarMenu: NSObject, NSMenuDelegate {
     private var contents: MenuBarContents?
     private var isOpen = false
     private var quit: NSMenuItem?
-    private var settings: NSMenuItem?
-    private let canOpenSettings: () -> Bool
 
     static let quitSubtitle = "Programs keep running in ZenTerm Server."
 
-    init(
-        choose: @escaping (MenuBarTarget) -> Void, refresh: @escaping () -> Void,
-        canOpenSettings: @escaping () -> Bool = { !((NSApp?.keyWindow ?? NSApp?.mainWindow) is ShowcaseWindow) }
-    ) {
-        self.canOpenSettings = canOpenSettings
+    init(choose: @escaping (MenuBarTarget) -> Void, refresh: @escaping () -> Void) {
         self.choose = choose
         self.refresh = refresh
         super.init()
@@ -37,7 +31,6 @@ final class MenuBarMenu: NSObject, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         guard menu === self.menu else { return }
         isOpen = true
-        settings?.isEnabled = canOpenSettings()
         refresh()
     }
 
@@ -62,8 +55,7 @@ final class MenuBarMenu: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
         }
         addRow("Open ZenTerm", .layout)
-        settings = addRow("Settings…", .settings)
-        settings?.isEnabled = canOpenSettings()
+        addRow("Settings…", .settings)
         menu.addItem(.separator())
         let quit = menu.addItem(
             withTitle: "Quit ZenTerm", action: #selector(AppDelegate.quitZenTerm(_:)), keyEquivalent: "")
