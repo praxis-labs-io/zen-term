@@ -8,6 +8,7 @@ final class ShowcaseWindow: NSWindow {
         var controls: NSView?
         var focusStops: [NSView] = []
         var initialFocus: NSView?
+        var transitionDuration = Motion.Showcase.departure
     }
 
     private weak var returnWindow: NSWindow?
@@ -72,7 +73,7 @@ final class ShowcaseWindow: NSWindow {
         let composition = build(visit)
         makeFirstResponder(nil)
         if replacing, let layer = stage.layer {
-            Motion.crossfade(layer, duration: Motion.Showcase.departure)
+            Motion.crossfade(layer, duration: composition.transitionDuration)
         }
         for view in stage.subviews { view.removeFromSuperview() }
         let content = composition.content

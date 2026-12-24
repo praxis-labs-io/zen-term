@@ -126,15 +126,14 @@ jobs:
         if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         run: swift --version
 
-      # A PR restores the caches its base branch saved. Branches other than main save
-      # theirs in build-caches.yml. SwiftPM saves on main only, so its large entries don't
-      # fill the repo's 10 GB quota.
+      # A PR restores the caches its base branch saved, and saves GhosttyKit and ZenTerm Server to its own PR scope so
+      # pin-bump PRs do not rebuild them on every push. SwiftPM saves on main only, to stay inside the 10 GB quota.
       - name: Build inputs
         if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         uses: ./.github/actions/build-inputs
         with:
           server: 'false'
-          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
 
       - &restore-swiftpm
         name: Restore SwiftPM
@@ -237,7 +236,7 @@ jobs:
         uses: ./.github/actions/build-inputs
         with:
           server: 'true'
-          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
 
       - *restore-swiftpm
       - *test-build
@@ -425,6 +424,35 @@ jobs:
           if ! "$swiftly" run swift sdk list "+$SWIFT_VERSION" | grep -Fx "$SDK_BUNDLE"; then
             "$swiftly" run swift sdk install "$SDK_URL" --checksum "$SDK_CHECKSUM" "+$SWIFT_VERSION"
           fi
+
+      # SwiftPM downloads every dependency's binary artifact before it builds one product, so a Linux zen needs Sparkle's
+      # zip. The key avoids the spm- prefix because prune-caches deletes older caches under it.
+      - name: Restore SwiftPM downloads
+        if: steps.inputs.outputs.build == 'true'
+        id: swiftpm-downloads
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm/artifacts
+            ~/Library/Caches/org.swift.swiftpm/repositories
+          key: linux-swiftpm-downloads-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: linux-swiftpm-downloads-${{ runner.os }}-
+
+      # A step of its own, so a compile failure keeps the finished downloads and a failed download is never saved.
+      - name: Resolve SwiftPM dependencies
+        if: steps.inputs.outputs.build == 'true'
+        run: |
+          source bin/lib/linux-swift.sh
+          "$HOME/.swiftly/bin/swiftly" run swift package resolve "+$SWIFT_VERSION" --scratch-path .build/linux
+
+      - name: Save SwiftPM downloads
+        if: steps.inputs.outputs.build == 'true' && steps.swiftpm-downloads.outputs.cache-hit != 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm/artifacts
+            ~/Library/Caches/org.swift.swiftpm/repositories
+          key: ${{ steps.swiftpm-downloads.outputs.cache-primary-key }}
 
       - name: Compile Linux zen for aarch64 and x86_64
         if: steps.inputs.outputs.build == 'true'

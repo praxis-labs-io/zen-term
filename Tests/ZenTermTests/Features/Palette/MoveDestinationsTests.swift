@@ -150,4 +150,20 @@ struct MoveDestinationsTests {
         #expect(listed(Destinations.matching("api logs", in: sections)) == ["# Tabs", "logs | api"])
         #expect(Destinations.matching("zzzz", in: sections) == [])
     }
+
+    @Test func recentTabsRecordsNewestFirst_ignoresNilAndRepeats_andPromotesRevisitedTabs() {
+        var recent = MovePickers.RecentTabs()
+        recent.noteShown(nil)
+        #expect(recent.tabs.isEmpty)
+
+        recent.noteShown(TabID(1))
+        recent.noteShown(TabID(2))
+        recent.noteShown(TabID(2))
+        recent.noteShown(TabID(3))
+        recent.noteShown(TabID(1))
+        #expect(recent.tabs == [TabID(1), TabID(3), TabID(2)])
+
+        let sections = Destinations.forPane(source(), in: workspaces, recent: recent.tabs)
+        #expect(sections.last?.rows.map(\.title) == ["vite", "logs"])
+    }
 }

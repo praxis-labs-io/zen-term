@@ -421,8 +421,8 @@ machine for a loopback page on another machine, whose fetch goes to this Mac's e
 forward. A page showing a file has no site, so it fetches nothing.
 
 **A page float holds a page a person acts on.** `PageFloats`, which each `TabController` owns, shows
-one in a `SurfaceFloatOverlay` inside the tab's own view, so a tab switch hides it with its tab,
-and it never passes through `ToolFloatController`, which holds only terminals. Its `PaneHandle` is
+one in a `SurfaceFloatOverlay` inside the tab's own view, so a tab switch hides it with its tab
+and it never passes through `ToolFloatController`. Its `PaneHandle` is
 a float, so `PageResponder` refuses to read it, run script in it or capture it, a snapshot of
 any pane of its tab is refused since the capture would show the float, and the layout keeps none. `PageSurface.visits` keeps the main-frame URLs a page goes to, from its `url`, so
 `page.wait` answers a callback the person reached before the agent asked.
@@ -1135,8 +1135,10 @@ New modal surfaces compose the existing primitives.
   `SelectableRowView`, headers `PaletteSectionHeader`. The shell owns width, max height, row
   height, position, the search field, the bar and the empty state, and no panel overrides them, so
   every panel opens at the same spot and size. A panel opened over another one takes its place in
-  one frame (`presentModal`, `takePlace(of:)`). Neither card animates, and the keyboard never
-  returns to the pane between them.
+  one frame (`presentModal`, `takePlace(of:)`). The keyboard never returns to the pane
+  between them. Two panels that both return true from `animatesPresentation` keep the card still while
+  `PaletteTransition` dissolves the replaced panel's contents inside the new card. The replaced panel itself
+  is released at once, so none of its callbacks run.
   The shell also owns the actions menu, a `RowMenu` above the bar for the selected row. A panel that
   returns true from `offersActions` claims `PaletteOverlay.actionsChord` while it is open, and the bar shows
   Actions where `menuGroups` holds more than Return's item. The search field keeps the keyboard, and its

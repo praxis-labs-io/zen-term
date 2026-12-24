@@ -1,17 +1,31 @@
 #!/usr/bin/env bash
 # Waits on the required CI checks of a pull request's head, once that head is the commit named, or the local HEAD when
-# no pull request is named. Exits 0 when they pass or the PR merged, 1 when one fails, 2 when GitHub reports a conflict,
-# which starts no CI. Usage: bin/wait-ci [pr [sha]]
+# no pull request is named. Only the head's newest CI run counts. Exits 0 when they pass or the PR merged, 1 when one
+# fails, no run starts or the PR is a draft, which runs none, 2 when GitHub reports a conflict, which starts no CI.
+# Usage: bin/wait-ci [pr [sha]]
 set -euo pipefail
 pr=${1:-}
 expected=${2:-}
 [[ -n $pr ]] || expected=$(git rev-parse HEAD)
 stale_reads=0
+empty_reads=0
 required='["Unit Tests","Integration Tests","Lint","Linux zen"]'
 required_count=$(jq length <<<"$required")
 
+# The newest CI run's required checks. A push to a draft starts a run that skips every job, and marking the pull request
+# ready starts another on the same commit. Lint runs for every ready pull request, so a run that skipped it is a draft's
+# and has none.
+newest_run_checks() {
+    jq -r --argjson names "$required" '
+        [.statusCheckRollup[] | select(.__typename == "CheckRun" and .workflowName == "CI")
+            | . + {run: (.detailsUrl | capture("/runs/(?<id>[0-9]+)/").id | tonumber)}]
+        | (map(.run) | max) as $newest | map(select(.run == $newest))
+        | if any(.[]; .name == "Lint" and .conclusion == "SKIPPED") then empty else .[] end
+        | select(.name as $n | $names | index($n)) | "\(.name)\t\(.status)\t\(.conclusion)"'
+}
+
 while :; do
-    view=$(gh pr view $pr --json state,mergeable,headRefOid,statusCheckRollup)
+    view=$(gh pr view $pr --json state,isDraft,mergeable,headRefOid,statusCheckRollup)
     state=$(jq -r .state <<<"$view")
     [[ $state == MERGED ]] && { echo "✓ merged"; exit 0; }
     [[ $state == CLOSED ]] && { echo "✗ closed" >&2; exit 1; }
@@ -25,8 +39,14 @@ while :; do
         echo "✗ conflicts with main, so CI does not run: merge origin/main, resolve, push" >&2
         exit 2
     fi
-    checks=$(jq -r --argjson names "$required" \
-        '.statusCheckRollup[] | select(.__typename == "CheckRun" and (.name as $n | $names | index($n))) | "\(.name)\t\(.status)\t\(.conclusion)"' <<<"$view")
+    checks=$(newest_run_checks <<<"$view")
+    if [[ -z $checks ]]; then
+        [[ $(jq -r .isDraft <<<"$view") == false ]] || { echo "✗ the PR is a draft, so CI does not run: mark it ready" >&2; exit 1; }
+        ((++empty_reads < 10)) || { echo "✗ no CI run started on $head in 5 minutes" >&2; exit 1; }
+        sleep 30
+        continue
+    fi
+    empty_reads=0
     failed=$(awk -F'\t' '$2 == "COMPLETED" && $3 != "SUCCESS" && $3 != "SKIPPED" {print $1 ": " $3}' <<<"$checks")
     [[ -n $failed ]] && { echo "✗ $failed on $(jq -r .headRefOid <<<"$view")" >&2; exit 1; }
     if (($(awk -F'\t' '$2 == "COMPLETED" {print $1}' <<<"$checks" | sort -u | grep -c .) == required_count)); then

@@ -62,10 +62,13 @@ enum KeyboardFocus {
 
     enum Travel { case up, down, unknown }
 
-    static func reveal(_ stop: NSView, among stops: [NSView], travelling: Travel = .unknown) {
+    // A list still resizing passes the height it will have, or the scroll fits a viewport that is about to change.
+    static func reveal(
+        _ stop: NSView, among stops: [NSView], travelling: Travel = .unknown, in settledHeight: CGFloat? = nil
+    ) {
         guard let scroll = stop.enclosingScrollView, let document = scroll.documentView else { return }
         document.layoutSubtreeIfNeeded()
-        let viewport = scroll.contentView.bounds.height
+        let viewport = settledHeight ?? scroll.contentView.bounds.height
         guard viewport > 0 else { return }
         let frame = stop.convert(stop.bounds, to: document)
         let padded = frame.insetBy(dx: 0, dy: -ChromeMetrics.Spacing.s12)

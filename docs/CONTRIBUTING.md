@@ -72,7 +72,7 @@ With the pinned swift.org toolchain and static Linux SDK installed, run
 | Command | Does |
 | --- | --- |
 | `bin/check` | `bin/lint`, then build, `bin/check-warnings`, test and `bin/check-test-times` |
-| `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also greps `docs/` and `README.md` for the copy rules |
+| `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also checks `Tests/IntegrationTests/` against `bin/integration-test-counts.txt`, failing when a file adds a test, drops below its listed count, or is unlisted while declaring tests. It also greps `docs/` and `README.md` for the copy rules |
 | `bin/lint --fix` | applies the formatter and linter fixes, then tells you to re-run |
 | `bin/lint --prune <rule>` | drops the entries you fixed from that rule's baseline |
 | `bin/lint --move <old> <new>` | keeps a moved file's or folder's baseline entries |
@@ -82,7 +82,7 @@ With the pinned swift.org toolchain and static Linux SDK installed, run
 | `swift test` | tests alone. `bin/check` and CI also set `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, which fails a Swift Testing test on an XCTest assertion |
 | `bin/package-app` | a "ZenTerm Dev.app" in `~/Applications`, signed with your Apple Development identity or ad hoc. It builds the Linux `zen` too, so it needs the pinned swift.org toolchain and static Linux SDK |
 | `bin/red-proof <filter> [paths]` | proves a test can fail: puts back the merge base's copy of the changed `Sources` files or the paths named, builds, and fails unless the filter fails. Commit first |
-| `bin/wait-ci [pr [sha]]` | waits until the pull request's head is the commit named, or your `HEAD` when you name no pull request, then on its required checks. Exits 0 on green or merged, 1 on a failed check, 2 on a conflict |
+| `bin/wait-ci [pr [sha]]` | waits until the pull request's head is the commit named, or your `HEAD` when you name no pull request, then on its required checks. Exits 0 on green or merged, 1 on a failed check, a draft or no CI run, 2 on a conflict |
 
 Green means lint, build, no compiler warnings, passing tests and passing time limits. Lint fails CI on its own. `bin/lint` runs the
 SwiftLint version `mise.lint.toml` pins, and installs it on first use.
@@ -171,7 +171,7 @@ Use one or two smoke tests per external contract.
 **Tests use deterministic timing.** Drive an injected clock or drain queued work.
 Reserve `waitUntil` for integration tests that await an external event. The unit tier
 has a 5 s per-test limit and a 90 s summed duration limit. The integration tier has a
-10 s per-test limit and a 120 s summed duration limit. `bin/check-test-times` enforces
+10 s per-test limit and a 150 s summed duration limit. `bin/check-test-times` enforces
 both limits per tier. `bin/check` uses the default 10 s per-test limit for the combined run.
 
 **The event has to be real too.** AppKit puts `.function` and `.numericPad` on

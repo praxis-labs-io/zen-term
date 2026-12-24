@@ -101,6 +101,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     private var actionsShown: [[String]] = []
     private let listVerticalInset: CGFloat = ChromeMetrics.Spacing.s8
     private var settledListHeight: CGFloat = 0
+    private var requestedListHeight = PaletteOverlay.maxListHeight
     private static let slide = "transform.translation.y"
     private lazy var listHeight: NSLayoutConstraint = {
         let height = scrollView.heightAnchor.constraint(equalToConstant: Self.maxListHeight)
@@ -130,6 +131,13 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     // A detached list has no viewport to scroll into, so its reveal waits for the presented layout.
     private var revealsOnPresent = false
     private lazy var fillSlide = RowFillSlide(host: rowsStack)
+    // True for the pickers whose rows arrive one after another and that switch into each other without a cut.
+    var animatesPresentation: Bool { false }
+    private(set) lazy var transition = PaletteTransition(in: card)
+    private let contents = NSStackView()
+    // Set as the panel takes another's place. Read it through `isStillSwitching`, which ends it with the motion.
+    private var isSwitching = false
+    var isResizingList: Bool { listHeight.constant != requestedListHeight }
 
     init(
         placeholder: String, emptyText: String, onDismiss: @escaping () -> Void
@@ -171,7 +179,8 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         emptyLabel.isHidden = true
         scrollView.contentView.addSubview(emptyLabel)
 
-        let stack = NSStackView(views: [searchRow, divider, scrollView, footer])
+        let stack = contents
+        stack.setViews([searchRow, divider, scrollView, footer], in: .leading)
         stack.orientation = .vertical
         stack.spacing = 0
         stack.alignment = .leading
@@ -200,6 +209,11 @@ class PaletteOverlay: ModalShell, ModalOverlay {
                 equalTo: scrollView.contentView.topAnchor, constant: ChromeMetrics.Spacing.s20),
         ])
 
+        for name in [NSScrollView.willStartLiveScrollNotification, NSScrollView.didLiveScrollNotification] {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(settlePresentation), name: name, object: scrollView)
+        }
+
         reloadRows()
     }
 
@@ -210,6 +224,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     func presentConfirm(_ prompt: ConfirmPrompt, onConfirm: @escaping () -> Void) {
+        settlePresentation()
         actionsMenu.close()
         confirm.present(
             ConfirmCard(
@@ -248,6 +263,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     // Scrolls only as far as the changed rows need, the first one winning, and never in one jump. AppKit clamps a scroll to
     // the list, so rows that a shorter list pulls down ease there; it blanks labels outside the viewport, so the rest scrolls.
     func holdingScroll(_ change: () -> ClosedRange<Int>) {
+        settlePresentation()
         stopScroll()
         let clip = scrollView.contentView
         let held = clip.bounds.minY
@@ -292,6 +308,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     func reapplyKeymap() {
+        settlePresentation()
         actionsMenu.close()
         for laidOutRow in laidOutRows { laidOutRow.view.removeFromSuperview() }
         laidOutRows = []
@@ -357,7 +374,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     private func reloadRows(scrolls: Bool = true) {
-        fillSlide.placeInPlace { rebuildRows(scrolls: scrolls) }
+        keepingGlide { fillSlide.placeInPlace { rebuildRows(scrolls: scrolls) } }
     }
 
     // Reused rows stay arranged: detaching drops the width constraint but keeps the height one, stacking a duplicate.
@@ -422,18 +439,27 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         return PaletteSectionHeader.height + (index == 0 ? 0 : PaletteSectionHeader.sectionGap)
     }
 
-    // A short window gives the list less than it asks for, so the height it will have is laid out before it is animated to.
     private func setListHeight(_ height: CGFloat) {
-        let shown = listHeight.constant
+        resizeList(
+            from: listHeight.constant, to: height, animated: animatesNextReload || isStillSwitching(),
+            over: Motion.fadeDuration, timing: Motion.easeOutTiming)
+    }
+
+    // A short window gives the list less than it asks for, so the height it will have is laid out before it is animated to.
+    private func resizeList(
+        from shown: CGFloat, to height: CGFloat, animated: Bool, over duration: CFTimeInterval,
+        timing: CAMediaTimingFunction
+    ) {
+        requestedListHeight = height
         listHeight.constant = height
         layoutSubtreeIfNeeded()
         settledListHeight = scrollView.contentView.bounds.height
-        guard animatesNextReload, !Motion.isReduceMotionEnabled() else { return }
+        guard animated, !Motion.isReduceMotionEnabled() else { return }
         listHeight.constant = shown
         layoutSubtreeIfNeeded()
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = Motion.fadeDuration
-            context.timingFunction = Motion.easeOutTiming
+            context.duration = duration
+            context.timingFunction = timing
             listHeight.animator().constant = height
         }
     }
@@ -449,22 +475,6 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         stopScroll()
         scrollView.contentView.scroll(to: .zero)
         scrollView.reflectScrolledClipView(scrollView.contentView)
-    }
-
-    var selectionFrameInWindow: NSRect? {
-        guard laidOutRows.indices.contains(selected), isSelectable(at: selected) else { return nil }
-        let row = laidOutRows[selected].view
-        return row.window == nil ? nil : row.convert(row.bounds, to: nil)
-    }
-
-    // Slides the highlight to the selected row from where another panel drew its own.
-    func glideSelection(fromWindow frame: NSRect) {
-        guard laidOutRows.indices.contains(selected), isSelectable(at: selected) else { return }
-        layoutSubtreeIfNeeded()
-        let row = laidOutRows[selected].view
-        fillSlide.placeInPlace { row.isSelected = false }
-        fillSlide.seedDeparture(.highlight, from: rowsStack.convert(frame, from: nil))
-        row.isSelected = true
     }
 
     private func queryDidChange() {
@@ -500,7 +510,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         let anchor = holds ? heldIndex : laidOutRows.firstIndex { $0.id == identity } ?? heldIndex
         guard let index = nearestSelectableIndex(to: anchor) else { return }
         selected = index
-        fillSlide.placeInPlace(updateHighlight)
+        keepingGlide { fillSlide.placeInPlace(updateHighlight) }
         if scrolls { scrollSelectedToVisible() }
     }
 
@@ -573,6 +583,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     private func toggleActionsMenu() {
+        settlePresentation()
         guard !actionsMenu.isOpen else { return actionsMenu.close() }
         guard laidOutRows.indices.contains(selected), isSelectable(at: selected), hasActions(at: selected)
         else { return }
@@ -622,12 +633,105 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     override func animateIn() {
         super.animateIn()
         revealSelectionOnPresent()
+        if animatesPresentation, !presentsSample { transition.open(shownRows()) }
     }
 
     func takePlace(of previous: PaletteOverlay) {
         superview?.layoutSubtreeIfNeeded()
+        guard animatesPresentation, previous.animatesPresentation, !Motion.isReduceMotionEnabled() else {
+            previous.removeFromSuperview()
+            revealSelectionOnPresent()
+            return
+        }
+        let height = previous.scrollView.frame.height
+        let highlight = selectedRow == nil ? nil : previous.releaseSelection()
+        Motion.Palette.continueEntrance(of: previous.card, on: card)
+        previous.stripShell()
+        transition.dissolveOut(previous.contents, after: previous.transition)
         previous.removeFromSuperview()
         revealSelectionOnPresent()
+        transition.dissolveIn(shownRows() + [searchField, footer.pairs])
+        resizeList(
+            from: height, to: requestedListHeight, animated: true,
+            over: Motion.pageSlideDuration, timing: Motion.landingTiming)
+        isSwitching = true
+        if let highlight { glideSelection(fromWindow: highlight) }
+    }
+
+    // Leaves only what differs between two panels, so the parts they share hold still under the dissolve.
+    private func stripShell() {
+        actionsMenu.close()
+        listHeight.isActive = false
+        scrollView.hasVerticalScroller = false
+        searchField.refusesFirstResponder = true
+        for shared in [searchGlyph, divider, footer.hairline] { shared.alphaValue = 0 }
+    }
+
+    // Ends the motion where it was headed, as the person types, moves or scrolls. A list resizing for any other reason
+    // keeps its own pace.
+    @objc func settlePresentation() {
+        guard animatesPresentation else { return }
+        let endsResize = isStillSwitching()
+        isSwitching = false
+        transition.settle()
+        guard endsResize, isResizingList else { return }
+        listHeight.constant = requestedListHeight
+        layoutSubtreeIfNeeded()
+    }
+
+    private func isStillSwitching() -> Bool {
+        isSwitching =
+            isSwitching
+            && (isResizingList || !transition.remnants.isEmpty || fillSlide.slidingFrame(of: .highlight) != nil)
+        return isSwitching
+    }
+
+    private func shownRows() -> [NSView] {
+        let clip = scrollView.contentView
+        let shown = clip.convert(clip.bounds, to: rowsStack)
+        let rows: [NSView] = laidOutRows.map(\.view).filter { $0.frame.intersects(shown) }
+        return emptyLabel.isHidden ? rows : [emptyLabel]
+    }
+
+    private var selectedRow: PaletteRowView? {
+        guard laidOutRows.indices.contains(selected), isSelectable(at: selected) else { return nil }
+        return laidOutRows[selected].view
+    }
+
+    // Nil while the selection is scrolled out of sight.
+    var selectionFrameInWindow: NSRect? {
+        guard selectedRow != nil, let frame = fillSlide.shownFrame(of: .highlight) else { return nil }
+        let clip = scrollView.contentView
+        guard clip.convert(frame, from: rowsStack).intersects(clip.bounds) else { return nil }
+        return rowsStack.convert(frame, to: nil)
+    }
+
+    private func releaseSelection() -> NSRect? {
+        guard let row = selectedRow, let frame = selectionFrameInWindow else { return nil }
+        fillSlide.placeInPlace { row.isSelected = false }
+        (row as? ListRow)?.passFillToSlide(.clear)
+        return frame
+    }
+
+    // Slides the highlight to the selected row from where another panel drew its own.
+    func glideSelection(fromWindow frame: NSRect) {
+        glideSelection(from: rowsStack.convert(frame, from: nil))
+    }
+
+    private func glideSelection(from frame: NSRect) {
+        guard let row = selectedRow else { return }
+        fillSlide.placeInPlace { row.isSelected = false }
+        fillSlide.seedDeparture(.highlight, from: frame)
+        row.isSelected = true
+    }
+
+    // A list that reloads as it takes another panel's place restarts the glide from where it had got to, held from the
+    // top of the list, because the rows' own coordinates start at the bottom and move with their number.
+    private func keepingGlide(_ reload: () -> Void) {
+        let gliding = isStillSwitching() ? fillSlide.slidingFrame(of: .highlight) : nil
+        let held = gliding.flatMap { frame in rowsStack.superview?.convert(frame, from: rowsStack) }
+        reload()
+        if let held { glideSelection(from: rowsStack.convert(held, from: rowsStack.superview)) }
     }
 
     private func revealSelectionOnPresent() {
@@ -644,14 +748,20 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         guard laidOutRows.indices.contains(selected) else { return }
         stopScroll()
         let stops = laidOutRows.indices.filter { isSelectable(at: $0) }.map { laidOutRows[$0].view }
-        KeyboardFocus.reveal(laidOutRows[selected].view, among: stops, travelling: travelling)
+        KeyboardFocus.reveal(
+            laidOutRows[selected].view, among: stops, travelling: travelling,
+            in: isResizingList ? settledListHeight : nil)
     }
 }
 
 extension PaletteOverlay: NSTextFieldDelegate {
-    func controlTextDidChange(_ obj: Notification) { queryDidChange() }
+    func controlTextDidChange(_ obj: Notification) {
+        settlePresentation()
+        queryDidChange()
+    }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+        settlePresentation()
         switch sel {
         case #selector(NSResponder.moveUp(_:)):
             move(-1)

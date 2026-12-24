@@ -21,6 +21,20 @@ enum ChromeMetrics {
         static let modalInsets = NSEdgeInsets(top: s16, left: s20, bottom: s16, right: s20)
     }
 
+    enum Brand {
+        static let traceWidth: CGFloat = 14
+        static let traceGlow: CGFloat = 8
+        static let sparkWidth: CGFloat = 1.7
+        static let haloLimit: CGFloat = 1150
+        static let minimumSilkWidth: CGFloat = 800
+        static let iconRange: ClosedRange<CGFloat> = 126...190
+        static let compactHeight: CGFloat = 460
+        static let actionGap: CGFloat = 36
+        static let compactActionGap: CGFloat = 18
+        static let copyGap: CGFloat = 9
+        static let titleInset: CGFloat = 20
+    }
+
     enum ShowcaseAction {
         case welcome, footer
 

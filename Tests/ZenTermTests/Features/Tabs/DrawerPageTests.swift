@@ -65,6 +65,21 @@ final class DrawerPageTests {
         #expect(mounted.spawned.count == 1, "the toggle started a shell over the page")
     }
 
+    @Test func theOverlayStateSaysWhichEdgeHoldsAPage_openOrHidden_untilThePageCloses() {
+        tab.toggleDrawer(.bottom)
+        let token = open()
+        #expect(tab.overlayState.rightHoldsPage)
+        #expect(!tab.overlayState.bottomHoldsPage, "a shell is no page")
+
+        tab.toggleDrawer(.right)
+        #expect(tab.overlayState.rightHoldsPage)
+
+        var redrawn: OverlayState?
+        tab.onOverlayStateChanged = { [unowned self] in redrawn = tab.overlayState }
+        tab.close(pane: token, by: .agent)
+        #expect(redrawn?.rightHoldsPage == false, "the dock was not told the page left")
+    }
+
     @Test func aPageEndsTheShellInItsEdge_andOnlyThatOne() throws {
         tab.toggleDrawer(.right)
         tab.toggleDrawer(.bottom)

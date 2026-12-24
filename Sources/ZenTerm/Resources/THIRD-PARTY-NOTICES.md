@@ -15,7 +15,7 @@ See `docs/third-party-notices.md` for the executable and resource probes.
 
 **MIT**
 
-The terminal engine ZenTerm embeds, and the route by which most entries below arrive: everything from FreeType through Highway, both fonts, the themes, and the shell integration. Sparkle, the icons, and the cursor shaders are the chrome's own and reach the app directly. The chrome also ports parts of Ghostty's macOS app: key event translation, IME composition, accessibility, and keyboard-layout detection.
+The terminal engine ZenTerm embeds, and the route by which most entries below arrive: everything from FreeType through Highway, the terminal fonts, the themes, and the shell integration. Sparkle, Inter, the icons, and the cursor shaders are the chrome's own and reach the app directly. The chrome also ports parts of Ghostty's macOS app: key event translation, IME composition, accessibility, and keyboard-layout detection.
 
 ```text
 MIT License
@@ -5655,6 +5655,14 @@ Copyright (c) Cure53 and other contributors
 ZenTerm Server, at `Contents/Library/LoginItems/ZenTerm Server.app`, runs the programs in your panes. It is built from zen-server, Praxis Labs' modified version of [herdr-core](https://github.com/herdrdev/herdr-core). It links its own copy of libghostty-vt and the Rust crates it depends on. Its license, its NOTICE and the notices for everything it links ship beside it, in that bundle's `Contents/Resources` as `LICENSE`, `NOTICE` and `THIRD-PARTY-NOTICES`. `zenterm-server --licenses` prints the last of these.
 
 ## Fonts
+
+### Inter
+
+**SIL Open Font License 1.1**
+
+Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
+
+Regular and Semibold for Showcase. The fonts and their license ship together in `Resources/Showcase` (`OFL.txt`).
 
 ### JetBrains Mono
 
