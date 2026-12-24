@@ -67,7 +67,7 @@ enum PageTheme {
             linkSurfaces.append(fill)
         }
         values["--zen-link"] = ChromeThemeDeriver.legible(chrome.accent, on: linkSurfaces).hex
-        let chipAlpha = Double(chrome.fill(.rest).alphaComponent)
+        let chipAlpha = Double(cssAlpha(chrome.fill(.rest)))
         let chips = linkSurfaces.map { ChromeThemeDeriver.blend(chrome.foreground, $0, chipAlpha) }
         values["--zen-link-code"] = ChromeThemeDeriver.legible(chrome.accent, on: chips).hex
         for role in ChromeType.Role.allCases { values["--zen-size-\(role)"] = px(role.pointSize) }
@@ -96,8 +96,12 @@ enum PageTheme {
     private static func css(_ color: NSColor) -> String {
         guard let color = color.usingColorSpace(.sRGB) else { return "transparent" }
         let channels = [color.redComponent, color.greenComponent, color.blueComponent].map { Int(($0 * 255).rounded()) }
-        let alpha = (color.alphaComponent * 1000).rounded() / 1000
-        return "rgb(\(channels[0]) \(channels[1]) \(channels[2]) / \(alpha))"
+        return "rgb(\(channels[0]) \(channels[1]) \(channels[2]) / \(cssAlpha(color)))"
+    }
+
+    // The alpha a page is given. A color solved against a fill uses it too, or the page's fill is a shade off the one solved for.
+    private static func cssAlpha(_ color: NSColor) -> CGFloat {
+        (color.alphaComponent * 1000).rounded() / 1000
     }
 
     private static func cssString(_ text: String) -> String {
