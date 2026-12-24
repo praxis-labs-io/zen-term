@@ -5,7 +5,7 @@ import WorktreeKit
 
     enum GalleryCards {
         static func sections() -> [GallerySection] {
-            [cards(), modalParts(), toastStack(), hoverCards(), dividersAndEmptyStates()]
+            [cards(), litGlass(), modalParts(), toastStack(), hoverCards(), dividersAndEmptyStates()]
         }
 
         private static func cards() -> GallerySection {
@@ -14,6 +14,25 @@ import WorktreeKit
                 rows: [
                     GallerySection.Row(label: "Edge and shadow", samples: [card()])
                 ])
+        }
+
+        private static func litGlass() -> GallerySection {
+            GallerySection(
+                title: "LitGlassView",
+                rows: [
+                    GallerySection.Row(label: "Glow at top left", samples: [glass(.topLeft)]),
+                    GallerySection.Row(label: "Glow at bottom left", samples: [glass(.bottomLeft)]),
+                ])
+        }
+
+        private static func glass(_ glow: LitGlassView.GlowCorner) -> NSView {
+            let glass = LitGlassView(glow: glow)
+            glass.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                glass.widthAnchor.constraint(equalToConstant: Self.sampleSize.width),
+                glass.heightAnchor.constraint(equalToConstant: Self.sampleSize.height),
+            ])
+            return glass
         }
 
         private static func modalParts() -> GallerySection {
