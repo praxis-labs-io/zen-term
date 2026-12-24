@@ -39,6 +39,43 @@ struct OnboardingLaunchTests {
         #expect(OnboardingNavigation.begin(.launch, in: defaults) == nil)
     }
 
+    @Test func helpRecoversTheCurrentVisitBeforeConsideringReplayAndRespectsBlockingModes() {
+        let recovery = OnboardingPresentation.Recovery<NSObject>()
+        #expect(recovery.request(hasSession: false, blocked: false) == .unavailable)
+        #expect(recovery.request(hasSession: true, blocked: false) == .replay)
+        #expect(recovery.request(hasSession: true, blocked: true) == .unavailable)
+        recovery.window = NSObject()
+        for session in [false, true] {
+            #expect(recovery.request(hasSession: session, blocked: false) == .recover)
+            #expect(recovery.request(hasSession: session, blocked: true) == .unavailable)
+        }
+    }
+
+    @Test func cancellingQuitRestoresOnlyTheSameKeyVisitWithoutOverridingASwitch() throws {
+        let recovery = OnboardingPresentation.Recovery<NSObject>()
+        let original = NSObject()
+        recovery.window = original
+        var atPrompt = true
+        var restored = 0
+        let restore: (NSObject) -> Void = { _ in restored += 1 }
+        recovery.afterCancel(wasKey: false, stillAtPrompt: { true }, restore: restore)?()
+        #expect(restored == 0)
+        let cancel = try #require(recovery.afterCancel(wasKey: true, stillAtPrompt: { atPrompt }, restore: restore))
+        atPrompt = false
+        cancel()
+        #expect(restored == 0)
+        atPrompt = true
+        cancel()
+        #expect(restored == 1)
+        #expect(recovery.dismiss(original))
+        let replacement = NSObject()
+        recovery.window = replacement
+        cancel()
+        #expect(restored == 1)
+        #expect(!recovery.dismiss(original))
+        #expect(recovery.window === replacement)
+    }
+
     @Test func lateRestoreReplacesTheTimeoutWindowButNotALiveReplaySource() {
         var visible = ["fresh", "restored"]
         func target() -> String? {

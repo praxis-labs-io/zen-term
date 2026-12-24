@@ -14,6 +14,7 @@ final class OnboardingNavigation {
 
     enum Visit { case launch, replay }
 
+    // Another copy of the app may finish while this one is open. Completion wins over progress.
     static func begin(_ visit: Visit, in defaults: UserDefaults, version: Int = 1) -> OnboardingNavigation? {
         guard visit == .launch else { return OnboardingNavigation() }
         let key = "Onboarding.v\(version)"
@@ -23,7 +24,6 @@ final class OnboardingNavigation {
         let navigation = OnboardingNavigation()
         navigation.screen = Screen(rawValue: saved) ?? .welcome
         navigation.record = { screen, exit in
-            // Another copy of the app may have finished while this one was open.
             guard defaults.integer(forKey: key) != complete else { return }
             switch exit {
             case .skipped, .finished: defaults.set(complete, forKey: key)

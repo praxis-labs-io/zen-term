@@ -22,7 +22,7 @@ final class ShowcaseWindow: NSWindow {
     private var controls: NSView?
     private var bottom: NSLayoutConstraint?
     private var lifetime: ShowcaseLifetime?
-    private var isDismissing = false
+    private(set) var isDismissing = false
     // A button can replace the composition during dispatch. Don't carry that input into a later presentation.
     private var dispatchingKeyDown = false
     private var focusStops: () -> [NSView] = { [] }
@@ -200,6 +200,12 @@ final class ShowcaseWindow: NSWindow {
         if let source, isVisible(source) { return source }
         if let fallback, isVisible(fallback) { return fallback }
         return nil
+    }
+
+    func closeWithoutRestoringFocus() {
+        returnWindow = nil
+        fallbackWindow = nil
+        close()
     }
 
     override func close() {

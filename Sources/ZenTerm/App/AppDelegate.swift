@@ -8,7 +8,7 @@ import TerminalKit
 import WorktreeKit
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private(set) var windows: [WindowController] = []
     private let worktreeRemovals = WorktreeRemovalTracker()
     private let machineLogins = MachineLogins()
@@ -20,16 +20,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let layoutViews: LayoutViewMemory
     private let layoutCopies: LayoutCopies
     private let agentSetupOffer = AgentSetupOffer()
-    private lazy var onboarding = OnboardingPresentation(offers: agentSetupOffer, defaults: .standard) { [weak self] in
-        guard let self, windows.isEmpty, !isQuitting, !layoutLoadBudget.isAwaiting else { return }
-        menuBar?.windowsChanged(anyOpen: false)
-    }
+    private lazy var onboarding = OnboardingPresentation(
+        offers: agentSetupOffer, defaults: .standard, session: { [weak self] in self?.controlTarget() },
+        onDismiss: { [weak self] in self?.onboardingClosed() })
     private lazy var retiredNotices = [
-        RetiredSettingNotice(.sessionPersistence) { [weak self] toast in
-            guard let window = self?.controlTarget() else { return false }
-            window.showToast(toast)
-            return true
-        },
+        RetiredSettingNotice(
+            .sessionPersistence,
+            canShow: { [weak self] in
+                guard let self else { return false }
+                return !isQuitting && !onboarding.isOpen
+            },
+            show: { [weak self] toast in
+                guard let window = self?.controlTarget() else { return false }
+                window.showToast(toast)
+                return true
+            }),
         RetiredSettingNotice(.remoteHosts) { [weak self] toast in
             guard let window = self?.controlTarget() else { return false }
             window.forms.offerAddMachine(toast)
@@ -271,7 +276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showsWithWindows: GeneralConfig.current.menuBarWithWindows,
             load: { [weak self] in await self?.menuBarContents() },
             choose: { [weak self] target in self?.choose(target) })
-        onboarding.launch()
+        onboarding.launch(frame: windowFrames.frame)
         openLaunchWindows()
         configApplier.surfaceConfigNotices()
         let config = ConfigFolder.generalConfig(in: ConfigLoader.defaultRoot)
@@ -558,6 +563,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // owns the layout document.
     private var ownsServerTerminals = true
 
+    private func onboardingClosed() {
+        guard !isQuitting else { return }
+        guard let target = controlTarget() else {
+            if !layoutLoadBudget.isAwaiting { menuBar?.windowsChanged(anyOpen: false) }
+            return
+        }
+        resumeSetupOffers(in: target)
+        for notice in retiredNotices { notice.windowOpened() }
+    }
+
+    private func resumeSetupOffers(in target: WindowController) {
+        agentSetupOffer.resume { target.attentionCoordinator.agentSetupToasts.showStartup($1, for: $0) }
+    }
+
     private func openLaunchWindows() {
         guard let server = terminalServer, ownsServerTerminals else {
             newWindow(initialCWD: nil, atLaunch: true)
@@ -828,6 +847,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let endsWindowless = menuBar?.isWindowless == true
         windows.append(wc)
         menuBar?.windowsChanged(anyOpen: true)
+        if !onboarding.isOpen { resumeSetupOffers(in: wc) }
         if let restoring { wc.restore(restoring.workspaces, active: restoring.activeWorkspace) }
         wc.mountAndStart()
         if restoring != nil {
@@ -910,6 +930,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return updateController?.flow
     }
 
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(reportAnIssue(_:)), #selector(exportDiagnostics(_:)):
+            guard let target = keyController() else { return false }
+            return !target.isConfirmOpen && !target.isModalOverlayOpen
+        default: return true
+        }
+    }
+
     @objc func exportDiagnostics(_ sender: Any?) {
         keyController()?.exportDiagnostics()
     }
@@ -923,8 +952,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        guard windows.isEmpty else { return true }
         if onboarding.reopen() { return false }
+        guard windows.isEmpty else { return true }
         reopenWindows()
         return false
     }
@@ -1012,8 +1041,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             budget: Self.layoutLoadSeconds, then: reopened)
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
+    private func beginQuit() {
+        isQuitting = true
+        agentSetupOffer.stop()
         onboarding.close()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        beginQuit()
         keepAwake.endOwnHold()
         navSocket?.stop()
         controlSocket?.stop()
@@ -1021,8 +1056,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// `windowWillClose` does not fire on termination, so quit has to tear each window down itself.
     private func tearDownAllWindows(then completion: @escaping () -> Void) {
-        isQuitting = true
-        onboarding.close()
+        beginQuit()
         keepPages { self.tearDownKeptWindows(then: completion) }
     }
 
@@ -1146,13 +1180,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             endProgramsAskOnOpen = origin
             return reopenWindows()
         }
+        let restore = onboarding.onQuitCancel(in: key)
         key.window.makeKeyAndOrderFront(nil)
-        key.forms.presentConfirm(CloseWarning.quitEndingPrograms, scope: .window) { [weak self] in
-            self?.endsProgramsAtQuit = true
-            self?.quitAsker = origin
-            self?.terminate(nil)
-            self?.quitAsker = nil
-        }
+        key.forms.presentConfirm(
+            CloseWarning.quitEndingPrograms, scope: .window,
+            onConfirm: { [weak self] in
+                self?.endsProgramsAtQuit = true
+                self?.quitAsker = origin
+                self?.terminate(nil)
+                self?.quitAsker = nil
+            }, onCancel: restore)
     }
 
     private func terminate(_ sender: Any?) {
@@ -1186,8 +1223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !quitConfirmPending || origin == .person { quitOrigin = origin }
         if endsProgramsAtQuit { return quitEndingPrograms(keptBy: kept) }
         guard let key = controlTarget() else {
-            isQuitting = true
-            onboarding.close()
+            beginQuit()
             let written = finishLayout()
             keepPages {
                 self.worktreeRemovals.whenIdle {
@@ -1213,6 +1249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 tabCount: tabCount, windowCount: windows.count,
                 naming: windows.count == 1 ? key.runningNamesInWindow() : [])
             : CloseWarning.quitKeepingServerPanes
+        let restore = onboarding.onQuitCancel(in: key)
         key.window.makeKeyAndOrderFront(nil)
         key.forms.presentConfirm(
             prompt, scope: .window,
@@ -1229,6 +1266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onCancel: { [weak self] in
                 self?.quitConfirmPending = false
                 NSApp.reply(toApplicationShouldTerminate: false)
+                restore?()
             })
         return .terminateLater
     }
