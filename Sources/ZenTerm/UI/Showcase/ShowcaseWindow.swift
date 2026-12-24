@@ -165,6 +165,8 @@ final class ShowcaseWindow: NSWindow {
 
     override func sendEvent(_ event: NSEvent) {
         if isDismissing && event.type == .keyDown { return }
+        let afterInput = lifetime?.onInput?(event)
+        defer { afterInput?() }
         if event.type == .keyDown, case .tab(let shift) = KeyboardFocus.key(for: event),
             event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
             !focusStops().isEmpty

@@ -35,17 +35,17 @@ struct PagesDemoTests {
         #expect(!clock.hasPendingWork)
     }
 
-    @Test(ReducedMotion(enabled: false)) func aHeldPageGetsAFullIntervalAndManualTakeoverIsFinal() {
+    @Test(ReducedMotion(enabled: false)) func aHeldPageGetsAFullIntervalAndTeardownIsFinal() {
         let clock = ManualClock()
         var selections: [Int] = []
         let tour = PagesTour(clock: clock) { selections.append($0) }
         var session = PagesDemo.examples[2].session
         tour.showing(2, session: session)
         session.finish()
-        tour.moves.hold(.pointer, true)
+        tour.moves.hold(.press, true)
         tour.progress(session, revealed: true)
         tour.moves.hold(.focus, true)
-        tour.moves.hold(.pointer, false)
+        tour.moves.hold(.press, false)
         clock.advance(by: 30)
         tour.moves.hold(.focus, false)
         clock.advance(by: Motion.Sample.interval - 0.01)
@@ -73,6 +73,23 @@ struct PagesDemoTests {
         #expect(selections.isEmpty)
         clock.advance(by: 0.02)
         #expect(selections == [2])
+        tour.moves.cancel()
+    }
+
+    @Test(ReducedMotion(enabled: false)) func pageInputDefersTheMoveEvenWhenTheReplyArrivesAfterIdle() {
+        let clock = ManualClock()
+        var selections: [Int] = []
+        let tour = PagesTour(clock: clock) { selections.append($0) }
+        var session = PagesDemo.examples[0].session
+        tour.showing(0, session: session)
+        tour.moves.interact()
+        clock.advance(by: Motion.Sample.readingBeat + 0.1)
+        session.finish()
+        tour.progress(session, revealed: true)
+        clock.advance(by: Motion.Sample.interval - 0.11)
+        #expect(selections.isEmpty)
+        clock.advance(by: 0.02)
+        #expect(selections == [1])
         tour.moves.cancel()
     }
 

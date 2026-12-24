@@ -38,7 +38,6 @@ final class SampleStage: NSView {
     private var arrivals: [NSView] = []
     private var isStacked: Bool?
     private var placement: [NSLayoutConstraint] = []
-    private var pointerArea: NSTrackingArea?
 
     init(sidebar sections: [SampleSidebar.Section], selection: Int) {
         sidebar = SampleSidebar(sections, selection: selection)
@@ -143,7 +142,6 @@ final class SampleStage: NSView {
         for (index, chip) in followers.enumerated() { Motion.Sample.arrive(chip, as: .tab(index)) }
     }
 
-    // The tour waits while the pointer or the keyboard is in the example, the panes are out of sight or motion is reduced.
     func pause(_ tour: SampleTour, center: NotificationCenter = .default) {
         self.tour = tour
         sidebar.onFocusChange = { [weak self] held in
@@ -162,7 +160,7 @@ final class SampleStage: NSView {
 
     private func trackFocus(_ stop: NSView, _ held: Bool) {
         if held { focused.insert(ObjectIdentifier(stop)) } else { focused.remove(ObjectIdentifier(stop)) }
-        tour?.hold(.focus, !focused.isEmpty)
+        tour?.focusChanged(!focused.isEmpty)
     }
 
     @objc private func motionChanged() {
@@ -184,19 +182,4 @@ final class SampleStage: NSView {
         super.layout()
         visibility.refresh()
     }
-
-    // Reads the pointer too: AppKit sends no `mouseEntered` for one already here when the stage arrived.
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let pointerArea { removeTrackingArea(pointerArea) }
-        let area = NSTrackingArea(
-            rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
-        addTrackingArea(area)
-        pointerArea = area
-        guard let window else { return }
-        tour?.hold(.pointer, visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)))
-    }
-
-    override func mouseEntered(with event: NSEvent) { tour?.hold(.pointer, true) }
-    override func mouseExited(with event: NSEvent) { tour?.hold(.pointer, false) }
 }

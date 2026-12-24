@@ -54,6 +54,7 @@ struct ToolsDemo {
     private(set) var place = Place(float: .lazygit)
     private(set) var choice = Choice.lazygit
     private(set) var running: Set<Tool> = []
+    private(set) var closed: Set<Tool> = []
     private(set) var file = 0
     var conversation = Self.asked
     var scratch = Self.newShell
@@ -94,6 +95,7 @@ struct ToolsDemo {
             scratch = Self.newShell
         }
         running.remove(tool)
+        closed.insert(tool)
     }
 
     mutating func selectFile(_ index: Int) {
@@ -103,6 +105,7 @@ struct ToolsDemo {
     mutating func markRunning() {
         if let float = place.float { running.insert(float) }
         if place.isDocked { running.insert(.scratch) }
+        closed.subtract(running)
     }
 }
 

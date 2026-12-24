@@ -15,7 +15,6 @@ final class CommandExample: NSView {
     private lazy var visibility = SampleVisibility(of: self) { [weak self] visible in
         self?.tour?.hold(.hidden, !visible)
     }
-    private var area: NSTrackingArea?
 
     init(_ lifetime: ShowcaseLifetime) {
         let conversation = SamplePane.make(
@@ -62,6 +61,7 @@ final class CommandExample: NSView {
             clock: lifetime.clock, every: { [weak self] in self?.demo.delay },
             advance: { [weak self] in self?.advance() })
         self.tour = tour
+        _ = SampleInput(tour, in: [self], lifetime: lifetime)
         NotificationCenter.default.addObserver(
             self, selector: #selector(motionChanged), name: .configDidChange, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -92,18 +92,7 @@ final class CommandExample: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         visibility.refresh()
-        if let area { removeTrackingArea(area) }
-        let area = NSTrackingArea(
-            rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
-        self.area = area
-        addTrackingArea(area)
-        if let window {
-            tour?.hold(.pointer, visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)))
-        }
     }
-
-    override func mouseEntered(with event: NSEvent) { tour?.hold(.pointer, true) }
-    override func mouseExited(with event: NSEvent) { tour?.hold(.pointer, false) }
 
     @objc private func motionChanged() {
         tour?.refreshMotion()

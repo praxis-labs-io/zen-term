@@ -15,7 +15,7 @@ final class PagesScreen: OnboardingScreen {
         let selector = SegmentedControl(
             options: PagesDemo.examples.map(\.title), selectedIndex: demo.selection, notifiesOnReselect: true
         ) { [weak self] index in
-            self?.tour?.moves.cancel()
+            self?.tour?.moves.interact()
             choose(index)
         }
         selector.setAccessibilityLabel("Page example")
@@ -36,17 +36,11 @@ final class PagesScreen: OnboardingScreen {
         stage.prepare(results)
         stage.onMotionChange = { [weak visit] in visit?.moves.refreshMotion() }
         for result in results {
-            result.onInteraction = { [weak visit] in visit?.moves.cancel() }
+            result.onInteraction = { [weak visit] in visit?.moves.interact() }
         }
-        visit.moves.hold(.voiceOver, NSWorkspace.shared.isVoiceOverEnabled)
-        let voiceOver = NSWorkspace.shared.observe(\.isVoiceOverEnabled) { [weak visit] _, _ in
-            Task { @MainActor [weak visit] in
-                visit?.moves.hold(.voiceOver, NSWorkspace.shared.isVoiceOverEnabled)
-            }
-        }
+        _ = SampleInput(visit.moves, in: [stage, selector], lifetime: context.lifetime)
         render(stage, player: player, results: results, edge: nil)
         context.lifetime.onCancel {
-            voiceOver.invalidate()
             visit.moves.cancel()
             player.stop()
             stage.settle()

@@ -5,6 +5,7 @@ final class AgentsScreen: OnboardingScreen {
         let example = AgentsExample(
             clock: context.lifetime.clock, read: { [self] in demo }, write: { [self] change in change(&demo) })
         example.start()
+        _ = SampleInput(example.tour, in: [example.stage], lifetime: context.lifetime)
         context.lifetime.onCancel { example.stop() }
         return ShowcaseWindow.Composition(
             content: SamplePage(

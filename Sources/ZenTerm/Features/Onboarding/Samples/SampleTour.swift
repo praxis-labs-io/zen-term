@@ -2,7 +2,7 @@ import AppKit
 
 // Moves an example on its own, one step per interval, until something holds it or it has no next step.
 final class SampleTour {
-    enum Hold { case pointer, focus, hidden, reducedMotion, voiceOver, page }
+    enum Hold { case interaction, press, focus, hidden, reducedMotion, voiceOver, page }
 
     var onHold: ((Bool) -> Void)?
     var target: (() -> NSView?)?
@@ -17,6 +17,29 @@ final class SampleTour {
     private var holds: Set<Hold> = []
     private var isRunning = false
     private var cancelNext: MainClock.Cancel?
+    private var cancelIdle: MainClock.Cancel?
+    private var earliestMove = Date.distantPast
+    private(set) var usesKeyboard = true
+
+    func focusChanged(_ focused: Bool) {
+        hold(.focus, usesKeyboard && focused)
+    }
+
+    func inputMode(keyboard: Bool, focused: Bool) {
+        usesKeyboard = keyboard
+        focusChanged(focused)
+    }
+
+    func interact() {
+        guard isRunning, !holds.contains(.reducedMotion) else { return }
+        cancelIdle?()
+        earliestMove = clock.now + (Motion.Sample.readingBeat + Motion.Sample.interval)
+        hold(.interaction, true)
+        cancelIdle = clock.schedule(after: Motion.Sample.readingBeat) { [weak self] in
+            self?.cancelIdle = nil
+            self?.hold(.interaction, false)
+        }
+    }
 
     init(
         clock: MainClock, every interval: @escaping () -> TimeInterval? = { Motion.Sample.interval },
@@ -42,13 +65,23 @@ final class SampleTour {
         }
     }
 
-    func refreshMotion() { hold(.reducedMotion, Motion.isReduceMotionEnabled()) }
+    func refreshMotion() {
+        let reduced = Motion.isReduceMotionEnabled()
+        hold(.reducedMotion, reduced)
+        if reduced, let cancelIdle {
+            cancelIdle()
+            self.cancelIdle = nil
+            hold(.interaction, false)
+        }
+    }
 
     // The person's own move gets a full interval before the next one.
     func restart(after delay: TimeInterval? = nil) { schedule(after: delay ?? interval()) }
 
     func cancel() {
         isRunning = false
+        cancelIdle?()
+        cancelIdle = nil
         clearCue()
         cancelNext?()
         cancelNext = nil
@@ -72,7 +105,8 @@ final class SampleTour {
         clearCue()
         cancelNext?()
         cancelNext = nil
-        guard isRunning, holds.isEmpty, let delay else { return }
+        guard isRunning, holds.isEmpty, let requested = delay else { return }
+        let delay = max(requested, earliestMove.timeIntervalSince(clock.now))
         if target != nil, delay >= Motion.Sample.cue {
             cancelCue = clock.schedule(after: max(0, delay - Motion.Sample.cue)) { [weak self] in
                 guard let self, let view = target?() else { return }

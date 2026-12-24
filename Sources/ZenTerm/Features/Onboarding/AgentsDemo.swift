@@ -48,7 +48,9 @@ struct AgentsDemo {
 
     // Seeing the waiting agent forgets a dismissal, so the notice is back on leaving it.
     mutating func select(_ index: Int) {
+        let visitPending = beat != nil && index != waiting
         settle()
+        if visitPending { beat = .visit }
         show(index)
     }
 
@@ -85,7 +87,6 @@ struct AgentsDemo {
     }
 
     mutating func dismissNotice() {
-        beat = nil
         isNoticeDismissed = true
     }
 
