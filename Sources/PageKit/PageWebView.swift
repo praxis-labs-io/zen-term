@@ -4,6 +4,22 @@ import WebKit
 final class PageWebView: WKWebView {
     var onFocus: (() -> Void)?
     var onResign: (() -> Void)?
+    var onInteraction: (() -> Void)?
+
+    override func mouseDown(with event: NSEvent) {
+        onInteraction?()
+        super.mouseDown(with: event)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        onInteraction?()
+        super.scrollWheel(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        onInteraction?()
+        super.keyDown(with: event)
+    }
 
     static func configuration(for machine: String?, agentID: String?) -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()

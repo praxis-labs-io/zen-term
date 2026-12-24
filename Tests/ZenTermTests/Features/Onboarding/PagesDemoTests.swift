@@ -3,9 +3,63 @@ import Testing
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 @Suite(.leakChecked)
 struct PagesDemoTests {
+    @Test(ReducedMotion(enabled: false)) func tourWaitsForBothPaintAndReplyAndCyclesSettledPages() {
+        let clock = ManualClock()
+        var selections: [Int] = []
+        let tour = PagesTour(clock: clock) { selections.append($0) }
+        tour.begin(at: 0)
+        for index in 0..<8 {
+            let page = index % 4
+            tour.showing(page)
+            var session = PagesDemo.examples[page].session
+            if index < 4 {
+                tour.progress(session, revealed: true)
+                clock.advance(by: 30)
+                session.finish()
+                tour.progress(session, revealed: false)
+                clock.advance(by: 30)
+                #expect(selections.count == index)
+            }
+            session.finish()
+            tour.progress(session, revealed: true, returning: index >= 4)
+            clock.advance(by: (index < 4 ? Motion.Sample.readingBeat : Motion.Sample.interval) - 0.01)
+            #expect(selections.count == index)
+            clock.advance(by: 0.02)
+            #expect(selections.count == index + 1)
+        }
+        #expect(selections == [1, 2, 3, 0, 1, 2, 3, 0])
+        tour.moves.cancel()
+        #expect(!clock.hasPendingWork)
+    }
+
+    @Test(ReducedMotion(enabled: false)) func aHeldPageGetsAFullIntervalAndManualTakeoverIsFinal() {
+        let clock = ManualClock()
+        var selections: [Int] = []
+        let tour = PagesTour(clock: clock) { selections.append($0) }
+        tour.begin(at: 2)
+        var session = PagesDemo.examples[2].session
+        session.finish()
+        tour.moves.hold(.pointer, true)
+        tour.progress(session, revealed: true)
+        tour.moves.hold(.focus, true)
+        tour.moves.hold(.pointer, false)
+        clock.advance(by: 30)
+        tour.moves.hold(.focus, false)
+        clock.advance(by: Motion.Sample.interval - 0.01)
+        #expect(selections.isEmpty)
+        clock.advance(by: 0.02)
+        #expect(selections == [3])
+        tour.moves.cancel()
+        tour.showing(0)
+        tour.progress(session, revealed: true)
+        clock.advance(by: 30)
+        #expect(selections == [3])
+    }
+
     @Test func tabStepsFromTheNearestRegisteredPaneAroundPageContent() {
         let page = NSView()
         let nested = NSView()
