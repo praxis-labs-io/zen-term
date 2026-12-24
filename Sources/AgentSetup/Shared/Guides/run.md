@@ -23,6 +23,8 @@ zen pane read --pane dev --lines 40          # its output, instead of restarting
   printed after it begins, so it misses a ready line printed before. If the
   wait times out, read `zen pane read --pane <name> --lines 40` before waiting
   again: the line may already be on screen.
+- Start a watcher, or anything else with no ready line, with plain
+  `zen pane run --name <what it runs> -- <command>` and no `--wait`.
 - With `zen_watch` active, launch ordinary commands without `--wait` and end your
   turn for exit notices. Use `--wait` at launch for a ready line or the output file.
 - For sign-in with `zen_watch`, pass the numeric page token and callback path,

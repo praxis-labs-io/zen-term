@@ -51,8 +51,9 @@ zen pane close app                             # once you have what you need
   `Overflow:` line giving both widths in CSS pixels: the page scrolls
   sideways, which its overlay scroll bars hide until it scrolls.
 - `zen pane eval <page> '<script>'` runs the script as an async function's
-  body and prints its return value. It works in a tab that is not showing;
-  after the page loads, the script has 10 seconds to return.
+  body and prints its return value. The script has 10 seconds after load.
+  It runs in a tab that is not showing, but animation frames do not run there,
+  so a script waiting for one times out.
 - `zen pane console <page>` prints the page's errors, warnings, uncaught
   exceptions and failed loads, each with a `seq`. `--after <seq>` prints only
   newer ones, so check it after each change to a page you are building.
