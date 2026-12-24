@@ -172,10 +172,6 @@ halo: the focused pane or drawer steps up to `Border.paneFocus` in accent only w
 or drawer shares the screen. Nothing else wears it, so a lone or zoomed pane and a float show
 none.
 
-## Number stepper
-
-`NumberStepper` is the chrome control for a value in a range. It combines muted `IconButton`s with a typed value and its unit. The buttons step by the configured amount, repeat while held, and disable at the range ends. Typed values may fall between steps; callers receive an invalid-value callback when text is outside the range. The value field keeps the normal field keyboard behavior, including arrow movement and Tab navigation.
-
 ## Type
 
 Use `ChromeType.font(_:weight:face:)` for chrome. Showcase uses bundled Inter through
@@ -316,6 +312,10 @@ durations above. A site that stops or checks an animation goes through `Motion.c
 `Motion.isRunning(on:keyPath:)`, never a key string. Debounces, polls and timeouts are not motion; they stay with their owner.
 
 ## Components
+
+`NumberStepper` puts a `FieldBox` and unit between muted minus and plus `IconButton`s. A held button repeats at the
+system key repeat rate. Buttons stop at the range limits. Plus and minus step from the typed value, which can fall
+between steps. The field keeps its arrow and Tab navigation. The caller handles invalid input and unit conversions.
 
 Tokens live in `Sources/ZenTerm/Tokens/`, and shared components in `Sources/ZenTerm/UI/`.
 Neither depends on a feature or on `App/`. The dev build's Component Gallery is the

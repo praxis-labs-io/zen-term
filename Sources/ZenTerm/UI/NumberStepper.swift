@@ -1,81 +1,56 @@
 import AppKit
 
-final class NumberStepper: NSView, NSTextFieldDelegate {
-    let allowedRange: ClosedRange<Double>
-    let step: Double
-    let unit: String
-    private(set) var value: Double
-
+final class NumberStepper: NSView, ThemeReapplying {
+    private var number: StepperValue
+    private let clock: MainClock
+    private let minus: IconButton
+    private let plus: IconButton
+    private let unitLabel: NSTextField
+    private var stopRepeat: MainClock.Cancel?
+    private var valid = true
+    let field = FieldBox(placeholder: "")
     var onChange: ((Double) -> Void)?
     var onInvalid: ((String) -> Void)?
-    var onArrowLeft: (() -> Void)?
-    var onArrowRight: (() -> Void)?
-    var onTab: (() -> Void)?
-    var onBacktab: (() -> Void)?
+    var value: Double { number.value }
     var isEnabled = true {
         didSet {
+            if !isEnabled { endRepeating() }
             field.field.isEnabled = isEnabled
             setAccessibilityEnabled(isEnabled)
-            updateButtonStates()
+            updateControls()
         }
     }
 
-    private let field: FieldBox
-    private let minus: IconButton
-    private let plus: IconButton
-    private var repeatTimer: Timer?
-    private var repeatDirection = 0
-
     init(
         range: ClosedRange<Double>, step: Double, unit: String, value: Double,
-        accessibilityLabel: String = "Value"
+        accessibilityLabel: String = "Value", clock: MainClock = TimerClock()
     ) {
-        precondition(range.lowerBound <= range.upperBound)
-        precondition(step > 0)
-        allowedRange = range
-        self.step = step
-        self.unit = unit
-        self.value = min(max(value, range.lowerBound), range.upperBound)
-        field = FieldBox(placeholder: "")
-        minus = IconButton(
-            symbol: "minus", accessibilityLabel: "Decrease \(unit)",
-            restsFilled: false,
-            restInk: .muted
-        ) {}
-        plus = IconButton(
-            symbol: "plus", accessibilityLabel: "Increase \(unit)",
-            restsFilled: false,
-            restInk: .muted
-        ) {}
+        self.clock = clock
+        number = StepperValue(range: range, step: step, value: value)
+        unitLabel = NSTextField(labelWithString: unit)
+        minus = IconButton(symbol: "minus", accessibilityLabel: "Decrease \(accessibilityLabel)", restInk: .muted) {}
+        plus = IconButton(symbol: "plus", accessibilityLabel: "Increase \(accessibilityLabel)", restInk: .muted) {}
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-
+        setAccessibilityElement(true)
+        setAccessibilityRole(.incrementor)
+        setAccessibilityLabel(accessibilityLabel)
         field.field.setAccessibilityLabel(accessibilityLabel)
         field.field.alignment = .right
         field.field.font = ChromeType.font(.body, face: .digits)
         field.widthAnchor.constraint(equalToConstant: ChromeMetrics.ControlWidth.number).isActive = true
         field.onChange = { [weak self] in self?.typedValueChanged() }
-        field.onEndEditing = { [weak self] in self?.validateCurrentText() }
-        field.onArrowUp = { [weak self] in self?.step(by: 1) }
-        field.onArrowDown = { [weak self] in self?.step(by: -1) }
-        field.onArrowLeft = { [weak self] in self?.onArrowLeft?() }
-        field.onArrowRight = { [weak self] in self?.onArrowRight?() }
-        field.onTab = { [weak self] in self?.onTab?() }
-        field.onBacktab = { [weak self] in self?.onBacktab?() }
-        field.setText(formatted(self.value))
+        field.setText(number.text)
 
-        minus.onClick = { [weak self] in self?.step(by: -1) }
-        plus.onClick = { [weak self] in self?.step(by: 1) }
-        minus.onPress = { [weak self] in self?.beginRepeating(direction: -1) }
-        plus.onPress = { [weak self] in self?.beginRepeating(direction: 1) }
+        minus.onClick = { [weak self] in self?.advance(-1) }
+        plus.onClick = { [weak self] in self?.advance(1) }
+        minus.onPress = { [weak self] in self?.beginRepeating(-1) }
+        plus.onPress = { [weak self] in self?.beginRepeating(1) }
         minus.onRelease = { [weak self] in self?.endRepeating() }
         plus.onRelease = { [weak self] in self?.endRepeating() }
 
-        let unitLabel = NSTextField(labelWithString: unit)
         unitLabel.font = ChromeType.font(.body)
-        unitLabel.textColor = Theme.current.chrome.ink(.muted)
-        unitLabel.setAccessibilityElement(true)
-        unitLabel.setAccessibilityLabel(unit)
+        reapplyTheme()
         let stack = NSStackView(views: [minus, field, unitLabel, plus])
         stack.orientation = .horizontal
         stack.alignment = .centerY
@@ -89,79 +64,85 @@ final class NumberStepper: NSView, NSTextFieldDelegate {
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
-        updateButtonStates()
+        updateControls()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func setText(_ text: String) {
-        field.setText(text)
-        typedValueChanged()
+    func reapplyTheme() {
+        unitLabel.textColor = Theme.current.chrome.ink(isEnabled ? .muted : .faint)
     }
 
-    func step(by direction: Int) {
-        guard direction != 0 else { return }
-        let next = min(max(value + (step * Double(direction)), allowedRange.lowerBound), allowedRange.upperBound)
-        guard next != value else { return }
-        value = next
-        field.setText(formatted(next))
-        onChange?(next)
-        updateButtonStates()
+    func setValue(_ value: Double) {
+        number = StepperValue(range: number.range, step: number.step, value: value)
+        valid = true
+        field.setText(number.text)
+        updateControls()
+    }
+
+    override func accessibilityValue() -> Any? { NSNumber(value: value) }
+    override func accessibilityPerformIncrement() -> Bool { advance(1) }
+    override func accessibilityPerformDecrement() -> Bool { advance(-1) }
+
+    @discardableResult
+    private func advance(_ direction: Int) -> Bool {
+        guard isEnabled, valid, number.advance(direction) else { return false }
+        field.setText(number.text)
+        updateControls()
+        onChange?(value)
+        return true
     }
 
     private func typedValueChanged() {
-        let text = field.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let typed = Double(text), allowedRange.contains(typed) else {
-            onInvalid?(text)
-            updateButtonStates()
+        if let event = NSApp.currentEvent, event.type == .keyDown,
+            event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+            let key = event.characters, key == "+" || key == "-"
+        {
+            field.setText(number.text)
+            valid = true
+            if !advance(key == "+" ? 1 : -1) { updateControls() }
             return
         }
-        value = typed
-        onChange?(typed)
-        updateButtonStates()
+        let text = field.text
+        valid = number.type(text)
+        updateControls()
+        if valid { onChange?(value) } else { onInvalid?(text) }
     }
 
-    private func validateCurrentText() {
-        typedValueChanged()
-    }
-
-    private func beginRepeating(direction: Int) {
+    private func beginRepeating(_ direction: Int) {
         endRepeating()
-        repeatDirection = direction
-        repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: false) { [weak self] _ in
-            guard let self else { return }
-            self.step(by: direction)
-            self.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
-                self?.step(by: direction)
-            }
+        stopRepeat = clock.schedule(after: NSEvent.keyRepeatDelay) { [weak self] in
+            self?.repeatStep(direction)
+        }
+    }
+
+    private func repeatStep(_ direction: Int) {
+        guard window?.isKeyWindow == true, !isHiddenOrHasHiddenAncestor,
+            NSEvent.pressedMouseButtons & 1 != 0, advance(direction), stopRepeat != nil
+        else { return endRepeating() }
+        stopRepeat = clock.schedule(after: NSEvent.keyRepeatInterval) { [weak self] in
+            self?.repeatStep(direction)
         }
     }
 
     private func endRepeating() {
-        repeatTimer?.invalidate()
-        repeatTimer = nil
-        repeatDirection = 0
+        stopRepeat?()
+        stopRepeat = nil
     }
 
-    private func updateButtonStates() {
-        let text = field.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let valid = Double(text).map(allowedRange.contains) ?? false
-        minus.isEnabled = isEnabled && valid && value > allowedRange.lowerBound
-        plus.isEnabled = isEnabled && valid && value < allowedRange.upperBound
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { endRepeating() }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    private func updateControls() {
+        minus.isEnabled = isEnabled && valid && value > number.range.lowerBound
+        plus.isEnabled = isEnabled && valid && value < number.range.upperBound
+        setAccessibilityValueDescription("\(field.text) \(unitLabel.stringValue)")
+        reapplyTheme()
     }
 
     #if DEBUG
         func forceFocusForGallery() { field.forceFocusForGallery() }
     #endif
-
-    private func formatted(_ number: Double) -> String {
-        let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.numberStyle = .decimal
-        formatter.minimumFractionDigits = 0
-        formatter.maximumFractionDigits = 6
-        return formatter.string(from: NSNumber(value: number)) ?? String(number)
-    }
-
-    deinit { repeatTimer?.invalidate() }
 }
