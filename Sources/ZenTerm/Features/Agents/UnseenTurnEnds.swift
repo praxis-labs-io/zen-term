@@ -27,6 +27,7 @@ final class UnseenTurnEnds {
         labeled.insert(id)
         awaitingReport.insert(id)
         restoreIfReported(id)
+        answerPanesInView()
     }
 
     func reported(_ id: SurfaceID, _ state: TerminalProgramStatus.State) {
@@ -35,8 +36,10 @@ final class UnseenTurnEnds {
         restoreIfReported(id)
     }
 
-    func answer(_ id: SurfaceID) {
-        guard awaitingReport.remove(id) != nil else { return }
+    func answerPanesInView() {
+        let inView = awaitingReport.filter(isSeen)
+        guard !inView.isEmpty else { return }
+        awaitingReport.subtract(inView)
         syncLabels()
     }
 

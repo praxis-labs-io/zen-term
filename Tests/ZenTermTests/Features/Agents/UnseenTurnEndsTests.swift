@@ -91,11 +91,35 @@ struct UnseenTurnEndsTests {
         let fixture = Fixture()
         fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
 
-        fixture.turnEnds.answer(fixture.pane)
+        fixture.isSeen = true
+        fixture.turnEnds.answerPanesInView()
+        fixture.isSeen = false
         fixture.turnEnds.reported(fixture.pane, .done)
 
         #expect(!fixture.isWaiting)
         #expect(fixture.written == [false])
+    }
+
+    @Test func aPaneInViewAsItsLabelsLoad_isAnsweredEvenIfYouLeaveBeforeTheReport() {
+        let fixture = Fixture()
+        fixture.isSeen = true
+
+        fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
+        fixture.isSeen = false
+        fixture.turnEnds.reported(fixture.pane, .done)
+
+        #expect(!fixture.isWaiting)
+        #expect(fixture.written == [false])
+    }
+
+    @Test func aPaneOutOfView_keepsItsMarkWhenOthersAreAnswered() {
+        let fixture = Fixture()
+        fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
+
+        fixture.turnEnds.answerPanesInView()
+        fixture.turnEnds.reported(fixture.pane, .done)
+
+        #expect(fixture.isWaiting)
     }
 
     @Test func labelsDeliveredAgain_neverBringBackAnAnsweredTurnEnd() {

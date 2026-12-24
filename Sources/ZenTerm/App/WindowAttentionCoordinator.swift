@@ -564,8 +564,8 @@ final class WindowAttentionCoordinator {
 
     // Coming on screen answers the toast, the tab and a finished turn, never an ask: looking is not answering.
     func answerFocusedAgent() {
+        unseenTurnEnds.answerPanesInView()
         if let surface = presentFocusedSurface {
-            unseenTurnEnds.answer(surface)
             attention.markSeen(surface)
         }
         renderAttention()
