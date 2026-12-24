@@ -1,0 +1,124 @@
+# Settings redesign
+
+Settings holds seven pages of loose rows. Actions scroll away with the rows, every number is a bare field, and agents
+sit inside General. This epic groups the rows, pins each page's actions, gives each value a control that fits it, and
+adds Agents and Support pages.
+
+The work is tracked in the Linear project Settings redesign (P-ZEN-119). The boards are T1 to T10 on the Settings
+redesign page of the ZenTerm Designs canvas. The S boards on that page are an earlier set and are not the reference.
+A board is a sketch. The app's components and tokens win over it, and so does the copy in the code where a board is older.
+
+## Out of scope
+
+- Search. ZEN-682 and ZEN-691 hold it, and the T boards have no search field.
+- New settings, or a change to a config key or its stored format.
+- Resizing the card. It stays 640 by 440.
+
+## Frame
+
+- A page is a title, a scroll area and a footer. Only the middle scrolls.
+- `SettingsSection` provides its footer. `SettingsOverlay` draws the title and footer once for every page.
+- The footer holds the page's actions: reset at the left on a settings page, Add at the right on a list page. A short
+  hint may sit opposite. "Defaults restored." replaces the hint after a reset.
+- The nav leads each row with an outline symbol. The current page's symbol takes the accent.
+- The final nav order is Appearance, General, Agents, Terminal, Shortcuts, a divider, Machines, Workspaces, Tools, a
+  divider, Support. The version sits at the foot.
+- `WindowFormsCoordinator` and `WindowController` are in `bin/oversized-types.txt`. A ticket that needs room there moves
+  code out first.
+
+## Grouped rows
+
+- A group is a `SectionCaption` over a filled box with no border and no dividers.
+- The box takes a new named fill token, lighter than `fill(.rest)`, so a control's own rest fill still shows on it. The
+  boards draw it at about 0.035.
+- Settings rows are at least 40 pt tall. `LayoutRow` is also used by onboarding, which keeps its height.
+
+## Toggle
+
+The knob is `ink(.normal)`, the theme foreground, on and off. `onAccent` is no longer used for it. A disabled knob stays
+`ink(.faint)`. The boards draw a white knob, which is a literal color the app doesn't allow.
+
+A light foreground on a bright accent may be hard to see. Check every bundled theme. If one fails, the knob takes an
+edge or shadow from existing tokens.
+
+## New controls
+
+### Number stepper
+
+Minus, the value with its unit, plus. It takes a range, a step and a unit. The value can be typed, and a typed value may
+fall between steps. The control knows nothing about percent: Settings converts a stored fraction to a percent and back.
+
+### Color swatches
+
+A row of dots with the rest behind a more button, which opens the existing swatch list. For the accent color the row holds
+Theme Default and six theme hues. Bright hues, black and white sit behind the button.
+
+## Pages
+
+### Appearance
+
+Accent color is the swatch picker, icon style is a `SegmentedControl`, and the six number rows are steppers. Backdrop
+alpha and the drawer sizes show as percent. Toolbar buttons moves into the Window group.
+
+### Agents
+
+The Agents group leaves General whole. Each setup row leads with its brand mark. Update is the primary button because it
+is the one thing on the page that needs doing. Reset covers the settings and never installs or removes an integration.
+
+### Terminal and General
+
+A preview line sits at the top of the Font box. The chrome draws it as text in the terminal's font and theme colors, with
+no terminal surface behind it. Number rows on both pages become steppers.
+
+### Shortcut clashes
+
+Today a taken shortcut is refused. The bubble instead names the command that has it, and Return takes it. Both changes go
+in one config write. Menu shortcuts and shortcuts the config can't hold are still refused. The tool float form keeps
+refusing. Settings and the command palette share the recorder, so both change.
+
+### List pages
+
+Machines, Workspaces and Tools share one list for rows, keyboard movement and reordering. A machine's state is a colored
+word with no dot. Rows open the cards they open today.
+
+### Empty lists
+
+One shared empty state: a symbol tile, a title, a sentence and a primary Add button in the middle of the page.
+
+### Support
+
+Report an Issue becomes a page and its modal is deleted. Typed text is kept while the person visits other pages. Closing
+Settings with text in the form asks before discarding it.
+
+### Reset
+
+A page's reset asks first through `ConfirmCard`, over Settings. Board T3 draws a popover, but the app has one way to
+confirm and this uses it.
+
+## Editing inside Settings
+
+Board T5 describes a machine opening as a page with a back button. No board draws that page, or one for a workspace or
+tool. ZEN-1493 holds the design and the open questions: how each form fits the page's width, where Save and Remove go,
+what happens to unsaved changes, and whether the cards stay for the places outside Settings that open them. A machine
+login also leaves for the setup card today and has to come back.
+
+## Tickets
+
+Each ticket's done-when lines are in Linear.
+
+| Wave | Ticket | Change | Waits on |
+| --- | --- | --- | --- |
+| 1 | ZEN-1485 | Toggle knob in the foreground color | |
+| 1 | ZEN-1486 | Number stepper | |
+| 1 | ZEN-1487 | Color swatch picker | |
+| 1 | ZEN-1488 | Page title, pinned footer, nav icons | |
+| 1 | ZEN-1489 | Take a shortcut another command uses | |
+| 2 | ZEN-1490 | Grouped rows | ZEN-1488 |
+| 3 | ZEN-1491 | Ask before a reset | ZEN-1488 |
+| 3 | ZEN-1492 | Support page | ZEN-1490 |
+| 3 | ZEN-1494 | Appearance controls | ZEN-1486, ZEN-1487, ZEN-1490 |
+| 3 | ZEN-1495 | Agents page | ZEN-1490 |
+| 3 | ZEN-1496 | Font preview and steppers | ZEN-1486, ZEN-1490 |
+| 3 | ZEN-1497 | List pages | ZEN-1490 |
+| 3 | ZEN-1498 | Empty lists | ZEN-1497 |
+| 4 | ZEN-1493 | Edit inside Settings, design first | ZEN-1497 |
