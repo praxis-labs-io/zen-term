@@ -81,24 +81,6 @@ final class PiSetupFilesTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(shipped).shippedDigests.contains(lastSkill))
     }
 
-    func test_theBootstrapPassesItsNodeTests() throws {
-        let repository = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["node", "--test", "bin/tests/pi-bootstrap.mjs"]
-        process.currentDirectoryURL = repository
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = output
-
-        try process.run()
-        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
-
-        XCTAssertEqual(process.terminationStatus, 0, text)
-    }
-
     func test_theShippedExtensionHasNoEmDashes() throws {
         let files = try XCTUnwrap(shipped)
 

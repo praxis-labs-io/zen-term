@@ -3,8 +3,6 @@ import TerminalKit
 import Testing
 import ZenTermTestSupport
 
-@testable import ZenTerm
-
 // `zen pane interrupt` signals the pane's foreground group, and the program decides whether it ends.
 @MainActor
 @Suite(.serialized, .leakChecked)
