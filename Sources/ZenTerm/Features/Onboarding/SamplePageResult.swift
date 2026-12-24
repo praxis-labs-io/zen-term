@@ -88,11 +88,11 @@ final class SamplePageResult: NSView, ThemeReapplying {
         }
         // A remote WebKit layer may not composite until its first visible frame.
         paint = Task { [weak self] in
-            let shot = await surface.drawnImage()
+            let shot = Motion.isReduceMotionEnabled() ? nil : await surface.drawnImage()
             guard let self, !Task.isCancelled else { return }
             paint = nil
-            guard let shot, selected, !bounds.isEmpty, window != nil else { return }
-            if !Motion.isReduceMotionEnabled() {
+            guard selected, !bounds.isEmpty, window != nil else { return }
+            if let shot, !Motion.isReduceMotionEnabled() {
                 let still = NSImageView(frame: bounds)
                 still.image = NSImage(cgImage: shot.image, size: bounds.size)
                 still.setAccessibilityHidden(true)
