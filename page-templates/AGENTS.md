@@ -5,6 +5,8 @@ Pages an agent fills in and shows the user in a ZenTerm web pane. They work from
 | Template | Use it for |
 | --- | --- |
 | `tracker` | the live state of an epic or a batch of tickets, with its spec and designs |
+| `spec` | reading a spec on its own, with diagrams, callouts and ticket states |
+| `designs` | presenting finished designs, with the decisions behind each one |
 | `zen-design` | designing a React component or a page prototype with the user |
 
 ## Use one

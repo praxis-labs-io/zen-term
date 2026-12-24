@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="zen-theme" content="base">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec</title>
+<link rel="stylesheet" href="kit/theme.css">
+<link rel="stylesheet" href="kit/zen-kit.css">
+<link rel="stylesheet" href="kit/designs.css">
+<link rel="stylesheet" href="kit/spec.css">
+<link rel="stylesheet" href="kit/page.css">
+</head>
+<body>
+<main></main>
+<script src="vendor/markdown-it.min.js"></script>
+<script src="vendor/prism.min.js"></script>
+<script type="module">
+import { mountSpec } from "./kit/spec.js";
+
+const data = await (await fetch("data.json", { cache: "no-store" })).json();
+document.title = data.title;
+await mountSpec(document.querySelector("main"), { ...data, src: data.spec });
+</script>
+</body>
+</html>

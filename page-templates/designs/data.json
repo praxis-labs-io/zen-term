@@ -1,0 +1,81 @@
+{
+  "title": "Example designs",
+  "summary": "What was designed and where it stands.",
+  "link": {
+    "label": "Linear",
+    "url": "https://linear.app"
+  },
+  "groups": [
+    {
+      "name": "Example group",
+      "summary": "One line on what these boards cover.",
+      "boards": [
+        {
+          "name": "Example board",
+          "views": [
+            {
+              "name": "Cropped",
+              "src": "boards/example.html",
+              "width": 800,
+              "height": 480,
+              "crop": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 240
+              }
+            },
+            {
+              "name": "Full Board",
+              "src": "boards/example.html",
+              "width": 800,
+              "height": 480
+            }
+          ],
+          "status": "final",
+          "summary": "What the board shows, in a sentence.",
+          "links": [
+            {
+              "label": "EX-1",
+              "url": "https://linear.app"
+            }
+          ],
+          "notes": [
+            {
+              "title": "A decision",
+              "text": "Why it is this way."
+            },
+            {
+              "title": "Another decision",
+              "text": "One or two sentences, with `code` allowed."
+            }
+          ]
+        },
+        {
+          "name": "Second example",
+          "views": [
+            {
+              "name": "Cropped",
+              "src": "boards/example.html",
+              "width": 800,
+              "height": 480,
+              "crop": {
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 240
+              }
+            },
+            {
+              "name": "Full Board",
+              "src": "boards/example.html",
+              "width": 800,
+              "height": 480
+            }
+          ],
+          "status": "proposed"
+        }
+      ]
+    }
+  ]
+}

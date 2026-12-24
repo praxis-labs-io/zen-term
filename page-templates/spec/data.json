@@ -1,0 +1,18 @@
+{
+  "title": "Example spec",
+  "spec": "spec.md",
+  "tickets": [
+    {
+      "id": "EX-1",
+      "title": "Example ticket",
+      "url": "https://linear.app",
+      "state": "working"
+    },
+    {
+      "id": "EX-2",
+      "title": "Second ticket",
+      "url": "https://linear.app",
+      "state": "waiting"
+    }
+  ]
+}

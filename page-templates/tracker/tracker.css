@@ -2,38 +2,16 @@
 body { padding: 0; --bar-height: 46px; }
 a { color: var(--zen-accent); }
 
-nav { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: var(--zen-space-4); max-width: 760px; height: var(--bar-height); padding: 0 var(--zen-space-16); margin: auto; background: var(--zen-background); border-bottom: var(--zen-hairline) solid var(--zen-divider); }
-nav a { margin-left: auto; font-size: var(--zen-size-small); }
-nav button, .d-bar button { font: inherit; color: var(--zen-ink-muted); background: none; border: 0; border-radius: var(--zen-radius-control); padding: var(--zen-space-6) var(--zen-space-12); cursor: pointer; }
-nav button { font-weight: var(--zen-weight-semibold); }
-nav button:hover, .d-bar button:hover { background: var(--zen-fill-hover); }
-nav button[aria-pressed=true], .d-bar button[aria-pressed=true] { color: var(--zen-ink-normal); background: var(--zen-fill-active); }
+body > nav { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: var(--zen-space-4); max-width: 760px; height: var(--bar-height); padding: 0 var(--zen-space-16); margin: auto; background: var(--zen-background); border-bottom: var(--zen-hairline) solid var(--zen-divider); }
+body > nav a { margin-left: auto; font-size: var(--zen-size-small); }
+body > nav button { font: inherit; color: var(--zen-ink-muted); background: none; border: 0; border-radius: var(--zen-radius-control); padding: var(--zen-space-6) var(--zen-space-12); cursor: pointer; }
+body > nav button { font-weight: var(--zen-weight-semibold); }
+body > nav button:hover { background: var(--zen-fill-hover); }
+body > nav button[aria-pressed=true] { color: var(--zen-ink-normal); background: var(--zen-fill-active); }
 
 #waves .zv-top { top: var(--bar-height); background: var(--zen-background); backdrop-filter: none; }
 .zv .zv-name { white-space: normal; line-height: 1.35; }
 .zv .zv-hit { height: auto; }
-.zv-more-body code, article { overflow-wrap: anywhere; }
+.zv-more-body code { overflow-wrap: anywhere; }
 
-article { max-width: 760px; margin: auto; padding: var(--zen-space-16); line-height: 1.55; }
-article h1 { font-size: var(--zen-size-display); margin: 0; }
-article h2 { font-size: var(--zen-size-title); margin-top: var(--zen-space-32); }
-article h3 { font-size: var(--zen-size-body); margin-top: var(--zen-space-24); }
-article p, article li { color: var(--zen-ink-subtle); }
-article strong { color: var(--zen-ink-normal); }
-article ol, article ul { padding-left: var(--zen-space-20); }
-article li + li { margin-top: var(--zen-space-8); }
-article code { color: var(--zen-ink-normal); white-space: normal; }
-article table { width: 100%; border-collapse: collapse; font-size: var(--zen-size-small); }
-article th, article td { padding: var(--zen-space-6); border-bottom: var(--zen-hairline) solid var(--zen-divider); text-align: left; vertical-align: top; }
-article select { width: 100%; margin-bottom: var(--zen-space-12); font: inherit; color: var(--zen-ink-normal); background: var(--zen-fill-rest); border: 0; border-radius: var(--zen-radius-control); padding: var(--zen-space-6); }
-
-#designs { max-width: 1200px; margin: auto; padding: var(--zen-space-16); }
-.d-bar { display: flex; flex-wrap: wrap; gap: var(--zen-space-8); margin-bottom: var(--zen-space-20); font-size: var(--zen-size-small); }
-.d-board { margin: 0 0 var(--zen-space-32); }
-.d-board figcaption { display: flex; flex-wrap: wrap; gap: var(--zen-space-4) var(--zen-space-8); align-items: baseline; margin-bottom: var(--zen-space-8); font-size: var(--zen-size-small); }
-.d-board figcaption b { color: var(--zen-ink-normal); font-size: var(--zen-size-body); }
-.d-board figcaption a:last-child { margin-left: auto; }
-.d-view { position: relative; overflow: hidden; border-radius: var(--zen-radius-control); cursor: pointer; }
-.d-view iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
-
-@media (max-width: 440px) { nav button { padding-inline: var(--zen-space-8); } }
+@media (max-width: 440px) { body > nav button { padding-inline: var(--zen-space-8); } }

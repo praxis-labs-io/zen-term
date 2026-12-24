@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="zen-theme" content="base">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Designs</title>
+<link rel="stylesheet" href="kit/theme.css">
+<link rel="stylesheet" href="kit/zen-kit.css">
+<link rel="stylesheet" href="kit/designs.css">
+<link rel="stylesheet" href="kit/page.css">
+</head>
+<body>
+<header class="page-head">
+  <div><h1></h1><a hidden></a></div>
+  <p hidden></p>
+</header>
+<main></main>
+<script type="module">
+import { mountDesigns } from './kit/designs.js';
+import { loadPage } from './kit/page.js';
+const data = await loadPage();
+mountDesigns(document.querySelector('main'), data);
+</script>
+</body>
+</html>

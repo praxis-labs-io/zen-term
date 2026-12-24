@@ -30,9 +30,7 @@ zen pane open <folder>/index.html --drawer right --name <name>-tracker
 | `refs[]` | `{label, value}`, such as the project id |
 | `link` | `{label, url}`, at the right of the tabs |
 | `spec` | the Markdown file for the Spec tab. Leave it out to hide the tab |
-| `designs[]` | `{name, crop?, boards[]}`, one per set of boards. Leave it out to hide the Designs tab |
-| `designs[].crop` | `{width, height}`: show only the top left of each board, at that size |
-| `designs[].boards[]` | `{name, src, width, height, links[]?}`. The size is the board's own. A link is `{label, url}` |
+| `designs[]` | groups of boards, below. Leave it out to hide the Designs tab |
 | `needsYou` | `{title?, items[], after?}`: what the user has to do |
 | `waves[]` | `{title, goal?, state?, items[]}` |
 | `waves[].items[]` | a ticket: `{id, title, url, state}`, and any of the fields below |
@@ -43,6 +41,35 @@ A ticket can also have `priority`, `kind`, `size`, `repo`, `label`, `pr {n, url,
 
 - `state` is `queued`, `ready`, `waiting`, `working`, `review`, `ship`, `blocked`, `design`, `done` or `canceled`.
 - `ci` is `green`, `red`, `running`, `approved` or `merged`.
+
+## Boards
+
+A group is `{name, summary?, boards[]}`. A board has:
+
+| Field | Holds |
+| --- | --- |
+| `name`, `summary` | the title, and one line on what the board shows |
+| `status` | `final`, `proposed`, `changed` or `open`. Leave it out when nothing needs saying |
+| `views[]` | `{name, src, width, height, crop?}`. The size is the HTML file's own. The first view is the thumbnail |
+| `views[].crop` | `{x, y, width, height}`: the part to show, in the board's own pixels |
+| `notes[]` | `{title, text}`, one per decision, numbered on the page |
+| `links[]` | `{label, url}`, such as the tickets that build it |
+
+- Crop the first view to the design itself. Offer the full board as a second view.
+- `changed` means the build departs from the board. Say how in a note.
+- A link ending `#design=<group>-<board>` opens one board, with both names in lower case and hyphens for spaces.
+
+## Spec
+
+The spec stays plain Markdown. The page adds:
+
+- The first paragraph after the title is larger. Say what changes for the user there.
+- `> [!IMPORTANT]` makes a callout. `NOTE`, `TIP`, `WARNING` and `CAUTION` work too.
+- `- [ ]` and `- [x]` make checkboxes.
+- A `mermaid` code block draws a diagram.
+- A `design` code block that holds a board's name shows that board.
+- A ticket id from `data.json` becomes a link with a dot for its state. Other ids stay text.
+- `##` and `###` headings fill the contents list. A relative link shows as plain text.
 
 ## Rules
 

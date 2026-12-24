@@ -12,6 +12,8 @@ Copies a page template into a new folder.
 
 Templates:
   tracker      Tickets in waves, with a Spec and a Designs tab.
+  spec         A Markdown spec with contents, diagrams, callouts and live tickets.
+  designs      Finished designs, all at once and one at a time with notes.
   zen-design   A canvas for React components, with Point to send the agent a note.
 
 Read RECIPE.md in the new folder. It says what to edit and how to open the page.
@@ -26,9 +28,12 @@ template="$1" folder="$2"
 
 mkdir -p "$(dirname "$folder")"
 cp -R "$templates/$template" "$folder"
-if [[ "$template" == tracker ]]; then
-  cp -R "$templates/kit" "$folder/kit"
-  cp "$root/Sources/ZenTerm/Resources/markdown/markdown-it.min.js" "$folder/"
+[[ "$template" == zen-design ]] || cp -R "$templates/kit" "$folder/kit"
+if [[ "$template" == tracker || "$template" == spec ]]; then
+  mkdir "$folder/vendor"
+  for library in markdown-it prism mermaid; do
+    cp "$root/Sources/ZenTerm/Resources/markdown/$library.min.js" "$folder/vendor/"
+  done
 fi
 echo "$folder/index.html"
 echo "Read $folder/RECIPE.md before you edit it."

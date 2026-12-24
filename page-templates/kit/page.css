@@ -1,0 +1,8 @@
+body { padding: 0; }
+a { color: var(--zen-accent); }
+[hidden] { display: none !important; }
+.page-head { max-width: 1200px; margin: 0 auto; padding: var(--zen-space-20) var(--zen-space-16) var(--zen-space-8); box-sizing: border-box; }
+.page-head div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--zen-space-12); }
+.page-head h1 { margin: 0; padding: 0; border: 0; font-size: var(--zen-size-display); letter-spacing: -0.015em; }
+.page-head a { font-size: var(--zen-size-small); white-space: nowrap; }
+.page-head p { max-width: 68ch; margin: var(--zen-space-4) 0 0; color: var(--zen-ink-muted); }
