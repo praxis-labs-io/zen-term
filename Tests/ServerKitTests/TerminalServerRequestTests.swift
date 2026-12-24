@@ -398,4 +398,29 @@ struct TerminalServerReattachStatusTests {
 
         #expect(delegate.statuses.isEmpty)
     }
+
+    @Test func aStaleListingSnapshotDoesNotOverwriteNewerWatchStatusOrForeground() async throws {
+        let server = TerminalServer(executable: noServer, session: nil)
+        let staleJSON = Data(
+            """
+            {"address":"t7","state":"live","argv":["/bin/zsh"],"cwd":"/tmp","labels":{},"cols":80,"rows":24,"turn":1,
+             "status":{"state":"idle","app":"claude-code"},
+             "foreground":{"pid":99,"name":"claude","argv":["claude"],"cwd":"/tmp","shell":false}}
+            """.utf8)
+        let stale = try JSONDecoder().decode(ServerTerminal.self, from: staleJSON)
+        let surface = GhosttySurface { _, _, _ in nil }
+        let delegate = StatusRecordingDelegate()
+        surface.delegate = delegate
+
+        server.reattach(surface, to: "t7", TerminalSurfaceConfig(), labels: ["zen.pane": "7"])
+        server.statusChanged("t7", nil, fromWatch: true)
+        server.foregroundChanged(
+            "t7", TerminalForeground(pid: 42, name: "zsh", argv: ["-zsh"], shell: true), fromWatch: true)
+        server.noteLiveTerminal(stale, at: "t7", ifWatchUnchangedSince: 0)
+        server.close()
+        await Task.yield()
+
+        #expect(server.programStatuses["t7"] == nil)
+        #expect(delegate.statuses.isEmpty)
+    }
 }
