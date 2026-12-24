@@ -197,7 +197,7 @@ enum ChromeThemeDeriver {
         return theme
     }
 
-    private static func blend(_ a: TerminalColor, _ b: TerminalColor, _ t: Double) -> TerminalColor {
+    static func blend(_ a: TerminalColor, _ b: TerminalColor, _ t: Double) -> TerminalColor {
         func mix(_ ca: UInt8, _ cb: UInt8) -> UInt8 {
             UInt8((Double(ca) * t + Double(cb) * (1 - t)).rounded())
         }

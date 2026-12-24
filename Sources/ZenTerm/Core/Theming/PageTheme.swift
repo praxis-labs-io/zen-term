@@ -67,6 +67,9 @@ enum PageTheme {
             linkSurfaces.append(fill)
         }
         values["--zen-link"] = ChromeThemeDeriver.legible(chrome.accent, on: linkSurfaces).hex
+        let chipAlpha = Double(chrome.fill(.rest).alphaComponent)
+        let chips = linkSurfaces.map { ChromeThemeDeriver.blend(chrome.foreground, $0, chipAlpha) }
+        values["--zen-link-code"] = ChromeThemeDeriver.legible(chrome.accent, on: chips).hex
         for role in ChromeType.Role.allCases { values["--zen-size-\(role)"] = px(role.pointSize) }
         let steps: [(Int, CGFloat)] = [
             (2, Spacing.s2), (4, Spacing.s4), (6, Spacing.s6), (8, Spacing.s8), (10, Spacing.s10),

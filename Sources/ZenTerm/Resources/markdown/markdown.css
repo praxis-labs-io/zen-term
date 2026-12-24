@@ -105,7 +105,11 @@ body {
     font-size: var(--zen-size-code);
 }
 
-.markdown a :is(code, strong),
+.markdown a code {
+    color: var(--zen-link-code);
+}
+
+.markdown a strong,
 .markdown .diagram strong {
     color: inherit;
 }

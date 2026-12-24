@@ -32,33 +32,54 @@ struct PageThemeTests {
         }
     }
 
-    @Test func aLinkReadsOnThePageAndInEveryCallout_inEveryBundledTheme() throws {
-        let surfaces = ["--zen-background"] + PageTheme.calloutHues.map { "--zen-callout-\($0.kind)-fill" }
-        for (theme, variables) in try bundledVariables() {
-            let link = try color("--zen-link", in: variables)
-            let accent = try color("--zen-accent", in: variables)
-            var accentReads = true
-            for surface in surfaces {
-                let fill = try color(surface, in: variables)
-                let contrast = ChromeThemeDeriver.contrastRatio(link, fill)
-                #expect(contrast >= 4.5, "\(theme) link on \(surface) is \(contrast)")
-                accentReads = accentReads && ChromeThemeDeriver.contrastRatio(accent, fill) >= 4.5
+    @Test func aLinkReadsOnThePageAndInEveryCallout_inEveryBundledThemeAndAccent() throws {
+        for accent in AccentSlot.allCases {
+            for (theme, variables) in try bundledVariables(accent: accent) {
+                let page = try color("--zen-background", in: variables)
+                let boxes = try PageTheme.calloutHues.map { try color("--zen-callout-\($0.kind)-fill", in: variables) }
+                let surfaces = [page] + boxes
+                let ink = try color("--zen-terminal-foreground", in: variables)
+                let chips = try surfaces.map { try composite(ink, "--zen-fill-rest", over: $0, in: variables) }
+                for (name, fills) in [("--zen-link", surfaces), ("--zen-link-code", chips)] {
+                    let link = try color(name, in: variables)
+                    let lowest = lowestContrast(link, fills)
+                    #expect(lowest >= 4.5, "\(theme) \(accent) \(name) is \(lowest)")
+                    let plain = try color("--zen-accent", in: variables)
+                    let accentReads = lowestContrast(plain, fills) >= 4.5
+                    #expect((link == plain) == accentReads, "\(theme) \(accent) \(name) shifts too soon")
+                }
             }
-            #expect((link == accent) == accentReads, "\(theme) shifts an accent only when it falls short")
         }
     }
 
     @Test func aMarkdownLinkTakesTheLinkColor() throws {
         let stylesheet = try #require(MarkdownPage.renderer).stylesheet
         #expect(stylesheet.contains(".markdown a {\n    color: var(--zen-link);"))
+        #expect(stylesheet.contains(".markdown a code {\n    color: var(--zen-link-code);"))
     }
 
-    private func bundledVariables() throws -> [(theme: String, variables: [String: String])] {
+    private func lowestContrast(_ color: TerminalColor, _ fills: [TerminalColor]) -> Double {
+        fills.map { ChromeThemeDeriver.contrastRatio(color, $0) }.min() ?? 0
+    }
+
+    private func composite(
+        _ ink: TerminalColor, _ name: String, over base: TerminalColor, in variables: [String: String]
+    ) throws -> TerminalColor {
+        let value = try #require(variables[name])
+        let alpha = try #require(value.split(separator: " ").last.flatMap { Double($0.dropLast()) })
+        func mix(_ top: UInt8, _ bottom: UInt8) -> UInt8 {
+            UInt8((Double(top) * alpha + Double(bottom) * (1 - alpha)).rounded())
+        }
+        return TerminalColor(
+            red: mix(ink.red, base.red), green: mix(ink.green, base.green), blue: mix(ink.blue, base.blue))
+    }
+
+    private func bundledVariables(accent: AccentSlot? = nil) throws -> [(theme: String, variables: [String: String])] {
         try ThemeCatalog.bundled.map { entry in
             let url = try #require(ThemeCatalog.bundledURL(for: entry.token))
             let terminal = GhosttyThemeParser.parse(
                 try String(contentsOf: url, encoding: .utf8), fontName: "Menlo", fontSize: 12, fallback: Theme.zenInk)
-            return (entry.token, PageTheme.variables(AppTheme(terminal: terminal)))
+            return (entry.token, PageTheme.variables(AppTheme(terminal: terminal, accent: accent)))
         }
     }
 
