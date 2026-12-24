@@ -24,9 +24,9 @@
 - `--children all` exits 4 only for a helper whose program failed or that the
   user closed, not for one an agent closed. `--children any` still answers when
   another agent closes a helper, and exits 4.
-- `zen wait` on a `--keep` pane whose command has ended exits 1 at once and says
-  so, since its shell would hold the wait. Read the pane instead. A shell nobody
-  started with `--keep` is waited on until it exits.
+- `zen wait` on a `--keep` pane whose command has ended exits 1 within
+  seconds and says so, since its shell would hold the wait. Read the pane
+  instead. A shell nobody started with `--keep` is waited on until it exits.
 - A message from a pane you don't wait on reaches you as input. From Pi it also
   ends the wait, unless you pass `--target-only`.
 - Read a pane's state from `zen pane get` or `zen list` (`busy`, and `agent`

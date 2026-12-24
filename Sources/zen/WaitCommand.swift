@@ -14,7 +14,7 @@ struct WaitCommand: AsyncParsableCommand {
             + "when the program exited with another code or none, or the page closed first, 5 on timeout and 6 "
             + "on a message. With --children, a pane an agent closed never makes it 4, unless its close is the news "
             + "that ended an any wait. A pane from zen pane run --keep whose command left it at its shell exits "
-            + "1 at once, unless you pass --output. --pretty prints one key: value line per fact, such as reason, "
+            + "1 within seconds, unless you pass --output. --pretty prints one key: value line per fact, such as reason, "
             + "from, pane, status, status text, program exit code and output file, then the last lines a program "
             + "printed. from is who sent the message, which arrives as your input. status text is from the agent's "
             + "status report, not the message. A page's value is JSON on one line. A pane an agent closed is "
