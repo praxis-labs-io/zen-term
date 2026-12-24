@@ -43,7 +43,7 @@ final class UpdateSimulatorSessionTests: XCTestCase {
         simulator.run(.downloading)
         XCTAssertEqual(status?.release, UpdateSimulator.release)
         tick(UpdateSimulator.ticksToReady)
-        waitUntil(isReady, "the download to finish")
+        XCTAssertTrue(isReady, "the download to finish")
 
         XCTAssertGreaterThan(fractions.count, 2)
         XCTAssertEqual(fractions, fractions.sorted(), "the fraction only climbs")
@@ -61,19 +61,21 @@ final class UpdateSimulatorSessionTests: XCTestCase {
         simulator.flow.install()
         drainMainQueue()
         tick(UpdateSimulator.ticksToReady)
-        waitUntil(isReady, "the simulated download after Update")
+        XCTAssertTrue(isReady, "the simulated download after Update")
     }
 
     func test_relaunchOnReady_clears() {
         simulator.run(.ready)
         simulator.flow.install()
-        waitUntil(status == nil, "the simulated relaunch")
+        drainMainQueue()
+        XCTAssertNil(status, "the simulated relaunch")
     }
 
     func test_skip_clearsTheOffer() {
         simulator.run(.offered)
         simulator.flow.skip()
-        waitUntil(status == nil, "the skipped offer to clear")
+        drainMainQueue()
+        XCTAssertNil(status, "the skipped offer to clear")
     }
 
     func test_downloadingOverAQueuedUpdate_settlesOnReady_andStaysThere() {
@@ -82,7 +84,7 @@ final class UpdateSimulatorSessionTests: XCTestCase {
 
         simulator.run(.downloading)
         tick(UpdateSimulator.ticksToReady)
-        waitUntil(isReady, "the download to finish")
+        XCTAssertTrue(isReady, "the download to finish")
         var changesAfterReady = 0
         let observer = NotificationCenter.default.addObserver(
             forName: .appUpdateDidChange, object: simulator.appUpdate, queue: nil
@@ -185,7 +187,8 @@ final class UpdateSimulatorSessionTests: XCTestCase {
         XCTAssertTrue(isReady, "the refused quit leaves Relaunch on the card")
 
         simulator.flow.install()
-        waitUntil(status == nil, "the retried quit to install")
+        drainMainQueue()
+        XCTAssertNil(status, "the retried quit to install")
     }
 
 }
