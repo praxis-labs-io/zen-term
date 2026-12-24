@@ -1,0 +1,29 @@
+{
+  "title": "Example project",
+  "updated": "1 Jan, 09:00",
+  "refs": [{ "label": "Project", "value": "P-1" }],
+  "summary": "One ticket in review. One waits on it.",
+  "link": { "label": "Linear", "url": "https://linear.app" },
+  "spec": "spec.md",
+  "designs": [
+    {
+      "name": "Cropped",
+      "crop": { "width": 400, "height": 240 },
+      "boards": [{ "name": "Example board", "src": "boards/example.html", "width": 800, "height": 480, "links": [{ "label": "EX-1", "url": "https://linear.app" }] }]
+    },
+    {
+      "name": "Full boards",
+      "boards": [{ "name": "Example board", "src": "boards/example.html", "width": 800, "height": 480 }]
+    }
+  ],
+  "waves": [
+    {
+      "title": "Wave 1: Example",
+      "goal": "One line on what this wave is for.",
+      "items": [
+        { "id": "EX-1", "title": "Example ticket in review", "url": "https://linear.app", "state": "review", "priority": "High", "kind": "Feature", "pr": { "n": 1, "url": "https://github.com", "ci": "green" }, "blocks": ["EX-2"], "note": "One line, with `code` allowed.", "details": ["Shown when the row is open."], "branch": "feature/ex-1" },
+        { "id": "EX-2", "title": "Example ticket that waits", "url": "https://linear.app", "state": "waiting", "priority": "Medium", "kind": "Improvement", "blockedBy": ["EX-1"] }
+      ]
+    }
+  ]
+}

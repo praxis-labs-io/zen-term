@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="zen-theme" content="base">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tracker</title>
+<link rel="stylesheet" href="kit/theme.css">
+<link rel="stylesheet" href="kit/zen-kit.css">
+<link rel="stylesheet" href="tracker.css">
+</head>
+<body>
+<nav>
+  <button aria-pressed="true" aria-controls="waves">Tracker</button>
+  <button aria-pressed="false" aria-controls="spec" hidden>Spec</button>
+  <button aria-pressed="false" aria-controls="designs" hidden>Designs</button>
+  <a hidden></a>
+</nav>
+<main id="waves" data-zen-shell="tracker" data-src="data.json"></main>
+<article id="spec" hidden></article>
+<div id="designs" hidden></div>
+<script src="markdown-it.min.js"></script>
+<script type="module" src="kit/zen-kit.js"></script>
+<script type="module" src="tracker.js"></script>
+</body>
+</html>

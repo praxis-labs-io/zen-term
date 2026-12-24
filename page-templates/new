@@ -1,0 +1,33 @@
+#!/bin/bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+templates="$root/page-templates"
+
+usage() {
+  cat <<'EOF'
+usage: page-templates/new <template> <folder>
+
+Copies a page template into a new folder. Open it with: zen pane open <folder>/index.html
+
+Templates:
+  tracker   Tickets in waves, with a Spec and a Designs tab.
+
+Edit data.json. It starts as an example of every field. A ticket's state is queued,
+ready, waiting, working, review, ship, blocked, design, done or canceled. The Spec and
+Designs tabs show only when data.json has "spec" and "designs". A design set's "crop"
+shows the top left of each board at that size.
+EOF
+}
+
+case "${1:-}" in -h | --help) usage; exit 0 ;; esac
+[[ $# -eq 2 ]] || { usage >&2; exit 2; }
+template="$1" folder="$2"
+[[ "$template" =~ ^[a-z-]+$ && -f "$templates/$template/index.html" ]] || { echo "page-templates/new: no template named $template" >&2; exit 2; }
+[[ ! -e "$folder" ]] || { echo "page-templates/new: $folder already exists" >&2; exit 1; }
+
+mkdir -p "$(dirname "$folder")"
+cp -R "$templates/$template" "$folder"
+cp -R "$templates/kit" "$folder/kit"
+cp "$root/Sources/ZenTerm/Resources/markdown/markdown-it.min.js" "$folder/"
+echo "$folder/index.html"
