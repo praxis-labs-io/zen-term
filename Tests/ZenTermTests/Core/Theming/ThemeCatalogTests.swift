@@ -26,7 +26,8 @@ final class ThemeCatalogTests: XCTestCase {
         XCTAssertEqual(Set(entries.map(\.name)), Set(ThemeCatalog.bundled.map(\.token)))
         XCTAssertTrue(entries.allSatisfy { $0.source == .bundled })
         XCTAssertEqual(entries.first?.name, ThemeCatalog.defaultThemeName)
-        let rest = entries.dropFirst().map(\.displayName)
+        XCTAssertEqual(entries.prefix(2).map(\.name), ThemeCatalog.ownThemeNames)
+        let rest = entries.dropFirst(2).map(\.displayName)
         XCTAssertEqual(
             rest,
             rest.sorted {
@@ -40,15 +41,15 @@ final class ThemeCatalogTests: XCTestCase {
         try "background = 000000\n".write(to: themes.appendingPathComponent(name), atomically: true, encoding: .utf8)
     }
 
-    func test_theDefault_leadsTheListInAGroupOfItsOwn() throws {
+    func test_zenTermsOwnThemes_leadTheListInAGroupOfTheirOwn_zenInkFirst() throws {
         let items = SettingsAppearanceSection.themeItems(
             ThemeCatalog.entries(configRoot: try makeTempRoot()), selected: 0)
-        XCTAssertEqual(items.first?.title, "Zen Ink")
-        XCTAssertEqual(items.first?.group, "Default")
-        XCTAssertEqual(Set(items.dropFirst().map(\.group)), ["Bundled"])
+        XCTAssertEqual(items.prefix(2).map(\.title), ["Zen Ink", "Zen Paper"])
+        XCTAssertEqual(items.prefix(2).map(\.group), ["ZenTerm", "ZenTerm"])
+        XCTAssertEqual(Set(items.dropFirst(2).map(\.group)), ["Bundled"])
     }
 
-    func test_aUserFileNamedForTheDefault_staysFirstUnderDefault() throws {
+    func test_aUserFileNamedForTheDefault_staysFirstUnderZenTerm() throws {
         let root = try makeTempRoot()
         try writeUserTheme(ThemeCatalog.defaultThemeName, in: root)
         try writeUserTheme("my-theme", in: root)
@@ -58,7 +59,7 @@ final class ThemeCatalogTests: XCTestCase {
         XCTAssertEqual(entries.first?.name, ThemeCatalog.defaultThemeName)
         XCTAssertEqual(entries.first?.source, .user)
         XCTAssertEqual(entries.filter { $0.name == ThemeCatalog.defaultThemeName }.count, 1)
-        XCTAssertEqual(items.first?.group, "Default")
+        XCTAssertEqual(items.first?.group, "ZenTerm")
         XCTAssertEqual(items.last?.group, "Your themes")
     }
 

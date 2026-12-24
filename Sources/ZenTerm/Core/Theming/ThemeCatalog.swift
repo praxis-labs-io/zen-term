@@ -12,6 +12,9 @@ enum ThemeCatalog {
     /// Stays in step with `Theme.zenInk`.
     nonisolated static let defaultThemeName = "zen-ink"
 
+    // ZenTerm's own themes, in the order they lead the list.
+    static let ownThemeNames = [defaultThemeName, "zen-paper"]
+
     static let bundled: [(token: String, displayName: String, isDark: Bool)] = [
         (defaultThemeName, "Zen Ink", true),
         ("zen-paper", "Zen Paper", false),
@@ -97,10 +100,8 @@ enum ThemeCatalog {
         for token in userTokens {
             entries.append(ThemeEntry(name: token, displayName: token, isDark: true, source: .user))
         }
-        if let index = entries.firstIndex(where: { $0.name == defaultThemeName }) {
-            entries.insert(entries.remove(at: index), at: 0)
-        }
-        return entries
+        let own = ownThemeNames.compactMap { name in entries.first { $0.name == name } }
+        return own + entries.filter { !ownThemeNames.contains($0.name) }
     }
 
     static func userThemeTokens(configRoot: URL) -> [String] {
