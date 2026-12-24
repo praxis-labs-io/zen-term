@@ -44,8 +44,11 @@ struct PaneFlightInput {
     }
 
     static func disagrees(at point: CGPoint, settled: [Int: CGRect], drawn: [Int: CGRect]) -> Bool {
-        func hits(_ cards: [Int: CGRect]) -> Set<Int> {
-            Set(cards.compactMap { $0.value.contains(point) ? $0.key : nil })
+        func hits(_ cards: [Int: CGRect]) -> [Int: CGPoint] {
+            cards.compactMapValues { frame in
+                guard frame.contains(point), !frame.isEmpty else { return nil }
+                return CGPoint(x: (point.x - frame.minX) / frame.width, y: (point.y - frame.minY) / frame.height)
+            }
         }
         return hits(settled) != hits(drawn)
     }

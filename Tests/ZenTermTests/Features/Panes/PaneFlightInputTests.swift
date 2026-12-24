@@ -19,6 +19,14 @@ struct PaneFlightInputTests {
         #expect(!PaneFlightInput.disagrees(at: CGPoint(x: 20, y: 20), settled: model, drawn: model))
     }
 
+    @Test func overlapCanMoveAControlUnderThePointerWithoutChangingThePane() {
+        let drawn = CGRect(x: 20, y: 0, width: 160, height: 200)
+        let settled = CGRect(x: 0, y: 0, width: 120, height: 140)
+        let point = CGPoint(x: 95, y: 115)
+        #expect(drawn.contains(point) && settled.contains(point))
+        #expect(PaneFlightInput.disagrees(at: point, settled: [1: settled], drawn: [1: drawn]))
+    }
+
     @Test func aBlockedPressDropsOnlyItsOwnDragAndRelease() {
         var input = PaneFlightInput()
         func press(_ button: Int, ambiguous: Bool) -> Bool { input.press(button, ambiguous: ambiguous) }

@@ -106,7 +106,7 @@ final class PaneFlights {
         }
         guard PaneFlightInput.disagrees(at: point, settled: settled, drawn: drawn),
             let content = scope.window?.contentView,
-            let hit = content.hitTest(content.superview?.convert(pointInWindow, from: nil) ?? pointInWindow)
+            let hit = content.hitTest(scope.convert(point, to: content.superview))
         else { return false }
         return hit === scope || hit.isDescendant(of: scope)
     }
