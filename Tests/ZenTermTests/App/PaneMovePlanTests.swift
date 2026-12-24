@@ -84,6 +84,35 @@ struct PaneMovePlanTests {
         #expect(!drawer.showsTransferredFloat(in: tabA))
     }
 
+    @Test func onlyAuxiliaryTransfersInTheShowingTabUseAuxiliaryMotion() throws {
+        func plan(
+            _ from: PaneHandle.Location, _ to: PaneMove.Destination, shownScratch: TabID? = nil
+        ) throws -> PaneMovePlan {
+            try PaneMovePlan.decide(
+                moving: .init(token: 1, tab: tabA, location: from), to: to, at: .rootEnd,
+                following: false, in: window(shownScratch: shownScratch)
+            ).get()
+        }
+
+        let drawers = try plan(.drawer(.right), .drawer(.bottom, of: tabA))
+        let tiledToDrawer = try plan(.tree, .drawer(.bottom, of: tabA))
+        let drawerToScratch = try plan(.drawer(.right), .scratch(of: tabA), shownScratch: tabA)
+        let scratchToDrawer = try plan(.scratch, .drawer(.bottom, of: tabA), shownScratch: tabA)
+        let scratchToLayout = try plan(.scratch, .tab(tabA))
+        let acrossTabs = try plan(.drawer(.right), .scratch(of: tabB))
+        let helper = try plan(.tree, .float(over: tabA))
+        for sameTab in [drawers, tiledToDrawer, drawerToScratch, scratchToDrawer, scratchToLayout] {
+            #expect(sameTab.transfersAuxiliaryPane(in: tabA))
+            #expect(!sameTab.transfersAuxiliaryPane(in: tabB))
+        }
+        #expect(!drawers.touchesScratch)
+        #expect(!tiledToDrawer.touchesScratch)
+        #expect(drawerToScratch.touchesScratch && scratchToDrawer.touchesScratch && scratchToLayout.touchesScratch)
+        #expect(!acrossTabs.transfersAuxiliaryPane(in: tabA))
+        #expect(!acrossTabs.transfersAuxiliaryPane(in: tabB))
+        #expect(!helper.transfersAuxiliaryPane(in: tabA))
+    }
+
     @Test func aFloatSource_orMissingSourceOrTarget_isRefused() {
         let floatPane = PaneMovePlan.Pane(token: 1, tab: tabA, location: .float)
         #expect(

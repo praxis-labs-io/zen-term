@@ -140,7 +140,13 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
         CATransaction.commit()
     }
 
+    override func viewWillDraw() {
+        super.viewWillDraw()
+        (window as? HostWindow)?.paneFlights.willDraw(self)
+    }
+
     override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow !== window { (window as? HostWindow)?.paneFlights.cancel(containing: self) }
         super.viewWillMove(toWindow: newWindow)
         (window as? HostWindow)?.paneCardsChanged()
     }

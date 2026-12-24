@@ -96,7 +96,7 @@ final class UpdateNotesTests {
 
         let notes = try #require(display.updateNotes)
         #expect(descendants(of: notes).compactMap { $0 as? SectionCaption }.isEmpty, "no empty Changes list")
-        #expect(button("View on GitHub", in: notes) != nil)
+        #expect(button("View Release Notes", in: notes) != nil)
         #expect(!notes.skipButtonForTesting.isHidden)
         notes.skipButtonForTesting.performClick(nil)
         #expect(replies.choices == [.skip])

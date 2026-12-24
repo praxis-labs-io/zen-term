@@ -18,7 +18,7 @@ final class AppUpdate {
 
     struct Release: Equatable {
         let version: String
-        let notes: [String]
+        let notes: [ReleaseNote]
         let notesURL: URL?
         let isCritical: Bool
     }

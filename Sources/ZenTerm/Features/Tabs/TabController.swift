@@ -837,9 +837,9 @@ final class TabController: NSObject {
         return (left, floats)
     }
 
-    func receive(_ moved: Moved, in edge: DrawerEdge) {
+    func receive(_ moved: Moved, in edge: DrawerEdge, transferring: Bool = false) {
         exitZoomIfNeeded(animated: false)
-        put(moved.pane, in: edge, revealing: true)
+        put(moved.pane, in: edge, revealing: true, transferring: transferring)
         receive(floats: moved.floats)
     }
 
@@ -876,6 +876,10 @@ final class TabController: NSObject {
 
     private func lift(_ edge: DrawerEdge) -> PaneInTransit? {
         guard let drawer = drawers.removeValue(forKey: edge) else { return nil }
+        switch edge {
+        case .bottom: bottomDrawerAnimationID &+= 1
+        case .right: rightDrawerAnimationID &+= 1
+        }
         if zoomedPanel == .drawer(edge) { zoomedPanel = nil }
         drawer.panel.removeFromSuperview()
         drawer.surface?.setSizeSyncSuspended(false)
@@ -884,7 +888,7 @@ final class TabController: NSObject {
             cwd: drawer.surface?.currentDirectory ?? drawer.pageFolder, record: drawer.record, launch: drawer.launch)
     }
 
-    private func put(_ pane: PaneInTransit, in edge: DrawerEdge, revealing: Bool) {
+    private func put(_ pane: PaneInTransit, in edge: DrawerEdge, revealing: Bool, transferring: Bool = false) {
         let panel: PanelHostView
         switch pane.content {
         case .terminal(let surface):
@@ -904,7 +908,11 @@ final class TabController: NSObject {
             pageFolder: pane.content.page == nil ? nil : pane.cwd, record: pane.record, launch: pane.launch)
         let wasOpen = openDrawers.contains(edge)
         setDrawer(edge, open: wasOpen || revealing, seen: false)
-        if wasOpen || !revealing || isZoomed { relayoutPanels() } else { slideDrawer(edge, opening: true) }
+        if wasOpen || !revealing || isZoomed || transferring {
+            relayoutPanels()
+        } else {
+            slideDrawer(edge, opening: true)
+        }
         syncPanelsShareScreen()
         guard focusedPanel == .drawer(edge), !isCovered(), !isYieldedToFloat, holdsKeyFocus else { return }
         focusDrawer(edge)
@@ -921,6 +929,15 @@ final class TabController: NSObject {
     }
 
     var flightTiles: [Int: NSView] { paneCanvas.flightTiles }
+
+    func flightDrawers(includingClosing: Bool = false) -> [Int: NSView] {
+        drawers.reduce(into: [:]) { cards, entry in
+            let panel = entry.value.panel
+            if openDrawers.contains(entry.key) || (includingClosing && Motion.isSlidingDrawer(panel)) {
+                cards[entry.value.token] = panel
+            }
+        }
+    }
 
     // The tiled panes in layout order, with the frame each takes in the canvas.
     var tiledFrames: [(token: Int, frame: CGRect)] {
@@ -1758,6 +1775,7 @@ final class TabController: NSObject {
     }
 
     private func beginDrawerSlide() {
+        (view.window as? HostWindow)?.paneFlights.cancel(in: view)
         activeDrawerSlides += 1
         if activeDrawerSlides == 1 {
             for surface in allSurfaces { surface.setSizeSyncSuspended(true) }
@@ -1786,7 +1804,7 @@ final class TabController: NSObject {
                 if isCurrent() {
                     if !opening { self.setAttached(panel, false) }
                     panel.layer?.transform = CATransform3DIdentity
-                    if isLastSlide { self.relayoutPanels() }
+                    if isLastSlide { self.relayoutPanels(interruptingFlight: false) }
                 }
                 self.endDrawerSlide()
             })
@@ -1901,7 +1919,8 @@ final class TabController: NSObject {
             animate: animate, isCurrent: { [weak self] in self?.rightDrawerAnimationID == id })
     }
 
-    private func relayoutPanels() {
+    private func relayoutPanels(interruptingFlight: Bool = true) {
+        if interruptingFlight { (view.window as? HostWindow)?.paneFlights.cancel(in: view) }
         if paneDrag != nil { onPaneDrag(nil, .cancelled, .zero) }
         NSLayoutConstraint.deactivate(tileConstraints)
         tileConstraints = []

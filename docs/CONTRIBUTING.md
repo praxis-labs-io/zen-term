@@ -168,7 +168,7 @@ Keep live windows, WebKit, terminal surfaces, servers, and event polling in
 Use one or two smoke tests per external contract.
 
 **Inject dependencies through initializers.**
-`bin/lint` rejects new `ForTesting` identifiers in `Sources/`, new calls to `ForTesting` hooks in `Tests/`, new AppKit view layout or `.subviews` walks in unit tests, and inline `swiftlint:disable` directives for test-boundary rules. Review flags new integration tests, `ForTesting` hooks, and AppKit view assertions.
+`bin/lint` rejects new `ForTesting` identifiers in `Sources/`, new calls to `ForTesting` hooks in `Tests/`, new `Process()` launches, AppKit view layout, `.subviews` walks, or `MountedTab` mounts in unit tests, and inline `swiftlint:disable` directives for test-boundary rules. Review flags new integration tests, `ForTesting` hooks, and AppKit view assertions.
 
 **Tests use deterministic timing.** Drive an injected clock or drain queued work.
 Reserve `waitUntil` for integration tests that await an external event. The unit tier

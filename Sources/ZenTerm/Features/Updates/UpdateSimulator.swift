@@ -6,7 +6,8 @@
     // Plays Sparkle's part against the real update driver in a build without a feed, so a dev build can show every state.
     final class UpdateSimulator: UpdateChecker {
         enum Scenario: Int, CaseIterable {
-            case offered, offeredCritical, offeredNoBullets, downloading, downloadingUnknownLength, downloadingNoRelease
+            case offered, offeredCritical, offeredNoBullets, offeredLong, offeredLegacy
+            case downloading, downloadingUnknownLength, downloadingNoRelease
             case preparing, ready, readyQuitRefused
             case failed, failedRetryFindsNewer, failedRetryFindsNothing, failedRetryCannotCheck
             case upToDate, couldNotCheck, clear
@@ -16,6 +17,8 @@
                 case .offered: return "Offered"
                 case .offeredCritical: return "Offered: Security Update"
                 case .offeredNoBullets: return "Offered: No Bullets"
+                case .offeredLong: return "Offered: Six Long Notes"
+                case .offeredLegacy: return "Offered: Old Feed"
                 case .downloading: return "Downloading"
                 case .downloadingUnknownLength: return "Downloading: Unknown Length"
                 case .downloadingNoRelease: return "Downloading: No Release"
@@ -41,17 +44,6 @@
         private static let ticksUntilProgress = 4
         static let ticksToReady = ticksToDownload + ticksToPrepare
         static let ticksToCheck = 4
-
-        static let release = AppUpdate.Release(
-            version: "9.9.9",
-            notes: ["Find keeps its place when the pane resizes", "Floats reopen at the size you left them"],
-            notesURL: URL(string: "https://github.com/praxis-labs-io/zen-term/releases"), isCritical: false)
-        static let criticalRelease = AppUpdate.Release(
-            version: release.version, notes: release.notes, notesURL: release.notesURL, isCritical: true)
-        static let newerRelease = AppUpdate.Release(
-            version: "9.9.10", notes: ["Search opens where you left it"], notesURL: release.notesURL, isCritical: false)
-        static let releaseWithoutNotes = AppUpdate.Release(
-            version: release.version, notes: [], notesURL: release.notesURL, isCritical: false)
 
         let appUpdate: AppUpdate
         private let driver = ZenUpdateDriver()
@@ -84,6 +76,8 @@
             case .offered: offer(Self.release)
             case .offeredCritical: offer(Self.criticalRelease)
             case .offeredNoBullets: offer(Self.releaseWithoutNotes)
+            case .offeredLong: offer(Self.longRelease)
+            case .offeredLegacy: offer(Self.legacyRelease)
             case .downloading, .downloadingUnknownLength:
                 offer(Self.release)
                 startDownload()
