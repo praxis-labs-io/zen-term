@@ -462,7 +462,8 @@ with the rendering. `PageSurface` adds that script only when a main-frame load's
 response's, names a `.md` or `.markdown` file, so no other page carries it. The parser, the Prism code highlighter, the renderer and its stylesheet ship in
 the app's resources and reach `PageSurface` as a `PageMarkdown`. Fenced code with a language Prism
 knows takes the terminal's ANSI palette. Its stylesheet is the page base stylesheet plus the
-Markdown-only rules.
+Markdown-only rules, which set a centered reading column. A quote whose first line is only `[!NOTE]`, `[!TIP]`,
+`[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` renders as a callout. HTML in the file shows as text.
 
 **A `mermaid` block draws as a diagram.** Mermaid is over 5 MB, so the renderer asks for it only when
 the text holds such a block. It posts to `PageMarkdownRelay`, a handler in the `markdown` content

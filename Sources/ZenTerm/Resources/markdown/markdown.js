@@ -40,6 +40,31 @@
         };
     };
 
+    const callouts = (md) => {
+        const marker = /^\[!(note|tip|important|warning|caution)\]$/i;
+        md.core.ruler.after('inline', 'callouts', (state) => {
+            for (let i = state.tokens.length - 3; i >= 0; i--) {
+                const quote = state.tokens[i];
+                const inline = state.tokens[i + 2];
+                if (quote.type !== 'blockquote_open' || inline.type !== 'inline') continue;
+                const [first, lineEnd] = inline.children;
+                const kind = first?.type === 'text' && marker.exec(first.content.trim())?.[1].toLowerCase();
+                if (!kind || (lineEnd && !['softbreak', 'hardbreak'].includes(lineEnd.type))) continue;
+                inline.children.splice(0, 2);
+                quote.attrJoin('class', `callout ${kind}`);
+                const title = new state.Token('html_block', '', 0);
+                title.content = `<p class="callout-title">${kind[0].toUpperCase()}${kind.slice(1)}</p>\n`;
+                const emptied = inline.children.length ? 0 : 3;
+                state.tokens.splice(i + 1, emptied, title);
+            }
+        });
+    };
+
+    const scrollingTables = (md) => {
+        md.renderer.rules.table_open = () => '<div class="table"><table>\n';
+        md.renderer.rules.table_close = () => '</table></div>\n';
+    };
+
     const channels = (color) => {
         const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
         if (hex) return [...hex.slice(1).map((pair) => parseInt(pair, 16)), 1];
@@ -182,7 +207,7 @@
         return { redraw: () => { drawing = drawing.then(drawAll); }, drawn: () => drawing };
     };
 
-    const md = markdownit({ linkify: true, highlight }).use(taskLists).use(diagramFences);
+    const md = markdownit({ linkify: true, highlight }).use(taskLists).use(diagramFences).use(callouts).use(scrollingTables);
     const stylesheet = document.createElement('style');
     stylesheet.textContent = setup.stylesheet;
     document.head.append(stylesheet);
