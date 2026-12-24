@@ -215,10 +215,10 @@ final class AgentsExample {
     private func makeNotice() -> ToastView {
         let waiting = demo.conversations[demo.waiting]
         let toast = ToastView(
-            content: WindowAttentionCoordinator.waitingCardToast(
+            content: AttentionToasts.waitingCardToast(
                 title: waiting.title, titleTail: nil,
                 message: "\(waiting.header.name) needs approval to replace the staging build."),
-            actions: WindowAttentionCoordinator.attentionCardActions(
+            actions: AttentionToasts.attentionCardActions(
                 shortcut: { "" },
                 dismiss: { [weak self] in self?.answerNotice { $0.dismissNotice() } },
                 open: { [weak self] in self?.answerNotice { $0.select($0.demo.waiting) } }))

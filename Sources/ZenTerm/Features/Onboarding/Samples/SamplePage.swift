@@ -12,9 +12,16 @@ final class SamplePage: NSView {
     // Last, so centering never adds height for the page to scroll.
     private static let yieldsToContent = yieldsToWindowHeight - 1
 
+    private let heading: ShowcaseHeading
+
+    var subtitle: String {
+        get { heading.subtitle }
+        set { heading.subtitle = newValue }
+    }
+
     init(_ title: String, subtitle: String, example: NSView, selector: NSView? = nil) {
+        heading = ShowcaseHeading(title, subtitle: subtitle)
         super.init(frame: .zero)
-        let heading = ShowcaseHeading(title, subtitle: subtitle)
         for view in [heading, example, selector].compactMap({ $0 }) {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)

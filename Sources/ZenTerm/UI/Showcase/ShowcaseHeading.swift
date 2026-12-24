@@ -3,6 +3,11 @@ import AppKit
 final class ShowcaseHeading: NSView, ThemeReapplying {
     private static let maxWidth = ChromeMetrics.Modal.wide
     private let heading = BalancedLabel(font: ChromeType.Showcase.heading, wrapWidth: maxWidth)
+    var subtitle: String {
+        get { detail.stringValue }
+        set { if newValue != subtitle { detail.stringValue = newValue } }
+    }
+
     private let detail = BalancedLabel(font: ChromeType.Showcase.supporting, wrapWidth: maxWidth)
 
     init(_ title: String, subtitle: String = "") {

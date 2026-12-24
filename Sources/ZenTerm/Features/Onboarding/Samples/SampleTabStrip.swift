@@ -19,6 +19,7 @@ final class SampleTabStrip: NSView {
         onSelect: { [weak self] in self?.onSelect?($0.raw) }, onClose: { _ in }, onRename: { _ in })
 
     var chips: [TerminalTabChip] { bar.chips }
+    var chipCenterYAnchor: NSLayoutYAxisAnchor { bar.chipBandCenterYAnchor }
 
     init() {
         super.init(frame: .zero)
