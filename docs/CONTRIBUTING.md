@@ -245,8 +245,8 @@ load-bearing now: no history, rejected designs, or measurements. The why of a ch
 the pull request.
 
 The other folders are not descriptions of the app today. `docs/specs/` holds plans for work in
-flight, `docs/product/` holds product direction, and `docs/research/` and `docs/agent-evals/`
-hold dated reports.
+flight, `docs/wip/` holds concepts with nothing scheduled, `docs/product/` holds product
+direction, and `docs/research/` and `docs/agent-evals/` hold dated reports.
 
 | You changed | Read |
 | --- | --- |

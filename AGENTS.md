@@ -14,6 +14,7 @@ stays true:
 | `docs/*.md`            | reference: how ZenTerm works today                       | the change that makes it wrong            |
 | `docs/config/*`        | the reference config files users open                    | the change that makes it wrong            |
 | `docs/specs/*`         | one spec per epic, while the epic is in flight           | the epic's pull requests, deleted at ship |
+| `docs/wip/*`           | concepts being tried, with nothing scheduled             | whoever is trying it, moved or deleted    |
 | `docs/product/*`       | who ZenTerm is for, how to describe it, where it goes    | Drew's product decisions                  |
 | `docs/research/*`      | dated reports that inform a decision                     | nothing: it is true on its date           |
 | `docs/agent-evals/*`   | dated findings on how agents use `zen`, one file per day | nothing: it is true on its date           |
