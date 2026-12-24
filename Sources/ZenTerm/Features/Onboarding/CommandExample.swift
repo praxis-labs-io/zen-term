@@ -50,10 +50,10 @@ final class CommandExample: NSView, ThemeReapplying {
         roster = SampleFrame(agents)
         report = Self.shell(
             SampleText([
-                SampleTerminal.command("cat checks.md"),
+                SampleTerminal.command("Test a timeout"),
                 [.init(text: "✓ ", tone: .success), .init(text: "200  Healthy")],
                 [.init(text: "✓ ", tone: .success), .init(text: "504  Timeout")],
-            ]))
+            ]), program: "pi", name: "qa")
         super.init(frame: .zero)
         setContentCompressionResistancePriority(.required, for: .vertical)
         setContentHuggingPriority(.required, for: .vertical)
@@ -112,9 +112,9 @@ final class CommandExample: NSView, ThemeReapplying {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    private static func shell(_ body: SampleText) -> NSView {
+    private static func shell(_ body: SampleText, program: String = "zsh", name: String = "zsh") -> NSView {
         let header = PaneHeader(
-            content: .init(process: .forProgram("zsh"), name: "zsh", path: "~/Dev/folio"),
+            content: .init(process: .forProgram(program), name: name, path: "~/Dev/folio"),
             controls: [], onControl: { _ in })
         let shell = SampleFrame([header, body])
         header.translatesAutoresizingMaskIntoConstraints = false
@@ -194,6 +194,7 @@ final class CommandExample: NSView, ThemeReapplying {
         prompt.blink(!held && demo.step == .finished)
         showJobs()
         guard held else { return }
+        present(animated: false)
         for layer in ([log, health, report, roster] + agents).compactMap(\.layer) {
             Motion.cancel(layer, keyPath: "opacity")
             Motion.cancel(layer, keyPath: "transform.translation")
@@ -217,18 +218,38 @@ final class CommandExample: NSView, ThemeReapplying {
     }
 
     private func present(animated: Bool) {
-        for (view, show) in [
-            (log, demo.showsServer), (health, demo.showsPreview), (roster, demo.showsHelper),
-            (report, demo.showsReport),
-        ] {
-            guard (view.alphaValue > 0) != show else { continue }
-            view.setAccessibilityHidden(!show)
-            view.alphaValue = show ? 1 : 0
-            guard animated else { continue }
-            Motion.slideFade(
-                view, appearing: show,
-                from: CGVector(dx: (bounds.midX - view.frame.midX) / 2, dy: (bounds.midY - view.frame.midY) / 2),
-                duration: Motion.Sample.cue)
+        if demo.showsServer { reveal(log, animated: animated) }
+        if demo.showsPreview { reveal(health, animated: animated) }
+        if demo.showsHelper { reveal(roster, replacing: health, animated: animated) }
+        if demo.showsReport { reveal(report, replacing: log, animated: animated) }
+    }
+
+    // Each rear slot holds one transcript. Retire it before the replacement starts moving in.
+    private func reveal(_ view: NSView, replacing old: NSView? = nil, animated: Bool) {
+        guard view.alphaValue == 0 else { return }
+        if let old, old.alphaValue != 0 {
+            old.setAccessibilityHidden(true)
+            old.alphaValue = 0
+            if animated {
+                Motion.slideFade(old, appearing: false, from: offset(old), duration: Motion.fadeDuration) {
+                    [weak self, weak view] in
+                    guard let self, tour != nil, let view else { return }
+                    reveal(view, animated: !paused)
+                }
+                return
+            }
         }
+        view.setAccessibilityHidden(false)
+        view.alphaValue = 1
+        if animated {
+            Motion.slideFade(
+                view, appearing: true, from: offset(view),
+                duration: view == log || view == health ? Motion.Sample.cue : Motion.Sample.cue - Motion.fadeDuration)
+        }
+    }
+
+    private func offset(_ view: NSView) -> CGVector {
+        // Stay inside the gap between the two slots, even while the leading shell fades away.
+        CGVector(dx: view.frame.midX < bounds.midX ? Space.s8 : -Space.s8, dy: (bounds.midY - view.frame.midY) / 2)
     }
 }

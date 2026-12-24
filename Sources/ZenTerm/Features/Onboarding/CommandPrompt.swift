@@ -53,7 +53,7 @@ final class CommandPrompt: NSView, ThemeReapplying {
         let input = demo.inputRows(columns: columns)
         for row in input { lines.append([.init(text: row, tone: .prompt)]) }
         if demo.step == .finished {
-            lines.append([.init(text: "● API, diff and docs checked.")])
+            lines.append([.init(text: "● API returned 200. Timeout: 504.")])
             lines.append([.init(text: CollaborationDemo.prompt, tone: .prompt)])
         }
         if lines.count > 4, demo.history != nil { lines.removeFirst() }

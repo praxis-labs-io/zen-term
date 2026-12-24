@@ -10,13 +10,13 @@ struct OnboardingTests {
     @Test func claudeTypesEachCommandBeforeItsEffect() throws {
         var demo = CollaborationDemo()
         let actions: [(CollaborationDemo.Step, String)] = [
-            (.server, "zen pane run --split down pnpm dev"),
-            (.preview, "zen pane run --tab --keep curl localhost:3000/health"),
+            (.server, "zen pane run --split down --wait --output Ready pnpm dev"),
+            (.preview, "zen pane run --name ping --wait curl localhost:3000/health"),
             (.checking, #"zen pane run --name qa --task "GET localhost:3000" pi"#),
             (.reviewing, "zen pane run --name diff -- codex review --base main"),
             (.checkingDocs, #"zen pane run --name docs --task "Check API docs" -- zen agy"#),
             (.received, #"zen pane send --pane qa --enter "Test a timeout""#),
-            (.report, "zen pane run --tab --keep cat checks.md"),
+            (.report, "zen pane read --pane qa --since-task"),
         ]
         for (effect, command) in actions {
             for _ in 0..<12 where demo.step.instruction == nil { demo.advance() }
@@ -30,6 +30,18 @@ struct OnboardingTests {
             demo.advance()
             #expect(demo.step == effect)
         }
+    }
+
+    @Test func piDoesNotReceiveTheFollowUpWhileClaudeIsTypingIt() throws {
+        var demo = CollaborationDemo()
+        for _ in 0..<500 where demo.step != .send { demo.advance() }
+        try #require(demo.step == .send)
+        for _ in 0..<10 { demo.advance() }
+        try #require(demo.step == .send && !demo.command.isEmpty)
+        #expect(demo.history == "Antigravity is checking the docs…")
+        #expect(demo.jobs.first?.summary == "Pi · API check")
+        for _ in 0..<50 where demo.step == .send { demo.advance() }
+        #expect(demo.step == .received && demo.history == "To Pi (qa): Test a timeout")
     }
 
     @Test func piChecksTheLiveAppThenAnswersTheTimeoutQuestionWithAReport() throws {
@@ -52,10 +64,12 @@ struct OnboardingTests {
         try reach(.passed)
         #expect(demo.jobs.map(\.done) == [true, true, false])
         try reach(.reply)
-        #expect(demo.history == "From Pi: 504 confirmed · checks.md")
-        #expect(!demo.showsServer && !demo.showsReport)
+        #expect(demo.history == "From Pi: Both checks complete.")
+        #expect(demo.showsServer && !demo.showsReport)
+        try reach(.read)
+        #expect(demo.showsServer && !demo.showsReport)
         try reach(.report)
-        #expect(demo.showsHelper && demo.showsReport)
+        #expect(demo.showsHelper && demo.showsReport && !demo.showsServer)
         try reach(.finished)
         #expect(demo.delay == nil && demo.jobs.allSatisfy(\.done))
         var reduced = CollaborationDemo()

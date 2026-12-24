@@ -7,13 +7,13 @@ struct CollaborationDemo {
 
         var instruction: String? {
             switch self {
-            case .start: "zen pane run --split down pnpm dev"
-            case .open: "zen pane run --tab --keep curl localhost:3000/health"
+            case .start: "zen pane run --split down --wait --output Ready pnpm dev"
+            case .open: "zen pane run --name ping --wait curl localhost:3000/health"
             case .delegate: #"zen pane run --name qa --task "GET localhost:3000" pi"#
             case .review: "zen pane run --name diff -- codex review --base main"
             case .docs: #"zen pane run --name docs --task "Check API docs" -- zen agy"#
             case .send: #"zen pane send --pane qa --enter "Test a timeout""#
-            case .read: "zen pane run --tab --keep cat checks.md"
+            case .read: "zen pane read --pane qa --since-task"
             default: nil
             }
         }
@@ -25,31 +25,31 @@ struct CollaborationDemo {
         switch step {
         case .request, .start, .server, .starting, .ready: nil
         case .open, .preview, .loaded: "✓ Ready at localhost:3000"
-        case .delegate, .checking, .checked: "✓ GET /health · 200 OK"
+        case .delegate, .checking, .checked: "✓ API healthy on localhost:3000"
         case .review, .reviewing: "Pi is checking the API…"
         case .docs, .checkingDocs: "Codex is reviewing the diff…"
-        case .send, .received, .testing, .passed: "To Pi (qa): Test a timeout"
-        case .reply: "From Pi: 504 confirmed · checks.md"
-        case .read, .report, .finished: "From Pi: 2 passed · checks.md"
+        case .send: "Antigravity is checking the docs…"
+        case .received, .testing, .passed: "To Pi (qa): Test a timeout"
+        case .reply, .read, .report, .finished: "From Pi: Both checks complete."
         }
     }
 
     var delay: Double? {
         if let instruction = step.instruction {
             if command == instruction { return Motion.Sample.cue }
-            if command.last == " " { return Motion.Sample.keystroke * 2 }
-            return Motion.Sample.keystroke * (command.count.isMultiple(of: 3) ? 1 : 0.65)
+            if command.last == " " { return Motion.Sample.commandWordGap }
+            return command.count.isMultiple(of: 3) ? Motion.Sample.keystroke : Motion.Sample.commandBurst
         }
         switch step {
         case .request, .received, .reply: return Motion.Sample.readingBeat
         case .server, .starting, .preview, .checking: return Motion.Sample.cue
-        case .reviewing, .checkingDocs, .checked: return 0.6
+        case .reviewing, .checkingDocs, .checked: return Motion.Sample.commandLaunch
         case .finished: return nil
-        default: return 0.82
+        default: return Motion.Sample.commandResult
         }
     }
 
-    var showsServer: Bool { reached(.server) && !reached(.reply) }
+    var showsServer: Bool { reached(.server) && !reached(.report) }
     var showsPreview: Bool { reached(.preview) && !reached(.checking) }
     var showsHelper: Bool { reached(.checking) }
     var showsReport: Bool { reached(.report) }
