@@ -30,8 +30,8 @@ final class HintFooter: NSView, ThemeReapplying {
         func reapplyTheme() { label.textColor = Theme.current.chrome.ink(.muted) }
     }
 
-    private let hairline = Divider()
-    private let pairs = NSStackView()
+    let hairline = Divider()
+    let pairs = NSStackView()
     private(set) var hints: [Hint] = []
 
     enum Side { case leading, trailing }

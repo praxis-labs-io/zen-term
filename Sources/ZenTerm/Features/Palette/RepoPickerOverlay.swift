@@ -127,6 +127,8 @@ final class RepoPickerOverlay: PaletteOverlay {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    override var animatesPresentation: Bool { true }
+
     func relistWorktrees() { worktrees.readAll() }
 
     // Removal waits for the dismiss animation, so the probes stop when dismissal starts.
