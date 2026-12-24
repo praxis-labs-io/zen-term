@@ -216,7 +216,6 @@
 {"file":"Tests/ZenTermTests/Features/ToolFloats/ToolFloatProbeTests.swift","text":"        await waitUntil(\"the cancelled probe to finish\") { self.probes.allSatisfy(\\.isSettledForTesting) }","character":15},
 {"file":"Tests/ZenTermTests/Features/ToolFloats/ToolFloatProbeTests.swift","text":"        await waitUntil(\"the probe to wait on the git availability check\") { availability.isWaiting }","character":15},
 {"file":"Tests/ZenTermTests/Features/ToolFloats/ToolFloatProbeTests.swift","text":"        await waitUntil(\"the probe to wait on the git availability check\") { availability.isWaiting }","character":15},
-{"file":"Tests/ZenTermTests/Features/Updates/UpdateSimulatorSessionTests.swift","text":"        waitUntil(!simulator.appUpdate.isInFlight, \"the session to end\")","character":9},
 {"file":"Tests/ZenTermTests/Features/Updates/UpdateSimulatorSessionTests.swift","text":"        waitUntil(isReady, \"the download to finish\")","character":9},
 {"file":"Tests/ZenTermTests/Features/Updates/UpdateSimulatorSessionTests.swift","text":"        waitUntil(isReady, \"the download to finish\")","character":9},
 {"file":"Tests/ZenTermTests/Features/Updates/UpdateSimulatorSessionTests.swift","text":"        waitUntil(isReady, \"the simulated download after Update\")","character":9},

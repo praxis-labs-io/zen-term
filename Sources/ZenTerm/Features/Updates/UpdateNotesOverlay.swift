@@ -54,7 +54,7 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
 
     func update(to newState: State) {
         guard newState != state else { return }
-        if case .downloading(let old, _) = state, case .downloading(let new, let fraction) = newState, old == new {
+        if let fraction = newState.progressTick(from: state) {
             state = newState
             progressBar.fraction = fraction
             return
@@ -125,7 +125,7 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
 
         skipButton.alignsByTitle = true
         skipButton.onTap = { [weak self] in self?.answer("Skip This Version") { $0.skip() } }
-        laterButton.onTap = { [weak self] in self?.answer("Later") { $0.later() } }
+        laterButton.onTap = { [weak self] in self?.answer("Later") { _ in } }
         primaryButton.onTap = { [weak self] in self?.answerPrimary() }
         let footer = ModalActionBar(leading: [skipButton], trailing: [laterButton, primaryButton])
         let footerBox = NSStackView(views: [footer])
@@ -158,11 +158,9 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
             addStatus(symbol: "exclamationmark.triangle", role: \.warning, text: "This is a security update.")
         }
         switch state {
-        case .offer: break
-        case .downloading(_, let fraction):
-            progressBar.fraction = fraction
-            place(progressBar, after: Self.sectionGap)
-            progressBar.reapplyThemeTree()
+        case .offer, .failed: break
+        case .downloading(_, let fraction), .preparing(_, let fraction): addProgress(fraction)
+        case .retrying: addProgress(nil)
         case .ready:
             addStatus(symbol: "checkmark.circle", role: \.accent, text: "Ready to install. Relaunch ZenTerm to finish.")
         }
@@ -188,6 +186,12 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
         needsLayout = true
     }
 
+    private func addProgress(_ fraction: Double?) {
+        progressBar.fraction = fraction
+        place(progressBar, after: Self.sectionGap)
+        progressBar.reapplyThemeTree()
+    }
+
     private func renderFooter(isCritical: Bool) {
         skipButton.isHidden = isCritical
         switch state {
@@ -195,15 +199,24 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
             skipButton.isEnabled = true
             primaryButton.setTitle("Update")
             primaryButton.isEnabled = true
-        case .downloading:
-            skipButton.isEnabled = false
-            primaryButton.setTitle("Downloading\u{2026}")
-            primaryButton.isEnabled = false
+        case .downloading: renderBusyFooter("Downloading\u{2026}")
+        case .preparing: renderBusyFooter("Preparing\u{2026}")
+        case .retrying: renderBusyFooter("Checking\u{2026}")
+        case .failed:
+            skipButton.isHidden = true
+            primaryButton.setTitle("Try Again")
+            primaryButton.isEnabled = true
         case .ready:
             skipButton.isHidden = true
             primaryButton.setTitle("Relaunch")
             primaryButton.isEnabled = true
         }
+    }
+
+    private func renderBusyFooter(_ title: String) {
+        skipButton.isEnabled = false
+        primaryButton.setTitle(title)
+        primaryButton.isEnabled = false
     }
 
     private func addStatus(symbol: String, role: KeyPath<ChromeTheme, TerminalColor>, text: String) {
@@ -237,8 +250,11 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
     }
 
     private func answerPrimary() {
-        let isReady = if case .ready = state { true } else { false }
-        answer(isReady ? "Relaunch" : "Update") { $0.install() }
+        switch state {
+        case .failed: answer("Try Again") { $0.retry() }
+        case .ready: answer("Relaunch") { $0.install() }
+        case .offer, .downloading, .preparing, .retrying: answer("Update") { $0.install() }
+        }
     }
 
     private func answer(_ label: String, _ choice: (UpdateFlow) -> Void) {

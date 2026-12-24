@@ -17,12 +17,15 @@ final class UpdatePresenter {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.render() }
         }
+        flow.add(self)
         render()
     }
 
     isolated deinit {
         if let observer { NotificationCenter.default.removeObserver(observer) }
     }
+
+    var isShowingDialog: Bool { display?.updateNotes != nil }
 
     func openNotes() {
         guard let display, let state = UpdateCardView.State(flow) else { return }
@@ -45,7 +48,7 @@ final class UpdatePresenter {
         if let card = display.updateCard { return card.update(to: state) }
         var actions = UpdateCardView.Actions()
         actions.install = { [weak flow] in flow?.install() }
-        actions.later = { [weak flow] in flow?.later() }
+        actions.retry = { [weak flow] in flow?.retry() }
         actions.openNotes = { [weak self] in self?.openNotes() }
         display.showUpdateCard(UpdateCardView(state: state, actions: actions))
     }

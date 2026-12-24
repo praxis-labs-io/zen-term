@@ -54,16 +54,29 @@ final class UpdateCardTests {
         try #require(display.updateCard, "no update card")
     }
 
-    @Test func aCheckAfterLater_bringsTheCardBack() throws {
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-        try #require(button("Later", in: try card())).performClick(nil)
-        appUpdate.sessionEnded()
+    @Test func aClickInASecondWindow_neverAnswersTwice() throws {
+        let other = Display()
+        let otherPresenter = UpdatePresenter(
+            flow: UpdateFlow(appUpdate: appUpdate), display: other, openLink: { _ in })
+        defer { withExtendedLifetime(otherPresenter) {} }
+        let offer = Replies()
+        let ready = Replies()
 
-        let replies = Replies()
-        appUpdate.found(release, stage: .notDownloaded, reply: replies.reply)
-        try #require(button("Update", in: try card())).performClick(nil)
+        appUpdate.found(release, stage: .notDownloaded, reply: offer.reply)
+        let updates = [try #require(button("Update", in: try card())), try #require(otherButton("Update", on: other))]
+        for update in updates { update.performClick(nil) }
+        #expect(offer.choices == [.install])
 
-        #expect(replies.choices == [.install], "the fresh offer carries a live reply")
+        appUpdate.ready(reply: ready.reply)
+        let relaunches = [
+            try #require(button("Relaunch", in: try card())), try #require(otherButton("Relaunch", on: other)),
+        ]
+        for relaunch in relaunches { relaunch.performClick(nil) }
+        #expect(ready.choices == [.install])
+    }
+
+    private func otherButton(_ title: String, on display: Display) -> AppButton? {
+        display.updateCard.flatMap { button(title, in: $0) }
     }
 
     @Test func downloading_givesTheButtonsWayToProgress() throws {
@@ -73,7 +86,6 @@ final class UpdateCardTests {
 
         let card = try card()
         #expect(button("Update", in: card) == nil)
-        #expect(button("Later", in: card) == nil)
         #expect(texts(in: card).contains("45%"))
         #expect(card.progressBarForTesting.superview != nil)
     }

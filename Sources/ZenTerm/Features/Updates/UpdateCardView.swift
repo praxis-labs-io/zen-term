@@ -7,21 +7,28 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
     enum State: Equatable {
         case offer(AppUpdate.Release)
         case downloading(AppUpdate.Release?, fraction: Double?)
-        case ready(AppUpdate.Release)
+        case preparing(AppUpdate.Release?, fraction: Double?)
+        case ready(AppUpdate.Release?)
+        case failed(AppUpdate.Release?)
+        case retrying(AppUpdate.Release?)
 
         init?(_ flow: UpdateFlow) {
             switch flow.offer {
             case .available(let release): self = .offer(release)
             case .downloading(let release, let fraction): self = .downloading(release, fraction: fraction)
+            case .preparing(let release, let fraction): self = .preparing(release, fraction: fraction)
             case .ready(let release): self = .ready(release)
+            case .failed(let release): self = .failed(release)
+            case .retrying(let release): self = .retrying(release)
             case .upToDate, .couldNotCheck, nil: return nil
             }
         }
 
         var release: AppUpdate.Release? {
             switch self {
-            case .offer(let release), .ready(let release): return release
-            case .downloading(let release, _): return release
+            case .offer(let release): return release
+            case .downloading(let release, _), .preparing(let release, _): return release
+            case .ready(let release), .failed(let release), .retrying(let release): return release
             }
         }
 
@@ -29,22 +36,32 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
             switch self {
             case .offer(let release): return "ZenTerm \(release.version)"
             case .downloading(let release, _): return release.map { "ZenTerm \($0.version)" } ?? "Downloading Update"
-            case .ready(let release): return "\(release.version) Is Ready"
+            case .preparing(let release, _): return release.map { "ZenTerm \($0.version)" } ?? "Preparing Update"
+            case .ready(let release): return release.map { "\($0.version) Is Ready" } ?? "Update Is Ready"
+            case .failed: return "Couldn't Download Update"
+            case .retrying(let release): return release.map { "ZenTerm \($0.version)" } ?? "ZenTerm Update"
             }
         }
 
         var role: KeyPath<ChromeTheme, TerminalColor> {
-            switch self {
-            case .offer(let release): return release.isCritical ? \.warning : \.accent
-            case .downloading(let release, _): return release?.isCritical == true ? \.warning : \.accent
-            case .ready: return \.accent
+            if case .ready = self { return \.accent }
+            return release?.isCritical == true ? \.warning : \.accent
+        }
+
+        // The new fraction when only the progress moved, so a view can move its bar without a rebuild.
+        func progressTick(from old: State) -> Double?? {
+            switch (old, self) {
+            case (.downloading(let before, _), .downloading(let after, let fraction)) where before == after,
+                (.preparing(let before, _), .preparing(let after, let fraction)) where before == after:
+                return .some(fraction)
+            default: return nil
             }
         }
     }
 
     struct Actions {
         var install: () -> Void = {}
-        var later: () -> Void = {}
+        var retry: () -> Void = {}
         var openNotes: () -> Void = {}
     }
 
@@ -96,7 +113,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
     // A download tick only moves the bar: rebuilding per chunk would churn Auto Layout.
     func update(to newState: State) {
         guard newState != state else { return }
-        if case .downloading(let old, _) = state, case .downloading(let new, let fraction) = newState, old == new {
+        if let fraction = newState.progressTick(from: state) {
             state = newState
             progressBar.fraction = fraction
             percentLabel.stringValue = Self.percent(fraction)
@@ -117,14 +134,23 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
         case .offer(let release):
             addHeader(mark: Self.mark(release))
             if showsNotes { addNotes(release) } else { addOfferLine(release) }
-            addButtons(primary: "Update") { [weak self] in self?.actions.install() }
+            addButton("Update") { [weak self] in self?.actions.install() }
         case .downloading(let release, let fraction):
             addHeader(mark: Self.mark(release))
-            addProgress(fraction)
+            addProgress("Downloading", fraction)
+        case .preparing(let release, let fraction):
+            addHeader(mark: Self.mark(release))
+            addProgress("Preparing", fraction)
+        case .retrying(let release):
+            addHeader(mark: Self.mark(release))
+            addProgress("Checking", nil)
+        case .failed(let release):
+            addHeader(mark: Self.mark(release))
+            addButton("Try Again") { [weak self] in self?.actions.retry() }
         case .ready:
             addHeader(mark: Self.symbol("checkmark.circle"))
             addLine("Relaunch ZenTerm to finish.")
-            addButtons(primary: "Relaunch") { [weak self] in self?.actions.install() }
+            addButton("Relaunch") { [weak self] in self?.actions.install() }
         }
         needsLayout = true
     }
@@ -205,11 +231,11 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
         place(fullNotesLink(), after: ChromeMetrics.Spacing.s12)
     }
 
-    private func addProgress(_ fraction: Double?) {
+    private func addProgress(_ phase: String, _ fraction: Double?) {
         progressBar.fraction = fraction
         place(progressBar, after: ChromeMetrics.Spacing.s12, fills: true)
         progressBar.reapplyThemeTree()
-        progressLabel.stringValue = "Downloading"
+        progressLabel.stringValue = phase
         progressLabel.textColor = Theme.current.chrome.ink(.muted)
         percentLabel.stringValue = Self.percent(fraction)
         percentLabel.textColor = Theme.current.chrome.ink(.muted)
@@ -235,21 +261,12 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
         return label
     }
 
-    private func addButtons(primary title: String, onPrimary: @escaping () -> Void) {
-        let primary = AppButton(title: title, variant: .primary) {
+    private func addButton(_ title: String, onTap: @escaping () -> Void) {
+        let button = AppButton(title: title, variant: .primary) {
             Log.info("update card tap: \(title)", category: .update)
-            onPrimary()
+            onTap()
         }
-        let later = AppButton(title: "Later", variant: .muted) { [weak self] in
-            Log.info("update card tap: Later", category: .update)
-            self?.actions.later()
-        }
-        primary.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let row = NSStackView(views: [primary, later])
-        row.orientation = .horizontal
-        row.spacing = ChromeMetrics.Spacing.s6
-        row.distribution = .fill
-        place(row, after: ChromeMetrics.Spacing.s16, fills: true)
+        place(button, after: ChromeMetrics.Spacing.s16, fills: true)
     }
 
     private func place(_ view: NSView, after gap: CGFloat, fills: Bool = false) {

@@ -2,7 +2,7 @@ import AppKit
 import AppLog
 import Sparkle
 
-final class UpdateController {
+final class UpdateController: UpdateChecker {
     /// Only a packaged build carries `SUFeedURL`, so the updater stays inert in a `swift run` build.
     static var isSupported: Bool {
         Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil
@@ -23,10 +23,11 @@ final class UpdateController {
         let driver = ZenUpdateDriver()
         self.driver = driver
         self.updater = SPUUpdater(
-            hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: nil)
+            hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: driver)
         driver.appUpdate = appUpdate
         driver.announce = announce
-        _ = flow
+        driver.isDialogVisible = { [weak flow] in flow?.isDialogVisible ?? false }
+        appUpdate.checker = self
     }
 
     func start() {
@@ -61,6 +62,8 @@ final class UpdateController {
     static let updaterDidNotStartNotice = ToastContent(
         variant: .warning, title: "Couldn't Check for Updates",
         message: "The updater didn't start. See the log for details.")
+
+    var sessionInProgress: Bool { updater.sessionInProgress }
 
     func checkForUpdates() {
         guard started else {

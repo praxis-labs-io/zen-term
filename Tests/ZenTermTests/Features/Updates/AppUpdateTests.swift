@@ -29,7 +29,6 @@ final class AppUpdateTests: XCTestCase {
     func test_found_notDownloaded_isAvailable() {
         driver.found(release, stage: .notDownloaded, reply: { _ in })
         XCTAssertEqual(appUpdate.status, .available(release))
-        XCTAssertTrue(appUpdate.isInFlight)
     }
 
     func test_found_downloadedOrInstalling_isReady() {
@@ -53,10 +52,95 @@ final class AppUpdateTests: XCTestCase {
         driver.showDownloadDidReceiveData(ofLength: 50)
         XCTAssertEqual(appUpdate.status, .downloading(release, fraction: 0.25))
         driver.showDownloadDidStartExtractingUpdate()
-        XCTAssertEqual(appUpdate.status, .downloading(release, fraction: nil))
+        XCTAssertEqual(appUpdate.status, .preparing(release, fraction: nil), "the download's fraction is dropped")
         driver.showExtractionReceivedProgress(0.5)
+        XCTAssertEqual(appUpdate.status, .preparing(release, fraction: 0.5))
+    }
+
+    func test_aNewDownload_countsFromZero() {
+        driver.found(release, stage: .notDownloaded, reply: { _ in })
+        driver.showDownloadInitiated(cancellation: {})
+        driver.showDownloadDidReceiveExpectedContentLength(200)
+        driver.showDownloadDidReceiveData(ofLength: 150)
+
+        driver.showDownloadInitiated(cancellation: {})
+        XCTAssertEqual(appUpdate.status, .downloading(release, fraction: nil))
+        driver.showDownloadDidReceiveExpectedContentLength(100)
+        driver.showDownloadDidReceiveData(ofLength: 50)
         XCTAssertEqual(appUpdate.status, .downloading(release, fraction: 0.5))
-        XCTAssertTrue(appUpdate.isInFlight)
+    }
+
+    func test_anUnknownLength_hasNoFraction() {
+        driver.found(release, stage: .notDownloaded, reply: { _ in })
+        driver.showDownloadInitiated(cancellation: {})
+        driver.showDownloadDidReceiveData(ofLength: 50)
+        XCTAssertEqual(appUpdate.status, .downloading(release, fraction: nil))
+        driver.showDownloadDidReceiveExpectedContentLength(0)
+        driver.showDownloadDidReceiveData(ofLength: 50)
+        XCTAssertEqual(appUpdate.status, .downloading(release, fraction: nil))
+    }
+
+    func test_fractionsPastTheEnds_areClamped() {
+        driver.found(release, stage: .notDownloaded, reply: { _ in })
+        driver.showDownloadInitiated(cancellation: {})
+        driver.showDownloadDidReceiveExpectedContentLength(100)
+        driver.showDownloadDidReceiveData(ofLength: 150)
+        XCTAssertEqual(appUpdate.status, .downloading(release, fraction: 1))
+        driver.showExtractionReceivedProgress(1.5)
+        XCTAssertEqual(appUpdate.status, .preparing(release, fraction: 1))
+        driver.showExtractionReceivedProgress(-1)
+        XCTAssertEqual(appUpdate.status, .preparing(release, fraction: 0))
+    }
+
+    func test_aSessionWithNoRelease_neverNamesOne_andAdoptsTheRealOne() {
+        driver.showDownloadInitiated(cancellation: {})
+        XCTAssertEqual(appUpdate.status, .downloading(nil, fraction: nil))
+        driver.showDownloadDidStartExtractingUpdate()
+        XCTAssertEqual(appUpdate.status, .preparing(nil, fraction: nil))
+        driver.showReady(toInstallAndRelaunch: { _ in })
+        XCTAssertEqual(appUpdate.status, .ready(nil))
+
+        driver.found(release, stage: .installing, reply: { _ in })
+        XCTAssertEqual(appUpdate.status, .ready(release))
+    }
+
+    func test_install_movesTheStatus_beforeTheReplyGoesOut() {
+        for (stage, expected) in [
+            (SPUUserUpdateStage.notDownloaded, AppUpdate.Status.downloading(release, fraction: nil)),
+            (.downloaded, .preparing(release, fraction: nil)),
+        ] {
+            let seen = expectation(description: "stage \(stage.rawValue)")
+            driver.found(release, stage: stage) { [appUpdate] _ in
+                MainActor.assumeIsolated { XCTAssertEqual(appUpdate?.status, expected) }
+                seen.fulfill()
+            }
+            appUpdate.install()
+            wait(for: [seen], timeout: 1)
+        }
+    }
+
+    func test_theReadyReply_isItsOwn_andIsSpentOnce() {
+        let offer = Replies()
+        let ready = Replies()
+        driver.found(release, stage: .notDownloaded, reply: offer.reply)
+        appUpdate.install()
+        driver.showDownloadInitiated(cancellation: {})
+        appUpdate.install()
+        driver.showReady(toInstallAndRelaunch: ready.reply)
+        appUpdate.skip()
+        appUpdate.install()
+        appUpdate.install()
+        XCTAssertEqual(offer.choices, [.install])
+        XCTAssertEqual(ready.choices, [.install])
+    }
+
+    func test_aSecurityUpdate_cannotBeSkipped() {
+        let critical = AppUpdate.Release(version: "9.9.9", notes: [], notesURL: nil, isCritical: true)
+        let replies = Replies()
+        driver.found(critical, stage: .notDownloaded, reply: replies.reply)
+        appUpdate.skip()
+        XCTAssertEqual(replies.choices, [])
+        XCTAssertEqual(appUpdate.status, .available(critical))
     }
 
     func test_showReady_isReadyForTheFoundRelease() {
@@ -71,7 +155,6 @@ final class AppUpdateTests: XCTestCase {
         driver.showUpdateNotFoundWithError(failure, acknowledgement: {})
         driver.dismissUpdateInstallation()
         XCTAssertEqual(appUpdate.status, .upToDate)
-        XCTAssertFalse(appUpdate.isInFlight)
         XCTAssertEqual(notices, [ZenUpdateDriver.upToDateNotice.title])
     }
 
@@ -95,25 +178,12 @@ final class AppUpdateTests: XCTestCase {
         driver.found(release, stage: .downloaded, reply: { _ in })
         driver.showUpdateInstalledAndRelaunched(true, acknowledgement: {})
         XCTAssertNil(appUpdate.status)
-        XCTAssertFalse(appUpdate.isInFlight)
     }
 
-    func test_later_putsTheUpdateAway_atOnce_andOnceTheSessionEnds() {
-        for stage in [SPUUserUpdateStage.notDownloaded, .downloaded] {
-            let replies = Replies()
-            driver.found(release, stage: stage, reply: replies.reply)
-            appUpdate.answer(.dismiss)
-            XCTAssertEqual(replies.choices, [.dismiss], "\(stage)")
-            XCTAssertNil(appUpdate.status, "\(stage): Later clears the status before the session ends")
-            driver.dismissUpdateInstallation()
-            XCTAssertNil(appUpdate.status, "\(stage)")
-            XCTAssertFalse(appUpdate.isInFlight, "\(stage)")
-        }
-    }
-
-    func test_skip_clearsTheStatusOnceTheSessionEnds() {
+    func test_skip_clearsTheStatusAtOnce() {
         driver.found(release, stage: .notDownloaded, reply: { _ in })
-        appUpdate.answer(.skip)
+        appUpdate.skip()
+        XCTAssertNil(appUpdate.status)
         driver.dismissUpdateInstallation()
         XCTAssertNil(appUpdate.status)
     }
@@ -121,49 +191,25 @@ final class AppUpdateTests: XCTestCase {
     func test_aSpentReply_isNeverReused() {
         let replies = Replies()
         driver.found(release, stage: .notDownloaded, reply: replies.reply)
-        appUpdate.answer(.install)
-        appUpdate.answer(.install)
-        appUpdate.answer(.skip)
+        appUpdate.install()
+        appUpdate.install()
+        appUpdate.skip()
         XCTAssertEqual(replies.choices, [.install])
-    }
-
-    func test_backgroundErrorOrNotFound_afterLater_bringsNothingBack() {
-        driver.found(release, stage: .notDownloaded, reply: { _ in })
-        appUpdate.answer(.dismiss)
-        driver.dismissUpdateInstallation()
-        driver.showUpdaterError(failure, acknowledgement: {})
-        driver.dismissUpdateInstallation()
-        XCTAssertNil(appUpdate.status)
-        driver.showUpdateNotFoundWithError(failure, acknowledgement: {})
-        driver.dismissUpdateInstallation()
-        XCTAssertNil(appUpdate.status)
     }
 
     func test_aSkippedRelease_isNotCarriedIntoTheNextSession() {
         driver.found(release, stage: .notDownloaded, reply: { _ in })
-        appUpdate.answer(.skip)
+        appUpdate.skip()
         driver.dismissUpdateInstallation()
         driver.showReady(toInstallAndRelaunch: { _ in })
         XCTAssertNotEqual(appUpdate.status?.release, release)
-    }
-
-    func test_aCheckAfterLater_offersAgain_withALiveReply() {
-        driver.found(release, stage: .notDownloaded, reply: { _ in })
-        appUpdate.answer(.dismiss)
-        driver.dismissUpdateInstallation()
-
-        let fresh = Replies()
-        driver.found(release, stage: .notDownloaded, reply: fresh.reply)
-        XCTAssertEqual(appUpdate.status, .available(release))
-        appUpdate.answer(.install)
-        XCTAssertEqual(fresh.choices, [.install])
     }
 
     func test_theSessionEnding_spendsTheReply() {
         let replies = Replies()
         driver.showReady(toInstallAndRelaunch: replies.reply)
         driver.dismissUpdateInstallation()
-        appUpdate.answer(.install)
+        appUpdate.install()
         XCTAssertEqual(replies.choices, [])
         XCTAssertNil(appUpdate.status)
     }
@@ -171,7 +217,7 @@ final class AppUpdateTests: XCTestCase {
     private func relaunchRefused(retries: @escaping () -> Void) -> Replies {
         let replies = Replies()
         driver.found(release, stage: .downloaded, reply: replies.reply)
-        appUpdate.answer(.install)
+        appUpdate.install()
         driver.showInstallingUpdate(withApplicationTerminated: false, retryTerminatingApplication: retries)
         return replies
     }
@@ -180,54 +226,21 @@ final class AppUpdateTests: XCTestCase {
         var retries = 0
         let replies = relaunchRefused { retries += 1 }
 
-        appUpdate.answer(.install)
-        appUpdate.answer(.install)
+        appUpdate.install()
+        appUpdate.install()
 
         XCTAssertEqual(retries, 2)
         XCTAssertEqual(replies.choices, [.install], "the spent reply is never reused")
         XCTAssertEqual(appUpdate.status, .ready(release), "the card keeps offering Relaunch")
     }
 
-    func test_laterAfterARefusedQuit_hidesTheCard_andLeavesTheInstallToTheNextQuit() {
-        var retries = 0
-        let replies = relaunchRefused { retries += 1 }
-
-        appUpdate.answer(.dismiss)
-
-        XCTAssertNil(appUpdate.status)
-        XCTAssertTrue(appUpdate.isInFlight, "Sparkle still waits to install at the next quit")
-        XCTAssertEqual(replies.choices, [.install])
-        XCTAssertEqual(retries, 0, "Later never asks ZenTerm to quit")
-    }
-
-    func test_aCheckAfterLaterOnARefusedQuit_bringsTheCardBack_andRelaunchAsksToQuitAgain() {
-        var retries = 0
-        _ = relaunchRefused { retries += 1 }
-        appUpdate.answer(.dismiss)
-
-        driver.showUpdateInFocus()
-
-        XCTAssertEqual(appUpdate.status, .ready(release))
-        appUpdate.answer(.install)
-        XCTAssertEqual(retries, 1)
-    }
-
-    func test_aCheckWithNoQuitPending_changesNothing() {
-        driver.found(release, stage: .downloaded, reply: { _ in })
-        appUpdate.answer(.dismiss)
-
-        driver.showUpdateInFocus()
-
-        XCTAssertNil(appUpdate.status)
-    }
-
     func test_aTerminatedApp_isNeverAskedToQuitAgain() {
         var retries = 0
         driver.found(release, stage: .downloaded, reply: { _ in })
-        appUpdate.answer(.install)
+        appUpdate.install()
         driver.showInstallingUpdate(withApplicationTerminated: true) { retries += 1 }
 
-        appUpdate.answer(.install)
+        appUpdate.install()
 
         XCTAssertEqual(retries, 0)
     }
@@ -237,7 +250,7 @@ final class AppUpdateTests: XCTestCase {
         _ = relaunchRefused { retries += 1 }
 
         driver.dismissUpdateInstallation()
-        appUpdate.answer(.install)
+        appUpdate.install()
 
         XCTAssertEqual(retries, 0)
         XCTAssertNil(appUpdate.status)

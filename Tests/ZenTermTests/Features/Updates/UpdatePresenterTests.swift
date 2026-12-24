@@ -80,9 +80,9 @@ struct UpdatePresenterTests {
         let presenter = present(on: display)
         defer { withExtendedLifetime(presenter) {} }
 
-        appUpdate.notFound(userInitiated: true)
+        _ = appUpdate.notFound(userInitiated: true)
         #expect(display.updateCard == nil, "up to date is a toast")
-        appUpdate.failed(userInitiated: true)
+        _ = appUpdate.failed(userInitiated: true)
         #expect(display.updateCard == nil, "couldn't check is a toast")
     }
 
@@ -122,6 +122,43 @@ struct UpdatePresenterTests {
 
         appUpdate.installed()
         #expect(display.updateNotes == nil, "no offer, no page")
+    }
+
+    @Test func closingAndReopeningDuringTheWork_findsItWhereItIs() throws {
+        let display = Display()
+        let presenter = present(on: display)
+        defer { withExtendedLifetime(presenter) {} }
+        let replies = Replies()
+        appUpdate.found(release, stage: .notDownloaded, reply: replies.reply)
+        flow.install()
+        presenter.openNotes()
+        appUpdate.downloading(fraction: 0.3)
+
+        display.closeUpdateNotes()
+        appUpdate.downloading(fraction: 0.6)
+        presenter.openNotes()
+        #expect(display.updateNotes?.state == .downloading(release, fraction: 0.6))
+
+        display.closeUpdateNotes()
+        appUpdate.preparing(fraction: nil)
+        presenter.openNotes()
+        #expect(display.updateNotes?.state == .preparing(release, fraction: nil))
+        #expect(replies.choices == [.install])
+    }
+
+    @Test func aDialogInAnyWindow_isVisibleToTheFlow() {
+        let first = Display()
+        let second = Display()
+        let presenters = [present(on: first), present(on: second)]
+        defer { withExtendedLifetime(presenters) {} }
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+        #expect(!flow.isDialogVisible)
+
+        presenters[1].openNotes()
+        #expect(flow.isDialogVisible)
+
+        second.closeUpdateNotes()
+        #expect(!flow.isDialogVisible)
     }
 
     @Test func openingNotesWithNoOffer_showsNothing() {

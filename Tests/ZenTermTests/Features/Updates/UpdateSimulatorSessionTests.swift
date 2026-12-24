@@ -70,13 +70,6 @@ final class UpdateSimulatorSessionTests: XCTestCase {
         waitUntil(status == nil, "the simulated relaunch")
     }
 
-    func test_later_clearsTheOffer_andEndsTheSession() {
-        simulator.run(.offered)
-        simulator.flow.later()
-        XCTAssertNil(status)
-        waitUntil(!simulator.appUpdate.isInFlight, "the session to end")
-    }
-
     func test_skip_clearsTheOffer() {
         simulator.run(.offered)
         simulator.flow.skip()
@@ -111,6 +104,64 @@ final class UpdateSimulatorSessionTests: XCTestCase {
         XCTAssertNil(status, "the queued download was dropped")
     }
 
+    func test_anUnknownLength_neverShowsAFraction() {
+        simulator.run(.downloadingUnknownLength)
+        tick(3)
+        XCTAssertEqual(status, .downloading(UpdateSimulator.release, fraction: nil))
+    }
+
+    func test_preparing_isIndeterminateFirst_thenReady() {
+        simulator.run(.preparing)
+        tick(1)
+        XCTAssertEqual(status, .preparing(UpdateSimulator.release, fraction: nil))
+        tick(UpdateSimulator.ticksToReady)
+        XCTAssertTrue(isReady)
+    }
+
+    private func retryAfterFailure(_ scenario: UpdateSimulator.Scenario) {
+        simulator.run(scenario)
+        drainMainQueue()
+        XCTAssertEqual(status, .failed(UpdateSimulator.release), "premise: the failure outlives its session")
+        simulator.flow.retry()
+        XCTAssertEqual(status, .retrying(UpdateSimulator.release))
+        tick(UpdateSimulator.ticksToCheck)
+        drainMainQueue()
+    }
+
+    func test_retry_resumesTheDownload_throughToReady() {
+        retryAfterFailure(.failed)
+        XCTAssertEqual(status, .downloading(UpdateSimulator.release, fraction: 0))
+        tick(UpdateSimulator.ticksToReady)
+        XCTAssertEqual(status, .ready(UpdateSimulator.release))
+    }
+
+    func test_retry_findingANewerRelease_offersIt() {
+        retryAfterFailure(.failedRetryFindsNewer)
+        XCTAssertEqual(status, .available(UpdateSimulator.newerRelease))
+    }
+
+    func test_retry_findingNothing_clearsTheOffer() {
+        retryAfterFailure(.failedRetryFindsNothing)
+        XCTAssertEqual(status, .upToDate)
+    }
+
+    func test_retry_thatCannotCheck_canBeTriedAgain() {
+        retryAfterFailure(.failedRetryCannotCheck)
+        XCTAssertEqual(status, .failed(UpdateSimulator.release))
+        simulator.flow.retry()
+        XCTAssertEqual(status, .retrying(UpdateSimulator.release))
+    }
+
+    func test_clearDuringARetry_dropsIt() {
+        simulator.run(.failed)
+        drainMainQueue()
+        simulator.flow.retry()
+        simulator.run(.clear)
+        tick(UpdateSimulator.ticksToReady)
+        drainMainQueue()
+        XCTAssertNil(status)
+    }
+
     func test_theDebugMenu_listsEveryState_forTheAppDelegate() throws {
         let app = NSApplication.shared
         let saved = app.mainMenu
@@ -137,13 +188,4 @@ final class UpdateSimulatorSessionTests: XCTestCase {
         waitUntil(status == nil, "the retried quit to install")
     }
 
-    func test_laterOnAQuitRefusal_hidesTheCard() {
-        simulator.run(.readyQuitRefused)
-        simulator.flow.install()
-        drainMainQueue()
-
-        simulator.flow.later()
-
-        XCTAssertNil(status)
-    }
 }

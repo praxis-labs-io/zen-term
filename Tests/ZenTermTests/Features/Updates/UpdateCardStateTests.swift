@@ -22,8 +22,17 @@ struct UpdateCardStateTests {
         appUpdate.downloading(fraction: 0.4)
         #expect(UpdateCardView.State(flow) == .downloading(release, fraction: 0.4))
 
+        appUpdate.preparing(fraction: nil)
+        #expect(UpdateCardView.State(flow) == .preparing(release, fraction: nil))
+
         appUpdate.ready(reply: { _ in })
         #expect(UpdateCardView.State(flow) == .ready(release))
+
+        _ = appUpdate.failed(userInitiated: false)
+        #expect(UpdateCardView.State(flow) == .failed(release))
+
+        appUpdate.retry()
+        #expect(UpdateCardView.State(flow) == .retrying(release))
 
         appUpdate.installed()
         #expect(UpdateCardView.State(flow) == nil)

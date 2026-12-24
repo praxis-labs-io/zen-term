@@ -1683,23 +1683,28 @@ the frontmost one; turning it off yourself raises none.
 ## Updates
 
 `UpdateController` owns Sparkle's updater and one `AppUpdate`, the app-wide update status
-(available, downloading, ready, up to date, couldn't check, and the release's critical flag).
-`ZenUpdateDriver` maps Sparkle's callbacks onto it, and it posts `.appUpdateDidChange` on each
-change. Sparkle's reply is held apart from the status and is single-use: `AppUpdate.answer` spends
-it. Later clears the status as it forwards, so the offer leaves until Sparkle presents it again at
-its next check or the user runs Check for Updates. Once Relaunch has spent the reply, Sparkle sends
-the quit through `showInstallingUpdate`, and `AppUpdate` holds its retry. If the quit is refused, the
-card stays: Relaunch calls the retry, which sends the quit again, and Later hides the card and leaves
-the install to the next quit. Relaunch already told Sparkle to relaunch, so that quit reopens ZenTerm. The retry outlives Later, and Check for Updates in that session reaches
-`showUpdateInFocus`, which brings the ready card back. Any other choice with no live reply is ignored. When a session ends,
-only up to date and couldn't check stay.
+(available, downloading, preparing, ready, failed, retrying, up to date, couldn't check) and its release,
+which is missing when Sparkle never named one. `ZenUpdateDriver` maps Sparkle's callbacks onto it, and it
+posts `.appUpdateDidChange` on each change. Preparing is Sparkle's extraction and starts its own fraction.
 
-`UpdateFlow` is what the card and the notes page read and answer through. Every window renders it: an `UpdateCardView` above its sidebar footer while there is an offer
-(available, downloading or ready), and the notes page (`UpdateNotesOverlay`) when the card's Full
-Notes opens it in that window. While the sidebar is collapsed and its card is out of sight, an update
-button beside the window's sidebar toggle shows the offer. Its tooltip is the card's title and its dot
-the card's role (`UpdateCardView.State`), and it opens the notes page. Up to date and couldn't
-check are toasts in the key terminal window, else the frontmost one. The page dims the whole
+The offer and the ready update each carry a reply of their own, and Sparkle takes each once. `AppUpdate`
+spends a reply before it sends it and moves the status first, so a second window's click finds nothing to
+answer. Later answers nothing: it closes the notes page, and the offer, the work and the reply stand. Only
+Skip and a finished session clear an offer. Once Relaunch has spent its reply, Sparkle sends the quit through
+`showInstallingUpdate`, and `AppUpdate` holds its retry, which Relaunch may call each time a quit is refused.
+
+A failure after the person chose Update keeps the release as failed when Sparkle dismisses the session, and
+is a toast only when no window shows the notes page. Try Again shows as retrying at once, but its check waits
+for `didFinishUpdateCycleFor`, because Sparkle ignores a check while the failed session is still closing. The
+same version resumes on its fresh reply, a different one is offered for review, and one ready to install
+waits for Relaunch. No update clears the offer, and a failed check leaves Try Again.
+
+`UpdateFlow` is what the card and the notes page read and answer through. Every window renders it: an
+`UpdateCardView` above its sidebar footer while there is an offer (available through retrying), and the notes
+page (`UpdateNotesOverlay`) when the card's Full Notes opens it in that window. While the sidebar is collapsed
+and its card is out of sight, an update button beside the window's sidebar toggle shows the offer. Its tooltip
+is the card's title and its dot the card's role (`UpdateCardView.State`), and it opens the notes page. Up to
+date and couldn't check are toasts in the key terminal window, else the frontmost one. The page dims the whole
 window through `ModalShell.dimsWindow`.
 
 ## zen-server
