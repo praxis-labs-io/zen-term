@@ -4,9 +4,11 @@ import AppKit
 final class AgentsLayout: NSView {
     let pane: PanelHostView
     private var float: SurfaceFloatOverlay?
+    private weak var leaving: SurfaceFloatOverlay?
     private let area = NSLayoutGuide()
 
-    init(_ pane: PanelHostView) {
+    // `clearance` is the top the float leaves to the notice, so its header and controls are never under it.
+    init(_ pane: PanelHostView, clearance: CGFloat) {
         self.pane = pane
         super.init(frame: .zero)
         pane.translatesAutoresizingMaskIntoConstraints = false
@@ -19,7 +21,7 @@ final class AgentsLayout: NSView {
             pane.bottomAnchor.constraint(equalTo: bottomAnchor),
             area.leadingAnchor.constraint(equalTo: leadingAnchor),
             area.trailingAnchor.constraint(equalTo: trailingAnchor),
-            area.topAnchor.constraint(equalTo: topAnchor),
+            area.topAnchor.constraint(equalTo: topAnchor, constant: clearance),
             area.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
     }
@@ -29,6 +31,7 @@ final class AgentsLayout: NSView {
     // With a `home` it flies out of it, as a float does from its button.
     func open(_ next: SurfaceFloatOverlay, from home: FloatHome?) {
         close(to: nil)
+        leaving?.removeFromSuperview()
         float = next
         pane.floatCoverDidChange(true)
         pane.isFocused = false
@@ -38,11 +41,12 @@ final class AgentsLayout: NSView {
 
     // With a `home` it flies back into it. Without one it is gone at once.
     func close(to home: FloatHome?) {
-        guard let leaving = float else { return }
+        guard let closing = float else { return }
         float = nil
         pane.floatCoverDidChange(false)
         pane.isFocused = true
-        guard let home else { return leaving.removeFromSuperview() }
-        leaving.flyOut(to: home, swapping: false) { [weak leaving] in leaving?.removeFromSuperview() }
+        guard let home else { return closing.removeFromSuperview() }
+        leaving = closing
+        closing.flyOut(to: home, swapping: false) { [weak closing] in closing?.removeFromSuperview() }
     }
 }

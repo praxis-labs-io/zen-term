@@ -33,6 +33,9 @@ final class AgentsExample {
         stage = SampleStage(sidebar: Self.sidebar(read()), selection: read().selection)
     }
 
+    private static let noticeInset = ChromeMetrics.Spacing.s12
+    private var noticeClearance: CGFloat { Self.noticeInset + notice.fittingSize.height }
+
     var focusStops: [NSView] { [stage.sidebar, stage.tabs] + notice.actionStops }
 
     func start() {
@@ -43,8 +46,8 @@ final class AgentsExample {
         }
         stage.addSubview(notice)
         NSLayoutConstraint.activate([
-            notice.topAnchor.constraint(equalTo: stage.deck.topAnchor, constant: ChromeMetrics.Spacing.s12),
-            notice.trailingAnchor.constraint(equalTo: stage.deck.trailingAnchor, constant: -ChromeMetrics.Spacing.s12),
+            notice.topAnchor.constraint(equalTo: stage.deck.topAnchor, constant: Self.noticeInset),
+            notice.trailingAnchor.constraint(equalTo: stage.deck.trailingAnchor, constant: -Self.noticeInset),
         ])
         stage.assemble([render(from: nil)])
         stage.pause(tour)
@@ -126,7 +129,7 @@ final class AgentsExample {
         let transcript = play(demo.parent, on: players.parent) { [weak self] in self?.transcripts.helper }
         transcripts.parent = transcript
         let pane = SamplePane.make(demo.conversations[demo.parent].header, content: transcript, isFocused: true)
-        let next = AgentsLayout(pane)
+        let next = AgentsLayout(pane, clearance: noticeClearance)
         layout = next
         stage.deck.show(next, from: edge)
         _ = showHelper(delayed: edge != nil)
@@ -160,9 +163,11 @@ final class AgentsExample {
         let header = PaneHeader(content: demo.conversations[index].header, controls: [.minimize]) { [weak self] _ in
             self?.select(parent)
         }
-        let float = SurfaceFloatOverlay(card: ToolFloat.paneCard, content: transcript, header: header) { [weak self] in
-            self?.select(parent)
-        }
+        let float = SurfaceFloatOverlay(
+            content: transcript, widthFraction: ChromeMetrics.AgentSample.floatWidthShare,
+            heightFraction: ChromeMetrics.AgentSample.floatHeightShare, contentInset: ChromeMetrics.Spacing.s10,
+            cornerRadius: ChromeMetrics.Radius.surface, header: header
+        ) { [weak self] in self?.select(parent) }
         layout.open(float, from: animated ? home : nil)
     }
 
@@ -219,6 +224,7 @@ final class AgentsExample {
     // The notice goes away under the answer that was given, so the keyboard moves off it first. A click leaves it
     // nowhere, or the sidebar would hold the focus the person never put there.
     private func answerNotice(_ answer: (AgentsExample) -> Void) {
+        guard isNoticeShown else { return }
         if noticeHasKeyboard {
             let isTyped = NSApp.currentEvent?.type == .keyDown
             stage.window?.makeFirstResponder(isTyped ? stage.sidebar : nil)

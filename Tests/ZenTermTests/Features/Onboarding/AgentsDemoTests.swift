@@ -84,8 +84,18 @@ struct AgentsDemoTests {
         mounted.clock.advance(by: Self.replay - 0.1)
         #expect(!mounted.screen.demo.showsNotice)
         mounted.clock.advance(by: 0.1)
-        #expect(mounted.showsToast)
+        #expect(mounted.screen.demo.showsNotice)
         #expect(mounted.selection == Self.helper)
+    }
+
+    @Test(ReducedMotion(enabled: true)) func aDismissedNoticeLeavesTheScreenAndReturns() {
+        let mounted = Mounted()
+        mounted.dismiss?.performClick(nil)
+        #expect(!mounted.showsToast)
+        mounted.switchButton?.performClick(nil)
+        #expect(mounted.selection == Self.status)
+        mounted.clock.advance(by: Self.replay)
+        #expect(mounted.showsToast)
     }
 
     @Test func leavingTheWaitingAgentBringsTheNoticeBack() {
