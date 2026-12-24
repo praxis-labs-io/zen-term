@@ -89,6 +89,7 @@ struct PaneRunPlan {
         var request = launched(options, beside: target, caller: caller, launch: launch)
         request.labels = try labels(placement, options, beside: target, caller: caller, in: panes)
         request.labels[ServerLabel.pane] = String(token(freeToken(in: panes)))
+        if options.keep { request.labels[ServerLabel.kept] = "true" }
         if placement != .tab, let shown = shownTab(request.labels[ServerLabel.tab], in: panes.shown) {
             request.environment.merge(shown.environment ?? [:]) { $1 }
         }
@@ -140,6 +141,7 @@ struct PaneRunPlan {
             request.labels[ServerLabel.startedBy] = core
         }
         if options.outliveParent { request.labels[ServerLabel.outlivesParent] = "true" }
+        if options.keep { request.labels[ServerLabel.kept] = "true" }
         if let caller { request.setParent(caller.address) }
         request.outlivesParent = options.outliveParent
         request.task = options.task

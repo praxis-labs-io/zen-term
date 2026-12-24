@@ -103,7 +103,7 @@ public struct WaitResult: ControlPayload, Equatable {
         public let outputFile: String?
         public let endedByUser: String?
         public let pane: ListResult.Pane
-        /// Whether an agent closed the pane, for the short form. The JSON leaves it out.
+        /// Whether an agent closed the pane, for the short form and the exit code. The JSON leaves it out.
         public private(set) var closedByAgent = false
 
         public init(

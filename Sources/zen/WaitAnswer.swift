@@ -25,7 +25,9 @@ enum WaitAnswer {
         case .closed: return ZenFailure.programFailedCode
         case .url: return 0
         case .stopped, .exited, .output, .noChildren:
-            let exits = result.children?.map { ($0.reason, $0.exitCode) } ?? [(result.reason, result.exitCode)]
+            let exits =
+                result.children?.filter { !$0.closedByAgent }.map { ($0.reason, $0.exitCode) }
+                ?? [(result.reason, result.exitCode)]
             return exits.contains(where: failed) ? ZenFailure.programFailedCode : 0
         }
     }

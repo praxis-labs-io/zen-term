@@ -203,6 +203,7 @@ final class PaneRunPlanTests: XCTestCase {
         XCTAssertEqual(run.request.environment["PATH"], "/usr/bin:/App/bin")
         XCTAssertEqual(run.request.environment["ZEN_SOCK"], "/nav.sock")
         XCTAssertFalse(run.request.keep)
+        XCTAssertNil(run.request.labels[ServerLabel.kept])
         XCTAssertNil(run.request.restartShell)
     }
 
@@ -226,6 +227,7 @@ final class PaneRunPlanTests: XCTestCase {
         XCTAssertTrue(script.contains("133;D"), "a kept run reports no finish mark: \(script)")
         XCTAssertTrue(script.contains("exec /bin/zsh"), "a kept run drops its shell: \(script)")
         XCTAssertTrue(run.request.keep)
+        XCTAssertEqual(run.request.labels[ServerLabel.kept], "true")
         XCTAssertEqual(run.request.restartShell, ["/bin/zsh", "-l"])
     }
 

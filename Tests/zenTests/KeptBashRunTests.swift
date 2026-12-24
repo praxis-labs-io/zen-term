@@ -26,6 +26,7 @@ struct KeptBashRunTests {
         #expect(Array(run.request.argv.dropLast()) == [shell, "-l", "-i", "-c"])
         #expect(run.request.environment["GHOSTTY_RESOURCES_DIR"] == "/opt/ghostty")
         #expect(run.request.environment["ENV"] == nil)
+        #expect(run.request.labels[ServerLabel.kept] == "true")
         #expect(script.hasSuffix("exec \(shell) -l -i"))
         #expect(script.contains("exec \(shell) --posix -l -i") == integrated)
         #expect(script.contains("export GHOSTTY_BASH_INJECT=1;") == integrated)

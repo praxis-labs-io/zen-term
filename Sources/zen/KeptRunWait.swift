@@ -10,6 +10,20 @@ enum KeptRunWait: Equatable {
     // this waits in slices and stops between them.
     static let slice = 1
 
+    // A shell the user opened has no command to end, so a wait there holds until the shell exits.
+    static func ends(_ terminal: ServerTerminal, output: String?) -> Bool {
+        output == nil && terminal.labels[ServerLabel.kept] == "true"
+    }
+
+    static func run(
+        on address: String, through connection: ServerConnection, seconds: Int,
+        wait: (Int) async throws -> ServerWait
+    ) async throws -> KeptRunWait {
+        try await run(
+            seconds: seconds, isAtShell: { try await connection.terminal(address).foreground?.shell == true },
+            wait: wait)
+    }
+
     // At the shell, a wait of no seconds still answers for a program that reported a status before it ended.
     static func run(
         seconds: Int, isAtShell: () async throws -> Bool, wait: (Int) async throws -> ServerWait

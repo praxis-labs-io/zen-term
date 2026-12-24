@@ -23,6 +23,15 @@ struct KeptRunWaitTests {
         return (ending, waits)
     }
 
+    @Test func onlyAKeptRunsPaneEndsAtItsShell_andNotAWaitForText() throws {
+        let kept = try ServerTerminal.fixture(["labels": [ServerLabel.kept: "true"]])
+        let plain = try ServerTerminal.fixture(["labels": ["zen.pane": "34"]])
+
+        #expect(KeptRunWait.ends(kept, output: nil))
+        #expect(!KeptRunWait.ends(kept, output: "ready"))
+        #expect(!KeptRunWait.ends(plain, output: nil))
+    }
+
     @Test func aProgramThatNeverReportedEndsTheWaitOnceItsPaneIsAtTheShell() async throws {
         let run = try await run(seconds: 600, shellAt: 2)
 

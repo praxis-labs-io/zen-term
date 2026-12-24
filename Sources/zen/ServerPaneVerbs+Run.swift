@@ -39,9 +39,7 @@ extension ServerPaneVerbs {
                             caller: server.caller)
                     }
                     guard options.keep, output == nil else { return KeptRunWait.answered(try await wait(seconds)) }
-                    return try await KeptRunWait.run(
-                        seconds: seconds,
-                        isAtShell: { try await connection.terminal(address).foreground?.shell == true }, wait: wait)
+                    return try await KeptRunWait.run(on: address, through: connection, seconds: seconds, wait: wait)
                 }
             }
             var placedToken: Int?

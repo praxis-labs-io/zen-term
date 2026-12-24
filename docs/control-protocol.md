@@ -840,7 +840,9 @@ for a wait on this machine's server its `--timeout` plus 15 seconds), 2 usage,
 "ZenTerm is not running on this Mac. `zen pane focus` needs its window.", naming itself. A wait (`zen wait`, `zen pane send --wait`, `zen pane run --wait`) prints
 its answer, then exits 0 for `stopped`, `output`, `no_children` or `exited` with `exitCode` 0, 4 for `exited` with
 any other `exitCode` or none, 5 for `timeout` and 6 for `message`. A wait on `children` exits 4 when any child's
-`reason` is such an `exited`, unless the wait answered `timeout` or `message`.
+`reason` is such an `exited`, unless the wait answered `timeout` or `message`. It leaves out a child an agent
+closed, unless that close is the news that ended an `any` wait. `zen wait <pane>` exits 1 with no answer when a
+`--keep` pane is at its shell.
 
 `zen --version` prints the version of the ZenTerm.app it sits in, through a symlink too, or on a
 Linux machine the version of the release that installed it, and `0.0.0+src` for a build from source. A response whose `v` is newer than the protocol `zen`
@@ -1046,7 +1048,9 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   succeeds, zen sends `terminal.kill` with the caller, then closes the pane by its token. It needs
   a caller, so outside a pane
   it is a `bad_request`. `--output` takes a pane, not `--children`. A pane that runs no agent
-  answers when its program exits, not when a command at its shell prompt finishes.
+  answers when its program exits, not when a command at its shell prompt finishes. A pane labeled
+  `zen.kept`, without `--output`, ends its wait as `zen pane run --keep --wait` does: once the terminal's own
+  shell is in front, `zen` says so on stderr and exits 1.
 - The server notes a parent agent when a child it ran stops, blocks, works again or exits,
   wrapped in the child's envelope. The app sends no notes. An exit note says when a person
   ended the child: `ended when the user closed its pane` after a `terminal.kill` with
@@ -1169,7 +1173,7 @@ not the app runs, and prints `{"pane":34,"address":"t7"}`, with `first_task` whe
 - The terminal carries the labels the app places it by: `zen.place` (`float`, `tab`, or
   `right:<address>` and `down:<address>` for a split), `zen.tab`, `zen.workspace`, `zen.pane` (the
   next token after every token the server's terminals and the app's `view` hold), and `zen.name`,
-  `zen.parent` and `zen.outlive-parent` when it has them. The caller's terminal is its parent. A
+  `zen.parent` and `zen.outlive-parent` when it has them, and `zen.kept` with `--keep`. The caller's terminal is its parent. A
   lock file per server in the temporary folder records the last token a run took, so two runs at
   once never take the same one.
 - Without `--split` it opens a hidden float pane in the tab of `--pane` (the caller's by default),
