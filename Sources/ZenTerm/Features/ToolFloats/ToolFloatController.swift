@@ -156,6 +156,11 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         return liveFloats[ToolFloat.registryKey(id, in: currentTabID())]?.surface?.isBusy == true
     }
 
+    func holdsPage(_ id: String) -> Bool {
+        let live = liveFloats[id] ?? liveFloats[ToolFloat.registryKey(id, in: currentTabID())]
+        return live?.content.page != nil
+    }
+
     func surfaceID(_ id: String) -> SurfaceID? {
         let live = liveFloats[id] ?? liveFloats[ToolFloat.registryKey(id, in: currentTabID())]
         guard let surface = live?.surface ?? (activeID == id ? shownSurface : nil) else {

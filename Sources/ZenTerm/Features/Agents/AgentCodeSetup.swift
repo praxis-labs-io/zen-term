@@ -2,7 +2,10 @@ import AgentSetup
 import Foundation
 
 enum AgentCodeSetup {
-    enum Change { case install, remove }
+    enum Change {
+        case install, remove
+        case installIfMissing(resuming: Bool)
+    }
 
     enum Startup: Equatable {
         case notInstalled
@@ -23,6 +26,20 @@ enum AgentCodeSetup {
         PathDisplay.abbreviatingHome(agent.configRoot(environment: environment(for: agent)).path)
     }
 
+    static func summary(for agent: ManagedAgent, state: AgentSetupState) -> String {
+        let folder = folderName(for: agent)
+        if state == .newer, !agent.permitsReplacingEdits {
+            return "Installed by a newer ZenTerm"
+        }
+        switch agent {
+        case .claude: return "Skill and session hook in \(folder)"
+        case .pi:
+            return state == .conflict
+                ? "Move skills/zen/SKILL.md out of \(folder)" : "Extension in \(folder)"
+        case .agy: return "Plugin in \(folder)"
+        }
+    }
+
     static func refresh(
         _ agent: ManagedAgent, applying change: Change? = nil,
         completion: @escaping (Result<AgentSetupState, AgentSetupError>) -> Void
@@ -32,6 +49,7 @@ enum AgentCodeSetup {
             case .install:
                 if agent == .pi, try setup.state() == .newer { return .newer }
                 _ = try setup.install()
+            case .installIfMissing(let resuming): return try setup.installIfMissing(resuming: resuming)
             case .remove: _ = try setup.remove()
             case nil: break
             }

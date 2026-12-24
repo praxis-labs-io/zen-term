@@ -19,6 +19,7 @@ class ModalShell: NSView, ThemeReapplying {
     private let onDismiss: (() -> Void)?
     private var gate = DismissGate()
     private let placement: Placement
+    private var preferredWidth: NSLayoutConstraint?
     private var pinnedTop: NSLayoutConstraint?
     private var pinnedBottom: NSLayoutConstraint?
     private(set) lazy var confirm = ConfirmSlot(over: self)
@@ -51,6 +52,7 @@ class ModalShell: NSView, ThemeReapplying {
 
         let cardWidth = card.widthAnchor.constraint(equalToConstant: width)
         cardWidth.priority = .defaultHigh
+        preferredWidth = cardWidth
         NSLayoutConstraint.activate([
             backdrop.leadingAnchor.constraint(equalTo: leadingAnchor),
             backdrop.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -90,6 +92,11 @@ class ModalShell: NSView, ThemeReapplying {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    // For a card laid out in a page: below the window's own size, so a narrow window narrows it instead of growing.
+    func yieldWidthToWindow() {
+        preferredWidth?.priority = .dragThatCannotResizeWindow
+    }
 
     // A closing or quitting window keeps its modal in place, so work a modal started stops on the teardown itself.
     func windowWillTearDown() {}

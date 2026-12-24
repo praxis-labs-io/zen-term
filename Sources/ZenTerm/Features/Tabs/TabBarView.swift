@@ -8,6 +8,7 @@ struct TabBarItem {
     let isActive: Bool
     let indicator: TabChip.Indicator?
     var process: ProcessIcon?
+    var isClosable = true
 }
 
 // Chips are framed by hand: inside a scroll view an `NSStackView`'s intrinsic width is not authoritative.
@@ -27,7 +28,7 @@ final class TabBarView: NSView, ThemeReapplying {
     private let scrollView = FadingScrollView(axis: .horizontal)
     private let docView = NSView()
     // Kept per tab across renders: rebuilding blinked the hovered chip's tooltip on every title poll.
-    private var chips: [TerminalTabChip] = []
+    private(set) var chips: [TerminalTabChip] = []
     private let pill = CALayer()
     private var activeTabID: TabID?
     // A move changes the slot but not the active tab; only this separates it from a title poll.
@@ -109,7 +110,7 @@ final class TabBarView: NSView, ThemeReapplying {
                 }()
             chip.update(
                 index: item.index, title: item.title, isCurrent: item.isActive,
-                indicator: item.indicator, process: item.process)
+                isClosable: item.isClosable, indicator: item.indicator, process: item.process)
             next.append(chip)
             if item.isActive { activeChip = chip }
         }

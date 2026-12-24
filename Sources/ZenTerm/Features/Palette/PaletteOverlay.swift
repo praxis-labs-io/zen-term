@@ -115,6 +115,15 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
     private var laidOutRows: [LaidOutRow] = []
     var laidOutIdentities: [AnyHashable?] { laidOutRows.map(\.id) }
+    // Shown as an example with no session behind it: the height holds, no scroller or actions show and only Escape cancels.
+    var presentsSample = false {
+        didSet {
+            guard presentsSample != oldValue else { return }
+            if presentsSample { yieldWidthToWindow() }
+            scrollView.hasVerticalScroller = !presentsSample
+            reapplyKeymap()
+        }
+    }
     private(set) var selected = 0
     // False once an arrow or the pointer moved the selection. A subclass that reselects across a refresh carries it over.
     var selectionIsDefault = true
@@ -410,7 +419,8 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
         emptyLabel.isHidden = count != 0
         if count == 0 { emptyLabel.stringValue = emptyText(for: currentQuery) }
-        setListHeight(count == 0 ? Self.emptyListHeight : min(total + 2 * listVerticalInset, Self.maxListHeight))
+        let fitted = count == 0 ? Self.emptyListHeight : min(total + 2 * listVerticalInset, Self.maxListHeight)
+        setListHeight(presentsSample ? Self.maxListHeight : fitted)
         selected = defaultSelectionIndex()
         selectionIsDefault = true
         updateHighlight()
@@ -453,6 +463,26 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     var rowViews: [PaletteRowView] { laidOutRows.map(\.view) }
+
+    var queryField: NSTextField { searchField }
+
+    func resetQuery() {
+        searchField.stringValue = ""
+        queryDidChange()
+        refreshRows()
+        stopScroll()
+        scrollView.contentView.scroll(to: .zero)
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+    }
+
+    private func queryDidChange() {
+        guard currentQuery != appliedQuery else { return }
+        appliedQuery = currentQuery
+        actionsMenu.close()
+        for row in rowViews { Motion.Pickers.settle(row) }
+        applyFilter(query: appliedQuery)
+        reloadRows()
+    }
 
     var currentQuery: String { String(searchField.stringValue.drop(while: \.isWhitespace)) }
 
@@ -532,10 +562,15 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     private func hasActions(at index: Int) -> Bool {
-        offersActions && menuGroups(at: index).joined().contains { $0.shortcut != .returnKey }
+        !presentsSample && offersActions && menuGroups(at: index).joined().contains { $0.shortcut != .returnKey }
     }
 
-    func owns(_ chord: Chord) -> Bool { offersActions && chord == Self.actionsChord }
+    func owns(_ chord: Chord) -> Bool { !presentsSample && offersActions && chord == Self.actionsChord }
+
+    // The backdrop's click. A sample has nowhere to close to.
+    override func dismiss() {
+        if !presentsSample { super.dismiss() }
+    }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard !isDismissing, let chord = Chord(event: event), owns(chord) else {
@@ -596,7 +631,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     override func animateIn() {
         super.animateIn()
         revealSelectionOnPresent()
-        transition.open(shownRows())
+        if !presentsSample { transition.open(shownRows()) }
     }
 
     func takePlace(of previous: PaletteOverlay) {
@@ -661,7 +696,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     // Nil while the selection is scrolled out of sight.
-    private var selectionFrameInWindow: NSRect? {
+    var selectionFrameInWindow: NSRect? {
         guard selectedRow != nil, let frame = fillSlide.shownFrame(of: .highlight) else { return nil }
         let clip = scrollView.contentView
         guard clip.convert(frame, from: rowsStack).intersects(clip.bounds) else { return nil }
@@ -676,7 +711,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     // Slides the highlight to the selected row from where another panel drew its own.
-    private func glideSelection(fromWindow frame: NSRect) {
+    func glideSelection(fromWindow frame: NSRect) {
         glideSelection(from: rowsStack.convert(frame, from: nil))
     }
 
@@ -719,11 +754,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 extension PaletteOverlay: NSTextFieldDelegate {
     func controlTextDidChange(_ obj: Notification) {
         settlePresentation()
-        guard currentQuery != appliedQuery else { return }
-        appliedQuery = currentQuery
-        actionsMenu.close()
-        applyFilter(query: appliedQuery)
-        reloadRows()
+        queryDidChange()
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {

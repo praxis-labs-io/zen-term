@@ -6,6 +6,7 @@ final class LayoutRow: NSView, ThemeReapplying {
     private let captionLabel: NSTextField
     private let descriptionLabel: NSTextField?
     private let messageLabel = FormErrorLabel()
+    let withoutMessage = NSLayoutGuide()
     private(set) var messageKind: MessageKind?
     var isDimmed = false { didSet { reapplyTheme() } }
 
@@ -35,7 +36,10 @@ final class LayoutRow: NSView, ThemeReapplying {
         stack.spacing = ChromeMetrics.Spacing.s2
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
+        addLayoutGuide(withoutMessage)
         var constraints = [
+            withoutMessage.topAnchor.constraint(equalTo: topAnchor),
+            withoutMessage.bottomAnchor.constraint(equalTo: controls.bottomAnchor),
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
             stack.topAnchor.constraint(equalTo: topAnchor),
