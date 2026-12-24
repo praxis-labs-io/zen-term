@@ -429,9 +429,10 @@ exiting, or the window closing. A close that would end a running child is refuse
 `force`, and its `details` list that child; the app's close confirmation names it too. A
 parent's own `pane.close` on its child is not refused over the child's work (`pane.close`).
 A pane whose terminal is labeled `zen.outlive-parent` stays open when its parent closes; it then
-has no `parent`. A float pane also closes once no agent runs in its parent or any pane above it,
-so the agent above it exiting closes it even when that agent's pane stays open; that close is not
-refused over its work. An agent that quits while its pane stays open closes nothing else.
+has no `parent`. A float pane also closes once no agent runs in its parent or any pane above it.
+Closing the pane of the last agent above it closes it, even under a pane that outlives that agent,
+and is refused over its work as over a child's, from the closed pane's `parent` too. That agent
+exiting closes it even when the agent's pane stays open, and is not refused. An agent that quits while its pane stays open closes nothing else.
 
 ### `pane.snapshot`
 

@@ -20,4 +20,21 @@ enum AgentLineage {
             return (float.scope, float.token)
         }
     }
+
+    static func floatsLosingAgents(
+        floats: [(token: Int, parent: Int?)], closing: Set<Int>, pane: (Int) -> (parent: Int?, runsAgent: Bool)?
+    ) -> [Int] {
+        floats.filter { float in
+            guard let parent = float.parent else { return false }
+            var reachesClosing = false
+            let agent = agentPane(atOrAbove: parent) { token in
+                guard !closing.contains(token) else {
+                    reachesClosing = true
+                    return nil
+                }
+                return pane(token)
+            }
+            return reachesClosing && agent == nil
+        }.map(\.token)
+    }
 }
