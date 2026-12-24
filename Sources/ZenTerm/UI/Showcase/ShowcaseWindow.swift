@@ -136,18 +136,37 @@ final class ShowcaseWindow: NSWindow {
         return editor
     }
 
+    static func containingStop(of responder: NSResponder?, in stops: [NSView]) -> Int? {
+        var ancestor = (responder as? NSView)?.superview
+        while let view = ancestor {
+            if let index = stops.firstIndex(where: { $0 === view }) { return index }
+            ancestor = view.superview
+        }
+        return nil
+    }
+
+    static func nextStop(in focusStops: [NSView], window: NSWindow, shift: Bool) -> NSView? {
+        let stops = focusStops.filter {
+            $0.window === window && !$0.isHiddenOrHasHiddenAncestor && $0.acceptsFirstResponder
+        }
+        let current =
+            stops.firstIndex { KeyboardFocus.isFocused($0, in: window) }
+            ?? containingStop(of: window.firstResponder, in: stops)
+        return KeyboardFocus.step(from: current, delta: shift ? -1 : 1, count: stops.count, wrap: true).map {
+            stops[$0]
+        }
+    }
+
     override func sendEvent(_ event: NSEvent) {
         if isDismissing && event.type == .keyDown { return }
         if event.type == .keyDown, case .tab(let shift) = KeyboardFocus.key(for: event),
             event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
             !focusStops.isEmpty
         {
-            let stops = focusStops.filter { !$0.isHiddenOrHasHiddenAncestor && $0.acceptsFirstResponder }
-            let current = stops.firstIndex { KeyboardFocus.isFocused($0, in: self) }
-            if let next = KeyboardFocus.step(from: current, delta: shift ? -1 : 1, count: stops.count, wrap: true) {
-                guard makeFirstResponder(stops[next]) else { return }
-                (stops[next] as? ShowcaseAction)?.showKeyboardFocus()
-                (stops[next].enclosingScrollView as? FadingScrollView)?.reveal(stops[next])
+            if let next = Self.nextStop(in: focusStops, window: self, shift: shift) {
+                guard makeFirstResponder(next) else { return }
+                (next as? ShowcaseAction)?.showKeyboardFocus()
+                (next.enclosingScrollView as? FadingScrollView)?.reveal(next)
             }
             return
         }

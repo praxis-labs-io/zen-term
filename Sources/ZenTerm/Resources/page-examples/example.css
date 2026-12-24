@@ -1,7 +1,6 @@
 * { box-sizing: border-box }
 :root {
     color-scheme: var(--zen-color-scheme);
-    scrollbar-width: thin;
     background: var(--zen-background);
     color: var(--zen-ink-normal);
     font: var(--zen-size-body)/1.5 var(--zen-font-text);

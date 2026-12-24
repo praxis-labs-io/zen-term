@@ -191,19 +191,27 @@ public final class PageSurface: NSObject, ServedPage {
         return webView
     }
 
-    // The web view a load can start in now, nil while it is not made or the cover's image is still being read.
-    #if DEBUG
-        public convenience init(example: Data, theme: [String: String], markdown: PageMarkdown? = nil) {
-            self.init()
-            self.theme = theme
-            let document = PageExample(example, markdown: markdown)
-            let view = document.makeView(theme: theme)
-            made = view
-            frame.fill(with: view)
-            awaited = view.load(URLRequest(url: document.url))
-        }
-    #endif
+    public convenience init(
+        example: Data, theme: [String: String], markdown: PageMarkdown? = nil,
+        onFocusChange: @escaping (Bool) -> Void
+    ) {
+        self.init()
+        self.theme = theme
+        let document = PageExample(example, markdown: markdown)
+        let view = document.makeView(theme: theme)
+        view.onFocus = { onFocusChange(true) }
+        view.onResign = { onFocusChange(false) }
+        made = view
+        frame.fill(with: view)
+        awaited = view.load(URLRequest(url: document.url))
+    }
 
+    public func setExampleBackground(_ color: NSColor) {
+        guard let made, made.navigationDelegate is PageExample else { return }
+        made.underPageBackgroundColor = color
+    }
+
+    // The web view a load can start in now, nil while it is not made or the cover's image is still being read.
     var readyWebView: WKWebView? { cover.isLoading ? nil : made }
 
     private func startDeferredNavigation(in webView: WKWebView) {
