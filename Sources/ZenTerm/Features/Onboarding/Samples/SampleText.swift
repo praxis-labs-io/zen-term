@@ -38,37 +38,55 @@ final class SampleText: NSTextField, ThemeReapplying {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     func reapplyTheme() {
-        let font = Self.font
+        let metrics = Self.metrics()
         let style = NSMutableParagraphStyle()
-        style.minimumLineHeight = Self.cellSize.height
-        style.maximumLineHeight = Self.cellSize.height
+        style.minimumLineHeight = metrics.cellSize.height
+        style.maximumLineHeight = metrics.cellSize.height
         style.lineBreakMode = wraps ? .byWordWrapping : .byTruncatingTail
         let text = NSMutableAttributedString()
         for (index, line) in lines.enumerated() {
-            if index > 0 { text.append(NSAttributedString(string: "\n", attributes: [.font: font])) }
-            for span in line { text.append(Self.styled(span)) }
+            if index > 0 { text.append(NSAttributedString(string: "\n", attributes: [.font: metrics.font])) }
+            for span in line { text.append(Self.styled(span, metrics: metrics)) }
         }
         text.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: text.length))
         attributedStringValue = text
     }
 
-    static func styled(_ span: Span) -> NSAttributedString {
-        let font = font
-        let shown = isBold(span.tone) ? NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) : font
+    static func styled(_ span: Span) -> NSAttributedString { styled(span, metrics: metrics()) }
+
+    private static func styled(_ span: Span, metrics: Metrics) -> NSAttributedString {
+        let shown = isBold(span.tone) ? metrics.boldFont : metrics.font
         return NSAttributedString(string: span.text, attributes: [.foregroundColor: color(span.tone), .font: shown])
     }
 
-    private static var font: NSFont {
-        let mono = ChromeType.font(.body, face: .mono)
-        return NSFont(name: Theme.current.terminal.fontName, size: mono.pointSize) ?? mono
+    private struct MetricsKey: Hashable {
+        let fontName: String
+        let pointSize: CGFloat
     }
 
-    static var cellSize: NSSize {
-        let font = font
-        return NSSize(
+    private struct Metrics {
+        let font: NSFont
+        let boldFont: NSFont
+        let cellSize: NSSize
+    }
+
+    private static var cachedMetrics: [MetricsKey: Metrics] = [:]
+
+    private static func metrics() -> Metrics {
+        let mono = ChromeType.font(.body, face: .mono)
+        let key = MetricsKey(fontName: Theme.current.terminal.fontName, pointSize: mono.pointSize)
+        if let hit = cachedMetrics[key] { return hit }
+        let font = NSFont(name: key.fontName, size: key.pointSize) ?? mono
+        let boldFont = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
+        let cellSize = NSSize(
             width: ("0" as NSString).size(withAttributes: [.font: font]).width,
             height: NSLayoutManager().defaultLineHeight(for: font).rounded(.up))
+        let value = Metrics(font: font, boldFont: boldFont, cellSize: cellSize)
+        cachedMetrics[key] = value
+        return value
     }
+
+    static var cellSize: NSSize { metrics().cellSize }
 
     private static func isBold(_ tone: Tone) -> Bool {
         switch tone {

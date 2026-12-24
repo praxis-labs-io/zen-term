@@ -184,22 +184,16 @@ struct ToolsDemoTests {
         let mounted = try Mounted()
         mounted.clock.advance(by: Motion.Sample.arrival)
         #expect(mounted.screen.demo.files.count == 2)
+        mounted.lazygit.keyDown(with: try TypedKey.arrowDown.event())
+        #expect(mounted.screen.demo.file == 1)
+        mounted.lazygit.keyDown(with: try TypedKey.arrowUp.event())
+        #expect(mounted.screen.demo.file == 0)
         mounted.lazygit.onSelect?(2)
         #expect(mounted.screen.demo.file == 0)
         mounted.lazygit.onSelect?(1)
         mounted.clock.advance(by: 10)
         #expect(mounted.screen.demo.files.count == 3)
         #expect(mounted.screen.demo.file == 1)
-        mounted.lifetime.cancel()
-    }
-
-    @Test func arrowsWalkTheFiles() throws {
-        let mounted = try Mounted()
-        mounted.clock.advance(by: Motion.Sample.arrival)
-        mounted.lazygit.keyDown(with: try TypedKey.arrowDown.event())
-        #expect(mounted.screen.demo.file == 1)
-        mounted.lazygit.keyDown(with: try TypedKey.arrowUp.event())
-        #expect(mounted.screen.demo.file == 0)
         mounted.lifetime.cancel()
     }
 
