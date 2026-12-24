@@ -16,8 +16,10 @@ final class SampleStage: NSView {
         if let focusAction { trackFocus(focusAction, false) }
         focusAction?.onFocusChange = nil
         focusAction?.isKeyboardFocusable = false
+        focusAction?.focusesOnClick = true
         focusAction = button
         button?.isKeyboardFocusable = true
+        button?.focusesOnClick = false
         button?.onFocusChange = { [weak self, weak button] held in
             if let button { self?.trackFocus(button, held) }
         }

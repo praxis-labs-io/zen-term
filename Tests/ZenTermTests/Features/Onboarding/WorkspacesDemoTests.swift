@@ -47,7 +47,8 @@ struct WorkspacesDemoTests {
         for workspace in [0, 2] {
             sidebar.onSelect?(workspace)
             let action = try #require(page.orderedFocusStops().last as? IconButton)
-            #expect(action.acceptsFirstResponder)
+            #expect(action.acceptsFocus(during: .keyDown))
+            #expect(!action.acceptsFocus(during: .leftMouseDown))
             #expect(!screen.demo.session.isExpanded)
             action.onClick()
             #expect(screen.demo.session.isExpanded)
