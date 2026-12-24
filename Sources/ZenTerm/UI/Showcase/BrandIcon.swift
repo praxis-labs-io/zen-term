@@ -57,7 +57,6 @@ final class BrandIcon {
                 sharp.contents = nil
                 layer.insertSublayer(soft.face, below: sharp)
                 sharp.addSublayer(clear.face)
-                // Clip the sweep with the artwork itself. The rounded facet's corners are not the tile's contour.
                 facet.isHidden = true
                 clear.face.addSublayer(sheen)
                 soft.face.isHidden = resolved

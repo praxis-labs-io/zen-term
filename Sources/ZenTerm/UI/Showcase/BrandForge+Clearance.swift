@@ -20,7 +20,6 @@ extension BrandForge {
                 context.scaleBy(x: 1, y: -1)
                 context.setLineCap(.round)
                 context.setLineJoin(.round)
-                // Leave half a stroke of clear space around the ink for the spark's radius.
                 let steps = Int(ceil(width))
                 for step in 1...steps {
                     let t = CGFloat(step) / CGFloat(steps)
