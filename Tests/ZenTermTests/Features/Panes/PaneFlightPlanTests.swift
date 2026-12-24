@@ -32,6 +32,16 @@ struct PaneFlightPlanTests {
             ])
     }
 
+    @Test func theVisibleOccupantLeadsWhenTheOtherOccupantHasNoVisibleEndpoint() {
+        let step = PaneFlightPlan.Step(token: 2, start: right, end: left, lifts: true)
+        #expect(PaneFlightPlan.steps(from: [2: right], to: [1: right, 2: left], moving: 1, fallback: 2) == [step])
+        #expect(PaneFlightPlan.steps(from: [1: left, 2: right], to: [2: left], moving: 1, fallback: 2) == [step])
+        #expect(PaneFlightPlan.steps(from: [2: right], to: [1: right], moving: 1, fallback: 2).isEmpty)
+        let exchange = PaneFlightPlan.steps(
+            from: [1: left, 2: right], to: [1: right, 2: left], moving: 1, fallback: 2)
+        #expect(exchange.filter(\.lifts).map(\.token) == [1])
+    }
+
     @Test func aSettledLayoutDoesNotAnimate() {
         let frames = [1: left, 2: right]
         #expect(PaneFlightPlan.steps(from: frames, to: frames, moving: 1).isEmpty)

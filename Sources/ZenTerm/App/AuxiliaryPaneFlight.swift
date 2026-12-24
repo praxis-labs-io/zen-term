@@ -18,17 +18,20 @@ struct AuxiliaryPaneFlight {
         {
             cards[scratch.token] = overlay.cardView
         }
-        guard let flight = TabPaneFlight(in: window.window, tab: tab, moving: token, including: cards)
+        let displaced = plan.place.container.flatMap {
+            PaneHandover.occupant(of: $0, tab: { _ in tab }, floats: window.floats)
+        }
+        let occupants = Set([plan.pane.token, displaced?.token].compactMap(\.self))
+        let fallback = occupants.first { $0 != token }
+        guard
+            let flight = TabPaneFlight(in: window.window, tab: tab, moving: token, fallback: fallback, including: cards)
         else { return nil }
         self.flight = flight
         self.tab = tab
         floats = window.floats
         tabID = holder
         touchesScratch = plan.touchesScratch
-        let displaced = plan.place.container.flatMap {
-            PaneHandover.occupant(of: $0, tab: { _ in tab }, floats: window.floats)
-        }
-        occupants = Set([plan.pane.token, displaced?.token].compactMap(\.self))
+        self.occupants = occupants
     }
 
     func play() {
