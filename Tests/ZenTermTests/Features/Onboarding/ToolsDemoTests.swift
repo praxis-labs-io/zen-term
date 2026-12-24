@@ -58,7 +58,7 @@ struct ToolsDemoTests {
         mounted.lifetime.cancel()
     }
 
-    @Test func aMinimizedToolKeepsItsPlaceAndFile() throws {
+    @Test func aMinimizedToolRestoresItsPlaceAndFileThroughEitherControl() throws {
         let mounted = try Mounted()
         mounted.clock.advance(by: Motion.Sample.arrival)
         mounted.lazygit.onSelect?(1)
@@ -68,19 +68,14 @@ struct ToolsDemoTests {
         #expect(mounted.screen.demo.file == 1)
         mounted.lazygitButton.onClick()
         #expect(mounted.screen.demo.place == .init(float: .lazygit))
+        mounted.lazygitButton.onClick()
+        #expect(mounted.screen.demo.isMinimized)
+        try mounted.choose(.lazygit)
+        #expect(mounted.screen.demo.place == .init(float: .lazygit))
         try mounted.choose(.scratch)
         try mounted.choose(.dock)
         try mounted.choose(.lazygit)
         #expect(mounted.screen.demo.file == 1)
-        mounted.lifetime.cancel()
-    }
-
-    @Test func choosingAMinimizedToolAgainRestoresIt() throws {
-        let mounted = try Mounted()
-        mounted.clock.advance(by: Motion.Sample.arrival)
-        mounted.lazygitButton.onClick()
-        try mounted.choose(.lazygit)
-        #expect(mounted.screen.demo.place == .init(float: .lazygit))
         mounted.lifetime.cancel()
     }
 

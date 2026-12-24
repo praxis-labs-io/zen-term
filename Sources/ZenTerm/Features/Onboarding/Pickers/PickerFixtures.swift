@@ -5,14 +5,11 @@ enum PickerFixtures {
     static func picker(
         _ example: PickerExample, report: @escaping (String) -> Void, onCancel: @escaping () -> Void
     ) -> PaletteOverlay {
-        let picker =
-            switch example {
-            case .workspaces: workspaces(report: report, onCancel: onCancel)
-            case .agents: agents(report: report, onCancel: onCancel)
-            case .commands: commands(report: report, onCancel: onCancel)
-            }
-        picker.presentsSample = true
-        return picker
+        switch example {
+        case .workspaces: workspaces(report: report, onCancel: onCancel)
+        case .agents: agents(report: report, onCancel: onCancel)
+        case .commands: commands(report: report, onCancel: onCancel)
+        }
     }
 
     private static func running(
@@ -47,7 +44,7 @@ enum PickerFixtures {
             onAddWorkspace: { report("Add Workspace") },
             onNewWorkspace: { name in report(name.map { "New Workspace “\($0)”" } ?? "New Workspace") },
             onOpenOnMachine: { _, _ in report("New Workspace") },
-            onDismiss: onCancel)
+            presentsSample: true, onDismiss: onCancel)
     }
 
     private static func agents(report: @escaping (String) -> Void, onCancel: @escaping () -> Void) -> PaletteOverlay {
@@ -79,7 +76,7 @@ enum PickerFixtures {
                 guard let item = items.first(where: { $0.id == id }) else { return }
                 report("Focus \(item.summary)")
             },
-            onClose: { _ in }, onDismiss: onCancel)
+            onClose: { _ in }, presentsSample: true, onDismiss: onCancel)
     }
 
     private static func commands(
@@ -99,6 +96,6 @@ enum PickerFixtures {
                 guard let command = listed().first(where: { $0.action == action }) else { return }
                 report("Run \(command.title)")
             },
-            onDismiss: onCancel)
+            presentsSample: true, onDismiss: onCancel)
     }
 }

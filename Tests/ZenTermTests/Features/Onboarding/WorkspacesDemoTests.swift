@@ -168,23 +168,17 @@ struct WorkspacesDemoTests {
         #expect(pairs.allSatisfy { !$0.isDrawerOpen })
     }
 
-    @Test func aDrawerOpenedOnceIsOpenOnTheNextVisitToItsTab() throws {
+    @Test func returningToATabShowsItsFinishedSessionAndOpenDrawer() throws {
         let mounted = try Mounted()
         mounted.clock.advance(by: 1)
         #expect(!mounted.screen.demo.session.isDrawerOpen)
-        mounted.tabs.onSelect?(1)
-        mounted.tabs.onSelect?(0)
-        #expect(mounted.screen.demo.session.isDrawerOpen)
-    }
-
-    @Test func aTabLeftBehindFinishesAndDoesNotPlayAgain() throws {
-        let mounted = try Mounted()
-        mounted.clock.advance(by: 1.2)
+        mounted.clock.advance(by: 0.2)
         #expect(mounted.screen.demo.session.remaining > 0)
         mounted.tabs.onSelect?(1)
         #expect(mounted.screen.demo.session.remaining > 0)
         mounted.tabs.onSelect?(0)
         #expect(mounted.screen.demo.session.remaining == 0)
+        #expect(mounted.screen.demo.session.isDrawerOpen)
     }
 
     @Test(ReducedMotion(enabled: true)) func reducedMotionShowsEveryTabFinished() throws {
