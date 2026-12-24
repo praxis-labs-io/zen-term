@@ -45,8 +45,8 @@ final class ServerRestartLimitTests {
 
     private static let refusal =
         #"echo '{"jsonrpc":"2.0","id":0,"error":{"code":-32000,"message":"protocol generation 1 not supported","data":{"kind":"unsupported_generation","hint":"this core speaks generation 2"}}}'"#
-    private static let helloThenDrop =
-        #"echo '{"jsonrpc":"2.0","id":0,"result":{"generation":1,"framed":true}}'; sleep 0.3"#
+    private static let helloThenDropOnRequest =
+        #"echo '{"jsonrpc":"2.0","id":0,"result":{"generation":1,"framed":true}}'; exec dd bs=1 count=1 of=/dev/null 2>/dev/null"#
     private static let hello = #"echo '{"jsonrpc":"2.0","id":0,"result":{"generation":1,"framed":true}}'; exec cat"#
 
     private static func running(_ endpoint: ServerEndpoint) -> RunningExecutable {
@@ -114,13 +114,14 @@ final class ServerRestartLimitTests {
 
     @Test func aCoreThatMovesToAnotherGenerationAfterTheFirstLink_isLeftRunning() async throws {
         let linked = folder.appendingPathComponent("linked").path
-        let firstLink = "touch \"\(linked)\"; \(Self.helloThenDrop)"
+        let firstLink = "touch \"\(linked)\"; \(Self.helloThenDropOnRequest)"
         let endpoint = try fakeServer(connect: "if [ -f \"\(linked)\" ]; then \(Self.refusal); else \(firstLink); fi")
         let bundled = Self.running(endpoint)
-        let connection = ServerConnection(
-            endpoint: endpoint, generation: 1, reconnectDelays: [0.05], executableOf: { _ in bundled })
+        let connection = ServerConnection(endpoint: endpoint, generation: 1, executableOf: { _ in bundled })
         defer { connection.close() }
         try await connection.connect()
+
+        await #expect(throws: ServerError.disconnected) { try await connection.terminals() }
 
         var refusal: ServerError?
         await waitUntil("a reconnect to meet the moved core", timeout: .seconds(10)) {
