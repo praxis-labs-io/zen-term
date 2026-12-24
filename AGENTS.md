@@ -56,9 +56,9 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   It builds the Mac server and the Linux payloads. The same three scripts refuse a
   missing server or payload, or one built from other inputs.
 - `bin/run` (build and launch, filters linker noise) / `swift build` / `swift test`
-- `bin/check` is **the macOS gate** (mirrors the macOS CI jobs): `bin/lint`, Pi bootstrap tests, build and test.
-  The Pi bootstrap tests need Node.js 22 or newer on PATH. The CI Lint job runs
-  `bin/lint` and the Pi bootstrap tests. After the local build, `bin/check-warnings`
+- `bin/check` is **the macOS gate** (mirrors the macOS CI jobs): `bin/lint`, script tests, build and test.
+  The script tests in `bin/tests` need Node.js 22 or newer on PATH. The CI Lint job runs
+  `bin/lint` and the script tests. After the local build, `bin/check-warnings`
   fails on any compiler warning from
   `Sources` or `Tests`, because `.treatAllWarnings` leaves an isolation warning in a
   Swift 5 target a warning. CI runs its tests through `bin/ci-test`, which runs the same

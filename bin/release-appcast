@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Turns a release notes file into the appcast the update dialog reads.
+
+usage: bin/release-appcast check NOTES
+       bin/release-appcast write NOTES --version X.Y.Z --build N --dmg-name NAME
+                                 --signature ATTRS --published RFC822-DATE
+
+check prints the bullets an installed app will show. write prints the appcast. Both exit 1 on notes that cannot ship.
+"""
+
+import argparse
+import re
+import sys
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+
+RELEASES = "https://github.com/praxis-labs-io/zen-term/releases/download"
+NOTES_PAGE = "https://zenterm.io/releases"
+MARKS = ("server", "globe", "terminal", "key-round")
+DEFAULT_MARK = "terminal"
+MAX_HIGHLIGHTS = 6
+
+
+class UnpublishableNotes(Exception):
+    pass
+
+
+def parse_highlight(line):
+    bullet = re.fullmatch(r"[-*]\s+(.+)", line)
+    if not bullet:
+        raise UnpublishableNotes(f"not a one-line '- Title: sentence' bullet: {line}")
+    text, mark = bullet[1], DEFAULT_MARK
+    if text.startswith("["):
+        icon = re.fullmatch(r"\[([^\]]*)\]\s+(.+)", text)
+        if not icon or icon[1] not in MARKS:
+            raise UnpublishableNotes(f"the icon must be one of [{'], ['.join(MARKS)}], then a space: {line}")
+        mark, text = icon[1], icon[2]
+    title, _, sentence = (part.strip() for part in text.partition(": "))
+    if not title or not sentence:
+        raise UnpublishableNotes(f"needs a title and a sentence, split by a colon and a space: {line}")
+    if title.startswith("["):
+        raise UnpublishableNotes(f"takes one icon: {line}")
+    return f"{title}: {sentence}", mark
+
+
+def parse_card(card):
+    lines = [line.strip() for line in card.split("\n") if line.strip()]
+    highlights = [parse_highlight(line) for line in lines]
+    if len(highlights) > MAX_HIGHLIGHTS:
+        raise UnpublishableNotes(f"{len(highlights)} highlights, and the app shows {MAX_HIGHLIGHTS}")
+    return [text for text, _ in highlights], [mark for _, mark in highlights]
+
+
+def parse_plain(notes):
+    bullets = [text.strip() for text in re.findall(r"^[ \t]*[-*][ \t]+(\S.*)$", notes, re.MULTILINE)]
+    for bullet in bullets:
+        if bullet.startswith(tuple(f"[{mark}]" for mark in MARKS)):
+            raise UnpublishableNotes(f"an icon works only inside the '<!-- card ... -->' block: {bullet}")
+    return bullets, None
+
+
+def read_bullets(path):
+    notes = Path(path).read_text(encoding="utf-8")
+    opened = len(re.findall(r"<!--\s*card\b", notes))
+    cards = re.findall(r"<!--\s*card\b(.*?)-->", notes, re.DOTALL)
+    if opened != len(cards) or opened > 1:
+        raise UnpublishableNotes("needs one '<!-- card ... -->' block, closed with '-->'")
+    bullets, marks = parse_card(cards[0]) if cards else parse_plain(notes)
+    if not bullets:
+        raise UnpublishableNotes("no highlights: add '- Title: sentence' lines in a '<!-- card ... -->' block")
+    description = "\n".join(f"- {bullet}" for bullet in bullets)
+    try:
+        readable = ElementTree.fromstring(f"<d><![CDATA[{description}]]></d>").text == description
+    except ElementTree.ParseError:
+        readable = False
+    if not readable:
+        raise UnpublishableNotes("a bullet holds ']]>' or a control character, which breaks the appcast")
+    return description, marks
+
+
+def appcast(description, marks, release):
+    highlights = f"\n      <zenTermHighlights>v1:{','.join(marks)}</zenTermHighlights>" if marks else ""
+    return f"""<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>ZenTerm</title>
+    <item>
+      <title>ZenTerm {release.version}</title>
+      <pubDate>{release.published}</pubDate>
+      <sparkle:version>{release.build}</sparkle:version>
+      <sparkle:shortVersionString>{release.version}</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+      <sparkle:releaseNotesLink>{NOTES_PAGE}#v{release.version}</sparkle:releaseNotesLink>{highlights}
+      <description><![CDATA[
+{description}
+]]></description>
+      <enclosure url="{RELEASES}/v{release.version}/{release.dmg_name}" {release.signature} type="application/octet-stream" />
+    </item>
+  </channel>
+</rss>
+"""
+
+
+def main():
+    parser = argparse.ArgumentParser(usage=__doc__.split("\n\n")[1].removeprefix("usage: "))
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("check").add_argument("notes")
+    write = commands.add_parser("write")
+    write.add_argument("notes")
+    for option in ("--version", "--build", "--dmg-name", "--signature", "--published"):
+        write.add_argument(option, required=True)
+    arguments = parser.parse_args()
+    try:
+        description, marks = read_bullets(arguments.notes)
+    except UnpublishableNotes as problem:
+        sys.exit(f"✗ {arguments.notes}: {problem}")
+    sys.stdout.reconfigure(encoding="utf-8")
+    if arguments.command == "check":
+        print(description)
+    else:
+        sys.stdout.write(appcast(description, marks, arguments))
+
+
+if __name__ == "__main__":
+    main()

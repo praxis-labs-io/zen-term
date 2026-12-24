@@ -46,8 +46,8 @@ Instruments; everything else is the terminal.
 
 ## The gate
 
-`bin/check` runs the macOS gate. It needs Node.js 22 or newer on PATH for the Pi bootstrap tests.
-The CI Lint job runs `bin/lint` and the Pi bootstrap tests.
+`bin/check` runs the macOS gate. It needs Node.js 22 or newer on PATH for the script tests.
+The CI Lint job runs `bin/lint` and the script tests.
 Pull requests that change only docs, specs, or
 skills satisfy the `Unit Tests` and `Integration Tests` checks with skip steps
 on Ubuntu. Changes under `docs/config/` run the macOS builds and tests because
@@ -73,7 +73,7 @@ With the pinned swift.org toolchain and static Linux SDK installed, run
 
 | Command | Does |
 | --- | --- |
-| `bin/check` | `bin/lint`, Pi bootstrap tests, then build, `bin/check-warnings`, test and `bin/check-test-times` |
+| `bin/check` | `bin/lint`, script tests, then build, `bin/check-warnings`, test and `bin/check-test-times` |
 | `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also checks `Tests/IntegrationTests/` against `bin/integration-test-counts.txt`, failing when a file adds a test, drops below its listed count, or is unlisted while declaring tests. It also greps `docs/` and `README.md` for the copy rules |
 | `bin/lint --fix` | applies the formatter and linter fixes, then tells you to re-run |
 | `bin/lint --prune <rule>` | drops the entries you fixed from that rule's baseline |

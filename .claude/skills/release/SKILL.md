@@ -66,29 +66,33 @@ downloading rather than the person who wrote the patch.
 Structure, as the existing files establish it:
 
 - One line at the top saying what this release is.
-- A `<!-- card ... -->` block of two to five `-` bullets: the short list the
-  in-app update card shows. See below.
+- A `<!-- card ... -->` block of highlights: the short list the in-app update shows.
+  See below.
 - `## New` / `## Fixed` / `## Changed`, only the ones that apply. Bold lead-in
   naming the thing, then plain sentences about what changed.
 - `## Install` and `## Reporting a bug`.
 
-The card block feeds the update card and nothing else. `bin/release` pulls just
-these bullets into the appcast `<description>`; the full prose stays on the GitHub
-release page, which the card's "What's new" links. HTML comments don't render on
-GitHub, so the block is invisible there. `bin/release` refuses to publish a
-release whose notes yield no bullets at all: it falls back to any top-level `-`
-lines (which is what keeps the bare git-log scaffold working), but a curated notes
-file is pure prose, so in practice that fallback finds nothing and this block is
-what stands between the release and a blank card (which is what shipped for five
-releases before ZEN-211). Put it right under the opening line:
+The card block feeds the in-app update and nothing else. `bin/release-appcast` publishes
+its lines in the appcast, and the full prose goes to the GitHub release and, after phase
+7, the website entry that View Release Notes opens. HTML comments don't render in either
+place. Put the block right under the opening line:
 
     <!-- card
-    - The one-line thing this release is about
-    - Each other change worth a glance, in the app's voice
+    - [server] Work on Linux over SSH: Open a Linux machine's workspaces, panes and agents in this window.
+    - [globe] Open pages beside your terminal: Keep a site, a local dev server or a file in a pane, drawer or float.
+    - Make the palette yours: Favorite commands and change their shortcuts in the command palette.
     -->
 
-These are glanceable, not the prose: a few words each, no trailing period, the
-change not the section name. The Copy rules in AGENTS.md still govern them.
+- Three or four highlights when the release warrants them, fewer for small fixes. Six is
+  the limit.
+- One line each: an optional icon, a title, a colon and a space, then one sentence with
+  its period. The first colon and space ends the title.
+- The icons are `[server]`, `[globe]`, `[terminal]` and `[key-round]`. A line without one
+  gets `terminal`.
+- Plain text. Markdown and HTML show as typed.
+- Name the change, not the section. The Copy rules in AGENTS.md govern these lines too.
+- In a security release, put the security fix first.
+- Never name GitHub or a button in a highlight. The link opens the website.
 
 Check `## Install` against current reality rather than copying the last file
 forward. It has already gone stale once: the pre-v0.2.0 notes say "re-download to
@@ -109,7 +113,7 @@ rereading your own copy does not:
 
     grep -c '—' docs/release-notes/vX.Y.Z.md    # must be 0
     grep -nEi 'seamless|powerful|beautiful|just works|simply|easily|quickly' docs/release-notes/vX.Y.Z.md
-    awk '/<!--[[:space:]]*card/{f=1;next} f&&/-->/{f=0} f' docs/release-notes/vX.Y.Z.md | grep -c '^-'  # card bullets, must be >0
+    bin/release-appcast check docs/release-notes/vX.Y.Z.md    # prints the highlights, or says what can't ship
 
 Then show Drew the notes and get approval. Copy is the deliverable here.
 
@@ -149,6 +153,8 @@ instead of trusting the exit code:
   **both** the DMG and `appcast.xml`. A release missing the appcast leaves every
   installed copy unable to see the update.
 - The appcast's `sparkle:version` matches the shipped build.
+- Its `sparkle:releaseNotesLink` is `https://zenterm.io/releases#vX.Y.Z`, its
+  `<zenTermHighlights>` names one icon per bullet, and no bullet starts with `[`.
 - **The enclosure URL resolves and its `length` matches the DMG.** It is pinned to
   `releases/download/vX.Y.Z/` and carries an EdDSA signature for that one file
   (ZEN-253), so a wrong URL fails the signature check after a full download, with
@@ -166,7 +172,9 @@ hand.
 ## 7. Sync the website
 
 The release is not finished when the DMG is up. The marketing site carries the
-docs and the release notes, and it does not update itself.
+docs and the release notes, and it does not update itself. **Start this as soon as phase 6
+passes.** Installed apps already offer the version, and until the site deploys, View
+Release Notes opens the releases page at the top with no entry for it.
 
 In `~/Dev/zen-term-website`, on a branch off `main`:
 
@@ -191,11 +199,16 @@ precedes it.
 Verify the new `content/release-notes/vX.Y.Z.md` actually appeared before opening
 the PR. An empty diff here means the release had not published yet.
 
-**Then confirm the version is actually live**, because merging is not deploying:
+**Then confirm the link installed apps open is live**, because merging is not deploying.
+This reads the link out of the published appcast and looks for its anchor on the page:
 
-    curl -sL https://zenterm.io/releases | grep -o 'vX\.Y\.Z'
+    link=$(curl -fsSL https://github.com/praxis-labs-io/zen-term/releases/download/vX.Y.Z/appcast.xml \
+        | sed -n 's|.*<sparkle:releaseNotesLink>\(.*\)</.*|\1|p')
+    curl -fsSL "${link%%#*}" | grep -oF "id=\"${link##*#}\""
+
+It prints `id="vX.Y.Z"`. No output means the entry is not live.
 
 A green merge is not evidence the site updated. On v0.2.2 every check passed, the
 merge landed, and the site still served the previous version a quarter of an hour
 later (ZEN-205). Nothing in the flow noticed, because nothing looked. The release
-is finished when the new version is on the page, not when the PR closes.
+is finished when that anchor is on the page, not when the PR closes.

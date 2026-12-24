@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>ZenTerm</title>
+    <item>
+      <title>ZenTerm 2.1.0</title>
+      <pubDate>Sat, 19 Dec 2026 20:05:11 +0000</pubDate>
+      <sparkle:version>1452</sparkle:version>
+      <sparkle:shortVersionString>2.1.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+      <sparkle:releaseNotesLink>https://zenterm.io/releases#v2.1.0</sparkle:releaseNotesLink>
+      <zenTermHighlights>v1:server,globe,terminal</zenTermHighlights>
+      <description><![CDATA[
+- Work on Linux over SSH: Open a Linux machine's workspaces, panes and agents in this window.
+- Open pages beside your terminal: Keep a site, a local dev server or a file in a pane, drawer or float.
+- Make the palette yours: Favorite commands and change their shortcuts in the command palette.
+]]></description>
+      <enclosure url="https://github.com/praxis-labs-io/zen-term/releases/download/v2.1.0/ZenTerm-2.1.0-arm64.dmg" sparkle:edSignature="Zml4dHVyZQ==" length="75296248" type="application/octet-stream" />
+    </item>
+  </channel>
+</rss>

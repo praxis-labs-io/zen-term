@@ -489,7 +489,7 @@ jobs:
       - name: Lint
         run: bin/lint
 
-      - name: Pi bootstrap tests
+      - name: Script tests
         run: |
           node --version
-          node --test bin/tests/pi-bootstrap.mjs
+          node --test bin/tests/pi-bootstrap.mjs bin/tests/release-appcast.mjs

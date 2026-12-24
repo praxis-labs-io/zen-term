@@ -226,24 +226,9 @@ if [[ -z "$NOTES_FILE" ]]; then
     sh -c "${EDITOR:-vi} \"\$1\"" sh "$NOTES_FILE"
 fi
 
-# The update card's bullets. The card wants a short list, not the whole notes file, which
-# also carries the Install / Reporting boilerplate. A `<!-- card ... -->` block lets the notes read
-# as pure prose on the GitHub release page (HTML comments don't render there) while handing the card
-# an explicit list; a file predating the convention (e.g. the bare git-log scaffold, all bullets)
-# falls back to its top-level "- "/"* " lines. ZenUpdateDriver.bullets(from:) strips and caps these
-# downstream; here we gather them and refuse to publish an empty set, since an empty <description>
-# renders a blank card, which is how five releases shipped a card with no notes.
-CARD_NOTES="$(awk '
-    /<!--[[:space:]]*card/ { in_card=1; next }
-    in_card && /-->/       { in_card=0; next }
-    in_card                { print }
-' "$NOTES_FILE")"
-BULLET_RE='^[[:space:]]*[-*][[:space:]]'
-if ! grep -qE "$BULLET_RE" <<< "$CARD_NOTES"; then
-    CARD_NOTES="$(grep -E "$BULLET_RE" "$NOTES_FILE" || true)"
-fi
-grep -qE "$BULLET_RE" <<< "$CARD_NOTES" \
-    || { echo "✗ no update-card bullets in $NOTES_FILE: add a '<!-- card ... -->' list (the in-app update card shows these; without them it renders blank)" >&2; exit 1; }
+# Notes that would publish an empty or broken update dialog fail here, before the notarization waits.
+echo "▸ Update highlights"
+bin/release-appcast check "$NOTES_FILE"
 
 rm -rf "$APP" "$DIST/ZenTerm.zip" "$DIST/dmg-root" "$DMG"
 bin/package-app --version "$VERSION" --identity "$IDENTITY" --dest "$DIST" --variant release
@@ -276,36 +261,16 @@ xcrun stapler validate "$DMG"
 # Appcast. The EdDSA signature is taken here, on the final DMG: `stapler staple` above
 # rewrote its bytes, so a signature taken any earlier wouldn't match what users download. The
 # sparkle:version is read back out of the built app's plist rather than recomputing the commit
-# count: two places deriving one number is how they drift. The card bullets (CARD_NOTES, gathered
-# above) go into the description CDATA; the full curated prose stays in the GitHub release body, which
-# releaseNotesLink points at as the notes page's "View on GitHub". The enclosure is pinned to $TAG, not
-# `latest`: the signature is for one exact file, and `latest` moves under a client mid-update.
+# count: two places deriving one number is how they drift. bin/release-appcast pins the enclosure to
+# this version's tag, not `latest`: the signature is for one exact file, and `latest` moves under a
+# client mid-update.
 echo "▸ Appcast"
 BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")"
 ED_ATTRS="$("$SIGN_UPDATE" "$DMG")"  # sparkle:edSignature="…" length="…"
 APPCAST="$DIST/appcast.xml"
-DMG_NAME="$(basename "$DMG")"
-PUBDATE="$(date -u '+%a, %d %b %Y %H:%M:%S +0000')"
-cat > "$APPCAST" <<XML
-<?xml version="1.0" encoding="utf-8"?>
-<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
-  <channel>
-    <title>ZenTerm</title>
-    <item>
-      <title>ZenTerm $VERSION</title>
-      <pubDate>$PUBDATE</pubDate>
-      <sparkle:version>$BUILD</sparkle:version>
-      <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/$RELEASES_REPO/releases/tag/$TAG</sparkle:releaseNotesLink>
-      <description><![CDATA[
-$CARD_NOTES
-]]></description>
-      <enclosure url="https://github.com/$RELEASES_REPO/releases/download/$TAG/$DMG_NAME" $ED_ATTRS type="application/octet-stream" />
-    </item>
-  </channel>
-</rss>
-XML
+bin/release-appcast write "$NOTES_FILE" --version "$VERSION" --build "$BUILD" \
+    --dmg-name "$(basename "$DMG")" --signature "$ED_ATTRS" \
+    --published "$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')" > "$APPCAST"
 
 echo "▸ Tagging + publishing"
 if [[ "$TAG_AT_HEAD" -eq 0 ]]; then
@@ -324,3 +289,4 @@ else
 fi
 
 echo "✓ ZenTerm $VERSION released: https://github.com/$RELEASES_REPO/releases/tag/$TAG"
+echo "  Sync the website now: https://zenterm.io/releases#$TAG has no entry until that deploys (see docs/releasing.md)"
