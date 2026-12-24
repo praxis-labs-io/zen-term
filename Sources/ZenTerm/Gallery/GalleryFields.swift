@@ -10,7 +10,7 @@ import WorktreeKit
 
         static func sections() -> [GallerySection] {
             [
-                boxes(), labeledFields(), errors(), connectionBoxes(), keybindChips(), iconPickers(),
+                boxes(), numberSteppers(), labeledFields(), errors(), connectionBoxes(), keybindChips(), iconPickers(),
                 workspaceDrawing(),
             ]
         }
@@ -42,6 +42,25 @@ import WorktreeKit
                     GallerySection.Row(label: "Area filled", samples: [sized(filledArea)]),
                     GallerySection.Row(label: "Area focused", samples: [sized(focusedArea)]),
                     GallerySection.Row(label: "Area selected", samples: [sized(selectedArea)]),
+                ])
+        }
+
+        private static func numberSteppers() -> GallerySection {
+            let rest = NumberStepper(range: 1...10, step: 2, unit: "px", value: 5)
+            let focused = NumberStepper(range: 1...10, step: 2, unit: "px", value: 5)
+            focused.forceFocusForGallery()
+            let lower = NumberStepper(range: 1...10, step: 2, unit: "px", value: 1)
+            let upper = NumberStepper(range: 1...10, step: 2, unit: "px", value: 10)
+            let disabled = NumberStepper(range: 1...10, step: 2, unit: "px", value: 5)
+            disabled.isEnabled = false
+            return GallerySection(
+                title: "NumberStepper",
+                rows: [
+                    GallerySection.Row(label: "Rest", samples: [sized(rest)]),
+                    GallerySection.Row(label: "Focused", samples: [sized(focused)]),
+                    GallerySection.Row(label: "At lower limit", samples: [sized(lower)]),
+                    GallerySection.Row(label: "At upper limit", samples: [sized(upper)]),
+                    GallerySection.Row(label: "Disabled", samples: [sized(disabled)]),
                 ])
         }
 

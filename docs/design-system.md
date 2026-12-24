@@ -314,6 +314,10 @@ durations above. A site that stops or checks an animation goes through `Motion.c
 
 ## Components
 
+`NumberStepper` puts a `FieldBox` and unit between muted minus and plus `IconButton`s. A held button repeats at the
+system key repeat rate. Buttons stop at the range limits. Plus and minus step from the typed value, which can fall
+between steps. The field keeps its arrow and Tab navigation. The caller handles invalid input and unit conversions.
+
 Tokens live in `Sources/ZenTerm/Tokens/`, and shared components in `Sources/ZenTerm/UI/`.
 Neither depends on a feature or on `App/`. The dev build's Component Gallery is the
 catalog: it shows every shared component and its states.
