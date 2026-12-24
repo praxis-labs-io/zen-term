@@ -9,6 +9,8 @@ extension Motion {
         // Between a sample terminal's last change and the tour's next move.
         static let readingBeat: TimeInterval = 1.6
         static let keystroke: TimeInterval = 0.04
+        // From an example's first draw until its pieces have landed.
+        static let arrival: TimeInterval = 1.1
         private static let blinkPeriod: TimeInterval = 1.2
         private static let unfocusedBlinkLow = 0.35
 

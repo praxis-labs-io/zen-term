@@ -3,7 +3,7 @@ import TerminalKit
 
 // Lines of terminal text in the theme's font and colors. A line too long for a clipped label ends in an ellipsis.
 final class SampleText: NSTextField, ThemeReapplying {
-    enum Tone { case normal, strong, subtle, prompt, success, pending, folder, product, underCursor }
+    enum Tone { case normal, strong, subtle, prompt, success, pending, failure, folder, product, place, underCursor }
 
     struct Span: Equatable {
         let text: String
@@ -39,7 +39,6 @@ final class SampleText: NSTextField, ThemeReapplying {
 
     func reapplyTheme() {
         let font = Self.font
-        let bold = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
         let style = NSMutableParagraphStyle()
         style.minimumLineHeight = Self.cellSize.height
         style.maximumLineHeight = Self.cellSize.height
@@ -47,17 +46,16 @@ final class SampleText: NSTextField, ThemeReapplying {
         let text = NSMutableAttributedString()
         for (index, line) in lines.enumerated() {
             if index > 0 { text.append(NSAttributedString(string: "\n", attributes: [.font: font])) }
-            for span in line {
-                text.append(
-                    NSAttributedString(
-                        string: span.text,
-                        attributes: [
-                            .foregroundColor: Self.color(span.tone), .font: Self.isBold(span.tone) ? bold : font,
-                        ]))
-            }
+            for span in line { text.append(Self.styled(span)) }
         }
         text.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: text.length))
         attributedStringValue = text
+    }
+
+    static func styled(_ span: Span) -> NSAttributedString {
+        let font = font
+        let shown = isBold(span.tone) ? NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) : font
+        return NSAttributedString(string: span.text, attributes: [.foregroundColor: color(span.tone), .font: shown])
     }
 
     private static var font: NSFont {
@@ -75,7 +73,7 @@ final class SampleText: NSTextField, ThemeReapplying {
     private static func isBold(_ tone: Tone) -> Bool {
         switch tone {
         case .strong, .folder, .product: true
-        case .normal, .subtle, .prompt, .success, .pending, .underCursor: false
+        case .normal, .subtle, .prompt, .success, .pending, .failure, .place, .underCursor: false
         }
     }
 
@@ -86,8 +84,10 @@ final class SampleText: NSTextField, ThemeReapplying {
         case .subtle: Theme.current.chrome.ink(.muted)
         case .prompt, .success: theme.ansi[2].nsColor
         case .pending: theme.ansi[3].nsColor
+        case .failure: theme.ansi[1].nsColor
         case .folder: theme.ansi[4].nsColor
         case .product: theme.ansi[5].nsColor
+        case .place: theme.ansi[6].nsColor
         case .underCursor: theme.background.nsColor
         }
     }
