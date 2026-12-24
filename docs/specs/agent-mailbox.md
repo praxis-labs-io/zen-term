@@ -32,13 +32,22 @@ prompt reachable and keeps every message in the person's view. It also costs thi
   returns it as data. Reading the screen is for watching a helper, not for collecting its answer.
 - **The server owns it.** It sets the sender from the caller it verified and finds the parent itself, so a report
   goes only to the pane that started the helper and its `from` is a fact, not text.
-- **The terminal's record keeps the last report** since its task, with its `data`, until the terminal ends or a new
-  first task replaces it. So a parent that waits after the helper reported still gets it.
+- **The terminal's record keeps the last report** since its task, with its `data`, as long as the server keeps the
+  record or until a new first task replaces it. The record outlives the program, so a parent that waits after the
+  helper reported, or after it exited, still gets it.
+- **A report survives a server restart.** It is saved to disk with the record before `terminal.report` answers, along
+  with whether the parent was told. After a restart the server types the envelope of a report no parent was told of.
+  A send held in memory is still lost on a restart, as today.
 - **Every wait answer on a helper carries its report**, whatever ended the wait. A parent that hears `stopped` or
   `exited` reads the result from the same answer.
 - **The parent hears each report once.** A wait it holds on the helper, or on its children, answers with the report
   and the server types nothing. With no wait held, the server types today's envelope under today's rules: queued
   behind a draft, held while the parent is blocked on the user.
+- **A wait's answer is not proof the parent read it.** If the wait's connection ends before the server has sent the
+  answer, the parent was not told, and the server types the envelope. The server cannot see an answer the agent cut
+  off or hid, such as `zen wait` behind a pipe or in a cancelled call. The report stays on the record for that case:
+  the helpers guide tells a parent that ends a wait without seeing a report to run `zen pane get <helper>` before it
+  closes the helper.
 - **Nothing else changes.** No attachment, no adapter, no new view, and `zen pane send` works as today. A helper
   that cannot run `zen` is still read off the screen.
 
@@ -64,7 +73,7 @@ that, or with `data`, it ends by naming the `zen pane get` command that prints t
   parent holds answered with it, `typed`, or `held` with `blocked_on` when the parent is blocked on the user. A
   caller with no parent, or whose parent has ended, is a `bad_request`. Text containing `<zen` or `</zen` is a
   `bad_request`, as in `terminal.send`.
-- The terminal record carries `report`, the last one since its task.
+- The terminal record carries `report`, the last one since its task, saved with the record.
 - `terminal.wait` on the helper, and a `children` wait, answer `reason: "report"` with the `report` when one arrives
   while they hold. Every other answer about that helper carries its `report` when the record has one.
 - A report to a parent on another machine goes to that machine's server, as the helper's notes do.
@@ -87,13 +96,15 @@ that, or with `data`, it ends by naming the `zen pane get` command that prints t
    wait held it types one envelope, queued behind a draft; a wait started after the report answers with it on
    `stopped` and on `exited`; `from` is the caller whatever the text says; a caller with no parent is refused; a new
    first task clears the record's report; a report with `data` types an envelope that names the `zen pane get`
-   command.
+   command; a wait that is killed before its answer is sent leaves the report to be typed, once; a report made before a
+   restart is on the record after it, and is typed once if the parent was not told.
 2. **zen-term: pin, ServerKit, CLI and guides.** Move `vendor/zen-server` to ticket 1. `ServerConnection` gains
    `report` and decodes `report` on a record and a wait. `zen report`, the `zen wait` and `zen pane get` printing,
    `docs/control-protocol.md`, the shared SKILL.md, the helpers guide and `zen context`.
    Done when: ServerKit tests against the built server round-trip a report with `data`; `zen report` from a helper
    ends its parent's `zen wait` with the report as JSON and exit 0; the helpers guide collects a result with
-   `zen wait` alone for a helper that can run `zen`.
+   `zen wait` alone for a helper that can run `zen`, and with `zen pane get` when a wait's output was lost;
+   `zen pane get` prints the report of a helper that has exited.
 
 Order: 1, then 2.
 
@@ -118,7 +129,8 @@ often in use or the Pi watch work in `specs/pi-native.md` is about to build a de
 - **Messages have a kind.** `task`, `question`, `answer`, `report` and `text` from an agent, `note` from the server
   and `page` from a page. `answer` and `report` name the message they reply to.
 - **The report moves in.** Build now's report becomes the `report` kind, `terminal.report` stays as a way to send
-  one, and its rules hold: to the parent only, once, in every wait answer on the helper.
+  one, and its rules hold: to the parent only, once, in every wait answer on the helper, and saved to disk with the
+  record though the mailbox is in memory.
 - **Storing a message answers nothing.** A message to an agent blocked on the user is stored and delivered once it
   is free. `terminal.keys`, and a typed send, into that agent stay refused as today.
 - **Authority does not change.** Only a parent and the user set a task. A `question` goes to the sender's parent. No
