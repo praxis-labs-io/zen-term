@@ -35,11 +35,7 @@ copy in the code where a board is older.
 
 ## Toggle
 
-The knob is `ink(.normal)`, the theme foreground, on and off. `onAccent` is no longer used for it. A disabled knob stays
-`ink(.faint)`. The boards draw a white knob, which is a literal color the app doesn't allow.
-
-A light foreground on a bright accent may be hard to see. Check every bundled theme. If one fails, the knob takes an
-edge or shadow from existing tokens.
+An on toggle keeps `onAccent` for the knob. It picks the theme background or foreground for contrast against the track.
 
 ## New controls
 
@@ -117,7 +113,6 @@ Each ticket's done-when lines are in Linear.
 
 | Wave | Ticket | Change | Waits on |
 | --- | --- | --- | --- |
-| 1 | ZEN-1485 | Toggle knob in the foreground color | |
 | 1 | ZEN-1486 | Number stepper | |
 | 1 | ZEN-1487 | Color swatch picker | |
 | 1 | ZEN-1488 | Page title, pinned footer, nav icons | |
