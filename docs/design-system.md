@@ -104,7 +104,7 @@ every theme. They live in `ProcessIcon`'s registry and nowhere else; no call sit
 one. Everything else comes from the system: the shape (`Radius.icon(_:)`, continuous
 corners), the size and mark box (`IconBadge.Size`), the edge (`fill(alpha:)` with `border`,
 at `Border.width`) and the sheen (`ChipSheen`), a fixed alpha mask lit from 12° left of straight above that every chip shares, and a machine emblem's tile in a longer, lighter spread.
-On a light theme a fill that stands off the window shell (`chrome.standsOffShell(_:)`) takes no edge and a lighter foot shade, since dark ink over a brand hue reads as dirt. A chip near the shell's own color keeps both.
+On a light theme a fill that stands off the window shell (`chrome.standsOffShell(_:)`) takes no edge and the lightest foot shade, since dark ink over a brand hue reads as dirt. A chip near the shell's own color keeps its edge and a foot shade between that and a dark theme's.
 A pane header's link chips (`ProcessIcon.disconnected`, `.reconnecting`, `.waiting`, `.notConnected`), a failed page's badge (`.notConnected`, `.missingFile`, `.missingFolder`) and a workspace picker row whose worktrees could not be read (`.unreadableWorktrees`) take a soft `tint(_:alpha:)` of `warning` at `badgeTint` over `chipRaised`, behind the glyph in `warning`. A chip with no brand (a shell, a generic program, a worktree in a tab) takes `chipRaised`, a lift a
 step above the floats solved like the raised fills, and `ink(.normal)`. Brand color means a
 program runs, or a page shows a Markdown, HTML or JSON file, so a resting shell and a

@@ -495,9 +495,9 @@ final class ChromeThemeDeriverTests: XCTestCase {
         }
     }
 
-    func test_aChipsSoftFoot_lightensOnlyTheShade() {
+    func test_aChipsFoot_changesOnlyTheShade() {
         XCTAssertEqual(ChipSheen.colors(.chip).map(\.alpha), [0.15, 0, 0, 0.15])
-        XCTAssertEqual(ChipSheen.colors(.chip, softFoot: true).map(\.alpha), [0.15, 0, 0, ChipSheen.softChipFoot])
+        XCTAssertEqual(ChipSheen.colors(.chip, chipFoot: 0.05).map(\.alpha), [0.15, 0, 0, 0.05])
     }
 
     func test_onZenPaper_aBrandHueStandsOffTheShell_andAWhiteTileDoesNot() throws {

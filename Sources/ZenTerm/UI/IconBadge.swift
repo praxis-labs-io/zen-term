@@ -95,7 +95,9 @@ final class IconBadge: NSView, ThemeReapplying {
         let isEdged = chrome.background.isDark || !paint.standsAlone
         layer?.borderColor = chrome.fill(alpha: ChromeTheme.border).cgColor
         layer?.borderWidth = isEdged ? ChromeMetrics.Border.width : 0
-        sheenLayer.colors = ChipSheen.colors(.chip, softFoot: !isEdged)
+        let lightFoot = isEdged ? ChipSheen.lightPaleChipFoot : ChipSheen.lightHueChipFoot
+        sheenLayer.colors = ChipSheen.colors(
+            .chip, chipFoot: chrome.background.isDark ? ChipSheen.chipFoot : lightFoot)
     }
 
     private static func paint(_ process: ProcessIcon, style: GeneralConfig.IconStyle) -> Paint {
