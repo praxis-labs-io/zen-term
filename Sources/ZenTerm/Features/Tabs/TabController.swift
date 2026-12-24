@@ -876,6 +876,10 @@ final class TabController: NSObject {
 
     private func lift(_ edge: DrawerEdge) -> PaneInTransit? {
         guard let drawer = drawers.removeValue(forKey: edge) else { return nil }
+        switch edge {
+        case .bottom: bottomDrawerAnimationID &+= 1
+        case .right: rightDrawerAnimationID &+= 1
+        }
         if zoomedPanel == .drawer(edge) { zoomedPanel = nil }
         drawer.panel.removeFromSuperview()
         drawer.surface?.setSizeSyncSuspended(false)
