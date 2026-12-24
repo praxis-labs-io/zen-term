@@ -105,7 +105,7 @@
   .zv-top::after { content: ""; position: absolute; inset: 100% 0 auto; height: var(--zen-space-12); background: linear-gradient(color-mix(in srgb, var(--zen-background) 70%, transparent), transparent); opacity: 0; transition: opacity var(--zen-duration-ease) ease; pointer-events: none; }
   .zv[data-scrolled] .zv-top::after { opacity: 1; }
   .zv-eyebrow { display: flex; gap: var(--zen-space-8); align-items: baseline; color: var(--zen-ink-faint); font-size: var(--zen-size-caption); letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
-  .zv-eyebrow code { font-size: var(--zen-size-caption); color: var(--zen-ink-muted); }
+  .zv-eyebrow code, .zv-meta code { display: inline-flex; align-items: center; height: 18px; padding: 0 var(--zen-space-8); border-radius: 999px; background: var(--zen-fill-hover); font-size: var(--zen-size-caption); font-weight: var(--zen-weight-medium); line-height: 1; color: var(--zen-ink-subtle); }
   .zv-eyebrow .zv-stamp { margin-left: auto; }
   .zv-title { margin: 0; padding: 0; border: 0; color: var(--zen-ink-normal); font-size: var(--zen-size-display); line-height: 1.15; letter-spacing: -0.015em; font-weight: var(--zen-weight-semibold); }
   .zv-status { display: flex; align-items: center; gap: var(--zen-space-10); color: var(--zen-ink-muted); font-size: var(--zen-size-small); font-variant-numeric: tabular-nums; }
@@ -151,7 +151,6 @@
   .zv-row[aria-expanded="true"] .zv-chev { transform: rotate(90deg); }
   .zv-row:not(.zv-expands) .zv-chev { visibility: hidden; }
   .zv-meta { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--zen-space-2) var(--zen-space-8); font-size: var(--zen-size-caption); color: var(--zen-ink-faint); letter-spacing: 0.01em; }
-  .zv-meta code { font-size: var(--zen-size-caption); color: var(--zen-ink-muted); }
   .zv-meta .zv-state { color: var(--role); font-weight: var(--zen-weight-medium); }
   .zv-meta .zv-aside { margin-left: auto; display: inline-flex; gap: var(--zen-space-8); font-variant-numeric: tabular-nums; }
   .zv-meta b { font-weight: var(--zen-weight-medium); color: var(--zen-ink-subtle); }
