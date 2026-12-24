@@ -7,11 +7,14 @@ final class SampleStage: NSView {
     let deck = SampleDeck()
     let tabs = SampleTabStrip()
     var focusStops: [NSView] { [sidebar, tabs] }
+    // The panes went out of sight or came back.
+    var onVisibilityChange: ((Bool) -> Void)?
 
     private let appFrame: SampleFrame
     private var tour: SampleTour?
     private lazy var visibility = SampleVisibility(of: deck) { [weak self] isVisible in
         self?.tour?.hold(.hidden, !isVisible)
+        self?.onVisibilityChange?(isVisible)
     }
     private var pendingArrivals: [NSView]?
     private var arrivals: [NSView] = []

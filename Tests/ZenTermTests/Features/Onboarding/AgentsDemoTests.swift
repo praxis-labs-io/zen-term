@@ -159,6 +159,36 @@ struct AgentsDemoTests {
         #expect(!mounted.showsToast)
     }
 
+    @Test func theNoticeWaitsToReturnUntilTheExampleIsSeenAgain() {
+        final class Fixture { var demo = AgentsDemo() }
+        let fixture = Fixture()
+        let clock = ManualClock()
+        let example = AgentsExample(clock: clock, read: { fixture.demo }, write: { $0(&fixture.demo) })
+        example.start()
+        clock.advance(by: Motion.AgentSample.noticeEntrance)
+        (example.focusStops[2] as? AppButton)?.performClick(nil)
+        example.stage.onVisibilityChange?(false)
+        clock.advance(by: 60)
+        #expect(fixture.demo.isNoticeDismissed)
+        example.stage.onVisibilityChange?(true)
+        clock.advance(by: Self.replay - 0.1)
+        #expect(fixture.demo.isNoticeDismissed)
+        clock.advance(by: 0.1)
+        #expect(!fixture.demo.isNoticeDismissed)
+        example.stop()
+    }
+
+    @Test func theKeyboardMinimizesAHelperFromTheSidebar() throws {
+        let mounted = Mounted()
+        mounted.select(Self.helper)
+        let sidebar = try #require(mounted.sidebar)
+        _ = sidebar.becomeFirstResponder()
+        sidebar.keyDown(with: try TypedKey.arrowUp.event())
+        sidebar.keyDown(with: try TypedKey.returnKey.event())
+        #expect(mounted.selection == Self.status)
+        #expect(mounted.screen.demo.helper == nil)
+    }
+
     @Test func leavingTheStepLeavesNothingScheduled() {
         let mounted = Mounted()
         mounted.clock.advance(by: Motion.AgentSample.noticeEntrance)

@@ -17,6 +17,7 @@ final class AgentsExample {
     private var cancelFloat: MainClock.Cancel?
     private var cancelNotice: MainClock.Cancel?
     private var cancelReplay: MainClock.Cancel?
+    private var isInSight = true
     private lazy var tour = SampleTour(
         clock: clock, every: { [weak self] in self?.nextMove }, advance: { [weak self] in self?.visitWaiting() })
 
@@ -49,15 +50,20 @@ final class AgentsExample {
             notice.topAnchor.constraint(equalTo: stage.deck.topAnchor, constant: Self.noticeInset),
             notice.trailingAnchor.constraint(equalTo: stage.deck.trailingAnchor, constant: -Self.noticeInset),
         ])
+        stage.onVisibilityChange = { [weak self] in
+            self?.isInSight = $0
+            self?.scheduleReplay()
+        }
         stage.assemble([render(from: nil)])
         stage.pause(tour)
         syncNotice(after: Motion.AgentSample.noticeEntrance)
-        if demo.isNoticeDismissed { scheduleReplay() }
+        scheduleReplay()
         tour.start(after: demo.isMovePending ? Motion.AgentSample.attentionMove : nil)
     }
 
     func stop() {
         tour.cancel()
+        stage.onVisibilityChange = nil
         for cancel in [cancelFloat, cancelNotice, cancelReplay] { cancel?() }
         (cancelFloat, cancelNotice, cancelReplay) = (nil, nil, nil)
         players.parent.stop()
@@ -87,8 +93,11 @@ final class AgentsExample {
         scheduleReplay()
     }
 
+    // Waits while the example is out of sight, and takes its full time once it is back.
     private func scheduleReplay() {
         cancelReplay?()
+        cancelReplay = nil
+        guard isInSight, demo.isNoticeDismissed else { return }
         cancelReplay = clock.schedule(after: Motion.AgentSample.noticeReplay) { [weak self] in
             guard let self else { return }
             write { $0.replayNotice() }
@@ -103,10 +112,7 @@ final class AgentsExample {
     }
 
     private func show(from edge: WindowController.SlideEdge?) {
-        if !demo.isNoticeDismissed {
-            cancelReplay?()
-            cancelReplay = nil
-        }
+        if !demo.isNoticeDismissed { scheduleReplay() }
         _ = render(from: edge)
         syncNotice(after: edge == nil || Motion.isReduceMotionEnabled() ? 0 : Motion.pageSlideDuration)
     }
@@ -162,7 +168,9 @@ final class AgentsExample {
         transcripts.helper = transcript
         transcripts.parent?.isFocused = false
         let parent = demo.parent
-        let header = PaneHeader(content: demo.conversations[index].header, controls: [.minimize]) { [weak self] _ in
+        let header = PaneHeader(
+            content: demo.conversations[index].header, controls: [.minimize], showsShortcuts: false
+        ) { [weak self] _ in
             self?.select(parent)
         }
         let float = SurfaceFloatOverlay(
@@ -203,15 +211,15 @@ final class AgentsExample {
         return transcripts[0]
     }
 
+    // No chord reaches the example, so its Switch names none.
     private func makeNotice() -> ToastView {
         let waiting = demo.conversations[demo.waiting]
-        let chord = ReservedChord.selectTab((demo.tabs.firstIndex(of: demo.waiting) ?? 0) + 1)
         let toast = ToastView(
             content: WindowAttentionCoordinator.waitingCardToast(
                 title: waiting.title, titleTail: nil,
                 message: "\(waiting.header.name) needs approval to replace the staging build."),
             actions: WindowAttentionCoordinator.attentionCardActions(
-                shortcut: { CommandCatalog.spec(for: chord).shortcut },
+                shortcut: { "" },
                 dismiss: { [weak self] in self?.answerNotice { $0.dismissNotice() } },
                 open: { [weak self] in self?.answerNotice { $0.select($0.demo.waiting) } }))
         toast.isHidden = true
