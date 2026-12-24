@@ -18,9 +18,8 @@ zen pane close review                           # once you have its result
 
 - Give every helper a name and an exact scope: what to do, what not to touch,
   and what to report.
-- Start a helper in a folder its agent already trusts (the repo, or your own
-  folder). An untrusted folder stops it at a trust prompt, so its task waits
-  there, and answering that prompt is the user's choice.
+- Start in a repo checkout the helper's agent trusts. Don't assume your home
+  folder is trusted; a trust prompt holds the task until the user answers.
 - Use `--task-file <path>` in place of `--task` to give a helper its first
   message from a local UTF-8 file.
 - With a first task, `zen pane run` answers once the task is sent, or says why not
@@ -46,6 +45,8 @@ zen pane close review                           # once you have its result
   command. ZenTerm also sends you one when a helper stops, blocks, works again after a block, or exits. Read the helper's actual result before you
   summarize it. A `zen wait` you hold on the helper answers its stop or exit
   in place of that notice, so you hear each one once.
+- If `zen_watch` is active, end your turn and resume on helper updates instead
+  of waiting on the helper. See `zen guide run` for commands and sign-in.
 - An exit note that says the user quit or closed a program, or a wait answer
   with `endedByUser`, means a person ended it on purpose: don't start it
   again unless the user asks.
@@ -70,7 +71,7 @@ zen pane close review                           # once you have its result
   `zen pane read` can't tell it from typed text. Don't wait on it: read what
   the helper printed since its task, then collect its result or answer its
   question.
-- When a helper is working again after a block, wait on it again with
+- If you use shell waits, wait again when a helper is working after a block:
   `zen wait <name> --pretty --timeout 600`.
 - Close a helper you started with `zen pane close <name>` once you have read
   its result. Its parent closes it without `--force`.
@@ -78,8 +79,6 @@ zen pane close review                           # once you have its result
   into a pane in the tab that keeps running after you and still reports to
   you. `zen pane move <name> --float` turns it back. Dock one only when the
   user asks or its work has to outlast yours. `zen guide move` has the rest.
-- As a helper, your task arrives in your parent's envelope, as its later
-  messages do.
 - As a helper, report to your parent with
   `zen pane send --pane <parent> --enter "<result>"`, then stop. Without
   `--enter` the report is pasted but never submitted.
@@ -89,6 +88,8 @@ zen pane close review                           # once you have its result
 
 ## Send text to a pane
 
+- `zen pane send`, helper tasks and `window.zen.send` refuse text containing
+  `<zen` or `</zen` in any case: those tags mark who sent a message.
 - Use `-` as the text to read UTF-8 from standard input, or omit the text
   when standard input is redirected. Bracketed paste preserves line breaks
   in one block. Unsafe control characters arrive as spaces. `--enter`
