@@ -59,20 +59,10 @@ final class UpdateFlowTests: XCTestCase {
         XCTAssertEqual(replies.choices, [.skip])
     }
 
-    func test_later_answersDismiss_andLeavesNoOffer() {
-        let replies = Replies()
-        appUpdate.found(release, stage: .downloaded, reply: replies.reply)
-
-        flow.later()
-
-        XCTAssertEqual(replies.choices, [.dismiss])
-        XCTAssertNil(flow.offer)
-    }
-
     func test_offer_isEmptyForUpToDateAndCouldNotCheck() {
-        appUpdate.notFound(userInitiated: true)
+        _ = appUpdate.notFound(userInitiated: true)
         XCTAssertNil(flow.offer)
-        appUpdate.failed(userInitiated: true)
+        _ = appUpdate.failed(userInitiated: true)
         XCTAssertNil(flow.offer)
     }
 

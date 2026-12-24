@@ -39,12 +39,13 @@
                 """)
 
         static let releaseWithoutNotes = simulated()
+        static let newerRelease = simulated(
+            version: "9.9.10", description: "- Search opens where you left it")
 
         private static func simulated(
-            description: String? = nil, highlights: String? = nil, isCritical: Bool = false
+            version: String = "9.9.9", description: String? = nil, highlights: String? = nil, isCritical: Bool = false
         ) -> AppUpdate.Release {
-            let version = "9.9.9"
-            return AppUpdate.Release(
+            AppUpdate.Release(
                 version: version, notes: ReleaseFeed.notes(description: description, highlights: highlights),
                 notesURL: ReleaseFeed.notesURL(version: version), isCritical: isCritical)
         }

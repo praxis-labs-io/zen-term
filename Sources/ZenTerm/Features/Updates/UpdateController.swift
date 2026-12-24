@@ -2,7 +2,7 @@ import AppKit
 import AppLog
 import Sparkle
 
-final class UpdateController {
+final class UpdateController: UpdateChecker {
     /// Only a packaged build carries `SUFeedURL`, so the updater stays inert in a `swift run` build.
     static var isSupported: Bool {
         Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil
@@ -11,6 +11,7 @@ final class UpdateController {
     private let updater: SPUUpdater
     private let driver: ZenUpdateDriver
     private let announce: (ToastContent) -> Void
+    private var sessionObservation: NSKeyValueObservation?
 
     /// `start()` can throw on a packaged build with a malformed Sparkle plist, which `isSupported` does not catch.
     private var started = false
@@ -26,7 +27,16 @@ final class UpdateController {
             hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: nil)
         driver.appUpdate = appUpdate
         driver.announce = announce
-        _ = flow
+        driver.isDialogVisible = { [weak flow] in flow?.isDialogVisible ?? false }
+        appUpdate.checker = self
+        observeSession()
+    }
+
+    // Not `didFinishUpdateCycleFor`: Sparkle reopens the session after it to schedule the next check, and closes that one unannounced.
+    private func observeSession() {
+        sessionObservation = updater.observe(\.sessionInProgress) { [weak appUpdate] _, _ in
+            DispatchQueue.main.async { appUpdate?.sessionChanged() }
+        }
     }
 
     func start() {
@@ -61,6 +71,8 @@ final class UpdateController {
     static let updaterDidNotStartNotice = ToastContent(
         variant: .warning, title: "Couldn't Check for Updates",
         message: "The updater didn't start. See the log for details.")
+
+    var sessionInProgress: Bool { updater.sessionInProgress }
 
     func checkForUpdates() {
         guard started else {

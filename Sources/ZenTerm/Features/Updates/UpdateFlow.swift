@@ -9,6 +9,7 @@ extension Notification.Name {
 final class UpdateFlow {
     let appUpdate: AppUpdate
     private var observer: NSObjectProtocol?
+    private let presenters = NSHashTable<UpdatePresenter>.weakObjects()
 
     init(appUpdate: AppUpdate) {
         self.appUpdate = appUpdate
@@ -28,16 +29,20 @@ final class UpdateFlow {
     // Up to date and couldn't check are toasts, so only an offer reaches the card and pages.
     var offer: AppUpdate.Status? {
         switch appUpdate.status {
-        case .available, .downloading, .ready: return appUpdate.status
+        case .available, .downloading, .preparing, .ready, .failed, .retrying: return appUpdate.status
         case .upToDate, .couldNotCheck, nil: return nil
         }
     }
 
-    func install() { appUpdate.answer(.install) }
+    var isDialogVisible: Bool { presenters.allObjects.contains { $0.isShowingDialog } }
 
-    func skip() { appUpdate.answer(.skip) }
+    func add(_ presenter: UpdatePresenter) { presenters.add(presenter) }
 
-    func later() { appUpdate.answer(.dismiss) }
+    func install() { appUpdate.install() }
+
+    func skip() { appUpdate.skip() }
+
+    func retry() { appUpdate.retry() }
 
     private func announce() {
         NotificationCenter.default.post(name: .updateFlowDidChange, object: self)

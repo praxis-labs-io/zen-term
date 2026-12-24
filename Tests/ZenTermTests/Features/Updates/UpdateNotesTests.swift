@@ -72,6 +72,19 @@ final class UpdateNotesTests {
         #expect(display.updateNotes == nil)
     }
 
+    @Test func later_closesThePage_andKeepsTheOffer() throws {
+        let replies = Replies()
+        appUpdate.found(release, stage: .notDownloaded, reply: replies.reply)
+
+        try #require(button("Later", in: try openNotes())).performClick(nil)
+
+        #expect(replies.choices.isEmpty)
+        #expect(display.updateNotes == nil)
+        #expect(display.updateCard?.state == .offer(release))
+        appUpdate.install()
+        #expect(replies.choices == [.install], "the reply is still live")
+    }
+
     @Test func anOfferWithNoBullets_opensThePageFromTheCard_withItsLinkAndSkip() throws {
         let replies = Replies()
         let bare = AppUpdate.Release(

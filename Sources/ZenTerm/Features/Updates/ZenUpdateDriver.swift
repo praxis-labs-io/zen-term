@@ -11,8 +11,12 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
     static let checkFailedNotice = ToastContent(
         variant: .warning, title: "Couldn't Check for Updates", message: "Something went wrong. Try again later.")
 
+    static let downloadFailedNotice = ToastContent(
+        variant: .warning, title: "Couldn't Download Update", message: "Try again from the sidebar.")
+
     weak var appUpdate: AppUpdate?
     var announce: (ToastContent) -> Void = { _ in }
+    var isDialogVisible: () -> Bool = { false }
 
     private var expectedLength: UInt64?
     private var receivedLength: UInt64 = 0
@@ -55,23 +59,25 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
 
     func showUpdateNotFoundWithError(_ error: any Error, acknowledgement: @escaping () -> Void) {
         Log.info("no update available: \(error.localizedDescription)", category: .update)
-        appUpdate?.notFound(userInitiated: userInitiated)
-        if userInitiated { announce(Self.upToDateNotice) }
+        if appUpdate?.notFound(userInitiated: userInitiated) == true { announce(Self.upToDateNotice) }
         userInitiated = false
         acknowledgement()
     }
 
     func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) {
         Log.warning("update failed: \(error.localizedDescription)", category: .update)
-        appUpdate?.failed(userInitiated: userInitiated)
-        if userInitiated { announce(Self.checkFailedNotice) }
+        switch appUpdate?.failed(userInitiated: userInitiated) {
+        case .attempt: if !isDialogVisible() { announce(Self.downloadFailedNotice) }
+        case .retryCheck: if !isDialogVisible() { announce(Self.checkFailedNotice) }
+        case .userCheck: announce(Self.checkFailedNotice)
+        case .backgroundCheck, nil: break
+        }
         userInitiated = false
         acknowledgement()
     }
 
     func showDownloadInitiated(cancellation: @escaping () -> Void) {
-        expectedLength = nil
-        receivedLength = 0
+        resetDownload()
         Log.info("update download started", category: .update)
         appUpdate?.downloading(fraction: nil)
     }
@@ -89,7 +95,8 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
 
     func showDownloadDidStartExtractingUpdate() {
         Log.info("update download complete, extracting", category: .update)
-        appUpdate?.downloading(fraction: nil)
+        resetDownload()
+        appUpdate?.preparing(fraction: nil)
     }
 
     // Sparkle fires this continuously through extraction, so only start and finish are logged.
@@ -97,13 +104,13 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
         if progress <= 0 || progress >= 1 {
             Log.info("update extraction progress: \(Int(progress * 100))%", category: .update)
         }
-        appUpdate?.downloading(fraction: progress)
+        appUpdate?.preparing(fraction: min(max(progress, 0), 1))
     }
 
     func showReady(toInstallAndRelaunch reply: @escaping @Sendable (SPUUserUpdateChoice) -> Void) {
         appUpdate?.ready(reply: reply)
         Log.info(
-            "update ready to install: \(appUpdate?.status?.release?.version ?? AppVersion.current)",
+            "update ready to install: \(appUpdate?.status?.release?.version ?? "unknown version")",
             category: .update)
     }
 
@@ -124,17 +131,21 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
 
     func showUpdateInFocus() {
         Log.info("update session brought to focus", category: .update)
-        appUpdate?.inFocus()
     }
 
     func dismissUpdateInstallation() {
         Log.info("update installation dismissed", category: .update)
-        appUpdate?.sessionEnded()
+        appUpdate?.sessionDismissed()
+    }
+
+    private func resetDownload() {
+        expectedLength = nil
+        receivedLength = 0
     }
 
     private var downloadFraction: Double? {
         guard let expectedLength, expectedLength > 0 else { return nil }
-        return Double(receivedLength) / Double(expectedLength)
+        return min(Double(receivedLength) / Double(expectedLength), 1)
     }
 
     private static func label(_ stage: SPUUserUpdateStage) -> String {
