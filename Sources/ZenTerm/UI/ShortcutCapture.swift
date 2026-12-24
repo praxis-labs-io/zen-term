@@ -6,6 +6,8 @@ final class ShortcutCapture {
         case cancel
         case clear
         case refuse(String)
+        case conflict(Chord, ReservedChord)
+        case take(Chord, ReservedChord)
         case accept(Chord)
     }
 
@@ -17,6 +19,11 @@ final class ShortcutCapture {
         "\(chord.displayGlyph) is already bound to \(CommandCatalog.title(for: owner))."
     }
 
+    static func canDisplace(_ owner: ReservedChord) -> Bool {
+        guard case .toggleToolFloat(let id) = owner else { return true }
+        return ToolFloat.isBuiltIn(id)
+    }
+
     private let capturer: KeybindCapturing?
     private(set) var bubble: KeybindHintBubble?
     private var backdrop: NSView?
@@ -25,6 +32,7 @@ final class ShortcutCapture {
     private var listen: (() -> Void)?
     /// Every window shares one capturer, so a capture ends only listening it started.
     private var isListening = false
+    private var pendingConflict: (Chord, ReservedChord)?
 
     init(capturer: KeybindCapturing?) {
         self.capturer = capturer
@@ -35,17 +43,26 @@ final class ShortcutCapture {
     // Forward-delete always clears: `Chord` has no name for ⌦, so a recorded one could not reach the config.
     static func judge(
         _ event: NSEvent, ownAction: ReservedChord?, keymap: [Chord: ReservedChord],
-        canRemove: Bool = true
+        canRemove: Bool = true, canTake: Bool = true, pending: (Chord, ReservedChord)? = nil
     ) -> Verdict? {
         if event.type == .flagsChanged { return .preview(Chord.modifierGlyph(event.modifierFlags)) }
         switch KeyboardFocus.key(for: event) {
         case .escape: return .cancel
+        case .activate:
+            guard KeyboardFocus.isReturn(event), let pending else { break }
+            return .take(pending.0, pending.1)
         case .delete where event.keyCode == forwardDeleteKeyCode || KeyboardFocus.isUnmodified(event):
             return canRemove ? .clear : .refuse(requiredMessage)
         default: break
         }
         guard let chord = Chord(event: event) else { return nil }
-        if let refusal = refusal(of: chord, ownAction: ownAction, keymap: keymap) { return .refuse(refusal) }
+        let otherBindings = keymap.filter { $0.key != chord }
+        if let refusal = refusal(of: chord, ownAction: ownAction, keymap: otherBindings) {
+            return .refuse(refusal)
+        }
+        if let owner = keymap[chord], owner != ownAction {
+            return canTake && canDisplace(owner) ? .conflict(chord, owner) : .refuse(takenMessage(chord, by: owner))
+        }
         return .accept(chord)
     }
 
@@ -69,7 +86,7 @@ final class ShortcutCapture {
 
     func begin(
         over host: NSView?, near anchor: NSView, placement: ListPopover.Placement = .besideAnchor,
-        ownAction: ReservedChord?, canRemove: Bool = true,
+        ownAction: ReservedChord?, canRemove: Bool = true, canTake: Bool = true,
         configure: (KeybindHintBubble) -> Void = { _ in }, onDismiss: @escaping () -> Void,
         onVerdict: @escaping (Verdict) -> Void
     ) {
@@ -84,11 +101,12 @@ final class ShortcutCapture {
             guard let self else { return }
             self.isListening = true
             self.capturer?.beginCapture { [weak self] event in
-                guard
+                guard let self,
                     let verdict = Self.judge(
-                        event, ownAction: ownAction, keymap: GeneralConfig.current.keymap, canRemove: canRemove)
+                        event, ownAction: ownAction, keymap: GeneralConfig.current.keymap, canRemove: canRemove,
+                        canTake: canTake, pending: self.pendingConflict)
                 else { return }
-                self?.apply(verdict, then: onVerdict)
+                self.apply(verdict, then: onVerdict)
             }
         }
         self.listen = listen
@@ -98,10 +116,26 @@ final class ShortcutCapture {
     private func apply(_ verdict: Verdict, then onVerdict: (Verdict) -> Void) {
         switch verdict {
         case .preview(let glyph):
-            bubble?.setPreview(glyph)
+            if let pendingConflict {
+                bubble?.setPreview(pendingConflict.0.displayGlyph)
+            } else {
+                bubble?.setPreview(glyph)
+            }
         case .refuse(let reason):
+            pendingConflict = nil
             showRefusal(reason)
+        case .conflict(let chord, let owner):
+            pendingConflict = (chord, owner)
+            bubble?.setPreview(chord.displayGlyph)
+            let keepsOtherShortcuts = GeneralConfig.current.keymap.contains {
+                $0.value == owner && $0.key != chord
+            }
+            bubble?.showConflict(chord: chord, owner: owner, keepsOtherShortcuts: keepsOtherShortcuts)
+        case .take(let chord, let owner):
+            pendingConflict = nil
+            onVerdict(.take(chord, owner))
         case .accept(let chord):
+            pendingConflict = nil
             bubble?.setPreview(chord.displayGlyph)
             bubble?.clearError()
             onVerdict(verdict)
@@ -119,6 +153,7 @@ final class ShortcutCapture {
 
     func listenAgain(after reason: String) -> Bool {
         guard let listen, capturer?.isCapturing == false else { return false }
+        pendingConflict = nil
         showRefusal(reason)
         listen()
         return true
@@ -130,6 +165,7 @@ final class ShortcutCapture {
     }
 
     func end() {
+        pendingConflict = nil
         stopListening()
         hideHint()
     }

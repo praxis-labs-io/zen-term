@@ -224,6 +224,7 @@ final class SettingsKeybindsSection: SettingsSection {
         guard let row else { return }
         if let displaced { reportDisplacement(displaced, to: row.action) }
         if case .bind = edit { return }
+        if case .take = edit { return }
         row.focusChip()
     }
 

@@ -249,7 +249,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
         chordGroup?.setMessage(nil)
         chordChip.setCapturing(true)
         capture.begin(
-            over: self, near: chordChip, ownAction: ownAction,
+            over: self, near: chordChip, ownAction: ownAction, canTake: false,
             onDismiss: { [weak self] in self?.cancelCapture() },
             onVerdict: { [weak self] verdict in
                 guard let self else { return }
@@ -259,7 +259,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
                     self.endCapture()
                     self.clearChord()
                 case .accept(let chord): self.commit(chord)
-                case .preview, .refuse: break
+                case .preview, .refuse, .conflict, .take: break
                 }
             })
     }

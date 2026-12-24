@@ -33,6 +33,39 @@ struct ShortcutWriterTests {
         }
     }
 
+    @Test func take_movesTheChordAndUnbindsItsPreviousOwner() throws {
+        let change = try ShortcutWriter.applying(
+            .take(Self.splitVerticalDefault, from: .splitVertical), to: .newTab, in: config())
+
+        #expect(change.overrides.binds[Self.splitVerticalDefault] == .newTab)
+        #expect(change.overrides.chords(of: .splitVertical).isEmpty)
+        #expect(change.overrides.unbound.contains(.splitVertical))
+        #expect(change.displaced == .init(chord: Self.splitVerticalDefault, owner: .splitVertical))
+    }
+
+    @Test func take_doesNotUnbindAStaleOwner_whenTheChordIsNowFreeOrOwnedByTheTarget() throws {
+        let free = config("keybind = split_vertical=cmd+shift+p\n")
+        let freeChange = try ShortcutWriter.applying(
+            .take(Self.splitVerticalDefault, from: .splitVertical), to: .newTab, in: free)
+        #expect(freeChange.overrides.chords(of: .splitVertical) == [Self.paletteDefault])
+        #expect(freeChange.displaced == nil)
+
+        let target = config("keybind = split_vertical=cmd+shift+p\nkeybind = new_tab=cmd+d\n")
+        let targetChange = try ShortcutWriter.applying(
+            .take(Self.splitVerticalDefault, from: .splitVertical), to: .newTab, in: target)
+        #expect(targetChange.overrides.chords(of: .splitVertical) == [Self.paletteDefault])
+        #expect(targetChange.displaced == nil)
+    }
+
+    @Test func take_preservesThePreviousOwnersOtherShortcuts() throws {
+        let start = config("keybind = split_vertical=cmd+d\nkeybind = split_vertical=cmd+shift+p\n")
+        let change = try ShortcutWriter.applying(
+            .take(Self.splitVerticalDefault, from: .splitVertical), to: .newTab, in: start)
+        #expect(change.overrides.binds[Self.splitVerticalDefault] == .newTab)
+        #expect(change.overrides.chords(of: .splitVertical) == [Self.paletteDefault])
+        #expect(change.displaced == .init(chord: Self.splitVerticalDefault, owner: .splitVertical))
+    }
+
     @Test func clear_recordsADeliberateUnbind() throws {
         let change = try ShortcutWriter.applying(.clear, to: .newTab, in: config())
 
@@ -109,15 +142,17 @@ struct ShortcutWriterTests {
         #expect(KeymapOverrides(config: .current) == KeymapOverrides(defaults: KeymapDefaults.map))
     }
 
-    @Test func save_reportsAWriteThatFailed() async throws {
-        let root = try makeRoot()
+    @Test func save_aFailedTake_changesNeitherCommand() async throws {
+        let root = try makeRoot(config: "keybind = split_vertical=cmd+d\n")
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("file")
         try Data().write(to: file)
         ConfigLoader.defaultRootOverrideForTesting = file
 
         let result = await withCheckedContinuation { finished in
-            ShortcutWriter.save(.clear, to: .newTab) { finished.resume(returning: $0) }
+            ShortcutWriter.save(.take(Self.splitVerticalDefault, from: .splitVertical), to: .newTab) {
+                finished.resume(returning: $0)
+            }
         }
 
         guard case .failure(let failure) = result else {
@@ -125,6 +160,7 @@ struct ShortcutWriterTests {
             return
         }
         #expect(failure.message.hasPrefix("Couldn't write config: "))
+        #expect(GeneralConfig.current.keymap[Self.splitVerticalDefault] == .splitVertical)
     }
 
     @Test func reset_toADefaultAToolFloatHolds_isRefusedByName() {
