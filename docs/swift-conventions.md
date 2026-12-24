@@ -264,6 +264,10 @@ test holds what passes through it until `landings.land()`, so a completion set d
 Animation's clock and the test waits on real time again. A completion a call runs inline, as under
 Reduce Motion, never passes through it.
 
+**An entrance starts in `viewWillDraw`, not `viewDidMoveToWindow`.** AppKit attaches a new view's layers on
+the way to its first draw, after `viewDidMoveToWindow`. An animation added to a layer with no superlayer can
+be dropped before it shows. Check `layer?.superlayer` first, and set `needsDisplay` on the way in.
+
 ## Config read once, then frozen
 
 **A config value read at construction and stored never re-applies on `.configDidChange`.** The

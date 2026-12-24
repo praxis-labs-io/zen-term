@@ -257,6 +257,8 @@ Animation goes through `Motion`. Its helpers check Reduce Motion themselves, exc
 | `hoverIntent` | The delay before a tooltip or hover card shows |
 | `dragHold` | How long a dragged pane or tab is held over a tab chip or a workspace row before that tab or workspace shows |
 | `Linger.ack`, `.readout`, `.notice`, `.toast` | How long a confirmation, a readout, a notice and a toast stay on screen |
+| `Sample.arrive` | An onboarding example's sidebar, panes and tabs assembling |
+| `Sample.blink` | A sample terminal's cursor. The one without the keyboard only dims, out of phase with the other |
 | `springScaleFade` | Modals, standalone page floats and float removal, toasts leaving |
 | `floatFlight` | Window floats appearing or minimizing. Transforms the live card over the chrome without laying it out each frame. Scratch and tools travel from and to a compact origin above their visible toolbar button. A helper's origin is just beyond the right edge of its own visible Agents row. The card lands with one scale return, and minimizes along a shallow curve. With no visible home it uses `springScaleFade`. A ready swap opens the incoming card as the old card recedes in place; a pending preflight does not hold the old card. |
 | `fade` | Plain opacity changes, tooltips, the link preview, and find in the header |
