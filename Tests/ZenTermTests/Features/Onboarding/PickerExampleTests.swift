@@ -149,6 +149,6 @@ struct PickerExampleTests {
         #expect(screen.selected == .commands)
         #expect(try visit().selected == .commands)
         first.select(.workspaces)
-        #expect(first.picker.queryField.stringValue.isEmpty)
+        #expect(first.picker.currentQuery.isEmpty)
     }
 }
