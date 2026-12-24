@@ -1801,7 +1801,7 @@ final class TabController: NSObject {
                 if isCurrent() {
                     if !opening { self.setAttached(panel, false) }
                     panel.layer?.transform = CATransform3DIdentity
-                    if isLastSlide { self.relayoutPanels() }
+                    if isLastSlide { self.relayoutPanels(interruptingFlight: false) }
                 }
                 self.endDrawerSlide()
             })
@@ -1916,8 +1916,8 @@ final class TabController: NSObject {
             animate: animate, isCurrent: { [weak self] in self?.rightDrawerAnimationID == id })
     }
 
-    private func relayoutPanels() {
-        (view.window as? HostWindow)?.paneFlights.cancel(in: view)
+    private func relayoutPanels(interruptingFlight: Bool = true) {
+        if interruptingFlight { (view.window as? HostWindow)?.paneFlights.cancel(in: view) }
         if paneDrag != nil { onPaneDrag(nil, .cancelled, .zero) }
         NSLayoutConstraint.deactivate(tileConstraints)
         tileConstraints = []
