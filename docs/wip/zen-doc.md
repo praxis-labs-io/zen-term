@@ -46,12 +46,12 @@ pages/
 
 ## The starters
 
-Both open in a web pane. The recipes are on the `spec/zen-doc` branch, in `specs/zen-doc/`.
+Both open in a web pane. Each has a recipe.
 
 - **Tracker.** The live state of an epic: counts, what needs the person, and tickets in waves with one status each.
   A working version is in `page-templates/tracker/`, with Spec and Designs tabs added.
 - **Wrap-up.** The postmortem of a finished batch: goals against results, where the time went, what was not done and
-  why. Its prototype is on the branch only.
+  why. Its prototype and recipe are on the `spec/zen-doc` branch only, in `specs/zen-doc/`.
 
 They share `page-templates/kit/`, which `page-templates/new` copies into each page. `kit/theme.css` stands in for the
 theme.

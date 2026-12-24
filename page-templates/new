@@ -8,21 +8,13 @@ usage() {
   cat <<'EOF'
 usage: page-templates/new <template> <folder>
 
-Copies a page template into a new folder. Open it with: zen pane open <folder>/index.html
+Copies a page template into a new folder.
 
 Templates:
   tracker      Tickets in waves, with a Spec and a Designs tab.
   zen-design   A canvas for React components, with Point to send the agent a note.
 
-tracker: edit data.json. It starts as an example of every field. A ticket's state is
-queued, ready, waiting, working, review, ship, blocked, design, done or canceled. The
-Spec and Designs tabs show only when data.json has "spec" and "designs". A design set's
-"crop" shows the top left of each board at that size.
-
-zen-design: edit components.jsx and list each component in window.designComponents, with
-a tier of atoms, molecules or organisms. Color them with the --c-* variables in index.html,
-which follow the canvas switch. Set the <title>, which names the design in a note. React,
-Motion, Lucide and Babel load from esm.sh and unpkg, so it needs a network connection.
+Read RECIPE.md in the new folder. It says what to edit and how to open the page.
 EOF
 }
 
@@ -39,3 +31,4 @@ if [[ "$template" == tracker ]]; then
   cp "$root/Sources/ZenTerm/Resources/markdown/markdown-it.min.js" "$folder/"
 fi
 echo "$folder/index.html"
+echo "Read $folder/RECIPE.md before you edit it."

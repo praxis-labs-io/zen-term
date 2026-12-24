@@ -26,6 +26,10 @@ holds, and add its row here. The website, the README and published links read `d
 `docs/release-notes/` and the reference docs by path, so moving one breaks a link outside this
 repo.
 
+**`page-templates/` is not a doc folder.** It holds pages an agent copies and fills in, a tracker
+and a design canvas, with its instructions in `page-templates/AGENTS.md`. Start a tracker or a
+component design from one.
+
 ### Reference docs
 
 **A reference doc describes what is true today.** If a change makes one wrong, the change fixes
