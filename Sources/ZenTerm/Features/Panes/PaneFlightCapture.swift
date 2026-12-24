@@ -9,7 +9,8 @@ struct PaneFlightCapture {
     init?(in scope: NSView, tab: NSView? = nil, from views: [Int: NSView], moving: Int) {
         let active = tab ?? scope
         guard let window = scope.window as? HostWindow, window.isVisible, !window.isMiniaturized,
-            window.paneFlights.isActive(active), !active.isHiddenOrHasHiddenAncestor, !Motion.isReduceMotionEnabled()
+            window.paneFlights.isActive(active), window.hoverCover == nil, window.attachedSheet == nil,
+            !active.isHiddenOrHasHiddenAncestor, !Motion.isReduceMotionEnabled()
         else { return nil }
         let frames = views.compactMapValues { view -> CGRect? in
             guard Self.canShow(view, in: scope) else { return nil }
@@ -24,6 +25,7 @@ struct PaneFlightCapture {
 
     func play(in scope: NSView, to views: [Int: NSView], pointerOverlay: NSView? = nil) {
         guard let window, let tab, scope.window === window, window.paneFlights.isActive(tab),
+            window.hoverCover == nil, window.attachedSheet == nil,
             !tab.isHiddenOrHasHiddenAncestor, !Motion.isReduceMotionEnabled()
         else { return }
         let frames = views.compactMapValues { view -> CGRect? in
