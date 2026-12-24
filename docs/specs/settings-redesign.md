@@ -75,7 +75,7 @@ refusing. Settings and the command palette share the recorder, so both change.
 ### List pages
 
 Machines, Workspaces and Tools share one list for rows, keyboard movement and reordering. A machine's state is a colored
-word with no dot. Rows open the cards they open today.
+word with no dot. Rows keep their cards through the list change. The editor tickets move them into Settings.
 
 ### Empty lists
 
@@ -110,7 +110,8 @@ A search field takes the place of the Settings heading at the top of the nav, an
 lists its rows, and `SettingsLanding` reads the same list, so a key's page is written once.
 
 Results take the page's place as list rows, grouped by page in nav order. A result is a link to its row, not a live
-control. Escape clears the search before it closes Settings. T15 and T16 show results and no match. Neither has page actions. Search comes last because the Agents page and the shared list change which rows a page has.
+control. Escape clears the search before it closes Settings. T15 and T16 show results and no match. Neither has page actions.
+Search comes last because the Agents page and the shared list change which rows a page has.
 
 ## Tickets
 
