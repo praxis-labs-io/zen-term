@@ -118,7 +118,8 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
         layer?.backgroundColor = chrome.background.nsColor.cgColor
         BrandHalo.tint(halo)
         ribbons.tint(chrome)
-        forge.tint(chrome.accent.nsColor.cgColor, shine: chrome.foreground.nsColor.cgColor)
+        let shine = chrome.background.isDark ? chrome.foreground : ChromeThemeDeriver.whiteGlyph
+        forge.tint(chrome.accent.nsColor.cgColor, shine: shine.nsColor.cgColor)
         icon.tint(chrome)
         CATransaction.commit()
         needsLayout = true
