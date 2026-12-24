@@ -40,6 +40,8 @@ struct OverlayState: Equatable {
     var zoomed: ZoomedPanel?
     var bottomBusy = false
     var rightBusy = false
+    var bottomHoldsPage = false
+    var rightHoldsPage = false
 }
 
 final class TabController: NSObject {
@@ -272,7 +274,9 @@ final class TabController: NSObject {
             isBottomOpen: isBottomOpen, isRightOpen: isRightOpen,
             zoomed: zoomedPanel.map(\.asZoomed),
             bottomBusy: drawers[.bottom]?.isBusy == true,
-            rightBusy: drawers[.right]?.isBusy == true)
+            rightBusy: drawers[.right]?.isBusy == true,
+            bottomHoldsPage: drawers[.bottom]?.page != nil,
+            rightHoldsPage: drawers[.right]?.page != nil)
     }
     var onOverlayStateChanged: (() -> Void)?
 

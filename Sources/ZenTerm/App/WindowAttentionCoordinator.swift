@@ -915,7 +915,7 @@ final class WindowAttentionCoordinator {
             overlay: overlay, floatID: owner.floats.activeID,
             tab: owner.activeWorkspace.activeID,
             isLiveInBackground: owner.floats.isLiveInBackground, isFloatBusy: owner.floats.isBusy,
-            drawerAttention: drawerAttention, floatAttention: floatAttention)
+            drawerAttention: drawerAttention, floatAttention: floatAttention, floatHoldsPage: owner.floats.holdsPage)
         lastBusyDots = busyDots()
         owner.sidebar.setOpenModal(
             palette: owner.modal?.kind == .commandPalette, settings: owner.modal?.kind == .settings)
