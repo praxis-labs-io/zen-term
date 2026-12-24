@@ -84,6 +84,15 @@ final class ColorSwatchPicker: PickerAnchor {
         }
 
         override func mouseDown(with event: NSEvent) { onPress?() }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(
+                NSTrackingArea(
+                    rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self, userInfo: nil))
+        }
+
         override func mouseEntered(with event: NSEvent) { tooltip.show(from: self) }
         override func mouseExited(with event: NSEvent) { tooltip.hide(from: self) }
     }
@@ -288,6 +297,7 @@ final class ColorSwatchPicker: PickerAnchor {
     private func select(_ name: String) {
         guard name != selected else { return onChange(name) }
         selected = name
+        cursor = name
         restyleDots()
         onChange(name)
     }
