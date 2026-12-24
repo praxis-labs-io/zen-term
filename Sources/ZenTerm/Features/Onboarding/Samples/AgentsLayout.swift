@@ -3,6 +3,8 @@ import AppKit
 // A parent's pane, and the float its helper opens in over it. The two leave together when another parent slides in.
 final class AgentsLayout: NSView {
     let pane: PanelHostView
+    // A press on the parent above the float's backdrop minimizes too.
+    var onPressBehindFloat: (() -> Void)?
     private var float: SurfaceFloatOverlay?
     private weak var leaving: SurfaceFloatOverlay?
     private let area = NSLayoutGuide()
@@ -27,6 +29,10 @@ final class AgentsLayout: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func mouseDown(with event: NSEvent) {
+        if float != nil { onPressBehindFloat?() }
+    }
 
     // With a `home` it flies out of it, as a float does from its button.
     func open(_ next: SurfaceFloatOverlay, from home: FloatHome?) {

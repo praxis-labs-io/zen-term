@@ -110,6 +110,14 @@ struct AgentsDemoTests {
         #expect(mounted.showsToast)
     }
 
+    @Test(ReducedMotion(enabled: true)) func theNoticeLeavesOnTheWaitingAgentAndReturnsAfterIt() {
+        let mounted = Mounted()
+        mounted.select(Self.deploy)
+        #expect(!mounted.showsToast)
+        mounted.select(Self.spec)
+        #expect(mounted.showsToast)
+    }
+
     @Test func switchGoesToTheWaitingAgent() {
         let mounted = Mounted()
         mounted.clock.advance(by: Motion.AgentSample.noticeEntrance)

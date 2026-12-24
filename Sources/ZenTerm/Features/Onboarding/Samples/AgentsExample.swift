@@ -130,6 +130,8 @@ final class AgentsExample {
         transcripts.parent = transcript
         let pane = SamplePane.make(demo.conversations[demo.parent].header, content: transcript, isFocused: true)
         let next = AgentsLayout(pane, clearance: noticeClearance)
+        let parent = demo.parent
+        next.onPressBehindFloat = { [weak self] in self?.select(parent) }
         layout = next
         stage.deck.show(next, from: edge)
         _ = showHelper(delayed: edge != nil)
@@ -224,7 +226,6 @@ final class AgentsExample {
     // The notice goes away under the answer that was given, so the keyboard moves off it first. A click leaves it
     // nowhere, or the sidebar would hold the focus the person never put there.
     private func answerNotice(_ answer: (AgentsExample) -> Void) {
-        guard isNoticeShown else { return }
         if noticeHasKeyboard {
             let isTyped = NSApp.currentEvent?.type == .keyDown
             stage.window?.makeFirstResponder(isTyped ? stage.sidebar : nil)
@@ -243,13 +244,16 @@ final class AgentsExample {
 
     private func showNotice() {
         isNoticeShown = true
+        for button in notice.actionStops { button.isEnabled = true }
         notice.isHidden = false
         Motion.slideFade(notice, appearing: true, from: CGVector(dx: ChromeMetrics.Spacing.s24, dy: 0))
     }
 
+    // Its answers leave the Tab order as it starts to fade, not when it is gone.
     private func hideNotice() {
         guard isNoticeShown else { return }
         isNoticeShown = false
+        for button in notice.actionStops { button.isEnabled = false }
         Motion.springScaleFade(notice, appearing: false) { [weak self] in
             guard let self, !isNoticeShown else { return }
             notice.isHidden = true
