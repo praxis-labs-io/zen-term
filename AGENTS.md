@@ -65,8 +65,9 @@ spec for the why.
 ### Research and agent evals
 
 **A dated doc says its date and is not updated.** Later findings go in a new file. An agent
-eval is named for its day, `docs/agent-evals/YYYY-MM-DD.md`, with one heading per agent. When
-a finding changes how ZenTerm works, the reference doc changes too.
+eval is named for its day, `docs/agent-evals/YYYY-MM-DD.md`, with one heading per agent, and
+follows `docs/agent-evals/TEMPLATE.md`. `bin/agent-eval` prints the Claude scorecard. When a
+finding changes how ZenTerm works, the reference doc changes too.
 
 ## Build / run / test
 

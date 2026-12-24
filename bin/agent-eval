@@ -1,0 +1,415 @@
+#!/usr/bin/env python3
+# Counts how Claude Code sessions used the zen CLI and prints the scorecard for docs/agent-evals.
+import argparse
+import datetime
+import json
+import os
+import re
+import statistics
+import sys
+
+PAGE_VERBS = {"open", "eval", "snapshot", "navigate", "console"}
+NOUNS = {"pane", "tab", "workspace", "worktree", "machine", "window"}
+KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "time", "exec", "!", "{", "("}
+LOOPS = {"for", "while", "until"}
+READS = {"list", "pane get", "pane read", "pane eval", "pane snapshot", "pane console"}
+DEV_BUILD = re.compile(r"env\.sh\b|control\.build|ZEN_CONTROL_SOCK|\.build/(?:debug|out)/\S*zen\b")
+HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1([^\n]*)\n.*?\n[ \t]*\2(?=\n|\)|$)", re.S)
+ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=\S*$")
+ZEN_ERROR = re.compile(r"^(?:zen: |Usage: zen\b)", re.M)
+MESSAGE = re.compile(r'<zen from="([^" ]+)[^>]*>(.*?)</zen>', re.S)
+BLOCKED = re.compile(r"\bis blocked on a ")
+UNANSWERED = re.compile(r"\bexited with code\b|\bdid not get its first task\b|\bbefore it got its first task\b")
+FIRST_TASK_BLOCKED = re.compile(r'"reason"\s*:\s*"blocked"')
+ADDRESS = re.compile(r'"address"\s*:\s*"([^"]+)"')
+TASK_ID = re.compile(r"\bID: (\w+)")
+NOTICE = re.compile(r"<task-id>(\w+)</task-id>(.*?)</task-notification>", re.S)
+EXIT_CODE = re.compile(r"[Ee]xit code (\d+)")
+SAME_MESSAGE_SECONDS = 120
+DOUBLE_WAKE_SECONDS = 30
+POLL_SECONDS = 10
+MEASURES = [
+    ("zen_failures", "Shell commands where `zen` failed", "per 100 `zen` shell commands"),
+    ("page_failures", "Page commands where `zen` failed", "per 100 page shell commands"),
+    ("wait_timeouts", "Waits that reached their timeout", "per 100 waits with a known exit code"),
+    ("hidden_exits", "Waits whose exit code the shell hides", "per 100 waits"),
+    ("double_wakes", "Message waits that cost the parent a second turn", "per 100 waits ended by a message"),
+    ("keep_waits", "Waits on a `--keep` pane", "per 100 waits"),
+    ("polling", "Shell commands that poll a pane", "per 100 `zen` shell commands"),
+]
+
+
+def segments(command):
+    """Splits a shell command at its unquoted operators into (words, operator that follows) pairs."""
+    command = HEREDOC.sub(lambda match: match[3] + "\n", command).replace("\\\n", " ")
+    found, words, word, quote, index = [], [], "", None, 0
+    while index < len(command):
+        char = command[index]
+        pair = command[index : index + 2]
+        if quote:
+            if char == "\\" and quote == '"':
+                word += command[index + 1 : index + 2]
+                index += 1
+            elif char == quote:
+                quote = None
+            else:
+                word += char
+        elif char in "'\"":
+            quote = char
+        elif char == "\\":
+            word += command[index + 1 : index + 2]
+            index += 1
+        elif char == "#" and not word:
+            index = command.find("\n", index)
+            if index < 0:
+                break
+            continue
+        elif char == "&" and (word.endswith(">") or pair == "&>"):
+            word += char
+        elif char in ";|&\n":
+            operator = pair if pair in ("&&", "||") else char
+            if word:
+                words.append(word)
+            if words:
+                found.append((words, operator))
+            words, word = [], ""
+            index += len(operator)
+            continue
+        elif char in " \t":
+            if word:
+                words.append(word)
+            word = ""
+        else:
+            word += char
+        index += 1
+    if word:
+        words.append(word)
+    if words:
+        found.append((words, ""))
+    return found
+
+
+def program(words):
+    """Drops the shell keywords, assignments and `timeout N` before the program name."""
+    words = list(words)
+    while words:
+        if words[0] in KEYWORDS or ASSIGNMENT.match(words[0]):
+            words.pop(0)
+        elif words[0] == "timeout" and len(words) > 2:
+            del words[:2]
+        else:
+            break
+    return words
+
+
+def option(words, name):
+    return words[words.index(name) + 1] if name in words[:-1] else None
+
+
+def verb(words):
+    return " ".join(words[:2]) if words[0] in NOUNS else words[0]
+
+
+def polls(parts):
+    """Whether a command reads a pane in a loop that sleeps, or after a long sleep."""
+    loops, slept = [], False
+    for words, _, first in parts:
+        if first in LOOPS:
+            loops.append(set())
+        if first == "done" and loops:
+            if {"sleep", "read"} <= loops.pop():
+                return True
+            continue
+        found = None
+        if len(words) > 1 and words[0] == "sleep":
+            found = "sleep"
+            slept = slept or (re.match(r"\d+$", words[1]) is not None and int(words[1]) >= POLL_SECONDS)
+        elif len(words) > 1 and os.path.basename(words[0]) == "zen" and verb(words[1:]) in READS:
+            found = "read"
+            if slept:
+                return True
+        if found:
+            for loop in loops:
+                loop.add(found)
+    return False
+
+
+def read_command(command):
+    """What one shell command does with zen, or None when it runs no zen verb."""
+    parts = [(program(words), operator, words[0]) for words, operator in segments(command)]
+    calls = [
+        (index, words[1:], operator)
+        for index, (words, operator, _) in enumerate(parts)
+        if len(words) > 1 and os.path.basename(words[0]) == "zen"
+    ]
+    if not calls:
+        return None
+    pipefail = re.search(r"\bset -[a-z]*o pipefail|\bsetopt pipefail", command) is not None
+    waits, hidden, page, kept, targets = 0, 0, False, [], []
+    for index, words, operator in calls:
+        options = words[: words.index("--")] if "--" in words else words
+        page = page or (words[0] == "pane" and len(words) > 1 and words[1] in PAGE_VERBS)
+        if words[:2] == ["pane", "run"] and "--keep" in options:
+            kept.append(option(options, "--name"))
+        if "--help" in options or not (words[0] == "wait" or (words[0] == "pane" and "--wait" in options)):
+            continue
+        waits += 1
+        if words[0] == "wait" and "--output" not in options:
+            named = len(options) > 1 and not options[1].startswith("-")
+            targets.append(options[1] if named else option(options, "--pane"))
+        last = index == len(parts) - 1
+        hidden += (operator == "|" and not pipefail) or (operator in (";", "\n", "||") and not last)
+    return {
+        "calls": len(calls),
+        "page": page,
+        "waits": waits,
+        "kept": kept,
+        "targets": targets,
+        "hidden": hidden,
+        "polls": polls(parts),
+        "verbs": [verb(words) for _, words, _ in calls],
+    }
+
+
+def timestamp(text):
+    return datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from strings(item)
+
+
+def read_transcript(path, since, until):
+    """The zen shell commands, pane messages, message deliveries and reply times inside the window."""
+    commands, pending, tasks, messages, seen, deliveries, replies = [], {}, {}, [], {}, [], []
+    session = os.path.splitext(os.path.basename(path))[0]
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            try:
+                record = json.loads(line)
+                when = timestamp(record["timestamp"])
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+            if not since <= when < until:
+                continue
+            session = record.get("sessionId") or session
+            message = record.get("message")
+            content = message.get("content") if isinstance(message, dict) else None
+            blocks = [block for block in content if isinstance(block, dict)] if isinstance(content, list) else []
+            for block in blocks:
+                if block.get("type") == "tool_use" and block.get("name") == "Bash":
+                    text = (block.get("input") or {}).get("command") or ""
+                    facts = read_command(text)
+                    if facts:
+                        facts.update(command=text, at=when, output="", exit=None, ended=None, delivered=None)
+                        facts["dev"] = DEV_BUILD.search(text) is not None
+                        pending[block.get("id")] = facts
+                        commands.append(facts)
+                elif block.get("type") == "tool_result" and block.get("tool_use_id") in pending:
+                    facts = pending.pop(block["tool_use_id"])
+                    facts["output"] = "\n".join(strings(block.get("content")))
+                    task = TASK_ID.search(facts["output"][:400]) if "background" in facts["output"][:400] else None
+                    if task:
+                        tasks[task[1]] = facts
+                    else:
+                        code = EXIT_CODE.match(facts["output"])
+                        facts["exit"] = int(code[1]) if code else (None if block.get("is_error") else 0)
+                        facts["ended"] = when
+            if record.get("type") == "assistant":
+                replies.append(when)
+                continue
+            starts_turn = record.get("type") == "user"
+            if any(block.get("type") == "tool_result" for block in blocks):
+                continue
+            for text in strings({key: record.get(key) for key in ("message", "content", "attachment")}):
+                for task, body in NOTICE.findall(text):
+                    if task in tasks and tasks[task]["delivered"] is None and record.get("type") != "queue-operation":
+                        tasks[task]["delivered"] = (when, starts_turn)
+                    if task in tasks and tasks[task]["ended"] is None:
+                        code = EXIT_CODE.search(body)
+                        done = "<status>completed</status>" in body
+                        tasks[task]["exit"] = int(code[1]) if code else (0 if done else None)
+                        tasks[task]["ended"] = when
+                for pane, body in MESSAGE.findall(text):
+                    if record.get("type") != "queue-operation":
+                        deliveries.append((when, starts_turn))
+                    key = (pane, body.strip())
+                    repeated = key in seen and (when - seen[key]).total_seconds() < SAME_MESSAGE_SECONDS
+                    seen[key] = when
+                    if not repeated:
+                        messages.append((when, pane, body.strip()))
+    return session, commands, messages, deliveries, replies
+
+
+def second_turn(notice, deliveries, replies):
+    """Whether a wait's own notice and the message that ended it each started a turn of their own."""
+    for message in deliveries:
+        first, later = sorted((notice, message))
+        close = (later[0] - first[0]).total_seconds() <= DOUBLE_WAKE_SECONDS
+        if close and later[1] and any(first[0] < reply < later[0] for reply in replies):
+            return True
+    return False
+
+
+def blocks_of(commands, messages):
+    """Each time a helper stopped at a prompt, with the seconds until it was answered, or None."""
+    starts = [(when, pane) for when, pane, body in messages if BLOCKED.search(body)]
+    for facts in commands:
+        address = ADDRESS.search(facts["output"])
+        if address and "pane run" in facts["verbs"] and FIRST_TASK_BLOCKED.search(facts["output"]):
+            starts.append((facts["ended"], address[1]))
+    found, open_until = [], {}
+    for when, pane in sorted(starts):
+        if pane in open_until and (open_until[pane] is None or when < open_until[pane]):
+            continue
+        after = [(at, body) for at, sender, body in messages if sender == pane and at > when and not BLOCKED.search(body)]
+        end, body = min(after, default=(None, ""))
+        open_until[pane] = end
+        answered = end is not None and not UNANSWERED.search(body)
+        found.append((when, pane, (end - when).total_seconds() if answered else None))
+    return found
+
+
+def measure(transcripts, excluded):
+    """Counts every measure over the transcripts and keeps where each hit came from."""
+    totals = {name: [0, 0] for name, _, _ in MEASURES}
+    evidence = {name: [] for name in totals}
+    evidence["blocked"] = []
+    sessions, calls, dev, resolved, unresolved = set(), 0, 0, [], 0
+    for session, commands, messages, deliveries, replies in transcripts:
+        if any(session.startswith(prefix) for prefix in excluded):
+            continue
+        dev += sum(facts["dev"] for facts in commands)
+        commands = [facts for facts in commands if not facts["dev"]]
+        if commands:
+            sessions.add(session)
+
+        def count(name, hits, out_of, facts):
+            totals[name][0] += hits
+            totals[name][1] += out_of
+            if hits:
+                evidence[name].append(
+                    {"session": session, "at": facts["at"].isoformat(), "command": facts["command"][:300]}
+                )
+
+        kept = set()
+        for facts in commands:
+            calls += facts["calls"]
+            kept.update(name for name in facts["kept"] if name)
+            failed = ZEN_ERROR.search(facts["output"]) is not None
+            count("zen_failures", failed, 1, facts)
+            count("polling", facts["polls"], 1, facts)
+            if facts["page"]:
+                count("page_failures", failed, 1, facts)
+            if not facts["waits"]:
+                continue
+            count("hidden_exits", facts["hidden"], facts["waits"], facts)
+            count("keep_waits", sum(name in kept for name in facts["targets"]), facts["waits"], facts)
+            if facts["hidden"] or facts["ended"] is None or facts["exit"] is None:
+                continue
+            count("wait_timeouts", facts["exit"] == 5, 1, facts)
+            if facts["exit"] == 6 and facts["delivered"]:
+                count("double_wakes", second_turn(facts["delivered"], deliveries, replies), 1, facts)
+        for when, pane, seconds in blocks_of(commands, messages):
+            if seconds is None:
+                unresolved += 1
+            else:
+                resolved.append(seconds)
+            evidence["blocked"].append(
+                {"session": session, "at": when.isoformat(), "pane": pane, "seconds": seconds}
+            )
+    return {
+        "sessions": len(sessions),
+        "calls": calls,
+        "dev_build_commands_excluded": dev,
+        "measures": {name: {"hits": hits, "of": of} for name, (hits, of) in totals.items()},
+        "blocked": {
+            "prompts": len(resolved) + unresolved,
+            "answered": len(resolved),
+            "median_minutes": round(statistics.median(resolved) / 60, 1) if resolved else None,
+            "longest_minutes": round(max(resolved) / 60, 1) if resolved else None,
+        },
+        "evidence": evidence,
+    }
+
+
+def rate(measured):
+    if not measured or not measured["of"]:
+        return "none"
+    return "%.1f (%d of %d)" % (100 * measured["hits"] / measured["of"], measured["hits"], measured["of"])
+
+
+def blocked_text(blocked):
+    if not blocked:
+        return "none"
+    if not blocked["answered"]:
+        return "%d, none answered" % blocked["prompts"]
+    return "%d, %d answered (median %s min, longest %s min)" % (
+        blocked["prompts"], blocked["answered"], blocked["median_minutes"], blocked["longest_minutes"])
+
+
+def scorecard(result, previous):
+    was = previous or {}
+    rows = [("Sessions that used `zen`", str(result["sessions"]), str(was.get("sessions", "none")))]
+    rows.append(("`zen` calls", str(result["calls"]), str(was.get("calls", "none"))))
+    rows.append(("Prompts that stopped a helper", blocked_text(result["blocked"]), blocked_text(was.get("blocked"))))
+    for name, label, unit in MEASURES:
+        rows.append((label + ", " + unit, rate(result["measures"][name]), rate(was.get("measures", {}).get(name))))
+    lines = ["| Measure | This run | Previous run |", "| --- | --- | --- |"]
+    return "\n".join(lines + ["| %s | %s | %s |" % row for row in rows])
+
+
+def previous_run(folder, date):
+    names = sorted(name for name in os.listdir(folder) if re.match(r"\d{4}-\d\d-\d\d\.json$", name)) if os.path.isdir(folder) else []
+    earlier = [name for name in names if name[:10] < date]
+    if not earlier:
+        return None
+    with open(os.path.join(folder, earlier[-1]), encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def moment(text):
+    parsed = timestamp(text)
+    return parsed if parsed.tzinfo else parsed.astimezone()
+
+
+def main():
+    home = os.path.expanduser("~")
+    parser = argparse.ArgumentParser(description="Print the Claude scorecard for docs/agent-evals.")
+    parser.add_argument("--days", type=int, default=7, help="length of the window (default 7)")
+    parser.add_argument("--until", type=moment, help="end of the window as an ISO time (default now)")
+    parser.add_argument("--exclude-session", action="append", default=[], metavar="ID", help="leave out a session that tests zen itself; repeatable, a prefix works")
+    parser.add_argument("--transcripts", default=os.path.join(home, ".claude", "projects"), help="folder of transcripts")
+    parser.add_argument("--runs", default=os.path.join(home, ".local", "state", "zen-agent-evals"), help="private folder for each run's counts and evidence")
+    options = parser.parse_args()
+    until = options.until or datetime.datetime.now(datetime.timezone.utc)
+    since = until - datetime.timedelta(days=options.days)
+    paths = set()
+    for folder, _, names in os.walk(options.transcripts):
+        for name in names:
+            path = os.path.realpath(os.path.join(folder, name))
+            if name.endswith(".jsonl") and os.path.exists(path) and os.path.getmtime(path) >= since.timestamp():
+                paths.add(path)
+    if not paths:
+        sys.exit("agent-eval: no transcripts in %s changed since %s" % (options.transcripts, since.isoformat()))
+    result = measure([read_transcript(path, since, until) for path in sorted(paths)], options.exclude_session)
+    date = until.astimezone().date().isoformat()
+    result.update(since=since.isoformat(), until=until.isoformat(), days=options.days, excluded=options.exclude_session)
+    previous = previous_run(options.runs, date)
+    os.makedirs(options.runs, mode=0o700, exist_ok=True)
+    saved = os.path.join(options.runs, date + ".json")
+    with open(os.open(saved, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as handle:
+        json.dump(result, handle, indent=2)
+    print(scorecard(result, previous))
+    print("\nEvidence, with session ids: " + saved, file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
