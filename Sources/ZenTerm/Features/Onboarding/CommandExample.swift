@@ -248,8 +248,8 @@ final class CommandExample: NSView, ThemeReapplying {
         }
     }
 
+    // Stay inside the gap between the two slots, even while the leading shell fades away.
     private func offset(_ view: NSView) -> CGVector {
-        // Stay inside the gap between the two slots, even while the leading shell fades away.
         CGVector(dx: view.frame.midX < bounds.midX ? Space.s8 : -Space.s8, dy: (bounds.midY - view.frame.midY) / 2)
     }
 }
