@@ -25,10 +25,6 @@ struct SettingsMachinesSectionTests {
             openSettings: { _ in })
     }
 
-    private func addButton(in view: NSView) -> AppButton? {
-        descendants(of: view).compactMap { $0 as? AppButton }.first
-    }
-
     private func descendants(of view: NSView) -> [NSView] {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
@@ -74,14 +70,14 @@ struct SettingsMachinesSectionTests {
     }
 
     @Test func withNoServer_theRowsStillList_butAddMachineIsNotOffered() {
-        let empty = SettingsMachinesSection(cards: nil) { [] }.makeDetailView()
+        let emptySection = SettingsMachinesSection(cards: nil) { [] }
+        let empty = emptySection.makeDetailView()
         let section = SettingsMachinesSection(cards: nil) { [air, box] }
         let listed = section.makeDetailView()
 
         #expect(texts(in: empty).contains("No machines yet."))
-        #expect(addButton(in: empty) == nil)
+        #expect(emptySection.detailStops().isEmpty)
         #expect(rows(in: listed).count == 2)
-        #expect(addButton(in: listed) == nil)
         #expect(section.detailStops().map(ObjectIdentifier.init) == rows(in: listed).map(ObjectIdentifier.init))
     }
 
@@ -115,29 +111,16 @@ struct SettingsMachinesSectionTests {
         #expect(form.connectionForTesting.address == "box")
     }
 
-    @Test func aRebuild_keepsFocusOnAddMachine() async throws {
+    @Test func theStopsAreTheRows_thenTheSameAddButtonAfterARebuild() throws {
         let listed = Listed([air])
         let section = SettingsMachinesSection(cards: cards()) { listed.machines }
-        try await withBareWindow { window in
-            let detail = section.makeDetailView()
-            window.contentView = detail
-            let add = try #require(addButton(in: detail))
-            window.makeFirstResponder(add)
-
-            listed.machines = [air, box]
-            section.machinesChanged()
-
-            #expect(rows(in: detail).count == 2)
-            #expect(window.firstResponder === add)
-        }
-    }
-
-    @Test func theStopsAreTheRows_thenTheAddButton() throws {
-        let section = SettingsMachinesSection(cards: cards()) { [air, box] }
         let detail = section.makeDetailView()
-        let add = try #require(addButton(in: detail))
+        let add = try #require(section.detailStops().last as? AppButton)
 
-        #expect(add.title == "＋ Add Machine")
+        listed.machines = [air, box]
+        section.machinesChanged()
+
+        #expect(rows(in: detail).count == 2)
         #expect(
             section.detailStops().map(ObjectIdentifier.init)
                 == (rows(in: detail) + [add]).map(ObjectIdentifier.init))

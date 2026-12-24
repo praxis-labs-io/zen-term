@@ -9,7 +9,8 @@ import ZenTermTestSupport
 @MainActor
 final class SettingsWorkspacesProbeTests {
     private final class HideCountingSection: SettingsSection {
-        let navTitle = "Counting"
+        let landing = SettingsLanding.workspaces
+        var footer: ModalActionBar? { nil }
         var onExitToNav: (() -> Void)?
         private(set) var hides = 0
 

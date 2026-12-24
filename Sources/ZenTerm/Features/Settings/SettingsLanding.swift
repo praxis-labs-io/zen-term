@@ -31,6 +31,18 @@ enum SettingsLanding {
         }
     }
 
+    var navSymbol: String {
+        switch self {
+        case .top, .appearance: return "paintpalette"
+        case .general: return "gearshape"
+        case .terminal: return "terminal"
+        case .shortcuts: return "keyboard"
+        case .machines: return "desktopcomputer"
+        case .workspaces: return "folder"
+        case .tools: return "wrench.and.screwdriver"
+        }
+    }
+
     var navTitle: String? {
         switch self {
         case .top: return nil

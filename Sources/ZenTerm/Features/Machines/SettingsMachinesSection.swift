@@ -6,7 +6,8 @@ extension Notification.Name {
 }
 
 final class SettingsMachinesSection: SettingsSection {
-    var navTitle: String { "Machines" }
+    var landing: SettingsLanding { .machines }
+    private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)?
     var initialFocus: String?
 
@@ -39,6 +40,7 @@ final class SettingsMachinesSection: SettingsSection {
         fillSlide = RowFillSlide(host: stack)
 
         addButton = cards.map(makeAddButton)
+        footer = addButton.map { ModalActionBar(trailing: [$0]) }
 
         observeMachines()
         populate()
@@ -49,7 +51,7 @@ final class SettingsMachinesSection: SettingsSection {
     func detailStops() -> [NSView] { rows + [addButton].compactMap { $0 } }
 
     private func makeAddButton(_ cards: MachineCards.Host) -> AppButton {
-        let button = AppButton(title: "＋ \(MachineAction.addName)", variant: .muted)
+        let button = AppButton(title: "＋ \(MachineAction.addName)", variant: .primary)
         button.isKeyboardFocusable = true
         button.onArrowUp = { [weak self, weak button] in self?.moveFocus(from: button, delta: -1) }
         button.onArrowLeft = { [weak self] in self?.onExitToNav?() }
@@ -88,14 +90,8 @@ final class SettingsMachinesSection: SettingsSection {
     private func populate() {
         guard let stack = rowsStack else { return }
         let restore = focusedMachine()
-        let addWasFocused = addButton.map { KeyboardFocus.isFocused($0, in: stack.window) } ?? false
         for arrangedSubview in stack.arrangedSubviews { arrangedSubview.removeFromSuperview() }
         rows = []
-
-        let header = SettingsDetail.headerRow(caption: SectionCaption("Machines"), hint: nil)
-        stack.addArrangedSubview(header)
-        SettingsDetail.pinToListContent(header, in: stack)
-        stack.setCustomSpacing(ChromeMetrics.Spacing.s10, after: header)
 
         shown = machines()
         if shown.isEmpty {
@@ -113,14 +109,6 @@ final class SettingsMachinesSection: SettingsSection {
             row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
 
-        if let addButton {
-            let addRow = SettingsDetail.trailingRow(addButton)
-            stack.addArrangedSubview(addRow)
-            SettingsDetail.pinToListContent(addRow, in: stack)
-            stack.setCustomSpacing(
-                ChromeMetrics.Spacing.s16, after: stack.arrangedSubviews[stack.arrangedSubviews.count - 2])
-            if addWasFocused { stack.window?.makeFirstResponder(addButton) }
-        }
         restore.map(focus)
     }
 

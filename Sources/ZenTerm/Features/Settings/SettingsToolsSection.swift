@@ -1,7 +1,8 @@
 import AppKit
 
 final class SettingsToolsSection: SettingsSection {
-    var navTitle: String { "Tools" }
+    var landing: SettingsLanding { .tools }
+    private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)?
     var onEditFloat: ((ToolFloat?) -> Void)?
     var onReorder: ((_ moved: String, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)?
@@ -39,7 +40,7 @@ final class SettingsToolsSection: SettingsSection {
         rowsStack = stack
         fillSlide = RowFillSlide(host: stack)
 
-        let button = AppButton(title: "＋ Add Tool Float", variant: .muted)
+        let button = AppButton(title: "＋ Add Tool Float", variant: .primary)
         button.isKeyboardFocusable = true
         button.onArrowUp = { [weak self] in self?.moveFocus(from: self?.addButton, delta: -1) }
         button.onArrowLeft = { [weak self] in self?.onExitToNav?() }
@@ -47,6 +48,9 @@ final class SettingsToolsSection: SettingsSection {
         button.onBacktab = { [weak self] in self?.moveTab(from: self?.addButton, delta: -1) }
         button.onTap = { [weak self] in self?.onEditFloat?(nil) }
         addButton = button
+        let hint = SettingsDetail.reorderHint()
+        reorderHint = hint
+        footer = ModalActionBar(leading: [hint], trailing: [button])
 
         populateRows()
         return SettingsDetail.scroll(for: stack, outset: SettingsDetail.listOutset)
@@ -75,24 +79,13 @@ final class SettingsToolsSection: SettingsSection {
         return messages.isEmpty ? nil : messages.joined(separator: "\n")
     }
 
-    private func makeReorderHint() -> NSTextField {
-        let hint = SettingsDetail.reorderHint()
-        reorderHint = hint
-        return hint
-    }
-
     private func populateRows() {
-        guard let stack = rowsStack, let addButton else { return }
+        guard let stack = rowsStack else { return }
         for arrangedSubview in stack.arrangedSubviews { arrangedSubview.removeFromSuperview() }
         rows = []
 
-        let caption = SectionCaption("Tool Floats")
-
         let floats = GeneralConfig.current.floats
-        let header = SettingsDetail.headerRow(
-            caption: caption, hint: floats.count > 1 ? makeReorderHint() : nil)
-        stack.addArrangedSubview(header)
-        SettingsDetail.pinToListContent(header, in: stack)
+        reorderHint?.isHidden = floats.count < 2
 
         let dropped = droppedFloatMessages()
         if !dropped.isEmpty {
@@ -125,13 +118,6 @@ final class SettingsToolsSection: SettingsSection {
                 fillSlide?.adopt(row)
             }
         }
-        stack.setCustomSpacing(ChromeMetrics.Spacing.s10, after: header)
-
-        let addRow = SettingsDetail.trailingRow(addButton)
-        stack.addArrangedSubview(addRow)
-        SettingsDetail.pinToListContent(addRow, in: stack)
-        stack.setCustomSpacing(
-            ChromeMetrics.Spacing.s16, after: stack.arrangedSubviews[stack.arrangedSubviews.count - 2])
     }
 
     private func move(_ row: ToolFloatRow?, delta: Int) {

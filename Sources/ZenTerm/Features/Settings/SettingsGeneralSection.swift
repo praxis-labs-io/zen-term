@@ -2,7 +2,7 @@ import AgentSetup
 import AppKit
 
 final class SettingsGeneralSection: SettingsFormSection {
-    override var navTitle: String { "General" }
+    override var landing: SettingsLanding { .general }
 
     private var setupStates: [ManagedAgent: AgentSetupState] = [:]
 

@@ -3,6 +3,7 @@ import AppKit
 final class NavRow: ListRow {
     enum Variant: Equatable {
         case standard
+        case symbol(String)
         case leading(ProcessIcon)
         // Faint keeps the nested indent, which plain .faint drops, so an offline worktree stays under its workspace.
         case nested(ProcessIcon, faint: Bool = false)
@@ -68,12 +69,13 @@ final class NavRow: ListRow {
         var next = variant.content(title: content.title, ink: titleInkLevel)
         next.note = showsHoverAccessory ? nil : detail
         render(next, accessories: shown)
+        tintSymbol()
         setAccessibilityValue(detail?.isEmpty == false ? detail : nil)
     }
 
     private var titleInkLevel: ChromeTheme.InkLevel {
         switch variant {
-        case .standard: return .normal
+        case .standard, .symbol: return .normal
         case .leading, .nested(_, faint: false): return isCurrent ? .normal : .subtle
         case .faint, .nested(_, faint: true): return .faint
         }
@@ -99,6 +101,13 @@ final class NavRow: ListRow {
     override func reapplyTheme() {
         if let hoverAccessory, hoverAccessory.superview == nil { hoverAccessory.reapplyThemeTree() }
         super.reapplyTheme()
+        tintSymbol()
+    }
+
+    private func tintSymbol() {
+        guard case .symbol = variant, let icon = leadingGlyph as? NSImageView else { return }
+        let chrome = Theme.current.chrome
+        icon.contentTintColor = isCurrent ? chrome.accent.nsColor : chrome.ink(.subtle)
     }
 
     override func focusDidChange() {
@@ -151,6 +160,8 @@ extension NavRow.Variant {
         case .nested(let process, _):
             content.leading = .process(ink == .faint ? process.faded : process)
             content.nesting = .underTitle(levels: 1)
+        case .symbol(let name):
+            content.leading = .symbol(name)
         case .standard:
             break
         }
