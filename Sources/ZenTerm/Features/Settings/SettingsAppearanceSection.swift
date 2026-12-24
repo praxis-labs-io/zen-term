@@ -122,7 +122,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
     }
 
     private static func themeGroup(_ entry: ThemeEntry) -> String {
-        if entry.name == ThemeCatalog.defaultThemeName { return "Default" }
+        if ThemeCatalog.ownThemeNames.contains(entry.name) { return "ZenTerm" }
         return entry.source == .user ? "Your themes" : "Bundled"
     }
 
