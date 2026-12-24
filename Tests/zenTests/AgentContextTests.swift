@@ -156,12 +156,12 @@ final class AgentContextTests: XCTestCase {
                 + "`zen pane open <file or URL> --drawer right` when free for specs, trackers and notes, or "
                 + "`--split right` for live previews and examples. Keep ordinary replies in chat.\n\n"
                 + "Run `zen` with `BypassSandbox: true`, since it talks to local sockets outside your sandbox. Pass "
-                + "`WaitMsBeforeAsync: 1500` for `zen wait` and `zen pane run --wait`. That moves them to the "
-                + "background, and you are notified when they answer. Pass `WaitMsBeforeAsync: 10000` for every "
-                + "other `zen` command to keep ordinary calls in the same turn. Leave nothing else in the background. "
-                + "If another call goes async, collect its result before you retry. Start an Antigravity helper with "
-                + "`-- zen agy`. A workspace trust prompt is the user's: ask with `ask_question`, and leave their "
-                + "`trustedWorkspaces` settings to them.")
+                + "`WaitMsBeforeAsync: 1500` for `zen wait` and any `zen` command with `--wait`, such as "
+                + "`zen pane run --wait` and `zen pane send --wait`. That moves them to the background, and you are "
+                + "notified when they answer. Pass `WaitMsBeforeAsync: 10000` for the rest. Leave nothing else in "
+                + "the background. If another call goes async, collect its result before you retry. Start an "
+                + "Antigravity helper with `-- zen agy`. A workspace trust prompt is the user's: ask with "
+                + "`ask_question`, and leave their `trustedWorkspaces` settings to them.")
 
         XCTAssertEqual(root.text(for: .claude), "\(header)\n\n\(claudeFirstAction)")
         XCTAssertEqual(root.text(for: .pi), "\(header)\n\n\(sharedSetup)")
