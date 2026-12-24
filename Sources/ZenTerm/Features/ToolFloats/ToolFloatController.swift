@@ -293,10 +293,15 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         present(live.spec, live.content, tab: live.tab)
     }
 
-    func showPane(_ surface: TerminalSurface, id: SurfaceID, tab: TabID, docks: Bool) {
+    func paneOverlay(_ id: SurfaceID, in tab: TabID) -> SurfaceFloatOverlay? {
+        guard shownPaneSurface == id, activeFloat?.tab == tab else { return nil }
+        return activeFloat?.overlay
+    }
+
+    func showPane(_ surface: TerminalSurface, id: SurfaceID, tab: TabID, docks: Bool, transferring: Bool = false) {
         if shownPaneSurface == id { return refocus() }
         cancelPendingOpen()
-        present(nil, .terminal(surface), tab: tab, pane: id, docks: docks)
+        present(nil, .terminal(surface), tab: tab, pane: id, docks: docks, transferring: transferring)
     }
 
     func hidePane(_ id: SurfaceID) {
@@ -304,11 +309,13 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         close()
     }
 
-    func removePanePresentation(_ id: SurfaceID) {
+    func removePanePresentation(_ id: SurfaceID) { removePanePresentation(id, transferring: false) }
+
+    func removePanePresentation(_ id: SurfaceID, transferring: Bool) {
         for (key, departure) in departures where departure.pane == id {
             departures.removeValue(forKey: key)?.overlay.removeFromSuperview()
         }
-        if shownPaneSurface == id { removePresentation() }
+        if shownPaneSurface == id { close(transition: nil, immediately: transferring) }
     }
 
     private func show(_ spec: ToolFloat, cwd: URL?, anchor: URL?, on machine: ShellMachine) {
@@ -318,7 +325,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     private func present(
-        _ spec: ToolFloat?, _ content: PaneContent, tab: TabID?, pane: SurfaceID? = nil, docks: Bool = false
+        _ spec: ToolFloat?, _ content: PaneContent, tab: TabID?, pane: SurfaceID? = nil, docks: Bool = false,
+        transferring: Bool = false
     ) {
         let overlay: SurfaceFloatOverlay
         let key = ObjectIdentifier(content.view)
@@ -342,7 +350,11 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         presentOverlay(overlay)
         activeFloat = (spec, content, overlay, tab)
         shownPane = pane
-        overlay.flyIn(from: home(of: spec, pane: pane), swapping: swapping, resuming: pose)
+        if transferring {
+            overlay.superview?.layoutSubtreeIfNeeded()
+        } else {
+            overlay.flyIn(from: home(of: spec, pane: pane), swapping: swapping, resuming: pose)
+        }
         yieldFocus()
         refocus()
         (pane ?? content.terminal.flatMap(surfaceID(of:))).map { onShown?($0) }
@@ -617,7 +629,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     func close() { close(transition: .hide) }
     func removePresentation() { close(transition: nil) }
 
-    private func close(transition: Motion.FloatFlight?) {
+    private func close(transition: Motion.FloatFlight?, immediately: Bool = false) {
         cancelPendingOpen()
         guard let active = activeFloat else { return }
         activeFloat = nil
@@ -631,7 +643,9 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             overlay.removeFromSuperview()
             if self?.departures[key]?.overlay === overlay { self?.departures[key] = nil }
         }
-        if let transition, survives {
+        if immediately {
+            cleanup()
+        } else if let transition, survives {
             overlay.flyOut(
                 to: home(of: active.spec, pane: shownPane), swapping: transition == .swapOut, completion: cleanup)
         } else {

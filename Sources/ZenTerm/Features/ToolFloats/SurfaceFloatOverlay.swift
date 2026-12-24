@@ -210,7 +210,10 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
         guard dismiss.begin() else { return }
         superview?.layoutSubtreeIfNeeded()
         let target = swapping ? nil : home?.rect(in: window)
-        Motion.floatFlight(card, home: target, phase: swapping ? .swapOut : .hide, completion: completion)
+        let transfer = (window as? HostWindow)?.paneFlights.takePose(of: card)
+        Motion.floatFlight(
+            card, home: target, phase: swapping ? .swapOut : .hide,
+            resuming: transfer.map { Motion.FloatFlight.Pose(frame: $0, opacity: 1) }, completion: completion)
     }
 
     override func accessibilityChildren() -> [Any]? {

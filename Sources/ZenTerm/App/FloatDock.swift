@@ -31,7 +31,7 @@ struct FloatDock {
     // changes, and a float it refused stays as it was. A float refused after it, by a tab that filled while the call was
     // out, is set back to end with its parent. One whose set-back failed or lost its answer is recorded as outliving it,
     // so the app never closes a float its server may have kept.
-    func dock(_ token: Int, in tab: TabController) async -> Refusal? {
+    func dock(_ token: Int, in tab: TabController, beforeRelease: () -> Void = {}) async -> Refusal? {
         guard let float = tab.paneHandles.first(where: { $0.token == token }), float.location == .float,
             let surface = float.surface
         else { return .notAgentFloat }
@@ -48,7 +48,7 @@ struct FloatDock {
         } catch {
             return .serverFailed(error.localizedDescription)
         }
-        guard let late = tab.dock(float: token) else { return nil }
+        guard let late = tab.dock(float: token, beforeRelease: beforeRelease) else { return nil }
         guard !float.record.outlivesParent else { return late }
         do {
             try await endWithParent(at)

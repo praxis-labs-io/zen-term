@@ -64,6 +64,26 @@ struct PaneMovePlanTests {
         #expect(toOtherWorkspace.workspace == workspaceB)
     }
 
+    @Test func onlyAFollowedTiledPaneEnteringAFloatOverItsShownTabUsesTransferMotion() throws {
+        func decides(_ location: PaneHandle.Location, over tab: TabID, following: Bool) throws -> PaneMovePlan {
+            try PaneMovePlan.decide(
+                moving: .init(token: 1, tab: tabA, location: location),
+                to: .float(over: tab), at: .rootEnd, following: following, in: window()
+            ).get()
+        }
+
+        let visible = try decides(.tree, over: tabA, following: true)
+        #expect(visible.showsTransferredFloat(in: tabA))
+        #expect(!visible.showsTransferredFloat(in: tabB))
+        #expect(!visible.showsTransferredFloat(in: nil))
+        let staysHidden = try decides(.tree, over: tabA, following: false)
+        let acrossTabs = try decides(.tree, over: tabB, following: true)
+        let drawer = try decides(.drawer(.bottom), over: tabA, following: true)
+        #expect(!staysHidden.showsTransferredFloat(in: tabA))
+        #expect(!acrossTabs.showsTransferredFloat(in: tabB))
+        #expect(!drawer.showsTransferredFloat(in: tabA))
+    }
+
     @Test func aFloatSource_orMissingSourceOrTarget_isRefused() {
         let floatPane = PaneMovePlan.Pane(token: 1, tab: tabA, location: .float)
         #expect(

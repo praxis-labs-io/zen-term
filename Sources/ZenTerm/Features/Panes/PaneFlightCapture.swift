@@ -2,12 +2,14 @@ import AppKit
 
 struct PaneFlightCapture {
     private weak var window: HostWindow?
+    private weak var tab: NSView?
     private let starts: [Int: CGRect]
     private let moving: Int
 
-    init?(in scope: NSView, from views: [Int: NSView], moving: Int) {
+    init?(in scope: NSView, tab: NSView? = nil, from views: [Int: NSView], moving: Int) {
+        let active = tab ?? scope
         guard let window = scope.window as? HostWindow, window.isVisible, !window.isMiniaturized,
-            window.paneFlights.isActive(scope), !scope.isHiddenOrHasHiddenAncestor, !Motion.isReduceMotionEnabled()
+            window.paneFlights.isActive(active), !active.isHiddenOrHasHiddenAncestor, !Motion.isReduceMotionEnabled()
         else { return nil }
         let frames = views.compactMapValues { view -> CGRect? in
             guard Self.canShow(view, in: scope) else { return nil }
@@ -15,20 +17,21 @@ struct PaneFlightCapture {
         }
         guard frames[moving] != nil else { return nil }
         self.window = window
+        self.tab = active
         self.starts = frames
         self.moving = moving
     }
 
-    func play(in scope: NSView, to views: [Int: NSView]) {
-        guard let window, scope.window === window, !scope.isHiddenOrHasHiddenAncestor,
-            !Motion.isReduceMotionEnabled()
+    func play(in scope: NSView, to views: [Int: NSView], pointerOverlay: NSView? = nil) {
+        guard let window, let tab, scope.window === window, window.paneFlights.isActive(tab),
+            !tab.isHiddenOrHasHiddenAncestor, !Motion.isReduceMotionEnabled()
         else { return }
         let frames = views.compactMapValues { view -> CGRect? in
             guard Self.canShow(view, in: scope) else { return nil }
             return view.convert(view.bounds, to: scope)
         }
         let steps = PaneFlightPlan.steps(from: starts, to: frames, moving: moving)
-        window.paneFlights.schedule(steps, in: scope, views: views)
+        window.paneFlights.schedule(steps, in: scope, views: views, pointerCanvas: tab, pointerOverlay: pointerOverlay)
     }
 
     private static func canShow(_ view: NSView, in scope: NSView) -> Bool {

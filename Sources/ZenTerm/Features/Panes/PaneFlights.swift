@@ -13,11 +13,14 @@ final class PaneFlights {
 
     func isActive(_ view: NSView) -> Bool { activeTab.map(view.isDescendant(of:)) == true }
 
-    func schedule(_ steps: [PaneFlightPlan.Step], in scope: NSView, views: [Int: NSView]) {
+    func schedule(
+        _ steps: [PaneFlightPlan.Step], in scope: NSView, views: [Int: NSView],
+        pointerCanvas: NSView, pointerOverlay: NSView?
+    ) {
         cancel()
         guard !steps.isEmpty else { return }
         let targets = steps.compactMap { step in views[step.token].map { Target(view: $0, step: step) } }
-        flight = Flight(scope: scope, targets: targets)
+        flight = Flight(scope: scope, targets: targets, pointerCanvas: pointerCanvas, pointerOverlay: pointerOverlay)
         for target in targets {
             var current = target.view
             while let view = current {
@@ -93,6 +96,15 @@ final class PaneFlights {
         }
     }
 
+    func takePose(of view: NSView) -> CGRect? {
+        guard let scope = flight?.scope, flight?.targets.contains(where: { $0.view === view }) == true else {
+            return nil
+        }
+        let frame = visibleFrame(of: view, in: scope)
+        cancel()
+        return scope.convert(frame, to: nil)
+    }
+
     func settlePointer(at pointInWindow: CGPoint) -> Bool {
         guard let flight, let scope = flight.scope else { return false }
         defer { cancel() }
@@ -108,7 +120,7 @@ final class PaneFlights {
             let content = scope.window?.contentView,
             let hit = content.hitTest(scope.convert(point, to: content.superview))
         else { return false }
-        return hit === scope || hit.isDescendant(of: scope)
+        return flight.coversInput(on: hit)
     }
 
     func cancel(in scope: NSView) {
@@ -156,15 +168,23 @@ final class PaneFlights {
 
     private final class Flight {
         weak var scope: NSView?
+        weak var pointerCanvas: NSView?
+        weak var pointerOverlay: NSView?
         let targets: [Target]
         var started = false
         var unclipped: [CALayer] = []
         var raised: [CALayer] = []
         var moving: [CALayer] = []
 
-        init(scope: NSView, targets: [Target]) {
+        init(scope: NSView, targets: [Target], pointerCanvas: NSView, pointerOverlay: NSView?) {
             self.scope = scope
             self.targets = targets
+            self.pointerCanvas = pointerCanvas
+            self.pointerOverlay = pointerOverlay
+        }
+
+        @MainActor func coversInput(on hit: NSView) -> Bool {
+            [pointerCanvas, pointerOverlay].compactMap { $0 }.contains { hit === $0 || hit.isDescendant(of: $0) }
         }
 
         func allowTravel(through parents: some Sequence<CALayer>) {
