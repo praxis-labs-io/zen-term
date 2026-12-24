@@ -169,4 +169,15 @@ struct UnseenTurnEndsTests {
         #expect(!fixture.isWaiting)
         #expect(fixture.written == [true])
     }
+
+    @Test func anAgentExitBeforeAReport_dropsThePendingMarkAndClearsItsLabel() {
+        let fixture = Fixture()
+        fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
+
+        fixture.turnEnds.agentEnded(fixture.pane)
+        fixture.turnEnds.reported(fixture.pane, .idle)
+
+        #expect(!fixture.isWaiting)
+        #expect(fixture.written == [false])
+    }
 }

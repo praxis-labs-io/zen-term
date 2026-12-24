@@ -56,6 +56,12 @@ final class UnseenTurnEnds {
         }
     }
 
+    func agentEnded(_ id: SurfaceID) {
+        awaitingReport.remove(id)
+        hasOnlyRested[id] = nil
+        syncLabels()
+    }
+
     // A released pane's terminal can outlive it, so its label stays for the pane that shows it next.
     func forget(_ id: SurfaceID) {
         labeled.remove(id)

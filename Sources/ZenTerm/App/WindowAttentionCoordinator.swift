@@ -639,6 +639,7 @@ final class WindowAttentionCoordinator {
         let crashed = agent.name != nil && CommandResultMessage.isCrash(result)
         if crashed {
             let seen = isSeen(surface, in: id)
+            unseenTurnEnds.agentEnded(surface)
             takeDownTurnEndNotice(of: surface)
             attention.endCrashedAgent(surface, seen: seen)
             agentStates.drop(surface)
@@ -652,6 +653,7 @@ final class WindowAttentionCoordinator {
     }
 
     private func endAgent(_ surface: SurfaceID) {
+        unseenTurnEnds.agentEnded(surface)
         takeDownTurnEndNotice(of: surface)
         attention.endAgent(surface)
         agentStates.drop(surface)
