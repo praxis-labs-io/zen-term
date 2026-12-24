@@ -123,8 +123,8 @@ ZenTerm's.
   theme's red until you visit it.
 - **Drive it from the command line.** `zen` opens workspaces, tabs and panes
   behind the one you're looking at, sends text to a pane and reads what it
-  printed, and makes and removes worktrees. An agent can start a helper agent, a
-  build or a dev server in a pane of its own and wait on it, and you watch each
+  printed, and makes, opens and removes worktrees. An agent can start a helper
+  agent, a build or a dev server in a pane of its own and wait on it, and you watch each
   one from the Agents list.
 - **Keep Awake.** Hold the Mac awake until you turn it off, for a set time, or
   until the working agents finish.

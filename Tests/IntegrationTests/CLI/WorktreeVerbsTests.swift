@@ -266,6 +266,24 @@ final class WorktreeVerbsTests {
         #expect(found.worktree.path == onBranch)
     }
 
+    @Test func openFindsALockedWorktreeByBranch_andRefusesANameWithNone_namingCreate() async throws {
+        let feat = try folder("worktrees/feat-x")
+        worktrees([WorktreePorcelain.record(feat, head: featHead, branch: "feat/x", "locked")])
+
+        let found = try await verbs().existing(.name("feat/x"), workspace: repo.path, cwd: "/")
+        let refused = await failure {
+            _ = try await verbs().existing(.name("feat/z"), workspace: repo.path, cwd: "/")
+        }
+
+        #expect(found.worktree.path == feat)
+        #expect(
+            refused
+                == ServerLayout.failure(
+                    .notFound,
+                    "Repo has no worktree on a branch or in a folder named feat/z. "
+                        + "Make one with `zen worktree create <branch>`."))
+    }
+
     @Test func removeRefusesALockedWorktreeEvenWithForce() async throws {
         let feat = try folder("worktrees/feat-x")
         worktrees([WorktreePorcelain.record(feat, head: featHead, branch: "feat/x", "locked")])

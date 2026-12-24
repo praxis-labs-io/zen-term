@@ -157,7 +157,7 @@ struct ControlResponder {
     }
 
     // A rename moves an open workspace off its config title, and its folder still identifies it.
-    private func openPlace(of entry: Workspace) -> WorkspacePlace? {
+    func openPlace(of entry: Workspace) -> WorkspacePlace? {
         for window in windows() {
             if let id = window.configuredWorkspaceID(at: entry.path) { return WorkspacePlace(window: window, id: id) }
         }
@@ -249,7 +249,7 @@ struct ControlResponder {
         return .success(NoPayload())
     }
 
-    private func present(_ place: WorkspacePlace, focus: Bool?) -> any ControlPayload {
+    func present(_ place: WorkspacePlace, focus: Bool?) -> any ControlPayload {
         if focus == true {
             place.window.activateWorkspace(place.id)
             raise(place.window)

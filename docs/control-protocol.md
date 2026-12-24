@@ -793,10 +793,10 @@ frame's are kept. A `fetch` or XHR that fails is not an entry unless the page lo
 `args`: `path` (the worktree, absolute), `workspace` (the folder of its entry in the
 workspaces file, absolute), `focus`.
 
-Opens a workspace on a worktree `zen worktree create` made, nested under the workspace it was
-made from, in the window that has that workspace open, else the caller's window. `focus`
-switches to it. A `workspace` with no entry, or a `path` git does not list as one of its
-worktrees, is `not_found`. It answers `{"window":"w1","workspace":{...}}`, the workspace in
+Opens a workspace on a worktree, nested under the workspace it was made from, in the window that
+has that workspace open, else the caller's window. A worktree already open in any window is
+answered as it is, and none is opened. `focus` switches to it. One the app is removing is `failed`.
+A `workspace` with no entry, or a `path` git does not list as one of its worktrees, is `not_found`. It answers `{"window":"w1","workspace":{...}}`, the workspace in
 the shape `zen list` prints.
 
 ### `worktree.close`
@@ -854,7 +854,7 @@ versions.
 
 Each command is `zen <noun> <verb>`: `zen workspace open|new|switch|rename|close`,
 `zen tab new|select|rename|close`, `zen pane run|split|drawer|scratch|open|navigate|eval|console|focus|close|send|keys|interrupt|read|get|snapshot` and
-`zen worktree list|create|remove`, with `--focus` and `--force` for those fields.
+`zen worktree list|create|open|remove`, with `--focus` and `--force` for those fields.
 `zen machine ls` prints the server's `machine.list` JSON with `here` set to the local machine name
 from the server handshake when available. `machines` lists added machines with their names, states
 and facts. Add Machine in the app adds and removes them.
@@ -939,7 +939,7 @@ written; several are each quoted, so `-- sh -c 'sleep 1'` arrives as typed. A le
 `zen workspace new` takes its folder and `--title`, and `zen workspace rename <title>` takes the workspace
 as `--workspace`. `zen worktree create <branch>` takes `--base <branch or commit>`, `--current` or
 `--existing`, one at most, and opens a workspace on it only with `--open` or `--focus`.
-`zen worktree remove` takes a folder when it starts with `/`, `~` or `.`, and a branch or a
+`zen worktree open` and `remove` take a folder when it starts with `/`, `~` or `.`, and a branch or a
 folder's name otherwise. The worktree verbs run in `zen` itself, as Worktree verbs says. `zen` sends
 folders as absolute paths, read against its own folder, and refuses a `pane run --cwd` or
 `workspace new` folder that does not exist. `zen pane run --machine` sends `--cwd` as a folder on
@@ -949,14 +949,14 @@ one line each. A worktree refusal lists the files it would lose first.
 
 ### Worktree verbs
 
-`zen worktree list`, `create` and `remove` run in `zen`'s own process on the machine it runs
+`zen worktree list`, `create`, `open` and `remove` run in `zen`'s own process on the machine it runs
 on, with no app there. `zen` runs git and the carry itself, reads that machine's workspaces
-file, and reaches the layout through that machine's server. `--open` and `--focus` need an app on
-this Mac, and without one exit 3 before anything is made.
+file, and reaches the layout through that machine's server. `open`, `--open` and `--focus` need an app on
+this Mac, and without one exit 3 before git runs.
 
 - **The workspace** resolves to its entry in the workspaces file. `--workspace` names it by folder
   or title, an open workspace of that name first, then an entry when none is open or the layout
-  can't be read. Without it, the folder `zen` runs in decides, or for `remove` a folder argument: a
+  can't be read. Without it, the folder `zen` runs in decides, or for `open` and `remove` a folder argument: a
   folder in a linked worktree counts as the same folder in its repo's main checkout, and the
   deepest entry inside the main checkout that holds it wins, however case or a symlink spells
   either. Two entries at that depth are `ambiguous`. With no such entry it is the caller's
@@ -973,6 +973,9 @@ this Mac, and without one exit 3 before anything is made.
   `worktree.open`, which adds the workspace to the layout. It prints
   `{"path":"...","carry":{"carried":[".env"],"skipped":[...]}}`, plus `window` and `workspace` when
   it opened one. `skipped` holds what was there to copy and did not arrive.
+- **`open`** finds a worktree as `remove` does, and one that doesn't exist is `not_found`. It sends
+  `worktree.open` and prints `{"path":"...","window":"w1","workspace":{...}}`, with no `carry`,
+  since it copies nothing.
 - **`remove`** finds the worktree on that branch, else in a folder of that name, else at that folder;
   a name two worktrees share is `ambiguous`. A locked worktree is refused even with `--force`.
   Without `--force` it is refused when the worktree holds uncommitted or untracked files or

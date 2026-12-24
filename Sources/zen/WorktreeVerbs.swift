@@ -4,7 +4,7 @@ import ServerKit
 import WorktreeKit
 
 // The worktree verbs, run in this process on the machine zen runs on: git and the carry here, the layout through
-// this machine's server. Only showing a made worktree needs the app.
+// this machine's server. Only showing a worktree needs the app.
 struct WorktreeVerbs {
     let parent: WorktreeParent
 
@@ -46,6 +46,16 @@ struct WorktreeVerbs {
             try WorktreeStore.make(request, from: entry, repo: entry.path, on: .thisMac)
         }
         return (entry, made)
+    }
+
+    func existing(_ target: Target, workspace: String?, cwd: String) async throws(ZenFailure)
+        -> (entry: Workspace, worktree: Worktree)
+    {
+        let (entry, found) = try await find(target, workspace: workspace, cwd: cwd)
+        guard let found else {
+            throw Self.notFound(target, in: entry, advice: " Make one with `zen worktree create <branch>`.")
+        }
+        return (entry, found)
     }
 
     // Refused unless forced over what it would lose or stop; a locked worktree is refused even then. With an app
@@ -109,9 +119,11 @@ struct WorktreeVerbs {
     func removable(_ target: Target, workspace: String?, cwd: String) async throws(ZenFailure)
         -> (entry: Workspace, worktree: Worktree, state: WorktreeState?)
     {
-        let folder: String = if case .path(let path) = target { path } else { cwd }
-        let entry = try await parent.entry(workspace, holding: URL(fileURLWithPath: folder, isDirectory: true))
-        let (worktree, state) = try await WorktreeGit.run { try Self.find(target, in: entry) }
+        let (entry, found) = try await find(target, workspace: workspace, cwd: cwd)
+        guard let worktree = found else { throw Self.notFound(target, in: entry) }
+        let state = try await WorktreeGit.run {
+            WorktreeStore.state(at: worktree.path, on: .thisMac, countingLostCommits: true)
+        }
         guard !worktree.isLocked else {
             throw ServerLayout.failure(
                 .refused, WorktreeStore.WorktreeError.isLocked(worktree.path).localizedDescription)
@@ -119,7 +131,19 @@ struct WorktreeVerbs {
         return (entry, worktree, state)
     }
 
-    private static func find(_ target: Target, in entry: Workspace) throws -> (Worktree, WorktreeState?) {
+    private func find(_ target: Target, workspace: String?, cwd: String) async throws(ZenFailure)
+        -> (entry: Workspace, worktree: Worktree?)
+    {
+        let folder: String = if case .path(let path) = target { path } else { cwd }
+        let entry = try await parent.entry(workspace, holding: URL(fileURLWithPath: folder, isDirectory: true))
+        return (entry, try await WorktreeGit.run { try Self.find(target, in: entry) })
+    }
+
+    private static func notFound(_ target: Target, in entry: Workspace, advice: String = "") -> ZenFailure {
+        ServerLayout.failure(.notFound, "\(entry.title) has no worktree \(target.missing).\(advice)")
+    }
+
+    private static func find(_ target: Target, in entry: Workspace) throws -> Worktree? {
         let listed = try WorktreeStore.list(in: entry.path, on: .thisMac, pruning: false)
         let matches: [Worktree]
         switch target {
@@ -134,10 +158,7 @@ struct WorktreeVerbs {
             let folders = matches.map(\.path.path).joined(separator: ", ")
             throw ServerLayout.failure(.ambiguous, "\(target.text) names \(matches.count) worktrees: \(folders).")
         }
-        guard let worktree = matches.first else {
-            throw ServerLayout.failure(.notFound, "\(entry.title) has no worktree \(target.missing).")
-        }
-        return (worktree, WorktreeStore.state(at: worktree.path, on: .thisMac, countingLostCommits: true))
+        return matches.first
     }
 
     private static func listing(_ worktree: Worktree) -> WorktreeListResult.Worktree {

@@ -23,7 +23,7 @@
 11 Tests/IntegrationTests/App/WorktreeRemovalTrackerTests.swift
 4 Tests/IntegrationTests/App/WorktreeStoreGitTests.swift
 1 Tests/IntegrationTests/CLI/WorktreeVerbsServerTests.swift
-14 Tests/IntegrationTests/CLI/WorktreeVerbsTests.swift
+15 Tests/IntegrationTests/CLI/WorktreeVerbsTests.swift
 1 Tests/IntegrationTests/Page/PageAgentNavigationTests.swift
 1 Tests/IntegrationTests/Page/PageBridgeSmokeTests.swift
 1 Tests/IntegrationTests/Page/PageConsoleCaptureTests.swift
@@ -86,7 +86,7 @@
 2 Tests/IntegrationTests/WindowWiring/ControlListingTests.swift
 1 Tests/IntegrationTests/WindowWiring/ControlPageNavigationTests.swift
 5 Tests/IntegrationTests/WindowWiring/ControlPaneMoveTests.swift
-6 Tests/IntegrationTests/WindowWiring/ControlPaneTests.swift
+7 Tests/IntegrationTests/WindowWiring/ControlPaneTests.swift
 3 Tests/IntegrationTests/WindowWiring/ControlTabMoveTests.swift
 3 Tests/IntegrationTests/WindowWiring/IncomingLayoutMoveTests.swift
 2 Tests/IntegrationTests/WindowWiring/MovePickerTests.swift
