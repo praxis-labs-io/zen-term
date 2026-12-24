@@ -6,10 +6,7 @@ final class ToggleDock: NSView {
     private let rightBtn: IconButton
     private let scratchBtn: IconButton
     private var fixedButtons: [ToolbarButton: IconButton] = [:]
-    private var hiddenButtons: Set<ToolbarButton>
-    /// Held across renders, since `surface(_:busy:onScreen:)` only re-decides an off-screen button.
-    private var surfacedButtons: Set<ToolbarButton> = []
-    private var surfacedTab: TabID?
+    private var visibility: ToolbarButtonVisibility
     private var toolFloatBtns: [String: IconButton] = [:]
     /// Built and hidden, not skipped: the dot is a hidden live float's only handle.
     private var toolbarHiddenFloatIDs: Set<String> = []
@@ -25,7 +22,7 @@ final class ToggleDock: NSView {
         hiddenButtons: Set<ToolbarButton> = []
     ) {
         self.onToolFloat = onToolFloat
-        self.hiddenButtons = hiddenButtons
+        visibility = ToolbarButtonVisibility(hidden: hiddenButtons)
         func button(
             _ symbol: String, _ label: String, _ action: ReservedChord,
             _ onClick: @escaping () -> Void
@@ -124,25 +121,21 @@ final class ToggleDock: NSView {
     }
 
     func setHiddenButtons(_ hidden: Set<ToolbarButton>) {
-        hiddenButtons = hidden
+        visibility.hidden = hidden
         refreshVisibility()
     }
 
     private func refreshVisibility() {
         for (button, view) in fixedButtons {
-            view.isHidden = !isVisible(button)
+            view.isHidden = !visibility.isVisible(button)
         }
         let groupVisible =
             ToolbarButton.groups.map { group in
-                group.contains { isVisible($0) }
+                group.contains { visibility.isVisible($0) }
             } + [toolFloatBtns.values.contains { !$0.isHidden }]
         for (index, divider) in dividers.enumerated() {
             divider.isHidden = !(groupVisible[...index].contains(true) && groupVisible[index + 1])
         }
-    }
-
-    private func isVisible(_ button: ToolbarButton) -> Bool {
-        !hiddenButtons.contains(button) || surfacedButtons.contains(button)
     }
 
     func render(
@@ -150,13 +143,9 @@ final class ToggleDock: NSView {
         isLiveInBackground: (String) -> Bool = { _ in false },
         isFloatBusy: (String) -> Bool = { _ in false },
         drawerAttention: (DrawerEdge) -> SurfaceAttention = { _ in .idle },
-        floatAttention: (String) -> SurfaceAttention = { _ in .idle }
+        floatAttention: (String) -> SurfaceAttention = { _ in .idle },
+        floatHoldsPage: (String) -> Bool = { _ in false }
     ) {
-        if tab != surfacedTab {
-            surfacedTab = tab
-            surfacedButtons = []
-        }
-
         for (id, btn) in toolFloatBtns {
             let isLive = isLiveInBackground(id)
             btn.isActive = floatID == id
@@ -165,7 +154,6 @@ final class ToggleDock: NSView {
         }
 
         scratchBtn.isActive = floatID == ToolFloat.scratch.id
-        let scratchAttention = floatAttention(ToolFloat.scratch.id)
         scratchBtn.activity = isLiveInBackground(ToolFloat.scratch.id) ? .live : nil
 
         let floatCoversTab = floatID != nil
@@ -192,30 +180,15 @@ final class ToggleDock: NSView {
         bottomBtn.activity = overlay.bottomBusy && !bottomBtn.isActive ? .live : nil
         rightBtn.activity = overlay.rightBusy && !rightBtn.isActive ? .live : nil
 
-        surface(
-            .bottomDrawer, busy: overlay.bottomBusy || drawerAttention(.bottom) != .idle,
-            onScreen: bottomBtn.isActive)
-        surface(
-            .rightDrawer, busy: overlay.rightBusy || drawerAttention(.right) != .idle,
-            onScreen: rightBtn.isActive)
-        surface(
-            .scratch, busy: isFloatBusy(ToolFloat.scratch.id) || scratchAttention != .idle,
-            onScreen: scratchBtn.isActive)
+        var wantingAttention: Set<ToolbarButton> = []
+        if drawerAttention(.bottom) != .idle { wantingAttention.insert(.bottomDrawer) }
+        if drawerAttention(.right) != .idle { wantingAttention.insert(.rightDrawer) }
+        if floatAttention(ToolFloat.scratch.id) != .idle { wantingAttention.insert(.scratch) }
+        visibility.update(
+            tab: tab, overlay: overlay, scratchIsBusy: isFloatBusy(ToolFloat.scratch.id),
+            scratchHoldsPage: floatHoldsPage(ToolFloat.scratch.id), wantingAttention: wantingAttention,
+            onScreen: Set(fixedButtons.filter { $0.value.isActive }.keys))
         refreshVisibility()
-    }
-
-    /// Holds while on screen, so the button doesn't vanish under the pointer or flash on open.
-    private func surface(_ button: ToolbarButton, busy: Bool, onScreen: Bool) {
-        guard hiddenButtons.contains(button) else {
-            surfacedButtons.remove(button)
-            return
-        }
-        guard !onScreen else { return }
-        if busy {
-            surfacedButtons.insert(button)
-        } else {
-            surfacedButtons.remove(button)
-        }
     }
 
     private static func dividerLine() -> NSView {

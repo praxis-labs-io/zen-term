@@ -125,7 +125,8 @@
 # bar), the sidebar footer, or the top of the sidebar. Comma-separated, any order.
 # Hiding is visual only: every hidden button's shortcut stays live. A hidden
 # bottom-drawer, right-drawer or scratch button comes back while its shell is busy
-# out of sight, or while something there needs you, so work you cannot see keeps a handle in the toolbar.
+# out of sight, while it holds a page out of sight, or while something there needs you, so work you
+# cannot see keeps a handle in the toolbar.
 # Buttons, in toolbar order, then the sidebar's:
 #   new-tab, bottom-drawer, right-drawer, scratch, command-palette, keep-awake, settings
 # In-app Settings edit: applies live.
