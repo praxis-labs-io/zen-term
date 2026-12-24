@@ -1689,10 +1689,15 @@ the frontmost one; turning it off yourself raises none.
 which is missing when Sparkle never named one. `ZenUpdateDriver` maps Sparkle's callbacks onto it, and it
 posts `.appUpdateDidChange` on each change. Preparing is Sparkle's extraction and starts its own fraction.
 
+`ReleaseFeed` reads the appcast description as plain bullets unless the highlight metadata matches
+all bullets before truncation. It builds the website link from the offered `X.Y.Z` version, never from
+the installed version or the feed's link. A build number alone has no release page.
+
 The offer and the ready update each carry a reply of their own, and Sparkle takes each once. `AppUpdate`
 spends a reply before it sends it and moves the status first, so a second window's click finds nothing to
 answer. Later answers nothing: it closes the dialog, and the offer, the work and the reply stand. Only
-Skip and a finished session clear an offer. Once Relaunch has spent its reply, Sparkle sends the quit through
+Skip and a finished session clear an offer. A standing offer keeps Sparkle's session open, so scheduled
+checks wait. Once Relaunch has spent its reply, Sparkle sends the quit through
 `showInstallingUpdate`, and `AppUpdate` holds its retry, which Relaunch may call each time a quit is refused.
 
 A failure after the person chose Update keeps the release as failed when Sparkle dismisses the session, and
