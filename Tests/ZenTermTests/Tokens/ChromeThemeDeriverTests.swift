@@ -495,6 +495,19 @@ final class ChromeThemeDeriverTests: XCTestCase {
         }
     }
 
+    func test_aChipsFootShade_isLighterOnALightTheme_andADarkThemeKeepsTheSheen() throws {
+        let dark = ChipSheen.colors(.chip, on: Theme.zenInk.background).map(\.alpha)
+        XCTAssertEqual(dark, [0.15, 0, 0, 0.15])
+        let light = ChipSheen.colors(.chip, on: try zenPaper().background).map(\.alpha)
+        XCTAssertEqual(light, [0.15, 0, 0, ChipSheen.lightChipFoot])
+    }
+
+    func test_onZenPaper_aBrandHueStandsOffTheShell_andAWhiteTileDoesNot() throws {
+        let chrome = ChromeThemeDeriver.derive(from: try zenPaper())
+        XCTAssertTrue(chrome.standsOffShell(try XCTUnwrap(TerminalColor(hex: "#D97757"))))
+        XCTAssertFalse(chrome.standsOffShell(try XCTUnwrap(TerminalColor(hex: "#FFFFFF"))))
+    }
+
     private func zenPaper() throws -> TerminalTheme {
         try XCTUnwrap(try Self.bundledTerminals.get().first { $0.token == "zen-paper" }?.terminal)
     }

@@ -59,6 +59,13 @@ struct ChromeTheme: Equatable {
         deepenedHues[slot.ansiIndex]
     }
 
+    // WCAG contrast with the window shell past which a fill reads as a shape with no edge drawn.
+    static let unedgedContrast = 1.5
+
+    func standsOffShell(_ fill: TerminalColor) -> Bool {
+        ChromeThemeDeriver.contrastRatio(fill, frame) >= Self.unedgedContrast
+    }
+
     func inkAlpha(_ level: InkLevel) -> CGFloat {
         switch level {
         case .faint: return faintInkAlpha
