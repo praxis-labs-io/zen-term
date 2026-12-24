@@ -398,7 +398,11 @@ final class WindowControlCoordinator {
                 of: parents, isLive: NavRegistry.shared.isLive(token:), panes: control.pages().map(\.page))
             let held = terminals ? control.tabs.flatMap { control.panes(in: $0.id, of: $0.tab) } : []
             let panes = Self.closingChildTokens(of: parents, isLive: NavRegistry.shared.isLive(token:), panes: held)
-            for token in pages + panes {
+            let floats = terminals ? control.floatPanes().map { ($0.pane.token, $0.pane.record.parent) } : []
+            let ended = parents.filter { !NavRegistry.shared.isLive(token: $0) }
+            let losingAgents = AgentLineage.floatsLosingAgents(
+                floats: floats, closing: ended, pane: control.lineagePane(token:))
+            for token in pages + panes + losingAgents {
                 guard let tab = control.pane(token: token)?.tab ?? control.page(token: token)?.tab else { continue }
                 control.removePane(token, in: tab, by: .agent)
             }

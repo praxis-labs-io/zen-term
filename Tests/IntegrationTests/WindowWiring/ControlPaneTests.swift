@@ -121,6 +121,34 @@ final class ControlPaneTests: WindowTestCase {
         XCTAssertTrue(busy.terminated)
     }
 
+    func test_closingAnAgentPane_closesTheFloatUnderItsDockedShell_andKeepsTheShell() throws {
+        let c = makeWindow()
+        let other = try token(of: XCTUnwrap(spawned.first))
+        let agent = try split(c, other)
+        let docked = try split(c, agent, .down)
+        let tab = try XCTUnwrap(c.pane(token: agent)?.tab)
+        c.attentionCoordinator.programLaunched(try XCTUnwrap(c.pane(token: agent)?.pane.surfaceID), "claude")
+        c.controlCoordinator.updateRecord(pane: docked) {
+            $0.parent = agent
+            $0.outlivesParent = true
+        }
+        let float = try XCTUnwrap(c.openFloatPane(in: tab, running: nil, cwd: nil))
+        c.controlCoordinator.updateRecord(pane: float) { $0.parent = docked }
+        try surface(float).isBusy = true
+
+        let refusal = try error(send(.paneClose, ControlArgs(pane: .token(agent))))
+        XCTAssertEqual(refusal.details?.panes.map(\.token), [float])
+
+        XCTAssertTrue(try send(.paneClose, ControlArgs(force: true, pane: .token(other))).isSuccess)
+        drainMainQueue()
+        XCTAssertNotNil(c.pane(token: float), "a close outside the float's lineage leaves it open")
+
+        XCTAssertTrue(try send(.paneClose, ControlArgs(force: true, pane: .token(agent))).isSuccess)
+        drainMainQueue()
+        XCTAssertNil(c.pane(token: float))
+        XCTAssertNotNil(c.pane(token: docked))
+    }
+
     func test_closingAnIdlePaneKeepsFocusOnTheCaller() throws {
         let c = makeWindow()
         let caller = try XCTUnwrap(spawned.first)

@@ -14,6 +14,8 @@ struct FamilyStakes: Equatable {
         let record: PaneRecord
         let isBusy: Bool
         let isVisible: Bool
+        let isPage: Bool
+        let runsAgent: Bool
 
         var key: Tab { Tab(window: window, tab: tab) }
     }
@@ -36,7 +38,12 @@ struct FamilyStakes: Equatable {
         let initialClosing = closingPanes.union(panes.filter { closingTabs.contains($0.key) }.map(\.token))
         var closing = initialClosing
         var lineage: Set<Int> = spared.map { [$0] } ?? []
+        var losingAgents: Set<Int> = []
         var cascadedTabs: [Tab] = []
+        let byToken = Dictionary(panes.map { ($0.token, $0) }) { first, _ in first }
+        let floats = panes.filter { $0.location == .float && !$0.isPage }.map {
+            (token: $0.token, parent: $0.record.parent)
+        }
         let allTabs = windows.flatMap { window in window.tabs.map { Tab(window: window.id, tab: $0) } }
 
         func tabCloses(_ key: Tab) -> Bool {
@@ -50,6 +57,12 @@ struct FamilyStakes: Equatable {
             grew = false
             for entry in panes where !closing.contains(entry.token) && entry.record.closes(with: closing) {
                 closing.insert(entry.token)
+                grew = true
+            }
+            for token in AgentLineage.floatsLosingAgents(
+                floats: floats, closing: closing, pane: { byToken[$0].map { ($0.record.parent, $0.runsAgent) } })
+            where closing.insert(token).inserted {
+                losingAgents.insert(token)
                 grew = true
             }
             for key in allTabs where !closingTabs.contains(key) && !cascadedTabs.contains(key) && tabCloses(key) {
@@ -79,7 +92,9 @@ struct FamilyStakes: Equatable {
         }
 
         let running = added.filter { $0.isBusy && (spared == nil || !lineage.contains($0.token)) }.map(\.token)
-        let cascaded = added.filter { $0.record.closes(with: closing) && $0.isVisible && !$0.isBusy }.map(\.token)
+        let cascaded = added.filter {
+            ($0.record.closes(with: closing) || losingAgents.contains($0.token)) && $0.isVisible && !$0.isBusy
+        }.map(\.token)
         let closesOwner = windows.first { $0.id == owner }.map(empties) ?? false
         let otherEmptied = windows.filter { $0.id != owner && empties($0) }.map(\.id)
 
