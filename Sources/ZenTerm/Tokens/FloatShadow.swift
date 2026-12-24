@@ -79,14 +79,14 @@ enum FloatShadow {
 
     }
 
-    /// `CGContext` blur renders at half the `NSShadow` scale.
+    // `CGContext` blur renders at half the `NSShadow` scale.
     static let contextBlurScale: CGFloat = 2
 
     static func cast(_ tier: Tier, on background: TerminalColor) -> (blur: CGFloat, offset: NSSize) {
         background.isDark ? (tier.blur, tier.offset) : (tier.lightBlur, tier.lightOffset)
     }
 
-    /// The room around a card that its shadow is drawn into on `background`.
+    // The room around a card that its shadow is drawn into on `background`.
     static func room(_ tier: Tier, on background: TerminalColor) -> CGFloat {
         background.isDark ? tier.reach : tier.lightBlur * contextBlurScale - tier.lightOffset.height
     }
