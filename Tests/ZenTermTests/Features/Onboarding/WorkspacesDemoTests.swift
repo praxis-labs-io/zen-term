@@ -23,7 +23,7 @@ struct WorkspacesDemoTests {
             self.clock = clock
             lifetime = ShowcaseLifetime(clock: main ?? clock)
             let context = OnboardingScreenContext(lifetime: lifetime, direction: .forward, advance: {})
-            let stops = screen.mount(context).focusStops
+            let stops = screen.mount(context).orderedFocusStops()
             sidebar = try #require(stops[0] as? SampleSidebar)
             tabs = try #require(stops[1] as? SampleTabStrip)
         }
@@ -37,6 +37,22 @@ struct WorkspacesDemoTests {
     }
 
     private static let interval = Motion.Sample.interval
+
+    @Test func keyboardActionsFollowTheCurrentWorkspace() throws {
+        let screen = WorkspacesScreen()
+        let lifetime = ShowcaseLifetime(clock: ManualClock())
+        defer { lifetime.cancel() }
+        let page = screen.mount(.init(lifetime: lifetime, direction: .forward, advance: {}))
+        let sidebar = try #require(page.orderedFocusStops().first as? SampleSidebar)
+        for workspace in [0, 2] {
+            sidebar.onSelect?(workspace)
+            let action = try #require(page.orderedFocusStops().last as? IconButton)
+            #expect(action.acceptsFirstResponder)
+            #expect(!screen.demo.session.isExpanded)
+            action.onClick()
+            #expect(screen.demo.session.isExpanded)
+        }
+    }
 
     @Test func eachWorkspaceKeepsItsTab() {
         var demo = WorkspacesDemo()

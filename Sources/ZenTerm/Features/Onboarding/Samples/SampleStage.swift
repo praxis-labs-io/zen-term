@@ -8,7 +8,20 @@ final class SampleStage: NSView {
     let tabs = SampleTabStrip()
     private(set) var action: IconButton?
     private lazy var tabsEnd = tabs.trailingAnchor.constraint(equalTo: deck.trailingAnchor)
-    var focusStops: [NSView] { [sidebar, tabs] }
+    private weak var focusAction: IconButton?
+    private var focused: Set<ObjectIdentifier> = []
+    var focusStops: [NSView] { [sidebar, tabs, focusAction].compactMap { $0 } }
+
+    func setFocusAction(_ button: IconButton?) {
+        if let focusAction { trackFocus(focusAction, false) }
+        focusAction?.onFocusChange = nil
+        focusAction?.isKeyboardFocusable = false
+        focusAction = button
+        button?.isKeyboardFocusable = true
+        button?.onFocusChange = { [weak self, weak button] held in
+            if let button { self?.trackFocus(button, held) }
+        }
+    }
     // The panes went out of sight or came back.
     var onReducedMotion: (() -> Void)?
     var onVisibilityChange: ((Bool) -> Void)?
@@ -131,17 +144,23 @@ final class SampleStage: NSView {
     // The tour waits while the pointer or the keyboard is in the example, the panes are out of sight or motion is reduced.
     func pause(_ tour: SampleTour, center: NotificationCenter = .default) {
         self.tour = tour
-        var focused: Set<ObjectIdentifier> = []
-        let track = { [weak tour] (stop: NSView, held: Bool) in
-            if held { focused.insert(ObjectIdentifier(stop)) } else { focused.remove(ObjectIdentifier(stop)) }
-            tour?.hold(.focus, !focused.isEmpty)
+        sidebar.onFocusChange = { [weak self] held in
+            guard let self else { return }
+            trackFocus(sidebar, held)
         }
-        sidebar.onFocusChange = { [weak sidebar] held in sidebar.map { track($0, held) } }
-        tabs.onFocusChange = { [weak tabs] held in tabs.map { track($0, held) } }
+        tabs.onFocusChange = { [weak self] held in
+            guard let self else { return }
+            trackFocus(tabs, held)
+        }
         center.addObserver(self, selector: #selector(motionChanged), name: .configDidChange, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(motionChanged),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+    }
+
+    private func trackFocus(_ stop: NSView, _ held: Bool) {
+        if held { focused.insert(ObjectIdentifier(stop)) } else { focused.remove(ObjectIdentifier(stop)) }
+        tour?.hold(.focus, !focused.isEmpty)
     }
 
     @objc private func motionChanged() {

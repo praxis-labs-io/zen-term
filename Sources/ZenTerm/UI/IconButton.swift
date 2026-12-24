@@ -8,6 +8,7 @@ final class IconButton: ControlView, ThemeReapplying {
     private var isPressed = false
 
     var isKeyboardFocusable = false
+    var onFocusChange: ((Bool) -> Void)?
     var onArrowUp: (() -> Void)?
     var onArrowDown: (() -> Void)?
     var onArrowLeft: (() -> Void)?
@@ -103,7 +104,10 @@ final class IconButton: ControlView, ThemeReapplying {
         update()
     }
 
-    override func focusDidChange() { update() }
+    override func focusDidChange() {
+        update()
+        onFocusChange?(hasKeyboardFocus)
+    }
 
     override func pointerDidArrive() { tooltip.show(from: self) }
 

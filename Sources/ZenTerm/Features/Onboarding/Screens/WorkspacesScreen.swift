@@ -74,7 +74,7 @@ final class WorkspacesScreen: OnboardingScreen {
             content: SamplePage(
                 "Workspaces and machines", subtitle: "Workspaces keep their tabs and panes, on this Mac or over SSH.",
                 example: stage),
-            scrolls: true, focusStops: stage.focusStops)
+            scrolls: true, leadingFocusStops: { [weak stage] in stage?.focusStops ?? [] })
     }
 
     // The tour never cuts off the terminals on screen.
@@ -113,6 +113,7 @@ final class WorkspacesScreen: OnboardingScreen {
         let main = PanelHostView(content: transcripts[0], header: header, fillsContent: true, onFocusRequest: {})
         let second = headers.count > 1 ? SamplePane.make(headers[1], content: transcripts[1]) : nil
         stage.action?.isHidden = split || second == nil
+        stage.setFocusAction(split ? header.controlView(.splitHorizontal) : (second == nil ? nil : stage.action))
         stage.action?.isActive = !split && second != nil && demo.session.isExpanded
         player.expansionTarget = { [weak stage, weak header] in
             split ? header?.controlView(.splitHorizontal) : stage?.action
