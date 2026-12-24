@@ -61,6 +61,16 @@ extension SidebarAgentItem {
         return true
     }
 
+    // An offline machine's agent keeps its last state, and cannot be answered until the machine reconnects.
+    var isWaiting: Bool { state.isWaiting && offlineState == nil }
+
+    static func nextWaiting(in items: [SidebarAgentItem], after focused: SurfaceID?) -> SidebarAgentItem? {
+        let waiting = items.filter(\.isWaiting)
+        guard !waiting.isEmpty else { return nil }
+        let current = waiting.firstIndex { $0.id == focused }
+        return waiting[((current ?? -1) + 1) % waiting.count]
+    }
+
     // The generic chip cannot say which agent it is, so the picker and VoiceOver name it unless the title already is it.
     static func agentLabel(name: String?, title: String, process: ProcessIcon) -> String? {
         guard let name, process == .unknownAgent, name != title else { return nil }

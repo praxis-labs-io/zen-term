@@ -810,17 +810,15 @@ final class WindowAttentionCoordinator {
 
     // Steps from where you are rather than tracking a cursor, so answering or a new wait cannot strand the cycle.
     func jumpToNextWaitingAgent() {
-        let waiting = agentItems().filter(\.state.isWaiting)
-        guard !waiting.isEmpty else { return toastNothingWaiting() }
-        let current = waiting.firstIndex { $0.id == focusedSurface }
-        let next = waiting[((current ?? -1) + 1) % waiting.count]
+        let items = agentItems()
+        guard let next = SidebarAgentItem.nextWaiting(in: items, after: focusedSurface) else {
+            let elsewhere = AttentionCenter.shared.blockedCount(excluding: owner.windowID) > 0
+            let offline = items.contains(where: \.state.isWaiting)
+            owner.toasts.show(AttentionToasts.nothingWaitingToast(elsewhere: elsewhere, offline: offline))
+            return
+        }
         Log.info("jump to waiting agent", category: .workspace)
         jumpToAgent(next.id)
-    }
-
-    private func toastNothingWaiting() {
-        let elsewhere = AttentionCenter.shared.blockedCount(excluding: owner.windowID) > 0
-        owner.toasts.show(AttentionToasts.nothingWaitingToast(elsewhere: elsewhere))
     }
 
     func toggleAgentRow(_ surface: SurfaceID) {
@@ -898,7 +896,8 @@ final class WindowAttentionCoordinator {
 
     private func publishAttention() {
         guard !owner.didTearDown else { return }
-        AttentionCenter.shared.update(windowID: owner.windowID, blockedCount: attention.blockedCount)
+        let offline = attention.unseenAsks.filter { agentPlace($0)?.offlineState != nil }.count
+        AttentionCenter.shared.update(windowID: owner.windowID, blockedCount: attention.blockedCount - offline)
     }
 
     // A tab shows what its agents' rows show, so it reads the same items, after their rows.

@@ -124,6 +124,26 @@ struct AgentPickerOverlayTests {
         }
     }
 
+    @Test func opening_thenReturn_focusesTheFirstAgentThatNeedsAnAnswer() {
+        var offline = item(2, "Offline", state: .blocked, place: home)
+        offline.offlineState = .unreachable
+        let items = [
+            item(1, "On screen", state: .blocked, place: home),
+            offline,
+            item(3, "Working", place: home),
+            item(4, "First waiting", state: .done, place: notes),
+            item(5, "Second waiting", state: .blocked, place: notes),
+        ]
+        var focused: [SurfaceID] = []
+        let picker = AgentPickerOverlay(
+            items: items, onScreen: SurfaceID(raw: 1), onFocus: { focused.append($0) }, onClose: { _ in },
+            onDismiss: {})
+
+        picker.activate(index: picker.selected, modifiers: [])
+
+        #expect(focused == [SurfaceID(raw: 4)])
+    }
+
     @Test func whenTheSelectedAgentLeaves_theNextOneIsSelected() {
         let picker = AgentPickerOverlay(
             items: closableFamily, onScreen: SurfaceID(raw: 1), onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
@@ -149,6 +169,7 @@ struct AgentPickerOverlayTests {
 
     @Test func aConfirm_leavesWithTheAgentItAsksAbout_andStaysWhenAnotherLeaves() {
         let picker = AgentPickerOverlay(items: closableFamily, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
+        picker.activateRow(at: 1)
         #expect(press(.closePane, in: picker))
         picker.presentConfirm(CloseWarning.prompt(closing: .tab)) {}
 

@@ -918,6 +918,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   The confirm leaves when its agent does.
   An agent in a drawer or a tool float cannot close. `zen action close_pane` does nothing there
   (`ModalKind.ignoresFromZen`).
+  It opens on the first listed agent that waits (blocked or done) on a connected machine and is not on screen, else
+  the first not on screen.
   A query selects the first row that matches it, never a row kept only because it sits above a match.
 - **The Agents list groups families by machine, in sidebar order.** `AgentGroups` buckets each
   family by its head's machine and keeps urgency order inside a bucket. Once a second machine
@@ -961,7 +963,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   card; the rank keeps it under a waiting agent. A notification no agent sent does the
   same, with its own words.
 - Notification identity is `(windowID, tabID)`; `TabID` is per window. `AttentionCenter`
-  records how many unseen asks each window holds, and answers nothing else. Only the
+  records how many unseen asks each window holds on connected machines, and answers nothing else. Only the
   next-waiting-agent chord's toast reads it, to say an agent waits in another window when
   none waits in this one.
 - `tearDown()` is idempotent, the single close path, and cancels pending confirms and
@@ -1984,7 +1986,8 @@ reports none.
   machine reads its agent from the 7501 reports the relay passes through, as a pane here does.
   While its workspace's machine is offline, by `OfflineMachineGate.offlineState`, the row takes
   the faint treatment that machine's workspace rows take, `NavRow`'s faint ink with a muted chip
-  faded, and speaks the machine's state word. A machine change renders the Agents list again.
+  faded, and speaks the machine's state word. Neither Next Waiting Agent nor the agent picker, when it opens,
+  counts it as waiting (`SidebarAgentItem.isWaiting`). A machine change renders the Agents list again.
 - **The same subscription carries documents and machines.** A `doc` event reaches
   `TerminalServer.onDocumentChanged` with the document's name, version and, for an added
   machine's document, that machine's name. A `missed` notification and every subscribe reach
