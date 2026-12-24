@@ -849,8 +849,7 @@ final class PaneCanvasController: NSObject {
             var next = tree.placing(leaf, at: slot, newSplit: mintSplitID)
         else { return .nothingToChange }
         if focusing { next.focusedLeaf = leaf }
-        if case .swap = slot { return adopt(next, focusing: focusing, moving: leaf) }
-        return adopt(next, focusing: focusing)
+        return adopt(next, focusing: focusing, moving: leaf)
     }
 
     func slot(beside token: Int, _ side: Direction) -> PaneSlot? {
@@ -866,13 +865,13 @@ final class PaneCanvasController: NSObject {
         return tree.divider(between: a, and: b, placing: leafID(token: moving)).map(PaneSlot.divider)
     }
 
-    private func adopt(_ next: PaneTree, focusing: Bool, moving: PaneID? = nil) -> PaneRearrangeRefusal? {
+    private func adopt(_ next: PaneTree, focusing: Bool, moving: PaneID) -> PaneRearrangeRefusal? {
         guard
             next.root.keepsFloors(
                 in: canvasView.bounds.size, gap: Double(ChromeMetrics.panelGap), replacing: tree.root)
         else { return .tooSmall }
         let held = keyFocusInCanvas
-        let flight = moving.flatMap { capturePaneFlight(moving: $0) }
+        let flight = capturePaneFlight(moving: moving)
         tree = next
         reconcileAndRender(endingRemovedBy: .agent)
         canvasView.layoutSubtreeIfNeeded()
