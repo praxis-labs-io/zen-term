@@ -30,6 +30,12 @@ final class AgentsLayout: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    // A pane lowers its veil as it joins a window with no float of its own, which a return to the step does.
+    override func layout() {
+        super.layout()
+        if float != nil { pane.floatCoverDidChange(true) }
+    }
+
     override func mouseDown(with event: NSEvent) {
         if float != nil { onPressBehindFloat?() }
     }
