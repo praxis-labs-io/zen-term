@@ -26,6 +26,8 @@ public enum ServerLabel {
     public static let outlivesParent = "zen.outlive-parent"
     /// The labels that make a pane's record.
     public static let record: Set<String> = [name, parent, outlivesParent]
+    /// Marks a terminal whose agent ended a turn nobody has seen, as `true`.
+    public static let turnUnseen = "zen.turn-unseen"
     /// Marks a tool float's terminal with the tool's id.
     public static let tool = "zen.tool"
     /// Scratch's tool id. A relaunch finds by this label and its tab a Scratch terminal the layout does not name.

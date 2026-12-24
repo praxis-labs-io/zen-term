@@ -618,7 +618,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             scrollMode.reportSelectionChange(from: surface)
         case .search(let event):
             search.handle(event, from: surface, panel: modeTarget?.host)
-        case .recordLoaded: attentionCoordinator.renderAgents()
+        case .recordLoaded(let id, let record): attentionCoordinator.recordLoaded(id, record)
         case .openRemotePage(let link): OpenPages.open(link, clickedIn: surface, of: self)
         case .openRemoteFile(let link): remoteFileOpener?.open(link) { [weak self] in self?.showToast($0) }
         case .heldLink(let link): HeldLinkPrompt.present(link, in: self, remoteFiles: remoteFileOpener)

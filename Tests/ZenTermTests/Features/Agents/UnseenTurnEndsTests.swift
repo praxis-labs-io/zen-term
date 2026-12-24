@@ -1,0 +1,148 @@
+import Foundation
+import TabKit
+import TerminalKit
+import Testing
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+@Suite(.leakChecked)
+@MainActor
+struct UnseenTurnEndsTests {
+    private final class Fixture {
+        let store = AttentionStore(now: { Date(timeIntervalSince1970: 0) })
+        let pane = SurfaceIDs.mint()
+        var isSeen = false
+        var written: [Bool] = []
+        private(set) lazy var turnEnds = UnseenTurnEnds(
+            attention: store, isSeen: { [unowned self] _ in isSeen },
+            label: { [unowned self] _, turnUnseen in written.append(turnUnseen) })
+
+        init() {
+            store.register(pane, tab: TabID(1))
+            store.onChange = { [unowned self] in turnEnds.syncLabels() }
+        }
+
+        var isWaiting: Bool { store.agentWait(of: pane) == .turnEnd }
+    }
+
+    @Test func aMarkedPane_waitsAgainOnceItsAgentReportsRest() {
+        for state in [TerminalProgramStatus.State.idle, .done] {
+            let fixture = Fixture()
+
+            fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
+            #expect(!fixture.isWaiting, "a label alone does not say the agent is still at rest")
+            fixture.turnEnds.reported(fixture.pane, state)
+
+            #expect(fixture.isWaiting)
+            #expect(fixture.store.state(tab: TabID(1)) == .waiting)
+            #expect(fixture.written.isEmpty, "the terminal already carries the label")
+        }
+    }
+
+    @Test func aReportBeforeTheLabels_restoresTheSame() {
+        let fixture = Fixture()
+
+        fixture.turnEnds.reported(fixture.pane, .done)
+        #expect(!fixture.isWaiting)
+        fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
+
+        #expect(fixture.isWaiting)
+    }
+
+    @Test func aTurnSeenBeforeQuit_staysIdle() {
+        let fixture = Fixture()
+
+        fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: false)
+        fixture.turnEnds.reported(fixture.pane, .done)
+
+        #expect(!fixture.isWaiting)
+        #expect(fixture.written.isEmpty)
+    }
+
+    @Test func anAgentThatMovedOn_dropsTheMarkAndItsLabel() {
+        for state in [TerminalProgramStatus.State.working, .blocked(nil), .failed] {
+            for labelsFirst in [true, false] {
+                let fixture = Fixture()
+
+                if labelsFirst { fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true) }
+                fixture.turnEnds.reported(fixture.pane, state)
+                fixture.turnEnds.reported(fixture.pane, .done)
+                if !labelsFirst { fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true) }
+
+                #expect(!fixture.isWaiting, "\(state), labels first: \(labelsFirst)")
+                #expect(fixture.written == [false], "\(state), labels first: \(labelsFirst)")
+            }
+        }
+    }
+
+    @Test func aPaneInViewWhenItWouldWait_isSeenAndLosesItsLabel() {
+        let fixture = Fixture()
+        fixture.isSeen = true
+
+        fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
+        fixture.turnEnds.reported(fixture.pane, .done)
+
+        #expect(!fixture.isWaiting)
+        #expect(fixture.written == [false])
+    }
+
+    @Test func lookingBeforeTheReport_answersTheMark() {
+        let fixture = Fixture()
+        fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
+
+        fixture.turnEnds.answer(fixture.pane)
+        fixture.turnEnds.reported(fixture.pane, .done)
+
+        #expect(!fixture.isWaiting)
+        #expect(fixture.written == [false])
+    }
+
+    @Test func labelsDeliveredAgain_neverBringBackAnAnsweredTurnEnd() {
+        let fixture = Fixture()
+        fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
+        fixture.turnEnds.reported(fixture.pane, .done)
+        fixture.store.markSeen(fixture.pane)
+        #expect(fixture.written == [false])
+
+        fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
+        fixture.turnEnds.reported(fixture.pane, .done)
+
+        #expect(!fixture.isWaiting)
+        #expect(fixture.written == [false])
+    }
+
+    @Test func aTurnEndIsLabeledWhileItWaits_andClearedByWhateverAnswersIt() {
+        let answers: [(AttentionStore, SurfaceID) -> Void] = [
+            { $0.markSeen($1) }, { $0.answerAgent($1) }, { $0.setWorking($1, true) }, { $0.endAgent($1) },
+        ]
+        for answer in answers {
+            let fixture = Fixture()
+            fixture.store.endTurn(fixture.pane, seen: false)
+            #expect(fixture.written == [true])
+
+            answer(fixture.store, fixture.pane)
+
+            #expect(fixture.written == [true, false])
+        }
+    }
+
+    @Test func anAskIsNeverLabeled() {
+        let fixture = Fixture()
+
+        fixture.store.ask(fixture.pane, seen: false)
+
+        #expect(fixture.written.isEmpty)
+    }
+
+    @Test func releasingAPaneThatWaits_keepsItsLabel() {
+        let fixture = Fixture()
+        fixture.store.endTurn(fixture.pane, seen: false)
+
+        fixture.turnEnds.forget(fixture.pane)
+        fixture.store.release(fixture.pane)
+
+        #expect(!fixture.isWaiting)
+        #expect(fixture.written == [true])
+    }
+}

@@ -778,7 +778,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         guard let key = key(showing: s.view), var pane = liveFloats[key]?.pane else { return [:] }
         let unlabeled = pane.record.load(labels)
         liveFloats[key]?.pane = pane
-        onSurfaceEvent?(s, .recordLoaded)
+        surfaceID(of: s).map { onSurfaceEvent?(s, .recordLoaded($0, pane.record)) }
         onScratchChanged?()
         return unlabeled
     }

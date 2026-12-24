@@ -830,7 +830,10 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
     `blocked`.
   - A **turn end** (a named agent's `working` falling) waits only if its surface is not
     seen. It latches the surface as well and raises the waiting card, with no banner.
-    Looking at it, a new turn, typing or the agent exiting answers it.
+    Looking at it, a new turn, typing or the agent exiting answers it. While it waits, `UnseenTurnEnds`
+    keeps `zen.turn-unseen` on the pane's terminal, and releasing the pane leaves the label there. A relaunch
+    that finds the label waits again, with no card, once the agent reports `idle` or `done`. Any other
+    first report clears the label, as does the pane being seen by then.
   - A turn ending answers an ask raised during it. A new turn takes down the card its
     surface raised.
 - **`AgentRoster` says which surfaces run an agent**, per window: its name, where the name
@@ -1990,7 +1993,7 @@ reports none.
   and each pane's folder and terminal address. A pane's token, and the name, parent and outlive-parent
   flag `zen` gave it, are not stored for a pane with a server terminal: its terminal's `zen.pane`,
   `zen.name`, `zen.parent` and `zen.outlive-parent` labels hold them, so every Mac reads the same, and a
-  reattach loads them into the pane's `PaneRecord`. A pane running directly has no terminal to label, so the
+  reattach loads them into the pane's `PaneRecord`, with the `zen.turn-unseen` label of a turn end nobody saw. A pane running directly has no terminal to label, so the
   document keeps its record. `zen.parent` holds the parent's terminal as the child's machine names it when
   they share a machine, and otherwise as `<server id>/<terminal>`, which survives a relaunch and a rename.
   `TerminalServer` turns it into the parent pane's token, for a child that reattaches before its parent once

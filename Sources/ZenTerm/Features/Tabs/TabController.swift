@@ -431,8 +431,8 @@ final class TabController: NSObject {
         paneFloats.onProgress = { [weak self] id, p in self?.onProgress?(id, p) }
         paneFloats.onProgramStatus = { [weak self] id, status in self?.onProgramStatus?(id, status) }
         paneFloats.onTitle = { [weak self] id, title in self?.onTitle?(id, title) }
-        paneFloats.onRecordLoaded = { [weak self] surface, changedLayout in
-            self?.onSurfaceEvent?(surface, .recordLoaded)
+        paneFloats.onRecordLoaded = { [weak self] surface, id, record, changedLayout in
+            self?.onSurfaceEvent?(surface, .recordLoaded(id, record))
             if changedLayout { self?.onLayoutChanged?() }
         }
         paneFloats.onFolderChanged = { [weak self] in self?.onLayoutChanged?() }
@@ -2062,7 +2062,7 @@ extension TabController: TerminalSurfaceDelegate {
         let saved = LayoutDocument.Record(record)
         let unlabeled = record.load(labels)
         drawers[edge]?.record = record
-        onSurfaceEvent?(s, .recordLoaded)
+        drawers[edge]?.surfaceID.map { onSurfaceEvent?(s, .recordLoaded($0, record)) }
         if LayoutDocument.Record(record) != saved { onLayoutChanged?() }
         return unlabeled
     }

@@ -18,7 +18,7 @@ struct PaneFloatsRecordTests {
 
         let surface = try #require(labeled.surfaces.first)
         var loads = 0
-        labeled.onRecordLoaded = { _, _ in loads += 1 }
+        labeled.onRecordLoaded = { _, _, _, _ in loads += 1 }
         let missing = surface.delegate?.surface(
             surface, reattachedWithLabels: [ServerLabel.name: "lead", ServerLabel.outlivesParent: "true"])
         #expect(missing == [:])
@@ -41,7 +41,7 @@ struct PaneFloatsRecordTests {
 
         let surface = try #require(floats.surfaces.first)
         var layoutChanges: [Bool] = []
-        floats.onRecordLoaded = { _, changed in layoutChanges.append(changed) }
+        floats.onRecordLoaded = { _, _, _, changed in layoutChanges.append(changed) }
         let unlabeled = [ServerLabel.pane: "\(token)"]
         let missing = surface.delegate?.surface(surface, reattachedWithLabels: unlabeled)
         #expect(missing == labels)
@@ -53,6 +53,37 @@ struct PaneFloatsRecordTests {
         #expect(floats.handles.first?.record == PaneRecord(name: "review", parent: 7, outlivesParent: true))
         _ = surface.delegate?.surface(surface, reattachedWithLabels: unlabeled.merging(labels) { $1 })
         #expect(layoutChanges == [false, true, false], "the layout recorder heard a load that changed nothing saved")
+    }
+
+    @Test func aFloatWithNoNameOrParent_stillHandsOnAnUnseenTurnEnd() throws {
+        let floats = PaneFloats(
+            env: [:], backingScale: nil, makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
+        defer { floats.shutdown(by: .agent) }
+        _ = floats.open(running: nil, cwd: nil, size: nil)
+        let surface = try #require(floats.surfaces.first)
+        var loaded: [SurfaceID: Bool] = [:]
+        floats.onRecordLoaded = { _, id, record, _ in loaded[id] = record.turnUnseen }
+
+        _ = surface.delegate?.surface(surface, reattachedWithLabels: [ServerLabel.turnUnseen: "true"])
+
+        #expect(loaded == [try #require(floats.surfaceIDs.first): true])
+    }
+
+    @Test func anUnseenTurnEnd_loadsWithOrWithoutARecord_andNeverEntersTheRecordsLabels() {
+        var plain = PaneRecord()
+        var named = PaneRecord()
+        var older = PaneRecord(name: "review", labelsPending: true)
+
+        #expect(plain.load([ServerLabel.turnUnseen: "true"]) == [:])
+        _ = named.load([ServerLabel.name: "lead", ServerLabel.turnUnseen: "true"])
+        let missing = older.load([ServerLabel.turnUnseen: "true"])
+
+        #expect(plain.turnUnseen)
+        #expect(plain.serverLabels == [:])
+        #expect(named == PaneRecord(name: "lead", turnUnseen: true))
+        #expect(missing == [ServerLabel.name: "review"], "the mark hid a record its terminal never took")
+        _ = plain.load([:])
+        #expect(!plain.turnUnseen)
     }
 
     @Test func anOlderAppsRecord_neverWritesOverLabelsAnotherMacSet() throws {
