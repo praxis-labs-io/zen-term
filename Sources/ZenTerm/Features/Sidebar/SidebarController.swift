@@ -11,7 +11,7 @@ final class SidebarController {
         SidebarFooter.toggleInset + SidebarFooter.buttonSize.width + leadNameGap
     }
     private var leadInset: CGFloat {
-        guard updateStatus != nil else { return Self.leadInsetBesideToggle }
+        guard updateEntry != nil else { return Self.leadInsetBesideToggle }
         return Self.leadInsetBesideToggle + SidebarFooter.buttonSize.width + SidebarFooter.spacing
     }
     // Docking below this would leave the panes less than the window's own minimum, so the sidebar floats instead.
@@ -41,7 +41,7 @@ final class SidebarController {
     private let collapsedToggle: IconButton
     private let updateButton = IconButton(
         symbol: "origami", size: SidebarFooter.buttonSize, accessibilityLabel: "", onClick: {})
-    private var updateStatus: UpdateCardView.State?
+    private var updateEntry: UpdateEntryPoint?
     private let edge = NSLayoutGuide()
     private let canvasEdge = NSLayoutGuide()
     private(set) var isDocked: Bool
@@ -110,6 +110,7 @@ final class SidebarController {
         lead.onActivate = onActivate
         updateButton.isHidden = true
         updateButton.onClick = { [weak self] in self?.onOpenUpdate() }
+        column.onOpenUpdate = { [weak self] in self?.onOpenUpdate() }
         edgeReveal.onReveal = { [weak self] in self?.reveal() }
         edgeReveal.onHide = { [weak self] in self?.hideReveal() }
         edgeReveal.isPinned = { [weak self] in self?.isRevealPinned() ?? false }
@@ -334,20 +335,21 @@ final class SidebarController {
 
     private func setCollapsedControlsHidden(_ hidden: Bool) {
         collapsedToggle.isHidden = hidden
-        updateButton.isHidden = hidden || updateStatus == nil
+        updateButton.isHidden = hidden || updateEntry == nil
     }
 
-    func setUpdateStatus(_ status: UpdateCardView.State?) {
-        let hadButton = updateStatus != nil
-        updateStatus = status
-        if let status {
-            updateButton.setLabel(status.title)
-            let isCritical = status.role == \.warning
-            updateButton.activity = isCritical ? .warning : .live
-            updateButton.setAccessibilityValue(isCritical ? "Security update" : nil)
+    func setUpdateEntry(_ entry: UpdateEntryPoint?) {
+        column.showUpdateEntry(entry)
+        guard entry != updateEntry else { return }
+        let hadButton = updateEntry != nil
+        updateEntry = entry
+        if let entry {
+            updateButton.setLabel(entry.title)
+            updateButton.setAccessibilityLabel(entry.accessibilityLabel)
+            updateButton.activity = entry.isCritical ? .warning : .live
         }
-        updateButton.isHidden = collapsedToggle.isHidden || status == nil
-        guard hadButton != (status != nil) else { return }
+        updateButton.isHidden = collapsedToggle.isHidden || entry == nil
+        guard hadButton != (entry != nil) else { return }
         applyLeadWidth()
     }
 

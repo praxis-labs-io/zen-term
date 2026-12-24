@@ -242,7 +242,7 @@ Sparkle fetches `appcast.xml` from `releases/latest/download/`, verifies its EdD
 signature and installs. `bin/release` uploads a single-item appcast beside each DMG, and
 its enclosure points at `releases/download/vX.Y.Z/`, never `latest`, because the
 signature covers one exact file. `ZenUpdateDriver` routes Sparkle's UI into the update
-card above the sidebar footer and its notes page, which show the appcast's bullets and link to
+card above the sidebar footer and the update dialog, which shows the appcast's bullets and links to
 that version's entry on `zenterm.io/releases`, whatever link the appcast carries. A `swift run`
 build has no `SUFeedURL`, so updates are inert in dev.
 

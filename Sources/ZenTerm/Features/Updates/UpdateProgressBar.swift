@@ -9,6 +9,7 @@ final class UpdateProgressBar: NSView, ThemeReapplying {
     var fraction: Double? {
         didSet {
             guard fraction != oldValue else { return }
+            setAccessibilityValue(fraction)
             apply()
         }
     }
@@ -20,12 +21,15 @@ final class UpdateProgressBar: NSView, ThemeReapplying {
         layer?.masksToBounds = true
         fill.cornerRadius = ChromeMetrics.Radius.capsule(Self.thickness)
         layer?.addSublayer(fill)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.progressIndicator)
+        setAccessibilityMinValue(0)
+        setAccessibilityMaxValue(1)
         reapplyTheme()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    /// Intrinsic, because a height constraint would be re-added on every card rebuild.
     override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: Self.thickness) }
 
     override func layout() {

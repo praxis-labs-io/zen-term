@@ -10,6 +10,7 @@ enum SidebarRowID: Hashable {
 enum SidebarFocusStop: Equatable {
     case row(SidebarRowID)
     case agent(SurfaceID)
+    case updateCard
 }
 
 struct SidebarRowItem: Equatable {
@@ -80,6 +81,14 @@ final class SidebarView: NSView, ThemeReapplying {
     private var agentRows: [SurfaceID: SidebarAgentRow] = [:]
     private var agentSections: [String?: SidebarMachineSection] = [:]
     private var agentViews: [NSView] = []
+    // Below the rows in the column, and the last stop the arrows reach from them.
+    var updateCard: UpdateCardView? {
+        didSet {
+            updateCard?.onArrowUp = { [weak self] in self?.moveFocus(-1) }
+            updateCard?.onEscape = { [weak self] in self?.onLeave?() }
+            updateCard?.onFocusChanged = { [weak self] in self?.onFocusChanged?() }
+        }
+    }
     var onHoverCoverChanged: ((Bool) -> Void)?
     var onLeave: (() -> Void)?
     var onDragWorkspace: ((SidebarRowID, DragHandle.Phase, NSPoint) -> Void)?
@@ -564,7 +573,9 @@ final class SidebarView: NSView, ThemeReapplying {
         if isMenuOpen(on: row) { rowMenu.moveHighlight(delta) } else { moveFocus(delta) }
     }
 
-    var hasFocus: Bool { focusStops.contains { KeyboardFocus.isFocused($0, in: window) } }
+    var hasFocus: Bool {
+        updateCard?.holdsKeyboardFocus == true || focusStops.contains { KeyboardFocus.isFocused($0, in: window) }
+    }
 
     var agentsSectionHasFocus: Bool {
         orderedAgentRows.contains { KeyboardFocus.isFocused($0, in: window) }
@@ -579,6 +590,7 @@ final class SidebarView: NSView, ThemeReapplying {
 
     var focusedStop: SidebarFocusStop? {
         if let id = focusedRow { return .row(id) }
+        if updateCard?.holdsKeyboardFocus == true { return .updateCard }
         return agentRows.first { KeyboardFocus.isFocused($0.value, in: window) }.map { .agent($0.key) }
     }
 
@@ -591,6 +603,9 @@ final class SidebarView: NSView, ThemeReapplying {
             row.takeKeyboardFocus()
             scroll.reveal(row)
             return true
+        case .updateCard:
+            updateCard?.takeKeyboardFocus()
+            return updateCard != nil
         }
     }
 
@@ -604,8 +619,14 @@ final class SidebarView: NSView, ThemeReapplying {
 
     private func moveFocus(_ delta: Int) {
         let stops = focusStops
-        let current = stops.firstIndex { KeyboardFocus.isFocused($0, in: window) }
-        guard let next = KeyboardFocus.step(from: current, delta: delta, count: stops.count) else { return }
+        let onCard = updateCard?.holdsKeyboardFocus == true
+        let current = onCard ? stops.count : stops.firstIndex { KeyboardFocus.isFocused($0, in: window) }
+        let count = stops.count + (updateCard == nil ? 0 : 1)
+        guard let next = KeyboardFocus.step(from: current, delta: delta, count: count) else { return }
+        if next == stops.count {
+            updateCard?.takeKeyboardFocus()
+            return
+        }
         guard let row = stops[next] as? ListRow else { return }
         row.takeKeyboardFocus()
         scroll.reveal(stops[next])

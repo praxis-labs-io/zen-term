@@ -862,7 +862,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #if DEBUG
         private static let devIconSide: CGFloat = 512
 
-        // A `.build` binary has no bundle icon, so macOS shows a folder in the Dock and on the notes page.
+        // A `.build` binary has no bundle icon, so macOS shows a folder in the Dock.
         static func devIcon(for bundleURL: URL) -> NSImage? {
             guard bundleURL.pathExtension != "app", let mark = BrandMark.image("origami") else { return nil }
             let tint = Theme.current.chrome.accent.nsColor

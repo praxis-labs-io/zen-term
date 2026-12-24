@@ -1,12 +1,10 @@
 import AppKit
 
-// What a window shows of the update flow: the sidebar card, the collapsed sidebar's button and the notes page.
+// What a window shows of the update flow: one entry point in its sidebar, or the dialog it opens.
 @MainActor
 protocol UpdateDisplay: AnyObject {
-    var updateCard: UpdateCardView? { get }
-    func showUpdateCard(_ card: UpdateCardView?)
-    func showCollapsedUpdateStatus(_ state: UpdateCardView.State?)
-    var updateNotes: UpdateNotesOverlay? { get }
-    func presentUpdateNotes(_ overlay: UpdateNotesOverlay)
-    func closeUpdateNotes()
+    func showUpdateEntry(_ entry: UpdateEntryPoint?)
+    var updateDialog: UpdateDialog? { get }
+    func presentUpdateDialog(_ dialog: UpdateDialog)
+    func closeUpdateDialog()
 }

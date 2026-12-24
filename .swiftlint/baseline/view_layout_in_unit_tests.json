@@ -108,8 +108,6 @@
 {"file":"Tests/ZenTermTests/Features/TerminalModes/SearchControllerTests.swift","text":"        field.layoutSubtreeIfNeeded()","character":15},
 {"file":"Tests/ZenTermTests/Features/Toasts/ToastPresenterTests.swift","text":"        host.layoutSubtreeIfNeeded()","character":14},
 {"file":"Tests/ZenTermTests/Features/Toasts/ToastPresenterTests.swift","text":"    view.subviews.flatMap { [$0] + descendants(of: $0) }","character":9},
-{"file":"Tests/ZenTermTests/Features/Updates/UpdateCardTests.swift","text":"        view.subviews.flatMap { [$0] + descendants(of: $0) }","character":13},
-{"file":"Tests/ZenTermTests/Features/Updates/UpdateNotesTests.swift","text":"        view.subviews.flatMap { [$0] + descendants(of: $0) }","character":13},
 {"file":"Tests/ZenTermTests/Features/Worktrees/NewWorktreeOverlayThemeTests.swift","text":"        view.subviews.flatMap { [$0] + descendants(of: $0) }","character":13},
 {"file":"Tests/ZenTermTests/TestSupport/MountedTab.swift","text":"        view.subviews.flatMap { [$0] + descendants(of: $0) }","character":13},
 {"file":"Tests/ZenTermTests/TestSupport/MountedTab.swift","text":"    func settle() { root.layoutSubtreeIfNeeded() }","character":26},

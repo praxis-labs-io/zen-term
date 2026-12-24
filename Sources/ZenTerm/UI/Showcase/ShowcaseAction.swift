@@ -3,6 +3,9 @@ import AppKit
 final class ShowcaseAction: NSButton, HoverSuppressing, ThemeReapplying {
     typealias Size = ChromeMetrics.ShowcaseAction
     private let size: Size
+    private let focusesOnClick: Bool
+    private var isTakingKeyboardFocus = false
+    var onFocusChanged: () -> Void = {}
     private let onTap: () -> Void
     private let base = CALayer()
     private let face = CALayer()
@@ -10,10 +13,14 @@ final class ShowcaseAction: NSButton, HoverSuppressing, ThemeReapplying {
     private var lastState: ShowcaseActionSkin.State?
     private lazy var controlState = ControlState(
         host: self, hoverChanged: { [weak self] in self?.needsDisplay = true },
-        focusChanged: { [weak self] in self?.updateFocus() })
+        focusChanged: { [weak self] in
+            self?.updateFocus()
+            self?.onFocusChanged()
+        })
 
-    init(_ title: String, size: Size, onTap: @escaping () -> Void) {
+    init(_ title: String, size: Size, focusesOnClick: Bool = true, onTap: @escaping () -> Void) {
         self.size = size
+        self.focusesOnClick = focusesOnClick
         self.onTap = onTap
         super.init(frame: .zero)
         self.title = title
@@ -109,7 +116,16 @@ final class ShowcaseAction: NSButton, HoverSuppressing, ThemeReapplying {
 
     @objc private func activate() { onTap() }
 
-    override var acceptsFirstResponder: Bool { isEnabled }
+    // AppKit promotes any clicked view that accepts, so one off the work's path accepts only in `takeKeyboardFocus`.
+    override var acceptsFirstResponder: Bool { isEnabled && (focusesOnClick || isTakingKeyboardFocus) }
+
+    func takeKeyboardFocus() {
+        isTakingKeyboardFocus = true
+        window?.makeFirstResponder(self)
+        isTakingKeyboardFocus = false
+        showKeyboardFocus()
+    }
+
     override func drawFocusRingMask() {}
 
     override func keyDown(with event: NSEvent) {
@@ -138,6 +154,11 @@ final class ShowcaseAction: NSButton, HoverSuppressing, ThemeReapplying {
     }
 
     func reapplyTheme() { needsDisplay = true }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        controlState.clearHover()
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

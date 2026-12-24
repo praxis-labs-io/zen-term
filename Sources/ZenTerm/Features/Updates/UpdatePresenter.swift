@@ -1,6 +1,6 @@
 import AppKit
 
-// Keeps one window's update surfaces on the flow's current offer.
+// Keeps one window's entry point and dialog on the flow's current offer, showing one of the two at a time.
 @MainActor
 final class UpdatePresenter {
     private let flow: UpdateFlow
@@ -25,31 +25,25 @@ final class UpdatePresenter {
         if let observer { NotificationCenter.default.removeObserver(observer) }
     }
 
-    var isShowingDialog: Bool { display?.updateNotes != nil }
+    var isShowingDialog: Bool { display?.updateDialog != nil }
 
-    func openNotes() {
-        guard let display, let state = UpdateCardView.State(flow) else { return }
-        let notes = UpdateNotesOverlay(
-            flow: flow, state: state, openLink: openLink, onClose: { [weak display] in display?.closeUpdateNotes() })
-        display.presentUpdateNotes(notes)
+    func openDialog() {
+        guard let display, !isShowingDialog, let content = UpdateDialogContent(flow.offer) else { return }
+        display.presentUpdateDialog(
+            UpdateDialog(
+                flow: flow, content: content, openLink: openLink,
+                onClose: { [weak display] in display?.closeUpdateDialog() },
+                onLeave: { [weak self] in self?.render() }))
+        render()
     }
 
     private func render() {
         guard let display else { return }
-        let state = UpdateCardView.State(flow)
-        renderCard(state, on: display)
-        display.showCollapsedUpdateStatus(state)
-        guard let notes = display.updateNotes else { return }
-        if let state { notes.update(to: state) } else { display.closeUpdateNotes() }
-    }
-
-    private func renderCard(_ state: UpdateCardView.State?, on display: UpdateDisplay) {
-        guard let state else { return display.showUpdateCard(nil) }
-        if let card = display.updateCard { return card.update(to: state) }
-        var actions = UpdateCardView.Actions()
-        actions.install = { [weak flow] in flow?.install() }
-        actions.retry = { [weak flow] in flow?.retry() }
-        actions.openNotes = { [weak self] in self?.openNotes() }
-        display.showUpdateCard(UpdateCardView(state: state, actions: actions))
+        if let content = UpdateDialogContent(flow.offer) {
+            display.updateDialog?.update(to: content)
+        } else {
+            display.closeUpdateDialog()
+        }
+        display.showUpdateEntry(isShowingDialog ? nil : UpdateEntryPoint(flow.offer))
     }
 }
