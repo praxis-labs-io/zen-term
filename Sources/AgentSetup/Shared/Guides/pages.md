@@ -31,7 +31,8 @@ zen pane close app                             # once you have what you need
   requested from that folder, so other writes there don't reload it.
 - A page opens in a tab behind the one showing. Pass `--split right` or
   `--split down` when the user should watch it beside you, such as a page you
-  change as you work. `--focus` shows it, only when the user asked to see it.
+  change as you work. A float cannot split; open a tab instead.
+  `--focus` shows it, only when the user asked to see it.
 - A page split beside a pane on another machine (`--split` with `--pane`)
   belongs to that machine, so `localhost` is that machine's. It loads through
   a forward on the machine's ssh login, and its `url` keeps the machine's
@@ -50,8 +51,9 @@ zen pane close app                             # once you have what you need
   `Overflow:` line giving both widths in CSS pixels: the page scrolls
   sideways, which its overlay scroll bars hide until it scrolls.
 - `zen pane eval <page> '<script>'` runs the script as an async function's
-  body in the page, with its globals, and prints what it returns. Use it to
-  measure or check a page you are building.
+  body and prints its return value. The script has 10 seconds after load.
+  It runs in a tab that is not showing, but animation frames do not run there,
+  so a script waiting for one times out.
 - `zen pane console <page>` prints the page's errors, warnings, uncaught
   exceptions and failed loads, each with a `seq`. `--after <seq>` prints only
   newer ones, so check it after each change to a page you are building.
