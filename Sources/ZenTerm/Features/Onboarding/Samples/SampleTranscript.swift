@@ -9,7 +9,8 @@ final class SampleTranscript: NSView, ThemeReapplying {
     private static let bannerTextColumn: CGFloat = 11
     private static let promptMark = "❯ "
 
-    private let isFocused: Bool
+    var isFocused: Bool { didSet { if isFocused != oldValue { update() } } }
+
     private let sheet = NSView()
     private let viewport: SampleViewport
     private var cell = SampleText.cellSize

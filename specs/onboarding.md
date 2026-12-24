@@ -79,7 +79,7 @@ Switching picker keeps the frame and controls anchored. Glide the segmented sele
 
 Use the same sidebar, conversation and tab geometry as Workspaces. Each parent has a tab. Sidebar and tab selection agree. Selecting a parent slides the conversation horizontally. Selecting a helper brings its parent's tab forward and opens the helper in a float over it. Minimize back to the same parent. Use the real working spinner everywhere, and the real done and blocked dots.
 
-Start on **Build the status page**, with **Test outage alerts** nested under it. **Write the API spec** is done. **Deploy to staging** is waiting for approval. A Needs You toast enters at the top right **inside the example**, not in the host window. Its Switch action and the first automatic move both go to the waiting agent and remove the toast. Give it about 3.8 s from entry. Any manual selection or dismissal cancels that move.
+Start on **Build the status page**, with **Test outage alerts** nested under it. **Write the API spec** is done. **Deploy to staging** is waiting for approval. A Needs You toast enters at the top right **inside the example**, not in the host window. Its Switch action and the first automatic move both go to the waiting agent and remove the toast. Give it about 3.8 s from entry. Any manual selection or dismissal cancels that move. The move waits while the pointer or the keyboard is in the example, as in Workspaces.
 
 The toast stays gone on the blocked conversation. It returns when leaving that conversation. Dismiss clears it without switching and allows it to replay after 4.2 s elsewhere in this demo. This is a staged illustration of optional attention notices, not a change to the user's toast settings or notification permissions.
 
