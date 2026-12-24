@@ -19,13 +19,16 @@ struct ToolsDemo {
         case lazygit, scratch, dock
 
         var shortcut: String {
-            guard self == .scratch else { return "" }
-            return CommandCatalog.spec(for: .toggleToolFloat(ToolFloat.scratch.id)).shortcut
+            switch self {
+            case .lazygit: CommandCatalog.spec(for: .openSettings).shortcut
+            case .scratch: CommandCatalog.spec(for: .toggleToolFloat(ToolFloat.scratch.id)).shortcut
+            case .dock: ""
+            }
         }
 
         var explanation: String {
             switch self {
-            case .lazygit: "Add lazygit and its shortcut in Settings → Tools."
+            case .lazygit: "Add lazygit in Settings → Tools."
             case .scratch:
                 shortcut.isEmpty
                     ? "Open Scratch, the built-in shell, from the toolbar."

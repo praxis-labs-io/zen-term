@@ -23,7 +23,7 @@ final class ToolsHeading: NSStackView, ThemeReapplying {
         row.setHuggingPriority(.required, for: .horizontal)
         row.heightAnchor.constraint(greaterThanOrEqualToConstant: ChromeMetrics.Height.xs).isActive = true
         row.addArrangedSubview(explanation)
-        row.wantsLayer = true
+        explanation.wantsLayer = true
         reapplyTheme()
     }
 
@@ -34,7 +34,10 @@ final class ToolsHeading: NSStackView, ThemeReapplying {
         let shortcut = choice.shortcut
         let text = choice.explanation
         guard explanation.stringValue != text || (keycap?.shortcut ?? "") != shortcut else { return }
-        if let layer = row.layer { Motion.crossfade(layer) }
+        if let layer = explanation.layer, explanation.stringValue != text {
+            Motion.cancel(layer, keyPath: "crossfade")
+            Motion.crossfade(layer)
+        }
         explanation.stringValue = text
         keycap?.removeFromSuperview()
         keycap = shortcut.isEmpty ? nil : KeycapView(shortcut: shortcut)
