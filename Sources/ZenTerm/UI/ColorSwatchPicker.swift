@@ -59,21 +59,40 @@ final class ColorSwatchPicker: PickerAnchor {
             onPress?()
             return onPress != nil
         }
+
+        override func mouseDown(with event: NSEvent) { onPress?() }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(
+                NSTrackingArea(
+                    rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self, userInfo: nil))
+        }
+
+        override func mouseEntered(with event: NSEvent) { tooltip.show(from: self) }
+        override func mouseExited(with event: NSEvent) { tooltip.hide(from: self) }
     }
 
     private final class MoreButton: NSView {
         var onPress: (() -> Void)?
+        let tooltip = TooltipHost(label: "More colors")
 
         override func accessibilityPerformPress() -> Bool {
             onPress?()
             return onPress != nil
         }
+
+        override func mouseDown(with event: NSEvent) { onPress?() }
+        override func mouseEntered(with event: NSEvent) { tooltip.show(from: self) }
+        override func mouseExited(with event: NSEvent) { tooltip.hide(from: self) }
     }
 
     private let swatches: [ColorSwatch]
     private let hiddenNames: Set<String>
     private let onChange: (String) -> Void
     private var selected: String
+    private var cursor: String
     private var dots: [(swatch: ColorSwatch, dot: Dot)] = []
     private let more = MoreButton()
     private let moreRing = CALayer()
@@ -85,6 +104,7 @@ final class ColorSwatchPicker: PickerAnchor {
     ) {
         self.swatches = swatches
         self.selected = swatches.contains { $0.name == selectedName } ? selectedName : swatches.first?.name ?? ""
+        self.cursor = self.selected
         self.hiddenNames = hiddenNames
         self.onChange = onChange
         super.init(style: .plain)
@@ -96,7 +116,11 @@ final class ColorSwatchPicker: PickerAnchor {
         more.setAccessibilityElement(true)
         more.setAccessibilityRole(.button)
         more.setAccessibilityLabel("More colors")
-        more.onPress = { [weak self] in self?.openMore() }
+        more.onPress = { [weak self] in
+            guard let self else { return }
+            self.window?.makeFirstResponder(self)
+            self.openMore()
+        }
         more.wantsLayer = true
         more.layer?.addSublayer(moreRing)
         moreGlyph.font = ChromeType.font(.caption, weight: .semibold)
@@ -127,10 +151,6 @@ final class ColorSwatchPicker: PickerAnchor {
     }
 
     var selectedName: String { selected }
-    var visibleNames: [String] { swatches.filter { !hiddenNames.contains($0.name) }.map(\.name) }
-    var hiddenNamesValue: Set<String> { hiddenNames }
-    var dotNames: [String] { dots.map { $0.swatch.name } }
-    var moreIsSelected: Bool { hiddenNames.contains(selected) }
 
     override func layout() {
         super.layout()
@@ -171,17 +191,27 @@ final class ColorSwatchPicker: PickerAnchor {
 
     override func keyDown(with event: NSEvent) {
         switch KeyboardFocus.key(for: event) {
+        case .left where cursor == swatches.first?.name && onArrowLeft != nil:
+            onArrowLeft?()
         case .left:
-            select(relative: -1)
+            moveCursor(-1)
         case .right:
-            select(relative: 1)
+            moveCursor(1)
         case .activate:
-            onChange(selected)
+            select(cursor)
         case .tab(let shift) where onTab != nil || onBacktab != nil:
             shift ? onBacktab?() : onTab?()
         default:
             super.keyDown(with: event)
         }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard !isHidden, alphaValue > 0 else { return nil }
+        let local = convert(point, from: superview)
+        if let dot = dots.first(where: { $0.dot.frame.contains(local) }) { return dot.dot }
+        if !hiddenSwatches.isEmpty, more.frame.contains(local) { return more }
+        return bounds.contains(local) ? self : nil
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -202,6 +232,7 @@ final class ColorSwatchPicker: PickerAnchor {
     func setSelection(_ name: String) {
         guard swatches.contains(where: { $0.name == name }) else { return }
         selected = name
+        cursor = name
         setAccessibilityValue(selected)
         restyleDots()
     }
@@ -214,17 +245,27 @@ final class ColorSwatchPicker: PickerAnchor {
         for swatch in visibleSwatches {
             let dot = Dot(swatch: swatch)
             dots.append((swatch, dot))
-            dot.onPress = { [weak self] in self?.select(swatch.name) }
+            dot.onPress = { [weak self] in
+                guard let self else { return }
+                self.window?.makeFirstResponder(self)
+                self.select(swatch.name)
+            }
             addSubview(dot)
+            let leading = previous === self ? leadingAnchor : previous.trailingAnchor
             let gap = previous === self ? 0 : ChromeMetrics.Spacing.s6
             NSLayoutConstraint.activate([
-                dot.leadingAnchor.constraint(equalTo: previous.trailingAnchor, constant: gap),
+                dot.leadingAnchor.constraint(equalTo: leading, constant: gap),
                 dot.centerYAnchor.constraint(equalTo: centerYAnchor),
             ])
             previous = dot
         }
+        guard !hiddenSwatches.isEmpty else {
+            previous.trailingAnchor.constraint(equalTo: trailingAnchor).isActive = true
+            return
+        }
+        let leading = previous === self ? leadingAnchor : previous.trailingAnchor
         let gap = previous === self ? 0 : ChromeMetrics.Spacing.s6
-        more.leadingAnchor.constraint(equalTo: previous.trailingAnchor, constant: gap).isActive = true
+        more.leadingAnchor.constraint(equalTo: leading, constant: gap).isActive = true
         more.centerYAnchor.constraint(equalTo: centerYAnchor).isActive = true
         more.trailingAnchor.constraint(equalTo: trailingAnchor).isActive = true
     }
@@ -237,10 +278,11 @@ final class ColorSwatchPicker: PickerAnchor {
         setAccessibilityValue(selected)
     }
 
-    private func select(relative delta: Int) {
-        let all = swatches
-        guard let index = all.firstIndex(where: { $0.name == selected }), !all.isEmpty else { return }
-        select(all[(index + delta + all.count) % all.count].name)
+    private func moveCursor(_ delta: Int) {
+        guard let index = swatches.firstIndex(where: { $0.name == cursor }) else { return }
+        let next = index + delta
+        guard swatches.indices.contains(next) else { return }
+        cursor = swatches[next].name
     }
 
     private func select(_ name: String) {

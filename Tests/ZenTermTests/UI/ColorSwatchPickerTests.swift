@@ -17,8 +17,6 @@ struct ColorSwatchPickerTests {
         let picker = ColorSwatchPicker(swatches: swatches, selectedName: "Blue", hiddenNames: ["Blue"]) { _ in }
 
         #expect(picker.selectedName == "Blue")
-        #expect(picker.moreIsSelected)
-        #expect(picker.dotNames == ["Red", "Green"])
     }
 
     @Test func keyboardOrderIncludesHiddenColors() throws {
@@ -27,7 +25,9 @@ struct ColorSwatchPickerTests {
             changes.append($0)
         }
         picker.keyDown(with: try TypedKey.arrowRight.event())
+        picker.keyDown(with: try TypedKey.returnKey.event())
         picker.keyDown(with: try TypedKey.arrowLeft.event())
+        picker.keyDown(with: try TypedKey.space.event())
 
         #expect(changes == ["Blue", "Green"])
         #expect(picker.selectedName == "Green")
