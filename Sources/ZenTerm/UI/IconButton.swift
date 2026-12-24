@@ -145,7 +145,7 @@ final class IconButton: ControlView, ThemeReapplying {
     override func keyDown(with event: NSEvent) {
         guard isKeyboardFocusable else { return super.keyDown(with: event) }
         switch KeyboardFocus.key(for: event) {
-        case .activate where KeyboardFocus.isUnmodified(event): if isEnabled { onClick() }
+        case .activate where KeyboardFocus.isUnmodified(event): if isEnabled && !event.isARepeat { onClick() }
         case .up where onArrowUp != nil: onArrowUp?()
         case .down where onArrowDown != nil: onArrowDown?()
         case .left where onArrowLeft != nil: onArrowLeft?()
