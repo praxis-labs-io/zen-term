@@ -96,9 +96,11 @@ Move the entire conversation and result together horizontally. Keep the title, s
 
 ### 6. Connect
 
+Center the title, subtitle, agent choices and caption as one group above the footer. A message under a row grows the group downward, and the title and the rows above it stay in place. A window too short for the group scrolls it.
+
 Show Claude Code, Pi and Antigravity (beta) from the managed agent list. Explain that setup adds ZenTerm instructions, does not install the agent, and can be removed in Settings. Do not ask for a shell command. Do not confuse existing integration state with an agent executable being present.
 
-Reading state is non-mutating. New selections are off by default and staged until the final action. Preserve them across Back. Show existing integrations without scheduling changes. An unchecked choice never uninstalls anything. Use the Settings setup path, including its protections for edited files, newer versions and conflicts. Recheck before applying. No silent replacement. No double submission. Surface failures per agent and allow retry of only failed selections or continuation without retry. Preserve successes. Don't run the launch-time updater as a status probe.
+Reading state is non-mutating. New selections are off by default and staged until the final action. Preserve them across Back. Show existing integrations without scheduling changes. An unchecked choice never uninstalls anything. Use the Settings setup path, including its protections for edited files, newer versions and conflicts. Recheck before applying. No silent replacement. No double submission. Surface failures per agent and allow retry of only failed selections or continuation without retry. After a failure the primary action is Try Again, and Start Using ZenTerm takes Skip Setup's place in the footer. The recheck leaves a setup it finds as it is. The step stays open to show one that is edited, outdated, newer or in conflict, and one that is current counts as connected. Preserve successes. Don't run the launch-time updater as a status probe.
 
 ## Motion contract
 
