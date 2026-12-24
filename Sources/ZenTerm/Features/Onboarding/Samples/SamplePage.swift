@@ -1,7 +1,7 @@
 import AppKit
 
-// An example under its heading, at one size and place whatever it shows. The two sit in the middle of the page when they
-// fit, and at its top when it scrolls.
+// An example under its heading and over its selector, at one size and place whatever it shows. The group sits in the middle
+// of the page when it fits, and at its top when it scrolls.
 final class SamplePage: NSView {
     // Below the scroll area's own fit, so a short window shrinks the example before it scrolls.
     private static let yieldsToWindowHeight = NSLayoutConstraint.Priority.defaultLow - 1
@@ -12,10 +12,10 @@ final class SamplePage: NSView {
     // Last, so centering never adds height for the page to scroll.
     private static let yieldsToContent = yieldsToWindowHeight - 1
 
-    init(_ title: String, subtitle: String, example: NSView) {
+    init(_ title: String, subtitle: String, example: NSView, selector: NSView? = nil) {
         super.init(frame: .zero)
         let heading = ShowcaseHeading(title, subtitle: subtitle)
-        for view in [heading, example] {
+        for view in [heading, example, selector].compactMap({ $0 }) {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -37,8 +37,13 @@ final class SamplePage: NSView {
             example.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: inset),
             example.centerXAnchor.constraint(equalTo: centerXAnchor),
             example.widthAnchor.constraint(lessThanOrEqualToConstant: ChromeMetrics.Sample.maxWidth),
-            example.bottomAnchor.constraint(equalTo: group.bottomAnchor),
+            (selector ?? example).bottomAnchor.constraint(equalTo: group.bottomAnchor),
             width, height, center,
+        ])
+        guard let selector else { return }
+        NSLayoutConstraint.activate([
+            selector.topAnchor.constraint(equalTo: example.bottomAnchor, constant: ChromeMetrics.Spacing.s16),
+            selector.centerXAnchor.constraint(equalTo: centerXAnchor),
         ])
     }
 
