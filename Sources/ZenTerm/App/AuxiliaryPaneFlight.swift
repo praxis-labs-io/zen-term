@@ -33,7 +33,7 @@ struct AuxiliaryPaneFlight {
 
     func play() {
         guard let tab, let floats else { return }
-        var cards = tab.flightDrawers
+        var cards = tab.flightDrawers.filter { !Motion.isSlidingDrawer($0.value) }
         let overlay = touchesScratch ? floats.scratchOverlay(in: tabID) : nil
         if let overlay, let scratch = floats.scratch(in: tabID) { cards[scratch.token] = overlay.cardView }
         flight.play(including: cards, pointerOverlay: overlay, isolating: overlay == nil ? [] : occupants)
