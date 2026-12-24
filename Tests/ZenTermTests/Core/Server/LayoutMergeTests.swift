@@ -300,6 +300,43 @@ struct LayoutMergeTests {
         changing(tab("/a")) { $0.panes = panes }
     }
 
+    @Test func independentDividersMergeButAConflictKeepsTheStoredRatio() {
+        func tree(_ outer: Double, _ inner: Double) -> LayoutDocument.Pane {
+            let nested = LayoutDocument.Pane.split(
+                axis: .horizontal, ratio: inner, a: Self.leaf("t2"), b: Self.leaf("t3"))
+            return .split(axis: .vertical, ratio: outer, a: Self.leaf("t1"), b: nested)
+        }
+        let base = Self.served(tree(0.5, 0.5))
+        let mine = Self.changing(base) { $0.panes = tree(0.7, 0.4) }
+        let stored = Self.changing(base) { $0.panes = tree(0.5, 0.6) }
+        let merged = Self.mergedTabs(base: [base], mine: [mine], stored: [stored])
+        #expect(merged.first?.panes == tree(0.7, 0.6))
+    }
+
+    @Test func aResizeDoesNotFollowASwapOfUnservedPanesInTheSameFolder() {
+        func pane(_ name: String) -> LayoutDocument.Pane {
+            let record = LayoutDocument.Record(name: name, parent: nil, outlivesParent: false)
+            return .leaf(LayoutDocument.Terminal(cwd: "/a", record: record))
+        }
+        let base = Self.served(Self.beside(pane("one"), pane("two")))
+        let mine = Self.changing(base) {
+            $0.panes = .split(axis: .vertical, ratio: 0.7, a: pane("one"), b: pane("two"))
+        }
+        let stored = Self.changing(base) { $0.panes = Self.beside(pane("two"), pane("one")) }
+        #expect(Self.mergedTabs(base: [base], mine: [mine], stored: [stored]) == [stored])
+    }
+
+    @Test func aResizeDoesNotFollowASwapOrAxisChange() {
+        let first = Self.leaf("t1")
+        let second = Self.leaf("t2")
+        let base = Self.served(Self.beside(first, second))
+        let mine = Self.changing(base) { $0.panes = .split(axis: .vertical, ratio: 0.7, a: first, b: second) }
+        for panes in [Self.beside(second, first), Self.beside(first, second, .horizontal)] {
+            let stored = Self.changing(base) { $0.panes = panes }
+            #expect(Self.mergedTabs(base: [base], mine: [mine], stored: [stored]) == [stored])
+        }
+    }
+
     @Test func aTabBothChangedTakesEachSidesChange() {
         let base = Self.served(Self.leaf("t1"))
         let drawer = LayoutDocument.Terminal(cwd: "/a", terminal: "t3")

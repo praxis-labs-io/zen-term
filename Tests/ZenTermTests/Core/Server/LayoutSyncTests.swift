@@ -381,6 +381,55 @@ struct LayoutSyncTests {
         #expect(server.writes.count == writes + 2, "one write that conflicted, and the merge")
     }
 
+    @Test(arguments: [false, true])
+    func aPendingResizeSurvivesPageDriftOrARoundedReread(pageChanged: Bool) async throws {
+        let workspace = Self.workspace("/a", terminal: "t1")
+        let local = "https://example.org/local"
+        let remote = "https://example.org/remote"
+        func split(_ ratio: Double, _ url: String) -> LayoutDocument.Pane {
+            .split(
+                axis: .vertical, ratio: ratio, a: workspace.tabs[0].panes,
+                b: .leaf(LayoutDocument.Terminal(cwd: nil, page: .init(url: url, token: 42))))
+        }
+        var initial = workspace
+        initial.tabs[0].panes = split(0.5, local)
+        try server.store(LayoutDocument(workspaces: [initial]), on: nil)
+        let stored = try #require(server.documents[nil])
+        let launch = LayoutSync.launch(
+            local: StoredDocument(json: stored.json, version: stored.version), copies: [], machines: nil)
+        let shown = Shown()
+        shown.workspaces[nil] = [initial]
+        let sync = sync(
+            launch, capture: shown.capture,
+            apply: { machine, document in
+                {
+                    shown.apply(machine, document)
+                    // A retained page keeps its local URL without a new agent navigation.
+                    shown.workspaces[nil]?[0].tabs[0].panes = document.workspaces[0].tabs[0].panes.mapTerminals {
+                        $0.page == nil ? $0 : LayoutDocument.Terminal(cwd: nil, page: .init(url: local, token: 42))
+                    }
+                }
+            })
+        shown.sync = sync
+        await settle(sync)
+
+        var reread = initial
+        reread.tabs[0].panes = pageChanged ? split(0.5, remote) : split(0.5.nextUp, local)
+        if pageChanged {
+            try server.store(LayoutDocument(workspaces: [reread]), on: nil)
+        } else {
+            server.documents[nil]?.json = try LayoutDocument(workspaces: [reread]).encoded()
+        }
+        for ratio in [0.75, 0.25] {
+            shown.workspaces[nil]?[0].tabs[0].panes = split(ratio, local)
+            sync.layoutChanged()
+            await sync.documentsMissed()?.value
+            await settle(sync)
+            #expect(shown.workspaces[nil]?[0].tabs[0].panes == split(ratio, local))
+            #expect(server.stored(nil)?.workspaces[0].tabs[0].panes == split(ratio, pageChanged ? remote : local))
+        }
+    }
+
     private func settle(_ sync: LayoutSync) async {
         clock.advance(by: LayoutRecorder.settleDelay)
         await sync.pendingWrite?.value
