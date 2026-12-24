@@ -39,22 +39,30 @@ pages/
 
 ## What ZenTerm would add
 
-- The theme on pages opened from a file, which is ZEN-1270, plus the state colors the starters use.
-- The folder, its `AGENTS.md` and the two starters.
+- The folder of saved pages and its `AGENTS.md`.
 - A few lines in the zen skill: look for a saved page first, save one only when asked, keep the theme off the work
   itself.
 
+The app already gives a page opened from a file the theme, and `zen page new` already copies a starter.
+
 ## The starters
 
-Both open in a web pane. Each has a recipe.
+Each opens in a web pane and has a recipe. They ship with the app, in `Sources/AgentSetup/Pages`, and
+`zen page new <template> <folder>` copies one. `zen guide show` tells an agent which to pick from what the person
+asked for, and that the copy is theirs to change.
 
-- **Tracker.** The live state of an epic: counts, what needs the person, and tickets in waves with one status each.
-  A working version is in `page-templates/tracker/`, with Spec and Designs tabs added.
+- **Tracker.** The live state of a piece of work: counts, what needs the person, and items in groups with one status
+  each. The work can come from an issue tracker, a Markdown list or the conversation. A Spec or a Designs tab appears
+  only when the person asks for one.
+- **Spec.** One Markdown document with contents, callouts and diagrams.
+- **Designs.** Finished designs, at a glance and one at a time with notes.
+- **Blank.** An empty page in the theme, with the shared parts and a recipe that lists them, for a page none of the
+  others fits.
 - **Wrap-up.** The postmortem of a finished batch: goals against results, where the time went, what was not done and
-  why. Its prototype and recipe are on the `spec/zen-doc` branch only, in `specs/zen-doc/`.
+  why. It is a layout in the kit with no template of its own.
 
-They share `page-templates/kit/`, which `page-templates/new` copies into each page. `kit/theme.css` stands in for the
-theme.
+They share `Pages/kit`, which the command copies into each page. `kit/theme.css` stands in for the theme outside
+ZenTerm.
 
 ## Why here
 
@@ -72,6 +80,5 @@ so the same idea fits pages, without making the app itself editable.
 - **Can a different agent use a saved page well?** The idea rests on this, and it is untested. The test: give a new
   agent the wrap-up, another batch of work, and one sentence. Its numbers should match GitHub, and the layout should
   not change.
-- How do the starters reach the folder, when a fresh install writes nothing there? `zen setup` is one way.
 - Should pages follow a person between machines?
 - A page from someone else runs code. What should happen before it opens?

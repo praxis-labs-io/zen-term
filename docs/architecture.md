@@ -460,7 +460,7 @@ forward need nothing of their own. A user script in the `markdown` content world
 scripts cannot reach, runs markdown-it over the text at `DOMContentLoaded` and replaces the body
 with the rendering. `PageSurface` adds that script only when a main-frame load's URL, or its
 response's, names a `.md` or `.markdown` file, so no other page carries it. The parser, the Prism code highlighter, the renderer and its stylesheet ship in
-the app's resources and reach `PageSurface` as a `PageMarkdown`. Fenced code with a language Prism
+`Pages/markdown` of the AgentSetup bundle, the one copy that `zen page new` also reads, and reach `PageSurface` as a `PageMarkdown`. Fenced code with a language Prism
 knows takes the terminal's ANSI palette. Its stylesheet is the page base stylesheet plus the
 Markdown-only rules, which set a centered reading column. A quote whose first line is only `[!NOTE]`, `[!TIP]`,
 `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` renders as a callout. HTML in the file shows as text.
@@ -877,6 +877,11 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   short skill with the rules an agent must know before it acts, which Claude and Antigravity install and
   `zen guide skill` prints, and one guide per kind of work, which the skill sends an agent to. `zen help` owns syntax.
   What differs by agent goes in `AgentContext`, never in a copy of the skill. Pi installs an extension and no skill.
+- **Page templates ship in the same bundle.** `Sources/AgentSetup/Pages` holds a folder for each `PageTemplate`
+  (`tracker`, `spec`, `designs`, `blank`), the `kit` they share and the Markdown renderer. `zen page new` copies a
+  template and the kit into a new folder, and the renderer into its `vendor` for a template that draws Markdown. It
+  finds the bundle as `zen guide` does, so it works in the app and beside a Linux `zen`. A template is a starting
+  point the agent changes. `zen guide show` says which to pick, and each template's `RECIPE.md` says what to edit.
 - **Managed agent integrations share one setup pipeline.** `AgentSetup` parameterizes
   `ManagedAgent` (`claude`, `pi`, `agy`) by owned files, edit policy
   and optional JSON hook registration (`HookRegistration`). Each integration tracks

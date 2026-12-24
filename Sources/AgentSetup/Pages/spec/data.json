@@ -1,17 +1,16 @@
 {
   "title": "Example spec",
   "spec": "spec.md",
-  "tickets": [
+  "items": [
     {
       "id": "EX-1",
-      "title": "Example ticket",
-      "url": "https://linear.app",
+      "title": "First part",
       "state": "working"
     },
     {
       "id": "EX-2",
-      "title": "Second ticket",
-      "url": "https://linear.app",
+      "title": "Second part",
+      "url": "https://example.com/EX-2",
       "state": "waiting"
     }
   ]

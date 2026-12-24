@@ -3917,7 +3917,7 @@ THE SOFTWARE.
 
 **MIT**
 
-Renders a Markdown file in a page. Version 15.0.3, its `dist/browser/markdown-it.umd.min.js` from the npm package (https://registry.npmjs.org/markdown-it/-/markdown-it-15.0.3.tgz), copied unmodified to `Resources/markdown/markdown-it.min.js`. That file bundles the five packages that follow it here, at the newest versions their ranges in markdown-it's `package.json` allowed when it was vendored.
+Renders a Markdown file in a page. Version 15.0.3, its `dist/browser/markdown-it.umd.min.js` from the npm package (https://registry.npmjs.org/markdown-it/-/markdown-it-15.0.3.tgz), copied unmodified to `Pages/markdown/markdown-it.min.js` in `ZenTerm_AgentSetup.bundle`. That file bundles the five packages that follow it here, at the newest versions their ranges in markdown-it's `package.json` allowed when it was vendored.
 
 ```text
 Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin.
@@ -4110,7 +4110,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 **MIT**
 
-Colors fenced code in a rendered Markdown file. Version 1.30.0, from the npm package (https://registry.npmjs.org/prismjs/-/prismjs-1.30.0.tgz): `components/prism-core.min.js` and the minified components for markup, css, clike, javascript, typescript, swift, python, rust, go, bash, json and yaml, joined unmodified in that order into `Resources/markdown/prism.min.js`.
+Colors fenced code in a rendered Markdown file. Version 1.30.0, from the npm package (https://registry.npmjs.org/prismjs/-/prismjs-1.30.0.tgz): `components/prism-core.min.js` and the minified components for markup, css, clike, javascript, typescript, swift, python, rust, go, bash, json and yaml, joined unmodified in that order into `Pages/markdown/prism.min.js` in `ZenTerm_AgentSetup.bundle`.
 
 ```text
 MIT LICENSE
@@ -4140,7 +4140,7 @@ THE SOFTWARE.
 
 **MIT**
 
-Draws a `mermaid` block in a rendered Markdown file as a diagram. Version 12.4.1, its `dist/mermaid.min.js` from the npm package (https://registry.npmjs.org/mermaid/-/mermaid-12.4.1.tgz), copied unmodified to `Resources/markdown/mermaid.min.js`. That file bundles the packages that follow it here, at the versions its unminified build names. It names no version for langium, so that entry gives the range `@mermaid-js/parser` 2.0.1 was built with.
+Draws a `mermaid` block in a rendered Markdown file as a diagram. Version 12.4.1, its `dist/mermaid.min.js` from the npm package (https://registry.npmjs.org/mermaid/-/mermaid-12.4.1.tgz), copied unmodified to `Pages/markdown/mermaid.min.js` in `ZenTerm_AgentSetup.bundle`. That file bundles the packages that follow it here, at the versions its unminified build names. It names no version for langium, so that entry gives the range `@mermaid-js/parser` 2.0.1 was built with.
 
 ```text
 The MIT License (MIT)

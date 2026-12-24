@@ -60,6 +60,21 @@ final class AcknowledgementsTests: XCTestCase {
         XCTAssertGreaterThan(checked, 100, "expected the real notices to carry many fenced license lines")
     }
 
+    func test_theNoticesBesideTheMarkdownRenderer_areTheAppsOwnWordForWord() throws {
+        let markdown = try String(contentsOf: Self.noticesURL, encoding: .utf8)
+        let beside = try String(
+            contentsOf: Self.repoRoot.appendingPathComponent(
+                "Sources/AgentSetup/Pages/markdown/THIRD-PARTY-NOTICES.md"), encoding: .utf8)
+        let start = try XCTUnwrap(beside.range(of: "### markdown-it\n"))
+        let entries = beside[start.lowerBound...].trimmingCharacters(in: .newlines)
+
+        XCTAssertTrue(entries.contains("### Mermaid\n"))
+        XCTAssertTrue(entries.contains("### Prism\n"))
+        XCTAssertTrue(
+            markdown.contains(entries),
+            "the renderer's notices and the app's differ: copy the app's entries for markdown-it, Prism and Mermaid")
+    }
+
     func test_everyBundledTheme_isNamedInTheNotices() throws {
         let markdown = try String(contentsOf: Self.noticesURL, encoding: .utf8)
         for entry in ThemeCatalog.bundled {

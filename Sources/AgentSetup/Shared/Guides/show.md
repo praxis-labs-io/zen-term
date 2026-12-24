@@ -10,6 +10,40 @@ zen pane open ./preview.html --split right --width 440pt --name preview # a live
 zen pane navigate preview --reload                                      # reload a page that is not a file
 ```
 
+## Start a page from a template
+
+Pick by what the user asked for, in their words:
+
+| The user asks to | Start from |
+| --- | --- |
+| track work, see status or progress, keep a board, a checklist or a to-do of the work | `tracker` |
+| read or review a spec, a plan, a proposal or a design note | `spec`, or open the Markdown file as it is |
+| look through finished designs, mockups or screens | `designs` |
+| see anything else laid out: a dashboard, a comparison, a report, a timeline | `blank`, or a themed HTML page you write |
+
+```sh
+zen page new tracker .build/release-tracker   # prints the page, and the recipe to read first
+zen help page new                             # the templates, one line each
+```
+
+- Read `RECIPE.md` in the new folder, replace every example, then open the page with the `zen pane open` line the
+  recipe gives. The command opens nothing.
+- Name a folder that does not exist, where git ignores it or in a temporary folder.
+- A template is a starting point, never a required format. What the user describes wins. When they ask for
+  columns, sections, states, wording or a layout the template lacks, change your copy. Each recipe says which file
+  holds what.
+- When no template fits, build the page the user describes. `blank` gives an empty page in the theme, the shared
+  styles and a recipe that lists them. A plain themed HTML page you write is as good an answer, and a short answer
+  still belongs in chat.
+- The work can come from anywhere: an issue tracker, a Markdown list, a plan in a file or the conversation. Ids,
+  links, priorities, reviews and groups are optional. Leave a field out when you have no fact for it, and never
+  invent one.
+- A tracker, a spec and designs are separate pages. A tracker shows a Spec or a Designs tab only when the user asks
+  for one. Its recipe says how.
+- Keep the page current: when the work changes state, change the page's data in the same turn.
+
+## Write a page of your own
+
 - Favor themed HTML (`<meta name="zen-theme" content="base">`) for generated
   user-consumable views, such as trackers, dashboards, status boards,
   comparisons and interactive reviews. Write them in a temporary folder, laid

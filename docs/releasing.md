@@ -47,6 +47,8 @@ Mac and runs `zen list` and `zen pane run --wait` against the matching server in
 container. It runs
 `zen setup claude --keep-edits` and `zen setup pi --keep-edits` twice to check
 that they install the integrations on the first run and skip them on the second.
+It runs `zen page new spec` to check that the page templates and the Markdown renderer
+ship beside the Linux `zen`, and that a second run refuses the folder.
 The Linux agent setup bundle carries the same build number as the Mac app, so
 setup can recognize integrations installed by a newer build.
 `bin/package-app` writes the app's version into that bundle's `Info.plist`, where

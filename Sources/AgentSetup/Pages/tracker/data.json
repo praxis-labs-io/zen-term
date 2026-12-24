@@ -1,0 +1,33 @@
+{
+  "title": "Example tracker",
+  "updated": "1 Jan, 09:00",
+  "summary": "One line on where the work stands.",
+  "groups": [
+    {
+      "items": [
+        {
+          "title": "A task with only a title and a state",
+          "state": "working"
+        },
+        {
+          "title": "A finished task",
+          "state": "done"
+        },
+        {
+          "id": "EX-3",
+          "title": "A task that uses the optional fields",
+          "url": "https://example.com/EX-3",
+          "state": "waiting",
+          "priority": "High",
+          "blockedBy": [
+            "A task with only a title and a state"
+          ],
+          "note": "One line, with `code` allowed.",
+          "details": [
+            "Shown when the row is open."
+          ]
+        }
+      ]
+    }
+  ]
+}

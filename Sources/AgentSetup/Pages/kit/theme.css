@@ -1,4 +1,4 @@
-/* A dark theme captured from the app, standing in for the variables ZEN-1270 injects. */
+/* A dark theme, standing in for the variables ZenTerm gives a page. In ZenTerm the app's own theme replaces these. */
 :root{
   --zen-accent: #6ee6b8;
   --zen-ansi-0: #161b26;
@@ -58,7 +58,7 @@
   --zen-weight-regular: 400;
   --zen-weight-semibold: 600;
 }
-/* Proposed additions to MarkdownPage.theme: the state roles the chrome already has. */
+/* The state roles. */
 :root {
   --zen-positive: var(--zen-ansi-2);
   --zen-warning: var(--zen-ansi-3);
@@ -71,7 +71,7 @@
   --zen-tint-alpha: 17%;
 }
 
-/* Proposed: the chrome's Motion tokens, so pages move like the app. */
+/* Motion, so a page moves like the app. */
 :root {
   --zen-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --zen-duration-press: 100ms;

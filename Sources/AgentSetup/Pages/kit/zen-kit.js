@@ -17,11 +17,12 @@ const callout = (c) => c ? `<div class="zd-callout" data-state="${esc(c.state ||
 const shells = {
   tracker(d) {
     const ROLE = { queued: 'idle', ready: 'idle', waiting: 'idle', working: 'working', review: 'review', ship: 'review', blocked: 'blocked', design: 'design', done: 'done', canceled: 'canceled' };
-    const WORD = { queued: 'Queued', ready: 'Ready', waiting: 'Waiting', working: 'In Flight', review: 'PR Open', ship: 'Ready to Ship', blocked: 'Blocked', design: 'Needs Design', done: 'Done', canceled: 'Canceled' };
+    const WORD = { queued: 'Queued', ready: 'Ready', waiting: 'Waiting', working: 'In Flight', review: 'In Review', ship: 'Ready to Ship', blocked: 'Blocked', design: 'Needs Design', done: 'Done', canceled: 'Canceled' };
     const ROLEVAR = { idle: 'ink-muted', working: 'working', review: 'done', blocked: 'blocked', design: 'info', done: 'positive', canceled: 'ink-faint' };
     const CI = { running: 'CI Running', green: 'CI Passed', approved: 'Approved', merged: 'Merged' };
     const md = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>');
-    const items = d.waves.flatMap((w) => w.items);
+    const groups = d.groups || [];
+    const items = groups.flatMap((w) => w.items);
     const closed = d.closed || {};
     const n = (states) => items.filter((i) => states.includes(i.state)).length;
     const legend = [
@@ -60,9 +61,9 @@ const shells = {
       const aside = [
         i.priority?.toLowerCase() === 'high' && '<b>High</b>',
         i.model && `<strong>${esc(i.model)}</strong>`,
-        i.pr && `#${i.pr.n}` !== i.id && `<a class="zv-pr" href="${esc(i.pr.url || '#')}">#${esc(i.pr.n)}</a>`,
+        i.pr && `#${i.pr.n}` !== i.id && (i.pr.url ? `<a class="zv-pr" href="${esc(i.pr.url)}">#${esc(i.pr.n)}</a>` : `<span class="zv-pr">#${esc(i.pr.n)}</span>`),
       ].filter(Boolean).join('');
-      const meta = `<code>${esc(i.id)}</code>${word ? `<span class="zv-state" style="--role: var(--zen-${tint})">${esc(word)}</span>` : ''}${aside ? `<span class="zv-aside">${aside}</span>` : ''}`;
+      const meta = `${i.id ? `<code>${esc(i.id)}</code>` : ''}${word ? `<span class="zv-state" style="--role: var(--zen-${tint})">${esc(word)}</span>` : ''}${aside ? `<span class="zv-aside">${aside}</span>` : ''}`;
       const facts = [
         [i.priority, i.size, i.kind].filter(Boolean).join(' · '),
         i.helper && [`Helper ${i.helper.name}`, i.helper.pane && `pane ${i.helper.pane}`, i.helper.word].filter(Boolean).join(' · '),
@@ -71,20 +72,20 @@ const shells = {
         i.blocks?.length && `Unblocks ${i.blocks.join(', ')}`,
       ].filter(Boolean);
       const body = [
-        `<a href="${esc(i.url)}">Open ${esc(i.id)} in Linear ↗</a>`,
+        i.url && `<a href="${esc(i.url)}">${esc(i.id ? `Open ${i.id}` : 'Open')} ↗</a>`,
         i.note && `<p>${md(i.note)}</p>`,
-        i.routing && `<p><b>${esc(i.model)}:</b> ${esc(i.routing)}</p>`,
+        i.routing && `<p>${i.model ? `<b>${esc(i.model)}:</b> ` : ''}${esc(i.routing)}</p>`,
         i.details?.length && `<ul>${i.details.map((x) => `<li>${md(x)}</li>`).join('')}</ul>`,
         i.branch && `<code>${esc(i.branch)}</code>`,
         facts.length && `<div class="zv-facts">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}</div>`,
       ].filter(Boolean).join('');
       return `
-        <li class="zv-row ${body ? 'zv-expands' : ''}" data-id="${esc(i.id)}" data-state="${i.state}" data-tags="${tagsOf(i)}" aria-expanded="false">
+        <li class="zv-row ${body ? 'zv-expands' : ''}" data-id="${esc(i.id || i.title)}" data-state="${i.state}" data-tags="${tagsOf(i)}" aria-expanded="false">
           <div class="zv-hit" ${body ? 'role="button" tabindex="0"' : ''}>
             <i class="zd-dot" style="--role: var(--zen-${tint})" title="${esc(word || WORD[i.state])}"></i>
             <span class="zv-name" title="${esc(i.title)}">${esc(i.title)}</span>
             <span class="zv-side"><span class="zv-chev">›</span></span>
-            <div class="zv-meta">${meta}</div>
+            ${meta ? `<div class="zv-meta">${meta}</div>` : ''}
           </div>
           ${body ? `<div class="zv-more"><div><div class="zv-more-body">${body}</div></div></div>` : ''}
         </li>`;
@@ -93,8 +94,10 @@ const shells = {
     const section = (w) => {
       const finished = w.items.filter((i) => i.state === 'done').length;
       const allDone = finished === w.items.length;
+      const named = w.title || w.state;
       const head = `<div class="zv-head"><h2>${esc(w.title)}</h2>${w.state ? `<span class="zv-when" style="${w.role ? `--role: var(--zen-${ROLEVAR[w.role] || 'ink-faint'})` : ''}">${esc(w.state)}</span>` : ''}<span class="zv-count">${finished} of ${w.items.length}</span></div>`;
       const inner = `${w.goal ? `<p class="zv-goal">${md(w.goal)}</p>` : ''}<ul class="zv-group">${w.items.map(row).join('')}</ul>`;
+      if (!named) return `<section class="zv-section" data-wave>${inner}</section>`;
       return allDone
         ? `<details class="zv-section zv-fold" data-wave><summary>${head}</summary>${inner}</details>`
         : `<section class="zv-section" data-wave>${head}${inner}</section>`;
@@ -112,7 +115,7 @@ const shells = {
 
     queueMicrotask(() => {
       const root = document.querySelector('[data-zen-shell="tracker"]');
-      const key = `zen-doc:${location.pathname}`;
+      const key = `zen-kit:${location.pathname}`;
       const saved = JSON.parse(sessionStorage.getItem(key) || '{}');
       const state = { filter: saved.filter || 'all', open: new Set(saved.open || []), folds: saved.folds || {} };
       const save = () => sessionStorage.setItem(key, JSON.stringify({ filter: state.filter, open: [...state.open], folds: state.folds }));
@@ -169,7 +172,7 @@ const shells = {
 
     return `
       <header class="zv-top">
-        <div class="zv-eyebrow">${(d.refs || []).map((r) => `<span>${esc(r.label)} <code>${esc(r.value)}</code></span>`).join('')}${d.updated ? `<span class="zv-stamp">${esc(d.updated)}</span>` : ''}</div>
+        ${d.refs?.length || d.link || d.updated ? `<div class="zv-eyebrow">${(d.refs || []).map((r) => `<span>${esc(r.label)} <code>${esc(r.value)}</code></span>`).join('')}${d.link ? `<a class="zv-link" href="${esc(d.link.url)}">${esc(d.link.label)} ↗</a>` : ''}${d.updated ? `<span class="zv-stamp">${esc(d.updated)}</span>` : ''}</div>` : ''}
         <h1 class="zv-title">${esc(d.title)}</h1>
         <dl class="zv-counts">${counts.map(([st, label, c]) => `<div data-state="${st}"${c ? '' : ' data-zero'}><dt>${label}</dt><dd>${c}</dd></div>`).join('')}</dl>
         <div class="zv-status"><div class="zd-progress">${legend.map(([s, c]) => `<span data-state="${s}" style="flex:${c}"></span>`).join('')}</div>${d.summary ? '' : ''}</div>
@@ -177,7 +180,7 @@ const shells = {
         <div class="zv-seg" role="group" aria-label="Filter"><span class="zv-seg-pill"></span>${filters.map(([f, l, c]) => `<button data-filter="${f}" aria-pressed="false">${l}<i>${c}</i></button>`).join('')}</div>
       </header>
       ${needs}
-      ${d.waves.map(section).join('')}
+      ${groups.map(section).join('')}
       ${gates}
       ${decisions}
       ${closedList}`;
@@ -256,7 +259,7 @@ const shells = {
 
     queueMicrotask(() => {
       const root = document.querySelector('[data-zen-shell="wrapup"]');
-      const key = `zen-doc:${location.pathname}`;
+      const key = `zen-kit:${location.pathname}`;
       const saved = JSON.parse(sessionStorage.getItem(key) || '[]');
       const folds = [...root.querySelectorAll('details')];
       folds.forEach((f, i) => {
@@ -312,12 +315,12 @@ const lint = () => {
     try { rules = sheet.cssRules; } catch { continue; }
     for (const rule of rules) {
       const text = rule.cssText.replace(/var\(--zen-[^)]*\)/g, '');
-      if (literal.test(text)) console.warn(`zen-doc: "${rule.selectorText || rule.cssText.slice(0, 40)}" sets a literal color or font. Use a --zen-* variable.`);
+      if (literal.test(text)) console.warn(`zen-kit: "${rule.selectorText || rule.cssText.slice(0, 40)}" sets a literal color or font. Use a --zen-* variable.`);
     }
   }
   for (const el of document.querySelectorAll('[style]')) {
     if (el.closest('[data-zen-shell]') && literal.test(el.getAttribute('style').replace(/var\(--zen-[^)]*\)/g, ''))) {
-      console.warn('zen-doc: an inline style sets a literal color or font. Use a --zen-* variable.');
+      console.warn('zen-kit: an inline style sets a literal color or font. Use a --zen-* variable.');
     }
   }
 };
@@ -331,7 +334,7 @@ for (const root of document.querySelectorAll('[data-zen-shell]')) {
     root.innerHTML = shell(data);
     if (data.title) document.title = data.title;
   } catch (error) {
-    console.error(`zen-doc: ${src} did not render: ${error.message}`);
+    console.error(`zen-kit: ${src} did not render: ${error.message}`);
     root.innerHTML = `<div class="zd-callout" data-state="blocked"><div><b>${esc(src)} did not render.</b> ${esc(error.message)}</div></div>`;
   }
 }
