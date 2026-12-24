@@ -22,18 +22,48 @@ struct PageThemeTests {
     }
 
     @Test func everyCalloutTitleReadsOnItsBox_inEveryBundledTheme() throws {
-        for entry in ThemeCatalog.bundled {
+        for (theme, variables) in try bundledVariables() {
+            for (kind, _) in PageTheme.calloutHues {
+                let title = try color("--zen-callout-\(kind)", in: variables)
+                let box = try color("--zen-callout-\(kind)-fill", in: variables)
+                let contrast = ChromeThemeDeriver.contrastRatio(title, box)
+                #expect(contrast >= 4.5, "\(theme) \(kind) is \(contrast)")
+            }
+        }
+    }
+
+    @Test func aLinkReadsOnThePageAndInEveryCallout_inEveryBundledTheme() throws {
+        let surfaces = ["--zen-background"] + PageTheme.calloutHues.map { "--zen-callout-\($0.kind)-fill" }
+        for (theme, variables) in try bundledVariables() {
+            let link = try color("--zen-link", in: variables)
+            let accent = try color("--zen-accent", in: variables)
+            var accentReads = true
+            for surface in surfaces {
+                let fill = try color(surface, in: variables)
+                let contrast = ChromeThemeDeriver.contrastRatio(link, fill)
+                #expect(contrast >= 4.5, "\(theme) link on \(surface) is \(contrast)")
+                accentReads = accentReads && ChromeThemeDeriver.contrastRatio(accent, fill) >= 4.5
+            }
+            #expect((link == accent) == accentReads, "\(theme) shifts an accent only when it falls short")
+        }
+    }
+
+    @Test func aMarkdownLinkTakesTheLinkColor() throws {
+        let stylesheet = try #require(MarkdownPage.renderer).stylesheet
+        #expect(stylesheet.contains(".markdown a {\n    color: var(--zen-link);"))
+    }
+
+    private func bundledVariables() throws -> [(theme: String, variables: [String: String])] {
+        try ThemeCatalog.bundled.map { entry in
             let url = try #require(ThemeCatalog.bundledURL(for: entry.token))
             let terminal = GhosttyThemeParser.parse(
                 try String(contentsOf: url, encoding: .utf8), fontName: "Menlo", fontSize: 12, fallback: Theme.zenInk)
-            let variables = PageTheme.variables(AppTheme(terminal: terminal))
-            for (kind, _) in PageTheme.calloutHues {
-                let title = try #require(variables["--zen-callout-\(kind)"].flatMap(TerminalColor.init(hex:)))
-                let box = try #require(variables["--zen-callout-\(kind)-fill"].flatMap(TerminalColor.init(hex:)))
-                let contrast = ChromeThemeDeriver.contrastRatio(title, box)
-                #expect(contrast >= 4.5, "\(entry.token) \(kind) is \(contrast)")
-            }
+            return (entry.token, PageTheme.variables(AppTheme(terminal: terminal)))
         }
+    }
+
+    private func color(_ name: String, in variables: [String: String]) throws -> TerminalColor {
+        try #require(variables[name].flatMap(TerminalColor.init(hex:)))
     }
 
     @Test func theMarkdownStylesheetIsBuiltOnTheBase() throws {

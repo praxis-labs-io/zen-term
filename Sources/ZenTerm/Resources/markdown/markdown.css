@@ -59,6 +59,7 @@ body {
 }
 
 .markdown a {
+    color: var(--zen-link);
     text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
     text-underline-offset: var(--zen-space-4);
 }

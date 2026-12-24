@@ -98,7 +98,7 @@ enum ChromeThemeDeriver {
     }
 
     static func deepened(_ hue: TerminalColor) -> TerminalColor {
-        shifted(hue, toward: black, against: whiteGlyph)
+        shifted(hue, toward: black, against: [whiteGlyph])
     }
 
     static func calloutFill(_ hue: TerminalColor, on background: TerminalColor) -> TerminalColor {
@@ -106,22 +106,25 @@ enum ChromeThemeDeriver {
     }
 
     // Toward black or white, not the theme's foreground, which misses the contrast itself on some themes.
-    static func calloutInk(_ hue: TerminalColor, on background: TerminalColor) -> TerminalColor {
-        let fill = calloutFill(hue, on: background)
-        let pole = contrastRatio(black, fill) > contrastRatio(whiteGlyph, fill) ? black : whiteGlyph
-        return shifted(hue, toward: pole, against: fill)
+    static func legible(_ hue: TerminalColor, on surfaces: [TerminalColor]) -> TerminalColor {
+        let pole = lowestContrast(black, surfaces) > lowestContrast(whiteGlyph, surfaces) ? black : whiteGlyph
+        return shifted(hue, toward: pole, against: surfaces)
+    }
+
+    private static func lowestContrast(_ color: TerminalColor, _ surfaces: [TerminalColor]) -> Double {
+        surfaces.map { contrastRatio(color, $0) }.min() ?? .infinity
     }
 
     private static func shifted(
-        _ hue: TerminalColor, toward pole: TerminalColor, against other: TerminalColor
+        _ hue: TerminalColor, toward pole: TerminalColor, against surfaces: [TerminalColor]
     ) -> TerminalColor {
-        guard contrastRatio(other, hue) < solidGlyphContrast else { return hue }
+        guard lowestContrast(hue, surfaces) < solidGlyphContrast else { return hue }
         var low = 1
         var high = 100
         while low < high {
             let mid = (low + high) / 2
             let shade = blend(pole, hue, Double(mid) / 100)
-            if contrastRatio(other, shade) < solidGlyphContrast { low = mid + 1 } else { high = mid }
+            if lowestContrast(shade, surfaces) < solidGlyphContrast { low = mid + 1 } else { high = mid }
         }
         return blend(pole, hue, Double(low) / 100)
     }
