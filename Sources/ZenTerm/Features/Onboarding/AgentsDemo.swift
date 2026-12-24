@@ -105,19 +105,18 @@ extension AgentsDemo {
             session: SampleSession(
                 [SampleTerminal.claude(in: "pulse", at: "~/Dev/pulse")],
                 steps: [
-                    .init(delay: 0.5, action: .type("Build the API status page. Have Pi test alerts.")),
-                    .init(delay: 0.25, action: .submit),
-                    .init(delay: 0.2, action: .add(.working("Reading src/api/status.ts…"))),
-                    .init(delay: 1.1, action: .add(.reply("I'm connecting the uptime chart to the API."))),
-                    .init(delay: 0.5, action: .add(.reply("Pi is testing what happens when a service goes down."))),
+                    .init(delay: 0.45, action: .type("Build the status page.")),
+                    .init(delay: 0.16, action: .submit),
+                    .init(delay: 0.12, action: .add(.working("Reading src/api/status.ts…"))),
+                    .init(delay: 0.36, action: .add(.reply("I'll have Pi test outage alerts."))),
                     .init(
-                        delay: 0.4,
+                        delay: 0.26,
                         action: .write([
                             [.init(text: "● Update(src/StatusPage.tsx)", tone: .strong)],
                             [.init(text: "  + <UptimeChart checks={checks} />", tone: .success)],
                             [.init(text: "  + <IncidentList items={incidents} />", tone: .success)],
                         ])),
-                    .init(delay: 0.75, action: .add(.working("Checking the incident feed…"))),
+                    .init(delay: 0.32, action: .add(.working("Checking the incident feed…"))),
                 ])),
         Conversation(
             title: "Test outage alerts", tabTitle: "Test outage alerts", project: "Pulse",
@@ -125,16 +124,16 @@ extension AgentsDemo {
             session: SampleSession(
                 [pi("Check that a brief outage doesn't wake the on-call team.", at: "~/Dev/pulse")],
                 steps: [
-                    .init(delay: 0.4, action: .write([SampleTerminal.command("pnpm test alerts.test.ts")])),
-                    .init(delay: 1, action: .add(.reply("The first two missed checks stayed quiet."))),
-                    .init(delay: 0.7, action: .add(.reply("I'm testing whether the third sends a single alert."))),
+                    .init(delay: 0.38, action: .write([SampleTerminal.command("pnpm test alerts.test.ts")])),
+                    .init(delay: 0.46, action: .add(.reply("The first two missed checks stayed quiet."))),
+                    .init(delay: 0.43, action: .add(.reply("I'm testing whether the third sends a single alert."))),
                     .init(
-                        delay: 0.5,
+                        delay: 0.42,
                         action: .write([
                             [.init(text: "✓ single alert on miss #3", tone: .success)],
                             [.init(text: "✓ recovery resets the counter", tone: .success)],
                         ])),
-                    .init(delay: 0.4, action: .add(.reply("Both checks pass. I sent Claude the results."))),
+                    .init(delay: 0.31, action: .add(.reply("Both checks pass. I sent Claude the results."))),
                 ])),
         Conversation(
             title: "Write the API spec", tabTitle: "API spec", project: "Pulse API",

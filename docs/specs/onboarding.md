@@ -49,6 +49,8 @@ The reference is a wide composition. At narrower sizes preserve reading order, u
 
 ## Demonstrations
 
+Aim for 3.3 s between automatic moves inside a demo, including the cue. Let active typing and page rendering run longer rather than cutting them off. Leave at least 1.3 s after the last output before moving. Use the native press, spring and slide timings. The tours never advance onboarding.
+
 ### 1. Workspaces and machines
 
 Show the workspace sidebar on the left, the selected layout on the right and clickable tabs under the panes column. Group Pulse and Docs under this Mac, Pulse API and Infrastructure under a Linux machine connected over SSH. Give each a distinct layout and at least two tabs. The opening view is Claude Code alone, and the dev server of the page it works on opens to its right. These are examples, not real folders or hosts.
@@ -61,7 +63,7 @@ Claude Code is asked for a change first. The dev server then slides in as a righ
 
 Changing workspace moves **only the panes vertically**, entering from below for a later row and above for an earlier one. Replace the tab labels in place. Remember each workspace's selection. Changing tabs moves only the panes horizontally, entering from the direction of the new tab. Never move the sidebar or tab strip with the panes.
 
-After the entrance, alternate a tab move with a workspace move between this Mac and the Linux machine. Allow about 4.2 s per move, and never move until the terminals on screen have finished and 1.6 s have passed to read them. Visit all four workspaces once rather than cycling between the same two. Automatic and manual moves use the same speed. Pause while the pointer is over the example or keyboard focus is inside it. Resume from the user's selection after a full interval. Stop offscreen.
+After the entrance, alternate a tab move with a workspace move between this Mac and the Linux machine. Visit all four workspaces once rather than cycling between the same two. Automatic and manual moves use the same speed. Pause while the pointer is over the example or keyboard focus is inside it. Resume from the user's selection after a full interval. Stop offscreen.
 
 ### 2. Tools
 
@@ -81,7 +83,7 @@ Switching picker keeps the frame and controls anchored. Glide the segmented sele
 
 Use the same sidebar, conversation and tab geometry as Workspaces. Each parent has a tab. Sidebar and tab selection agree. Selecting a parent slides the conversation horizontally. Selecting a helper brings its parent's tab forward and opens the helper in a float over it. Minimize back to the same parent. Use the real working spinner everywhere, and the real done and blocked dots.
 
-Start on **Build the status page**. Claude delegates **Test outage alerts** to Pi. Open the nested helper in a float, let it report, then minimize to Claude. **Write the API spec** finishes. **Deploy to staging** blocks on approval. Update sidebar rows and tab indicators together. A Needs You toast enters at the top right **inside the example**, not in the host window. Its Switch action and the final automatic move both go to the waiting agent and remove the toast. Give it about 3.8 s to read. Manual selection or dismissal cancels the tour. Hold while the pointer or keyboard is in the example.
+Start on **Build the status page**. Claude delegates **Test outage alerts** to Pi. Open the nested helper in a float, let it report, then minimize to Claude. **Write the API spec** finishes. **Deploy to staging** blocks on approval. Update sidebar rows and tab indicators together. A Needs You toast enters at the top right **inside the example**, not in the host window. Its Switch action and the final automatic move both go to the waiting agent and remove the toast. Give it a full interval to read. Manual selection or dismissal cancels the tour. Hold while the pointer or keyboard is in the example.
 
 The toast stays gone on the blocked conversation. It returns when leaving that conversation. Dismiss clears it without switching and allows it to replay after 4.2 s elsewhere in this demo. This is a staged illustration of optional attention notices, not a change to the user's toast settings or notification permissions.
 

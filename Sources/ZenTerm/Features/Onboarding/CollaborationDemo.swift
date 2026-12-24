@@ -6,11 +6,11 @@ struct CollaborationDemo {
     private(set) var step = Step.request
     var delay: Double? {
         switch step {
-        case .request: 2.4
-        case .start, .open, .delegate: 1.15
+        case .request: 1.6
+        case .start, .open, .delegate: 1
         case .server: 0.85
-        case .ready, .preview, .result: 1.65
-        case .testing: 2.2
+        case .ready, .preview, .result: 1.35
+        case .testing: 1.5
         case .finished: nil
         }
     }

@@ -4,12 +4,12 @@ import TerminalKit
 extension Motion {
     // An onboarding example's entrance, and the pace of the moves it makes on its own.
     enum Sample {
-        static let interval: TimeInterval = 4.2
+        static let interval: TimeInterval = 3.3
         static let firstMove: TimeInterval = 2.24
         static let returnMove: TimeInterval = 2.1
         // Between a sample terminal's last change and the tour's next move.
-        static let readingBeat: TimeInterval = 1.6
-        static let keystroke: TimeInterval = 0.04
+        static let readingBeat: TimeInterval = 1.3
+        static let keystroke: TimeInterval = 0.03
         // From an example's first draw until its pieces have landed.
         static let arrival: TimeInterval = 1.1
         private static let blinkPeriod: TimeInterval = 1.2

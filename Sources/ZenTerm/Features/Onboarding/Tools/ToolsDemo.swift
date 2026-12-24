@@ -143,45 +143,45 @@ extension ToolsDemo {
                 ])
         ],
         steps: [
-            .init(delay: 0.7, action: .add(.working("Reading tests/checks.test.ts…"))),
-            .init(delay: 0.8, action: .add(.reply("I'll simulate two misses and a recovery."))),
-            .init(delay: 0.3, action: .add(.working("Writing tests/alerts.test.ts…"))),
+            .init(delay: 0.55, action: .add(.working("Reading tests/checks.test.ts…"))),
+            .init(delay: 0.55, action: .add(.reply("I'll simulate two misses and a recovery."))),
+            .init(delay: 0.28, action: .add(.working("Writing tests/alerts.test.ts…"))),
             .init(
-                delay: 1.3,
+                delay: 0.9,
                 action: .write([
                     [.init(text: "● Write(tests/alerts.test.ts)", tone: .strong)],
                     [.init(text: "  + expect(alerts).toHaveLength(0)", tone: .success)],
                 ])),
             .init(
-                delay: 0.6,
+                delay: 0.48,
                 action: .add(.reply("The regression test is ready. Run pnpm test to check all three suites."))),
         ])
 
     private static let newShell = SampleSession(
         [SampleTerminal()],
         steps: [
-            .init(delay: 0.7, action: .type("git diff --stat")), .init(delay: 0.25, action: .submit),
+            .init(delay: 0.45, action: .type("git diff --stat")), .init(delay: 0.16, action: .submit),
             .init(
-                delay: 0.4,
+                delay: 0.2,
                 action: .write([
                     stat("src/StatusPage.tsx", "3 ", added: "++", removed: "-"),
                     stat("src/alerts.ts     ", "3 ", added: "++", removed: "-"),
                     [.init(text: " 2 files changed, 4 insertions(+), 2 deletions(-)")], [],
                 ])),
-            .init(delay: 0.1, action: .prompt), .init(delay: 0.65, action: .type("pnpm test")),
-            .init(delay: 0.25, action: .submit),
+            .init(delay: 0.08, action: .prompt), .init(delay: 0.32, action: .type("pnpm test")),
+            .init(delay: 0.15, action: .submit),
             .init(
-                delay: 0.9,
+                delay: 0.34,
                 action: .write([
                     [], passed("Status chart renders the last 24 hours"), passed("A second miss stays quiet"),
                 ])),
             .init(
-                delay: 0.5,
+                delay: 0.26,
                 action: .write([
                     passed("A third miss pages the team"), [],
                     [.init(text: "19 passed", tone: .success), .init(text: " in 3 suites")], [],
                 ])),
-            .init(delay: 0.1, action: .prompt),
+            .init(delay: 0.08, action: .prompt),
         ])
 
     private static func stat(_ path: String, _ count: String, added: String, removed: String) -> SampleTerminal.Line {

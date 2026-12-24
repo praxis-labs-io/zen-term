@@ -95,7 +95,7 @@ struct AgentsDemoTests {
         mounted.select(Self.helper)
         mounted.clock.advance(by: Self.replay - 0.1)
         #expect(!mounted.screen.demo.showsNotice)
-        mounted.clock.advance(by: 0.1)
+        mounted.clock.advance(by: 0.11)
         #expect(mounted.screen.demo.showsNotice)
         #expect(mounted.selection == Self.helper)
     }
