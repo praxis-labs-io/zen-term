@@ -212,7 +212,7 @@ final class AgentsExample {
         let float = SurfaceFloatOverlay(
             content: transcript, widthFraction: ChromeMetrics.AgentSample.floatWidthShare,
             heightFraction: ChromeMetrics.AgentSample.floatHeightShare, contentInset: ChromeMetrics.Spacing.s10,
-            cornerRadius: ChromeMetrics.Radius.surface, header: header
+            cornerRadius: ChromeMetrics.Radius.surface, header: header, isolatesLightShadow: true
         ) { [weak self] in self?.select(parent) }
         layout.open(float, from: animated ? home : nil)
     }

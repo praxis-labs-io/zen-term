@@ -5,7 +5,7 @@ import PaneKit
 final class ToolsPanes: NSView {
     private(set) var docked: PanelHostView?
     private let main: PanelHostView
-    private let floatShadow = OutsideShadowView(tier: .float)
+    private let floatShadow = OutsideShadowView(tier: .float, isolatesLightShadow: true)
     private lazy var mainEdges = Edges(main, in: self)
     private var dockedEdges: Edges?
     private var landing: (() -> Void)?
