@@ -120,7 +120,7 @@ final class AgentsExample {
                     indicator: TabChip.Indicator(demo.tones(of: parent)))
             }, selection: demo.tab)
         guard shownParent != demo.parent else { return showHelper(delayed: false) }
-        closeHelper(animated: false)
+        leaveHelper()
         stage.settle()
         shownParent = demo.parent
         let transcript = play(demo.parent, on: players.parent) { [weak self] in self?.transcripts.helper }
@@ -138,7 +138,7 @@ final class AgentsExample {
     private func showHelper(delayed: Bool) -> PanelHostView {
         guard let layout else { preconditionFailure("No parent pane to float over") }
         guard shownHelper != demo.helper else { return layout.pane }
-        closeHelper(animated: true)
+        minimizeHelper()
         guard let helper = demo.helper else { return layout.pane }
         if delayed, !Motion.isReduceMotionEnabled() {
             cancelFloat = clock.schedule(after: Motion.pageSlideDuration) { [weak self] in
@@ -166,13 +166,18 @@ final class AgentsExample {
         layout.open(float, from: animated ? home : nil)
     }
 
-    private func closeHelper(animated: Bool) {
-        guard shownHelper != nil else { return }
+    // A float belongs to its parent's tab, so it stays on the layout that slides out.
+    private func leaveHelper() {
         shownHelper = nil
         players.helper.stop()
         transcripts.helper = nil
+    }
+
+    private func minimizeHelper() {
+        guard shownHelper != nil else { return }
+        leaveHelper()
         transcripts.parent?.isFocused = true
-        layout?.close(to: animated ? home : nil)
+        layout?.close(to: home)
     }
 
     private var home: FloatHome? {
@@ -211,9 +216,13 @@ final class AgentsExample {
         notice.actionStops.contains { KeyboardFocus.isFocused($0, in: stage.window) }
     }
 
-    // The notice goes away under the answer that was given, so the keyboard moves to the sidebar first.
+    // The notice goes away under the answer that was given, so the keyboard moves off it first. A click leaves it
+    // nowhere, or the sidebar would hold the focus the person never put there.
     private func answerNotice(_ answer: (AgentsExample) -> Void) {
-        if noticeHasKeyboard { stage.window?.makeFirstResponder(stage.sidebar) }
+        if noticeHasKeyboard {
+            let isTyped = NSApp.currentEvent?.type == .keyDown
+            stage.window?.makeFirstResponder(isTyped ? stage.sidebar : nil)
+        }
         answer(self)
     }
 

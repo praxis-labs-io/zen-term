@@ -12,14 +12,16 @@ final class AgentsLayout: NSView {
         pane.translatesAutoresizingMaskIntoConstraints = false
         addSubview(pane)
         addLayoutGuide(area)
-        for edges in [pane as SampleEdges, area as SampleEdges] {
-            NSLayoutConstraint.activate([
-                edges.leadingAnchor.constraint(equalTo: leadingAnchor),
-                edges.trailingAnchor.constraint(equalTo: trailingAnchor),
-                edges.topAnchor.constraint(equalTo: topAnchor),
-                edges.bottomAnchor.constraint(equalTo: bottomAnchor),
-            ])
-        }
+        NSLayoutConstraint.activate([
+            pane.leadingAnchor.constraint(equalTo: leadingAnchor),
+            pane.trailingAnchor.constraint(equalTo: trailingAnchor),
+            pane.topAnchor.constraint(equalTo: topAnchor),
+            pane.bottomAnchor.constraint(equalTo: bottomAnchor),
+            area.leadingAnchor.constraint(equalTo: leadingAnchor),
+            area.trailingAnchor.constraint(equalTo: trailingAnchor),
+            area.topAnchor.constraint(equalTo: topAnchor),
+            area.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -44,13 +46,3 @@ final class AgentsLayout: NSView {
         leaving.flyOut(to: home, swapping: false) { [weak leaving] in leaving?.removeFromSuperview() }
     }
 }
-
-private protocol SampleEdges {
-    var leadingAnchor: NSLayoutXAxisAnchor { get }
-    var trailingAnchor: NSLayoutXAxisAnchor { get }
-    var topAnchor: NSLayoutYAxisAnchor { get }
-    var bottomAnchor: NSLayoutYAxisAnchor { get }
-}
-
-extension NSView: SampleEdges {}
-extension NSLayoutGuide: SampleEdges {}
