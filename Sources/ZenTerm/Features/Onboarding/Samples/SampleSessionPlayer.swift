@@ -2,6 +2,29 @@ import AppKit
 
 // Plays the session on screen. It waits while none of its terminals is in sight, and Reduce Motion shows the end at once.
 final class SampleSessionPlayer {
+    var expansionTarget: (() -> NSView?)? {
+        didSet {
+            steps.target = { [weak self] in
+                guard let self, session.expandsNext else { return nil }
+                return expansionTarget?()
+            }
+        }
+    }
+
+    private var expansionHeld = false
+
+    func holdExpansion(_ held: Bool) {
+        expansionHeld = held
+        steps.hold(.focus, held && session.expandsNext)
+    }
+
+    func expand() {
+        guard !session.isExpanded else { return }
+        while !session.isExpanded && session.nextDelay != nil { session.advance() }
+        show()
+        steps.start(after: session.nextDelay)
+    }
+
     private var session = SampleSession([])
     private var transcripts: [SampleTranscript] = []
     private var outOfSight: Set<Int> = []
@@ -28,6 +51,7 @@ final class SampleSessionPlayer {
         transcripts = self.session.terminals.enumerated().map { index, terminal in
             SampleTranscript(terminal, isFocused: index == 0)
         }
+        holdExpansion(expansionHeld)
         steps.hold(.hidden, false)
         for (index, transcript) in transcripts.enumerated() {
             transcript.onVisibilityChange = { [weak self] in self?.setInSight($0, at: index) }
@@ -36,8 +60,18 @@ final class SampleSessionPlayer {
         return transcripts
     }
 
+    func waitForPage(_ waiting: Bool) {
+        steps.hold(.page, waiting)
+    }
+
+    func follow(_ next: SampleSession) {
+        session = next
+        steps.start(after: session.nextDelay)
+    }
+
     func stop() {
         steps.cancel()
+        waitForPage(false)
         for transcript in transcripts {
             transcript.onVisibilityChange = nil
             transcript.stopBlinking()
@@ -49,7 +83,7 @@ final class SampleSessionPlayer {
 
     private func setInSight(_ isInSight: Bool, at index: Int) {
         if isInSight { outOfSight.remove(index) } else { outOfSight.insert(index) }
-        let shown = session.isDrawerOpen ? transcripts.indices : transcripts.indices.prefix(1)
+        let shown = session.isExpanded ? transcripts.indices : transcripts.indices.prefix(1)
         steps.hold(.hidden, !shown.isEmpty && outOfSight.isSuperset(of: shown))
     }
 
@@ -69,6 +103,7 @@ final class SampleSessionPlayer {
             transcript.terminal = terminal
             transcript.refreshBlink()
         }
+        holdExpansion(expansionHeld)
         onChange(session)
     }
 

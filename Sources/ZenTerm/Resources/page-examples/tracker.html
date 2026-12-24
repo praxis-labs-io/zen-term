@@ -1,68 +1,490 @@
-<title>Web panes rollout</title>
-<header class="line">
-    <span class="eyebrow">ZenTerm / Wave tracker</span>
-    <small>14 Dec · 20:03</small>
-</header>
-<h1>Web panes</h1>
-<p>1 PR in review · 2 helpers working · 2 changes ready to ship</p>
-<nav class="filters" aria-label="Filter work">
-    <button data-filter="all" aria-pressed="true">All</button>
-    <button data-filter="attention" aria-pressed="false">Needs You</button>
-    <button data-filter="active" aria-pressed="false">Working</button>
-    <button data-filter="waiting" aria-pressed="false">Waiting</button>
-</nav>
-<main></main>
+<!-- Web Panes tracker and tracker shell from spec/zen-doc. The data is local; no links or storage. -->
+<style>
+/* zen-kit: components for pages that report on the work. Reads only --zen-* variables. */
+@layer zen-base, zen-kit;
+
+@layer zen-base {
+  :root {
+    color-scheme: var(--zen-color-scheme);
+    background: var(--zen-background);
+    color: var(--zen-ink-normal);
+    font-family: var(--zen-font-text);
+    font-size: var(--zen-size-body);
+    font-weight: var(--zen-weight-regular);
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  body { margin: 0; }
+  ::selection { background: var(--zen-selection); }
+  a { color: inherit; text-decoration-color: var(--zen-ink-faint); text-underline-offset: 2px; }
+  a:hover { text-decoration-color: var(--zen-ink-normal); }
+  code, .zd-mono { font-family: var(--zen-font-mono); font-size: var(--zen-size-small); }
+}
+
+@layer zen-kit {
+  :where(.zd-dot) { --role: var(--zen-ink-muted); } .zd-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--role); flex: none; }
+  :where(.zd-pill) { --role: var(--zen-ink-muted); } .zd-pill { display: inline-flex; align-items: center; gap: var(--zen-space-6); height: 20px; padding: 0 var(--zen-space-8); border-radius: 999px; font-size: var(--zen-size-caption); font-weight: var(--zen-weight-medium); color: var(--role); background: color-mix(in srgb, var(--role) var(--zen-tint-alpha), transparent); white-space: nowrap; }
+  [data-state="working"] { --role: var(--zen-working); }
+  [data-state="review"], [data-state="done-turn"] { --role: var(--zen-done); }
+  [data-state="blocked"] { --role: var(--zen-blocked); }
+  [data-state="done"] { --role: var(--zen-positive); }
+  [data-state="warning"] { --role: var(--zen-warning); }
+  [data-state="idle"], [data-state="backlog"], [data-state="canceled"] { --role: var(--zen-ink-faint); }
+  [data-state="live"] { --role: var(--zen-accent); }
+  [data-state="design"] { --role: var(--zen-info); }
+
+  .zd-progress { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--zen-fill-rest); gap: 2px; }
+  :where(.zd-progress > span) { --role: var(--zen-ink-faint); } .zd-progress > span { background: var(--role); }
+}
+@layer zen-kit {
+  .zv { max-width: 760px; margin: 0 auto; padding: 0 var(--zen-space-16) var(--zen-space-32); display: flex; flex-direction: column; gap: var(--zen-space-20); }
+
+  .zv-top { position: sticky; top: 0; z-index: 2; margin: 0 calc(-1 * var(--zen-space-16)); padding: var(--zen-space-16) var(--zen-space-16) var(--zen-space-4); display: flex; flex-direction: column; gap: var(--zen-space-10); background: color-mix(in srgb, var(--zen-background) 78%, transparent); backdrop-filter: blur(16px) saturate(140%); }
+  .zv-top::after { content: ""; position: absolute; inset: 100% 0 auto; height: var(--zen-space-12); background: linear-gradient(color-mix(in srgb, var(--zen-background) 70%, transparent), transparent); opacity: 0; transition: opacity var(--zen-duration-ease) ease; pointer-events: none; }
+  .zv[data-scrolled] .zv-top::after { opacity: 1; }
+  .zv-eyebrow { display: flex; gap: var(--zen-space-8); align-items: baseline; color: var(--zen-ink-faint); font-size: var(--zen-size-caption); letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
+  .zv-eyebrow code { font-size: var(--zen-size-caption); color: var(--zen-ink-muted); }
+  .zv-eyebrow .zv-stamp { margin-left: auto; }
+  .zv-title { margin: 0; font-size: var(--zen-size-display); line-height: 1.15; letter-spacing: -0.015em; font-weight: var(--zen-weight-semibold); }
+  .zv-status { display: flex; align-items: center; gap: var(--zen-space-10); color: var(--zen-ink-muted); font-size: var(--zen-size-small); font-variant-numeric: tabular-nums; }
+  .zv-status b { color: var(--zen-ink-normal); font-weight: var(--zen-weight-medium); }
+  .zv-status .zd-progress { flex: 1; height: 4px; }
+
+  .zv-seg { position: relative; display: flex; gap: 0; padding: var(--zen-space-2); border-radius: var(--zen-radius-control); background: var(--zen-fill-rest); overflow-x: auto; scrollbar-width: none; }
+  .zv-seg::-webkit-scrollbar { display: none; }
+  .zv-seg-pill { position: absolute; top: var(--zen-space-2); bottom: var(--zen-space-2); left: 0; border-radius: calc(var(--zen-radius-control) - 2px); background: var(--zen-fill-active); transition: transform var(--zen-duration-slide) var(--zen-ease-out), width var(--zen-duration-slide) var(--zen-ease-out); pointer-events: none; }
+  .zv-seg button { position: relative; flex: 1 0 auto; appearance: none; border: 0; background: none; font: inherit; font-size: var(--zen-size-caption); letter-spacing: 0.01em; color: var(--zen-ink-subtle); padding: var(--zen-space-4) var(--zen-space-10); border-radius: calc(var(--zen-radius-control) - 2px); white-space: nowrap; cursor: default; transition: color var(--zen-duration-ease) ease; }
+  .zv-seg button[aria-pressed="true"] { color: var(--zen-ink-normal); }
+  .zv-seg button i { font-style: normal; color: var(--zen-ink-faint); margin-left: var(--zen-space-4); font-variant-numeric: tabular-nums; }
+  .zv-seg button:focus-visible { outline: var(--zen-border-width) solid var(--zen-ink-muted); outline-offset: -1px; }
+
+  .zv-needs { display: flex; flex-direction: column; gap: var(--zen-space-8); padding: var(--zen-space-12) var(--zen-space-16); border-radius: var(--zen-radius-surface); background: color-mix(in srgb, var(--zen-done) 9%, transparent); }
+  .zv-needs h2 { margin: 0; display: flex; align-items: center; gap: var(--zen-space-8); font-size: var(--zen-size-small); font-weight: var(--zen-weight-semibold); color: var(--zen-done); }
+  .zv-needs ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--zen-space-6); counter-reset: need; }
+  .zv-needs li { display: grid; grid-template-columns: 16px 1fr; gap: var(--zen-space-6); counter-increment: need; }
+  .zv-needs li::before { content: counter(need); color: var(--zen-done); font-size: var(--zen-size-caption); font-variant-numeric: tabular-nums; padding-top: 1px; }
+  .zv-needs p { margin: 0; color: var(--zen-ink-muted); font-size: var(--zen-size-small); }
+
+  .zv-section { display: flex; flex-direction: column; gap: var(--zen-space-6); }
+  .zv-section[hidden] { display: none; }
+  .zv-head { display: flex; align-items: baseline; gap: var(--zen-space-8); padding: 0 var(--zen-space-4); }
+  .zv-head h2 { min-width: 0; margin: 0; font-size: var(--zen-size-small); font-weight: var(--zen-weight-semibold); color: var(--zen-ink-normal); }
+  .zv-head .zv-when { white-space: nowrap; font-size: var(--zen-size-caption); color: var(--role, var(--zen-ink-faint)); }
+  .zv-head .zv-count { white-space: nowrap; margin-left: auto; font-size: var(--zen-size-caption); color: var(--zen-ink-faint); font-variant-numeric: tabular-nums; }
+  .zv-goal { margin: 0; padding: 0 var(--zen-space-4); color: var(--zen-ink-muted); font-size: var(--zen-size-small); }
+
+  .zv-group { list-style: none; margin: 0; padding: 0; border-radius: var(--zen-radius-surface); background: var(--zen-fill-rest); overflow: hidden; }
+  .zv-row { position: relative; }
+  .zv-row[hidden] { display: none; }
+  .zv-row + .zv-row::before { content: ""; position: absolute; top: 0; left: calc(2 * var(--zen-space-12) + 8px); right: 0; border-top: var(--zen-border-width) solid var(--zen-hairline); }
+  .zv-hit { display: grid; grid-template-columns: 8px 1fr auto; column-gap: var(--zen-space-12); row-gap: var(--zen-space-2); align-items: center; padding: var(--zen-space-8) var(--zen-space-12); cursor: default; transition: background-color var(--zen-duration-ease) ease; }
+  .zv-hit:active { background: var(--zen-fill-active); transition-duration: 0ms; }
+  @media (hover: hover) and (pointer: fine) { .zv-hit:hover { background: var(--zen-fill-hover); } }
+  .zv-hit > .zd-dot { grid-column: 1; grid-row: 1 / 3; align-self: start; margin-top: 6px; }
+  .zv-name { grid-column: 2; grid-row: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--zen-ink-normal); }
+  .zv-row[data-state="done"] .zv-name, .zv-row[data-state="canceled"] .zv-name { color: var(--zen-ink-muted); }
+  .zv-row[aria-expanded="true"] .zv-name { white-space: normal; }
+  .zv-side { grid-column: 3; grid-row: 1 / 3; display: flex; align-items: center; gap: var(--zen-space-8); }
+  .zv-chev { width: 12px; color: var(--zen-ink-faint); text-align: center; font-size: var(--zen-size-caption); transition: transform var(--zen-duration-slide) var(--zen-ease-out); }
+  .zv-row[aria-expanded="true"] .zv-chev { transform: rotate(90deg); }
+  .zv-row:not(.zv-expands) .zv-chev { visibility: hidden; }
+  .zv-meta { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--zen-space-2) var(--zen-space-8); font-size: var(--zen-size-caption); color: var(--zen-ink-faint); letter-spacing: 0.01em; }
+  .zv-meta code { font-size: var(--zen-size-caption); color: var(--zen-ink-muted); }
+  .zv-meta .zv-state { color: var(--role); font-weight: var(--zen-weight-medium); }
+  .zv-meta .zv-aside { margin-left: auto; display: inline-flex; gap: var(--zen-space-8); font-variant-numeric: tabular-nums; }
+  .zv-meta b { font-weight: var(--zen-weight-medium); color: var(--zen-ink-subtle); }
+  .zv-pr { font-family: var(--zen-font-mono); font-size: var(--zen-size-caption); color: var(--zen-ink-muted); text-decoration: none; display: inline-flex; gap: var(--zen-space-4); align-items: baseline; }
+
+  .zv-more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--zen-duration-slide) var(--zen-ease-out); }
+  .zv-row[aria-expanded="true"] .zv-more { grid-template-rows: 1fr; }
+  .zv-more > div { overflow: hidden; min-height: 0; }
+  .zv-more-body { padding: 0 var(--zen-space-12) var(--zen-space-12) calc(2 * var(--zen-space-12) + 8px); display: flex; flex-direction: column; gap: var(--zen-space-6); color: var(--zen-ink-subtle); font-size: var(--zen-size-small); opacity: 0; transition: opacity var(--zen-duration-ease) ease; }
+  .zv-row[aria-expanded="true"] .zv-more-body { opacity: 1; }
+  .zv-more-body p { margin: 0; }
+  .zv-more-body ul { margin: 0; padding-left: var(--zen-space-16); }
+  .zv-more-body code { font-size: var(--zen-size-caption); }
+  .zv-facts { display: flex; flex-wrap: wrap; gap: var(--zen-space-2) var(--zen-space-12); color: var(--zen-ink-faint); font-size: var(--zen-size-caption); }
+
+  .zv-fold > summary { list-style: none; cursor: default; }
+  .zv-fold > summary::-webkit-details-marker { display: none; }
+  .zv-fold > summary .zv-head h2::before { content: "›"; display: inline-block; width: 12px; color: var(--zen-ink-faint); transition: transform var(--zen-duration-slide) var(--zen-ease-out); }
+  .zv-fold[open] > summary .zv-head h2::before { transform: rotate(90deg); }
+  .zv-fold[open] > summary { margin-bottom: var(--zen-space-6); }
+  .zv-decisions { list-style: none; margin: 0; padding: var(--zen-space-12) var(--zen-space-16); border-radius: var(--zen-radius-surface); background: var(--zen-fill-rest); display: flex; flex-direction: column; gap: var(--zen-space-8); color: var(--zen-ink-subtle); font-size: var(--zen-size-small); }
+  .zv-decisions b { display: block; font-family: var(--zen-font-mono); font-size: var(--zen-size-caption); font-weight: var(--zen-weight-regular); color: var(--zen-ink-muted); }
+
+  .zv-gates { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--zen-space-6) var(--zen-space-16); padding: var(--zen-space-12) var(--zen-space-16); border-radius: var(--zen-radius-surface); background: var(--zen-fill-rest); font-size: var(--zen-size-small); color: var(--zen-ink-subtle); }
+  .zv-gates span { display: inline-flex; align-items: center; gap: var(--zen-space-6); }
+  .zv-gates b { font-family: var(--zen-font-mono); font-size: var(--zen-size-caption); font-weight: var(--zen-weight-regular); color: var(--zen-ink-muted); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .zv-seg-pill, .zv-chev, .zv-fold > summary .zv-head h2::before { transition: none; }
+    .zv-more { transition: none; }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .zv-top { background: var(--zen-background); backdrop-filter: none; }
+  }
+}
+
+@layer zen-kit {
+  .zv { gap: 0; }
+  .zv > * + * { margin-top: var(--zen-space-32); }
+  .zv > .zv-top + * { margin-top: var(--zen-space-20); }
+  .zv > details + details { margin-top: var(--zen-space-12); }
+
+  .zv-top { gap: 0; padding-bottom: var(--zen-space-12); }
+  .zv-top > .zv-title { margin-top: var(--zen-space-6); }
+  .zv-top > .zv-title + .zv-status { margin-top: var(--zen-space-12); }
+  .zv-top > .zv-status + .zv-status { margin-top: var(--zen-space-4); }
+  .zv-top > .zv-seg { margin-top: var(--zen-space-16); }
+
+  .zv-section { gap: 0; }
+  .zv-section > .zv-goal { margin-top: var(--zen-space-4); }
+  .zv-section > .zv-group, .zv-section > .zv-gates, .zv-section > .zv-decisions { margin-top: var(--zen-space-10); }
+  .zv-section > .zv-head + .zv-group, .zv-section > .zv-head + .zv-gates { margin-top: var(--zen-space-8); }
+  .zv-fold > summary + .zv-goal { margin-top: var(--zen-space-4); }
+  .zv-fold > summary + .zv-group, .zv-fold > summary + .zv-decisions { margin-top: var(--zen-space-8); }
+  .zv-fold[open] > summary { margin-bottom: 0; }
+
+  .zv-needs { gap: 0; }
+  .zv-needs ol { margin-top: var(--zen-space-10); gap: var(--zen-space-8); }
+  .zv-needs p { margin-top: var(--zen-space-10); }
+}
+
+@layer zen-kit {
+  .zv-counts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--zen-space-8); margin: 0; }
+  .zv-counts > div { display: flex; flex-direction: column-reverse; gap: var(--zen-space-2); min-width: 0; }
+  .zv-counts dd { margin: 0; font-size: var(--zen-size-display); line-height: 1.1; letter-spacing: -0.015em; font-weight: var(--zen-weight-semibold); font-variant-numeric: tabular-nums; color: var(--role); }
+  .zv-counts dt { color: var(--zen-ink-muted); font-size: var(--zen-size-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .zv-counts [data-state="idle"] dd { color: var(--zen-ink-normal); }
+  .zv-counts [data-zero] dd { color: var(--zen-ink-faint); }
+  .zv-top > .zv-title + .zv-counts { margin-top: var(--zen-space-16); }
+  .zv-top > .zv-counts + .zv-status { margin-top: var(--zen-space-12); }
+}
+
+@layer zen-base {
+  ::-webkit-scrollbar { width: var(--zen-space-8); height: var(--zen-space-8); }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { border: var(--zen-space-2) solid transparent; border-radius: 999px; background: var(--zen-divider) content-box; }
+  ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: var(--zen-ink-faint); }
+  html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
+}
+
+@layer zen-base {
+  html, body { overscroll-behavior: none; }
+}
+
+@layer zen-kit {
+  .zv-head-block { display: flex; flex-direction: column; padding-top: var(--zen-space-16); }
+  .zv-head-block > .zv-title { margin-top: var(--zen-space-6); }
+  .zv-head-block > .zv-status { margin-top: var(--zen-space-8); }
+  .zv-head-block > .zr-counts { margin-top: var(--zen-space-16); grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.zv {
+    --zen-positive: var(--mint);
+    --zen-working: var(--gold);
+    --zen-done: var(--sky);
+    --zen-blocked: var(--zen-ansi-1);
+    --zen-info: var(--violet);
+    --zen-destructive: var(--zen-ansi-1);
+}
+.zv-seg { max-width:100%; overflow-x:auto; }
+.zv-seg button {flex:none}
+@media (max-height:600px) { .zv-top { position:static } }
+</style>
+<main class="zv" data-zen-shell="tracker"></main>
 <script>
-    const waves = [
-        ['Wave 1 · Foundations', [
-            ['attention', 'Document the page architecture', 'Review · PR #856 · Checks passed', 'Merge #856 to publish the new architecture and retire the draft.'],
-            ['active', 'Unify terminal and page content', 'Agent 1273 · Testing', 'The helper moved pane content into one type. Tests are running before the drawer work can start.'],
-            ['active', 'Separate page loading from restore', 'Agent 1274 · Implementing', 'Folder serving and downloads have moved out of PageSurface. Session restore is next.']
-        ]],
-        ['Wave 2 · Restore and snapshots', [
-            ['waiting', 'Restore pages from local files', 'Waits on agent 1274', 'Replace the old server address with the new one when restoring a saved file.'],
-            ['waiting', 'Capture a page in a hidden tab', 'Waits on agent 1273', 'Check whether a hidden page returns a usable image before adding a capture window.']
-        ]],
-        ['Wave 3 · Navigation', [
-            ['waiting', 'Keep Back working after a restart', 'Waits on file restore', 'Map history entries to the folder’s new address before navigating.'],
-            ['waiting', 'Open a web page in a drawer', 'Waits on agent 1273', 'Share the right and bottom drawers with terminal panes.']
-        ]],
-        ['Ready to ship', [
-            ['attention', 'Show a missing file in its pane', 'Agent 1335 · Tests passed', 'Approve the change to open a PR. The page now offers Show in Finder when a file moves.'],
-            ['attention', 'Fix blank pages on another Mac', 'Agent 1288 · Tests passed', 'Approve the tunnel fix to open a PR. The helper verified that the second Mac gets the file.']
-        ]]
+// zen-kit: renders a shell from the data.json beside it, and warns in the console when a page styles itself off the tokens.
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+const shells = {
+  tracker(d) {
+    const ROLE = { queued: 'idle', ready: 'idle', waiting: 'idle', working: 'working', review: 'review', ship: 'review', blocked: 'blocked', design: 'design', done: 'done', canceled: 'canceled' };
+    const WORD = { queued: 'Queued', ready: 'Ready', waiting: 'Waiting', working: 'In Flight', review: 'PR Open', ship: 'Ready to Ship', blocked: 'Blocked', design: 'Needs Design', done: 'Done', canceled: 'Canceled' };
+    const ROLEVAR = { idle: 'ink-muted', working: 'working', review: 'done', blocked: 'blocked', design: 'info', done: 'positive', canceled: 'ink-faint' };
+    const CI = { running: 'CI Running', green: 'CI Passed', approved: 'Approved', merged: 'Merged' };
+    const md = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>');
+    const items = d.waves.flatMap((w) => w.items);
+    const closed = d.closed || {};
+    const n = (states) => items.filter((i) => states.includes(i.state)).length;
+    const legend = [
+      ['done', (closed.done || 0) + n(['done'])], ['working', n(['working', 'review', 'ship'])],
+      ['blocked', n(['blocked'])], ['design', n(['design'])], ['idle', n(['queued', 'ready', 'waiting'])],
+    ].filter(([, c]) => c);
+    const done = legend.find(([s]) => s === 'done')?.[1] || 0;
+    const counts = [
+      ['done', 'Done', done], ['working', 'In Flight', n(['working', 'review', 'ship'])],
+      [n(['blocked']) ? 'blocked' : 'idle', 'Waiting', n(['blocked', 'waiting'])], ['design', 'Design', n(['design'])], ['idle', 'Queued', n(['queued', 'ready'])],
     ];
-    const colors = {attention: 'gold', active: 'sky', waiting: 'violet'};
-    const main = document.querySelector('main');
-    for (const [heading, tasks] of waves) {
-        const section = document.createElement('section');
-        section.className = 'wave';
-        section.innerHTML = '<h2 class="line">' + heading + '<small></small></h2>';
-        for (const [state, title, progress, note] of tasks) {
-            const row = document.createElement('details');
-            row.dataset.state = state;
-            row.style.setProperty('--tone', 'var(--' + colors[state] + ')');
-            row.innerHTML = '<summary>' + title + '<small>' + progress + '</small></summary><p>' + note + '</p>';
-            section.append(row);
+    const tagsOf = (i) => [
+      (i.needsYou || ['ship', 'review'].includes(i.state)) && 'you',
+      ['working', 'review', 'ship'].includes(i.state) && 'flight',
+      ['blocked', 'waiting'].includes(i.state) && 'blocked',
+      i.state === 'design' && 'design',
+    ].filter(Boolean).join(' ');
+    const filters = [
+      ['all', 'All', items.length], ['you', 'Needs You', items.filter((i) => tagsOf(i).includes('you')).length],
+      ['flight', 'In Flight', items.filter((i) => tagsOf(i).includes('flight')).length],
+      ['blocked', 'Waiting', items.filter((i) => tagsOf(i).includes('blocked')).length],
+      ['design', 'Design', items.filter((i) => tagsOf(i).includes('design')).length],
+    ].filter(([, , c], idx) => idx === 0 || c);
+
+    const row = (i) => {
+      const role = ROLE[i.state];
+      const waits = i.blockedBy?.length && ['waiting', 'blocked'].includes(i.state);
+      const ci = i.pr?.ci;
+      const [word, tint] =
+        ci === 'red' ? ['CI Failed', 'destructive']
+        : i.helper?.state === 'blocked' ? ['Helper Blocked', 'blocked']
+        : i.label ? [i.label, ROLEVAR[role]]
+        : waits ? [`Waits on ${i.blockedBy.join(', ')}`, ROLEVAR[role]]
+        : ['working', 'review'].includes(i.state) && CI[ci] ? [CI[ci], ROLEVAR[role]]
+        : [['queued', 'ready', 'done'].includes(i.state) ? '' : WORD[i.state], ROLEVAR[role]];
+      const aside = [
+        i.priority?.toLowerCase() === 'high' && '<b>High</b>',
+        i.pr && `#${i.pr.n}` !== i.id && `<span class="zv-pr">#${esc(i.pr.n)}</span>`,
+      ].filter(Boolean).join('');
+      const meta = `<code>${esc(i.id)}</code>${word ? `<span class="zv-state" style="--role: var(--zen-${tint})">${esc(word)}</span>` : ''}${aside ? `<span class="zv-aside">${aside}</span>` : ''}`;
+      const facts = [
+        [i.priority, i.size, i.kind].filter(Boolean).join(' · '),
+        i.helper && [`Helper ${i.helper.name}`, i.helper.pane && `pane ${i.helper.pane}`, i.helper.word].filter(Boolean).join(' · '),
+        i.repo,
+        !waits && i.blockedBy?.length && `Waits on ${i.blockedBy.join(', ')}`,
+        i.blocks?.length && `Unblocks ${i.blocks.join(', ')}`,
+      ].filter(Boolean);
+      const body = [
+        i.note && `<p>${md(i.note)}</p>`,
+        i.details?.length && `<ul>${i.details.map((x) => `<li>${md(x)}</li>`).join('')}</ul>`,
+        facts.length && `<div class="zv-facts">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}</div>`,
+      ].filter(Boolean).join('');
+      return `
+        <li class="zv-row ${body ? 'zv-expands' : ''}" data-id="${esc(i.id)}" data-state="${i.state}" data-tags="${tagsOf(i)}" aria-expanded="false">
+          <div class="zv-hit" ${body ? 'role="button" tabindex="0"' : ''}>
+            <i class="zd-dot" style="--role: var(--zen-${tint})" title="${esc(word || WORD[i.state])}"></i>
+            <span class="zv-name" title="${esc(i.title)}">${esc(i.title)}</span>
+            <span class="zv-side"><span class="zv-chev">›</span></span>
+            <div class="zv-meta">${meta}</div>
+          </div>
+          ${body ? `<div class="zv-more"><div><div class="zv-more-body">${body}</div></div></div>` : ''}
+        </li>`;
+    };
+    const ROLEOF = { Running: 'working', Done: 'done', 'Board Done': 'done' };
+    const section = (w) => {
+      const finished = w.items.filter((i) => i.state === 'done').length;
+      const allDone = finished === w.items.length;
+      const head = `<div class="zv-head"><h2>${esc(w.title)}</h2>${w.state ? `<span class="zv-when" style="${w.role ? `--role: var(--zen-${ROLEVAR[w.role] || 'ink-faint'})` : ''}">${esc(w.state)}</span>` : ''}<span class="zv-count">${finished} of ${w.items.length}</span></div>`;
+      const inner = `${w.goal ? `<p class="zv-goal">${md(w.goal)}</p>` : ''}<ul class="zv-group">${w.items.map(row).join('')}</ul>`;
+      return allDone
+        ? `<details class="zv-section zv-fold" data-wave><summary>${head}</summary>${inner}</details>`
+        : `<section class="zv-section" data-wave>${head}${inner}</section>`;
+    };
+    const needs = d.needsYou ? `
+      <section class="zv-needs"><h2><i class="zd-dot" data-state="done-turn"></i>${esc(d.needsYou.title || 'Needs You')}</h2>
+        <ol>${d.needsYou.items.map((x) => `<li><span>${md(x)}</span></li>`).join('')}</ol>
+        ${d.needsYou.after ? `<p>${md(d.needsYou.after)}</p>` : ''}</section>` : '';
+    const decisions = d.decisions?.length ? `<details class="zv-fold zv-section"><summary><div class="zv-head"><h2>Locked Decisions</h2><span class="zv-count">${d.decisions.length}</span></div></summary>
+      <ul class="zv-decisions">${d.decisions.map((x) => `<li>${x.id ? `<b>${esc(x.id)}</b>` : ''}${md(x.text)}</li>`).join('')}</ul></details>` : '';
+    const gates = d.gates ? `<section class="zv-section"><div class="zv-head"><h2>${esc(d.gates.title || 'Gates')}</h2><span class="zv-count">${d.gates.items.filter((g) => g.state === 'done').length} of ${d.gates.items.length}</span></div>
+      <div class="zv-gates">${d.gates.items.map((g) => `<span><i class="zd-dot" data-state="${esc(g.state || 'idle')}"></i><b>${esc(g.id)}</b>${esc(g.label)}</span>`).join('')}</div></section>` : '';
+    const closedList = closed.done || closed.items?.length
+      ? `<details class="zv-fold zv-section"><summary><div class="zv-head"><h2>Closed</h2><span class="zv-count">${[closed.done && `${closed.done} done`, closed.other].filter(Boolean).join(' · ')}</span></div></summary>${closed.items?.length ? `<ul class="zv-group">${closed.items.map(row).join('')}</ul>` : ''}</details>` : '';
+
+    queueMicrotask(() => {
+      const root = document.querySelector('[data-zen-shell="tracker"]');
+      const saved = {};
+      const state = { filter: saved.filter || 'all', open: new Set(saved.open || []), folds: saved.folds || {} };
+      const save = () => {};
+      const seg = root.querySelector('.zv-seg');
+      const pill = seg.querySelector('.zv-seg-pill');
+      const place = (animate) => {
+        const b = seg.querySelector(`[data-filter="${state.filter}"]`) || seg.querySelector('button');
+        if (!animate) pill.style.transition = 'none';
+        pill.style.width = `${b.offsetWidth}px`;
+        pill.style.transform = `translateX(${b.offsetLeft}px)`;
+        if (!animate) { pill.getBoundingClientRect(); pill.style.transition = ''; }
+      };
+      const applyFilter = (animate) => {
+        seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.filter === state.filter));
+        root.querySelectorAll('[data-wave] .zv-row').forEach((r) => { r.hidden = state.filter !== 'all' && !r.dataset.tags.split(' ').includes(state.filter); });
+        root.querySelectorAll('[data-wave]').forEach((w) => {
+          w.hidden = !w.querySelector('.zv-row:not([hidden])');
+          if (w.tagName === 'DETAILS' && state.filter !== 'all' && !w.hidden) w.open = true;
+        });
+        place(animate);
+      };
+      seg.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b || b.dataset.filter === state.filter) return;
+        state.filter = b.dataset.filter; save(); applyFilter(true);
+      });
+      const toggle = (r) => {
+        const open = r.getAttribute('aria-expanded') !== 'true';
+        r.setAttribute('aria-expanded', open);
+        open ? state.open.add(r.dataset.id) : state.open.delete(r.dataset.id); save();
+      };
+      root.querySelectorAll('.zv-row.zv-expands').forEach((r) => {
+        if (state.open.has(r.dataset.id)) r.setAttribute('aria-expanded', 'true');
+        const hit = r.querySelector('.zv-hit');
+        hit.addEventListener('click', (e) => { if (!e.target.closest('a')) toggle(r); });
+        hit.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(r); } });
+      });
+      root.querySelectorAll('details.zv-fold').forEach((f, idx) => {
+        if (idx in state.folds) f.open = state.folds[idx];
+        f.addEventListener('toggle', () => { state.folds[idx] = f.open; save(); });
+      });
+      const onScroll = () => root.toggleAttribute('data-scrolled', scrollY > 0);
+      addEventListener('scroll', onScroll, { passive: true }); onScroll();
+      addEventListener('resize', () => place(false));
+      applyFilter(false);
+    });
+
+    return `
+      <header class="zv-top">
+        <div class="zv-eyebrow">${(d.refs || []).map((r) => `<span>${esc(r.label)} <code>${esc(r.value)}</code></span>`).join('')}${d.updated ? `<span class="zv-stamp">${esc(d.updated)}</span>` : ''}</div>
+        <h1 class="zv-title">${esc(d.title)}</h1>
+        <dl class="zv-counts">${counts.map(([st, label, c]) => `<div data-state="${st}"${c ? '' : ' data-zero'}><dt>${label}</dt><dd>${c}</dd></div>`).join('')}</dl>
+        <div class="zv-status"><div class="zd-progress">${legend.map(([s, c]) => `<span data-state="${s}" style="flex:${c}"></span>`).join('')}</div>${d.summary ? '' : ''}</div>
+        ${d.summary ? `<div class="zv-status">${esc(d.summary)}</div>` : ''}
+        <div class="zv-seg" role="group" aria-label="Filter"><span class="zv-seg-pill"></span>${filters.map(([f, l, c]) => `<button data-filter="${f}" aria-pressed="false">${l}<i>${c}</i></button>`).join('')}</div>
+      </header>
+      ${needs}
+      ${d.waves.map(section).join('')}
+      ${gates}
+      ${decisions}
+      ${closedList}`;
+  },
+
+};
+document.querySelector('main').innerHTML = shells.tracker({
+  "title": "Recurring payments",
+  "refs": [
+    {
+      "label": "Folio",
+      "value": "Staging"
+    },
+    {
+      "label": "Studio",
+      "value": "Morrow"
+    }
+  ],
+  "updated": "09:42",
+  "summary": "2 decisions · 1 agent testing · 2 dependencies",
+  "needsYou": {
+    "items": [
+      "Review the repeat rule for short months.",
+      "Choose a palette for the Studio card."
+    ]
+  },
+  "waves": [
+    {
+      "title": "Wave 1 · Scheduling",
+      "state": "In Review",
+      "role": "working",
+      "items": [
+        {
+          "id": "API-12",
+          "title": "Store the first payment date",
+          "state": "done",
+          "note": "Save the original day with each schedule, independent of the last transfer."
+        },
+        {
+          "id": "API-13",
+          "title": "Handle short months",
+          "state": "review",
+          "needsYou": true,
+          "helper": {
+            "name": "Claude",
+            "word": "Ready for review"
+          },
+          "blocks": [
+            "OPS-08"
+          ],
+          "note": "A January 31 start falls on February 28, then returns to March 31.",
+          "details": [
+            "Use February 29 in a leap year.",
+            "Keep the same rule for quarterly transfers."
+          ]
+        },
+        {
+          "id": "API-14",
+          "title": "Test monthly and quarterly dates",
+          "state": "working",
+          "helper": {
+            "name": "Pi",
+            "word": "18 of 24 cases passed"
+          },
+          "note": "Checking the end of each month across two calendar years."
         }
-        main.append(section);
+      ]
+    },
+    {
+      "title": "Wave 2 · Mobile app",
+      "state": "Running",
+      "role": "working",
+      "items": [
+        {
+          "id": "OPS-07",
+          "title": "Publish the payment guide",
+          "state": "done",
+          "note": "payments.md shows the schedule, repeat rules and examples."
+        },
+        {
+          "id": "OPS-08",
+          "title": "Show upcoming payments",
+          "state": "blocked",
+          "blockedBy": [
+            "API-13"
+          ],
+          "note": "The calendar needs the final repeat rule before it can show future transfers."
+        },
+        {
+          "id": "APP-21",
+          "title": "Choose the Studio card palette",
+          "state": "design",
+          "needsYou": true,
+          "note": "Compare Juniper, Aubergine and Cobalt on the four Folio artboards.",
+          "blocks": [
+            "APP-22"
+          ]
+        },
+        {
+          "id": "APP-22",
+          "title": "Apply the palette to all screens",
+          "state": "queued",
+          "blockedBy": [
+            "APP-21"
+          ],
+          "note": "Match the card, calendar and payment controls to the chosen palette."
+        }
+      ]
+    },
+    {
+      "title": "Wave 3 · Release",
+      "state": "Queued",
+      "items": [
+        {
+          "id": "OPS-09",
+          "title": "Check the schedule in staging",
+          "state": "queued",
+          "note": "Schedule the January 8 rent and check that the total increases to $4,980."
+        },
+        {
+          "id": "OPS-10",
+          "title": "Release recurring payments",
+          "state": "queued",
+          "note": "Check the calendar and transfer totals before release."
+        }
+      ]
     }
-    const filters = document.querySelectorAll('button');
-    const matches = (row, key) => key === 'all' || row.dataset.state === key;
-    for (const button of filters) {
-        const key = button.dataset.filter;
-        const count = [...main.querySelectorAll('details')].filter(row => matches(row, key)).length;
-        button.insertAdjacentHTML('beforeend', ' <span>' + count + '</span>');
-        button.onclick = () => {
-            for (const item of filters) item.setAttribute('aria-pressed', item === button);
-            for (const section of main.children) {
-                const rows = [...section.querySelectorAll('details')];
-                for (const row of rows) row.hidden = !matches(row, key);
-                const shown = rows.filter(row => !row.hidden).length;
-                section.hidden = !shown;
-                section.querySelector('h2 small').textContent = shown + ' of ' + rows.length;
-            }
-        };
+  ],
+  "decisions": [
+    {
+      "text": "Keep the first payment date as the anchor for every repeat."
+    },
+    {
+      "text": "Start with monthly payments and offer a quarterly option."
     }
-    filters[0].click();
+  ]
+}
+);
 </script>

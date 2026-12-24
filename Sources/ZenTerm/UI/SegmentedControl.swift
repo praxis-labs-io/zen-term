@@ -87,6 +87,10 @@ final class SegmentedControl: ControlView, ThemeReapplying {
         return NSSize(width: segmentsWidth + Self.inset * 2, height: Self.trackHeight)
     }
 
+    func optionView(at index: Int) -> NSView? {
+        segments.indices.contains(index) ? segments[index] : nil
+    }
+
     func select(_ index: Int) {
         let clamped = min(max(index, 0), segments.count - 1)
         let changed = clamped != selectedIndex

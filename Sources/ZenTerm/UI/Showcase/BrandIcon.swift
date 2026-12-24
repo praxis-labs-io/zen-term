@@ -47,7 +47,8 @@ final class BrandIcon {
         let resolve = beat.progress(1.58, 1.23 * 0.56, curve: .resolve)
         let settle = beat.progress(1.58 + 1.23 * 0.56, 1.23 * 0.44, curve: .settle)
         func key(_ a: Double, _ b: Double, _ c: Double) -> Double {
-            Beat.mix(Beat.mix(a, b, resolve), c, settle)
+            // Start at the drawn mark's pose. The trace and the emerging icon share this projection.
+            Beat.mix(c, Beat.mix(Beat.mix(a, b, resolve), c, settle), resolve)
         }
         layer.opacity = Float(resolve)
         sharp.opacity = Float(resolve)

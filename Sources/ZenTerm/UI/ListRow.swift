@@ -133,6 +133,7 @@ class ListRow: ControlView, ThemeReapplying {
     }()
     // Kept too, so a program change crossfades the mark rather than swapping in a new chip.
     private var processBadge: IconBadge?
+    private(set) weak var leadingGlyph: NSView?
     private lazy var stackLeading = stack.leadingAnchor.constraint(equalTo: leadingAnchor)
     private lazy var stackTop = stack.topAnchor.constraint(equalTo: topAnchor)
     private lazy var stackBottom = stack.bottomAnchor.constraint(equalTo: bottomAnchor)
@@ -224,6 +225,7 @@ class ListRow: ControlView, ThemeReapplying {
         let chrome = Theme.current.chrome
 
         let glyph = content.leading.map { leadingView($0, chrome) }
+        leadingGlyph = glyph
         nestIndent = Self.nestIndent(content.nesting, glyph: glyph)
         var lead: [NSView] = []
         if content.leadingOnTitleLine, content.subtitle != nil, let glyph {

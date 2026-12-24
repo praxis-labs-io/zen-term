@@ -44,10 +44,10 @@ final class PagesStage: NSView {
         }
     }
 
-    func show(conversation: NSView, result: NSView, from edge: WindowController.SlideEdge?) {
-        deck.show(PagePair(conversation, result), from: edge)
+    func show(_ pair: PagePair, from edge: WindowController.SlideEdge?) {
+        deck.show(pair, from: edge)
         guard edge == nil else { return }
-        arrivals = [conversation, result]
+        arrivals = [pair]
         assembling = true
         needsDisplay = true
     }
@@ -69,6 +69,7 @@ final class PagesStage: NSView {
         Motion.Sample.settle(glass)
         for pane in arrivals { Motion.Sample.settle(pane) }
         arrivals = []
+        (deck.layout as? PagePair)?.settle()
         deck.settle()
     }
 }

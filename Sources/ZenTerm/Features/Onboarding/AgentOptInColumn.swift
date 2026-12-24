@@ -5,13 +5,13 @@ final class AgentOptInColumn: NSView {
     private typealias Space = ChromeMetrics.Spacing
     private let viewport = NSLayoutGuide()
 
-    init(heading: NSView, rows: [AgentOptInRow], note: NSView) {
+    init(heading: NSView, commands: NSView, rows: [AgentOptInRow], note: NSView) {
         super.init(frame: .zero)
         let list = NSStackView(views: rows + [note])
         list.orientation = .vertical
         list.spacing = 0
         list.setCustomSpacing(Space.s16, after: rows[rows.count - 1])
-        for view in [heading, list] {
+        for view in [heading, commands, list] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -19,6 +19,8 @@ final class AgentOptInColumn: NSView {
         for guide in [viewport, resting] { addLayoutGuide(guide) }
         let width = list.widthAnchor.constraint(equalToConstant: ChromeMetrics.Modal.standard)
         width.priority = .defaultLow + 1
+        let commandWidth = commands.widthAnchor.constraint(equalToConstant: ChromeMetrics.Modal.wide)
+        commandWidth.priority = .defaultLow + 1
         let centered = resting.centerYAnchor.constraint(equalTo: viewport.centerYAnchor)
         centered.priority = .defaultLow + 1
         var constraints = [
@@ -28,7 +30,11 @@ final class AgentOptInColumn: NSView {
             heading.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: Space.s32),
             heading.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Space.s32),
             heading.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Space.s32),
-            list.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: Space.s32),
+            commands.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: Space.s32),
+            commands.centerXAnchor.constraint(equalTo: centerXAnchor),
+            commands.leadingAnchor.constraint(greaterThanOrEqualTo: heading.leadingAnchor),
+            commandWidth,
+            list.topAnchor.constraint(equalTo: commands.bottomAnchor, constant: Space.s24),
             list.centerXAnchor.constraint(equalTo: centerXAnchor),
             list.leadingAnchor.constraint(greaterThanOrEqualTo: heading.leadingAnchor),
             list.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -Space.s32),

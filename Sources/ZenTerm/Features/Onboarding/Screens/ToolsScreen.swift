@@ -4,10 +4,12 @@ final class ToolsScreen: NSObject, OnboardingScreen {
     private(set) var demo = ToolsDemo()
     private weak var stage: ToolsStage?
     private weak var selector: SegmentedControl?
-    private weak var page: SamplePage?
+    private weak var heading: ToolsHeading?
+    private var returningFromDock = false
     private var conversation: SampleTranscript?
     private var scratch: SampleTranscript?
     private var scratchPlayer: SampleSessionPlayer?
+    private var tour: SampleTour?
     private var cancelOpening: MainClock.Cancel?
     private var isSyncingSelector = false
 
@@ -30,8 +32,19 @@ final class ToolsScreen: NSObject, OnboardingScreen {
         ) { [weak self] in self?.choose(ToolsDemo.Choice.allCases[$0]) }
         self.selector = selector
         syncSelector()
-        let page = SamplePage("Keep tools close at hand", subtitle: Self.subtitle, example: stage, selector: selector)
-        self.page = page
+        let heading = ToolsHeading(demo.choice)
+        self.heading = heading
+        let page = SamplePage(heading: heading, example: stage, selector: selector)
+        let tour = SampleTour(
+            clock: clock, every: { [weak self] in self?.nextDelay },
+            advance: { [weak self] in self?.advance() })
+        tour.target = { [weak self, weak stage] in
+            guard let self else { return nil }
+            return stage?.target(nextChoice)
+        }
+        tour.pressesTarget = { [weak self] in self?.nextChoice == .dock }
+        self.tour = tour
+        page.pause(tour)
         let center = NotificationCenter.default
         let workspaceCenter = NSWorkspace.shared.notificationCenter
         center.addObserver(self, selector: #selector(settingsChanged), name: .configDidChange, object: nil)
@@ -43,9 +56,20 @@ final class ToolsScreen: NSObject, OnboardingScreen {
         if Motion.isReduceMotionEnabled() {
             open()
         } else {
-            cancelOpening = clock.schedule(after: Motion.Sample.arrival) { [weak self] in self?.open() }
+            let opening = SampleTour(
+                clock: clock, every: { [weak self] in self?.cancelOpening == nil ? nil : Motion.Sample.arrival },
+                advance: { [weak self] in self?.open() })
+            tour.onHold = { [weak opening] held in opening?.hold(.pointer, held) }
+            opening.target = { [weak stage, weak self] in stage?.target(self?.demo.choice ?? .lazygit) }
+            opening.start(after: Motion.Sample.arrival)
+            cancelOpening = { opening.cancel() }
+            if context.direction == .forward, demo.running.isEmpty {
+                tour.start(after: Motion.Sample.arrival + Motion.Sample.interval)
+            }
         }
         context.lifetime.onCancel { [self] in
+            tour.cancel()
+            self.tour = nil
             center.removeObserver(self)
             workspaceCenter.removeObserver(self)
             cancelOpening?()
@@ -60,20 +84,30 @@ final class ToolsScreen: NSObject, OnboardingScreen {
         return ShowcaseWindow.Composition(content: page, scrolls: true, focusStops: stage.focusStops + [selector])
     }
 
-    static func subtitle(scratchShortcut shortcut: String) -> String {
-        let scratch =
-            shortcut.isEmpty
-            ? "Scratch is the built-in shell. Open it from the toolbar."
-            : "In a workspace, \(shortcut) opens Scratch, the built-in shell."
-        return "Add a command and set its shortcut in Settings → Tools.\n\(scratch)"
+    private var nextChoice: ToolsDemo.Choice {
+        switch demo.choice {
+        case .lazygit, .dock: .scratch
+        case .scratch: returningFromDock ? .lazygit : .dock
+        }
     }
 
-    private static var subtitle: String {
-        subtitle(scratchShortcut: CommandCatalog.spec(for: .toggleToolFloat(ToolFloat.scratch.id)).shortcut)
+    private var nextDelay: TimeInterval? {
+        if nextChoice == .dock, demo.scratch.nextDelay != nil { return nil }
+        return Motion.Sample.interval
+    }
+
+    private func advance() {
+        let choice = nextChoice
+        returningFromDock = demo.choice == .dock
+        switch choice {
+        case .scratch: apply(.toggle(.scratch))
+        case .dock: apply(.dock)
+        case .lazygit: apply(.toggle(.lazygit))
+        }
     }
 
     @objc private func settingsChanged() {
-        page?.subtitle = Self.subtitle
+        tour?.refreshMotion()
         guard Motion.isReduceMotionEnabled() else { return }
         if cancelOpening != nil { open() }
         stage?.settle()
@@ -88,12 +122,19 @@ final class ToolsScreen: NSObject, OnboardingScreen {
 
     private func choose(_ choice: ToolsDemo.Choice) {
         guard !isSyncingSelector else { return }
+        tour?.cancel()
         guard cancelOpening != nil || choice != demo.choice || demo.isMinimized else { return }
         demo.choose(choice)
         open()
     }
 
     private func handle(_ action: ToolsStage.Action) {
+        if case .dockedFromEdge = action { return scratchLanded() }
+        tour?.cancel()
+        apply(action)
+    }
+
+    private func apply(_ action: ToolsStage.Action) {
         var ended: ToolsDemo.Tool?
         switch action {
         case .toggle(let tool): cancelOpening == nil ? demo.toggle(tool) : demo.choose(tool.choice)
@@ -114,6 +155,7 @@ final class ToolsScreen: NSObject, OnboardingScreen {
     }
 
     private func show(ending ended: ToolsDemo.Tool? = nil) {
+        heading?.show(demo.choice)
         stage?.show(demo.place, ending: ended)
         if !demo.showsScratch {
             scratchPlayer?.stop()
@@ -129,6 +171,9 @@ final class ToolsScreen: NSObject, OnboardingScreen {
         let transcript = scratchPlayer.play(demo.scratch) { [weak self] in
             self?.demo.scratch = $0
             self?.played()
+            if $0.nextDelay == nil {
+                self?.tour?.restart(after: Motion.Sample.readingBeat + Motion.Sample.cue)
+            }
         }[0]
         scratch = transcript
         return transcript

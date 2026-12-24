@@ -6,8 +6,11 @@ final class SampleStage: NSView {
     let sidebar: SampleSidebar
     let deck = SampleDeck()
     let tabs = SampleTabStrip()
+    private(set) var action: IconButton?
+    private lazy var tabsEnd = tabs.trailingAnchor.constraint(equalTo: deck.trailingAnchor)
     var focusStops: [NSView] { [sidebar, tabs] }
     // The panes went out of sight or came back.
+    var onReducedMotion: (() -> Void)?
     var onVisibilityChange: ((Bool) -> Void)?
 
     private let appFrame: SampleFrame
@@ -41,7 +44,7 @@ final class SampleStage: NSView {
             deck.trailingAnchor.constraint(equalTo: appFrame.trailingAnchor, constant: -gutter),
             tabs.topAnchor.constraint(equalTo: deck.bottomAnchor, constant: ChromeMetrics.footerGap),
             tabs.leadingAnchor.constraint(equalTo: deck.leadingAnchor),
-            tabs.trailingAnchor.constraint(equalTo: deck.trailingAnchor),
+            tabsEnd,
             tabs.bottomAnchor.constraint(equalTo: appFrame.bottomAnchor, constant: -edge),
         ])
         place(stacked: false)
@@ -84,6 +87,17 @@ final class SampleStage: NSView {
         NSLayoutConstraint.activate(placement)
     }
 
+    func addAction(_ button: IconButton) {
+        action = button
+        appFrame.addSubview(button)
+        tabsEnd.isActive = false
+        NSLayoutConstraint.activate([
+            tabs.trailingAnchor.constraint(equalTo: button.leadingAnchor, constant: -ChromeMetrics.Spacing.s8),
+            button.trailingAnchor.constraint(equalTo: deck.trailingAnchor),
+            button.centerYAnchor.constraint(equalTo: tabs.chipCenterYAnchor),
+        ])
+    }
+
     // The pieces assemble on the stage's first draw. `panes` arrive in order, the first from above.
     func assemble(_ panes: [NSView]) { pendingArrivals = panes }
 
@@ -107,6 +121,10 @@ final class SampleStage: NSView {
         Motion.Sample.arrive(sidebar, as: .sidebar)
         for (index, pane) in panes.enumerated() { Motion.Sample.arrive(pane, as: .pane(index)) }
         Motion.Sample.arrive(tabs, as: .tabs)
+        if let action {
+            arrivals.append(action)
+            Motion.Sample.arrive(action, as: .tabs)
+        }
         for (index, chip) in followers.enumerated() { Motion.Sample.arrive(chip, as: .tab(index)) }
     }
 
@@ -126,7 +144,13 @@ final class SampleStage: NSView {
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
     }
 
-    @objc private func motionChanged() { tour?.refreshMotion() }
+    @objc private func motionChanged() {
+        tour?.refreshMotion()
+        if Motion.isReduceMotionEnabled() {
+            settle()
+            onReducedMotion?()
+        }
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

@@ -4,19 +4,33 @@ import PageKit
 final class SamplePageResult: NSView, ThemeReapplying {
     private var load: Task<Void, Never>?
     private(set) var surface: PageSurface?
-    var selected = false
+    private var ready = false
+    private var requested = false
+    private var paint: Task<Void, Never>?
+    private var firstFrame: NSImageView?
+    private(set) var revealed = false
+    var onReveal: (() -> Void)?
+    var selected = false {
+        didSet {
+            if !selected { endTransition() }
+        }
+    }
     var onFocusChange: ((Bool) -> Void)?
     var onResize: ((NSSize) -> Void)?
 
     init(file: String) {
         super.init(frame: .zero)
+        wantsLayer = true
         setAccessibilityLabel(file)
         load = Task { [weak self] in
             guard let (data, markdown) = await Self.read(file), !Task.isCancelled else { return }
             guard let self else { return }
-            let page = PageSurface(example: data, theme: PageTheme.variables(), markdown: markdown) { [weak self] in
-                self?.focusChanged($0)
-            }
+            let page = PageSurface(
+                example: data, theme: Self.variables, markdown: markdown,
+                onReady: { [weak self] in
+                    self?.ready = true
+                    self?.reveal()
+                }, onFocusChange: { [weak self] in self?.focusChanged($0) })
             display(page)
         }
     }
@@ -24,16 +38,32 @@ final class SamplePageResult: NSView, ThemeReapplying {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     @concurrent nonisolated static func read(_ file: String) async -> (Data, PageMarkdown?)? {
+        if file == "folio.html" || file == "artboards.html" {
+            let mode: FolioDocument = file == "folio.html" ? .app : .design
+            guard let data = await mode.data() else { return nil }
+            return (data, nil)
+        }
         let url = URL(filePath: "/\(file)", directoryHint: .notDirectory)
         let name = url.deletingPathExtension().lastPathComponent
         guard let body = PageTheme.resource(name, url.pathExtension, in: "page-examples") else { return nil }
         if url.pathExtension == "md" {
-            guard let renderer = MarkdownPage.renderer else { return nil }
-            return (Data(body.utf8), renderer)
+            guard let renderer = MarkdownPage.renderer, let mermaid = await renderer.mermaid() else { return nil }
+            // The isolated example has no message handler to fetch Mermaid. Supply it in the renderer's own world.
+            let local = PageMarkdown(
+                parser: renderer.parser, highlighter: renderer.highlighter,
+                renderer: mermaid + "\n" + renderer.renderer, stylesheet: renderer.stylesheet,
+                mermaid: { nil })
+            return (Data(body.utf8), local)
         }
         guard let css = PageTheme.resource("example", "css", in: "page-examples") else { return nil }
         let document = "<!doctype html><meta charset=utf-8><style>\(css)</style>\(body)"
         return (Data(document.utf8), nil)
+    }
+
+    private static var variables: [String: String] {
+        var values = PageTheme.variables()
+        values["--allow-motion"] = Motion.isReduceMotionEnabled() ? "0" : "1"
+        return values
     }
 
     private func display(_ page: PageSurface) {
@@ -41,16 +71,69 @@ final class SamplePageResult: NSView, ThemeReapplying {
         reapplyTheme()
         page.view.frame = bounds
         page.view.autoresizingMask = [.width, .height]
+        page.view.setAccessibilityHidden(true)
         addSubview(page.view)
+        reveal()
+    }
+
+    func progress(_ session: SampleSession) {
+        guard !revealed else { return }
+        requested = session.isExpanded
+        reveal()
+    }
+
+    private func reveal() {
+        guard ready, requested, selected, !revealed, paint == nil, !bounds.isEmpty, window != nil, let surface else {
+            return
+        }
+        // A remote WebKit layer may not composite until its first visible frame.
+        paint = Task { [weak self] in
+            let shot = await surface.drawnImage()
+            guard let self, !Task.isCancelled else { return }
+            paint = nil
+            guard let shot, selected, !bounds.isEmpty, window != nil else { return }
+            if !Motion.isReduceMotionEnabled() {
+                let still = NSImageView(frame: bounds)
+                still.image = NSImage(cgImage: shot.image, size: bounds.size)
+                still.setAccessibilityHidden(true)
+                addSubview(still)
+                firstFrame = still
+            }
+            revealed = true
+            surface.view.setAccessibilityHidden(false)
+            onReveal?()
+        }
+    }
+
+    func endTransition() {
+        paint?.cancel()
+        paint = nil
+        firstFrame?.removeFromSuperview()
+        firstFrame = nil
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        reveal()
+    }
+
+    override func layout() {
+        super.layout()
+        reveal()
     }
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        if selected, newSize.width > 0, newSize.height > 0 { onResize?(newSize) }
+        if selected, newSize.width > 0, newSize.height > 0 {
+            onResize?(newSize)
+            reveal()
+        }
     }
 
     func end() {
         load?.cancel()
+        endTransition()
+        onReveal = nil
         surface?.end()
         onFocusChange = nil
         surface = nil
@@ -60,10 +143,10 @@ final class SamplePageResult: NSView, ThemeReapplying {
         let chrome = Theme.current.chrome
         appearance = NSAppearance(named: chrome.background.isDark ? .darkAqua : .aqua)
         surface?.setExampleBackground(chrome.background.nsColor)
-        surface?.theme = PageTheme.variables()
+        surface?.theme = Self.variables
     }
 
-    override var acceptsFirstResponder: Bool { selected }
+    override var acceptsFirstResponder: Bool { selected && revealed }
 
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }

@@ -129,15 +129,21 @@ final class SampleTranscript: NSView, ThemeReapplying {
             [[.init(text: mark, tone: tone), .init(text: typed), .init(text: hint, tone: .subtle)]], wraps: false)
         let cursor = SampleCursor(over: hint.first, isFocused: isFocused)
         self.cursor = cursor
-        pin(text, in: row)
+        row.clipsToBounds = true
+        row.addSubview(text)
         row.addSubview(cursor)
+        let origin = text.leadingAnchor.constraint(equalTo: row.leadingAnchor)
+        origin.priority = .defaultHigh
         let column = CGFloat(mark.count + typed.count)
         NSLayoutConstraint.activate([
             row.heightAnchor.constraint(equalToConstant: cell.height),
             text.topAnchor.constraint(equalTo: row.topAnchor),
             cursor.topAnchor.constraint(equalTo: row.topAnchor),
+            origin,
+            text.trailingAnchor.constraint(equalTo: row.trailingAnchor),
+            cursor.trailingAnchor.constraint(lessThanOrEqualTo: row.trailingAnchor),
             cursor.leadingAnchor.constraint(
-                equalTo: row.leadingAnchor, constant: SampleText.inset + column * cell.width),
+                equalTo: text.leadingAnchor, constant: SampleText.inset + column * cell.width),
         ])
         return row
     }

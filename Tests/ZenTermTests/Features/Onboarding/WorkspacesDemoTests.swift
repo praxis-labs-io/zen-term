@@ -73,13 +73,13 @@ struct WorkspacesDemoTests {
         mounted.clock.advance(by: 0.1)
         var visited = [mounted.place]
         for _ in 0..<4 {
-            mounted.clock.advance(by: mounted.pace)
+            mounted.clock.advance(by: mounted.pace + 0.01)
             visited.append(mounted.place)
         }
         #expect(
             visited == [
                 Place(workspace: 0, tab: 1), Place(workspace: 2, tab: 0), Place(workspace: 2, tab: 1),
-                Place(workspace: 0, tab: 1), Place(workspace: 0, tab: 0),
+                Place(workspace: 1, tab: 0), Place(workspace: 1, tab: 1),
             ])
     }
 
@@ -98,6 +98,7 @@ struct WorkspacesDemoTests {
 
     @Test func aHoldReleasedWhileTheTerminalsPlayStillGetsAFullInterval() throws {
         let mounted = try Mounted()
+        while !mounted.screen.demo.session.isExpanded { mounted.clock.advance(by: 0.1) }
         _ = mounted.tabs.becomeFirstResponder()
         while mounted.screen.demo.session.remaining > 1 { mounted.clock.advance(by: 0.1) }
         _ = mounted.tabs.resignFirstResponder()
@@ -118,6 +119,18 @@ struct WorkspacesDemoTests {
         #expect(mounted.place == Place(workspace: 1, tab: 1))
     }
 
+    @Test func aHoldAtTheDrawerCueLeavesClaudeVisibleUntilRelease() throws {
+        let mounted = try Mounted()
+        _ = mounted.tabs.becomeFirstResponder()
+        mounted.clock.advance(by: 30)
+        #expect(mounted.screen.demo.session.expandsNext)
+        _ = mounted.tabs.resignFirstResponder()
+        mounted.clock.advance(by: 1)
+        #expect(mounted.screen.demo.session.isExpanded)
+        mounted.lifetime.cancel()
+        #expect(!mounted.clock.hasPendingWork)
+    }
+
     @Test func keyboardFocusInEitherControlHoldsTheTour() throws {
         let mounted = try Mounted()
         for stop in [mounted.sidebar, mounted.tabs] as [NSView] {
@@ -126,9 +139,10 @@ struct WorkspacesDemoTests {
             mounted.clock.advance(by: Self.interval * 3)
             #expect(mounted.place == place)
             _ = stop.resignFirstResponder()
-            mounted.clock.advance(by: Self.interval - 0.1)
+            let delay = mounted.pace
+            mounted.clock.advance(by: delay - 0.1)
             #expect(mounted.place == place)
-            mounted.clock.advance(by: 0.1)
+            mounted.clock.advance(by: 0.11)
             #expect(mounted.place != place)
         }
     }
@@ -146,12 +160,12 @@ struct WorkspacesDemoTests {
         #expect(mounted.place == Place(workspace: 1, tab: 1))
     }
 
-    @Test func claudeIsAskedAloneThenTheServerOpensUnderItAndCompilesBeforeClaudeAnswers() {
+    @Test func claudeIsAskedAloneThenTheServerOpensBesideItAndCompilesBeforeClaudeAnswers() {
         var session = WorkspacesDemo().session
         var seen: [String] = []
         while session.nextDelay != nil {
             session.advance()
-            let text = String(describing: session.terminals) + (session.isDrawerOpen ? "drawer" : "")
+            let text = String(describing: session.terminals) + (session.isExpanded ? "drawer" : "")
             for mark in ["request(", "drawer", "next dev", "Next.js", "Ready in", "Compiled in", "reply("]
             where text.contains(mark) && !seen.contains(mark) {
                 seen.append(mark)
@@ -161,24 +175,25 @@ struct WorkspacesDemoTests {
         #expect(session.terminals[1].input == nil)
     }
 
-    @Test func everySecondTerminalStartsInAClosedDrawer() {
+    @Test func everySecondTerminalStartsOutOfSight() {
         let sessions = WorkspacesDemo().machines.flatMap(\.workspaces).flatMap(\.tabs).map(\.session)
         let pairs = sessions.filter { $0.terminals.count > 1 }
         #expect(pairs.count == 2)
-        #expect(pairs.allSatisfy { !$0.isDrawerOpen })
+        #expect(pairs.map(\.isSplit) == [false, true])
+        #expect(pairs.allSatisfy { !$0.isExpanded })
     }
 
     @Test func returningToATabShowsItsFinishedSessionAndOpenDrawer() throws {
         let mounted = try Mounted()
         mounted.clock.advance(by: 1)
-        #expect(!mounted.screen.demo.session.isDrawerOpen)
+        #expect(!mounted.screen.demo.session.isExpanded)
         mounted.clock.advance(by: 0.2)
         #expect(mounted.screen.demo.session.remaining > 0)
         mounted.tabs.onSelect?(1)
         #expect(mounted.screen.demo.session.remaining > 0)
         mounted.tabs.onSelect?(0)
         #expect(mounted.screen.demo.session.remaining == 0)
-        #expect(mounted.screen.demo.session.isDrawerOpen)
+        #expect(mounted.screen.demo.session.isExpanded)
     }
 
     @Test(ReducedMotion(enabled: true)) func reducedMotionShowsEveryTabFinished() throws {
@@ -293,6 +308,24 @@ struct SampleTourTests {
 
 @Suite(.leakChecked)
 struct SampleSessionPlayerTests {
+    @Test(ReducedMotion(enabled: false)) func thePageReplyWaitsForTheFirstPaint() {
+        let clock = ManualClock()
+        let player = SampleSessionPlayer(clock: clock)
+        var kept = PagesDemo.examples[0].session
+        _ = player.play(kept) { [weak player] session in
+            kept = session
+            if session.isExpanded { player?.waitForPage(true) }
+        }
+        clock.advance(by: 30)
+        #expect(kept.isExpanded)
+        #expect(kept.nextDelay != nil)
+        player.waitForPage(false)
+        clock.advance(by: 1)
+        #expect(kept.nextDelay == nil)
+        player.stop()
+        #expect(!clock.hasPendingWork)
+    }
+
     private static let session = SampleSession(
         [SampleTerminal()],
         steps: [
@@ -349,10 +382,10 @@ struct SampleSessionPlayerTests {
         shown[0].onVisibilityChange?(false)
         #expect(!clock.hasPendingWork)
         clock.advance(by: 10)
-        #expect(!kept.isDrawerOpen)
+        #expect(!kept.isExpanded)
         shown[0].onVisibilityChange?(true)
         clock.advance(by: 1)
-        #expect(kept.isDrawerOpen)
+        #expect(kept.isExpanded)
         shown[0].onVisibilityChange?(false)
         #expect(clock.hasPendingWork)
         player.stop()

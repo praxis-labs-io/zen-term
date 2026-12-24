@@ -4,6 +4,8 @@ extension Motion {
     struct Brand {
         static let entranceFPS: Float = 60
         static let idleFPS: Float = 24
+        static let hold: TimeInterval = 1.15
+        static let resolution: TimeInterval = hold + 0.95
         static let departure: TimeInterval = 0.38
         static let idle: TimeInterval = 3.8
         static let afterglow: TimeInterval = 1.5

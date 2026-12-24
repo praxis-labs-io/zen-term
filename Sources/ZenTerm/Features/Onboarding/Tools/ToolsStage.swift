@@ -27,6 +27,16 @@ final class ToolsStage: NSView {
         onToolFloat: { [weak self] spec in
             if let tool = ToolsDemo.Tool(id: spec.id) { self?.onAction(.toggle(tool)) }
         }, hiddenButtons: [.newTab, .bottomDrawer, .rightDrawer])
+    private weak var toolHeader: PaneHeader?
+
+    func target(_ choice: ToolsDemo.Choice) -> NSView? {
+        switch choice {
+        case .lazygit: toolbar.floatButton(ToolsDemo.lazygit.id)
+        case .scratch: toolbar.floatButton(ToolFloat.scratch.id)
+        case .dock: toolHeader?.controlView(.moveToLayout)
+        }
+    }
+
     private var place = ToolsDemo.Place()
     private var float: SurfaceFloatOverlay?
     private var leaving: [ToolsDemo.Tool: SurfaceFloatOverlay] = [:]
@@ -185,6 +195,7 @@ final class ToolsStage: NSView {
             default: self?.onAction(.minimize)
             }
         }
+        toolHeader = header
         let overlay = SurfaceFloatOverlay(
             card: tool.spec, content: tool == .lazygit ? lazygit : makeScratch(), header: header,
             onDismiss: { [weak self] in self?.onAction(.minimize) })

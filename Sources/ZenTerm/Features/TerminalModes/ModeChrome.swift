@@ -165,12 +165,12 @@ final class ModeChrome {
         view.isHidden = true
         container.addSubview(view)
         NSLayoutConstraint.activate([
-            view.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: padding),
-            view.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -padding),
+            view.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: max(padding, Self.stripInset)),
+            view.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -max(padding, Self.stripInset)),
             view.topAnchor.constraint(equalTo: container.topAnchor, constant: Self.stripInset),
         ])
         contentTopToHeader = content.topAnchor.constraint(
-            equalTo: view.bottomAnchor, constant: padding)
+            equalTo: view.bottomAnchor, constant: max(padding, Self.stripInset))
     }
 
     private func makeFindField() -> FindField? {

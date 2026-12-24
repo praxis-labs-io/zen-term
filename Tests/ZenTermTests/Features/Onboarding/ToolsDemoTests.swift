@@ -36,6 +36,51 @@ struct ToolsDemoTests {
         var chosen: ToolsDemo.Choice { ToolsDemo.Choice.allCases[selector.selectedIndex] }
     }
 
+    @Test func automaticTourReadsScratchThenCyclesWithoutRestartingEitherSession() throws {
+        let mounted = try Mounted()
+        mounted.clock.advance(by: Motion.Sample.arrival + Motion.Sample.interval)
+        #expect(mounted.chosen == .scratch)
+        while let delay = mounted.screen.demo.scratch.nextDelay {
+            #expect(mounted.chosen == .scratch)
+            mounted.clock.advance(by: delay + 0.001)
+        }
+        mounted.clock.advance(by: Motion.Sample.readingBeat + Motion.Sample.cue - 0.05)
+        #expect(mounted.chosen == .scratch)
+        mounted.clock.advance(by: 0.1)
+        #expect(mounted.chosen == .dock)
+        mounted.clock.advance(by: Motion.Sample.interval - 0.2)
+        #expect(mounted.chosen == .dock)
+        mounted.clock.advance(by: 0.2)
+        for cycle in 0..<2 {
+            if cycle > 0 {
+                for choice in [ToolsDemo.Choice.scratch, .dock, .scratch] {
+                    mounted.clock.advance(by: Motion.Sample.interval)
+                    #expect(mounted.chosen == choice)
+                    #expect(mounted.screen.demo.scratch.nextDelay == nil)
+                }
+            }
+            #expect(mounted.screen.demo.place == .init(float: .scratch))
+            mounted.clock.advance(by: Motion.Sample.interval)
+            #expect(mounted.screen.demo.place == .init(float: .lazygit))
+            #expect(mounted.screen.demo.conversation.nextDelay == nil)
+            #expect(mounted.screen.demo.scratch.nextDelay == nil)
+        }
+        mounted.lifetime.cancel()
+        #expect(!mounted.clock.hasPendingWork)
+    }
+
+    @Test func aManualDockDoesNotWaitForScratch() throws {
+        let mounted = try Mounted()
+        mounted.clock.advance(by: Motion.Sample.arrival + Motion.Sample.interval)
+        try mounted.choose(.dock)
+        #expect(mounted.chosen == .dock)
+        #expect(mounted.screen.demo.scratch.nextDelay != nil)
+        mounted.clock.advance(by: 30)
+        #expect(mounted.chosen == .dock)
+        #expect(!mounted.clock.hasPendingWork)
+        mounted.lifetime.cancel()
+    }
+
     @Test func lazygitOpensOnceTheConversationHasArrived() throws {
         let mounted = try Mounted()
         #expect(mounted.screen.demo.running.isEmpty)
@@ -81,7 +126,7 @@ struct ToolsDemoTests {
 
     @Test func aMinimizedScratchWaitsWhereItWasAndGoesOn() throws {
         let mounted = try Mounted()
-        mounted.clock.advance(by: 10)
+        mounted.clock.advance(by: Motion.Sample.arrival)
         mounted.scratchButton.onClick()
         mounted.clock.advance(by: 0.9)
         let typed = mounted.screen.demo.scratch.terminals[0].input
@@ -150,7 +195,7 @@ struct ToolsDemoTests {
 
     @Test func arrowsWalkTheFiles() throws {
         let mounted = try Mounted()
-        mounted.clock.advance(by: 10)
+        mounted.clock.advance(by: Motion.Sample.arrival)
         mounted.lazygit.keyDown(with: try TypedKey.arrowDown.event())
         #expect(mounted.screen.demo.file == 1)
         mounted.lazygit.keyDown(with: try TypedKey.arrowUp.event())
@@ -181,10 +226,18 @@ struct ToolsDemoTests {
         #expect(!third.clock.hasPendingWork)
     }
 
-    @Test func theSubtitleNamesTheScratchShortcutOnlyWhenThereIsOne() {
-        #expect(
-            ToolsScreen.subtitle(scratchShortcut: "⌘⇧J").hasSuffix("⌘⇧J opens Scratch, the built-in shell."))
-        #expect(ToolsScreen.subtitle(scratchShortcut: "").hasSuffix("Open it from the toolbar."))
+    @Test(.scopedAppConfig) func theScratchKeycapFollowsTheKeymapAndFallsBackToTheToolbar() {
+        let chord = Chord(command: true, shift: true, key: "j")
+        var config = GeneralConfig.builtIn
+        config.keymap = [chord: .toggleToolFloat(ToolFloat.scratch.id)]
+        AppConfig.state.general = config
+        #expect(ToolsDemo.Choice.scratch.shortcut == chord.displayGlyph)
+        #expect(!ToolsDemo.Choice.scratch.explanation.contains(chord.displayGlyph))
+        #expect(ToolsDemo.Choice.dock.shortcut.isEmpty)
+        config.keymap = [:]
+        AppConfig.state.general = config
+        #expect(ToolsDemo.Choice.scratch.shortcut.isEmpty)
+        #expect(ToolsDemo.Choice.scratch.explanation.contains("toolbar"))
     }
 
     @Test func aToolOpenOverDockedScratchIsThereOnTheNextVisit() throws {

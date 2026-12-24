@@ -79,6 +79,11 @@ final class SampleSidebar: NSView {
 
     override var isFlipped: Bool { true }
 
+    func target(_ id: Int) -> NSView? {
+        let row = rows.first { $0.id == id }?.view
+        return row?.leadingGlyph ?? row
+    }
+
     func update(_ item: SidebarAgentItem) {
         (rows.first { $0.id == item.id.raw }?.view as? SidebarAgentRow)?.render(item)
     }

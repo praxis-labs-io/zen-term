@@ -45,6 +45,7 @@ final class ShowcaseWindow: NSWindow {
             center()
         }
         let root = NSView()
+        root.wantsLayer = true
         contentView = root
         stage.wantsLayer = true
         stage.translatesAutoresizingMaskIntoConstraints = false
@@ -178,10 +179,10 @@ final class ShowcaseWindow: NSWindow {
 
     override func cancelOperation(_ sender: Any?) { close() }
 
-    func dismiss() {
+    func dismiss(keepingPlayback: Bool = false) {
         guard !isDismissing else { return }
         isDismissing = true
-        lifetime?.cancel()
+        if !keepingPlayback { lifetime?.cancel() }
         Motion.Showcase.dissolve(self) { [weak self] in
             guard self?.lifetime != nil else { return }
             self?.close()
