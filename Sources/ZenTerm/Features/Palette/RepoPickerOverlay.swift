@@ -38,7 +38,7 @@ final class RepoPickerOverlay: PaletteOverlay {
     init(
         entries: [Workspace], open: [RunningWorkspace] = [], elsewhere: [RunningWorkspace] = [],
         current: WorkspaceID? = nil,
-        removals: WorktreeRemovalTracker = WorktreeRemovalTracker(),
+        removals: WorktreeRemovalTracker = WorktreeRemovalTracker(), readsGit: Bool = true,
         openState: @escaping (URL) -> WorkspaceOpenState = { _ in .closed },
         onChoose: @escaping (Workspace, WorktreeOrigin?) -> Void,
         onSwitch: @escaping (WorkspaceID) -> Void = { _ in },
@@ -85,8 +85,8 @@ final class RepoPickerOverlay: PaletteOverlay {
             emptyText: "",
             onDismiss: onDismiss)
 
-        let probes = configuredPaths.union(
-            (open + elsewhere).filter { $0.machine == nil }.map { $0.folder.standardizedFileURL })
+        let running = readsGit ? (open + elsewhere).filter { $0.machine == nil } : []
+        let probes = configuredPaths.union(running.map { $0.folder.standardizedFileURL })
         churnProbed = probes.union(worktrees.listings.values.flatMap { $0.worktrees.map(\.path.standardizedFileURL) })
         refreshes.append(GitRepoStatus.refresh(Array(probes), on: .thisMac) { [weak self] in self?.rebuild() })
         refreshChurn(Array(churnProbed))
