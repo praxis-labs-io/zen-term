@@ -265,6 +265,17 @@ struct ToolsLayoutTests {
         #expect(LazygitView.hintText(columns: 112).hasSuffix("Keybindings: ?"))
     }
 
+    @Test(arguments: [NSSize(width: 1024, height: 538), NSSize(width: 417, height: 429)])
+    func aPaneFromTheEdgeTravelsAsFarAsTheConversationGivesWay(size: NSSize) {
+        let bounds = NSRect(origin: .zero, size: size)
+        let halves = ToolsPanes.split(bounds, gap: 8)
+        let entrance = ToolsPanes.entrance(of: halves.docked, in: bounds, gap: 8)
+        #expect(entrance.size == halves.docked.size)
+        #expect(!entrance.intersects(bounds))
+        #expect(entrance.minX - halves.docked.minX == bounds.maxX - halves.main.maxX)
+        #expect(entrance.minY - halves.docked.minY == bounds.maxY - halves.main.maxY)
+    }
+
     @Test func dockedPanesStackOnceTheyWouldBeTooNarrow() {
         let wide = ToolsPanes.split(NSRect(x: 0, y: 0, width: 1024, height: 538), gap: 8)
         #expect(wide.main == NSRect(x: 0, y: 0, width: 508, height: 538))

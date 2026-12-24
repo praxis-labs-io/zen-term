@@ -99,6 +99,7 @@ final class ToolsScreen: NSObject, OnboardingScreen {
         case .toggle(let tool): cancelOpening == nil ? demo.toggle(tool) : demo.choose(tool.choice)
         case .minimize: demo.minimize()
         case .dock: demo.choose(.dock)
+        case .docked: return scratchLanded()
         case .end(let tool):
             demo.end(tool)
             ended = tool
@@ -133,6 +134,12 @@ final class ToolsScreen: NSObject, OnboardingScreen {
         return transcript
     }
 
+    // It slid in from out of sight at one size, so only a new layout tells it that it shows.
+    private func scratchLanded() {
+        scratch?.needsLayout = true
+        restartBlinks()
+    }
+
     private func played() {
         stage?.render(demo)
         restartBlinks()
@@ -145,7 +152,7 @@ final class ToolsScreen: NSObject, OnboardingScreen {
         restartBlinks()
     }
 
-    // The two terminals play on their own, so either one's step starts both blinks over and keeps them out of phase.
+    // The two play on their own, so either one's step starts both blinks over, which opposes a focused and an unfocused one.
     private func restartBlinks() {
         for transcript in [conversation, scratch] { transcript?.refreshBlink() }
     }

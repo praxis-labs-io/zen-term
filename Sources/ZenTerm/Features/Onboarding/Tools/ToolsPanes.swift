@@ -72,6 +72,13 @@ final class ToolsPanes: NSView {
         return (main, rest.divided(atDistance: gap, from: edge).remainder)
     }
 
+    // One gap past the edge its half touches, so the pane and the conversation travel as far and the gap between them holds.
+    static func entrance(of docked: NSRect, in bounds: NSRect, gap: CGFloat) -> NSRect {
+        docked.minX > bounds.minX
+            ? docked.offsetBy(dx: bounds.maxX + gap - docked.minX, dy: 0)
+            : docked.offsetBy(dx: 0, dy: bounds.maxY + gap - docked.minY)
+    }
+
     private var halves: (main: NSRect, docked: NSRect) { Self.split(bounds, gap: ChromeMetrics.panelGap) }
 
     private func rest() {
@@ -79,15 +86,23 @@ final class ToolsPanes: NSView {
         dockedEdges?.place(at: halves.docked, in: bounds)
     }
 
-    func dock(_ pane: PanelHostView, from float: NSRect? = nil) {
+    // A stacked pane rises behind the tab strip, which would show it, so that slide clips here.
+    func dock(_ pane: PanelHostView, from float: NSRect? = nil, completion: @escaping () -> Void) {
         settle()
         docked = pane
         addSubview(pane)
         let edges = Edges(pane, in: self)
         dockedEdges = edges
-        edges.place(at: float ?? halves.docked, in: bounds)
-        if float != nil { castShadow(under: pane, appearing: false) }
-        slide(mainEdges.move(to: halves.main, in: bounds) + edges.move(to: halves.docked, in: bounds))
+        let entrance = Self.entrance(of: halves.docked, in: bounds, gap: ChromeMetrics.panelGap)
+        edges.place(at: float ?? entrance, in: bounds)
+        if float == nil {
+            clipsToBounds = entrance.minY > bounds.minY
+        } else {
+            castShadow(under: pane, appearing: false)
+        }
+        slide(
+            mainEdges.move(to: halves.main, in: bounds) + edges.move(to: halves.docked, in: bounds),
+            completion: completion)
     }
 
     // Takes the docked pane to the float's frame, where `completion` puts the float in its place.
@@ -131,6 +146,7 @@ final class ToolsPanes: NSView {
         landing = { [weak self] in
             guard let self else { return }
             floatShadow.removeFromSuperview()
+            clipsToBounds = false
             completion()
             mainEdges.remove()
             mainEdges = Edges(main, in: self)

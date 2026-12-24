@@ -6,6 +6,7 @@ final class ToolsStage: NSView {
         case toggle(ToolsDemo.Tool)
         case minimize
         case dock
+        case docked
         case end(ToolsDemo.Tool)
         case selectFile(Int)
     }
@@ -121,7 +122,7 @@ final class ToolsStage: NSView {
         conversation.floatCoverDidChange(covers)
         if next.isDocked { panes.docked?.floatCoverDidChange(covers) }
         if next.isDocked, !last.isDocked {
-            dock(from: last, flying: !covers)
+            dock(from: last)
             if let tool = next.float {
                 panes.docked?.floatCoverDidChange(true)
                 openFloat(tool, swapping: false)
@@ -135,20 +136,21 @@ final class ToolsStage: NSView {
         }
     }
 
-    private func dock(from last: ToolsDemo.Place, flying: Bool) {
+    private func dock(from last: ToolsDemo.Place) {
         scene.layoutSubtreeIfNeeded()
         let pane = dockedPane()
+        let landed = { [weak self] in
+            guard let self else { return }
+            onAction(.docked)
+        }
         guard last.float == .scratch, let card = float?.cardView, let pose = float?.flightPose ?? restingPose(card)
         else {
             if let tool = last.float { closeFloat(tool, swapping: false, ended: false) }
-            leaving.removeValue(forKey: .scratch)?.removeFromSuperview()
-            panes.dock(pane)
-            if flying { Motion.floatFlight(pane, home: home(of: .scratch), phase: .show) }
-            return
+            return panes.dock(pane, completion: landed)
         }
         float?.removeFromSuperview()
         float = nil
-        panes.dock(pane, from: panes.convert(pose.frame, from: nil))
+        panes.dock(pane, from: panes.convert(pose.frame, from: nil), completion: landed)
     }
 
     private func restingPose(_ card: NSView) -> Motion.FloatFlight.Pose? {
@@ -220,8 +222,6 @@ final class ToolsStage: NSView {
         toolbar.floatButton(tool.spec.id).map { FloatHome(view: $0, edge: .above) }
     }
 
-    private func home(of tool: ToolsDemo.Tool) -> CGRect? { floatHome(tool)?.rect(in: window) }
-
     // The conversation and the toolbar assemble on the stage's first draw, and the tool opens after them.
     func assemble() { isArriving = true }
 
@@ -229,9 +229,8 @@ final class ToolsStage: NSView {
         for view in arrivals { Motion.Sample.settle(view) }
         arrivals = []
         panes.settle()
-        for view in [float?.cardView, panes.docked].compactMap({ $0 }) {
-            Motion.FloatFlight.cancel(on: view)
-            guard let layer = view.layer else { continue }
+        if let card = float?.cardView, let layer = card.layer {
+            Motion.FloatFlight.cancel(on: card)
             for keyPath in ["transform", "opacity"] { Motion.cancel(layer, keyPath: keyPath) }
         }
         for overlay in leaving.values { overlay.removeFromSuperview() }
