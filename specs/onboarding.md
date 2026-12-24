@@ -39,6 +39,8 @@ Use the production app icon, centered, with the mark and type as one composition
 
 ### Shared layout
 
+Center the heading, example and any selector together in the space above the footer. When the group is taller than that space, scroll from its top. Workspaces, Tools, Agents and Pages share one glassy app surface. The sidebar and tab strip sit on that surface. Only panes have individual borders. A drawer opens from its edge, with the adjacent pane yielding space. With Reduce Motion, show the resulting layout without sliding.
+
 One title above a short, tightly spaced subtitle, then the example. Keep the two close. Place every example selector **below** its graphic. Keep the stage and selector in place when changing examples, even if the content is shorter or the page scrolls. No branded header. The footer has no divider: Skip Setup at left, six centered progress dots, Back and the primary action at right, all on one vertical center. The footer stays put during transitions.
 
 Inter belongs to onboarding headings, supporting copy and primary actions. Use the native fonts inside the examples. Carry the icon's background-based surface, soft accent tint, highlight and pressed depth through Get Started, Continue and the final action. Keep secondary controls quiet. Theme the halo, ribbons and shadows from the active accent, not ANSI blue. Use [the design system](../docs/design-system.md) for chrome. Introduce scoped tokens for the welcome type, dimensional action and bespoke motion rather than changing buttons across the app. Bundle Inter with its license and include its notice if distributed.

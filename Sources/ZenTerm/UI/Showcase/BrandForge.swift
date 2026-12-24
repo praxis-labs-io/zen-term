@@ -106,8 +106,7 @@ final class BrandForge {
 
     private static func mark() -> CGPath {
         let path = CGMutablePath()
-        path.move(to: CGPoint(x: 162, y: 360))
-        path.addLine(to: CGPoint(x: 189, y: 363))
+        path.move(to: CGPoint(x: 191, y: 363))
         path.addLine(to: CGPoint(x: 337, y: 363))
         path.addQuadCurve(to: CGPoint(x: 359, y: 338), control: CGPoint(x: 370, y: 363))
         path.addLine(to: CGPoint(x: 260, y: 162))
