@@ -1,0 +1,58 @@
+<title>Status page designs</title>
+<header class="eyebrow">Pulse / Design review</header>
+<h1>Public status page</h1>
+<p>Should visitors see performance or incident history first?</p>
+<div class="pair">
+    <div>
+        <div class="tile" style="--tone:var(--mint)">
+            <div class="line"><b>Pulse</b><span class="tag">Operational</span></div>
+            <strong>128 <small>ms</small></strong>
+            <small>Median response time</small>
+            <svg viewBox="0 0 296 62" preserveAspectRatio="none" role="img" aria-label="Latency over 24 hours, with two short spikes">
+                <defs>
+                    <linearGradient id="fill" x2="0" y2="1">
+                        <stop stop-color="var(--tone)" stop-opacity=".42"/>
+                        <stop offset="1" stop-color="var(--tone)" stop-opacity="0"/>
+                    </linearGradient>
+                    <path id="line" d="M0 46Q12 40 23 44T44 39L55 36 61 40 68 33 76 36 85 14 90 28 103 26 110 33 126 35 137 30 148 39 162 37 173 43 189 34 198 37 209 29 217 30 228 10 233 22 241 19 251 27 264 25 280 32 296 28"/>
+                </defs>
+                <path d="M0 20H296M0 40H296M0 60H296" stroke="var(--zen-divider)" stroke-dasharray="3 4"/>
+                <path id="area" fill="url(#fill)"/>
+                <use href="#line" fill="none" stroke="var(--tone)" stroke-width="2" stroke-linejoin="round"/>
+                <circle cx="296" cy="28" r="3" fill="var(--tone)"/>
+            </svg>
+            <div class="line"><small>24 hours ago</small><small>Now</small></div>
+        </div>
+        <button aria-pressed="false" data-reply="Use A. Add a marker for each outage.">A · Response Time</button>
+    </div>
+    <div>
+        <div class="tile" style="--tone:var(--violet)">
+            <div class="line"><b>Pulse</b><span class="tag">Operational</span></div>
+            <strong>99.98<small>%</small></strong>
+            <small>Uptime this week</small>
+            <div class="bars" role="img" aria-label="One brief outage this week"></div>
+            <div class="line"><small>7 days ago</small><small>Today</small></div>
+        </div>
+        <button aria-pressed="false" data-reply="Use B. Let me open an incident from the chart.">B · Uptime History</button>
+    </div>
+</div>
+<output><b>Reply Preview</b><span>Choose a design to see an example reply.</span></output>
+<script>
+    const curve = document.querySelector('#line').getAttribute('d');
+    document.querySelector('#area').setAttribute('d', curve + 'V62H0Z');
+    const bars = document.querySelector('.bars');
+    for (let i = 0; i < 72; i++) {
+        const bar = document.createElement('i');
+        if (i === 26) bar.style.background = 'var(--gold)';
+        else bar.style.opacity = 0.28 + ((i * 73) % 17) / 24;
+        bars.append(bar);
+    }
+    const choices = document.querySelectorAll('button');
+    for (const choice of choices) {
+        choice.onclick = () => {
+            for (const button of choices) button.setAttribute('aria-pressed', button === choice);
+            document.querySelector('output span').textContent = '“' + choice.dataset.reply + '”';
+            document.querySelector('output').scrollIntoView({block: 'nearest'});
+        };
+    }
+</script>

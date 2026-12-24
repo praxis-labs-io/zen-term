@@ -4,7 +4,7 @@ import TerminalKit
 // The theme a served page or a rendered Markdown file reads as `--zen-*` variables, and the base stylesheet built on
 // them that a page opts into and the Markdown stylesheet extends.
 enum PageTheme {
-    static let base: String? = resource("base", "css", in: "page")
+    nonisolated static let base: String? = resource("base", "css", in: "page")
 
     nonisolated static func resource(_ name: String, _ type: String, in folder: String) -> String? {
         guard

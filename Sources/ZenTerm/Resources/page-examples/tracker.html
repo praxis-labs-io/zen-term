@@ -1,0 +1,68 @@
+<title>Web panes rollout</title>
+<header class="line">
+    <span class="eyebrow">ZenTerm / Wave tracker</span>
+    <small>14 Dec · 20:03</small>
+</header>
+<h1>Web panes</h1>
+<p>1 PR in review · 2 helpers working · 2 changes ready to ship</p>
+<nav class="filters" aria-label="Filter work">
+    <button data-filter="all" aria-pressed="true">All</button>
+    <button data-filter="attention" aria-pressed="false">Needs You</button>
+    <button data-filter="active" aria-pressed="false">Working</button>
+    <button data-filter="waiting" aria-pressed="false">Waiting</button>
+</nav>
+<main></main>
+<script>
+    const waves = [
+        ['Wave 1 · Foundations', [
+            ['attention', 'Document the page architecture', 'Review · PR #856 · Checks passed', 'Merge #856 to publish the new architecture and retire the draft.'],
+            ['active', 'Unify terminal and page content', 'Agent 1273 · Testing', 'The helper moved pane content into one type. Tests are running before the drawer work can start.'],
+            ['active', 'Separate page loading from restore', 'Agent 1274 · Implementing', 'Folder serving and downloads have moved out of PageSurface. Session restore is next.']
+        ]],
+        ['Wave 2 · Restore and snapshots', [
+            ['waiting', 'Restore pages from local files', 'Waits on agent 1274', 'Replace the old server address with the new one when restoring a saved file.'],
+            ['waiting', 'Capture a page in a hidden tab', 'Waits on agent 1273', 'Check whether a hidden page returns a usable image before adding a capture window.']
+        ]],
+        ['Wave 3 · Navigation', [
+            ['waiting', 'Keep Back working after a restart', 'Waits on file restore', 'Map history entries to the folder’s new address before navigating.'],
+            ['waiting', 'Open a web page in a drawer', 'Waits on agent 1273', 'Share the right and bottom drawers with terminal panes.']
+        ]],
+        ['Ready to ship', [
+            ['attention', 'Show a missing file in its pane', 'Agent 1335 · Tests passed', 'Approve the change to open a PR. The page now offers Show in Finder when a file moves.'],
+            ['attention', 'Fix blank pages on another Mac', 'Agent 1288 · Tests passed', 'Approve the tunnel fix to open a PR. The helper verified that the second Mac gets the file.']
+        ]]
+    ];
+    const colors = {attention: 'gold', active: 'sky', waiting: 'violet'};
+    const main = document.querySelector('main');
+    for (const [heading, tasks] of waves) {
+        const section = document.createElement('section');
+        section.className = 'wave';
+        section.innerHTML = '<h2 class="line">' + heading + '<small></small></h2>';
+        for (const [state, title, progress, note] of tasks) {
+            const row = document.createElement('details');
+            row.dataset.state = state;
+            row.style.setProperty('--tone', 'var(--' + colors[state] + ')');
+            row.innerHTML = '<summary>' + title + '<small>' + progress + '</small></summary><p>' + note + '</p>';
+            section.append(row);
+        }
+        main.append(section);
+    }
+    const filters = document.querySelectorAll('button');
+    const matches = (row, key) => key === 'all' || row.dataset.state === key;
+    for (const button of filters) {
+        const key = button.dataset.filter;
+        const count = [...main.querySelectorAll('details')].filter(row => matches(row, key)).length;
+        button.insertAdjacentHTML('beforeend', ' <span>' + count + '</span>');
+        button.onclick = () => {
+            for (const item of filters) item.setAttribute('aria-pressed', item === button);
+            for (const section of main.children) {
+                const rows = [...section.querySelectorAll('details')];
+                for (const row of rows) row.hidden = !matches(row, key);
+                const shown = rows.filter(row => !row.hidden).length;
+                section.hidden = !shown;
+                section.querySelector('h2 small').textContent = shown + ' of ' + rows.length;
+            }
+        };
+    }
+    filters[0].click();
+</script>

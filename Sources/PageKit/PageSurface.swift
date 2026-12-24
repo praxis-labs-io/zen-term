@@ -192,6 +192,18 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     // The web view a load can start in now, nil while it is not made or the cover's image is still being read.
+    #if DEBUG
+        public convenience init(example: Data, theme: [String: String], markdown: PageMarkdown? = nil) {
+            self.init()
+            self.theme = theme
+            let document = PageExample(example, markdown: markdown)
+            let view = document.makeView(theme: theme)
+            made = view
+            frame.fill(with: view)
+            awaited = view.load(URLRequest(url: document.url))
+        }
+    #endif
+
     var readyWebView: WKWebView? { cover.isLoading ? nil : made }
 
     private func startDeferredNavigation(in webView: WKWebView) {

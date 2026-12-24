@@ -3,7 +3,7 @@ import PageKit
 
 // The Markdown renderer a page runs, its stylesheet built on the theme's base.
 enum MarkdownPage {
-    static let renderer: PageMarkdown? = {
+    nonisolated static let renderer: PageMarkdown? = {
         guard let parser = read("markdown-it.min", "js"), let highlighter = read("prism.min", "js"),
             let renderer = read("markdown", "js"), let stylesheet = read("markdown", "css"), let base = PageTheme.base
         else {
