@@ -33,7 +33,11 @@ final class ToolsScreen: NSObject, OnboardingScreen {
         let page = SamplePage("Keep tools close at hand", subtitle: Self.subtitle, example: stage, selector: selector)
         self.page = page
         let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(configChanged), name: .configDidChange, object: nil)
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        center.addObserver(self, selector: #selector(settingsChanged), name: .configDidChange, object: nil)
+        workspaceCenter.addObserver(
+            self, selector: #selector(settingsChanged),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         stage.render(demo)
         stage.assemble()
         if Motion.isReduceMotionEnabled() {
@@ -43,6 +47,7 @@ final class ToolsScreen: NSObject, OnboardingScreen {
         }
         context.lifetime.onCancel { [self] in
             center.removeObserver(self)
+            workspaceCenter.removeObserver(self)
             cancelOpening?()
             cancelOpening = nil
             stage.settle()
@@ -59,7 +64,7 @@ final class ToolsScreen: NSObject, OnboardingScreen {
         let scratch =
             shortcut.isEmpty
             ? "Scratch is the built-in shell. Open it from the toolbar."
-            : "Press \(shortcut) to open Scratch, the built-in shell."
+            : "In a workspace, \(shortcut) opens Scratch, the built-in shell."
         return "Add a command and set its shortcut in Settings → Tools.\n\(scratch)"
     }
 
@@ -67,7 +72,12 @@ final class ToolsScreen: NSObject, OnboardingScreen {
         subtitle(scratchShortcut: CommandCatalog.spec(for: .toggleToolFloat(ToolFloat.scratch.id)).shortcut)
     }
 
-    @objc private func configChanged() { page?.subtitle = Self.subtitle }
+    @objc private func settingsChanged() {
+        page?.subtitle = Self.subtitle
+        guard Motion.isReduceMotionEnabled() else { return }
+        if cancelOpening != nil { open() }
+        stage?.settle()
+    }
 
     // Shows what the fixture holds, once the conversation it opens over has arrived.
     private func open() {

@@ -4,6 +4,8 @@ import AppKit
 // One keyboard stop, whose up and down arrows change the file.
 final class LazygitView: NSView, ThemeReapplying {
     var onSelect: ((Int) -> Void)?
+    // Off while its float leaves, so the keyboard never lands on a view about to go.
+    var isOpen = false
 
     private static let listColumn = 2
     private static let status: [SampleText.Line] = [
@@ -39,12 +41,14 @@ final class LazygitView: NSView, ThemeReapplying {
 
     func show(_ files: ArraySlice<SampleChange>, selection: Int) {
         if self.files != Array(files) {
-            self.files = Array(files)
-            for row in rows { row.removeFromSuperview() }
-            rows = files.enumerated().map { index, change in
+            let kept = zip(self.files, files).prefix { $0 == $1 }.count
+            for row in rows[kept...] { row.removeFromSuperview() }
+            let added = files.enumerated().dropFirst(kept).map { index, change in
                 LazygitFileRow(change) { [weak self] in self?.onSelect?(index) }
             }
-            for row in rows { addSubview(row) }
+            for row in added { addSubview(row) }
+            rows = Array(rows[..<kept]) + added
+            self.files = Array(files)
             needsLayout = true
         }
         self.selection = selection
@@ -62,6 +66,14 @@ final class LazygitView: NSView, ThemeReapplying {
     func reapplyTheme() {
         needsLayout = true
         needsDisplay = true
+    }
+
+    // A theme change skips a view outside a window, and a minimized lazygit is one.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil else { return }
+        reapplyTheme()
+        for row in rows { row.reapplyTheme() }
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -198,7 +210,7 @@ final class LazygitView: NSView, ThemeReapplying {
     }
 
     // A click selects without taking the keyboard, and a minimized lazygit is no stop.
-    override var acceptsFirstResponder: Bool { window != nil && NSApp.currentEvent?.type != .leftMouseDown }
+    override var acceptsFirstResponder: Bool { isOpen && window != nil && NSApp.currentEvent?.type != .leftMouseDown }
 
     private var hasKeyboard = false { didSet { showFocus() } }
 

@@ -4,6 +4,7 @@ import AppKit
 final class LazygitFileRow: ControlView, ThemeReapplying {
     private let line: SampleText.Line
     private let onSelect: () -> Void
+    private var isPressed = false
 
     var isSelected = false { didSet { if isSelected != oldValue { selectionChanged() } } }
 
@@ -50,7 +51,12 @@ final class LazygitFileRow: ControlView, ThemeReapplying {
         LazygitView.draw(shown, column: 0, row: 0, columns: Int(bounds.width / SampleText.cellSize.width))
     }
 
-    override func mouseDown(with event: NSEvent) { onSelect() }
+    override func mouseDown(with event: NSEvent) { isPressed = true }
+
+    override func mouseUp(with event: NSEvent) {
+        defer { isPressed = false }
+        if isPressed, bounds.contains(convert(event.locationInWindow, from: nil)) { onSelect() }
+    }
 
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
 

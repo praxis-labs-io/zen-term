@@ -98,6 +98,15 @@ final class ToolsStage: NSView {
                 // A docked Scratch is a pane now, so its button has nothing behind it.
                 return demo.running.contains(tool) && !(tool == .scratch && self.place.isDocked)
             })
+        for tool in ToolsDemo.Tool.allCases {
+            toolbar.floatButton(tool.spec.id)?.setAccessibilityValue(state(of: tool, in: demo))
+        }
+    }
+
+    private func state(of tool: ToolsDemo.Tool, in demo: ToolsDemo) -> String {
+        if place.float == tool { return "Open" }
+        if tool == .scratch, place.isDocked { return "Docked" }
+        return demo.running.contains(tool) ? "Minimized" : "Closed"
     }
 
     // Moves from what is on screen to `next`. A move that starts during another lands the docking and picks up the float.
@@ -114,7 +123,11 @@ final class ToolsStage: NSView {
         conversation.floatCoverDidChange(covers)
         if next.isDocked { panes.docked?.floatCoverDidChange(covers) }
         if next.isDocked, !last.isDocked {
-            dock(from: last)
+            dock(from: last, flying: !covers)
+            if let tool = next.float {
+                panes.docked?.floatCoverDidChange(true)
+                openFloat(tool, swapping: false)
+            }
         } else if last.isDocked, !next.isDocked {
             guard next.float == .scratch else { return panes.closeDocked() }
             undock(over: last)
@@ -124,14 +137,15 @@ final class ToolsStage: NSView {
         }
     }
 
-    private func dock(from last: ToolsDemo.Place) {
+    private func dock(from last: ToolsDemo.Place, flying: Bool) {
+        scene.layoutSubtreeIfNeeded()
         let pane = dockedPane()
         guard last.float == .scratch, let card = float?.cardView, let pose = float?.flightPose ?? restingPose(card)
         else {
             if let tool = last.float { closeFloat(tool, swapping: false, ended: false) }
             leaving.removeValue(forKey: .scratch)?.removeFromSuperview()
             panes.dock(pane)
-            Motion.floatFlight(pane, home: home(of: .scratch), phase: .show)
+            if flying { Motion.floatFlight(pane, home: home(of: .scratch), phase: .show) }
             return
         }
         float?.removeFromSuperview()
@@ -174,6 +188,7 @@ final class ToolsStage: NSView {
         let overlay = SurfaceFloatOverlay(
             card: tool.spec, content: tool == .lazygit ? lazygit : makeScratch(), header: header,
             onDismiss: { [weak self] in self?.onAction(.minimize) })
+        if tool == .lazygit { lazygit.isOpen = true }
         overlay.mount(in: scene, above: toolbar, covering: floatArea)
         float = overlay
         return overlay
@@ -182,6 +197,7 @@ final class ToolsStage: NSView {
     private func closeFloat(_ tool: ToolsDemo.Tool, swapping: Bool, ended: Bool) {
         guard let overlay = float else { return }
         float = nil
+        if tool == .lazygit { lazygit.isOpen = false }
         leaving[tool]?.removeFromSuperview()
         leaving[tool] = overlay
         let landed = { [weak self, weak overlay] in
@@ -215,15 +231,18 @@ final class ToolsStage: NSView {
         for view in arrivals { Motion.Sample.settle(view) }
         arrivals = []
         panes.settle()
+        for view in [float?.cardView, panes.docked].compactMap({ $0 }) { Motion.FloatFlight.cancel(on: view) }
         for overlay in leaving.values { overlay.removeFromSuperview() }
         leaving = [:]
     }
 
-    // AppKit attaches the layers on the way to the first draw, which drops an animation added before it.
+    // AppKit attaches the layers on the way to the first draw, which drops an animation added before it. A pane also drops
+    // its veil as it enters a window.
     override func viewWillDraw() {
         super.viewWillDraw()
         guard isArriving, scene.layer?.superlayer != nil else { return }
         isArriving = false
+        for pane in [conversation, panes.docked].compactMap({ $0 }) { pane.floatCoverDidChange(place.float != nil) }
         arrivals = [appFrame, conversation, tabs, toolbar]
         Motion.Sample.arrive(appFrame, as: .frame)
         Motion.Sample.arrive(conversation, as: .pane(0))

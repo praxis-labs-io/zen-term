@@ -43,6 +43,7 @@ struct ToolsDemoTests {
         mounted.clock.advance(by: Motion.Sample.arrival)
         #expect(mounted.screen.demo.running == [.lazygit])
         #expect(mounted.lazygitButton.isActive)
+        #expect(mounted.lazygit.superview != nil)
         mounted.lifetime.cancel()
     }
 
@@ -179,14 +180,39 @@ struct ToolsDemoTests {
         third.clock.advance(by: Motion.Sample.arrival)
         #expect(third.screen.demo.file == 1)
         #expect(third.screen.demo.scratch.remaining == remaining)
+        third.clock.advance(by: 20)
+        #expect(third.screen.demo.scratch.remaining == 0)
         third.lifetime.cancel()
         #expect(!third.clock.hasPendingWork)
     }
 
     @Test func theSubtitleNamesTheScratchShortcutOnlyWhenThereIsOne() {
         #expect(
-            ToolsScreen.subtitle(scratchShortcut: "⌘⇧J").hasSuffix("Press ⌘⇧J to open Scratch, the built-in shell."))
+            ToolsScreen.subtitle(scratchShortcut: "⌘⇧J").hasSuffix("⌘⇧J opens Scratch, the built-in shell."))
         #expect(ToolsScreen.subtitle(scratchShortcut: "").hasSuffix("Open it from the toolbar."))
+    }
+
+    @Test func aToolOpenOverDockedScratchIsThereOnTheNextVisit() throws {
+        let first = try Mounted()
+        try first.choose(.dock)
+        try first.choose(.lazygit)
+        first.lifetime.cancel()
+        let second = try Mounted(first.screen, clock: first.clock)
+        second.clock.advance(by: Motion.Sample.arrival)
+        #expect(second.lazygit.superview != nil)
+        #expect(second.lazygitButton.accessibilityValue() as? String == "Open")
+        #expect(second.scratchButton.accessibilityValue() as? String == "Docked")
+        second.lifetime.cancel()
+    }
+
+    @Test func turningOnReduceMotionOpensTheToolAtOnce() throws {
+        let mounted = try Mounted()
+        Motion.isReduceMotionEnabled = { true }
+        NotificationCenter.default.post(name: .configDidChange, object: nil)
+        #expect(mounted.lazygitButton.isActive)
+        #expect(mounted.screen.demo.files.count == 3)
+        #expect(!mounted.clock.hasPendingWork)
+        mounted.lifetime.cancel()
     }
 
     @Test(ReducedMotion(enabled: true)) func reducedMotionShowsEverythingFinished() throws {
