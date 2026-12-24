@@ -87,7 +87,7 @@ final class ToolsPanes: NSView {
     }
 
     // A stacked pane rises behind the tab strip, which would show it, so that slide clips here.
-    func dock(_ pane: PanelHostView, from float: NSRect? = nil, completion: @escaping () -> Void) {
+    func dock(_ pane: PanelHostView, from float: NSRect? = nil, completion: @escaping () -> Void = {}) {
         settle()
         docked = pane
         addSubview(pane)

@@ -6,7 +6,7 @@ final class ToolsStage: NSView {
         case toggle(ToolsDemo.Tool)
         case minimize
         case dock
-        case docked
+        case dockedFromEdge
         case end(ToolsDemo.Tool)
         case selectFile(Int)
     }
@@ -139,18 +139,18 @@ final class ToolsStage: NSView {
     private func dock(from last: ToolsDemo.Place) {
         scene.layoutSubtreeIfNeeded()
         let pane = dockedPane()
-        let landed = { [weak self] in
-            guard let self else { return }
-            onAction(.docked)
-        }
         guard last.float == .scratch, let card = float?.cardView, let pose = float?.flightPose ?? restingPose(card)
         else {
             if let tool = last.float { closeFloat(tool, swapping: false, ended: false) }
-            return panes.dock(pane, completion: landed)
+            leaving.removeValue(forKey: .scratch)?.removeFromSuperview()
+            return panes.dock(pane) { [weak self] in
+                guard let self else { return }
+                onAction(.dockedFromEdge)
+            }
         }
         float?.removeFromSuperview()
         float = nil
-        panes.dock(pane, from: panes.convert(pose.frame, from: nil), completion: landed)
+        panes.dock(pane, from: panes.convert(pose.frame, from: nil))
     }
 
     private func restingPose(_ card: NSView) -> Motion.FloatFlight.Pose? {

@@ -99,7 +99,7 @@ final class ToolsScreen: NSObject, OnboardingScreen {
         case .toggle(let tool): cancelOpening == nil ? demo.toggle(tool) : demo.choose(tool.choice)
         case .minimize: demo.minimize()
         case .dock: demo.choose(.dock)
-        case .docked: return scratchLanded()
+        case .dockedFromEdge: return scratchLanded()
         case .end(let tool):
             demo.end(tool)
             ended = tool
