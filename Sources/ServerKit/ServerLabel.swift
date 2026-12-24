@@ -24,6 +24,8 @@ public enum ServerLabel {
     public static let parent = "zen.parent"
     /// Marks a terminal that keeps running after its parent's program ends, as `true`.
     public static let outlivesParent = "zen.outlive-parent"
+    /// Marks a terminal `zen pane run --keep` started, whose shell stays once its command ends, as `true`.
+    public static let kept = "zen.kept"
     /// The labels that make a pane's record.
     public static let record: Set<String> = [name, parent, outlivesParent]
     /// Marks a terminal whose agent ended a turn nobody has seen, as `true`.
