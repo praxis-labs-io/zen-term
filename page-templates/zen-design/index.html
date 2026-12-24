@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="zen-theme" content="base">
+<title>Design</title>
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@19.1.0",
+    "react/": "https://esm.sh/react@19.1.0/",
+    "react-dom/client": "https://esm.sh/react-dom@19.1.0/client?external=react",
+    "motion/react": "https://esm.sh/motion@12.23.0/react?external=react,react-dom",
+    "lucide-react": "https://esm.sh/lucide-react@0.468.0?external=react"
+  }
+}
+</script>
+<script src="https://unpkg.com/@babel/standalone@7.28.0/babel.min.js"></script>
+<style>
+  html, body, #root { height: 100%; margin: 0; }
+  body { max-width: none; padding: 0; font-family: var(--zen-font-text); font-size: var(--zen-size-body); color: var(--zen-ink-normal); background: var(--zen-background); -webkit-font-smoothing: antialiased; }
+  * { box-sizing: border-box; }
+  button { font: inherit; }
+
+  .app { --row: 26px; display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+
+  .top { display: flex; align-items: center; gap: var(--zen-space-4); height: 36px; padding: 0 var(--zen-space-6); border-bottom: var(--zen-border-width) solid var(--zen-hairline); position: relative; z-index: 3; }
+  .top .spacer { flex: 1; }
+  .notice { font-size: var(--zen-size-small); color: var(--zen-ink-muted); margin-right: var(--zen-space-4); white-space: nowrap; }
+  .icon-button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--zen-radius-control); background: transparent; color: var(--zen-ink-subtle); cursor: pointer; flex-shrink: 0; }
+  .icon-button:hover { background: var(--zen-fill-hover); color: var(--zen-ink-normal); }
+  .icon-button[aria-pressed="true"] { background: var(--zen-fill-active); color: var(--zen-ink-normal); }
+  .chrome-switch { display: inline-flex; margin: 0 var(--zen-space-4); --c-track: var(--zen-fill-active); --c-track-on: var(--zen-accent); --c-knob: var(--zen-ink-subtle); --c-knob-ink: var(--zen-background); --c-knob-on: var(--zen-on-accent); --c-knob-ink-on: var(--zen-accent); }
+
+  .picker { position: relative; min-width: 0; }
+  .picker-button { display: flex; align-items: center; gap: var(--zen-space-6); height: 24px; max-width: 100%; padding: 0 var(--zen-space-6) 0 var(--zen-space-8); border: 0; border-radius: var(--zen-radius-control); background: transparent; color: var(--zen-ink-muted); cursor: pointer; }
+  .picker-button:hover, .picker-button[aria-expanded="true"] { background: var(--zen-fill-hover); }
+  .picker-button .title { color: var(--zen-ink-normal); font-weight: var(--zen-weight-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .picker-button .caption { font-size: var(--zen-size-caption); text-transform: capitalize; white-space: nowrap; }
+  .popover { position: absolute; top: calc(100% + var(--zen-space-4)); left: 0; width: 240px; max-height: 60vh; overflow: auto; padding: var(--zen-space-6); border-radius: var(--zen-radius-surface); border: var(--zen-border-width) solid var(--zen-border); background: var(--zen-background); box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); }
+
+  .field { width: 100%; height: 24px; font: inherit; padding: 0 var(--zen-space-8); border-radius: var(--zen-radius-control); border: var(--zen-border-width) solid transparent; background: var(--zen-fill-rest); color: var(--zen-ink-normal); outline: none; }
+  .field:focus { border-color: var(--zen-border); }
+  .field::placeholder { color: var(--zen-ink-muted); }
+  .section-caption { font-size: var(--zen-size-caption); font-weight: var(--zen-weight-medium); color: var(--zen-ink-muted); padding: var(--zen-space-10) var(--zen-space-8) var(--zen-space-4); }
+  .row { display: flex; width: 100%; height: var(--row); align-items: center; gap: var(--zen-space-6); text-align: left; padding: 0 var(--zen-space-8) 0 var(--zen-space-4); border: 0; border-radius: var(--zen-radius-control); background: transparent; color: var(--zen-ink-normal); cursor: pointer; }
+  .row[data-cursor="true"] { background: var(--zen-fill-active); }
+  .row-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .check { width: 14px; display: grid; place-items: center; }
+  .empty { font-size: var(--zen-size-small); color: var(--zen-ink-faint); padding: var(--zen-space-8); }
+
+  .canvas { position: relative; overflow: auto; display: grid; place-items: center; background: var(--c-bg); color: var(--c-ink); transition: background-color 240ms ease-out, color 240ms ease-out; font-family: system-ui, sans-serif; }
+  .canvas[data-pointing="true"] .frame, .canvas[data-pointing="true"] .frame * { cursor: crosshair !important; }
+  .canvas[data-theme="light"] {
+    --c-bg: #f4f4f2; --c-surface: #ffffff; --c-ink: #1c1c1f; --c-muted: #6f6f78; --c-faint: #a3a3aa; --c-border: #dededa; --c-border-focus: #9a9aa2; --c-point: #2f6bff; --c-accent: #2f6bff; --c-on-accent: #ffffff;
+    --c-track: #d9d9d6; --c-track-on: #2f6bff; --c-knob: #ffffff; --c-knob-ink: #1c1c1f;
+  }
+  .canvas[data-theme="dark"] {
+    --c-bg: #111114; --c-surface: #1a1a1f; --c-ink: #ededf0; --c-muted: #8d8d98; --c-faint: #5d5d66; --c-border: #2c2c33; --c-border-focus: #5f5f69; --c-point: #5b8cff; --c-accent: #5b8cff; --c-on-accent: #0b0b0e;
+    --c-track: #2f2f37; --c-track-on: #5b8cff; --c-knob: #ededf0; --c-knob-ink: #111114;
+  }
+  .frame { display: inline-flex; }
+  .point-box { position: absolute; pointer-events: none; border: 1.5px solid var(--c-point); border-radius: 4px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-point) 20%, transparent); transition: all 80ms ease-out; z-index: 1; }
+  .composer { position: absolute; z-index: 2; display: flex; gap: var(--zen-space-4); width: 280px; padding: var(--zen-space-6); border-radius: var(--zen-radius-surface); border: var(--zen-border-width) solid var(--zen-border); background: var(--zen-background); box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); font-family: var(--zen-font-text); font-size: var(--zen-size-body); }
+  .send { height: 24px; padding: 0 var(--zen-space-10); border: 0; border-radius: var(--zen-radius-control); background: var(--zen-accent); color: var(--zen-on-accent); font-weight: var(--zen-weight-medium); cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const showLoadError = message => {
+  const root = document.getElementById("root")
+  if (!root.childElementCount) root.textContent = `The design did not load. ${message}`
+}
+addEventListener("error", event => showLoadError(event.message === "Script error." ? "Check components.jsx for a syntax error." : event.message || `Could not load ${event.target.src || "a script"}`), true)
+addEventListener("unhandledrejection", event => showLoadError(event.reason?.message ?? event.reason))
+</script>
+
+<script type="text/babel" data-type="module" data-presets="react" src="components.jsx"></script>
+<script type="text/babel" data-type="module" data-presets="react">
+import React, { useState, useEffect, useRef } from "react"
+import { createRoot } from "react-dom/client"
+import { motion, AnimatePresence } from "motion/react"
+
+const spring = { type: "spring", stiffness: 520, damping: 38 }
+
+const tiers = ["atoms", "molecules", "organisms"]
+const deadline = Date.now() + 15000
+while (!window.designComponents && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20))
+if (!window.designComponents) throw new Error("components.jsx did not set window.designComponents.")
+const components = window.designComponents
+
+function Sun() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+      <circle cx="6" cy="6" r="2.25" />
+      <path d="M6 .75v1.25M6 10v1.25M.75 6H2M10 6h1.25M2.3 2.3l.9.9M8.8 8.8l.9.9M2.3 9.7l.9-.9M8.8 3.2l.9-.9" />
+    </svg>
+  )
+}
+
+function Moon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
+      <path d="M10.5 7.4A4.6 4.6 0 0 1 4.6 1.5a4.6 4.6 0 1 0 5.9 5.9Z" />
+    </svg>
+  )
+}
+
+function ThemeSwitch({ value, onChange }) {
+  const dark = value === "dark"
+  return (
+    <button
+      role="switch"
+      aria-checked={dark}
+      aria-label="Dark canvas"
+      onClick={() => onChange(dark ? "light" : "dark")}
+      style={{
+        width: 34, height: 20, padding: 2, border: 0, borderRadius: 999, cursor: "pointer", flexShrink: 0,
+        background: dark ? "var(--c-track-on)" : "var(--c-track)", transition: "background-color 200ms ease-out",
+        display: "flex", justifyContent: dark ? "flex-end" : "flex-start",
+      }}
+    >
+      <motion.span
+        layout
+        transition={spring}
+        style={{ width: 16, height: 16, borderRadius: 999, background: dark ? "var(--c-knob-on)" : "var(--c-knob)", color: dark ? "var(--c-knob-ink-on)" : "var(--c-knob-ink)", display: "grid", placeItems: "center" }}
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span key={value} initial={{ rotate: -90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} exit={{ rotate: 90, opacity: 0 }} transition={{ duration: 0.15 }} style={{ display: "grid" }}>
+            {dark ? <Moon /> : <Sun />}
+          </motion.span>
+        </AnimatePresence>
+      </motion.span>
+    </button>
+  )
+}
+
+function Icon({ d }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d={d} />
+    </svg>
+  )
+}
+
+const glyphs = {
+  replay: "M2.5 7a4.5 4.5 0 1 0 1.3-3.2M2.5 1.8v2.4h2.4",
+  check: "M3 7.2 5.8 10 11 4",
+  chevron: "M4 5.5 7 8.5 10 5.5",
+  point: "M3 2 11 6.5 7.2 7.6 5.8 11.5Z",
+}
+
+function IconButton({ glyph, label, pressed, onClick }) {
+  return (
+    <button className="icon-button" aria-label={label} title={label} aria-pressed={pressed} onClick={onClick}>
+      <Icon d={glyphs[glyph]} />
+    </button>
+  )
+}
+
+function Picker({ current, onPick }) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState("")
+  const [cursor, setCursor] = useState(0)
+  const rootRef = useRef(null)
+  const shown = components.filter(c => c.name.toLowerCase().includes(query.toLowerCase()))
+
+  useEffect(() => {
+    if (!open) return
+    setQuery("")
+    setCursor(Math.max(0, components.indexOf(current)))
+    const close = e => { if (!rootRef.current.contains(e.target)) setOpen(false) }
+    addEventListener("mousedown", close)
+    return () => removeEventListener("mousedown", close)
+  }, [open])
+
+  useEffect(() => setCursor(0), [query])
+
+  function pick(c) {
+    onPick(c)
+    setOpen(false)
+  }
+
+  function key(e) {
+    if (e.key === "ArrowDown") { e.preventDefault(); setCursor(i => Math.min(i + 1, shown.length - 1)) }
+    if (e.key === "ArrowUp") { e.preventDefault(); setCursor(i => Math.max(i - 1, 0)) }
+    if (e.key === "Enter" && shown[cursor]) pick(shown[cursor])
+    if (e.key === "Escape") setOpen(false)
+  }
+
+  return (
+    <div className="picker" ref={rootRef}>
+      <button className="picker-button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="title">{current.name}</span>
+        <span className="caption">{current.tier.replace(/s$/, "")}</span>
+        <Icon d={glyphs.chevron} />
+      </button>
+      {open && (
+        <div className="popover" onKeyDown={key}>
+          <input className="field" autoFocus placeholder="Find a component" value={query} onChange={e => setQuery(e.target.value)} />
+          {tiers.map(tier => {
+            const items = shown.filter(c => c.tier === tier)
+            if (items.length === 0) return null
+            return (
+              <section key={tier}>
+                <div className="section-caption">{tier[0].toUpperCase() + tier.slice(1)}</div>
+                {items.map(c => (
+                  <button key={c.id} className="row" data-cursor={shown.indexOf(c) === cursor} onMouseEnter={() => setCursor(shown.indexOf(c))} onClick={() => pick(c)}>
+                    <span className="check">{c.id === current.id && <Icon d={glyphs.check} />}</span>
+                    <span className="row-title">{c.name}</span>
+                  </button>
+                ))}
+              </section>
+            )
+          })}
+          {shown.length === 0 && <div className="empty">No components match</div>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function describe(element, root) {
+  const path = []
+  for (let node = element; node && node !== root; node = node.parentElement) {
+    const role = node.getAttribute("role")
+    path.unshift(node.tagName.toLowerCase() + (role ? `[role=${role}]` : ""))
+  }
+  const labelled = element.closest("[aria-label]")
+  const label = labelled && root.contains(labelled) ? labelled.getAttribute("aria-label") : ""
+  return { path: path.join(" > "), label, text: (element.innerText || element.value || element.placeholder || "").trim().slice(0, 80) }
+}
+
+function Pointer({ canvasRef, active, context, onSent }) {
+  const [hover, setHover] = useState(null)
+  const [target, setTarget] = useState(null)
+  const [note, setNote] = useState("")
+
+  useEffect(() => {
+    if (!active) { setHover(null); setTarget(null); setNote(""); return }
+    const canvas = canvasRef.current
+    const rectOf = el => {
+      const r = el.getBoundingClientRect(), c = canvas.getBoundingClientRect()
+      return { left: r.left - c.left + canvas.scrollLeft, top: r.top - c.top + canvas.scrollTop, width: r.width, height: r.height }
+    }
+    const inFrame = el => el.closest(".frame") && !el.classList.contains("frame")
+    const move = e => setHover(inFrame(e.target) ? rectOf(e.target) : null)
+    const click = e => {
+      if (e.target.closest(".composer")) return
+      if (!e.target.closest(".frame")) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (!inFrame(e.target)) return
+      setTarget({ rect: rectOf(e.target), ...describe(e.target, e.target.closest(".frame")) })
+    }
+    canvas.addEventListener("mousemove", move)
+    canvas.addEventListener("click", click, true)
+    canvas.addEventListener("mousedown", click, true)
+    return () => {
+      canvas.removeEventListener("mousemove", move)
+      canvas.removeEventListener("click", click, true)
+      canvas.removeEventListener("mousedown", click, true)
+    }
+  }, [active])
+
+  async function send(e) {
+    e.preventDefault()
+    const payload = { design: document.title, ...context, element: target.path, label: target.label, text: target.text, note: note.trim() }
+    try {
+      await window.zen.send(payload)
+      onSent("Sent to agent")
+    } catch {
+      onSent("No agent received it")
+    }
+    setTarget(null)
+    setNote("")
+  }
+
+  if (!active) return null
+  const box = target?.rect ?? hover
+  return (
+    <>
+      {box && <div className="point-box" style={{ left: box.left, top: box.top, width: box.width, height: box.height }} />}
+      {target && (
+        <form className="composer" style={{ left: target.rect.left, top: target.rect.top + target.rect.height + 8 }} onSubmit={send}>
+          <input
+            className="field"
+            autoFocus
+            placeholder="Note for the agent"
+            value={note}
+            onChange={e => setNote(e.target.value)}
+            onKeyDown={e => { if (e.key === "Escape") { setTarget(null); setNote("") } }}
+          />
+          <button className="send" type="submit">Send</button>
+        </form>
+      )}
+    </>
+  )
+}
+
+function readHash() {
+  const params = new URLSearchParams(location.hash.slice(1))
+  return { id: params.get("c"), theme: params.get("theme") }
+}
+
+function DesignCanvas() {
+  const initial = readHash()
+  const canvasRef = useRef(null)
+  const [id, setId] = useState(components.some(c => c.id === initial.id) ? initial.id : components[0].id)
+  const [theme, setTheme] = useState(initial.theme === "dark" ? "dark" : "light")
+  const [replays, setReplays] = useState(0)
+  const [pointing, setPointing] = useState(false)
+  const [notice, setNotice] = useState(null)
+  const current = components.find(c => c.id === id)
+  const { Component } = current
+
+  useEffect(() => {
+    history.replaceState(null, "", `#c=${id}&theme=${theme}`)
+  }, [id, theme])
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(null), 1800)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  useEffect(() => {
+    const escape = e => { if (e.key === "Escape" && pointing && !document.querySelector(".composer")) setPointing(false) }
+    addEventListener("keydown", escape)
+    return () => removeEventListener("keydown", escape)
+  }, [pointing])
+
+  return (
+    <div className="app">
+      <header className="top">
+        <Picker current={current} onPick={c => setId(c.id)} />
+        <span className="spacer" />
+        <AnimatePresence>
+          {notice && (
+            <motion.span className="notice" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+              {notice}
+            </motion.span>
+          )}
+        </AnimatePresence>
+        <IconButton glyph="point" label="Point" pressed={pointing} onClick={() => setPointing(!pointing)} />
+        <IconButton glyph="replay" label="Replay" onClick={() => setReplays(n => n + 1)} />
+        <span className="chrome-switch" title="Dark canvas"><ThemeSwitch value={theme} onChange={setTheme} /></span>
+      </header>
+
+      <main className="canvas" data-theme={theme} data-pointing={pointing} ref={canvasRef}>
+        <div className="frame">
+          <Component key={`${id}-${replays}`} />
+        </div>
+        <Pointer canvasRef={canvasRef} active={pointing} context={{ component: current.name, theme }} onSent={setNotice} />
+      </main>
+    </div>
+  )
+}
+
+createRoot(document.getElementById("root")).render(<DesignCanvas />)
+</script>
+</body>
+</html>
