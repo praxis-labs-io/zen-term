@@ -963,7 +963,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   card; the rank keeps it under a waiting agent. A notification no agent sent does the
   same, with its own words.
 - Notification identity is `(windowID, tabID)`; `TabID` is per window. `AttentionCenter`
-  records how many unseen asks each window holds, and answers nothing else. Only the
+  records how many unseen asks each window holds on connected machines, and answers nothing else. Only the
   next-waiting-agent chord's toast reads it, to say an agent waits in another window when
   none waits in this one.
 - `tearDown()` is idempotent, the single close path, and cancels pending confirms and
@@ -1981,8 +1981,8 @@ reports none.
   machine reads its agent from the 7501 reports the relay passes through, as a pane here does.
   While its workspace's machine is offline, by `OfflineMachineGate.offlineState`, the row takes
   the faint treatment that machine's workspace rows take, `NavRow`'s faint ink with a muted chip
-  faded, and speaks the machine's state word. Next Waiting Agent and the agent picker's opening selection skip it
-  (`SidebarAgentItem.isWaiting`). A machine change renders the Agents list again.
+  faded, and speaks the machine's state word. Neither Next Waiting Agent nor the agent picker, when it opens,
+  counts it as waiting (`SidebarAgentItem.isWaiting`). A machine change renders the Agents list again.
 - **The same subscription carries documents and machines.** A `doc` event reaches
   `TerminalServer.onDocumentChanged` with the document's name, version and, for an added
   machine's document, that machine's name. A `missed` notification and every subscribe reach

@@ -79,7 +79,11 @@ import WorktreeKit
                 setupNotices(.pi),
                 (
                     "Agents",
-                    [Attention.nothingWaitingToast(elsewhere: false), Attention.nothingWaitingToast(elsewhere: true)]
+                    [
+                        Attention.nothingWaitingToast(elsewhere: false, offline: false),
+                        Attention.nothingWaitingToast(elsewhere: false, offline: true),
+                        Attention.nothingWaitingToast(elsewhere: true, offline: false),
+                    ]
                 ),
                 (
                     "Keep Awake",

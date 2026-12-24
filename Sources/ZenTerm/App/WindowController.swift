@@ -2026,8 +2026,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func controllerForTesting(tab id: TabID) -> TabController? { controller(id) }
 
     func machinesChanged() {
-        renderTabBar()
-        attentionCoordinator.renderAgents()
+        attentionCoordinator.renderAttention()
         workspacesCoordinator.refreshPalette()
         MachineRecipes.take(
             into: workspaces, among: listMachines?() ?? [], load: MachineRecipes.loading(through: terminalServer))

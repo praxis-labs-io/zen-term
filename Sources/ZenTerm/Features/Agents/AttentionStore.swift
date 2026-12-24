@@ -197,8 +197,10 @@ final class AttentionStore {
         SurfaceAttention.rollup(entries.values.map(effective) + residual.values.map(\.state))
     }
 
+    var unseenAsks: [SurfaceID] { entries.filter { isUnseenAsk($0.value) }.map(\.key) }
+
     var blockedCount: Int {
-        entries.values.filter(isUnseenAsk).count + residual.values.reduce(0) { $0 + $1.blocked }
+        unseenAsks.count + residual.values.reduce(0) { $0 + $1.blocked }
     }
 
     // One report per public call: a render between its steps would read a half-applied change.

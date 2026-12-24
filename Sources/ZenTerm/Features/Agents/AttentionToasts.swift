@@ -1,8 +1,12 @@
 enum AttentionToasts {
     static let turnEndMessage = "Finished its turn."
 
-    static func nothingWaitingToast(elsewhere: Bool) -> ToastContent {
-        ToastContent(
+    static func nothingWaitingToast(elsewhere: Bool, offline: Bool) -> ToastContent {
+        if offline, !elsewhere {
+            return ToastContent(
+                variant: .info, title: "Waiting Agent Is Offline", message: "Its machine is not connected.")
+        }
+        return ToastContent(
             variant: .info,
             title: elsewhere ? "Waiting in Another Window" : "Nothing Is Waiting",
             message: elsewhere
