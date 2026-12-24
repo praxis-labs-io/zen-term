@@ -45,7 +45,9 @@ Text and icons take `chrome.ink(_:)`, never an alpha. Four weights, no fifth:
 | `.muted` | What recedes: captions, hints, counts, placeholders, section labels |
 | `.faint` | Quieter than what it sits beside: a disabled label, a hint opposite a caption |
 
-A site that wants a weight between two of these has too many tiers.
+A site that wants a weight between two of these has too many tiers. The one exception is
+`chrome.readingInk`, for the paragraphs of a rendered Markdown page and nothing else: long text sits a
+step under its headings and bold words, which take `.normal`.
 
 ### Fills
 
@@ -179,6 +181,10 @@ caption in sentence case, in `ink(.muted)` unless its `ink` says otherwise: an o
 heading takes `.faint`, and the sidebar's top Workspaces and Agents
 captions take `.subtle`, the footer buttons' ink.
 
+A rendered Markdown page reads at `title` size, with `display` for its second-level headings.
+`ChromeType.Reading` adds what the roles lack: `heading` for the first level, `subheading` for the third,
+`table` for cells, and `tracking` for the two largest headings. No chrome view takes a `Reading` size.
+
 ## Space and shape
 
 All in `ChromeMetrics`. A size is one token, never arithmetic on tokens. Layout math that
@@ -191,6 +197,10 @@ needs fixing, not a new step.
 | `Spacing.controlInset` | A control's horizontal padding |
 | `Spacing.modalInsets`, `Spacing.modalSectionGap` | A modal's padding and the gap between its sections |
 | `Height.xs`, `.sm`, `.control`, `.lg`, `.xl` | Control and row heights. `.control` is the standard control or row |
+| `Reading.column`, `.diagram` | The widest a rendered Markdown page's text and its diagrams run |
+| `Reading.sectionGap` | The space above a second-level heading on that page |
+| `Reading.cell` | The narrowest a table's last column gets there before the table scrolls |
+| `Radius.inline` | Inline code and a checklist box on that page |
 | `Radius.control` | Controls and rows |
 | `Radius.surface` | Cards, popovers, floats |
 | `Radius.tile` | Large tiles |

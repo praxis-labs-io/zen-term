@@ -15,6 +15,8 @@ struct MarkdownDiagramTests {
         const configs = [];
         let loads = true;
         let theme = {};
+        let viewBox = null;
+        let found = {};
         const library = {
             initialize: (config) => configs.push(config),
             render: async (id, source) => {
@@ -30,7 +32,12 @@ struct MarkdownDiagramTests {
             if (message.load) globalThis.mermaid = library;
         } } } } };
         class Element {
-            constructor(tag) { this.tag = tag; this.children = []; this.busy = true; }
+            constructor(tag) {
+                this.tag = tag;
+                this.children = [];
+                this.busy = true;
+                this.drawing = { viewBox: { baseVal: viewBox }, style: {}, querySelectorAll: (query) => found[query] || [] };
+            }
             set innerHTML(html) {
                 this.html = html;
                 if (this.tag !== 'article') return;
@@ -41,6 +48,7 @@ struct MarkdownDiagramTests {
                 });
             }
             querySelectorAll() { return this.figures; }
+            querySelector() { return this.drawing; }
             replaceChildren(...children) { this.children = children; }
             removeAttribute(name) { if (name === 'aria-busy') this.busy = false; }
             append() {}
@@ -130,6 +138,32 @@ struct MarkdownDiagramTests {
                 .map(([name]) => name).join()
             """
         #expect(run(unset) == "")
+    }
+
+    @Test func aDiagramOnAPageWithNoThemeDrawsWithMermaidsOwnColorsAndSizes() throws {
+        try render(Self.block("one"), theme: [:])
+
+        #expect(run("article.figures[0].html") == "<svg>1</svg>")
+        #expect(run("['themeVariables', 'themeCSS', 'fontSize'].filter((name) => name in configs[0]).join()") == "")
+    }
+
+    @Test(arguments: [("{ width: 500 }", "400px"), ("null", "undefined")])
+    func aDiagramShrinksNoFurtherThanItsLabelsStayLegible(_ viewBox: String, _ width: String) throws {
+        try render(Self.block("one"), before: "viewBox = \(viewBox);")
+
+        #expect(run("String(article.figures[0].drawing.style.minWidth)") == width)
+    }
+
+    @Test func aLongSequenceKeepsItsLifelinesToTheEnd() throws {
+        try render(
+            Self.block("one"),
+            before: """
+                viewBox = { y: -10, width: 500, height: 2828 };
+                const ends = [];
+                found['.actor-line[y2="2000"]'] = [{ setAttribute: (name, value) => ends.push(name, value) }];
+                """)
+
+        #expect(run("ends.join()") == "y2,2818")
     }
 
     @Test func aNewThemeRedrawsWithoutAskingAgain_andTheSameOneDoesNot() throws {

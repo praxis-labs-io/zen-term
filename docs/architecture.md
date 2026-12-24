@@ -462,12 +462,15 @@ with the rendering. `PageSurface` adds that script only when a main-frame load's
 response's, names a `.md` or `.markdown` file, so no other page carries it. The parser, the Prism code highlighter, the renderer and its stylesheet ship in
 the app's resources and reach `PageSurface` as a `PageMarkdown`. Fenced code with a language Prism
 knows takes the terminal's ANSI palette. Its stylesheet is the page base stylesheet plus the
-Markdown-only rules.
+Markdown-only rules, which set a centered reading column. A quote whose first line is only `[!NOTE]`, `[!TIP]`,
+`[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` renders as a callout. HTML in the file shows as text.
 
 **A `mermaid` block draws as a diagram.** Mermaid is over 5 MB, so the renderer asks for it only when
 the text holds such a block. It posts to `PageMarkdownRelay`, a handler in the `markdown` content
-world, and the app evaluates Mermaid in that world. The renderer builds Mermaid's colors from the
-page's `--zen-*` variables. After `PageUserScripts` applies a theme it calls `zenMarkdown.redraw()`,
+world, and the app evaluates Mermaid in that world. The renderer builds Mermaid's colors and its
+extra CSS from the page's `--zen-*` variables. That CSS has no `!important`, so a color the diagram's
+source sets wins. A top-level diagram may run wider than the column. Each keeps a minimum width from its
+`viewBox`, so a narrow pane scrolls it instead of shrinking its labels. After `PageUserScripts` applies a theme it calls `zenMarkdown.redraw()`,
 which draws again when those values changed. A block Mermaid cannot draw keeps its source, shows the
 error, and reaches `PageConsole` through the same handler. `PageSurface.settled` waits for
 `zenMarkdown.drawn()`, so a read after a load sees the diagrams, and `PageFolderReload` restores the
