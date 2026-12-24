@@ -124,6 +124,22 @@ struct AgentPickerOverlayTests {
         }
     }
 
+    @Test(arguments: [AttentionTone.blocked, .done])
+    func opening_selectsTheFirstWaitingAgent_pastWorkingOnesAndTheOneOnScreen(waiting: AttentionTone) {
+        let items = [
+            item(1, "On screen", state: waiting, place: home),
+            item(2, "Working", place: home),
+            item(3, "Idle", state: .idle, place: home),
+            item(4, "First waiting", state: waiting, place: notes),
+            item(5, "Second waiting", state: waiting, place: notes),
+        ]
+        let picker = AgentPickerOverlay(
+            items: items, onScreen: SurfaceID(raw: 1), onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
+
+        let selected = picker.rowViews[picker.selected] as? AgentPickerOverlay.AgentRowView
+        #expect(selected?.item.summary == "First waiting")
+    }
+
     @Test func whenTheSelectedAgentLeaves_theNextOneIsSelected() {
         let picker = AgentPickerOverlay(
             items: closableFamily, onScreen: SurfaceID(raw: 1), onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
@@ -149,6 +165,7 @@ struct AgentPickerOverlayTests {
 
     @Test func aConfirm_leavesWithTheAgentItAsksAbout_andStaysWhenAnotherLeaves() {
         let picker = AgentPickerOverlay(items: closableFamily, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
+        picker.activateRow(at: 1)
         #expect(press(.closePane, in: picker))
         picker.presentConfirm(CloseWarning.prompt(closing: .tab)) {}
 

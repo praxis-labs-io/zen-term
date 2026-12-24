@@ -61,7 +61,7 @@ struct PickerExampleTests {
         sample.type("outage")
         #expect(sample.offers() == ["Focus Build the status page", "Focus Test outage alerts"])
         sample.type("")
-        for _ in 0..<3 { sample.press(#selector(NSResponder.moveDown(_:))) }
+        sample.press(#selector(NSResponder.moveDown(_:)))
         sample.pressReturn()
         sample.press(#selector(NSResponder.moveUp(_:)))
         sample.pressReturn()
