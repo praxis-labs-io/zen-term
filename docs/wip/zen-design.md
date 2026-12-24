@@ -34,7 +34,7 @@ Keep `zen` lean and move context-specific instructions into separate owned skill
 three example components. Start a design from it with:
 
 ```sh
-page-templates/new zen-design <folder>
+cp -R page-templates/zen-design <folder>
 zen pane open <folder>/index.html --split right
 ```
 

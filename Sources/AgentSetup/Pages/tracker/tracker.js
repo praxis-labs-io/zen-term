@@ -23,6 +23,7 @@ const show = (tab) => {
 };
 
 document.title = data.title;
+nav.hidden = !data.spec && !data.designs?.length;
 if (data.link) {
   const link = nav.querySelector('a');
   link.href = data.link.url;
@@ -36,5 +37,5 @@ if (data.designs?.length) mountDesigns(document.querySelector('#designs'), { gro
 const start = tabFor(location.hash.startsWith('#design=') ? 'designs' : sessionStorage.getItem(savedTab));
 if (start && !start.hidden) show(start);
 if (data.spec) {
-  await mountSpec(document.querySelector('#spec'), { src: data.spec, tickets: data.waves.flatMap((wave) => wave.items), designs: data.designs || [] });
+  await mountSpec(document.querySelector('#spec'), { src: data.spec, items: (data.groups || []).flatMap((group) => group.items), designs: data.designs || [] });
 }

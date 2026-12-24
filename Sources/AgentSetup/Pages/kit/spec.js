@@ -1,9 +1,9 @@
-// Renders a Markdown spec with ZenTerm's own renderer, then adds contents, live ticket links and design embeds.
+// Renders a Markdown spec with ZenTerm's own renderer, then adds contents, the states of the work items it names and design embeds.
 import { frame, fitFrames } from './designs.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const STATES = {
-  queued: ['Queued', 'ink-muted'], ready: ['Ready', 'ink-muted'], waiting: ['Waiting', 'ink-muted'], working: ['In Flight', 'working'], review: ['PR Open', 'done'],
+  queued: ['Queued', 'ink-muted'], ready: ['Ready', 'ink-muted'], waiting: ['Waiting', 'ink-muted'], working: ['In Flight', 'working'], review: ['In Review', 'done'],
   ship: ['Ready to Ship', 'done'], blocked: ['Blocked', 'blocked'], design: ['Needs Design', 'info'], done: ['Done', 'positive'], canceled: ['Canceled', 'ink-faint'],
 };
 
@@ -35,8 +35,8 @@ const render = async (host, source, vendor) => {
   return host.querySelector('.markdown');
 };
 
-const linkTickets = (article, tickets) => {
-  const byId = new Map(tickets.map((ticket) => [ticket.id, ticket]));
+const linkItems = (article, items) => {
+  const byId = new Map(items.filter((item) => item.id).map((item) => [item.id, item]));
   if (!byId.size) return;
   const ids = [...byId.keys()].map((id) => id.replace(/[^\w-]/g, '\\$&')).sort((a, b) => b.length - a.length);
   const pattern = new RegExp(`\\b(${ids.join('|')})\\b(?!-?\\d)`, 'g');
@@ -45,9 +45,10 @@ const linkTickets = (article, tickets) => {
   while (walker.nextNode()) nodes.push(walker.currentNode);
   nodes.forEach((node) => {
     const html = esc(node.data).replace(pattern, (id) => {
-      const ticket = byId.get(id);
-      const [word, role] = STATES[ticket.state] || ['', 'ink-faint'];
-      return `<a class="sp-ticket" href="${esc(ticket.url)}" title="${esc([ticket.title, word].filter(Boolean).join(' · '))}" style="--role: var(--zen-${role})">${id}</a>`;
+      const item = byId.get(id);
+      const [word, role] = STATES[item.state] || ['', 'ink-faint'];
+      const mark = `class="sp-item" title="${esc([item.title, word].filter(Boolean).join(' · '))}" style="--role: var(--zen-${role})"`;
+      return item.url ? `<a ${mark} href="${esc(item.url)}">${id}</a>` : `<span ${mark}>${id}</span>`;
     });
     if (html === esc(node.data)) return;
     const holder = document.createElement('template');
@@ -105,11 +106,11 @@ const addContents = (host, article) => {
 };
 
 /** Fills host with the spec at src. Needs markdown-it and Prism on the page, and ZenTerm's renderer in vendor. */
-export const mountSpec = async (host, { src, tickets = [], designs = [], vendor = 'vendor' }) => {
+export const mountSpec = async (host, { src, items = [], designs = [], vendor = 'vendor' }) => {
   host.classList.add('sp');
   const article = await render(host, await text(src), vendor);
   article.querySelectorAll('a').forEach((a) => { if (!/^https?:/.test(a.getAttribute('href'))) a.replaceWith(a.textContent); });
-  linkTickets(article, tickets);
+  linkItems(article, items);
   embedDesigns(article, designs);
   addContents(host, article);
   const refresh = () => {

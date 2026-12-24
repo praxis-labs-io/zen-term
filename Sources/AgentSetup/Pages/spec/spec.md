@@ -11,7 +11,7 @@ One or two sentences that say what changes for the user.
 
 ## How it works
 
-EX-1 builds this part. A ticket in `data.json` becomes a link with its state.
+EX-1 builds this part. An id that `data.json` lists shows a dot for its state.
 
 ```mermaid
 flowchart LR
@@ -31,9 +31,9 @@ const example = { id: 'EX-1', state: 'working' };
 - [x] A finished line.
 - [ ] A line still to do.
 
-## Tickets
+## Parts
 
-| Ticket | Change | Waits on |
+| Part | Change | Waits on |
 | --- | --- | --- |
 | EX-1 | First part | |
 | EX-2 | Second part | EX-1 |

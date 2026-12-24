@@ -1,5 +1,7 @@
 [hidden] { display: none !important; }
 body { padding: 0; --bar-height: 46px; }
+body:has(> nav[hidden]) { --bar-height: 0px; }
+body:has(> nav:not([hidden])) .zv-link { display: none; }
 a { color: var(--zen-accent); }
 
 body > nav { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: var(--zen-space-4); max-width: 760px; height: var(--bar-height); padding: 0 var(--zen-space-16); margin: auto; background: var(--zen-background); border-bottom: var(--zen-hairline) solid var(--zen-divider); }

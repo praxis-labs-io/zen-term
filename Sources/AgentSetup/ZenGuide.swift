@@ -11,7 +11,7 @@ public enum ZenGuide: String, CaseIterable, Sendable {
         case .run: "start a server, a build, tests or any long command, and wait on it"
         case .helpers: "start, wait on, answer and close helper agents, and send text to a pane"
         case .pages: "open and read web pages, or have the user sign in or confirm in one"
-        case .show: "show the user a spec, a tracker, a preview or a choice between options"
+        case .show: "make and show a tracker, a spec, designs, a preview or a choice between options"
         case .machines: "run something on another machine"
         case .awake: "keep the Mac awake for long work"
         case .layout: "address, close and resize panes, tabs, workspaces and worktrees"

@@ -120,7 +120,7 @@ declared resource roots, because a glob over `Sources` is what lets a new one hi
 ```sh
 grep -n 'copy(' Package.swift   # the authority; add any root missing below
 find -L Sources/ZenTerm/Resources Sources/ZenTerm/Themes Sources/ZenTerm/Shaders \
-        Sources/TerminalKit/Resources -type f \
+        Sources/TerminalKit/Resources Sources/AgentSetup/Pages -type f \
     | sed -e 's|\(ghostty-resources/ghostty/[a-z-]*\)/.*|\1/…|' | sort -u
 ```
 
@@ -132,6 +132,11 @@ Every file here owes a notice unless we authored it, and so does artwork drawn i
 app icon is Lucide's `origami` in `icon/make-icon.swift` (it also ships as `Resources/origami.svg`).
 Ghostty's terminfo is ghostty's own and rides its MIT entry; `bash-preexec.sh` sits inside the
 same tree and does not.
+
+`Sources/AgentSetup/Pages/markdown` holds the Markdown renderer: markdown-it, Prism and Mermaid. It ships in the app,
+beside each Linux `zen`, and in every page `zen page new` makes for a spec, where the app's notices file does not
+reach. So that folder carries its own `THIRD-PARTY-NOTICES.md`, with the same entries word for word, and a test fails
+when the two differ. Change both when one of those libraries moves.
 
 No root is known-uncovered as of this writing. The last one was
 `Sources/ZenTerm/Themes`.

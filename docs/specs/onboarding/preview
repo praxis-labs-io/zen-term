@@ -7,7 +7,7 @@ resources=Sources/ZenTerm/Resources
 preview=.build/onboarding-preview
 mkdir -p "$preview/kit"
 cp "$source_dir"/{index.html,*.js,*.css,*.ttf,OFL.txt,waves.json} "$preview/"
-cp "$source_dir"/kit/{renderer.js,zen-kit.css} "$resources/markdown/markdown-it.min.js" "$preview/kit/"
+cp "$source_dir"/kit/{renderer.js,zen-kit.css} Sources/AgentSetup/Pages/markdown/markdown-it.min.js "$preview/kit/"
 cp "$resources"/{claude,pi-agent,antigravity}.svg docs/release-notes/v2.1.0.md "$preview/"
 sips -s format png -z 512 512 icon/AppIcon.icns --out "$preview/app-icon.png" >/dev/null
 exec zen pane open "$preview/index.html" --name onboarding-preview "$@"

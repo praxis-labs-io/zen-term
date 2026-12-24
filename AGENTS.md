@@ -26,9 +26,11 @@ holds, and add its row here. The website, the README and published links read `d
 `docs/release-notes/` and the reference docs by path, so moving one breaks a link outside this
 repo.
 
-**`page-templates/` is not a doc folder.** It holds pages an agent copies and fills in: a tracker,
-a spec, a designs page and a design canvas. Its instructions are in `page-templates/AGENTS.md`.
-Start any of those from one.
+**A tracker, a spec page, a designs page or a page of another kind starts from `zen page new`.** The
+templates ship with the app, in `Sources/AgentSetup/Pages`, and `zen guide show` says which to
+pick. Each is a starting point: change the copy to what was asked for. **`page-templates/` is not a
+doc folder.** It holds the design canvas, `zen-design`, which does not ship. Its instructions are in
+`page-templates/AGENTS.md`.
 
 ### Reference docs
 

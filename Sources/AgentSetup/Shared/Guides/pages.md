@@ -32,7 +32,8 @@ zen pane close app                             # once you have what you need
 - A page opens in a tab behind the one showing. Pass `--split right` or
   `--split down` when the user should watch it beside you, such as a page you
   change as you work. A float cannot split; open a tab instead.
-  `--focus` shows it, only when the user asked to see it.
+  `--focus` moves the user to it. Pass it only when the user asked to be taken
+  there. Asking to see or track something is met by opening the page.
 - A page split beside a pane on another machine (`--split` with `--pane`)
   belongs to that machine, so `localhost` is that machine's. It loads through
   a forward on the machine's ssh login, and its `url` keeps the machine's
@@ -74,9 +75,9 @@ zen pane close app                             # once you have what you need
   agent session. Other pages return `not_found`.
 - Name every page you open. Close one you opened to read once you have its
   content, as you close a helper. Leave one you showed the user open.
-- A page you open closes when your pane closes. Pass `--outlive-parent`
-  when a page should stay open after your pane closes, such as a tracker, doc
-  or report the user keeps. A drawer page still closes when its tab closes.
+- A page you open closes when your pane closes. Pass `--outlive-parent` only
+  when the user asks for the page to stay open after your session ends. A
+  drawer page still closes when its tab closes.
   `--float` does not take `--outlive-parent`.
 
 ## Hand the user a page to act on

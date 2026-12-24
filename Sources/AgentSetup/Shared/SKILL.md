@@ -1,6 +1,6 @@
 ---
 name: zen
-description: Use ZenTerm's zen CLI to see and control the terminal you run in. Start helper agents and long-running commands in panes and wait on them, list windows, workspaces, tabs and panes, read a pane's text, open panes, tabs and workspaces, type into a pane, open, navigate and read web pages in panes, run helpers on another machine, and create or remove worktrees. Use when a session runs inside ZenTerm ($HC_TERMINAL_ID is set), when handing work to helper agents the user can watch, when looking at a web page, a local dev server, a local HTML file or a web search, or when asked to control ZenTerm panes, tabs, workspaces, machines or worktrees.
+description: Use ZenTerm's zen CLI to see and control the terminal you run in. Start helper agents and long-running commands in panes and wait on them, list windows, workspaces, tabs and panes, read a pane's text, open panes, tabs and workspaces, type into a pane, open, navigate and read web pages in panes, run helpers on another machine, and create or remove worktrees. Use when a session runs inside ZenTerm ($HC_TERMINAL_ID is set), when handing work to helper agents the user can watch, when looking at a web page, a local dev server, a local HTML file or a web search, when the user asks to track work, see status or progress, or see a tracker, status board, spec, plan, designs, dashboard or comparison ("track this", "give me a status board", "show me the spec", "let me see the designs"), or when asked to control ZenTerm panes, tabs, workspaces, machines or worktrees.
 ---
 
 # zen (ZenTerm)
@@ -21,7 +21,7 @@ zen help <command> <verb>    # exact arguments, e.g. zen help pane run
 | start a server, a build, tests or any long command | `zen guide run` |
 | start, wait on, answer or close a helper agent | `zen guide helpers` |
 | open or read a web page, or have the user sign in or confirm in one | `zen guide pages` |
-| show the user a spec, tracker, preview or a choice between options | `zen guide show` |
+| track work, or show a tracker, status board, spec, designs, preview or choice between options | `zen guide show` |
 | run something on another machine | `zen guide machines` |
 | start long work while the user is away | `zen guide awake` |
 | change panes, tabs, workspaces or worktrees | `zen guide layout` |
@@ -46,6 +46,9 @@ and how your own shell tool should run a wait. In Antigravity, run
   run it the way `zen context` says your shell tool should.
 - Work that the user would scan, such as a spec, a comparison or a preview, opens
   as a page. Answers, short lists and status stay in chat.
+- A tracker, a spec page or a designs page starts from `zen page new`, which
+  `zen guide show` explains. A request to track work or see its status is one for
+  a page, whatever tools the user's work lives in.
 - Everything else uses your own tools. Don't use `zen` for a quick command, a
   file you read or a search.
 

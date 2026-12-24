@@ -887,6 +887,10 @@ the extension and skill earlier builds installed, and leaves that out, since tha
 `zen guide [<topic>]` prints Markdown that ships with `zen`: how to do one kind of work (`run`, `helpers`, `pages`,
 `show`, `machines`, `awake`, `layout`), the zen skill (`skill`), or how to set up an agent `zen setup` doesn't cover
 (`harness`). Without a topic it lists them. An unknown topic is a usage error that names them. It reads no socket.
+`zen page new <template> <folder>` copies a page template that ships with `zen` (`tracker`, `spec`, `designs` or
+`blank`) into a new folder, and prints the path of its `index.html` and a line that names its `RECIPE.md`. It opens
+nothing and reads no socket. An unknown template is a usage error that lists them. It exits 1 when the folder exists,
+and writes nothing there.
 `zen context --agent agy --hook-json` returns the same message as Antigravity SessionStart
 JSON: `{"injectSteps":[{"systemMessage":{"systemMessage":"..."}}]}`. It reads the hook's input from
 stdin and prints nothing when `rootConversationId` differs from `conversationId`, a built-in subagent.
