@@ -4,7 +4,7 @@ enum FolioDocument: String {
     case app, design
     case card = "app mini"
 
-    @concurrent nonisolated func data() async -> Data? {
+    private nonisolated static let template: String? = {
         guard var html = PageTheme.resource("folio", "html", in: "page-examples") else { return nil }
         for weight in ["regular", "semibold"] {
             guard
@@ -15,6 +15,11 @@ enum FolioDocument: String {
             html = html.replacingOccurrences(
                 of: "{{\(weight.uppercased())}}", with: "data:font/ttf;base64," + data.base64EncodedString())
         }
-        return Data(html.replacingOccurrences(of: "{{MODE}}", with: rawValue).utf8)
+        return html
+    }()
+
+    @concurrent nonisolated func data() async -> Data? {
+        guard let template = Self.template else { return nil }
+        return Data(template.replacingOccurrences(of: "{{MODE}}", with: rawValue).utf8)
     }
 }
