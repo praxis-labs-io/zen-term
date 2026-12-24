@@ -14,6 +14,7 @@ enum ThemeCatalog {
 
     static let bundled: [(token: String, displayName: String, isDark: Bool)] = [
         (defaultThemeName, "Zen Ink", true),
+        ("zen-paper", "Zen Paper", false),
         ("rose-pine-zen", "Rosé Pine Zen", true),
         ("rose-pine", "Rosé Pine", true),
         ("rose-pine-moon", "Rosé Pine Moon", true),

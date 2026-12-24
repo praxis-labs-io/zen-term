@@ -6,8 +6,10 @@ enum ChromeThemeDeriver {
         let accentSlot = accent ?? .themeDefault
         let accent = accentSlot.color(in: terminal)
         let warning = AccentSlot.yellow.color(in: terminal)
+        let frame = frame(for: terminal)
         return ChromeTheme(
             background: terminal.background,
+            frame: frame,
             foreground: terminal.foreground,
             info: AccentSlot.blue.color(in: terminal),
             warning: warning,
@@ -21,6 +23,7 @@ enum ChromeThemeDeriver {
             positive: AccentSlot.green.color(in: terminal),
             cursor: accent,
             fillScale: fillScale(for: terminal),
+            stateFillScale: terminal.background.isDark ? 1 : lightStateFill,
             overlayShadowAlpha: shadowAlpha(on: terminal.background, tier: .overlay),
             floatShadowAlpha: shadowAlpha(on: terminal.background, tier: .float),
             modalShadowAlpha: shadowAlpha(on: terminal.background, tier: .modal),
@@ -30,7 +33,68 @@ enum ChromeThemeDeriver {
             chipRaised: raisedFill(for: terminal, lifting: chipLightening),
             deepenedHues: AccentSlot.allCases.sorted { $0.ansiIndex < $1.ansiIndex }
                 .map { deepened($0.color(in: terminal)) },
-            deepenedWarning: deepened(warning))
+            deepenedWarning: deepened(warning),
+            faintInkAlpha: inkAlpha(.faint, of: terminal, on: frame),
+            mutedInkAlpha: inkAlpha(.muted, of: terminal, on: frame),
+            subtleInkAlpha: inkAlpha(.subtle, of: terminal, on: frame))
+    }
+
+    // L* a light window's shell sits below its panes, so a pane reads as a sheet lying on it.
+    static let frameShade = 3.0
+
+    static let lightStateFill: CGFloat = 0.7
+
+    static func frame(for terminal: TerminalTheme) -> TerminalColor {
+        let background = terminal.background
+        guard !background.isDark else { return background }
+        let base = lightness(of: background)
+        var low = 0.0
+        var high = 1.0
+        for _ in 0..<40 {
+            let mid = (low + high) / 2
+            if base - lightness(of: blend(black, background, mid)) < frameShade { low = mid } else { high = mid }
+        }
+        return blend(black, background, high)
+    }
+
+    // WCAG's floors for a graphic, body text and enhanced text, held where a theme's own contrast reaches them.
+    static func inkContrastFloor(_ level: ChromeTheme.InkLevel) -> Double {
+        switch level {
+        case .faint: return 3
+        case .muted: return 4.5
+        case .subtle: return 7
+        case .normal: return 1
+        }
+    }
+
+    // Each level's contrast on Zen Ink, as a power of the full ink's: the share a light theme's level takes of its own.
+    static func inkContrastShare(_ level: ChromeTheme.InkLevel) -> Double {
+        let reference = Theme.zenInk
+        let ink = blend(reference.foreground, reference.background, Double(level.alpha))
+        return log(contrastRatio(ink, reference.background))
+            / log(contrastRatio(reference.foreground, reference.background))
+    }
+
+    static func inkContrastGoal(_ level: ChromeTheme.InkLevel, full: Double) -> Double {
+        let share = inkContrastShare(level)
+        let above = ChromeTheme.InkLevel.allCases.drop { $0 != level }.dropFirst().first ?? level
+        let ceiling = pow(full, (share + inkContrastShare(above)) / 2)
+        return min(max(pow(full, share), inkContrastFloor(level)), ceiling)
+    }
+
+    static func inkAlpha(_ level: ChromeTheme.InkLevel, of terminal: TerminalTheme, on ground: TerminalColor)
+        -> CGFloat
+    {
+        guard !terminal.background.isDark, level != .normal else { return level.alpha }
+        let goal = inkContrastGoal(level, full: contrastRatio(terminal.foreground, ground))
+        var low = Double(level.alpha)
+        var high = 1.0
+        guard contrastRatio(blend(terminal.foreground, ground, low), ground) < goal else { return level.alpha }
+        for _ in 0..<40 {
+            let mid = (low + high) / 2
+            if contrastRatio(blend(terminal.foreground, ground, mid), ground) < goal { low = mid } else { high = mid }
+        }
+        return CGFloat(high)
     }
 
     private static func onAccent(for accent: TerminalColor, in terminal: TerminalTheme) -> TerminalColor {
@@ -65,7 +129,7 @@ enum ChromeThemeDeriver {
 
     static func shadowAlpha(on background: TerminalColor, tier: FloatShadow.Tier) -> CGFloat {
         let cap = Double(tier.maxAlpha)
-        let goal = Double(tier.darkening)
+        let goal = Double(background.isDark ? tier.darkening : tier.lightDarkening)
         let base = lightness(of: background)
         guard base - lightness(of: background, shadedBy: cap) >= goal else { return tier.maxAlpha }
         var low = 0.0

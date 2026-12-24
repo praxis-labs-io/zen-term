@@ -5,19 +5,29 @@ final class OutsideShadowView: NSView {
     private let tier: FloatShadow.Tier
     private(set) var color: NSColor
     var outset: CGFloat = 0 { didSet { needsDisplay = true } }
+    private var edges: [NSLayoutConstraint] = []
     var cornerRadius: CGFloat = 0 { didSet { needsDisplay = true } }
-    private let blur: CGFloat
-    private let offset: NSSize
 
     init(tier: FloatShadow.Tier) {
         self.tier = tier
         color = FloatShadow.color(tier)
-        blur = tier.contextBlur
-        offset = tier.offset
         super.init(frame: .zero)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    // Pins the view around `card` with the room the theme's shadow needs, and again after a theme change.
+    func surround(_ card: NSView) {
+        NSLayoutConstraint.deactivate(edges)
+        outset = FloatShadow.room(tier, on: Theme.current.chrome.background)
+        edges = [
+            leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: -outset),
+            trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: outset),
+            topAnchor.constraint(equalTo: card.topAnchor, constant: -outset),
+            bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: outset),
+        ]
+        NSLayoutConstraint.activate(edges)
+    }
 
     func reapplyTheme() {
         color = FloatShadow.color(tier)
@@ -38,7 +48,8 @@ final class OutsideShadowView: NSView {
         context.addRect(bounds)
         context.addPath(path)
         context.clip(using: .evenOdd)
-        context.setShadow(offset: offset, blur: blur, color: color.cgColor)
+        let cast = FloatShadow.cast(tier, on: Theme.current.chrome.background)
+        context.setShadow(offset: cast.offset, blur: cast.blur * FloatShadow.contextBlurScale, color: color.cgColor)
         // swiftlint:disable:next raw_alpha - the card is clipped out, so only the fill's full opacity sets the shadow strength
         context.setFillColor(color.withAlphaComponent(1).cgColor)
         context.addPath(path)

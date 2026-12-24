@@ -47,11 +47,17 @@ Text and icons take `chrome.ink(_:)`, never an alpha. Four weights, no fifth:
 
 A site that wants a weight between two of these has too many tiers.
 
+On a light theme each weight is stronger than its dark alpha, solved per theme so it holds
+the contrast it holds on Zen Ink: on Zen Paper, 3:1 for `.faint`, 4.5:1 for `.muted` and 7:1
+for `.subtle`, on the window shell and on a pane. Read a weight's alpha from
+`chrome.inkAlpha(_:)`, never from the level.
+
 ### Fills
 
 Three ways in, never a raw alpha:
 
 - **A control's interactive states** take a tier, `chrome.fill(.rest / .hover / .active)`.
+  A light theme draws them lighter than a dark one, since dark ink reads heavier on paper.
 - **Structural fills** (a divider, a border, a swatch ring) take `chrome.fill(alpha:)`
   with `ChromeTheme.hairline`, `.border`, `.divider` (the toolbar's group dividers) or `.swatchRing`.
 - **A role-toned surface behind text** takes `chrome.tint(_:alpha:)` with `ChromeTheme.badgeTint`
@@ -229,15 +235,20 @@ theme in `ChromeThemeDeriver`: toward the foreground on a dark theme, toward whi
 clamping where there is no room left. A dark float stops halfway to its ink, so text on it stays legible. The overlay lifts most, since it opens on other floats. A
 tool float's terminal host keeps the terminal background.
 
+On a light theme the window shell (`chrome.frame`) sits a step darker than `background`, so
+a pane reads as a sheet lying on it, and a shadow takes the shape macOS casts: wide, soft
+and falling well below its card (`FloatShadow.cast(_:on:)`), since a light window shows it
+whole. A dark theme's shell is its background, and its 1pt edge carries the depth.
+
 | Tier | For |
 |---|---|
 | `.overlay` | Anything anchored: popovers, dropdowns, tooltips, hover cards, the tooltip under a drag |
 | `.float` | Toasts, cards, the floating sidebar, tool floats |
 | `.modal` | Modals. `CardChrome`'s default |
 
-A drawn shadow (one outside a see-through card) is an `OutsideShadowView(tier:)`, which reads
-the tier's `color`, `contextBlur` and `offset`. The room around the card it paints into is
-the tier's `reach`.
+A drawn shadow (one outside a see-through card) is an `OutsideShadowView(tier:)`, pinned
+around its card with `surround(_:)`. The room it paints into is `FloatShadow.room(_:on:)`:
+the tier's `reach` on a dark theme, more on a light one.
 
 While a tool float or float pane is up, each pane under it fades toward its own background
 through `PaneVeilView`, at `ChromeTheme.paneVeil` as a layer opacity. The gaps between panes

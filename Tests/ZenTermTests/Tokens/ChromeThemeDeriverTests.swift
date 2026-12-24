@@ -251,8 +251,8 @@ final class ChromeThemeDeriverTests: XCTestCase {
 
     func test_theShadowSolve_matchesTheCalibration() throws {
         let calibration: [(hex: String, overlay: CGFloat, float: CGFloat, modal: CGFloat)] = [
-            ("#faf4ed", 0.0816, 0.1391, 0.2071),
-            ("#8c8fa1", 0.1254, 0.2130, 0.3158),
+            ("#faf4ed", 0.1276, 0.1505, 0.2015),
+            ("#8c8fa1", 0.18, 0.2303, 0.3074),
             ("#2e3440", 0.18, 0.30, 0.38),
             ("#080808", 0.18, 0.30, 0.38),
         ]
@@ -405,6 +405,98 @@ final class ChromeThemeDeriverTests: XCTestCase {
             ChromeThemeDeriver.contrastRatio(white, lighter), ChromeThemeDeriver.solidGlyphContrast,
             "one step lighter than the tile still fails, so the hue darkened no further than it had to")
         XCTAssertLessThan(tile.red, pale.red)
+    }
+
+    func test_everyDarkTheme_keepsTheTokenInk_itsBackgroundAsFrame_andFullStateFills() throws {
+        var checked = 0
+        for (token, terminal) in try Self.bundledTerminals.get() where terminal.background.isDark {
+            let chrome = ChromeThemeDeriver.derive(from: terminal)
+            for level in ChromeTheme.InkLevel.allCases {
+                XCTAssertEqual(chrome.inkAlpha(level), level.alpha, "\(token) \(level)")
+            }
+            XCTAssertEqual(chrome.frame, terminal.background, token)
+            XCTAssertEqual(chrome.stateFillScale, 1, token)
+            checked += 1
+        }
+        XCTAssertGreaterThan(checked, 40)
+    }
+
+    func test_zenPaper_holdsEveryInkFloor_onItsShellAndItsPanes() throws {
+        let chrome = ChromeThemeDeriver.derive(from: try zenPaper())
+        for ground in [chrome.frame, chrome.background] {
+            for level in ChromeTheme.InkLevel.allCases {
+                let ink = try XCTUnwrap(rgb(ChromeTheme.surface(tint: chrome.ink(level), over: ground.nsColor)))
+                XCTAssertGreaterThanOrEqual(
+                    ChromeThemeDeriver.contrastRatio(ink, ground), ChromeThemeDeriver.inkContrastFloor(level) - 0.05,
+                    "\(level) on \(ground.hex)")
+            }
+        }
+    }
+
+    func test_everyLightTheme_keepsItsInkLevelsApart_andNeverBelowADarkThemes() throws {
+        var checked = 0
+        for (token, terminal) in try Self.bundledTerminals.get() where !terminal.background.isDark {
+            let chrome = ChromeThemeDeriver.derive(from: terminal)
+            let alphas = ChromeTheme.InkLevel.allCases.map(chrome.inkAlpha)
+            XCTAssertEqual(alphas, alphas.sorted(), token)
+            XCTAssertEqual(Set(alphas).count, alphas.count, "\(token) collapsed two ink levels")
+            for level in ChromeTheme.InkLevel.allCases {
+                XCTAssertGreaterThanOrEqual(chrome.inkAlpha(level), level.alpha, "\(token) \(level)")
+            }
+            checked += 1
+        }
+        XCTAssertGreaterThan(checked, 15)
+    }
+
+    func test_aLightTheme_shadesItsShellBelowItsPanes_andStepsItsStateFillsDown() throws {
+        let terminal = try zenPaper()
+        let chrome = ChromeThemeDeriver.derive(from: terminal)
+        XCTAssertEqual(
+            ChromeThemeDeriver.lightness(of: terminal.background) - ChromeThemeDeriver.lightness(of: chrome.frame),
+            ChromeThemeDeriver.frameShade, accuracy: 0.5)
+        XCTAssertEqual(chrome.stateFillScale, ChromeThemeDeriver.lightStateFill)
+        let dark = ChromeThemeDeriver.derive(from: Theme.zenInk)
+        for level in ChromeTheme.FillLevel.allCases {
+            XCTAssertLessThan(chrome.fill(level).alphaComponent, dark.fill(level).alphaComponent, "\(level)")
+        }
+        XCTAssertEqual(
+            chrome.fill(alpha: ChromeTheme.border).alphaComponent, dark.fill(alpha: ChromeTheme.border).alphaComponent,
+            accuracy: 0.0001, "a border is structure, not state")
+    }
+
+    func test_zenPaper_holdsBodyTextContrast_inEveryTextSlot() throws {
+        let terminal = try zenPaper()
+        let frame = ChromeThemeDeriver.frame(for: terminal)
+        for slot in 1...15 {
+            XCTAssertGreaterThanOrEqual(
+                ChromeThemeDeriver.contrastRatio(terminal.ansi[slot], terminal.background), 4.5, "slot \(slot)")
+        }
+        for slot in 1...7 {
+            XCTAssertGreaterThanOrEqual(
+                ChromeThemeDeriver.contrastRatio(terminal.ansi[slot], frame), 4.5, "slot \(slot) on the shell")
+        }
+        XCTAssertGreaterThanOrEqual(
+            ChromeThemeDeriver.contrastRatio(terminal.foreground, terminal.selectionBackground), 7)
+    }
+
+    func test_aDarkThemesShadow_isItsTierAsWritten_andALightOnesFitsTheRoomItReserves() throws {
+        let paper = try zenPaper().background
+        for tier in FloatShadow.Tier.allCases {
+            let dark = FloatShadow.cast(tier, on: Theme.zenInk.background)
+            XCTAssertEqual(dark.blur, tier.blur)
+            XCTAssertEqual(dark.offset, tier.offset)
+            XCTAssertEqual(FloatShadow.room(tier, on: Theme.zenInk.background), tier.reach)
+            let light = FloatShadow.cast(tier, on: paper)
+            XCTAssertGreaterThan(light.blur, tier.blur)
+            XCTAssertGreaterThanOrEqual(
+                FloatShadow.room(tier, on: paper),
+                light.blur * FloatShadow.contextBlurScale + abs(light.offset.height),
+                "\(tier) is drawn past the room its card reserves, which clips it to a hard edge")
+        }
+    }
+
+    private func zenPaper() throws -> TerminalTheme {
+        try XCTUnwrap(try Self.bundledTerminals.get().first { $0.token == "zen-paper" }?.terminal)
     }
 
     private func rgb(_ color: NSColor) -> TerminalColor? {

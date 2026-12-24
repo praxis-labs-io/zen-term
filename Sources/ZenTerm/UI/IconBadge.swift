@@ -110,7 +110,7 @@ final class IconBadge: NSView, ThemeReapplying {
         case .neutral, .muted, .faint, .purpose, .accent, .warning:
             break
         }
-        let alpha = look == .faint ? ChromeTheme.InkLevel.faint.alpha : 1
+        let alpha = look == .faint ? chrome.inkAlpha(.faint) : 1
         let white = ChromeThemeDeriver.whiteGlyph.nsColor
         let hue: TerminalColor? =
             switch look {

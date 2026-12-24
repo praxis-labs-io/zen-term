@@ -214,6 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainMenu.install()
 
         AppConfig.loadAtLaunch()
+        applyThemeAppearance()
         terminalServer = ServerIdentity.current()
         flavorInstances = FlavorInstances.forCurrentFlavor()
         MotionConfig.apply(GeneralConfig.current.reduceMotion)
@@ -295,6 +296,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return }
                 let change = ConfigChange.from(note)
                 self.configApplier.apply(change)
+                if change.contains(.theme) { self.applyThemeAppearance() }
                 if change.contains(.keepAwake) { self.keepAwake.settingsChanged() }
             }
         }
@@ -302,6 +304,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateController?.start()
 
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    // Unset, the window blur, menus and pages follow the Mac, and a dark Mac greys a light theme.
+    private func applyThemeAppearance() {
+        NSApp.appearance = Theme.current.chrome.background.isDark ? nil : NSAppearance(named: .aqua)
     }
 
     private func wireKeys() {

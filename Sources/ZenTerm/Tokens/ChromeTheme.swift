@@ -3,6 +3,8 @@ import TerminalKit
 
 struct ChromeTheme: Equatable {
     let background: TerminalColor
+    // The window shell behind the panes. A dark theme's is its background, lifted by the blur behind the window.
+    let frame: TerminalColor
     let foreground: TerminalColor
     let info: TerminalColor
     let warning: TerminalColor
@@ -17,6 +19,8 @@ struct ChromeTheme: Equatable {
     let cursor: TerminalColor
     /// Per theme: foreground to background separation runs 0.40 to 0.94, so a constant alpha is not a constant border.
     let fillScale: CGFloat
+    // Dark ink over a light window reads heavier than light ink over a dark one at the same alpha.
+    let stateFillScale: CGFloat
     let overlayShadowAlpha: CGFloat
     let floatShadowAlpha: CGFloat
     let modalShadowAlpha: CGFloat
@@ -27,6 +31,10 @@ struct ChromeTheme: Equatable {
     // Every ANSI slot by its index, deepened for a solid chip's tile (`ChromeThemeDeriver.deepened`).
     let deepenedHues: [TerminalColor]
     let deepenedWarning: TerminalColor
+    // Per theme: dark ink on a light window holds less contrast than light ink on a dark one at the same alpha.
+    let faintInkAlpha: CGFloat
+    let mutedInkAlpha: CGFloat
+    let subtleInkAlpha: CGFloat
     // Lifts fills and tints only; above `1 / inkBoost` a level clamps to opaque.
     static let inkBoost: CGFloat = 1.15
 
@@ -36,6 +44,7 @@ struct ChromeTheme: Equatable {
         case subtle
         case normal
 
+        // A dark theme's strength, and the least a light theme takes (`ChromeTheme.inkAlpha(_:)`).
         var alpha: CGFloat {
             switch self {
             case .faint: return 0.41
@@ -50,8 +59,17 @@ struct ChromeTheme: Equatable {
         deepenedHues[slot.ansiIndex]
     }
 
+    func inkAlpha(_ level: InkLevel) -> CGFloat {
+        switch level {
+        case .faint: return faintInkAlpha
+        case .muted: return mutedInkAlpha
+        case .subtle: return subtleInkAlpha
+        case .normal: return level.alpha
+        }
+    }
+
     func ink(_ level: InkLevel) -> NSColor {
-        foreground.nsColor.withAlphaComponent(level.alpha)
+        foreground.nsColor.withAlphaComponent(inkAlpha(level))
     }
 
     var focusRing: NSColor { ink(.muted) }
@@ -71,7 +89,7 @@ struct ChromeTheme: Equatable {
     }
 
     func fill(_ level: FillLevel) -> NSColor {
-        fill(alpha: level.alpha)
+        fill(alpha: level.alpha * stateFillScale)
     }
 
     func fill(_ level: FillLevel, over base: FillLevel) -> NSColor {

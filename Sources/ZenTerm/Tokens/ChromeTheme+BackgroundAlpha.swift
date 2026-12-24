@@ -3,7 +3,7 @@ import TerminalKit
 
 extension ChromeTheme {
     var backdropTint: NSColor {
-        background.nsColor.withAlphaComponent(GeneralConfig.current.backdropAlpha)
+        frame.nsColor.withAlphaComponent(GeneralConfig.current.backdropAlpha)
     }
 
     func translucentBackground(over override: TerminalColor?) -> NSColor {
