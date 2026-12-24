@@ -89,11 +89,13 @@ enum PaneSnapshot {
         guard isInShownTab(), let chrome = PaneGeometry.chrome(of: content), isShowing(chrome, in: window) else {
             throw notShowing(token)
         }
-        let rect = chrome.convert(chrome.bounds, to: nil)
+        let rect: CGRect
         let image: CGImage
         let scale: CGFloat
         do {
-            (image, scale) = try await capture(window)
+            let filter = try await settled { try await filter(matching: window) }
+            rect = chrome.convert(chrome.bounds, to: nil)
+            (image, scale) = try await capture(filter)
         } catch {
             throw cause(of: error, isScreenLocked: isScreenLocked())
         }
@@ -143,7 +145,20 @@ enum PaneSnapshot {
         return session?["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
 
-    private static func capture(_ window: NSWindow) async throws -> (CGImage, CGFloat) {
+    // macOS reports a resized window's old size for a moment, so the two sizes are measured again before that fails.
+    static func settled<Measured>(
+        attempts: Int = 10, pause: () async throws -> Void = { try await Task.sleep(for: .milliseconds(100)) },
+        measure: () async throws -> Measured?
+    ) async throws -> Measured {
+        for attempt in 1...attempts {
+            if let measured = try await measure() { return measured }
+            if attempt < attempts { try await pause() }
+        }
+        throw ControlError(.failed, "The window moved while it was captured.")
+    }
+
+    // Nil while macOS and AppKit disagree on the window's size.
+    private static func filter(matching window: NSWindow) async throws -> SCContentFilter? {
         let content = try await SCShareableContent.currentProcess
         guard let number = CGWindowID(exactly: window.windowNumber),
             let shared = content.windows.first(where: { $0.windowID == number })
@@ -151,9 +166,10 @@ enum PaneSnapshot {
             throw ControlError(.failed, "The window could not be captured.")
         }
         let filter = SCContentFilter(desktopIndependentWindow: shared)
-        guard filter.contentRect.size == window.frame.size else {
-            throw ControlError(.failed, "The window moved while it was captured.")
-        }
+        return filter.contentRect.size == window.frame.size ? filter : nil
+    }
+
+    private static func capture(_ filter: SCContentFilter) async throws -> (CGImage, CGFloat) {
         let scale = CGFloat(filter.pointPixelScale)
         let configuration = SCStreamConfiguration()
         configuration.width = Int(filter.contentRect.width * scale)
