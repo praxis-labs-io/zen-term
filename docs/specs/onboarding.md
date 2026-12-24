@@ -31,7 +31,7 @@ Only Continue and Back change steps. Demos don't gate progress. Skip Setup leave
 
 ### Welcome
 
-Use the production app icon, centered, with the mark and type as one composition. Show **Welcome to ZenTerm**, then **One workspace for you and your agents.** A dimensional **Get Started** button waits for a click or Return. No timeout and no other action required. The workspace loop must not start behind the welcome.
+Center the production icon and type as one composition. On light themes, use the production tile’s silhouette with a dimensional light surface and the trace’s accent for the mark, from the soft resolve through the finish. Dark themes use the production artwork. Show **Welcome to ZenTerm**, then **One workspace for you and your agents.** A dimensional **Get Started** button waits for a click or Return. No timeout and no other action required. The workspace loop must not start behind the welcome.
 
 - Particles converge along the four growing strokes of the mark as two ribbons meet behind it. The trace and the icon share the production mark's contour and tilt as the icon resolves around it. The icon settles with a small overshoot, then catches one diagonal glimmer and a highlight on the upper corner.
 - The title and subtitle follow the icon. The button arrives last. Hold the finished composition. Keep the ribbons and halo at their final size throughout. Keep the meeting point fixed behind the icon. Draw the strands inward from both window edges at staggered speeds so they meet as the mark forms. Vary the curvature across strands as they drift, without a separate vertical bounce. At rest, slow, low-amplitude waves and particles changing brightness, not a repeated entrance. Let the background extend behind the text without a visible cutoff.

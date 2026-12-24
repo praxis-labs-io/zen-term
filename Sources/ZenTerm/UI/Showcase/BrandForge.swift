@@ -9,7 +9,7 @@ final class BrandForge {
     init() {
         layer.bounds = CGRect(x: 0, y: 0, width: 512, height: 512)
         var sparks: [Particle] = []
-        for (index, path) in Self.mark().enumerated() {
+        for (index, path) in Self.mark(scale: ChromeMetrics.Brand.markScale).enumerated() {
             let trace = CAShapeLayer()
             trace.frame = layer.bounds
             trace.path = path
@@ -154,8 +154,7 @@ final class BrandForge {
 
     // The icon/make-icon.swift centerlines in drawing order. Keep the short bevel between
     // the two lower-right arcs: the diagonal ends on that edge, not outside its rounded join.
-    private static func mark() -> [CGPath] {
-        let scale = ChromeMetrics.Brand.markScale
+    nonisolated static func mark(scale: CGFloat) -> [CGPath] {
         func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
             CGPoint(x: 256 + (x - 11.81554445) * scale, y: 256 + (y - 12) * scale)
         }

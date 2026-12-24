@@ -4,13 +4,15 @@ final class BrandIcon {
     private typealias Beat = Motion.Brand
     let layer = CALayer()
     private let sharp = CALayer()
+    private var light: (soft: BrandTile, sharp: BrandTile)?
+    private var resolved = false
     private let facet = CALayer()
     private let sheen = CAGradientLayer()
     private let flare = CAShapeLayer()
 
     init() {
-        layer.contents = ShowcaseResources.current?.softIcon
-        sharp.contents = ShowcaseResources.current?.icon
+        layer.contents = ShowcaseResources.current?.softIcon?.tile
+        sharp.contents = ShowcaseResources.current?.icon?.tile
         layer.addSublayer(sharp)
         layer.addSublayer(facet)
         facet.masksToBounds = true
@@ -38,6 +40,29 @@ final class BrandIcon {
         facet.borderColor = accent(0.17)
         flare.fillColor = shine(1)
         sheen.colors = [accent(0), accent(0.1), shine(0.36), shine(0.58), shine(0), accent(0.12), accent(0)]
+        if chrome.background.isDark {
+            guard let light else { return }
+            light.soft.face.removeFromSuperlayer()
+            light.sharp.face.removeFromSuperlayer()
+            self.light = nil
+            layer.contents = resolved ? nil : ShowcaseResources.current?.softIcon?.tile
+            sharp.contents = ShowcaseResources.current?.icon?.tile
+        } else {
+            if light == nil {
+                let soft = BrandTile(ShowcaseResources.current?.softIcon)
+                let clear = BrandTile(ShowcaseResources.current?.icon)
+                layer.contents = nil
+                sharp.contents = nil
+                layer.insertSublayer(soft.face, below: sharp)
+                sharp.addSublayer(clear.face)
+                soft.face.isHidden = resolved
+                soft.fit(layer.bounds)
+                clear.fit(layer.bounds)
+                light = (soft, clear)
+            }
+            light?.soft.tint(chrome)
+            light?.sharp.tint(chrome)
+        }
     }
 
     func draw(_ beat: Motion.Brand, icon: CGRect) {
@@ -52,7 +77,13 @@ final class BrandIcon {
         }
         layer.opacity = Float(resolve)
         sharp.opacity = Float(resolve)
-        if resolve == 1 { layer.contents = nil }
+        resolved = resolve == 1
+        if resolved { layer.contents = nil }
+        if let light {
+            light.soft.face.isHidden = resolved
+            light.soft.fit(layer.bounds)
+            light.sharp.fit(layer.bounds)
+        }
         layer.position = CGPoint(x: icon.midX, y: icon.midY + key(14, -2, 0))
         let scale = key(0.78, 1.024, 1)
         var tilt = CATransform3DIdentity
