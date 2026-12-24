@@ -1,7 +1,7 @@
 @layer zen-kit {
   .sp { container-type: inline-size; max-width: 1080px; margin: 0 auto; padding: var(--zen-space-16); --sp-top: var(--bar-height, 0px); }
   .sp-article { max-width: 72ch; margin: 0 auto; padding: 0; line-height: 1.6; overflow-wrap: anywhere; }
-  .sp-article h1 { margin: 0; padding: 0; border: 0; font-size: var(--zen-size-display); line-height: 1.2; letter-spacing: -0.015em; }
+  .sp-article h1 { margin: 0; padding: 0; border: 0; color: var(--zen-ink-normal); font-size: var(--zen-size-display); line-height: 1.2; letter-spacing: -0.015em; }
   .sp-article h1 + p { margin: var(--zen-space-8) 0 var(--zen-space-24); font-size: var(--zen-size-title); line-height: 1.5; color: var(--zen-ink-normal); }
   .sp-article h2, .sp-article h3 { border: 0; padding: 0; color: var(--zen-ink-normal); scroll-margin-top: calc(var(--sp-top) + 48px); }
   .sp-article h2 { margin: var(--zen-space-32) 0 var(--zen-space-8); padding-top: var(--zen-space-20); border-top: var(--zen-border-width) solid var(--zen-divider); font-size: var(--zen-size-title); }

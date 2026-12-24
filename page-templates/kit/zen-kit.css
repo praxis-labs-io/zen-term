@@ -107,7 +107,7 @@
   .zv-eyebrow { display: flex; gap: var(--zen-space-8); align-items: baseline; color: var(--zen-ink-faint); font-size: var(--zen-size-caption); letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
   .zv-eyebrow code { font-size: var(--zen-size-caption); color: var(--zen-ink-muted); }
   .zv-eyebrow .zv-stamp { margin-left: auto; }
-  .zv-title { margin: 0; font-size: var(--zen-size-display); line-height: 1.15; letter-spacing: -0.015em; font-weight: var(--zen-weight-semibold); }
+  .zv-title { margin: 0; padding: 0; border: 0; color: var(--zen-ink-normal); font-size: var(--zen-size-display); line-height: 1.15; letter-spacing: -0.015em; font-weight: var(--zen-weight-semibold); }
   .zv-status { display: flex; align-items: center; gap: var(--zen-space-10); color: var(--zen-ink-muted); font-size: var(--zen-size-small); font-variant-numeric: tabular-nums; }
   .zv-status b { color: var(--zen-ink-normal); font-weight: var(--zen-weight-medium); }
   .zv-status .zd-progress { flex: 1; height: 4px; }
