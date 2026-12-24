@@ -27,8 +27,8 @@ This is the first slice. A planning Page that combines several helpers' findings
 
 ## Starting point
 
-- The [control protocol](../docs/control-protocol.md) already covers helper coordination and remote calls, Page opening and inspection, parent-scoped waits, and `window.zen.send`. The bridge delivers Page-authored JSON to a waiting or eligible parent; it is not a durable decision record and does not establish who clicked a button.
-- The [Page architecture](../docs/architecture.md) already separates rendering and navigation from the Page's pane record, supports served folders and remote forwarding, and lets ordinary Pages outlive their parents. None of those lifetimes guarantees that a scratch file, process, or URL is still usable.
+- The [control protocol](../control-protocol.md) already covers helper coordination and remote calls, Page opening and inspection, parent-scoped waits, and `window.zen.send`. The bridge delivers Page-authored JSON to a waiting or eligible parent; it is not a durable decision record and does not establish who clicked a button.
+- The [Page architecture](../architecture.md) already separates rendering and navigation from the Page's pane record, supports served folders and remote forwarding, and lets ordinary Pages outlive their parents. None of those lifetimes guarantees that a scratch file, process, or URL is still usable.
 - The [Agent work spec](agent-work.md) supplies a place to find an agent's runs, links, and pull requests. Its named work rows can be replaced, and much of its state intentionally follows the agent. Reuse those views and references where possible. Do not hang a recorded answer on a replaceable work row or extend the lifetime of every work row to keep answers alive.
 
 ## Proposed model

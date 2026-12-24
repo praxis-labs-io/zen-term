@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-cd "$(dirname "$0")/../.."
-source_dir=specs/onboarding
+cd "$(dirname "$0")/../../.."
+source_dir=docs/specs/onboarding
 resources=Sources/ZenTerm/Resources
 preview=.build/onboarding-preview
 mkdir -p "$preview/kit"

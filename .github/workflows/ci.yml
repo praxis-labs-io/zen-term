@@ -25,7 +25,7 @@ env:
   SWIFT_TESTING_XCTEST_INTEROP_MODE: complete
 
 jobs:
-  # Classifies whether a PR touches anything outside docs, specs, and skills.
+  # Classifies whether a PR touches anything outside docs and skills.
   # docs/config/* still runs macOS tests because ReferenceConfigTests reads it.
   changes:
     name: Detect Changes
@@ -65,7 +65,7 @@ jobs:
           while IFS= read -r file; do
             case "$file" in
               docs/config|docs/config/*) code=true; break ;;
-              docs/*|specs/*|.agents/*|README.md|AGENTS.md|CLAUDE.md|LICENSE) ;;
+              docs/*|.agents/*|README.md|AGENTS.md|CLAUDE.md|LICENSE) ;;
               *) code=true; break ;;
             esac
           done <<<"$files"
