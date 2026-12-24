@@ -34,8 +34,6 @@ final class AgentPickerOverlay: PaletteOverlay {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    override var animatesPresentation: Bool { true }
-
     func show(_ next: [SidebarAgentItem], machines: [(id: String?, name: String)], onScreen: SurfaceID?) {
         let next = Self.shown(next, machines: machines)
         guard next != items || onScreen != self.onScreen else { return }

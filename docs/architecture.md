@@ -1141,7 +1141,7 @@ New modal surfaces compose the existing primitives.
   height, position, the search field, the bar and the empty state, and no panel overrides them, so
   every panel opens at the same spot and size. A panel opened over another one takes its place in
   one frame (`presentModal`, `takePlace(of:)`). The keyboard never returns to the pane
-  between them. Two panels that both return true from `animatesPresentation` keep the card still while
+  between them. The shell keeps the card still while
   `PaletteTransition` dissolves the replaced panel's contents inside the new card. The replaced panel itself
   is released at once, so none of its callbacks run.
   The shell also owns the actions menu, a `RowMenu` above the bar for the selected row. A panel that
