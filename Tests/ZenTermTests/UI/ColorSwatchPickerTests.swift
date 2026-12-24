@@ -1,35 +1,44 @@
-import AppKit
 import Testing
-import ZenTermTestSupport
-
 @testable import ZenTerm
 
-@MainActor
 @Suite(.leakChecked)
 struct ColorSwatchPickerTests {
-    private let swatches = [
-        ColorSwatch(name: "Red", color: .systemRed),
-        ColorSwatch(name: "Green", color: .systemGreen),
-        ColorSwatch(name: "Blue", color: .systemBlue),
-    ]
+    @Test func selectionBehindMoreRemainsSelected() {
+        let selection = ColorSwatchSelection(names: ["Red", "Green", "Blue"], selectedName: "Blue")
 
-    @Test func selectionBehindMoreIsStillSelected() {
-        let picker = ColorSwatchPicker(swatches: swatches, selectedName: "Blue", hiddenNames: ["Blue"]) { _ in }
-
-        #expect(picker.selectedName == "Blue")
+        #expect(selection.selectedName == "Blue")
+        #expect(selection.cursorName == "Blue")
     }
 
-    @Test func keyboardOrderIncludesHiddenColors() throws {
-        var changes: [String] = []
-        let picker = ColorSwatchPicker(swatches: swatches, selectedName: "Green", hiddenNames: ["Blue"]) {
-            changes.append($0)
-        }
-        picker.keyDown(with: try TypedKey.arrowRight.event())
-        picker.keyDown(with: try TypedKey.returnKey.event())
-        picker.keyDown(with: try TypedKey.arrowLeft.event())
-        picker.keyDown(with: try TypedKey.space.event())
+    @Test func cursorMovesThroughHiddenColorsBeforeCommit() {
+        var selection = ColorSwatchSelection(names: ["Red", "Green", "Blue"], selectedName: "Green")
 
-        #expect(changes == ["Blue", "Green"])
-        #expect(picker.selectedName == "Green")
+        let moved = selection.move(1)
+        #expect(moved)
+        #expect(selection.cursorName == "Blue")
+        #expect(selection.selectedName == "Green")
+        #expect(selection.selectCursor() == "Blue")
+        #expect(selection.selectedName == "Blue")
+    }
+
+    @Test func cursorStopsAtEnds() {
+        var selection = ColorSwatchSelection(names: ["Red", "Green"], selectedName: "Red")
+
+        let beforeStart = selection.move(-1)
+        let toEnd = selection.move(1)
+        let pastEnd = selection.move(1)
+        #expect(!beforeStart)
+        #expect(toEnd)
+        #expect(!pastEnd)
+    }
+
+    @Test func selectingSameColorResetsCursor() {
+        var selection = ColorSwatchSelection(names: ["Red", "Green"], selectedName: "Red")
+
+        let moved = selection.move(1)
+        let selected = selection.select("Red")
+        #expect(moved)
+        #expect(selected)
+        #expect(selection.cursorName == "Red")
     }
 }

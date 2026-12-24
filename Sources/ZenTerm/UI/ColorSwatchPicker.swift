@@ -9,26 +9,92 @@ struct ColorSwatch: Equatable {
     }
 }
 
+struct ColorSwatchSelection: Equatable {
+    let names: [String]
+    private(set) var selectedIndex: Int
+    private(set) var cursorIndex: Int
+
+    init(names: [String], selectedName: String) {
+        self.names = names
+        let index = names.firstIndex(of: selectedName) ?? 0
+        selectedIndex = min(index, max(names.count - 1, 0))
+        cursorIndex = selectedIndex
+    }
+
+    var selectedName: String? { names.indices.contains(selectedIndex) ? names[selectedIndex] : nil }
+    var cursorName: String? { names.indices.contains(cursorIndex) ? names[cursorIndex] : nil }
+
+    mutating func move(_ delta: Int) -> Bool {
+        let next = cursorIndex + delta
+        guard names.indices.contains(next) else { return false }
+        cursorIndex = next
+        return true
+    }
+
+    mutating func selectCursor() -> String? {
+        guard names.indices.contains(cursorIndex) else { return nil }
+        selectedIndex = cursorIndex
+        return names[cursorIndex]
+    }
+
+    mutating func select(_ name: String) -> Bool {
+        guard let index = names.firstIndex(of: name) else { return false }
+        selectedIndex = index
+        cursorIndex = index
+        return true
+    }
+}
+
 final class ColorSwatchPicker: PickerAnchor {
-    private final class Dot: NSView {
+    private class TooltipTarget: NSView {
         let tooltip: TooltipHost
         var onPress: (() -> Void)?
+
+        init(tooltip: TooltipHost) {
+            self.tooltip = tooltip
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        override func accessibilityPerformPress() -> Bool {
+            onPress?()
+            return onPress != nil
+        }
+
+        override func mouseDown(with event: NSEvent) { onPress?() }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(
+                NSTrackingArea(
+                    rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self, userInfo: nil))
+        }
+
+        override func mouseEntered(with event: NSEvent) { tooltip.show(from: self) }
+        override func mouseExited(with event: NSEvent) { tooltip.hide(from: self) }
+    }
+
+    private final class Dot: TooltipTarget {
         private let color: NSColor
         private let selectedRing = CALayer()
+        private let cursorRing = CALayer()
 
         init(swatch: ColorSwatch) {
             color = swatch.color
-            tooltip = TooltipHost(label: swatch.name)
-            super.init(frame: .zero)
+            super.init(tooltip: TooltipHost(label: swatch.name))
             wantsLayer = true
             layer?.cornerRadius = ChromeMetrics.Radius.capsule(Self.diameter)
             layer?.backgroundColor = color.cgColor
             layer?.borderWidth = ChromeMetrics.Border.width
             layer?.borderColor = Theme.current.chrome.fill(alpha: ChromeTheme.swatchRing).cgColor
-            selectedRing.cornerRadius = ChromeMetrics.Radius.capsule(Self.diameter + ChromeMetrics.Border.width * 2)
-            selectedRing.borderWidth = ChromeMetrics.Border.width
-            selectedRing.isHidden = true
-            layer?.addSublayer(selectedRing)
+            for ring in [selectedRing, cursorRing] {
+                ring.cornerRadius = ChromeMetrics.Radius.capsule(Self.diameter + ChromeMetrics.Border.width * 2)
+                ring.borderWidth = ChromeMetrics.Border.width
+                ring.isHidden = true
+                layer?.addSublayer(ring)
+            }
             translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([
                 widthAnchor.constraint(equalToConstant: Self.diameter),
@@ -43,9 +109,11 @@ final class ColorSwatchPicker: PickerAnchor {
 
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-        func setSelected(_ selected: Bool) {
+        func setState(selected: Bool, cursor: Bool) {
             selectedRing.isHidden = !selected
+            cursorRing.isHidden = !cursor
             selectedRing.borderColor = Theme.current.chrome.foreground.nsColor.cgColor
+            cursorRing.borderColor = Theme.current.chrome.focusRing.cgColor
             setAccessibilitySelected(selected)
         }
 
@@ -53,98 +121,88 @@ final class ColorSwatchPicker: PickerAnchor {
             super.layout()
             let inset = -ChromeMetrics.Border.width
             selectedRing.frame = bounds.insetBy(dx: inset, dy: inset)
+            cursorRing.frame = bounds.insetBy(dx: inset * 2, dy: inset * 2)
         }
-
-        override func accessibilityPerformPress() -> Bool {
-            onPress?()
-            return onPress != nil
-        }
-
-        override func mouseDown(with event: NSEvent) { onPress?() }
-
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            trackingAreas.forEach(removeTrackingArea)
-            addTrackingArea(
-                NSTrackingArea(
-                    rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self, userInfo: nil))
-        }
-
-        override func mouseEntered(with event: NSEvent) { tooltip.show(from: self) }
-        override func mouseExited(with event: NSEvent) { tooltip.hide(from: self) }
     }
 
-    private final class MoreButton: NSView {
-        var onPress: (() -> Void)?
-        let tooltip = TooltipHost(label: "More colors")
+    private final class MoreButton: TooltipTarget {
+        private let selectedRing = CALayer()
+        private let cursorRing = CALayer()
+        private let glyph = NSTextField(labelWithString: "•••")
 
-        override func accessibilityPerformPress() -> Bool {
-            onPress?()
-            return onPress != nil
+        init() {
+            super.init(tooltip: TooltipHost(label: "More colors"))
+            translatesAutoresizingMaskIntoConstraints = false
+            wantsLayer = true
+            for ring in [selectedRing, cursorRing] {
+                ring.cornerRadius = ChromeMetrics.Radius.capsule(Dot.diameter + ChromeMetrics.Border.width * 2)
+                ring.borderWidth = ChromeMetrics.Border.width
+                ring.isHidden = true
+                layer?.addSublayer(ring)
+            }
+            glyph.font = ChromeType.font(.caption, weight: .semibold)
+            glyph.alignment = .center
+            glyph.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(glyph)
+            NSLayoutConstraint.activate([
+                widthAnchor.constraint(equalToConstant: Dot.diameter),
+                heightAnchor.constraint(equalToConstant: Dot.diameter),
+                glyph.leadingAnchor.constraint(equalTo: leadingAnchor),
+                glyph.trailingAnchor.constraint(equalTo: trailingAnchor),
+                glyph.centerYAnchor.constraint(equalTo: centerYAnchor),
+            ])
+            setAccessibilityElement(true)
+            setAccessibilityRole(.button)
+            setAccessibilityLabel("More colors")
         }
 
-        override func mouseDown(with event: NSEvent) { onPress?() }
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            trackingAreas.forEach(removeTrackingArea)
-            addTrackingArea(
-                NSTrackingArea(
-                    rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self, userInfo: nil))
+        func setState(selected: Bool, cursor: Bool, swatch: ColorSwatch?, chrome: ChromeTheme) {
+            layer?.backgroundColor = swatch?.color.cgColor
+            layer?.borderWidth = ChromeMetrics.Border.width
+            layer?.borderColor = chrome.fill(alpha: ChromeTheme.swatchRing).cgColor
+            glyph.textColor = chrome.ink(.subtle)
+            selectedRing.isHidden = !selected
+            cursorRing.isHidden = !cursor
+            selectedRing.borderColor = chrome.foreground.nsColor.cgColor
+            cursorRing.borderColor = chrome.focusRing.cgColor
+            setAccessibilityLabel(swatch.map { "More colors, \($0.name)" } ?? "More colors")
         }
 
-        override func mouseEntered(with event: NSEvent) { tooltip.show(from: self) }
-        override func mouseExited(with event: NSEvent) { tooltip.hide(from: self) }
+        override func layout() {
+            super.layout()
+            let inset = -ChromeMetrics.Border.width
+            selectedRing.frame = bounds.insetBy(dx: inset, dy: inset)
+            cursorRing.frame = bounds.insetBy(dx: inset * 2, dy: inset * 2)
+        }
     }
 
     private let swatches: [ColorSwatch]
     private let hiddenNames: Set<String>
     private let onChange: (String) -> Void
-    private var selected: String
-    private var cursor: String
+    private var selection: ColorSwatchSelection
     private var dots: [(swatch: ColorSwatch, dot: Dot)] = []
     private let more = MoreButton()
-    private let moreRing = CALayer()
-    private let moreGlyph = NSTextField(labelWithString: "•••")
 
     init(
         swatches: [ColorSwatch], selectedName: String, hiddenNames: Set<String> = [],
         onChange: @escaping (String) -> Void
     ) {
         self.swatches = swatches
-        self.selected = swatches.contains { $0.name == selectedName } ? selectedName : swatches.first?.name ?? ""
-        self.cursor = self.selected
         self.hiddenNames = hiddenNames
+        self.selection = ColorSwatchSelection(names: swatches.map(\.name), selectedName: selectedName)
         self.onChange = onChange
         super.init(style: .plain)
         setAccessibilityElement(true)
         setAccessibilityRole(.radioGroup)
         setAccessibilityLabel("Color")
-        setAccessibilityValue(selected)
-        more.translatesAutoresizingMaskIntoConstraints = false
-        more.setAccessibilityElement(true)
-        more.setAccessibilityRole(.button)
-        more.setAccessibilityLabel("More colors")
+        addSubview(more)
         more.onPress = { [weak self] in
             guard let self else { return }
             self.window?.makeFirstResponder(self)
             self.openMore()
         }
-        more.wantsLayer = true
-        more.layer?.addSublayer(moreRing)
-        moreGlyph.font = ChromeType.font(.caption, weight: .semibold)
-        moreGlyph.textColor = Theme.current.chrome.ink(.subtle)
-        moreGlyph.alignment = .center
-        moreGlyph.translatesAutoresizingMaskIntoConstraints = false
-        more.addSubview(moreGlyph)
-        NSLayoutConstraint.activate([
-            more.widthAnchor.constraint(equalToConstant: Dot.diameter),
-            more.heightAnchor.constraint(equalToConstant: Dot.diameter),
-            moreGlyph.leadingAnchor.constraint(equalTo: more.leadingAnchor),
-            moreGlyph.trailingAnchor.constraint(equalTo: more.trailingAnchor),
-            moreGlyph.centerYAnchor.constraint(equalTo: more.centerYAnchor),
-        ])
-        addSubview(more)
         more.isHidden = hiddenSwatches.isEmpty
         buildDots()
         heightAnchor.constraint(equalToConstant: Dot.diameter).isActive = true
@@ -159,12 +217,15 @@ final class ColorSwatchPicker: PickerAnchor {
         return NSSize(width: CGFloat(count) * Dot.diameter + gap, height: Dot.diameter)
     }
 
-    var selectedName: String { selected }
+    var selectedName: String { selection.selectedName ?? "" }
 
     override func layout() {
         super.layout()
-        moreRing.frame = more.bounds.insetBy(dx: -ChromeMetrics.Border.width, dy: -ChromeMetrics.Border.width)
-        moreRing.cornerRadius = ChromeMetrics.Radius.capsule(Dot.diameter + ChromeMetrics.Border.width * 2)
+        let cursor = selection.cursorName
+        more.setState(
+            selected: selection.selectedName == cursor && hiddenNames.contains(cursor ?? ""),
+            cursor: hiddenNames.contains(cursor ?? ""), swatch: swatches.first { $0.name == cursor },
+            chrome: Theme.current.chrome)
     }
 
     override func restyle() {
@@ -177,22 +238,6 @@ final class ColorSwatchPicker: PickerAnchor {
         for entry in dots {
             entry.dot.layer?.borderColor = Theme.current.chrome.fill(alpha: ChromeTheme.swatchRing).cgColor
         }
-        moreGlyph.textColor = Theme.current.chrome.ink(.subtle)
-        restyleDots()
-        showFocusRing(hasKeyboardFocus)
-    }
-
-    override func pointerDidArrive() {
-        let point = convert(window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
-        if let entry = dots.first(where: { $0.dot.frame.contains(point) }) {
-            entry.dot.tooltip.show(from: self)
-        } else if !hiddenSwatches.isEmpty, more.frame.contains(point) {
-            TooltipHost(label: "More colors").show(from: self)
-        }
-    }
-
-    override func hoverDidChange() {
-        if !showsHover { TooltipPresenter.shared.hide(for: self) }
         restyleDots()
     }
 
@@ -200,14 +245,16 @@ final class ColorSwatchPicker: PickerAnchor {
 
     override func keyDown(with event: NSEvent) {
         switch KeyboardFocus.key(for: event) {
-        case .left where cursor == swatches.first?.name && onArrowLeft != nil:
+        case .left where selection.cursorIndex == 0 && onArrowLeft != nil:
             onArrowLeft?()
         case .left:
             moveCursor(-1)
         case .right:
             moveCursor(1)
+        case .up: onArrowUp?()
+        case .down: onArrowDown?()
         case .activate:
-            select(cursor)
+            commitCursor()
         case .tab(let shift) where onTab != nil || onBacktab != nil:
             shift ? onBacktab?() : onTab?()
         default:
@@ -234,15 +281,12 @@ final class ColorSwatchPicker: PickerAnchor {
     }
 
     override func accessibilityPerformPress() -> Bool {
-        onChange(selected)
+        commitCursor()
         return true
     }
 
     func setSelection(_ name: String) {
-        guard swatches.contains(where: { $0.name == name }) else { return }
-        selected = name
-        cursor = name
-        setAccessibilityValue(selected)
+        guard selection.select(name) else { return }
         restyleDots()
     }
 
@@ -280,26 +324,30 @@ final class ColorSwatchPicker: PickerAnchor {
     }
 
     private func restyleDots() {
-        for entry in dots { entry.dot.setSelected(entry.swatch.name == selected) }
-        let moreSelected = hiddenNames.contains(selected)
-        moreRing.isHidden = !moreSelected
-        moreRing.borderColor = Theme.current.chrome.foreground.nsColor.cgColor
-        setAccessibilityValue(selected)
+        let selected = selection.selectedName
+        let cursor = selection.cursorName
+        for entry in dots {
+            entry.dot.setState(selected: entry.swatch.name == selected, cursor: entry.swatch.name == cursor)
+        }
+        setAccessibilityValue(cursor == selected ? selected : "Focused \(cursor ?? "")")
+        needsLayout = true
     }
 
     private func moveCursor(_ delta: Int) {
-        guard let index = swatches.firstIndex(where: { $0.name == cursor }) else { return }
-        let next = index + delta
-        guard swatches.indices.contains(next) else { return }
-        cursor = swatches[next].name
+        guard selection.move(delta) else { return }
+        restyleDots()
+    }
+
+    private func commitCursor() {
+        guard let name = selection.selectCursor() else { return }
+        restyleDots()
+        onChange(name)
     }
 
     private func select(_ name: String) {
-        guard name != selected else { return onChange(name) }
-        selected = name
-        cursor = name
+        guard selection.select(name), let selected = selection.selectedName else { return }
         restyleDots()
-        onChange(name)
+        onChange(selected)
     }
 
     private func openMore() {
@@ -308,7 +356,7 @@ final class ColorSwatchPicker: PickerAnchor {
             let row = ListRow(
                 ListRow.Content(
                     title: swatch.name, leading: .swatch(swatch.color),
-                    trailing: swatch.name == selected ? .check : nil)
+                    trailing: swatch.name == selection.selectedName ? .check : nil)
             ) { [weak self] in
                 self?.select(swatch.name)
                 self?.closeList()
