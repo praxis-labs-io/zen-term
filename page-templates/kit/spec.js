@@ -1,8 +1,7 @@
-// Renders a Markdown spec with contents, callouts, tasks, diagrams, live ticket links and design embeds.
+// Renders a Markdown spec with ZenTerm's own renderer, then adds contents, live ticket links and design embeds.
 import { frame, fitFrames } from './designs.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const CALLOUTS = { NOTE: ['Note', 'info'], TIP: ['Tip', 'positive'], IMPORTANT: ['Important', 'accent'], WARNING: ['Warning', 'warning'], CAUTION: ['Caution', 'destructive'] };
 const STATES = {
   queued: ['Queued', 'ink-muted'], ready: ['Ready', 'ink-muted'], waiting: ['Waiting', 'ink-muted'], working: ['In Flight', 'working'], review: ['PR Open', 'done'],
   ship: ['Ready to Ship', 'done'], blocked: ['Blocked', 'blocked'], design: ['Needs Design', 'info'], done: ['Done', 'positive'], canceled: ['Canceled', 'ink-faint'],
@@ -16,34 +15,25 @@ const loadScript = (src) => new Promise((resolve, reject) => {
   document.head.append(script);
 });
 
-const highlight = (code, language) => {
-  const grammar = globalThis.Prism?.languages[language.toLowerCase()];
-  return grammar ? Prism.highlight(code, grammar, language) : '';
+const text = async (src) => {
+  const response = await fetch(src, { cache: 'no-store' });
+  if (!response.ok) throw new Error(`${src} did not load: ${response.status}`);
+  return response.text();
 };
 
-const styleCallouts = (article) => article.querySelectorAll('blockquote').forEach((quote) => {
-  const first = quote.querySelector('p');
-  const marker = /^\[!(\w+)\]\s*/.exec(first?.textContent || '');
-  const [word, role] = CALLOUTS[marker?.[1]] || [];
-  if (!word) return;
-  first.innerHTML = first.innerHTML.replace(/^\[!\w+\]\s*(<br>)?/, '');
-  if (!first.textContent) first.remove();
-  const box = document.createElement('aside');
-  box.className = 'sp-callout';
-  box.style.setProperty('--role', `var(--zen-${role})`);
-  box.innerHTML = `<b>${word}</b>${quote.innerHTML}`;
-  quote.replaceWith(box);
-});
-
-const styleTasks = (article) => article.querySelectorAll('li').forEach((item) => {
-  const holder = item.firstElementChild?.tagName === 'P' ? item.firstElementChild : item;
-  const text = holder.firstChild;
-  const marker = text?.nodeType === Node.TEXT_NODE && /^\s*\[([ xX])\]\s+/.exec(text.data);
-  if (!marker) return;
-  text.data = text.data.slice(marker[0].length);
-  item.classList.add('sp-task');
-  item.dataset.done = marker[1] !== ' ';
-});
+const render = async (host, source, vendor) => {
+  const [renderer, stylesheet] = await Promise.all([text(`${vendor}/markdown.js`), text(`${vendor}/markdown.css`)]);
+  if (/^\s*(```|~~~)\s*mermaid/m.test(source)) await loadScript(`${vendor}/mermaid.min.js`);
+  globalThis.zenMarkdownSetup = { stylesheet: `@scope (.sp) {\n${stylesheet}\n}` };
+  const page = {
+    body: { textContent: source, replaceChildren: (article) => host.replaceChildren(article) },
+    head: document.head,
+    documentElement: document.documentElement,
+    createElement: (name) => document.createElement(name),
+  };
+  new Function('document', renderer)(page);
+  return host.querySelector('.markdown');
+};
 
 const linkTickets = (article, tickets) => {
   const byId = new Map(tickets.map((ticket) => [ticket.id, ticket]));
@@ -75,44 +65,6 @@ const embedDesigns = (article, designs) => article.querySelectorAll('code.langua
   figure.innerHTML = `<div>${frame(board.views[0], name)}</div><figcaption>${esc(name)}<a href="${esc(board.views[0].src)}">Open Full Size</a></figcaption>`;
   code.parentElement.replaceWith(figure);
 });
-
-const drawDiagrams = async (article, src) => {
-  const blocks = [...article.querySelectorAll('code.language-mermaid')];
-  if (!blocks.length) return;
-  await loadScript(src);
-  const style = getComputedStyle(document.documentElement);
-  const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-  const color = (name) => {
-    canvas.fillStyle = style.getPropertyValue('--zen-background');
-    canvas.fillRect(0, 0, 1, 1);
-    canvas.fillStyle = style.getPropertyValue(`--zen-${name}`);
-    canvas.fillRect(0, 0, 1, 1);
-    return `#${[...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-  };
-  mermaid.initialize({
-    startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme: 'base',
-    themeVariables: {
-      darkMode: style.getPropertyValue('--zen-color-scheme').trim() === 'dark', background: color('background'), fontFamily: style.getPropertyValue('--zen-font-text'), fontSize: '13px',
-      primaryColor: color('fill-active'), primaryTextColor: color('ink-normal'), primaryBorderColor: color('ink-faint'), secondaryColor: color('fill-hover'), tertiaryColor: color('fill-rest'),
-      lineColor: color('ink-muted'), textColor: color('ink-normal'), edgeLabelBackground: color('background'), noteBkgColor: color('fill-active'), noteTextColor: color('ink-normal'), noteBorderColor: color('ink-faint'),
-    },
-  });
-  for (const [index, code] of blocks.entries()) {
-    try {
-      const { svg } = await mermaid.render(`sp-diagram-${index}`, code.textContent);
-      const figure = document.createElement('figure');
-      figure.className = 'sp-diagram';
-      figure.innerHTML = svg;
-      code.parentElement.replaceWith(figure);
-    } catch (error) {
-      const message = document.createElement('p');
-      message.className = 'sp-error';
-      message.textContent = error.message;
-      code.parentElement.after(message);
-      console.error(`Mermaid: ${error.message}`);
-    }
-  }
-};
 
 const addContents = (host, article) => {
   const headings = [...article.querySelectorAll('h2, h3')];
@@ -152,23 +104,19 @@ const addContents = (host, article) => {
   mark();
 };
 
-/** Fills host with the spec at src. Needs markdown-it on the page, and Prism for highlighted code. */
-export const mountSpec = async (host, { src, tickets = [], designs = [], mermaid = 'vendor/mermaid.min.js' }) => {
-  const response = await fetch(src, { cache: 'no-store' });
-  if (!response.ok) throw new Error(`${src} did not load: ${response.status}`);
-  const article = document.createElement('article');
-  article.className = 'sp-article';
-  article.innerHTML = markdownit({ linkify: true, highlight }).render(await response.text());
+/** Fills host with the spec at src. Needs markdown-it and Prism on the page, and ZenTerm's renderer in vendor. */
+export const mountSpec = async (host, { src, tickets = [], designs = [], vendor = 'vendor' }) => {
+  host.classList.add('sp');
+  const article = await render(host, await text(src), vendor);
   article.querySelectorAll('a').forEach((a) => { if (!/^https?:/.test(a.getAttribute('href'))) a.replaceWith(a.textContent); });
-  article.querySelectorAll('table').forEach((table) => { const box = document.createElement('div'); box.className = 'sp-table'; table.replaceWith(box); box.append(table); });
-  styleCallouts(article);
-  styleTasks(article);
   linkTickets(article, tickets);
   embedDesigns(article, designs);
-  host.classList.add('sp');
-  host.replaceChildren(article);
   addContents(host, article);
-  fitFrames(article);
-  addEventListener('resize', () => fitFrames(article));
-  await drawDiagrams(article, mermaid);
+  const refresh = () => {
+    fitFrames(article);
+    globalThis.zenMarkdown?.redraw();
+  };
+  refresh();
+  addEventListener('resize', refresh);
+  host.addEventListener('transitionend', (event) => { if (event.pseudoElement === '::after' && event.target === host) refresh(); });
 };

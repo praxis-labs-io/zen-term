@@ -61,9 +61,9 @@ A group is `{name, summary?, boards[]}`. A board has:
 
 ## Spec
 
-The spec stays plain Markdown. The page adds:
+The spec stays plain Markdown, drawn by ZenTerm's own renderer, so it looks as it does in a pane. Open the first
+paragraph with what changes for the user. The page also understands:
 
-- The first paragraph after the title is larger. Say what changes for the user there.
 - `> [!IMPORTANT]` makes a callout. `NOTE`, `TIP`, `WARNING` and `CAUTION` work too.
 - `- [ ]` and `- [x]` make checkboxes.
 - A `mermaid` code block draws a diagram.

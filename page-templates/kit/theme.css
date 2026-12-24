@@ -78,3 +78,30 @@
   --zen-duration-ease: 150ms;
   --zen-duration-slide: 220ms;
 }
+
+/* What the Markdown renderer reads, for a ZenTerm that does not supply it. */
+:root {
+  --zen-ink-reading: color-mix(in srgb, var(--zen-ink-normal) 85%, transparent);
+  --zen-link: var(--zen-accent);
+  --zen-link-code: var(--zen-accent);
+  --zen-size-reading-heading: 30px;
+  --zen-size-reading-subheading: 17px;
+  --zen-size-reading-table: 14px;
+  --zen-tracking-reading: -0.02em;
+  --zen-radius-inline: 4px;
+  --zen-icon-md: 14px;
+  --zen-reading-column: 700px;
+  --zen-reading-diagram: 1040px;
+  --zen-reading-section-gap: 40px;
+  --zen-reading-cell: 160px;
+  --zen-callout-note: color-mix(in srgb, var(--zen-ansi-4) 60%, var(--zen-ink-normal));
+  --zen-callout-note-fill: color-mix(in srgb, var(--zen-ansi-4) 10%, var(--zen-background));
+  --zen-callout-tip: color-mix(in srgb, var(--zen-ansi-2) 60%, var(--zen-ink-normal));
+  --zen-callout-tip-fill: color-mix(in srgb, var(--zen-ansi-2) 10%, var(--zen-background));
+  --zen-callout-important: color-mix(in srgb, var(--zen-ansi-5) 60%, var(--zen-ink-normal));
+  --zen-callout-important-fill: color-mix(in srgb, var(--zen-ansi-5) 10%, var(--zen-background));
+  --zen-callout-warning: color-mix(in srgb, var(--zen-ansi-3) 60%, var(--zen-ink-normal));
+  --zen-callout-warning-fill: color-mix(in srgb, var(--zen-ansi-3) 10%, var(--zen-background));
+  --zen-callout-caution: color-mix(in srgb, var(--zen-ansi-1) 60%, var(--zen-ink-normal));
+  --zen-callout-caution-fill: color-mix(in srgb, var(--zen-ansi-1) 10%, var(--zen-background));
+}

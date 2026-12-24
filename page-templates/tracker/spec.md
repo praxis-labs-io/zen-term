@@ -1,6 +1,6 @@
 # Example spec
 
-One or two sentences that say what changes for the user. This paragraph shows larger than the rest.
+One or two sentences that say what changes for the user.
 
 > [!IMPORTANT]
 > A decision that everything below depends on.

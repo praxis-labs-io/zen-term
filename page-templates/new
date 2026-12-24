@@ -31,9 +31,8 @@ cp -R "$templates/$template" "$folder"
 [[ "$template" == zen-design ]] || cp -R "$templates/kit" "$folder/kit"
 if [[ "$template" == tracker || "$template" == spec ]]; then
   mkdir "$folder/vendor"
-  for library in markdown-it prism mermaid; do
-    cp "$root/Sources/ZenTerm/Resources/markdown/$library.min.js" "$folder/vendor/"
-  done
+  cp "$root/Sources/ZenTerm/Resources/markdown/"{markdown-it,prism,mermaid}.min.js \
+    "$root/Sources/ZenTerm/Resources/markdown/"markdown.{js,css} "$folder/vendor/"
 fi
 echo "$folder/index.html"
 echo "Read $folder/RECIPE.md before you edit it."
