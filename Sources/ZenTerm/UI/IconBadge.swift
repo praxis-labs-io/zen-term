@@ -26,6 +26,8 @@ final class IconBadge: NSView, ThemeReapplying {
         let fill: NSColor
         let glyph: NSColor?
         var alpha: CGFloat = 1
+        // A fill that stands off the window shell by itself. A light theme's dark edge muddies it.
+        var standsAlone = false
     }
 
     private let icon = NSImageView()
@@ -89,9 +91,13 @@ final class IconBadge: NSView, ThemeReapplying {
         icon.contentTintColor = paint.glyph
         alphaValue = paint.alpha
         layer?.backgroundColor = paint.fill.cgColor
-        layer?.borderColor = Theme.current.chrome.fill(alpha: ChromeTheme.border).cgColor
-        layer?.borderWidth = ChromeMetrics.Border.width
-        sheenLayer.colors = ChipSheen.colors(.chip)
+        let chrome = Theme.current.chrome
+        let isEdged = chrome.background.isDark || !paint.standsAlone
+        layer?.borderColor = chrome.fill(alpha: ChromeTheme.border).cgColor
+        layer?.borderWidth = isEdged ? ChromeMetrics.Border.width : 0
+        let lightFoot = isEdged ? ChipSheen.lightPaleChipFoot : ChipSheen.lightHueChipFoot
+        sheenLayer.colors = ChipSheen.colors(
+            .chip, chipFoot: chrome.background.isDark ? ChipSheen.chipFoot : lightFoot)
     }
 
     private static func paint(_ process: ProcessIcon, style: GeneralConfig.IconStyle) -> Paint {
@@ -100,9 +106,9 @@ final class IconBadge: NSView, ThemeReapplying {
         let raised = chrome.chipRaised.nsColor
         switch look {
         case .brand(let fill, let glyph):
-            return Paint(fill: fill.nsColor, glyph: glyph.nsColor)
+            return Paint(fill: fill.nsColor, glyph: glyph.nsColor, standsAlone: chrome.standsOffShell(fill))
         case .artwork(let fill):
-            return Paint(fill: fill.nsColor, glyph: nil)
+            return Paint(fill: fill.nsColor, glyph: nil, standsAlone: chrome.standsOffShell(fill))
         case .favicon:
             return Paint(fill: raised, glyph: nil)
         case .catalog:
@@ -110,7 +116,7 @@ final class IconBadge: NSView, ThemeReapplying {
         case .neutral, .muted, .faint, .purpose, .accent, .warning:
             break
         }
-        let alpha = look == .faint ? ChromeTheme.InkLevel.faint.alpha : 1
+        let alpha = look == .faint ? chrome.inkAlpha(.faint) : 1
         let white = ChromeThemeDeriver.whiteGlyph.nsColor
         let hue: TerminalColor? =
             switch look {
@@ -127,7 +133,9 @@ final class IconBadge: NSView, ThemeReapplying {
             let tile =
                 look == .warning
                 ? chrome.deepenedWarning : process.solidHue(beside: chrome.accentSlot).map(chrome.deepened)
-            if let tile { return Paint(fill: tile.nsColor, glyph: white, alpha: alpha) }
+            if let tile {
+                return Paint(fill: tile.nsColor, glyph: white, alpha: alpha, standsAlone: chrome.standsOffShell(tile))
+            }
         case .tinted:
             break
         }

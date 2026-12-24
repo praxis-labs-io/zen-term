@@ -49,11 +49,17 @@ A site that wants a weight between two of these has too many tiers. The one exce
 `chrome.readingInk`, for the paragraphs of a rendered Markdown page and nothing else: long text sits a
 step under its headings and bold words, which take `.normal`.
 
+On a light theme each weight is stronger than its dark alpha, solved per theme so it holds
+the contrast it holds on Zen Ink: on Zen Paper, 3:1 for `.faint`, 4.5:1 for `.muted` and 7:1
+for `.subtle`, on the window shell and on a pane. Read a weight's alpha from
+`chrome.inkAlpha(_:)`, never from the level.
+
 ### Fills
 
 Three ways in, never a raw alpha:
 
 - **A control's interactive states** take a tier, `chrome.fill(.rest / .hover / .active)`.
+  A light theme draws them lighter than a dark one, since dark ink reads heavier on paper.
 - **Structural fills** (a divider, a border, a swatch ring) take `chrome.fill(alpha:)`
   with `ChromeTheme.hairline`, `.border`, `.divider` (the toolbar's group dividers) or `.swatchRing`.
 - **A role-toned surface behind text** takes `chrome.tint(_:alpha:)` with `ChromeTheme.badgeTint`
@@ -106,6 +112,7 @@ every theme. They live in `ProcessIcon`'s registry and nowhere else; no call sit
 one. Everything else comes from the system: the shape (`Radius.icon(_:)`, continuous
 corners), the size and mark box (`IconBadge.Size`), the edge (`fill(alpha:)` with `border`,
 at `Border.width`) and the sheen (`ChipSheen`), a fixed alpha mask lit from 12° left of straight above that every chip shares, and a machine emblem's tile in a longer, lighter spread.
+On a light theme a fill that stands off the window shell (`chrome.standsOffShell(_:)`) takes no edge and the lightest foot shade, since dark ink over a brand hue reads as dirt. A chip near the shell's own color keeps its edge and a foot shade between that and a dark theme's.
 A pane header's link chips (`ProcessIcon.disconnected`, `.reconnecting`, `.waiting`, `.notConnected`), a failed page's badge (`.notConnected`, `.missingFile`, `.missingFolder`) and a workspace picker row whose worktrees could not be read (`.unreadableWorktrees`) take a soft `tint(_:alpha:)` of `warning` at `badgeTint` over `chipRaised`, behind the glyph in `warning`. A chip with no brand (a shell, a generic program, a worktree in a tab) takes `chipRaised`, a lift a
 step above the floats solved like the raised fills, and `ink(.normal)`. Brand color means a
 program runs, or a page shows a Markdown, HTML or JSON file, so a resting shell and a
@@ -245,15 +252,20 @@ theme in `ChromeThemeDeriver`: toward the foreground on a dark theme, toward whi
 clamping where there is no room left. A dark float stops halfway to its ink, so text on it stays legible. The overlay lifts most, since it opens on other floats. A
 tool float's terminal host keeps the terminal background.
 
+On a light theme the window shell (`chrome.frame`) sits a step darker than `background`, so
+a pane reads as a sheet lying on it, and a shadow takes the shape macOS casts: wide, soft
+and falling well below its card (`FloatShadow.cast(_:on:)`), since a light window shows it
+whole. A dark theme's shell is its background, and its 1pt edge carries the depth.
+
 | Tier | For |
 |---|---|
 | `.overlay` | Anything anchored: popovers, dropdowns, tooltips, hover cards, the tooltip under a drag |
 | `.float` | Toasts, cards, the floating sidebar, tool floats |
 | `.modal` | Modals. `CardChrome`'s default |
 
-A drawn shadow (one outside a see-through card) is an `OutsideShadowView(tier:)`, which reads
-the tier's `color`, `contextBlur` and `offset`. The room around the card it paints into is
-the tier's `reach`.
+A drawn shadow (one outside a see-through card) is an `OutsideShadowView(tier:)`, pinned
+around its card with `surround(_:)`. The room it paints into is `FloatShadow.room(_:on:)`:
+the tier's `reach` on a dark theme, more on a light one.
 
 While a tool float or float pane is up, each pane under it fades toward its own background
 through `PaneVeilView`, at `ChromeTheme.paneVeil` as a layer opacity. The gaps between panes
