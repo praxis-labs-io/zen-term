@@ -132,6 +132,71 @@ final class AgentContextTests: XCTestCase {
         }
     }
 
+    func test_antigravitySendsOnlyWaitsToTheBackground_andLeavesOtherAgentsUnchanged() {
+        let root = resolvedContext(pane: pane(token: 31, address: "t7"), machine: "studio")
+        let helper = resolvedContext(
+            pane: pane(token: 32, address: "t8", name: "review", parent: 31, parentAddress: "t7"), machine: "studio")
+        let header =
+            "This session runs in ZenTerm pane t7, the user's terminal, on the machine `studio`. "
+            + "The `zen` CLI controls it."
+        let sharedSetup =
+            "Your first action after the user's first prompt: load the `zen` skill, then run `zen list --pretty` "
+            + "to see what is already running before you start anything.\n\n"
+            + "Show work that reads better formatted than as chat text in a page: "
+            + "`zen pane open <file or URL> --drawer right` when free for specs, trackers and notes, or "
+            + "`--split right` for live previews and examples. Keep ordinary replies in chat."
+
+        XCTAssertEqual(
+            root.text(for: .agy),
+            "\(header)\n\n"
+                + "Your first action after the user's first prompt: load the `zen` skill, then run "
+                + "`zen list --pretty` with `BypassSandbox: true` to see what is already running before you start "
+                + "anything.\n\n"
+                + "Show work that reads better formatted than as chat text in a page: "
+                + "`zen pane open <file or URL> --drawer right` when free for specs, trackers and notes, or "
+                + "`--split right` for live previews and examples. Keep ordinary replies in chat.\n\n"
+                + "Run `zen` with `BypassSandbox: true`, since it talks to local sockets outside your sandbox. Pass "
+                + "`WaitMsBeforeAsync: 1500` for `zen wait` and `zen pane run --wait`. That moves them to the "
+                + "background, and you are notified when they answer. Pass `WaitMsBeforeAsync: 10000` for every "
+                + "other `zen` command so it answers in the same turn. Leave nothing else in the background. If "
+                + "another call goes async, collect its result before you retry. Start an Antigravity helper with "
+                + "`-- zen agy`. A workspace trust prompt is the user's: ask with `ask_question`, and leave their "
+                + "`trustedWorkspaces` settings to them.")
+
+        XCTAssertEqual(root.text(for: .claude), "\(header)\n\n\(claudeFirstAction)")
+        XCTAssertEqual(root.text(for: .pi), "\(header)\n\n\(sharedSetup)")
+        XCTAssertEqual(
+            root.text(for: nil),
+            "\(header)\n\n\(sharedSetup)\n\n"
+                + "If your shell tool can run a command in the background and notify you when it ends, run "
+                + "`zen wait` and `zen pane run --wait` there, and nothing else. If it can't, a wait holds your "
+                + "turn until it answers, so do your other work first. For a page that calls `window.zen.send`, "
+                + "ask the user to click, then wait on the page the same way.")
+        XCTAssertEqual(
+            root.text(for: .pi, native: true),
+            "This session runs in ZenTerm pane t7, the user's terminal. The `zen` CLI controls it.\n\n"
+                + "When `zen_watch` is active, start ordinary commands and helpers with `zen pane run` without "
+                + "`--wait`. Finish other work, tell the user what is pending and end your turn. ZenTerm sends "
+                + "exits and helper updates as messages. Resume from them; do not also run `zen wait`. For sign-in "
+                + "use `zen_watch` with the page token and callback path, then end your turn. For `window.zen.send`, "
+                + "ask for the click and end your turn without a watch.\n"
+                + "Bash waits hold your turn. Use them when `zen_watch` is unavailable or you need launch-time "
+                + "output or full logs: run `zen pane run --wait` at launch. Never restart a command to collect its "
+                + "output.")
+        XCTAssertEqual(
+            helper.text(for: .pi, native: true),
+            "This session runs in ZenTerm pane t8, the user's terminal. The `zen` CLI controls it.\n"
+                + #"You are helper pane t8, started by pane t7. When done or stuck, report with "#
+                + #"`zen pane send --pane t7 --enter "<result>"`, then stop. Put a question about your task to "#
+                + #"pane t7 the same way, not a user question tool, then end your turn: the answer arrives as your "#
+                + #"next message. A send that prints `{"queued":true}` arrives on its own once the user sends or "#
+                + #"clears their text; don't send it again."# + "\n\n"
+                + "Your bash tool has no background mode, so a `zen wait` holds your turn until it answers. Do your "
+                + "other work first, then tell the user what you wait for. Wait this way for helpers, commands and "
+                + "a sign-in page's `--url`. For a page that calls `window.zen.send`, start no wait: ask the user "
+                + "to click, then end your turn. The click arrives as your next message.")
+    }
+
     func test_onlyHookInputNamingAnotherRootConversationStartsASubagent() {
         let subagent = #"{"conversationId":"b","hookEventName":"SessionStart","rootConversationId":"a"}"#
         XCTAssertTrue(ContextCommand.startsSubagent(Data(subagent.utf8)))
