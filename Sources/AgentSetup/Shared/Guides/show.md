@@ -18,7 +18,7 @@ Pick by what the user asked for, in their words:
 | --- | --- |
 | track work, see status or progress, keep a board, a checklist or a to-do of the work | `tracker` |
 | read or review a spec, a plan, a proposal or a design note | `spec`, or open the Markdown file as it is |
-| look through finished designs, mockups or screens | `designs` |
+| look through designs, mockups or screens, when there are two or more | `designs`, with each one as a board |
 | see anything else laid out: a dashboard, a comparison, a report, a timeline | `blank`, or a themed HTML page you write |
 
 ```sh
