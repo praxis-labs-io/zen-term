@@ -438,9 +438,12 @@ jobs:
           key: linux-swiftpm-downloads-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
           restore-keys: linux-swiftpm-downloads-${{ runner.os }}-
 
-      - name: Compile Linux zen for aarch64 and x86_64
+      # A step of its own, so a compile failure keeps the finished downloads and a failed download is never saved.
+      - name: Resolve SwiftPM dependencies
         if: steps.inputs.outputs.build == 'true'
-        run: time bin/linux-zen compile
+        run: |
+          source bin/lib/linux-swift.sh
+          "$HOME/.swiftly/bin/swiftly" run swift package resolve "+$SWIFT_VERSION" --scratch-path .build/linux
 
       - name: Save SwiftPM downloads
         if: steps.inputs.outputs.build == 'true' && steps.swiftpm-downloads.outputs.cache-hit != 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
@@ -450,6 +453,10 @@ jobs:
             ~/Library/Caches/org.swift.swiftpm/artifacts
             ~/Library/Caches/org.swift.swiftpm/repositories
           key: ${{ steps.swiftpm-downloads.outputs.cache-primary-key }}
+
+      - name: Compile Linux zen for aarch64 and x86_64
+        if: steps.inputs.outputs.build == 'true'
+        run: time bin/linux-zen compile
 
       - name: Save Swift and the static Linux SDK
         if: github.event_name == 'push' && steps.inputs.outputs.build == 'true' && steps.linux-swift-cache.outputs.cache-hit != 'true'
