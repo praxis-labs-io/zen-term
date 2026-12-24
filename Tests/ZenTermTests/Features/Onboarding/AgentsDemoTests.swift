@@ -95,6 +95,7 @@ struct AgentsDemoTests {
         mounted.select(Self.deploy)
         #expect(!mounted.screen.demo.showsNotice)
         mounted.select(Self.spec)
+        #expect(mounted.screen.demo.showsNotice)
         mounted.clock.advance(by: Motion.pageSlideDuration)
         #expect(mounted.showsToast)
     }
