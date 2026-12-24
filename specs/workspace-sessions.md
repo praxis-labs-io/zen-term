@@ -227,7 +227,7 @@ that find a workspace start another one. These are proposed wire additions, not 
 | `workspace.rename`, switch, move, close | Target one session, never the recipe. Close uses the same recovery path for app and headless writers. |
 | `zen worktree list/create/remove` | Resolve Git without a configured entry. Keep explicit workspace selection, base options, `--open`, focus and copy report. Creation without `--open` writes no live session. |
 
-Keep the machine and window boundaries in [pane movement](pane-movement.md). Git grouping
+Keep the pane-movement machine and window boundaries in [architecture](../docs/architecture.md). Git grouping
 uses open checkout facts, not recipe membership. A session move is not a close or save.
 Coordinate with the existing block-move contract: keep its reorder semantics in this scope,
 including merge across Macs. Independent worktree dragging is not required by this epic.
