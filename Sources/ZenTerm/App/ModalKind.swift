@@ -2,7 +2,7 @@ import Foundation
 
 enum ModalKind {
     case repoPicker, commandPalette, agentPicker, movePane, moveTab, workspaceForm, settings, toolFloatForm, reportIssue
-    case renameTab, renameWorkspace, worktreeForm, machineForm, updateNotes
+    case renameTab, renameWorkspace, worktreeForm, machineForm, updateDialog
 
     var selfToggle: ReservedChord? {
         switch self {
@@ -14,7 +14,7 @@ enum ModalKind {
         case .settings: return .openSettings
         case .renameWorkspace: return .renameWorkspace
         case .workspaceForm, .toolFloatForm, .reportIssue, .renameTab, .worktreeForm, .machineForm,
-            .updateNotes:
+            .updateDialog:
             return nil
         }
     }
@@ -26,7 +26,7 @@ enum ModalKind {
 
     var isForm: Bool {
         switch self {
-        case .repoPicker, .commandPalette, .agentPicker, .movePane, .moveTab, .settings, .updateNotes: return false
+        case .repoPicker, .commandPalette, .agentPicker, .movePane, .moveTab, .settings, .updateDialog: return false
         case .workspaceForm, .toolFloatForm, .reportIssue, .renameTab, .renameWorkspace, .worktreeForm,
             .machineForm:
             return true

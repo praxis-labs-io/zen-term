@@ -5,7 +5,7 @@ extension Notification.Name {
     static let updateFlowDidChange = Notification.Name("ZenTerm.updateFlowDidChange")
 }
 
-// The offer the card and the notes page show, and the user's answers to it.
+// The offer the card and the dialog show, and the user's answers to it.
 final class UpdateFlow {
     let appUpdate: AppUpdate
     private var observer: NSObjectProtocol?

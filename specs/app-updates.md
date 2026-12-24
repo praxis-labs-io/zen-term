@@ -28,6 +28,7 @@ Use `ModalShell` at `ChromeMetrics.Modal.standard`, with window dimming. Retain 
 | Preparing | Preparing, full-width progress bar | Extraction is a new phase. Use an indeterminate bar while the fraction is unknown. Never restart the download percentage. |
 | Ready | Later · Relaunch | Both right aligned. No status sentence. An offer Sparkle has downloaded starts here. |
 | Download failed | Couldn't Download Update · Later · Try Again | Keep the notes and replace the progress footer. Try Again starts a fresh attempt. |
+| Retrying | Checking, full-width indeterminate bar | Shows from Try Again until the fresh check answers. |
 
 **Later, Close, Escape and backdrop click** close this window's dialog without replying to Sparkle, discarding the offer or stopping work. The card returns. Only **Skip This Version** sends `.skip` and clears the offer across windows. **Relaunch** closes the dialog and requests installation. If quit is refused, keep the ready offer available and let Relaunch invoke Sparkle's termination retry. Do not show a second confirmation or a special refused-quit layout.
 

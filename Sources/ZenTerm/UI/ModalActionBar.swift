@@ -1,7 +1,7 @@
 import AppKit
 
 final class ModalActionBar: NSStackView {
-    init(leading: [NSView] = [], trailing: [AppButton]) {
+    init(leading: [NSView] = [], trailing: [NSView]) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         orientation = .horizontal

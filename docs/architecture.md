@@ -1689,22 +1689,27 @@ posts `.appUpdateDidChange` on each change. Preparing is Sparkle's extraction an
 
 The offer and the ready update each carry a reply of their own, and Sparkle takes each once. `AppUpdate`
 spends a reply before it sends it and moves the status first, so a second window's click finds nothing to
-answer. Later answers nothing: it closes the notes page, and the offer, the work and the reply stand. Only
+answer. Later answers nothing: it closes the dialog, and the offer, the work and the reply stand. Only
 Skip and a finished session clear an offer. Once Relaunch has spent its reply, Sparkle sends the quit through
 `showInstallingUpdate`, and `AppUpdate` holds its retry, which Relaunch may call each time a quit is refused.
 
 A failure after the person chose Update keeps the release as failed when Sparkle dismisses the session, and
-is a toast only when no window shows the notes page. Try Again shows as retrying at once, but its check waits
+is a toast only when no window shows the dialog. Try Again shows as retrying at once, but its check waits
 for Sparkle's `sessionInProgress` to turn false, because Sparkle ignores a check until then. The
 same version resumes on its fresh reply, a different one is offered for review, and one ready to install
 waits for Relaunch. No update clears the offer, and a failed check leaves Try Again.
 
-`UpdateFlow` is what the card and the notes page read and answer through. Every window renders it: an
-`UpdateCardView` above its sidebar footer while there is an offer (available through retrying), and the notes
-page (`UpdateNotesOverlay`) when the card's Full Notes opens it in that window. While the sidebar is collapsed
-and its card is out of sight, an update button beside the window's sidebar toggle shows the offer. Its tooltip
-is the card's title and its dot the card's role (`UpdateCardView.State`), and it opens the notes page. Up to
-date and couldn't check are toasts in the key terminal window, else the frontmost one. The page dims the whole
+`UpdateFlow` is what the update surfaces read and answer through. Each window has an `UpdatePresenter`, which
+shows one of two things while there is an offer (available through retrying): the entry point or the
+`UpdateDialog`. The entry point (`UpdateEntryPoint`) is an `UpdateCardView` above the sidebar footer, or an
+update button beside the sidebar toggle while the sidebar is collapsed. It only opens the dialog, and it does not
+change with the work. Every way a window closes its modal ends in the dialog's `animateOut`, which restores that
+window's entry point before the focus returns.
+
+The dialog draws `UpdateDialogContent`, split into the release and the footer. A progress tick changes only the
+footer, so the notes keep their views and scroll position. A different release rebuilds the notes. The footer
+holds the actions or the progress at one height. When a focused action disappears, focus moves to Close. Up to
+date and couldn't check are toasts in the key terminal window, else the frontmost one. The dialog dims the whole
 window through `ModalShell.dimsWindow`.
 
 ## zen-server

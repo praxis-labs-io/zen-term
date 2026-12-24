@@ -7,6 +7,7 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
     let toggle: IconButton
     // Holds the update card above the toggle; empty, it takes no room.
     private let updateSlot = NSStackView()
+    var onOpenUpdate: () -> Void = {}
     private let cardFill = CardOutlineView()
     // Its own view, added last, so the rows and scroller never cover the edge.
     private let cardEdge = CardOutlineView()
@@ -138,15 +139,18 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
         updateSlot.isHidden = hidden
     }
 
-    var updateCard: UpdateCardView? { updateSlot.arrangedSubviews.first as? UpdateCardView }
-
-    func showUpdateCard(_ card: UpdateCardView?) {
-        for old in updateSlot.arrangedSubviews where old !== card { old.removeFromSuperview() }
-        if let card, card.superview !== updateSlot {
-            updateSlot.addArrangedSubview(card)
-            card.widthAnchor.constraint(equalTo: updateSlot.widthAnchor).isActive = true
+    func showUpdateEntry(_ entry: UpdateEntryPoint?) {
+        updateSlot.edgeInsets.bottom = entry == nil ? 0 : ChromeMetrics.Spacing.s8
+        guard let entry else {
+            rows.updateCard?.removeFromSuperview()
+            rows.updateCard = nil
+            return
         }
-        updateSlot.edgeInsets.bottom = card == nil ? 0 : ChromeMetrics.Spacing.s8
+        if let card = rows.updateCard { return card.update(to: entry) }
+        let card = UpdateCardView(entry: entry) { [weak self] in self?.onOpenUpdate() }
+        updateSlot.addArrangedSubview(card)
+        card.widthAnchor.constraint(equalTo: updateSlot.widthAnchor).isActive = true
+        rows.updateCard = card
     }
 
     // The window keeps a toggle of its own for the collapsed sidebar, so only one of the two is ever on screen.

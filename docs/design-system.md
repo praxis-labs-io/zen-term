@@ -65,7 +65,8 @@ Accent is rare. It goes in these places only:
 - The focus border of a pane while another pane or drawer shares the screen, and a shortcut being recorded.
 - The primary button's fill, labeled and ringed in `onAccent`. Showcase's dimensional action uses a background surface with an accent glow, rim and keyboard outline. Its label takes the accent, shifted toward the foreground for contrast.
 - Loading: `Spinner` and the update progress bar. An agent's spinner takes `working` instead.
-- The sidebar update card's leading glyph. A critical update takes `warning` instead.
+- The origami mark on the sidebar update card and in the update dialog. On the card a critical update takes `warning` instead. The dialog's stays accent.
+- The corner glow of a `LitGlassView`, a `tint` at `hairline` that fades to clear.
 - The live `StateDot`: a toolbar button's background dot, the collapsed sidebar's toggle while Keep Awake is on, the collapsed sidebar's update button, and the workspace form's opens-focused tab.
 - An on `ToggleSwitch`'s track, its knob in `onAccent`.
 - The Keep Awake cup while a hold is on, in the sidebar footer and the Keep Awake popover's header. In the footer the display glyph replaces the cup while the display is held on. Near the battery stop the footer's glyph takes `warning` instead.
@@ -160,7 +161,8 @@ none.
 
 Use `ChromeType.font(_:weight:face:)` for chrome. Showcase uses bundled Inter through
 `ChromeType.Showcase` for headings, supporting copy and dimensional actions. Examples
-keep their native fonts.
+keep their native fonts. Outside onboarding, only the update surfaces use Showcase: the dialog's heading in
+`Showcase.heading`, and one `ShowcaseAction` at `.footer` on the card and on the dialog.
 
 | Role | For |
 |---|---|
@@ -240,7 +242,7 @@ the tier's `reach`.
 While a tool float or float pane is up, each pane under it fades toward its own background
 through `PaneVeilView`, at `ChromeTheme.paneVeil` as a layer opacity. The gaps between panes
 stay as they are. Palettes, menus and forms do not veil. A modal that sets `ModalShell.dimsWindow` (the update
-notes page) dims the whole window behind it, sidebar and footer included, through `ModalDimView` at the same
+dialog) dims the whole window behind it, sidebar and footer included, through `ModalDimView` at the same
 `paneVeil`.
 
 ## Motion

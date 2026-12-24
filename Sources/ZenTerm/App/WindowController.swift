@@ -232,9 +232,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var frameMemory: WindowFrameMemory?
     var updateFlow: UpdateFlow? {
         didSet {
-            showUpdateCard(nil)
-            showCollapsedUpdateStatus(nil)
-            closeUpdateNotes()
+            updatePresenter = nil
+            closeUpdateDialog()
+            showUpdateEntry(nil)
             updatePresenter = updateFlow.map {
                 UpdatePresenter(flow: $0, display: self, openLink: { NSWorkspace.shared.open($0) })
             }
@@ -439,7 +439,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         onCloseWorkspace = { [weak self] in self?.requestCloseWorkspace(id: $0) }
         onRenameWorkspace = { [weak self] in self?.openRenameWorkspace($0) }
         sidebar.onJump = { [weak self] in self?.attentionCoordinator.toggleAgentRow($0) }
-        sidebar.onOpenUpdate = { [weak self] in self?.updatePresenter?.openNotes() }
+        sidebar.onOpenUpdate = { [weak self] in self?.updatePresenter?.openDialog() }
         sidebar.onMachineAction = { [weak self] in self?.forms.runPaletteAction(.machine($0)) }
         sidebar.onCloseAgent = { [weak self] in self?.controlCoordinator.requestClose(agent: $0) }
         onNewWorkspace = { [weak self] in self?.workspacesCoordinator.openWorkspaceOnThisMac() }
@@ -1002,21 +1002,17 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         dim.show()
     }
 
-    var updateNotes: UpdateNotesOverlay? { modal?.overlay as? UpdateNotesOverlay }
+    var updateDialog: UpdateDialog? { modal?.overlay as? UpdateDialog }
 
-    var updateCard: UpdateCardView? { sidebar.column.updateCard }
+    func showUpdateEntry(_ entry: UpdateEntryPoint?) { sidebar.setUpdateEntry(entry) }
 
-    func showUpdateCard(_ card: UpdateCardView?) { sidebar.column.showUpdateCard(card) }
-
-    func showCollapsedUpdateStatus(_ state: UpdateCardView.State?) { sidebar.setUpdateStatus(state) }
-
-    func presentUpdateNotes(_ overlay: UpdateNotesOverlay) {
+    func presentUpdateDialog(_ dialog: UpdateDialog) {
         guard modal == nil else { return }
-        presentModal(overlay, kind: .updateNotes)
+        presentModal(dialog, kind: .updateDialog)
     }
 
-    func closeUpdateNotes() {
-        guard modal?.kind == .updateNotes else { return }
+    func closeUpdateDialog() {
+        guard modal?.kind == .updateDialog else { return }
         closeModal()
     }
 

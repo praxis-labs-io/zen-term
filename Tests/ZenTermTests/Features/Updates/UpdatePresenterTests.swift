@@ -1,187 +1,272 @@
 import AppKit
-import Sparkle
 import Testing
 import ZenTermTestSupport
-import os
 
 @testable import ZenTerm
 @testable import ZenTermAppTestSupport
 
-@Suite(.leakChecked)
+@Suite(.leakChecked, ReducedMotion())
 @MainActor
-struct UpdatePresenterTests {
-    private final class Display: UpdateDisplay {
-        private(set) var updateCard: UpdateCardView?
-        private(set) var collapsedStatus: UpdateCardView.State?
-        private(set) var updateNotes: UpdateNotesOverlay?
-
-        func showUpdateCard(_ card: UpdateCardView?) { updateCard = card }
-        func showCollapsedUpdateStatus(_ state: UpdateCardView.State?) { collapsedStatus = state }
-
-        func presentUpdateNotes(_ overlay: UpdateNotesOverlay) {
-            guard updateNotes == nil else { return }
-            updateNotes = overlay
-        }
-
-        func closeUpdateNotes() { updateNotes = nil }
-    }
-
-    private final class Replies: Sendable {
-        private let seen = OSAllocatedUnfairLock<[SPUUserUpdateChoice]>(initialState: [])
-        var choices: [SPUUserUpdateChoice] { seen.withLock { $0 } }
-        var reply: AppUpdate.Reply { { [seen] choice in seen.withLock { $0.append(choice) } } }
-    }
-
+final class UpdatePresenterTests {
     private let release = AppUpdate.Release(
-        version: "9.9.9", notes: ["Find keeps its place"], notesURL: nil, isCritical: false)
+        version: "9.9.9", notes: ["Find keeps its place"], notesURL: ReleaseFeed.notesURL(version: "9.9.9"),
+        isCritical: false)
     private let appUpdate = AppUpdate()
     private let flow: UpdateFlow
+    private let first = RecordingUpdateDisplay()
+    private let second = RecordingUpdateDisplay()
+    private var opened: [URL] = []
+    // Each window holds its presenter, which nothing else does.
+    private var held: [UpdatePresenter] = []
 
     init() { flow = UpdateFlow(appUpdate: appUpdate) }
 
-    private func present(on display: Display, flow: UpdateFlow? = nil) -> UpdatePresenter {
-        UpdatePresenter(flow: flow ?? self.flow, display: display, openLink: { _ in })
+    @discardableResult
+    private func present(on display: RecordingUpdateDisplay, flow: UpdateFlow? = nil) -> UpdatePresenter {
+        let presenter = UpdatePresenter(
+            flow: flow ?? self.flow, display: display, openLink: { [unowned self] in opened.append($0) })
+        held.append(presenter)
+        return presenter
     }
 
-    @Test func anOffer_showsTheCardOnEveryDisplay_andTheCardLeavesWithIt() {
-        let first = Display()
-        let second = Display()
-        let presenters = [present(on: first), present(on: second)]
-        defer { withExtendedLifetime(presenters) {} }
+    @discardableResult
+    private func presentBoth() -> [UpdatePresenter] { [present(on: first), present(on: second)] }
 
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+    private func offer(_ replies: RecordedReplies = RecordedReplies()) {
+        appUpdate.found(release, stage: .notDownloaded, reply: replies.reply)
+    }
 
-        for display in [first, second] {
-            #expect(display.updateCard?.titleForTesting == "ZenTerm 9.9.9")
-            #expect(display.collapsedStatus == .offer(release))
-        }
+    @Test func anOffer_reachesEveryWindow_andLeavesThemTogether() {
+        presentBoth()
+
+        offer()
+        for display in [first, second] { #expect(display.entry?.title == "ZenTerm 9.9.9 Available") }
 
         appUpdate.installed()
-
-        for display in [first, second] {
-            #expect(display.updateCard == nil)
-            #expect(display.collapsedStatus == nil)
-        }
+        for display in [first, second] { #expect(display.entry == nil) }
     }
 
-    @Test func aDisplayPresentedLater_showsTheStandingOffer() {
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-        let display = Display()
+    @Test func aWindowOpenedLater_showsTheStandingOffer() {
+        offer()
+        present(on: first)
 
-        let presenter = present(on: display)
-        defer { withExtendedLifetime(presenter) {} }
-
-        #expect(display.updateCard?.titleForTesting == "ZenTerm 9.9.9")
-        #expect(display.collapsedStatus == .offer(release))
+        #expect(first.entry?.title == "ZenTerm 9.9.9 Available")
     }
 
-    @Test func upToDateAndCouldNotCheck_showNoCard() {
-        let display = Display()
-        let presenter = present(on: display)
-        defer { withExtendedLifetime(presenter) {} }
+    @Test func theResultOfACheck_isNoEntryPoint() {
+        let presenter = present(on: first)
 
         _ = appUpdate.notFound(userInitiated: true)
-        #expect(display.updateCard == nil, "up to date is a toast")
+        #expect(first.entry == nil, "up to date is a toast")
         _ = appUpdate.failed(userInitiated: true)
-        #expect(display.updateCard == nil, "couldn't check is a toast")
+        #expect(first.entry == nil, "couldn't check is a toast")
+        presenter.openDialog()
+        #expect(first.updateDialog == nil)
     }
 
-    @Test func aChange_updatesTheCardInPlace() throws {
-        let display = Display()
-        let presenter = present(on: display)
-        defer { withExtendedLifetime(presenter) {} }
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-        let card = try #require(display.updateCard)
+    @Test func theDialog_hidesOnlyItsOwnWindowsEntryPoint_untilItCloses() {
+        let presenters = presentBoth()
+        offer()
 
-        appUpdate.downloading(fraction: 0.3)
+        presenters[1].openDialog()
+        #expect(second.updateDialog != nil)
+        #expect(second.entry == nil)
+        #expect(first.entry != nil, "the other window keeps its own")
+        #expect(first.updateDialog == nil)
+        #expect(flow.isDialogVisible)
 
-        #expect(display.updateCard === card, "a new card would reset the open notes and the focus")
-        #expect(card.state == .downloading(release, fraction: 0.3))
+        second.updateDialog?.dismiss()
+        #expect(second.updateDialog == nil)
+        #expect(second.entry == first.entry)
+        #expect(!flow.isDialogVisible)
     }
 
-    @Test func theNotesPage_followsTheDownload_andLeavesWhenTheOfferEnds() throws {
-        let display = Display()
-        let presenter = present(on: display)
-        defer { withExtendedLifetime(presenter) {} }
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-        presenter.openNotes()
-        let notes = try #require(display.updateNotes)
+    @Test func progress_neverBringsTheEntryPointBackUnderTheDialog() {
+        let presenter = present(on: first)
+        offer()
+        presenter.openDialog()
+        let shown = first.entries.count
 
-        flow.install()
         appUpdate.downloading(fraction: 0.3)
-
-        #expect(notes.primaryButtonForTesting.attributedTitle.string == "Downloading\u{2026}")
-        #expect(!notes.primaryButtonForTesting.isEnabled)
-        #expect(!notes.skipButtonForTesting.isEnabled)
-
-        let ready = Replies()
-        appUpdate.ready(reply: ready.reply)
-        #expect(notes.primaryButtonForTesting.attributedTitle.string == "Relaunch")
-        notes.primaryButtonForTesting.performClick(nil)
-        #expect(ready.choices == [.install])
-
-        appUpdate.installed()
-        #expect(display.updateNotes == nil, "no offer, no page")
-    }
-
-    @Test func closingAndReopeningDuringTheWork_findsItWhereItIs() throws {
-        let display = Display()
-        let presenter = present(on: display)
-        defer { withExtendedLifetime(presenter) {} }
-        let replies = Replies()
-        appUpdate.found(release, stage: .notDownloaded, reply: replies.reply)
-        flow.install()
-        presenter.openNotes()
-        appUpdate.downloading(fraction: 0.3)
-
-        display.closeUpdateNotes()
-        appUpdate.downloading(fraction: 0.6)
-        presenter.openNotes()
-        #expect(display.updateNotes?.state == .downloading(release, fraction: 0.6))
-
-        display.closeUpdateNotes()
         appUpdate.preparing(fraction: nil)
-        presenter.openNotes()
-        #expect(display.updateNotes?.state == .preparing(release, fraction: nil))
+
+        #expect(first.entries.dropFirst(shown).allSatisfy { $0 == nil })
+    }
+
+    @Test func aWindowThatCannotShowTheDialog_keepsItsEntryPoint() {
+        first.refusesDialogs = true
+        let presenter = present(on: first)
+        offer()
+
+        presenter.openDialog()
+
+        #expect(first.updateDialog == nil)
+        #expect(first.entry != nil)
+    }
+
+    @Test func aWindowThatClosesTheDialogItself_getsItsEntryPointBack() {
+        let presenter = present(on: first)
+        offer()
+        presenter.openDialog()
+
+        first.closeUpdateDialog()
+
+        #expect(first.entry != nil)
+    }
+
+    @Test func everyWayOut_leavesTheReplyUnanswered() throws {
+        let replies = RecordedReplies()
+        let presenter = present(on: first)
+        offer(replies)
+        let escape = try TypedKey.escape.event()
+        let exits: [(UpdateDialog) -> Void] = [
+            { $0.perform(.later) }, { $0.dismiss() }, { _ = $0.performKeyEquivalent(with: escape) },
+        ]
+
+        for leave in exits {
+            presenter.openDialog()
+            leave(try #require(first.updateDialog))
+            #expect(first.updateDialog == nil)
+            #expect(first.entry != nil)
+            #expect(appUpdate.status == .available(release))
+        }
+
+        #expect(replies.choices.isEmpty)
+        appUpdate.install()
+        #expect(replies.choices == [.install], "the reply is still live")
+    }
+
+    @Test func update_keepsTheDialogUp_andBothWindowsFollowTheWork() throws {
+        let presenters = presentBoth()
+        offer()
+        for presenter in presenters { presenter.openDialog() }
+        let dialogs = [try #require(first.updateDialog), try #require(second.updateDialog)]
+
+        dialogs[0].perform(.update)
+        appUpdate.downloading(fraction: 0.3)
+        #expect(first.updateDialog === dialogs[0])
+        for dialog in dialogs {
+            #expect(dialog.content == UpdateDialogContent(.downloading(release, fraction: 0.3)))
+        }
+
+        appUpdate.preparing(fraction: nil)
+        for dialog in dialogs { #expect(dialog.content == UpdateDialogContent(.preparing(release, fraction: nil))) }
+
+        appUpdate.ready(reply: { _ in })
+        for dialog in dialogs { #expect(dialog.content.actions == [.later, .relaunch]) }
+    }
+
+    @Test func aSecondWindowsAnswer_findsNothingToSpend() throws {
+        let presenters = presentBoth()
+        let offered = RecordedReplies()
+        offer(offered)
+        for presenter in presenters { presenter.openDialog() }
+        let dialogs = [try #require(first.updateDialog), try #require(second.updateDialog)]
+
+        for dialog in dialogs { dialog.perform(.update) }
+        #expect(offered.choices == [.install])
+
+        let ready = RecordedReplies()
+        appUpdate.ready(reply: ready.reply)
+        for dialog in dialogs { dialog.perform(.relaunch) }
+        #expect(ready.choices == [.install])
+    }
+
+    @Test func closingAndReopeningDuringTheWork_findsItWhereItIs() {
+        let presenter = present(on: first)
+        let replies = RecordedReplies()
+        offer(replies)
+        presenter.openDialog()
+        first.updateDialog?.perform(.update)
+        first.updateDialog?.dismiss()
+
+        appUpdate.downloading(fraction: 0.6)
+        presenter.openDialog()
+
+        #expect(first.updateDialog?.content == UpdateDialogContent(.downloading(release, fraction: 0.6)))
         #expect(replies.choices == [.install])
     }
 
-    @Test func aDialogInAnyWindow_isVisibleToTheFlow() {
-        let first = Display()
-        let second = Display()
-        let presenters = [present(on: first), present(on: second)]
-        defer { withExtendedLifetime(presenters) {} }
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-        #expect(!flow.isDialogVisible)
+    @Test func skip_answersOnce_andClearsEveryWindow() {
+        let presenters = presentBoth()
+        let replies = RecordedReplies()
+        offer(replies)
+        for presenter in presenters { presenter.openDialog() }
 
-        presenters[1].openNotes()
-        #expect(flow.isDialogVisible)
+        first.updateDialog?.perform(.skip)
 
-        second.closeUpdateNotes()
-        #expect(!flow.isDialogVisible)
+        #expect(replies.choices == [.skip])
+        for display in [first, second] {
+            #expect(display.updateDialog == nil)
+            #expect(display.entry == nil)
+        }
     }
 
-    @Test func openingNotesWithNoOffer_showsNothing() {
-        let display = Display()
-        let presenter = present(on: display)
-        defer { withExtendedLifetime(presenter) {} }
+    @Test func relaunch_closesTheDialog_andARefusedQuitCanBeRetried() {
+        let presenter = present(on: first)
+        offer()
+        let ready = RecordedReplies()
+        appUpdate.ready(reply: ready.reply)
+        presenter.openDialog()
 
-        presenter.openNotes()
+        first.updateDialog?.perform(.relaunch)
+        #expect(ready.choices == [.install])
+        #expect(first.updateDialog == nil)
 
-        #expect(display.updateNotes == nil)
+        var retries = 0
+        appUpdate.installing { retries += 1 }
+        #expect(first.entry != nil, "the ready offer stands")
+        for expected in 1...2 {
+            presenter.openDialog()
+            first.updateDialog?.perform(.relaunch)
+            #expect(retries == expected)
+        }
+        #expect(ready.choices == [.install])
     }
 
-    @Test func theSimulatorsReady_isAnAlreadyDownloadedOffer_andClearRemovesTheCard() {
+    @Test func anActionTheDialogNoLongerOffers_isIgnored() {
+        let presenter = present(on: first)
+        let ready = RecordedReplies()
+        offer()
+        appUpdate.ready(reply: ready.reply)
+        presenter.openDialog()
+
+        first.updateDialog?.perform(.update)
+        first.updateDialog?.perform(.skip)
+
+        #expect(ready.choices.isEmpty)
+        #expect(first.updateDialog != nil)
+    }
+
+    @Test func theReleaseNotesLink_opensTheOfferedVersion() {
+        let presenter = present(on: first)
+        offer()
+        presenter.openDialog()
+        first.updateDialog?.openReleaseNotes()
+
+        let newer = AppUpdate.Release(
+            version: "9.9.10", notes: ["One fix"], notesURL: ReleaseFeed.notesURL(version: "9.9.10"),
+            isCritical: false)
+        appUpdate.found(newer, stage: .notDownloaded, reply: { _ in })
+        first.updateDialog?.openReleaseNotes()
+
+        #expect(
+            opened.map(\.absoluteString) == [
+                "https://zenterm.io/releases#v9.9.9", "https://zenterm.io/releases#v9.9.10",
+            ])
+    }
+
+    @Test func theSimulatorsReady_isAnAlreadyDownloadedOffer_andClearRemovesIt() {
         let simulator = UpdateSimulator(clock: ManualClock()) { _ in }
-        let display = Display()
-        let presenter = present(on: display, flow: simulator.flow)
-        defer { withExtendedLifetime(presenter) {} }
+        let presenter = present(on: first, flow: simulator.flow)
 
         simulator.run(.ready)
-        #expect(display.updateCard?.titleForTesting == "9.9.9 Is Ready")
+        presenter.openDialog()
+        #expect(first.updateDialog?.content.actions == [.later, .relaunch])
 
         simulator.run(.clear)
         #expect(simulator.appUpdate.status == nil)
-        #expect(display.updateCard == nil)
+        #expect(first.updateDialog == nil)
+        #expect(first.entry == nil)
     }
 }
