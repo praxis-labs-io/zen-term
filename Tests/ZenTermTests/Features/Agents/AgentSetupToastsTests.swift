@@ -63,6 +63,27 @@ final class AgentSetupToastsTests {
         }
     }
 
+    @Test func liveTourLeavesTheOfferUntilConfirmationAndRechecksForEdits() async throws {
+        let tour = AgentOptIn.Setup.live(offers: offer)
+        var dismissals = 0
+        offer.trackPrompt(for: .pi) { dismissals += 1 }
+        let before = await withCheckedContinuation { continuation in
+            tour.read(.pi) { continuation.resume(returning: $0) }
+        }
+        #expect(before == .success(.notInstalled))
+        #expect(dismissals == 0)
+        let edit = Data("my extension".utf8)
+        let file = root.appendingPathComponent("extensions/zenterm.js")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try edit.write(to: file)
+        let result = await withCheckedContinuation { continuation in
+            tour.connect(.pi, false) { continuation.resume(returning: $0) }
+        }
+        #expect(dismissals == 1)
+        #expect(result == .success(.edited))
+        #expect(try Data(contentsOf: file) == edit)
+    }
+
     @Test func setUpInstallsAndConfirms() async throws {
         piStarted()
         await waitUntil("the Pi setup offer") { toast(titled: Self.offerTitle) != nil }

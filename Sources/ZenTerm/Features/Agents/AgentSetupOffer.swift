@@ -11,8 +11,10 @@ final class AgentSetupOffer {
         case app, external
     }
 
+    var isPaused = false
     private let defaults: UserDefaults
     private let checkStartup: StartupCheck
+    private var prompts: [ManagedAgent: () -> Void] = [:]
     private var checked: Set<ManagedAgent> = []
     private var inFlight: Set<ManagedAgent> = []
 
@@ -42,12 +44,13 @@ final class AgentSetupOffer {
         _ agent: ManagedAgent, profile: Profile = .app,
         show: @escaping (AgentCodeSetup.Startup) -> Void
     ) {
-        guard !checked.contains(agent) else { return }
+        guard !isPaused, !checked.contains(agent) else { return }
         if agent == .agy, profile == .external { return }
         guard inFlight.insert(agent).inserted else { return }
         checkStartup(agent) { [weak self] result in
             guard let self else { return }
             defer { inFlight.remove(agent) }
+            guard !isPaused else { return }
             switch result {
             case .success(let startup):
                 if isShown(startup, for: agent) { show(startup) }
@@ -56,6 +59,14 @@ final class AgentSetupOffer {
                 Log.warning("Could not check setup for \(agent.displayName): \(error.message)", category: .config)
             }
         }
+    }
+
+    func trackPrompt(for agent: ManagedAgent, dismiss: @escaping () -> Void) {
+        prompts[agent] = dismiss
+    }
+
+    func dismissPrompt(for agent: ManagedAgent) {
+        prompts.removeValue(forKey: agent)?()
     }
 
     func decline(_ agent: ManagedAgent) {

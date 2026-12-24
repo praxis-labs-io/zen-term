@@ -12,6 +12,30 @@ final class OnboardingNavigation {
     enum Direction { case forward, backward }
     enum Exit { case skipped, finished, dismissed }
 
+    enum Visit { case launch, replay }
+
+    static func begin(_ visit: Visit, in defaults: UserDefaults, version: Int = 1) -> OnboardingNavigation? {
+        guard visit == .launch else { return OnboardingNavigation() }
+        let key = "Onboarding.v\(version)"
+        let complete = -1
+        let saved = defaults.integer(forKey: key)
+        guard saved != complete else { return nil }
+        let navigation = OnboardingNavigation()
+        navigation.screen = Screen(rawValue: saved) ?? .welcome
+        navigation.record = { screen, exit in
+            // Another copy of the app may have finished while this one was open.
+            guard defaults.integer(forKey: key) != complete else { return }
+            switch exit {
+            case .skipped, .finished: defaults.set(complete, forKey: key)
+            case .dismissed: break
+            case nil: defaults.set(screen.rawValue, forKey: key)
+            }
+        }
+        navigation.record?(navigation.screen, nil)
+        return navigation
+    }
+
+    private var record: ((Screen, Exit?) -> Void)?
     private(set) var screen = Screen.welcome
     private(set) var direction = Direction.forward
     private(set) var exit: Exit?
@@ -39,6 +63,7 @@ final class OnboardingNavigation {
         case .dismiss:
             exit = .dismissed
         }
+        record?(screen, exit)
         return true
     }
 }

@@ -16,6 +16,7 @@ final class ShowcaseWindow: NSWindow {
     }
 
     private weak var returnWindow: NSWindow?
+    weak var fallbackWindow: NSWindow?
     private let clock: MainClock
     private let stage = NSView()
     private var controls: NSView?
@@ -101,7 +102,7 @@ final class ShowcaseWindow: NSWindow {
             bottom?.isActive = true
         }
         focusStops = composition.orderedFocusStops
-        if !isVisible { makeKeyAndOrderFront(nil) }
+        if !replacing && !isVisible && !isMiniaturized && !NSApp.isHidden { makeKeyAndOrderFront(nil) }
         let target = composition.initialFocus ?? focusStops().first
         if makeFirstResponder(target), dispatchingKeyDown {
             (target as? ShowcaseAction)?.showKeyboardFocus()
@@ -193,9 +194,17 @@ final class ShowcaseWindow: NSWindow {
         }
     }
 
+    static func focusTarget<Window>(
+        returningTo source: Window?, fallback: Window?, isVisible: (Window) -> Bool
+    ) -> Window? {
+        if let source, isVisible(source) { return source }
+        if let fallback, isVisible(fallback) { return fallback }
+        return nil
+    }
+
     override func close() {
         isDismissing = true
-        let restore = isKeyWindow && returnWindow?.isVisible == true
+        let restore = isKeyWindow && NSApp.isActive
         lifetime?.cancel()
         lifetime = nil
         NotificationCenter.default.removeObserver(self, name: .configDidChange, object: nil)
@@ -206,7 +215,10 @@ final class ShowcaseWindow: NSWindow {
         controls?.removeFromSuperview()
         controls = nil
         super.close()
-        if restore { returnWindow?.makeKeyAndOrderFront(nil) }
+        if restore {
+            Self.focusTarget(returningTo: returnWindow, fallback: fallbackWindow, isVisible: \.isVisible)?
+                .makeKeyAndOrderFront(nil)
+        }
         onDismiss?()
         onDismiss = nil
     }

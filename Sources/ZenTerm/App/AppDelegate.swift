@@ -20,6 +20,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let layoutViews: LayoutViewMemory
     private let layoutCopies: LayoutCopies
     private let agentSetupOffer = AgentSetupOffer()
+    private lazy var onboarding = OnboardingPresentation(offers: agentSetupOffer, defaults: .standard) { [weak self] in
+        guard let self, windows.isEmpty, !isQuitting, !layoutLoadBudget.isAwaiting else { return }
+        menuBar?.windowsChanged(anyOpen: false)
+    }
     private lazy var retiredNotices = [
         RetiredSettingNotice(.sessionPersistence) { [weak self] toast in
             guard let window = self?.controlTarget() else { return false }
@@ -211,7 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         UserDefaults.standard.register(defaults: ["ApplePressAndHoldEnabled": false])
 
-        MainMenu.install()
+        MainMenu.install(onboarding: onboarding)
 
         AppConfig.loadAtLaunch()
         applyThemeAppearance()
@@ -267,6 +271,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showsWithWindows: GeneralConfig.current.menuBarWithWindows,
             load: { [weak self] in await self?.menuBarContents() },
             choose: { [weak self] target in self?.choose(target) })
+        onboarding.launch()
         openLaunchWindows()
         configApplier.surfaceConfigNotices()
         let config = ConfigFolder.generalConfig(in: ConfigLoader.defaultRoot)
@@ -816,7 +821,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.layoutSync?.layoutChanged()
             self.keepAwake.activityChanged()
             if self.windows.isEmpty, !self.isQuitting {
-                self.menuBar?.windowsChanged(anyOpen: false)
+                if !self.onboarding.isOpen { self.menuBar?.windowsChanged(anyOpen: false) }
                 self.windowlessAsks.dropFocus()
             }
         }
@@ -829,7 +834,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             wc.window.setFrameWithinLimits(wc.window.frame, animate: false)
             wc.yieldSidebarIfNarrow(forPanes: true)
         }
-        wc.window.makeKeyAndOrderFront(nil)
+        if (atLaunch || restoring != nil) && !endsWindowless {
+            onboarding.orderLaunchWindow(wc.window)
+        } else {
+            wc.window.makeKeyAndOrderFront(nil)
+        }
         if endsWindowless { configApplier.resurfaceConfigNotices() }
         for notice in retiredNotices { notice.windowOpened() }
         if let origin = endProgramsAskOnOpen {
@@ -915,6 +924,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         guard windows.isEmpty else { return true }
+        if onboarding.reopen() { return false }
         reopenWindows()
         return false
     }
@@ -1003,6 +1013,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        onboarding.close()
         keepAwake.endOwnHold()
         navSocket?.stop()
         controlSocket?.stop()
@@ -1011,6 +1022,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `windowWillClose` does not fire on termination, so quit has to tear each window down itself.
     private func tearDownAllWindows(then completion: @escaping () -> Void) {
         isQuitting = true
+        onboarding.close()
         keepPages { self.tearDownKeptWindows(then: completion) }
     }
 
@@ -1174,6 +1186,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !quitConfirmPending || origin == .person { quitOrigin = origin }
         if endsProgramsAtQuit { return quitEndingPrograms(keptBy: kept) }
         guard let key = controlTarget() else {
+            isQuitting = true
+            onboarding.close()
             let written = finishLayout()
             keepPages {
                 self.worktreeRemovals.whenIdle {

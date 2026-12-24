@@ -25,6 +25,20 @@ final class AgentSetupOfferTests {
         #expect(checks.isEmpty)
     }
 
+    @Test func aVisitBlocksStartupWritesAndLateOffersButNotTheNextStart() throws {
+        let offer = try makeOffer()
+        offer.started(.claude) { _ in Issue.record("Late offer during onboarding") }
+        let pending = try takeCheck()
+        offer.isPaused = true
+        pending(.success(.notInstalled))
+        offer.started(.pi) { _ in Issue.record("Offer during onboarding") }
+        #expect(checks.isEmpty)
+        offer.isPaused = false
+        offer.started(.claude) { _ in }
+        offer.started(.pi) { _ in }
+        #expect(checks.count == 2)
+    }
+
     @Test func duplicateStartsDoNotStartAnotherCheck() throws {
         let offer = try makeOffer()
         var shown: [AgentCodeSetup.Startup] = []

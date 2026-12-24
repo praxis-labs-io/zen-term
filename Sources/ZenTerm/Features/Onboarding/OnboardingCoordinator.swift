@@ -2,7 +2,7 @@ import AppKit
 
 final class OnboardingCoordinator {
     private let window: ShowcaseWindow
-    private let navigation = OnboardingNavigation()
+    private let navigation: OnboardingNavigation
     private lazy var footer = OnboardingFooter { [weak self] in self?.send($0) }
     private let connect: ConnectScreen
     private lazy var screens: [OnboardingNavigation.Screen: any OnboardingScreen] = [
@@ -15,14 +15,20 @@ final class OnboardingCoordinator {
         .connect: connect,
     ]
 
-    init(window: ShowcaseWindow, agentSetup: AgentOptIn.Setup) {
+    init(
+        window: ShowcaseWindow, navigation: OnboardingNavigation = OnboardingNavigation(), agentSetup: AgentOptIn.Setup
+    ) {
+        self.navigation = navigation
         self.window = window
         connect = ConnectScreen(setup: agentSetup)
         connect.onFinalAction = { [weak self] in self?.footer.update(.connect, final: $0) }
     }
 
-    func start() {
-        window.onDismiss = { [self] in navigation.send(.dismiss) }
+    func start(onDismiss: @escaping () -> Void = {}) {
+        window.onDismiss = { [self] in
+            navigation.send(.dismiss)
+            onDismiss()
+        }
         present()
     }
 

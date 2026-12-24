@@ -902,6 +902,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   only where nothing is set up, or on a retry finishes its own install that stopped partway, and leaves every other
   state alone.
   `AgentOptIn.Setup` is what it calls, so the debug preview runs on an in-memory one.
+  `AgentSetupOffer` pauses its startup checks during the live tour, including Help replay.
 - **The Agents list is an agent queue: only agents are top-level, and it lists only what an
   agent owns.** `AgentFamilies` reads each row's `PaneRecord` parent and climbs through every
   live pane, rows or not (an agent, a shell or a program), to the topmost agent. A child lists
@@ -2133,8 +2134,13 @@ reports none.
   tabs' recipes, as this Mac's does. A machine whose
   document, or copy, has a newer schema is in `newerLayouts` until it is removed, and
   `AppDelegate` renders every window's sidebar when that set changes.
+- **The GUI launch owns onboarding, not session restoration.** `OnboardingNavigation` records the
+  current screen on entry and completion on Skip or finish under one defaults key per tour
+  version. Help replay starts at the welcome without that store. `OnboardingPresentation` orders
+  its own `ShowcaseWindow` before the launch windows, which open behind it. A late layout
+  replaces the focus fallback, not the tour. No tour creates or records a terminal.
 - **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window
-  and never reads or writes the document. Otherwise `AppDelegate` opens no window until `TerminalServer.loadDocument` answers, and makes the
+  and never reads or writes the document. Otherwise `AppDelegate` waits for `TerminalServer.loadDocument` or its time budget before opening a terminal window, and makes the
   `LayoutSync` only after the restore, so its first write never replaces a layout it has
   not read. Each slot starts from the document and version the restore read, so a write another
   Mac made since then merges. Another machine's workspaces restore from `LayoutCopies` with this
