@@ -44,4 +44,24 @@ struct GridPlacementTests {
         #expect(last.canvasFrame.minY == 0)
         #expect(inView.hiddenTop == 0)
     }
+
+    @Test func aZeroSizedUnmountedDrawerPushesTheDrawnServerGridWithoutMarkingThePaneLaidOut() {
+        let closedEmpty = GridPlacement(
+            bounds: .zero, scale: 2, cellWidthPixels: 16, cellHeightPixels: 32, inset: 4, drawn: nil)
+        #expect(closedEmpty.sizePush(backing: .zero) == nil)
+        #expect(closedEmpty.sizePush(backing: nil) == nil)
+
+        let closedDrawn = GridPlacement(
+            bounds: .zero, scale: 2, cellWidthPixels: 16, cellHeightPixels: 32, inset: 4,
+            drawn: GridPlacement.Size(columns: 62, rows: 52))
+        let expectedClosed = GridPlacement.SizePush(pixels: (1008, 1680), laysOutPane: false, fitted: nil)
+        #expect(closedDrawn.sizePush(backing: .zero) == expectedClosed)
+        #expect(closedDrawn.sizePush(backing: nil) == expectedClosed)
+
+        let openDrawn = placement(drawn: GridPlacement.Size(columns: 60, rows: 25))
+        #expect(
+            openDrawn.sizePush(backing: CGSize(width: 800, height: 600))
+                == GridPlacement.SizePush(
+                    pixels: (976, 816), laysOutPane: true, fitted: GridPlacement.Size(columns: 49, rows: 18)))
+    }
 }

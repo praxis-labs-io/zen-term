@@ -275,7 +275,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private var stopTitlePoll: MainClock.Cancel?
 
     private var configObserver: NSObjectProtocol?
-    /// Raises the window holding the agent that has waited longest and lands on it. False when it has gone.
 
     var onClosed: (() -> Void)?
     var onWillTearDown: (() -> Bool)?
@@ -782,7 +781,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private let reattachments = PaneReattachments()
     private(set) lazy var paneLauncher = PaneSurfaceLauncher(
         terminalServer: terminalServer, reattachments: reattachments,
-        onProfileReady: { [weak self] in self?.attentionCoordinator.offerAgentSetup($0) })
+        onProfileReady: { [weak self] in self?.attentionCoordinator.offerAgentSetup($0) },
+        onReplaced: { [weak self] in self?.controlCoordinator.paneReplaced($0) })
 
     func agentSetupProfile(for surface: TerminalSurface?) -> AgentSetupOffer.Profile {
         paneLauncher.agentSetupProfile(for: surface)

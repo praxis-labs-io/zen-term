@@ -311,3 +311,116 @@ struct TerminalServerStartPolicyTests {
         #expect(ordinary.isStarted)
     }
 }
+
+private final class StatusRecordingDelegate: TerminalSurfaceDelegate {
+    var statuses: [TerminalProgramStatus?] = []
+    var finishedCommands: [TerminalCommandResult] = []
+
+    func surface(_ surface: TerminalSurface, programStatusDidChange status: TerminalProgramStatus?) {
+        statuses.append(status)
+    }
+
+    func surface(_ surface: TerminalSurface, commandDidFinish result: TerminalCommandResult) {
+        finishedCommands.append(result)
+    }
+}
+
+@Suite(.leakChecked)
+@MainActor
+struct TerminalServerReattachStatusTests {
+    private let noServer = URL(fileURLWithPath: "/usr/bin/false")
+
+    init() {
+        _ = NSApplication.shared
+    }
+
+    @Test func aReattachedPaneReceivesTheServersKnownProgramStatusBeforeAttaching() async {
+        let server = TerminalServer(executable: noServer, session: nil)
+        server.statusChanged(
+            "t7",
+            ServerProgramStatus(report: .init(state: "idle", app: "claude-code", message: "Waiting"), turn: 1))
+        let surface = GhosttySurface { _, _, _ in nil }
+        let delegate = StatusRecordingDelegate()
+        surface.delegate = delegate
+
+        server.reattach(surface, to: "t7", TerminalSurfaceConfig(), labels: ["zen.pane": "7"])
+        server.close()
+        await Task.yield()
+
+        #expect(
+            delegate.statuses == [
+                TerminalProgramStatus(state: .idle, app: "claude-code", message: "Waiting")
+            ])
+    }
+
+    @Test func anUnattachedPaneReceivesProgramStatusUpdatesUntilItsStreamComesUp() async {
+        let server = TerminalServer(executable: noServer, session: nil)
+        let surface = GhosttySurface { _, _, _ in nil }
+        let delegate = StatusRecordingDelegate()
+        surface.delegate = delegate
+
+        server.reattach(surface, to: "air/t7", TerminalSurfaceConfig(machine: "air"), labels: ["zen.pane": "7"])
+        #expect(delegate.statuses.isEmpty)
+
+        server.statusChanged(
+            "air/t7",
+            ServerProgramStatus(report: .init(state: "working", app: "claude-code"), turn: 0))
+        #expect(delegate.statuses == [TerminalProgramStatus(state: .working, app: "claude-code")])
+
+        server.statusChanged("air/t7", nil)
+        server.foregroundChanged(
+            "air/t7", TerminalForeground(pid: 42, name: "zsh", argv: ["-zsh"], shell: true))
+        server.close()
+        await Task.yield()
+
+        #expect(delegate.finishedCommands == [TerminalCommandResult(exitCode: 0, duration: 0)])
+    }
+
+    @Test func aPaneWithABoundStreamLeavesStatusUpdatesToItsByteStream() async throws {
+        let server = TerminalServer(executable: noServer, session: nil)
+        let surface = GhosttySurface { _, _, _ in nil }
+        let delegate = StatusRecordingDelegate()
+        surface.delegate = delegate
+
+        server.reattach(surface, to: "t7", TerminalSurfaceConfig(), labels: ["zen.pane": "7"])
+        let link = try #require(server.links[ObjectIdentifier(surface)])
+        let bound = ServerAttachment(
+            connection: server.connection, address: "t7", columns: 80, rows: 24, display: nil, shown: true,
+            onEvent: { _ in })
+        _ = bound.bind(1, program: nil, announce: false)
+        _ = link.bind(bound, attachedAt: (80, 24), attempt: link.beginAttempt())
+
+        server.statusChanged(
+            "t7",
+            ServerProgramStatus(report: .init(state: "working", app: "claude-code"), turn: 0))
+        server.close()
+        await Task.yield()
+
+        #expect(delegate.statuses.isEmpty)
+    }
+
+    @Test func aStaleListingSnapshotDoesNotOverwriteNewerWatchStatusOrForeground() async throws {
+        let server = TerminalServer(executable: noServer, session: nil)
+        let staleJSON = Data(
+            """
+            {"address":"t7","state":"live","argv":["/bin/zsh"],"cwd":"/tmp","labels":{},"cols":80,"rows":24,"turn":1,
+             "status":{"state":"idle","app":"claude-code"},
+             "foreground":{"pid":99,"name":"claude","argv":["claude"],"cwd":"/tmp","shell":false}}
+            """.utf8)
+        let stale = try JSONDecoder().decode(ServerTerminal.self, from: staleJSON)
+        let surface = GhosttySurface { _, _, _ in nil }
+        let delegate = StatusRecordingDelegate()
+        surface.delegate = delegate
+
+        server.reattach(surface, to: "t7", TerminalSurfaceConfig(), labels: ["zen.pane": "7"])
+        server.statusChanged("t7", nil, fromWatch: true)
+        server.foregroundChanged(
+            "t7", TerminalForeground(pid: 42, name: "zsh", argv: ["-zsh"], shell: true), fromWatch: true)
+        server.noteLiveTerminal(stale, at: "t7", ifWatchUnchangedSince: 0)
+        server.close()
+        await Task.yield()
+
+        #expect(server.programStatuses["t7"] == nil)
+        #expect(delegate.statuses.isEmpty)
+    }
+}
