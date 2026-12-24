@@ -17,6 +17,19 @@ final class PageTemplateTests: XCTestCase {
     }
 
     private var buildFolder: URL { Bundle(for: Self.self).bundleURL.deletingLastPathComponent() }
+    func test_theTrackerRecipeNamesEveryItemFieldTheKitDraws_ownerAndDueIncluded() throws {
+        let pages = try shippedPages
+        let kit = try String(contentsOf: pages.appendingPathComponent("kit/zen-kit.js"), encoding: .utf8)
+        let recipe = try String(contentsOf: pages.appendingPathComponent("tracker/RECIPE.md"), encoding: .utf8)
+        let itemField = try Regex(#"\bi\.([a-zA-Z]+)"#, as: (Substring, Substring).self)
+        let drawn = Set(kit.matches(of: itemField).map { String($0.1) })
+
+        XCTAssertTrue(drawn.isSuperset(of: ["owner", "due"]))
+        for field in drawn.sorted() {
+            XCTAssertTrue(recipe.contains("`\(field)"), "The tracker recipe does not name the item field \(field).")
+        }
+    }
+
     private var builtZen: URL { buildFolder.appendingPathComponent("zen") }
 
     private var shippedPages: URL {

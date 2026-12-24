@@ -58,12 +58,15 @@ const shells = {
         : waits ? [`Waits on ${i.blockedBy.join(', ')}`, ROLEVAR[role]]
         : ['working', 'review'].includes(i.state) && CI[ci] ? [CI[ci], ROLEVAR[role]]
         : [['queued', 'ready', 'done'].includes(i.state) ? '' : WORD[i.state], ROLEVAR[role]];
+      const assigned = [i.owner, i.due && `Due ${i.due}`].filter(Boolean).join(' · ');
+      const secondLine = i.id || word;
       const aside = [
+        secondLine && assigned && `<span>${esc(assigned)}</span>`,
         i.priority?.toLowerCase() === 'high' && '<b>High</b>',
         i.model && `<strong>${esc(i.model)}</strong>`,
         i.pr && `#${i.pr.n}` !== i.id && (i.pr.url ? `<a class="zv-pr" href="${esc(i.pr.url)}">#${esc(i.pr.n)}</a>` : `<span class="zv-pr">#${esc(i.pr.n)}</span>`),
       ].filter(Boolean).join('');
-      const meta = `${i.id ? `<code>${esc(i.id)}</code>` : ''}${word ? `<span class="zv-state" style="--role: var(--zen-${tint})">${esc(word)}</span>` : ''}${aside ? `<span class="zv-aside">${aside}</span>` : ''}`;
+      const meta = `${i.id ? `<code>${esc(i.id)}</code>` : ''}${word ? `<span class="zv-state" style="--role: var(--zen-${tint})" title="${esc(word)}">${esc(word)}</span>` : ''}${aside ? `<span class="zv-aside">${aside}</span>` : ''}`;
       const facts = [
         [i.priority, i.size, i.kind].filter(Boolean).join(' · '),
         i.helper && [`Helper ${i.helper.name}`, i.helper.pane && `pane ${i.helper.pane}`, i.helper.word].filter(Boolean).join(' · '),
@@ -84,7 +87,7 @@ const shells = {
           <div class="zv-hit" ${body ? 'role="button" tabindex="0"' : ''}>
             <i class="zd-dot" style="--role: var(--zen-${tint})" title="${esc(word || WORD[i.state])}"></i>
             <span class="zv-name" title="${esc(i.title)}">${esc(i.title)}</span>
-            <span class="zv-side"><span class="zv-chev">›</span></span>
+            <span class="zv-side">${!secondLine && assigned ? `<span class="zv-assigned">${esc(assigned)}</span>` : ''}<span class="zv-chev">›</span></span>
             ${meta ? `<div class="zv-meta">${meta}</div>` : ''}
           </div>
           ${body ? `<div class="zv-more"><div><div class="zv-more-body">${body}</div></div></div>` : ''}

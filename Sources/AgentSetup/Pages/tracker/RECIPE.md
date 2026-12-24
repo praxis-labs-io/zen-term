@@ -32,10 +32,12 @@ it is complete, so never fill one in with a placeholder.
 | `needsYou` | `{title?, items[], after?}`: what the user has to do |
 | `decisions[]`, `gates`, `closed` | `{id?, text}`; `{title?, items: [{id, label, state}]}`; `{done, other?, items[]?}` |
 
-An item can also have `id`, `url`, `priority`, `kind`, `size`, `repo`, `label`, `note`, `details[]`, `blockedBy[]`,
+An item can also have `id`, `url`, `owner`, `due`, `priority`, `kind`, `size`, `repo`, `label`, `note`, `details[]`, `blockedBy[]`,
 `blocks[]`, `needsYou`, `branch`, `pr {n, url?, ci?}`, `helper {name, pane?, state?, word?}`, `model` and `routing`.
 
 - `state` is `queued`, `ready`, `waiting`, `working`, `review`, `ship`, `blocked`, `design`, `done` or `canceled`.
+- `owner` and `due` show at the right of the row, as "Maya · Due 28 Dec": on its second line, or beside the title when
+  the row has one line. Write `due` as the date reads.
 - `url` is the item's own address, in whatever tool holds it. With none, the row has no link.
 - `blockedBy` and `blocks` name other items by `id`, or by title when they have none.
 - `ci` is `green`, `red`, `running`, `approved` or `merged`.
