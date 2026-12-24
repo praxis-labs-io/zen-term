@@ -25,7 +25,9 @@ struct PaneFlightCapture {
         self.moving = moving
     }
 
-    func play(in scope: NSView, to views: [Int: NSView], pointerOverlay: NSView? = nil) {
+    func play(
+        in scope: NSView, to views: [Int: NSView], pointerOverlay: NSView? = nil, isolating: Set<Int> = []
+    ) {
         guard let window, let tab, let measurementScope, scope.window === window, window.paneFlights.isActive(tab),
             window.hoverCover == nil, window.attachedSheet == nil,
             !tab.isHiddenOrHasHiddenAncestor, !Motion.isReduceMotionEnabled()
@@ -37,7 +39,8 @@ struct PaneFlightCapture {
         let startFrames =
             measurementScope === scope ? starts : starts.mapValues { measurementScope.convert($0, to: scope) }
         let steps = PaneFlightPlan.steps(from: startFrames, to: frames, moving: moving)
-        window.paneFlights.schedule(steps, in: scope, views: views, pointerCanvas: tab, pointerOverlay: pointerOverlay)
+        window.paneFlights.schedule(
+            steps, in: scope, views: views, pointerCanvas: tab, pointerOverlay: pointerOverlay, isolating: isolating)
     }
 
     private static func canShow(_ view: NSView, in scope: NSView) -> Bool {

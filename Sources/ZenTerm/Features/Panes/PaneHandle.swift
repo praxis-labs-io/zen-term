@@ -11,6 +11,11 @@ struct PaneHandle {
         case drawer(DrawerEdge)
         case float
         case scratch
+
+        var drawer: DrawerEdge? {
+            guard case .drawer(let edge) = self else { return nil }
+            return edge
+        }
     }
 
     let token: Int
@@ -23,10 +28,7 @@ struct PaneHandle {
     var surface: TerminalSurface? { content.terminal }
     var page: PageSurface? { content.page }
 
-    var drawer: DrawerEdge? {
-        guard case .drawer(let edge) = location else { return nil }
-        return edge
-    }
+    var drawer: DrawerEdge? { location.drawer }
 
     func closes(with closing: Set<Int>) -> Bool { record.closes(with: closing) }
 }

@@ -14,11 +14,13 @@ struct TabPaneFlight {
         self.tab = tab
     }
 
-    func play(including extra: [Int: NSView] = [:], pointerOverlay: NSView? = nil) {
+    func play(
+        including extra: [Int: NSView] = [:], pointerOverlay: NSView? = nil, isolating: Set<Int> = []
+    ) {
         guard let scope, let tab else { return }
         scope.layoutSubtreeIfNeeded()
         let tiles = tab.flightTiles.merging(extra) { _, auxiliary in auxiliary }
         let destinationScope = pointerOverlay == nil ? tab.view : scope
-        capture.play(in: destinationScope, to: tiles, pointerOverlay: pointerOverlay)
+        capture.play(in: destinationScope, to: tiles, pointerOverlay: pointerOverlay, isolating: isolating)
     }
 }

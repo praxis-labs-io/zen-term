@@ -15,11 +15,13 @@ final class PaneFlights {
 
     func schedule(
         _ steps: [PaneFlightPlan.Step], in scope: NSView, views: [Int: NSView],
-        pointerCanvas: NSView, pointerOverlay: NSView?
+        pointerCanvas: NSView, pointerOverlay: NSView?, isolating: Set<Int>
     ) {
         cancel()
         guard !steps.isEmpty else { return }
-        let targets = steps.compactMap { step in views[step.token].map { Target(view: $0, step: step) } }
+        let targets = steps.compactMap { step in
+            views[step.token].map { Target(view: $0, step: step, isolated: isolating.contains(step.token)) }
+        }
         flight = Flight(scope: scope, targets: targets, pointerCanvas: pointerCanvas, pointerOverlay: pointerOverlay)
         for target in targets {
             var current = target.view
@@ -90,9 +92,17 @@ final class PaneFlights {
         }
         Motion.run(completion: completion) {
             CATransaction.setDisableActions(true)
+            let stageHost = flight.pointerOverlay?.layer
+            let front = stageHost?.sublayers?.map(\.zPosition).max() ?? 0
             for (target, route) in zip(flight.targets, routes) {
-                guard let layer = route.first, let parent = layer.superlayer else { continue }
-                flight.allowTravel(through: route.dropFirst())
+                guard let layer = route.first else { continue }
+                let isolation =
+                    target.isolated
+                    ? stageHost.flatMap { PaneFlightLayerLift(layer, to: $0, z: front + (target.step.lifts ? 2 : 1)) }
+                    : nil
+                if let isolation { flight.isolated.append(isolation) }
+                guard let parent = layer.superlayer else { continue }
+                if isolation == nil { flight.allowTravel(through: route.dropFirst()) }
                 let delta = scopePoint(target.step.start.center - target.step.end.center, in: scope, layer: scopeLayer)
                 let restCenter = scopeLayer.convert(layer.frame.center, from: parent)
                 let center = parent.convert(restCenter + delta, from: scopeLayer)
@@ -100,9 +110,9 @@ final class PaneFlights {
                     x: center.x - target.step.start.width / 2, y: center.y - target.step.start.height / 2,
                     width: target.step.start.width, height: target.step.start.height)
                 Motion.PaneSlide.move(layer, from: start, lifted: target.step.lifts)
-                if target.step.lifts {
+                if target.step.lifts, isolation == nil {
                     // A shown float sits above the tab and below its window's chrome.
-                    for branch in route.prefix(while: { $0 !== flight.pointerOverlay?.layer }) {
+                    for branch in route.prefix(while: { $0 !== stageHost }) {
                         Motion.PaneSlide.raise(branch)
                         flight.raised.append(branch)
                     }
@@ -159,6 +169,7 @@ final class PaneFlights {
         CATransaction.setDisableActions(true)
         previous.moving.forEach(Motion.PaneSlide.cancelMove)
         previous.raised.forEach(Motion.PaneSlide.cancelRaise)
+        for lift in previous.isolated { lift.restore() }
         for layer in previous.unclipped { layer.masksToBounds = true }
         CATransaction.commit()
     }
@@ -180,6 +191,7 @@ final class PaneFlights {
     private struct Target {
         weak var view: NSView?
         let step: PaneFlightPlan.Step
+        let isolated: Bool
 
         @MainActor func isValid(in scope: NSView) -> Bool {
             guard let view, view.isDescendant(of: scope), !view.isHiddenOrHasHiddenAncestor else { return false }
@@ -196,6 +208,7 @@ final class PaneFlights {
         var unclipped: [CALayer] = []
         var raised: [CALayer] = []
         var moving: [CALayer] = []
+        var isolated: [PaneFlightLayerLift] = []
 
         init(scope: NSView, targets: [Target], pointerCanvas: NSView, pointerOverlay: NSView?) {
             self.scope = scope

@@ -837,9 +837,9 @@ final class TabController: NSObject {
         return (left, floats)
     }
 
-    func receive(_ moved: Moved, in edge: DrawerEdge) {
+    func receive(_ moved: Moved, in edge: DrawerEdge, transferring: Bool = false) {
         exitZoomIfNeeded(animated: false)
-        put(moved.pane, in: edge, revealing: true)
+        put(moved.pane, in: edge, revealing: true, transferring: transferring)
         receive(floats: moved.floats)
     }
 
@@ -884,7 +884,7 @@ final class TabController: NSObject {
             cwd: drawer.surface?.currentDirectory ?? drawer.pageFolder, record: drawer.record, launch: drawer.launch)
     }
 
-    private func put(_ pane: PaneInTransit, in edge: DrawerEdge, revealing: Bool) {
+    private func put(_ pane: PaneInTransit, in edge: DrawerEdge, revealing: Bool, transferring: Bool = false) {
         let panel: PanelHostView
         switch pane.content {
         case .terminal(let surface):
@@ -904,7 +904,11 @@ final class TabController: NSObject {
             pageFolder: pane.content.page == nil ? nil : pane.cwd, record: pane.record, launch: pane.launch)
         let wasOpen = openDrawers.contains(edge)
         setDrawer(edge, open: wasOpen || revealing, seen: false)
-        if wasOpen || !revealing || isZoomed { relayoutPanels() } else { slideDrawer(edge, opening: true) }
+        if wasOpen || !revealing || isZoomed || transferring {
+            relayoutPanels()
+        } else {
+            slideDrawer(edge, opening: true)
+        }
         syncPanelsShareScreen()
         guard focusedPanel == .drawer(edge), !isCovered(), !isYieldedToFloat, holdsKeyFocus else { return }
         focusDrawer(edge)
@@ -921,6 +925,12 @@ final class TabController: NSObject {
     }
 
     var flightTiles: [Int: NSView] { paneCanvas.flightTiles }
+
+    var flightDrawers: [Int: NSView] {
+        drawers.reduce(into: [:]) { cards, entry in
+            if openDrawers.contains(entry.key) { cards[entry.value.token] = entry.value.panel }
+        }
+    }
 
     // The tiled panes in layout order, with the frame each takes in the canvas.
     var tiledFrames: [(token: Int, frame: CGRect)] {
@@ -1758,6 +1768,7 @@ final class TabController: NSObject {
     }
 
     private func beginDrawerSlide() {
+        (view.window as? HostWindow)?.paneFlights.cancel(in: view)
         activeDrawerSlides += 1
         if activeDrawerSlides == 1 {
             for surface in allSurfaces { surface.setSizeSyncSuspended(true) }
@@ -1902,6 +1913,7 @@ final class TabController: NSObject {
     }
 
     private func relayoutPanels() {
+        (view.window as? HostWindow)?.paneFlights.cancel(in: view)
         if paneDrag != nil { onPaneDrag(nil, .cancelled, .zero) }
         NSLayoutConstraint.deactivate(tileConstraints)
         tileConstraints = []

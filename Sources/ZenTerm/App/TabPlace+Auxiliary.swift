@@ -34,9 +34,11 @@ extension TabPlace {
         tab?.focus(surface: surface)
     }
 
-    func focus(token: Int) {
+    func focus(token: Int, transferringScratch: Bool = false) {
         window.reveal(id)
-        if window.floats.scratch(in: id)?.token == token { return window.floats.revealScratch(in: id) }
+        if window.floats.scratch(in: id)?.token == token {
+            return window.floats.revealScratch(in: id, transferring: transferringScratch)
+        }
         if window.floats.isOpen { window.floats.close() }
         window.controller(id)?.focusPane(token: token)
     }
