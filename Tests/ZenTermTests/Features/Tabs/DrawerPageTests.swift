@@ -3,6 +3,7 @@ import ControlProtocol
 import LayoutKit
 import PageKit
 import PaneKit
+import ServerKit
 import TerminalKit
 import Testing
 import ZenTermTestSupport
@@ -63,6 +64,21 @@ final class DrawerPageTests {
         #expect(page.view.isDescendant(of: tab.view))
         #expect(tab.isDrawerFocused)
         #expect(mounted.spawned.count == 1, "the toggle started a shell over the page")
+    }
+
+    @Test func aDrawersShell_handsOnAnUnseenTurnEnd() throws {
+        tab.toggleDrawer(.right)
+        mounted.settle()
+        let drawer = try #require(tab.drawerHandle(.right))
+        let surface = try #require(drawer.surface)
+        var loaded: [SurfaceID: Bool] = [:]
+        tab.onSurfaceEvent = { _, event in
+            if case .recordLoaded(let id, let record) = event { loaded[id] = record.turnUnseen }
+        }
+
+        _ = surface.delegate?.surface(surface, reattachedWithLabels: [ServerLabel.turnUnseen: "true"])
+
+        #expect(loaded == [try #require(drawer.surfaceID): true])
     }
 
     @Test func theOverlayStateSaysWhichEdgeHoldsAPage_openOrHidden_untilThePageCloses() {

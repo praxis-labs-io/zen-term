@@ -2,6 +2,7 @@ import AppKit
 import AppLog
 import ControlProtocol
 import PaneKit
+import ServerKit
 import TabKit
 import TerminalKit
 
@@ -24,6 +25,13 @@ final class WindowAttentionCoordinator {
     // What each tab last showed, so the title poll re-renders when a program changes, not on every tick.
     private var tabProcesses: [TabID: ProcessIcon?] = [:]
     private var lastBusyDots = (false, false, false)
+    private lazy var unseenTurnEnds = UnseenTurnEnds(
+        attention: attention,
+        isSeen: { [weak self] id in self?.tab(of: id).map { self?.isSeen(id, in: $0) == true } ?? false },
+        label: { [weak self] id, turnUnseen in
+            guard let self, let surface = terminalSurface(id) else { return }
+            owner.terminalServer?.label(surface, [ServerLabel.turnUnseen: turnUnseen ? "true" : ""])
+        })
 
     private lazy var agentSetupToasts = AgentSetupToasts(
         toasts: { [weak owner] in owner?.toasts }, offer: { [weak owner] in owner?.agentSetupOffer })
@@ -36,6 +44,7 @@ final class WindowAttentionCoordinator {
         agents.onLiveChanged = { [weak owner] in owner?.workspacesCoordinator.liveAgentsChanged() }
         attention.onChange = { [weak owner] in
             guard let owner else { return }
+            owner.attentionCoordinator.unseenTurnEnds.syncLabels()
             owner.attentionCoordinator.renderAttention()
             owner.onWorkingAgentsChanged?()
         }
@@ -45,9 +54,15 @@ final class WindowAttentionCoordinator {
 
     func release(_ surfaces: [SurfaceID]) {
         for surface in surfaces {
+            unseenTurnEnds.forget(surface)
             attention.release(surface)
             dropAgent(surface)
         }
+        renderAgents()
+    }
+
+    func recordLoaded(_ surface: SurfaceID, _ record: PaneRecord) {
+        unseenTurnEnds.labelsLoaded(surface, turnUnseen: record.turnUnseen)
         renderAgents()
     }
 
@@ -281,7 +296,7 @@ final class WindowAttentionCoordinator {
         attention.endTurn(surface, seen: isSeen(surface, in: tab))
         guard attention.agentWait(of: surface) == .turnEnd, !askOutranksTurnEnd(in: tab) else { return }
         presentAttentionCard(
-            .waiting, for: tab, address: cardAddress(of: surface, in: tab), message: Self.turnEndMessage,
+            .waiting, for: tab, address: cardAddress(of: surface, in: tab), message: AttentionToasts.turnEndMessage,
             surface: surface)
     }
 
@@ -290,8 +305,6 @@ final class WindowAttentionCoordinator {
         guard let surface = noticeSurfaces[tab] ?? nil, attention.agentWait(of: surface) == .ask else { return false }
         return attentionCards[tab] != nil || GeneralConfig.current.attentionToast == .off
     }
-
-    static let turnEndMessage = "Finished its turn."
 
     func commandFinished(surface: SurfaceID?, id: TabID, result: TerminalCommandResult) {
         DispatchQueue.main.async { [weak owner] in
@@ -377,7 +390,10 @@ final class WindowAttentionCoordinator {
             let previous = coordinator.agentStates.status(of: surface)
             coordinator.agentStates.noteStatus(status, of: surface)
             let moved = coordinator.deriveAgentState(surface)
-            if let status { coordinator.agents.setMessage(surface, status.message) }
+            if let status {
+                coordinator.agents.setMessage(surface, status.message)
+                coordinator.unseenTurnEnds.reported(surface, status.state)
+            }
             let step = AgentStatusStep(previous: previous, status: status)
             if !moved, step.asksAgain { coordinator.raiseAsk(surface) }
             coordinator.renderAgents()
@@ -468,10 +484,11 @@ final class WindowAttentionCoordinator {
         let dismissal: GeneralConfig.ToastDismissal
         switch card {
         case .waiting:
-            content = Self.waitingCardToast(title: title(), titleTail: titleTail, message: message)
+            content = AttentionToasts.waitingCardToast(title: title(), titleTail: titleTail, message: message)
             dismissal = GeneralConfig.current.attentionToast
         case .completed(let variant):
-            content = Self.completedCardToast(variant, title: title(), titleTail: titleTail, message: message)
+            content = AttentionToasts.completedCardToast(
+                variant, title: title(), titleTail: titleTail, message: message)
             dismissal = GeneralConfig.current.completionToast
         }
         noticeSurfaces.updateValue(surface, forKey: id)
@@ -482,7 +499,7 @@ final class WindowAttentionCoordinator {
             ?? CardDestination(
                 shortcut: { [weak self] in self?.switchShortcut(for: id) ?? "" },
                 open: { [weak owner] in owner?.reveal(id) })
-        let actions = Self.attentionCardActions(
+        let actions = AttentionToasts.attentionCardActions(
             shortcut: destination.shortcut, dismiss: { [weak self] in self?.answer(id, surface: surface) },
             open: destination.open)
         attentionCards[id] = mountAttentionToast(
@@ -547,6 +564,7 @@ final class WindowAttentionCoordinator {
 
     // Coming on screen answers the toast, the tab and a finished turn, never an ask: looking is not answering.
     func answerFocusedAgent() {
+        unseenTurnEnds.answerPanesInView()
         if let surface = presentFocusedSurface {
             attention.markSeen(surface)
         }
@@ -621,6 +639,7 @@ final class WindowAttentionCoordinator {
         let crashed = agent.name != nil && CommandResultMessage.isCrash(result)
         if crashed {
             let seen = isSeen(surface, in: id)
+            unseenTurnEnds.agentEnded(surface)
             takeDownTurnEndNotice(of: surface)
             attention.endCrashedAgent(surface, seen: seen)
             agentStates.drop(surface)
@@ -634,6 +653,7 @@ final class WindowAttentionCoordinator {
     }
 
     private func endAgent(_ surface: SurfaceID) {
+        unseenTurnEnds.agentEnded(surface)
         takeDownTurnEndNotice(of: surface)
         attention.endAgent(surface)
         agentStates.drop(surface)
@@ -714,7 +734,7 @@ final class WindowAttentionCoordinator {
             guard let place = agentPlace(id) else { return nil }
             let wait = attention.agentWait(of: id)
             let state = AttentionTone(wait: wait, working: attention.isWorking(id))
-            let message = wait == .turnEnd ? Self.turnEndMessage : agent.message
+            let message = wait == .turnEnd ? AttentionToasts.turnEndMessage : agent.message
             let title =
                 agentStates.status(of: id)?.title ?? AgentPanes.task(id, in: self) ?? agent.name
                 ?? AgentRoster.unnamed
@@ -800,7 +820,7 @@ final class WindowAttentionCoordinator {
 
     private func toastNothingWaiting() {
         let elsewhere = AttentionCenter.shared.blockedCount(excluding: owner.windowID) > 0
-        owner.toasts.show(Self.nothingWaitingToast(elsewhere: elsewhere))
+        owner.toasts.show(AttentionToasts.nothingWaitingToast(elsewhere: elsewhere))
     }
 
     func toggleAgentRow(_ surface: SurfaceID) {
@@ -951,33 +971,5 @@ final class WindowAttentionCoordinator {
             surface.map { attention.markSeen($0) }
             takeDownNotice(id)
         }
-    }
-
-    static func nothingWaitingToast(elsewhere: Bool) -> ToastContent {
-        ToastContent(
-            variant: .info,
-            title: elsewhere ? "Waiting in Another Window" : "Nothing Is Waiting",
-            message: elsewhere
-                ? "An agent is waiting in another window."
-                : "No agent in this window is asking for you.\nThe sidebar lists the ones that are.")
-    }
-
-    static func waitingCardToast(title: String, titleTail: String?, message: String) -> ToastContent {
-        ToastContent(variant: .info, title: title, titleTail: titleTail, message: message, icon: "bell.fill")
-    }
-
-    static func completedCardToast(
-        _ variant: ToastVariant, title: String, titleTail: String?, message: String
-    ) -> ToastContent {
-        ToastContent(variant: variant, title: title, titleTail: titleTail, message: message)
-    }
-
-    static func attentionCardActions(
-        shortcut: @escaping () -> String, dismiss: @escaping () -> Void, open: @escaping () -> Void
-    ) -> [ToastAction] {
-        [
-            ToastAction(title: "Dismiss", kind: .cancel, run: dismiss),
-            ToastAction(title: "Switch", kind: .primary, shortcut: shortcut, run: open),
-        ]
     }
 }

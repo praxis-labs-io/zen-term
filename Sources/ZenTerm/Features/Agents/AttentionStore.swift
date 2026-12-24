@@ -177,6 +177,8 @@ final class AttentionStore {
 
     var working: Set<SurfaceID> { Set(entries.filter(\.value.working).keys) }
 
+    var turnEnds: Set<SurfaceID> { Set(entries.filter { $0.value.agentWait == .turnEnd }.keys) }
+
     func agentSince(of id: SurfaceID) -> Date? {
         entries[id]?.agentSince
     }

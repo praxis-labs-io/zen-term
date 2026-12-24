@@ -7,7 +7,7 @@ import WorktreeKit
 
     @MainActor
     enum GalleryToasts {
-        typealias Attention = WindowAttentionCoordinator
+        typealias Attention = AttentionToasts
         typealias Window = WindowController
         typealias Forms = WindowFormsCoordinator
 

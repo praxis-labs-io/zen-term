@@ -8,12 +8,13 @@ import ZenTermTestSupport
 struct ChildStakesTests {
     private static func pane(
         window: Int = 1, tab: Int = 1, token: Int, location: PaneHandle.Location = .tree,
-        parent: Int? = nil, outlivesParent: Bool = false, isBusy: Bool = false, isVisible: Bool = true
+        parent: Int? = nil, outlivesParent: Bool = false, isBusy: Bool = false, isVisible: Bool = true,
+        isPage: Bool = false, runsAgent: Bool = false
     ) -> FamilyStakes.Pane {
         FamilyStakes.Pane(
             window: window, tab: TabID(tab), token: token, location: location,
             record: PaneRecord(parent: parent, outlivesParent: outlivesParent),
-            isBusy: isBusy, isVisible: isVisible)
+            isBusy: isBusy, isVisible: isVisible, isPage: isPage, runsAgent: runsAgent)
     }
 
     @Test func splitPageChildIsCountedAsCascaded() {
@@ -233,5 +234,42 @@ struct ChildStakesTests {
             closingTabs: [], closingPanes: [1], sparingWorkOf: 1)
 
         #expect(stakes.runningTokens.isEmpty)
+    }
+
+    private static func closing(
+        _ closing: Set<Int>, floatParent: Int = 2, isBusy: Bool = true, isPage: Bool = false,
+        dockedRunsAgent: Bool = false, agentAbove: Bool = false, sparingWorkOf spared: Int? = nil
+    ) -> FamilyStakes {
+        FamilyStakes.compute(
+            windows: [.init(id: 1, tabs: [TabID(1), TabID(2)])], owner: 1,
+            panes: [
+                pane(tab: 1, token: 9, runsAgent: agentAbove),
+                pane(tab: 1, token: 1, parent: 9, runsAgent: true),
+                pane(tab: 1, token: 2, parent: 1, outlivesParent: true, isBusy: true, runsAgent: dockedRunsAgent),
+                pane(tab: 1, token: 3, location: .float, parent: floatParent, isBusy: isBusy, isPage: isPage),
+                pane(tab: 2, token: 4, parent: 3, isBusy: true),
+                pane(tab: 2, token: 5),
+            ],
+            closingTabs: [], closingPanes: closing, sparingWorkOf: spared)
+    }
+
+    @Test(arguments: [false, true])
+    func closingAnAgentCountsTheFloatUnderItsDockedShell_andNotTheShell(agentAbove: Bool) {
+        #expect(Self.closing([1], agentAbove: agentAbove).runningTokens == [3, 4])
+        #expect(Self.closing([1], isBusy: false, agentAbove: agentAbove).cascadedTokens == [3])
+    }
+
+    @Test func aParentClosingItsChildStillCountsTheFloatUnderTheDockedShell() {
+        #expect(Self.closing([1], sparingWorkOf: 1).runningTokens.contains(3))
+    }
+
+    @Test func closingTheDockedShellCountsItsFloat() {
+        #expect(Self.closing([2]).runningTokens == [3, 4])
+    }
+
+    @Test func aFloatKeptByAnAgentBelowTheClosingPane_andAPageFloat_areNotCounted() {
+        #expect(Self.closing([1], dockedRunsAgent: true).runningTokens.isEmpty)
+        #expect(Self.closing([1], isPage: true).runningTokens.isEmpty)
+        #expect(Self.closing([5]).runningTokens.isEmpty)
     }
 }

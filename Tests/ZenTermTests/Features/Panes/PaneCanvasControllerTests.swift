@@ -284,6 +284,18 @@ final class PaneCanvasControllerTests {
         #expect(labeled.paneHandles.first { $0.token == token }?.record == PaneRecord(name: "lead"))
     }
 
+    @Test func aTiledPaneWithNoNameOrParent_stillHandsOnAnUnseenTurnEnd() throws {
+        let surface = try focusedSurface()
+        var loaded: [SurfaceID: Bool] = [:]
+        controller.onSurfaceEvent = { _, event in
+            if case .recordLoaded(let id, let record) = event { loaded[id] = record.turnUnseen }
+        }
+
+        _ = surface.delegate?.surface(surface, reattachedWithLabels: [ServerLabel.turnUnseen: "true"])
+
+        #expect(loaded == [try #require(controller.liveSurfaceIDs.first): true])
+    }
+
     @Test func commandCompletionRelaysFromPaneToTabOwner() throws {
         var received: TerminalCommandResult?
         controller.onCommandFinished = { received = $1 }

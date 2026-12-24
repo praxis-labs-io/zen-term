@@ -728,13 +728,15 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   which hands it to every window (`appWindows`), since a child sits wherever its `pane` put it.
   Each closes that token's children on the next main-queue turn, since the release lands
   mid-rebuild of a canvas that may hold a child. A child's own release cascades the same way.
-  Close stakes and confirmations count the children in every window first (`familyStakes`),
+  Close stakes and confirmations count the children in every window first (`FamilyStakes`),
   including whether closing them empties the window or another one, whose window floats then
   count too. A worktree removal closes every window's
   tabs in it together, so each window counts only the children it holds. A float pane is
   reached only through its agent's row, so after an agent exits every window closes each float
-  pane with no live agent at or above its parent (`hasAgent(atOrAbove:)`), on the next
-  main-queue turn, without asking. `pane.get` drops a `parent` that `NavRegistry` no longer holds.
+  pane with no live agent at or above its parent (`AgentLineage.floatsOutlivingAgents`), on the next
+  main-queue turn, without asking. A released token closes each float pane below it that is left with no
+  agent above (`AgentLineage.floatsLosingAgents`), even under a docked pane that stays open, and close
+  stakes count those floats first. `pane.get` drops a `parent` that `NavRegistry` no longer holds.
 - **A workspace has no view.** The window mounts a tab's own canvas, so an inactive
   workspace costs nothing beyond an inactive tab.
 - **Tab ids are minted by the window**, not by the workspace, so they stay unique across a
@@ -830,7 +832,10 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
     `blocked`.
   - A **turn end** (a named agent's `working` falling) waits only if its surface is not
     seen. It latches the surface as well and raises the waiting card, with no banner.
-    Looking at it, a new turn, typing or the agent exiting answers it.
+    Looking at it, a new turn, typing or the agent exiting answers it. While it waits, `UnseenTurnEnds`
+    keeps `zen.turn-unseen` on the pane's terminal, and releasing the pane leaves the label there. A relaunch
+    that finds the label waits again, with no card, once the agent reports `idle` or `done`. Any other
+    first report clears the label, as does the pane being seen by then.
   - A turn ending answers an ask raised during it. A new turn takes down the card its
     surface raised.
 - **`AgentRoster` says which surfaces run an agent**, per window: its name, where the name
@@ -1141,7 +1146,7 @@ New modal surfaces compose the existing primitives.
   height, position, the search field, the bar and the empty state, and no panel overrides them, so
   every panel opens at the same spot and size. A panel opened over another one takes its place in
   one frame (`presentModal`, `takePlace(of:)`). The keyboard never returns to the pane
-  between them. Two panels that both return true from `animatesPresentation` keep the card still while
+  between them. The shell keeps the card still while
   `PaletteTransition` dissolves the replaced panel's contents inside the new card. The replaced panel itself
   is released at once, so none of its callbacks run.
   The shell also owns the actions menu, a `RowMenu` above the bar for the selected row. A panel that
@@ -1995,7 +2000,7 @@ reports none.
   and each pane's folder and terminal address. A pane's token, and the name, parent and outlive-parent
   flag `zen` gave it, are not stored for a pane with a server terminal: its terminal's `zen.pane`,
   `zen.name`, `zen.parent` and `zen.outlive-parent` labels hold them, so every Mac reads the same, and a
-  reattach loads them into the pane's `PaneRecord`. A pane running directly has no terminal to label, so the
+  reattach loads them into the pane's `PaneRecord`, with the `zen.turn-unseen` label of a turn end nobody saw. A pane running directly has no terminal to label, so the
   document keeps its record. `zen.parent` holds the parent's terminal as the child's machine names it when
   they share a machine, and otherwise as `<server id>/<terminal>`, which survives a relaunch and a rename.
   `TerminalServer` turns it into the parent pane's token, for a child that reattaches before its parent once

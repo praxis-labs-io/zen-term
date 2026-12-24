@@ -329,8 +329,9 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private var isCollapsed = false
     private var titleFits = true
 
+    // `showsShortcuts` is off where nothing handles the chords, so no tooltip names one.
     init(
-        content: Content, controls: [Control], onControl: @escaping (Control) -> Void
+        content: Content, controls: [Control], showsShortcuts: Bool = true, onControl: @escaping (Control) -> Void
     ) {
         self.content = content
         self.controls = controls
@@ -363,7 +364,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
                 symbol: control.symbol,
                 size: NSSize(width: ChromeMetrics.Height.xs, height: ChromeMetrics.Height.xs),
                 pointSize: ChromeMetrics.Icon.xs, accessibilityLabel: control.label,
-                shortcut: control.shortcut.map { _ in { control.shortcut } }, restInk: .muted,
+                shortcut: showsShortcuts ? control.shortcut.map { _ in { control.shortcut } } : nil, restInk: .muted,
                 onClick: { [weak self] in self?.onControl(control) })
             button.firesOnRelease = true
             buttons[control] = button

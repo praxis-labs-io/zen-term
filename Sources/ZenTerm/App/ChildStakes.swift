@@ -118,7 +118,8 @@ struct ChildStakes {
                     window: entry.window.windowID, tab: entry.tab, token: entry.pane.token,
                     location: entry.pane.location, record: entry.pane.record,
                     isBusy: entry.pane.surface?.isBusy == true,
-                    isVisible: isVisible(entry.pane, in: entry.window))
+                    isVisible: isVisible(entry.pane, in: entry.window),
+                    isPage: entry.pane.page != nil, runsAgent: entry.window.runsAgent(entry.pane))
             },
             closingTabs: tabs, closingPanes: panes, sparingWorkOf: spared)
         let otherWindows = stakes.otherEmptiedWindows.compactMap { byWindowID[$0] }

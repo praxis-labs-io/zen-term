@@ -77,6 +77,21 @@ final class ScratchAdoptionTests {
         #expect(!NavRegistry.shared.isLive(token: pane.token))
     }
 
+    @Test func scratch_handsOnAnUnseenTurnEnd() throws {
+        floats.startScratch(
+            in: tab, config: ShellLaunch.shell(cwd: nil), on: .thisMac, size: .zero, start: { _, _, _, _ in })
+        let pane = try #require(floats.scratch(in: tab))
+        let surface = try #require(pane.surface)
+        var loaded: [SurfaceID: Bool] = [:]
+        floats.onSurfaceEvent = { _, event in
+            if case .recordLoaded(let id, let record) = event { loaded[id] = record.turnUnseen }
+        }
+
+        _ = surface.delegate?.surface(surface, reattachedWithLabels: [ServerLabel.turnUnseen: "true"])
+
+        #expect(loaded == [try #require(pane.surfaceID): true])
+    }
+
     @Test func aToggledScratchsPane_leavesWithTheLaunchThatRestartsIt() throws {
         floats.toggle(.scratch)
 

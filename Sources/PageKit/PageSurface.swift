@@ -191,6 +191,26 @@ public final class PageSurface: NSObject, ServedPage {
         return webView
     }
 
+    public convenience init(
+        example: Data, theme: [String: String], markdown: PageMarkdown? = nil,
+        onFocusChange: @escaping (Bool) -> Void
+    ) {
+        self.init()
+        self.theme = theme
+        let document = PageExample(example, markdown: markdown)
+        let view = document.makeView(theme: theme)
+        view.onFocus = { onFocusChange(true) }
+        view.onResign = { onFocusChange(false) }
+        made = view
+        frame.fill(with: view)
+        awaited = view.load(URLRequest(url: document.url))
+    }
+
+    public func setExampleBackground(_ color: NSColor) {
+        guard let made, made.navigationDelegate is PageExample else { return }
+        made.underPageBackgroundColor = color
+    }
+
     // The web view a load can start in now, nil while it is not made or the cover's image is still being read.
     var readyWebView: WKWebView? { cover.isLoading ? nil : made }
 

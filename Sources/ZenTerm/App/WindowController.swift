@@ -275,7 +275,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private var stopTitlePoll: MainClock.Cancel?
 
     private var configObserver: NSObjectProtocol?
-    /// Raises the window holding the agent that has waited longest and lands on it. False when it has gone.
 
     var onClosed: (() -> Void)?
     var onWillTearDown: (() -> Bool)?
@@ -618,7 +617,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             scrollMode.reportSelectionChange(from: surface)
         case .search(let event):
             search.handle(event, from: surface, panel: modeTarget?.host)
-        case .recordLoaded: attentionCoordinator.renderAgents()
+        case .recordLoaded(let id, let record): attentionCoordinator.recordLoaded(id, record)
         case .openRemotePage(let link): OpenPages.open(link, clickedIn: surface, of: self)
         case .openRemoteFile(let link): remoteFileOpener?.open(link) { [weak self] in self?.showToast($0) }
         case .heldLink(let link): HeldLinkPrompt.present(link, in: self, remoteFiles: remoteFileOpener)
@@ -782,7 +781,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private let reattachments = PaneReattachments()
     private(set) lazy var paneLauncher = PaneSurfaceLauncher(
         terminalServer: terminalServer, reattachments: reattachments,
-        onProfileReady: { [weak self] in self?.attentionCoordinator.offerAgentSetup($0) })
+        onProfileReady: { [weak self] in self?.attentionCoordinator.offerAgentSetup($0) },
+        onReplaced: { [weak self] in self?.controlCoordinator.paneReplaced($0) })
 
     func agentSetupProfile(for surface: TerminalSurface?) -> AgentSetupOffer.Profile {
         paneLauncher.agentSetupProfile(for: surface)

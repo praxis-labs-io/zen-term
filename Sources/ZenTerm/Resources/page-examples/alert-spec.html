@@ -1,0 +1,36 @@
+<title>Uptime alerts</title>
+<header class="line">
+    <span class="eyebrow">Pulse / Engineering spec</span>
+    <span class="tag">Ready for Review</span>
+</header>
+<h1>When should we page the team?</h1>
+<p>Ignore a single missed check. Alert once when an outage persists.</p>
+<div class="diagram">
+    <div style="--tone:var(--sky)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>
+        <b>Monitor</b><small>Every 30 seconds</small>
+    </div>
+    <span aria-hidden="true">→</span>
+    <div style="--tone:var(--violet)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>
+        <b>Confirm</b><small>3 misses in a row</small>
+    </div>
+    <span aria-hidden="true">→</span>
+    <div style="--tone:var(--gold)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17q2-3 2-8a6 6 0 0 1 12 0q0 5 2 8ZM10 20q2 3 4 0"/></svg>
+        <b>Notify</b><small>1 alert per outage</small>
+    </div>
+</div>
+<h2>Failure scenarios</h2>
+<details open>
+    <summary><span class="tag">Stay Quiet</span>A check recovers before the third miss</summary>
+    <p>Reset the counter. Keep the public status green and don’t wake the on-call engineer.</p>
+</details>
+<details>
+    <summary><span class="tag" style="color:var(--gold)">Notify Once</span>Checks keep failing after the alert</summary>
+    <p>Attach each failure to the open incident. Suppress duplicate alerts until the service recovers.</p>
+</details>
+<details>
+    <summary><span class="tag" style="color:var(--sky)">Resolve</span>The service comes back online</summary>
+    <p>Close the incident, reset the counter and send a recovery notice to the same channel.</p>
+</details>

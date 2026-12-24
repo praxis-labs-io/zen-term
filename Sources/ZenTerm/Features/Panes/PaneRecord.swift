@@ -7,6 +7,8 @@ nonisolated struct PaneRecord: Equatable {
     var outlivesParent = false
     // Read from a layout an older app wrote, and not yet seen on the pane's terminal as labels.
     var labelsPending = false
+    // Whether the terminal's last loaded labels said its agent ended a turn nobody saw.
+    var turnUnseen = false
 
     func closes(with closing: Set<Int>) -> Bool { closes { closing.contains($0) } }
 
@@ -26,6 +28,7 @@ nonisolated struct PaneRecord: Equatable {
 
     // An unlabeled terminal keeps the record, and a record from an older layout returns the labels to give it.
     mutating func load(_ labels: [String: String]) -> [String: String] {
+        turnUnseen = labels[ServerLabel.turnUnseen] == "true"
         guard !Set(labels.keys).isDisjoint(with: ServerLabel.record) else { return labelsPending ? serverLabels : [:] }
         name = labels[ServerLabel.name]
         parent = labels[ServerLabel.parent].flatMap(Int.init)

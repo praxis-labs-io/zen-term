@@ -12,11 +12,9 @@ struct PaletteTransitionTests {
         var titles: [String]
         private var shown: [String] = []
         private(set) var ran: [String] = []
-        private let animates: Bool
 
-        init(_ titles: [String], animates: Bool = true) {
+        init(_ titles: [String]) {
             self.titles = titles
-            self.animates = animates
             super.init(placeholder: "Search", emptyText: "None") {}
             applyFilter(query: "")
             refreshRows()
@@ -24,7 +22,6 @@ struct PaletteTransitionTests {
 
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-        override var animatesPresentation: Bool { animates }
         override func numberOfRows() -> Int { shown.count }
         override func makeRow(at index: Int) -> PaletteRowView {
             SelectableRowView(ListRow.Content(title: shown[index]))
@@ -184,9 +181,8 @@ struct PaletteTransitionTests {
         #expect(picker.transition.arriving.count == 1)
     }
 
-    @Test(arguments: [true, false])
-    func anOrdinaryResize_isNotCutShort_byAKeyOrAScroll(isPicker: Bool) {
-        let panel = Picker(["Alpha"], animates: isPicker)
+    @Test func anOrdinaryResize_isNotCutShort_byAKeyOrAScroll() {
+        let panel = Picker(["Alpha"])
         mount(panel)
         panel.animateIn()
         panel.show(["Alpha", "Beta", "Gamma"], animated: true)
@@ -206,19 +202,6 @@ struct PaletteTransitionTests {
 
         #expect(wasResizing)
         #expect(!next.isResizingList)
-    }
-
-    @Test func aPanelOutsideThePickers_swapsWithoutMotion() {
-        for (from, to) in [(true, false), (false, true)] {
-            let old = Picker(["Alpha"], animates: from)
-            let next = Picker(["Beta"], animates: to)
-
-            switching(from: old, to: next)
-
-            #expect(old.superview == nil)
-            #expect(next.transition.remnants.isEmpty)
-            #expect(next.transition.arriving.isEmpty)
-        }
     }
 
     @Test(.reducedMotion) func underReduceMotion_aSwitchIsImmediate() {
