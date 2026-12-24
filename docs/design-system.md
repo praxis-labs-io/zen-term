@@ -78,6 +78,7 @@ Accent is rare. It goes in these places only:
 
 - The focus border of a pane while another pane or drawer shares the screen, and a shortcut being recorded.
 - The primary button's fill, labeled and ringed in `onAccent`. Showcase's dimensional action uses a background surface with an accent glow, rim and keyboard outline. Its label takes the accent, shifted toward the foreground for contrast.
+- The outline symbol of the current page in the Settings nav.
 - Loading: `Spinner` and the update progress bar. An agent's spinner takes `working` instead.
 - The origami mark on the sidebar update card and in the update dialog. On the card a critical update takes `warning` instead. The dialog's stays accent.
 - The corner glow of a `LitGlassView`, a `tint` at `hairline` that fades to clear.

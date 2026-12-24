@@ -326,16 +326,14 @@ final class WindowFormsCoordinator {
             SettingsGeneralSection(),
             SettingsTerminalSection(),
             SettingsKeybindsSection(capturer: owner.keybindCapturer),
-            toolsSection,
-            workspacesSection,
             machinesSection,
-        ].sorted { $0.navTitle.localizedCaseInsensitiveCompare($1.navTitle) == .orderedAscending }
+            workspacesSection,
+            toolsSection,
+        ]
         let overlay = SettingsOverlay(
             sections: sections,
             capturer: owner.keybindCapturer,
-            initialSection: landing.navTitle.flatMap { title in
-                sections.firstIndex { $0.navTitle == title }
-            } ?? 0,
+            initialSection: sections.firstIndex { $0.landing == landing } ?? 0,
             onClose: { [weak owner] in owner?.closeModal() }
         )
         overlay.onReportIssue = { [weak self] in self?.openReportIssue() }

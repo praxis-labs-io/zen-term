@@ -9,7 +9,6 @@
 {"file":"Tests/ZenTermTestSupport/BareWindow.swift","text":"public func withBareWindow<Result>(","character":13},
 {"file":"Tests/ZenTermTestSupport/SurfaceHostSuite.swift","text":"        let window = NSWindow(","character":22},
 {"file":"Tests/ZenTermTestSupport/SurfaceHostSuite.swift","text":"open class SurfaceHostSuite {","character":12},
-{"file":"Tests/ZenTermTests/Features/Machines/SettingsMachinesSectionTests.swift","text":"        try await withBareWindow { window in","character":19},
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarFiltersTests.swift","text":"        try await withBareWindow { window in","character":19},
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarFiltersTests.swift","text":"        try await withBareWindow { window in","character":19},
 {"file":"Tests/ZenTermTests/TestSupport/BareWindowTests.swift","text":"        await withBareWindow { bare in","character":15}

@@ -2,7 +2,7 @@ import AppKit
 import TerminalKit
 
 final class SettingsAppearanceSection: SettingsFormSection {
-    override var navTitle: String { "Appearance" }
+    override var landing: SettingsLanding { .appearance }
 
     private var themeEntries: [ThemeEntry] = []
     private weak var themeDropdown: Dropdown?

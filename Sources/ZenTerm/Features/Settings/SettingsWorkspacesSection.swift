@@ -2,7 +2,8 @@ import AppKit
 import WorktreeKit
 
 final class SettingsWorkspacesSection: SettingsSection {
-    var navTitle: String { "Workspaces" }
+    var landing: SettingsLanding { .workspaces }
+    private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)?
     var onEditWorkspace: ((Workspace?) -> Void)?
     var onReorder: ((_ moved: Workspace, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)?
@@ -31,7 +32,7 @@ final class SettingsWorkspacesSection: SettingsSection {
         rowsStack = stack
         fillSlide = RowFillSlide(host: stack)
 
-        let button = AppButton(title: "＋ Add Workspace", variant: .muted)
+        let button = AppButton(title: "＋ Add Workspace", variant: .primary)
         button.isKeyboardFocusable = true
         button.onArrowUp = { [weak self] in self?.moveFocus(from: self?.addButton, delta: -1) }
         button.onArrowLeft = { [weak self] in self?.onExitToNav?() }
@@ -39,6 +40,9 @@ final class SettingsWorkspacesSection: SettingsSection {
         button.onBacktab = { [weak self] in self?.moveTab(from: self?.addButton, delta: -1) }
         button.onTap = { [weak self] in self?.onEditWorkspace?(nil) }
         addButton = button
+        let hint = SettingsDetail.reorderHint()
+        reorderHint = hint
+        footer = ModalActionBar(leading: [hint], trailing: [button])
 
         populateRows()
         return SettingsDetail.scroll(for: stack, outset: SettingsDetail.listOutset)
@@ -73,19 +77,13 @@ final class SettingsWorkspacesSection: SettingsSection {
 
     /// Restores focus after the rebuild, which otherwise leaves the card's keyboard dead.
     private func populate(with workspaces: [Workspace]?, focusing title: String? = nil) {
-        guard let stack = rowsStack, let addButton else { return }
+        guard let stack = rowsStack else { return }
         let focusedStop = stack.window?.firstResponder as? NSView
-        let hadFocus = focusedStop.map { stop in detailStops().contains { $0 === stop } } ?? false
-        let wasAddButton = focusedStop === addButton
+        let hadFocus = rows.contains { $0 === focusedStop }
         for arrangedSubview in stack.arrangedSubviews { arrangedSubview.removeFromSuperview() }
         rows = []
 
-        let caption = SectionCaption("Workspaces")
-        let reorderHintLabel = (workspaces?.count ?? 0) > 1 ? SettingsDetail.reorderHint() : nil
-        reorderHint = reorderHintLabel
-        let header = SettingsDetail.headerRow(caption: caption, hint: reorderHintLabel)
-        stack.addArrangedSubview(header)
-        SettingsDetail.pinToListContent(header, in: stack)
+        reorderHint?.isHidden = (workspaces?.count ?? 0) < 2
 
         if let workspaces, workspaces.isEmpty {
             let hint = EmptyStateLabel(Self.emptyHint)
@@ -111,20 +109,13 @@ final class SettingsWorkspacesSection: SettingsSection {
                 for row in self?.rows ?? [] { row.applyGitStatus() }
             }
         }
-        stack.setCustomSpacing(ChromeMetrics.Spacing.s10, after: header)
-
-        let addRow = SettingsDetail.trailingRow(addButton)
-        stack.addArrangedSubview(addRow)
-        SettingsDetail.pinToListContent(addRow, in: stack)
-        stack.setCustomSpacing(
-            ChromeMetrics.Spacing.s16, after: stack.arrangedSubviews[stack.arrangedSubviews.count - 2])
 
         if let title, let moved = rows.first(where: { $0.workspace.title == title }) {
             stack.window?.makeFirstResponder(moved)
             KeyboardFocus.reveal(moved, among: detailStops())
             return
         }
-        if hadFocus { stack.window?.makeFirstResponder(wasAddButton ? addButton : detailStops().first) }
+        if hadFocus { stack.window?.makeFirstResponder(detailStops().first) }
     }
 
     private func move(_ row: WorkspaceRow?, delta: Int) {

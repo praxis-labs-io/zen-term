@@ -1,7 +1,8 @@
 import AppKit
 
 class SettingsFormSection: SettingsSection {
-    var navTitle: String { "" }
+    var landing: SettingsLanding { .top }
+    private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)?
 
     private weak var resetAllMessage: ResetFlashLabel?
@@ -39,7 +40,7 @@ class SettingsFormSection: SettingsSection {
 
         populate()
 
-        let resetAllButton = AppButton(title: "Reset All to Defaults", variant: .muted)
+        let resetAllButton = AppButton(title: "Reset \(navTitle)", variant: .muted)
         let resetAllMessage = ResetFlashLabel()
         self.resetAllMessage = resetAllMessage
         resetAllButton.isKeyboardFocusable = true
@@ -48,16 +49,8 @@ class SettingsFormSection: SettingsSection {
         resetAllButton.onTab = { [weak self] in self?.moveTab(1) }
         resetAllButton.onBacktab = { [weak self] in self?.moveTab(-1) }
         resetAllButton.onTap = { [weak self] in self?.resetAll() }
-        let resetRow = SettingsDetail.trailingRow(resetAllButton)
-        stack.addArrangedSubview(resetRow)
-        resetRow.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        if let lastGroup { stack.setCustomSpacing(ChromeMetrics.Spacing.s20, after: lastGroup) }
+        footer = ModalActionBar(leading: [resetAllButton], trailing: [resetAllMessage])
         stops.append(resetAllButton)
-
-        let messageRow = SettingsDetail.trailingRow(resetAllMessage)
-        stack.addArrangedSubview(messageRow)
-        messageRow.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        stack.setCustomSpacing(ChromeMetrics.Spacing.s6, after: resetRow)
 
         let scroll = SettingsDetail.scroll(for: stack)
         refreshRows()

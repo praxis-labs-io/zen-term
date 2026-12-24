@@ -4,9 +4,9 @@ Settings holds seven pages of loose rows. Actions scroll away with the rows, eve
 sit inside General. This epic groups the rows, pins each page's actions, gives each value a control that fits it, and
 adds Agents and Support pages.
 
-The work is tracked in the Linear project Settings redesign (P-ZEN-119). The boards are T1 to T10 on the Settings
+The work is tracked in the Linear project Settings redesign (P-ZEN-119). The boards are T1 to T16 on the Settings
 redesign page of the ZenTerm Designs canvas. The S boards on that page are an earlier set, used only for the search
-field, which the T boards leave out. A board is a sketch. The app's components and tokens win over it, and so does the
+field, also shown on T15 and T16. A board is a sketch. The app's components and tokens win over it, and so does the
 copy in the code where a board is older.
 
 ## Out of scope
@@ -35,11 +35,7 @@ copy in the code where a board is older.
 
 ## Toggle
 
-The knob is `ink(.normal)`, the theme foreground, on and off. `onAccent` is no longer used for it. A disabled knob stays
-`ink(.faint)`. The boards draw a white knob, which is a literal color the app doesn't allow.
-
-A light foreground on a bright accent may be hard to see. Check every bundled theme. If one fails, the knob takes an
-edge or shadow from existing tokens.
+An on toggle keeps `onAccent` for the knob. It picks the theme background or foreground for contrast against the track.
 
 ## New controls
 
@@ -79,7 +75,7 @@ refusing. Settings and the command palette share the recorder, so both change.
 ### List pages
 
 Machines, Workspaces and Tools share one list for rows, keyboard movement and reordering. A machine's state is a colored
-word with no dot. Rows open the cards they open today.
+word with no dot. Rows keep their cards through the list change. The editor tickets move them into Settings.
 
 ### Empty lists
 
@@ -97,10 +93,16 @@ confirm and this uses it.
 
 ## Editing inside Settings
 
-Board T5 describes a machine opening as a page with a back button. No board draws that page, or one for a workspace or
-tool. ZEN-1493 holds the design and the open questions: how each form fits the page's width, where Save and Remove go,
-what happens to unsaved changes, and whether the cards stay for the places outside Settings that open them. A machine
-login also leaves for the setup card today and has to come back.
+Boards T11 to T14 show the editors. A list row opens the editor in the 452 pt page. Add Workspace and Add Tool Float
+use that page too. Entry points outside Settings keep their cards and share the form and validation with the page.
+Add Machine still opens setup. Log In presents setup over the machine editor and returns to the draft, including its name.
+
+- Back sits beside the pinned title. Stack fields to fit the page and scroll the body, including the workspace tab
+  layout, environment and copy list. The workspace tab notice and Undo sit above the footer buttons.
+- Save is primary at the right, with Cancel beside it. An existing entry keeps Remove (machine) or Delete (workspace
+  or tool) and its confirmation at the left. A successful save returns to the list. A failed save keeps the draft.
+- Back, Escape, a nav change, search and closing Settings (including a click outside) ask before discarding a changed
+  draft. Cancel in the confirmation keeps the draft and focus. The editor's own Cancel abandons the edit.
 
 ## Search
 
@@ -108,8 +110,8 @@ A search field takes the place of the Settings heading at the top of the nav, an
 lists its rows, and `SettingsLanding` reads the same list, so a key's page is written once.
 
 Results take the page's place as list rows, grouped by page in nav order. A result is a link to its row, not a live
-control. Escape clears the search before it closes Settings. No current board draws the results, so ZEN-682 starts with
-one. Search comes last because the Agents page and the shared list change which rows a page has.
+control. Escape clears the search before it closes Settings. T15 and T16 show results and no match. Neither has page actions.
+Search comes last because the Agents page and the shared list change which rows a page has.
 
 ## Tickets
 
@@ -117,7 +119,6 @@ Each ticket's done-when lines are in Linear.
 
 | Wave | Ticket | Change | Waits on |
 | --- | --- | --- | --- |
-| 1 | ZEN-1485 | Toggle knob in the foreground color | |
 | 1 | ZEN-1486 | Number stepper | |
 | 1 | ZEN-1487 | Color swatch picker | |
 | 1 | ZEN-1488 | Page title, pinned footer, nav icons | |
@@ -130,6 +131,9 @@ Each ticket's done-when lines are in Linear.
 | 3 | ZEN-1496 | Font preview and steppers | ZEN-1486, ZEN-1490 |
 | 3 | ZEN-1497 | List pages | ZEN-1490 |
 | 3 | ZEN-1498 | Empty lists | ZEN-1497 |
-| 4 | ZEN-1493 | Edit inside Settings, design first | ZEN-1497 |
+| 4 | ZEN-1493 | Editor designs and build tickets | ZEN-1497 |
+| 4 | ZEN-1509 | Shared editor navigation and machine page | ZEN-1493, ZEN-1497 |
+| 4 | ZEN-1510 | Workspace editor | ZEN-1509 |
+| 4 | ZEN-1511 | Tool float editor | ZEN-1509 |
 | 5 | ZEN-691 | Row list for search | ZEN-1495, ZEN-1497 |
 | 5 | ZEN-682 | Search, results board first | ZEN-691 |
