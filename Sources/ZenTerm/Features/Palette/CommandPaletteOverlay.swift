@@ -146,7 +146,8 @@ final class CommandPaletteOverlay: PaletteOverlay {
         namesCategories = !q.isEmpty
         for case let row as CommandRowView in rowViews { row.namesCategory = namesCategories }
         if q.isEmpty {
-            rows = Self.grouped(commands, favorites: GeneralConfig.current.favoriteCommands)
+            // A sample lists its own commands alone: no favorites of the user's and no lookup on disk.
+            rows = Self.grouped(commands, favorites: presentsSample ? [] : GeneralConfig.current.favoriteCommands)
         } else {
             rows =
                 commands
@@ -169,6 +170,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
                 rows.insert(contentsOf: foundPages.map { .command($0) }, at: 0)
                 return
             }
+            guard !presentsSample else { return }
             pageLookup = Task { [weak self, folder, local] in
                 let pages = await CommandCatalog.pageCommands(for: q, folder: folder, local: local)
                 guard let self, !Task.isCancelled else { return }
