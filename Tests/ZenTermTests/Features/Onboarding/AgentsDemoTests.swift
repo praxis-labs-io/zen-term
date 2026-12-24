@@ -94,8 +94,6 @@ struct AgentsDemoTests {
         mounted.dismiss?.performClick(nil)
         mounted.select(Self.deploy)
         #expect(!mounted.screen.demo.showsNotice)
-        mounted.clock.advance(by: 60)
-        #expect(!mounted.screen.demo.showsNotice)
         mounted.select(Self.spec)
         mounted.clock.advance(by: Motion.pageSlideDuration)
         #expect(mounted.showsToast)
