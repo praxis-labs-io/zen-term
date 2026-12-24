@@ -48,7 +48,7 @@ Instruments; everything else is the terminal.
 
 `bin/check` runs the macOS gate. It needs Node.js 22 or newer on PATH for the script tests.
 The CI Lint job runs `bin/lint` and the script tests.
-Pull requests that change only docs, specs, or
+Pull requests that change only docs or
 skills satisfy the `Unit Tests` and `Integration Tests` checks with skip steps
 on Ubuntu. Changes under `docs/config/` run the macOS builds and tests because
 `ReferenceConfigTests` reads those files. The two test jobs run on separate
@@ -237,11 +237,16 @@ adverbs. A confirmation states the consequence. Buttons, titles, headings, menu 
 palette commands and state words take Title Case; messages, field captions, tooltips and placeholders take
 sentence case. Copy never hardcodes a rebindable shortcut: read it from the keymap.
 
-## Docs describe today
+## Reference docs describe today
 
-Everything in `docs/` describes what is true right now. If your change makes a doc
-wrong, the change fixes the doc. Docs hold only what is load-bearing now: no history,
-rejected designs, or measurements. The why of a change goes in the pull request.
+The reference docs, the files directly in `docs/` and in `docs/config/`, describe what is
+true right now. If your change makes one wrong, the change fixes it. They hold only what is
+load-bearing now: no history, rejected designs, or measurements. The why of a change goes in
+the pull request.
+
+The other folders are not descriptions of the app today. `docs/specs/` holds plans for work in
+flight, `docs/product/` holds product direction, and `docs/research/` and `docs/agent-evals/`
+hold dated reports.
 
 | You changed | Read |
 | --- | --- |

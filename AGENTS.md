@@ -5,9 +5,31 @@ libghostty (the sole backend, embedded as `GhosttyKit`).
 
 ## The docs
 
-**Everything in `docs/` describes what is true today.** If a change makes a doc
-wrong, the change fixes it. Docs never describe cancelled features, speculative work,
-or how something used to be.
+**Every doc lives in `docs/`.** No other top-level folder holds docs, and only `README.md`,
+`SECURITY.md` and this file sit at the root. Where a doc sits says what it is and how long it
+stays true:
+
+| Folder                 | Holds                                                    | Kept true by                              |
+| ---------------------- | -------------------------------------------------------- | ----------------------------------------- |
+| `docs/*.md`            | reference: how ZenTerm works today                       | the change that makes it wrong            |
+| `docs/config/*`        | the reference config files users open                    | the change that makes it wrong            |
+| `docs/specs/*`         | one spec per epic, while the epic is in flight           | the epic's pull requests, deleted at ship |
+| `docs/product/*`       | who ZenTerm is for, how to describe it, where it goes    | Drew's product decisions                  |
+| `docs/research/*`      | dated reports that inform a decision                     | nothing: it is true on its date           |
+| `docs/agent-evals/*`   | dated findings on how agents use `zen`, one file per day | nothing: it is true on its date           |
+| `docs/release-notes/*` | one curated file per version                             | nothing: a shipped one is never edited    |
+| `docs/images/*`        | the README's screenshots                                 | the change that makes one wrong           |
+
+A new doc goes in the folder that matches. Add a folder only for a kind of doc none of these
+holds, and add its row here. The website, the README and published links read `docs/config/`,
+`docs/release-notes/` and the reference docs by path, so moving one breaks a link outside this
+repo.
+
+### Reference docs
+
+**A reference doc describes what is true today.** If a change makes one wrong, the change fixes
+it. It never describes cancelled features, speculative work, or how something used to be. Those
+belong in a spec, a research report or the commit.
 
 | File                              | Holds                                                              |
 | --------------------------------- | ------------------------------------------------------------------ |
@@ -19,12 +41,9 @@ or how something used to be.
 | `docs/control-protocol.md`        | the control socket wire contract `zen` speaks                      |
 | `docs/nvim-navigator-protocol.md` | the nav socket wire contract                                       |
 | `docs/nvim-theme-protocol.md`     | the published theme contract                                       |
-| `docs/config/*`                   | the reference config files users open                              |
-| `docs/release-notes/*`            | one curated file per version                                       |
-| `docs/linux-client.md`            | the Linux client research report, a dated exception to the rule above |
 | `docs/CONTRIBUTING.md`            | what an outside contributor reads: setup, the gate, the boundaries |
 
-**Internal docs accumulate stale detail, so they hold only what is load-bearing now.**
+**Reference docs accumulate stale detail, so they hold only what is load-bearing now.**
 No history, rejected designs, measurements, ticket ids, UI copy reasoning, or anything
 already in `docs/config` or this file. The why of a change goes in the commit or pull
 request. A change that adds to one of these docs rereads it for something stale first: a
@@ -32,15 +51,22 @@ line that stopped being true, or that now lives in `docs/config` or this file. C
 Never delete a true, load-bearing line to buy room for another one. User-facing guides
 live on the website, not in `docs/`.
 
-## Specs
+### Specs
 
-**An epic's spec lives in `specs/<epic>.md`, committed, while the epic is in flight.**
+**An epic's spec lives in `docs/specs/<epic>.md`, committed, while the epic is in flight.**
 It holds the decisions, the model, the protocol and the tickets with their done-when
 lines, and the tickets are written from it. A ticket's pull request updates the spec
-when the code departs from it. When the epic ships: fold anything architectural into
-`docs/architecture.md`, then delete the spec. It is not a doc and never goes in
-`docs/`, and it never goes in Linear. **Linear holds the work to be done**: each
-ticket names its change and its done-when lines, and points to the spec for the why.
+when the code departs from it. A spec describes what will be true, so never read one as what
+the app does today. When the epic ships: fold anything architectural into
+`docs/architecture.md`, then delete the spec. It never goes in Linear. **Linear holds the
+work to be done**: each ticket names its change and its done-when lines, and points to the
+spec for the why.
+
+### Research and agent evals
+
+**A dated doc says its date and is not updated.** Later findings go in a new file. An agent
+eval is named for its day, `docs/agent-evals/YYYY-MM-DD.md`, with one heading per agent. When
+a finding changes how ZenTerm works, the reference doc changes too.
 
 ## Build / run / test
 
@@ -276,7 +302,7 @@ asking to ship it is. Say the work is ready and stop there.
   In Review and Done on its own once a PR is ready or merged, so do not set those by
   hand.
 
-For a docs-only change (`AGENTS.md`, `docs/`, `specs/`, a skill) or a genuinely
+For a docs-only change (`AGENTS.md`, `docs/`, a skill) or a genuinely
 trivial tweak (a one-line constant), skip the ceremony entirely and commit straight
 to main.
 
@@ -285,7 +311,7 @@ to main.
 - **Local checks:** Run `bin/lint` and the suites the change covers. CI runs the
   rest. Agents never run `bin/check`; it is for Drew and `bin/release`.
 - **Required checks:** `Unit Tests`, `Integration Tests`, `Lint`, and `Linux zen`.
-  Docs, specs, and skills alone use Ubuntu skip steps for the macOS tests and
+  Docs and skills alone use Ubuntu skip steps for the macOS tests and
   skip `Linux zen`. Changes under `docs/config/` run the macOS builds and tests
   because `ReferenceConfigTests` reads those files.
 - **Wait for CI:** Use `bin/wait-ci` from the branch's worktree instead of

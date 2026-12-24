@@ -4,11 +4,11 @@
 
 ## Reference
 
-Run `specs/onboarding/preview` from the repo root on a Mac with ZenTerm. It stages a local copy in `.build/onboarding-preview/` and opens a page in a new tab. The [interactive reference](onboarding/index.html) is the agreed sequence, composition and motion study. Its setup controls and terminal are simulations. **Do not ship the prototype as the onboarding UI.**
+Run `docs/specs/onboarding/preview` from the repo root on a Mac with ZenTerm. It stages a local copy in `.build/onboarding-preview/` and opens a page in a new tab. The [interactive reference](onboarding/index.html) is the agreed sequence, composition and motion study. Its setup controls and terminal are simulations. **Do not ship the prototype as the onboarding UI.**
 
 The reference uses the app icon, agent glyphs, Markdown parser and 2.1 release notes from this tree. The tracker is a snapshot of the `spec/zen-doc` kit and sample data at `95d30dd80`, adapted to an embedded scroll area. Inter Regular and Semibold come from the website, with the [Inter license](onboarding/OFL.txt). No website checkout, separate branch, server process, live agent or network connection is needed.
 
-Use this spec for behavior and the native components for appearance. If the HTML differs from a real picker, row, control, shortcut or tool capability, the app wins. See [positioning](../product-docs/positioning.md) for the voice.
+Use this spec for behavior and the native components for appearance. If the HTML differs from a real picker, row, control, shortcut or tool capability, the app wins. See [positioning](../product/positioning.md) for the voice.
 
 ## The flow
 
@@ -43,7 +43,7 @@ Center the heading, example and any selector together in the space above the foo
 
 One title above a short, tightly spaced subtitle, then the example. Keep the two close, with a larger gap below the subtitle. Place every example selector **below** its graphic. Keep the stage and selector in place when changing examples, even if the content is shorter or the page scrolls. No branded header. The footer has no divider: Skip Setup at left, six centered progress dots, Back and the primary action at right, all on one vertical center. The footer stays put during transitions.
 
-Inter belongs to onboarding headings, supporting copy and primary actions. Use the native fonts inside the examples. Carry the icon's background-based surface, soft accent tint, highlight and pressed depth through Get Started, Continue and the final action. Keep secondary controls quiet. Theme the halo, ribbons and shadows from the active accent, not ANSI blue. Use [the design system](../docs/design-system.md) for chrome. Introduce scoped tokens for the welcome type, dimensional action and bespoke motion rather than changing buttons across the app. Bundle Inter with its license and include its notice if distributed.
+Inter belongs to onboarding headings, supporting copy and primary actions. Use the native fonts inside the examples. Carry the icon's background-based surface, soft accent tint, highlight and pressed depth through Get Started, Continue and the final action. Keep secondary controls quiet. Theme the halo, ribbons and shadows from the active accent, not ANSI blue. Use [the design system](../design-system.md) for chrome. Introduce scoped tokens for the welcome type, dimensional action and bespoke motion rather than changing buttons across the app. Bundle Inter with its license and include its notice if distributed.
 
 The reference is a wide composition. At narrower sizes preserve reading order, usable controls and real component sizes. Reflow rather than shrinking text, stretching screenshots or clipping actions. Support keyboard navigation and accessible names, focus and state for every action. Don't steal focus on an automatic change.
 

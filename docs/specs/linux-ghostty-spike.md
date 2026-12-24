@@ -1,6 +1,6 @@
 # Linux Ghostty embedding spike
 
-**Decision:** Can a small GTK 4 host embed the pinned Ghostty surface on Linux and use it as a viewer of an existing ZenTerm Server terminal? This spike does not decide whether to build a Linux app. [Linux client research](../docs/linux-client.md) sets out the broader decision.
+**Decision:** Can a small GTK 4 host embed the pinned Ghostty surface on Linux and use it as a viewer of an existing ZenTerm Server terminal? This spike does not decide whether to build a Linux app. [Linux client research](../research/linux-client.md) sets out the broader decision.
 
 ## Baseline
 

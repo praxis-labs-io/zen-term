@@ -12,8 +12,9 @@ description: >-
 ## Overview
 
 ZenTerm's docs have **one authoring source of truth: this repo's `docs/`**.
-This repo is public, so `docs/` is what users read. Automation carries some of it
-downstream to the marketing site. Your job on any change:
+This skill covers the reference docs, the files directly in `docs/` and in `docs/config/`.
+`AGENTS.md` says what the other folders hold. This repo is public, so users read all of it.
+Automation carries some of it downstream to the marketing site. Your job on any change:
 
 1. Edit the affected source doc **here**, in `docs/`.
 2. **Flag** only the downstream work automation won't carry. Never reach into
