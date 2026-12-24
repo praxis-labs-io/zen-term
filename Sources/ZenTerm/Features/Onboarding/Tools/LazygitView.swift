@@ -1,7 +1,6 @@
 import AppKit
 
-// lazygit's screen over a sample repository, drawn on the terminal's own cells so a new size moves whole characters.
-// One keyboard stop, whose up and down arrows change the file.
+// lazygit's screen over a sample repository, drawn on the terminal's cells and held as one keyboard stop.
 final class LazygitView: NSView, ThemeReapplying {
     var onSelect: ((Int) -> Void)?
     // Off while its float leaves, so neither the keyboard nor a held click reaches a view about to go.

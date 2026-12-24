@@ -27,21 +27,18 @@ struct ToolsDemo {
         }
     }
 
-    // What is on screen over and beside the conversation.
     struct Place: Equatable {
         var float: Tool?
         var isDocked = false
     }
 
     private(set) var place = Place(float: .lazygit)
-    // The last thing shown, which stays chosen while its float is minimized.
     private(set) var choice = Choice.lazygit
     private(set) var running: Set<Tool> = []
     private(set) var file = 0
     var conversation = Self.asked
     var scratch = Self.newShell
 
-    // The agent writes the last file while the person watches.
     var files: ArraySlice<SampleChange> { SampleChange.examples.prefix(conversation.remaining == 0 ? 3 : 2) }
 
     var isMinimized: Bool { place == Place() }
@@ -67,7 +64,6 @@ struct ToolsDemo {
         if place.isDocked { choice = .dock }
     }
 
-    // Ends the program, so it starts over the next time it opens.
     mutating func end(_ tool: Tool) {
         switch tool {
         case .lazygit:

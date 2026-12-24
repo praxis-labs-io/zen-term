@@ -79,7 +79,6 @@ final class ToolsScreen: NSObject, OnboardingScreen {
         stage?.settle()
     }
 
-    // Shows what the fixture holds, once the conversation it opens over has arrived.
     private func open() {
         cancelOpening?()
         cancelOpening = nil

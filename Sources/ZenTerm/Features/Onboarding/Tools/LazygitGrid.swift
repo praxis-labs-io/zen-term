@@ -1,5 +1,4 @@
-// Where lazygit's panels sit on a terminal of this many cells. It drops the panels that do not fit, as lazygit does, and
-// stacks the files over the diff when it is narrow.
+// Where lazygit's panels sit on a terminal of this many cells.
 struct LazygitGrid: Equatable {
     enum Panel { case status, files, branches, commits, diff }
 
@@ -9,7 +8,6 @@ struct LazygitGrid: Equatable {
         var columns: Int
         var rows: Int
 
-        // Inside the border.
         var textColumns: Int { max(0, columns - 2) }
         var textRows: Int { max(0, rows - 2) }
     }
@@ -20,7 +18,6 @@ struct LazygitGrid: Equatable {
     private static let filesRows = 7
 
     let panels: [(panel: Panel, cells: Cells)]
-    // The keys lazygit names under its panels.
     let hintRow: Int?
 
     init(columns: Int, rows: Int) {

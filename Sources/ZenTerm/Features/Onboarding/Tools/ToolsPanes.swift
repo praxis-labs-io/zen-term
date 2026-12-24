@@ -1,15 +1,13 @@
 import AppKit
 import PaneKit
 
-// The conversation, and Scratch beside it once docked. Both change size by layout, so their text moves by whole characters
-// and never stretches. They stack where two panes side by side would be under the app's own floor.
+// The conversation, and Scratch beside it once docked. Both change size by layout, so their text never stretches.
 final class ToolsPanes: NSView {
     private(set) var docked: PanelHostView?
     private let main: PanelHostView
     private let floatShadow = OutsideShadowView(tier: .float)
     private lazy var mainEdges = Edges(main, in: self)
     private var dockedEdges: Edges?
-    // What is left to do when the move under way lands, or is cut short.
     private var landing: (() -> Void)?
     private var moves = 0
 
@@ -81,7 +79,6 @@ final class ToolsPanes: NSView {
         dockedEdges?.place(at: halves.docked, in: bounds)
     }
 
-    // The conversation gives way to `pane`, which travels from the float's frame when it has one.
     func dock(_ pane: PanelHostView, from float: NSRect? = nil) {
         settle()
         docked = pane
@@ -105,7 +102,6 @@ final class ToolsPanes: NSView {
         }
     }
 
-    // The conversation takes back the room of a pane that closed.
     func closeDocked() {
         settle()
         guard docked != nil else { return }
@@ -126,12 +122,12 @@ final class ToolsPanes: NSView {
         landing()
     }
 
+    // Landing replaces the constraints, since the animation goes on writing to the old ones after a move is cut short.
     private func slide(
         _ sides: [(constraint: NSLayoutConstraint, to: CGFloat)], completion: @escaping () -> Void = {}
     ) {
         moves += 1
         let move = moves
-        // A new set of constraints, since the animation goes on writing to the old one after a move is cut short.
         landing = { [weak self] in
             guard let self else { return }
             floatShadow.removeFromSuperview()

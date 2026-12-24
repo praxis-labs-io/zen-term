@@ -1,7 +1,6 @@
 import AppKit
 
-// The app's window as the tools step shows it: a conversation, its tab, and the toolbar whose buttons the floats open from.
-// The floats are the app's own, and only the sample content in them is not.
+// The app's window as the tools step shows it: a conversation, its tab, the toolbar and the app's own floats.
 final class ToolsStage: NSView {
     enum Action {
         case toggle(ToolsDemo.Tool)
@@ -95,7 +94,6 @@ final class ToolsStage: NSView {
             overlay: OverlayState(), floatID: place.float?.spec.id,
             isLiveInBackground: { id in
                 guard let tool = ToolsDemo.Tool(id: id), tool != self.place.float else { return false }
-                // A docked Scratch is a pane now, so its button has nothing behind it.
                 return demo.running.contains(tool) && !(tool == .scratch && self.place.isDocked)
             })
         for tool in ToolsDemo.Tool.allCases {
@@ -240,8 +238,7 @@ final class ToolsStage: NSView {
         leaving = [:]
     }
 
-    // AppKit attaches the layers on the way to the first draw, which drops an animation added before it. A pane also drops
-    // its veil as it enters a window.
+    // Attaching layers for the first draw drops an animation added before it, and entering a window drops a pane's veil.
     override func viewWillDraw() {
         super.viewWillDraw()
         guard isArriving, scene.layer?.superlayer != nil else { return }
