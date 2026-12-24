@@ -14,8 +14,9 @@ final class SampleFrame: NSView, ThemeReapplying {
         translatesAutoresizingMaskIntoConstraints = false
         for part in parts { surface.addSubview(part) }
         shadowView.cornerRadius = Self.radius
-        shadowView.outset = FloatShadow.Tier.float.reach
-        place(shadowView, outset: FloatShadow.Tier.float.reach)
+        shadowView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(shadowView)
+        shadowView.surround(self)
         place(surface, outset: 0)
         reapplyTheme()
     }
@@ -24,6 +25,7 @@ final class SampleFrame: NSView, ThemeReapplying {
 
     func reapplyTheme() {
         shadowView.reapplyTheme()
+        shadowView.surround(self)
         surface.reapplyTheme()
     }
 

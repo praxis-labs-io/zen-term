@@ -58,10 +58,10 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
         card.translatesAutoresizingMaskIntoConstraints = false
         addSubview(card)
 
-        elevation.outset = FloatShadow.Tier.float.reach
         elevation.cornerRadius = cornerRadius
         elevation.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(elevation)
+        elevation.surround(card)
 
         blur.material = .hudWindow
         blur.blendingMode = .withinWindow
@@ -96,10 +96,6 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
             card.centerXAnchor.constraint(equalTo: cardArea.centerXAnchor),
             card.centerYAnchor.constraint(equalTo: cardArea.centerYAnchor),
             w, h,
-            elevation.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: -FloatShadow.Tier.float.reach),
-            elevation.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: FloatShadow.Tier.float.reach),
-            elevation.topAnchor.constraint(equalTo: card.topAnchor, constant: -FloatShadow.Tier.float.reach),
-            elevation.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: FloatShadow.Tier.float.reach),
             blur.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             blur.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             blur.topAnchor.constraint(equalTo: card.topAnchor),
@@ -137,6 +133,7 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
     func reapplyTheme() {
         CardChrome.reapplyEdge(to: card)
         elevation.reapplyTheme()
+        elevation.surround(card)
         applyBackground()
         onThemeChange?()
     }

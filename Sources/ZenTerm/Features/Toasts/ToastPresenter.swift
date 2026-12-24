@@ -6,8 +6,8 @@ final class ToastPresenter {
     /// A `var` so a `toast-duration` edit reaches a presenter built before it.
     private var dismissAfter: TimeInterval
 
-    private static let shadowRoom = FloatShadow.Tier.float.reach
-    private static let shadowFall = shadowRoom - FloatShadow.Tier.float.offset.height
+    private let shadowRoom: NSLayoutConstraint
+    private let shadowFall: NSLayoutConstraint
     // Defaults to yes, so a caller that cannot tell whether you are here keeps today's behavior.
     private let isPresent: () -> Bool
     private let waitingForYou = NSHashTable<ToastView>.weakObjects()
@@ -31,6 +31,10 @@ final class ToastPresenter {
         self.isPresent = isPresent
         host.addSubview(viewport, positioned: below == nil ? .above : .below, relativeTo: below)
         let document = viewport.mount(pile)
+        shadowRoom = pile.leadingAnchor.constraint(equalTo: document.leadingAnchor)
+        shadowFall = document.bottomAnchor.constraint(equalTo: pile.bottomAnchor)
+        reapplyTheme()
+        viewport.onThemeChange = { [weak self] in self?.reapplyTheme() }
         NSLayoutConstraint.activate([
             pile.topAnchor.constraint(equalTo: document.topAnchor, constant: topInset),
             pile.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -trailingInset),
@@ -38,8 +42,7 @@ final class ToastPresenter {
             viewport.bottomAnchor.constraint(equalTo: floor ?? host.bottomAnchor),
             viewport.trailingAnchor.constraint(equalTo: host.trailingAnchor),
             viewport.widthAnchor.constraint(equalTo: document.widthAnchor),
-            pile.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: Self.shadowRoom),
-            document.bottomAnchor.constraint(equalTo: pile.bottomAnchor, constant: Self.shadowFall),
+            shadowRoom, shadowFall,
         ])
         pile.onClear = { [weak self] in self?.dismissAll() }
         pile.onUnfoldChange = { [weak self] unfolded in
@@ -64,6 +67,12 @@ final class ToastPresenter {
     }
 
     func reapplyDuration(_ seconds: TimeInterval) { dismissAfter = seconds }
+
+    private func reapplyTheme() {
+        let background = Theme.current.chrome.background
+        shadowRoom.constant = FloatShadow.room(.float, on: background)
+        shadowFall.constant = shadowRoom.constant - FloatShadow.cast(.float, on: background).offset.height
+    }
 
     func show(_ content: ToastContent) {
         dispatchPrecondition(condition: .onQueue(.main))
@@ -204,9 +213,12 @@ final class ToastPresenter {
     var pileForTesting: ToastPile { pile }
 
     // A fixed height, so nothing jumps mid-animation: resizing a scroll view snaps its clip ahead of its frame.
-    private final class Viewport: NSView {
+    private final class Viewport: NSView, ThemeReapplying {
         private let scroll = FadingScrollView()
         private weak var pile: ToastPile?
+        var onThemeChange: () -> Void = {}
+
+        func reapplyTheme() { onThemeChange() }
 
         init() {
             super.init(frame: .zero)

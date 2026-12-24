@@ -11,6 +11,8 @@ final class Spinner: NSView, ThemeReapplying {
     private static let dotCount = 8
     // The lit dot, then its fading tail; every other dot rests at the last value.
     private static let tailOpacities: [Float] = [1, 0.7, 0.45, 0.2]
+    // Dark dots on a light window fade out sooner than light dots on a dark one, so a light theme's tail holds more.
+    private static let lightTailOpacities: [Float] = [1, 0.78, 0.56, 0.32]
 
     // Every spinner steps on one main-thread timer, so a window redraws 10 times a second however many spin.
     static let stepsPerSecond: Double = 10
@@ -110,10 +112,11 @@ final class Spinner: NSView, ThemeReapplying {
     }
 
     private func showStep(_ step: Int) {
+        let tail = Theme.current.chrome.background.isDark ? Self.tailOpacities : Self.lightTailOpacities
         withoutImplicitMotion {
             for (index, dot) in dots.enumerated() {
                 let behind = (step - index + Self.dotCount) % Self.dotCount
-                dot.opacity = Self.tailOpacities[min(behind, Self.tailOpacities.count - 1)]
+                dot.opacity = tail[min(behind, tail.count - 1)]
             }
         }
     }

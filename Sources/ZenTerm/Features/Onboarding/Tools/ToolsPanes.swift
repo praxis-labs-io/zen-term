@@ -43,7 +43,6 @@ final class ToolsPanes: NSView {
         self.main = main
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        floatShadow.outset = FloatShadow.Tier.float.reach
         floatShadow.cornerRadius = ChromeMetrics.Radius.surface
         floatShadow.translatesAutoresizingMaskIntoConstraints = false
         floatShadow.wantsLayer = true
@@ -163,14 +162,8 @@ final class ToolsPanes: NSView {
     }
 
     private func castShadow(under pane: NSView, appearing: Bool) {
-        let reach = floatShadow.outset
         addSubview(floatShadow, positioned: .below, relativeTo: pane)
-        NSLayoutConstraint.activate([
-            floatShadow.leadingAnchor.constraint(equalTo: pane.leadingAnchor, constant: -reach),
-            floatShadow.trailingAnchor.constraint(equalTo: pane.trailingAnchor, constant: reach),
-            floatShadow.topAnchor.constraint(equalTo: pane.topAnchor, constant: -reach),
-            floatShadow.bottomAnchor.constraint(equalTo: pane.bottomAnchor, constant: reach),
-        ])
+        floatShadow.surround(pane)
         floatShadow.layer?.opacity = appearing ? 0 : 1
         Motion.fade(floatShadow, to: appearing ? 1 : 0)
     }
