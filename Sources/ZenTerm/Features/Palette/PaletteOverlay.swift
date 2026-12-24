@@ -116,14 +116,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     private var laidOutRows: [LaidOutRow] = []
     var laidOutIdentities: [AnyHashable?] { laidOutRows.map(\.id) }
     // Shown as an example with no session behind it: the height holds, no scroller or actions show and only Escape cancels.
-    var presentsSample = false {
-        didSet {
-            guard presentsSample != oldValue else { return }
-            if presentsSample { yieldWidthToWindow() }
-            scrollView.hasVerticalScroller = !presentsSample
-            reapplyKeymap()
-        }
-    }
+    let presentsSample: Bool
     private(set) var selected = 0
     // False once an arrow or the pointer moved the selection. A subclass that reselects across a refresh carries it over.
     var selectionIsDefault = true
@@ -138,8 +131,9 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     var isResizingList: Bool { listHeight.constant != requestedListHeight }
 
     init(
-        placeholder: String, emptyText: String, onDismiss: @escaping () -> Void
+        placeholder: String, emptyText: String, presentsSample: Bool = false, onDismiss: @escaping () -> Void
     ) {
+        self.presentsSample = presentsSample
         self.emptyLabel = EmptyStateLabel(emptyText)
         self.defaultEmptyText = emptyText
         self.searchPlaceholder = placeholder
@@ -147,6 +141,10 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         let doc = FlippedView()
         self.scrollView = FadingScrollView(document: doc)
         super.init(width: Self.width, placement: .pinnedTop(fullHeight: Self.fullHeight), onCancel: onDismiss)
+        if presentsSample {
+            yieldWidthToWindow()
+            scrollView.hasVerticalScroller = false
+        }
 
         searchGlyph.image = IconCatalog.image("magnifyingglass", pointSize: ChromeMetrics.Icon.md, weight: .regular)
         searchGlyph.contentTintColor = Theme.current.chrome.ink(.muted)
@@ -450,6 +448,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     ) {
         requestedListHeight = height
         listHeight.constant = height
+        guard superview != nil || animated else { return }
         layoutSubtreeIfNeeded()
         settledListHeight = scrollView.contentView.bounds.height
         guard animated, !Motion.isReduceMotionEnabled() else { return }

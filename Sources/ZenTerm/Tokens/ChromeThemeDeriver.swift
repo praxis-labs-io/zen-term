@@ -44,11 +44,8 @@ enum ChromeThemeDeriver {
     }
 
     private static func relativeLuminance(of color: TerminalColor) -> Double {
-        relativeLuminance(channels(of: color))
-    }
-
-    private static func channels(of color: TerminalColor) -> [Double] {
-        [color.red, color.green, color.blue].map(Double.init)
+        relativeLuminance(
+            red: linearBytes[Int(color.red)], green: linearBytes[Int(color.green)], blue: linearBytes[Int(color.blue)])
     }
 
     /// A fixed anchor, not the catalog's median, so adding a theme doesn't re-weight the others.
@@ -69,12 +66,13 @@ enum ChromeThemeDeriver {
     static func shadowAlpha(on background: TerminalColor, tier: FloatShadow.Tier) -> CGFloat {
         let cap = Double(tier.maxAlpha)
         let goal = Double(tier.darkening)
-        guard darkening(of: background, alpha: cap) >= goal else { return tier.maxAlpha }
+        let base = lightness(of: background)
+        guard base - lightness(of: background, shadedBy: cap) >= goal else { return tier.maxAlpha }
         var low = 0.0
         var high = cap
         for _ in 0..<60 {
             let mid = (low + high) / 2
-            if darkening(of: background, alpha: mid) < goal { low = mid } else { high = mid }
+            if base - lightness(of: background, shadedBy: mid) < goal { low = mid } else { high = mid }
         }
         return CGFloat(high)
     }
@@ -100,11 +98,15 @@ enum ChromeThemeDeriver {
     }
 
     static func deepened(_ hue: TerminalColor) -> TerminalColor {
-        for step in 0..<100 {
-            let tile = blend(black, hue, Double(step) / 100)
-            if contrastRatio(whiteGlyph, tile) >= solidGlyphContrast { return tile }
+        guard contrastRatio(whiteGlyph, hue) < solidGlyphContrast else { return hue }
+        var low = 1
+        var high = 100
+        while low < high {
+            let mid = (low + high) / 2
+            let tile = blend(black, hue, Double(mid) / 100)
+            if contrastRatio(whiteGlyph, tile) < solidGlyphContrast { low = mid + 1 } else { high = mid }
         }
-        return black
+        return blend(black, hue, Double(low) / 100)
     }
 
     // Ink is the foreground at an alpha, so a dark float lifts at most this share of the way toward it.
@@ -120,7 +122,8 @@ enum ChromeThemeDeriver {
     private static func raisedFill(for terminal: TerminalTheme, lifting steps: Double) -> TerminalColor {
         let background = terminal.background
         let toward = background.isDark ? terminal.foreground : lightCeiling
-        let available = lightening(of: background, to: toward)
+        let base = lightness(of: background)
+        let available = lightness(of: toward) - base
         guard available > 0 else { return background }
         let goal = min(steps, background.isDark ? available * inkClearance : available)
         guard available > goal else { return toward }
@@ -128,30 +131,33 @@ enum ChromeThemeDeriver {
         var high = 1.0
         for _ in 0..<40 {
             let mid = (low + high) / 2
-            if lightening(of: background, to: blend(toward, background, mid)) < goal { low = mid } else { high = mid }
+            if lightness(of: blend(toward, background, mid)) - base < goal { low = mid } else { high = mid }
         }
         return blend(toward, background, high)
-    }
-
-    private static func lightening(of background: TerminalColor, to color: TerminalColor) -> Double {
-        lightness(of: color) - lightness(of: background)
     }
 
     static func lightness(of color: TerminalColor) -> Double {
         lightness(relativeLuminance(of: color))
     }
 
-    private static func darkening(of background: TerminalColor, alpha: Double) -> Double {
-        lightness(relativeLuminance(of: background))
-            - lightness(relativeLuminance(channels(of: background).map { $0 * (1 - alpha) }))
+    private static func lightness(of color: TerminalColor, shadedBy alpha: Double) -> Double {
+        let transmission = 1 - alpha
+        return lightness(
+            relativeLuminance(
+                red: linearChannel(Double(color.red) * transmission),
+                green: linearChannel(Double(color.green) * transmission),
+                blue: linearChannel(Double(color.blue) * transmission)))
     }
 
-    private static func relativeLuminance(_ channels: [Double]) -> Double {
-        let linear = channels.map { value -> Double in
-            let c = value / 255
-            return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
-        }
-        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    private static func relativeLuminance(red: Double, green: Double, blue: Double) -> Double {
+        0.2126 * red + 0.7152 * green + 0.0722 * blue
+    }
+
+    private static let linearBytes = (0...255).map { linearChannel(Double($0)) }
+
+    private static func linearChannel(_ value: Double) -> Double {
+        let c = value / 255
+        return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
     }
 
     private static func lightness(_ luminance: Double) -> Double {

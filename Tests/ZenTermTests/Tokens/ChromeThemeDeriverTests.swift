@@ -154,7 +154,7 @@ final class ChromeThemeDeriverTests: XCTestCase {
             0.299 * CGFloat(c.red) / 255 + 0.587 * CGFloat(c.green) / 255 + 0.114 * CGFloat(c.blue) / 255
         }
         var deltas: [(String, CGFloat)] = []
-        for (token, terminal) in try bundledTerminals() {
+        for (token, terminal) in try Self.bundledTerminals.get() {
             let chrome = ChromeThemeDeriver.derive(from: terminal)
             let alpha = chrome.fill(alpha: ChromeTheme.border).alphaComponent
             let background = perceived(terminal.background)
@@ -173,7 +173,7 @@ final class ChromeThemeDeriverTests: XCTestCase {
     func test_everyBundledTheme_labelsItsAccentInTheHigherContrastInk_onRestAndHover() throws {
         var rest: [(token: String, ratio: Double)] = []
         var hover: [(token: String, ratio: Double)] = []
-        for (token, terminal) in try bundledTerminals() {
+        for (token, terminal) in try Self.bundledTerminals.get() {
             let chrome = ChromeThemeDeriver.derive(from: terminal)
             let other = chrome.onAccent == terminal.background ? terminal.foreground : terminal.background
             XCTAssertTrue(
@@ -240,7 +240,7 @@ final class ChromeThemeDeriverTests: XCTestCase {
     }
 
     func test_everyBundledTheme_keepsTheFillLadderOrdered() throws {
-        for (token, terminal) in try bundledTerminals() {
+        for (token, terminal) in try Self.bundledTerminals.get() {
             let chrome = ChromeThemeDeriver.derive(from: terminal)
             let painted = ChromeTheme.FillLevel.allCases.map { chrome.fill($0).alphaComponent }
             XCTAssertEqual(
@@ -271,7 +271,7 @@ final class ChromeThemeDeriverTests: XCTestCase {
     }
 
     func test_everyBundledTheme_ordersItsShadowTiers() throws {
-        for (token, terminal) in try bundledTerminals() {
+        for (token, terminal) in try Self.bundledTerminals.get() {
             let chrome = ChromeThemeDeriver.derive(from: terminal)
             let tiers: [FloatShadow.Tier] = [.overlay, .float, .modal]
             XCTAssertGreaterThan(chrome.shadowAlpha(.overlay), 0, "\(token) drops the overlay shadow")
@@ -299,7 +299,7 @@ final class ChromeThemeDeriverTests: XCTestCase {
 
     func test_everyBundledTheme_raisesEachTierByItsLighteningUntilThereIsNoRoomLeft() throws {
         let white = TerminalColor(red: 255, green: 255, blue: 255)
-        for (token, terminal) in try bundledTerminals() {
+        for (token, terminal) in try Self.bundledTerminals.get() {
             let chrome = ChromeThemeDeriver.derive(from: terminal)
             let window = ChromeThemeDeriver.lightness(of: terminal.background)
             let ceiling = ChromeThemeDeriver.lightness(of: terminal.background.isDark ? terminal.foreground : white)
@@ -360,12 +360,17 @@ final class ChromeThemeDeriverTests: XCTestCase {
         ]
         let white = ChromeThemeDeriver.whiteGlyph
         var checked = 0
-        for (token, terminal) in try bundledTerminals() {
-            for accent in AccentSlot.allCases {
-                let chrome = ChromeThemeDeriver.derive(from: terminal, accent: accent)
+        let terminals = try Self.bundledTerminals.get()
+        let slotsByAccent =
+            AccentSlot.allCases.map { accent in
                 let slots =
                     ProcessIcon.allForTesting.compactMap { $0.solidHue(beside: accent) }
                     + purposes.compactMap { $0.hue(beside: accent) }
+                return (accent, slots)
+            }
+        for (accent, slots) in slotsByAccent {
+            for (token, terminal) in terminals {
+                let chrome = ChromeThemeDeriver.derive(from: terminal, accent: accent)
                 let tiles = [("warning", chrome.deepenedWarning)] + slots.map { ($0.rawValue, chrome.deepened($0)) }
                 for (slot, tile) in tiles {
                     let ratio = ChromeThemeDeriver.contrastRatio(white, tile)
@@ -409,13 +414,13 @@ final class ChromeThemeDeriverTests: XCTestCase {
             red: byte(srgb.redComponent), green: byte(srgb.greenComponent), blue: byte(srgb.blueComponent))
     }
 
-    private func bundledTerminals() throws -> [(token: String, terminal: TerminalTheme)] {
+    private static let bundledTerminals = Result {
         try ThemeCatalog.bundled.map { entry in
             let url = try XCTUnwrap(ThemeCatalog.bundledURL(for: entry.token))
             let terminal = GhosttyThemeParser.parse(
                 try String(contentsOf: url, encoding: .utf8), fontName: "Menlo", fontSize: 12,
                 fallback: Theme.zenInk)
-            return (entry.token, terminal)
+            return (token: entry.token, terminal: terminal)
         }
     }
 }
