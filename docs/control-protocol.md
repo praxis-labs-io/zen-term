@@ -603,7 +603,8 @@ and in a tab in Focus Mode it is `refused` before anything opens. `zen pane open
 
 With `drawer`, either `right` or `bottom`, it opens in that drawer of the tab of `pane`, and the drawer opens
 without taking focus. An existing page in the caller's website store loads `address`, keeps its token, and takes the
-new `name`, `parent` and `outlive_parent`. A local agent can replace only a page it can reach. A shell caller opening a drawer with
+new `name`, `parent` and `outlive_parent`. A local agent can replace only a page it can reach. Another page in a drawer of the agent's own tab is
+`refused`, and one in another tab's drawer is `not_found`, even with `force`. A shell caller opening a drawer with
 an agent's page replaces it with a new page in the shell caller's store. An idle shell there closes. One running a program is `refused`, naming what would end, unless `force` is
 true. The caller's own drawer is `refused` even with `force`, since the page would close with its caller. Without a caller, a drawer that
 holds anything needs a `pane`. In a
