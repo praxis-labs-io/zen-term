@@ -308,7 +308,7 @@ const shells = {
 };
 
 const lint = () => {
-  const literal = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\(|font-family\s*:/i;
+  const literal = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\(|font-family\s*:\s*(?!inherit)[^;\s]/i;
   for (const sheet of document.styleSheets) {
     if (sheet.href && /\/kit\//.test(sheet.href)) continue;
     let rules;

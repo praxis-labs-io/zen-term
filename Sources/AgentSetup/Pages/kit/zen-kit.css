@@ -150,6 +150,8 @@
   .zv-chev { width: 12px; color: var(--zen-ink-faint); text-align: center; font-size: var(--zen-size-caption); transition: transform var(--zen-duration-slide) var(--zen-ease-out); }
   .zv-row[aria-expanded="true"] .zv-chev { transform: rotate(90deg); }
   .zv-row:not(.zv-expands) .zv-chev { visibility: hidden; }
+  .zv-hit:not(:has(.zv-meta)) { row-gap: 0; }
+  .zv-hit:not(:has(.zv-meta)) > :is(.zd-dot, .zv-side) { grid-row: 1; }
   .zv-meta { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--zen-space-2) var(--zen-space-8); font-size: var(--zen-size-caption); color: var(--zen-ink-faint); letter-spacing: 0.01em; }
   .zv-meta .zv-state { color: var(--role); font-weight: var(--zen-weight-medium); }
   .zv-meta .zv-aside { margin-left: auto; display: inline-flex; gap: var(--zen-space-8); font-variant-numeric: tabular-nums; }
@@ -191,6 +193,7 @@
   .zv { gap: 0; }
   .zv > * + * { margin-top: var(--zen-space-32); }
   .zv > .zv-top + * { margin-top: var(--zen-space-20); }
+  .zv > .zv-top + .zv-section:not(:has(.zv-head)) { margin-top: var(--zen-space-8); }
   .zv > details + details { margin-top: var(--zen-space-12); }
 
   .zv-top { gap: 0; padding-bottom: var(--zen-space-12); }
