@@ -172,6 +172,10 @@ halo: the focused pane or drawer steps up to `Border.paneFocus` in accent only w
 or drawer shares the screen. Nothing else wears it, so a lone or zoomed pane and a float show
 none.
 
+## Number stepper
+
+`NumberStepper` is the chrome control for a value in a range. It combines muted `IconButton`s with a typed value and its unit. The buttons step by the configured amount, repeat while held, and disable at the range ends. Typed values may fall between steps; callers receive an invalid-value callback when text is outside the range. The value field keeps the normal field keyboard behavior, including arrow movement and Tab navigation.
+
 ## Type
 
 Use `ChromeType.font(_:weight:face:)` for chrome. Showcase uses bundled Inter through
