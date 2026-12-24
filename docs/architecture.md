@@ -467,8 +467,10 @@ Markdown-only rules, which set a centered reading column. A quote whose first li
 
 **A `mermaid` block draws as a diagram.** Mermaid is over 5 MB, so the renderer asks for it only when
 the text holds such a block. It posts to `PageMarkdownRelay`, a handler in the `markdown` content
-world, and the app evaluates Mermaid in that world. The renderer builds Mermaid's colors from the
-page's `--zen-*` variables. After `PageUserScripts` applies a theme it calls `zenMarkdown.redraw()`,
+world, and the app evaluates Mermaid in that world. The renderer builds Mermaid's colors and its
+extra CSS from the page's `--zen-*` variables. That CSS has no `!important`, so a color the diagram's
+source sets wins. A top-level diagram may run wider than the column. Each keeps a minimum width from its
+`viewBox`, so a narrow pane scrolls it instead of shrinking its labels. After `PageUserScripts` applies a theme it calls `zenMarkdown.redraw()`,
 which draws again when those values changed. A block Mermaid cannot draw keeps its source, shows the
 error, and reaches `PageConsole` through the same handler. `PageSurface.settled` waits for
 `zenMarkdown.drawn()`, so a read after a load sees the diagrams, and `PageFolderReload` restores the
