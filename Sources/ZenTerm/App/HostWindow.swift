@@ -74,7 +74,15 @@ final class HostWindow: NSWindow {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(titlebarWasLaidOut), name: name, object: self)
         }
+        for name in [
+            NSWindow.didResizeNotification, NSWindow.willCloseNotification, NSWindow.willMiniaturizeNotification,
+        ] {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(settlePaneFlights), name: name, object: self)
+        }
     }
+
+    @objc private func settlePaneFlights() { paneFlights.cancel() }
 
     // The frame size the active tab's panes need at their floors, given the current frame size.
     var paneFloorSize: (NSSize) -> NSSize? = { _ in nil }
@@ -123,10 +131,17 @@ final class HostWindow: NSWindow {
     }
 
     var onPress: (() -> Void)?
+    let paneFlights = PaneFlights()
 
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
-        case .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown: onPress?()
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            paneFlights.cancel()
+            onPress?()
+        case .scrollWheel:
+            paneFlights.cancel()
+        case .keyDown:
+            onPress?()
         default: break
         }
         super.sendEvent(event)

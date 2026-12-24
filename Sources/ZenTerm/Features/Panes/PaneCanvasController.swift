@@ -872,13 +872,26 @@ final class PaneCanvasController: NSObject {
                 in: canvasView.bounds.size, gap: Double(ChromeMetrics.panelGap), replacing: tree.root)
         else { return .tooSmall }
         let held = keyFocusInCanvas
-        let swap = moving.flatMap { PaneSwap(in: canvasView, hosts: hostByLeaf, moving: $0) }
+        let flight = moving.flatMap { capturePaneFlight(moving: $0) }
         tree = next
         reconcileAndRender(endingRemovedBy: .agent)
         canvasView.layoutSubtreeIfNeeded()
-        swap?.animate(in: canvasView, hosts: hostByLeaf)
+        if let flight { flight.play(in: canvasView, to: flightTiles) }
         if focusing { focusActivePane() } else { restoreKeyFocus(held) }
         return nil
+    }
+
+    private var flightTiles: [Int: NSView] {
+        hostByLeaf.reduce(into: [:]) { tiles, entry in
+            if let token = tokenByLeaf[entry.key], let slot = entry.value.superview as? SplitContainerView {
+                tiles[token] = slot
+            }
+        }
+    }
+
+    private func capturePaneFlight(moving: PaneID) -> PaneFlightCapture? {
+        guard let token = tokenByLeaf[moving] else { return nil }
+        return PaneFlightCapture(in: canvasView, from: flightTiles, moving: token)
     }
 
     func release(token: Int) -> PaneInTransit? {
@@ -1054,6 +1067,7 @@ final class PaneCanvasController: NSObject {
     // Lays out before returning, so the next drag event measures the pointer in a container that has already moved.
     @discardableResult
     private func moveDivider(of split: SplitID, to ratio: Double) -> Bool {
+        (canvasView.window as? HostWindow)?.paneFlights.cancel(in: canvasView)
         guard
             let moved = tree.movingDivider(
                 of: split, to: ratio, gap: Double(ChromeMetrics.panelGap), extentOf: drawnExtent)

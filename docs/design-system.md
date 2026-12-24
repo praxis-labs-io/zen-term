@@ -272,6 +272,7 @@ Animation goes through `Motion`. Its helpers check Reduce Motion themselves, exc
 | `slideSwap` | Switching workspaces |
 | `Palette` | The workspace, agent and command pickers' visible rows rising in one after another as the card opens, and one picker's contents dissolving into the next's |
 | `slideFade` | The collapsed sidebar's hover reveal and toasts arriving from the window's trailing edge |
+| `PaneSlide` | A same-tab pane move or swap. The panes travel for 240 ms. Only the moving pane passes above its neighbors, growing to 1.012× its final size and settling over 110 ms. The live cards move without a fade or a change to layout or focus during the flight. Reduce Motion snaps to the new layout. |
 | `drawerSlide` | Drawers and docking the sidebar |
 | `zoomPop` | Focus Mode |
 | `morph` | A folded toast growing out of its plate or sinking back into it |

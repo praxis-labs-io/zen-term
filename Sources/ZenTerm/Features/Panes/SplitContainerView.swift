@@ -16,7 +16,6 @@ final class SplitContainerView: NSView {
     private var splitAxis: SplitAxis?
     private var gutter: CGFloat = 0
     private var isAnimatingIn = false
-    private var pendingSlide: (frame: CGRect, lifted: Bool)?
     private var splitInExtents: [NSLayoutConstraint] = []
     private var suspendGrids: ((Bool) -> Void)?
     private var dividerCenter: NSLayoutConstraint?
@@ -37,19 +36,14 @@ final class SplitContainerView: NSView {
 
     var extent: CGFloat { splitAxis == .horizontal ? bounds.height : bounds.width }
 
-    var visiblePaneFrame: CGRect { pendingSlide?.frame ?? Motion.PaneSlide.visibleFrame(of: self) }
-
-    func slide(from frame: CGRect, lifted: Bool) {
-        pendingSlide = (frame, lifted)
-        wantsLayer = true
-        needsDisplay = true
-    }
-
     override func viewWillDraw() {
         super.viewWillDraw()
-        guard let slide = pendingSlide, layer?.superlayer != nil else { return }
-        pendingSlide = nil
-        Motion.PaneSlide.move(self, from: slide.frame, lifted: slide.lifted)
+        (window as? HostWindow)?.paneFlights.willDraw(self)
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow !== window { (window as? HostWindow)?.paneFlights.cancel(containing: self) }
+        super.viewWillMove(toWindow: newWindow)
     }
 
     func setGutter(_ next: CGFloat) {
