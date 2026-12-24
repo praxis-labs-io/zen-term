@@ -12,6 +12,7 @@ final class SampleTour {
     private var cancelCue: MainClock.Cancel?
     private weak var ring: CALayer?
     private let clock: MainClock
+    private let resumeInterval: TimeInterval
     private let interval: () -> TimeInterval?
     private let advance: () -> Void
     private var holds: Set<Hold> = []
@@ -33,7 +34,7 @@ final class SampleTour {
     func interact() {
         guard isRunning, !holds.contains(.reducedMotion) else { return }
         cancelIdle?()
-        earliestMove = clock.now + (Motion.Sample.readingBeat + Motion.Sample.interval)
+        earliestMove = clock.now + (Motion.Sample.readingBeat + resumeInterval)
         hold(.interaction, true)
         cancelIdle = clock.schedule(after: Motion.Sample.readingBeat) { [weak self] in
             self?.cancelIdle = nil
@@ -42,10 +43,12 @@ final class SampleTour {
     }
 
     init(
-        clock: MainClock, every interval: @escaping () -> TimeInterval? = { Motion.Sample.interval },
+        clock: MainClock, resumeInterval: TimeInterval = Motion.Sample.interval,
+        every interval: @escaping () -> TimeInterval? = { Motion.Sample.interval },
         advance: @escaping () -> Void
     ) {
         self.clock = clock
+        self.resumeInterval = resumeInterval
         self.interval = interval
         self.advance = advance
     }

@@ -91,7 +91,7 @@ The toast stays gone on the blocked conversation. It returns when leaving that c
 
 ### 5. Pages
 
-Tour Markdown, Dev App, Tracker and Design in order. Wait for the page to paint and the final agent reply, then give the reply a reading beat. Cue the next segment. Give a settled conversation a full interval from page paint, including after Back or Continue. Resume from the selected example after interaction with the selector or page, keeping its live state.
+Tour Markdown, Dev App, Tracker and Design in order. Wait for the page to paint and the final agent reply, then give the reply 1.9 s to read. Cue the next segment. Give a settled conversation 3.8 s from page paint, including after Back or Continue. Resume from the selected example after interaction with the selector or page, keeping its live state.
 
 The request is half the illustration. Keep the agent conversation on the left and its usable result in a page on the right. Emphasize that an agent can make a page for the task or open an existing file. The four examples are not a menu of supported formats.
 
