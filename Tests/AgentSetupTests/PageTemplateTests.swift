@@ -173,6 +173,8 @@ final class PageTemplateTests: XCTestCase {
         }
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        let left = try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.contains("page") }
+        XCTAssertEqual(left, [])
     }
 
     func test_aNewTrackerNamesNoSpecAndNoDesigns_soItShowsNoTabBar() throws {

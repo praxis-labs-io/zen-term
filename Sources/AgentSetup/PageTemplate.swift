@@ -31,18 +31,22 @@ public enum PageTemplate: String, CaseIterable, Sendable {
                 .map({ $0.resources.appendingPathComponent(Self.resourceFolder) })
                 .first(where: { files.fileExists(atPath: $0.appendingPathComponent("\(rawValue)/index.html").path) })
         else { throw .notBundled }
+        let staged = folder.deletingLastPathComponent()
+            .appendingPathComponent(".\(folder.lastPathComponent).\(UUID().uuidString)")
         do {
             try files.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try files.copyItem(at: pages.appendingPathComponent(rawValue), to: folder)
+            try files.copyItem(at: pages.appendingPathComponent(rawValue), to: staged)
             try files.copyItem(
-                at: pages.appendingPathComponent(Self.kitFolder), to: folder.appendingPathComponent(Self.kitFolder))
+                at: pages.appendingPathComponent(Self.kitFolder), to: staged.appendingPathComponent(Self.kitFolder))
             if drawsMarkdown {
                 try files.copyItem(
                     at: pages.appendingPathComponent(Self.rendererFolder),
-                    to: folder.appendingPathComponent(Self.copiedRendererFolder))
+                    to: staged.appendingPathComponent(Self.copiedRendererFolder))
             }
+            try files.moveItem(at: staged, to: folder)
         } catch {
-            try? files.removeItem(at: folder)
+            try? files.removeItem(at: staged)
+            if files.fileExists(atPath: folder.path) { throw .folderExists(folder.path) }
             throw .copyFailed(folder.path, error.localizedDescription)
         }
     }
