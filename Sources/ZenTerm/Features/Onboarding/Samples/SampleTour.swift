@@ -2,7 +2,7 @@ import AppKit
 
 // Moves an example on its own, one step per interval, until something holds it or it has no next step.
 final class SampleTour {
-    enum Hold { case pointer, focus, hidden, reducedMotion, page }
+    enum Hold { case pointer, focus, hidden, reducedMotion, voiceOver, page }
 
     var onHold: ((Bool) -> Void)?
     var target: (() -> NSView?)?

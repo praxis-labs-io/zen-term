@@ -11,11 +11,11 @@ struct PagesDemoTests {
         let clock = ManualClock()
         var selections: [Int] = []
         let tour = PagesTour(clock: clock) { selections.append($0) }
-        tour.begin(at: 0)
         for index in 0..<8 {
             let page = index % 4
-            tour.showing(page)
             var session = PagesDemo.examples[page].session
+            if index >= 4 { session.finish() }
+            tour.showing(page, session: session)
             if index < 4 {
                 tour.progress(session, revealed: true)
                 clock.advance(by: 30)
@@ -24,8 +24,7 @@ struct PagesDemoTests {
                 clock.advance(by: 30)
                 #expect(selections.count == index)
             }
-            session.finish()
-            tour.progress(session, revealed: true, returning: index >= 4)
+            tour.progress(session, revealed: true)
             clock.advance(by: (index < 4 ? Motion.Sample.readingBeat : Motion.Sample.interval) - 0.01)
             #expect(selections.count == index)
             clock.advance(by: 0.02)
@@ -40,8 +39,8 @@ struct PagesDemoTests {
         let clock = ManualClock()
         var selections: [Int] = []
         let tour = PagesTour(clock: clock) { selections.append($0) }
-        tour.begin(at: 2)
         var session = PagesDemo.examples[2].session
+        tour.showing(2, session: session)
         session.finish()
         tour.moves.hold(.pointer, true)
         tour.progress(session, revealed: true)
@@ -54,10 +53,27 @@ struct PagesDemoTests {
         clock.advance(by: 0.02)
         #expect(selections == [3])
         tour.moves.cancel()
-        tour.showing(0)
+        tour.showing(0, session: session)
         tour.progress(session, revealed: true)
         clock.advance(by: 30)
         #expect(selections == [3])
+    }
+
+    @Test(ReducedMotion(enabled: false)) func aSettledSessionGetsAFullIntervalAfterRemountPaint() {
+        let clock = ManualClock()
+        var selections: [Int] = []
+        let tour = PagesTour(clock: clock) { selections.append($0) }
+        var session = PagesDemo.examples[1].session
+        session.finish()
+        tour.showing(1, session: session)
+        tour.progress(session, revealed: false)
+        clock.advance(by: 30)
+        tour.progress(session, revealed: true)
+        clock.advance(by: Motion.Sample.interval - 0.01)
+        #expect(selections.isEmpty)
+        clock.advance(by: 0.02)
+        #expect(selections == [2])
+        tour.moves.cancel()
     }
 
     @Test func tabStepsFromTheNearestRegisteredPaneAroundPageContent() {

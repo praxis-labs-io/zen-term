@@ -12,7 +12,7 @@ final class PageWebView: WKWebView {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        onInteraction?()
+        if event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 { onInteraction?() }
         super.scrollWheel(with: event)
     }
 

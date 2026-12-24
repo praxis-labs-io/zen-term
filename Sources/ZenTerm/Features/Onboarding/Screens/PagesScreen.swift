@@ -10,7 +10,6 @@ final class PagesScreen: OnboardingScreen {
         let stage = PagesStage()
         let choose = { [weak self, weak stage] (index: Int) in
             guard let self, let stage, let edge = demo.select(index) else { return }
-            tour?.showing(index)
             render(stage, player: player, results: results, edge: edge)
         }
         let selector = SegmentedControl(
@@ -39,9 +38,15 @@ final class PagesScreen: OnboardingScreen {
         for result in results {
             result.onInteraction = { [weak visit] in visit?.moves.cancel() }
         }
-        visit.begin(at: demo.selection)
+        visit.moves.hold(.voiceOver, NSWorkspace.shared.isVoiceOverEnabled)
+        let voiceOver = NSWorkspace.shared.observe(\.isVoiceOverEnabled) { [weak visit] _, _ in
+            Task { @MainActor [weak visit] in
+                visit?.moves.hold(.voiceOver, NSWorkspace.shared.isVoiceOverEnabled)
+            }
+        }
         render(stage, player: player, results: results, edge: nil)
         context.lifetime.onCancel {
+            voiceOver.invalidate()
             visit.moves.cancel()
             player.stop()
             stage.settle()
@@ -57,6 +62,7 @@ final class PagesScreen: OnboardingScreen {
     ) {
         stage.settle()
         let result = results[demo.selection]
+        tour?.showing(demo.selection, session: demo.session)
         let transcript = player.play(demo.session) { [weak self, weak result, weak player] session in
             self?.demo.session = session
             guard let result else { return }
@@ -97,6 +103,6 @@ final class PagesScreen: OnboardingScreen {
         result.progress(demo.session)
         if result.revealed { pair.open(animated: false) }
         stage.show(pair, from: edge)
-        tour?.progress(demo.session, revealed: result.revealed, returning: true)
+        tour?.progress(demo.session, revealed: result.revealed)
     }
 }
