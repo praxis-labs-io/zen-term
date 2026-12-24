@@ -140,6 +140,7 @@ nonisolated enum LayoutTabMerge {
     private static func mergedPanes(base: Pane?, mine: Pane, stored: Pane) -> Pane? {
         if let base, same(base, mine) { return stored }
         if let base, same(base, stored) { return mine }
+        if let base, let aligned = mergedAlignedTree(base: base, mine: mine, stored: stored) { return aligned }
         let before = byID(base?.terminals ?? [])
         let here = byID(mine.terminals)
         let there = byID(stored.terminals)
@@ -153,6 +154,34 @@ nonisolated enum LayoutTabMerge {
             merged = merged.map { inserting(terminal, id, into: $0, asIn: mine) } ?? .leaf(terminal)
         }
         return merged
+    }
+
+    // A divider has no persistent ID. Match the whole tree before carrying any resize across a merge.
+    private static func mergedAlignedTree(base: Pane, mine: Pane, stored: Pane) -> Pane? {
+        let order = identified(base.terminals).map(\.id)
+        guard identified(mine.terminals).map(\.id) == order, identified(stored.terminals).map(\.id) == order else {
+            return nil
+        }
+        func merge(_ base: Pane, _ mine: Pane, _ stored: Pane) -> Pane? {
+            switch (base, mine, stored) {
+            case (.leaf(let original), .leaf(let local), .leaf(let remote)):
+                return .leaf(changed(base: original, mine: local, stored: remote))
+            case (
+                .split(let axis, let original, let a, let b),
+                .split(let localAxis, let local, let localA, let localB),
+                .split(let remoteAxis, let remote, let remoteA, let remoteB)
+            ):
+                guard axis == localAxis, axis == remoteAxis, let first = merge(a, localA, remoteA),
+                    let second = merge(b, localB, remoteB)
+                else { return nil }
+                // The same ratio can come back one representable value away after a JSON round trip.
+                let unchanged = original.nextDown...original.nextUp
+                let takeLocal = unchanged.contains(remote) && !unchanged.contains(local)
+                return .split(axis: axis, ratio: takeLocal ? local : remote, a: first, b: second)
+            default: return nil
+            }
+        }
+        return merge(base, mine, stored)
     }
 
     private static func mergedFloats(
