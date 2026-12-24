@@ -5,12 +5,12 @@ sit inside General. This epic groups the rows, pins each page's actions, gives e
 adds Agents and Support pages.
 
 The work is tracked in the Linear project Settings redesign (P-ZEN-119). The boards are T1 to T10 on the Settings
-redesign page of the ZenTerm Designs canvas. The S boards on that page are an earlier set and are not the reference.
-A board is a sketch. The app's components and tokens win over it, and so does the copy in the code where a board is older.
+redesign page of the ZenTerm Designs canvas. The S boards on that page are an earlier set, used only for the search
+field, which the T boards leave out. A board is a sketch. The app's components and tokens win over it, and so does the
+copy in the code where a board is older.
 
 ## Out of scope
 
-- Search. ZEN-682 and ZEN-691 hold it, and the T boards have no search field.
 - New settings, or a change to a config key or its stored format.
 - Resizing the card. It stays 640 by 440.
 
@@ -102,6 +102,15 @@ tool. ZEN-1493 holds the design and the open questions: how each form fits the p
 what happens to unsaved changes, and whether the cards stay for the places outside Settings that open them. A machine
 login also leaves for the setup card today and has to come back.
 
+## Search
+
+A search field takes the place of the Settings heading at the top of the nav, and the find shortcut focuses it. Each page
+lists its rows, and `SettingsLanding` reads the same list, so a key's page is written once.
+
+Results take the page's place as list rows, grouped by page in nav order. A result is a link to its row, not a live
+control. Escape clears the search before it closes Settings. No current board draws the results, so ZEN-682 starts with
+one. Search comes last because the Agents page and the shared list change which rows a page has.
+
 ## Tickets
 
 Each ticket's done-when lines are in Linear.
@@ -122,3 +131,5 @@ Each ticket's done-when lines are in Linear.
 | 3 | ZEN-1497 | List pages | ZEN-1490 |
 | 3 | ZEN-1498 | Empty lists | ZEN-1497 |
 | 4 | ZEN-1493 | Edit inside Settings, design first | ZEN-1497 |
+| 5 | ZEN-691 | Row list for search | ZEN-1495, ZEN-1497 |
+| 5 | ZEN-682 | Search, results board first | ZEN-691 |
