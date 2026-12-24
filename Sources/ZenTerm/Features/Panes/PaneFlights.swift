@@ -124,7 +124,12 @@ final class PaneFlights {
     }
 
     func cancel(in scope: NSView) {
-        if flight?.scope?.isDescendant(of: scope) == true { cancel() }
+        guard let flight else { return }
+        if flight.scope?.isDescendant(of: scope) == true
+            || flight.pointerCanvas.map(scope.isDescendant(of:)) == true
+        {
+            cancel()
+        }
     }
 
     func cancel(containing view: NSView) {
