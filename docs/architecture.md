@@ -2039,7 +2039,8 @@ reports none.
   older app drops a Scratch terminal from what it writes, so its absence there closes no pane the other Mac moved out. A pane one Mac
   moved to a drawer or Scratch goes back to the tree when the other closed every other tiled pane. A tab or workspace one Mac closed stays with only the panes another added to its trees
   meanwhile. A workspace this Mac moved goes to its new place, and its worktrees opened elsewhere go with it, after the ones open here in this Mac's order. When both changed the tree,
-  matching split axes and pane order let each divider merge on its own. A stored resize wins
+  matching split axes and the same ordered, unique terminal addresses or page tokens let each
+  divider merge on its own. A stored resize wins
   a conflict on that divider. Wire rounding and pane metadata changes do not count as resizes.
   If the trees differ in shape or pane order, the stored tree supplies the ratios.
   The base is this Mac's capture, never the merge, so a merge reads only this Mac's own

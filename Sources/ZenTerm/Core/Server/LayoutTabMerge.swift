@@ -159,9 +159,9 @@ nonisolated enum LayoutTabMerge {
     // A divider has no persistent ID. Match the whole tree before carrying any resize across a merge.
     private static func mergedAlignedTree(base: Pane, mine: Pane, stored: Pane) -> Pane? {
         let order = identified(base.terminals).map(\.id)
-        guard identified(mine.terminals).map(\.id) == order, identified(stored.terminals).map(\.id) == order else {
-            return nil
-        }
+        guard order.allSatisfy(\.isServed), Set(order).count == order.count,
+            identified(mine.terminals).map(\.id) == order, identified(stored.terminals).map(\.id) == order
+        else { return nil }
         func merge(_ base: Pane, _ mine: Pane, _ stored: Pane) -> Pane? {
             switch (base, mine, stored) {
             case (.leaf(let original), .leaf(let local), .leaf(let remote)):

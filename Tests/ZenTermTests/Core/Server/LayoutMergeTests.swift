@@ -313,6 +313,19 @@ struct LayoutMergeTests {
         #expect(merged.first?.panes == tree(0.7, 0.6))
     }
 
+    @Test func aResizeDoesNotFollowASwapOfUnservedPanesInTheSameFolder() {
+        func pane(_ name: String) -> LayoutDocument.Pane {
+            let record = LayoutDocument.Record(name: name, parent: nil, outlivesParent: false)
+            return .leaf(LayoutDocument.Terminal(cwd: "/a", record: record))
+        }
+        let base = Self.served(Self.beside(pane("one"), pane("two")))
+        let mine = Self.changing(base) {
+            $0.panes = .split(axis: .vertical, ratio: 0.7, a: pane("one"), b: pane("two"))
+        }
+        let stored = Self.changing(base) { $0.panes = Self.beside(pane("two"), pane("one")) }
+        #expect(Self.mergedTabs(base: [base], mine: [mine], stored: [stored]) == [stored])
+    }
+
     @Test func aResizeDoesNotFollowASwapOrAxisChange() {
         let first = Self.leaf("t1")
         let second = Self.leaf("t2")
