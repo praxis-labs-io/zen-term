@@ -48,13 +48,14 @@ final class PaneFlights {
             let referenceLayer = reference.layer, let visibleReference = referenceLayer.presentation(),
             path(from: layer, to: referenceLayer).last?.superlayer === referenceLayer
         else { return queuedPose ?? model }
-        let rest = layer.convert(layer.bounds, to: referenceLayer)
         let shown = presented.convert(presented.bounds, to: visibleReference)
-        let origin = scopePoint(shown.center - rest.center, in: reference, layer: referenceLayer)
-        let referenceFrame = view.convert(view.bounds, to: reference)
+        let local = visibleReference.bounds
+        let y =
+            reference.isFlipped == referenceLayer.isGeometryFlipped
+            ? shown.minY - local.minY : local.maxY - shown.maxY
         let visible = CGRect(
-            x: referenceFrame.midX + origin.x - shown.width / 2,
-            y: referenceFrame.midY + origin.y - shown.height / 2, width: shown.width, height: shown.height)
+            x: reference.bounds.minX + shown.minX - local.minX,
+            y: reference.bounds.minY + y, width: shown.width, height: shown.height)
         return reference.convert(visible, to: scope)
     }
 
