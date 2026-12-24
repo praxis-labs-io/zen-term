@@ -86,10 +86,10 @@ struct AgentContext: Equatable {
             """
             Run `zen` with `BypassSandbox: true`, since it talks to local sockets outside your sandbox. Pass \
             `WaitMsBeforeAsync: 1500` for `zen wait` and `zen pane run --wait`. That moves them to the background, \
-            and you are notified when they answer. Pass `WaitMsBeforeAsync: 10000` for every other `zen` command so \
-            it answers in the same turn. Leave nothing else in the background. If another call goes async, collect \
-            its result before you retry. Start an Antigravity helper with `-- zen agy`. A workspace trust prompt is \
-            the user's: ask with `ask_question`, and leave their `trustedWorkspaces` settings to them.
+            and you are notified when they answer. Pass `WaitMsBeforeAsync: 10000` for every other `zen` command to \
+            keep ordinary calls in the same turn. Leave nothing else in the background. If another call goes async, \
+            collect its result before you retry. Start an Antigravity helper with `-- zen agy`. A workspace trust \
+            prompt is the user's: ask with `ask_question`, and leave their `trustedWorkspaces` settings to them.
             """
         case .pi:
             """
