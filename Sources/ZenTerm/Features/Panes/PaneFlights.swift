@@ -41,16 +41,31 @@ final class PaneFlights {
         }
         let model = view.convert(view.bounds, to: scope)
         if flight?.started == false { return queuedPose ?? model }
-        guard let layer = view.layer, let scopeLayer = scope.layer, let presented = layer.presentation(),
-            let visibleScope = scopeLayer.presentation(), let target = path(from: layer, to: scopeLayer).last,
-            target.superlayer === scopeLayer
+        guard let layer = view.layer, let presented = layer.presentation(),
+            let reference = presentationReference(of: view, under: scope),
+            let referenceLayer = reference.layer, let visibleReference = referenceLayer.presentation(),
+            path(from: layer, to: referenceLayer).last?.superlayer === referenceLayer
         else { return queuedPose ?? model }
-        let rest = layer.convert(layer.bounds, to: scopeLayer)
-        let shown = presented.convert(presented.bounds, to: visibleScope)
-        let origin = scopePoint(shown.center - rest.center, in: scope, layer: scopeLayer)
-        return CGRect(
-            x: model.midX + origin.x - shown.width / 2, y: model.midY + origin.y - shown.height / 2,
-            width: shown.width, height: shown.height)
+        let rest = layer.convert(layer.bounds, to: referenceLayer)
+        let shown = presented.convert(presented.bounds, to: visibleReference)
+        let origin = scopePoint(shown.center - rest.center, in: reference, layer: referenceLayer)
+        let referenceFrame = view.convert(view.bounds, to: reference)
+        let visible = CGRect(
+            x: referenceFrame.midX + origin.x - shown.width / 2,
+            y: referenceFrame.midY + origin.y - shown.height / 2, width: shown.width, height: shown.height)
+        return reference.convert(visible, to: scope)
+    }
+
+    private func presentationReference(of view: NSView, under scope: NSView) -> NSView? {
+        // The window's content view can be unbacked even while a float inside it is showing a presentation layer.
+        var reference: NSView?
+        var parent = view.superview
+        while let ancestor = parent {
+            if ancestor.layer?.presentation() != nil { reference = ancestor }
+            if ancestor === scope { return reference }
+            parent = ancestor.superview
+        }
+        return nil
     }
 
     func willDraw(_ view: NSView) {
