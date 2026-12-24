@@ -107,6 +107,7 @@ struct ChromeTheme: Equatable {
         return fill(level).withAlphaComponent(top + fill(base).alphaComponent * (1 - top))
     }
 
+    static let settingsGroup: CGFloat = 0.035
     static let hairline: CGFloat = 0.08
     static let border: CGFloat = 0.10
     static let divider: CGFloat = 0.15

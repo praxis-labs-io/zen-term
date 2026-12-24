@@ -43,6 +43,7 @@ final class KeybindRow: NSView, ThemeReapplying {
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             controls.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            controls.heightAnchor.constraint(greaterThanOrEqualToConstant: ChromeMetrics.Height.settingsRow),
             messageLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
         ])
     }
@@ -70,8 +71,6 @@ final class KeybindRow: NSView, ThemeReapplying {
         }
     }
     func focusChip() { window?.makeFirstResponder(chip) }
-
-    var gapBelowGroupCaption: CGFloat { SettingsDetail.gap(belowCaptionAbove: titleLabel) }
 
     func reapplyTheme() {
         titleLabel.textColor = Theme.current.chrome.ink(.normal)

@@ -65,6 +65,7 @@ Three ways in, never a raw alpha:
 - **A role-toned surface behind text** takes `chrome.tint(_:alpha:)` with `ChromeTheme.badgeTint`
   or `.flashTint`. It sits outside the per-theme fill scale, so it never goes next to a
   sibling `fill(_:)`.
+- **A Settings group** fills with `chrome.fill(alpha: ChromeTheme.settingsGroup)`, a quiet surface lighter than a resting control fill. It has no border or dividers.
 - **A Markdown callout** (`PageTheme.calloutHues`) fills with its ANSI hue at `calloutTint` over the page. Its title
   is that hue, blended toward black or white in 1% steps until it reaches `solidGlyphContrast` on the fill
   (`ChromeThemeDeriver.legible`).
@@ -211,6 +212,7 @@ needs fixing, not a new step.
 | `Spacing.controlInset` | A control's horizontal padding |
 | `Spacing.modalInsets`, `Spacing.modalSectionGap` | A modal's padding and the gap between its sections |
 | `Height.xs`, `.sm`, `.control`, `.lg`, `.xl` | Control and row heights. `.control` is the standard control or row |
+| `Height.settingsRow` | The minimum height for a Settings row |
 | `Reading.column`, `.diagram` | The widest a rendered Markdown page's text and its diagrams run |
 | `Reading.sectionGap` | The space above a second-level heading on that page |
 | `Reading.cell` | The narrowest a table's last column gets there before the table scrolls |
