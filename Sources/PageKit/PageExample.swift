@@ -53,6 +53,9 @@ final class PageExample: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
     private static let keyboard = """
         const clearMark = () => document.querySelector('[data-example-focus]')?.removeAttribute('data-example-focus');
         document.addEventListener('pointerdown', clearMark);
+        document.addEventListener('focusin', ({target}) => {
+            if (!target.hasAttribute('data-example-focus')) clearMark();
+        });
         window.exampleKey = action => {
             const controls = [...document.querySelectorAll('button, summary')].filter(el => el.checkVisibility());
             const current = document.querySelector('[data-example-focus]') || document.activeElement;
