@@ -11,7 +11,6 @@ final class ControlServerTests: XCTestCase {
     private var appliedOnMain: [Bool] = []
     private var held: [ControlCommand: (ControlReply) -> Void] = [:]
     private var hungUp: XCTestExpectation?
-    private static let answerTimeout: TimeInterval = 1
     private static let hugeReply = String(repeating: "x", count: 4 << 20)
 
     override func setUp() {
@@ -19,8 +18,15 @@ final class ControlServerTests: XCTestCase {
         path = "/tmp/zt-control-\(getpid())-\(name.hashValue & 0xFFFF).sock"
         appliedOnMain = []
         held = [:]
-        let server = ControlServer(placement: .fixed(path), idleTimeout: 1, answerTimeout: Self.answerTimeout) {
-            [unowned self] request, hangup, reply in
+        let answerTimeout: @Sendable (ControlCommand) -> TimeInterval = { command in
+            switch command {
+            case .tabSelect, .sshAskpass: 0.1
+            default: ControlServer.answerTimeout
+            }
+        }
+        let server = ControlServer(
+            placement: .fixed(path), idleTimeout: 5, sendTimeout: 0.1, answerTimeout: answerTimeout
+        ) { [unowned self] request, hangup, reply in
             appliedOnMain.append(Thread.isMainThread)
             switch request.cmd {
             case .sshAskpass where request.args.prompt == nil:

@@ -7,7 +7,7 @@ import os
 
 @Suite(.leakChecked)
 struct ServerEndpointDeadlineTests {
-    private static let recordSleeper = #"echo $! >"$(dirname "$0")/holder""#
+    private static let recordSleeper = #"echo $! >"${0%/*}/holder""#
 
     private func fakeHC(_ body: String) throws -> (ServerEndpoint, cleanUp: () -> Void) {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("zs-deadline-\(UUID().uuidString)")
@@ -28,13 +28,21 @@ struct ServerEndpointDeadlineTests {
     }
 
     @Test func aCommandWhoseChildKeepsItsErrorPipeOpen_failsAtItsDeadline_ratherThanBlocking() throws {
-        var (endpoint, cleanUp) = try fakeHC("sleep 3 >/dev/null &\n\(Self.recordSleeper)\necho hc 1.0.0")
+        let status = #"{"version":"1.0.0","pid":1,"uptime_ms":5,"live":0,"holders":[]}"#
+        var (endpoint, cleanUp) = try fakeHC("sleep 3 >/dev/null &\n\(Self.recordSleeper)\necho '\(status)'")
         defer { cleanUp() }
-        endpoint.queryTimeout = 0.3
+        endpoint.queryTimeout = 0.05
         let started = ContinuousClock.now
 
-        #expect(throws: ServerError.self) { try endpoint.bundledVersion() }
+        let error = #expect(throws: ServerError.self) {
+            try endpoint.status { $0.waitUntilExit() }
+        }
 
+        guard case .commandFailed(_, let detail) = error else {
+            Issue.record("\(String(describing: error))")
+            return
+        }
+        #expect(detail.contains("kept its output open"), "\(detail)")
         #expect(ContinuousClock.now - started < .seconds(1.5))
     }
 
@@ -42,7 +50,9 @@ struct ServerEndpointDeadlineTests {
         let (endpoint, cleanUp) = try fakeHC("echo 'core busy' >&2\nsleep 3 >/dev/null &\n\(Self.recordSleeper)")
         defer { cleanUp() }
 
-        let error = #expect(throws: ServerError.self) { try endpoint.run(["server", "stop"], within: 0.5) }
+        let error = #expect(throws: ServerError.self) {
+            try endpoint.run(["server", "stop"], within: 0.05) { $0.waitUntilExit() }
+        }
 
         guard case .commandFailed(_, let detail) = error else {
             Issue.record("\(String(describing: error))")
@@ -53,12 +63,29 @@ struct ServerEndpointDeadlineTests {
     }
 
     @Test func aCommandThatClosesItsOutputAndKeepsRunning_failsAtItsDeadline() throws {
-        let (endpoint, cleanUp) = try fakeHC("exec >&- 2>&-\nsleep 5")
+        let (endpoint, cleanUp) = try fakeHC("exec >&- 2>&-\nexec sleep 5")
         defer { cleanUp() }
         let started = ContinuousClock.now
 
-        #expect(throws: ServerError.self) { try endpoint.run(["--version"], within: 0.5) }
+        let error = #expect(throws: ServerError.self) {
+            try endpoint.run(["--version"], within: 0.05) { process in
+                for output in [process.standardOutput, process.standardError] {
+                    guard let pipe = output as? Pipe else {
+                        Issue.record("Expected a process output pipe")
+                        continue
+                    }
+                    var ready = pollfd(fd: pipe.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
+                    #expect(poll(&ready, 1, 3_000) == 1)
+                    #expect(ready.revents & Int16(POLLHUP) != 0)
+                }
+            }
+        }
 
+        guard case .commandFailed(_, let detail) = error else {
+            Issue.record("\(String(describing: error))")
+            return
+        }
+        #expect(detail.contains("did not finish within"), "\(detail)")
         #expect(ContinuousClock.now - started < .seconds(2))
     }
 

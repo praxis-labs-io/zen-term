@@ -198,16 +198,14 @@ final class NavSocketServerTests: XCTestCase {
         let path = "/tmp/zt-nav-idle-\(getpid()).sock"
         let flagged = expectation(description: "setvim held")
         let moved = expectation(description: "focus after idle")
-        let server = NavSocketServer(placement: .fixed(path), recvTimeout: 0.5) { command in
+        let (server, fd) = try startServer(
+            at: path, sending: [#"{"cmd":"setvim","pane":9,"vim":true,"hold":true}"#]
+        ) { command in
             if command == .setVim(token: 9, presence: .held) { flagged.fulfill() }
             if command == .focus(token: 9, dir: .left) { moved.fulfill() }
         }
-        server.start()
         defer { server.stop() }
-
-        let fd = try connectClient(to: path)
         defer { close(fd) }
-        writeLine(#"{"cmd":"setvim","pane":9,"vim":true,"hold":true}"#, to: fd)
         wait(for: [flagged], timeout: 3)
 
         let unheld = try connectClient(to: path)
@@ -297,22 +295,47 @@ final class NavSocketServerTests: XCTestCase {
     func test_releasedHold_regainsTheSilenceBound() throws {
         let path = "/tmp/zt-nav-rebound-\(getpid()).sock"
         let released = expectation(description: "hold released")
-        let server = NavSocketServer(placement: .fixed(path), recvTimeout: 0.5) { command in
+        let (server, fd) = try startServer(
+            at: path,
+            sending: [
+                #"{"cmd":"setvim","pane":9,"vim":true,"hold":true}"#,
+                #"{"cmd":"setvim","pane":9,"vim":false}"#,
+            ]
+        ) { command in
             if command == .setVim(token: 9, presence: .off) { released.fulfill() }
         }
-        server.start()
         defer { server.stop() }
-
-        let fd = try connectClient(to: path)
         defer { close(fd) }
-        writeLine(#"{"cmd":"setvim","pane":9,"vim":true,"hold":true}"#, to: fd)
-        writeLine(#"{"cmd":"setvim","pane":9,"vim":false}"#, to: fd)
         wait(for: [released], timeout: 3)
 
         var timeout = timeval(tv_sec: 4, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         var byte: UInt8 = 0
         XCTAssertEqual(read(fd, &byte, 1), 0, "the silence bound was not restored (errno \(errno))")
+    }
+
+    private func startServer(at path: String, sending lines: [String], apply: @escaping (NavCommand) -> Void)
+        throws -> (NavSocketServer, Int32)
+    {
+        let initialWrite = DispatchGroup()
+        initialWrite.enter()
+        defer { initialWrite.leave() }
+        let server = NavSocketServer(
+            placement: .fixed(path), recvTimeout: 0.15,
+            makeReader: {
+                _ = initialWrite.wait(timeout: .now() + 5)
+                return UnixSocket.LineReader(maxLength: ControlWire.maxLineLength)
+            },
+            apply: apply)
+        server.start()
+        do {
+            let fd = try connectClient(to: path)
+            for line in lines { writeLine(line, to: fd) }
+            return (server, fd)
+        } catch {
+            server.stop()
+            throw error
+        }
     }
 
     private func sendLine(_ line: String, to path: String) throws {
