@@ -1,0 +1,154 @@
+import AppKit
+import Testing
+import ZenTermTestSupport
+
+@testable import ZenTerm
+@testable import ZenTermAppTestSupport
+
+@Suite(.leakChecked, ReducedMotion(enabled: false))
+struct AgentsDemoTests {
+    private static let status = 0
+    private static let helper = 1
+    private static let spec = 2
+    private static let deploy = 3
+
+    private struct Mounted {
+        let screen = AgentsScreen()
+        let clock = ManualClock()
+        let lifetime: ShowcaseLifetime
+        private let stops: [NSView]
+
+        var sidebar: SampleSidebar? { stops[0] as? SampleSidebar }
+        var tabs: SampleTabStrip? { stops[1] as? SampleTabStrip }
+        var dismiss: AppButton? { stops[2] as? AppButton }
+        var switchButton: AppButton? { stops[3] as? AppButton }
+        var showsToast: Bool { !stops[2].isHiddenOrHasHiddenAncestor }
+        var selection: Int { screen.demo.selection }
+
+        init() {
+            lifetime = ShowcaseLifetime(clock: clock)
+            let context = OnboardingScreenContext(lifetime: lifetime, direction: .forward, advance: {})
+            stops = screen.mount(context).focusStops
+        }
+
+        func select(_ index: Int) { sidebar?.onSelect?(index) }
+    }
+
+    private static let move = Motion.AgentSample.attentionMove
+    private static let replay = Motion.AgentSample.noticeReplay
+
+    @Test func aHelperKeepsItsParentsTab() {
+        var demo = AgentsDemo()
+        demo.select(Self.helper)
+        #expect(demo.tab == 0)
+        #expect(demo.helper == Self.helper)
+        #expect(demo.tabs == [Self.status, Self.spec, Self.deploy])
+        demo.select(demo.parent)
+        #expect(demo.helper == nil)
+        #expect(demo.selection == Self.status)
+    }
+
+    @Test func theExampleVisitsTheWaitingAgentOnce() {
+        let mounted = Mounted()
+        mounted.clock.advance(by: Self.move - 0.1)
+        #expect(mounted.selection == Self.status)
+        mounted.clock.advance(by: 0.1)
+        #expect(mounted.selection == Self.deploy)
+        #expect(!mounted.screen.demo.showsNotice)
+        mounted.select(Self.status)
+        mounted.clock.advance(by: 60)
+        #expect(mounted.selection == Self.status)
+    }
+
+    @Test func aChoiceCancelsTheMove() {
+        let mounted = Mounted()
+        mounted.select(Self.spec)
+        mounted.clock.advance(by: 60)
+        #expect(mounted.selection == Self.spec)
+    }
+
+    @Test func choosingWhatIsAlreadySelectedCancelsTheMove() {
+        let mounted = Mounted()
+        mounted.tabs?.onSelect?(0)
+        mounted.clock.advance(by: 60)
+        #expect(mounted.selection == Self.status)
+    }
+
+    @Test func dismissingCancelsTheMoveAndTheNoticeComesBack() {
+        let mounted = Mounted()
+        mounted.clock.advance(by: Motion.AgentSample.noticeEntrance)
+        #expect(mounted.showsToast)
+        mounted.dismiss?.performClick(nil)
+        #expect(!mounted.screen.demo.showsNotice)
+        mounted.select(Self.helper)
+        mounted.clock.advance(by: Self.replay - 0.1)
+        #expect(!mounted.screen.demo.showsNotice)
+        mounted.clock.advance(by: 0.1)
+        #expect(mounted.showsToast)
+        #expect(mounted.selection == Self.helper)
+    }
+
+    @Test func leavingTheWaitingAgentBringsTheNoticeBack() {
+        let mounted = Mounted()
+        mounted.clock.advance(by: Motion.AgentSample.noticeEntrance)
+        mounted.dismiss?.performClick(nil)
+        mounted.select(Self.deploy)
+        #expect(!mounted.screen.demo.showsNotice)
+        mounted.clock.advance(by: 60)
+        #expect(!mounted.screen.demo.showsNotice)
+        mounted.select(Self.spec)
+        mounted.clock.advance(by: Motion.pageSlideDuration)
+        #expect(mounted.showsToast)
+    }
+
+    @Test func switchGoesToTheWaitingAgent() {
+        let mounted = Mounted()
+        mounted.clock.advance(by: Motion.AgentSample.noticeEntrance)
+        mounted.switchButton?.performClick(nil)
+        #expect(mounted.selection == Self.deploy)
+        #expect(!mounted.screen.demo.showsNotice)
+    }
+
+    @Test func aTerminalKeepsItsPlaceWhileAnotherIsOnScreen() {
+        let mounted = Mounted()
+        mounted.clock.advance(by: 1)
+        mounted.select(Self.spec)
+        let left = mounted.screen.demo.conversations[Self.status].session.remaining
+        #expect(left > 0)
+        mounted.clock.advance(by: 60)
+        #expect(mounted.screen.demo.conversations[Self.status].session.remaining == left)
+        #expect(mounted.screen.demo.conversations[Self.spec].session.remaining == 0)
+    }
+
+    @Test func theHelperPlaysOnlyWhileItsFloatIsOpen() {
+        let mounted = Mounted()
+        let waiting = mounted.screen.demo.conversations[Self.helper].session.remaining
+        mounted.clock.advance(by: 1)
+        #expect(mounted.screen.demo.conversations[Self.helper].session.remaining == waiting)
+        mounted.select(Self.helper)
+        mounted.clock.advance(by: 60)
+        #expect(mounted.screen.demo.conversations[Self.helper].session.remaining == 0)
+    }
+
+    @Test(ReducedMotion(enabled: true)) func reducedMotionShowsEverythingAndMovesNothing() {
+        let mounted = Mounted()
+        #expect(mounted.showsToast)
+        #expect(mounted.screen.demo.conversations[Self.status].session.remaining == 0)
+        mounted.clock.advance(by: 60)
+        #expect(mounted.selection == Self.status)
+        mounted.select(Self.helper)
+        #expect(mounted.screen.demo.conversations[Self.helper].session.remaining == 0)
+        mounted.select(Self.deploy)
+        #expect(!mounted.showsToast)
+    }
+
+    @Test func leavingTheStepLeavesNothingScheduled() {
+        let mounted = Mounted()
+        mounted.clock.advance(by: Motion.AgentSample.noticeEntrance)
+        mounted.dismiss?.performClick(nil)
+        mounted.select(Self.spec)
+        mounted.select(Self.helper)
+        mounted.lifetime.cancel()
+        #expect(!mounted.clock.hasPendingWork)
+    }
+}

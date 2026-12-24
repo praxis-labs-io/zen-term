@@ -15,6 +15,8 @@ final class ToastView: ShadowCardView, ThemeReapplying {
     private var actionButtons: [AppButton] = []
 
     static let width: CGFloat = 300
+    // For a toast that stands in a page, where the answers join the Tab order.
+    var actionStops: [AppButton] { actionButtons }
     private static let textInset = ChromeMetrics.Spacing.s16
     private static let closeInset = ChromeMetrics.Spacing.s10
     private static let closeSide = ChromeMetrics.Height.sm
