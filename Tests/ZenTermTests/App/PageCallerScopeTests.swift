@@ -27,6 +27,27 @@ struct PageCallerScopeTests {
         #expect(scope.refusal(of: command, owner: nil) == nil)
     }
 
+    @Test func aTakenDrawer_saysSoInTheCallersTab_andStaysHiddenInAnother() throws {
+        let scope = try #require(
+            PageCallerScope(
+                caller: ControlCaller(pane: 5, cwd: nil), agentAtOrAbove: { _ in "server/t3" }, parentOf: { _ in nil }))
+        let others = PageCallerScope.Ownership(agentID: "server/t6", opener: 6)
+
+        let taken = try #require(scope.drawerRefusal(at: .right, owner: others, inCallersTab: true))
+        #expect(taken.code == .refused)
+        #expect(
+            taken.message
+                == "A page this pane can't replace holds the right drawer. Open yours with --tab in place of --drawer.")
+
+        let hidden = try #require(scope.drawerRefusal(at: .right, owner: others, inCallersTab: false))
+        #expect(hidden.code == .notFound)
+        #expect(hidden.message == "No page answers to that address.")
+
+        let own = PageCallerScope.Ownership(agentID: "server/t3", opener: 5)
+        #expect(scope.drawerRefusal(at: .right, owner: own, inCallersTab: true) == nil)
+        #expect(scope.drawerRefusal(at: .right, owner: nil, inCallersTab: true) == nil)
+    }
+
     @Test func onlyALocalCallerInAnAgentLineageGetsPageScope() {
         let shell = ControlCaller(pane: 5, cwd: nil)
         let remote = ControlCaller(pane: 5, cwd: nil, terminal: "air/t7")

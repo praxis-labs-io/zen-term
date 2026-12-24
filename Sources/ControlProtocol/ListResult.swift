@@ -126,6 +126,8 @@ public struct ListResult: ControlPayload, Equatable {
         public let kind: String?
         /// The URL the page shows.
         public let url: String?
+        /// The path of the file or folder the page shows, on its tab's machine, absent for a page that shows a site.
+        public let file: String?
         public let bounds: Bounds?
         public let boundsIn: BoundsSpace?
         public let canvas: Size?
@@ -134,7 +136,8 @@ public struct ListResult: ControlPayload, Equatable {
             token: Int?, address: String? = nil, drawer: Drawer?, float: Bool? = nil, title: String, cwd: String?,
             busy: Bool, process: Process? = nil, agent: Agent?, name: String? = nil, parent: Int? = nil,
             parentAddress: String? = nil, firstTask: FirstTask? = nil, tabNamed: Bool? = nil, kind: String? = nil,
-            url: String? = nil, bounds: Bounds? = nil, boundsIn: BoundsSpace? = nil, canvas: Size? = nil
+            url: String? = nil, file: String? = nil, bounds: Bounds? = nil, boundsIn: BoundsSpace? = nil,
+            canvas: Size? = nil
         ) {
             self.token = token
             self.address = address
@@ -152,6 +155,7 @@ public struct ListResult: ControlPayload, Equatable {
             self.tabNamed = tabNamed
             self.kind = kind
             self.url = url
+            self.file = file
             self.bounds = bounds
             self.boundsIn = boundsIn
             self.canvas = canvas
@@ -167,8 +171,8 @@ public struct ListResult: ControlPayload, Equatable {
             Pane(
                 token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
                 process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
-                firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url, bounds: bounds, boundsIn: boundsIn,
-                canvas: canvas)
+                firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url, file: file, bounds: bounds,
+                boundsIn: boundsIn, canvas: canvas)
         }
 
         /// The pane with `firstTask` in place of its own.
@@ -176,8 +180,8 @@ public struct ListResult: ControlPayload, Equatable {
             Pane(
                 token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
                 process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
-                firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url, bounds: bounds, boundsIn: boundsIn,
-                canvas: canvas)
+                firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url, file: file, bounds: bounds,
+                boundsIn: boundsIn, canvas: canvas)
         }
 
         /// The pane drawn at `bounds`, measured in `boundsIn`, in place of its own.
@@ -185,8 +189,8 @@ public struct ListResult: ControlPayload, Equatable {
             Pane(
                 token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
                 process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
-                firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url, bounds: bounds, boundsIn: boundsIn,
-                canvas: canvas)
+                firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url, file: file, bounds: bounds,
+                boundsIn: boundsIn, canvas: canvas)
         }
 
         /// The pane with its tab's `canvas` in place of its own.
@@ -194,13 +198,13 @@ public struct ListResult: ControlPayload, Equatable {
             Pane(
                 token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
                 process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
-                firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url, bounds: bounds, boundsIn: boundsIn,
-                canvas: canvas)
+                firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url, file: file, bounds: bounds,
+                boundsIn: boundsIn, canvas: canvas)
         }
 
         private enum CodingKeys: String, CodingKey {
-            case token, address, drawer, float, title, cwd, busy, process, agent, name, parent, kind, url, bounds
-            case canvas
+            case token, address, drawer, float, title, cwd, busy, process, agent, name, parent, kind, url, file
+            case bounds, canvas
             case boundsIn = "bounds_in"
             case parentAddress = "parent_address"
             case firstTask = "first_task"

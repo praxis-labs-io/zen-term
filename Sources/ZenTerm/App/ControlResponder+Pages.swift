@@ -145,7 +145,11 @@ extension ControlResponder {
             if let held, let refusal = Self.replacementRefusal(of: held, at: edge, for: request) {
                 return .failure(refusal)
             }
-            if let held, let refusal = localPageScope(for: request)?.refusal(of: .paneClose, targeting: held) {
+            let isCallersTab = (try? caller(request).get()).map { $0.window === place.window && $0.tab == place.id }
+            if let held,
+                let refusal = localPageScope(for: request)?.drawerRefusal(
+                    at: edge, owner: PageCallerScope.ownership(of: held), inCallersTab: isCallersTab == true)
+            {
                 return .failure(refusal)
             }
             if request.args.force != true, let held, held.page == nil,

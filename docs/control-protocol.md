@@ -284,8 +284,10 @@ or a server `zen` can't read, keeps the app's fields.
 - `kind`: `page` for a page, a pane that shows a `WKWebView` instead of a terminal. Absent for a
   terminal. A page has a `token`, `title`, `name` and `parent`, `busy` false, and `url`, the
   page it shows. It has no `address`, `cwd`, `process` or `agent`, since no server terminal backs it.
-  With no app, `zen list` lists a page from the layout document, with its `name` and the last
-  `url` the app saved, and no `token`.
+  With no app, `zen list` lists a page from the layout document, with its `name`, the last
+  `url` the app saved and its `file`, and no `token`.
+- `file`: the path of the file or folder a page shows, on its tab's machine. Absent for a terminal
+  and for a page that shows a site.
 
 ### `workspace.open`
 
@@ -603,7 +605,8 @@ and in a tab in Focus Mode it is `refused` before anything opens. `zen pane open
 
 With `drawer`, either `right` or `bottom`, it opens in that drawer of the tab of `pane`, and the drawer opens
 without taking focus. An existing page in the caller's website store loads `address`, keeps its token, and takes the
-new `name`, `parent` and `outlive_parent`. A local agent can replace only a page it can reach. A shell caller opening a drawer with
+new `name`, `parent` and `outlive_parent`. A local agent can replace only a page it can reach. Another page in a drawer of the agent's own tab is
+`refused`, and one in another tab's drawer is `not_found`, even with `force`. A shell caller opening a drawer with
 an agent's page replaces it with a new page in the shell caller's store. An idle shell there closes. One running a program is `refused`, naming what would end, unless `force` is
 true. The caller's own drawer is `refused` even with `force`, since the page would close with its caller. Without a caller, a drawer that
 holds anything needs a `pane`. In a
@@ -1142,7 +1145,7 @@ caller's children first, then any pane's:
   exits 0 on `url`, 4 on `closed` and 5 on `timeout`. Both waits wait for the app's answer 10 seconds
   past `--timeout`. `--url` takes no `--output` or `--children`, and on a terminal pane it exits 1.
 
-`zen list --pretty` prints `page` and the `url` on a page's line.
+`zen list --pretty` prints `page`, the `url` and any `file` on a page's line.
 
 `--socket` names the app to use. For `zen pane open`, `navigate`, `eval`, `console`, `wait`
 and `snapshot`, the local app takes precedence when it shows the calling terminal. Otherwise

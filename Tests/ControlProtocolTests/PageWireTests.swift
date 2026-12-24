@@ -49,6 +49,22 @@ final class PageWireTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(ListResult.Pane.self, from: Data(line.utf8)), pane)
     }
 
+    func test_aPagesFile_survivesTheWireAndEveryCopy() throws {
+        let pane = ListResult.Pane(
+            token: 41, drawer: nil, title: "Spec", cwd: nil, busy: false, agent: nil, kind: "page",
+            url: "http://127.0.0.1:4555/tok/spec.md", file: "/src/app/spec.md")
+
+        let line = try ControlWire.line(pane)
+
+        XCTAssertEqual(try JSONDecoder().decode(ListResult.Pane.self, from: line).file, "/src/app/spec.md")
+        XCTAssertEqual(
+            pane.overlaying(token: 42, process: nil, name: nil, parent: nil, parentAddress: nil).file,
+            "/src/app/spec.md")
+        XCTAssertEqual(pane.carrying(firstTask: nil).file, "/src/app/spec.md")
+        XCTAssertEqual(pane.placing(bounds: nil, boundsIn: nil).file, "/src/app/spec.md")
+        XCTAssertEqual(pane.carrying(canvas: nil).file, "/src/app/spec.md")
+    }
+
     func test_pageWaitWithoutURLDecodesAndWaitResultCarriesJSONValue() throws {
         let request = try ControlRequest.decode(
             Data(#"{"v":1,"id":4,"cmd":"page.wait","args":{"pane":41,"timeout":30}}"#.utf8)
