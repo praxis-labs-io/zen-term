@@ -30,7 +30,9 @@ struct PaneHandover {
         return tab(container.tab)?.drawerHandle(edge)
     }
 
-    func perform(_ plan: PaneMovePlan, moving pane: PaneHandle) -> Result<Handed, PaneMove.Refusal> {
+    func perform(
+        _ plan: PaneMovePlan, moving pane: PaneHandle, transferring: Bool = false
+    ) -> Result<Handed, PaneMove.Refusal> {
         guard let source = tab(plan.pane.tab) else { return .failure(.gone) }
         if let required = plan.place.requiredTab, tab(required) == nil { return .failure(.gone) }
         let container = plan.place.container
@@ -49,7 +51,7 @@ struct PaneHandover {
             if let container, let displaced { put(displaced, in: container) }
             return .failure(.notStarted)
         }
-        let landed = land(moved, at: plan.place)
+        let landed = land(moved, at: plan.place, transferring: transferring)
         var handed = Handed(tab: landed, surfaces: [moved, displaced].compactMap { $0?.pane.surfaceID })
         if plan.changesLabels {
             handed.relabeled = [Arrival(moved: moved, tab: landed)]
@@ -58,10 +60,10 @@ struct PaneHandover {
         return .success(handed)
     }
 
-    func land(_ moved: Moved, at place: PaneMovePlan.Place) -> TabID {
+    func land(_ moved: Moved, at place: PaneMovePlan.Place, transferring: Bool = false) -> TabID {
         switch place {
         case .container(let container):
-            put(moved, in: container)
+            put(moved, in: container, transferring: transferring)
             return container.tab
         case .float(let id):
             tab(id)?.receive(floats: [moved.pane] + moved.floats)
@@ -88,9 +90,9 @@ struct PaneHandover {
         return (pane, tab(id)?.releaseFloats(following: pane.token) ?? [])
     }
 
-    private func put(_ moved: Moved, in container: SinglePaneContainer) {
+    private func put(_ moved: Moved, in container: SinglePaneContainer, transferring: Bool = false) {
         guard let holder = tab(container.tab) else { return }
-        if let edge = container.drawer { return holder.receive(moved, in: edge) }
+        if let edge = container.drawer { return holder.receive(moved, in: edge, transferring: transferring) }
         floats.receiveScratch(moved.pane, in: container.tab, on: holder.machine(), size: floatSize())
         holder.receive(floats: moved.floats)
     }

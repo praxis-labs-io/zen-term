@@ -283,14 +283,20 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         liveFloats.values.first { $0.surface.flatMap(surfaceID(of:)) == id }.map(reveal)
     }
 
-    func revealScratch(in tab: TabID) {
+    func revealScratch(in tab: TabID, transferring: Bool = false) {
         if showsScratch(in: tab) { return refocus() }
-        liveFloats[ToolFloat.scratchKey(tab)].map(reveal)
+        liveFloats[ToolFloat.scratchKey(tab)].map { reveal($0, transferring: transferring) }
     }
 
-    private func reveal(_ live: LiveFloat) {
+    func scratchOverlay(in tab: TabID) -> SurfaceFloatOverlay? {
+        showsScratch(in: tab) ? activeFloat?.overlay : nil
+    }
+
+    private func reveal(_ live: LiveFloat) { reveal(live, transferring: false) }
+
+    private func reveal(_ live: LiveFloat, transferring: Bool) {
         cancelPendingOpen()
-        present(live.spec, live.content, tab: live.tab)
+        present(live.spec, live.content, tab: live.tab, transferring: transferring)
     }
 
     func paneOverlay(_ id: SurfaceID, in tab: TabID) -> SurfaceFloatOverlay? {

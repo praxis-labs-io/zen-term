@@ -182,6 +182,12 @@ enum Motion {
         }
     }
 
+    private static let drawerSlideKeyPath = "drawerSlide"
+
+    static func isSlidingDrawer(_ panel: NSView) -> Bool {
+        panel.layer.map { isRunning(on: $0, keyPath: drawerSlideKeyPath) } == true
+    }
+
     static func drawerSlide(
         panel: NSView, opening: Bool, parkOffset: CGVector,
         animate: [(constraint: NSLayoutConstraint, to: CGFloat)], in root: NSView,
@@ -209,7 +215,7 @@ enum Motion {
                 ctx.duration = pageSlideDuration
                 ctx.timingFunction = landingTiming
                 for (constraint, target) in animate { constraint.animator().constant = target }
-                panel.layer?.add(slideAnim, forKey: "drawer.slide")
+                panel.layer?.add(slideAnim, forKey: key(drawerSlideKeyPath))
             }, completionHandler: landing(completion))
     }
 
