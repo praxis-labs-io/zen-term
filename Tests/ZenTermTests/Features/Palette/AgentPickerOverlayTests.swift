@@ -124,31 +124,24 @@ struct AgentPickerOverlayTests {
         }
     }
 
-    @Test(arguments: [AttentionTone.blocked, .done])
-    func opening_selectsTheFirstWaitingAgent_pastWorkingOnesAndTheOneOnScreen(waiting: AttentionTone) {
-        let items = [
-            item(1, "On screen", state: waiting, place: home),
-            item(2, "Working", place: home),
-            item(3, "Idle", state: .idle, place: home),
-            item(4, "First waiting", state: waiting, place: notes),
-            item(5, "Second waiting", state: waiting, place: notes),
-        ]
-        let picker = AgentPickerOverlay(
-            items: items, onScreen: SurfaceID(raw: 1), onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
-
-        let selected = picker.rowViews[picker.selected] as? AgentPickerOverlay.AgentRowView
-        #expect(selected?.item.summary == "First waiting")
-    }
-
-    @Test func opening_skipsAnOfflineAgentsLastState() {
-        var offline = item(1, "Offline", state: .blocked, place: home)
+    @Test func opening_thenReturn_focusesTheFirstAgentThatNeedsAnAnswer() {
+        var offline = item(2, "Offline", state: .blocked, place: home)
         offline.offlineState = .unreachable
+        let items = [
+            item(1, "On screen", state: .blocked, place: home),
+            offline,
+            item(3, "Working", place: home),
+            item(4, "First waiting", state: .done, place: notes),
+            item(5, "Second waiting", state: .blocked, place: notes),
+        ]
+        var focused: [SurfaceID] = []
         let picker = AgentPickerOverlay(
-            items: [offline, item(2, "Waiting", state: .blocked, place: notes)], onFocus: { _ in },
-            onClose: { _ in }, onDismiss: {})
+            items: items, onScreen: SurfaceID(raw: 1), onFocus: { focused.append($0) }, onClose: { _ in },
+            onDismiss: {})
 
-        let selected = picker.rowViews[picker.selected] as? AgentPickerOverlay.AgentRowView
-        #expect(selected?.item.summary == "Waiting")
+        picker.activate(index: picker.selected, modifiers: [])
+
+        #expect(focused == [SurfaceID(raw: 4)])
     }
 
     @Test func whenTheSelectedAgentLeaves_theNextOneIsSelected() {
