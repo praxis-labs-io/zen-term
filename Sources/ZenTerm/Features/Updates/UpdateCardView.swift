@@ -50,7 +50,7 @@ final class UpdateCardView: ControlView, ThemeReapplying {
             headline.topAnchor.constraint(equalTo: glass.topAnchor, constant: inset),
             headline.centerXAnchor.constraint(equalTo: glass.centerXAnchor),
             headline.leadingAnchor.constraint(greaterThanOrEqualTo: glass.leadingAnchor, constant: inset),
-            action.topAnchor.constraint(equalTo: headline.bottomAnchor, constant: ChromeMetrics.Spacing.s8),
+            action.topAnchor.constraint(equalTo: headline.bottomAnchor, constant: ChromeMetrics.Spacing.s10),
             action.leadingAnchor.constraint(equalTo: glass.leadingAnchor, constant: inset),
             action.trailingAnchor.constraint(equalTo: glass.trailingAnchor, constant: -inset),
             action.bottomAnchor.constraint(equalTo: glass.bottomAnchor, constant: -inset),

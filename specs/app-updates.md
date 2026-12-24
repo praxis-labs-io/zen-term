@@ -4,7 +4,7 @@ The sidebar announces a release. **What's New** opens one dialog where the perso
 
 ## Sidebar
 
-One card above the footer, at the existing sidebar width. Center the origami mark and **ZenTerm 2.1.0 Available** on one line, with the offered version in place of `2.1.0`. Below it, a full-width dimensional **What's New** button. Use `Spacing.s12` insets and `s8` between the two rows. No subtext, disclosure, count, progress, Later or install action. Keep this headline and button through download, preparation, failure and ready. Don't rebuild the card on progress ticks.
+One card above the footer, at the existing sidebar width. Center the origami mark and **ZenTerm 2.1.0 Available** on one line, with the offered version in place of `2.1.0`. Below it, a full-width dimensional **What's New** button. Use `Spacing.s12` insets and `s10` between the two rows. No subtext, disclosure, count, progress, Later or install action. Keep this headline and button through download, preparation, failure and ready. Don't rebuild the card on progress ticks.
 
 The entire card opens the dialog, with one accessible action and one focus stop. The collapsed sidebar's update button opens the same dialog. Use the accent for the mark and live dot, warning for a security update. Announce a security update in the accessible label, not a second line. When the version is unknown, use **Update Available** and **View Update**. Never substitute the installed version.
 
