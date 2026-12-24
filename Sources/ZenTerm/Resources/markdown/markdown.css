@@ -223,6 +223,14 @@ body {
     margin-inline: auto;
 }
 
+.markdown .diagram .wardley-node-label[font-weight="bold"] {
+    fill: var(--zen-ink-normal);
+}
+
+.markdown .diagram .wardley-stages line {
+    stroke: var(--zen-ink-faint);
+}
+
 .markdown .diagram > :is(pre, .error) {
     box-sizing: border-box;
     max-width: var(--zen-reading-column);

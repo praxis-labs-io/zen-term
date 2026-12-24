@@ -16,6 +16,7 @@ struct MarkdownDiagramTests {
         let loads = true;
         let theme = {};
         let viewBox = null;
+        let textColor = 'rgb(0, 0, 0)';
         let found = {};
         const library = {
             initialize: (config) => configs.push(config),
@@ -55,7 +56,7 @@ struct MarkdownDiagramTests {
         }
         let article = null;
         const location = { href: 'http://127.0.0.1/notes.md#top' };
-        const getComputedStyle = () => ({ getPropertyValue: (name) => theme[name] || '' });
+        const getComputedStyle = () => ({ color: textColor, getPropertyValue: (name) => theme[name] || '' });
         const document = {
             head: new Element('head'), documentElement: {},
             createElement: (tag) => new Element(tag),
@@ -152,6 +153,12 @@ struct MarkdownDiagramTests {
         try render(Self.block("one"), before: "viewBox = \(viewBox);")
 
         #expect(run("String(article.figures[0].drawing.style.minWidth)") == width)
+    }
+
+    @Test func aPageWithNoThemeAndLightTextTakesMermaidsDarkColors() throws {
+        try render(Self.block("one"), theme: [:], before: "textColor = 'rgb(230, 230, 230)';")
+
+        #expect(run("configs[0].theme") == "dark")
     }
 
     @Test func aLongSequenceKeepsItsLifelinesToTheEnd() throws {
