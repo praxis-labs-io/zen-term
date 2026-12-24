@@ -151,8 +151,8 @@ final class UpdateDialog: ModalShell, ModalOverlay {
         NSLayoutConstraint.activate([
             list.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: insets.left),
             list.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -insets.right),
-            list.topAnchor.constraint(equalTo: document.topAnchor, constant: ChromeMetrics.Spacing.s8),
-            list.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -ChromeMetrics.Spacing.s8),
+            list.topAnchor.constraint(equalTo: document.topAnchor, constant: insets.top),
+            list.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -insets.bottom),
             document.topAnchor.constraint(equalTo: clip.topAnchor),
             document.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
             document.widthAnchor.constraint(equalTo: clip.widthAnchor),

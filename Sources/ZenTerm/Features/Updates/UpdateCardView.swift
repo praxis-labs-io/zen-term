@@ -23,15 +23,15 @@ final class UpdateCardView: ControlView, ThemeReapplying {
             onOpen()
         }
         self.onOpen = open
-        action = ShowcaseAction(entry.action, size: .footer, focusesOnClick: false, onTap: open)
+        action = ShowcaseAction(entry.action, size: .sidebar, focusesOnClick: false, onTap: open)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         CardChrome.apply(to: chrome, tier: .float)
 
         let origami = BrandMark.image("origami")
-        origami?.size = NSSize(width: ChromeMetrics.Icon.md, height: ChromeMetrics.Icon.md)
+        origami?.size = NSSize(width: ChromeMetrics.Icon.sm, height: ChromeMetrics.Icon.sm)
         mark.image = origami
-        titleLabel.font = ChromeType.font(.body, weight: .semibold)
+        titleLabel.font = ChromeType.font(.small, weight: .semibold)
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         for spoken in [mark, titleLabel] { spoken.setAccessibilityElement(false) }

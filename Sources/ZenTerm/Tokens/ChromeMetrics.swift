@@ -36,11 +36,31 @@ enum ChromeMetrics {
     }
 
     enum ShowcaseAction {
-        case welcome, footer
+        case welcome, footer, sidebar
 
-        var height: CGFloat { self == .welcome ? 45 : 39 }
-        var padding: CGFloat { self == .welcome ? 29 : 23 }
-        var radius: CGFloat { self == .welcome ? 13 : 11 }
+        var height: CGFloat {
+            switch self {
+            case .welcome: 45
+            case .footer: 39
+            case .sidebar: Height.lg
+            }
+        }
+
+        var padding: CGFloat {
+            switch self {
+            case .welcome: 29
+            case .footer: 23
+            case .sidebar: Spacing.s16
+            }
+        }
+
+        var radius: CGFloat {
+            switch self {
+            case .welcome: 13
+            case .footer: 11
+            case .sidebar: Radius.control
+            }
+        }
 
         static let depth: CGFloat = 3
         static let lift: CGFloat = 1
