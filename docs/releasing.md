@@ -110,8 +110,14 @@ this repo's Releases API. Run
 **It reads published state, so ordering is the whole trap.** Run it before
 `bin/release` has published and it syncs the previous version, succeeds, and commits
 nothing new. There is no error. Confirm the new `content/release-notes/vX.Y.Z.md`
-exists before opening the PR, and confirm the version is live on the page after the
-merge, because merging is not deploying.
+exists before opening the PR, and confirm `id="vX.Y.Z"` is on `zenterm.io/releases` after
+the merge, because merging is not deploying.
+
+**The appcast links to that anchor before it exists.** The sync reads the published
+release, and publishing it also moves `latest/download/appcast.xml`, so installed apps
+offer the version first. Until the site deploys, View Release Notes opens the releases page
+at the top with no entry for the version. The update and its highlights don't depend on the
+site. Sync right after the release.
 
 Three details in that script are load-bearing and cost a wrong document if changed:
 
@@ -176,6 +182,12 @@ bin/release --notes-file docs/release-notes/vX.Y.Z.md
 Bare `bin/release` opens `$EDITOR` on a raw scaffold instead, which is a starting
 point, not the notes.
 
+**The `<!-- card ... -->` block holds the highlights the app shows**, one to six lines of
+`- [icon] Title: sentence`. The icon is optional, one of `server`, `globe`, `terminal` or
+`key-round`. `bin/release-appcast check <notes>` prints what will publish or says what can't.
+`bin/release` runs it before notarizing and stops on a block that is empty, unclosed or
+malformed. Notes with no block, such as the scaffold, publish their bullets as plain text.
+
 ## Variants
 
 `bin/package-app` alone produces the daily-driver build and stamps
@@ -233,6 +245,14 @@ signature covers one exact file. `ZenUpdateDriver` routes Sparkle's UI into the 
 card above the sidebar footer and its notes page, which show the appcast's bullets and link to
 that version's entry on `zenterm.io/releases`, whatever link the appcast carries. A `swift run`
 build has no `SUFeedURL`, so updates are inert in dev.
+
+`bin/release-appcast write` generates the appcast. The description carries plain
+`Title: sentence` bullets, because installed builds print them as they are. The icons go in
+one `<zenTermHighlights>v1:server,globe</zenTermHighlights>` child of the item, one per bullet
+in order, and `ReleaseFeed` shows titles and icons only when the counts match. Plain notes
+carry no such element. `bin/tests/release-appcast.mjs` checks the script against
+`bin/tests/fixtures/appcast.xml`, and `ReleaseAppcastTests` reads that file through Sparkle.
+
 In a debug build, Debug > Update Simulator feeds the same driver each update state instead, with
 fake replies that log what Sparkle would have done.
 
