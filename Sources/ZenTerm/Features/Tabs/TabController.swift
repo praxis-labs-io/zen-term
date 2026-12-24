@@ -525,8 +525,9 @@ final class TabController: NSObject {
     }
 
     // The float's live surface joins the end of the root run, so its token and its `SurfaceID` stay.
-    func dock(float token: Int) -> FloatDock.Refusal? {
+    func dock(float token: Int, beforeRelease: () -> Void = {}) -> FloatDock.Refusal? {
         if let refusal = dockRefusal(float: token) { return refusal }
+        beforeRelease()
         guard var pane = paneFloats.release(token: token) else { return .closed }
         let record = pane.record
         pane.record.outlivesParent = true
@@ -918,6 +919,8 @@ final class TabController: NSObject {
     func receive(floats: [PaneInTransit]) {
         for float in floats { paneFloats.receive(float) }
     }
+
+    var flightTiles: [Int: NSView] { paneCanvas.flightTiles }
 
     // The tiled panes in layout order, with the frame each takes in the canvas.
     var tiledFrames: [(token: Int, frame: CGRect)] {

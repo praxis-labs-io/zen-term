@@ -880,10 +880,13 @@ final class PaneCanvasController: NSObject {
         return nil
     }
 
-    private var flightTiles: [Int: NSView] {
+    var flightTiles: [Int: NSView] {
         hostByLeaf.reduce(into: [:]) { tiles, entry in
-            if let token = tokenByLeaf[entry.key], let slot = entry.value.superview as? SplitContainerView {
+            guard let token = tokenByLeaf[entry.key] else { return }
+            if let slot = entry.value.superview as? SplitContainerView {
                 tiles[token] = slot
+            } else if entry.value.superview === canvasView {
+                tiles[token] = entry.value
             }
         }
     }

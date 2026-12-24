@@ -352,6 +352,8 @@ final class WindowWorkspacesCoordinator {
         }
         guard let targetWorkspace = owner.workspace(id: plan.workspace) else { return .failure(.gone) }
         plan.place.tab.flatMap(owner.controller).map(owner.layOutUnmounted)
+        let transfersToShownFloat = plan.showsTransferredFloat(in: owner.activeWorkspace.activeID)
+        let flight = transfersToShownFloat ? TabPaneFlight(in: owner.window, tab: source, moving: token) : nil
         let handed: PaneHandover.Handed
         switch handover(openingIn: targetWorkspace).perform(plan, moving: found.pane) {
         case .failure(let refusal): return .failure(refusal)
@@ -366,7 +368,10 @@ final class WindowWorkspacesCoordinator {
         switch plan.focus {
         case .pane:
             if case .float = plan.place, let surface = found.pane.surfaceID {
-                arrived.focus(surface)
+                arrived.focus(surface, transferringPane: flight != nil)
+                if let flight, let overlay = owner.floats.paneOverlay(surface, in: handed.tab) {
+                    flight.play(including: [token: overlay.cardView], pointerOverlay: overlay)
+                }
             } else {
                 arrived.focus(token: token)
             }

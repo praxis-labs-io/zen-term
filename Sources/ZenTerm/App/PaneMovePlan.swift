@@ -75,6 +75,10 @@ struct PaneMovePlan: Equatable {
         place.tab != pane.tab || place.container?.isScratch == true || pane.location == .scratch
     }
 
+    func showsTransferredFloat(in activeTab: TabID?) -> Bool {
+        pane.location == .tree && place == .float(over: pane.tab) && activeTab == pane.tab && focus == .pane
+    }
+
     static func decide(
         moving pane: Pane, to destination: PaneMove.Destination, at slot: PaneSlot, following: Bool, in window: Window
     ) -> Result<PaneMovePlan, PaneMove.Refusal> {

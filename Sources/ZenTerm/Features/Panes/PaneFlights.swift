@@ -13,11 +13,14 @@ final class PaneFlights {
 
     func isActive(_ view: NSView) -> Bool { activeTab.map(view.isDescendant(of:)) == true }
 
-    func schedule(_ steps: [PaneFlightPlan.Step], in scope: NSView, views: [Int: NSView]) {
+    func schedule(
+        _ steps: [PaneFlightPlan.Step], in scope: NSView, views: [Int: NSView],
+        pointerCanvas: NSView, pointerOverlay: NSView?
+    ) {
         cancel()
         guard !steps.isEmpty else { return }
         let targets = steps.compactMap { step in views[step.token].map { Target(view: $0, step: step) } }
-        flight = Flight(scope: scope, targets: targets)
+        flight = Flight(scope: scope, targets: targets, pointerCanvas: pointerCanvas, pointerOverlay: pointerOverlay)
         for target in targets {
             var current = target.view
             while let view = current {
@@ -38,16 +41,31 @@ final class PaneFlights {
         }
         let model = view.convert(view.bounds, to: scope)
         if flight?.started == false { return queuedPose ?? model }
-        guard let layer = view.layer, let scopeLayer = scope.layer, let presented = layer.presentation(),
-            let visibleScope = scopeLayer.presentation(), let target = path(from: layer, to: scopeLayer).last,
-            target.superlayer === scopeLayer
+        guard let layer = view.layer, let presented = layer.presentation(),
+            let reference = presentationReference(of: view, under: scope),
+            let referenceLayer = reference.layer, let visibleReference = referenceLayer.presentation(),
+            path(from: layer, to: referenceLayer).last?.superlayer === referenceLayer
         else { return queuedPose ?? model }
-        let rest = layer.convert(layer.bounds, to: scopeLayer)
-        let shown = presented.convert(presented.bounds, to: visibleScope)
-        let origin = scopePoint(shown.center - rest.center, in: scope, layer: scopeLayer)
-        return CGRect(
-            x: model.midX + origin.x - shown.width / 2, y: model.midY + origin.y - shown.height / 2,
-            width: shown.width, height: shown.height)
+        let rest = layer.convert(layer.bounds, to: referenceLayer)
+        let shown = presented.convert(presented.bounds, to: visibleReference)
+        let origin = scopePoint(shown.center - rest.center, in: reference, layer: referenceLayer)
+        let referenceFrame = view.convert(view.bounds, to: reference)
+        let visible = CGRect(
+            x: referenceFrame.midX + origin.x - shown.width / 2,
+            y: referenceFrame.midY + origin.y - shown.height / 2, width: shown.width, height: shown.height)
+        return reference.convert(visible, to: scope)
+    }
+
+    private func presentationReference(of view: NSView, under scope: NSView) -> NSView? {
+        // The window's content view can be unbacked even while a float inside it is showing a presentation layer.
+        var reference: NSView?
+        var parent = view.superview
+        while let ancestor = parent {
+            if ancestor.layer?.presentation() != nil { reference = ancestor }
+            if ancestor === scope { return reference }
+            parent = ancestor.superview
+        }
+        return nil
     }
 
     func willDraw(_ view: NSView) {
@@ -83,7 +101,8 @@ final class PaneFlights {
                     width: target.step.start.width, height: target.step.start.height)
                 Motion.PaneSlide.move(layer, from: start, lifted: target.step.lifts)
                 if target.step.lifts {
-                    for branch in route {
+                    // A shown float sits above the tab and below its window's chrome.
+                    for branch in route.prefix(while: { $0 !== flight.pointerOverlay?.layer }) {
                         Motion.PaneSlide.raise(branch)
                         flight.raised.append(branch)
                     }
@@ -91,6 +110,15 @@ final class PaneFlights {
                 flight.moving.append(layer)
             }
         }
+    }
+
+    func takePose(of view: NSView) -> CGRect? {
+        guard let scope = flight?.scope, flight?.targets.contains(where: { $0.view === view }) == true else {
+            return nil
+        }
+        let frame = visibleFrame(of: view, in: scope)
+        cancel()
+        return scope.convert(frame, to: nil)
     }
 
     func settlePointer(at pointInWindow: CGPoint) -> Bool {
@@ -108,11 +136,16 @@ final class PaneFlights {
             let content = scope.window?.contentView,
             let hit = content.hitTest(scope.convert(point, to: content.superview))
         else { return false }
-        return hit === scope || hit.isDescendant(of: scope)
+        return flight.coversInput(on: hit)
     }
 
     func cancel(in scope: NSView) {
-        if flight?.scope?.isDescendant(of: scope) == true { cancel() }
+        guard let flight else { return }
+        if flight.scope?.isDescendant(of: scope) == true
+            || flight.pointerCanvas.map(scope.isDescendant(of:)) == true
+        {
+            cancel()
+        }
     }
 
     func cancel(containing view: NSView) {
@@ -156,15 +189,23 @@ final class PaneFlights {
 
     private final class Flight {
         weak var scope: NSView?
+        weak var pointerCanvas: NSView?
+        weak var pointerOverlay: NSView?
         let targets: [Target]
         var started = false
         var unclipped: [CALayer] = []
         var raised: [CALayer] = []
         var moving: [CALayer] = []
 
-        init(scope: NSView, targets: [Target]) {
+        init(scope: NSView, targets: [Target], pointerCanvas: NSView, pointerOverlay: NSView?) {
             self.scope = scope
             self.targets = targets
+            self.pointerCanvas = pointerCanvas
+            self.pointerOverlay = pointerOverlay
+        }
+
+        @MainActor func coversInput(on hit: NSView) -> Bool {
+            [pointerCanvas, pointerOverlay].compactMap { $0 }.contains { hit === $0 || hit.isDescendant(of: $0) }
         }
 
         func allowTravel(through parents: some Sequence<CALayer>) {

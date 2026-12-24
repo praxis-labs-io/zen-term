@@ -17,7 +17,7 @@ extension TabPlace {
         return tab.paneHandles.first { $0.surfaceID == focused }
     }
 
-    func focus(_ surface: SurfaceID) {
+    func focus(_ surface: SurfaceID, transferringPane: Bool = false) {
         window.reveal(id)
         let tab = window.controller(id)
         let scratch = window.floats.scratch(in: id)?.surfaceID == surface
@@ -27,7 +27,7 @@ extension TabPlace {
             if scratch { return window.floats.reveal(surface) }
             guard let view = tab?.surface(surface) else { return }
             let docks = window.controlCoordinator.runsOnWorkspaceMachine(view, in: id)
-            window.floats.showPane(view, id: surface, tab: id, docks: docks)
+            window.floats.showPane(view, id: surface, tab: id, docks: docks, transferring: transferringPane)
             return
         }
         if window.floats.isOpen { window.floats.close() }
