@@ -225,11 +225,11 @@ body {
 }
 
 .markdown .diagram .wardley-node-label[font-weight="bold"] {
-    fill: var(--zen-ink-normal);
+    fill: var(--zen-ink-normal, currentColor);
 }
 
 .markdown .diagram .wardley-stages line {
-    stroke: var(--zen-ink-faint);
+    stroke: var(--zen-ink-faint, currentColor);
 }
 
 .markdown .diagram > :is(pre, .error) {
