@@ -26,6 +26,8 @@ class UnpublishableNotes(Exception):
 
 
 def parse_highlight(line):
+    if "-->" in line:
+        raise UnpublishableNotes(f"'-->' ends the block early on GitHub: {line}")
     bullet = re.fullmatch(r"[-*]\s+(.+)", line)
     if not bullet:
         raise UnpublishableNotes(f"not a one-line '- Title: sentence' bullet: {line}")
@@ -62,9 +64,9 @@ def parse_plain(notes):
 def read_bullets(path):
     notes = Path(path).read_text(encoding="utf-8")
     opened = len(re.findall(r"<!--\s*card\b", notes))
-    cards = re.findall(r"<!--\s*card\b(.*?)-->", notes, re.DOTALL)
+    cards = re.findall(r"^[ \t]*<!--\s*card[ \t]*\n(.*?)^[ \t]*-->[ \t]*$", notes, re.DOTALL | re.MULTILINE)
     if opened != len(cards) or opened > 1:
-        raise UnpublishableNotes("needs one '<!-- card ... -->' block, closed with '-->'")
+        raise UnpublishableNotes("needs one '<!-- card ... -->' block, with '<!-- card' and '-->' each on a line of its own")
     bullets, marks = parse_card(cards[0]) if cards else parse_plain(notes)
     if not bullets:
         raise UnpublishableNotes("no highlights: add '- Title: sentence' lines in a '<!-- card ... -->' block")
