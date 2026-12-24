@@ -299,12 +299,20 @@ custom_rules:
     message: "Use public or injected interfaces (or @Suite(.leakChecked, .scopedAppConfig) in ZenTermTests) instead of calling a legacy ForTesting hook."
     severity: error
   view_layout_in_unit_tests:
-    name: "AppKit view layout or subview walk in a unit test"
+    name: "AppKit view layout, subview walk, or MountedTab in a unit test"
     included: "Tests/.*\\.swift"
     excluded: "Tests/IntegrationTests/.*"
-    regex: "\\b(?:layoutSubtreeIfNeeded|layoutIfNeeded|displayIfNeeded)\\s*\\(|\\.subviews\\b"
+    regex: "\\b(?:layoutSubtreeIfNeeded|layoutIfNeeded|displayIfNeeded)\\s*\\(|\\.subviews\\b|\\bMountedTab\\s*(?:\\.\\s*init\\s*)?\\("
     excluded_match_kinds: [comment, doccomment, string]
     message: "Test pure state and model logic in unit tests; leave AppKit layout and view placement to the runbook."
+    severity: error
+  process_in_unit_tests:
+    name: "Subprocess launch in a unit test"
+    included: "Tests/.*\\.swift"
+    excluded: "Tests/(IntegrationTests|ServerTestSupport)/.*"
+    regex: "(?<![.\\w])(?:Foundation\\.)?Process\\s*(?:\\.\\s*init\\s*)?\\(\\s*\\)|(?<![.\\w])(?:Foundation\\.)?Process\\.run\\s*\\("
+    excluded_match_kinds: [comment, doccomment, string]
+    message: "Inject a runner or move real subprocess tests to IntegrationTests."
     severity: error
   # A file that must show a bare window goes in an excluded: here, for a nil-target action, sendEvent, text entry or a live libghostty surface.
   shown_window_in_tests:
