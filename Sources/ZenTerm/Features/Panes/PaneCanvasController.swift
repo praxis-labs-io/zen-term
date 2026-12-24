@@ -799,7 +799,7 @@ final class PaneCanvasController: NSObject {
             let next = change.applied(
                 to: tree, around: leaf, frames: leafFrames(in: canvasView), newSplit: mintSplitID)
         else { return .nothingToChange }
-        return adopt(next, focusing: focusing)
+        return adopt(next, focusing: focusing, moving: leaf)
     }
 
     // The slot under `point`, in `view`'s coordinates from its top left, and what dropping the pane there does. The
@@ -849,6 +849,7 @@ final class PaneCanvasController: NSObject {
             var next = tree.placing(leaf, at: slot, newSplit: mintSplitID)
         else { return .nothingToChange }
         if focusing { next.focusedLeaf = leaf }
+        if case .swap = slot { return adopt(next, focusing: focusing, moving: leaf) }
         return adopt(next, focusing: focusing)
     }
 
@@ -865,15 +866,17 @@ final class PaneCanvasController: NSObject {
         return tree.divider(between: a, and: b, placing: leafID(token: moving)).map(PaneSlot.divider)
     }
 
-    private func adopt(_ next: PaneTree, focusing: Bool) -> PaneRearrangeRefusal? {
+    private func adopt(_ next: PaneTree, focusing: Bool, moving: PaneID? = nil) -> PaneRearrangeRefusal? {
         guard
             next.root.keepsFloors(
                 in: canvasView.bounds.size, gap: Double(ChromeMetrics.panelGap), replacing: tree.root)
         else { return .tooSmall }
         let held = keyFocusInCanvas
+        let swap = moving.flatMap { PaneSwap(in: canvasView, hosts: hostByLeaf, moving: $0) }
         tree = next
         reconcileAndRender(endingRemovedBy: .agent)
         canvasView.layoutSubtreeIfNeeded()
+        swap?.animate(in: canvasView, hosts: hostByLeaf)
         if focusing { focusActivePane() } else { restoreKeyFocus(held) }
         return nil
     }

@@ -65,8 +65,10 @@ extension Motion {
             return CGRect(x: x, y: y, width: width, height: height)
         }
 
-        fileprivate func path(from start: CGRect, to end: CGRect, rest: CGRect, anchor: CGPoint) -> CAKeyframeAnimation
-        {
+        fileprivate func path(
+            from start: CGRect, to end: CGRect, rest: CGRect, anchor: CGPoint,
+            travel: CFTimeInterval = Motion.pageSlideDuration, settle: CFTimeInterval = FloatFlight.settleDuration
+        ) -> CAKeyframeAnimation {
             let path = CAKeyframeAnimation(keyPath: "transform")
             let dx = end.midX - start.midX
             let dy = end.midY - start.midY
@@ -74,7 +76,8 @@ extension Motion {
             let bend = self == .hide ? min(distance * Self.bendFraction, ChromeMetrics.Spacing.s24) : 0
             let bendX = distance > 0 ? -dy / distance * bend : 0
             let bendY = distance > 0 ? dx / distance * bend : 0
-            let peak = CGFloat(Motion.pageSlideDuration / duration)
+            let total = isArrival ? travel + settle : duration
+            let peak = CGFloat(travel / total)
             var times = (0...Self.samples).map { CGFloat($0) / CGFloat(Self.samples) }
             if isArrival {
                 times.append(peak)
@@ -95,7 +98,7 @@ extension Motion {
                     height: lerp(start.height, end.height, progress))
                 return NSValue(caTransform3D: Motion.floatTransform(rest, destination: frame, anchor: anchor))
             }
-            path.duration = duration
+            path.duration = total
             return path
         }
 
@@ -163,7 +166,13 @@ extension Motion {
         }
     }
 
-    private static func floatTransform(_ rest: CGRect, destination: CGRect, anchor: CGPoint) -> CATransform3D {
+    static func paneArrival(from start: CGRect, to end: CGRect, anchor: CGPoint) -> CAKeyframeAnimation {
+        FloatFlight.show.path(
+            from: start, to: end, rest: end, anchor: anchor,
+            travel: PaneSlide.travelDuration, settle: PaneSlide.settleDuration)
+    }
+
+    static func floatTransform(_ rest: CGRect, destination: CGRect, anchor: CGPoint) -> CATransform3D {
         guard rest.width > 0, rest.height > 0 else { return CATransform3DIdentity }
         let sx = destination.width / rest.width
         let sy = destination.height / rest.height
