@@ -29,6 +29,19 @@ final class UpdateSimulatorTests {
         #expect(status?.release?.notes == [])
     }
 
+    @Test func theSimulatedNotes_readAsTheFeedTheyStandFor() {
+        let isPlain: (ReleaseNote) -> Bool = { if case .plain = $0 { true } else { false } }
+
+        for scenario in [UpdateSimulator.Scenario.offered, .offeredCritical, .offeredLong] {
+            simulator.run(scenario)
+            #expect(status?.release?.notes.contains(where: isPlain) == false, "\(scenario)")
+        }
+        #expect(status?.release?.notes.count == 6)
+
+        simulator.run(.offeredLegacy)
+        #expect(status?.release?.notes.allSatisfy(isPlain) == true)
+    }
+
     @Test func upToDateAndCouldNotCheck_announceTheirToasts() {
         simulator.run(.upToDate)
         simulator.run(.couldNotCheck)
