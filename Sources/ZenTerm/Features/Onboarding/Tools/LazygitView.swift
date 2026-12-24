@@ -4,7 +4,7 @@ import AppKit
 // One keyboard stop, whose up and down arrows change the file.
 final class LazygitView: NSView, ThemeReapplying {
     var onSelect: ((Int) -> Void)?
-    // Off while its float leaves, so the keyboard never lands on a view about to go.
+    // Off while its float leaves, so neither the keyboard nor a held click reaches a view about to go.
     var isOpen = false
 
     private static let listColumn = 2
@@ -44,7 +44,7 @@ final class LazygitView: NSView, ThemeReapplying {
             let kept = zip(self.files, files).prefix { $0 == $1 }.count
             for row in rows[kept...] { row.removeFromSuperview() }
             let added = files.enumerated().dropFirst(kept).map { index, change in
-                LazygitFileRow(change) { [weak self] in self?.onSelect?(index) }
+                LazygitFileRow(change) { [weak self] in if self?.isOpen == true { self?.onSelect?(index) } }
             }
             for row in added { addSubview(row) }
             rows = Array(rows[..<kept]) + added

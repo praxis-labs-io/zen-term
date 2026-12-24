@@ -231,7 +231,11 @@ final class ToolsStage: NSView {
         for view in arrivals { Motion.Sample.settle(view) }
         arrivals = []
         panes.settle()
-        for view in [float?.cardView, panes.docked].compactMap({ $0 }) { Motion.FloatFlight.cancel(on: view) }
+        for view in [float?.cardView, panes.docked].compactMap({ $0 }) {
+            Motion.FloatFlight.cancel(on: view)
+            guard let layer = view.layer else { continue }
+            for keyPath in ["transform", "opacity"] { Motion.cancel(layer, keyPath: keyPath) }
+        }
         for overlay in leaving.values { overlay.removeFromSuperview() }
         leaving = [:]
     }
