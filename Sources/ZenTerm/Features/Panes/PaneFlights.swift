@@ -93,6 +93,24 @@ final class PaneFlights {
         }
     }
 
+    func settlePointer(at pointInWindow: CGPoint) -> Bool {
+        guard let flight, let scope = flight.scope else { return false }
+        defer { cancel() }
+        let point = scope.convert(pointInWindow, from: nil)
+        var drawn: [Int: CGRect] = [:]
+        var settled: [Int: CGRect] = [:]
+        for target in flight.targets {
+            guard let view = target.view, view.isDescendant(of: scope) else { continue }
+            drawn[target.step.token] = visibleFrame(of: view, in: scope)
+            settled[target.step.token] = view.convert(view.bounds, to: scope)
+        }
+        guard PaneFlightInput.disagrees(at: point, settled: settled, drawn: drawn),
+            let content = scope.window?.contentView,
+            let hit = content.hitTest(content.superview?.convert(pointInWindow, from: nil) ?? pointInWindow)
+        else { return false }
+        return hit === scope || hit.isDescendant(of: scope)
+    }
+
     func cancel(in scope: NSView) {
         if flight?.scope?.isDescendant(of: scope) == true { cancel() }
     }

@@ -132,16 +132,13 @@ final class HostWindow: NSWindow {
 
     var onPress: (() -> Void)?
     let paneFlights = PaneFlights()
+    private var paneFlightInput = PaneFlightInput()
 
     override func sendEvent(_ event: NSEvent) {
+        guard !paneFlightInput.blocks(event, settle: { paneFlights.settlePointer(at: event.locationInWindow) })
+        else { return }
         switch event.type {
-        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
-            paneFlights.cancel()
-            onPress?()
-        case .scrollWheel:
-            paneFlights.cancel()
-        case .keyDown:
-            onPress?()
+        case .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown: onPress?()
         default: break
         }
         super.sendEvent(event)
