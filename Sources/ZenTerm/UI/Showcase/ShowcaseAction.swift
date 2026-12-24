@@ -4,6 +4,7 @@ final class ShowcaseAction: NSButton, HoverSuppressing, ThemeReapplying {
     typealias Size = ChromeMetrics.ShowcaseAction
     private let size: Size
     private let focusesOnClick: Bool
+    private let softensLightGradient: Bool
     private var isTakingKeyboardFocus = false
     var onFocusChanged: () -> Void = {}
     private let onTap: () -> Void
@@ -18,7 +19,11 @@ final class ShowcaseAction: NSButton, HoverSuppressing, ThemeReapplying {
             self?.onFocusChanged()
         })
 
-    init(_ title: String, size: Size, focusesOnClick: Bool = true, onTap: @escaping () -> Void) {
+    init(
+        _ title: String, size: Size, focusesOnClick: Bool = true, softensLightGradient: Bool = false,
+        onTap: @escaping () -> Void
+    ) {
+        self.softensLightGradient = softensLightGradient
         self.size = size
         self.focusesOnClick = focusesOnClick
         self.onTap = onTap
@@ -73,7 +78,7 @@ final class ShowcaseAction: NSButton, HoverSuppressing, ThemeReapplying {
         guard !bounds.isEmpty else { return }
         let state: ShowcaseActionSkin.State =
             isEnabled && isHighlighted ? .press : isEnabled && controlState.showsHover ? .hover : .rest
-        let skin = ShowcaseActionSkin(size: size, state: state)
+        let skin = ShowcaseActionSkin(size: size, state: state, softensLightGradient: softensLightGradient)
         let animated = lastState != nil && lastState != state && face.bounds.size == bounds.size
         lastState = state
         let scale = window?.backingScaleFactor ?? layer?.contentsScale ?? 1

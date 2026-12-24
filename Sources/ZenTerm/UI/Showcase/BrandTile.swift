@@ -22,9 +22,11 @@ final class BrandTile {
         let base = chrome.background.nsColor
         let top = ChromeTheme.surface(tint: chrome.tint(chrome.background, alpha: 0.5), over: chrome.raised(.overlay))
         let bottom = ChromeTheme.surface(tint: chrome.fill(.active), over: base)
-        face.colors = [top.cgColor, bottom.cgColor]
+        let gradient = ShowcaseGradient(chrome)
+        let (start, end) = gradient.stops(top, bottom)
+        face.colors = [start.cgColor, end.cgColor]
         glow.colors = [
-            chrome.tint(chrome.accent, alpha: ChromeTheme.border).cgColor,
+            chrome.tint(chrome.accent, alpha: ChromeTheme.border * gradient.contrast).cgColor,
             chrome.tint(chrome.accent, alpha: 0).cgColor,
         ]
         mark.backgroundColor = chrome.accent.nsColor.cgColor

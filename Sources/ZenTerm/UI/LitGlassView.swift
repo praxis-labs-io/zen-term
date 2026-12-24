@@ -57,13 +57,14 @@ final class LitGlassView: NSView, ThemeReapplying {
         let chrome = Theme.current.chrome
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        let gradient = ShowcaseGradient(chrome, enabled: shadesLightBackground)
         let light: NSColor
         let clear: NSColor
         if shadesLightBackground && !chrome.background.isDark {
-            glass.colors = [
-                chrome.fill(alpha: ChromeTheme.border).cgColor, chrome.fill(alpha: ChromeTheme.hairline).cgColor,
-            ]
-            light = chrome.background.nsColor
+            let (start, end) = gradient.stops(
+                chrome.fill(alpha: ChromeTheme.border), chrome.fill(alpha: ChromeTheme.hairline))
+            glass.colors = [start.cgColor, end.cgColor]
+            light = gradient.highlight(chrome.background.nsColor)
             clear = chrome.tint(chrome.background, alpha: 0)
         } else {
             clear = chrome.fill(alpha: 0)
@@ -71,7 +72,7 @@ final class LitGlassView: NSView, ThemeReapplying {
             light = chrome.background.isDark ? chrome.fill(alpha: ChromeTheme.divider) : chrome.raised(.overlay)
         }
         glow.colors = [
-            chrome.tint(chrome.accent, alpha: ChromeTheme.hairline).cgColor,
+            chrome.tint(chrome.accent, alpha: ChromeTheme.hairline * gradient.contrast).cgColor,
             chrome.tint(chrome.accent, alpha: 0).cgColor,
         ]
         edge.colors = [clear.cgColor, light.cgColor]
