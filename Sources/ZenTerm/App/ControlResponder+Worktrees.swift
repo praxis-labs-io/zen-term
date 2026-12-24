@@ -53,7 +53,13 @@ extension ControlResponder {
         if let removing = removalUnderway(worktree.path) { return .failure(removing) }
         let opened = RepoPickerOverlay.workspace(for: worktree, parent: entry, repoRoot: repoRoot)
         let origin = WorktreeOrigin(parent: entry, worktree: worktree)
-        guard let place = openPlace(of: opened) ?? open(opened, origin: origin, for: request) else {
+        if let place = openPlace(of: opened) { return .success(present(place, focus: request.args.focus)) }
+        switch findOpenWorkspace(opened.path.path) {
+        case .success(let place): return .success(present(place, focus: request.args.focus))
+        case .failure(let error) where error.code != .notFound: return .failure(error)
+        case .failure: break
+        }
+        guard let place = open(opened, origin: origin, for: request) else {
             return .failure(ControlError(.failed, "The worktree is at \(path), but no window is open to show it."))
         }
         return .success(present(place, focus: request.args.focus))
