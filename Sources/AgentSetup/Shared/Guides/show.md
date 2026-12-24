@@ -62,10 +62,10 @@ zen pane navigate preview --reload                                      # reload
   click, then end your turn. Without that status the click never reaches you, so ask
   first, then wait. `window.zen.send(value)`
   is injected on the main frame of served files and loopback hosts, returns a
-  Promise, and rejects if `value` is not JSON, exceeds 16 KiB, contains `<zen`
-  or `</zen`, or no free agent parent accepts it. `zen wait <page>` answers
-  with exit 6 and `value`. Without a `zen wait`, a click delivers
-  `<zen from="...">...</zen>` to your pane while your agent is free.
+  Promise, and rejects if `value` is not JSON, exceeds 16 KiB, breaks the
+  envelope-tag rule in `zen guide helpers`, or no free agent parent accepts it.
+  Without a `zen wait`, a click delivers `<zen from="...">...</zen>` to your
+  pane while your agent is free.
 - To ask for review without buttons, name the pane in your reply, say what to
   try, ask one concrete question, and end your turn.
 

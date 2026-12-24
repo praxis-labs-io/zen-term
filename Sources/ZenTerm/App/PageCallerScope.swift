@@ -33,11 +33,24 @@ struct PageCallerScope {
         return ControlError(.notFound, "No page answers to that address.")
     }
 
+    // The caller's own tab shows that its drawer is taken, so saying so there reveals nothing. Another tab's stays hidden.
+    func drawerRefusal(at edge: DrawerEdge, owner: Ownership?, inCallersTab: Bool) -> ControlError? {
+        guard let hidden = refusal(of: .paneClose, owner: owner) else { return nil }
+        guard inCallersTab else { return hidden }
+        return ControlError(
+            .refused,
+            "A page this pane can't replace holds \(CloseWarning.drawerName(edge)). Open yours with --tab in place of "
+                + "--drawer.")
+    }
+
     @MainActor
     func refusal(of command: ControlCommand, targeting pane: PaneHandle) -> ControlError? {
-        refusal(
-            of: command,
-            owner: pane.page.map { Ownership(agentID: $0.agentID, opener: pane.record.parent) })
+        refusal(of: command, owner: Self.ownership(of: pane))
+    }
+
+    @MainActor
+    static func ownership(of pane: PaneHandle) -> Ownership? {
+        pane.page.map { Ownership(agentID: $0.agentID, opener: pane.record.parent) }
     }
 }
 

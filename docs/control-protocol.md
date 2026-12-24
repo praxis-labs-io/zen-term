@@ -284,8 +284,10 @@ or a server `zen` can't read, keeps the app's fields.
 - `kind`: `page` for a page, a pane that shows a `WKWebView` instead of a terminal. Absent for a
   terminal. A page has a `token`, `title`, `name` and `parent`, `busy` false, and `url`, the
   page it shows. It has no `address`, `cwd`, `process` or `agent`, since no server terminal backs it.
-  With no app, `zen list` lists a page from the layout document, with its `name` and the last
-  `url` the app saved, and no `token`.
+  With no app, `zen list` lists a page from the layout document, with its `name`, the last
+  `url` the app saved and its `file`, and no `token`.
+- `file`: the path of the file or folder a page shows, on its tab's machine. Absent for a terminal
+  and for a page that shows a site.
 
 ### `workspace.open`
 
@@ -603,7 +605,8 @@ and in a tab in Focus Mode it is `refused` before anything opens. `zen pane open
 
 With `drawer`, either `right` or `bottom`, it opens in that drawer of the tab of `pane`, and the drawer opens
 without taking focus. An existing page in the caller's website store loads `address`, keeps its token, and takes the
-new `name`, `parent` and `outlive_parent`. A local agent can replace only a page it can reach. A shell caller opening a drawer with
+new `name`, `parent` and `outlive_parent`. A local agent can replace only a page it can reach. Another page in a drawer of the agent's own tab is
+`refused`, and one in another tab's drawer is `not_found`, even with `force`. A shell caller opening a drawer with
 an agent's page replaces it with a new page in the shell caller's store. An idle shell there closes. One running a program is `refused`, naming what would end, unless `force` is
 true. The caller's own drawer is `refused` even with `force`, since the page would close with its caller. Without a caller, a drawer that
 holds anything needs a `pane`. In a
@@ -840,7 +843,9 @@ for a wait on this machine's server its `--timeout` plus 15 seconds), 2 usage,
 "ZenTerm is not running on this Mac. `zen pane focus` needs its window.", naming itself. A wait (`zen wait`, `zen pane send --wait`, `zen pane run --wait`) prints
 its answer, then exits 0 for `stopped`, `output`, `no_children` or `exited` with `exitCode` 0, 4 for `exited` with
 any other `exitCode` or none, 5 for `timeout` and 6 for `message`. A wait on `children` exits 4 when any child's
-`reason` is such an `exited`, unless the wait answered `timeout` or `message`.
+`reason` is such an `exited`, unless the wait answered `timeout` or `message`. It leaves out a child an agent
+closed, unless that close is the news that ended an `any` wait. `zen wait <pane>` exits 1 with no answer when a
+`--keep` pane is at its shell.
 
 `zen --version` prints the version of the ZenTerm.app it sits in, through a symlink too, or on a
 Linux machine the version of the release that installed it, and `0.0.0+src` for a build from source. A response whose `v` is newer than the protocol `zen`
@@ -1046,7 +1051,9 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   succeeds, zen sends `terminal.kill` with the caller, then closes the pane by its token. It needs
   a caller, so outside a pane
   it is a `bad_request`. `--output` takes a pane, not `--children`. A pane that runs no agent
-  answers when its program exits, not when a command at its shell prompt finishes.
+  answers when its program exits, not when a command at its shell prompt finishes. A pane labeled
+  `zen.kept`, without `--output`, ends its wait as `zen pane run --keep --wait` does: once the terminal's own
+  shell is in front, `zen` says so on stderr and exits 1.
 - The server notes a parent agent when a child it ran stops, blocks, works again or exits,
   wrapped in the child's envelope. The app sends no notes. An exit note says when a person
   ended the child: `ended when the user closed its pane` after a `terminal.kill` with
@@ -1138,7 +1145,7 @@ caller's children first, then any pane's:
   exits 0 on `url`, 4 on `closed` and 5 on `timeout`. Both waits wait for the app's answer 10 seconds
   past `--timeout`. `--url` takes no `--output` or `--children`, and on a terminal pane it exits 1.
 
-`zen list --pretty` prints `page` and the `url` on a page's line.
+`zen list --pretty` prints `page`, the `url` and any `file` on a page's line.
 
 `--socket` names the app to use. For `zen pane open`, `navigate`, `eval`, `console`, `wait`
 and `snapshot`, the local app takes precedence when it shows the calling terminal. Otherwise
@@ -1169,7 +1176,7 @@ not the app runs, and prints `{"pane":34,"address":"t7"}`, with `first_task` whe
 - The terminal carries the labels the app places it by: `zen.place` (`float`, `tab`, or
   `right:<address>` and `down:<address>` for a split), `zen.tab`, `zen.workspace`, `zen.pane` (the
   next token after every token the server's terminals and the app's `view` hold), and `zen.name`,
-  `zen.parent` and `zen.outlive-parent` when it has them. The caller's terminal is its parent. A
+  `zen.parent` and `zen.outlive-parent` when it has them, and `zen.kept` with `--keep`. The caller's terminal is its parent. A
   lock file per server in the temporary folder records the last token a run took, so two runs at
   once never take the same one.
 - Without `--split` it opens a hidden float pane in the tab of `--pane` (the caller's by default),

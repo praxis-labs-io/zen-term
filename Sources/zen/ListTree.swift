@@ -45,7 +45,8 @@ enum ListTree {
                 pane.argument, pane.argument == caller ? "you" : nil,
                 pane.drawer.map { "\($0.rawValue) drawer" },
                 pane.float == true ? "float" : nil, pane.kind, pane.name.map { "named \($0)" }, pane.title,
-                pane.bounds.map(size), pane.boundsIn == .window ? "in window" : nil, pane.url, pane.cwd,
+                pane.bounds.map(size), pane.boundsIn == .window ? "in window" : nil, pane.url, pane.file,
+                pane.cwd,
                 pane.busy ? "busy" : nil, agent,
             ])
     }

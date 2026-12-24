@@ -40,6 +40,31 @@
         };
     };
 
+    const callouts = (md) => {
+        const marker = /^\[!(note|tip|important|warning|caution)\]$/i;
+        md.core.ruler.after('inline', 'callouts', (state) => {
+            for (let i = state.tokens.length - 3; i >= 0; i--) {
+                const quote = state.tokens[i];
+                const inline = state.tokens[i + 2];
+                if (quote.type !== 'blockquote_open' || inline.type !== 'inline') continue;
+                const [first, lineEnd] = inline.children;
+                const kind = first?.type === 'text' && marker.exec(first.content.trim())?.[1].toLowerCase();
+                if (!kind || (lineEnd && !['softbreak', 'hardbreak'].includes(lineEnd.type))) continue;
+                inline.children.splice(0, 2);
+                quote.attrJoin('class', `callout ${kind}`);
+                const title = new state.Token('html_block', '', 0);
+                title.content = `<p class="callout-title">${kind[0].toUpperCase()}${kind.slice(1)}</p>\n`;
+                const emptied = inline.children.length ? 0 : 3;
+                state.tokens.splice(i + 1, emptied, title);
+            }
+        });
+    };
+
+    const scrollingTables = (md) => {
+        md.renderer.rules.table_open = () => '<div class="table"><table>\n';
+        md.renderer.rules.table_close = () => '</table></div>\n';
+    };
+
     const channels = (color) => {
         const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
         if (hex) return [...hex.slice(1).map((pair) => parseInt(pair, 16)), 1];
@@ -52,6 +77,20 @@
         return `#${mixed.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
     };
 
+    const diagramStyle = (token, decision) => `
+        .node[id*="-flowchart-"] > rect, rect.actor, rect.note {
+            rx: ${token('radius-control')}; ry: ${token('radius-control')};
+        }
+        .node > polygon.decision { fill: ${decision.fill}; stroke: ${decision.line}; stroke-linejoin: round; }
+        .edgeLabel, .messageText { font-size: ${token('size-small')}; }
+        .messageLine0, .messageLine1, .actor-line, .loopLine { stroke-width: ${token('border-width')}; }
+        rect.actor ~ text.actor > tspan, .noteText > tspan { dominant-baseline: central; }
+        .actor-man > text.actor > tspan { dominant-baseline: hanging; }
+        [id$="-sequencenumber"] circle { r: 5.5px; }
+        .sequenceNumber[font-size="12px"] { font-size: ${token('size-caption')}; }
+        .marker.er circle { fill: ${token('background')}; }
+        .grid .tick line { stroke: ${token('divider')}; }`;
+
     const diagramTheme = () => {
         const style = getComputedStyle(document.documentElement);
         const token = (name) => style.getPropertyValue(`--zen-${name}`).trim();
@@ -63,14 +102,14 @@
         const slots = (name, first, count, value) => Object.fromEntries(
             Array.from({ length: count }, (_, i) => [`${name}${first + i}`, value(i)]));
         const fill = (i) => tint(palette[i % palette.length], i < palette.length ? 0.4 : 0.2);
-        return {
+        const themeVariables = {
             darkMode: token('color-scheme') === 'dark',
             background,
             fontFamily: token('font-text'),
             fontSize: token('size-body'),
             primaryColor: color('fill-rest'),
             primaryTextColor: color('ink-normal'),
-            primaryBorderColor: color('ink-faint'),
+            primaryBorderColor: color('divider'),
             secondaryColor: color('fill-hover'),
             secondaryTextColor: color('ink-normal'),
             secondaryBorderColor: color('ink-faint'),
@@ -78,6 +117,11 @@
             tertiaryTextColor: color('ink-normal'),
             tertiaryBorderColor: color('divider'),
             lineColor: color('ink-muted'),
+            signalColor: color('ink-muted'),
+            sequenceNumberColor: background,
+            dropShadow: 'none',
+            useGradient: false,
+            strokeWidth: parseFloat(token('border-width')),
             textColor: color('ink-normal'),
             titleColor: color('accent'),
             edgeLabelBackground: background,
@@ -88,6 +132,8 @@
             rowEven: background,
             critBkgColor: tint(token('ansi-1'), 0.4),
             critBorderColor: token('ansi-1'),
+            activeTaskBkgColor: fill(0),
+            activeTaskBorderColor: palette[0],
             doneTaskBkgColor: color('fill-active'),
             doneTaskBorderColor: color('ink-faint'),
             altSectionBkgColor: background,
@@ -127,12 +173,41 @@
             ...slots('git', 0, 8, (i) => palette[i % palette.length]),
             ...slots('gitBranchLabel', 0, 8, () => background),
         };
+        return {
+            themeVariables,
+            fontFamily: themeVariables.fontFamily,
+            fontSize: parseFloat(themeVariables.fontSize),
+            gantt: {
+                useWidth: parseFloat(token('reading-diagram')),
+                fontSize: parseFloat(token('size-small')),
+                sectionFontSize: parseFloat(token('size-small')),
+            },
+            themeCSS: diagramStyle(token, { fill: tint(token('accent'), 0.14), line: tint(token('accent'), 0.55) }),
+        };
     };
 
     const post = (message) => window.webkit?.messageHandlers?.zenMarkdown?.postMessage(message);
     const describe = (error) => String((error && error.message) || error);
 
+    const diagramConfig = (theme) => ({
+        startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, maxTextSize: Infinity,
+        theme: 'base', look: 'classic',
+        flowchart: { padding: 14, nodeSpacing: 32, rankSpacing: 44, curve: 'rounded' },
+        sequence: { mirrorActors: false, height: 48, actorMargin: 72, boxMargin: 16, messageMargin: 36 },
+        ...theme,
+    });
+
     const longestSource = 50000;
+    const smallestScale = 0.8;
+    const isDiamond = ({ points }) => points.length === 4 && points[0].x === points[2].x;
+    const unendedLifeline = '.actor-line[y2="2000"]';
+    const refine = (drawing) => {
+        const box = drawing.viewBox.baseVal;
+        if (box?.width) drawing.style.minWidth = `${Math.round(box.width * smallestScale)}px`;
+        for (const line of drawing.querySelectorAll(unendedLifeline)) line.setAttribute('y2', box.y + box.height);
+        for (const shape of drawing.querySelectorAll('.node[id*="-flowchart-"] > polygon'))
+            if (isDiamond(shape)) shape.classList.add('decision');
+    };
     const drawsDiagrams = (diagrams) => {
         const page = location.href.split('#')[0];
         const report = (text, line) => post({ error: `Mermaid: ${text}`, source: `${page}:${line}` });
@@ -146,24 +221,20 @@
             report(text, diagram.line);
         };
         let loading = null;
-        const prepare = async (themeVariables) => {
+        const prepare = async (theme) => {
             if (!globalThis.mermaid) loading ??= post({ load: 'mermaid' });
             await loading;
-            mermaid.initialize({
-                startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, maxTextSize: Infinity,
-                theme: 'base', themeVariables, fontFamily: themeVariables.fontFamily,
-                fontSize: parseFloat(themeVariables.fontSize),
-            });
+            mermaid.initialize(diagramConfig(theme));
         };
         let drawnTheme = null;
         let draws = 0;
         const drawAll = async () => {
-            const variables = diagramTheme();
-            const theme = JSON.stringify(variables);
-            if (theme === drawnTheme) return;
-            drawnTheme = theme;
+            const theme = diagramTheme();
+            const signature = JSON.stringify(theme);
+            if (signature === drawnTheme) return;
+            drawnTheme = signature;
             draws += 1;
-            const unready = await prepare(variables).then(() => null, (error) => error || 'Mermaid did not load');
+            const unready = await prepare(theme).then(() => null, (error) => error || 'Mermaid did not load');
             for (const [index, diagram] of diagrams.entries()) {
                 if (diagram.failed) continue;
                 try {
@@ -172,6 +243,7 @@
                         throw new Error(`The diagram is over ${longestSource} characters.`);
                     const { svg } = await mermaid.render(`zen-diagram-${index}-${draws}`, diagram.source);
                     diagram.figure.innerHTML = svg;
+                    refine(diagram.figure.querySelector('svg'));
                 } catch (error) {
                     fail(diagram, error);
                 }
@@ -182,7 +254,7 @@
         return { redraw: () => { drawing = drawing.then(drawAll); }, drawn: () => drawing };
     };
 
-    const md = markdownit({ linkify: true, highlight }).use(taskLists).use(diagramFences);
+    const md = markdownit({ linkify: true, highlight }).use(taskLists).use(diagramFences).use(callouts).use(scrollingTables);
     const stylesheet = document.createElement('style');
     stylesheet.textContent = setup.stylesheet;
     document.head.append(stylesheet);

@@ -25,6 +25,10 @@ zen pane read --pane dev --lines 40          # its output, instead of restarting
   again: the line may already be on screen.
 - Start a watcher, or anything else with no ready line, with plain
   `zen pane run --name <what it runs> -- <command>` and no `--wait`.
+- With `zen_watch` active, launch ordinary commands without `--wait` and end your
+  turn for exit notices. Use `--wait` at launch for a ready line or the output file.
+- For sign-in with `zen_watch`, pass the numeric page token and callback path,
+  then end your turn without `zen wait`.
 - The command must show its output in the pane as it runs, so the user sees it
   working. Never filter it through `tail` or `grep`, or redirect it only to a
   file. To also save it, run
@@ -32,8 +36,8 @@ zen pane read --pane dev --lines 40          # its output, instead of restarting
   exit code instead of `tee`'s in any shell. Some tools buffer when piped, so
   use their unbuffered mode, or `script -q <file> <command>`, when live output
   matters. Read the result in the wait's answer, the file or `zen pane read`.
-- A command with `;` or `|` goes to `zen pane run` as one quoted argument:
-  `zen pane run --name build --wait --pretty --timeout 600 -- 'make clean; make'`.
+- Quote a pane command containing `;` or `|` as one argument. Run the wait itself
+  on its own: a pipe or another command after `;` can hide the wait's exit code.
 - The pane starts in your shell's current folder, so don't prefix the command
   with `cd`. `--cwd <folder>` starts it somewhere else.
 - The pane closes when its program exits. A wait still answers with its exit

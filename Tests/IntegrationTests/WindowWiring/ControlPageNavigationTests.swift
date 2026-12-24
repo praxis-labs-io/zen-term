@@ -73,5 +73,12 @@ final class ControlPageNavigationTests: WindowTestCase {
         XCTAssertTrue(back.isSuccess)
         XCTAssertNotEqual(page.agentNavigation, second)
         XCTAssertEqual(page.agentNavigation?.url.lastPathComponent, "two.html")
+
+        let listed = { window.listing().workspaces.flatMap(\.tabs).flatMap(\.panes).first { $0.token == token } }
+        XCTAssertEqual(listed()?.file, file("two").path)
+        page.load(try XCTUnwrap(URL(string: "about:blank")))
+        _ = await page.settled(within: 5)
+        XCTAssertEqual(listed()?.url, "about:blank")
+        XCTAssertNil(listed()?.file)
     }
 }

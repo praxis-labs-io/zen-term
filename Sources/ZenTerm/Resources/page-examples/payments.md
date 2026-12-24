@@ -6,11 +6,9 @@ Schedule **$2,400** for Northline Studio on January 8. Confirming the schedule a
 
 ```mermaid
 flowchart LR
-    A[Choose repeat] --> B[Confirm]
-    B --> C[Scheduled]
-    C --> D[Due date]
-    D --> E[Transfer]
-    E -->|Next date| C
+    A[Confirm] --> B[Next due date]
+    B --> C[Transfer]
+    C --> B
 ```
 
 ## Repeat dates

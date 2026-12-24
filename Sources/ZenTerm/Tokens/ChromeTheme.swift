@@ -54,6 +54,9 @@ struct ChromeTheme: Equatable {
         foreground.nsColor.withAlphaComponent(level.alpha)
     }
 
+    // Outside `InkLevel` because only a Markdown page's paragraphs take it, a step under their headings and bold text.
+    var readingInk: NSColor { foreground.nsColor.withAlphaComponent(0.85) }
+
     var focusRing: NSColor { ink(.muted) }
 
     enum FillLevel: CaseIterable {

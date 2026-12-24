@@ -145,14 +145,29 @@ struct ServerPaneVerbs {
     ) async throws(ZenFailure) -> WaitResult {
         try await server.call { connection in
             let terminal = try await pane(address, on: connection)
-            let wait = try await connection.wait(
-                on: terminal.address, output: output,
-                anyMessage: targetOnly ? false : try await callerReadsBetweenCommands(connection),
-                seconds: seconds, caller: server.caller)
+            let anyMessage = targetOnly ? false : try await callerReadsBetweenCommands(connection)
+            let hold = { (seconds: Int) in
+                try await connection.wait(
+                    on: terminal.address, output: output, anyMessage: anyMessage, seconds: seconds,
+                    caller: server.caller)
+            }
+            let ending =
+                KeptRunWait.ends(terminal, output: output)
+                ? try await KeptRunWait.run(on: terminal.address, through: connection, seconds: seconds, wait: hold)
+                : .answered(try await hold(seconds))
+            guard case .answered(let wait) = ending else {
+                throw Self.leftAtShell(PaneListing.pane(of: terminal, startedOn: connection.coreID).argument)
+            }
             let panes = try await ServerPanes.read(
                 connection, caller: server.caller, shown: freshlyShown(), reaching: address)
             return try await ServerWaitAnswer.pane(wait, in: panes, exitText: exitText(connection))
         }
+    }
+
+    static func leftAtShell(_ pane: String) -> ZenFailure {
+        .app(
+            "The command in pane \(pane) ended and --keep left the pane open at a shell, so nothing would end this "
+                + "wait. Read its output with zen pane read \(pane), or pass --output to wait for text.")
     }
 
     func wait(onChildren mode: WaitChildren, seconds: Int) async throws(ZenFailure) -> WaitResult {

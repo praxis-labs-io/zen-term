@@ -1,19 +1,227 @@
-.markdown > :first-child {
-    margin-top: 0;
+body {
+    padding: var(--zen-space-16);
 }
 
-.markdown > :last-child {
+.markdown {
+    font-size: var(--zen-size-title);
+    line-height: 1.65;
+    color: var(--zen-ink-reading);
+    overflow-wrap: break-word;
+}
+
+.markdown > * {
+    box-sizing: border-box;
+    max-width: var(--zen-reading-column);
+    margin-inline: auto;
+}
+
+.markdown :is(p, ul, ol, pre, blockquote) {
+    margin-block: 0 var(--zen-space-16);
+}
+
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+    margin-block: var(--zen-space-24) var(--zen-space-6);
+    padding: 0;
+    border: 0;
+    font-size: var(--zen-size-title);
+    line-height: 1.25;
+    color: var(--zen-ink-normal);
+    text-wrap: balance;
+}
+
+.markdown h1 {
+    margin-block: 0 var(--zen-space-20);
+    font-size: var(--zen-size-reading-heading);
+    letter-spacing: var(--zen-tracking-reading);
+}
+
+.markdown h2 {
+    margin-block: var(--zen-reading-section-gap) var(--zen-space-12);
+    font-size: var(--zen-size-display);
+    letter-spacing: var(--zen-tracking-reading);
+}
+
+.markdown h3 {
+    margin-block: var(--zen-space-32) var(--zen-space-8);
+    font-size: var(--zen-size-reading-subheading);
+}
+
+.markdown :is(h5, h6) {
+    color: var(--zen-ink-subtle);
+}
+
+.markdown :is(h2, h3) + :is(h3, h4) {
+    margin-top: var(--zen-space-12);
+}
+
+.markdown strong {
+    color: var(--zen-ink-normal);
+}
+
+.markdown a {
+    text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+    text-underline-offset: var(--zen-space-4);
+}
+
+.markdown a:hover {
+    text-decoration-color: currentColor;
+}
+
+.markdown li + li,
+.markdown li > :is(ul, ol) {
+    margin-top: var(--zen-space-6);
+}
+
+.markdown li > :is(ul, ol) {
     margin-bottom: 0;
 }
 
-.markdown table {
-    display: block;
+.markdown li::marker {
+    color: var(--zen-ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.markdown hr {
+    margin-block: var(--zen-space-32);
+    border-color: var(--zen-hairline);
+}
+
+.markdown code {
+    font-size: var(--zen-size-body);
+    border-radius: var(--zen-radius-inline);
+    color: var(--zen-ink-normal);
+}
+
+.markdown pre {
+    padding: var(--zen-space-16) var(--zen-space-20);
+    border: 0;
+    border-radius: var(--zen-radius-surface);
+    background: var(--zen-fill-rest);
+    line-height: 1.6;
+}
+
+.markdown pre code {
+    font-size: var(--zen-size-code);
+}
+
+.markdown a :is(code, strong),
+.markdown .diagram strong {
+    color: inherit;
+}
+
+.markdown blockquote {
+    padding: 0 0 0 var(--zen-space-16);
+    border-left-width: var(--zen-space-2);
+    color: var(--zen-ink-subtle);
+}
+
+.markdown blockquote > :last-child {
+    margin-bottom: 0;
+}
+
+.markdown .callout {
+    padding: var(--zen-space-12) var(--zen-space-16);
+    border: 0;
+    border-radius: var(--zen-radius-surface);
+    background: color-mix(in srgb, var(--role) 10%, transparent);
+    color: inherit;
+}
+
+.markdown .callout > .callout-title {
+    margin-bottom: 0;
+    font-size: var(--zen-size-body);
+    font-weight: var(--zen-weight-semibold);
+    color: color-mix(in srgb, var(--role) 60%, var(--zen-ink-normal));
+}
+
+.markdown .note {
+    --role: var(--zen-ansi-4);
+}
+
+.markdown .tip {
+    --role: var(--zen-ansi-2);
+}
+
+.markdown .important {
+    --role: var(--zen-ansi-5);
+}
+
+.markdown .warning {
+    --role: var(--zen-ansi-3);
+}
+
+.markdown .caution {
+    --role: var(--zen-ansi-1);
+}
+
+.markdown .table {
+    margin-bottom: var(--zen-space-24);
     overflow-x: auto;
 }
 
+.markdown table {
+    width: 100%;
+    margin: 0;
+    font-size: var(--zen-size-reading-table);
+    line-height: 1.5;
+    overflow-wrap: normal;
+}
+
+.markdown :is(th, td) {
+    padding: var(--zen-space-10) var(--zen-space-16) var(--zen-space-10) 0;
+    border: 0;
+    vertical-align: top;
+}
+
+.markdown :is(th, td):last-child {
+    padding-right: 0;
+}
+
+.markdown th {
+    padding-top: 0;
+    background: none;
+    font-size: var(--zen-size-body);
+    font-weight: var(--zen-weight-medium);
+    color: var(--zen-ink-muted);
+    white-space: nowrap;
+}
+
+.markdown tbody tr {
+    border-top: var(--zen-border-width) solid var(--zen-hairline);
+}
+
+.markdown thead + tbody tr:first-child {
+    border-top-color: var(--zen-divider);
+}
+
+.markdown td:first-child {
+    color: var(--zen-ink-normal);
+}
+
+.markdown td:last-child:not(:empty) {
+    min-width: var(--zen-reading-cell);
+}
+
 .markdown .diagram {
-    margin: 0 0 var(--zen-space-12);
+    margin-block: var(--zen-space-24) var(--zen-space-32);
+    margin-inline: 0;
     overflow-x: auto;
+}
+
+.markdown > .diagram {
+    max-width: var(--zen-reading-diagram);
+    margin-inline: auto;
+}
+
+.markdown .diagram > svg {
+    display: block;
+    margin-inline: auto;
+}
+
+.markdown .diagram > :is(pre, .error) {
+    box-sizing: border-box;
+    max-width: var(--zen-reading-column);
+    margin-inline: auto;
 }
 
 .markdown .diagram[aria-busy] {
@@ -27,21 +235,50 @@
     white-space: pre-wrap;
 }
 
+.markdown > :first-child {
+    margin-top: 0;
+}
+
+.markdown > :last-child {
+    margin-bottom: 0;
+}
+
 .markdown li.task {
     list-style: none;
 }
 
 .markdown li.task > input,
 .markdown li.task > p > input {
+    appearance: none;
+    position: relative;
+    width: var(--zen-icon-md);
+    height: var(--zen-icon-md);
     margin: 0 var(--zen-space-6) 0 calc(var(--zen-space-20) * -1);
-    accent-color: var(--zen-ink-subtle);
+    border: var(--zen-border-width) solid var(--zen-ink-faint);
+    border-radius: var(--zen-radius-inline);
+    vertical-align: -12%;
+}
+
+.markdown li.task > input:checked,
+.markdown li.task > p > input:checked {
+    border-color: var(--zen-accent);
+    background: var(--zen-accent);
+}
+
+.markdown li.task > input:checked::after,
+.markdown li.task > p > input:checked::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--zen-on-accent);
+    clip-path: polygon(14% 52%, 26% 40%, 42% 56%, 75% 20%, 87% 32%, 42% 80%);
 }
 
 .markdown .token.comment,
 .markdown .token.prolog,
 .markdown .token.doctype,
 .markdown .token.cdata {
-    color: var(--zen-ansi-8);
+    color: var(--zen-ink-muted);
 }
 
 .markdown .token.keyword,

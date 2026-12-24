@@ -67,6 +67,34 @@ struct PaneSnapshotCaptureTests {
         #expect(error.code == .refused)
     }
 
+    @Test func aWindowWhoseSizeSettles_isMeasuredAgainUntilItMatches() async throws {
+        var measurements: [Int?] = [nil, nil, 7]
+        var pauses = 0
+
+        let measured = try await PaneSnapshot.settled(
+            attempts: 3, pause: { pauses += 1 }, measure: { measurements.removeFirst() })
+
+        #expect(measured == 7)
+        #expect(pauses == 2)
+    }
+
+    @Test func aWindowThatKeepsChanging_failsAfterItsLastMeasurement() async throws {
+        var measured = 0
+
+        let error = await #expect(throws: ControlError.self) {
+            try await PaneSnapshot.settled(
+                attempts: 3, pause: {},
+                measure: { () -> Int? in
+                    measured += 1
+                    return nil
+                })
+        }
+
+        #expect(error?.code == .failed)
+        #expect(error?.message == "The window moved while it was captured.")
+        #expect(measured == 3)
+    }
+
     @Test func aFailedWindowCapture_isTheLockedScreen_elseItsOwnError() {
         let moved = ControlError(.failed, "The window moved while it was captured.")
         #expect(PaneSnapshot.cause(of: moved, isScreenLocked: true) is PaneSnapshot.ScreenLocked)
