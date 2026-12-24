@@ -172,13 +172,13 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
             place(SectionCaption("Changes"), after: Self.sectionGap, fills: false)
             for note in notes {
                 place(
-                    BulletLabel(note, font: ChromeType.font(.body), color: chrome.ink(.subtle)),
+                    BulletLabel(note.text, font: ChromeType.font(.body), color: chrome.ink(.subtle)),
                     after: ChromeMetrics.Spacing.s6)
             }
             linkGap = ChromeMetrics.Spacing.s12
         }
         if let url = release?.notesURL {
-            let link = AppButton(title: "View on GitHub", variant: .link, arrow: .outside) { [weak self] in
+            let link = AppButton(title: "View Release Notes", variant: .link, arrow: .outside) { [weak self] in
                 self?.openLink(url)
             }
             link.alignsByTitle = true

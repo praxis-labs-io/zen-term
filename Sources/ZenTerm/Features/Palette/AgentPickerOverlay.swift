@@ -21,13 +21,15 @@ final class AgentPickerOverlay: PaletteOverlay {
     init(
         items: [SidebarAgentItem], machines: [(id: String?, name: String)] = [], onScreen: SurfaceID? = nil,
         onFocus: @escaping (SurfaceID) -> Void, onClose: @escaping (SurfaceID) -> Void,
-        onDismiss: @escaping () -> Void
+        presentsSample: Bool = false, onDismiss: @escaping () -> Void
     ) {
         self.items = Self.shown(items, machines: machines)
         self.onScreen = onScreen
         self.onFocus = onFocus
         self.onClose = onClose
-        super.init(placeholder: "Search agents", emptyText: "No matching agents", onDismiss: onDismiss)
+        super.init(
+            placeholder: "Search agents", emptyText: "No matching agents",
+            presentsSample: presentsSample, onDismiss: onDismiss)
         applyFilter(query: "")
         refreshRows()
     }

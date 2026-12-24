@@ -50,7 +50,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         onOpenOnMachine: @escaping (String?, Workspace?) -> Void = { _, _ in },
         onCreateWorktree: @escaping () -> Void = {}, onRemoveWorktree: @escaping () -> Void = {},
         onRename: @escaping (WorkspaceID) -> Void = { _ in }, onClose: @escaping (WorkspaceID) -> Void = { _ in },
-        onDismiss: @escaping () -> Void
+        presentsSample: Bool = false, onDismiss: @escaping () -> Void
     ) {
         self.entries = entries
         self.open = open
@@ -83,7 +83,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         super.init(
             placeholder: "Search workspaces",
             emptyText: "",
-            onDismiss: onDismiss)
+            presentsSample: presentsSample, onDismiss: onDismiss)
 
         let running = readsGit ? (open + elsewhere).filter { $0.machine == nil } : []
         let probes = configuredPaths.union(running.map { $0.folder.standardizedFileURL })

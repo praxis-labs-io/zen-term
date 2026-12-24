@@ -305,7 +305,7 @@ final class WindowWorkspacesCoordinator {
                 if tab.place(pane: token, at: slot, focusing: true) != nil { NSSound.beep() }
             case .exchange:
                 guard let other, let edge = tab.drawerEdge(token: token) else { return }
-                switch movePane(other, to: .drawer(edge, of: id), following: false) {
+                switch movePane(other, to: .drawer(edge, of: id), following: false, animationLead: token) {
                 case .success(let landed): TabPlace(window: owner, id: landed).focus(token: token)
                 case .failure(let refusal): owner.toasts.show(refusal.toast)
                 }
@@ -335,7 +335,8 @@ final class WindowWorkspacesCoordinator {
     // `landing` is where the pane lands in a tab's layout. `movePaneToFloat` is the way to `.float`, since the pane's
     // server is told first.
     func movePane(
-        _ token: Int, to destination: PaneMove.Destination, at landing: PaneSlot = .rootEnd, following: Bool
+        _ token: Int, to destination: PaneMove.Destination, at landing: PaneSlot = .rootEnd, following: Bool,
+        animationLead: Int? = nil
     ) -> Result<TabID, PaneMove.Refusal> {
         let page = owner.page(token: token).map { (tab: $0.tab, pane: $0.page) }
         guard let found = owner.pane(token: token) ?? page, let source = owner.controller(found.tab) else {
@@ -352,8 +353,11 @@ final class WindowWorkspacesCoordinator {
         }
         guard let targetWorkspace = owner.workspace(id: plan.workspace) else { return .failure(.gone) }
         plan.place.tab.flatMap(owner.controller).map(owner.layOutUnmounted)
+        let transfersToShownFloat = plan.showsTransferredFloat(in: owner.activeWorkspace.activeID)
+        let flight = transfersToShownFloat ? TabPaneFlight(in: owner.window, tab: source, moving: token) : nil
+        let auxiliary = AuxiliaryPaneFlight(plan, in: owner, tab: source, leading: animationLead ?? token)
         let handed: PaneHandover.Handed
-        switch handover(openingIn: targetWorkspace).perform(plan, moving: found.pane) {
+        switch handover(openingIn: targetWorkspace).perform(plan, moving: found.pane, transferring: auxiliary != nil) {
         case .failure(let refusal): return .failure(refusal)
         case .success(let done): handed = done
         }
@@ -366,13 +370,17 @@ final class WindowWorkspacesCoordinator {
         switch plan.focus {
         case .pane:
             if case .float = plan.place, let surface = found.pane.surfaceID {
-                arrived.focus(surface)
+                arrived.focus(surface, transferringPane: flight != nil)
+                if let flight, let overlay = owner.floats.paneOverlay(surface, in: handed.tab) {
+                    flight.play(including: [token: overlay.cardView], pointerOverlay: overlay)
+                }
             } else {
-                arrived.focus(token: token)
+                arrived.focus(token: token, transferringScratch: auxiliary != nil && plan.touchesScratch)
             }
-        case .scratch(let tab): owner.floats.revealScratch(in: tab)
+        case .scratch(let tab): owner.floats.revealScratch(in: tab, transferring: auxiliary != nil)
         case .stays: break
         }
+        if handed.tab == found.tab { auxiliary?.play() }
         if plan.sourceTab == .closes { owner.removeTab(found.tab, by: .agent) }
         owner.refreshWorkspaceNames()
         owner.renderTabBar()

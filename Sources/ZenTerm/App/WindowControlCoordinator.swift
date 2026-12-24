@@ -319,9 +319,18 @@ final class WindowControlCoordinator {
             workspaceMachine: workspace.machineID.map(MachineNames.name), address: { server.address(of: $0) },
             outliveParent: { try await server.outliveParent($0) },
             endWithParent: { try await server.endWithParent($0) })
-        let refusal = await docks.run(token) { _ in await dock.dock(token, in: c) }
+        var flight: TabPaneFlight?
+        let refusal = await docks.run(token) { [owner] _ in
+            await dock.dock(token, in: c) {
+                guard !owner.didTearDown, let shown, let overlay = owner.floats.paneOverlay(shown, in: tab) else {
+                    return
+                }
+                flight = TabPaneFlight(in: owner.window, tab: c, moving: token, including: [token: overlay.cardView])
+            }
+        }
         guard refusal == nil, !owner.didTearDown else { return refusal }
-        shown.map(owner.floats.removePanePresentation)
+        shown.map { owner.floats.removePanePresentation($0, transferring: true) }
+        flight?.play()
         owner.attentionCoordinator.renderAgents()
         owner.onLayoutChanged?()
         return nil

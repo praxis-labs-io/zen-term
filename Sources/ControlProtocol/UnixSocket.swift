@@ -16,9 +16,11 @@ public enum UnixSocket {
             case read(errno: Int32)
         }
 
+        private static let lineFeed = Data([0x0A])
+
         private let maxLength: Int
         private let receive: Receive
-        private var chunk: [UInt8]
+        private var chunk: Data
         private var unread = 0..<0
         private var pending = Data()
 
@@ -28,7 +30,7 @@ public enum UnixSocket {
         ) {
             self.maxLength = maxLength
             self.receive = receive
-            chunk = [UInt8](repeating: 0, count: chunkSize)
+            chunk = Data(count: chunkSize)
         }
 
         package mutating func next(from fd: Int32) throws(ReadError) -> Data? {
@@ -38,10 +40,10 @@ public enum UnixSocket {
                     guard count > 0 else { return nil }
                     unread = 0..<count
                 }
-                let newline = chunk[unread].firstIndex(of: 0x0A)
+                let newline = chunk.range(of: Self.lineFeed, in: unread)?.lowerBound
                 let end = newline ?? unread.upperBound
                 guard end - unread.lowerBound <= maxLength - pending.count else { throw .lineTooLong }
-                pending.append(contentsOf: chunk[unread.lowerBound..<end])
+                pending.append(chunk[unread.lowerBound..<end])
                 if let newline {
                     unread = (newline + 1)..<unread.upperBound
                     let line = pending
@@ -55,7 +57,7 @@ public enum UnixSocket {
         private mutating func readChunk(from fd: Int32) throws(ReadError) -> Int {
             let receive = receive
             while true {
-                let (count, code) = chunk.withUnsafeMutableBytes { buffer in
+                let (count, code) = chunk.withUnsafeMutableBytes { (buffer: UnsafeMutableRawBufferPointer) in
                     let count = receive(fd, buffer.baseAddress, buffer.count)
                     return (count, count < 0 ? errno : 0)
                 }

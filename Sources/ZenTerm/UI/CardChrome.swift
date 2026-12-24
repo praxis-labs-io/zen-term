@@ -19,6 +19,16 @@ extension ModalOverlay {
 
 /// Swallows clicks so a tap on the card doesn't reach the dismissing backdrop.
 final class CardView: ShadowCardView {
+    override func viewWillDraw() {
+        super.viewWillDraw()
+        (window as? HostWindow)?.paneFlights.willDraw(self)
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow !== window { (window as? HostWindow)?.paneFlights.cancel(containing: self) }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
     override func mouseDown(with event: NSEvent) {}
     override func mouseDragged(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {}

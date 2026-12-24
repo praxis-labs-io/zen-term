@@ -9,25 +9,28 @@ typealias ControlRespond =
 final class ControlServer {
     static var socketPath: String { SocketListener.path(prefix: ControlEndpoint.fileNamePrefix) }
 
-    static let answerTimeout = TimeInterval(ControlWire.longestReplyWait)
+    nonisolated static let answerTimeout = TimeInterval(ControlWire.longestReplyWait)
 
     // How often a held request checks that its client is still connected.
     private nonisolated static let hangupCheck: TimeInterval = 0.5
 
     private let respond: ControlRespond
     private let idleTimeout: TimeInterval
-    private let answerTimeout: TimeInterval
+    private let sendTimeout: TimeInterval
+    private let answerTimeout: @Sendable (ControlCommand) -> TimeInterval
     private let connections = DispatchQueue(
         label: "com.zenterm.control-connections", qos: .userInitiated, attributes: .concurrent)
     private var listener: SocketListener?
 
     init(
         placement: SocketListener.Placement = .standard, idleTimeout: TimeInterval = 30,
-        answerTimeout: TimeInterval = ControlServer.answerTimeout,
+        sendTimeout: TimeInterval? = nil,
+        answerTimeout: @escaping @Sendable (ControlCommand) -> TimeInterval = { _ in ControlServer.answerTimeout },
         respond: @escaping ControlRespond
     ) {
         self.respond = respond
         self.idleTimeout = idleTimeout
+        self.sendTimeout = sendTimeout ?? idleTimeout
         self.answerTimeout = answerTimeout
         listener = SocketListener(
             prefix: ControlEndpoint.fileNamePrefix, placement: placement, name: "ControlSocket", category: .control
@@ -42,7 +45,7 @@ final class ControlServer {
 
     private nonisolated func acceptOne(_ conn: Int32) {
         UnixSocket.setTimeout(SO_RCVTIMEO, to: idleTimeout, on: conn)
-        UnixSocket.setTimeout(SO_SNDTIMEO, to: idleTimeout, on: conn)
+        UnixSocket.setTimeout(SO_SNDTIMEO, to: sendTimeout, on: conn)
         connections.async { [weak self] in
             guard let self else {
                 close(conn)
@@ -84,7 +87,7 @@ final class ControlServer {
 
     private nonisolated func deadline(for request: ControlRequest) -> TimeInterval {
         ControlWire.setsOwnDeadline(request.cmd)
-            ? TimeInterval(ControlWire.answerWait(for: request.cmd)) : answerTimeout
+            ? TimeInterval(ControlWire.answerWait(for: request.cmd)) : answerTimeout(request.cmd)
     }
 
     // Nil when the client hung up first, which leaves nobody to answer.
@@ -105,6 +108,7 @@ final class ControlServer {
         // swiftlint:disable:next dispatch_semaphore - runs on the control socket's own connection queue, not the cooperative pool
         let answered = DispatchSemaphore(value: 0)
         let hangup = ControlHangup()
+        let deadline = Date().addingTimeInterval(deadline(for: request))
         DispatchQueue.main.async { [respond] in
             MainActor.assumeIsolated {
                 respond(request, hangup) { reply in
@@ -112,7 +116,6 @@ final class ControlServer {
                 }
             }
         }
-        let deadline = Date().addingTimeInterval(deadline(for: request))
         while answer.settled == nil, deadline.timeIntervalSinceNow > 0 {
             let slice = min(Self.hangupCheck, deadline.timeIntervalSinceNow)
             if answered.wait(timeout: .now() + slice) == .success { break }

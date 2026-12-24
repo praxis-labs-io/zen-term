@@ -126,21 +126,17 @@ struct AgentsDemoTests {
         #expect(!mounted.screen.demo.showsNotice)
     }
 
-    @Test func aTerminalKeepsItsPlaceWhileAnotherIsOnScreen() {
+    @Test func onlyTheVisibleTerminalsPlay() {
         let mounted = Mounted()
+        let waiting = mounted.screen.demo.conversations[Self.helper].session.remaining
         mounted.clock.advance(by: 1)
+        #expect(mounted.screen.demo.conversations[Self.helper].session.remaining == waiting)
         mounted.select(Self.spec)
         let left = mounted.screen.demo.conversations[Self.status].session.remaining
         #expect(left > 0)
         mounted.clock.advance(by: 60)
         #expect(mounted.screen.demo.conversations[Self.status].session.remaining == left)
         #expect(mounted.screen.demo.conversations[Self.spec].session.remaining == 0)
-    }
-
-    @Test func theHelperPlaysOnlyWhileItsFloatIsOpen() {
-        let mounted = Mounted()
-        let waiting = mounted.screen.demo.conversations[Self.helper].session.remaining
-        mounted.clock.advance(by: 1)
         #expect(mounted.screen.demo.conversations[Self.helper].session.remaining == waiting)
         mounted.select(Self.helper)
         mounted.clock.advance(by: 60)

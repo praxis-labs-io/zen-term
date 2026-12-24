@@ -171,7 +171,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     let tabBar: TabBarView
     let dock: ToggleDock
     let sidebar: SidebarController
-    private var mountedCanvas: NSView?
+    private var mountedCanvas: NSView? { didSet { window.paneFlights.activate(mountedCanvas) } }
     private var focusReturn: SidebarFocusStop?
     private var windowIsKey = true
     private var activeCanvasSlides = 0

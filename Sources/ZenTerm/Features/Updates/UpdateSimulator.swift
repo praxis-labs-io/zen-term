@@ -6,7 +6,9 @@
     // Plays Sparkle's part against the real update driver in a build without a feed, so a dev build can show every state.
     final class UpdateSimulator {
         enum Scenario: Int, CaseIterable {
-            case offered, offeredCritical, offeredNoBullets, downloading, downloadingNoRelease, ready, readyQuitRefused
+            case offered, offeredCritical, offeredNoBullets
+            case offeredLong, offeredLegacy
+            case downloading, downloadingNoRelease, ready, readyQuitRefused
             case upToDate, couldNotCheck, clear
 
             var title: String {
@@ -14,6 +16,8 @@
                 case .offered: return "Offered"
                 case .offeredCritical: return "Offered: Security Update"
                 case .offeredNoBullets: return "Offered: No Bullets"
+                case .offeredLong: return "Offered: Six Long Notes"
+                case .offeredLegacy: return "Offered: Old Feed"
                 case .downloading: return "Downloading"
                 case .downloadingNoRelease: return "Downloading: No Release"
                 case .ready: return "Ready"
@@ -29,15 +33,6 @@
         private static let downloadLength: UInt64 = 20_000_000
         private static let chunkLength: UInt64 = 1_000_000
         static let ticksToReady = Int(downloadLength / chunkLength)
-
-        static let release = AppUpdate.Release(
-            version: "9.9.9",
-            notes: ["Find keeps its place when the pane resizes", "Floats reopen at the size you left them"],
-            notesURL: URL(string: "https://github.com/praxis-labs-io/zen-term/releases"), isCritical: false)
-        static let criticalRelease = AppUpdate.Release(
-            version: release.version, notes: release.notes, notesURL: release.notesURL, isCritical: true)
-        static let releaseWithoutNotes = AppUpdate.Release(
-            version: release.version, notes: [], notesURL: release.notesURL, isCritical: false)
 
         let appUpdate: AppUpdate
         private let driver = ZenUpdateDriver()
@@ -66,6 +61,8 @@
             case .offered: driver.found(Self.release, stage: .notDownloaded, reply: reply)
             case .offeredCritical: driver.found(Self.criticalRelease, stage: .notDownloaded, reply: reply)
             case .offeredNoBullets: driver.found(Self.releaseWithoutNotes, stage: .notDownloaded, reply: reply)
+            case .offeredLong: driver.found(Self.longRelease, stage: .notDownloaded, reply: reply)
+            case .offeredLegacy: driver.found(Self.legacyRelease, stage: .notDownloaded, reply: reply)
             case .downloading:
                 driver.found(Self.release, stage: .notDownloaded, reply: reply)
                 startDownload()

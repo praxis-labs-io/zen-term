@@ -35,6 +35,7 @@ final class HostWindow: NSWindow {
     var hoverCover: NSView? {
         didSet {
             guard hoverCover !== oldValue else { return }
+            if hoverCover != nil { paneFlights.cancel() }
             for host in contentView?.descendants(ofType: (any HoverSuppressing).self) ?? [] {
                 host.hoverCoverDidChange()
             }
@@ -74,7 +75,15 @@ final class HostWindow: NSWindow {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(titlebarWasLaidOut), name: name, object: self)
         }
+        for name in [
+            NSWindow.didResizeNotification, NSWindow.willCloseNotification, NSWindow.willMiniaturizeNotification,
+        ] {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(settlePaneFlights), name: name, object: self)
+        }
     }
+
+    @objc private func settlePaneFlights() { paneFlights.cancel() }
 
     // The frame size the active tab's panes need at their floors, given the current frame size.
     var paneFloorSize: (NSSize) -> NSSize? = { _ in nil }
@@ -123,8 +132,12 @@ final class HostWindow: NSWindow {
     }
 
     var onPress: (() -> Void)?
+    let paneFlights = PaneFlights()
+    private var paneFlightInput = PaneFlightInput()
 
     override func sendEvent(_ event: NSEvent) {
+        guard !paneFlightInput.blocks(event, settle: { paneFlights.settlePointer(at: event.locationInWindow) })
+        else { return }
         switch event.type {
         case .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown: onPress?()
         default: break

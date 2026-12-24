@@ -199,7 +199,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
     private func addNotes(_ release: AppUpdate.Release) {
         for (index, note) in release.notes.enumerated() {
             place(
-                BulletLabel(note, font: ChromeType.font(.small), color: Theme.current.chrome.ink(.subtle)),
+                BulletLabel(note.text, font: ChromeType.font(.small), color: Theme.current.chrome.ink(.subtle)),
                 after: index == 0 ? ChromeMetrics.Spacing.s12 : ChromeMetrics.Spacing.s6, fills: true)
         }
         place(fullNotesLink(), after: ChromeMetrics.Spacing.s12)

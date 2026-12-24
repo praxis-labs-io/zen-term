@@ -36,7 +36,7 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
         state: SPUUserUpdateState,
         reply: @escaping @Sendable (SPUUserUpdateChoice) -> Void
     ) {
-        found(Self.release(from: appcastItem), stage: state.stage, reply: reply)
+        found(ReleaseFeed.release(from: appcastItem), stage: state.stage, reply: reply)
     }
 
     func found(_ release: AppUpdate.Release, stage: SPUUserUpdateStage, reply: @escaping AppUpdate.Reply) {
@@ -137,12 +137,6 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
         return Double(receivedLength) / Double(expectedLength)
     }
 
-    static func release(from item: SUAppcastItem) -> AppUpdate.Release {
-        AppUpdate.Release(
-            version: item.displayVersionString, notes: bullets(from: item.itemDescription),
-            notesURL: item.releaseNotesURL, isCritical: item.isCriticalUpdate)
-    }
-
     private static func label(_ stage: SPUUserUpdateStage) -> String {
         switch stage {
         case .notDownloaded: return "not-downloaded"
@@ -150,20 +144,5 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
         case .installing: return "installing"
         @unknown default: return "unknown"
         }
-    }
-
-    static func bullets(from description: String?) -> [String] {
-        guard let description else { return [] }
-        return
-            description
-            .split(separator: "\n")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .compactMap { line -> String? in
-                guard line.hasPrefix("- ") || line.hasPrefix("* ") else { return nil }
-                return String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces)
-            }
-            .filter { !$0.isEmpty }
-            .prefix(6)
-            .map { $0 }
     }
 }

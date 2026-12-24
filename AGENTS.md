@@ -56,8 +56,10 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   It builds the Mac server and the Linux payloads. The same three scripts refuse a
   missing server or payload, or one built from other inputs.
 - `bin/run` (build and launch, filters linker noise) / `swift build` / `swift test`
-- `bin/check` is **the macOS gate** (mirrors the macOS CI jobs): `bin/lint`, then build and
-  test. Between those two, `bin/check-warnings` fails on any compiler warning from
+- `bin/check` is **the macOS gate** (mirrors the macOS CI jobs): `bin/lint`, Pi bootstrap tests, build and test.
+  The Pi bootstrap tests need Node.js 22 or newer on PATH. The CI Lint job runs
+  `bin/lint` and the Pi bootstrap tests. After the local build, `bin/check-warnings`
+  fails on any compiler warning from
   `Sources` or `Tests`, because `.treatAllWarnings` leaves an isolation warning in a
   Swift 5 target a warning. CI runs its tests through `bin/ci-test`, which runs the same
   check, samples a test still running past the time limit, samples and stops a test
@@ -112,7 +114,7 @@ Keep live windows, WebKit, terminal surfaces, servers, and event polling in
 Use one or two smoke tests per external contract.
 
 **Inject dependencies through initializers.**
-`bin/lint` rejects new `ForTesting` identifiers in `Sources/`, new calls to `ForTesting` hooks in `Tests/`, new AppKit view layout or `.subviews` walks in unit tests, and inline `swiftlint:disable` directives for test-boundary rules. Review flags new integration tests, `ForTesting` hooks, and AppKit view assertions.
+`bin/lint` rejects new `ForTesting` identifiers in `Sources/`, new calls to `ForTesting` hooks in `Tests/`, new `Process()` launches, AppKit view layout, `.subviews` walks, or `MountedTab` mounts in unit tests, and inline `swiftlint:disable` directives for test-boundary rules. Review flags new integration tests, `ForTesting` hooks, and AppKit view assertions.
 
 **Tests use deterministic timing.** Drive an injected clock or drain queued work.
 Reserve `waitUntil` for integration tests that await an external event. The unit tier

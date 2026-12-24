@@ -75,6 +75,21 @@ struct PaneMovePlan: Equatable {
         place.tab != pane.tab || place.container?.isScratch == true || pane.location == .scratch
     }
 
+    var touchesScratch: Bool { pane.location == .scratch || place.container?.isScratch == true }
+
+    func transfersAuxiliaryPane(in activeTab: TabID?) -> Bool {
+        guard activeTab == pane.tab, place.tab == pane.tab else { return false }
+        switch place {
+        case .container: return pane.location != .float
+        case .layout: return pane.location.drawer != nil || pane.location == .scratch
+        case .float, .newTab: return false
+        }
+    }
+
+    func showsTransferredFloat(in activeTab: TabID?) -> Bool {
+        pane.location == .tree && place == .float(over: pane.tab) && activeTab == pane.tab && focus == .pane
+    }
+
     static func decide(
         moving pane: Pane, to destination: PaneMove.Destination, at slot: PaneSlot, following: Bool, in window: Window
     ) -> Result<PaneMovePlan, PaneMove.Refusal> {
