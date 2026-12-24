@@ -164,7 +164,7 @@
         private func endSession() {
             driver.dismissUpdateInstallation()
             sessionInProgress = false
-            appUpdate.sessionFinished()
+            appUpdate.sessionChanged()
         }
 
         private func next(_ step: @escaping (UpdateSimulator) -> Void) {

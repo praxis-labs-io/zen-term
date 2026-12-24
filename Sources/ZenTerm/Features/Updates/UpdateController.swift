@@ -11,6 +11,7 @@ final class UpdateController: UpdateChecker {
     private let updater: SPUUpdater
     private let driver: ZenUpdateDriver
     private let announce: (ToastContent) -> Void
+    private var sessionObservation: NSKeyValueObservation?
 
     /// `start()` can throw on a packaged build with a malformed Sparkle plist, which `isSupported` does not catch.
     private var started = false
@@ -23,11 +24,19 @@ final class UpdateController: UpdateChecker {
         let driver = ZenUpdateDriver()
         self.driver = driver
         self.updater = SPUUpdater(
-            hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: driver)
+            hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: nil)
         driver.appUpdate = appUpdate
         driver.announce = announce
         driver.isDialogVisible = { [weak flow] in flow?.isDialogVisible ?? false }
         appUpdate.checker = self
+        observeSession()
+    }
+
+    // Not `didFinishUpdateCycleFor`: Sparkle reopens the session after it to schedule the next check, and closes that one unannounced.
+    private func observeSession() {
+        sessionObservation = updater.observe(\.sessionInProgress) { [weak appUpdate] _, _ in
+            DispatchQueue.main.async { appUpdate?.sessionChanged() }
+        }
     }
 
     func start() {

@@ -54,7 +54,7 @@ final class UpdateRetryTests {
 
     private func finishTheSession() {
         checker.sessionInProgress = false
-        appUpdate.sessionFinished()
+        appUpdate.sessionChanged()
     }
 
     private func retryAfterAFailure() {
@@ -124,13 +124,25 @@ final class UpdateRetryTests {
         #expect(appUpdate.status == .retrying(release))
     }
 
+    @Test func aRetryWhileSparkleSchedulesItsNextCheck_startsOnceThatCloses() {
+        failTheDownload()
+        closeTheSession()
+        checker.sessionInProgress = true
+        appUpdate.sessionChanged()
+        appUpdate.retry()
+        #expect(checker.checks == 0)
+
+        finishTheSession()
+        #expect(checker.checks == 1)
+    }
+
     @Test func repeatedRetries_runOneCheck() {
         failTheDownload()
         appUpdate.retry()
         appUpdate.retry()
         closeTheSession()
         appUpdate.retry()
-        appUpdate.sessionFinished()
+        appUpdate.sessionChanged()
         #expect(checker.checks == 1)
     }
 

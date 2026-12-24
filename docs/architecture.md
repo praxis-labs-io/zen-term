@@ -1695,7 +1695,7 @@ Skip and a finished session clear an offer. Once Relaunch has spent its reply, S
 
 A failure after the person chose Update keeps the release as failed when Sparkle dismisses the session, and
 is a toast only when no window shows the notes page. Try Again shows as retrying at once, but its check waits
-for `didFinishUpdateCycleFor`, because Sparkle ignores a check while the failed session is still closing. The
+for Sparkle's `sessionInProgress` to turn false, because Sparkle ignores a check until then. The
 same version resumes on its fresh reply, a different one is offered for review, and one ready to install
 waits for Relaunch. No update clears the offer, and a failed check leaves Try Again.
 

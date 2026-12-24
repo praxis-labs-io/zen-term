@@ -129,7 +129,7 @@ final class AppUpdate {
         }
     }
 
-    func sessionFinished() { startRetryCheck() }
+    func sessionChanged() { startRetryCheck() }
 
     func install() {
         if reply != nil {

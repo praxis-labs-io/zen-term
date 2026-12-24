@@ -178,11 +178,3 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
             .map { $0 }
     }
 }
-
-extension ZenUpdateDriver: SPUUpdaterDelegate {
-    func updater(
-        _ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?
-    ) {
-        appUpdate?.sessionFinished()
-    }
-}
