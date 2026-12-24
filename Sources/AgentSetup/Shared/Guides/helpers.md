@@ -45,6 +45,10 @@ zen pane close review                           # once you have its result
   command. ZenTerm also sends you one when a helper stops, blocks, works again after a block, or exits. Read the helper's actual result before you
   summarize it. A `zen wait` you hold on the helper answers its stop or exit
   in place of that notice, so you hear each one once.
+- When a helper's message arrives while you hold a `zen wait` that covers it,
+  that wait has ended. Start the next wait before you answer, so the wait's end
+  and the message reach you in one turn. Skip it if you need nothing more from
+  your helpers.
 - If `zen_watch` is active, end your turn and resume on helper updates instead
   of waiting on the helper. See `zen guide run` for commands and sign-in.
 - An exit note that says the user quit or closed a program, or a wait answer
