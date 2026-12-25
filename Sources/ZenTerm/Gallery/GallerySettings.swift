@@ -10,7 +10,10 @@
                 controlWidth: nil, minimumControlHeight: ChromeMetrics.Height.settingsRow)
             group.contentStack.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: group.contentStack.widthAnchor).isActive = true
-            group.widthAnchor.constraint(equalToConstant: 420).isActive = true
+            group.widthAnchor.constraint(
+                equalToConstant: ChromeMetrics.Modal.standard
+                    - ChromeMetrics.Spacing.modalInsets.left - ChromeMetrics.Spacing.modalInsets.right
+            ).isActive = true
             return [
                 GallerySection(
                     title: "SettingsGroup",
