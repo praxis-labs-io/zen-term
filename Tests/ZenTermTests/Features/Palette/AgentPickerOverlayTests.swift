@@ -162,6 +162,19 @@ struct AgentPickerOverlayTests {
                 == AnyHashable(SurfaceID(raw: 3)))
     }
 
+    @Test func onceTheAgentItWasOpenedFromCloses_skipsTheOneOnScreen() throws {
+        let items = (1...3).map { item($0, "Agent \($0)", state: .blocked, place: home) }
+        let picker = AgentPickerOverlay(
+            items: items, onScreen: SurfaceID(raw: 1), leaving: SurfaceID(raw: 1), onFocus: { _ in },
+            onClose: { _ in }, onDismiss: {})
+
+        picker.show(Array(items.dropFirst()), machines: [], onScreen: SurfaceID(raw: 2))
+        try type("Agent", into: picker)
+        try type("", into: picker)
+
+        #expect(picker.rowIdentity(at: picker.selected) == AnyHashable(SurfaceID(raw: 3)))
+    }
+
     @Test func whenTheSelectedAgentLeaves_theNextOneIsSelected() {
         let picker = AgentPickerOverlay(
             items: closableFamily, onScreen: SurfaceID(raw: 1), onFocus: { _ in }, onClose: { _ in }, onDismiss: {})

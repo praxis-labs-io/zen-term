@@ -27,7 +27,7 @@ final class AgentPickerOverlay: PaletteOverlay {
     ) {
         self.items = Self.shown(items, machines: machines)
         self.onScreen = onScreen
-        self.leaving = items.first { $0.id == leaving }?.id
+        self.leaving = leaving
         self.onFocus = onFocus
         self.onClose = onClose
         super.init(
@@ -145,7 +145,7 @@ final class AgentPickerOverlay: PaletteOverlay {
 
     private func isLeaving(at index: Int) -> Bool {
         guard case .agent(let item) = rows[index] else { return false }
-        return item.id == leaving ?? onScreen
+        return item.id == (items.contains { $0.id == leaving } ? leaving : onScreen)
     }
 
     override func emptyText(for query: String) -> String {
