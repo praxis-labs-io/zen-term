@@ -12,10 +12,9 @@ final class SettingsTerminalSection: SettingsFormSection {
     private weak var fontPreview: SettingsFontPreview?
 
     override func populate() {
-        addGroup("Font") {
-            let preview = SettingsFontPreview()
-            self.fontPreview = preview
-            self.addPreview(preview, refresh: { [weak preview] in preview?.needsDisplay = true })
+        let preview = SettingsFontPreview()
+        fontPreview = preview
+        addGroup("Font", preview: preview) {
             self.addTextRow(
                 key: "font-family", caption: "Font family", blurb: nil,
                 placeholder: GeneralConfig.builtIn.fontName, read: { $0.fontName },

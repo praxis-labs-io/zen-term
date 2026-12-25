@@ -78,10 +78,11 @@ class SettingsFormSection: ResettableSettingsSection {
 
     func populate() {}
 
-    func addGroup(_ title: String, _ build: () -> Void) {
+    func addGroup(_ title: String, resettable: Bool = true, preview: NSView? = nil, _ build: () -> Void) {
         guard let stack = rowsStack else { return }
-        groupTitles.append(title)
-        let group = SettingsGroup(title: title)
+        if resettable { groupTitles.append(title) }
+        let group = SettingsGroup(title: title, preview: preview)
+        if let preview { refreshers.append { [weak preview] in preview?.needsDisplay = true } }
         stack.addArrangedSubview(group)
         group.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         if let lastGroup { stack.setCustomSpacing(SettingsDetail.groupGap, after: lastGroup) }
@@ -200,14 +201,6 @@ class SettingsFormSection: ResettableSettingsSection {
                 guard !self.stepperWrites.isPending(key) else { return }
                 stepper.setValue(current)
             })
-    }
-
-    func addPreview(_ view: NSView, refresh: @escaping () -> Void) {
-        guard let stack = groupStack else { return }
-        view.translatesAutoresizingMaskIntoConstraints = false
-        stack.addArrangedSubview(view)
-        view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        refreshers.append(refresh)
     }
 
     func addSegmentedRow(

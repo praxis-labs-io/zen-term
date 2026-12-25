@@ -1,12 +1,15 @@
 import AppKit
 
 final class SettingsFontPreview: NSView, ThemeReapplying {
-    private let sample = "$ echo \"Hello, ZenTerm\""
+    private let sample = "zen-term main ❯ ls -la"
 
     init() {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
+        clipsToBounds = true
+        layer?.cornerRadius = ChromeMetrics.Radius.control
+        layer?.masksToBounds = true
         heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.settingsPreview).isActive = true
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
@@ -18,8 +21,6 @@ final class SettingsFontPreview: NSView, ThemeReapplying {
 
     override func draw(_ dirtyRect: NSRect) {
         let terminal = Theme.current.terminal
-        terminal.background.nsColor.setFill()
-        dirtyRect.fill()
 
         let font = Self.font(for: GeneralConfig.current)
         var attributes: [NSAttributedString.Key: Any] = [
@@ -31,11 +32,16 @@ final class SettingsFontPreview: NSView, ThemeReapplying {
         }
         let inset = ChromeMetrics.Spacing.s10
         let lineHeight = font.ascender - font.descender + font.leading
-        (sample as NSString).draw(
-            at: NSPoint(x: inset, y: max(inset, (bounds.height - lineHeight) / 2)), withAttributes: attributes)
+        let line = NSMutableAttributedString(string: sample, attributes: attributes)
+        for (token, slot) in [("zen-term", AccentSlot.blue), ("main", .magenta), ("❯", .green)] {
+            line.addAttribute(
+                .foregroundColor, value: slot.color(in: terminal).nsColor, range: (sample as NSString).range(of: token))
+        }
+        line.draw(at: NSPoint(x: inset, y: (bounds.height - lineHeight) / 2))
     }
 
     func reapplyTheme() {
+        layer?.backgroundColor = Theme.current.terminal.background.nsColor.cgColor
         needsDisplay = true
     }
 
