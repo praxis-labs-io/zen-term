@@ -29,6 +29,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
     private let onClose: () -> Void
     private var setup: MachineSetup?
     private var display = MachineSetupDisplay()
+    private lazy var loginProgress = MachineLoginProgress()
 
     private let targetField = SuggestionField(
         placeholder: "user@host", leading: .process(.host), font: ChromeType.font(.body, face: .mono))
@@ -292,7 +293,11 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         }
         targetField.closeList()
         let setup = makeSetup(job)
-        setup.onChange = { [weak self] state in self?.show(state) }
+        setup.onChange = { [weak self] state in
+            guard let self else { return }
+            guard case .connection = self.placement else { return self.show(state) }
+            self.loginProgress.receive(state) { [weak self] in self?.show($0) }
+        }
         self.setup = setup
         setup.start()
     }

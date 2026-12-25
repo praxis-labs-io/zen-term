@@ -373,7 +373,7 @@ A form or row's message line is a `FormErrorLabel`, in its destructive, warning 
 
 A centered message that wraps is a `BalancedLabel`: its lines come out of similar width, and it never truncates.
 
-An `AppButton` link that returns to a list leads with a chevron (`AppButton.Arrow.back`). A forward link
+An `AppButton` link that returns to a list leads with a left arrow (`AppButton.Arrow.back`). A forward link
 ends with an arrow: `.within` for a page in the app, `.outside` for the browser. A link that folds a list takes `.folded` or `.unfolded`. A link or button that starts a line in a text column sets
 `alignsByTitle`, so its text lines up with the text around it and its padding stays a click target outside.
 

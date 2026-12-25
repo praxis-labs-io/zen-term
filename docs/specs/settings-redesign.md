@@ -109,11 +109,13 @@ confirm and this uses it.
 Boards T11 to T14 show the editors. A list row opens the editor in the 452 pt page. Add Workspace and Add Tool Float
 use that page too. Entry points outside Settings keep their cards and share the form and validation with the page.
 Add Machine runs setup in the page. Connection actions sit at the right edge of the state row. Login progress,
-questions, errors and retry stay inside the connection box, with the name draft in place. A lone machine row fills
+questions, errors and retry stay inside the connection box, with the name draft in place. A fast result waits
+until the login message has been visible for `Motion.Linger.ack`. A question or cancellation never waits.
+A lone machine row fills
 its group so its focus background reaches the edges. Confirmations replace the footer actions, except for Reset,
 which keeps its dialog.
 
-- The pinned header is a single Back to Machines, Back to Workspaces or Back to Tools link with a leading chevron.
+- The pinned header is a single Back to Machines, Back to Workspaces or Back to Tools link with a left arrow.
   No chip or editor title. Stack fields to fit the page and scroll the body, including the workspace tab
   layout, environment and copy list. The workspace tab notice and Undo sit above the footer buttons.
 - Save is primary at the right, with Cancel beside it. An existing entry keeps Remove (machine) or Delete (workspace

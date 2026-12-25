@@ -13,7 +13,7 @@ final class AppButton: NSButton, HoverSuppressing {
 
         var symbol: String {
             switch self {
-            case .back: return "chevron.left"
+            case .back: return "arrow.left"
             case .within: return "arrow.right"
             case .outside: return "arrow.up.right"
             case .folded: return "chevron.right"
@@ -243,6 +243,7 @@ final class AppButton: NSButton, HoverSuppressing {
         else { return NSAttributedString() }
         let attachment = NSTextAttachment()
         attachment.image = image
+        if arrow == .back { attachment.bounds = NSRect(origin: .zero, size: image.size) }
         let glyph = NSMutableAttributedString(string: " ", attributes: attributes)
         glyph.insert(NSAttributedString(attachment: attachment), at: arrow == .back ? 0 : glyph.length)
         if arrow == .back { glyph.addAttributes(attributes, range: NSRange(location: 0, length: 1)) }
