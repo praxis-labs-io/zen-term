@@ -1562,7 +1562,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func performAfterModal(_ chord: ReservedChord, closing: ModalKind?) {
         forms.closingModalKind = closing
-        let active = activeController
+        let (active, leaving) = (activeController, shownSurface)
         if floats.isOpen {
             switch chord {
             case .closePane:
@@ -1707,7 +1707,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .prevWorkspace: workspacesCoordinator.cycleWorkspace(-1)
         case .nextWorkspace: workspacesCoordinator.cycleWorkspace(1)
         case .nextWaitingAgent: attentionCoordinator.jumpToNextWaitingAgent()
-        case .toggleAgentPicker: forms.toggleAgentPicker()
+        case .toggleAgentPicker: forms.toggleAgentPicker(leaving: leaving)
         case .closeWorkspace:
             Log.info("close workspace", category: .workspace)
             requestCloseWorkspace(activeWorkspace)

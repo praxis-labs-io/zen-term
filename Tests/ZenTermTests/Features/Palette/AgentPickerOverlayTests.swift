@@ -144,6 +144,37 @@ struct AgentPickerOverlayTests {
         #expect(focused == [SurfaceID(raw: 4)])
     }
 
+    @Test func openedFromAnAgentsFloat_skipsThatAgent_notThePaneUnderIt() {
+        let items = [
+            item(1, "Under the float", state: .blocked, place: home),
+            item(2, "In the float", role: .helper, level: 1, state: .blocked, place: home),
+        ]
+        let select = { (items: [SidebarAgentItem]) in
+            let picker = AgentPickerOverlay(
+                items: items, onScreen: SurfaceID(raw: 1), leaving: SurfaceID(raw: 2), onFocus: { _ in },
+                onClose: { _ in }, onDismiss: {})
+            return picker.rowIdentity(at: picker.selected)
+        }
+
+        #expect(select(items) == AnyHashable(SurfaceID(raw: 1)))
+        #expect(
+            select([item(1, "Under the float", place: home), items[1], item(3, "Next", state: .blocked, place: notes)])
+                == AnyHashable(SurfaceID(raw: 3)))
+    }
+
+    @Test func onceTheAgentItWasOpenedFromCloses_skipsTheOneOnScreen() throws {
+        let items = (1...3).map { item($0, "Agent \($0)", state: .blocked, place: home) }
+        let picker = AgentPickerOverlay(
+            items: items, onScreen: SurfaceID(raw: 1), leaving: SurfaceID(raw: 1), onFocus: { _ in },
+            onClose: { _ in }, onDismiss: {})
+
+        picker.show(Array(items.dropFirst()), machines: [], onScreen: SurfaceID(raw: 2))
+        try type("Agent", into: picker)
+        try type("", into: picker)
+
+        #expect(picker.rowIdentity(at: picker.selected) == AnyHashable(SurfaceID(raw: 3)))
+    }
+
     @Test func whenTheSelectedAgentLeaves_theNextOneIsSelected() {
         let picker = AgentPickerOverlay(
             items: closableFamily, onScreen: SurfaceID(raw: 1), onFocus: { _ in }, onClose: { _ in }, onDismiss: {})

@@ -14,17 +14,20 @@ final class AgentPickerOverlay: PaletteOverlay {
     private let onFocus: (SurfaceID) -> Void
     private let onClose: (SurfaceID) -> Void
     private var onScreen: SurfaceID?
+    // Opening the picker puts a shown float away, so the agent you were on may no longer be the one on screen.
+    private let leaving: SurfaceID?
     private var items: [SidebarAgentItem]
     private var rows: [Row] = []
     private var closing: SurfaceID?
 
     init(
         items: [SidebarAgentItem], machines: [(id: String?, name: String)] = [], onScreen: SurfaceID? = nil,
-        onFocus: @escaping (SurfaceID) -> Void, onClose: @escaping (SurfaceID) -> Void,
+        leaving: SurfaceID? = nil, onFocus: @escaping (SurfaceID) -> Void, onClose: @escaping (SurfaceID) -> Void,
         presentsSample: Bool = false, onDismiss: @escaping () -> Void
     ) {
         self.items = Self.shown(items, machines: machines)
         self.onScreen = onScreen
+        self.leaving = leaving
         self.onFocus = onFocus
         self.onClose = onClose
         super.init(
@@ -126,7 +129,7 @@ final class AgentPickerOverlay: PaletteOverlay {
         let selectable = rows.indices.filter { isSelectable(at: $0) }
         let query = currentQuery.trimmingCharacters(in: .whitespaces)
         guard query.isEmpty else { return selectable.first { matches(query, at: $0) } ?? selectable.first ?? 0 }
-        let elsewhere = selectable.filter { !isOnScreen(at: $0) }
+        let elsewhere = selectable.filter { !isLeaving(at: $0) }
         return elsewhere.first { isWaiting(at: $0) } ?? elsewhere.first ?? selectable.first ?? 0
     }
 
@@ -140,9 +143,9 @@ final class AgentPickerOverlay: PaletteOverlay {
         return item.isWaiting
     }
 
-    private func isOnScreen(at index: Int) -> Bool {
+    private func isLeaving(at index: Int) -> Bool {
         guard case .agent(let item) = rows[index] else { return false }
-        return item.id == onScreen
+        return item.id == (items.contains { $0.id == leaving } ? leaving : onScreen)
     }
 
     override func emptyText(for query: String) -> String {
