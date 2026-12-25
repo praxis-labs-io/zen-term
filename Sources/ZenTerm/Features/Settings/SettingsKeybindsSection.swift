@@ -74,6 +74,8 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
     private weak var capturingRow: KeybindRow?
     private weak var resetAllMessage: ResetFlashLabel?
     private var configObserver: NSObjectProtocol?
+    private var scrollObserver: NSObjectProtocol?
+    private var voiceOverObserver: NSKeyValueObservation?
 
     init(capturer: KeybindCapturing?) {
         recorder = ShortcutRecorder(capturer: capturer)
@@ -87,6 +89,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
     }
 
     isolated deinit {
+        if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
         if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
     }
 
@@ -119,14 +122,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
             group.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true
             if let previous { rowsStack.setCustomSpacing(SettingsDetail.groupGap, after: previous) }
             for action in actions {
-                let row = KeybindRow(action: action, title: CommandCatalog.title(for: action))
-                row.chip.onActivate = { [weak self, weak row] in row.map { self?.beginCapture(for: $0) } }
-                row.chip.onRemove = { [weak self, weak row] in row.map { self?.remove($0) } }
-                row.chip.onArrowUp = { [weak self, weak row] in row.map { self?.moveFocus(from: $0.chip, delta: -1) } }
-                row.chip.onArrowDown = { [weak self, weak row] in row.map { self?.moveFocus(from: $0.chip, delta: 1) } }
-                row.chip.onTab = { [weak self, weak row] in row.map { self?.moveTab(from: $0.chip, delta: 1) } }
-                row.chip.onBacktab = { [weak self, weak row] in row.map { self?.moveTab(from: $0.chip, delta: -1) } }
-                row.chip.onExitToNav = { [weak self] in self?.onExitToNav?() }
+                let row = KeybindRow(action: action)
                 rows.append(row)
                 group.contentStack.addArrangedSubview(row)
                 row.widthAnchor.constraint(equalTo: group.contentStack.widthAnchor).isActive = true
@@ -157,16 +153,59 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
 
         let scroll = SettingsDetail.scroll(for: rowsStack)
         detailScroll = scroll
-        refreshRows()
+        let initialCount = Int(ceil(ChromeMetrics.Modal.settingsHeight / ChromeMetrics.Height.settingsRow))
+        let count = NSWorkspace.shared.isVoiceOverEnabled ? rows.count : initialCount
+        for row in rows.prefix(count) { prepare(row) }
+        for row in rows.dropFirst(count) where hasDiagnostic(row) { prepare(row) }
+        voiceOverObserver = NSWorkspace.shared.observe(\.isVoiceOverEnabled) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                guard let self, NSWorkspace.shared.isVoiceOverEnabled else { return }
+                for row in self.rows { self.prepare(row) }
+            }
+        }
+        scroll.contentView.postsBoundsChangedNotifications = true
+        scrollObserver = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.prepareViewport() }
+        }
         return scroll
     }
 
-    func detailStops() -> [NSView] { rows.map(\.chip) + [resetAllButton].compactMap { $0 } }
+    func detailStops() -> [NSView] { rows.compactMap(\.chip) + [resetAllButton].compactMap { $0 } }
 
-    func sectionWillHide() { recorder.end() }
+    func sectionWillHide() {
+        if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
+        scrollObserver = nil
+        voiceOverObserver = nil
+        recorder.end()
+        rows = []
+    }
+
+    private func prepareViewport() {
+        guard let scroll = detailScroll, let document = scroll.documentView else { return }
+        let viewport = scroll.documentVisibleRect.insetBy(dx: 0, dy: -ChromeMetrics.Height.settingsRow)
+        for row in rows where row.chip == nil && viewport.intersects(row.convert(row.bounds, to: document)) {
+            prepare(row)
+        }
+    }
+
+    private func prepare(_ row: KeybindRow) {
+        guard row.chip == nil else { return }
+        let chip = KeybindChip()
+        row.install(chip)
+        chip.onActivate = { [weak self, weak row] in row.map { self?.beginCapture(for: $0) } }
+        chip.onRemove = { [weak self, weak row] in row.map { self?.remove($0) } }
+        chip.onArrowUp = { [weak self, weak chip] in chip.map { self?.moveFocus(from: $0, delta: -1) } }
+        chip.onArrowDown = { [weak self, weak chip] in chip.map { self?.moveFocus(from: $0, delta: 1) } }
+        chip.onTab = { [weak self, weak chip] in chip.map { self?.moveTab(from: $0, delta: 1) } }
+        chip.onBacktab = { [weak self, weak chip] in chip.map { self?.moveTab(from: $0, delta: -1) } }
+        chip.onExitToNav = { [weak self] in self?.onExitToNav?() }
+        refresh(row)
+    }
 
     private func beginCapture(for row: KeybindRow) {
-        guard !recorder.isSaving else { return }
+        guard !recorder.isSaving, let chip = row.chip else { return }
         guard recorder.isAvailable else {
             row.showMessage(ShortcutCapture.unavailableMessage)
             return
@@ -176,7 +215,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
         row.setCapturing(true)
         capturingRow = row
         recorder.begin(
-            over: detailScroll?.superview, near: row.chip, action: row.action,
+            over: detailScroll?.superview, near: chip, action: row.action,
             onSaved: { [weak self, weak row] edit, displaced in
                 self?.didSave(edit, displaced: displaced, on: row)
             },
@@ -229,7 +268,9 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
 
     private func didFail(_ failure: ShortcutWriter.Failure, on row: KeybindRow?) {
         reloadRows()
-        (row ?? rows.first)?.showMessage(failure.message, kind: .failure)
+        guard let target = row ?? rows.first else { return }
+        prepare(target)
+        target.showMessage(failure.message, kind: .failure)
     }
 
     private func showSavedRows() {
@@ -242,6 +283,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
         _ displaced: ShortcutWriter.Displacement, to winner: ReservedChord
     ) {
         guard let ownerRow = rows.first(where: { $0.action == displaced.owner }) else { return }
+        prepare(ownerRow)
         let lost = displaced.chord.displayGlyph
         let winnerTitle = CommandCatalog.title(for: winner)
         let landed = displayedChord(for: displaced.owner)?.displayGlyph
@@ -253,37 +295,51 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
 
     /// Leaves `.failure` messages alone: a refresh doesn't resolve a write that failed.
     private func refreshRows() {
-        let diagnostics = GeneralConfig.current.configDiagnostics
         for row in rows {
-            row.render(currentShortcut: displayedChord(for: row.action)?.displayGlyph ?? "")
-            guard row.messageKind != .failure else { continue }
-            let diagnostic = diagnostics.first { $0.scope == .keybind(row.action) }
-            row.showMessage(
-                diagnostic?.message, kind: (diagnostic?.isChordConflict ?? false) ? .explanation : .diagnostic)
+            if row.chip != nil {
+                refresh(row)
+            } else if hasDiagnostic(row) {
+                prepare(row)
+            }
         }
+    }
+
+    private func hasDiagnostic(_ row: KeybindRow) -> Bool {
+        GeneralConfig.current.configDiagnostics.contains { $0.scope == .keybind(row.action) }
+    }
+
+    private func refresh(_ row: KeybindRow) {
+        row.render(currentShortcut: displayedChord(for: row.action)?.displayGlyph ?? "")
+        guard row.messageKind != .failure else { return }
+        let diagnostic = GeneralConfig.current.configDiagnostics.first { $0.scope == .keybind(row.action) }
+        row.showMessage(
+            diagnostic?.message, kind: (diagnostic?.isChordConflict ?? false) ? .explanation : .diagnostic)
     }
 
     private func displayedChord(for action: ReservedChord) -> Chord? {
         Chord.displayed(action, in: desired.binds)
     }
 
-    private func moveFocus(from view: NSView, delta: Int) {
+    private func moveFocus(from view: NSView, delta: Int, wrap: Bool = false) {
+        let index = view === resetAllButton ? rows.count : rows.firstIndex { $0.chip === view }
+        guard let index else { return }
+        if wrap, delta < 0, index == 0 {
+            onExitToNav?()
+            return
+        }
+        if let next = KeyboardFocus.step(from: index, delta: delta, count: rows.count + 1, wrap: wrap),
+            rows.indices.contains(next)
+        {
+            prepare(rows[next])
+        }
         let stops = detailStops()
         guard let anchor = stops.firstIndex(where: { $0 === view }) else { return }
-        SettingsDetail.moveFocus(stops: stops, from: anchor, delta: delta) { [rows] target in
+        SettingsDetail.moveFocus(stops: stops, from: anchor, delta: delta, wrap: wrap) { [rows] target in
             rows.first { $0.chip === target } ?? target
         }
     }
 
     private func moveTab(from view: NSView, delta: Int) {
-        let stops = detailStops()
-        guard let anchor = stops.firstIndex(where: { $0 === view }) else { return }
-        if delta < 0, anchor == 0 {
-            onExitToNav?()
-            return
-        }
-        SettingsDetail.moveFocus(stops: stops, from: anchor, delta: delta, wrap: true) { [rows] target in
-            rows.first { $0.chip === target } ?? target
-        }
+        moveFocus(from: view, delta: delta, wrap: true)
     }
 }
