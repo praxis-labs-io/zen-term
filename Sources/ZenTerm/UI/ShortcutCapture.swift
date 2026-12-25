@@ -19,11 +19,6 @@ final class ShortcutCapture {
         "\(chord.displayGlyph) is already bound to \(CommandCatalog.title(for: owner))."
     }
 
-    static func canDisplace(_ owner: ReservedChord) -> Bool {
-        guard case .toggleToolFloat(let id) = owner else { return true }
-        return ToolFloat.isBuiltIn(id)
-    }
-
     private let capturer: KeybindCapturing?
     private(set) var bubble: KeybindHintBubble?
     private var backdrop: NSView?
@@ -56,14 +51,12 @@ final class ShortcutCapture {
         default: break
         }
         guard let chord = Chord(event: event) else { return nil }
-        let otherBindings = keymap.filter { $0.key != chord }
-        if let refusal = refusal(of: chord, ownAction: ownAction, keymap: otherBindings) {
-            return .refuse(refusal)
+        if let reason = refusal(of: chord, ownAction: ownAction, keymap: [:]) { return .refuse(reason) }
+        guard let owner = keymap[chord], owner != ownAction else { return .accept(chord) }
+        guard canTake, let ownAction, ShortcutWriter.canRemove(ownAction), ShortcutWriter.canRemove(owner) else {
+            return .refuse(takenMessage(chord, by: owner))
         }
-        if let owner = keymap[chord], owner != ownAction {
-            return canTake && canDisplace(owner) ? .conflict(chord, owner) : .refuse(takenMessage(chord, by: owner))
-        }
-        return .accept(chord)
+        return .conflict(chord, owner)
     }
 
     private static let forwardDeleteKeyCode: UInt16 = 117
@@ -116,11 +109,7 @@ final class ShortcutCapture {
     private func apply(_ verdict: Verdict, then onVerdict: (Verdict) -> Void) {
         switch verdict {
         case .preview(let glyph):
-            if let pendingConflict {
-                bubble?.setPreview(pendingConflict.0.displayGlyph)
-            } else {
-                bubble?.setPreview(glyph)
-            }
+            bubble?.setPreview(pendingConflict?.0.displayGlyph ?? glyph)
         case .refuse(let reason):
             pendingConflict = nil
             showRefusal(reason)

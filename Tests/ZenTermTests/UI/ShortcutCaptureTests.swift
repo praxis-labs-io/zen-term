@@ -67,10 +67,15 @@ struct ShortcutCaptureTests {
         #expect(
             try judge(.chord("t", .command, keyCode: 17), ownAction: .closePane)
                 == .conflict(Chord(command: true, key: "t"), .newTab))
-        #expect(
-            try judge(.chord("t", .command, keyCode: 17))
-                == .conflict(Chord(command: true, key: "t"), .newTab),
-            "a new float owns no chord yet")
+    }
+
+    @Test func aFloatCannotTakeACommandShortcut() throws {
+        let chord = Chord(command: true, key: "t")
+        for action: ReservedChord? in [nil, .toggleToolFloat("external")] {
+            #expect(
+                try judge(.chord("t", .command, keyCode: 17), ownAction: action)
+                    == .refuse(ShortcutCapture.takenMessage(chord, by: .newTab)))
+        }
     }
 
     @Test func return_takesAPendingChord() throws {
@@ -84,7 +89,6 @@ struct ShortcutCaptureTests {
     @Test func aConfigToolFloat_staysRefused() throws {
         let owner: ReservedChord = .toggleToolFloat("external")
         let chord = Chord(command: true, key: "t")
-        #expect(ShortcutCapture.canDisplace(owner) == false)
         #expect(
             ShortcutCapture.judge(
                 try TypedKey.chord("t", .command, keyCode: 17).event(), ownAction: .closePane,

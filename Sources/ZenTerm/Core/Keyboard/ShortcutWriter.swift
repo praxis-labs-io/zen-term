@@ -47,13 +47,11 @@ enum ShortcutWriter {
         case .take(let chord, from: let owner):
             let currentOwner = config.keymap[chord]
             if let currentOwner, currentOwner != action {
-                guard currentOwner == owner, ShortcutCapture.canDisplace(currentOwner) else {
+                guard currentOwner == owner, canRemove(currentOwner) else {
                     throw Failure(message: ShortcutCapture.takenMessage(chord, by: currentOwner))
                 }
             }
-            if let reason = ShortcutCapture.refusal(
-                of: chord, ownAction: action, keymap: config.keymap.filter { $0.key != chord }
-            ) {
+            if let reason = ShortcutCapture.refusal(of: chord, ownAction: action, keymap: [:]) {
                 throw Failure(message: reason)
             }
             guard KeyboardLayout.canType(chord) else { throw Failure(message: ShortcutCapture.unwritableMessage) }
@@ -61,11 +59,12 @@ enum ShortcutWriter {
                 overrides.bind(action, to: [chord])
                 return (overrides, nil)
             }
-            let remaining = config.keymap.compactMap { key, value in
-                value == owner && key != chord ? key : nil
+            let remaining = overrides.chords(of: owner).subtracting([chord])
+            if remaining.isEmpty {
+                overrides.unbind(owner)
+            } else {
+                overrides.bind(owner, to: remaining)
             }
-            overrides.unbind(owner)
-            if !remaining.isEmpty { overrides.bind(owner, to: remaining) }
             overrides.bind(action, to: [chord])
             return (overrides, .init(chord: chord, owner: owner))
         case .clear:

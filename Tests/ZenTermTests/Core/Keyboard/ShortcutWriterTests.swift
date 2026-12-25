@@ -145,6 +145,7 @@ struct ShortcutWriterTests {
     @Test func save_aFailedTake_changesNeitherCommand() async throws {
         let root = try makeRoot(config: "keybind = split_vertical=cmd+d\n")
         defer { try? FileManager.default.removeItem(at: root) }
+        let before = GeneralConfig.current.keymap
         let file = root.appendingPathComponent("file")
         try Data().write(to: file)
         ConfigLoader.defaultRootOverrideForTesting = file
@@ -160,7 +161,7 @@ struct ShortcutWriterTests {
             return
         }
         #expect(failure.message.hasPrefix("Couldn't write config: "))
-        #expect(GeneralConfig.current.keymap[Self.splitVerticalDefault] == .splitVertical)
+        #expect(GeneralConfig.current.keymap == before)
     }
 
     @Test func reset_toADefaultAToolFloatHolds_isRefusedByName() {
