@@ -45,6 +45,14 @@ enum SettingsDetail {
     static let rowGap = ChromeMetrics.Spacing.s4
     static let groupGap = ChromeMetrics.Spacing.s20
 
+    static func footerHint(_ text: String) -> NSTextField {
+        let hint = NSTextField(labelWithString: text)
+        hint.font = ChromeType.font(.caption, weight: .medium)
+        hint.textColor = Theme.current.chrome.ink(.muted)
+        hint.setContentHuggingPriority(.required, for: .horizontal)
+        return hint
+    }
+
     static func reorderHint() -> NSTextField {
         // swiftlint:disable:next shortcut_in_copy - Settings matches these keys itself, and no keymap entry rebinds them
         let hint = NSTextField(labelWithString: "⌥↑ ⌥↓ to reorder")
@@ -77,6 +85,7 @@ enum SettingsDetail {
 
 final class ResetFlashLabel: NSTextField, ThemeReapplying {
     private var hideTimer: DispatchWorkItem?
+    var onVisibilityChange: ((Bool) -> Void)?
 
     init() {
         super.init(frame: .zero)
@@ -94,7 +103,11 @@ final class ResetFlashLabel: NSTextField, ThemeReapplying {
     func flash(_ text: String) {
         stringValue = text
         isHidden = false
-        let hide = DispatchWorkItem { [weak self] in self?.isHidden = true }
+        onVisibilityChange?(true)
+        let hide = DispatchWorkItem { [weak self] in
+            self?.isHidden = true
+            self?.onVisibilityChange?(false)
+        }
         hideTimer?.cancel()
         hideTimer = hide
         DispatchQueue.main.asyncAfter(deadline: .now() + Motion.Linger.notice, execute: hide)

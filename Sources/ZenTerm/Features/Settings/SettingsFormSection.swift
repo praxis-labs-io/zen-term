@@ -2,6 +2,7 @@ import AppKit
 
 class SettingsFormSection: SettingsSection {
     var landing: SettingsLanding { .top }
+    var footerHint: String? { nil }
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)?
 
@@ -43,13 +44,15 @@ class SettingsFormSection: SettingsSection {
         let resetAllButton = AppButton(title: "Reset \(navTitle)", variant: .muted)
         let resetAllMessage = ResetFlashLabel()
         self.resetAllMessage = resetAllMessage
+        let footerHint = footerHint.map { SettingsDetail.footerHint($0) }
+        resetAllMessage.onVisibilityChange = { [weak footerHint] visible in footerHint?.isHidden = visible }
         resetAllButton.isKeyboardFocusable = true
         resetAllButton.onArrowUp = { [weak self] in self?.moveFocus(-1) }
         resetAllButton.onArrowLeft = { [weak self] in self?.onExitToNav?() }
         resetAllButton.onTab = { [weak self] in self?.moveTab(1) }
         resetAllButton.onBacktab = { [weak self] in self?.moveTab(-1) }
         resetAllButton.onTap = { [weak self] in self?.resetAll() }
-        footer = ModalActionBar(leading: [resetAllButton], trailing: [resetAllMessage])
+        footer = ModalActionBar(leading: [resetAllButton], trailing: [footerHint, resetAllMessage].compactMap { $0 })
         stops.append(resetAllButton)
 
         let scroll = SettingsDetail.scroll(for: stack)
@@ -117,6 +120,37 @@ class SettingsFormSection: SettingsSection {
             })
     }
 
+    func addStepperRow(
+        key: String, caption: String, blurb: String?, range: ClosedRange<Double>, step: Double, unit: String,
+        read: @escaping (GeneralConfig) -> Double,
+        writeValue: @escaping (Double) -> String = { LayoutFormat.number(CGFloat($0)) },
+        accessibilityLabel: String? = nil
+    ) {
+        scalarKeys.append(key)
+        let stepper = NumberStepper(
+            range: range, step: step, unit: unit, value: read(GeneralConfig.current),
+            accessibilityLabel: accessibilityLabel ?? caption)
+        stepper.onChange = { [weak self, weak stepper] value in
+            guard let self, stepper != nil else { return }
+            self.write(key, writeValue(value), row: key)
+        }
+        stepper.onInvalid = { [weak self] _ in
+            let message = self?.rangeMessage(CGFloat(range.lowerBound)...CGFloat(range.upperBound))
+            self?.rowFor(key)?.showMessage(message ?? "Enter a valid number.")
+        }
+        addRow(
+            key: key, caption: caption, description: blurb, control: stepper, focusStop: stepper.field, width: nil,
+            refresh: { [weak stepper] in stepper?.setValue(read(GeneralConfig.current)) })
+    }
+
+    func addPreview(_ view: NSView, refresh: @escaping () -> Void) {
+        guard let stack = groupStack else { return }
+        view.translatesAutoresizingMaskIntoConstraints = false
+        stack.addArrangedSubview(view)
+        view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        refreshers.append(refresh)
+    }
+
     func addSegmentedRow(
         key: String, caption: String, blurb: String?, options: [String],
         read: @escaping (GeneralConfig) -> Int, token: @escaping (Int) -> String
@@ -171,7 +205,6 @@ class SettingsFormSection: SettingsSection {
             })
     }
 
-    /// Opt-in: theme and accent rows resolve keys through their catalogs, and registering them would widen Reset-all.
     func registerScalarKey(_ key: String) {
         scalarKeys.append(key)
     }
@@ -210,6 +243,12 @@ class SettingsFormSection: SettingsSection {
             box.onArrowLeft = { [weak self] in self?.onExitToNav?() }
             box.onTab = { [weak self] in self?.moveTab(1) }
             box.onBacktab = { [weak self] in self?.moveTab(-1) }
+        case let stepper as NumberStepper:
+            stepper.field.onArrowUp = { [weak self] in self?.moveFocus(-1) }
+            stepper.field.onArrowDown = { [weak self] in self?.moveFocus(1) }
+            stepper.field.onArrowLeft = { [weak self] in self?.onExitToNav?() }
+            stepper.field.onTab = { [weak self] in self?.moveTab(1) }
+            stepper.field.onBacktab = { [weak self] in self?.moveTab(-1) }
         case let seg as SegmentedControl:
             seg.onArrowUp = { [weak self] in self?.moveFocus(-1) }
             seg.onArrowDown = { [weak self] in self?.moveFocus(1) }

@@ -34,10 +34,10 @@ final class SettingsGeneralSection: SettingsFormSection {
                 options: Self.dismissalTitles,
                 read: { Self.dismissalIndex($0.completionToast) },
                 token: { LayoutFormat.toastDismissalToken(Self.dismissals[$0]) })
-            self.addNumericRow(
+            self.addStepperRow(
                 key: "toast-duration", caption: "How long an Auto notice stays up",
-                blurb: "Seconds", range: 1...60,
-                read: { CGFloat($0.toastDuration) })
+                blurb: nil, range: 1...60, step: 1, unit: "s",
+                read: { $0.toastDuration })
         }
         addGroup("Keep Awake") {
             self.addToggleRow(
@@ -49,10 +49,10 @@ final class SettingsGeneralSection: SettingsFormSection {
                 options: Self.batteryStopTitles,
                 read: { Self.batteryStopIndex($0.keepAwakeBatteryStop) },
                 token: { LayoutFormat.batteryStopToken(GeneralConfig.keepAwakeBatteryStops[$0]) })
-            self.addNumericRow(
+            self.addStepperRow(
                 key: "keep-awake-grace", caption: "Wait after agents finish",
-                blurb: "Seconds", range: 0...600,
-                read: { CGFloat($0.keepAwakeGrace) }, integer: true)
+                blurb: nil, range: 0...600, step: 1, unit: "s",
+                read: { $0.keepAwakeGrace })
         }
         addGroup("Menu Bar") {
             self.addToggleRow(
