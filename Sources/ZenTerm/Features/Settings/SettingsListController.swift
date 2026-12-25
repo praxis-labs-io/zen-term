@@ -6,14 +6,12 @@ final class SettingsListController {
     private(set) var rows: [SettingsFocusRow] = []
     var addButton: AppButton? { didSet { wireAddButton() } }
     private var isReordering = false
-    private let groupTitle: String
     var onExitToNav: (() -> Void)?
     var onReorder: ((_ row: SettingsFocusRow, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)? {
         didSet { for row in rows { wire(row) } }
     }
 
-    init(title: String = "", addButton: AppButton? = nil) {
-        groupTitle = title
+    init(addButton: AppButton? = nil) {
         self.addButton = addButton
         fillSlide = RowFillSlide(host: rowsStack)
         rowsStack.orientation = .vertical

@@ -17,7 +17,7 @@ final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
 
     private let cards: MachineCards.Host?
     private let machines: () -> [TerminalKit.Machine]
-    private let list = SettingsListController(title: "Machines")
+    private let list = SettingsListController()
     private var shown: [TerminalKit.Machine] = []
     private var observer: NSObjectProtocol?
     private weak var openHint: NSView?

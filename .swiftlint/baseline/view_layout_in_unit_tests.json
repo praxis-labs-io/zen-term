@@ -68,7 +68,6 @@
 {"file":"Tests/ZenTermTests/Features/Panes/SplitDividerTests.swift","text":"        controller.canvasView.layoutSubtreeIfNeeded()","character":31},
 {"file":"Tests/ZenTermTests/Features/Panes/SplitDividerTests.swift","text":"        view.subviews.flatMap { ($0 as? SplitDivider).map { [$0] } ?? dividers(in: $0) }","character":13},
 {"file":"Tests/ZenTermTests/Features/Panes/SplitGridHoldTests.swift","text":"        root.layoutSubtreeIfNeeded()","character":14},
-{"file":"Tests/ZenTermTests/Features/Settings/SettingsWorkspacesProbeTests.swift","text":"        func descendants(of view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + descendants(of: $0) } }","character":61},
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarControllerRevealTests.swift","text":"        container.layoutSubtreeIfNeeded()","character":19},
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarControllerRevealTests.swift","text":"        container.layoutSubtreeIfNeeded()","character":19},
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarEdgeRevealTests.swift","text":"        container.layoutSubtreeIfNeeded()","character":19},

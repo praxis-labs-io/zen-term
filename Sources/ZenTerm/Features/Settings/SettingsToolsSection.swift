@@ -33,7 +33,7 @@ final class SettingsToolsSection: SettingsSection, SettingsCountReporting {
         }
     }
 
-    private let list = SettingsListController(title: "Tools")
+    private let list = SettingsListController()
     private var configObserver: NSObjectProtocol?
     private weak var reorderHint: NSTextField?
     private weak var openHint: NSView?

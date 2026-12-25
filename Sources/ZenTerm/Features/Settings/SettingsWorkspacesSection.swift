@@ -31,7 +31,7 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
         }
     }
 
-    private let list = SettingsListController(title: "Workspaces")
+    private let list = SettingsListController()
     private weak var reorderHint: NSTextField?
     private weak var openHint: NSView?
     private var mountGeneration = 0
@@ -132,8 +132,9 @@ final class WorkspaceRow: SettingsFocusRow {
         super.init(
             Content(
                 title: workspace.title, subtitle: PathDisplay.abbreviatingHome(workspace.path.path),
-                subtitleTruncation: .byTruncatingMiddle, subtitleFace: .mono, trailing: .chevron),
-            accessories: [badge, IconBadge(process: .workspace, size: .small)])
+                subtitleTruncation: .byTruncatingMiddle, subtitleFace: .mono,
+                leading: .process(.workspace), trailing: .chevron),
+            accessories: [badge])
         applyGitStatus()
     }
 
