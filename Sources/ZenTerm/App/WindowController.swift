@@ -1551,6 +1551,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 return
             case .toggleRepoPicker, .toggleCommandPalette, .toggleAgentPicker, .movePaneTo, .moveTabTo, .openSettings,
                 .toggleToolFloat, .reportIssue, .newTool:
+                if modal.kind == .settings, let settings = modal.overlay as? SettingsOverlay {
+                    settings.leave { [weak self] in self?.handle(chord) }
+                    return
+                }
                 guard !modal.kind.isForm else { return }
                 forms.closingModalKind = modal.kind
                 if !(modal.overlay is PaletteOverlay && chord.opensPalette) { closeModal() }
