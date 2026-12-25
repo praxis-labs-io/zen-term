@@ -107,8 +107,8 @@ struct SettingsMachinesSectionTests {
 
         try #require(rows(in: detail).last).onChoose()
 
-        let form = try #require(shown.cards.last as? MachineFormOverlay)
-        #expect(form.connectionForTesting.address == "box")
+        #expect(shown.cards.isEmpty)
+        #expect(section.editingMachineID == "c2")
     }
 
     @Test func theStopsAreTheRows_thenTheSameAddButtonAfterARebuild() throws {
