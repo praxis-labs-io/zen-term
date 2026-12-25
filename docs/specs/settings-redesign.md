@@ -47,8 +47,8 @@ fall between steps. The control knows nothing about percent: Settings converts a
 
 ### Color swatches
 
-A row of dots with the rest behind a more button, which opens the existing swatch list. For the accent color the row holds
-Theme Default and six theme hues. Bright hues, black and white sit behind the button.
+The accent row shows six theme hues. More holds bright hues, black and white. The theme's accent is selected
+when there is no override. Choosing that color clears the override. Left and Right select colors in display order.
 
 ## Pages
 

@@ -9,7 +9,6 @@ final class SettingsAppearanceSection: SettingsFormSection {
     private weak var accentPicker: ColorSwatchPicker?
     private weak var iconStyleSegmented: SegmentedControl?
 
-    private static let accentSlots: [AccentSlot?] = [nil] + AccentSlot.allCases
     static let iconStyleOptions = GeneralConfig.IconStyle.allCases.map(\.displayName)
 
     override func populate() {
@@ -163,33 +162,23 @@ final class SettingsAppearanceSection: SettingsFormSection {
 
     private func accentSwatches() -> [ColorSwatch] {
         let theme = Theme.current
-        return Self.accentSlots.map { slot in
-            let name = slot?.displayName ?? "Theme Default"
-            let resolved = (slot ?? theme.themeAccent).color(in: theme.terminal)
-            return ColorSwatch(name: name, color: resolved.nsColor)
+        return AccentSlot.allCases.map { slot in
+            ColorSwatch(name: slot.displayName, color: slot.color(in: theme.terminal).nsColor)
         }
     }
 
     private func hiddenAccentNames() -> Set<String> {
-        Set(
-            Self.accentSlots.compactMap { slot in
-                guard let slot, slot == .black || slot == .white || slot.isBright else { return nil }
-                return slot.displayName
-            })
+        Set(AccentSlot.allCases.filter { $0 == .black || $0 == .white || $0.isBright }.map(\.displayName))
     }
 
     private func currentAccentName() -> String {
-        Self.accentSlots[currentAccentIndex()]?.displayName ?? "Theme Default"
-    }
-
-    private func currentAccentIndex() -> Int {
-        let slot = GeneralConfig.current.accentColor
-        return Self.accentSlots.firstIndex { $0 == slot } ?? 0
+        (GeneralConfig.current.accentColor ?? Theme.current.themeAccent).displayName
     }
 
     private func selectAccent(_ name: String) {
-        guard let slot = Self.accentSlots.first(where: { ($0?.displayName ?? "Theme Default") == name }) else { return }
-        writeOrRemove("accent-color", slot?.rawValue, row: "accent-color")
+        guard let slot = AccentSlot.allCases.first(where: { $0.displayName == name }) else { return }
+        let value = slot == Theme.current.themeAccent ? nil : slot.rawValue
+        writeOrRemove("accent-color", value, row: "accent-color")
     }
 
     private func refreshAccentRow() {

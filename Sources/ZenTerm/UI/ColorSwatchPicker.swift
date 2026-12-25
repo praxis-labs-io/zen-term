@@ -13,38 +13,26 @@ struct ColorSwatchSelection: Equatable {
     let names: [String]
     let hiddenNames: Set<String>
     private(set) var selectedIndex: Int
-    private(set) var cursorIndex: Int
 
     init(names: [String], selectedName: String, hiddenNames: Set<String> = []) {
-        self.names = names
+        self.names = names.filter { !hiddenNames.contains($0) } + names.filter(hiddenNames.contains)
         self.hiddenNames = hiddenNames
-        let index = names.firstIndex(of: selectedName) ?? 0
-        selectedIndex = min(index, max(names.count - 1, 0))
-        cursorIndex = selectedIndex
+        selectedIndex = self.names.firstIndex(of: selectedName) ?? 0
     }
 
     var selectedName: String? { names.indices.contains(selectedIndex) ? names[selectedIndex] : nil }
-    var cursorName: String? { names.indices.contains(cursorIndex) ? names[cursorIndex] : nil }
     var selectedIsHidden: Bool { selectedName.map(hiddenNames.contains) ?? false }
-    var cursorIsHidden: Bool { cursorName.map(hiddenNames.contains) ?? false }
 
     mutating func move(_ delta: Int) -> Bool {
-        let next = cursorIndex + delta
+        let next = selectedIndex + delta
         guard names.indices.contains(next) else { return false }
-        cursorIndex = next
+        selectedIndex = next
         return true
-    }
-
-    mutating func selectCursor() -> String? {
-        guard names.indices.contains(cursorIndex) else { return nil }
-        selectedIndex = cursorIndex
-        return names[cursorIndex]
     }
 
     mutating func select(_ name: String) -> Bool {
         guard let index = names.firstIndex(of: name) else { return false }
         selectedIndex = index
-        cursorIndex = index
         return true
     }
 }
@@ -83,7 +71,6 @@ final class ColorSwatchPicker: PickerAnchor {
     private final class Dot: TooltipTarget {
         private var swatch: ColorSwatch?
         private var selected = false
-        private var cursor = false
         private let moreGlyph: NSImageView?
 
         init(swatch: ColorSwatch? = nil) {
@@ -113,10 +100,9 @@ final class ColorSwatchPicker: PickerAnchor {
 
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-        func setState(selected: Bool, cursor: Bool, swatch: ColorSwatch?) {
+        func setState(selected: Bool, swatch: ColorSwatch?) {
             self.swatch = swatch
             self.selected = selected
-            self.cursor = cursor
             if let glyph = moreGlyph {
                 glyph.isHidden = swatch != nil
                 glyph.contentTintColor = Theme.current.chrome.ink(.subtle)
@@ -142,7 +128,6 @@ final class ColorSwatchPicker: PickerAnchor {
             }
             ring(chrome.fill(alpha: ChromeTheme.swatchRing), outset: -ChromeMetrics.Border.width / 2)
             if selected { ring(chrome.foreground.nsColor, outset: ChromeMetrics.Spacing.s2) }
-            if cursor { ring(chrome.focusRing, outset: ChromeMetrics.Spacing.s4) }
         }
     }
 
@@ -204,7 +189,7 @@ final class ColorSwatchPicker: PickerAnchor {
     }
 
     func setSwatches(_ updated: [ColorSwatch]) {
-        guard updated.map(\.name) == selection.names else { return }
+        guard updated.map(\.name) == swatches.map(\.name) else { return }
         swatches = updated
         for (index, swatch) in visibleSwatches.enumerated() {
             dots[index].swatch = swatch
@@ -243,16 +228,16 @@ final class ColorSwatchPicker: PickerAnchor {
             return
         }
         switch KeyboardFocus.key(for: event) {
-        case .left where selection.cursorIndex == 0 && onArrowLeft != nil:
+        case .left where selection.selectedIndex == 0 && onArrowLeft != nil:
             onArrowLeft?()
         case .left:
-            moveCursor(-1)
+            moveSelection(-1)
         case .right:
-            moveCursor(1)
+            moveSelection(1)
         case .up: onArrowUp?()
         case .down: onArrowDown?()
         case .activate:
-            commitCursor()
+            openMore()
         case .tab(let shift) where onTab != nil || onBacktab != nil:
             shift ? onBacktab?() : onTab?()
         default:
@@ -279,7 +264,8 @@ final class ColorSwatchPicker: PickerAnchor {
     }
 
     override func accessibilityPerformPress() -> Bool {
-        commitCursor()
+        guard !hiddenSwatches.isEmpty else { return false }
+        openMore()
         return true
     }
 
@@ -321,36 +307,16 @@ final class ColorSwatchPicker: PickerAnchor {
 
     private func restyleDots() {
         let selected = selection.selectedName
-        let cursor = selection.cursorName
-        let cursorIsVisible = hasKeyboardFocus
         for entry in dots {
-            entry.dot.setState(
-                selected: entry.swatch.name == selected,
-                cursor: cursorIsVisible && entry.swatch.name == cursor, swatch: entry.swatch)
+            entry.dot.setState(selected: entry.swatch.name == selected, swatch: entry.swatch)
         }
-        let previewName: String?
-        if cursorIsVisible && selection.cursorIsHidden {
-            previewName = cursor
-        } else if selection.selectedIsHidden {
-            previewName = selected
-        } else {
-            previewName = nil
-        }
-        more.setState(
-            selected: selection.selectedIsHidden,
-            cursor: cursorIsVisible && selection.cursorIsHidden,
-            swatch: swatches.first { $0.name == previewName })
-        setAccessibilityValue(cursor == selected ? selected : "Focused \(cursor ?? "")")
-        needsLayout = true
+        let hidden = hiddenSwatches.first { $0.name == selected }
+        more.setState(selected: selection.selectedIsHidden, swatch: hidden)
+        setAccessibilityValue(selected)
     }
 
-    private func moveCursor(_ delta: Int) {
-        guard selection.move(delta) else { return }
-        restyleDots()
-    }
-
-    private func commitCursor() {
-        guard let name = selection.selectCursor() else { return }
+    private func moveSelection(_ delta: Int) {
+        guard selection.move(delta), let name = selection.selectedName else { return }
         restyleDots()
         onChange(name)
     }
@@ -368,7 +334,7 @@ final class ColorSwatchPicker: PickerAnchor {
     }
 
     private func openMore() {
-        guard !isPopoverOpen else { return }
+        guard !isPopoverOpen, !hiddenSwatches.isEmpty else { return }
         moreRows = hiddenSwatches.map { swatch in
             let row = ListRow(moreContent(for: swatch)) { [weak self] in
                 self?.select(swatch.name)
