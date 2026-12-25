@@ -2,10 +2,12 @@ import AppKit
 
 class SettingsFormSection: SettingsSection {
     var landing: SettingsLanding { .top }
+    var footerHint: String? { nil }
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)?
 
     private weak var resetAllMessage: ResetFlashLabel?
+    private weak var footerHintLabel: NSTextField?
     private var rows: [LayoutRow] = []
     private var stops: [NSView] = []
     private var controlForKey: [String: NSView] = [:]
@@ -49,7 +51,9 @@ class SettingsFormSection: SettingsSection {
         resetAllButton.onTab = { [weak self] in self?.moveTab(1) }
         resetAllButton.onBacktab = { [weak self] in self?.moveTab(-1) }
         resetAllButton.onTap = { [weak self] in self?.resetAll() }
-        footer = ModalActionBar(leading: [resetAllButton], trailing: [resetAllMessage])
+        let hint = footerHint.map { SettingsDetail.rowLabel($0, role: .caption, ink: .muted) }
+        footerHintLabel = hint
+        footer = ModalActionBar(leading: [resetAllButton], trailing: [hint, resetAllMessage].compactMap { $0 })
         stops.append(resetAllButton)
 
         let scroll = SettingsDetail.scroll(for: stack)
@@ -59,7 +63,9 @@ class SettingsFormSection: SettingsSection {
 
     func detailStops() -> [NSView] { stops.filter { !$0.isHidden } }
 
-    func reapplyTheme() {}
+    func reapplyTheme() {
+        footerHintLabel?.textColor = Theme.current.chrome.ink(.muted)
+    }
 
     func populate() {}
 
@@ -178,21 +184,21 @@ class SettingsFormSection: SettingsSection {
 
     func addCustomRow(
         key: String, caption: String, description: String?, control: NSView, focusStop: NSView,
-        width: CGFloat?, refresh: @escaping () -> Void
+        width: CGFloat?, refresh: @escaping () -> Void, leading: NSView? = nil
     ) {
         addRow(
             key: key, caption: caption, description: description, control: control, focusStop: focusStop,
-            width: width, refresh: refresh)
+            width: width, refresh: refresh, leading: leading)
     }
 
     private func addRow(
         key: String, caption: String, description: String?, control: NSView, focusStop: NSView,
-        width: CGFloat?, refresh: @escaping () -> Void
+        width: CGFloat?, refresh: @escaping () -> Void, leading: NSView? = nil
     ) {
         guard let stack = groupStack ?? rowsStack else { return }
         let row = LayoutRow(
             caption: caption, description: description, control: control, controlWidth: width,
-            minimumControlHeight: ChromeMetrics.Height.settingsRow)
+            minimumControlHeight: ChromeMetrics.Height.settingsRow, leading: leading)
         wireControlKeyboard(control)
         rows.append(row)
         stops.append(focusStop)

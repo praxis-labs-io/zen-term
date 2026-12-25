@@ -12,13 +12,23 @@ final class LayoutRow: NSView, ThemeReapplying {
 
     init(
         caption: String, description: String?, control: NSView, controlWidth: CGFloat?,
-        minimumControlHeight: CGFloat = ChromeMetrics.Height.lg
+        minimumControlHeight: CGFloat = ChromeMetrics.Height.lg, leading: NSView? = nil
     ) {
         let label = SettingsDetail.rowLabel(caption, role: .body, ink: .normal)
 
         control.setContentHuggingPriority(.defaultHigh, for: .horizontal)
 
         let (captionColumn, descriptionNote) = LayoutRow.column(primary: label, note: description)
+        let leadingColumn: NSView = {
+            if let leading {
+                let stack = NSStackView(views: [leading, captionColumn])
+                stack.orientation = .horizontal
+                stack.alignment = .centerY
+                stack.spacing = ChromeMetrics.Spacing.s8
+                return stack
+            }
+            return captionColumn
+        }()
 
         captionLabel = label
         descriptionLabel = descriptionNote
@@ -28,7 +38,7 @@ final class LayoutRow: NSView, ThemeReapplying {
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let controls = NSStackView(views: [captionColumn, spacer, control])
+        let controls = NSStackView(views: [leadingColumn, spacer, control])
         controls.orientation = .horizontal
         controls.alignment = .centerY
         controls.spacing = ChromeMetrics.Spacing.s8

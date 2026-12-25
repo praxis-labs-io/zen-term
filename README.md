@@ -76,7 +76,7 @@ sudo ln -s /Applications/ZenTerm.app/Contents/MacOS/zen /usr/local/bin/zen
 `zen setup claude`, `zen setup pi` and `zen setup agy` teach Claude Code, Pi and Antigravity
 to start helpers and long-running commands in panes and wait on them. Antigravity support is
 in beta. ZenTerm offers setup when it sees one of these agents start in a pane, and
-Settings > General installs or removes each one. `--keep-edits` skips an integration you edited, and `--remove` uninstalls it.
+Settings > Agents installs or removes each one. `--keep-edits` skips an integration you edited, and `--remove` uninstalls it.
 
 Start Antigravity with `zen agy` to let it run `zen` commands for that session without
 prompting. Your own permission rules still apply.

@@ -890,7 +890,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   installed (`ManagedAgent.retiredSkillPath`), once the extension and stamp are in place and only when its digest
   shipped. It keeps an edited or linked one, which reads as `.conflict` beside a current extension.
   `AgentCodeSetup`, `AgentSetupOffer`,
-  `AgentSetupToasts` and `SettingsGeneralSection` drive Settings rows, once-per-launch offers and
+  `AgentSetupToasts` and `SettingsAgentsSection` drive Settings rows, once-per-launch offers and
   silent updates for untouched outdated installs across all three agents. In `zen`, `AgentLauncher`
   puts the folder `zen` runs from first on `PATH` and replaces `zen` with the agent for `zen agy`.
   `zen setup <agent> --keep-edits` applies the same rule from the CLI: it installs a missing or
