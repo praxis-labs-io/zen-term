@@ -187,6 +187,8 @@ final class ColorSwatchPicker: PickerAnchor {
     private let onChange: (String) -> Void
     private var selection: ColorSwatchSelection
     private var dots: [(swatch: ColorSwatch, dot: Dot)] = []
+    private var moreRows: [ListRow] = []
+    private var moreHighlight = 0
     private let more = MoreButton()
 
     init(
@@ -224,10 +226,6 @@ final class ColorSwatchPicker: PickerAnchor {
 
     var selectedName: String { selection.selectedName ?? "" }
 
-    override func layout() {
-        super.layout()
-    }
-
     override func restyle() {
         super.restyle()
         showFocusRing(hasKeyboardFocus)
@@ -247,6 +245,26 @@ final class ColorSwatchPicker: PickerAnchor {
     }
 
     override var acceptsFirstResponder: Bool { true }
+
+    override func listKeyDown(_ key: KeyboardFocus.Key?) {
+        guard isPopoverOpen, !moreRows.isEmpty else { return }
+        switch key {
+        case .up: moveMoreHighlight(-1)
+        case .down: moveMoreHighlight(1)
+        case .activate:
+            select(hiddenSwatches[moreHighlight].name)
+            closeList()
+        default: break
+        }
+    }
+
+    private func moveMoreHighlight(_ delta: Int) {
+        let next = moreHighlight + delta
+        guard moreRows.indices.contains(next) else { return }
+        moreHighlight = next
+        for (index, row) in moreRows.enumerated() { row.isHighlighted = index == moreHighlight }
+        popover.reveal(moreRows[moreHighlight])
+    }
 
     override func keyDown(with event: NSEvent) {
         guard !isPopoverOpen else {
@@ -376,7 +394,7 @@ final class ColorSwatchPicker: PickerAnchor {
 
     private func openMore() {
         guard !isPopoverOpen else { return }
-        let rows = hiddenSwatches.map { swatch in
+        moreRows = hiddenSwatches.map { swatch in
             let row = ListRow(
                 ListRow.Content(
                     title: swatch.name, leading: .swatch(swatch.color),
@@ -385,8 +403,11 @@ final class ColorSwatchPicker: PickerAnchor {
                 self?.select(swatch.name)
                 self?.closeList()
             }
-            return ListPopover.Row(view: row, height: ChromeMetrics.Height.control)
+            return row
         }
-        popover.open(rows: rows)
+        moreHighlight = hiddenSwatches.firstIndex { $0.name == selection.selectedName } ?? 0
+        for (index, row) in moreRows.enumerated() { row.isHighlighted = index == moreHighlight }
+        popover.open(
+            rows: moreRows.map { ListPopover.Row(view: $0, height: ChromeMetrics.Height.control) })
     }
 }
