@@ -50,7 +50,8 @@ final class ShortcutRecorder {
                 case .cancel: self?.end()
                 case .clear: self?.record(.clear)
                 case .accept(let chord): self?.record(.bind(chord))
-                case .preview, .refuse: break
+                case .take(let chord, let owner): self?.record(.take(chord, from: owner))
+                case .preview, .refuse, .conflict: break
                 }
             })
     }
@@ -102,10 +103,12 @@ final class ShortcutRecorder {
 
     private func finish(_ edit: ShortcutWriter.Edit, displaced: ShortcutWriter.Displacement?, for session: Session) {
         let close = { [weak self] in self?.end() }
-        if case .bind(let chord) = edit {
+        switch edit {
+        case .bind(let chord), .take(let chord, from: _):
             session.onSaved(edit, displaced)
             guard self.session != nil else { return }
             return capture.acknowledge(chord, note: "Shortcut saved.") { close() }
+        default: break
         }
         guard session.namesDisplaced, let displaced, self.session != nil else {
             end()
