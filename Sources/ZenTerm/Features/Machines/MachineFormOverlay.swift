@@ -82,6 +82,11 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
 
     func owns(_ chord: Chord) -> Bool { chord == Self.submitChord }
 
+    override func reapplyTheme() {
+        super.reapplyTheme()
+        login?.reapplyTheme()
+    }
+
     override var isBusy: Bool { page != nil && (running != nil || login?.isBusy == true) }
 
     override var hasUnsavedChanges: Bool { enteredName != machine.name }

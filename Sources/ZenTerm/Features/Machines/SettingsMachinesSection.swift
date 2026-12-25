@@ -105,7 +105,11 @@ final class SettingsMachinesSection: EditingSettingsSection {
         return button
     }
 
-    func reapplyTheme() { emptyHint?.textColor = Theme.current.chrome.ink(.muted) }
+    func reapplyTheme() {
+        emptyHint?.textColor = Theme.current.chrome.ink(.muted)
+        adding?.reapplyTheme()
+        editor?.reapplyTheme()
+    }
 
     private func focusInitialStop() {
         guard let initialFocus else { return }

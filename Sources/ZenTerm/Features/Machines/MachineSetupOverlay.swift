@@ -171,7 +171,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         if display.asksSecret { stops.append(answerField.field) }
         if display.lingerCommand != nil { stops.append(copyButton) }
         if display.offersCancel { stops.append(cancelButton) }
-        if case .page(let page) = placement { stops.insert(page.back, at: 0) }
+        if let page = placement.page { stops.insert(page.back, at: 0) }
         if !primaryButton.isHidden { stops.append(primaryButton) }
         return stops
     }
@@ -264,9 +264,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
     }
 
     private func step(from view: NSView?, by delta: Int) {
-        let stops = stops
-        guard let view, let index = stops.firstIndex(where: { $0 === view }) else { return }
-        focus(stops[(index + delta + stops.count) % stops.count])
+        focus(MachineFormOverlay.stop(after: view, by: delta, in: stops))
     }
 
     private func edited(_ group: LabeledField?) {

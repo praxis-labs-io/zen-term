@@ -130,6 +130,11 @@ struct SettingsMachinesSectionTests {
         login.onTap()
 
         #expect(shown.cards.isEmpty)
+        let back = try #require(section.page?.back)
+        let loginStops = section.detailStops()
+        let cancel = try #require(loginStops.last)
+        let previous = MachineFormOverlay.stop(after: cancel, by: -1, in: loginStops)
+        #expect(previous === back)
         #expect(section.cancelActiveStep())
         login.onTap()
         #expect(section.handleEscape())
