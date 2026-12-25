@@ -7,8 +7,9 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
     var onExitToNav: (() -> Void)? { didSet { list.onExitToNav = onExitToNav } }
     var onCountChange: (() -> Void)?
     private var workspaceCount = 0
+    private var hasLoadedWorkspaces = false
     var count: Int { workspaceCount }
-    var countedNavTitle: String { "Workspaces (\(count))" }
+    var countedNavTitle: String { hasLoadedWorkspaces ? "Workspaces (\(count))" : "Workspaces" }
     var onEditWorkspace: ((Workspace?) -> Void)?
     var onReorder: ((_ moved: Workspace, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)? {
         didSet {
@@ -81,7 +82,10 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
 
     private func populate(with workspaces: [Workspace]?, focusing title: String? = nil) {
         let focused = list.rows.first { KeyboardFocus.isFocused($0, in: list.rowsStack.window) }
-        workspaceCount = workspaces?.count ?? 0
+        if let workspaces {
+            workspaceCount = workspaces.count
+            hasLoadedWorkspaces = true
+        }
         onCountChange?()
         openHint?.isHidden = (workspaces?.isEmpty ?? true)
         reorderHint?.isHidden = (workspaces?.count ?? 0) < 2
@@ -107,7 +111,7 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
         {
             moved.window?.makeFirstResponder(moved)
             KeyboardFocus.reveal(moved, among: list.detailStops())
-        } else if focused != nil, let first = list.rows.first {
+        } else if focused != nil, let first = list.detailStops().first {
             list.rowsStack.window?.makeFirstResponder(first)
         }
     }
