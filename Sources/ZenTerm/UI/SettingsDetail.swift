@@ -1,6 +1,7 @@
 import AppKit
 
 enum SettingsDetail {
+    static let scrollInsets = ChromeMetrics.Spacing.modalInsets
     // A list's rows reach this far past the content edge, so their fill bleeds into the gutter while their text aligns.
     static let listOutset = ChromeMetrics.Spacing.controlInset
 
@@ -19,13 +20,13 @@ enum SettingsDetail {
             doc.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
             doc.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
             doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            rowsStack.topAnchor.constraint(equalTo: doc.topAnchor, constant: ChromeMetrics.Spacing.modalInsets.top),
+            rowsStack.topAnchor.constraint(equalTo: doc.topAnchor, constant: scrollInsets.top),
             rowsStack.leadingAnchor.constraint(
-                equalTo: doc.leadingAnchor, constant: ChromeMetrics.Spacing.modalInsets.left - outset),
+                equalTo: doc.leadingAnchor, constant: scrollInsets.left - outset),
             rowsStack.trailingAnchor.constraint(
-                equalTo: doc.trailingAnchor, constant: -ChromeMetrics.Spacing.modalInsets.right + outset),
+                equalTo: doc.trailingAnchor, constant: -scrollInsets.right + outset),
             rowsStack.bottomAnchor.constraint(
-                equalTo: doc.bottomAnchor, constant: -ChromeMetrics.Spacing.modalInsets.bottom),
+                equalTo: doc.bottomAnchor, constant: -scrollInsets.bottom),
         ])
         return scroll
     }

@@ -66,7 +66,10 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
         var gitRefreshForTesting: GitRepoStatus.RefreshToken? { gitRefresh }
     #endif
 
-    func reapplyTheme() { reorderHint?.textColor = Theme.current.chrome.ink(.faint) }
+    func reapplyTheme() {
+        reorderHint?.textColor = Theme.current.chrome.ink(.faint)
+        emptyHint?.textColor = Theme.current.chrome.ink(.muted)
+    }
 
     private func populateRows() {
         mountGeneration += 1

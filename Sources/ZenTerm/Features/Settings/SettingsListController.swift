@@ -6,8 +6,7 @@ final class SettingsListController {
     private(set) var rows: [SettingsFocusRow] = []
     var addButton: AppButton? { didSet { wireAddButton() } }
     private weak var group: SettingsGroup?
-    private weak var detailScroll: NSScrollView?
-    private var emptyStateHeightConstraint: NSLayoutConstraint?
+    private var groupViewportConstraint: NSLayoutConstraint?
     private var isReordering = false
     var onExitToNav: (() -> Void)?
     var onReorder: ((_ row: SettingsFocusRow, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)? {
@@ -43,8 +42,10 @@ final class SettingsListController {
         host.translatesAutoresizingMaskIntoConstraints = false
         group.widthAnchor.constraint(equalTo: host.widthAnchor).isActive = true
         let scroll = SettingsDetail.scroll(for: host, outset: SettingsDetail.listOutset)
-        detailScroll = scroll
-        updateEmptyLayout()
+        groupViewportConstraint = group.heightAnchor.constraint(
+            greaterThanOrEqualTo: scroll.contentView.heightAnchor,
+            constant: -(SettingsDetail.scrollInsets.top + SettingsDetail.scrollInsets.bottom))
+        groupViewportConstraint?.isActive = true
         return scroll
     }
 
@@ -69,14 +70,6 @@ final class SettingsListController {
     private func updateEmptyLayout() {
         let emptyState = rowsStack.arrangedSubviews.compactMap { $0 as? SettingsEmptyState }.first
         group?.isFilled = emptyState == nil
-        emptyStateHeightConstraint?.isActive = false
-        emptyStateHeightConstraint = emptyState.flatMap { state in
-            guard let scroll = detailScroll else { return nil }
-            let inset = ChromeMetrics.Spacing.modalInsets.top + ChromeMetrics.Spacing.modalInsets.bottom
-            return state.heightAnchor.constraint(
-                greaterThanOrEqualTo: scroll.contentView.heightAnchor, constant: -inset)
-        }
-        emptyStateHeightConstraint?.isActive = true
     }
 
     func wire(_ row: SettingsFocusRow) {

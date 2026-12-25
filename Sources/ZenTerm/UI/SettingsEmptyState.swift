@@ -9,6 +9,8 @@ final class SettingsEmptyState: NSView, ThemeReapplying {
     init(symbol: String, title: String, message: String) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
+        setContentHuggingPriority(.defaultLow, for: .vertical)
+        setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         let tile = NSView()
         self.tile = tile
         tile.translatesAutoresizingMaskIntoConstraints = false
@@ -50,16 +52,13 @@ final class SettingsEmptyState: NSView, ThemeReapplying {
             glyph.centerYAnchor.constraint(equalTo: tile.centerYAnchor),
             glyph.widthAnchor.constraint(equalToConstant: ChromeMetrics.Icon.md),
             glyph.heightAnchor.constraint(equalTo: glyph.widthAnchor),
-            messageLabel.widthAnchor.constraint(lessThanOrEqualToConstant: ChromeMetrics.ControlWidth.text),
+            messageLabel.widthAnchor.constraint(
+                lessThanOrEqualToConstant: ChromeMetrics.ControlWidth.emptyStateMessage),
         ])
         reapplyTheme()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-    override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric, height: ChromeMetrics.Height.emptyState)
-    }
 
     func reapplyTheme() {
         let chrome = Theme.current.chrome

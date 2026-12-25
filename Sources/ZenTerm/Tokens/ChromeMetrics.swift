@@ -83,7 +83,6 @@ enum ChromeMetrics {
         static let xl: CGFloat = 48
         static let settingsRow: CGFloat = 40
         static let settingsPreview: CGFloat = 48
-        static let emptyState: CGFloat = 220
     }
 
     enum Icon {
@@ -98,6 +97,7 @@ enum ChromeMetrics {
         static let number: CGFloat = 64
         static let text: CGFloat = 200
         static let list: CGFloat = 220
+        static let emptyStateMessage: CGFloat = 300
         static let paneTitleMin: CGFloat = 48
         static let paneTitleMax: CGFloat = 160
         static let paneAddressMin: CGFloat = 120

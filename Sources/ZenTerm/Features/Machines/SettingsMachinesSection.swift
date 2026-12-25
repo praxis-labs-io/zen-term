@@ -67,6 +67,8 @@ final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
         return button
     }
 
+    func reapplyTheme() { emptyHint?.textColor = Theme.current.chrome.ink(.muted) }
+
     private func focusInitialStop() {
         guard let initialFocus else { return }
         self.initialFocus = nil

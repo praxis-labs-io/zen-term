@@ -70,7 +70,10 @@ final class SettingsToolsSection: SettingsSection, SettingsCountReporting {
     }
 
     func detailStops() -> [NSView] { list.detailStops() }
-    func reapplyTheme() { reorderHint?.textColor = Theme.current.chrome.ink(.faint) }
+    func reapplyTheme() {
+        reorderHint?.textColor = Theme.current.chrome.ink(.faint)
+        emptyHint?.textColor = Theme.current.chrome.ink(.muted)
+    }
 
     private func droppedFloatMessages() -> [String] {
         GeneralConfig.current.configDiagnostics.compactMap {
