@@ -2072,7 +2072,8 @@ reports none.
   meanwhile. A workspace this Mac moved goes to its new place, and its worktrees opened elsewhere go with it, after the ones open here in this Mac's order. When both changed the tree,
   matching split axes and the same ordered, unique terminal addresses or page tokens let each
   divider merge on its own. A stored resize wins
-  a conflict on that divider. Wire rounding and pane metadata changes do not count as resizes.
+  a conflict on that divider. Pane metadata changes do not count as resizes. Neither does the rounding a ratio
+  picks up on each server it passes through, which every layout comparison ignores (`LayoutDocument.Pane.isSameRatio`).
   If the trees differ in shape or pane order, the stored tree supplies the ratios.
   The base is this Mac's capture, never the merge, so a merge reads only this Mac's own
   edits as its change. Any field change an older app cannot ignore bumps

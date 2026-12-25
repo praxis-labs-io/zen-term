@@ -375,6 +375,19 @@ extension LayoutDocument.Pane: Codable {
         }
     }
 
+    public static func == (one: Self, other: Self) -> Bool {
+        switch (one, other) {
+        case (.leaf(let terminal), .leaf(let otherTerminal)): return terminal == otherTerminal
+        case (.split(let axis, let ratio, let a, let b), .split(let otherAxis, let otherRatio, let otherA, let otherB)):
+            return axis == otherAxis && isSameRatio(ratio, otherRatio) && a == otherA && b == otherB
+        default: return false
+        }
+    }
+
+    /// Whether two ratios place a divider alike. Each server a document passes through can move a ratio by a
+    /// floating-point step, which is no resize.
+    public static func isSameRatio(_ one: Double, _ other: Double) -> Bool { abs(one - other) < 1e-9 }
+
     /// Its terminals in tree order.
     public var terminals: [LayoutDocument.Terminal] {
         switch self {
