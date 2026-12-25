@@ -5,71 +5,61 @@ extension Notification.Name {
     static let machinesDidChange = Notification.Name("ZenTerm.machinesDidChange")
 }
 
-final class SettingsMachinesSection: SettingsSection {
+final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
     var landing: SettingsLanding { .machines }
     private(set) var footer: ModalActionBar?
-    var onExitToNav: (() -> Void)?
+    var onExitToNav: (() -> Void)? { didSet { list.onExitToNav = onExitToNav } }
+    var onCountChange: (() -> Void)?
+    private var machineCount = 0
+    var count: Int { machineCount }
+    var countedNavTitle: String { "Machines (\(count))" }
     var initialFocus: String?
 
     private let cards: MachineCards.Host?
     private let machines: () -> [TerminalKit.Machine]
+    private let list = SettingsListController(title: "Machines")
     private var shown: [TerminalKit.Machine] = []
     private var observer: NSObjectProtocol?
-    private var rows: [MachineRow] = []
-    private var addButton: AppButton?
-    private var rowsStack: NSStackView?
-    private var fillSlide: RowFillSlide?
 
-    // With no server to add or edit a machine, `cards` is nil: the rows still list, and Add Machine is not offered.
     init(cards: MachineCards.Host?, machines: @escaping () -> [TerminalKit.Machine]) {
         self.cards = cards
         self.machines = machines
     }
 
-    isolated deinit {
-        observer.map(NotificationCenter.default.removeObserver)
-    }
+    isolated deinit { observer.map(NotificationCenter.default.removeObserver) }
 
     func makeDetailView() -> NSView {
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .centerX
-        stack.spacing = ChromeMetrics.Spacing.s2
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        rowsStack = stack
-        fillSlide = RowFillSlide(host: stack)
-
-        addButton = cards.map(makeAddButton)
-        footer = addButton.map { ModalActionBar(trailing: [$0]) }
-
+        if let cards {
+            let button = makeAddButton(cards)
+            list.addButton = button
+            footer = ModalActionBar(leading: [SettingsDetail.openHint()], trailing: [button])
+        } else {
+            footer = ModalActionBar(leading: [SettingsDetail.openHint()], trailing: [])
+        }
         observeMachines()
         populate()
         focusInitialStop()
-        return SettingsDetail.scroll(for: stack, outset: SettingsDetail.listOutset)
+        return list.makeDetailView()
     }
 
-    func detailStops() -> [NSView] { rows + [addButton].compactMap { $0 } }
-
-    private func makeAddButton(_ cards: MachineCards.Host) -> AppButton {
-        let button = AppButton(title: "＋ \(MachineAction.addName)", variant: .primary)
-        button.isKeyboardFocusable = true
-        button.onArrowUp = { [weak self, weak button] in self?.moveFocus(from: button, delta: -1) }
-        button.onArrowLeft = { [weak self] in self?.onExitToNav?() }
-        button.onTab = { [weak self, weak button] in self?.moveTab(from: button, delta: 1) }
-        button.onBacktab = { [weak self, weak button] in self?.moveTab(from: button, delta: -1) }
-        button.onTap = { cards.present(MachineCards.add(host: cards)) }
-        return button
-    }
+    func detailStops() -> [NSView] { list.detailStops() }
 
     func machinesChanged() {
         let listed = machines()
         guard Self.sameRows(listed, shown) else { return populate() }
         shown = listed
-        for (row, machine) in zip(rows, listed) { row.setState(machine.state) }
+        for (row, machine) in zip(list.rows.compactMap({ $0 as? MachineRow }), listed) { row.setState(machine.state) }
     }
 
     private static func sameRows(_ one: [TerminalKit.Machine], _ other: [TerminalKit.Machine]) -> Bool {
         one.map { [$0.id, $0.name, $0.target] } == other.map { [$0.id, $0.name, $0.target] }
+    }
+
+    private func makeAddButton(_ cards: MachineCards.Host) -> AppButton {
+        let button = AppButton(title: "＋ \(MachineAction.addName)", variant: .primary)
+        button.isKeyboardFocusable = true
+        button.onTap = { cards.present(MachineCards.add(host: cards)) }
+        return button
     }
 
     private func focusInitialStop() {
@@ -80,49 +70,34 @@ final class SettingsMachinesSection: SettingsSection {
 
     private func observeMachines() {
         observer.map(NotificationCenter.default.removeObserver)
-        observer = NotificationCenter.default.addObserver(
-            forName: .machinesDidChange, object: nil, queue: .main
-        ) { [weak self] _ in
+        observer = NotificationCenter.default.addObserver(forName: .machinesDidChange, object: nil, queue: .main) {
+            [weak self] _ in
             MainActor.assumeIsolated { self?.machinesChanged() }
         }
     }
 
     private func populate() {
-        guard let stack = rowsStack else { return }
-        let restore = focusedMachine()
-        for arrangedSubview in stack.arrangedSubviews { arrangedSubview.removeFromSuperview() }
-        rows = []
-
+        let restore = list.rows.compactMap({ $0 as? MachineRow }).first {
+            KeyboardFocus.isFocused($0, in: list.rowsStack.window)
+        }?.machineID
         shown = machines()
+        machineCount = shown.count
+        onCountChange?()
         if shown.isEmpty {
             let note = EmptyStateLabel(
                 cards == nil
                     ? "No machines yet."
                     : "No machines yet. Add one to open workspaces and run panes on it from this Mac.")
-            stack.addArrangedSubview(note)
-            SettingsDetail.pinToListContent(note, in: stack)
+            list.replaceRows([], extras: [note])
+        } else {
+            let rows = shown.map { machine -> MachineRow in
+                let row = MachineRow(machine)
+                row.onChoose = { [weak self] in self?.edit(machine.id) }
+                return row
+            }
+            list.replaceRows(rows)
         }
-        for machine in shown {
-            let row = makeRow(machine)
-            rows.append(row)
-            stack.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        }
-
-        restore.map(focus)
-    }
-
-    private func makeRow(_ machine: TerminalKit.Machine) -> MachineRow {
-        let row = MachineRow(machine)
-        let id = machine.id
-        row.onChoose = { [weak self] in self?.edit(id) }
-        row.onArrowUp = { [weak self, weak row] in self?.moveFocus(from: row, delta: -1) }
-        row.onArrowDown = { [weak self, weak row] in self?.moveFocus(from: row, delta: 1) }
-        row.onTab = { [weak self, weak row] in self?.moveTab(from: row, delta: 1) }
-        row.onBacktab = { [weak self, weak row] in self?.moveTab(from: row, delta: -1) }
-        row.onExitToNav = { [weak self] in self?.onExitToNav?() }
-        fillSlide?.adopt(row)
-        return row
+        if let restore { focus(restore) }
     }
 
     private func edit(_ id: String) {
@@ -130,32 +105,12 @@ final class SettingsMachinesSection: SettingsSection {
         cards.present(MachineCards.form(machine, host: cards))
     }
 
-    private func focusedMachine() -> String? {
-        let window = rowsStack?.window
-        return rows.first { KeyboardFocus.isFocused($0, in: window) }?.machineID
-    }
-
     private func focus(_ id: String) {
-        guard let target = rows.first(where: { $0.machineID == id }) ?? rows.first else { return }
-        rowsStack?.window?.makeFirstResponder(target)
-        KeyboardFocus.reveal(target, among: detailStops())
-    }
-
-    private func moveFocus(from view: NSView?, delta: Int) {
-        guard let view else { return }
-        let stops = detailStops()
-        guard let anchor = stops.firstIndex(where: { $0 === view }) else { return }
-        SettingsDetail.moveFocus(stops: stops, from: anchor, delta: delta, holding: fillSlide) { $0 }
-    }
-
-    private func moveTab(from view: NSView?, delta: Int) {
-        guard let view else { return }
-        let stops = detailStops()
-        guard let anchor = stops.firstIndex(where: { $0 === view }) else { return }
-        if delta < 0, anchor == 0 {
-            onExitToNav?()
-            return
-        }
-        SettingsDetail.moveFocus(stops: stops, from: anchor, delta: delta, wrap: true, holding: fillSlide) { $0 }
+        guard
+            let target = list.rows.compactMap({ $0 as? MachineRow }).first(where: { $0.machineID == id })
+                ?? list.rows.first
+        else { return }
+        list.rowsStack.window?.makeFirstResponder(target)
+        KeyboardFocus.reveal(target, among: list.detailStops())
     }
 }

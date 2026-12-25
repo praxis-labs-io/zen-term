@@ -45,6 +45,17 @@ enum SettingsDetail {
     static let rowGap = ChromeMetrics.Spacing.s4
     static let groupGap = ChromeMetrics.Spacing.s20
 
+    static func openHint() -> NSView {
+        let hint = NSTextField(labelWithString: "Open")
+        hint.font = ChromeType.font(.caption, weight: .medium)
+        hint.textColor = Theme.current.chrome.ink(.faint)
+        let stack = NSStackView(views: [KeycapView(shortcut: "Return"), hint])
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = ChromeMetrics.Spacing.s4
+        return stack
+    }
+
     static func reorderHint() -> NSTextField {
         // swiftlint:disable:next shortcut_in_copy - Settings matches these keys itself, and no keymap entry rebinds them
         let hint = NSTextField(labelWithString: "⌥↑ ⌥↓ to reorder")

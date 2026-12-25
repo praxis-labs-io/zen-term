@@ -10,6 +10,12 @@ protocol SettingsSection: AnyObject {
     func reapplyTheme()
 }
 
+protocol SettingsCountReporting: AnyObject {
+    var onCountChange: (() -> Void)? { get set }
+    var count: Int { get }
+    var countedNavTitle: String { get }
+}
+
 protocol ResettableSettingsSection: SettingsSection {
     var onReset: ((ConfirmPrompt, @escaping (Bool) -> Void, NSView) -> Void)? { get set }
 }
