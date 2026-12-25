@@ -274,39 +274,30 @@ final class WindowFormsCoordinator {
         }
     }
 
-    // The Help menu bypasses the window's confirm gate.
     func openReportIssue() {
-        if isConfirmOpen { return }
-        if owner.modal?.kind == .reportIssue {
-            owner.closeModal()
-            return
-        }
-        if owner.modal != nil { owner.closeModal() }
-        let overlay = ReportIssueOverlay(
-            report: .current(),
-            onOpenURL: { [weak owner] url in
-                guard NSWorkspace.shared.open(url) else { return "Couldn't open your browser." }
-                owner?.closeModal()
-                return nil
-            },
-            onExportDiagnostics: { [weak owner] in owner?.exportDiagnostics() },
-            onCancel: { [weak owner] in owner?.closeModal() })
-        owner.presentModal(overlay, kind: .reportIssue)
+        guard !isConfirmOpen else { return }
+        if owner.modal?.kind != .settings { owner.closeModal() }
+        openSettings(landing: .support)
     }
 
     func openSettings(landing: SettingsLanding = .top, focusingMachine focus: String? = nil) {
-        if owner.modal?.kind == .settings {
-            owner.closeModal()
-            return
+        if let settings = owner.modal?.overlay as? SettingsOverlay {
+            guard !settings.isShowingOverlaidCard else { return }
+            if landing == .top { return settings.cancel() }
+            return settings.show(landing: landing)
         }
         let toolsSection = SettingsToolsSection()
-        toolsSection.onEditFloat = { [weak self] float in self?.openToolFloatForm(editing: float) }
+        toolsSection.onEditFloat = { [weak self] float in
+            self?.leavingSettings { [weak self] in self?.openToolFloatForm(editing: float) }
+        }
         toolsSection.onReorder = { [weak self] moved, delta, done in
             guard let self else { return done(false) }
             self.reorderToolFloats(moved, by: delta, completion: done)
         }
         let workspacesSection = SettingsWorkspacesSection()
-        workspacesSection.onEditWorkspace = { [weak self] ws in self?.openWorkspaceForm(editing: ws) }
+        workspacesSection.onEditWorkspace = { [weak self] ws in
+            self?.leavingSettings { [weak self] in self?.openWorkspaceForm(editing: ws) }
+        }
         workspacesSection.onReorder = { [weak self] moved, delta, done in
             ConfigLoader.write {
                 try WorkspacesWriter.move(moved.title, by: delta, configRoot: $0)
@@ -329,6 +320,9 @@ final class WindowFormsCoordinator {
             machinesSection,
             workspacesSection,
             toolsSection,
+            SettingsSupportSection(
+                onClose: { [weak owner] in owner?.closeModal() },
+                onExportDiagnostics: { [weak owner] in owner?.exportDiagnostics() }),
         ]
         let overlay = SettingsOverlay(
             sections: sections,
@@ -336,7 +330,6 @@ final class WindowFormsCoordinator {
             initialSection: sections.firstIndex { $0.landing == landing } ?? 0,
             onClose: { [weak owner] in owner?.closeModal() }
         )
-        overlay.onReportIssue = { [weak self] in self?.openReportIssue() }
         owner.presentModal(overlay, kind: .settings)
     }
 
@@ -507,16 +500,23 @@ final class WindowFormsCoordinator {
         guard let actions = owner.machineActions?() ?? nil else { return nil }
         return MachineCards.Host(
             actions: actions, machines: { [weak owner] in owner?.listMachines?() ?? [] },
-            present: { [weak owner] card in
-                owner?.closeModal()
-                owner?.presentModal(card, kind: .machineForm)
+            present: { [weak self] card in
+                self?.leavingSettings { [weak self] in
+                    self?.owner.closeModal()
+                    self?.owner.presentModal(card, kind: .machineForm)
+                }
             },
             close: { [weak owner] in owner?.closeModal() }, showToast: { [weak owner] in owner?.showToast($0) },
             openSettings: { [weak self] focus in self?.reopenSettings(on: .machines, focusingMachine: focus) })
     }
 
+    private func leavingSettings(_ action: @escaping () -> Void) {
+        guard let settings = owner.modal?.overlay as? SettingsOverlay else { return action() }
+        settings.leave(through: action)
+    }
+
     private func reopenSettings(on landing: SettingsLanding, focusingMachine focus: String? = nil) {
-        owner.closeModal()
+        if owner.modal?.kind != .settings { owner.closeModal() }
         openSettings(landing: landing, focusingMachine: focus)
     }
 

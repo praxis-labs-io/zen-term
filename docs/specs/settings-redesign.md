@@ -21,8 +21,9 @@ copy in the code where a board is older.
 - The footer holds the page's actions: reset at the left on a settings page, Add at the right on a list page. A short
   hint may sit opposite. "Defaults restored." replaces the hint after a reset.
 - The nav leads each row with an outline symbol. The current page's symbol takes the accent.
-- The final nav order is Appearance, General, Agents, Terminal, Shortcuts, a divider, Machines, Workspaces, Tools, a
-  divider, Support. The version sits at the foot.
+- The nav lists Appearance, General, Agents, Terminal, Shortcuts, then Machines, Workspaces, Tools, then Support.
+  The gaps before Machines and Support match the main sidebar section gap. No rules separate the groups.
+  The version sits at the foot.
 - `WindowFormsCoordinator` and `WindowController` are in `bin/oversized-types.txt`. A ticket that needs room there moves
   code out first.
 

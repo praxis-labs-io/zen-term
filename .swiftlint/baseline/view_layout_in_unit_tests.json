@@ -12,7 +12,6 @@
 {"file":"Tests/ZenTermTests/Features/Agents/AgentSetupToastsTests.swift","text":"        view.subviews + view.subviews.flatMap { descendants(of: $0) }","character":29},
 {"file":"Tests/ZenTermTests/Features/Agents/ClaudeSetupToastsTests.swift","text":"        view.subviews + view.subviews.flatMap { descendants(of: $0) }","character":13},
 {"file":"Tests/ZenTermTests/Features/Agents/ClaudeSetupToastsTests.swift","text":"        view.subviews + view.subviews.flatMap { descendants(of: $0) }","character":29},
-{"file":"Tests/ZenTermTests/Features/Diagnostics/ReportIssueOverlayTests.swift","text":"        view.subviews.flatMap { [$0] + descendants(of: $0) }","character":13},
 {"file":"Tests/ZenTermTests/Features/Machines/MachineFormOverlayTests.swift","text":"        view.subviews.flatMap { [$0] + descendants(of: $0) }","character":13},
 {"file":"Tests/ZenTermTests/Features/Machines/MachineRecipesTests.swift","text":"        built.view.layoutSubtreeIfNeeded()","character":20},
 {"file":"Tests/ZenTermTests/Features/Machines/MachineSetupOverlayTests.swift","text":"        ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap { texts(in: $0) }","character":71},

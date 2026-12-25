@@ -1537,32 +1537,32 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         markUsed()
         if activeWorkspace.activeID == nil { return }
         forms.closingModalKind = nil
-        let active = activeController
         if isConfirmOpen { return }
         if let modal {
             if modal.overlay.isShowingOverlaidCard { return }
-            if let selfToggle = modal.kind.selfToggle, chord == selfToggle {
-                closeModal()
-                return
-            }
+            if modal.kind.selfToggle == chord { return closeModal() }
             if modal.overlay.handle(chord) { return }
             if modal.kind == .repoPicker, chord == .newWorkspace {
                 workspacesCoordinator.newWorkspace(named: (modal.overlay as? RepoPickerOverlay)?.newWorkspaceName)
                 return
             }
-            switch chord {
-            case .toggleSidebar:
-                toggleSidebar()
-                return
-            case .toggleRepoPicker, .toggleCommandPalette, .toggleAgentPicker, .movePaneTo, .moveTabTo, .openSettings,
-                .toggleToolFloat, .reportIssue, .newTool:
-                guard !modal.kind.isForm else { return }
-                forms.closingModalKind = modal.kind
-                if !(modal.overlay is PaletteOverlay && chord.opensPalette) { closeModal() }
-            default:
-                return
+            if chord == .toggleSidebar { return toggleSidebar() }
+            guard modal.kind.canReplace(with: chord) else { return }
+            if let settings = modal.overlay as? SettingsOverlay {
+                return settings.leave { [weak self] in
+                    self?.closeModal()
+                    self?.performAfterModal(chord, closing: .settings)
+                }
             }
+            if !(modal.overlay is PaletteOverlay && chord.opensPalette) { closeModal() }
+            return performAfterModal(chord, closing: modal.kind)
         }
+        performAfterModal(chord, closing: nil)
+    }
+
+    private func performAfterModal(_ chord: ReservedChord, closing: ModalKind?) {
+        forms.closingModalKind = closing
+        let active = activeController
         if floats.isOpen {
             switch chord {
             case .closePane:

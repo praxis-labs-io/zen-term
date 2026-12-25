@@ -20,8 +20,6 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private let divider = Divider(.vertical)
     private let brandMark = NSImageView()
     private let versionLabel = NSTextField(labelWithString: "")
-    private let reportButton = AppButton(title: "Report an Issue", variant: .link)
-    var onReportIssue: (() -> Void)?
 
     init(
         sections: [SettingsSection], capturer: KeybindCapturing?, initialSection: Int = 0,
@@ -43,12 +41,41 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
     func focusInitialResponder() {
         guard navRows.indices.contains(selectedIndex) else { return }
-        window?.makeFirstResponder(navRows[selectedIndex])
+        if sections[selectedIndex].landing == .support, let first = sections[selectedIndex].detailStops().first {
+            window?.makeFirstResponder(first)
+        } else {
+            window?.makeFirstResponder(navRows[selectedIndex])
+        }
+    }
+
+    func show(landing: SettingsLanding) {
+        guard let index = sections.firstIndex(where: { $0.landing == landing }) else { return }
+        selectSection(index)
+        enterDetail()
+    }
+
+    override var hasUnsavedChanges: Bool { sections.contains { $0.hasUnsavedChanges } }
+
+    func owns(_ chord: Chord) -> Bool {
+        chord == ModalShell.submitChord && sections[selectedIndex].landing == .support
+    }
+
+    func handle(_ chord: ReservedChord) -> Bool {
+        if chord == .openSettings {
+            cancel()
+            return true
+        }
+        if chord == .reportIssue, !isShowingOverlaidCard {
+            show(landing: .support)
+            return true
+        }
+        return false
     }
 
     override func animateOut(completion: @escaping () -> Void) {
         guard !isDismissing else { return }
         capturer?.endCapture()
+        for section in sections { section.sectionWillDismiss() }
         hideSelectedSection()
         super.animateOut(completion: completion)
     }
@@ -116,7 +143,9 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
         for (index, section) in sections.enumerated() {
             section.onExitToNav = { [weak self] in self?.focusNav() }
-            if section.landing == .machines { addNavDivider() }
+            if section.landing == .machines || section.landing == .support, let last = navRows.last {
+                navStack.setCustomSpacing(ChromeMetrics.Spacing.navSectionGap, after: last)
+            }
             let row = NavRow(title: section.navTitle, variant: .symbol(section.landing.navSymbol)) { [weak self] in
                 self?.selectSection(index)
             }
@@ -140,13 +169,6 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
         let footer = makeNavFooter()
 
-        reportButton.isKeyboardFocusable = true
-        reportButton.onTap = { [weak self] in self?.onReportIssue?() }
-        reportButton.onArrowUp = { [weak self] in self?.focusNavTail() }
-        reportButton.onBacktab = { [weak self] in self?.focusNavTail() }
-        reportButton.translatesAutoresizingMaskIntoConstraints = false
-        navRows.last?.onArrowDown = { [weak self] in self?.focusReportButton() }
-
         navScroll.translatesAutoresizingMaskIntoConstraints = false
         navScroll.contentView = FlippedClipView()
         navScroll.drawsBackground = false
@@ -160,7 +182,6 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             equalTo: root.widthAnchor, multiplier: Self.navWidthRange.upperBound / Self.cardSize.width)
         navWidth.priority = .defaultHigh
         root.addSubview(navScroll)
-        root.addSubview(reportButton)
         root.addSubview(footer)
         root.addSubview(divider)
         root.addSubview(detailContainer)
@@ -172,12 +193,6 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             navWidth,
             navScroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -ChromeMetrics.Spacing.s8),
 
-            reportButton.leadingAnchor.constraint(
-                equalTo: root.leadingAnchor, constant: Self.navTextInset - AppButton.horizontalPadding),
-            reportButton.trailingAnchor.constraint(
-                lessThanOrEqualTo: navScroll.trailingAnchor, constant: -Self.footerTrailingInset),
-            reportButton.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -ChromeMetrics.Spacing.s12),
-
             navStack.topAnchor.constraint(equalTo: navScroll.contentView.topAnchor),
             navStack.leadingAnchor.constraint(equalTo: navScroll.contentView.leadingAnchor),
             navStack.widthAnchor.constraint(equalTo: navScroll.contentView.widthAnchor),
@@ -185,7 +200,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             footer.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Self.navTextInset),
             footer.trailingAnchor.constraint(
                 lessThanOrEqualTo: navScroll.trailingAnchor, constant: -Self.footerTrailingInset),
-            footer.bottomAnchor.constraint(equalTo: reportButton.topAnchor, constant: -ChromeMetrics.Spacing.s6),
+            footer.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -ChromeMetrics.Spacing.s12),
 
             divider.leadingAnchor.constraint(equalTo: navScroll.trailingAnchor),
             divider.topAnchor.constraint(equalTo: root.topAnchor),
@@ -197,16 +212,6 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             detailContainer.bottomAnchor.constraint(equalTo: root.bottomAnchor),
         ])
         return root
-    }
-
-    private func addNavDivider() {
-        let rule = Divider()
-        if let last = navRows.last { navStack.setCustomSpacing(ChromeMetrics.Spacing.s8, after: last) }
-        navStack.addArrangedSubview(rule)
-        navStack.setCustomSpacing(ChromeMetrics.Spacing.s8, after: rule)
-        rule.widthAnchor.constraint(
-            equalTo: navStack.widthAnchor, constant: -(navStack.edgeInsets.left + navStack.edgeInsets.right)
-        ).isActive = true
     }
 
     private func makeNavFooter() -> NSView {
@@ -332,8 +337,6 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         guard navRows.indices.contains(selectedIndex) else { return }
         window?.makeFirstResponder(navRows[selectedIndex])
     }
-
-    private func focusReportButton() { window?.makeFirstResponder(reportButton) }
 
     private func focusNavTail() {
         guard mountedIndex == navRows.count - 1 else { return selectSection(navRows.count - 1) }

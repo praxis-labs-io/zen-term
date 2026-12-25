@@ -1,6 +1,6 @@
 // The Settings section a config problem or a command opens on.
 enum SettingsLanding {
-    case top, tools, workspaces, terminal, appearance, general, agents, shortcuts, machines
+    case top, tools, workspaces, terminal, appearance, general, agents, shortcuts, machines, support
 
     init(_ scope: ConfigDiagnostic.Scope) {
         switch scope {
@@ -40,6 +40,7 @@ enum SettingsLanding {
         case .terminal: return "terminal"
         case .shortcuts: return "keyboard"
         case .machines: return "desktopcomputer"
+        case .support: return "questionmark.circle"
         case .workspaces: return "folder"
         case .tools: return "wrench.and.screwdriver"
         }
@@ -56,6 +57,7 @@ enum SettingsLanding {
         case .agents: return "Agents"
         case .shortcuts: return "Shortcuts"
         case .machines: return "Machines"
+        case .support: return "Support"
         }
     }
 }

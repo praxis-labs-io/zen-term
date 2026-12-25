@@ -48,7 +48,7 @@ final class SidebarView: NSView, ThemeReapplying {
     // Without window buttons the caption centers on the first pane header's line, across the gap.
     private static let chromelessTop = ModeChrome.headerCenterY - captionHeight / 2
     private static let newWorktreeSize = NSSize(width: ChromeMetrics.Height.xs, height: ChromeMetrics.Height.xs)
-    private static let sectionGap: CGFloat = ChromeMetrics.Spacing.s24
+    private static let sectionGap = ChromeMetrics.Spacing.navSectionGap
     private static let machineGap: CGFloat = ChromeMetrics.Spacing.s4
     private static let contentBottomGap: CGFloat = ChromeMetrics.Spacing.s8
 

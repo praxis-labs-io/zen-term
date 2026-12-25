@@ -1,7 +1,7 @@
 import Foundation
 
 enum ModalKind {
-    case repoPicker, commandPalette, agentPicker, movePane, moveTab, workspaceForm, settings, toolFloatForm, reportIssue
+    case repoPicker, commandPalette, agentPicker, movePane, moveTab, workspaceForm, settings, toolFloatForm
     case renameTab, renameWorkspace, worktreeForm, machineForm, updateDialog
 
     var selfToggle: ReservedChord? {
@@ -11,9 +11,9 @@ enum ModalKind {
         case .agentPicker: return .toggleAgentPicker
         case .movePane: return .movePaneTo
         case .moveTab: return .moveTabTo
-        case .settings: return .openSettings
+        case .settings: return nil
         case .renameWorkspace: return .renameWorkspace
-        case .workspaceForm, .toolFloatForm, .reportIssue, .renameTab, .worktreeForm, .machineForm,
+        case .workspaceForm, .toolFloatForm, .renameTab, .worktreeForm, .machineForm,
             .updateDialog:
             return nil
         }
@@ -24,10 +24,19 @@ enum ModalKind {
         self == .agentPicker && action == .closePane
     }
 
+    func canReplace(with chord: ReservedChord) -> Bool {
+        switch chord {
+        case .toggleRepoPicker, .toggleCommandPalette, .toggleAgentPicker, .movePaneTo, .moveTabTo, .openSettings,
+            .toggleToolFloat, .reportIssue, .newTool:
+            return !isForm
+        default: return false
+        }
+    }
+
     var isForm: Bool {
         switch self {
         case .repoPicker, .commandPalette, .agentPicker, .movePane, .moveTab, .settings, .updateDialog: return false
-        case .workspaceForm, .toolFloatForm, .reportIssue, .renameTab, .renameWorkspace, .worktreeForm,
+        case .workspaceForm, .toolFloatForm, .renameTab, .renameWorkspace, .worktreeForm,
             .machineForm:
             return true
         }
