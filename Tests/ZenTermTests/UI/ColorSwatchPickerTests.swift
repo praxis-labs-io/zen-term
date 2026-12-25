@@ -4,14 +4,18 @@ import Testing
 @Suite(.leakChecked)
 struct ColorSwatchPickerTests {
     @Test func selectionBehindMoreRemainsSelected() {
-        let selection = ColorSwatchSelection(names: ["Red", "Green", "Blue"], selectedName: "Blue")
+        let selection = ColorSwatchSelection(
+            names: ["Red", "Green", "Blue"], selectedName: "Blue", hiddenNames: ["Blue"])
 
         #expect(selection.selectedName == "Blue")
+        #expect(selection.selectedIsHidden)
         #expect(selection.cursorName == "Blue")
+        #expect(selection.cursorIsHidden)
     }
 
     @Test func cursorMovesThroughHiddenColorsBeforeCommit() {
-        var selection = ColorSwatchSelection(names: ["Red", "Green", "Blue"], selectedName: "Green")
+        var selection = ColorSwatchSelection(
+            names: ["Red", "Green", "Blue"], selectedName: "Green", hiddenNames: ["Blue"])
 
         let moved = selection.move(1)
         #expect(moved)
@@ -22,7 +26,8 @@ struct ColorSwatchPickerTests {
     }
 
     @Test func cursorStopsAtEnds() {
-        var selection = ColorSwatchSelection(names: ["Red", "Green"], selectedName: "Red")
+        var selection = ColorSwatchSelection(
+            names: ["Red", "Green"], selectedName: "Red", hiddenNames: ["Green"])
 
         let beforeStart = selection.move(-1)
         let toEnd = selection.move(1)
@@ -33,7 +38,8 @@ struct ColorSwatchPickerTests {
     }
 
     @Test func selectingSameColorResetsCursor() {
-        var selection = ColorSwatchSelection(names: ["Red", "Green"], selectedName: "Red")
+        var selection = ColorSwatchSelection(
+            names: ["Red", "Green"], selectedName: "Red", hiddenNames: ["Green"])
 
         let moved = selection.move(1)
         let selected = selection.select("Red")

@@ -11,11 +11,13 @@ struct ColorSwatch: Equatable {
 
 struct ColorSwatchSelection: Equatable {
     let names: [String]
+    let hiddenNames: Set<String>
     private(set) var selectedIndex: Int
     private(set) var cursorIndex: Int
 
-    init(names: [String], selectedName: String) {
+    init(names: [String], selectedName: String, hiddenNames: Set<String> = []) {
         self.names = names
+        self.hiddenNames = hiddenNames
         let index = names.firstIndex(of: selectedName) ?? 0
         selectedIndex = min(index, max(names.count - 1, 0))
         cursorIndex = selectedIndex
@@ -23,6 +25,8 @@ struct ColorSwatchSelection: Equatable {
 
     var selectedName: String? { names.indices.contains(selectedIndex) ? names[selectedIndex] : nil }
     var cursorName: String? { names.indices.contains(cursorIndex) ? names[cursorIndex] : nil }
+    var selectedIsHidden: Bool { selectedName.map(hiddenNames.contains) ?? false }
+    var cursorIsHidden: Bool { cursorName.map(hiddenNames.contains) ?? false }
 
     mutating func move(_ delta: Int) -> Bool {
         let next = cursorIndex + delta
@@ -191,7 +195,8 @@ final class ColorSwatchPicker: PickerAnchor {
     ) {
         self.swatches = swatches
         self.hiddenNames = hiddenNames
-        self.selection = ColorSwatchSelection(names: swatches.map(\.name), selectedName: selectedName)
+        self.selection = ColorSwatchSelection(
+            names: swatches.map(\.name), selectedName: selectedName, hiddenNames: hiddenNames)
         self.onChange = onChange
         super.init(style: .plain)
         setAccessibilityElement(true)
@@ -221,16 +226,16 @@ final class ColorSwatchPicker: PickerAnchor {
 
     override func layout() {
         super.layout()
-        let cursor = selection.cursorName
-        more.setState(
-            selected: selection.selectedName == cursor && hiddenNames.contains(cursor ?? ""),
-            cursor: hiddenNames.contains(cursor ?? ""), swatch: swatches.first { $0.name == cursor },
-            chrome: Theme.current.chrome)
     }
 
     override func restyle() {
         super.restyle()
         showFocusRing(hasKeyboardFocus)
+    }
+
+    override func focusDidChange() {
+        super.focusDidChange()
+        restyleDots()
     }
 
     override func reapplyTheme() {
@@ -244,6 +249,10 @@ final class ColorSwatchPicker: PickerAnchor {
     override var acceptsFirstResponder: Bool { true }
 
     override func keyDown(with event: NSEvent) {
+        guard !isPopoverOpen else {
+            listKeyDown(KeyboardFocus.key(for: event))
+            return
+        }
         switch KeyboardFocus.key(for: event) {
         case .left where selection.cursorIndex == 0 && onArrowLeft != nil:
             onArrowLeft?()
@@ -326,9 +335,24 @@ final class ColorSwatchPicker: PickerAnchor {
     private func restyleDots() {
         let selected = selection.selectedName
         let cursor = selection.cursorName
+        let cursorIsVisible = hasKeyboardFocus
         for entry in dots {
-            entry.dot.setState(selected: entry.swatch.name == selected, cursor: entry.swatch.name == cursor)
+            entry.dot.setState(
+                selected: entry.swatch.name == selected,
+                cursor: cursorIsVisible && entry.swatch.name == cursor)
         }
+        let previewName: String?
+        if cursorIsVisible && selection.cursorIsHidden {
+            previewName = cursor
+        } else if selection.selectedIsHidden {
+            previewName = selected
+        } else {
+            previewName = nil
+        }
+        more.setState(
+            selected: selection.selectedIsHidden,
+            cursor: cursorIsVisible && selection.cursorIsHidden,
+            swatch: swatches.first { $0.name == previewName }, chrome: Theme.current.chrome)
         setAccessibilityValue(cursor == selected ? selected : "Focused \(cursor ?? "")")
         needsLayout = true
     }
