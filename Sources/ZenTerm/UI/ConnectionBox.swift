@@ -4,7 +4,9 @@ import AppKit
 final class ConnectionBox: NSView, ThemeReapplying {
     let action = AppButton(title: "", variant: .muted)
     private let message = FormMessageLine()
+    private let row = NSStackView()
     private let stack = NSStackView()
+    private weak var promptActions: ModalActionBar?
     private let innerWidthOffset = -2 * ChromeMetrics.Spacing.controlInset
     private weak var prompt: NSView?
     private let wordLabel = NSTextField(labelWithString: "")
@@ -35,7 +37,10 @@ final class ConnectionBox: NSView, ThemeReapplying {
         action.setContentHuggingPriority(.required, for: .horizontal)
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let row = NSStackView(views: [labels, spacer, action])
+        row.addArrangedSubview(labels)
+        row.addArrangedSubview(spacer)
+        row.addArrangedSubview(action)
+        row.detachesHiddenViews = true
         row.orientation = .horizontal
         row.alignment = .centerY
         row.spacing = ChromeMetrics.Spacing.s8
@@ -65,7 +70,14 @@ final class ConnectionBox: NSView, ThemeReapplying {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func setPrompt(_ view: NSView?) {
+    func setPrompt(_ view: NSView?, actions: ModalActionBar? = nil) {
+        promptActions?.removeFromSuperview()
+        promptActions = actions
+        if let actions {
+            actions.detachesHiddenViews = true
+            actions.setContentCompressionResistancePriority(.required, for: .horizontal)
+            row.addArrangedSubview(actions)
+        }
         prompt?.removeFromSuperview()
         prompt = view
         action.isHidden = view != nil

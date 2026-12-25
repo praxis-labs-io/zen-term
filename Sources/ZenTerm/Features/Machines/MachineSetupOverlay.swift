@@ -232,10 +232,10 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
             return
         case .connection(let box, _, _):
             let controls = FormCard.verticalStack(
-                [messageLine, fingerprintLine, answerField, footer], spacing: ChromeMetrics.Spacing.s8)
+                [messageLine, fingerprintLine, answerField], spacing: ChromeMetrics.Spacing.s8)
             controls.detachesHiddenViews = true
             controls.translatesAutoresizingMaskIntoConstraints = false
-            box.setPrompt(controls)
+            box.setPrompt(controls, actions: footer)
             return
         case .standalone: break
         }
