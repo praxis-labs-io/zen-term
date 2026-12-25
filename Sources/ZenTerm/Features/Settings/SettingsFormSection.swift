@@ -143,7 +143,7 @@ class SettingsFormSection: ResettableSettingsSection {
         let stepper = NumberStepper(
             range: range, step: step, unit: unit, value: read(GeneralConfig.current),
             accessibilityLabel: accessibilityLabel ?? caption)
-        stepper.onChange = { [weak self, weak stepper] value in
+        let commit: (Double) -> Void = { [weak self, weak stepper] value in
             guard let self, let stepper else { return }
             guard !integer || SettingsNumberConversion.isWhole(value) else {
                 stepper.setValue(read(GeneralConfig.current))
@@ -156,10 +156,18 @@ class SettingsFormSection: ResettableSettingsSection {
             self.write(
                 key, writeValue(value), row: key,
                 onSuccess: { [weak self] in _ = self?.stepperWrites.settle(key, generation: generation) },
-                onFailure: { [weak self] in _ = self?.stepperWrites.settle(key, generation: generation) })
+                onFailure: { [weak self] in
+                    guard let self, self.stepperWrites.settle(key, generation: generation) else { return }
+                    self.invalidStepperKeys.insert(key)
+                })
+        }
+        stepper.onChange = commit
+        stepper.onTypedChange = { [weak self] value in
+            self?.scheduleApply { commit(value) }
         }
         stepper.field.onEndEditing = { [weak self, weak stepper] in
             guard let self, let stepper else { return }
+            self.flushApply()
             if stepper.field.text.trimmingCharacters(in: .whitespaces).isEmpty {
                 let generation = self.stepperWrites.begin(key)
                 self.writeOrRemove(
@@ -172,6 +180,7 @@ class SettingsFormSection: ResettableSettingsSection {
             }
         }
         stepper.onInvalid = { [weak self] _ in
+            self?.cancelApply()
             self?.invalidStepperKeys.insert(key)
             let message = self?.rangeMessage(CGFloat(range.lowerBound)...CGFloat(range.upperBound))
             self?.rowFor(key)?.showMessage(message ?? "Enter a valid number.")
@@ -414,6 +423,12 @@ class SettingsFormSection: ResettableSettingsSection {
     private func flushApply() {
         applyTimer?.cancel()
         runPending()
+    }
+
+    private func cancelApply() {
+        applyTimer?.cancel()
+        applyTimer = nil
+        pendingApply = nil
     }
 
     private func runPending() {
