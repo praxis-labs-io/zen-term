@@ -35,14 +35,9 @@ final class SettingsWorkspacesSection: SettingsSection {
     private let list = SettingsListController()
     private weak var reorderHint: NSTextField?
     private weak var openHint: NSView?
+    private weak var emptyHint: NSTextField?
     private var mountGeneration = 0
     private var gitRefresh: GitRepoStatus.RefreshToken? { didSet { oldValue?.cancel() } }
-
-    static var emptyHint: String {
-        let chord = CommandCatalog.spec(for: .toggleRepoPicker).shortcut
-        return "No workspaces yet. Add one to launch a folder with its own layout from "
-            + (chord.isEmpty ? "the workspace picker." : "\(chord).")
-    }
 
     func makeDetailView() -> NSView {
         let button = AppButton(title: "＋ Add Workspace", variant: .primary)
@@ -53,7 +48,10 @@ final class SettingsWorkspacesSection: SettingsSection {
         reorderHint = hint
         let open = SettingsDetail.openHint()
         openHint = open
-        footer = ModalActionBar(leading: [open, hint], trailing: [button])
+        let empty = SettingsDetail.emptyHint("Workspaces open folders with their own layout")
+        emptyHint = empty
+        footer = ModalActionBar(leading: [open, empty, hint], trailing: [button])
+        empty.isHidden = true
         populateRows()
         return list.makeDetailView()
     }
@@ -69,7 +67,10 @@ final class SettingsWorkspacesSection: SettingsSection {
         var gitRefreshForTesting: GitRepoStatus.RefreshToken? { gitRefresh }
     #endif
 
-    func reapplyTheme() { reorderHint?.textColor = Theme.current.chrome.ink(.faint) }
+    func reapplyTheme() {
+        reorderHint?.textColor = Theme.current.chrome.ink(.faint)
+        emptyHint?.textColor = Theme.current.chrome.ink(.muted)
+    }
 
     private func populateRows() {
         mountGeneration += 1
@@ -84,13 +85,18 @@ final class SettingsWorkspacesSection: SettingsSection {
     private func populate(with workspaces: [Workspace]?, focusing title: String? = nil) {
         let focused = list.rows.first { KeyboardFocus.isFocused($0, in: list.rowsStack.window) }
         openHint?.isHidden = (workspaces?.isEmpty ?? true)
+        emptyHint?.isHidden = !(workspaces?.isEmpty ?? false)
         reorderHint?.isHidden = (workspaces?.count ?? 0) < 2
         guard let workspaces else {
             list.replaceRows([], extras: [])
             return
         }
         if workspaces.isEmpty {
-            list.replaceRows([], extras: [EmptyStateLabel(Self.emptyHint)])
+            let empty = SettingsEmptyState(
+                icon: .workspace,
+                title: "Add your first workspace",
+                message: "Add a folder with its own layout for quick access.")
+            list.replaceRows([], extras: [empty])
         } else {
             let rows = workspaces.map { workspace -> WorkspaceRow in
                 let row = WorkspaceRow(workspace: workspace)

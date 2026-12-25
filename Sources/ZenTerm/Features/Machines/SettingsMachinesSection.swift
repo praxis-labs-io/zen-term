@@ -23,6 +23,7 @@ final class SettingsMachinesSection: SettingsSection {
     private var shown: [TerminalKit.Machine] = []
     private var observer: NSObjectProtocol?
     private weak var openHint: NSView?
+    private weak var emptyHint: NSTextField?
 
     init(cards: MachineCards.Host?, machines: @escaping () -> [TerminalKit.Machine]) {
         self.cards = cards
@@ -37,7 +38,10 @@ final class SettingsMachinesSection: SettingsSection {
             list.addButton = button
             let open = SettingsDetail.openHint()
             openHint = open
-            footer = ModalActionBar(leading: [open], trailing: [button])
+            let empty = SettingsDetail.emptyHint("Machines connect over SSH")
+            emptyHint = empty
+            footer = ModalActionBar(leading: [open, empty], trailing: [button])
+            empty.isHidden = true
         }
         observeMachines()
         populate()
@@ -65,6 +69,8 @@ final class SettingsMachinesSection: SettingsSection {
         return button
     }
 
+    func reapplyTheme() { emptyHint?.textColor = Theme.current.chrome.ink(.muted) }
+
     private func focusInitialStop() {
         guard let initialFocus else { return }
         self.initialFocus = nil
@@ -85,12 +91,18 @@ final class SettingsMachinesSection: SettingsSection {
         }?.machineID
         shown = machines()
         openHint?.isHidden = shown.isEmpty
+        emptyHint?.isHidden = !shown.isEmpty
         if shown.isEmpty {
-            let note = EmptyStateLabel(
-                cards == nil
-                    ? "No machines yet."
-                    : "No machines yet. Add one to open workspaces and run panes on it from this Mac.")
-            list.replaceRows([], extras: [note])
+            guard cards != nil else {
+                list.replaceRows([], extras: [EmptyStateLabel("No machines yet.")])
+                return
+            }
+            let empty = SettingsEmptyState(
+                icon: .host,
+                title: "Add your first machine",
+                message: "Run agents on another machine over SSH. Its workspaces show up in the sidebar "
+                    + "under its own name.")
+            list.replaceRows([], extras: [empty])
         } else {
             let rows = shown.map { machine -> MachineRow in
                 let row = MachineRow(machine, editable: cards != nil)

@@ -5,6 +5,9 @@ final class SettingsListController {
     let fillSlide: RowFillSlide
     private(set) var rows: [SettingsFocusRow] = []
     var addButton: AppButton? { didSet { wireAddButton() } }
+    private var detailScroll: NSScrollView?
+    private weak var group: SettingsGroup?
+    private var groupViewportConstraint: NSLayoutConstraint?
     private var isReordering = false
     var onExitToNav: (() -> Void)?
     var onReorder: ((_ row: SettingsFocusRow, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)? {
@@ -30,7 +33,10 @@ final class SettingsListController {
     }
 
     func makeDetailView() -> NSView {
+        // The viewport constraint must stay with the scroll view when rows refresh before a return visit.
+        if let detailScroll { return detailScroll }
         let group = SettingsGroup()
+        self.group = group
         group.contentStack.addArrangedSubview(rowsStack)
         rowsStack.widthAnchor.constraint(equalTo: group.contentStack.widthAnchor).isActive = true
         let host = NSStackView(views: [group])
@@ -38,7 +44,13 @@ final class SettingsListController {
         host.alignment = .centerX
         host.translatesAutoresizingMaskIntoConstraints = false
         group.widthAnchor.constraint(equalTo: host.widthAnchor).isActive = true
-        return SettingsDetail.scroll(for: host, outset: SettingsDetail.listOutset)
+        let scroll = SettingsDetail.scroll(for: host, outset: SettingsDetail.listOutset)
+        detailScroll = scroll
+        groupViewportConstraint = group.heightAnchor.constraint(
+            greaterThanOrEqualTo: scroll.contentView.heightAnchor,
+            constant: -(SettingsDetail.scrollInsets.top + SettingsDetail.scrollInsets.bottom))
+        updateEmptyLayout()
+        return scroll
     }
 
     func detailStops() -> [NSView] { rows + [addButton].compactMap { $0 } }
@@ -56,6 +68,13 @@ final class SettingsListController {
             fillSlide.adopt(row)
             wire(row)
         }
+        updateEmptyLayout()
+    }
+
+    private func updateEmptyLayout() {
+        let emptyState = rowsStack.arrangedSubviews.compactMap { $0 as? SettingsEmptyState }.first
+        group?.isFilled = emptyState == nil
+        groupViewportConstraint?.isActive = emptyState != nil
     }
 
     func wire(_ row: SettingsFocusRow) {

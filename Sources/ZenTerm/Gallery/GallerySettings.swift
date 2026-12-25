@@ -14,10 +14,19 @@
                 equalToConstant: ChromeMetrics.Modal.standard
                     - ChromeMetrics.Spacing.modalInsets.left - ChromeMetrics.Spacing.modalInsets.right
             ).isActive = true
+            let empty = SettingsEmptyState(
+                icon: .workspace,
+                title: "Add your first workspace",
+                message: "Add a folder with its own layout for quick access.")
+            let width = ChromeMetrics.ControlWidth.text + ChromeMetrics.Spacing.s32
+            empty.widthAnchor.constraint(equalToConstant: width).isActive = true
             return [
                 GallerySection(
                     title: "SettingsGroup",
-                    rows: [GallerySection.Row(label: "Grouped rows", samples: [group])])
+                    rows: [GallerySection.Row(label: "Grouped rows", samples: [group])]),
+                GallerySection(
+                    title: "SettingsEmptyState",
+                    rows: [GallerySection.Row(label: "Empty list", samples: [empty])]),
             ]
         }
     }

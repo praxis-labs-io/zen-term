@@ -2,6 +2,7 @@ import AppKit
 
 final class SettingsGroup: NSView, ThemeReapplying {
     let contentStack: NSStackView
+    var isFilled = true { didSet { reapplyTheme() } }
     private let box: NSView
 
     init(title: String? = nil, preview: NSView? = nil) {
@@ -55,7 +56,15 @@ final class SettingsGroup: NSView, ThemeReapplying {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     func reapplyTheme() {
-        box.layer?.backgroundColor = Theme.current.chrome.fill(alpha: ChromeTheme.settingsGroup).cgColor
-        box.layer?.cornerRadius = ChromeMetrics.Radius.control
+        if isFilled {
+            box.layer?.backgroundColor = Theme.current.chrome.fill(alpha: ChromeTheme.settingsGroup).cgColor
+        } else {
+            box.layer?.backgroundColor = nil
+        }
+        if isFilled {
+            box.layer?.cornerRadius = ChromeMetrics.Radius.control
+        } else {
+            box.layer?.cornerRadius = 0
+        }
     }
 }

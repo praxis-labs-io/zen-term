@@ -1,6 +1,11 @@
 import AppKit
 
 enum SettingsDetail {
+    static let scrollInsets = NSEdgeInsets(
+        top: ChromeMetrics.Spacing.s4,
+        left: ChromeMetrics.Spacing.modalInsets.left,
+        bottom: ChromeMetrics.Spacing.modalInsets.bottom,
+        right: ChromeMetrics.Spacing.modalInsets.right)
     // A list's rows reach this far past the content edge, so their fill bleeds into the gutter while their text aligns.
     static let listOutset = ChromeMetrics.Spacing.controlInset
 
@@ -19,13 +24,13 @@ enum SettingsDetail {
             doc.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
             doc.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
             doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            rowsStack.topAnchor.constraint(equalTo: doc.topAnchor, constant: ChromeMetrics.Spacing.s4),
+            rowsStack.topAnchor.constraint(equalTo: doc.topAnchor, constant: scrollInsets.top),
             rowsStack.leadingAnchor.constraint(
-                equalTo: doc.leadingAnchor, constant: ChromeMetrics.Spacing.modalInsets.left - outset),
+                equalTo: doc.leadingAnchor, constant: scrollInsets.left - outset),
             rowsStack.trailingAnchor.constraint(
-                equalTo: doc.trailingAnchor, constant: -ChromeMetrics.Spacing.modalInsets.right + outset),
+                equalTo: doc.trailingAnchor, constant: -scrollInsets.right + outset),
             rowsStack.bottomAnchor.constraint(
-                equalTo: doc.bottomAnchor, constant: -ChromeMetrics.Spacing.modalInsets.bottom),
+                equalTo: doc.bottomAnchor, constant: -scrollInsets.bottom),
         ])
         return scroll
     }
@@ -46,6 +51,13 @@ enum SettingsDetail {
     static let groupGap = ChromeMetrics.Spacing.s20
 
     static func openHint() -> NSView { OpenHint() }
+
+    static func emptyHint(_ text: String) -> NSTextField {
+        let hint = NSTextField(labelWithString: text)
+        hint.font = ChromeType.font(.caption, weight: .medium)
+        hint.textColor = Theme.current.chrome.ink(.muted)
+        return hint
+    }
 
     static func reorderHint() -> NSTextField {
         // swiftlint:disable:next shortcut_in_copy - Settings matches these keys itself, and no keymap entry rebinds them

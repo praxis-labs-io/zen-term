@@ -89,8 +89,8 @@ word with no dot. Rows keep their cards through the list change. The editor tick
 
 ### Empty lists
 
-One shared empty state sits centered between the page title and footer without a group fill. A muted symbol on
-a raised tile leads the title and sentence. The pinned footer keeps a hint on the left and the single primary
+One shared empty state sits centered between the page title and footer without a group fill. A large `IconBadge`
+leads the title and sentence. The pinned footer keeps a hint on the left and the single primary
 Add action on the right, in the same place as on a populated page.
 
 ### Support

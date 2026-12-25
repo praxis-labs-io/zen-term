@@ -88,7 +88,7 @@ import WorktreeKit
                         label: "Empty state",
                         samples: [
                             sized(
-                                EmptyStateLabel(SettingsWorkspacesSection.emptyHint))
+                                EmptyStateLabel("No items to show."))
                         ]),
                 ])
         }
