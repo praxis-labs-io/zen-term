@@ -1,34 +1,26 @@
 import AppKit
 import TerminalKit
 import WorktreeKit
-
 @MainActor
 final class WindowFormsCoordinator {
-    private unowned let owner: WindowController
+    fileprivate unowned let owner: WindowController
     private(set) var pendingModal = PendingModal()
-
     init(owner: WindowController) {
         self.owner = owner
     }
-
     func cancelPendingModal() {
         pendingModal.kind = nil
     }
-
     func openNewToolForm() {
         openToolFloatForm(editing: nil, returnTo: toolFormReturnForNewTool())
     }
-
     var closingModalKind: ModalKind?
-
     // Kept beside the card so a form replacing another inherits its way back.
     private var toolFormReturn: ToolFormReturn?
-
     private(set) var confirmCard: ConfirmCard?
     private var confirmOnCancel: (() -> Void)?
     private(set) var confirmScope = ConfirmScope.showing
     var isConfirmOpen: Bool { confirmCard != nil }
-
     // Built after the off-main read rather than presented empty, which would flash as it resized.
     func toggleRepoPicker() {
         if owner.modal?.kind == .repoPicker || pendingModal.kind == .repoPicker {
@@ -80,7 +72,6 @@ final class WindowFormsCoordinator {
             owner.presentModal(picker, kind: .repoPicker)
         }
     }
-
     func toggleCommandPalette() {
         if owner.modal?.kind == .commandPalette {
             owner.closeModal()
@@ -95,7 +86,6 @@ final class WindowFormsCoordinator {
         )
         owner.presentModal(palette, kind: .commandPalette)
     }
-
     func toggleAgentPicker() {
         if owner.modal?.kind == .agentPicker {
             owner.closeModal()
@@ -115,11 +105,9 @@ final class WindowFormsCoordinator {
         )
         owner.presentModal(picker, kind: .agentPicker)
     }
-
     private func openAddWorkspaceForm() {
         openWorkspaceForm(editing: nil, returningTo: { [weak owner] in owner?.closeModal() })
     }
-
     private func createWorktreeFromPicker() {
         guard let picker = owner.modal?.overlay as? RepoPickerOverlay, let target = picker.createTarget
         else { return }
@@ -128,7 +116,6 @@ final class WindowFormsCoordinator {
             target, onCancel: { [weak self] in self?.reopenRepoPicker() },
             afterEdit: { [weak self] in self?.reopenRepoPicker() })
     }
-
     func createWorktreeFromSidebar(_ row: SidebarRowID) {
         switch row {
         case .workspace(let id):
@@ -140,7 +127,6 @@ final class WindowFormsCoordinator {
             presentNewWorktree(forEntryAt: parent.path, named: parent.title)
         }
     }
-
     // Reads the entry fresh, so the card copies what the file says now.
     private func presentNewWorktree(forEntryAt folder: URL, named name: String) {
         owner.closeModal()
@@ -161,7 +147,6 @@ final class WindowFormsCoordinator {
             )
         }
     }
-
     private func presentNewWorktree(
         _ target: RepoPickerOverlay.CreateTarget, onCancel: @escaping () -> Void,
         afterEdit: @escaping () -> Void, afterSave: ((Workspace) -> Void)? = nil
@@ -185,7 +170,6 @@ final class WindowFormsCoordinator {
             owner.presentModal(form, kind: .worktreeForm)
         }
     }
-
     private func createWorktree(
         _ request: WorktreeStore.Request, from target: RepoPickerOverlay.CreateTarget
     ) {
@@ -214,18 +198,15 @@ final class WindowFormsCoordinator {
                 }
             })
     }
-
     private func isPresenting(_ card: NewWorktreeOverlay) -> Bool {
         (owner.modal?.overlay as? NewWorktreeOverlay) === card
     }
-
     private func reportCarry(_ report: CarryReport) {
         let lost = report.lost
         guard !lost.isEmpty else { return }
         let list = lost.map { "\($0.name) \($0.reason.explanation)" }.joined(separator: ", ")
         owner.toasts.show(WorktreeToasts.carryLost(list))
     }
-
     private func removeSelectedWorktreeInPicker() {
         guard let picker = owner.modal?.overlay as? RepoPickerOverlay else { return }
         if let removed = picker.selectedRemovedWorkspace { return closeRemovedWorkspace(removed) }
@@ -245,9 +226,7 @@ final class WindowFormsCoordinator {
             }
         }
     }
-
     private var otherWindowCloseToasts = ToastThrottle<Bool>()
-
     private func closeRemovedWorkspace(_ running: RunningWorkspace) {
         guard running.window == owner.windowID, let id = running.id else {
             guard otherWindowCloseToasts.allows() else { return }
@@ -257,7 +236,6 @@ final class WindowFormsCoordinator {
         owner.closeModal()
         owner.requestCloseWorkspace(id: id)
     }
-
     private func confirmRemoveWorktree(
         _ picker: RepoPickerOverlay, _ worktree: Worktree, from parent: Workspace, prompt: ConfirmPrompt
     ) {
@@ -266,14 +244,12 @@ final class WindowFormsCoordinator {
             self?.beginWorktreeRemoval(worktree, from: parent, named: name)
         }
     }
-
     private func beginWorktreeRemoval(_ worktree: Worktree, from parent: Workspace, named name: String) {
         owner.worktreeRemovals.remove(worktree, in: parent.path) { [weak owner] error in
             guard let owner, let error else { return }
             owner.toasts.show(WorktreeToasts.removeFailed(name: name, reason: error.localizedDescription))
         }
     }
-
     // The Help menu opens the report form in Settings and keeps its draft there.
     func openReportIssue() {
         if isConfirmOpen { return }
@@ -285,7 +261,6 @@ final class WindowFormsCoordinator {
         if owner.modal != nil { owner.closeModal() }
         openSettings(landing: .support)
     }
-
     func openSettings(landing: SettingsLanding = .top, focusingMachine focus: String? = nil) {
         if let settings = owner.modal?.overlay as? SettingsOverlay {
             settings.cancel()
@@ -436,6 +411,11 @@ final class WindowFormsCoordinator {
 
     // `existingIDs` holds the built-ins because the parser refuses a line claiming one.
     private func openToolFloatForm(editing float: ToolFloat?, returnTo: ToolFormReturn = .settings) {
+        if leaveSettings(through: { [weak self] in
+            self?.openToolFloatForm(editing: float, returnTo: returnTo)
+        }) {
+            return
+        }
         owner.closeModal()
         let existingIDs = Set(GeneralConfig.current.floats.map(\.id))
             .subtracting(float.map { [$0.id] } ?? [])
@@ -508,8 +488,14 @@ final class WindowFormsCoordinator {
         return MachineCards.Host(
             actions: actions, machines: { [weak owner] in owner?.listMachines?() ?? [] },
             present: { [weak owner] card in
-                owner?.closeModal()
-                owner?.presentModal(card, kind: .machineForm)
+                guard let owner else { return }
+                if self.leaveSettings(through: { [weak owner] in
+                    owner?.presentModal(card, kind: .machineForm)
+                }) {
+                    return
+                }
+                owner.closeModal()
+                owner.presentModal(card, kind: .machineForm)
             },
             close: { [weak owner] in owner?.closeModal() }, showToast: { [weak owner] in owner?.showToast($0) },
             openSettings: { [weak self] focus in self?.reopenSettings(on: .machines, focusingMachine: focus) })
@@ -524,6 +510,11 @@ final class WindowFormsCoordinator {
         editing workspace: Workspace?, returningTo done: (() -> Void)? = nil,
         onSaved: ((Workspace) -> Void)? = nil
     ) {
+        if leaveSettings(through: { [weak self] in
+            self?.openWorkspaceForm(editing: workspace, returningTo: done, onSaved: onSaved)
+        }) {
+            return
+        }
         let done = done ?? { [weak self] in self?.reopenSettings(on: .workspaces) }
         owner.closeModal()
         pendingModal.kind = .workspaceForm

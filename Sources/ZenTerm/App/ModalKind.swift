@@ -11,7 +11,7 @@ enum ModalKind {
         case .agentPicker: return .toggleAgentPicker
         case .movePane: return .movePaneTo
         case .moveTab: return .moveTabTo
-        case .settings: return .openSettings
+        case .settings: return nil
         case .renameWorkspace: return .renameWorkspace
         case .workspaceForm, .toolFloatForm, .renameTab, .worktreeForm, .machineForm,
             .updateDialog:
