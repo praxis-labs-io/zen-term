@@ -337,9 +337,9 @@ final class WindowFormsCoordinator {
             initialSection: sections.firstIndex { $0.landing == landing } ?? 0,
             onClose: { [weak owner] in owner?.closeModal() }
         )
+        overlay.onReportIssue = { [weak self] in self?.openReportIssue() }
         owner.presentModal(overlay, kind: .settings)
     }
-
     // Always opens, never toggles: someone acting on the toast wants the section.
     private func openSettings(for scope: ConfigDiagnostic.Scope) {
         reopenSettings(on: SettingsLanding(scope))

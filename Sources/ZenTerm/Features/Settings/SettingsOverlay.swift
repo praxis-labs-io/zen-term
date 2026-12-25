@@ -20,6 +20,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private let divider = Divider(.vertical)
     private let brandMark = NSImageView()
     private let versionLabel = NSTextField(labelWithString: "")
+    var onReportIssue: (() -> Void)?
 
     init(
         sections: [SettingsSection], capturer: KeybindCapturing?, initialSection: Int = 0,
@@ -54,6 +55,18 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     }
 
     override var hasUnsavedChanges: Bool { sections.contains { $0.hasUnsavedChanges } }
+
+    override func handle(_ chord: ReservedChord) -> Bool {
+        if chord == .openSettings {
+            cancel()
+            return true
+        }
+        if chord == .reportIssue, !isShowingOverlaidCard {
+            onReportIssue?()
+            return true
+        }
+        return false
+    }
 
     override func animateOut(completion: @escaping () -> Void) {
         guard !isDismissing else { return }

@@ -44,7 +44,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private static let toastTrailingInset = ChromeMetrics.windowGutter + ChromeMetrics.Spacing.s12
 
     func showToast(_ content: ToastContent) { toasts.show(content) }
-
     private var fontSizeCard: FontSizeCard?
     private var fontSizeDismissal: DispatchWorkItem?
 
@@ -83,7 +82,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func modifiersDidChange(_ event: NSEvent) {
         for surface in allTerminalSurfaces { surface.modifiersDidChange(event) }
     }
-
     func exportDiagnostics() {
         DiagnosticsExport.run(over: window, directStarts: terminalServer?.directStartsReport) { [weak self] in
             self?.showToast($0)
@@ -221,7 +219,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     {
         controlCoordinator.layout(address: address, where: included)
     }
-
     var revealWorkspaceElsewhere: ((Int, WorkspaceID) -> Bool)?
 
     var worktreeRemovals = WorktreeRemovalTracker()
@@ -1528,11 +1525,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
         controlCoordinator.adopt(orphan, into: placement)
     }
-
     func layoutView(address: (TerminalSurface) -> String?) -> LayoutViewMemory.Window {
         controlCoordinator.layoutView(address: address)
     }
-
     func handle(_ chord: ReservedChord) {
         markUsed()
         if activeWorkspace.activeID == nil { return }
