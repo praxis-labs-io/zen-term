@@ -17,6 +17,23 @@ struct StepperWriteGenerationTests {
         #expect(afterRemount > second)
     }
 
+    @Test func typedDraftIsSupersededByImmediateStep() {
+        var writes = StepperWriteGeneration()
+        let typed = writes.begin("font-size")
+        let stepped = writes.begin("font-size")
+        let stale = writes.settle("font-size", generation: typed)
+        #expect(!stale)
+        let settled = writes.settle("font-size", generation: stepped)
+        #expect(settled)
+    }
+
+    @Test func invalidPrefixCancelsPendingDraft() {
+        var writes = StepperWriteGeneration()
+        _ = writes.begin("font-size")
+        writes.cancel("font-size")
+        #expect(!writes.isPending("font-size"))
+    }
+
     @Test func latestFailureSettlesOnlyLatestWrite() {
         var writes = StepperWriteGeneration()
         let first = writes.begin("background-alpha")

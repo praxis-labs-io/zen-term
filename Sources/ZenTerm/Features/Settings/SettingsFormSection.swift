@@ -18,6 +18,7 @@ class SettingsFormSection: ResettableSettingsSection {
     private var integerKeys: Set<String> = []
     private var stepperWrites = StepperWriteGeneration()
     private var invalidStepperKeys: Set<String> = []
+    private var pendingStepperApplyKey: String?
 
     private var pendingApply: (() -> Void)?
     private var applyTimer: DispatchWorkItem?
@@ -36,6 +37,7 @@ class SettingsFormSection: ResettableSettingsSection {
         refreshers = []
         integerKeys = []
         invalidStepperKeys = []
+        pendingStepperApplyKey = nil
         lastGroup = nil
         groupTitles = []
 
@@ -145,6 +147,10 @@ class SettingsFormSection: ResettableSettingsSection {
             accessibilityLabel: accessibilityLabel ?? caption)
         let commit: (Double) -> Void = { [weak self, weak stepper] value in
             guard let self, let stepper else { return }
+            if self.pendingStepperApplyKey == key {
+                self.cancelApply()
+                self.pendingStepperApplyKey = nil
+            }
             guard !integer || SettingsNumberConversion.isWhole(value) else {
                 stepper.setValue(read(GeneralConfig.current))
                 self.rowFor(key)?.showMessage("Enter a whole number.")
@@ -157,13 +163,18 @@ class SettingsFormSection: ResettableSettingsSection {
                 key, writeValue(value), row: key,
                 onSuccess: { [weak self] in _ = self?.stepperWrites.settle(key, generation: generation) },
                 onFailure: { [weak self] in
-                    guard let self, self.stepperWrites.settle(key, generation: generation) else { return }
+                    guard let self, self.stepperWrites.settle(key, generation: generation) else { return false }
                     self.invalidStepperKeys.insert(key)
+                    return true
                 })
         }
         stepper.onChange = commit
         stepper.onTypedChange = { [weak self] value in
-            self?.scheduleApply { commit(value) }
+            self?.pendingStepperApplyKey = key
+            self?.scheduleApply {
+                self?.pendingStepperApplyKey = nil
+                commit(value)
+            }
         }
         stepper.field.onEndEditing = { [weak self, weak stepper] in
             guard let self, let stepper else { return }
@@ -173,7 +184,9 @@ class SettingsFormSection: ResettableSettingsSection {
                 self.writeOrRemove(
                     key, nil, row: key,
                     onSuccess: { [weak self] in _ = self?.stepperWrites.settle(key, generation: generation) },
-                    onFailure: { [weak self] in _ = self?.stepperWrites.settle(key, generation: generation) })
+                    onFailure: { [weak self] in
+                        self?.stepperWrites.settle(key, generation: generation) ?? false
+                    })
             } else if self.invalidStepperKeys.remove(key) != nil {
                 stepper.setValue(read(GeneralConfig.current))
                 self.rowFor(key)?.showMessage(nil)
@@ -350,7 +363,7 @@ class SettingsFormSection: ResettableSettingsSection {
 
     func write(
         _ key: String, _ value: String, row: String,
-        onSuccess: (() -> Void)? = nil, onFailure: (() -> Void)? = nil
+        onSuccess: (() -> Void)? = nil, onFailure: (() -> Bool)? = nil
     ) {
         persist(
             { try ConfigWriter.apply(scalars: [key: value], configRoot: $0) }, reportKey: row,
@@ -358,7 +371,7 @@ class SettingsFormSection: ResettableSettingsSection {
     }
     func writeOrRemove(
         _ key: String, _ value: String?, row: String,
-        onSuccess: (() -> Void)? = nil, onFailure: (() -> Void)? = nil
+        onSuccess: (() -> Void)? = nil, onFailure: (() -> Bool)? = nil
     ) {
         if let value {
             write(key, value, row: row, onSuccess: onSuccess, onFailure: onFailure)
@@ -385,7 +398,7 @@ class SettingsFormSection: ResettableSettingsSection {
 
     private final func persist(
         _ write: @escaping @Sendable (URL) throws -> Void, reportKey: String?, onSuccess: (() -> Void)? = nil,
-        onFailure: (() -> Void)? = nil
+        onFailure: (() -> Bool)? = nil
     ) {
         AppConfig.write(write) { [weak self] result in
             guard let self else { return }
@@ -394,10 +407,12 @@ class SettingsFormSection: ResettableSettingsSection {
                 onSuccess?()
                 self.refreshRows()
             case .failure(let error):
-                onFailure?()
+                let handled = onFailure?() ?? false
                 for refresher in self.refreshers { refresher() }
-                (reportKey.flatMap(self.rowFor) ?? self.rows.first)?.showMessage(
-                    "Couldn't write config: \(error.localizedDescription)")
+                if !handled {
+                    (reportKey.flatMap(self.rowFor) ?? self.rows.first)?.showMessage(
+                        "Couldn't write config: \(error.localizedDescription)")
+                }
             }
         }
     }

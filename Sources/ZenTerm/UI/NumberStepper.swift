@@ -107,7 +107,7 @@ final class NumberStepper: NSView, ThemeReapplying {
         let text = field.text
         valid = number.type(text)
         updateControls()
-        if valid { onTypedChange?(value) } else { onInvalid?(text) }
+        if valid { (onTypedChange ?? onChange)?(value) } else { onInvalid?(text) }
     }
 
     private func beginRepeating(_ direction: Int) {

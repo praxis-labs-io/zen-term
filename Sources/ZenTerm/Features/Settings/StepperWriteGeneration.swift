@@ -16,5 +16,7 @@ struct StepperWriteGeneration {
         return true
     }
 
+    mutating func cancel(_ key: String) { active.removeValue(forKey: key) }
+
     func isPending(_ key: String) -> Bool { active[key] != nil }
 }
