@@ -1,9 +1,10 @@
 import AppKit
 
-final class SettingsKeybindsSection: SettingsSection {
+final class SettingsKeybindsSection: ResettableSettingsSection {
     var landing: SettingsLanding { .shortcuts }
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)?
+    var onReset: ((ConfirmPrompt, @escaping () -> Void, NSView) -> Void)?
 
     static let groups: [(String, [ReservedChord])] = [
         ("Panes", [.splitHorizontal, .splitVertical, .closePane, .toggleZoom, .dockFloat]),
@@ -199,15 +200,21 @@ final class SettingsKeybindsSection: SettingsSection {
     }
 
     private func resetAll() {
-        recorder.resetAll { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .success:
-                self.showSavedRows()
-                self.resetAllMessage?.flash("Defaults restored.")
-            case .failure(let failure): self.didFail(failure, on: self.rows.last)
-            }
-        }
+        guard let resetAllButton else { return }
+        let prompt = SettingsResetPrompt.forPage(landing, groups: Self.groups.map(\.0))
+        onReset?(
+            prompt,
+            { [weak self] in
+                self?.recorder.resetAll { [weak self] result in
+                    guard let self else { return }
+                    switch result {
+                    case .success:
+                        self.showSavedRows()
+                        self.resetAllMessage?.flash("Defaults restored.")
+                    case .failure(let failure): self.didFail(failure, on: self.rows.last)
+                    }
+                }
+            }, resetAllButton)
     }
 
     private func didSave(

@@ -56,3 +56,14 @@ enum SettingsLanding {
         }
     }
 }
+
+enum SettingsResetPrompt {
+    static func forPage(_ page: SettingsLanding, groups: [String]) -> ConfirmPrompt {
+        let title = page.navTitle ?? "Settings"
+        let groupList = groups.joined(separator: ", ")
+        return ConfirmPrompt(
+            title: "Reset \(title) Settings",
+            body: .message("This resets \(groupList) to their defaults. Other pages stay as they are."),
+            cancelLabel: "Cancel", confirmLabel: "Reset")
+    }
+}

@@ -1,10 +1,12 @@
 import AppKit
 
-class SettingsFormSection: SettingsSection {
+class SettingsFormSection: ResettableSettingsSection {
     var landing: SettingsLanding { .top }
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)?
+    var onReset: ((ConfirmPrompt, @escaping () -> Void, NSView) -> Void)?
 
+    private weak var resetAllButton: AppButton?
     private weak var resetAllMessage: ResetFlashLabel?
     private var rows: [LayoutRow] = []
     private var stops: [NSView] = []
@@ -20,6 +22,7 @@ class SettingsFormSection: SettingsSection {
     private var rowsStack: NSStackView?
     private var groupStack: NSStackView?
     private var lastGroup: NSView?
+    private var groupTitles: [String] = []
 
     func makeDetailView() -> NSView {
         rows = []
@@ -29,6 +32,7 @@ class SettingsFormSection: SettingsSection {
         refreshers = []
         integerKeys = []
         lastGroup = nil
+        groupTitles = []
 
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -42,6 +46,7 @@ class SettingsFormSection: SettingsSection {
 
         let resetAllButton = AppButton(title: "Reset \(navTitle)", variant: .muted)
         let resetAllMessage = ResetFlashLabel()
+        self.resetAllButton = resetAllButton
         self.resetAllMessage = resetAllMessage
         resetAllButton.isKeyboardFocusable = true
         resetAllButton.onArrowUp = { [weak self] in self?.moveFocus(-1) }
@@ -65,6 +70,7 @@ class SettingsFormSection: SettingsSection {
 
     func addGroup(_ title: String, _ build: () -> Void) {
         guard let stack = rowsStack else { return }
+        groupTitles.append(title)
         let caption = SectionCaption(title)
         let group = NSStackView(views: [caption])
         group.orientation = .vertical
@@ -179,7 +185,7 @@ class SettingsFormSection: SettingsSection {
             })
     }
 
-    /// Opt-in: theme and accent rows resolve keys through their catalogs, and registering them would widen Reset-all.
+    /// Registers a custom row's config key for page reset.
     func registerScalarKey(_ key: String) {
         scalarKeys.append(key)
     }
@@ -274,10 +280,16 @@ class SettingsFormSection: SettingsSection {
         }
     }
     private func resetAll() {
-        let keys = Set(scalarKeys)
-        persist(
-            { try ConfigWriter.apply(removals: keys, configRoot: $0) }, reportKey: nil,
-            onSuccess: { [weak self] in self?.resetAllMessage?.flash("Defaults restored.") })
+        guard let resetAllButton else { return }
+        let plan = SettingsResetPlan(keys: Set(scalarKeys))
+        let prompt = SettingsResetPrompt.forPage(landing, groups: groupTitles)
+        onReset?(
+            prompt,
+            { [weak self] in
+                self?.persist(
+                    { try ConfigWriter.apply(removals: plan.keys, configRoot: $0) }, reportKey: nil,
+                    onSuccess: { [weak self] in self?.resetAllMessage?.flash("Defaults restored.") })
+            }, resetAllButton)
     }
 
     private final func persist(

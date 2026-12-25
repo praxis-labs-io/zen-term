@@ -5,6 +5,18 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 struct SettingsLandingTests {
+    @Test func resetPlan_cancellationKeepsEveryValue() {
+        let plan = SettingsResetPlan(keys: ["theme", "accent-color", "pane-headers"])
+        let values = ["theme": "zen", "accent-color": "cyan", "pane-headers": "true", "shell": "zsh"]
+        #expect(plan.applying(to: values, confirmed: false) == values)
+    }
+
+    @Test func resetPlan_confirmationRemovesOnlyPageKeys() {
+        let plan = SettingsResetPlan(keys: ["theme", "accent-color", "pane-headers"])
+        let values = ["theme": "zen", "accent-color": "cyan", "pane-headers": "true", "shell": "zsh"]
+        #expect(plan.applying(to: values, confirmed: true) == ["shell": "zsh"])
+    }
+
     @Test func mapsEachDiagnosticScopeToItsSection() {
         func landing(_ scope: ConfigDiagnostic.Scope) -> String? {
             SettingsLanding(scope).navTitle
