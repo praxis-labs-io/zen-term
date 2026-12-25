@@ -13,8 +13,7 @@ class SettingsFormSection: SettingsSection {
     private var scalarKeys: [String] = []
     private var refreshers: [() -> Void] = []
     private var integerKeys: Set<String> = []
-    private var pendingStepperGenerations: [String: Int] = [:]
-    private var nextStepperGeneration = 0
+    private var stepperWrites = StepperWriteGeneration()
     private var invalidStepperKeys: Set<String> = []
 
     private var pendingApply: (() -> Void)?
@@ -32,8 +31,6 @@ class SettingsFormSection: SettingsSection {
         scalarKeys = []
         refreshers = []
         integerKeys = []
-        pendingStepperGenerations = [:]
-        nextStepperGeneration = 0
         invalidStepperKeys = []
         lastGroup = nil
 
@@ -143,27 +140,22 @@ class SettingsFormSection: SettingsSection {
                 self.rowFor(key)?.showMessage("Enter a whole number.")
                 return
             }
-            self.nextStepperGeneration += 1
-            let generation = self.nextStepperGeneration
-            self.pendingStepperGenerations[key] = generation
+            let generation = self.stepperWrites.begin(key)
             self.invalidStepperKeys.remove(key)
             self.rowFor(key)?.showMessage(nil)
             self.write(
                 key, writeValue(value), row: key,
-                onSuccess: { [weak self] in
-                    guard self?.pendingStepperGenerations[key] == generation else { return }
-                    self?.pendingStepperGenerations.removeValue(forKey: key)
-                },
-                onFailure: { [weak self] in
-                    guard self?.pendingStepperGenerations[key] == generation else { return }
-                    self?.pendingStepperGenerations.removeValue(forKey: key)
-                })
+                onSuccess: { [weak self] in _ = self?.stepperWrites.settle(key, generation: generation) },
+                onFailure: { [weak self] in _ = self?.stepperWrites.settle(key, generation: generation) })
         }
         stepper.field.onEndEditing = { [weak self, weak stepper] in
             guard let self, let stepper else { return }
-            self.pendingStepperGenerations.removeValue(forKey: key)
             if stepper.field.text.trimmingCharacters(in: .whitespaces).isEmpty {
-                self.writeOrRemove(key, nil, row: key)
+                let generation = self.stepperWrites.begin(key)
+                self.writeOrRemove(
+                    key, nil, row: key,
+                    onSuccess: { [weak self] in _ = self?.stepperWrites.settle(key, generation: generation) },
+                    onFailure: { [weak self] in _ = self?.stepperWrites.settle(key, generation: generation) })
             } else if self.invalidStepperKeys.remove(key) != nil {
                 stepper.setValue(read(GeneralConfig.current))
                 self.rowFor(key)?.showMessage(nil)
@@ -179,7 +171,7 @@ class SettingsFormSection: SettingsSection {
             refresh: { [weak self, weak stepper] in
                 guard let self, let stepper, stepper.field.field.currentEditor() == nil else { return }
                 let current = read(GeneralConfig.current)
-                guard self.pendingStepperGenerations[key] == nil else { return }
+                guard !self.stepperWrites.isPending(key) else { return }
                 stepper.setValue(current)
             })
     }
@@ -344,11 +336,16 @@ class SettingsFormSection: SettingsSection {
             { try ConfigWriter.apply(scalars: [key: value], configRoot: $0) }, reportKey: row,
             onSuccess: onSuccess, onFailure: onFailure)
     }
-    func writeOrRemove(_ key: String, _ value: String?, row: String) {
+    func writeOrRemove(
+        _ key: String, _ value: String?, row: String,
+        onSuccess: (() -> Void)? = nil, onFailure: (() -> Void)? = nil
+    ) {
         if let value {
-            write(key, value, row: row)
+            write(key, value, row: row, onSuccess: onSuccess, onFailure: onFailure)
         } else {
-            persist({ try ConfigWriter.apply(removals: [key], configRoot: $0) }, reportKey: row)
+            persist(
+                { try ConfigWriter.apply(removals: [key], configRoot: $0) }, reportKey: row,
+                onSuccess: onSuccess, onFailure: onFailure)
         }
     }
     private func resetAll() {
