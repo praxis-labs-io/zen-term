@@ -38,6 +38,7 @@ final class SettingsToolsSection: SettingsSection {
     private var configObserver: NSObjectProtocol?
     private weak var reorderHint: NSTextField?
     private weak var openHint: NSView?
+    private weak var emptyHint: NSTextField?
 
     init() {
         configObserver = NotificationCenter.default.addObserver(
@@ -61,13 +62,19 @@ final class SettingsToolsSection: SettingsSection {
         reorderHint = hint
         let open = SettingsDetail.openHint()
         openHint = open
-        footer = ModalActionBar(leading: [open, hint], trailing: [button])
+        let empty = SettingsDetail.emptyHint("Tools add buttons and shortcuts")
+        emptyHint = empty
+        footer = ModalActionBar(leading: [open, empty, hint], trailing: [button])
+        empty.isHidden = true
         populateRows()
         return list.makeDetailView()
     }
 
     func detailStops() -> [NSView] { list.detailStops() }
-    func reapplyTheme() { reorderHint?.textColor = Theme.current.chrome.ink(.faint) }
+    func reapplyTheme() {
+        reorderHint?.textColor = Theme.current.chrome.ink(.faint)
+        emptyHint?.textColor = Theme.current.chrome.ink(.muted)
+    }
 
     private func droppedFloatMessages() -> [String] {
         GeneralConfig.current.configDiagnostics.compactMap {
@@ -87,6 +94,7 @@ final class SettingsToolsSection: SettingsSection {
     private func populateRows() {
         let floats = GeneralConfig.current.floats
         openHint?.isHidden = floats.isEmpty
+        emptyHint?.isHidden = !floats.isEmpty
         reorderHint?.isHidden = floats.count < 2
         let dropped = droppedFloatMessages()
         var extras: [NSView] = []
@@ -96,7 +104,11 @@ final class SettingsToolsSection: SettingsSection {
             extras.append(notice)
         }
         if floats.isEmpty {
-            extras.append(EmptyStateLabel("No tool floats yet. Add one to get a toolbar button and a shortcut."))
+            extras.append(
+                SettingsEmptyState(
+                    icon: .tool,
+                    title: "Add your first tool",
+                    message: "Add a toolbar button and shortcut for a command you use."))
         }
         let rows = floats.map { float -> ToolFloatRow in
             let row = ToolFloatRow(float: float)

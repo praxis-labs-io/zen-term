@@ -60,13 +60,13 @@ struct SettingsMachinesSectionTests {
         #expect(words == ["Connected", "Connecting", "Needs Login", "Needs Update", "Not Connected"])
     }
 
-    @Test func noMachines_showsTheEmptyState_thatSaysWhatAddingOneDoes() {
-        let detail = SettingsMachinesSection(cards: cards()) { [] }.makeDetailView()
+    @Test func noMachines_showsTheEmptyState_withItsAddButtonAsTheOnlyStop() {
+        let section = SettingsMachinesSection(cards: cards()) { [] }
+        let detail = section.makeDetailView()
 
         #expect(rows(in: detail).isEmpty)
-        #expect(
-            texts(in: detail).contains(
-                "No machines yet. Add one to open workspaces and run panes on it from this Mac."))
+        #expect(section.detailStops().count == 1)
+        #expect(section.detailStops().first is AppButton)
     }
 
     @Test func withNoServer_theRowsStillList_butAddMachineIsNotOffered() {
