@@ -3,28 +3,35 @@ import TerminalKit
 
 final class SettingsTerminalSection: SettingsFormSection {
     override var landing: SettingsLanding { .terminal }
+    override var footerHint: String? { "Shell changes apply to new tabs" }
 
     private static let cursorStyles: [TerminalBehavior.CursorStyle] = [.block, .bar, .underline]
 
     private var shaderTokens: [String?] = []
     private weak var shaderDropdown: Dropdown?
+    private weak var fontPreview: SettingsFontPreview?
 
     override func populate() {
         addGroup("Font") {
+            let preview = SettingsFontPreview()
+            self.fontPreview = preview
+            self.addPreview(preview, refresh: { [weak preview] in preview?.needsDisplay = true })
             self.addTextRow(
                 key: "font-family", caption: "Font family", blurb: nil,
                 placeholder: GeneralConfig.builtIn.fontName, read: { $0.fontName },
                 width: ChromeMetrics.ControlWidth.text)
-            self.addNumericRow(
+            self.addStepperRow(
                 key: "font-size", caption: "Font size", blurb: nil,
-                range: SessionFontSize.range, read: { $0.fontSize }, width: ChromeMetrics.ControlWidth.number)
+                range: Double(SessionFontSize.range.lowerBound)...Double(SessionFontSize.range.upperBound), step: 1,
+                unit: "pt", read: { Double($0.fontSize) })
             self.addToggleRow(key: "font-thicken", caption: "Thicken", blurb: nil, read: { $0.fontThicken })
         }
+
         addGroup("Background") {
-            self.addNumericRow(
-                key: "background-alpha", caption: "Background alpha",
-                blurb: nil, range: 0...1,
-                read: { CGFloat($0.backgroundAlpha) }, width: ChromeMetrics.ControlWidth.number)
+            self.addStepperRow(
+                key: "background-alpha", caption: "Background alpha", blurb: nil,
+                range: 0...100, step: 1, unit: "%", read: { SettingsNumberConversion.percent($0.backgroundAlpha) },
+                writeValue: { LayoutFormat.number(CGFloat(SettingsNumberConversion.fraction($0))) })
         }
         addGroup("Cursor") {
             self.addSegmentedRow(
@@ -32,18 +39,17 @@ final class SettingsTerminalSection: SettingsFormSection {
                 options: ["Block", "Bar", "Underline"], read: { Self.cursorStyleIndex($0) },
                 token: { LayoutFormat.cursorStyleToken(Self.cursorStyles[$0]) })
             self.addToggleRow(key: "cursor-style-blink", caption: "Blink", blurb: nil, read: { $0.cursorBlink })
-            self.addNumericRow(
-                key: "cursor-thickness", caption: "Thickness", blurb: "Pixels",
-                range: 1...12, read: { CGFloat($0.cursorThickness) }, width: ChromeMetrics.ControlWidth.number,
-                integer: true)
+            self.addStepperRow(
+                key: "cursor-thickness", caption: "Thickness", blurb: nil,
+                range: 1...12, step: 1, unit: "px", read: { Double($0.cursorThickness) }, integer: true)
             self.addShaderRow()
         }
         addGroup("Input") {
             self.addToggleRow(
                 key: "macos-option-as-alt", caption: "Option as Alt", blurb: nil, read: { $0.optionAsAlt })
-            self.addNumericRow(
+            self.addStepperRow(
                 key: "scroll-multiplier", caption: "Scroll speed", blurb: nil,
-                range: 0.1...10, read: { CGFloat($0.scrollMultiplier) }, width: ChromeMetrics.ControlWidth.number)
+                range: 0.1...10, step: 0.1, unit: "x", read: { $0.scrollMultiplier })
         }
         addGroup("Shell") {
             self.addTextRow(
@@ -59,6 +65,11 @@ final class SettingsTerminalSection: SettingsFormSection {
                 options: ["Home", "Current Pane"], read: { $0.tabInheritCWD ? 1 : 0 },
                 token: { LayoutFormat.boolToken($0 == 1) })
         }
+    }
+
+    override func reapplyTheme() {
+        super.reapplyTheme()
+        fontPreview?.reapplyTheme()
     }
 
     /// Static so the stored read closure doesn't retain the section.

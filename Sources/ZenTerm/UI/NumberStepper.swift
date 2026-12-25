@@ -10,6 +10,7 @@ final class NumberStepper: NSView, ThemeReapplying {
     private var valid = true
     let field = FieldBox(placeholder: "")
     var onChange: ((Double) -> Void)?
+    var onTypedChange: ((Double) -> Void)?
     var onInvalid: ((String) -> Void)?
     var value: Double { number.value }
     var isEnabled = true {
@@ -106,7 +107,7 @@ final class NumberStepper: NSView, ThemeReapplying {
         let text = field.text
         valid = number.type(text)
         updateControls()
-        if valid { onChange?(value) } else { onInvalid?(text) }
+        if valid { (onTypedChange ?? onChange)?(value) } else { onInvalid?(text) }
     }
 
     private func beginRepeating(_ direction: Int) {
