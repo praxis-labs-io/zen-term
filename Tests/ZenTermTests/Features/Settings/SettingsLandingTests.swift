@@ -5,16 +5,18 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 struct SettingsLandingTests {
-    @Test func resetPlan_cancellationKeepsEveryValue() {
+    @Test func resetPlan_cancelDoesNotCallWriter() {
         let plan = SettingsResetPlan(keys: ["theme", "accent-color", "pane-headers"])
-        let values = ["theme": "zen", "accent-color": "cyan", "pane-headers": "true", "shell": "zsh"]
-        #expect(plan.applying(to: values, confirmed: false) == values)
+        var writes: [[String]] = []
+        plan.resolve(confirmed: false) { writes.append($0.sorted()) }
+        #expect(writes.isEmpty)
     }
 
-    @Test func resetPlan_confirmationRemovesOnlyPageKeys() {
+    @Test func resetPlan_confirmPassesOnlyPageKeysToWriter() {
         let plan = SettingsResetPlan(keys: ["theme", "accent-color", "pane-headers"])
-        let values = ["theme": "zen", "accent-color": "cyan", "pane-headers": "true", "shell": "zsh"]
-        #expect(plan.applying(to: values, confirmed: true) == ["shell": "zsh"])
+        var writes: [[String]] = []
+        plan.resolve(confirmed: true) { writes.append($0.sorted()) }
+        #expect(writes == [["accent-color", "pane-headers", "theme"]])
     }
 
     @Test func mapsEachDiagnosticScopeToItsSection() {

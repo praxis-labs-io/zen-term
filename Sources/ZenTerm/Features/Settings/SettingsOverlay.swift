@@ -65,17 +65,20 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private func configureResetHandlers() {
         for section in sections {
             guard let section = section as? ResettableSettingsSection else { continue }
-            section.onReset = { [weak self] prompt, action, resetButton in
+            section.onReset = { [weak self] prompt, decision, resetButton in
                 guard let self else { return }
                 self.confirm.present(
                     ConfirmCard(
                         prompt,
                         onCancel: { [weak self, weak resetButton] in
-                            self?.confirm.dismiss { self?.focus(resetButton) }
+                            self?.confirm.dismiss {
+                                decision(false)
+                                self?.focus(resetButton)
+                            }
                         },
                         onConfirm: { [weak self, weak resetButton] in
                             self?.confirm.dismiss {
-                                action()
+                                decision(true)
                                 self?.focus(resetButton)
                             }
                         }))

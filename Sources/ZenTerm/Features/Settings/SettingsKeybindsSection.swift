@@ -4,7 +4,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
     var landing: SettingsLanding { .shortcuts }
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)?
-    var onReset: ((ConfirmPrompt, @escaping () -> Void, NSView) -> Void)?
+    var onReset: ((ConfirmPrompt, @escaping (Bool) -> Void, NSView) -> Void)?
 
     static let groups: [(String, [ReservedChord])] = [
         ("Panes", [.splitHorizontal, .splitVertical, .closePane, .toggleZoom, .dockFloat]),
@@ -204,7 +204,8 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
         let prompt = SettingsResetPrompt.forPage(landing, groups: Self.groups.map(\.0))
         onReset?(
             prompt,
-            { [weak self] in
+            { [weak self] confirmed in
+                guard confirmed else { return }
                 self?.recorder.resetAll { [weak self] result in
                     guard let self else { return }
                     switch result {

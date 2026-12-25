@@ -11,7 +11,7 @@ protocol SettingsSection: AnyObject {
 }
 
 protocol ResettableSettingsSection: SettingsSection {
-    var onReset: ((ConfirmPrompt, @escaping () -> Void, NSView) -> Void)? { get set }
+    var onReset: ((ConfirmPrompt, @escaping (Bool) -> Void, NSView) -> Void)? { get set }
 }
 
 extension SettingsSection {

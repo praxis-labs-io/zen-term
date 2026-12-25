@@ -4,7 +4,7 @@ class SettingsFormSection: ResettableSettingsSection {
     var landing: SettingsLanding { .top }
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)?
-    var onReset: ((ConfirmPrompt, @escaping () -> Void, NSView) -> Void)?
+    var onReset: ((ConfirmPrompt, @escaping (Bool) -> Void, NSView) -> Void)?
 
     private weak var resetAllButton: AppButton?
     private weak var resetAllMessage: ResetFlashLabel?
@@ -185,7 +185,6 @@ class SettingsFormSection: ResettableSettingsSection {
             })
     }
 
-    /// Registers a custom row's config key for page reset.
     func registerScalarKey(_ key: String) {
         scalarKeys.append(key)
     }
@@ -285,10 +284,12 @@ class SettingsFormSection: ResettableSettingsSection {
         let prompt = SettingsResetPrompt.forPage(landing, groups: groupTitles)
         onReset?(
             prompt,
-            { [weak self] in
-                self?.persist(
-                    { try ConfigWriter.apply(removals: plan.keys, configRoot: $0) }, reportKey: nil,
-                    onSuccess: { [weak self] in self?.resetAllMessage?.flash("Defaults restored.") })
+            { [weak self] confirmed in
+                plan.resolve(confirmed: confirmed) { keys in
+                    self?.persist(
+                        { try ConfigWriter.apply(removals: keys, configRoot: $0) }, reportKey: nil,
+                        onSuccess: { [weak self] in self?.resetAllMessage?.flash("Defaults restored.") })
+                }
             }, resetAllButton)
     }
 
