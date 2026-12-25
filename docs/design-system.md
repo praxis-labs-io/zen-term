@@ -210,6 +210,7 @@ needs fixing, not a new step.
 |---|---|
 | `Spacing.s2` to `Spacing.s32` | Gaps, insets, padding |
 | `Spacing.controlInset` | A control's horizontal padding |
+| `Spacing.navSectionGap` | The gap between sections in the main sidebar and Settings nav |
 | `Spacing.modalInsets`, `Spacing.modalSectionGap` | A modal's padding and the gap between its sections |
 | `Height.xs`, `.sm`, `.control`, `.lg`, `.xl` | Control and row heights. `.control` is the standard control or row |
 | `Height.settingsRow` | The minimum height for a Settings row |

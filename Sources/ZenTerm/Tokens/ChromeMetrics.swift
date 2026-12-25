@@ -18,6 +18,7 @@ enum ChromeMetrics {
         static let s32: CGFloat = 32
         static let controlInset = s10
         static let modalSectionGap = s12
+        static let navSectionGap = s24
         static let modalInsets = NSEdgeInsets(top: s16, left: s20, bottom: s16, right: s20)
     }
 

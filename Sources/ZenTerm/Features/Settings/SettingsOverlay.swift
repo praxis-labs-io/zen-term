@@ -91,7 +91,9 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
         for (index, section) in sections.enumerated() {
             section.onExitToNav = { [weak self] in self?.focusNav() }
-            if section.landing == .machines { addNavDivider() }
+            if section.landing == .machines, let last = navRows.last {
+                navStack.setCustomSpacing(ChromeMetrics.Spacing.navSectionGap, after: last)
+            }
             let row = NavRow(title: section.navTitle, variant: .symbol(section.landing.navSymbol)) { [weak self] in
                 self?.selectSection(index)
             }
@@ -172,16 +174,6 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             detailContainer.bottomAnchor.constraint(equalTo: root.bottomAnchor),
         ])
         return root
-    }
-
-    private func addNavDivider() {
-        let rule = Divider()
-        if let last = navRows.last { navStack.setCustomSpacing(ChromeMetrics.Spacing.s8, after: last) }
-        navStack.addArrangedSubview(rule)
-        navStack.setCustomSpacing(ChromeMetrics.Spacing.s8, after: rule)
-        rule.widthAnchor.constraint(
-            equalTo: navStack.widthAnchor, constant: -(navStack.edgeInsets.left + navStack.edgeInsets.right)
-        ).isActive = true
     }
 
     private func makeNavFooter() -> NSView {
