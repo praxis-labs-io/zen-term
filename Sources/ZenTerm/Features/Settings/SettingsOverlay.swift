@@ -57,7 +57,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
     override var hasUnsavedChanges: Bool { sections.contains { $0.hasUnsavedChanges } }
 
-    override func handle(_ chord: ReservedChord) -> Bool {
+    func handle(_ chord: ReservedChord) -> Bool {
         if chord == .openSettings {
             cancel()
             return true
