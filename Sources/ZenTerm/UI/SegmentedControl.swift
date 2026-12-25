@@ -101,10 +101,10 @@ final class SegmentedControl: ControlView, ThemeReapplying {
         onChange(clamped)
     }
 
-    func setSelection(_ index: Int) {
+    func setSelection(_ index: Int, animated: Bool = false) {
         selectedIndex = min(max(index, 0), segments.count - 1)
         restyle()
-        placeSelectedSurface(animated: false)
+        placeSelectedSurface(animated: animated)
     }
 
     func reapplyTheme() {

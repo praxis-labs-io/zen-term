@@ -3,6 +3,7 @@ import Foundation
 enum ShortcutWriter {
     enum Edit: Equatable {
         case bind(Chord)
+        case take(Chord, from: ReservedChord)
         case clear
         case reset
     }
@@ -43,6 +44,29 @@ enum ShortcutWriter {
             guard KeyboardLayout.canType(chord) else { throw Failure(message: ShortcutCapture.unwritableMessage) }
             overrides.bind(action, to: [chord])
             return (overrides, nil)
+        case .take(let chord, from: let owner):
+            let currentOwner = config.keymap[chord]
+            if let currentOwner, currentOwner != action {
+                guard currentOwner == owner, canRemove(currentOwner) else {
+                    throw Failure(message: ShortcutCapture.takenMessage(chord, by: currentOwner))
+                }
+            }
+            if let reason = ShortcutCapture.refusal(of: chord, ownAction: action, keymap: [:]) {
+                throw Failure(message: reason)
+            }
+            guard KeyboardLayout.canType(chord) else { throw Failure(message: ShortcutCapture.unwritableMessage) }
+            guard currentOwner == owner else {
+                overrides.bind(action, to: [chord])
+                return (overrides, nil)
+            }
+            let remaining = overrides.chords(of: owner).subtracting([chord])
+            if remaining.isEmpty {
+                overrides.unbind(owner)
+            } else {
+                overrides.bind(owner, to: remaining)
+            }
+            overrides.bind(action, to: [chord])
+            return (overrides, .init(chord: chord, owner: owner))
         case .clear:
             overrides.unbind(action)
             return (overrides, nil)

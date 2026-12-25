@@ -1,0 +1,124 @@
+import Foundation
+import Testing
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+@Suite(.leakChecked)
+struct OnboardingLaunchTests {
+    @Test func aNewOnboardingVersionDoesNotDependOnAppLaunchHistory() throws {
+        let defaults = try TemporaryDefaults.make()
+        let first = try #require(OnboardingNavigation.begin(.launch, in: defaults))
+        #expect(first.screen == .welcome)
+        first.send(.advance)
+        first.send(.skip)
+        #expect(OnboardingNavigation.begin(.launch, in: defaults) == nil)
+        #expect(OnboardingNavigation.begin(.launch, in: defaults, version: 2)?.screen == .welcome)
+    }
+
+    @Test func quitAndCloseKeepTheStepOnEntryIncludingBack() throws {
+        let defaults = try TemporaryDefaults.make()
+        for step in OnboardingNavigation.Screen.allCases {
+            let visit = try #require(OnboardingNavigation.begin(.launch, in: defaults))
+            #expect(visit.screen == step)
+            visit.send(.dismiss)
+            let resumed = try #require(OnboardingNavigation.begin(.launch, in: defaults))
+            #expect(resumed.screen == step)
+            resumed.send(step == .connect ? .back : .advance)
+        }
+        #expect(OnboardingNavigation.begin(.launch, in: defaults)?.screen == .pages)
+    }
+
+    @Test func finishPersistsBeforeTheOutroAndCannotBeUndoneByAnotherCopy() throws {
+        let defaults = try TemporaryDefaults.make()
+        let other = try #require(OnboardingNavigation.begin(.launch, in: defaults))
+        let visit = try #require(OnboardingNavigation.begin(.launch, in: defaults))
+        for _ in OnboardingNavigation.Screen.allCases { visit.send(.advance) }
+        #expect(OnboardingNavigation.begin(.launch, in: defaults) == nil)
+        other.send(.advance)
+        #expect(OnboardingNavigation.begin(.launch, in: defaults) == nil)
+    }
+
+    @Test func helpRecoversTheCurrentVisitBeforeConsideringReplayAndRespectsBlockingModes() {
+        let recovery = OnboardingPresentation.Recovery<NSObject>()
+        #expect(recovery.request(hasSession: false, blocked: false) == .unavailable)
+        #expect(recovery.request(hasSession: true, blocked: false) == .replay)
+        #expect(recovery.request(hasSession: true, blocked: true) == .unavailable)
+        recovery.window = NSObject()
+        for session in [false, true] {
+            #expect(recovery.request(hasSession: session, blocked: false) == .recover)
+            #expect(recovery.request(hasSession: session, blocked: true) == .unavailable)
+        }
+    }
+
+    @Test func dockLeavesAMinimizedTourAloneWhenASessionIsVisible() {
+        let recovery = OnboardingPresentation.Recovery<NSObject>()
+        let hidden = OnboardingPresentation.Source.dock(hasVisibleWindows: false, minimized: true)
+        let visible = OnboardingPresentation.Source.dock(hasVisibleWindows: true, minimized: true)
+        #expect(recovery.request(hasSession: true, blocked: false, via: hidden) == .unavailable)
+        recovery.window = NSObject()
+        #expect(recovery.request(hasSession: true, blocked: false, via: visible) == .unavailable)
+        #expect(recovery.request(hasSession: true, blocked: false, via: hidden) == .recover)
+        #expect(recovery.request(hasSession: true, blocked: true, via: hidden) == .unavailable)
+        #expect(recovery.request(hasSession: false, blocked: false, via: visible) == .recover)
+        let open = OnboardingPresentation.Source.dock(hasVisibleWindows: false, minimized: false)
+        #expect(recovery.request(hasSession: true, blocked: false, via: open) == .unavailable)
+        #expect(recovery.request(hasSession: false, blocked: false, via: open) == .recover)
+        #expect(recovery.request(hasSession: true, blocked: false) == .recover)
+    }
+
+    @Test func cancellingQuitRestoresOnlyTheSameKeyVisitWithoutOverridingASwitch() throws {
+        let recovery = OnboardingPresentation.Recovery<NSObject>()
+        let original = NSObject()
+        recovery.window = original
+        var atPrompt = true
+        var restored = 0
+        let restore: (NSObject) -> Void = { _ in restored += 1 }
+        recovery.afterCancel(wasKey: false, stillAtPrompt: { true }, restore: restore)?()
+        #expect(restored == 0)
+        let cancel = try #require(recovery.afterCancel(wasKey: true, stillAtPrompt: { atPrompt }, restore: restore))
+        atPrompt = false
+        cancel()
+        #expect(restored == 0)
+        atPrompt = true
+        cancel()
+        #expect(restored == 1)
+        #expect(recovery.dismiss(original))
+        let replacement = NSObject()
+        recovery.window = replacement
+        cancel()
+        #expect(restored == 1)
+        #expect(!recovery.dismiss(original))
+        #expect(recovery.window === replacement)
+    }
+
+    @Test func lateRestoreReplacesTheTimeoutWindowButNotALiveReplaySource() {
+        var visible = ["fresh", "restored"]
+        func target() -> String? {
+            ShowcaseWindow.focusTarget(returningTo: "fresh", fallback: "restored", isVisible: visible.contains)
+        }
+        #expect(target() == "fresh")
+        visible.removeFirst()
+        #expect(target() == "restored")
+        visible.removeAll()
+        #expect(target() == nil)
+    }
+
+    @Test func replayStartsAtWelcomeAndLeavesProgressAndCompletionAlone() throws {
+        let defaults = try TemporaryDefaults.make()
+        let launch = try #require(OnboardingNavigation.begin(.launch, in: defaults))
+        launch.send(.advance)
+        launch.send(.advance)
+        launch.send(.dismiss)
+        for completed in [false, true] {
+            let replay = try #require(OnboardingNavigation.begin(.replay, in: defaults))
+            #expect(replay.screen == .welcome)
+            replay.send(.advance)
+            let next = OnboardingNavigation.begin(.launch, in: defaults)
+            #expect(next?.screen == (completed ? nil : .tools))
+            replay.send(.skip)
+            #expect(OnboardingNavigation.begin(.launch, in: defaults)?.screen == (completed ? nil : .tools))
+            next?.send(.skip)
+        }
+    }
+}

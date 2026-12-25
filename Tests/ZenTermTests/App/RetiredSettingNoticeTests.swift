@@ -34,6 +34,33 @@ final class RetiredSettingNoticeTests {
         #expect(shown.first?.message?.contains("ZenTerm Server") == true)
     }
 
+    @Test func aCoveredNoticeWaitsForDismissalAndAWindowWithoutConsumingItsMark() {
+        var covered = true
+        let setting = RetiredSettingNotice.Setting.sessionPersistence
+        let notice = RetiredSettingNotice(
+            setting, defaults: defaults, canShow: { !covered },
+            show: { [unowned self] toast in
+                guard self.windowTakesIt else { return false }
+                self.shown.append(toast)
+                return true
+            })
+        notice.configRead("session-persistence = false")
+        notice.launchWindowsOpened()
+        notice.windowHoldingItClosed()
+        notice.windowOpened()
+        #expect(shown.isEmpty)
+        #expect(!defaults.bool(forKey: setting.shownKey))
+        covered = false
+        windowTakesIt = false
+        notice.windowOpened()
+        #expect(!defaults.bool(forKey: setting.shownKey))
+        windowTakesIt = true
+        notice.windowOpened()
+        notice.windowOpened()
+        #expect(shown == [setting.toast])
+        #expect(defaults.bool(forKey: setting.shownKey))
+    }
+
     @Test func aConfigReadAfterTheWindowsOpenShowsAtOnce() {
         let notice = makeNotice()
         notice.launchWindowsOpened()

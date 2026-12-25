@@ -1,12 +1,15 @@
 import AppKit
 
-class SettingsFormSection: SettingsSection {
+class SettingsFormSection: ResettableSettingsSection {
     var landing: SettingsLanding { .top }
     var footerHint: String? { nil }
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)?
+    var onReset: ((ConfirmPrompt, @escaping (Bool) -> Void, NSView) -> Void)?
 
+    private weak var resetAllButton: AppButton?
     private weak var resetAllMessage: ResetFlashLabel?
+    private weak var footerHintLabel: NSTextField?
     private var rows: [LayoutRow] = []
     private var stops: [NSView] = []
     private var controlForKey: [String: NSView] = [:]
@@ -23,6 +26,7 @@ class SettingsFormSection: SettingsSection {
     private var rowsStack: NSStackView?
     private var groupStack: NSStackView?
     private var lastGroup: NSView?
+    private var groupTitles: [String] = []
 
     func makeDetailView() -> NSView {
         rows = []
@@ -33,6 +37,7 @@ class SettingsFormSection: SettingsSection {
         integerKeys = []
         invalidStepperKeys = []
         lastGroup = nil
+        groupTitles = []
 
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -46,16 +51,18 @@ class SettingsFormSection: SettingsSection {
 
         let resetAllButton = AppButton(title: "Reset \(navTitle)", variant: .muted)
         let resetAllMessage = ResetFlashLabel()
+        self.resetAllButton = resetAllButton
         self.resetAllMessage = resetAllMessage
-        let footerHint = footerHint.map { SettingsDetail.footerHint($0) }
-        resetAllMessage.onVisibilityChange = { [weak footerHint] visible in footerHint?.isHidden = visible }
         resetAllButton.isKeyboardFocusable = true
         resetAllButton.onArrowUp = { [weak self] in self?.moveFocus(-1) }
         resetAllButton.onArrowLeft = { [weak self] in self?.onExitToNav?() }
         resetAllButton.onTab = { [weak self] in self?.moveTab(1) }
         resetAllButton.onBacktab = { [weak self] in self?.moveTab(-1) }
         resetAllButton.onTap = { [weak self] in self?.resetAll() }
-        footer = ModalActionBar(leading: [resetAllButton], trailing: [footerHint, resetAllMessage].compactMap { $0 })
+        let hint = footerHint.map { SettingsDetail.rowLabel($0, role: .caption, ink: .muted) }
+        footerHintLabel = hint
+        resetAllMessage.onVisibilityChange = { [weak hint] visible in hint?.isHidden = visible }
+        footer = ModalActionBar(leading: [resetAllButton], trailing: [hint, resetAllMessage].compactMap { $0 })
         stops.append(resetAllButton)
 
         let scroll = SettingsDetail.scroll(for: stack)
@@ -65,12 +72,15 @@ class SettingsFormSection: SettingsSection {
 
     func detailStops() -> [NSView] { stops.filter { !$0.isHidden } }
 
-    func reapplyTheme() {}
+    func reapplyTheme() {
+        footerHintLabel?.textColor = Theme.current.chrome.ink(.muted)
+    }
 
     func populate() {}
 
     func addGroup(_ title: String, _ build: () -> Void) {
         guard let stack = rowsStack else { return }
+        groupTitles.append(title)
         let group = SettingsGroup(title: title)
         stack.addArrangedSubview(group)
         group.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
@@ -238,27 +248,28 @@ class SettingsFormSection: SettingsSection {
             })
     }
 
+    /// Opt-in: theme and accent rows resolve keys through their catalogs, and registering them would widen Reset-all.
     func registerScalarKey(_ key: String) {
         scalarKeys.append(key)
     }
 
     func addCustomRow(
         key: String, caption: String, description: String?, control: NSView, focusStop: NSView,
-        width: CGFloat?, refresh: @escaping () -> Void
+        width: CGFloat?, refresh: @escaping () -> Void, leading: NSView? = nil
     ) {
         addRow(
             key: key, caption: caption, description: description, control: control, focusStop: focusStop,
-            width: width, refresh: refresh)
+            width: width, refresh: refresh, leading: leading)
     }
 
     private func addRow(
         key: String, caption: String, description: String?, control: NSView, focusStop: NSView,
-        width: CGFloat?, refresh: @escaping () -> Void
+        width: CGFloat?, refresh: @escaping () -> Void, leading: NSView? = nil
     ) {
         guard let stack = groupStack ?? rowsStack else { return }
         let row = LayoutRow(
             caption: caption, description: description, control: control, controlWidth: width,
-            minimumControlHeight: ChromeMetrics.Height.settingsRow)
+            minimumControlHeight: ChromeMetrics.Height.settingsRow, leading: leading)
         wireControlKeyboard(control)
         rows.append(row)
         stops.append(focusStop)
@@ -349,10 +360,18 @@ class SettingsFormSection: SettingsSection {
         }
     }
     private func resetAll() {
-        let keys = Set(scalarKeys)
-        persist(
-            { try ConfigWriter.apply(removals: keys, configRoot: $0) }, reportKey: nil,
-            onSuccess: { [weak self] in self?.resetAllMessage?.flash("Defaults restored.") })
+        guard let resetAllButton else { return }
+        let plan = SettingsResetPlan(keys: Set(scalarKeys))
+        let prompt = SettingsResetPrompt.forPage(landing, groups: groupTitles)
+        onReset?(
+            prompt,
+            { [weak self] confirmed in
+                plan.resolve(confirmed: confirmed) { keys in
+                    self?.persist(
+                        { try ConfigWriter.apply(removals: keys, configRoot: $0) }, reportKey: nil,
+                        onSuccess: { [weak self] in self?.resetAllMessage?.flash("Defaults restored.") })
+                }
+            }, resetAllButton)
     }
 
     private final func persist(

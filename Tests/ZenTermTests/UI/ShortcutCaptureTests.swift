@@ -63,18 +63,44 @@ struct ShortcutCaptureTests {
             "a saved space reads back as no key")
     }
 
-    @Test func anOccupiedChord_isRefused_namingItsOwner() throws {
-        let expected = "⌘T is already bound to \(CommandCatalog.title(for: .newTab))."
-        #expect(try judge(.chord("t", .command, keyCode: 17), ownAction: .closePane) == .refuse(expected))
-        #expect(try judge(.chord("t", .command, keyCode: 17)) == .refuse(expected), "a new float owns no chord yet")
+    @Test func anOccupiedChord_isPending_namingItsOwner() throws {
+        #expect(
+            try judge(.chord("t", .command, keyCode: 17), ownAction: .closePane)
+                == .conflict(Chord(command: true, key: "t"), .newTab))
     }
 
-    @Test func anOccupiedShiftedSymbol_isRefused() throws {
-        let verdict = try judge(.chord("+", [.command, .shift], keyCode: 24), ownAction: .closePane)
-        guard case .refuse = verdict else {
-            Issue.record("⌘⇧+ folds onto ⌘⇧=, which Increase Font Size holds: \(String(describing: verdict))")
-            return
+    @Test func aFloatCannotTakeACommandShortcut() throws {
+        let chord = Chord(command: true, key: "t")
+        for action: ReservedChord? in [nil, .toggleToolFloat("external")] {
+            #expect(
+                try judge(.chord("t", .command, keyCode: 17), ownAction: action)
+                    == .refuse(ShortcutCapture.takenMessage(chord, by: .newTab)))
         }
+    }
+
+    @Test func return_takesAPendingChord() throws {
+        let pending = (Chord(command: true, key: "t"), ReservedChord.newTab)
+        #expect(
+            try ShortcutCapture.judge(
+                try TypedKey.returnKey.event(), ownAction: .closePane, keymap: keymap, pending: pending)
+                == .take(pending.0, pending.1))
+    }
+
+    @Test func aConfigToolFloat_staysRefused() throws {
+        let owner: ReservedChord = .toggleToolFloat("external")
+        let chord = Chord(command: true, key: "t")
+        #expect(
+            ShortcutCapture.judge(
+                try TypedKey.chord("t", .command, keyCode: 17).event(), ownAction: .closePane,
+                keymap: [chord: owner]) == .refuse(ShortcutCapture.takenMessage(chord, by: owner)))
+    }
+
+    @Test func anOccupiedShiftedSymbol_isPending() throws {
+        let verdict = try judge(.chord("+", [.command, .shift], keyCode: 24), ownAction: .closePane)
+        #expect(
+            verdict
+                == .conflict(
+                    Chord(command: true, shift: true, key: "="), .increaseFontSize))
     }
 
     @Test func theActionsOwnChord_isAccepted() throws {

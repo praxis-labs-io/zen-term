@@ -10,7 +10,7 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
     private let cardArea = NSLayoutGuide()
     private var areaPins: [NSLayoutConstraint] = []
     private let ring = RingFillView()
-    private let elevation = OutsideShadowView(tier: .float)
+    private let elevation: OutsideShadowView
     private let blur = NSVisualEffectView()
     private var dismiss = DismissGate()
     private var usesWindowFlight = false
@@ -37,8 +37,10 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
         contentInset: CGFloat,
         cornerRadius: CGFloat,
         header: PaneHeader? = nil,
+        isolatesLightShadow: Bool = false,
         onDismiss: @escaping () -> Void
     ) {
+        elevation = OutsideShadowView(tier: .float, isolatesLightShadow: isolatesLightShadow)
         self.onDismiss = onDismiss
         self.backdrop = BackdropView(onClick: onDismiss)
         self.header = header
@@ -229,11 +231,14 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
 }
 
 extension SurfaceFloatOverlay {
-    convenience init(card: ToolFloat, content: NSView, header: PaneHeader, onDismiss: @escaping () -> Void) {
+    convenience init(
+        card: ToolFloat, content: NSView, header: PaneHeader, isolatesLightShadow: Bool = false,
+        onDismiss: @escaping () -> Void
+    ) {
         self.init(
             content: content, widthFraction: card.widthFraction, heightFraction: card.heightFraction,
             contentInset: ChromeMetrics.Spacing.s10, cornerRadius: ChromeMetrics.Radius.surface, header: header,
-            onDismiss: onDismiss)
+            isolatesLightShadow: isolatesLightShadow, onDismiss: onDismiss)
     }
 
     convenience init(

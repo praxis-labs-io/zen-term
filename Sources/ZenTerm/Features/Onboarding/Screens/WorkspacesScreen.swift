@@ -20,7 +20,7 @@ final class WorkspacesScreen: OnboardingScreen {
             } else {
                 player.expand()
             }
-            self.tour?.restart()
+            self.tour?.interact()
         }
         stage.addAction(drawer)
         stage.assemble(render(in: stage, playing: player, on: clock, from: nil))
@@ -46,7 +46,7 @@ final class WorkspacesScreen: OnboardingScreen {
             [weak self, weak stage, weak tour] (move: (inout WorkspacesDemo) -> WindowController.SlideEdge?) in
             guard let self, let stage else { return }
             if let edge = move(&demo) { render(in: stage, playing: player, on: clock, from: edge) }
-            tour?.restart()
+            tour?.interact()
         }
         stage.sidebar.onSelect = { index in choose { $0.selectWorkspace(index) } }
         stage.tabs.onSelect = { index in choose { $0.selectTab(index) } }
@@ -54,6 +54,7 @@ final class WorkspacesScreen: OnboardingScreen {
         tour.onHold = { [weak player] held in player?.holdExpansion(held) }
         stage.onReducedMotion = { [weak self] in self?.layout?.settle() }
         self.tour = tour
+        _ = SampleInput(tour, in: [stage], lifetime: context.lifetime)
         context.lifetime.onCancel { [self] in
             tour.cancel()
             player.stop()

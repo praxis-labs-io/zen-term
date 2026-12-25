@@ -5,7 +5,10 @@
         static let width: CGFloat = 220
 
         static func sections() -> [GallerySection] {
-            [listRows(), focusRows(), dropdowns(), segmentedControls(), toggleSwitches(), GalleryPopoverForm.section()]
+            [
+                listRows(), focusRows(), dropdowns(), segmentedControls(), toggleSwitches(), colorSwatches(),
+                GalleryPopoverForm.section(),
+            ]
         }
 
         static func liveDropdown() -> Dropdown {
@@ -201,6 +204,29 @@
                     GallerySection.Row(label: "Focused", samples: [focused]),
                     GallerySection.Row(label: "Disabled", samples: [disabled]),
                     GallerySection.Row(label: "Fills width", samples: [filling]),
+                ])
+        }
+
+        private static func colorSwatches() -> GallerySection {
+            let chrome = Theme.current.chrome
+            let colors = [
+                ColorSwatch(name: "Accent", color: chrome.accent.nsColor),
+                ColorSwatch(name: "Info", color: chrome.info.nsColor),
+                ColorSwatch(name: "Positive", color: chrome.positive.nsColor),
+                ColorSwatch(name: "Warning", color: chrome.warning.nsColor),
+                ColorSwatch(name: "Foreground", color: chrome.foreground.nsColor),
+            ]
+            let visible = ColorSwatchPicker(
+                swatches: colors, selectedName: "Positive", hiddenNames: ["Warning", "Foreground"]
+            ) { _ in }
+            let hidden = ColorSwatchPicker(
+                swatches: colors, selectedName: "Foreground", hiddenNames: ["Warning", "Foreground"]
+            ) { _ in }
+            return GallerySection(
+                title: "ColorSwatchPicker",
+                rows: [
+                    GallerySection.Row(label: "Visible selection", samples: [visible]),
+                    GallerySection.Row(label: "Selection behind More", samples: [hidden]),
                 ])
         }
 
