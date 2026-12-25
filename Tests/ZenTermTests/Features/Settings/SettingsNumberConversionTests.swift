@@ -5,8 +5,8 @@ import Testing
 @Suite(.leakChecked)
 struct SettingsNumberConversionTests {
     @Test func percentageRoundTripsThroughStoredFraction() {
-        let displayed = 37.0
-        #expect(SettingsNumberConversion.percent(SettingsNumberConversion.fraction(displayed)) == displayed)
+        #expect(SettingsNumberConversion.fraction(37) == 0.37)
+        #expect(SettingsNumberConversion.percent(0.37) == 37)
     }
 
     @Test func integerStepperRejectsFractionalTypedValues() {

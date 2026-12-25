@@ -13,6 +13,7 @@ class SettingsFormSection: SettingsSection {
     private var scalarKeys: [String] = []
     private var refreshers: [() -> Void] = []
     private var integerKeys: Set<String> = []
+    private var pendingStepperValues: [String: Double] = [:]
 
     private var pendingApply: (() -> Void)?
     private var applyTimer: DispatchWorkItem?
@@ -29,6 +30,7 @@ class SettingsFormSection: SettingsSection {
         scalarKeys = []
         refreshers = []
         integerKeys = []
+        pendingStepperValues = [:]
         lastGroup = nil
 
         let stack = NSStackView()
@@ -137,8 +139,14 @@ class SettingsFormSection: SettingsSection {
                 self.rowFor(key)?.showMessage("Enter a whole number.")
                 return
             }
+            pendingStepperValues[key] = value
             self.rowFor(key)?.showMessage(nil)
             self.write(key, writeValue(value), row: key)
+        }
+        stepper.field.onEndEditing = { [weak self, weak stepper] in
+            guard let self, let stepper, stepper.field.text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            self.pendingStepperValues.removeValue(forKey: key)
+            self.writeOrRemove(key, nil, row: key)
         }
         stepper.onInvalid = { [weak self] _ in
             let message = self?.rangeMessage(CGFloat(range.lowerBound)...CGFloat(range.upperBound))
@@ -146,9 +154,12 @@ class SettingsFormSection: SettingsSection {
         }
         addRow(
             key: key, caption: caption, description: blurb, control: stepper, focusStop: stepper.field, width: nil,
-            refresh: { [weak stepper] in
-                guard let stepper, stepper.field.field.currentEditor() == nil else { return }
-                stepper.setValue(read(GeneralConfig.current))
+            refresh: { [weak self, weak stepper] in
+                guard let self, let stepper, stepper.field.field.currentEditor() == nil else { return }
+                let current = read(GeneralConfig.current)
+                if let pending = self.pendingStepperValues[key], pending != current { return }
+                self.pendingStepperValues.removeValue(forKey: key)
+                stepper.setValue(current)
             })
     }
 

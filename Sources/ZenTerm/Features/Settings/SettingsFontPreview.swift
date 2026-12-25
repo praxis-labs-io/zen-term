@@ -41,7 +41,12 @@ final class SettingsFontPreview: NSView, ThemeReapplying {
 
     private static func font(for config: GeneralConfig) -> NSFont {
         let size = config.fontSize
-        return NSFont(name: config.fontName, size: size) ?? fallbackFont(size: size)
+        return NSFont(name: config.fontName, size: size) ?? jetBrainsFallback(size: size)
+    }
+
+    private static func jetBrainsFallback(size: CGFloat) -> NSFont {
+        // swiftlint:disable:next untokened_font - matches Ghostty's embedded fallback family
+        return NSFont(name: "JetBrains Mono", size: size) ?? fallbackFont(size: size)
     }
 
     private static func fallbackFont(size: CGFloat) -> NSFont {
