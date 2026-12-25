@@ -3,7 +3,7 @@ import TerminalKit
 import WorktreeKit
 @MainActor
 final class WindowFormsCoordinator {
-    fileprivate unowned let owner: WindowController
+    unowned let owner: WindowController
     private(set) var pendingModal = PendingModal()
     init(owner: WindowController) {
         self.owner = owner
