@@ -30,7 +30,7 @@ final class SettingsListController {
     }
 
     func makeDetailView() -> NSView {
-        let group = SettingsGroup(title: groupTitle)
+        let group = SettingsGroup()
         group.contentStack.addArrangedSubview(rowsStack)
         rowsStack.widthAnchor.constraint(equalTo: group.contentStack.widthAnchor).isActive = true
         let host = NSStackView(views: [group])

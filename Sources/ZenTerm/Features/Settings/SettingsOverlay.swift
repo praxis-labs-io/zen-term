@@ -122,8 +122,8 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
                 self?.selectSection(index)
             }
             if let reporting = section as? SettingsCountReporting {
-                reporting.onCountChange = { [weak self, weak row, weak section] in
-                    guard let section else { return }
+                reporting.onCountChange = { [weak self, weak row, weak section, weak reporting] in
+                    guard let section, let reporting else { return }
                     let title = self?.selectedIndex == index ? reporting.countedNavTitle : section.navTitle
                     row?.setTitle(title)
                     if self?.mountedIndex == index { self?.detailHeader?.setTitle(reporting.countedNavTitle) }

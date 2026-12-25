@@ -20,6 +20,7 @@ final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
     private let list = SettingsListController(title: "Machines")
     private var shown: [TerminalKit.Machine] = []
     private var observer: NSObjectProtocol?
+    private weak var openHint: NSView?
 
     init(cards: MachineCards.Host?, machines: @escaping () -> [TerminalKit.Machine]) {
         self.cards = cards
@@ -32,9 +33,13 @@ final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
         if let cards {
             let button = makeAddButton(cards)
             list.addButton = button
-            footer = ModalActionBar(leading: [SettingsDetail.openHint()], trailing: [button])
+            let open = SettingsDetail.openHint()
+            openHint = open
+            footer = ModalActionBar(leading: [open], trailing: [button])
         } else {
-            footer = ModalActionBar(leading: [SettingsDetail.openHint()], trailing: [])
+            let open = SettingsDetail.openHint()
+            openHint = open
+            footer = ModalActionBar(leading: [open], trailing: [])
         }
         observeMachines()
         populate()
@@ -82,6 +87,7 @@ final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
         }?.machineID
         shown = machines()
         machineCount = shown.count
+        openHint?.isHidden = shown.isEmpty
         onCountChange?()
         if shown.isEmpty {
             let note = EmptyStateLabel(

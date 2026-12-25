@@ -15,13 +15,13 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
             list.onReorder = { [weak self] row, delta, done in
                 guard let self, let row = row as? WorkspaceRow else { return done(false) }
                 let moved = row.workspace
+                let generation = self.mountGeneration
+                let hadFocus = KeyboardFocus.isFocused(row, in: self.list.rowsStack.window)
                 self.onReorder?(moved, delta) { saved in
-                    guard saved else { return done(false) }
-                    self.mountGeneration += 1
-                    let generation = self.mountGeneration
+                    guard saved, generation == self.mountGeneration else { return done(false) }
                     ConfigLoader.loadWorkspaces { workspaces in
                         guard generation == self.mountGeneration else { return done(false) }
-                        self.populate(with: workspaces, focusing: moved.path)
+                        self.populate(with: workspaces, focusing: hadFocus ? moved.path : nil)
                         done(true)
                     }
                 }
@@ -31,6 +31,7 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
 
     private let list = SettingsListController(title: "Workspaces")
     private weak var reorderHint: NSTextField?
+    private weak var openHint: NSView?
     private var mountGeneration = 0
     private var gitRefresh: GitRepoStatus.RefreshToken? { didSet { oldValue?.cancel() } }
 
@@ -47,7 +48,9 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
         list.addButton = button
         let hint = SettingsDetail.reorderHint()
         reorderHint = hint
-        footer = ModalActionBar(leading: [SettingsDetail.openHint(), hint], trailing: [button])
+        let open = SettingsDetail.openHint()
+        openHint = open
+        footer = ModalActionBar(leading: [open, hint], trailing: [button])
         populateRows()
         return list.makeDetailView()
     }
@@ -79,6 +82,7 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
         let focused = list.rows.first { KeyboardFocus.isFocused($0, in: list.rowsStack.window) }
         workspaceCount = workspaces?.count ?? 0
         onCountChange?()
+        openHint?.isHidden = (workspaces?.isEmpty ?? true)
         reorderHint?.isHidden = (workspaces?.count ?? 0) < 2
         guard let workspaces else {
             list.replaceRows([], extras: [])
@@ -124,7 +128,7 @@ final class WorkspaceRow: SettingsFocusRow {
             Content(
                 title: workspace.title, subtitle: PathDisplay.abbreviatingHome(workspace.path.path),
                 subtitleTruncation: .byTruncatingMiddle, subtitleFace: .mono, trailing: .chevron),
-            accessories: [badge])
+            accessories: [badge, IconBadge(process: .workspace, size: .small)])
         applyGitStatus()
     }
 

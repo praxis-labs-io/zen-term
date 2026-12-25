@@ -13,12 +13,15 @@ final class SettingsToolsSection: SettingsSection, SettingsCountReporting {
             list.onReorder = { [weak self] row, delta, done in
                 guard let self, let row = row as? ToolFloatRow else { return done(false) }
                 let movedID = row.float.id
+                let hadFocus = KeyboardFocus.isFocused(row, in: self.list.rowsStack.window)
                 self.onReorder?(movedID, delta) { saved in
                     if saved {
                         self.populateRows()
-                        if let moved = self.list.rows.compactMap({ $0 as? ToolFloatRow }).first(where: {
-                            $0.float.id == movedID
-                        }) {
+                        if hadFocus,
+                            let moved = self.list.rows.compactMap({ $0 as? ToolFloatRow }).first(where: {
+                                $0.float.id == movedID
+                            })
+                        {
                             moved.window?.makeFirstResponder(moved)
                             KeyboardFocus.reveal(moved, among: self.list.detailStops())
                         }
@@ -32,6 +35,7 @@ final class SettingsToolsSection: SettingsSection, SettingsCountReporting {
     private let list = SettingsListController(title: "Tools")
     private var configObserver: NSObjectProtocol?
     private weak var reorderHint: NSTextField?
+    private weak var openHint: NSView?
 
     init() {
         configObserver = NotificationCenter.default.addObserver(
@@ -53,7 +57,9 @@ final class SettingsToolsSection: SettingsSection, SettingsCountReporting {
         list.addButton = button
         let hint = SettingsDetail.reorderHint()
         reorderHint = hint
-        footer = ModalActionBar(leading: [SettingsDetail.openHint(), hint], trailing: [button])
+        let open = SettingsDetail.openHint()
+        openHint = open
+        footer = ModalActionBar(leading: [open, hint], trailing: [button])
         populateRows()
         return list.makeDetailView()
     }
@@ -79,6 +85,7 @@ final class SettingsToolsSection: SettingsSection, SettingsCountReporting {
     private func populateRows() {
         let floats = GeneralConfig.current.floats
         onCountChange?()
+        openHint?.isHidden = floats.isEmpty
         reorderHint?.isHidden = floats.count < 2
         let dropped = droppedFloatMessages()
         var extras: [NSView] = []
