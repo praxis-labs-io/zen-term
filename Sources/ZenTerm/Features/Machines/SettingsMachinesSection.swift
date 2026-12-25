@@ -5,16 +5,12 @@ extension Notification.Name {
     static let machinesDidChange = Notification.Name("ZenTerm.machinesDidChange")
 }
 
-final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
+final class SettingsMachinesSection: SettingsSection {
     var landing: SettingsLanding { .machines }
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)? { didSet { list.onExitToNav = onExitToNav } }
-    var onCountChange: (() -> Void)?
-    private var machineCount = 0
-    var count: Int { machineCount }
-    var countedNavTitle: String { "Machines (\(count))" }
     var hasUnsavedChanges: Bool { editor?.hasUnsavedChanges ?? false }
-    var detailTitle: String { editor == nil ? countedNavTitle : "Edit Machine" }
+    var detailTitle: String { editor == nil ? navTitle : "Edit Machine" }
     var detailFooter: ModalActionBar? { editor == nil ? footer : nil }
     var isShowingOverlaidCard: Bool { editor?.isConfirmShowing ?? false }
     var isBusy: Bool { editor?.isBusy ?? false }
@@ -126,9 +122,7 @@ final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
             KeyboardFocus.isFocused($0, in: list.rowsStack.window)
         }?.machineID
         shown = machines()
-        machineCount = shown.count
         openHint?.isHidden = shown.isEmpty
-        onCountChange?()
         if shown.isEmpty {
             let note = EmptyStateLabel(
                 cards == nil

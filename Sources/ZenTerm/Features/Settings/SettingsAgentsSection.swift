@@ -8,10 +8,10 @@ final class SettingsAgentsSection: SettingsFormSection {
     private var setupStates: [ManagedAgent: AgentSetupState] = [:]
 
     override func populate() {
-        addGroup("Agents") {
-            self.addToggleRow(
-                key: "agent-notifications", caption: "Notify me when an agent needs attention",
-                blurb: "System banner when the app is unfocused", read: { $0.agentNotifications })
+        for agent in ManagedAgent.allCases {
+            addGroup(agent.displayName, resettable: false) { self.addAgentSetupRows(for: agent) }
+        }
+        addGroup("Programs") {
             self.addTextRow(
                 key: "agents", caption: "Agent programs",
                 blurb: "Added to the built-in agents",
@@ -20,7 +20,11 @@ final class SettingsAgentsSection: SettingsFormSection {
             self.addToggleRow(
                 key: "agent-processes", caption: "List agent processes",
                 blurb: "Dev servers and test runs, under their agent", read: { $0.agentProcesses })
-            for agent in ManagedAgent.allCases { self.addAgentSetupRows(for: agent) }
+        }
+        addGroup("Attention") {
+            self.addToggleRow(
+                key: "agent-notifications", caption: "Notify me when an agent needs attention",
+                blurb: "System banner when the app is unfocused", read: { $0.agentNotifications })
         }
     }
 

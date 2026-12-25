@@ -74,12 +74,20 @@ struct PageThemeTests {
             red: mix(ink.red, base.red), green: mix(ink.green, base.green), blue: mix(ink.blue, base.blue))
     }
 
-    private func bundledVariables(accent: AccentSlot? = nil) throws -> [(theme: String, variables: [String: String])] {
+    private static let bundledTerminals: Result<[(token: String, terminal: TerminalTheme)], Error> = Result {
         try ThemeCatalog.bundled.map { entry in
-            let url = try #require(ThemeCatalog.bundledURL(for: entry.token))
+            guard let url = ThemeCatalog.bundledURL(for: entry.token) else {
+                throw CocoaError(.fileNoSuchFile)
+            }
             let terminal = GhosttyThemeParser.parse(
                 try String(contentsOf: url, encoding: .utf8), fontName: "Menlo", fontSize: 12, fallback: Theme.zenInk)
-            return (entry.token, PageTheme.variables(AppTheme(terminal: terminal, accent: accent)))
+            return (entry.token, terminal)
+        }
+    }
+
+    private func bundledVariables(accent: AccentSlot? = nil) throws -> [(theme: String, variables: [String: String])] {
+        try Self.bundledTerminals.get().map { (token, terminal) in
+            (token, PageTheme.variables(AppTheme(terminal: terminal, accent: accent)))
         }
     }
 

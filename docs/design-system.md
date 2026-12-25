@@ -65,7 +65,8 @@ Three ways in, never a raw alpha:
 - **A role-toned surface behind text** takes `chrome.tint(_:alpha:)` with `ChromeTheme.badgeTint`
   or `.flashTint`. It sits outside the per-theme fill scale, so it never goes next to a
   sibling `fill(_:)`.
-- **A Settings group** fills with `chrome.fill(alpha: ChromeTheme.settingsGroup)`, a quiet surface lighter than a resting control fill. It has no border or dividers.
+- **The Settings nav** uses `chrome.background` from the heading through the version footer. The detail page keeps the raised modal fill.
+- **A Settings group** fills with `chrome.fill(alpha: ChromeTheme.settingsGroup)`, a quiet surface lighter than a resting control fill. It has no border or dividers. Insets are `s10` at the sides and `s4` above and below.
 - **A Markdown callout** (`PageTheme.calloutHues`) fills with its ANSI hue at `calloutTint` over the page. Its title
   is that hue, blended toward black or white in 1% steps until it reaches `solidGlyphContrast` on the fill
   (`ChromeThemeDeriver.legible`).
@@ -210,7 +211,8 @@ needs fixing, not a new step.
 |---|---|
 | `Spacing.s2` to `Spacing.s32` | Gaps, insets, padding |
 | `Spacing.controlInset` | A control's horizontal padding |
-| `Spacing.navSectionGap` | The gap between sections in the main sidebar and Settings nav |
+| `Spacing.navSectionGap` | The gap between sections in the main sidebar |
+| `Spacing.settingsNavSectionGap` | The smaller gap before Machines and Support in Settings |
 | `Spacing.modalInsets`, `Spacing.modalSectionGap` | A modal's padding and the gap between its sections |
 | `Height.xs`, `.sm`, `.control`, `.lg`, `.xl` | Control and row heights. `.control` is the standard control or row |
 | `Height.settingsRow` | The minimum height for a Settings row |
@@ -317,11 +319,11 @@ durations above. A site that stops or checks an animation goes through `Motion.c
 
 ## Components
 
-`NumberStepper` puts a `FieldBox` and unit between muted minus and plus `IconButton`s. A held button repeats at the
+`NumberStepper` puts a compact `FieldBox` between muted minus and plus `IconButton`s. The unit is a fixed suffix inside the box. A held button repeats at the
 system key repeat rate. Buttons stop at the range limits. Plus and minus step from the typed value, which can fall
 between steps. The field keeps its arrow and Tab navigation. The caller handles invalid input and unit conversions.
 
-The Settings font preview is chrome-drawn text over the terminal theme background. It tries the configured family, then an installed JetBrains Mono, then the system monospace face. The terminal can use its embedded JetBrains Mono even when the preview cannot. The preview clips large sizes to keep the rows in place. It has no terminal surface or backend dependency.
+The Settings font preview draws text on a terminal background inset `s4` from the top and sides. The Font group keeps the same fill as other groups. It tries the configured family, then an installed JetBrains Mono, then the system monospace face. The terminal can use its embedded JetBrains Mono even when the preview cannot. The preview clips large sizes to keep the rows in place. It has no terminal surface or backend dependency.
 
 Tokens live in `Sources/ZenTerm/Tokens/`, and shared components in `Sources/ZenTerm/UI/`.
 Neither depends on a feature or on `App/`. The dev build's Component Gallery is the
@@ -359,7 +361,7 @@ A picker that reads as a label at rest takes the plain anchor (`PickerAnchor.Sty
 
 A multi-select list is `CheckboxDropdown` rows, or `ListRow.Leading.checkbox` in a list of its own. The box leads the row, inset by the gap above and below it. Checked, it fills with the Solid chip's deepened accent under the white check; unchecked, it is an empty border in `ink(.muted)`. A `ListPopover` card pads its rows evenly on all four sides. A list in sections splits them with `ListPopover.Row.sectionDivider`, a `divider` rule that crosses the padding to the card's edges; `separator` is the inset hairline between a menu's groups.
 
-A boolean setting is a `ToggleSwitch`, never On/Off segments: off is a `fill(.active)` track with its knob in the control's ink, on is the accent track. A choice among named values is a `SegmentedControl`. A `ColorSwatchPicker` shows the visible named colors as dots and puts hidden colors behind More in a `ListPopover`. Every dot keeps a `swatchRing` edge; the selected dot adds a foreground ring. The picker is one Tab stop, with Left and Right stepping through all colors, including hidden ones.
+A boolean setting is a `ToggleSwitch`, never On/Off segments: off is a `fill(.active)` track with its knob in the control's ink, on is the accent track. A choice among named values is a `SegmentedControl`. A `ColorSwatchPicker` shows the visible named colors as dots and puts hidden colors behind More in a `ListPopover`. Every dot keeps a `swatchRing` edge; the selected dot adds a foreground ring. The picker is one Tab stop. Left and Right select a color as they move, with the visible dots first and the colors in More next. Return or Space opens More.
 
 A form that opens beside the control that opened it, rather than in Settings, is a `PopoverForm` in `ListPopover.open(content:)`: a header with a trailing control, a status line, `SectionCaption` sections, and a checklist of `ListRow`s under the transient-list rules. Tab walks the header's control, each section's control, then the checklist.
 

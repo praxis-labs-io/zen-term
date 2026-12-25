@@ -78,10 +78,11 @@ class SettingsFormSection: ResettableSettingsSection {
 
     func populate() {}
 
-    func addGroup(_ title: String, _ build: () -> Void) {
+    func addGroup(_ title: String, resettable: Bool = true, preview: NSView? = nil, _ build: () -> Void) {
         guard let stack = rowsStack else { return }
-        groupTitles.append(title)
-        let group = SettingsGroup(title: title)
+        if resettable { groupTitles.append(title) }
+        let group = SettingsGroup(title: title, preview: preview)
+        if let preview { refreshers.append { [weak preview] in preview?.needsDisplay = true } }
         stack.addArrangedSubview(group)
         group.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         if let lastGroup { stack.setCustomSpacing(SettingsDetail.groupGap, after: lastGroup) }
@@ -202,14 +203,6 @@ class SettingsFormSection: ResettableSettingsSection {
             })
     }
 
-    func addPreview(_ view: NSView, refresh: @escaping () -> Void) {
-        guard let stack = groupStack else { return }
-        view.translatesAutoresizingMaskIntoConstraints = false
-        stack.addArrangedSubview(view)
-        view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        refreshers.append(refresh)
-    }
-
     func addSegmentedRow(
         key: String, caption: String, blurb: String?, options: [String],
         read: @escaping (GeneralConfig) -> Int, token: @escaping (Int) -> String
@@ -321,6 +314,12 @@ class SettingsFormSection: ResettableSettingsSection {
             toggle.onArrowLeft = { [weak self] in self?.onExitToNav?() }
             toggle.onTab = { [weak self] in self?.moveTab(1) }
             toggle.onBacktab = { [weak self] in self?.moveTab(-1) }
+        case let picker as PickerAnchor:
+            picker.onArrowUp = { [weak self] in self?.moveFocus(-1) }
+            picker.onArrowDown = { [weak self] in self?.moveFocus(1) }
+            picker.onArrowLeft = { [weak self] in self?.onExitToNav?() }
+            picker.onTab = { [weak self] in self?.moveTab(1) }
+            picker.onBacktab = { [weak self] in self?.moveTab(-1) }
         case let dropdown as Dropdown:
             dropdown.onArrowUp = { [weak self] in self?.moveFocus(-1) }
             dropdown.onArrowDown = { [weak self] in self?.moveFocus(1) }

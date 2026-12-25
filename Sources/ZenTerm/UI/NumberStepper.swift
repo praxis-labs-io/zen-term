@@ -8,7 +8,7 @@ final class NumberStepper: NSView, ThemeReapplying {
     private let unitLabel: NSTextField
     private var stopRepeat: MainClock.Cancel?
     private var valid = true
-    let field = FieldBox(placeholder: "")
+    let field: FieldBox
     var onChange: ((Double) -> Void)?
     var onTypedChange: ((Double) -> Void)?
     var onInvalid: ((String) -> Void)?
@@ -29,6 +29,7 @@ final class NumberStepper: NSView, ThemeReapplying {
         self.clock = clock
         number = StepperValue(range: range, step: step, value: value)
         unitLabel = NSTextField(labelWithString: unit)
+        field = FieldBox(placeholder: "", suffix: unitLabel)
         minus = IconButton(symbol: "minus", accessibilityLabel: "Decrease \(accessibilityLabel)", restInk: .muted) {}
         plus = IconButton(symbol: "plus", accessibilityLabel: "Increase \(accessibilityLabel)", restInk: .muted) {}
         super.init(frame: .zero)
@@ -39,7 +40,11 @@ final class NumberStepper: NSView, ThemeReapplying {
         field.field.setAccessibilityLabel(accessibilityLabel)
         field.field.alignment = .right
         field.field.font = ChromeType.font(.body, face: .digits)
-        field.widthAnchor.constraint(equalToConstant: ChromeMetrics.ControlWidth.number).isActive = true
+        field.field.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        NSLayoutConstraint.activate([
+            field.widthAnchor.constraint(greaterThanOrEqualToConstant: ChromeMetrics.ControlWidth.stepperValue),
+            field.widthAnchor.constraint(lessThanOrEqualToConstant: ChromeMetrics.ControlWidth.stepperMax),
+        ])
         field.onChange = { [weak self] in self?.typedValueChanged() }
         field.setText(number.text)
 
@@ -50,9 +55,9 @@ final class NumberStepper: NSView, ThemeReapplying {
         minus.onRelease = { [weak self] in self?.endRepeating() }
         plus.onRelease = { [weak self] in self?.endRepeating() }
 
-        unitLabel.font = ChromeType.font(.body)
+        unitLabel.font = ChromeType.font(.caption)
         reapplyTheme()
-        let stack = NSStackView(views: [minus, field, unitLabel, plus])
+        let stack = NSStackView(views: [minus, field, plus])
         stack.orientation = .horizontal
         stack.alignment = .centerY
         stack.spacing = ChromeMetrics.Spacing.s4
