@@ -37,6 +37,7 @@ final class SettingsToolsSection: SettingsSection, SettingsCountReporting {
     private var configObserver: NSObjectProtocol?
     private weak var reorderHint: NSTextField?
     private weak var openHint: NSView?
+    private weak var emptyHint: NSTextField?
 
     init() {
         configObserver = NotificationCenter.default.addObserver(
@@ -52,7 +53,7 @@ final class SettingsToolsSection: SettingsSection, SettingsCountReporting {
     }
 
     func makeDetailView() -> NSView {
-        let button = AppButton(title: "＋ Add Tool Float", variant: .primary)
+        let button = AppButton(title: "Add Tool Float", variant: .primary, symbol: "plus")
         button.isKeyboardFocusable = true
         button.onTap = { [weak self] in self?.onEditFloat?(nil) }
         list.addButton = button
@@ -60,7 +61,10 @@ final class SettingsToolsSection: SettingsSection, SettingsCountReporting {
         reorderHint = hint
         let open = SettingsDetail.openHint()
         openHint = open
-        footer = ModalActionBar(leading: [open, hint], trailing: [button])
+        let empty = SettingsDetail.emptyHint("Tools add buttons and shortcuts")
+        emptyHint = empty
+        footer = ModalActionBar(leading: [open, empty, hint], trailing: [button])
+        empty.isHidden = true
         populateRows()
         return list.makeDetailView()
     }
@@ -87,6 +91,7 @@ final class SettingsToolsSection: SettingsSection, SettingsCountReporting {
         let floats = GeneralConfig.current.floats
         onCountChange?()
         openHint?.isHidden = floats.isEmpty
+        emptyHint?.isHidden = !floats.isEmpty
         reorderHint?.isHidden = floats.count < 2
         let dropped = droppedFloatMessages()
         var extras: [NSView] = []
@@ -100,8 +105,7 @@ final class SettingsToolsSection: SettingsSection, SettingsCountReporting {
                 SettingsEmptyState(
                     symbol: "square.on.square",
                     title: "Add your first tool",
-                    message: "Add a toolbar button and shortcut for a command you use.",
-                    onAdd: { [weak self] in self?.onEditFloat?(nil) }))
+                    message: "Add a toolbar button and shortcut for a command you use."))
         }
         let rows = floats.map { float -> ToolFloatRow in
             let row = ToolFloatRow(float: float)

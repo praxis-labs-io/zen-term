@@ -34,11 +34,12 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
     private let list = SettingsListController()
     private weak var reorderHint: NSTextField?
     private weak var openHint: NSView?
+    private weak var emptyHint: NSTextField?
     private var mountGeneration = 0
     private var gitRefresh: GitRepoStatus.RefreshToken? { didSet { oldValue?.cancel() } }
 
     func makeDetailView() -> NSView {
-        let button = AppButton(title: "＋ Add Workspace", variant: .primary)
+        let button = AppButton(title: "Add Workspace", variant: .primary, symbol: "plus")
         button.isKeyboardFocusable = true
         button.onTap = { [weak self] in self?.onEditWorkspace?(nil) }
         list.addButton = button
@@ -46,7 +47,10 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
         reorderHint = hint
         let open = SettingsDetail.openHint()
         openHint = open
-        footer = ModalActionBar(leading: [open, hint], trailing: [button])
+        let empty = SettingsDetail.emptyHint("Workspaces open folders with their own layout")
+        emptyHint = empty
+        footer = ModalActionBar(leading: [open, empty, hint], trailing: [button])
+        empty.isHidden = true
         populateRows()
         return list.makeDetailView()
     }
@@ -82,6 +86,7 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
         }
         onCountChange?()
         openHint?.isHidden = (workspaces?.isEmpty ?? true)
+        emptyHint?.isHidden = !(workspaces?.isEmpty ?? false)
         reorderHint?.isHidden = (workspaces?.count ?? 0) < 2
         guard let workspaces else {
             list.replaceRows([], extras: [])
@@ -91,8 +96,7 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
             let empty = SettingsEmptyState(
                 symbol: "folder",
                 title: "Add your first workspace",
-                message: "Add a folder with its own layout for quick access.",
-                onAdd: { [weak self] in self?.onEditWorkspace?(nil) })
+                message: "Add a folder with its own layout for quick access.")
             list.replaceRows([], extras: [empty])
         } else {
             let rows = workspaces.map { workspace -> WorkspaceRow in

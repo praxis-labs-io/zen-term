@@ -17,8 +17,7 @@
             let empty = SettingsEmptyState(
                 symbol: "folder",
                 title: "Add your first workspace",
-                message: "Add a folder with its own layout for quick access.",
-                onAdd: {})
+                message: "Add a folder with its own layout for quick access.")
             let width = ChromeMetrics.ControlWidth.text + ChromeMetrics.Spacing.s32
             empty.widthAnchor.constraint(equalToConstant: width).isActive = true
             return [

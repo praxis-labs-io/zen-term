@@ -5,7 +5,9 @@ final class SettingsListController {
     let fillSlide: RowFillSlide
     private(set) var rows: [SettingsFocusRow] = []
     var addButton: AppButton? { didSet { wireAddButton() } }
-    private var emptyStateButton: AppButton?
+    private weak var group: SettingsGroup?
+    private weak var detailScroll: NSScrollView?
+    private var emptyStateHeightConstraint: NSLayoutConstraint?
     private var isReordering = false
     var onExitToNav: (() -> Void)?
     var onReorder: ((_ row: SettingsFocusRow, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)? {
@@ -24,10 +26,6 @@ final class SettingsListController {
 
     private func wireAddButton() {
         guard let button = addButton else { return }
-        wireNavigation(for: button)
-    }
-
-    private func wireNavigation(for button: AppButton) {
         button.onArrowUp = { [weak self, weak button] in self?.moveFocus(from: button, delta: -1) }
         button.onArrowLeft = { [weak self] in self?.onExitToNav?() }
         button.onTab = { [weak self, weak button] in self?.moveTab(from: button, delta: 1) }
@@ -36,6 +34,7 @@ final class SettingsListController {
 
     func makeDetailView() -> NSView {
         let group = SettingsGroup()
+        self.group = group
         group.contentStack.addArrangedSubview(rowsStack)
         rowsStack.widthAnchor.constraint(equalTo: group.contentStack.widthAnchor).isActive = true
         let host = NSStackView(views: [group])
@@ -43,17 +42,17 @@ final class SettingsListController {
         host.alignment = .centerX
         host.translatesAutoresizingMaskIntoConstraints = false
         group.widthAnchor.constraint(equalTo: host.widthAnchor).isActive = true
-        return SettingsDetail.scroll(for: host, outset: SettingsDetail.listOutset)
+        let scroll = SettingsDetail.scroll(for: host, outset: SettingsDetail.listOutset)
+        detailScroll = scroll
+        updateEmptyLayout()
+        return scroll
     }
 
-    func detailStops() -> [NSView] { rows + [emptyStateButton ?? addButton].compactMap { $0 } }
+    func detailStops() -> [NSView] { rows + [addButton].compactMap { $0 } }
 
     func replaceRows(_ next: [SettingsFocusRow], extras: [NSView] = []) {
         for arrangedSubview in rowsStack.arrangedSubviews { arrangedSubview.removeFromSuperview() }
         rows = next
-        emptyStateButton = extras.compactMap { ($0 as? SettingsEmptyState)?.addButton }.first
-        addButton?.isHidden = emptyStateButton != nil
-        if let emptyStateButton { wireNavigation(for: emptyStateButton) }
         for extra in extras {
             rowsStack.addArrangedSubview(extra)
             SettingsDetail.pinToListContent(extra, in: rowsStack)
@@ -64,6 +63,20 @@ final class SettingsListController {
             fillSlide.adopt(row)
             wire(row)
         }
+        updateEmptyLayout()
+    }
+
+    private func updateEmptyLayout() {
+        let emptyState = rowsStack.arrangedSubviews.compactMap { $0 as? SettingsEmptyState }.first
+        group?.isFilled = emptyState == nil
+        emptyStateHeightConstraint?.isActive = false
+        emptyStateHeightConstraint = emptyState.flatMap { state in
+            guard let scroll = detailScroll else { return nil }
+            let inset = ChromeMetrics.Spacing.modalInsets.top + ChromeMetrics.Spacing.modalInsets.bottom
+            return state.heightAnchor.constraint(
+                greaterThanOrEqualTo: scroll.contentView.heightAnchor, constant: -inset)
+        }
+        emptyStateHeightConstraint?.isActive = true
     }
 
     func wire(_ row: SettingsFocusRow) {

@@ -21,6 +21,7 @@ final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
     private var shown: [TerminalKit.Machine] = []
     private var observer: NSObjectProtocol?
     private weak var openHint: NSView?
+    private weak var emptyHint: NSTextField?
 
     init(cards: MachineCards.Host?, machines: @escaping () -> [TerminalKit.Machine]) {
         self.cards = cards
@@ -35,7 +36,10 @@ final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
             list.addButton = button
             let open = SettingsDetail.openHint()
             openHint = open
-            footer = ModalActionBar(leading: [open], trailing: [button])
+            let empty = SettingsDetail.emptyHint("Machines connect over SSH")
+            emptyHint = empty
+            footer = ModalActionBar(leading: [open, empty], trailing: [button])
+            empty.isHidden = true
         }
         observeMachines()
         populate()
@@ -57,7 +61,7 @@ final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
     }
 
     private func makeAddButton(_ cards: MachineCards.Host) -> AppButton {
-        let button = AppButton(title: "＋ \(MachineAction.addName)", variant: .primary)
+        let button = AppButton(title: MachineAction.addName, variant: .primary, symbol: "plus")
         button.isKeyboardFocusable = true
         button.onTap = { cards.present(MachineCards.add(host: cards)) }
         return button
@@ -84,9 +88,10 @@ final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
         shown = machines()
         machineCount = shown.count
         openHint?.isHidden = shown.isEmpty
+        emptyHint?.isHidden = !shown.isEmpty
         onCountChange?()
         if shown.isEmpty {
-            guard let cards else {
+            guard cards != nil else {
                 list.replaceRows([], extras: [EmptyStateLabel("No machines yet.")])
                 return
             }
@@ -94,8 +99,7 @@ final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
                 symbol: "server",
                 title: "Add your first machine",
                 message: "Run agents on another machine over SSH. Its workspaces show up in the sidebar "
-                    + "under its own name.",
-                onAdd: { cards.present(MachineCards.add(host: cards)) })
+                    + "under its own name.")
             list.replaceRows([], extras: [empty])
         } else {
             let rows = shown.map { machine -> MachineRow in

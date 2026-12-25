@@ -1,18 +1,14 @@
 import AppKit
 
 final class SettingsEmptyState: NSView, ThemeReapplying {
-    let addButton: AppButton
     private var tile: NSView?
     private var glyph: NSImageView?
     private var titleLabel: NSTextField?
     private var messageLabel: NSTextField?
 
-    init(symbol: String, title: String, message: String, onAdd: @escaping () -> Void) {
-        addButton = AppButton(title: "Add", variant: .primary, onTap: onAdd)
+    init(symbol: String, title: String, message: String) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        addButton.isKeyboardFocusable = true
-
         let tile = NSView()
         self.tile = tile
         tile.translatesAutoresizingMaskIntoConstraints = false
@@ -38,7 +34,7 @@ final class SettingsEmptyState: NSView, ThemeReapplying {
         messageLabel.alignment = .center
         messageLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        let stack = NSStackView(views: [tile, titleLabel, messageLabel, addButton])
+        let stack = NSStackView(views: [tile, titleLabel, messageLabel])
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.orientation = .vertical
         stack.alignment = .centerX
@@ -52,7 +48,7 @@ final class SettingsEmptyState: NSView, ThemeReapplying {
             tile.heightAnchor.constraint(equalTo: tile.widthAnchor),
             glyph.centerXAnchor.constraint(equalTo: tile.centerXAnchor),
             glyph.centerYAnchor.constraint(equalTo: tile.centerYAnchor),
-            glyph.widthAnchor.constraint(equalToConstant: ChromeMetrics.Icon.xl),
+            glyph.widthAnchor.constraint(equalToConstant: ChromeMetrics.Icon.md),
             glyph.heightAnchor.constraint(equalTo: glyph.widthAnchor),
             messageLabel.widthAnchor.constraint(lessThanOrEqualToConstant: ChromeMetrics.ControlWidth.text),
         ])
@@ -67,9 +63,11 @@ final class SettingsEmptyState: NSView, ThemeReapplying {
 
     func reapplyTheme() {
         let chrome = Theme.current.chrome
-        tile?.layer?.backgroundColor = chrome.tint(chrome.accent, alpha: ChromeTheme.badgeTint).cgColor
+        tile?.layer?.backgroundColor = chrome.raised(.float).cgColor
+        tile?.layer?.borderColor = chrome.fill(alpha: ChromeTheme.hairline).cgColor
+        tile?.layer?.borderWidth = ChromeMetrics.Border.width
         tile?.layer?.cornerRadius = ChromeMetrics.Radius.tile
-        glyph?.contentTintColor = Theme.current.chrome.accent.nsColor
+        glyph?.contentTintColor = chrome.ink(.muted)
         titleLabel?.textColor = Theme.current.chrome.ink(.normal)
         messageLabel?.textColor = Theme.current.chrome.ink(.muted)
     }
