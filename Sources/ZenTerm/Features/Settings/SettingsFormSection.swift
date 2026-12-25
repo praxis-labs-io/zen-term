@@ -18,7 +18,6 @@ class SettingsFormSection: ResettableSettingsSection {
     private var integerKeys: Set<String> = []
     private var stepperWrites = StepperWriteGeneration()
     private var invalidStepperKeys: Set<String> = []
-    private var pendingStepperApplyKey: String?
 
     private var pendingApply: (() -> Void)?
     private var applyTimer: DispatchWorkItem?
@@ -37,7 +36,6 @@ class SettingsFormSection: ResettableSettingsSection {
         refreshers = []
         integerKeys = []
         invalidStepperKeys = []
-        pendingStepperApplyKey = nil
         lastGroup = nil
         groupTitles = []
 
@@ -147,10 +145,6 @@ class SettingsFormSection: ResettableSettingsSection {
             accessibilityLabel: accessibilityLabel ?? caption)
         let commit: (Double) -> Void = { [weak self, weak stepper] value in
             guard let self, let stepper else { return }
-            if self.pendingStepperApplyKey == key {
-                self.cancelApply()
-                self.pendingStepperApplyKey = nil
-            }
             guard !integer || SettingsNumberConversion.isWhole(value) else {
                 stepper.setValue(read(GeneralConfig.current))
                 self.rowFor(key)?.showMessage("Enter a whole number.")
@@ -170,10 +164,10 @@ class SettingsFormSection: ResettableSettingsSection {
         }
         stepper.onChange = commit
         stepper.onTypedChange = { [weak self] value in
-            self?.pendingStepperApplyKey = key
-            self?.scheduleApply {
-                self?.pendingStepperApplyKey = nil
-                commit(value)
+            self?.stepperWrites.type(value, for: key)
+            self?.scheduleApply { [weak self] in
+                guard let draft = self?.stepperWrites.takeDraft(for: key) else { return }
+                commit(draft)
             }
         }
         stepper.field.onEndEditing = { [weak self, weak stepper] in
@@ -193,7 +187,7 @@ class SettingsFormSection: ResettableSettingsSection {
             }
         }
         stepper.onInvalid = { [weak self] _ in
-            self?.cancelApply()
+            self?.stepperWrites.invalidate(key)
             self?.invalidStepperKeys.insert(key)
             let message = self?.rangeMessage(CGFloat(range.lowerBound)...CGFloat(range.upperBound))
             self?.rowFor(key)?.showMessage(message ?? "Enter a valid number.")
@@ -407,12 +401,10 @@ class SettingsFormSection: ResettableSettingsSection {
                 onSuccess?()
                 self.refreshRows()
             case .failure(let error):
-                let handled = onFailure?() ?? false
+                guard onFailure?() ?? true else { return }
                 for refresher in self.refreshers { refresher() }
-                if !handled {
-                    (reportKey.flatMap(self.rowFor) ?? self.rows.first)?.showMessage(
-                        "Couldn't write config: \(error.localizedDescription)")
-                }
+                (reportKey.flatMap(self.rowFor) ?? self.rows.first)?.showMessage(
+                    "Couldn't write config: \(error.localizedDescription)")
             }
         }
     }
@@ -438,12 +430,6 @@ class SettingsFormSection: ResettableSettingsSection {
     private func flushApply() {
         applyTimer?.cancel()
         runPending()
-    }
-
-    private func cancelApply() {
-        applyTimer?.cancel()
-        applyTimer = nil
-        pendingApply = nil
     }
 
     private func runPending() {

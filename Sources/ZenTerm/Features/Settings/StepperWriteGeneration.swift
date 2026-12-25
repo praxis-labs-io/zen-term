@@ -5,6 +5,7 @@ struct StepperWriteGeneration {
     private var active: [String: Int] = [:]
 
     mutating func begin(_ key: String) -> Int {
+        invalidate(key)
         next += 1
         active[key] = next
         return next
@@ -16,7 +17,21 @@ struct StepperWriteGeneration {
         return true
     }
 
-    mutating func cancel(_ key: String) { active.removeValue(forKey: key) }
+    private var draft: (key: String, value: Double)?
+
+    mutating func type(_ value: Double, for key: String) {
+        draft = (key, value)
+    }
+
+    mutating func takeDraft(for key: String) -> Double? {
+        guard draft?.key == key else { return nil }
+        defer { draft = nil }
+        return draft?.value
+    }
+
+    mutating func invalidate(_ key: String) {
+        _ = takeDraft(for: key)
+    }
 
     func isPending(_ key: String) -> Bool { active[key] != nil }
 }

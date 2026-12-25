@@ -19,19 +19,28 @@ struct StepperWriteGenerationTests {
 
     @Test func typedDraftIsSupersededByImmediateStep() {
         var writes = StepperWriteGeneration()
-        let typed = writes.begin("font-size")
-        let stepped = writes.begin("font-size")
-        let stale = writes.settle("font-size", generation: typed)
-        #expect(!stale)
-        let settled = writes.settle("font-size", generation: stepped)
-        #expect(settled)
+        writes.type(12, for: "font-size")
+        _ = writes.begin("font-size")
+        let delayed = writes.takeDraft(for: "font-size")
+        #expect(delayed == nil)
     }
 
     @Test func invalidPrefixCancelsPendingDraft() {
         var writes = StepperWriteGeneration()
-        _ = writes.begin("font-size")
-        writes.cancel("font-size")
-        #expect(!writes.isPending("font-size"))
+        writes.type(9, for: "toast-duration")
+        writes.invalidate("toast-duration")
+        let delayed = writes.takeDraft(for: "toast-duration")
+        #expect(delayed == nil)
+    }
+
+    @Test func steppingAnotherRowPreservesTheDraftUntilFlush() {
+        var writes = StepperWriteGeneration()
+        writes.type(12, for: "font-size")
+        _ = writes.begin("cursor-thickness")
+        let first = writes.takeDraft(for: "font-size")
+        let second = writes.takeDraft(for: "font-size")
+        #expect(first == 12)
+        #expect(second == nil)
     }
 
     @Test func latestFailureSettlesOnlyLatestWrite() {
