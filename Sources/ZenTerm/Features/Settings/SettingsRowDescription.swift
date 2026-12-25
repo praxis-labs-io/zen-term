@@ -25,7 +25,4 @@ struct SettingsRowDescription: Equatable {
         self.availability = availability
     }
 
-    var controlKey: String { focusKey }
 }
-
-typealias SettingsRow = SettingsRowDescription

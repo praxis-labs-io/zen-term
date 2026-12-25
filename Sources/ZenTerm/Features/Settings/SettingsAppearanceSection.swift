@@ -11,7 +11,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
         .init(name: "Window buttons", group: "Window", settingKey: "window-chrome", focusKey: "window-chrome"),
         .init(name: "Pane headers", group: "Window", settingKey: "pane-headers", focusKey: "pane-headers"),
         .init(
-            name: "Toolbar buttons", description: "Shortcuts work when hidden", group: "Toolbar",
+            name: "Toolbar buttons", description: "Shortcuts work when hidden", group: "Window",
             settingKey: "hide-toolbar-buttons", focusKey: "hide-toolbar-buttons"),
         .init(
             name: "Backdrop alpha", description: "Tint strength over the window blur", group: "Layout",
@@ -24,7 +24,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
             name: "Default right drawer width", description: "Applies to new tabs", group: "Layout",
             settingKey: "right-drawer-fraction", focusKey: "right-drawer-fraction"),
         .init(
-            name: "Drawer resize step", description: "Points per resize shortcut", group: "Layout",
+            name: "Drawer resize step", description: "Amount per resize shortcut", group: "Layout",
             settingKey: "drawer-resize-step", focusKey: "drawer-resize-step"),
         .init(
             name: "Max drawer width/height", group: "Layout", settingKey: "max-drawer-fraction",

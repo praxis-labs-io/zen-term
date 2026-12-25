@@ -81,14 +81,13 @@ class SettingsFormSection: ResettableSettingsSection {
 
     func addGroup(_ title: String, _ build: () -> Void) {
         guard let stack = rowsStack else { return }
-        let scalarCount = scalarKeys.count
+        groupTitles.append(title)
         let group = SettingsGroup(title: title)
         stack.addArrangedSubview(group)
         group.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         if let lastGroup { stack.setCustomSpacing(SettingsDetail.groupGap, after: lastGroup) }
         groupStack = group.contentStack
         build()
-        if scalarKeys.count > scalarCount { groupTitles.append(title) }
         groupStack = nil
         lastGroup = group
     }
