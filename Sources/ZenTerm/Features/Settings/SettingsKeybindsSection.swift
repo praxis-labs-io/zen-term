@@ -2,6 +2,12 @@ import AppKit
 
 final class SettingsKeybindsSection: ResettableSettingsSection {
     var landing: SettingsLanding { .shortcuts }
+    var rows: [SettingsRowDescription] { Self.rowDescriptions }
+    static let rowDescriptions: [SettingsRowDescription] = groups.flatMap { group, actions in
+        actions.map {
+            .init(name: CommandCatalog.title(for: $0), group: group, focusKey: String(describing: $0))
+        }
+    }
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)?
     var onReset: ((ConfirmPrompt, @escaping (Bool) -> Void, NSView) -> Void)?
@@ -68,7 +74,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
 
     private let recorder: ShortcutRecorder
     private var desired = KeymapOverrides()
-    private var rows: [KeybindRow] = []
+    private var renderedRows: [KeybindRow] = []
     private weak var resetAllButton: AppButton?
     private weak var detailScroll: NSScrollView?
     private weak var capturingRow: KeybindRow?
@@ -92,7 +98,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
 
     /// Waits for an open recording: closing one refreshes the rows.
     private func refreshFromConfig() {
-        guard !rows.isEmpty, capturingRow == nil else { return }
+        guard !renderedRows.isEmpty, capturingRow == nil else { return }
         reloadRows()
     }
 
@@ -104,7 +110,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
 
     func makeDetailView() -> NSView {
         desired = KeymapOverrides(config: .current)
-        rows = []
+        renderedRows = []
 
         let rowsStack = NSStackView()
         rowsStack.orientation = .vertical
@@ -127,7 +133,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
                 row.chip.onTab = { [weak self, weak row] in row.map { self?.moveTab(from: $0.chip, delta: 1) } }
                 row.chip.onBacktab = { [weak self, weak row] in row.map { self?.moveTab(from: $0.chip, delta: -1) } }
                 row.chip.onExitToNav = { [weak self] in self?.onExitToNav?() }
-                rows.append(row)
+                renderedRows.append(row)
                 group.contentStack.addArrangedSubview(row)
                 row.widthAnchor.constraint(equalTo: group.contentStack.widthAnchor).isActive = true
                 previous = group
@@ -161,7 +167,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
         return scroll
     }
 
-    func detailStops() -> [NSView] { rows.map(\.chip) + [resetAllButton].compactMap { $0 } }
+    func detailStops() -> [NSView] { renderedRows.map(\.chip) + [resetAllButton].compactMap { $0 } }
 
     func sectionWillHide() { recorder.end() }
 
@@ -210,7 +216,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
                     case .success:
                         self.showSavedRows()
                         self.resetAllMessage?.flash("Defaults restored.")
-                    case .failure(let failure): self.didFail(failure, on: self.rows.last)
+                    case .failure(let failure): self.didFail(failure, on: self.renderedRows.last)
                     }
                 }
             }, resetAllButton)
@@ -229,11 +235,11 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
 
     private func didFail(_ failure: ShortcutWriter.Failure, on row: KeybindRow?) {
         reloadRows()
-        (row ?? rows.first)?.showMessage(failure.message, kind: .failure)
+        (row ?? renderedRows.first)?.showMessage(failure.message, kind: .failure)
     }
 
     private func showSavedRows() {
-        for row in rows where row.messageKind == .failure { row.showMessage(nil) }
+        for row in renderedRows where row.messageKind == .failure { row.showMessage(nil) }
         reloadRows()
     }
 
@@ -241,7 +247,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
     private func reportDisplacement(
         _ displaced: ShortcutWriter.Displacement, to winner: ReservedChord
     ) {
-        guard let ownerRow = rows.first(where: { $0.action == displaced.owner }) else { return }
+        guard let ownerRow = renderedRows.first(where: { $0.action == displaced.owner }) else { return }
         let lost = displaced.chord.displayGlyph
         let winnerTitle = CommandCatalog.title(for: winner)
         let landed = displayedChord(for: displaced.owner)?.displayGlyph
@@ -254,7 +260,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
     /// Leaves `.failure` messages alone: a refresh doesn't resolve a write that failed.
     private func refreshRows() {
         let diagnostics = GeneralConfig.current.configDiagnostics
-        for row in rows {
+        for row in renderedRows {
             row.render(currentShortcut: displayedChord(for: row.action)?.displayGlyph ?? "")
             guard row.messageKind != .failure else { continue }
             let diagnostic = diagnostics.first { $0.scope == .keybind(row.action) }
@@ -270,8 +276,8 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
     private func moveFocus(from view: NSView, delta: Int) {
         let stops = detailStops()
         guard let anchor = stops.firstIndex(where: { $0 === view }) else { return }
-        SettingsDetail.moveFocus(stops: stops, from: anchor, delta: delta) { [rows] target in
-            rows.first { $0.chip === target } ?? target
+        SettingsDetail.moveFocus(stops: stops, from: anchor, delta: delta) { [renderedRows] target in
+            renderedRows.first { $0.chip === target } ?? target
         }
     }
 
@@ -282,8 +288,8 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
             onExitToNav?()
             return
         }
-        SettingsDetail.moveFocus(stops: stops, from: anchor, delta: delta, wrap: true) { [rows] target in
-            rows.first { $0.chip === target } ?? target
+        SettingsDetail.moveFocus(stops: stops, from: anchor, delta: delta, wrap: true) { [renderedRows] target in
+            renderedRows.first { $0.chip === target } ?? target
         }
     }
 }

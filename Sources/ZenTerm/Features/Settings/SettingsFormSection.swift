@@ -2,6 +2,7 @@ import AppKit
 
 class SettingsFormSection: ResettableSettingsSection {
     var landing: SettingsLanding { .top }
+    var rows: [SettingsRowDescription] { [] }
     var footerHint: String? { nil }
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)?
@@ -10,7 +11,7 @@ class SettingsFormSection: ResettableSettingsSection {
     private weak var resetAllButton: AppButton?
     private weak var resetAllMessage: ResetFlashLabel?
     private weak var footerHintLabel: NSTextField?
-    private var rows: [LayoutRow] = []
+    private var renderedRows: [LayoutRow] = []
     private var stops: [NSView] = []
     private var controlForKey: [String: NSView] = [:]
     private var scalarKeys: [String] = []
@@ -29,7 +30,7 @@ class SettingsFormSection: ResettableSettingsSection {
     private var groupTitles: [String] = []
 
     func makeDetailView() -> NSView {
-        rows = []
+        renderedRows = []
         stops = []
         controlForKey = [:]
         scalarKeys = []
@@ -80,13 +81,14 @@ class SettingsFormSection: ResettableSettingsSection {
 
     func addGroup(_ title: String, _ build: () -> Void) {
         guard let stack = rowsStack else { return }
-        groupTitles.append(title)
+        let scalarCount = scalarKeys.count
         let group = SettingsGroup(title: title)
         stack.addArrangedSubview(group)
         group.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         if let lastGroup { stack.setCustomSpacing(SettingsDetail.groupGap, after: lastGroup) }
         groupStack = group.contentStack
         build()
+        if scalarKeys.count > scalarCount { groupTitles.append(title) }
         groupStack = nil
         lastGroup = group
     }
@@ -287,7 +289,7 @@ class SettingsFormSection: ResettableSettingsSection {
             caption: caption, description: description, control: control, controlWidth: width,
             minimumControlHeight: ChromeMetrics.Height.settingsRow, leading: leading)
         wireControlKeyboard(control)
-        rows.append(row)
+        renderedRows.append(row)
         stops.append(focusStop)
         controlForKey[key] = control
         refreshers.append(refresh)
@@ -403,7 +405,7 @@ class SettingsFormSection: ResettableSettingsSection {
             case .failure(let error):
                 guard onFailure?() ?? true else { return }
                 for refresher in self.refreshers { refresher() }
-                (reportKey.flatMap(self.rowFor) ?? self.rows.first)?.showMessage(
+                (reportKey.flatMap(self.rowFor) ?? self.renderedRows.first)?.showMessage(
                     "Couldn't write config: \(error.localizedDescription)")
             }
         }
@@ -456,8 +458,8 @@ class SettingsFormSection: ResettableSettingsSection {
         let visible = stops.filter { !$0.isHidden }
         let window = visible.first?.window
         let anchor = visible.firstIndex { KeyboardFocus.isFocused($0, in: window) }
-        SettingsDetail.moveFocus(stops: visible, from: anchor, delta: delta) { [rows] target in
-            rows.first { target.isDescendant(of: $0) } ?? target
+        SettingsDetail.moveFocus(stops: visible, from: anchor, delta: delta) { [renderedRows] target in
+            renderedRows.first { target.isDescendant(of: $0) } ?? target
         }
     }
 
@@ -469,13 +471,13 @@ class SettingsFormSection: ResettableSettingsSection {
             onExitToNav?()
             return
         }
-        SettingsDetail.moveFocus(stops: visible, from: anchor, delta: delta, wrap: true) { [rows] target in
-            rows.first { target.isDescendant(of: $0) } ?? target
+        SettingsDetail.moveFocus(stops: visible, from: anchor, delta: delta, wrap: true) { [renderedRows] target in
+            renderedRows.first { target.isDescendant(of: $0) } ?? target
         }
     }
 
     func rowFor(_ key: String) -> LayoutRow? {
         guard let control = controlForKey[key] else { return nil }
-        return rows.first { control.isDescendant(of: $0) }
+        return renderedRows.first { control.isDescendant(of: $0) }
     }
 }

@@ -2,6 +2,7 @@ import AppKit
 
 protocol SettingsSection: AnyObject {
     var landing: SettingsLanding { get }
+    var rows: [SettingsRowDescription] { get }
     var footer: ModalActionBar? { get }
     var hasUnsavedChanges: Bool { get }
     var onExitToNav: (() -> Void)? { get set }
@@ -23,6 +24,7 @@ protocol ResettableSettingsSection: SettingsSection {
 }
 
 extension SettingsSection {
+    var rows: [SettingsRowDescription] { [] }
     var navTitle: String { landing.navTitle ?? "Settings" }
     var hasUnsavedChanges: Bool { false }
     func sectionWillHide() {}

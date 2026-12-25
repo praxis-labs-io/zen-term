@@ -40,6 +40,16 @@ struct SettingsSupportDraft: Equatable {
 
 final class SettingsSupportSection: SettingsSection {
     let landing: SettingsLanding = .support
+    static let rowDescriptions: [SettingsRowDescription] = [
+        .init(name: "Title", description: "A short summary of the issue", group: "Report an Issue", focusKey: "title"),
+        .init(
+            name: "What happened", description: "Describe the issue", group: "Report an Issue",
+            focusKey: "what-happened"),
+        .init(
+            name: "Environment", description: "System information included with the report", group: "Report an Issue",
+            focusKey: "environment"),
+    ]
+    let rows: [SettingsRowDescription] = SettingsSupportSection.rowDescriptions
     var footer: ModalActionBar?
     var onExitToNav: (() -> Void)?
 

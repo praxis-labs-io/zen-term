@@ -3,24 +3,52 @@ import AppKit
 
 final class SettingsAgentsSection: SettingsFormSection {
     override var landing: SettingsLanding { .agents }
+    override var rows: [SettingsRowDescription] { Self.rowDescriptions }
+    static let rowDescriptions: [SettingsRowDescription] =
+        ManagedAgent.allCases.flatMap { agent -> [SettingsRowDescription] in
+            let caption = "Teach \(agent.displayName) to use zen" + (agent == .agy ? " (beta)" : "")
+            return [
+                SettingsRowDescription(
+                    name: caption, description: AgentCodeSetup.summary(for: agent, state: .notInstalled),
+                    group: agent.displayName, focusKey: setupKey(for: agent)),
+                SettingsRowDescription(
+                    name: "Update zen for \(agent.displayName)", group: agent.displayName,
+                    focusKey: updateKey(for: agent),
+                    availability: .conditional),
+            ]
+        } + [
+            .init(
+                name: "Agent programs", description: "Added to the built-in agents", group: "Programs",
+                settingKey: "agents",
+                focusKey: "agents"),
+            .init(
+                name: "List agent processes", description: "Dev servers and test runs, under their agent",
+                group: "Programs",
+                settingKey: "agent-processes", focusKey: "agent-processes"),
+            .init(
+                name: "Notify me when an agent needs attention", description: "System banner when the app is unfocused",
+                group: "Attention", settingKey: "agent-notifications", focusKey: "agent-notifications"),
+        ]
     override var footerHint: String? { "Set Up and Remove apply right away" }
 
     private var setupStates: [ManagedAgent: AgentSetupState] = [:]
 
     override func populate() {
-        addGroup("Agents") {
-            self.addToggleRow(
-                key: "agent-notifications", caption: "Notify me when an agent needs attention",
-                blurb: "System banner when the app is unfocused", read: { $0.agentNotifications })
+        for agent in ManagedAgent.allCases {
+            addGroup(agent.displayName) { self.addAgentSetupRows(for: agent) }
+        }
+        addGroup("Programs") {
             self.addTextRow(
-                key: "agents", caption: "Agent programs",
-                blurb: "Added to the built-in agents",
-                placeholder: "opencode, aider",
-                read: { $0.agents.joined(separator: ", ") })
+                key: "agents", caption: "Agent programs", blurb: "Added to the built-in agents",
+                placeholder: "opencode, aider", read: { $0.agents.joined(separator: ", ") })
             self.addToggleRow(
                 key: "agent-processes", caption: "List agent processes",
                 blurb: "Dev servers and test runs, under their agent", read: { $0.agentProcesses })
-            for agent in ManagedAgent.allCases { self.addAgentSetupRows(for: agent) }
+        }
+        addGroup("Attention") {
+            self.addToggleRow(
+                key: "agent-notifications", caption: "Notify me when an agent needs attention",
+                blurb: "System banner when the app is unfocused", read: { $0.agentNotifications })
         }
     }
 

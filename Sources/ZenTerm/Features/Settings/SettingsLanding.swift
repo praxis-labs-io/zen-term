@@ -10,26 +10,8 @@ enum SettingsLanding {
         }
     }
 
-    // Mirrors the keys each `SettingsFormSection` registers in `populate()`.
     init(settingKey key: String) {
-        switch key {
-        case "font-family", "font-size", "font-thicken", "cursor-style", "cursor-style-blink",
-            "cursor-thickness", "cursor-shader", "background-alpha", "macos-option-as-alt",
-            "scroll-multiplier", "shell", "shell-args", "tab-inherit-cwd":
-            self = .terminal
-        case "theme", "accent-color", "window-chrome", "backdrop-alpha", "pane-gap",
-            "bottom-drawer-fraction", "right-drawer-fraction", "drawer-resize-step", "max-drawer-fraction",
-            "reduce-motion", "hide-toolbar-buttons", "icon-style":
-            self = .appearance
-        case "agents", "agent-processes", "agent-notifications":
-            self = .agents
-        case "attention-toast", "completion-toast", "toast-duration",
-            "keep-awake-display", "keep-awake-battery-stop", "keep-awake-grace", "automatic-update-checks",
-            "menu-bar-with-windows":
-            self = .general
-        default:
-            self = .top
-        }
+        self = SettingsRowIndex.landing(forSettingKey: key) ?? .top
     }
 
     var navSymbol: String {
@@ -59,6 +41,30 @@ enum SettingsLanding {
         case .machines: return "Machines"
         case .support: return "Support"
         }
+    }
+}
+
+enum SettingsRowIndex {
+    private static let pages: [(SettingsLanding, [SettingsRowDescription])] = [
+        (.appearance, SettingsAppearanceSection.rowDescriptions),
+        (.general, SettingsGeneralSection.rowDescriptions),
+        (.agents, SettingsAgentsSection.rowDescriptions),
+        (.terminal, SettingsTerminalSection.rowDescriptions),
+        (.shortcuts, SettingsKeybindsSection.rowDescriptions),
+        (.machines, SettingsMachinesSection.rowDescriptions),
+        (.workspaces, SettingsWorkspacesSection.rowDescriptions),
+        (.tools, SettingsToolsSection.rowDescriptions),
+        (.support, SettingsSupportSection.rowDescriptions),
+    ]
+
+    static let rows: [SettingsRowDescription] = pages.flatMap(\.1)
+
+    static func landing(forSettingKey key: String) -> SettingsLanding? {
+        pages.first { _, rows in rows.contains { $0.settingKey == key } }?.0
+    }
+
+    static func landing(for row: SettingsRowDescription) -> SettingsLanding {
+        pages.first { $0.1.contains(row) }?.0 ?? .top
     }
 }
 
