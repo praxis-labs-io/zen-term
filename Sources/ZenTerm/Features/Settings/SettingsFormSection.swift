@@ -13,7 +13,9 @@ class SettingsFormSection: SettingsSection {
     private var scalarKeys: [String] = []
     private var refreshers: [() -> Void] = []
     private var integerKeys: Set<String> = []
-    private var pendingStepperValues: [String: Double] = [:]
+    private var pendingStepperGenerations: [String: Int] = [:]
+    private var nextStepperGeneration = 0
+    private var invalidStepperKeys: Set<String> = []
 
     private var pendingApply: (() -> Void)?
     private var applyTimer: DispatchWorkItem?
@@ -30,7 +32,9 @@ class SettingsFormSection: SettingsSection {
         scalarKeys = []
         refreshers = []
         integerKeys = []
-        pendingStepperValues = [:]
+        pendingStepperGenerations = [:]
+        nextStepperGeneration = 0
+        invalidStepperKeys = []
         lastGroup = nil
 
         let stack = NSStackView()
@@ -139,16 +143,34 @@ class SettingsFormSection: SettingsSection {
                 self.rowFor(key)?.showMessage("Enter a whole number.")
                 return
             }
-            pendingStepperValues[key] = value
+            self.nextStepperGeneration += 1
+            let generation = self.nextStepperGeneration
+            self.pendingStepperGenerations[key] = generation
+            self.invalidStepperKeys.remove(key)
             self.rowFor(key)?.showMessage(nil)
-            self.write(key, writeValue(value), row: key)
+            self.write(
+                key, writeValue(value), row: key,
+                onSuccess: { [weak self] in
+                    guard self?.pendingStepperGenerations[key] == generation else { return }
+                    self?.pendingStepperGenerations.removeValue(forKey: key)
+                },
+                onFailure: { [weak self] in
+                    guard self?.pendingStepperGenerations[key] == generation else { return }
+                    self?.pendingStepperGenerations.removeValue(forKey: key)
+                })
         }
         stepper.field.onEndEditing = { [weak self, weak stepper] in
-            guard let self, let stepper, stepper.field.text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-            self.pendingStepperValues.removeValue(forKey: key)
-            self.writeOrRemove(key, nil, row: key)
+            guard let self, let stepper else { return }
+            self.pendingStepperGenerations.removeValue(forKey: key)
+            if stepper.field.text.trimmingCharacters(in: .whitespaces).isEmpty {
+                self.writeOrRemove(key, nil, row: key)
+            } else if self.invalidStepperKeys.remove(key) != nil {
+                stepper.setValue(read(GeneralConfig.current))
+                self.rowFor(key)?.showMessage(nil)
+            }
         }
         stepper.onInvalid = { [weak self] _ in
+            self?.invalidStepperKeys.insert(key)
             let message = self?.rangeMessage(CGFloat(range.lowerBound)...CGFloat(range.upperBound))
             self?.rowFor(key)?.showMessage(message ?? "Enter a valid number.")
         }
@@ -157,8 +179,7 @@ class SettingsFormSection: SettingsSection {
             refresh: { [weak self, weak stepper] in
                 guard let self, let stepper, stepper.field.field.currentEditor() == nil else { return }
                 let current = read(GeneralConfig.current)
-                if let pending = self.pendingStepperValues[key], pending != current { return }
-                self.pendingStepperValues.removeValue(forKey: key)
+                guard self.pendingStepperGenerations[key] == nil else { return }
                 stepper.setValue(current)
             })
     }
@@ -315,8 +336,13 @@ class SettingsFormSection: SettingsSection {
         write(key, LayoutFormat.number(value), row: key)
     }
 
-    func write(_ key: String, _ value: String, row: String) {
-        persist({ try ConfigWriter.apply(scalars: [key: value], configRoot: $0) }, reportKey: row)
+    func write(
+        _ key: String, _ value: String, row: String,
+        onSuccess: (() -> Void)? = nil, onFailure: (() -> Void)? = nil
+    ) {
+        persist(
+            { try ConfigWriter.apply(scalars: [key: value], configRoot: $0) }, reportKey: row,
+            onSuccess: onSuccess, onFailure: onFailure)
     }
     func writeOrRemove(_ key: String, _ value: String?, row: String) {
         if let value {
@@ -333,15 +359,17 @@ class SettingsFormSection: SettingsSection {
     }
 
     private final func persist(
-        _ write: @escaping @Sendable (URL) throws -> Void, reportKey: String?, onSuccess: (() -> Void)? = nil
+        _ write: @escaping @Sendable (URL) throws -> Void, reportKey: String?, onSuccess: (() -> Void)? = nil,
+        onFailure: (() -> Void)? = nil
     ) {
         AppConfig.write(write) { [weak self] result in
             guard let self else { return }
             switch result {
             case .success:
-                self.refreshRows()
                 onSuccess?()
+                self.refreshRows()
             case .failure(let error):
+                onFailure?()
                 for refresher in self.refreshers { refresher() }
                 (reportKey.flatMap(self.rowFor) ?? self.rows.first)?.showMessage(
                     "Couldn't write config: \(error.localizedDescription)")
