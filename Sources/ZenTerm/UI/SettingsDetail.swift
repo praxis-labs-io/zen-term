@@ -45,11 +45,6 @@ enum SettingsDetail {
     static let rowGap = ChromeMetrics.Spacing.s4
     static let groupGap = ChromeMetrics.Spacing.s20
 
-    // A one-line row centers its label in `Height.lg`, so the caption gap above it gives back that inset.
-    static func gap(belowCaptionAbove label: NSTextField) -> CGFloat {
-        captionGap - max(0, (ChromeMetrics.Height.lg - label.intrinsicContentSize.height) / 2)
-    }
-
     static func reorderHint() -> NSTextField {
         // swiftlint:disable:next shortcut_in_copy - Settings matches these keys itself, and no keymap entry rebinds them
         let hint = NSTextField(labelWithString: "⌥↑ ⌥↓ to reorder")

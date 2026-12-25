@@ -1,0 +1,48 @@
+import AppKit
+
+final class SettingsGroup: NSView, ThemeReapplying {
+    let contentStack: NSStackView
+    private let box: NSView
+
+    init(title: String) {
+        contentStack = NSStackView()
+        box = NSView()
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        wantsLayer = true
+        contentStack.orientation = .vertical
+        contentStack.alignment = .leading
+        contentStack.spacing = SettingsDetail.rowGap
+        contentStack.translatesAutoresizingMaskIntoConstraints = false
+        box.translatesAutoresizingMaskIntoConstraints = false
+        box.wantsLayer = true
+
+        let caption = SectionCaption(title)
+        let stack = NSStackView(views: [caption, box])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        box.addSubview(contentStack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            box.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            contentStack.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: ChromeMetrics.Spacing.s10),
+            contentStack.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -ChromeMetrics.Spacing.s10),
+            contentStack.topAnchor.constraint(equalTo: box.topAnchor, constant: ChromeMetrics.Spacing.s10),
+            contentStack.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -ChromeMetrics.Spacing.s10),
+        ])
+        stack.setCustomSpacing(SettingsDetail.captionGap, after: caption)
+        reapplyTheme()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func reapplyTheme() {
+        box.layer?.backgroundColor = Theme.current.chrome.fill(alpha: ChromeTheme.settingsGroup).cgColor
+        box.layer?.cornerRadius = ChromeMetrics.Radius.control
+    }
+}

@@ -5,6 +5,7 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
     private static let gap = ChromeMetrics.Spacing.s6
     private static let resetSlot = ChromeMetrics.Height.control + ChromeMetrics.Spacing.s8
 
+    private let canRemove: Bool
     private let previewHost = NSView()
     private let previewBox = NSView()
     private var previewGlyph = ""
@@ -12,6 +13,7 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
     private(set) var errorText: String?
     private static let removeHint = HintFooter.Hint(keys: "⌫", label: "Remove")
     private static let cancelHint = HintFooter.Hint(keys: "⎋", label: "Cancel")
+    private static let takeHint = HintFooter.Hint(keys: "⏎", label: "Take")
     // The input row runs both hints' length, whichever show; a reset button takes its room from the input.
     private let footer = HintFooter([removeHint, cancelHint], inset: insets.left, side: .leading)
     /// Hidden until a host asks: the tool-float form shares this popover and has no defaults.
@@ -26,6 +28,7 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
     private weak var anchor: NSView?
 
     init(canRemove: Bool = true) {
+        self.canRemove = canRemove
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         let contentWidth = footer.hintsWidth
@@ -191,12 +194,24 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
 
     func showError(_ text: String) {
         errorText = text
+        footer.setHints(canRemove ? [Self.removeHint, Self.cancelHint] : [Self.cancelHint])
         showNote(text)
+    }
+
+    func showConflict(chord: Chord, owner: ReservedChord, keepsOtherShortcuts: Bool) {
+        let note =
+            keepsOtherShortcuts
+            ? "\(CommandCatalog.title(for: owner)) will lose \(chord.displayGlyph)."
+            : "\(CommandCatalog.title(for: owner)) will have no shortcut."
+        errorText = note
+        footer.setHints([Self.takeHint, Self.cancelHint])
+        showNote(note)
     }
 
     func clearError() {
         guard errorText != nil else { return }
         errorText = nil
+        footer.setHints(canRemove ? [Self.removeHint, Self.cancelHint] : [Self.cancelHint])
         noteLabel.isHidden = true
         reposition()
     }
@@ -214,6 +229,7 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
 
     func showSuccess(_ text: String) {
         errorText = nil
+        footer.setHints(canRemove ? [Self.removeHint, Self.cancelHint] : [Self.cancelHint])
         showNote(text)
     }
 

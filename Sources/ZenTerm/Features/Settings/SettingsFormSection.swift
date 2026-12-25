@@ -71,21 +71,13 @@ class SettingsFormSection: ResettableSettingsSection {
     func addGroup(_ title: String, _ build: () -> Void) {
         guard let stack = rowsStack else { return }
         groupTitles.append(title)
-        let caption = SectionCaption(title)
-        let group = NSStackView(views: [caption])
-        group.orientation = .vertical
-        group.alignment = .leading
-        group.spacing = SettingsDetail.rowGap
+        let group = SettingsGroup(title: title)
         stack.addArrangedSubview(group)
         group.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         if let lastGroup { stack.setCustomSpacing(SettingsDetail.groupGap, after: lastGroup) }
-        groupStack = group
-        let firstRowIndex = rows.count
+        groupStack = group.contentStack
         build()
         groupStack = nil
-        if rows.indices.contains(firstRowIndex) {
-            group.setCustomSpacing(rows[firstRowIndex].gapBelowGroupCaption, after: caption)
-        }
         lastGroup = group
     }
 
@@ -185,6 +177,7 @@ class SettingsFormSection: ResettableSettingsSection {
             })
     }
 
+    /// Opt-in: theme and accent rows resolve keys through their catalogs, and registering them would widen Reset-all.
     func registerScalarKey(_ key: String) {
         scalarKeys.append(key)
     }
@@ -204,7 +197,8 @@ class SettingsFormSection: ResettableSettingsSection {
     ) {
         guard let stack = groupStack ?? rowsStack else { return }
         let row = LayoutRow(
-            caption: caption, description: description, control: control, controlWidth: width)
+            caption: caption, description: description, control: control, controlWidth: width,
+            minimumControlHeight: ChromeMetrics.Height.settingsRow)
         wireControlKeyboard(control)
         rows.append(row)
         stops.append(focusStop)

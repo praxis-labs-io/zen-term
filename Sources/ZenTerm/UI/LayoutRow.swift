@@ -10,7 +10,10 @@ final class LayoutRow: NSView, ThemeReapplying {
     private(set) var messageKind: MessageKind?
     var isDimmed = false { didSet { reapplyTheme() } }
 
-    init(caption: String, description: String?, control: NSView, controlWidth: CGFloat?) {
+    init(
+        caption: String, description: String?, control: NSView, controlWidth: CGFloat?,
+        minimumControlHeight: CGFloat = ChromeMetrics.Height.lg
+    ) {
         let label = SettingsDetail.rowLabel(caption, role: .body, ink: .normal)
 
         control.setContentHuggingPriority(.defaultHigh, for: .horizontal)
@@ -45,7 +48,7 @@ final class LayoutRow: NSView, ThemeReapplying {
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             controls.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            controls.heightAnchor.constraint(greaterThanOrEqualToConstant: ChromeMetrics.Height.lg),
+            controls.heightAnchor.constraint(greaterThanOrEqualToConstant: minimumControlHeight),
             messageLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
         ]
         if let controlWidth {
@@ -64,11 +67,6 @@ final class LayoutRow: NSView, ThemeReapplying {
         stack.spacing = ChromeMetrics.Spacing.s2
         stack.alignment = .leading
         return (stack, noteLabel)
-    }
-
-    var gapBelowGroupCaption: CGFloat {
-        guard descriptionLabel == nil else { return SettingsDetail.captionGap }
-        return SettingsDetail.gap(belowCaptionAbove: captionLabel)
     }
 
     func showMessage(_ text: String?, kind: MessageKind = .failure) {

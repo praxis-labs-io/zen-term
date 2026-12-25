@@ -5,6 +5,8 @@ final class IconButton: ControlView, ThemeReapplying {
     private let icon = GlyphView()
 
     var firesOnRelease = false
+    var onPress: (() -> Void)?
+    var onRelease: (() -> Void)?
     private var isPressed = false
 
     var isKeyboardFocusable = false
@@ -122,10 +124,12 @@ final class IconButton: ControlView, ThemeReapplying {
     override func mouseDown(with event: NSEvent) {
         tooltip.hide(from: self)
         guard isEnabled else { return }
+        onPress?()
         guard firesOnRelease else { return onClick() }
         isPressed = event.clickCount == 1
     }
     override func mouseUp(with event: NSEvent) {
+        onRelease?()
         guard isEnabled else { return }
         guard firesOnRelease, isPressed else { return super.mouseUp(with: event) }
         isPressed = false
