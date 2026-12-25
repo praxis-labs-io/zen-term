@@ -1536,7 +1536,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         if isConfirmOpen { return }
         if let modal {
             if modal.overlay.isShowingOverlaidCard { return }
-            if let selfToggle = modal.kind.selfToggle, chord == selfToggle {
+            if let selfToggle = modal.kind.selfToggle, chord == selfToggle, modal.kind != .settings {
                 closeModal()
                 return
             }
