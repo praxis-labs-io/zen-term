@@ -13,6 +13,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private let detailContainer = NSView()
     private var selectedIndex = 0
     private var mountedIndex: Int?
+    private weak var detailHeader: ModalHeader?
     private var isMarking = false
     private var isTornDown = false
     private var resignKeyObserver: NSObjectProtocol?
@@ -149,6 +150,14 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             let row = NavRow(title: section.navTitle, variant: .symbol(section.landing.navSymbol)) { [weak self] in
                 self?.selectSection(index)
             }
+            if let reporting = section as? SettingsCountReporting {
+                reporting.onCountChange = { [weak self, weak row, weak section, weak reporting] in
+                    guard let section, let reporting else { return }
+                    let title = self?.selectedIndex == index ? reporting.countedNavTitle : section.navTitle
+                    row?.setTitle(title)
+                    if self?.mountedIndex == index { self?.detailHeader?.setTitle(reporting.countedNavTitle) }
+                }
+            }
             row.onArrowUp = { [weak self] in self?.moveNav(-1) }
             row.onArrowDown = { [weak self] in self?.moveNav(1) }
             row.onBacktab = { [weak self] in self?.moveNav(-1, wrap: true) }
@@ -262,7 +271,12 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
     private func markSection(_ index: Int) {
         selectedIndex = index
-        for (rowIndex, row) in navRows.enumerated() { row.isCurrent = rowIndex == index }
+        for (rowIndex, row) in navRows.enumerated() {
+            row.isCurrent = rowIndex == index
+            if sections.indices.contains(rowIndex), let reporting = sections[rowIndex] as? SettingsCountReporting {
+                row.setTitle(rowIndex == index ? reporting.countedNavTitle : sections[rowIndex].navTitle)
+            }
+        }
         isMarking = true
         window?.makeFirstResponder(navRows[index])
         isMarking = false
@@ -274,7 +288,10 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         mountedIndex = index
         for subview in detailContainer.subviews { subview.removeFromSuperview() }
         let section = sections[index]
-        let header = FormCard.insetRow(ModalHeader(title: section.navTitle))
+        let title = (section as? SettingsCountReporting)?.countedNavTitle ?? section.navTitle
+        let headerView = ModalHeader(title: title)
+        detailHeader = headerView
+        let header = FormCard.insetRow(headerView)
         var parts = [header, section.makeDetailView()]
         if let footer = section.footer {
             parts.append(Divider())

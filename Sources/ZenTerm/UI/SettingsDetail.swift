@@ -45,6 +45,8 @@ enum SettingsDetail {
     static let rowGap = ChromeMetrics.Spacing.s4
     static let groupGap = ChromeMetrics.Spacing.s20
 
+    static func openHint() -> NSView { OpenHint() }
+
     static func reorderHint() -> NSTextField {
         // swiftlint:disable:next shortcut_in_copy - Settings matches these keys itself, and no keymap entry rebinds them
         let hint = NSTextField(labelWithString: "⌥↑ ⌥↓ to reorder")
@@ -73,6 +75,25 @@ enum SettingsDetail {
         if let fillSlide { fillSlide.holdInViewport(while: reveal) } else { reveal() }
     }
 
+}
+
+private final class OpenHint: NSStackView, ThemeReapplying {
+    private let label = NSTextField(labelWithString: "Open")
+
+    init() {
+        super.init(frame: .zero)
+        orientation = .horizontal
+        alignment = .centerY
+        spacing = ChromeMetrics.Spacing.s4
+        label.font = ChromeType.font(.caption, weight: .medium)
+        addArrangedSubview(KeycapView(shortcut: "Return"))
+        addArrangedSubview(label)
+        reapplyTheme()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func reapplyTheme() { label.textColor = Theme.current.chrome.ink(.faint) }
 }
 
 final class ResetFlashLabel: NSTextField, ThemeReapplying {

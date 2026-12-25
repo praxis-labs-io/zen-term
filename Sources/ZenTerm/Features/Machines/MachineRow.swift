@@ -6,7 +6,7 @@ final class MachineRow: SettingsFocusRow {
     private let statusLabel: NSTextField
     private var state: TerminalKit.Machine.State
 
-    init(_ machine: TerminalKit.Machine) {
+    init(_ machine: TerminalKit.Machine, editable: Bool = true) {
         machineID = machine.id
         state = machine.state
         let label = NSTextField(labelWithString: "")
@@ -15,7 +15,10 @@ final class MachineRow: SettingsFocusRow {
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
         statusLabel = label
         super.init(
-            Content(title: machine.name, subtitle: machine.target.isEmpty ? nil : machine.target),
+            Content(
+                title: machine.name,
+                subtitle: machine.target.isEmpty ? nil : machine.target,
+                subtitleFace: .mono, trailing: editable ? .chevron : nil),
             accessories: [label])
         setAccessibilityLabel("Edit \(machine.name)")
         showState()
@@ -30,7 +33,7 @@ final class MachineRow: SettingsFocusRow {
     }
 
     override func reapplyTheme() {
-        statusLabel.textColor = Theme.current.chrome.ink(.muted)
+        showState()
         super.reapplyTheme()
     }
 
@@ -43,7 +46,13 @@ final class MachineRow: SettingsFocusRow {
 
     private func showState() {
         statusLabel.stringValue = state.word
-        statusLabel.textColor = Theme.current.chrome.ink(.muted)
+        let chrome = Theme.current.chrome
+        statusLabel.textColor =
+            switch state {
+            case .connected: chrome.positive.nsColor
+            case .needsLogin, .needsUpdate: chrome.warning.nsColor
+            case .connecting, .unreachable: chrome.ink(.muted)
+            }
         setAccessibilityValue(state.word)
     }
 }

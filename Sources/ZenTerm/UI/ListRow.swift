@@ -12,6 +12,7 @@ class ListRow: ControlView, ThemeReapplying {
     enum Trailing: Equatable {
         case check
         case keycap(String)
+        case chevron
     }
 
     enum Nesting: Equatable {
@@ -25,6 +26,7 @@ class ListRow: ControlView, ThemeReapplying {
         var title: String
         var subtitle: String?
         var subtitleTruncation: NSLineBreakMode
+        var subtitleFace: ChromeType.Face
         var note: String?
         var titleSuffix: String?
         var leading: Leading?
@@ -39,13 +41,15 @@ class ListRow: ControlView, ThemeReapplying {
 
         init(
             title: String, subtitle: String? = nil, subtitleTruncation: NSLineBreakMode = .byTruncatingTail,
-            note: String? = nil, titleSuffix: String? = nil, leading: Leading? = nil, trailing: Trailing? = nil,
+            subtitleFace: ChromeType.Face = .text, note: String? = nil, titleSuffix: String? = nil,
+            leading: Leading? = nil, trailing: Trailing? = nil,
             ink: ChromeTheme.InkLevel = .normal, nesting: Nesting = .none, leadingOnTitleLine: Bool = false,
             trimsSubtitleDescent: Bool = false, isDestructive: Bool = false
         ) {
             self.title = title
             self.subtitle = subtitle
             self.subtitleTruncation = subtitleTruncation
+            self.subtitleFace = subtitleFace
             self.note = note
             self.titleSuffix = titleSuffix
             self.leading = leading
@@ -267,7 +271,7 @@ class ListRow: ControlView, ThemeReapplying {
 
         let line = NSTextField(labelWithString: subtitle)
         subtitleLine = line
-        line.font = ChromeType.font(.caption)
+        line.font = ChromeType.font(.caption, face: content.subtitleFace)
         line.textColor = chrome.ink(.muted)
         line.lineBreakMode = content.subtitleTruncation
         line.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -461,6 +465,12 @@ class ListRow: ControlView, ThemeReapplying {
             return check
         case .keycap(let shortcut):
             return KeycapView(shortcut: shortcut)
+        case .chevron:
+            let chevron = NSImageView()
+            chevron.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
+            chevron.symbolConfiguration = .init(pointSize: ChromeMetrics.Icon.sm, weight: .semibold)
+            chevron.contentTintColor = chrome.ink(.muted)
+            return chevron
         }
     }
 

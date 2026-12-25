@@ -4,7 +4,7 @@ final class SettingsGroup: NSView, ThemeReapplying {
     let contentStack: NSStackView
     private let box: NSView
 
-    init(title: String) {
+    init(title: String? = nil) {
         contentStack = NSStackView()
         box = NSView()
         super.init(frame: .zero)
@@ -17,8 +17,9 @@ final class SettingsGroup: NSView, ThemeReapplying {
         box.translatesAutoresizingMaskIntoConstraints = false
         box.wantsLayer = true
 
-        let caption = SectionCaption(title)
-        let stack = NSStackView(views: [caption, box])
+        let stack = NSStackView()
+        if let title { stack.addArrangedSubview(SectionCaption(title)) }
+        stack.addArrangedSubview(box)
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -35,7 +36,9 @@ final class SettingsGroup: NSView, ThemeReapplying {
             contentStack.topAnchor.constraint(equalTo: box.topAnchor, constant: ChromeMetrics.Spacing.s10),
             contentStack.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -ChromeMetrics.Spacing.s10),
         ])
-        stack.setCustomSpacing(SettingsDetail.captionGap, after: caption)
+        if let caption = stack.arrangedSubviews.first as? SectionCaption {
+            stack.setCustomSpacing(SettingsDetail.captionGap, after: caption)
+        }
         reapplyTheme()
     }
 

@@ -24,6 +24,8 @@ final class ModalHeader: NSStackView, ThemeReapplying {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    func setTitle(_ title: String) { titleLabel.stringValue = title }
+
     func reapplyTheme() {
         titleLabel.textColor = Theme.current.chrome.ink(.normal)
         chip?.reapplyTheme()

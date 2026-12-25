@@ -1,20 +1,40 @@
 import AppKit
 import WorktreeKit
 
-final class SettingsWorkspacesSection: SettingsSection {
+final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
     var landing: SettingsLanding { .workspaces }
     private(set) var footer: ModalActionBar?
-    var onExitToNav: (() -> Void)?
+    var onExitToNav: (() -> Void)? { didSet { list.onExitToNav = onExitToNav } }
+    var onCountChange: (() -> Void)?
+    private var workspaceCount = 0
+    private var hasLoadedWorkspaces = false
+    var count: Int { workspaceCount }
+    var countedNavTitle: String { hasLoadedWorkspaces ? "Workspaces (\(count))" : "Workspaces" }
     var onEditWorkspace: ((Workspace?) -> Void)?
-    var onReorder: ((_ moved: Workspace, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)?
+    var onReorder: ((_ moved: Workspace, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)? {
+        didSet {
+            list.onReorder = { [weak self] row, delta, done in
+                guard let self, let row = row as? WorkspaceRow else { return done(false) }
+                let moved = row.workspace
+                let generation = self.mountGeneration
+                let hadFocus = KeyboardFocus.isFocused(row, in: self.list.rowsStack.window)
+                self.onReorder?(moved, delta) { saved in
+                    guard saved, generation == self.mountGeneration else { return done(false) }
+                    ConfigLoader.loadWorkspaces { workspaces in
+                        guard generation == self.mountGeneration else { return done(false) }
+                        let shouldRestore = hadFocus && KeyboardFocus.isFocused(row, in: self.list.rowsStack.window)
+                        self.populate(with: workspaces, focusing: shouldRestore ? moved.title : nil)
+                        done(true)
+                    }
+                }
+            }
+        }
+    }
 
-    private var isReordering = false
-
-    private var rows: [WorkspaceRow] = []
-    private var addButton: AppButton?
+    private let list = SettingsListController()
     private weak var reorderHint: NSTextField?
-    private var rowsStack: NSStackView?
-    private var fillSlide: RowFillSlide?
+    private weak var openHint: NSView?
+    private var mountGeneration = 0
     private var gitRefresh: GitRepoStatus.RefreshToken? { didSet { oldValue?.cancel() } }
 
     static var emptyHint: String {
@@ -24,139 +44,76 @@ final class SettingsWorkspacesSection: SettingsSection {
     }
 
     func makeDetailView() -> NSView {
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .centerX
-        stack.spacing = ChromeMetrics.Spacing.s2
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        rowsStack = stack
-        fillSlide = RowFillSlide(host: stack)
-
         let button = AppButton(title: "＋ Add Workspace", variant: .primary)
         button.isKeyboardFocusable = true
-        button.onArrowUp = { [weak self] in self?.moveFocus(from: self?.addButton, delta: -1) }
-        button.onArrowLeft = { [weak self] in self?.onExitToNav?() }
-        button.onTab = { [weak self] in self?.moveTab(from: self?.addButton, delta: 1) }
-        button.onBacktab = { [weak self] in self?.moveTab(from: self?.addButton, delta: -1) }
         button.onTap = { [weak self] in self?.onEditWorkspace?(nil) }
-        addButton = button
+        list.addButton = button
         let hint = SettingsDetail.reorderHint()
         reorderHint = hint
-        footer = ModalActionBar(leading: [hint], trailing: [button])
-
+        let open = SettingsDetail.openHint()
+        openHint = open
+        footer = ModalActionBar(leading: [open, hint], trailing: [button])
         populateRows()
-        return SettingsDetail.scroll(for: stack, outset: SettingsDetail.listOutset)
+        return list.makeDetailView()
     }
 
-    func detailStops() -> [NSView] { rows + [addButton].compactMap { $0 } }
-
+    func detailStops() -> [NSView] { list.detailStops() }
     func sectionWillHide() {
         mountGeneration += 1
         gitRefresh = nil
     }
-
     isolated deinit { gitRefresh?.cancel() }
 
     #if DEBUG
         var gitRefreshForTesting: GitRepoStatus.RefreshToken? { gitRefresh }
     #endif
 
-    func reapplyTheme() {
-        reorderHint?.textColor = Theme.current.chrome.ink(.faint)
-    }
+    func reapplyTheme() { reorderHint?.textColor = Theme.current.chrome.ink(.faint) }
 
     private func populateRows() {
-        populate(with: nil)
         mountGeneration += 1
         let generation = mountGeneration
         ConfigLoader.loadWorkspaces { [weak self] workspaces in
             guard let self, generation == self.mountGeneration else { return }
             self.populate(with: workspaces)
         }
+        populate(with: nil)
     }
 
-    /// Restores focus after the rebuild, which otherwise leaves the card's keyboard dead.
     private func populate(with workspaces: [Workspace]?, focusing title: String? = nil) {
-        guard let stack = rowsStack else { return }
-        let focusedStop = stack.window?.firstResponder as? NSView
-        let hadFocus = rows.contains { $0 === focusedStop }
-        for arrangedSubview in stack.arrangedSubviews { arrangedSubview.removeFromSuperview() }
-        rows = []
-
+        let focused = list.rows.first { KeyboardFocus.isFocused($0, in: list.rowsStack.window) }
+        if let workspaces {
+            workspaceCount = workspaces.count
+            hasLoadedWorkspaces = true
+        }
+        onCountChange?()
+        openHint?.isHidden = (workspaces?.isEmpty ?? true)
         reorderHint?.isHidden = (workspaces?.count ?? 0) < 2
-
-        if let workspaces, workspaces.isEmpty {
-            let hint = EmptyStateLabel(Self.emptyHint)
-            stack.addArrangedSubview(hint)
-            SettingsDetail.pinToListContent(hint, in: stack)
-        } else if let workspaces {
-            for workspace in workspaces {
+        guard let workspaces else {
+            list.replaceRows([], extras: [])
+            return
+        }
+        if workspaces.isEmpty {
+            list.replaceRows([], extras: [EmptyStateLabel(Self.emptyHint)])
+        } else {
+            let rows = workspaces.map { workspace -> WorkspaceRow in
                 let row = WorkspaceRow(workspace: workspace)
                 row.onChoose = { [weak self, weak row] in row.map { self?.onEditWorkspace?($0.workspace) } }
-                row.onArrowUp = { [weak self, weak row] in self?.moveFocus(from: row, delta: -1) }
-                row.onArrowDown = { [weak self, weak row] in self?.moveFocus(from: row, delta: 1) }
-                row.onMoveUp = { [weak self, weak row] in self?.move(row, delta: -1) }
-                row.onMoveDown = { [weak self, weak row] in self?.move(row, delta: 1) }
-                row.onTab = { [weak self, weak row] in self?.moveTab(from: row, delta: 1) }
-                row.onBacktab = { [weak self, weak row] in self?.moveTab(from: row, delta: -1) }
-                row.onExitToNav = { [weak self] in self?.onExitToNav?() }
-                rows.append(row)
-                stack.addArrangedSubview(row)
-                row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-                fillSlide?.adopt(row)
+                return row
             }
+            list.replaceRows(rows)
             gitRefresh = GitRepoStatus.refresh(workspaces.map(\.path), on: .thisMac) { [weak self] in
-                for row in self?.rows ?? [] { row.applyGitStatus() }
+                for row in self?.list.rows.compactMap({ $0 as? WorkspaceRow }) ?? [] { row.applyGitStatus() }
             }
         }
-
-        if let title, let moved = rows.first(where: { $0.workspace.title == title }) {
-            stack.window?.makeFirstResponder(moved)
-            KeyboardFocus.reveal(moved, among: detailStops())
-            return
+        if let title,
+            let moved = list.rows.compactMap({ $0 as? WorkspaceRow }).first(where: { $0.workspace.title == title })
+        {
+            moved.window?.makeFirstResponder(moved)
+            KeyboardFocus.reveal(moved, among: list.detailStops())
+        } else if focused != nil, let first = list.detailStops().first {
+            list.rowsStack.window?.makeFirstResponder(first)
         }
-        if hadFocus { stack.window?.makeFirstResponder(detailStops().first) }
-    }
-
-    private func move(_ row: WorkspaceRow?, delta: Int) {
-        guard !isReordering, let row, let onReorder else { return }
-        let generation = mountGeneration
-        let moved = row.workspace
-        isReordering = true
-        onReorder(moved, delta) { [weak self, weak row] saved in
-            guard let self else { return }
-            guard saved, generation == self.mountGeneration else {
-                self.isReordering = false
-                return
-            }
-            ConfigLoader.loadWorkspaces { [weak self, weak row] workspaces in
-                guard let self else { return }
-                self.isReordering = false
-                guard generation == self.mountGeneration else { return }
-                let focused = self.rowsStack?.window?.firstResponder
-                self.populate(with: workspaces, focusing: focused === row ? moved.title : nil)
-            }
-        }
-    }
-
-    private var mountGeneration = 0
-
-    private func moveFocus(from view: NSView?, delta: Int) {
-        guard let view else { return }
-        let stops = detailStops()
-        guard let anchor = stops.firstIndex(where: { $0 === view }) else { return }
-        SettingsDetail.moveFocus(stops: stops, from: anchor, delta: delta, holding: fillSlide) { $0 }
-    }
-
-    private func moveTab(from view: NSView?, delta: Int) {
-        guard let view else { return }
-        let stops = detailStops()
-        guard let anchor = stops.firstIndex(where: { $0 === view }) else { return }
-        if delta < 0, anchor == 0 {
-            onExitToNav?()
-            return
-        }
-        SettingsDetail.moveFocus(stops: stops, from: anchor, delta: delta, wrap: true, holding: fillSlide) { $0 }
     }
 }
 
@@ -175,19 +132,16 @@ final class WorkspaceRow: SettingsFocusRow {
         super.init(
             Content(
                 title: workspace.title, subtitle: PathDisplay.abbreviatingHome(workspace.path.path),
-                subtitleTruncation: .byTruncatingMiddle),
+                subtitleTruncation: .byTruncatingMiddle, subtitleFace: .mono,
+                leading: .process(.workspace), trailing: .chevron),
             accessories: [badge])
         applyGitStatus()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
     override func reapplyTheme() {
         gitBadge.contentTintColor = Theme.current.chrome.ink(.faint)
         super.reapplyTheme()
     }
-
-    func applyGitStatus() {
-        gitBadge.isHidden = GitRepoStatus.known(workspace.path, on: .thisMac) != true
-    }
+    func applyGitStatus() { gitBadge.isHidden = GitRepoStatus.known(workspace.path, on: .thisMac) != true }
 }

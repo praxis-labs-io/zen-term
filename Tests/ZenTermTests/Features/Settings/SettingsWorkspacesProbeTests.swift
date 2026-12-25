@@ -39,8 +39,7 @@ final class SettingsWorkspacesProbeTests {
     @Test func aRow_buildsWithItsBadgeHidden_whenNothingHasProbedTheFolder() {
         let row = WorkspaceRow(workspace: Workspace(title: "Repo", path: root, tabs: [], env: [:]))
 
-        func descendants(of view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + descendants(of: $0) } }
-        let badge = descendants(of: row).compactMap { $0 as? NSImageView }.first
+        let badge = row.accessories.compactMap { $0 as? NSImageView }.first
         #expect(badge?.isHidden == true, "nothing has probed the folder yet")
     }
 

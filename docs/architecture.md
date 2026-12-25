@@ -1435,8 +1435,9 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   `ConfigApplier.resurfaceConfigNotices` shows them again in the window that replaces it.
 - **No file watcher.** Hand edits apply on ⌘⇧,.
 - **Settings > Machines lists `TerminalServer.machines`.** A row shows the machine's name, its
-  target and its state word at the trailing edge, in `ink(.muted)` and updated in place when only
-  the state moves. ↩ or a click opens `MachineFormOverlay`: the name, then a `ConnectionBox` with
+  target in mono and a state word at the trailing edge: Connected in `positive`, Needs Login and
+  Needs Update in `warning`, and Connecting or Not Connected in muted ink. The state updates in
+  place while the page is open. ↩ or a click opens `MachineFormOverlay`: the name, then a `ConnectionBox` with
   the state word, the target in mono, the one action the state needs and a line that is never
   empty, as `MachineConnection` reads them. It renames, logs in, updates and removes through the
   bundled CLI (`hc machine … --json`, `TerminalServer.change`), off-main, one change at a time.

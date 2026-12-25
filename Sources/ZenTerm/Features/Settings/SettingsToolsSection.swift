@@ -1,29 +1,49 @@
 import AppKit
 
-final class SettingsToolsSection: SettingsSection {
+final class SettingsToolsSection: SettingsSection, SettingsCountReporting {
     var landing: SettingsLanding { .tools }
     private(set) var footer: ModalActionBar?
-    var onExitToNav: (() -> Void)?
+    var onExitToNav: (() -> Void)? { didSet { list.onExitToNav = onExitToNav } }
+    var onCountChange: (() -> Void)?
+    var count: Int { GeneralConfig.current.floats.count }
+    var countedNavTitle: String { "Tools (\(count))" }
     var onEditFloat: ((ToolFloat?) -> Void)?
-    var onReorder: ((_ moved: String, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)?
+    var onReorder: ((_ moved: String, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)? {
+        didSet {
+            list.onReorder = { [weak self] row, delta, done in
+                guard let self, let row = row as? ToolFloatRow else { return done(false) }
+                let movedID = row.float.id
+                let hadFocus = KeyboardFocus.isFocused(row, in: self.list.rowsStack.window)
+                self.onReorder?(movedID, delta) { saved in
+                    if saved {
+                        let shouldRestore = hadFocus && KeyboardFocus.isFocused(row, in: self.list.rowsStack.window)
+                        self.populateRows()
+                        if shouldRestore,
+                            let moved = self.list.rows.compactMap({ $0 as? ToolFloatRow }).first(where: {
+                                $0.float.id == movedID
+                            })
+                        {
+                            moved.window?.makeFirstResponder(moved)
+                            KeyboardFocus.reveal(moved, among: self.list.detailStops())
+                        }
+                    }
+                    done(saved)
+                }
+            }
+        }
+    }
 
-    private var isReordering = false
-
-    private var rows: [ToolFloatRow] = []
-    private var addButton: AppButton?
-    private weak var reorderHint: NSTextField?
-    private var rowsStack: NSStackView?
-    private var fillSlide: RowFillSlide?
+    private let list = SettingsListController()
     private var configObserver: NSObjectProtocol?
+    private weak var reorderHint: NSTextField?
+    private weak var openHint: NSView?
 
     init() {
         configObserver = NotificationCenter.default.addObserver(
             forName: .configDidChange, object: nil, queue: .main
         ) { [weak self] note in
             guard ConfigChange.from(note).contains(.keymap) else { return }
-            MainActor.assumeIsolated {
-                for row in self?.rows ?? [] { row.reapplyKeymap() }
-            }
+            MainActor.assumeIsolated { self?.reapplyRows() }
         }
     }
 
@@ -32,35 +52,21 @@ final class SettingsToolsSection: SettingsSection {
     }
 
     func makeDetailView() -> NSView {
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .centerX
-        stack.spacing = ChromeMetrics.Spacing.s2
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        rowsStack = stack
-        fillSlide = RowFillSlide(host: stack)
-
         let button = AppButton(title: "＋ Add Tool Float", variant: .primary)
         button.isKeyboardFocusable = true
-        button.onArrowUp = { [weak self] in self?.moveFocus(from: self?.addButton, delta: -1) }
-        button.onArrowLeft = { [weak self] in self?.onExitToNav?() }
-        button.onTab = { [weak self] in self?.moveTab(from: self?.addButton, delta: 1) }
-        button.onBacktab = { [weak self] in self?.moveTab(from: self?.addButton, delta: -1) }
         button.onTap = { [weak self] in self?.onEditFloat?(nil) }
-        addButton = button
+        list.addButton = button
         let hint = SettingsDetail.reorderHint()
         reorderHint = hint
-        footer = ModalActionBar(leading: [hint], trailing: [button])
-
+        let open = SettingsDetail.openHint()
+        openHint = open
+        footer = ModalActionBar(leading: [open, hint], trailing: [button])
         populateRows()
-        return SettingsDetail.scroll(for: stack, outset: SettingsDetail.listOutset)
+        return list.makeDetailView()
     }
 
-    func detailStops() -> [NSView] { rows + [addButton].compactMap { $0 } }
-
-    func reapplyTheme() {
-        reorderHint?.textColor = Theme.current.chrome.ink(.faint)
-    }
+    func detailStops() -> [NSView] { list.detailStops() }
+    func reapplyTheme() { reorderHint?.textColor = Theme.current.chrome.ink(.faint) }
 
     private func droppedFloatMessages() -> [String] {
         GeneralConfig.current.configDiagnostics.compactMap {
@@ -71,90 +77,38 @@ final class SettingsToolsSection: SettingsSection {
 
     private func fieldDiagnosticMessages(for id: String) -> String? {
         let messages = GeneralConfig.current.configDiagnostics.compactMap { diagnostic -> String? in
-            if case .toolFloatField(let fieldID, _) = diagnostic.scope, fieldID == id {
-                return diagnostic.message
-            }
+            if case .toolFloatField(let fieldID, _) = diagnostic.scope, fieldID == id { return diagnostic.message }
             return nil
         }
         return messages.isEmpty ? nil : messages.joined(separator: "\n")
     }
 
     private func populateRows() {
-        guard let stack = rowsStack else { return }
-        for arrangedSubview in stack.arrangedSubviews { arrangedSubview.removeFromSuperview() }
-        rows = []
-
         let floats = GeneralConfig.current.floats
+        onCountChange?()
+        openHint?.isHidden = floats.isEmpty
         reorderHint?.isHidden = floats.count < 2
-
         let dropped = droppedFloatMessages()
+        var extras: [NSView] = []
         if !dropped.isEmpty {
             let notice = FormErrorLabel()
             notice.show(dropped.joined(separator: "\n"), tone: .warning)
-            stack.addArrangedSubview(notice)
-            SettingsDetail.pinToListContent(notice, in: stack)
-            stack.setCustomSpacing(ChromeMetrics.Spacing.s10, after: notice)
+            extras.append(notice)
         }
-
         if floats.isEmpty {
-            let hint = EmptyStateLabel("No tool floats yet. Add one to get a toolbar button and a shortcut.")
-            stack.addArrangedSubview(hint)
-            SettingsDetail.pinToListContent(hint, in: stack)
-        } else {
-            for float in floats {
-                let row = ToolFloatRow(float: float)
-                row.showMessage(fieldDiagnosticMessages(for: float.id))
-                row.onChoose = { [weak self, weak row] in row.map { self?.onEditFloat?($0.float) } }
-                row.onArrowUp = { [weak self, weak row] in self?.moveFocus(from: row, delta: -1) }
-                row.onArrowDown = { [weak self, weak row] in self?.moveFocus(from: row, delta: 1) }
-                row.onMoveUp = { [weak self, weak row] in self?.move(row, delta: -1) }
-                row.onMoveDown = { [weak self, weak row] in self?.move(row, delta: 1) }
-                row.onTab = { [weak self, weak row] in self?.moveTab(from: row, delta: 1) }
-                row.onBacktab = { [weak self, weak row] in self?.moveTab(from: row, delta: -1) }
-                row.onExitToNav = { [weak self] in self?.onExitToNav?() }
-                rows.append(row)
-                stack.addArrangedSubview(row)
-                row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-                fillSlide?.adopt(row)
-            }
+            extras.append(EmptyStateLabel("No tool floats yet. Add one to get a toolbar button and a shortcut."))
         }
+        let rows = floats.map { float -> ToolFloatRow in
+            let row = ToolFloatRow(float: float)
+            row.showMessage(fieldDiagnosticMessages(for: float.id))
+            row.onChoose = { [weak self, weak row] in row.map { self?.onEditFloat?($0.float) } }
+            return row
+        }
+        list.replaceRows(rows, extras: extras)
     }
 
-    private func move(_ row: ToolFloatRow?, delta: Int) {
-        guard !isReordering, let row, let onReorder else { return }
-
-        let movedID = row.float.id
-        isReordering = true
-        onReorder(movedID, delta) { [weak self] saved in
-            guard let self else { return }
-            self.isReordering = false
-            guard saved else { return }
-            let hadFocus = self.rowsStack?.window?.firstResponder === row
-            self.populateRows()
-            guard let moved = self.rows.first(where: { $0.float.id == movedID }) else { return }
-            if hadFocus {
-                moved.window?.makeFirstResponder(moved)
-                KeyboardFocus.reveal(moved, among: self.detailStops())
-            }
-        }
-    }
-
-    private func moveFocus(from view: NSView?, delta: Int) {
-        guard let view else { return }
-        let stops = detailStops()
-        guard let anchor = stops.firstIndex(where: { $0 === view }) else { return }
-        SettingsDetail.moveFocus(stops: stops, from: anchor, delta: delta, holding: fillSlide) { $0 }
-    }
-
-    private func moveTab(from view: NSView?, delta: Int) {
-        guard let view else { return }
-        let stops = detailStops()
-        guard let anchor = stops.firstIndex(where: { $0 === view }) else { return }
-        if delta < 0, anchor == 0 {
-            onExitToNav?()
-            return
-        }
-        SettingsDetail.moveFocus(stops: stops, from: anchor, delta: delta, wrap: true, holding: fillSlide) { $0 }
+    private func reapplyRows() {
+        for row in list.rows.compactMap({ $0 as? ToolFloatRow }) { row.reapplyKeymap() }
     }
 }
 
@@ -164,20 +118,23 @@ final class ToolFloatRow: SettingsFocusRow {
 
     init(float: ToolFloat) {
         self.float = float
-        super.init(Self.content(for: float))
+        super.init(Self.content(for: float), accessories: Self.accessories(for: float))
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func reapplyKeymap() {
-        render(Self.content(for: float))
-    }
+    func reapplyKeymap() { render(Self.content(for: float), accessories: Self.accessories(for: float)) }
 
     private static func content(for float: ToolFloat) -> Content {
         let shortcut = CommandCatalog.spec(for: .toggleToolFloat(float.id)).shortcut
         return Content(
-            title: float.title, subtitle: float.command, note: shortcut.isEmpty ? "Not set" : nil,
-            leading: .symbol(float.icon), trailing: shortcut.isEmpty ? nil : .keycap(shortcut))
+            title: float.title, subtitle: float.command, note: shortcut.isEmpty ? "Not Set" : nil,
+            leading: .symbol(float.icon), trailing: .chevron)
+    }
+
+    private static func accessories(for float: ToolFloat) -> [NSView] {
+        let shortcut = CommandCatalog.spec(for: .toggleToolFloat(float.id)).shortcut
+        return shortcut.isEmpty ? [] : [KeycapView(shortcut: shortcut)]
     }
 
     func showMessage(_ text: String?) {
