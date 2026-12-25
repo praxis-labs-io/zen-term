@@ -113,10 +113,10 @@ final class SettingsKeybindsSection: SettingsSection {
 
         var previous: NSView?
         for (category, actions) in Self.groups {
-            let caption = SectionCaption(category)
-            rowsStack.addArrangedSubview(caption)
+            let group = SettingsGroup(title: category)
+            rowsStack.addArrangedSubview(group)
+            group.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true
             if let previous { rowsStack.setCustomSpacing(SettingsDetail.groupGap, after: previous) }
-            var isFirstRow = true
             for action in actions {
                 let row = KeybindRow(action: action, title: CommandCatalog.title(for: action))
                 row.chip.onActivate = { [weak self, weak row] in row.map { self?.beginCapture(for: $0) } }
@@ -127,11 +127,9 @@ final class SettingsKeybindsSection: SettingsSection {
                 row.chip.onBacktab = { [weak self, weak row] in row.map { self?.moveTab(from: $0.chip, delta: -1) } }
                 row.chip.onExitToNav = { [weak self] in self?.onExitToNav?() }
                 rows.append(row)
-                rowsStack.addArrangedSubview(row)
-                row.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true
-                if isFirstRow { rowsStack.setCustomSpacing(row.gapBelowGroupCaption, after: caption) }
-                isFirstRow = false
-                previous = row
+                group.contentStack.addArrangedSubview(row)
+                row.widthAnchor.constraint(equalTo: group.contentStack.widthAnchor).isActive = true
+                previous = group
             }
         }
 
