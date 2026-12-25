@@ -174,9 +174,7 @@ nonisolated enum LayoutTabMerge {
                 guard axis == localAxis, axis == remoteAxis, let first = merge(a, localA, remoteA),
                     let second = merge(b, localB, remoteB)
                 else { return nil }
-                // The same ratio can come back one representable value away after a JSON round trip.
-                let unchanged = original.nextDown...original.nextUp
-                let takeLocal = unchanged.contains(remote) && !unchanged.contains(local)
+                let takeLocal = Pane.isSameRatio(original, remote) && !Pane.isSameRatio(original, local)
                 return .split(axis: axis, ratio: takeLocal ? local : remote, a: first, b: second)
             default: return nil
             }
