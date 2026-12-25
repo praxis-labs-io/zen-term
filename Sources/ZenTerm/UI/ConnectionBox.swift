@@ -4,6 +4,9 @@ import AppKit
 final class ConnectionBox: NSView, ThemeReapplying {
     let action = AppButton(title: "", variant: .muted)
     private let message = FormMessageLine()
+    private let stack = NSStackView()
+    private let innerWidthOffset = -2 * ChromeMetrics.Spacing.controlInset
+    private weak var prompt: NSView?
     private let wordLabel = NSTextField(labelWithString: "")
     private let addressLabel = NSTextField(labelWithString: "")
 
@@ -30,12 +33,15 @@ final class ConnectionBox: NSView, ThemeReapplying {
         message.wantsLayer = true
         action.setContentCompressionResistancePriority(.required, for: .horizontal)
         action.setContentHuggingPriority(.required, for: .horizontal)
-        let row = NSStackView(views: [labels, action])
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let row = NSStackView(views: [labels, spacer, action])
         row.orientation = .horizontal
         row.alignment = .centerY
         row.spacing = ChromeMetrics.Spacing.s8
 
-        let stack = NSStackView(views: [row, message])
+        stack.addArrangedSubview(row)
+        stack.addArrangedSubview(message)
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = ChromeMetrics.Spacing.s8
@@ -51,14 +57,23 @@ final class ConnectionBox: NSView, ThemeReapplying {
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
-        let inner = -2 * ChromeMetrics.Spacing.controlInset
         for view in [row, message] {
-            view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: inner).isActive = true
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: innerWidthOffset).isActive = true
         }
         reapplyTheme()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func setPrompt(_ view: NSView?) {
+        prompt?.removeFromSuperview()
+        prompt = view
+        action.isHidden = view != nil
+        message.isHidden = view != nil
+        guard let view else { return }
+        stack.addArrangedSubview(view)
+        view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: innerWidthOffset).isActive = true
+    }
 
     var word: String { wordLabel.stringValue }
     var address: String { addressLabel.stringValue }

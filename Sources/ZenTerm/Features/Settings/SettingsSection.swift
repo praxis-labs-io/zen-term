@@ -21,6 +21,39 @@ protocol SettingsSection: AnyObject {
     func reapplyTheme()
 }
 
+protocol EditingSettingsSection: SettingsSection {
+    var owner: SettingsOverlay? { get set }
+    var page: SettingsEditorPage? { get }
+    func finishEditing()
+    func cancelActiveStep() -> Bool
+}
+
+extension EditingSettingsSection {
+    var detailHeaderView: NSView? { page?.header }
+    var detailFooter: ModalActionBar? { page?.footer ?? footer }
+    var protectsDraftOnNavigation: Bool { page != nil }
+
+    func cancelActiveStep() -> Bool { false }
+
+    func handleEscape() -> Bool {
+        guard page != nil else { return false }
+        if cancelActiveStep() { return true }
+        guard !isBusy, owner?.isShowingOverlaidCard != true else { return true }
+        if hasUnsavedChanges {
+            owner?.leave { [weak self] in self?.finishEditing() }
+        } else {
+            finishEditing()
+        }
+        return true
+    }
+
+    func makeEditorPage() -> SettingsEditorPage {
+        SettingsEditorPage(
+            owner: owner, exitToNav: { [weak self] in self?.onExitToNav?() },
+            onBack: { [weak self] in _ = self?.handleEscape() })
+    }
+}
+
 protocol ResettableSettingsSection: SettingsSection {
     var onReset: ((ConfirmPrompt, @escaping (Bool) -> Void, NSView) -> Void)? { get set }
 }

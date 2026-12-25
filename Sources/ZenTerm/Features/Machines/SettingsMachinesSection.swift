@@ -5,7 +5,7 @@ extension Notification.Name {
     static let machinesDidChange = Notification.Name("ZenTerm.machinesDidChange")
 }
 
-final class SettingsMachinesSection: SettingsSection {
+final class SettingsMachinesSection: EditingSettingsSection {
     var landing: SettingsLanding { .machines }
     var rows: [SettingsRowDescription] { Self.rowDescriptions }
     static let rowDescriptions = [
@@ -15,29 +15,21 @@ final class SettingsMachinesSection: SettingsSection {
     ]
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)? { didSet { list.onExitToNav = onExitToNav } }
-    var hasUnsavedChanges: Bool { editor?.hasUnsavedChanges ?? false }
-    var detailTitle: String { editor == nil ? navTitle : "Edit Machine" }
-    var detailHeaderView: NSView? { editor?.detailHeaderView }
-    var detailFooter: ModalActionBar? { editor?.actionBar ?? footer }
-    var isShowingOverlaidCard: Bool { editor?.isConfirmShowing ?? false }
-    func handleEscape() -> Bool {
-        guard let editor else { return false }
-        editor.requestBack()
-        return true
-    }
-    var protectsDraftOnNavigation: Bool { editor != nil }
-    var isBusy: Bool { editor?.isBusy ?? false }
-    var editingMachineID: String? { editor?.machineID }
+    var hasUnsavedChanges: Bool { editor?.hasUnsavedChanges ?? adding?.hasUnsavedChanges ?? false }
+    weak var owner: SettingsOverlay?
+    var isBusy: Bool { editor?.isBusy ?? adding?.isBusy ?? false }
+    var editingMachineID: String? { editingOriginID }
     var onDetailChromeChange: (() -> Void)?
     var initialFocus: String?
-    var initialDraftName: String?
+    private var adding: MachineSetupOverlay?
 
     private let cards: MachineCards.Host?
     private let machines: () -> [TerminalKit.Machine]
     private let list = SettingsListController()
     private var shown: [TerminalKit.Machine] = []
     private var detailHost: NSView?
-    private var editor: SettingsMachineEditor?
+    private var editor: MachineFormOverlay?
+    private(set) var page: SettingsEditorPage?
     private var editingOriginID: String?
     private var observer: NSObjectProtocol?
     private weak var openHint: NSView?
@@ -59,32 +51,24 @@ final class SettingsMachinesSection: SettingsSection {
         }
         observeMachines()
         populate()
-        let pendingEdit = initialDraftName.flatMap { draftName in
-            initialFocus.map { (machineID: $0, draftName: draftName) }
-        }
-        if pendingEdit == nil { focusInitialStop() }
+        focusInitialStop()
         let host = NSView()
         host.translatesAutoresizingMaskIntoConstraints = false
         detailHost = host
         mount(list.makeDetailView(), in: host)
-        if let pendingEdit {
-            initialFocus = nil
-            initialDraftName = nil
-            edit(pendingEdit.machineID, draftName: pendingEdit.draftName)
-        }
         return host
     }
 
-    func detailStops() -> [NSView] { editor?.detailStops ?? list.detailStops() }
+    func detailStops() -> [NSView] { editor?.stops ?? adding?.stops ?? list.detailStops() }
 
     func sectionWillHide() {
-        guard editor != nil else { return }
-        finishEditing()
-    }
-
-    func sectionWillDismiss() {
-        guard editor != nil else { return }
-        finishEditing()
+        editor?.stopLogin()
+        adding?.stopIfNeeded()
+        adding = nil
+        editor = nil
+        page = nil
+        editingOriginID = nil
+        detailHost = nil
     }
 
     private func mount(_ view: NSView, in host: NSView) {
@@ -113,7 +97,7 @@ final class SettingsMachinesSection: SettingsSection {
     private func makeAddButton(_ cards: MachineCards.Host) -> AppButton {
         let button = AppButton(title: "＋ \(MachineAction.addName)", variant: .primary)
         button.isKeyboardFocusable = true
-        button.onTap = { cards.present(MachineCards.add(host: cards)) }
+        button.onTap = { [weak self] in self?.add(cards) }
         return button
     }
 
@@ -154,50 +138,66 @@ final class SettingsMachinesSection: SettingsSection {
         if let restore { focus(restore) }
     }
 
-    private func edit(_ id: String, draftName: String? = nil) {
-        guard let cards, let machine = shown.first(where: { $0.id == id }), let host = detailHost else { return }
-        guard editor == nil else { return }
-        let editor = SettingsMachineEditor(
-            machine: machine, actions: cards.actions,
-            draftName: draftName,
-            lookUp: { id in cards.machines().first { $0.id == id } },
-            onLogIn: { machine, draftName in
-                let setup = MachineCards.logIn(machine, draftName: draftName, host: cards)
-                if let presentWithoutLeaving = cards.presentWithoutLeaving {
-                    presentWithoutLeaving(setup)
-                } else {
-                    cards.present(setup)
-                }
-            },
-            onSaved: { [weak self] in self?.finishEditing() },
-            onRemoved: { [weak self] in self?.finishEditing() },
-            onBack: { [weak self] in self?.finishEditing() })
-        self.editor = editor
-        editingOriginID = id
-        footer = nil
-        mount(editor, in: host)
+    private func add(_ cards: MachineCards.Host) {
+        guard page == nil, let host = detailHost else { return }
+        let page = makeEditorPage()
+        let setup = MachineSetupOverlay(actions: cards.actions, machines: cards.machines(), placement: .page(page)) {
+            [weak self] in self?.finishEditing()
+        }
+        guard let body = page.body else { return }
+        self.page = page
+        adding = setup
+        mount(body, in: host)
         onDetailChromeChange?()
-        DispatchQueue.main.async { editor.focusInitialResponder() }
+        setup.focusInitialResponder()
     }
 
-    private func finishEditing() {
-        editor = nil
-        guard let host = detailHost else { return }
-        if let cards {
-            let button = makeAddButton(cards)
-            list.addButton = button
-            let open = SettingsDetail.openHint()
-            openHint = open
-            footer = ModalActionBar(leading: [open], trailing: [button])
+    private func edit(_ id: String) {
+        guard let cards, let machine = shown.first(where: { $0.id == id }), let host = detailHost else { return }
+        guard editor == nil else { return }
+        let page = makeEditorPage()
+        let editor = MachineFormOverlay(
+            machine: machine, actions: cards.actions,
+            lookUp: { id in cards.machines().first { $0.id == id } },
+            logIn: { _ in },
+            onDone: { [weak self] _ in self?.finishEditing() },
+            onCancel: { [weak self] in self?.finishEditing() },
+            onDismiss: { [weak self] in self?.finishEditing() }, page: page)
+        guard let body = page.body else { return }
+        self.page = page
+        self.editor = editor
+        editingOriginID = id
+        mount(body, in: host)
+        onDetailChromeChange?()
+        editor.focusInitialResponder()
+    }
+
+    func cancelActiveStep() -> Bool {
+        if editor?.isLoggingIn == true {
+            editor?.cancelLogin()
+            return true
         }
+        guard let adding, adding.isActive else { return false }
+        adding.cancel()
+        return true
+    }
+
+    func finishEditing() {
+        guard !isBusy else { return }
+        editor?.stopLogin()
+        adding?.stopIfNeeded()
+        adding = nil
+        editor = nil
+        page = nil
+        guard let host = detailHost else { return }
         mount(list.makeDetailView(), in: host)
         populate()
         onDetailChromeChange?()
         if let editingOriginID {
             focus(editingOriginID)
             self.editingOriginID = nil
-        } else {
-            focusInitialStop()
+        } else if let button = list.addButton {
+            button.window?.makeFirstResponder(button)
         }
     }
 
@@ -205,7 +205,10 @@ final class SettingsMachinesSection: SettingsSection {
         guard
             let target = list.rows.compactMap({ $0 as? MachineRow }).first(where: { $0.machineID == id })
                 ?? list.rows.first
-        else { return }
+        else {
+            if let button = list.addButton { button.window?.makeFirstResponder(button) }
+            return
+        }
         list.rowsStack.window?.makeFirstResponder(target)
         KeyboardFocus.reveal(target, among: list.detailStops())
     }

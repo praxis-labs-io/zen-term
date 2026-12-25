@@ -5,6 +5,7 @@ final class SettingsListController {
     let fillSlide: RowFillSlide
     private(set) var rows: [SettingsFocusRow] = []
     var addButton: AppButton? { didSet { wireAddButton() } }
+    private weak var rowGroup: SettingsGroup?
     private var isReordering = false
     var onExitToNav: (() -> Void)?
     var onReorder: ((_ row: SettingsFocusRow, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)? {
@@ -31,6 +32,8 @@ final class SettingsListController {
 
     func makeDetailView() -> NSView {
         let group = SettingsGroup()
+        rowGroup = group
+        group.setFlush(rows.count == 1 && rows.first is MachineRow)
         group.contentStack.addArrangedSubview(rowsStack)
         rowsStack.widthAnchor.constraint(equalTo: group.contentStack.widthAnchor).isActive = true
         let host = NSStackView(views: [group])
@@ -46,6 +49,7 @@ final class SettingsListController {
     func replaceRows(_ next: [SettingsFocusRow], extras: [NSView] = []) {
         for arrangedSubview in rowsStack.arrangedSubviews { arrangedSubview.removeFromSuperview() }
         rows = next
+        rowGroup?.setFlush(next.count == 1 && next.first is MachineRow)
         for extra in extras {
             rowsStack.addArrangedSubview(extra)
             SettingsDetail.pinToListContent(extra, in: rowsStack)

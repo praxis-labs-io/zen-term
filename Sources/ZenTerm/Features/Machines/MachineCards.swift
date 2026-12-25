@@ -8,39 +8,16 @@ enum MachineCards {
         let machines: () -> [TerminalKit.Machine]
         // Closes whatever card is showing first.
         let present: (ModalOverlay) -> Void
-        let presentWithoutLeaving: ((ModalOverlay) -> Void)?
         let close: () -> Void
         let showToast: (ToastContent) -> Void
         let openSettings: (_ focusing: String?) -> Void
-        let openSettingsEditor: ((_ focusing: String, _ draftName: String) -> Void)?
-        let resumeSettingsEditor: ((_ focusing: String, _ draftName: String) -> Void)?
-
-        init(
-            actions: MachineFormOverlay.Actions, machines: @escaping () -> [TerminalKit.Machine],
-            present: @escaping (ModalOverlay) -> Void,
-            presentWithoutLeaving: ((ModalOverlay) -> Void)? = nil, close: @escaping () -> Void,
-            showToast: @escaping (ToastContent) -> Void, openSettings: @escaping (_ focusing: String?) -> Void,
-            openSettingsEditor: ((_ focusing: String, _ draftName: String) -> Void)? = nil,
-            resumeSettingsEditor: ((_ focusing: String, _ draftName: String) -> Void)? = nil
-        ) {
-            self.actions = actions
-            self.machines = machines
-            self.present = present
-            self.presentWithoutLeaving = presentWithoutLeaving
-            self.close = close
-            self.showToast = showToast
-            self.openSettings = openSettings
-            self.openSettingsEditor = openSettingsEditor
-            self.resumeSettingsEditor = resumeSettingsEditor
-        }
     }
 
-    static func form(_ machine: TerminalKit.Machine, draftName: String? = nil, host: Host) -> MachineFormOverlay {
+    static func form(_ machine: TerminalKit.Machine, host: Host) -> MachineFormOverlay {
         let neighbour = neighbour(of: machine, in: host.machines())
         return MachineFormOverlay(
             machine: machine, actions: host.actions,
             lookUp: { id in host.machines().first { $0.id == id } },
-            draftName: draftName,
             logIn: { machine in host.present(logIn(machine, host: host)) },
             onDone: { outcome in
                 switch outcome {
@@ -80,23 +57,12 @@ enum MachineCards {
     }
 
     // ssh's questions need the setup card, and the form comes back after it with the state the server reports.
-    static func logIn(_ machine: TerminalKit.Machine, draftName: String? = nil, host: Host) -> MachineSetupOverlay {
+    static func logIn(_ machine: TerminalKit.Machine, host: Host) -> MachineSetupOverlay {
         MachineSetupOverlay(actions: host.actions, machines: host.machines(), running: .logIn(machine: machine.name)) {
             guard let current = host.machines().first(where: { $0.id == machine.id }) else {
                 return host.openSettings(nil)
             }
-            if let draftName, let resumeSettingsEditor = host.resumeSettingsEditor {
-                resumeSettingsEditor(current.id, draftName)
-            } else if let draftName, let openSettingsEditor = host.openSettingsEditor {
-                openSettingsEditor(current.id, draftName)
-            } else {
-                let form = form(current, draftName: draftName, host: host)
-                if draftName != nil, let presentWithoutLeaving = host.presentWithoutLeaving {
-                    presentWithoutLeaving(form)
-                } else {
-                    host.present(form)
-                }
-            }
+            host.present(form(current, host: host))
         }
     }
 

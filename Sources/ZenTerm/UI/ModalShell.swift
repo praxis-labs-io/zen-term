@@ -146,7 +146,7 @@ class ModalShell: NSView, ThemeReapplying {
                 onConfirm: { [weak self] in self?.confirm.dismiss(then: exit) }))
     }
 
-    private func refocus(_ view: NSView?, selecting selection: NSRange?) {
+    func refocus(_ view: NSView?, selecting selection: NSRange?) {
         guard let view, view.window === window, !view.isHiddenOrHasHiddenAncestor else {
             (self as? ModalOverlay)?.focusInitialResponder()
             return
@@ -156,7 +156,7 @@ class ModalShell: NSView, ThemeReapplying {
         editor.setSelectedRange(selection)
     }
 
-    private var focusedView: NSView? {
+    var focusedView: NSView? {
         let responder = window?.firstResponder
         if let editor = responder as? NSTextView, let field = editor.delegate as? NSTextField { return field }
         return responder as? NSView

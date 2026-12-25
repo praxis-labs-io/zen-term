@@ -17,7 +17,6 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     private var machine: TerminalKit.Machine
     private let actions: Actions
     private let lookUp: (String) -> TerminalKit.Machine?
-    private let draftName: String?
     private let logIn: (TerminalKit.Machine) -> Void
     private let onDone: (Outcome) -> Void
     private var bundledBuild: String?
@@ -27,6 +26,13 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     private var lingering: MainClock.Cancel?
     private let clock: MainClock
 
+    private let page: SettingsEditorPage?
+    private var login: MachineSetupOverlay?
+    var isLoggingIn: Bool { login != nil }
+
+    func stopLogin() { login?.stopIfNeeded() }
+
+    func cancelLogin() { login?.cancel() }
     private let header = ModalHeader(title: "Edit Machine", chip: .host)
     private let nameField = FieldBox(placeholder: "Its name on this Mac")
     private lazy var nameGroup = LabeledField(caption: SectionCaption("Name"), control: nameField)
@@ -38,18 +44,27 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
 
     init(
         machine: TerminalKit.Machine, actions: Actions, lookUp: @escaping (String) -> TerminalKit.Machine?,
-        draftName: String? = nil, logIn: @escaping (TerminalKit.Machine) -> Void, onDone: @escaping (Outcome) -> Void,
-        onCancel: @escaping () -> Void, onDismiss: @escaping () -> Void, clock: MainClock = TimerClock()
+        logIn: @escaping (TerminalKit.Machine) -> Void, onDone: @escaping (Outcome) -> Void,
+        onCancel: @escaping () -> Void, onDismiss: @escaping () -> Void, clock: MainClock = TimerClock(),
+        page: SettingsEditorPage? = nil
     ) {
+        self.page = page
         self.machine = machine
         self.clock = clock
         self.actions = actions
         self.lookUp = lookUp
-        self.draftName = draftName
         self.logIn = logIn
         self.onDone = onDone
         super.init(width: ChromeMetrics.Modal.compact, onCancel: onCancel, onDismiss: onDismiss)
-        embed(buildContent())
+        configureFields()
+        if let page {
+            page.install(header: header, fields: [nameGroup, connectionGroup], footer: actionsBar)
+            nameField.onArrowLeft = { [weak page] in page?.exitToNav() }
+            page.back.onArrowLeft = { [weak page] in page?.exitToNav() }
+        } else {
+            embed(buildContent())
+        }
+        showMachine()
         observeMachine()
         Task { [weak self, actions] in
             let build = await actions.bundledBuild()
@@ -67,11 +82,13 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
 
     func owns(_ chord: Chord) -> Bool { chord == Self.submitChord }
 
+    override var isBusy: Bool { page != nil && (running != nil || login?.isBusy == true) }
+
     override var hasUnsavedChanges: Bool { enteredName != machine.name }
 
     func focusInitialResponder() {
         if let card = confirm.card { return card.focusInitialResponder() }
-        window?.makeFirstResponder(nameField.field)
+        focus(nameField.field)
     }
 
     static func offersUpdate(_ machine: TerminalKit.Machine, bundledBuild: String?) -> Bool {
@@ -91,10 +108,19 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
 
     var connectionForTesting: ConnectionBox { connection }
 
-    private var stops: [NSView] { [nameField.field, connection.action, removeButton, cancelButton, saveButton] }
+    var stops: [NSView] {
+        if let login { return login.stops }
+        return [page?.back].compactMap { $0 }
+            + [nameField.field, connection.action, removeButton, cancelButton, saveButton]
+    }
 
-    private func buildContent() -> NSStackView {
-        nameField.setText(draftName ?? machine.name)
+    override func focus(_ view: NSView?) {
+        guard let view else { return }
+        view.window?.makeFirstResponder(view)
+    }
+
+    private func configureFields() {
+        nameField.setText(machine.name)
         nameField.onSubmit = { [weak self] in self?.save() }
         nameField.onEnter = { [weak self] in self?.save() }
         nameField.onChange = { [weak self] in
@@ -106,7 +132,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         removeButton.onTap = { [weak self] in self?.remove() }
         cancelButton.onTap = { [weak self] in self?.cancelDiscardingChanges() }
         saveButton.onTap = { [weak self] in self?.save() }
-        for button in [connection.action, removeButton, cancelButton, saveButton] {
+        for case let button as AppButton in stops {
             button.isKeyboardFocusable = true
             button.onTab = { [weak self, weak button] in self?.step(from: button, by: 1) }
             button.onBacktab = { [weak self, weak button] in self?.step(from: button, by: -1) }
@@ -117,9 +143,14 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         nameField.onBacktab = { [weak self] in self?.step(from: self?.nameField.field, by: -1) }
         nameField.onArrowDown = { [weak self] in self?.focus(self?.connection.action) }
         connection.action.onArrowUp = { [weak self] in self?.focus(self?.nameField.field) }
+    }
 
-        let footer = ModalActionBar(leading: [removeButton], trailing: [cancelButton, saveButton])
-        let content = NSStackView(views: [header, nameGroup, connectionGroup, footer])
+    private var actionsBar: ModalActionBar {
+        ModalActionBar(leading: [removeButton], trailing: [cancelButton, saveButton])
+    }
+
+    private func buildContent() -> NSStackView {
+        let content = NSStackView(views: [header, nameGroup, connectionGroup, actionsBar])
         content.orientation = .vertical
         content.alignment = .leading
         content.spacing = ChromeMetrics.Spacing.modalSectionGap
@@ -131,7 +162,6 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
                 constant: -(ChromeMetrics.Spacing.modalInsets.left + ChromeMetrics.Spacing.modalInsets.right)
             ).isActive = true
         }
-        showMachine()
         return content
     }
 
@@ -168,6 +198,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     }
 
     private func showMachine() {
+        guard login == nil else { return }
         let shown = MachineConnection.of(machine, bundledBuild: bundledBuild, activity: activity)
         connection.action.setTitle(shown.action.title)
         connection.action.isEnabled = shown.actionEnabled
@@ -205,12 +236,31 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     // The setup card takes the form's place, so an unsaved name asks first, and the machine may change meanwhile.
     private func openLogIn() {
         guard running == nil, !isBusyWithConnection, !isDismissing else { return }
+        if let page {
+            guard login == nil else { return }
+            for button in [removeButton, saveButton] { button.isEnabled = false }
+            nameField.field.isEditable = false
+            login = MachineSetupOverlay(
+                actions: actions, machines: [], running: .logIn(machine: machine.name),
+                placement: .connection(connection, page) { [weak self] reason in self?.endLogin(.failed(reason)) }
+            ) { [weak self] in self?.endLogin(.resting) }
+            login?.focusInitialResponder()
+            return
+        }
         let id = machine.id
         leave(through: { [weak self] in
             guard let self else { return }
             guard let current = self.lookUp(id) else { return self.cancelDiscardingChanges() }
             self.logIn(current)
         })
+    }
+
+    private func endLogin(_ result: MachineConnection.Activity) {
+        login = nil
+        connection.setPrompt(nil)
+        nameField.field.isEditable = true
+        show(result)
+        if page?.owner?.isShowingOverlaidCard != true { focus(connection.action) }
     }
 
     private func reconnect() {
@@ -227,7 +277,9 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     }
 
     private func save() {
-        guard running == nil, !isDismissing, !confirm.isShowing else { return }
+        guard running == nil, login == nil, !isDismissing, !confirm.isShowing,
+            page?.owner?.isShowingOverlaidCard != true
+        else { return }
         let name = enteredName
         guard !name.isEmpty else {
             nameGroup.setMessage("Enter a name.")
@@ -238,7 +290,14 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     }
 
     private func remove() {
-        guard running == nil, !isDismissing, confirm.card == nil else { return }
+        guard running == nil, login == nil, !isDismissing, !confirm.isShowing else { return }
+        if let owner = page?.owner {
+            owner.ask(Self.removePrompt(named: machine.name)) { [weak self] accepted in
+                guard let self, accepted else { return }
+                self.run(.remove) { [weak self] in self?.onDone(.removed) }
+            }
+            return
+        }
         confirm.present(
             ConfirmCard(
                 Self.removePrompt(named: machine.name),

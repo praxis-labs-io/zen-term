@@ -108,7 +108,10 @@ confirm and this uses it.
 
 Boards T11 to T14 show the editors. A list row opens the editor in the 452 pt page. Add Workspace and Add Tool Float
 use that page too. Entry points outside Settings keep their cards and share the form and validation with the page.
-Add Machine still opens setup. Log In presents setup over the machine editor and returns to the draft, including its name.
+Add Machine runs setup in the page. Connection actions sit at the right edge of the state row. Login progress,
+questions, errors and retry stay inside the connection box, with the name draft in place. A lone machine row fills
+its group so its focus background reaches the edges. Confirmations replace the footer actions, except for Reset,
+which keeps its dialog.
 
 - Back sits beside the pinned title. Stack fields to fit the page and scroll the body, including the workspace tab
   layout, environment and copy list. The workspace tab notice and Undo sit above the footer buttons.
