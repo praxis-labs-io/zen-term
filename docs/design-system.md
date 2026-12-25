@@ -320,7 +320,7 @@ durations above. A site that stops or checks an animation goes through `Motion.c
 system key repeat rate. Buttons stop at the range limits. Plus and minus step from the typed value, which can fall
 between steps. The field keeps its arrow and Tab navigation. The caller handles invalid input and unit conversions.
 
-The Settings font preview is chrome-drawn text over the terminal theme background. It resolves the configured terminal font, falls back to the system monospace face when that family is unavailable, and clips to its preview height so a large size cannot move surrounding rows. It has no terminal surface or backend dependency.
+The Settings font preview is chrome-drawn text over the terminal theme background. It tries the configured family, then an installed JetBrains Mono, then the system monospace face. The terminal can use its embedded JetBrains Mono even when the preview cannot. The preview clips large sizes to keep the rows in place. It has no terminal surface or backend dependency.
 
 Tokens live in `Sources/ZenTerm/Tokens/`, and shared components in `Sources/ZenTerm/UI/`.
 Neither depends on a feature or on `App/`. The dev build's Component Gallery is the

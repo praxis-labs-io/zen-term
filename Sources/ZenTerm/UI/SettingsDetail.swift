@@ -45,14 +45,6 @@ enum SettingsDetail {
     static let rowGap = ChromeMetrics.Spacing.s4
     static let groupGap = ChromeMetrics.Spacing.s20
 
-    static func footerHint(_ text: String) -> NSTextField {
-        let hint = NSTextField(labelWithString: text)
-        hint.font = ChromeType.font(.caption, weight: .medium)
-        hint.textColor = Theme.current.chrome.ink(.muted)
-        hint.setContentHuggingPriority(.required, for: .horizontal)
-        return hint
-    }
-
     static func reorderHint() -> NSTextField {
         // swiftlint:disable:next shortcut_in_copy - Settings matches these keys itself, and no keymap entry rebinds them
         let hint = NSTextField(labelWithString: "⌥↑ ⌥↓ to reorder")
