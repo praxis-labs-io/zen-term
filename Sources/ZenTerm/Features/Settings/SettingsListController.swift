@@ -8,7 +8,9 @@ final class SettingsListController {
     private var isReordering = false
     private let groupTitle: String
     var onExitToNav: (() -> Void)?
-    var onReorder: ((_ row: SettingsFocusRow, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)?
+    var onReorder: ((_ row: SettingsFocusRow, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)? {
+        didSet { for row in rows { wire(row) } }
+    }
 
     init(title: String = "", addButton: AppButton? = nil) {
         groupTitle = title
@@ -61,8 +63,8 @@ final class SettingsListController {
     func wire(_ row: SettingsFocusRow) {
         row.onArrowUp = { [weak self, weak row] in self?.moveFocus(from: row, delta: -1) }
         row.onArrowDown = { [weak self, weak row] in self?.moveFocus(from: row, delta: 1) }
-        row.onMoveUp = { [weak self, weak row] in self?.move(row, delta: -1) }
-        row.onMoveDown = { [weak self, weak row] in self?.move(row, delta: 1) }
+        row.onMoveUp = onReorder == nil ? nil : { [weak self, weak row] in self?.move(row, delta: -1) }
+        row.onMoveDown = onReorder == nil ? nil : { [weak self, weak row] in self?.move(row, delta: 1) }
         row.onTab = { [weak self, weak row] in self?.moveTab(from: row, delta: 1) }
         row.onBacktab = { [weak self, weak row] in self?.moveTab(from: row, delta: -1) }
         row.onExitToNav = { [weak self] in self?.onExitToNav?() }
