@@ -36,10 +36,6 @@ final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
             let open = SettingsDetail.openHint()
             openHint = open
             footer = ModalActionBar(leading: [open], trailing: [button])
-        } else {
-            let open = SettingsDetail.openHint()
-            openHint = open
-            footer = ModalActionBar(leading: [open], trailing: [])
         }
         observeMachines()
         populate()
@@ -97,7 +93,7 @@ final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
             list.replaceRows([], extras: [note])
         } else {
             let rows = shown.map { machine -> MachineRow in
-                let row = MachineRow(machine)
+                let row = MachineRow(machine, editable: cards != nil)
                 row.onChoose = { [weak self] in self?.edit(machine.id) }
                 return row
             }

@@ -22,7 +22,7 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
                     ConfigLoader.loadWorkspaces { workspaces in
                         guard generation == self.mountGeneration else { return done(false) }
                         let shouldRestore = hadFocus && KeyboardFocus.isFocused(row, in: self.list.rowsStack.window)
-                        self.populate(with: workspaces, focusing: shouldRestore ? moved.path : nil)
+                        self.populate(with: workspaces, focusing: shouldRestore ? moved.title : nil)
                         done(true)
                     }
                 }
@@ -79,7 +79,7 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
         populate(with: nil)
     }
 
-    private func populate(with workspaces: [Workspace]?, focusing path: URL? = nil) {
+    private func populate(with workspaces: [Workspace]?, focusing title: String? = nil) {
         let focused = list.rows.first { KeyboardFocus.isFocused($0, in: list.rowsStack.window) }
         workspaceCount = workspaces?.count ?? 0
         onCountChange?()
@@ -102,8 +102,8 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
                 for row in self?.list.rows.compactMap({ $0 as? WorkspaceRow }) ?? [] { row.applyGitStatus() }
             }
         }
-        if let path,
-            let moved = list.rows.compactMap({ $0 as? WorkspaceRow }).first(where: { $0.workspace.path == path })
+        if let title,
+            let moved = list.rows.compactMap({ $0 as? WorkspaceRow }).first(where: { $0.workspace.title == title })
         {
             moved.window?.makeFirstResponder(moved)
             KeyboardFocus.reveal(moved, among: list.detailStops())

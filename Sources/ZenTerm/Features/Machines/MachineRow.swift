@@ -6,7 +6,7 @@ final class MachineRow: SettingsFocusRow {
     private let statusLabel: NSTextField
     private var state: TerminalKit.Machine.State
 
-    init(_ machine: TerminalKit.Machine) {
+    init(_ machine: TerminalKit.Machine, editable: Bool = true) {
         machineID = machine.id
         state = machine.state
         let label = NSTextField(labelWithString: "")
@@ -18,7 +18,7 @@ final class MachineRow: SettingsFocusRow {
             Content(
                 title: machine.name,
                 subtitle: machine.target.isEmpty ? nil : machine.target,
-                subtitleFace: .mono, trailing: .chevron),
+                subtitleFace: .mono, trailing: editable ? .chevron : nil),
             accessories: [label])
         setAccessibilityLabel("Edit \(machine.name)")
         showState()
