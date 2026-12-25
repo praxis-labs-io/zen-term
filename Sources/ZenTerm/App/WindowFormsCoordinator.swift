@@ -280,7 +280,10 @@ final class WindowFormsCoordinator {
         openSettings(landing: .support)
     }
 
-    func openSettings(landing: SettingsLanding = .top, focusingMachine focus: String? = nil) {
+    func openSettings(
+        landing: SettingsLanding = .top, focusingMachine focus: String? = nil,
+        editingMachineName draftName: String? = nil
+    ) {
         if let settings = owner.modal?.overlay as? SettingsOverlay {
             guard !settings.isShowingOverlaidCard else { return }
             if landing == .top { return settings.cancel() }
@@ -312,6 +315,7 @@ final class WindowFormsCoordinator {
             owner?.listMachines?() ?? []
         }
         machinesSection.initialFocus = focus
+        machinesSection.initialDraftName = draftName
         let sections: [SettingsSection] = [
             SettingsAppearanceSection(),
             SettingsGeneralSection(), SettingsAgentsSection(),
@@ -498,26 +502,22 @@ final class WindowFormsCoordinator {
 
     private func machineCardHost() -> MachineCards.Host? {
         guard let actions = owner.machineActions?() ?? nil else { return nil }
-        return MachineCards.Host(
-            actions: actions, machines: { [weak owner] in owner?.listMachines?() ?? [] },
-            present: { [weak self] card in
-                self?.leavingSettings { [weak self] in
-                    self?.owner.closeModal()
-                    self?.owner.presentModal(card, kind: .machineForm)
-                }
-            },
-            close: { [weak owner] in owner?.closeModal() }, showToast: { [weak owner] in owner?.showToast($0) },
-            openSettings: { [weak self] focus in self?.reopenSettings(on: .machines, focusingMachine: focus) })
+        return MachineCardHostFactory.make(
+            owner: owner, actions: actions,
+            leaveSettings: { [weak self] action in self?.leavingSettings(action) },
+            reopenSettings: { [weak self] focus, draftName in
+                self?.reopenSettings(on: .machines, focusingMachine: focus, editingMachineName: draftName)
+            })
     }
-
     private func leavingSettings(_ action: @escaping () -> Void) {
         guard let settings = owner.modal?.overlay as? SettingsOverlay else { return action() }
         settings.leave(through: action)
     }
-
-    private func reopenSettings(on landing: SettingsLanding, focusingMachine focus: String? = nil) {
+    private func reopenSettings(
+        on landing: SettingsLanding, focusingMachine focus: String? = nil, editingMachineName draftName: String? = nil
+    ) {
         if owner.modal?.kind != .settings { owner.closeModal() }
-        openSettings(landing: landing, focusingMachine: focus)
+        openSettings(landing: landing, focusingMachine: focus, editingMachineName: draftName)
     }
 
     private func openWorkspaceForm(

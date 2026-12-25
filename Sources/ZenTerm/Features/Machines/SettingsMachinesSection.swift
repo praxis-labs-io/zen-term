@@ -13,12 +13,22 @@ final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
     private var machineCount = 0
     var count: Int { machineCount }
     var countedNavTitle: String { "Machines (\(count))" }
+    var hasUnsavedChanges: Bool { editor?.hasUnsavedChanges ?? false }
+    var detailTitle: String { editor == nil ? countedNavTitle : "Edit Machine" }
+    var detailFooter: ModalActionBar? { editor == nil ? footer : nil }
+    var isShowingOverlaidCard: Bool { editor?.isConfirmShowing ?? false }
+    var isBusy: Bool { editor?.isBusy ?? false }
+    var editingMachineID: String? { editor?.machineID }
+    var onDetailChromeChange: (() -> Void)?
     var initialFocus: String?
+    var initialDraftName: String?
 
     private let cards: MachineCards.Host?
     private let machines: () -> [TerminalKit.Machine]
     private let list = SettingsListController()
     private var shown: [TerminalKit.Machine] = []
+    private var detailHost: NSView?
+    private var editor: SettingsMachineEditor?
     private var observer: NSObjectProtocol?
     private weak var openHint: NSView?
 
@@ -39,11 +49,45 @@ final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
         }
         observeMachines()
         populate()
-        focusInitialStop()
-        return list.makeDetailView()
+        let pendingEdit = initialDraftName.flatMap { draftName in
+            initialFocus.map { (machineID: $0, draftName: draftName) }
+        }
+        if pendingEdit == nil { focusInitialStop() }
+        let host = NSView()
+        host.translatesAutoresizingMaskIntoConstraints = false
+        detailHost = host
+        mount(list.makeDetailView(), in: host)
+        if let pendingEdit {
+            initialFocus = nil
+            initialDraftName = nil
+            edit(pendingEdit.machineID, draftName: pendingEdit.draftName)
+        }
+        return host
     }
 
-    func detailStops() -> [NSView] { list.detailStops() }
+    func detailStops() -> [NSView] { editor?.detailStops ?? list.detailStops() }
+
+    func sectionWillHide() {
+        guard editor != nil else { return }
+        finishEditing()
+    }
+
+    func sectionWillDismiss() {
+        guard editor != nil else { return }
+        finishEditing()
+    }
+
+    private func mount(_ view: NSView, in host: NSView) {
+        for child in host.subviews { child.removeFromSuperview() }
+        view.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            view.topAnchor.constraint(equalTo: host.topAnchor),
+            view.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+        ])
+    }
 
     func machinesChanged() {
         let listed = machines()
@@ -102,9 +146,45 @@ final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
         if let restore { focus(restore) }
     }
 
-    private func edit(_ id: String) {
-        guard let cards, let machine = shown.first(where: { $0.id == id }) else { return }
-        cards.present(MachineCards.form(machine, host: cards))
+    private func edit(_ id: String, draftName: String? = nil) {
+        guard let cards, let machine = shown.first(where: { $0.id == id }), let host = detailHost else { return }
+        guard editor == nil else { return }
+        let editor = SettingsMachineEditor(
+            machine: machine, actions: cards.actions,
+            draftName: draftName,
+            lookUp: { id in cards.machines().first { $0.id == id } },
+            onLogIn: { machine, draftName in
+                let setup = MachineCards.logIn(machine, draftName: draftName, host: cards)
+                if let presentWithoutLeaving = cards.presentWithoutLeaving {
+                    presentWithoutLeaving(setup)
+                } else {
+                    cards.present(setup)
+                }
+            },
+            onSaved: { [weak self] in self?.finishEditing() },
+            onRemoved: { [weak self] in self?.finishEditing() },
+            onBack: { [weak self] in self?.finishEditing() })
+        self.editor = editor
+        footer = nil
+        mount(editor, in: host)
+        onDetailChromeChange?()
+        DispatchQueue.main.async { editor.focusInitialResponder() }
+    }
+
+    private func finishEditing() {
+        editor = nil
+        guard let host = detailHost else { return }
+        if let cards {
+            let button = makeAddButton(cards)
+            list.addButton = button
+            let open = SettingsDetail.openHint()
+            openHint = open
+            footer = ModalActionBar(leading: [open], trailing: [button])
+        }
+        mount(list.makeDetailView(), in: host)
+        populate()
+        onDetailChromeChange?()
+        focusInitialStop()
     }
 
     private func focus(_ id: String) {

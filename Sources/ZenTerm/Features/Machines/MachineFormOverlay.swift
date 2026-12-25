@@ -17,6 +17,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     private var machine: TerminalKit.Machine
     private let actions: Actions
     private let lookUp: (String) -> TerminalKit.Machine?
+    private let draftName: String?
     private let logIn: (TerminalKit.Machine) -> Void
     private let onDone: (Outcome) -> Void
     private var bundledBuild: String?
@@ -37,13 +38,14 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
 
     init(
         machine: TerminalKit.Machine, actions: Actions, lookUp: @escaping (String) -> TerminalKit.Machine?,
-        logIn: @escaping (TerminalKit.Machine) -> Void, onDone: @escaping (Outcome) -> Void,
+        draftName: String? = nil, logIn: @escaping (TerminalKit.Machine) -> Void, onDone: @escaping (Outcome) -> Void,
         onCancel: @escaping () -> Void, onDismiss: @escaping () -> Void, clock: MainClock = TimerClock()
     ) {
         self.machine = machine
         self.clock = clock
         self.actions = actions
         self.lookUp = lookUp
+        self.draftName = draftName
         self.logIn = logIn
         self.onDone = onDone
         super.init(width: ChromeMetrics.Modal.compact, onCancel: onCancel, onDismiss: onDismiss)
@@ -92,7 +94,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     private var stops: [NSView] { [nameField.field, connection.action, removeButton, cancelButton, saveButton] }
 
     private func buildContent() -> NSStackView {
-        nameField.setText(machine.name)
+        nameField.setText(draftName ?? machine.name)
         nameField.onSubmit = { [weak self] in self?.save() }
         nameField.onEnter = { [weak self] in self?.save() }
         nameField.onChange = { [weak self] in

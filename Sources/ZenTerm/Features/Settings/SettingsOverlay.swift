@@ -14,6 +14,8 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private var selectedIndex = 0
     private var mountedIndex: Int?
     private weak var detailHeader: ModalHeader?
+    private weak var detailStack: NSStackView?
+    private var detailFooterViews: [NSView] = []
     private var isMarking = false
     private var isTornDown = false
     private var resignKeyObserver: NSObjectProtocol?
@@ -51,11 +53,14 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
     func show(landing: SettingsLanding) {
         guard let index = sections.firstIndex(where: { $0.landing == landing }) else { return }
-        selectSection(index)
-        enterDetail()
+        requestSection(index)
     }
 
     override var hasUnsavedChanges: Bool { sections.contains { $0.hasUnsavedChanges } }
+    override var isBusy: Bool { sections.contains { $0.isBusy } }
+    override var isShowingOverlaidCard: Bool {
+        super.isShowingOverlaidCard || sections.contains { $0.isShowingOverlaidCard }
+    }
 
     func owns(_ chord: Chord) -> Bool {
         chord == ModalShell.submitChord && sections[selectedIndex].landing == .support
@@ -144,18 +149,22 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
         for (index, section) in sections.enumerated() {
             section.onExitToNav = { [weak self] in self?.focusNav() }
+            section.onDetailChromeChange = { [weak self, weak section] in
+                guard let self, let section else { return }
+                self.updateDetailChrome(for: section)
+            }
             if section.landing == .machines || section.landing == .support, let last = navRows.last {
                 navStack.setCustomSpacing(ChromeMetrics.Spacing.navSectionGap, after: last)
             }
             let row = NavRow(title: section.navTitle, variant: .symbol(section.landing.navSymbol)) { [weak self] in
-                self?.selectSection(index)
+                self?.requestSection(index, entersDetail: false)
             }
             if let reporting = section as? SettingsCountReporting {
                 reporting.onCountChange = { [weak self, weak row, weak section, weak reporting] in
                     guard let section, let reporting else { return }
                     let title = self?.selectedIndex == index ? reporting.countedNavTitle : section.navTitle
                     row?.setTitle(title)
-                    if self?.mountedIndex == index { self?.detailHeader?.setTitle(reporting.countedNavTitle) }
+                    if self?.mountedIndex == index { self?.detailHeader?.setTitle(section.detailTitle) }
                 }
             }
             row.onArrowUp = { [weak self] in self?.moveNav(-1) }
@@ -261,6 +270,18 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     }
 
     // The row's mark commits before the detail builds, so a slow detail never holds the highlight back.
+    private func requestSection(_ index: Int, entersDetail: Bool = true) {
+        guard !isBusy, !isShowingOverlaidCard else { return }
+        guard sections.indices.contains(index), index != selectedIndex else {
+            if entersDetail { enterDetail() }
+            return
+        }
+        leave { [weak self] in
+            self?.selectSection(index)
+            if entersDetail { self?.enterDetail() }
+        }
+    }
+
     private func selectSection(_ index: Int) {
         guard sections.indices.contains(index) else { return }
         markSection(index)
@@ -288,16 +309,22 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         mountedIndex = index
         for subview in detailContainer.subviews { subview.removeFromSuperview() }
         let section = sections[index]
-        let title = (section as? SettingsCountReporting)?.countedNavTitle ?? section.navTitle
-        let headerView = ModalHeader(title: title)
+        detailStack = nil
+        let detailView = section.makeDetailView()
+        let headerView = ModalHeader(title: section.detailTitle)
         detailHeader = headerView
         let header = FormCard.insetRow(headerView)
-        var parts = [header, section.makeDetailView()]
-        if let footer = section.footer {
-            parts.append(Divider())
-            parts.append(FormCard.insetRow(footer))
+        let detail = NSStackView(views: [header, detailView])
+        detail.orientation = .vertical
+        detail.alignment = .leading
+        detail.spacing = 0
+        for view in detail.arrangedSubviews {
+            view.widthAnchor.constraint(equalTo: detail.widthAnchor).isActive = true
         }
-        let detail = FormCard.verticalStack(parts, spacing: 0)
+        if let footer = section.detailFooter {
+            appendDetailFooter(footer, to: detail)
+        }
+        detailStack = detail
         detail.translatesAutoresizingMaskIntoConstraints = false
         detailContainer.addSubview(detail)
         NSLayoutConstraint.activate([
@@ -308,15 +335,37 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         ])
     }
 
+    private func appendDetailFooter(_ footer: ModalActionBar, to stack: NSStackView) {
+        let divider = Divider()
+        let actionBar = FormCard.insetRow(footer)
+        detailFooterViews = [divider, actionBar]
+        stack.addArrangedSubview(divider)
+        stack.addArrangedSubview(actionBar)
+        divider.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        actionBar.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+    }
+
+    private func updateDetailChrome(for section: SettingsSection) {
+        guard mountedIndex == sections.firstIndex(where: { $0 === section }), let detailStack else { return }
+        for view in detailFooterViews {
+            detailStack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+        detailFooterViews = []
+        detailHeader?.setTitle(section.detailTitle)
+        if let footer = section.detailFooter { appendDetailFooter(footer, to: detailStack) }
+    }
+
     private func moveNav(_ delta: Int, wrap: Bool = false) {
         let current = navRows.firstIndex { KeyboardFocus.isFocused($0, in: window) }
         guard let next = KeyboardFocus.step(from: current, delta: delta, count: navRows.count, wrap: wrap)
         else { return }
-        selectSection(next)
+        requestSection(next, entersDetail: false)
     }
 
     // A held arrow outpaces both a slide and a detail build, so the mark moves in place and the detail waits for the key to lift.
     private func repeatNav(_ delta: Int) {
+        guard !hasUnsavedChanges, !isBusy, !isShowingOverlaidCard else { return }
         let current = navRows.firstIndex { KeyboardFocus.isFocused($0, in: window) }
         guard let next = KeyboardFocus.step(from: current, delta: delta, count: navRows.count, wrap: false)
         else { return }

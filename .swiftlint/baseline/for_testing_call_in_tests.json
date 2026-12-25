@@ -418,7 +418,6 @@
 {"file":"Tests/ZenTermTests/Features/Machines/MachineSetupOverlayTests.swift","text":"        type(\"new\", into: card.nameFieldForTesting)","character":32},
 {"file":"Tests/ZenTermTests/Features/Machines/MachineSetupOverlayTests.swift","text":"        type(\"old\", into: card.nameFieldForTesting)","character":32},
 {"file":"Tests/ZenTermTests/Features/Machines/SettingsMachinesSectionTests.swift","text":"        #expect(first.renderedStateForTesting.word == \"Needs Login\")","character":23},
-{"file":"Tests/ZenTermTests/Features/Machines/SettingsMachinesSectionTests.swift","text":"        #expect(form.connectionForTesting.address == \"box\")","character":22},
 {"file":"Tests/ZenTermTests/Features/Machines/SettingsMachinesSectionTests.swift","text":"        #expect(rows.map(\\.renderedStateForTesting.word) == [\"Connected\", \"Not Connected\"])","character":28},
 {"file":"Tests/ZenTermTests/Features/Palette/AgentPickerOverlayTests.swift","text":"            #expect(picker.barHintsForTesting.last?.keys == \"⌃X\")","character":28},
 {"file":"Tests/ZenTermTests/Features/Palette/AgentPickerOverlayTests.swift","text":"            #expect(picker.barHintsForTesting.last?.keys == \"⌘W\")","character":28},
