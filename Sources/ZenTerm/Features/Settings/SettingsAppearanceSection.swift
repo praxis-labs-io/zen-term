@@ -6,10 +6,10 @@ final class SettingsAppearanceSection: SettingsFormSection {
 
     private var themeEntries: [ThemeEntry] = []
     private weak var themeDropdown: Dropdown?
-    private weak var accentDropdown: Dropdown?
-    private weak var iconStyleDropdown: Dropdown?
+    private weak var accentPicker: ColorSwatchPicker?
+    private weak var iconStyleSegmented: SegmentedControl?
 
-    private static let accentSlots: [AccentSlot?] = [nil] + AccentSlot.allCases
+    static let iconStyleOptions = GeneralConfig.IconStyle.allCases.map(\.displayName)
 
     override func populate() {
         addGroup("Theme") {
@@ -20,33 +20,36 @@ final class SettingsAppearanceSection: SettingsFormSection {
         addGroup("Window") {
             self.addToggleRow(key: "window-chrome", caption: "Window buttons", blurb: nil, read: { $0.windowChrome })
             self.addToggleRow(key: "pane-headers", caption: "Pane headers", blurb: nil, read: { $0.paneHeaders })
-        }
-        addGroup("Toolbar") {
             self.addToolbarButtonsRow()
         }
         addGroup("Layout") {
-            self.addNumericRow(
+            self.addStepperRow(
                 key: "backdrop-alpha", caption: "Backdrop alpha", blurb: "Tint strength over the window blur",
-                range: 0.82...1, read: { $0.backdropAlpha }, width: ChromeMetrics.ControlWidth.number)
-            self.addNumericRow(
+                range: 82...100, step: 1, unit: "%",
+                read: { SettingsNumberConversion.percent(Double($0.backdropAlpha)) },
+                writeValue: { LayoutFormat.number(CGFloat(SettingsNumberConversion.fraction($0))) })
+            self.addStepperRow(
                 key: "pane-gap", caption: "Pane gap", blurb: nil,
-                range: 8...24, read: { $0.panelGap }, width: ChromeMetrics.ControlWidth.number)
-            self.addNumericRow(
+                range: 8...24, step: 1, unit: "px", read: { Double($0.panelGap) })
+            self.addStepperRow(
                 key: "bottom-drawer-fraction", caption: "Default bottom drawer height",
-                blurb: "Applies to new tabs", range: 0.1...0.9, read: { $0.bottomDrawerFraction },
-                width: ChromeMetrics.ControlWidth.number)
-            self.addNumericRow(
+                blurb: "Applies to new tabs", range: 10...90, step: 1, unit: "%",
+                read: { SettingsNumberConversion.percent(Double($0.bottomDrawerFraction)) },
+                writeValue: { LayoutFormat.number(CGFloat(SettingsNumberConversion.fraction($0))) })
+            self.addStepperRow(
                 key: "right-drawer-fraction", caption: "Default right drawer width",
-                blurb: "Applies to new tabs", range: 0.1...0.9, read: { $0.rightDrawerFraction },
-                width: ChromeMetrics.ControlWidth.number)
-            self.addNumericRow(
+                blurb: "Applies to new tabs", range: 10...90, step: 1, unit: "%",
+                read: { SettingsNumberConversion.percent(Double($0.rightDrawerFraction)) },
+                writeValue: { LayoutFormat.number(CGFloat(SettingsNumberConversion.fraction($0))) })
+            self.addStepperRow(
                 key: "drawer-resize-step", caption: "Drawer resize step",
-                blurb: "Points per resize shortcut", range: 4...400,
-                read: { $0.drawerResizeStep },
-                width: ChromeMetrics.ControlWidth.number)
-            self.addNumericRow(
+                blurb: "Amount per resize shortcut", range: 4...400, step: 1, unit: "px",
+                read: { Double($0.drawerResizeStep) })
+            self.addStepperRow(
                 key: "max-drawer-fraction", caption: "Max drawer width/height",
-                blurb: nil, range: 0.3...0.95, read: { $0.maxDrawerFraction }, width: ChromeMetrics.ControlWidth.number)
+                blurb: nil, range: 30...95, step: 1, unit: "%",
+                read: { SettingsNumberConversion.percent(Double($0.maxDrawerFraction)) },
+                writeValue: { LayoutFormat.number(CGFloat(SettingsNumberConversion.fraction($0))) })
         }
         addGroup("Motion") {
             self.addToggleRow(
@@ -144,67 +147,61 @@ final class SettingsAppearanceSection: SettingsFormSection {
 
     private func addAccentRow() {
         registerScalarKey("accent-color")
-        let selected = currentAccentIndex()
-        let dropdown = Dropdown(items: accentItems(selected: selected), selectedIndex: selected) {
-            [weak self] index in self?.selectAccent(index)
+        let picker = ColorSwatchPicker(
+            swatches: accentSwatches(), selectedName: currentAccentName(), hiddenNames: hiddenAccentNames()
+        ) {
+            [weak self] name in self?.selectAccent(name)
         }
-        accentDropdown = dropdown
+        accentPicker = picker
 
         addCustomRow(
-            key: "accent-color", caption: "Accent color",
-            description: nil,
-            control: dropdown, focusStop: dropdown, width: ChromeMetrics.ControlWidth.list,
+            key: "accent-color", caption: "Accent color", description: currentAccentName(),
+            control: picker, focusStop: picker, width: nil,
             refresh: { [weak self] in self?.refreshAccentRow() })
     }
 
-    private func accentItems(selected: Int) -> [DropdownItem] {
+    private func accentSwatches() -> [ColorSwatch] {
         let theme = Theme.current
-        return Self.accentSlots.enumerated().map { index, slot in
-            let resolved = (slot ?? theme.themeAccent).color(in: theme.terminal)
-            return DropdownItem(
-                title: slot?.displayName ?? "Theme Default",
-                group: slot.map { $0.isBright ? "Bright" : "Normal" },
-                note: resolved.hex,
-                isSelected: index == selected,
-                leading: .swatch(resolved.nsColor))
+        return AccentSlot.allCases.map { slot in
+            ColorSwatch(name: slot.displayName, color: slot.color(in: theme.terminal).nsColor)
         }
     }
 
-    private func currentAccentIndex() -> Int {
-        let slot = GeneralConfig.current.accentColor
-        return Self.accentSlots.firstIndex { $0 == slot } ?? 0
+    private func hiddenAccentNames() -> Set<String> {
+        Set(AccentSlot.allCases.filter { $0 == .black || $0 == .white || $0.isBright }.map(\.displayName))
     }
 
-    private func selectAccent(_ index: Int) {
-        guard Self.accentSlots.indices.contains(index) else { return }
-        writeOrRemove("accent-color", Self.accentSlots[index]?.rawValue, row: "accent-color")
+    private func currentAccentName() -> String {
+        (GeneralConfig.current.accentColor ?? Theme.current.themeAccent).displayName
+    }
+
+    private func selectAccent(_ name: String) {
+        guard let slot = AccentSlot.allCases.first(where: { $0.displayName == name }) else { return }
+        let value = slot == Theme.current.themeAccent ? nil : slot.rawValue
+        writeOrRemove("accent-color", value, row: "accent-color")
     }
 
     private func refreshAccentRow() {
-        let selected = currentAccentIndex()
-        accentDropdown?.setItems(accentItems(selected: selected), selectedIndex: selected)
+        let name = currentAccentName()
+        accentPicker?.setSwatches(accentSwatches())
+        accentPicker?.setSelection(name)
+        rowFor("accent-color")?.setDescription(name)
     }
 
     private func addIconStyleRow() {
         registerScalarKey("icon-style")
         let selected = Self.currentIconStyleIndex()
-        let dropdown = Dropdown(items: Self.iconStyleItems(selected: selected), selectedIndex: selected) {
-            [weak self] index in self?.selectIconStyle(index)
+        let segmented = SegmentedControl(
+            options: Self.iconStyleOptions, selectedIndex: selected
+        ) { [weak self] index in
+            self?.selectIconStyle(index)
         }
-        iconStyleDropdown = dropdown
+        iconStyleSegmented = segmented
 
         addCustomRow(
             key: "icon-style", caption: "Icon style", description: nil,
-            control: dropdown, focusStop: dropdown, width: ChromeMetrics.ControlWidth.list,
+            control: segmented, focusStop: segmented, width: nil,
             refresh: { [weak self] in self?.refreshIconStyleRow() })
-    }
-
-    static func iconStyleItems(selected: Int) -> [DropdownItem] {
-        GeneralConfig.IconStyle.allCases.enumerated().map { index, style in
-            DropdownItem(
-                title: style.displayName, group: nil, note: nil, isSelected: index == selected,
-                leading: .process(.workspace, style: style))
-        }
     }
 
     private static func currentIconStyleIndex() -> Int {
@@ -219,7 +216,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
 
     private func refreshIconStyleRow() {
         let selected = Self.currentIconStyleIndex()
-        iconStyleDropdown?.setItems(Self.iconStyleItems(selected: selected), selectedIndex: selected)
+        iconStyleSegmented?.setSelection(selected)
     }
 
     override func reapplyTheme() {

@@ -208,7 +208,7 @@ writes the same file, so the two never disagree.
 [`docs/config/config`](docs/config/config) is the annotated reference: every key,
 its default, and what a bad line does.
 
-![The Appearance pane of Settings with the theme menu open over the theme, accent color, window buttons, pane headers and toolbar buttons rows](docs/images/settings.png)
+![Appearance in Settings with the Zen Ink theme, accent color swatches, icon styles and window controls](docs/images/settings.png)
 
 Picking a theme here writes the `theme =` line you would have typed. It applies
 instantly, recoloring the terminal, the tabs, and the chrome while the pane is
