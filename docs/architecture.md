@@ -921,7 +921,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   Ownership passes through any open pane, so a process under a helper whose agent left still
   lists under the agent above that helper. A helper whose agent is gone lists top-level as an agent. A family sorts by its most
   urgent member. The agent picker (⌘⇧O) shows these same items, re-read on every render while it is open, grouped
-  under each family head's place in sidebar order. Once a second machine exists, each place's header and search
+  under each family head's place in sidebar order. It opens on the first waiting agent other than the one you were
+  on, which can be in a float that opening the picker puts away. Once a second machine exists, each place's header and search
   name carry its machine, joined as `AgentGroups.placeTitle` joins the ungrouped Agents rows. ↵ is the row's jump,
   except it never hides a shown float. The Close Pane shortcut ends the selected agent through
   `requestClose(agent:over:)`, the sidebar's Close with its confirm over the picker, and the picker stays open.

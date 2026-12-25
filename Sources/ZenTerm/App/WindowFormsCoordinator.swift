@@ -96,13 +96,13 @@ final class WindowFormsCoordinator {
         owner.presentModal(palette, kind: .commandPalette)
     }
 
-    func toggleAgentPicker() {
+    func toggleAgentPicker(leaving: SurfaceID?) {
         if owner.modal?.kind == .agentPicker {
             owner.closeModal()
             return
         }
         let picker = AgentPickerOverlay(
-            items: owner.agentItems(), machines: owner.machineNames, onScreen: owner.shownSurface,
+            items: owner.agentItems(), machines: owner.machineNames, onScreen: owner.shownSurface, leaving: leaving,
             onFocus: { [weak owner] surface in
                 owner?.closeModal()
                 owner?.jumpToAgent(surface)

@@ -81,6 +81,7 @@
 1 Tests/IntegrationTests/Terminal/ShellSessionTests.swift
 1 Tests/IntegrationTests/Terminal/SurfaceTeardownLeakTests.swift
 1 Tests/IntegrationTests/Terminal/TerminalIdentityTests.swift
+1 Tests/IntegrationTests/WindowWiring/AgentPickerFloatTests.swift
 3 Tests/IntegrationTests/WindowWiring/CloseCommandTests.swift
 1 Tests/IntegrationTests/WindowWiring/ControlActionTests.swift
 2 Tests/IntegrationTests/WindowWiring/ControlListingTests.swift
