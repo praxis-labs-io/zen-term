@@ -44,6 +44,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private static let toastTrailingInset = ChromeMetrics.windowGutter + ChromeMetrics.Spacing.s12
 
     func showToast(_ content: ToastContent) { toasts.show(content) }
+
     private var fontSizeCard: FontSizeCard?
     private var fontSizeDismissal: DispatchWorkItem?
 
@@ -82,6 +83,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func modifiersDidChange(_ event: NSEvent) {
         for surface in allTerminalSurfaces { surface.modifiersDidChange(event) }
     }
+
     func exportDiagnostics() {
         DiagnosticsExport.run(over: window, directStarts: terminalServer?.directStartsReport) { [weak self] in
             self?.showToast($0)
@@ -219,6 +221,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     {
         controlCoordinator.layout(address: address, where: included)
     }
+
     var revealWorkspaceElsewhere: ((Int, WorkspaceID) -> Bool)?
 
     var worktreeRemovals = WorktreeRemovalTracker()
@@ -1525,43 +1528,41 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
         controlCoordinator.adopt(orphan, into: placement)
     }
+
     func layoutView(address: (TerminalSurface) -> String?) -> LayoutViewMemory.Window {
         controlCoordinator.layoutView(address: address)
     }
+
     func handle(_ chord: ReservedChord) {
         markUsed()
         if activeWorkspace.activeID == nil { return }
         forms.closingModalKind = nil
-        let active = activeController
         if isConfirmOpen { return }
         if let modal {
             if modal.overlay.isShowingOverlaidCard { return }
-            if let selfToggle = modal.kind.selfToggle, chord == selfToggle {
-                closeModal()
-                return
-            }
+            if modal.kind.selfToggle == chord { return closeModal() }
             if modal.overlay.handle(chord) { return }
             if modal.kind == .repoPicker, chord == .newWorkspace {
                 workspacesCoordinator.newWorkspace(named: (modal.overlay as? RepoPickerOverlay)?.newWorkspaceName)
                 return
             }
-            switch chord {
-            case .toggleSidebar:
-                toggleSidebar()
-                return
-            case .toggleRepoPicker, .toggleCommandPalette, .toggleAgentPicker, .movePaneTo, .moveTabTo, .openSettings,
-                .toggleToolFloat, .reportIssue, .newTool:
-                if modal.kind == .settings, let settings = modal.overlay as? SettingsOverlay {
-                    settings.leave { [weak self] in self?.handle(chord) }
-                    return
+            if chord == .toggleSidebar { return toggleSidebar() }
+            guard modal.kind.canReplace(with: chord) else { return }
+            if let settings = modal.overlay as? SettingsOverlay {
+                return settings.leave { [weak self] in
+                    self?.closeModal()
+                    self?.performAfterModal(chord, closing: .settings)
                 }
-                guard !modal.kind.isForm else { return }
-                forms.closingModalKind = modal.kind
-                if !(modal.overlay is PaletteOverlay && chord.opensPalette) { closeModal() }
-            default:
-                return
             }
+            if !(modal.overlay is PaletteOverlay && chord.opensPalette) { closeModal() }
+            return performAfterModal(chord, closing: modal.kind)
         }
+        performAfterModal(chord, closing: nil)
+    }
+
+    private func performAfterModal(_ chord: ReservedChord, closing: ModalKind?) {
+        forms.closingModalKind = closing
+        let active = activeController
         if floats.isOpen {
             switch chord {
             case .closePane:

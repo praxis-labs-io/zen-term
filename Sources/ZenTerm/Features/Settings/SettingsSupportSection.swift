@@ -63,6 +63,16 @@ final class SettingsSupportSection: SettingsSection {
         SettingsSupportDraft(title: titleField.text, whatHappened: whatHappened.text)
     }
 
+    convenience init(onClose: @escaping () -> Void, onExportDiagnostics: @escaping () -> Void) {
+        self.init(
+            report: .current(),
+            onOpenURL: { url in
+                guard NSWorkspace.shared.open(url) else { return "Couldn't open your browser." }
+                onClose()
+                return nil
+            }, onExportDiagnostics: onExportDiagnostics)
+    }
+
     init(
         report: SystemReport,
         onOpenURL: @escaping (URL) -> String?, onExportDiagnostics: @escaping () -> Void
@@ -150,7 +160,6 @@ final class SettingsSupportSection: SettingsSection {
     }
 
     func focusInitialResponder() { titleField.field.window?.makeFirstResponder(titleField.field) }
-    func owns(_ chord: Chord) -> Bool { chord == ModalShell.submitChord }
 
     private func focus(_ view: NSView?) { view?.window?.makeFirstResponder(view) }
     private func isFocused(_ view: NSView) -> Bool { KeyboardFocus.isFocused(view, in: titleField.field.window) }

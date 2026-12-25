@@ -20,7 +20,6 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private let divider = Divider(.vertical)
     private let brandMark = NSImageView()
     private let versionLabel = NSTextField(labelWithString: "")
-    var onReportIssue: (() -> Void)?
 
     init(
         sections: [SettingsSection], capturer: KeybindCapturing?, initialSection: Int = 0,
@@ -67,7 +66,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             return true
         }
         if chord == .reportIssue, !isShowingOverlaidCard {
-            onReportIssue?()
+            show(landing: .support)
             return true
         }
         return false

@@ -1,26 +1,34 @@
 import AppKit
 import TerminalKit
 import WorktreeKit
+
 @MainActor
 final class WindowFormsCoordinator {
     private unowned let owner: WindowController
     private(set) var pendingModal = PendingModal()
+
     init(owner: WindowController) {
         self.owner = owner
     }
+
     func cancelPendingModal() {
         pendingModal.kind = nil
     }
+
     func openNewToolForm() {
         openToolFloatForm(editing: nil, returnTo: toolFormReturnForNewTool())
     }
+
     var closingModalKind: ModalKind?
+
     // Kept beside the card so a form replacing another inherits its way back.
     private var toolFormReturn: ToolFormReturn?
+
     private(set) var confirmCard: ConfirmCard?
     private var confirmOnCancel: (() -> Void)?
     private(set) var confirmScope = ConfirmScope.showing
     var isConfirmOpen: Bool { confirmCard != nil }
+
     // Built after the off-main read rather than presented empty, which would flash as it resized.
     func toggleRepoPicker() {
         if owner.modal?.kind == .repoPicker || pendingModal.kind == .repoPicker {
@@ -72,6 +80,7 @@ final class WindowFormsCoordinator {
             owner.presentModal(picker, kind: .repoPicker)
         }
     }
+
     func toggleCommandPalette() {
         if owner.modal?.kind == .commandPalette {
             owner.closeModal()
@@ -86,6 +95,7 @@ final class WindowFormsCoordinator {
         )
         owner.presentModal(palette, kind: .commandPalette)
     }
+
     func toggleAgentPicker() {
         if owner.modal?.kind == .agentPicker {
             owner.closeModal()
@@ -105,9 +115,11 @@ final class WindowFormsCoordinator {
         )
         owner.presentModal(picker, kind: .agentPicker)
     }
+
     private func openAddWorkspaceForm() {
         openWorkspaceForm(editing: nil, returningTo: { [weak owner] in owner?.closeModal() })
     }
+
     private func createWorktreeFromPicker() {
         guard let picker = owner.modal?.overlay as? RepoPickerOverlay, let target = picker.createTarget
         else { return }
@@ -116,6 +128,7 @@ final class WindowFormsCoordinator {
             target, onCancel: { [weak self] in self?.reopenRepoPicker() },
             afterEdit: { [weak self] in self?.reopenRepoPicker() })
     }
+
     func createWorktreeFromSidebar(_ row: SidebarRowID) {
         switch row {
         case .workspace(let id):
@@ -127,6 +140,7 @@ final class WindowFormsCoordinator {
             presentNewWorktree(forEntryAt: parent.path, named: parent.title)
         }
     }
+
     // Reads the entry fresh, so the card copies what the file says now.
     private func presentNewWorktree(forEntryAt folder: URL, named name: String) {
         owner.closeModal()
@@ -147,6 +161,7 @@ final class WindowFormsCoordinator {
             )
         }
     }
+
     private func presentNewWorktree(
         _ target: RepoPickerOverlay.CreateTarget, onCancel: @escaping () -> Void,
         afterEdit: @escaping () -> Void, afterSave: ((Workspace) -> Void)? = nil
@@ -170,6 +185,7 @@ final class WindowFormsCoordinator {
             owner.presentModal(form, kind: .worktreeForm)
         }
     }
+
     private func createWorktree(
         _ request: WorktreeStore.Request, from target: RepoPickerOverlay.CreateTarget
     ) {
@@ -198,15 +214,18 @@ final class WindowFormsCoordinator {
                 }
             })
     }
+
     private func isPresenting(_ card: NewWorktreeOverlay) -> Bool {
         (owner.modal?.overlay as? NewWorktreeOverlay) === card
     }
+
     private func reportCarry(_ report: CarryReport) {
         let lost = report.lost
         guard !lost.isEmpty else { return }
         let list = lost.map { "\($0.name) \($0.reason.explanation)" }.joined(separator: ", ")
         owner.toasts.show(WorktreeToasts.carryLost(list))
     }
+
     private func removeSelectedWorktreeInPicker() {
         guard let picker = owner.modal?.overlay as? RepoPickerOverlay else { return }
         if let removed = picker.selectedRemovedWorkspace { return closeRemovedWorkspace(removed) }
@@ -226,7 +245,9 @@ final class WindowFormsCoordinator {
             }
         }
     }
+
     private var otherWindowCloseToasts = ToastThrottle<Bool>()
+
     private func closeRemovedWorkspace(_ running: RunningWorkspace) {
         guard running.window == owner.windowID, let id = running.id else {
             guard otherWindowCloseToasts.allows() else { return }
@@ -236,6 +257,7 @@ final class WindowFormsCoordinator {
         owner.closeModal()
         owner.requestCloseWorkspace(id: id)
     }
+
     private func confirmRemoveWorktree(
         _ picker: RepoPickerOverlay, _ worktree: Worktree, from parent: Workspace, prompt: ConfirmPrompt
     ) {
@@ -244,48 +266,38 @@ final class WindowFormsCoordinator {
             self?.beginWorktreeRemoval(worktree, from: parent, named: name)
         }
     }
+
     private func beginWorktreeRemoval(_ worktree: Worktree, from parent: Workspace, named name: String) {
         owner.worktreeRemovals.remove(worktree, in: parent.path) { [weak owner] error in
             guard let owner, let error else { return }
             owner.toasts.show(WorktreeToasts.removeFailed(name: name, reason: error.localizedDescription))
         }
     }
-    // The Help menu opens the report form in Settings and keeps its draft there.
+
     func openReportIssue() {
-        if isConfirmOpen { return }
-        if let overlay = owner.modal?.overlay as? SettingsOverlay {
-            guard !overlay.isShowingOverlaidCard else { return }
-            overlay.show(landing: .support)
-            return
-        }
-        if owner.modal != nil { owner.closeModal() }
+        guard !isConfirmOpen else { return }
+        if owner.modal?.kind != .settings { owner.closeModal() }
         openSettings(landing: .support)
     }
+
     func openSettings(landing: SettingsLanding = .top, focusingMachine focus: String? = nil) {
         if let settings = owner.modal?.overlay as? SettingsOverlay {
-            if landing != .top {
-                settings.show(landing: landing)
-            } else {
-                settings.cancel()
-            }
-            return
+            guard !settings.isShowingOverlaidCard else { return }
+            if landing == .top { return settings.cancel() }
+            return settings.show(landing: landing)
         }
-        let supportSection = SettingsSupportSection(
-            report: .current(),
-            onOpenURL: { [weak owner] url in
-                guard NSWorkspace.shared.open(url) else { return "Couldn't open your browser." }
-                owner?.closeModal()
-                return nil
-            },
-            onExportDiagnostics: { [weak owner] in owner?.exportDiagnostics() })
         let toolsSection = SettingsToolsSection()
-        toolsSection.onEditFloat = { [weak self] float in self?.openToolFloatForm(editing: float) }
+        toolsSection.onEditFloat = { [weak self] float in
+            self?.leavingSettings { [weak self] in self?.openToolFloatForm(editing: float) }
+        }
         toolsSection.onReorder = { [weak self] moved, delta, done in
             guard let self else { return done(false) }
             self.reorderToolFloats(moved, by: delta, completion: done)
         }
         let workspacesSection = SettingsWorkspacesSection()
-        workspacesSection.onEditWorkspace = { [weak self] ws in self?.openWorkspaceForm(editing: ws) }
+        workspacesSection.onEditWorkspace = { [weak self] ws in
+            self?.leavingSettings { [weak self] in self?.openWorkspaceForm(editing: ws) }
+        }
         workspacesSection.onReorder = { [weak self] moved, delta, done in
             ConfigLoader.write {
                 try WorkspacesWriter.move(moved.title, by: delta, configRoot: $0)
@@ -308,7 +320,9 @@ final class WindowFormsCoordinator {
             machinesSection,
             workspacesSection,
             toolsSection,
-            supportSection,
+            SettingsSupportSection(
+                onClose: { [weak owner] in owner?.closeModal() },
+                onExportDiagnostics: { [weak owner] in owner?.exportDiagnostics() }),
         ]
         let overlay = SettingsOverlay(
             sections: sections,
@@ -316,13 +330,14 @@ final class WindowFormsCoordinator {
             initialSection: sections.firstIndex { $0.landing == landing } ?? 0,
             onClose: { [weak owner] in owner?.closeModal() }
         )
-        overlay.onReportIssue = { [weak self] in self?.openReportIssue() }
         owner.presentModal(overlay, kind: .settings)
     }
+
     // Always opens, never toggles: someone acting on the toast wants the section.
     private func openSettings(for scope: ConfigDiagnostic.Scope) {
         reopenSettings(on: SettingsLanding(scope))
     }
+
     func showConfigDiagnosticsToast(_ content: ToastContent, landingScope: ConfigDiagnostic.Scope) {
         configDiagnosticsToast = owner.toasts.showDismissible(content) { [weak self] dismiss in
             Self.configDiagnosticsActions(
@@ -333,7 +348,9 @@ final class WindowFormsCoordinator {
                 })
         }
     }
+
     private weak var configDiagnosticsToast: ToastView?
+
     // With no server to add a machine, the toast still says what changed.
     func offerAddMachine(_ content: ToastContent) {
         let host = machineCardHost()
@@ -347,11 +364,14 @@ final class WindowFormsCoordinator {
             return Self.addMachineActions(dismiss: dismiss, add: addMachine)
         }
     }
+
     // Swift has no weak array element.
     private struct WeakToast {
         weak var value: ToastView?
     }
+
     private var conflictToasts: [(conflict: KeybindConflict, toast: WeakToast)] = []
+
     // Reconciles rather than rebuilds, so a card the user did not touch does not spring out and back.
     func showConflictToasts(_ conflicts: [KeybindConflict]) {
         var kept: [(conflict: KeybindConflict, toast: WeakToast)] = []
@@ -384,10 +404,12 @@ final class WindowFormsCoordinator {
             conflictToasts.append((conflict, WeakToast(value: shown)))
         }
     }
+
     func dismissConflictToasts() {
         for toast in conflictToasts.compactMap(\.toast.value) { owner.toasts.dismiss(toast) }
         conflictToasts = []
     }
+
     // Reads the existing presenter so retracting never constructs one.
     func dismissConfigDiagnosticsToast() {
         guard let toast = configDiagnosticsToast else { return }
@@ -407,11 +429,6 @@ final class WindowFormsCoordinator {
 
     // `existingIDs` holds the built-ins because the parser refuses a line claiming one.
     private func openToolFloatForm(editing float: ToolFloat?, returnTo: ToolFormReturn = .settings) {
-        if leaveSettings(through: { [weak self] in
-            self?.openToolFloatForm(editing: float, returnTo: returnTo)
-        }) {
-            return
-        }
         owner.closeModal()
         let existingIDs = Set(GeneralConfig.current.floats.map(\.id))
             .subtracting(float.map { [$0.id] } ?? [])
@@ -483,24 +500,23 @@ final class WindowFormsCoordinator {
         guard let actions = owner.machineActions?() ?? nil else { return nil }
         return MachineCards.Host(
             actions: actions, machines: { [weak owner] in owner?.listMachines?() ?? [] },
-            present: { [weak owner] card in
-                guard let owner else { return }
-                if let settings = owner.modal?.overlay as? SettingsOverlay {
-                    settings.leave {
-                        owner.closeModal()
-                        owner.presentModal(card, kind: .machineForm)
-                    }
-                    return
+            present: { [weak self] card in
+                self?.leavingSettings { [weak self] in
+                    self?.owner.closeModal()
+                    self?.owner.presentModal(card, kind: .machineForm)
                 }
-                owner.closeModal()
-                owner.presentModal(card, kind: .machineForm)
             },
             close: { [weak owner] in owner?.closeModal() }, showToast: { [weak owner] in owner?.showToast($0) },
             openSettings: { [weak self] focus in self?.reopenSettings(on: .machines, focusingMachine: focus) })
     }
 
+    private func leavingSettings(_ action: @escaping () -> Void) {
+        guard let settings = owner.modal?.overlay as? SettingsOverlay else { return action() }
+        settings.leave(through: action)
+    }
+
     private func reopenSettings(on landing: SettingsLanding, focusingMachine focus: String? = nil) {
-        owner.closeModal()
+        if owner.modal?.kind != .settings { owner.closeModal() }
         openSettings(landing: landing, focusingMachine: focus)
     }
 
@@ -508,11 +524,6 @@ final class WindowFormsCoordinator {
         editing workspace: Workspace?, returningTo done: (() -> Void)? = nil,
         onSaved: ((Workspace) -> Void)? = nil
     ) {
-        if leaveSettings(through: { [weak self] in
-            self?.openWorkspaceForm(editing: workspace, returningTo: done, onSaved: onSaved)
-        }) {
-            return
-        }
         let done = done ?? { [weak self] in self?.reopenSettings(on: .workspaces) }
         owner.closeModal()
         pendingModal.kind = .workspaceForm
@@ -688,16 +699,5 @@ extension Result where Failure == Error {
     fileprivate func failureMessage(_ context: String) -> String? {
         if case .failure(let error) = self { return "\(context): \(error.localizedDescription)" }
         return nil
-    }
-}
-
-extension WindowFormsCoordinator {
-    fileprivate func leaveSettings(through continuation: @escaping () -> Void) -> Bool {
-        guard let settings = owner.modal?.overlay as? SettingsOverlay else { return false }
-        settings.leave {
-            self.owner.closeModal()
-            continuation()
-        }
-        return true
     }
 }
