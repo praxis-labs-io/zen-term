@@ -69,6 +69,12 @@ Programs and Attention follow. Reset covers the settings and never installs or r
 An inset preview sits at the top of the Font box. The chrome draws it as text in the terminal's font and theme colors, with
 no terminal surface behind it. Number rows on both pages become steppers.
 
+### Shortcuts navigation
+
+An arrow crossing Shortcuts moves the selection without building the page. A click or entry into the detail
+opens it without waiting. The first viewport and rows with diagnostics get their controls on mount. Scrolling
+and keyboard traversal prepare further controls as needed.
+
 ### Shortcut clashes
 
 Today a taken shortcut is refused. The bubble instead names the command that has it, and Return takes it. Both changes go
@@ -130,6 +136,7 @@ Each ticket's done-when lines are in Linear.
 | 1 | ZEN-1487 | Color swatch picker | |
 | 1 | ZEN-1488 | Page title, pinned footer, nav icons | |
 | 1 | ZEN-1489 | Take a shortcut another command uses | |
+| 3 | ZEN-1515 | Keep navigation responsive across Shortcuts | ZEN-1514 |
 | 2 | ZEN-1490 | Grouped rows | ZEN-1488 |
 | 3 | ZEN-1491 | Ask before a reset | ZEN-1488 |
 | 3 | ZEN-1492 | Support page | ZEN-1490 |

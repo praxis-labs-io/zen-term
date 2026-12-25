@@ -9,20 +9,28 @@ final class KeybindRow: NSView, ThemeReapplying {
     }
 
     let action: ReservedChord
-    let chip = KeybindChip()
-    private let titleLabel: NSTextField
-    private let messageLabel = FormErrorLabel()
+    private(set) var chip: KeybindChip?
+    private var titleLabel: NSTextField?
+    private var messageLabel: FormErrorLabel?
     private(set) var messageKind: MessageKind?
     private var lastShortcut = ""
 
-    init(action: ReservedChord, title: String) {
+    init(action: ReservedChord) {
         self.action = action
-
-        let label = SettingsDetail.rowLabel(title, role: .body, ink: .normal)
-        titleLabel = label
-
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
+    }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: ChromeMetrics.Height.settingsRow)
+    }
+
+    func install(_ chip: KeybindChip) {
+        self.chip = chip
+        let label = SettingsDetail.rowLabel(CommandCatalog.title(for: action), role: .body, ink: .normal)
+        titleLabel = label
+        let messageLabel = FormErrorLabel()
+        self.messageLabel = messageLabel
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -52,12 +60,13 @@ final class KeybindRow: NSView, ThemeReapplying {
 
     func render(currentShortcut: String) {
         lastShortcut = currentShortcut
-        chip.render(shortcut: currentShortcut)
+        chip?.render(shortcut: currentShortcut)
     }
 
-    func setCapturing(_ capturing: Bool) { chip.setCapturing(capturing) }
+    func setCapturing(_ capturing: Bool) { chip?.setCapturing(capturing) }
 
     func showMessage(_ text: String?, kind: MessageKind = .failure) {
+        guard let messageLabel else { return }
         messageKind = (text == nil) ? nil : kind
         guard let text else { return messageLabel.clear() }
         messageLabel.show(text, tone: KeybindRow.tone(for: kind))
@@ -70,10 +79,10 @@ final class KeybindRow: NSView, ThemeReapplying {
         case .failure: return .destructive
         }
     }
-    func focusChip() { window?.makeFirstResponder(chip) }
+    func focusChip() { if let chip { window?.makeFirstResponder(chip) } }
 
     func reapplyTheme() {
-        titleLabel.textColor = Theme.current.chrome.ink(.normal)
-        chip.render(shortcut: lastShortcut)
+        titleLabel?.textColor = Theme.current.chrome.ink(.normal)
+        chip?.render(shortcut: lastShortcut)
     }
 }

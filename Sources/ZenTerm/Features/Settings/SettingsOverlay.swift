@@ -6,6 +6,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
     private static let cardSize = NSSize(width: ChromeMetrics.Modal.wide, height: ChromeMetrics.Modal.settingsHeight)
 
+    private let navIntent = SettingsNavIntent()
     private let navBackground = NSView()
     private let navStack = NSStackView()
     private let navScroll = FadingScrollView()
@@ -87,6 +88,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     }
 
     private func hideSelectedSection() {
+        navIntent.moved()
         if let mountedIndex, sections.indices.contains(mountedIndex) { sections[mountedIndex].sectionWillHide() }
     }
 
@@ -156,7 +158,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             row.onBacktab = { [weak self] in self?.moveNav(-1, wrap: true) }
             row.onEnterDetail = { [weak self] in self?.enterDetail() }
             row.onArrowRepeat = { [weak self] delta in self?.repeatNav(delta) }
-            row.onArrowRelease = { [weak self] in self?.mountPendingDetail() }
+            row.onArrowRelease = { [weak self] in self?.releaseNav() }
             row.onFocusChanged = { [weak self] in self?.navFocusChanged() }
             row.focusStrengthensCurrent = true
             navRows.append(row)
@@ -274,6 +276,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     }
 
     private func markSection(_ index: Int) {
+        navIntent.moved()
         selectedIndex = index
         for (rowIndex, row) in navRows.enumerated() {
             row.isCurrent = rowIndex == index
@@ -314,7 +317,18 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         let current = navRows.firstIndex { KeyboardFocus.isFocused($0, in: window) }
         guard let next = KeyboardFocus.step(from: current, delta: delta, count: navRows.count, wrap: wrap)
         else { return }
-        selectSection(next)
+        if !wrap, sections[next].landing == .shortcuts {
+            markSection(next)
+        } else {
+            selectSection(next)
+        }
+    }
+
+    private func releaseNav() {
+        guard selectedIndex != mountedIndex else { return }
+        navIntent.released(on: sections[selectedIndex].landing) { [weak self] in
+            self?.mountPendingDetail()
+        }
     }
 
     // A held arrow outpaces both a slide and a detail build, so the mark moves in place and the detail waits for the key to lift.
