@@ -3,6 +3,31 @@ import TerminalKit
 
 final class SettingsTerminalSection: SettingsFormSection {
     override var landing: SettingsLanding { .terminal }
+    override var rows: [SettingsRowDescription] { Self.rowDescriptions }
+    static let rowDescriptions: [SettingsRowDescription] = [
+        .init(name: "Font family", group: "Font", settingKey: "font-family", focusKey: "font-family"),
+        .init(name: "Font size", group: "Font", settingKey: "font-size", focusKey: "font-size"),
+        .init(name: "Thicken", group: "Font", settingKey: "font-thicken", focusKey: "font-thicken"),
+        .init(
+            name: "Background alpha", group: "Background", settingKey: "background-alpha", focusKey: "background-alpha"),
+        .init(name: "Style", group: "Cursor", settingKey: "cursor-style", focusKey: "cursor-style"),
+        .init(name: "Blink", group: "Cursor", settingKey: "cursor-style-blink", focusKey: "cursor-style-blink"),
+        .init(name: "Thickness", group: "Cursor", settingKey: "cursor-thickness", focusKey: "cursor-thickness"),
+        .init(
+            name: "Cursor shader", description: "GPU intensive", group: "Cursor", settingKey: "cursor-shader",
+            focusKey: "cursor-shader"),
+        .init(
+            name: "Option as Alt", group: "Input", settingKey: "macos-option-as-alt", focusKey: "macos-option-as-alt"),
+        .init(name: "Scroll speed", group: "Input", settingKey: "scroll-multiplier", focusKey: "scroll-multiplier"),
+        .init(
+            name: "Shell", description: "Applies to new tabs", group: "Shell", settingKey: "shell", focusKey: "shell"),
+        .init(
+            name: "Shell args", description: "Applies to new tabs", group: "Shell", settingKey: "shell-args",
+            focusKey: "shell-args"),
+        .init(
+            name: "Start directory", description: "Applies to new tabs and windows", group: "Shell",
+            settingKey: "tab-inherit-cwd", focusKey: "tab-inherit-cwd"),
+    ]
     override var footerHint: String? { "Shell changes apply to new tabs" }
 
     private static let cursorStyles: [TerminalBehavior.CursorStyle] = [.block, .bar, .underline]

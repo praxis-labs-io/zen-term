@@ -19,6 +19,21 @@ struct SettingsLandingTests {
         #expect(writes == [["accent-color", "pane-headers", "theme"]])
     }
 
+    @Test func everyConfigSettingHasSearchMetadata() {
+        let expected = Set([
+            "font-family", "font-size", "font-thicken", "cursor-style", "cursor-style-blink",
+            "cursor-thickness", "cursor-shader", "background-alpha", "macos-option-as-alt",
+            "scroll-multiplier", "shell", "shell-args", "tab-inherit-cwd", "theme", "accent-color",
+            "window-chrome", "pane-headers", "backdrop-alpha", "pane-gap", "bottom-drawer-fraction",
+            "right-drawer-fraction", "drawer-resize-step", "max-drawer-fraction", "reduce-motion",
+            "hide-toolbar-buttons", "icon-style", "agents", "agent-processes", "agent-notifications",
+            "attention-toast", "completion-toast", "toast-duration", "keep-awake-display",
+            "keep-awake-battery-stop", "keep-awake-grace", "automatic-update-checks", "menu-bar-with-windows",
+        ])
+        let indexed = Set(SettingsRowIndex.rows.compactMap(\.settingKey))
+        #expect(indexed == expected)
+    }
+
     @Test func mapsEachDiagnosticScopeToItsSection() {
         func landing(_ scope: ConfigDiagnostic.Scope) -> String? {
             SettingsLanding(scope).navTitle

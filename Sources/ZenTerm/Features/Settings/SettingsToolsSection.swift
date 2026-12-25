@@ -2,6 +2,10 @@ import AppKit
 
 final class SettingsToolsSection: SettingsSection {
     var landing: SettingsLanding { .tools }
+    var rows: [SettingsRowDescription] { Self.rowDescriptions }
+    static let rowDescriptions = [
+        SettingsRowDescription(name: "Tools", description: "Tool floats", group: "Tools", focusKey: "tools")
+    ]
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)? { didSet { list.onExitToNav = onExitToNav } }
     var onEditFloat: ((ToolFloat?) -> Void)?
