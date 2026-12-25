@@ -16,8 +16,9 @@ final class SettingsToolsSection: SettingsSection, SettingsCountReporting {
                 let hadFocus = KeyboardFocus.isFocused(row, in: self.list.rowsStack.window)
                 self.onReorder?(movedID, delta) { saved in
                     if saved {
+                        let shouldRestore = hadFocus && KeyboardFocus.isFocused(row, in: self.list.rowsStack.window)
                         self.populateRows()
-                        if hadFocus,
+                        if shouldRestore,
                             let moved = self.list.rows.compactMap({ $0 as? ToolFloatRow }).first(where: {
                                 $0.float.id == movedID
                             })

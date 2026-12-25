@@ -21,7 +21,8 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
                     guard saved, generation == self.mountGeneration else { return done(false) }
                     ConfigLoader.loadWorkspaces { workspaces in
                         guard generation == self.mountGeneration else { return done(false) }
-                        self.populate(with: workspaces, focusing: hadFocus ? moved.path : nil)
+                        let shouldRestore = hadFocus && KeyboardFocus.isFocused(row, in: self.list.rowsStack.window)
+                        self.populate(with: workspaces, focusing: shouldRestore ? moved.path : nil)
                         done(true)
                     }
                 }
