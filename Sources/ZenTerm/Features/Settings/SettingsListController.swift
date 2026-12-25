@@ -45,7 +45,7 @@ final class SettingsListController {
         groupViewportConstraint = group.heightAnchor.constraint(
             greaterThanOrEqualTo: scroll.contentView.heightAnchor,
             constant: -(SettingsDetail.scrollInsets.top + SettingsDetail.scrollInsets.bottom))
-        groupViewportConstraint?.isActive = true
+        updateEmptyLayout()
         return scroll
     }
 
@@ -70,6 +70,7 @@ final class SettingsListController {
     private func updateEmptyLayout() {
         let emptyState = rowsStack.arrangedSubviews.compactMap { $0 as? SettingsEmptyState }.first
         group?.isFilled = emptyState == nil
+        groupViewportConstraint?.isActive = emptyState != nil
     }
 
     func wire(_ row: SettingsFocusRow) {
