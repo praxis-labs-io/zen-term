@@ -3,6 +3,34 @@ import TerminalKit
 
 final class SettingsAppearanceSection: SettingsFormSection {
     override var landing: SettingsLanding { .appearance }
+    override var rows: [SettingsRowDescription] { Self.rowDescriptions }
+    static let rowDescriptions: [SettingsRowDescription] = [
+        .init(name: "Theme", group: "Theme", settingKey: "theme", focusKey: "theme"),
+        .init(name: "Accent color", group: "Theme", settingKey: "accent-color", focusKey: "accent-color"),
+        .init(name: "Icon style", group: "Theme", settingKey: "icon-style", focusKey: "icon-style"),
+        .init(name: "Window buttons", group: "Window", settingKey: "window-chrome", focusKey: "window-chrome"),
+        .init(name: "Pane headers", group: "Window", settingKey: "pane-headers", focusKey: "pane-headers"),
+        .init(
+            name: "Toolbar buttons", description: "Shortcuts work when hidden", group: "Window",
+            settingKey: "hide-toolbar-buttons", focusKey: "hide-toolbar-buttons"),
+        .init(
+            name: "Backdrop alpha", description: "Tint strength over the window blur", group: "Layout",
+            settingKey: "backdrop-alpha", focusKey: "backdrop-alpha"),
+        .init(name: "Pane gap", group: "Layout", settingKey: "pane-gap", focusKey: "pane-gap"),
+        .init(
+            name: "Default bottom drawer height", description: "Applies to new tabs", group: "Layout",
+            settingKey: "bottom-drawer-fraction", focusKey: "bottom-drawer-fraction"),
+        .init(
+            name: "Default right drawer width", description: "Applies to new tabs", group: "Layout",
+            settingKey: "right-drawer-fraction", focusKey: "right-drawer-fraction"),
+        .init(
+            name: "Drawer resize step", description: "Amount per resize shortcut", group: "Layout",
+            settingKey: "drawer-resize-step", focusKey: "drawer-resize-step"),
+        .init(
+            name: "Max drawer width/height", group: "Layout", settingKey: "max-drawer-fraction",
+            focusKey: "max-drawer-fraction"),
+        .init(name: "Reduce motion", group: "Motion", settingKey: "reduce-motion", focusKey: "reduce-motion"),
+    ]
 
     private var themeEntries: [ThemeEntry] = []
     private weak var themeDropdown: Dropdown?

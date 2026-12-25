@@ -2,6 +2,33 @@ import AppKit
 
 final class SettingsGeneralSection: SettingsFormSection {
     override var landing: SettingsLanding { .general }
+    override var rows: [SettingsRowDescription] { Self.rowDescriptions }
+    static let rowDescriptions: [SettingsRowDescription] = [
+        .init(
+            name: "Notice for a tab that needs you", group: "Notifications", settingKey: "attention-toast",
+            focusKey: "attention-toast"),
+        .init(
+            name: "Notice for something that finished", group: "Notifications", settingKey: "completion-toast",
+            focusKey: "completion-toast"),
+        .init(
+            name: "How long an Auto notice stays up", group: "Notifications", settingKey: "toast-duration",
+            focusKey: "toast-duration"),
+        .init(
+            name: "Keep the display on too", description: "Agents do not need the screen", group: "Keep Awake",
+            settingKey: "keep-awake-display", focusKey: "keep-awake-display"),
+        .init(
+            name: "Stop below battery level", description: "Ends the hold on battery only", group: "Keep Awake",
+            settingKey: "keep-awake-battery-stop", focusKey: "keep-awake-battery-stop"),
+        .init(
+            name: "Wait after agents finish", group: "Keep Awake", settingKey: "keep-awake-grace",
+            focusKey: "keep-awake-grace"),
+        .init(
+            name: "Show in the menu bar with a window open", description: "It shows there with no window open",
+            group: "Menu Bar", settingKey: "menu-bar-with-windows", focusKey: "menu-bar-with-windows"),
+        .init(
+            name: "Check for updates in the background", group: "Updates", settingKey: "automatic-update-checks",
+            focusKey: "automatic-update-checks"),
+    ]
 
     override func populate() {
         addGroup("Notifications") {
