@@ -57,7 +57,7 @@ final class SettingsMachinesSection: SettingsSection {
     }
 
     private func makeAddButton(_ cards: MachineCards.Host) -> AppButton {
-        let button = AppButton(title: MachineAction.addName, variant: .primary, symbol: "plus")
+        let button = AppButton(title: "＋ \(MachineAction.addName)", variant: .primary)
         button.isKeyboardFocusable = true
         button.onTap = { cards.present(MachineCards.add(host: cards)) }
         return button
@@ -92,7 +92,7 @@ final class SettingsMachinesSection: SettingsSection {
                 return
             }
             let empty = SettingsEmptyState(
-                symbol: "server",
+                icon: .host,
                 title: "Add your first machine",
                 message: "Run agents on another machine over SSH. Its workspaces show up in the sidebar "
                     + "under its own name.")

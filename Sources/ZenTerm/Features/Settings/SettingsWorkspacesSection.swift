@@ -34,7 +34,7 @@ final class SettingsWorkspacesSection: SettingsSection {
     private var gitRefresh: GitRepoStatus.RefreshToken? { didSet { oldValue?.cancel() } }
 
     func makeDetailView() -> NSView {
-        let button = AppButton(title: "Add Workspace", variant: .primary, symbol: "plus")
+        let button = AppButton(title: "＋ Add Workspace", variant: .primary)
         button.isKeyboardFocusable = true
         button.onTap = { [weak self] in self?.onEditWorkspace?(nil) }
         list.addButton = button
@@ -87,7 +87,7 @@ final class SettingsWorkspacesSection: SettingsSection {
         }
         if workspaces.isEmpty {
             let empty = SettingsEmptyState(
-                symbol: "folder",
+                icon: .workspace,
                 title: "Add your first workspace",
                 message: "Add a folder with its own layout for quick access.")
             list.replaceRows([], extras: [empty])

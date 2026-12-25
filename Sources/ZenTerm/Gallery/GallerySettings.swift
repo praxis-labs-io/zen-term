@@ -15,7 +15,7 @@
                     - ChromeMetrics.Spacing.modalInsets.left - ChromeMetrics.Spacing.modalInsets.right
             ).isActive = true
             let empty = SettingsEmptyState(
-                symbol: "folder",
+                icon: .workspace,
                 title: "Add your first workspace",
                 message: "Add a folder with its own layout for quick access.")
             let width = ChromeMetrics.ControlWidth.text + ChromeMetrics.Spacing.s32

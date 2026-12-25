@@ -5,6 +5,7 @@ final class SettingsListController {
     let fillSlide: RowFillSlide
     private(set) var rows: [SettingsFocusRow] = []
     var addButton: AppButton? { didSet { wireAddButton() } }
+    private var detailScroll: NSScrollView?
     private weak var group: SettingsGroup?
     private var groupViewportConstraint: NSLayoutConstraint?
     private var isReordering = false
@@ -32,6 +33,8 @@ final class SettingsListController {
     }
 
     func makeDetailView() -> NSView {
+        // The viewport constraint must stay with the scroll view when rows refresh before a return visit.
+        if let detailScroll { return detailScroll }
         let group = SettingsGroup()
         self.group = group
         group.contentStack.addArrangedSubview(rowsStack)
@@ -42,6 +45,7 @@ final class SettingsListController {
         host.translatesAutoresizingMaskIntoConstraints = false
         group.widthAnchor.constraint(equalTo: host.widthAnchor).isActive = true
         let scroll = SettingsDetail.scroll(for: host, outset: SettingsDetail.listOutset)
+        detailScroll = scroll
         groupViewportConstraint = group.heightAnchor.constraint(
             greaterThanOrEqualTo: scroll.contentView.heightAnchor,
             constant: -(SettingsDetail.scrollInsets.top + SettingsDetail.scrollInsets.bottom))

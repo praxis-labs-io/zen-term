@@ -50,7 +50,7 @@ final class SettingsToolsSection: SettingsSection {
     }
 
     func makeDetailView() -> NSView {
-        let button = AppButton(title: "Add Tool Float", variant: .primary, symbol: "plus")
+        let button = AppButton(title: "＋ Add Tool Float", variant: .primary)
         button.isKeyboardFocusable = true
         button.onTap = { [weak self] in self?.onEditFloat?(nil) }
         list.addButton = button
@@ -102,7 +102,7 @@ final class SettingsToolsSection: SettingsSection {
         if floats.isEmpty {
             extras.append(
                 SettingsEmptyState(
-                    symbol: "square.on.square",
+                    icon: .tool,
                     title: "Add your first tool",
                     message: "Add a toolbar button and shortcut for a command you use."))
         }

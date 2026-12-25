@@ -6,11 +6,13 @@ final class IconBadge: NSView, ThemeReapplying {
     enum Size {
         case small
         case regular
+        case large
 
         var side: CGFloat {
             switch self {
             case .small: return 16
             case .regular: return 28
+            case .large: return ChromeMetrics.Height.xl
             }
         }
 
@@ -18,6 +20,7 @@ final class IconBadge: NSView, ThemeReapplying {
             switch self {
             case .small: return 10
             case .regular: return 16
+            case .large: return ChromeMetrics.Height.control
             }
         }
     }
