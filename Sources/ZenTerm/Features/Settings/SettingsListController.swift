@@ -5,6 +5,7 @@ final class SettingsListController {
     let fillSlide: RowFillSlide
     private(set) var rows: [SettingsFocusRow] = []
     var addButton: AppButton? { didSet { wireAddButton() } }
+    private var emptyStateButton: AppButton?
     private var isReordering = false
     var onExitToNav: (() -> Void)?
     var onReorder: ((_ row: SettingsFocusRow, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)? {
@@ -23,6 +24,10 @@ final class SettingsListController {
 
     private func wireAddButton() {
         guard let button = addButton else { return }
+        wireNavigation(for: button)
+    }
+
+    private func wireNavigation(for button: AppButton) {
         button.onArrowUp = { [weak self, weak button] in self?.moveFocus(from: button, delta: -1) }
         button.onArrowLeft = { [weak self] in self?.onExitToNav?() }
         button.onTab = { [weak self, weak button] in self?.moveTab(from: button, delta: 1) }
@@ -41,11 +46,14 @@ final class SettingsListController {
         return SettingsDetail.scroll(for: host, outset: SettingsDetail.listOutset)
     }
 
-    func detailStops() -> [NSView] { rows + [addButton].compactMap { $0 } }
+    func detailStops() -> [NSView] { rows + [emptyStateButton ?? addButton].compactMap { $0 } }
 
     func replaceRows(_ next: [SettingsFocusRow], extras: [NSView] = []) {
         for arrangedSubview in rowsStack.arrangedSubviews { arrangedSubview.removeFromSuperview() }
         rows = next
+        emptyStateButton = extras.compactMap { ($0 as? SettingsEmptyState)?.addButton }.first
+        addButton?.isHidden = emptyStateButton != nil
+        if let emptyStateButton { wireNavigation(for: emptyStateButton) }
         for extra in extras {
             rowsStack.addArrangedSubview(extra)
             SettingsDetail.pinToListContent(extra, in: rowsStack)

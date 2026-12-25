@@ -37,12 +37,6 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
     private var mountGeneration = 0
     private var gitRefresh: GitRepoStatus.RefreshToken? { didSet { oldValue?.cancel() } }
 
-    static var emptyHint: String {
-        let chord = CommandCatalog.spec(for: .toggleRepoPicker).shortcut
-        return "No workspaces yet. Add one to launch a folder with its own layout from "
-            + (chord.isEmpty ? "the workspace picker." : "\(chord).")
-    }
-
     func makeDetailView() -> NSView {
         let button = AppButton(title: "＋ Add Workspace", variant: .primary)
         button.isKeyboardFocusable = true
@@ -94,7 +88,12 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
             return
         }
         if workspaces.isEmpty {
-            list.replaceRows([], extras: [EmptyStateLabel(Self.emptyHint)])
+            let empty = SettingsEmptyState(
+                symbol: "folder",
+                title: "Add your first workspace",
+                message: "Add a folder with its own layout for quick access.",
+                onAdd: { [weak self] in self?.onEditWorkspace?(nil) })
+            list.replaceRows([], extras: [empty])
         } else {
             let rows = workspaces.map { workspace -> WorkspaceRow in
                 let row = WorkspaceRow(workspace: workspace)

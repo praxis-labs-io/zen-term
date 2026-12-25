@@ -152,6 +152,10 @@ kind takes red. A kind steps aside to neutral when the accent shares its hue fam
 steps until `whiteGlyph` reaches `solidGlyphContrast` (4.5:1) on the flat tile, before the
 shared chip sheen, and a hue that already does is used as is.
 
+## Empty lists
+
+Use `SettingsEmptyState` when a Settings list has no items and offers an Add action. It combines a symbol tile, a title, a sentence and one primary Add button in the page body. Hide the footer Add button while the empty state is shown, and include the state button in the page's keyboard stops. Use `EmptyStateLabel` for a muted informational line when there is no action to offer.
+
 ## State
 
 One ladder for every control and row:

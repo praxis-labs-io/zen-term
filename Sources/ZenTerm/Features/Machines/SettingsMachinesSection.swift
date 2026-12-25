@@ -86,11 +86,17 @@ final class SettingsMachinesSection: SettingsSection, SettingsCountReporting {
         openHint?.isHidden = shown.isEmpty
         onCountChange?()
         if shown.isEmpty {
-            let note = EmptyStateLabel(
-                cards == nil
-                    ? "No machines yet."
-                    : "No machines yet. Add one to open workspaces and run panes on it from this Mac.")
-            list.replaceRows([], extras: [note])
+            guard let cards else {
+                list.replaceRows([], extras: [EmptyStateLabel("No machines yet.")])
+                return
+            }
+            let empty = SettingsEmptyState(
+                symbol: "server",
+                title: "Add your first machine",
+                message: "Run agents on another machine over SSH. Its workspaces show up in the sidebar "
+                    + "under its own name.",
+                onAdd: { cards.present(MachineCards.add(host: cards)) })
+            list.replaceRows([], extras: [empty])
         } else {
             let rows = shown.map { machine -> MachineRow in
                 let row = MachineRow(machine, editable: cards != nil)

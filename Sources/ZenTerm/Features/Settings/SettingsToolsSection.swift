@@ -96,7 +96,12 @@ final class SettingsToolsSection: SettingsSection, SettingsCountReporting {
             extras.append(notice)
         }
         if floats.isEmpty {
-            extras.append(EmptyStateLabel("No tool floats yet. Add one to get a toolbar button and a shortcut."))
+            extras.append(
+                SettingsEmptyState(
+                    symbol: "square.on.square",
+                    title: "Add your first tool",
+                    message: "Add a toolbar button and shortcut for a command you use.",
+                    onAdd: { [weak self] in self?.onEditFloat?(nil) }))
         }
         let rows = floats.map { float -> ToolFloatRow in
             let row = ToolFloatRow(float: float)
