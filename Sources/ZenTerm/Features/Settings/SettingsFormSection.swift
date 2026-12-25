@@ -58,6 +58,7 @@ class SettingsFormSection: ResettableSettingsSection {
         resetAllButton.onTap = { [weak self] in self?.resetAll() }
         let hint = footerHint.map { SettingsDetail.rowLabel($0, role: .caption, ink: .muted) }
         footerHintLabel = hint
+        resetAllMessage.onVisibilityChange = { [weak hint] visible in hint?.isHidden = visible }
         footer = ModalActionBar(leading: [resetAllButton], trailing: [hint, resetAllMessage].compactMap { $0 })
         stops.append(resetAllButton)
 

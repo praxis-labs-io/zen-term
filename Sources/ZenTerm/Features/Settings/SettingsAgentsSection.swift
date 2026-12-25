@@ -37,9 +37,15 @@ final class SettingsAgentsSection: SettingsFormSection {
             key: Self.setupKey(for: agent), caption: caption,
             description: AgentCodeSetup.summary(for: agent, state: .notInstalled), control: setup, focusStop: setup,
             width: nil, refresh: {}, leading: IconBadge(process: ProcessIcon.forAgent(agent.displayName), size: .small))
+        let updateLeading = NSView()
+        updateLeading.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            updateLeading.widthAnchor.constraint(equalToConstant: IconBadge.Size.small.side),
+            updateLeading.heightAnchor.constraint(equalToConstant: IconBadge.Size.small.side),
+        ])
         addCustomRow(
             key: Self.updateKey(for: agent), caption: "Update zen for \(agent.displayName)",
-            description: "", control: update, focusStop: update, width: nil, refresh: {})
+            description: "", control: update, focusStop: update, width: nil, refresh: {}, leading: updateLeading)
         rowFor(Self.updateKey(for: agent))?.isHidden = true
         update.isHidden = true
 
