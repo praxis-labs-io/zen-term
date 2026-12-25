@@ -3,7 +3,7 @@ import TerminalKit
 import WorktreeKit
 @MainActor
 final class WindowFormsCoordinator {
-    unowned let owner: WindowController
+    private unowned let owner: WindowController
     private(set) var pendingModal = PendingModal()
     init(owner: WindowController) {
         self.owner = owner
@@ -263,7 +263,11 @@ final class WindowFormsCoordinator {
     }
     func openSettings(landing: SettingsLanding = .top, focusingMachine focus: String? = nil) {
         if let settings = owner.modal?.overlay as? SettingsOverlay {
-            settings.cancel()
+            if landing != .top {
+                settings.show(landing: landing)
+            } else {
+                settings.cancel()
+            }
             return
         }
         let supportSection = SettingsSupportSection(
@@ -319,7 +323,6 @@ final class WindowFormsCoordinator {
     private func openSettings(for scope: ConfigDiagnostic.Scope) {
         reopenSettings(on: SettingsLanding(scope))
     }
-
     func showConfigDiagnosticsToast(_ content: ToastContent, landingScope: ConfigDiagnostic.Scope) {
         configDiagnosticsToast = owner.toasts.showDismissible(content) { [weak self] dismiss in
             Self.configDiagnosticsActions(
@@ -330,9 +333,7 @@ final class WindowFormsCoordinator {
                 })
         }
     }
-
     private weak var configDiagnosticsToast: ToastView?
-
     // With no server to add a machine, the toast still says what changed.
     func offerAddMachine(_ content: ToastContent) {
         let host = machineCardHost()
@@ -346,14 +347,11 @@ final class WindowFormsCoordinator {
             return Self.addMachineActions(dismiss: dismiss, add: addMachine)
         }
     }
-
     // Swift has no weak array element.
     private struct WeakToast {
         weak var value: ToastView?
     }
-
     private var conflictToasts: [(conflict: KeybindConflict, toast: WeakToast)] = []
-
     // Reconciles rather than rebuilds, so a card the user did not touch does not spring out and back.
     func showConflictToasts(_ conflicts: [KeybindConflict]) {
         var kept: [(conflict: KeybindConflict, toast: WeakToast)] = []
@@ -386,12 +384,10 @@ final class WindowFormsCoordinator {
             conflictToasts.append((conflict, WeakToast(value: shown)))
         }
     }
-
     func dismissConflictToasts() {
         for toast in conflictToasts.compactMap(\.toast.value) { owner.toasts.dismiss(toast) }
         conflictToasts = []
     }
-
     // Reads the existing presenter so retracting never constructs one.
     func dismissConfigDiagnosticsToast() {
         guard let toast = configDiagnosticsToast else { return }
@@ -489,9 +485,11 @@ final class WindowFormsCoordinator {
             actions: actions, machines: { [weak owner] in owner?.listMachines?() ?? [] },
             present: { [weak owner] card in
                 guard let owner else { return }
-                if self.leaveSettings(through: { [weak owner] in
-                    owner?.presentModal(card, kind: .machineForm)
-                }) {
+                if let settings = owner.modal?.overlay as? SettingsOverlay {
+                    settings.leave {
+                        owner.closeModal()
+                        owner.presentModal(card, kind: .machineForm)
+                    }
                     return
                 }
                 owner.closeModal()
@@ -690,5 +688,16 @@ extension Result where Failure == Error {
     fileprivate func failureMessage(_ context: String) -> String? {
         if case .failure(let error) = self { return "\(context): \(error.localizedDescription)" }
         return nil
+    }
+}
+
+extension WindowFormsCoordinator {
+    fileprivate func leaveSettings(through continuation: @escaping () -> Void) -> Bool {
+        guard let settings = owner.modal?.overlay as? SettingsOverlay else { return false }
+        settings.leave {
+            self.owner.closeModal()
+            continuation()
+        }
+        return true
     }
 }
