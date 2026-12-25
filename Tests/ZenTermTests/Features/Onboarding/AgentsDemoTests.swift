@@ -72,21 +72,30 @@ struct AgentsDemoTests {
         #expect(mounted.selection == Self.status)
     }
 
-    @Test func aChoiceCancelsTheMove() {
+    @Test func aChoiceResumesTowardTheWaitingAgentAfterReading() {
         let mounted = Mounted()
+        mounted.select(Self.spec)
+        mounted.clock.advance(by: Motion.Sample.interval)
+        #expect(mounted.selection == Self.spec)
+        mounted.clock.advance(by: Motion.Sample.readingBeat + 0.01)
+        #expect(mounted.selection == Self.deploy)
         mounted.select(Self.spec)
         mounted.clock.advance(by: 60)
         #expect(mounted.selection == Self.spec)
     }
 
-    @Test func choosingWhatIsAlreadySelectedCancelsTheMove() {
+    @Test func choosingWhatIsAlreadySelectedRenewsThePause() {
         let mounted = Mounted()
         mounted.tabs?.onSelect?(0)
-        mounted.clock.advance(by: 60)
+        mounted.clock.advance(by: Motion.Sample.interval)
+        mounted.tabs?.onSelect?(0)
+        mounted.clock.advance(by: Motion.Sample.interval)
         #expect(mounted.selection == Self.status)
+        mounted.clock.advance(by: Motion.Sample.readingBeat + 0.01)
+        #expect(mounted.selection == Self.deploy)
     }
 
-    @Test func dismissingCancelsTheMoveAndTheNoticeComesBack() {
+    @Test func dismissingDefersTheVisitUntilTheNoticeReturnsAndCanBeRead() {
         let mounted = Mounted()
         mounted.clock.advance(by: Motion.AgentSample.noticeEntrance)
         #expect(mounted.showsToast)
@@ -95,9 +104,13 @@ struct AgentsDemoTests {
         mounted.select(Self.helper)
         mounted.clock.advance(by: Self.replay - 0.1)
         #expect(!mounted.screen.demo.showsNotice)
-        mounted.clock.advance(by: 0.1)
+        mounted.clock.advance(by: 0.11)
         #expect(mounted.screen.demo.showsNotice)
         #expect(mounted.selection == Self.helper)
+        mounted.clock.advance(by: Self.move - 0.1)
+        #expect(mounted.selection == Self.helper)
+        mounted.clock.advance(by: 0.11)
+        #expect(mounted.selection == Self.deploy)
     }
 
     @Test(ReducedMotion(enabled: true)) func aDismissedNoticeLeavesTheScreenAndReturns() {

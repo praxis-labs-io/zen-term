@@ -59,6 +59,10 @@ which macOS does not ship:
 brew install --cask font-jetbrains-mono-nerd-font
 ```
 
+On first launch, **Welcome to ZenTerm** shows how to work with panes, workspaces and
+agents. Close it to resume on the next launch, or choose **Skip Setup** to go to your
+session. **Help > Welcome to ZenTerm** replays the tour without changing your progress.
+
 ZenTerm updates itself from then on. The [docs](https://zenterm.io/docs) walk
 through the first hour.
 
@@ -75,7 +79,9 @@ sudo ln -s /Applications/ZenTerm.app/Contents/MacOS/zen /usr/local/bin/zen
 
 `zen setup claude`, `zen setup pi` and `zen setup agy` teach Claude Code, Pi and Antigravity
 to start helpers and long-running commands in panes and wait on them. Antigravity support is
-in beta. ZenTerm offers setup when it sees one of these agents start in a pane, and
+<<<<<<< HEAD
+in beta. The last step of the tour lets you choose which agents to connect.
+ZenTerm also offers setup when it sees one of these agents start in a pane, and
 Settings > Agents installs or removes each one. `--keep-edits` skips an integration you edited, and `--remove` uninstalls it.
 
 Start Antigravity with `zen agy` to let it run `zen` commands for that session without

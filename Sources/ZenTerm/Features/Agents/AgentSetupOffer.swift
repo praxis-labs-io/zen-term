@@ -11,8 +11,13 @@ final class AgentSetupOffer {
         case app, external
     }
 
+    private var isPaused = false
+    private var stopped = false
+    private var generation = 0
+    private var delayed: [ManagedAgent: AgentCodeSetup.Startup] = [:]
     private let defaults: UserDefaults
     private let checkStartup: StartupCheck
+    private var prompts: [ManagedAgent: () -> Void] = [:]
     private var checked: Set<ManagedAgent> = []
     private var inFlight: Set<ManagedAgent> = []
 
@@ -24,6 +29,24 @@ final class AgentSetupOffer {
     ) {
         self.defaults = defaults
         self.checkStartup = checkStartup
+    }
+
+    func pause() {
+        generation += 1
+        isPaused = true
+    }
+
+    func resume(report: (ManagedAgent, AgentCodeSetup.Startup) -> Void) {
+        guard isPaused, !stopped else { return }
+        isPaused = false
+        let updates = delayed
+        delayed.removeAll()
+        for (agent, startup) in updates { report(agent, startup) }
+    }
+
+    func stop() {
+        stopped = true
+        delayed.removeAll()
     }
 
     func identified(
@@ -42,20 +65,36 @@ final class AgentSetupOffer {
         _ agent: ManagedAgent, profile: Profile = .app,
         show: @escaping (AgentCodeSetup.Startup) -> Void
     ) {
-        guard !checked.contains(agent) else { return }
+        guard !stopped, !isPaused, !checked.contains(agent) else { return }
         if agent == .agy, profile == .external { return }
         guard inFlight.insert(agent).inserted else { return }
+        let generation = generation
         checkStartup(agent) { [weak self] result in
-            guard let self else { return }
+            guard let self, !stopped else { return }
             defer { inFlight.remove(agent) }
             switch result {
             case .success(let startup):
-                if isShown(startup, for: agent) { show(startup) }
-                checked.insert(agent)
+                switch startup {
+                case .updated, .updateFailed:
+                    checked.insert(agent)
+                    if isPaused { delayed[agent] = startup } else { show(startup) }
+                case .notInstalled, .edited, .current:
+                    guard self.generation == generation else { return }
+                    checked.insert(agent)
+                    if isShown(startup, for: agent) { show(startup) }
+                }
             case .failure(let error):
                 Log.warning("Could not check setup for \(agent.displayName): \(error.message)", category: .config)
             }
         }
+    }
+
+    func trackPrompt(for agent: ManagedAgent, dismiss: @escaping () -> Void) {
+        prompts[agent] = dismiss
+    }
+
+    func dismissPrompt(for agent: ManagedAgent) {
+        prompts.removeValue(forKey: agent)?()
     }
 
     func decline(_ agent: ManagedAgent) {

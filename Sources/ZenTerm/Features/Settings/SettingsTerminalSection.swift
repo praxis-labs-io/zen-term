@@ -67,6 +67,7 @@ final class SettingsTerminalSection: SettingsFormSection {
     }
 
     private func addShaderRow() {
+        registerScalarKey("cursor-shader")
         shaderTokens = [nil] + ShaderCatalog.bundled.map { $0.token }
         let selected = currentShaderIndex()
         let dropdown = Dropdown(items: shaderItems(selected: selected), selectedIndex: selected) {

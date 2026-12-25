@@ -902,6 +902,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   only where nothing is set up, or on a retry finishes its own install that stopped partway, and leaves every other
   state alone.
   `AgentOptIn.Setup` is what it calls, so the debug preview runs on an in-memory one.
+  `AgentSetupOffer` ignores starts during onboarding. A check in flight can report an update
+  or failure after dismissal but cannot revive a setup prompt.
 - **The Agents list is an agent queue: only agents are top-level, and it lists only what an
   agent owns.** `AgentFamilies` reads each row's `PaneRecord` parent and climbs through every
   live pane, rows or not (an agent, a shell or a program), to the topmost agent. A child lists
@@ -1403,7 +1405,7 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
 - **`ToolFloatCatalog.all` is `builtIns + GeneralConfig.current.floats`.** Scratch (⌘;)
   is the one built-in, one per tab. `scratch` is a reserved id, and its chord is edited on
   the Shortcuts card or in the palette. `ShortcutWriter` saves a config float's chord by replacing the `key:` field on its
-  `float =` line, and every other command's to a `keybind =` line.
+  `float =` line, and every other command's to a `keybind =` line. A shortcut recorder names a command that holds a captured shortcut and Return takes it in the same config write; menu shortcuts, unwritable keys and config tool-float shortcuts remain refused.
 - **`SessionFontSize.points`** is the running size, never persisted, bounded by
   `SessionFontSize.range`. It re-seeds inside `AppConfig.reload()` before the broadcast,
   only when `font-size` moved, and new surfaces are spawned with it.
@@ -1479,7 +1481,8 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
 - **A retired setting gets one toast, at the first launch whose config still holds it.**
   `RetiredSettingNotice` reads the config off-main and shows its toast in the key terminal
   window, else the frontmost one, once the launch windows are open, or in the next window to open
-  when none is, then records it in `UserDefaults`. It covers `session-persistence = false`
+  when none is, then records it in `UserDefaults`. The timed notice waits for onboarding to close.
+  It covers `session-persistence = false`
   and any `ssh-host` line. The `ssh-host` toast is sticky and, while a server runs, offers Add
   Machine (`WindowFormsCoordinator.offerAddMachine`), which opens the Add Machine card. It installs
   nothing on its own. The config keeps those lines: an unknown key loads with no diagnostic, and
@@ -2133,8 +2136,17 @@ reports none.
   tabs' recipes, as this Mac's does. A machine whose
   document, or copy, has a newer schema is in `newerLayouts` until it is removed, and
   `AppDelegate` renders every window's sidebar when that set changes.
+- **The GUI launch owns onboarding, not session restoration.** `OnboardingNavigation` records the
+  current screen on entry and completion on Skip or finish under one defaults key per tour
+  version. Help brings an open tour forward or starts a replay without that store.
+  `OnboardingPresentation` orders its own `ShowcaseWindow` before the launch windows, which
+  open behind it. A late layout replaces the focus fallback, not the tour.
+- **Showcase owns window focus and the lifetime of each mounted screen.** The onboarding
+  coordinator owns navigation and consent. Examples bind native views to isolated fixtures
+  and local `PageSurface` content, never to a live workspace, shell or agent. Input stays
+  in the tour window. Unmounting cancels the screen's timers and observations.
 - **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window
-  and never reads or writes the document. Otherwise `AppDelegate` opens no window until `TerminalServer.loadDocument` answers, and makes the
+  and never reads or writes the document. Otherwise `AppDelegate` waits for `TerminalServer.loadDocument` or its time budget before opening a terminal window, and makes the
   `LayoutSync` only after the restore, so its first write never replaces a layout it has
   not read. Each slot starts from the document and version the restore read, so a write another
   Mac made since then merges. Another machine's workspaces restore from `LayoutCopies` with this

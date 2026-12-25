@@ -1,11 +1,13 @@
 import AppKit
 
-class SettingsFormSection: SettingsSection {
+class SettingsFormSection: ResettableSettingsSection {
     var landing: SettingsLanding { .top }
     var footerHint: String? { nil }
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)?
+    var onReset: ((ConfirmPrompt, @escaping (Bool) -> Void, NSView) -> Void)?
 
+    private weak var resetAllButton: AppButton?
     private weak var resetAllMessage: ResetFlashLabel?
     private weak var footerHintLabel: NSTextField?
     private var rows: [LayoutRow] = []
@@ -22,6 +24,7 @@ class SettingsFormSection: SettingsSection {
     private var rowsStack: NSStackView?
     private var groupStack: NSStackView?
     private var lastGroup: NSView?
+    private var groupTitles: [String] = []
 
     func makeDetailView() -> NSView {
         rows = []
@@ -31,6 +34,7 @@ class SettingsFormSection: SettingsSection {
         refreshers = []
         integerKeys = []
         lastGroup = nil
+        groupTitles = []
 
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -44,6 +48,7 @@ class SettingsFormSection: SettingsSection {
 
         let resetAllButton = AppButton(title: "Reset \(navTitle)", variant: .muted)
         let resetAllMessage = ResetFlashLabel()
+        self.resetAllButton = resetAllButton
         self.resetAllMessage = resetAllMessage
         resetAllButton.isKeyboardFocusable = true
         resetAllButton.onArrowUp = { [weak self] in self?.moveFocus(-1) }
@@ -71,6 +76,7 @@ class SettingsFormSection: SettingsSection {
 
     func addGroup(_ title: String, _ build: () -> Void) {
         guard let stack = rowsStack else { return }
+        groupTitles.append(title)
         let group = SettingsGroup(title: title)
         stack.addArrangedSubview(group)
         group.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
@@ -273,10 +279,18 @@ class SettingsFormSection: SettingsSection {
         }
     }
     private func resetAll() {
-        let keys = Set(scalarKeys)
-        persist(
-            { try ConfigWriter.apply(removals: keys, configRoot: $0) }, reportKey: nil,
-            onSuccess: { [weak self] in self?.resetAllMessage?.flash("Defaults restored.") })
+        guard let resetAllButton else { return }
+        let plan = SettingsResetPlan(keys: Set(scalarKeys))
+        let prompt = SettingsResetPrompt.forPage(landing, groups: groupTitles)
+        onReset?(
+            prompt,
+            { [weak self] confirmed in
+                plan.resolve(confirmed: confirmed) { keys in
+                    self?.persist(
+                        { try ConfigWriter.apply(removals: keys, configRoot: $0) }, reportKey: nil,
+                        onSuccess: { [weak self] in self?.resetAllMessage?.flash("Defaults restored.") })
+                }
+            }, resetAllButton)
     }
 
     private final func persist(

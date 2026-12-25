@@ -13,6 +13,7 @@ enum BrandHalo {
 
     static func tint(_ halo: CAGradientLayer) {
         let chrome = Theme.current.chrome
-        halo.colors = [0.16, 0.06, 0].map { chrome.tint(chrome.accent, alpha: $0).cgColor }
+        let contrast = ShowcaseGradient(chrome).contrast
+        halo.colors = [0.16, 0.06, 0].map { chrome.tint(chrome.accent, alpha: $0 * contrast).cgColor }
     }
 }

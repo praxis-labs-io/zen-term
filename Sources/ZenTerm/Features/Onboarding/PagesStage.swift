@@ -1,6 +1,7 @@
 import AppKit
 
 final class PagesStage: NSView {
+    var onMotionChange: (() -> Void)?
     private let deck = SampleDeck()
     private let waiting = NSView()
     private let glass: SampleFrame
@@ -61,6 +62,7 @@ final class PagesStage: NSView {
     }
 
     @objc private func motionChanged() {
+        onMotionChange?()
         if Motion.isReduceMotionEnabled() { settle() }
     }
 

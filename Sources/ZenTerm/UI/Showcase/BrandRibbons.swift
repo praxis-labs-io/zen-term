@@ -53,7 +53,8 @@ final class BrandRibbons {
 
     func tint(_ chrome: ChromeTheme) {
         let accent = chrome.accent.nsColor.cgColor
-        ink.colors = [0.08, 0.72, 1].map { chrome.tint(chrome.accent, alpha: $0).cgColor }
+        let contrast = ShowcaseGradient(chrome).contrast
+        ink.colors = [0.08, 0.72, 1].map { chrome.tint(chrome.accent, alpha: $0 * contrast).cgColor }
         for dot in dust { dot.backgroundColor = accent }
         for (_, light) in lights { light.strokeColor = accent }
         spark.strokeColor = accent

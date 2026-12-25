@@ -7,9 +7,15 @@ final class AgentOptIn {
         let read: (ManagedAgent, @escaping Completion) -> Void
         let connect: (_ agent: ManagedAgent, _ resuming: Bool, @escaping Completion) -> Void
 
-        static let live = Setup(
-            read: { AgentCodeSetup.refresh($0, completion: $1) },
-            connect: { AgentCodeSetup.refresh($0, applying: .installIfMissing(resuming: $1), completion: $2) })
+        static func live(offers: AgentSetupOffer) -> Setup {
+            Setup(
+                read: { AgentCodeSetup.refresh($0, completion: $1) },
+                connect: { agent, resuming, completion in
+                    offers.dismissPrompt(for: agent)
+                    AgentCodeSetup.refresh(
+                        agent, applying: .installIfMissing(resuming: resuming), completion: completion)
+                })
+        }
     }
 
     enum Status: Equatable {

@@ -5,6 +5,20 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 struct SettingsLandingTests {
+    @Test func resetPlan_cancelDoesNotCallWriter() {
+        let plan = SettingsResetPlan(keys: ["theme", "accent-color", "pane-headers"])
+        var writes: [[String]] = []
+        plan.resolve(confirmed: false) { writes.append($0.sorted()) }
+        #expect(writes.isEmpty)
+    }
+
+    @Test func resetPlan_confirmPassesOnlyPageKeysToWriter() {
+        let plan = SettingsResetPlan(keys: ["theme", "accent-color", "pane-headers"])
+        var writes: [[String]] = []
+        plan.resolve(confirmed: true) { writes.append($0.sorted()) }
+        #expect(writes == [["accent-color", "pane-headers", "theme"]])
+    }
+
     @Test func mapsEachDiagnosticScopeToItsSection() {
         func landing(_ scope: ConfigDiagnostic.Scope) -> String? {
             SettingsLanding(scope).navTitle

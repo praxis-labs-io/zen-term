@@ -26,6 +26,7 @@ struct ShowcaseActionSkin {
 
     let size: Size
     let state: State
+    let softensLightGradient: Bool
     let chrome = Theme.current.chrome
 
     func base(in bounds: NSRect) {
@@ -59,11 +60,13 @@ struct ShowcaseActionSkin {
         defer { NSGraphicsContext.restoreGraphicsState() }
         path.addClip()
         let light = surface(chrome.fill(state == .hover ? .hover : .rest))
-        NSGradient(starting: light, ending: chrome.background.nsColor)?.draw(in: bounds, angle: -75)
-        let tint = chrome.tint(chrome.accent, alpha: ChromeTheme.border)
+        let gradient = ShowcaseGradient(chrome, enabled: softensLightGradient)
+        let (start, end) = gradient.stops(light, chrome.background.nsColor)
+        NSGradient(starting: start, ending: end)?.draw(in: bounds, angle: -75)
+        let tint = chrome.tint(chrome.accent, alpha: ChromeTheme.border * gradient.contrast)
         NSGradient(starting: tint, ending: chrome.tint(chrome.accent, alpha: 0))?.draw(
             in: bounds, relativeCenterPosition: NSPoint(x: 0.04, y: 0.1))
-        let shade = chrome.background.nsColor
+        let shade = gradient.highlight(chrome.background.nsColor)
         let lowerEdge = NSRect(x: 0, y: 0, width: bounds.width, height: Space.s6)
         NSGradient(starting: shade, ending: chrome.tint(chrome.background, alpha: 0))?.draw(in: lowerEdge, angle: 90)
         path.lineWidth = ChromeMetrics.Border.width * 2

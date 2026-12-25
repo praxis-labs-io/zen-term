@@ -75,9 +75,10 @@ struct ToolsDemoTests {
         try mounted.choose(.dock)
         #expect(mounted.chosen == .dock)
         #expect(mounted.screen.demo.scratch.nextDelay != nil)
-        mounted.clock.advance(by: 30)
+        mounted.clock.advance(by: Motion.Sample.interval)
         #expect(mounted.chosen == .dock)
-        #expect(!mounted.clock.hasPendingWork)
+        mounted.clock.advance(by: Motion.Sample.readingBeat + 0.01)
+        #expect(mounted.chosen == .scratch)
         mounted.lifetime.cancel()
     }
 
@@ -133,8 +134,10 @@ struct ToolsDemoTests {
         #expect(typed?.isEmpty == false)
         let remaining = mounted.screen.demo.scratch.remaining
         mounted.scratchButton.onClick()
-        mounted.clock.advance(by: 20)
+        mounted.clock.advance(by: Motion.Sample.interval)
         #expect(mounted.screen.demo.scratch.remaining == remaining)
+        mounted.clock.advance(by: Motion.Sample.readingBeat + 0.01)
+        #expect(mounted.screen.demo.place == .init(float: .scratch))
         try mounted.choose(.dock)
         #expect(mounted.screen.demo.scratch.terminals[0].input == typed)
         mounted.clock.advance(by: 20)
@@ -173,6 +176,11 @@ struct ToolsDemoTests {
         #expect(demo.isMinimized)
         #expect(demo.choice == .scratch)
         #expect(demo.scratch.remaining == whole)
+        #expect(demo.closed.contains(.scratch))
+        demo.choose(.lazygit)
+        #expect(demo.closed.contains(.scratch))
+        demo.choose(.scratch)
+        #expect(!demo.closed.contains(.scratch))
     }
 
     @Test func onlyScratchOffersToDock() {
@@ -218,6 +226,26 @@ struct ToolsDemoTests {
         #expect(third.screen.demo.scratch.remaining == 0)
         third.lifetime.cancel()
         #expect(!third.clock.hasPendingWork)
+    }
+
+    @Test(.scopedAppConfig) func theToolsKeycapNamesOnlyTheActionOnScreen() {
+        let settings = Chord(command: true, option: true, key: "s")
+        let scratch = Chord(command: true, shift: true, key: "j")
+        var config = GeneralConfig.builtIn
+        config.keymap = [settings: .openSettings, scratch: .toggleToolFloat(ToolFloat.scratch.id)]
+        AppConfig.state.general = config
+        #expect(ToolsDemo.Choice.lazygit.shortcut == settings.displayGlyph)
+        #expect(ToolsDemo.Choice.scratch.shortcut == scratch.displayGlyph)
+        #expect(ToolsDemo.Choice.dock.shortcut.isEmpty)
+        config.keymap[settings] = nil
+        AppConfig.state.general = config
+        #expect(ToolsDemo.Choice.lazygit.shortcut.isEmpty)
+        #expect(ToolsDemo.Choice.scratch.shortcut == scratch.displayGlyph)
+        config.keymap = [settings: .openSettings]
+        AppConfig.state.general = config
+        #expect(ToolsDemo.Choice.scratch.shortcut.isEmpty)
+        #expect(ToolsDemo.Choice.dock.shortcut.isEmpty)
+        #expect(ToolsDemo.Choice.lazygit.shortcut == settings.displayGlyph)
     }
 
     @Test(.scopedAppConfig) func theScratchKeycapFollowsTheKeymapAndFallsBackToTheToolbar() {

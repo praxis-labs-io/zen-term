@@ -35,6 +35,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         cardHeight.priority = .defaultHigh
         cardHeight.isActive = true
         embed(buildContent())
+        configureResetHandlers()
         selectSection(selectedIndex)
     }
 
@@ -59,6 +60,30 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
     private func hideSelectedSection() {
         if let mountedIndex, sections.indices.contains(mountedIndex) { sections[mountedIndex].sectionWillHide() }
+    }
+
+    private func configureResetHandlers() {
+        for section in sections {
+            guard let section = section as? ResettableSettingsSection else { continue }
+            section.onReset = { [weak self] prompt, decision, resetButton in
+                guard let self else { return }
+                self.confirm.present(
+                    ConfirmCard(
+                        prompt,
+                        onCancel: { [weak self, weak resetButton] in
+                            self?.confirm.dismiss {
+                                decision(false)
+                                self?.focus(resetButton)
+                            }
+                        },
+                        onConfirm: { [weak self, weak resetButton] in
+                            self?.confirm.dismiss {
+                                decision(true)
+                                self?.focus(resetButton)
+                            }
+                        }))
+            }
+        }
     }
 
     // In place, not via `selectSection`, which would cancel another window's armed keybind capture.

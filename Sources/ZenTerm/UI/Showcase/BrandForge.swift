@@ -4,12 +4,13 @@ final class BrandForge {
     private typealias Beat = Motion.Brand
     private var strokes: [CAShapeLayer] = []
     private let particles: [Particle]
+    private var clearance: Clearance?
     let layer = CALayer()
 
     init() {
         layer.bounds = CGRect(x: 0, y: 0, width: 512, height: 512)
         var sparks: [Particle] = []
-        for (index, path) in Self.mark().enumerated() {
+        for (index, path) in Self.mark(scale: ChromeMetrics.Brand.markScale).enumerated() {
             let trace = CAShapeLayer()
             trace.frame = layer.bounds
             trace.path = path
@@ -33,7 +34,10 @@ final class BrandForge {
         for particle in particles { layer.addSublayer(particle.dot) }
     }
 
-    func tint(_ accent: CGColor, shine: CGColor) {
+    func tint(_ chrome: ChromeTheme) {
+        let accent = chrome.accent.nsColor.cgColor
+        let shine = (chrome.background.isDark ? chrome.foreground : ChromeThemeDeriver.whiteGlyph).nsColor.cgColor
+        clearance = chrome.background.isDark ? nil : ShowcaseResources.current?.clearance
         for trace in strokes {
             trace.strokeColor = accent
             trace.shadowColor = accent
@@ -57,7 +61,10 @@ final class BrandForge {
             trace.lineWidth = width * Beat.mix(0.28, 1, progress)
         }
         let spread = CGSize(width: canvas.width / scale, height: min(440, canvas.height * 0.52) / scale)
-        for particle in particles { particle.draw(beat, spread: spread) }
+        for particle in particles {
+            particle.draw(beat, spread: spread)
+            clearance?.fade(particle.dot)
+        }
     }
 
     func release(_ beat: Motion.Brand, icon: CALayer) {
@@ -72,7 +79,10 @@ final class BrandForge {
             trace.opacity = Float(1 - dissolve)
             trace.lineWidth = ChromeMetrics.Brand.markWidth * (1 - dissolve)
         }
-        for particle in particles { particle.release(beat) }
+        for particle in particles {
+            particle.release(beat)
+            clearance?.fade(particle.dot)
+        }
     }
 
     private func align(with icon: CALayer) -> CGFloat {
@@ -154,8 +164,7 @@ final class BrandForge {
 
     // The icon/make-icon.swift centerlines in drawing order. Keep the short bevel between
     // the two lower-right arcs: the diagonal ends on that edge, not outside its rounded join.
-    private static func mark() -> [CGPath] {
-        let scale = ChromeMetrics.Brand.markScale
+    nonisolated static func mark(scale: CGFloat) -> [CGPath] {
         func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
             CGPoint(x: 256 + (x - 11.81554445) * scale, y: 256 + (y - 12) * scale)
         }
