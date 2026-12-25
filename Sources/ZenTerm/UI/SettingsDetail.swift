@@ -19,7 +19,7 @@ enum SettingsDetail {
             doc.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
             doc.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
             doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            rowsStack.topAnchor.constraint(equalTo: doc.topAnchor, constant: ChromeMetrics.Spacing.modalInsets.top),
+            rowsStack.topAnchor.constraint(equalTo: doc.topAnchor, constant: ChromeMetrics.Spacing.s4),
             rowsStack.leadingAnchor.constraint(
                 equalTo: doc.leadingAnchor, constant: ChromeMetrics.Spacing.modalInsets.left - outset),
             rowsStack.trailingAnchor.constraint(

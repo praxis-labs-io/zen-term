@@ -19,6 +19,7 @@ enum ChromeMetrics {
         static let controlInset = s10
         static let modalSectionGap = s12
         static let navSectionGap = s24
+        static let settingsNavSectionGap = s16
         static let modalInsets = NSEdgeInsets(top: s16, left: s20, bottom: s16, right: s20)
     }
 
@@ -95,6 +96,8 @@ enum ChromeMetrics {
 
     enum ControlWidth {
         static let number: CGFloat = 64
+        static let stepperValue: CGFloat = 56
+        static let stepperMax: CGFloat = 112
         static let text: CGFloat = 200
         static let list: CGFloat = 220
         static let paneTitleMin: CGFloat = 48
