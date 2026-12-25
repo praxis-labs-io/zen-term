@@ -13,6 +13,7 @@ final class SettingsMachinesSection: SettingsSection {
     var detailTitle: String { editor == nil ? navTitle : "Edit Machine" }
     var detailFooter: ModalActionBar? { editor == nil ? footer : nil }
     var isShowingOverlaidCard: Bool { editor?.isConfirmShowing ?? false }
+    var protectsDraftOnNavigation: Bool { editor != nil }
     var isBusy: Bool { editor?.isBusy ?? false }
     var editingMachineID: String? { editor?.machineID }
     var onDetailChromeChange: (() -> Void)?

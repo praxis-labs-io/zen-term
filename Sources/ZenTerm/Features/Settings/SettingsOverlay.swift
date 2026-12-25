@@ -282,10 +282,16 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             if entersDetail { enterDetail() }
             return
         }
-        leave { [weak self] in
+        let change = { [weak self] in
             self?.selectSection(index)
             if entersDetail { self?.enterDetail() }
         }
+        if protectsCurrentDraftOnNavigation { leave(through: change) } else { change() }
+    }
+
+    private var protectsCurrentDraftOnNavigation: Bool {
+        guard let mountedIndex, mountedIndex == selectedIndex else { return false }
+        return sections[mountedIndex].protectsDraftOnNavigation
     }
 
     private func selectSection(_ index: Int) {
@@ -313,6 +319,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         for subview in detailContainer.subviews { subview.removeFromSuperview() }
         let section = sections[index]
         detailStack = nil
+        detailFooterViews.removeAll()
         let detailView = section.makeDetailView()
         let headerView = ModalHeader(title: section.detailTitle)
         detailHeader = headerView
@@ -370,7 +377,8 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
     // A held arrow outpaces both a slide and a detail build, so the mark moves in place and the detail waits for the key to lift.
     private func repeatNav(_ delta: Int) {
-        guard !hasUnsavedChanges, !isBusy, !isShowingOverlaidCard else { return }
+        guard !isBusy, !isShowingOverlaidCard else { return }
+        guard !protectsCurrentDraftOnNavigation || !hasUnsavedChanges else { return }
         let current = navRows.firstIndex { KeyboardFocus.isFocused($0, in: window) }
         guard let next = KeyboardFocus.step(from: current, delta: delta, count: navRows.count, wrap: false)
         else { return }

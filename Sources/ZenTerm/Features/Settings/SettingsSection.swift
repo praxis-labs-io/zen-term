@@ -7,6 +7,7 @@ protocol SettingsSection: AnyObject {
     var detailFooter: ModalActionBar? { get }
     var onDetailChromeChange: (() -> Void)? { get set }
     var isShowingOverlaidCard: Bool { get }
+    var protectsDraftOnNavigation: Bool { get }
     var isBusy: Bool { get }
     var hasUnsavedChanges: Bool { get }
     var onExitToNav: (() -> Void)? { get set }
@@ -26,6 +27,7 @@ extension SettingsSection {
     var detailTitle: String { landing == .support ? "Report an Issue" : navTitle }
     var detailFooter: ModalActionBar? { footer }
     var isShowingOverlaidCard: Bool { false }
+    var protectsDraftOnNavigation: Bool { false }
     var isBusy: Bool { false }
     var onDetailChromeChange: (() -> Void)? {
         get { nil }

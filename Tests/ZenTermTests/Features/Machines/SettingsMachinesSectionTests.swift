@@ -109,6 +109,7 @@ struct SettingsMachinesSectionTests {
 
         #expect(shown.cards.isEmpty)
         #expect(section.editingMachineID == "c2")
+        #expect(section.protectsDraftOnNavigation)
     }
 
     @Test func theStopsAreTheRows_thenTheSameAddButtonAfterARebuild() throws {
