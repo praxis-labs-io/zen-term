@@ -184,9 +184,8 @@ split off mid-line is a prompt continuation, never a second start.
 **Logging.** `Log` tees to `os.Logger` and `~/Library/Logs/ZenTerm/zen-term.log`
 (off-main; `debug` lines only with `debug = true` or `ZENTERM_LOG_VERBOSE=1`). Each build
 flavor other than the installed app writes `zen-term-<flavor>.log`, so builds running
-together never interleave. Export Diagnostics (`DiagnosticsBundleBuilder`) and Report an
-Issue (`ReportIssueOverlay`) share `SystemReport`, and never carry the environment or
-config. The bundle adds the app's server session's `core.log`, `holder.log` and a
+together never interleave. Export Diagnostics (`DiagnosticsBundleBuilder`) and the Support page
+(`SettingsSupportSection`) share `SystemReport`, and never carry the environment or config. The bundle adds the app's server session's `core.log`, `holder.log` and a
 `terminals.json` cut to the record fields `DiagnosticsBundleBuilder` lists, so no command
 line, folder, environment or typed input leaves the machine. With the server in use it also
 adds `status.txt`, `ServerEndpoint.statusReport`: the core's version, pid and executable path,

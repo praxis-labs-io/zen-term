@@ -585,7 +585,7 @@
 #
 # These actions ship with no shortcut:
 #   check_for_updates    runs a manual update check
-#   report_issue         opens the Report an Issue composer
+#   report_issue         opens Settings on the Support page
 #   new_tool_float       opens the form that adds a tool float
 #   keep_awake           holds the Mac awake until you turn it off
 #   keep_awake_off       ends this Mac's holds, its panes' too

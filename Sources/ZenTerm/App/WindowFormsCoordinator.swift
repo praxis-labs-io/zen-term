@@ -274,31 +274,30 @@ final class WindowFormsCoordinator {
         }
     }
 
-    // The Help menu bypasses the window's confirm gate.
+    // The Help menu opens the report form in Settings and keeps its draft there.
     func openReportIssue() {
         if isConfirmOpen { return }
-        if owner.modal?.kind == .reportIssue {
-            owner.closeModal()
+        if let overlay = owner.modal?.overlay as? SettingsOverlay {
+            overlay.show(landing: .support)
             return
         }
         if owner.modal != nil { owner.closeModal() }
-        let overlay = ReportIssueOverlay(
+        openSettings(landing: .support)
+    }
+
+    func openSettings(landing: SettingsLanding = .top, focusingMachine focus: String? = nil) {
+        if let settings = owner.modal?.overlay as? SettingsOverlay {
+            settings.cancel()
+            return
+        }
+        let supportSection = SettingsSupportSection(
             report: .current(),
             onOpenURL: { [weak owner] url in
                 guard NSWorkspace.shared.open(url) else { return "Couldn't open your browser." }
                 owner?.closeModal()
                 return nil
             },
-            onExportDiagnostics: { [weak owner] in owner?.exportDiagnostics() },
-            onCancel: { [weak owner] in owner?.closeModal() })
-        owner.presentModal(overlay, kind: .reportIssue)
-    }
-
-    func openSettings(landing: SettingsLanding = .top, focusingMachine focus: String? = nil) {
-        if owner.modal?.kind == .settings {
-            owner.closeModal()
-            return
-        }
+            onExportDiagnostics: { [weak owner] in owner?.exportDiagnostics() })
         let toolsSection = SettingsToolsSection()
         toolsSection.onEditFloat = { [weak self] float in self?.openToolFloatForm(editing: float) }
         toolsSection.onReorder = { [weak self] moved, delta, done in
@@ -329,6 +328,7 @@ final class WindowFormsCoordinator {
             machinesSection,
             workspacesSection,
             toolsSection,
+            supportSection,
         ]
         let overlay = SettingsOverlay(
             sections: sections,
@@ -336,7 +336,6 @@ final class WindowFormsCoordinator {
             initialSection: sections.firstIndex { $0.landing == landing } ?? 0,
             onClose: { [weak owner] in owner?.closeModal() }
         )
-        overlay.onReportIssue = { [weak self] in self?.openReportIssue() }
         owner.presentModal(overlay, kind: .settings)
     }
 
