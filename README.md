@@ -81,7 +81,7 @@ sudo ln -s /Applications/ZenTerm.app/Contents/MacOS/zen /usr/local/bin/zen
 to start helpers and long-running commands in panes and wait on them. Antigravity support is
 in beta. The last step of the tour lets you choose which agents to connect.
 ZenTerm also offers setup when it sees one of these agents start in a pane, and
-Settings > General installs or removes each one. `--keep-edits` skips an integration you edited, and `--remove` uninstalls it.
+Settings > Agents installs or removes each one. `--keep-edits` skips an integration you edited, and `--remove` uninstalls it.
 
 Start Antigravity with `zen agy` to let it run `zen` commands for that session without
 prompting. Your own permission rules still apply.
