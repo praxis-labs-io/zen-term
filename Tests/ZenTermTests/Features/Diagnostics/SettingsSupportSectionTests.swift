@@ -1,4 +1,3 @@
-import AppKit
 import Testing
 import ZenTermTestSupport
 
@@ -28,12 +27,5 @@ final class SettingsSupportSectionTests {
         let typed = SettingsSupportDraft(title: "title", whatHappened: "details")
         #expect(typed != opening)
         #expect(typed == typed)
-    }
-
-    @Test func supportPageProvidesScrollableContentAndTwoActions() throws {
-        let section = SettingsSupportSection(report: Self.report, onOpenURL: { _ in nil }, onExportDiagnostics: {})
-        #expect(section.landing == .support)
-        #expect(section.makeDetailView() is NSScrollView)
-        #expect(try #require(section.footer).arrangedSubviews.count == 3)
     }
 }

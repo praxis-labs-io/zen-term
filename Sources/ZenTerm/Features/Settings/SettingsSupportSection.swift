@@ -108,7 +108,10 @@ final class SettingsSupportSection: SettingsSection {
     }
 
     private func buildFooter() {
-        exportButton.onTap = { [weak self] in self?.onExportDiagnostics() }
+        exportButton.onTap = { [weak self] in
+            guard let self, !self.isDismissing else { return }
+            self.onExportDiagnostics()
+        }
         openButton.onTap = { [weak self] in self?.submit() }
         for button in [exportButton, openButton] {
             button.isKeyboardFocusable = true
