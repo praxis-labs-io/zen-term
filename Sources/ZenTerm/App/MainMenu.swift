@@ -3,7 +3,7 @@ import AppKit
 /// `MenuShortcuts` reads this menu and refuses any keymap bind that lands on one of its key equivalents.
 enum MainMenu {
     /// Edit items take AppKit selectors with no target, so a focused field editor serves them ahead of the window.
-    static func install() {
+    static func install(onboarding: OnboardingPresentation? = nil) {
         let main = NSMenu()
 
         let appItem = NSMenuItem()
@@ -81,6 +81,10 @@ enum MainMenu {
         main.addItem(helpItem)
         let helpMenu = NSMenu(title: "Help")
         helpItem.submenu = helpMenu
+        helpMenu.addItem(
+            withTitle: "Welcome to ZenTerm", action: #selector(OnboardingPresentation.replay(_:)), keyEquivalent: ""
+        ).target = onboarding
+        helpMenu.addItem(.separator())
         helpMenu.addItem(
             withTitle: "Report an Issue…",
             action: #selector(AppDelegate.reportAnIssue(_:)),

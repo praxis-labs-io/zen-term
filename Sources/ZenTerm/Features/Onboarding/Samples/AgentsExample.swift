@@ -18,11 +18,11 @@ final class AgentsExample {
     private var cancelNotice: MainClock.Cancel?
     private var cancelReplay: MainClock.Cancel?
     private var isInSight = true
-    private lazy var tour = SampleTour(
+    private(set) lazy var tour = SampleTour(
         clock: clock, every: { [weak self] in self?.nextMove }, advance: { [weak self] in self?.advance() })
 
     private var demo: AgentsDemo { read() }
-    private var nextMove: TimeInterval? { demo.beat?.delay }
+    private var nextMove: TimeInterval? { demo.isNoticeDismissed ? nil : demo.beat?.delay }
 
     init(
         clock: MainClock, read: @escaping () -> AgentsDemo, write: @escaping ((inout AgentsDemo) -> Void) -> Void
@@ -90,7 +90,7 @@ final class AgentsExample {
     private func select(_ index: Int) {
         let edge = edge(to: index)
         write { $0.select(index) }
-        tour.cancel()
+        tour.interact()
         show(from: edge)
     }
 
@@ -120,7 +120,7 @@ final class AgentsExample {
 
     private func dismissNotice() {
         write { $0.dismissNotice() }
-        tour.cancel()
+        tour.interact()
         syncNotice(after: 0)
         scheduleReplay()
     }
@@ -134,6 +134,7 @@ final class AgentsExample {
             guard let self else { return }
             write { $0.replayNotice() }
             syncNotice(after: 0)
+            tour.restart()
         }
     }
 
@@ -211,7 +212,7 @@ final class AgentsExample {
         let float = SurfaceFloatOverlay(
             content: transcript, widthFraction: ChromeMetrics.AgentSample.floatWidthShare,
             heightFraction: ChromeMetrics.AgentSample.floatHeightShare, contentInset: ChromeMetrics.Spacing.s10,
-            cornerRadius: ChromeMetrics.Radius.surface, header: header
+            cornerRadius: ChromeMetrics.Radius.surface, header: header, isolatesLightShadow: true
         ) { [weak self] in self?.select(parent) }
         layout.open(float, from: animated ? home : nil)
     }
@@ -262,7 +263,7 @@ final class AgentsExample {
     }
 
     private var noticeHasKeyboard: Bool {
-        notice.actionStops.contains { KeyboardFocus.isFocused($0, in: stage.window) }
+        tour.usesKeyboard && notice.actionStops.contains { KeyboardFocus.isFocused($0, in: stage.window) }
     }
 
     // The notice goes away under the answer that was given, so the keyboard moves off it first. A click leaves it

@@ -102,50 +102,41 @@ extension WorkspacesDemo {
                         SampleTerminal(),
                     ],
                     steps: [
-                        .init(delay: 1.1, action: .type("Add uptime to the status page")),
-                        .init(delay: 0.25, action: .submit),
-                        .init(delay: 0.2, action: .add(.working("Reading src/StatusPage.tsx…"))),
+                        .init(delay: 0.65, action: .type("Add uptime to the status page")),
+                        .init(delay: 0.16, action: .submit),
+                        .init(delay: 0.12, action: .add(.working("Reading src/StatusPage.tsx…"))),
                         .init(
-                            delay: 0.55,
+                            delay: 0.28,
                             action: .write([
                                 [.init(text: "● Read(src/api/checks.ts)", tone: .strong)],
                                 [.init(text: "  Found 30 days of checks", tone: .subtle)],
                             ])),
-                        .init(delay: 0.7, action: .openDrawer),
-                        .init(delay: 0.5, pane: 1, action: .type("pnpm dev")),
-                        .init(delay: 0.2, pane: 1, action: .submit),
+                        .init(delay: 0.5, action: .openDrawer),
+                        .init(delay: 0.4, pane: 1, action: .type("pnpm dev")),
+                        .init(delay: 0.15, pane: 1, action: .submit),
                         .init(
-                            delay: 0.5, pane: 1,
+                            delay: 0.18, pane: 1,
                             action: .write([
                                 [.init(text: "> pulse@0.1.0 dev /Users/sam/Dev/pulse")], [.init(text: "> next dev")],
                             ])),
                         .init(
-                            delay: 0.5, pane: 1,
+                            delay: 0.17, pane: 1,
                             action: .write([
                                 [], [.init(text: "▲ Next.js 16.1.6", tone: .product), .init(text: " (Turbopack)")],
                                 [.init(text: "- Local:         http://localhost:3000")],
                                 [.init(text: "- Network:       http://192.0.2.10:3000")],
                                 [.init(text: "- Environments:  .env.local")],
                             ])),
-                        .init(delay: 0.3, pane: 1, action: .write([[], passed("Starting...")])),
+                        .init(delay: 0.15, pane: 1, action: .write([[], passed("Starting...")])),
                         .init(
-                            delay: 0.4,
+                            delay: 0.2,
                             action: .write([
                                 [.init(text: "● Update(src/StatusPage.tsx)", tone: .strong)],
                                 [.init(text: "  + <UptimeChart days={30} />", tone: .success)],
                             ])),
-                        .init(delay: 0.7, pane: 1, action: .write([passed("Ready in 1108ms")])),
-                        .init(delay: 0.7, pane: 1, action: .write([passed("Compiled in 84ms")])),
-                        .init(delay: 0.4, action: .add(.reply("Added 30-day uptime to src/StatusPage.tsx."))),
-                        .init(delay: 0.6, action: .type("Check the incident feed too.")),
-                        .init(delay: 0.2, action: .submit),
-                        .init(
-                            delay: 0.35, pane: 1,
-                            action: .write([
-                                request("09:41:05", "/incidents"),
-                                [.init(text: "  2 records · 38 ms", tone: .subtle)],
-                            ])),
-                        .init(delay: 0.45, action: .add(.reply("Two resolved incidents. Uptime is 99.98%."))),
+                        .init(delay: 0.25, pane: 1, action: .write([passed("Ready in 450ms")])),
+                        .init(delay: 0.2, pane: 1, action: .write([passed("Compiled in 84ms")])),
+                        .init(delay: 0.24, action: .add(.reply("Added 30-day uptime to src/StatusPage.tsx."))),
                     ])),
             shell(
                 "Tests", at: "~/Dev/pulse", typing: "pnpm test",
@@ -214,24 +205,24 @@ extension WorkspacesDemo {
                         SampleTerminal(),
                     ],
                     steps: [
-                        .init(delay: 0.5, action: .add(.reply("I'll watch failures and recovery on build-box."))),
-                        .init(delay: 0.8, action: .split),
-                        .init(delay: 0.5, pane: 1, action: .type("npm run test:watch")),
-                        .init(delay: 0.2, pane: 1, action: .submit),
+                        .init(delay: 0.36, action: .add(.reply("I'll watch failures and recovery on build-box."))),
+                        .init(delay: 0.65, action: .split),
+                        .init(delay: 0.4, pane: 1, action: .type("npm run test:watch")),
+                        .init(delay: 0.16, pane: 1, action: .submit),
                         .init(
-                            delay: 0.3, pane: 1,
+                            delay: 0.2, pane: 1,
                             action: .write([
                                 [.init(text: "> vitest --watch tests/api", tone: .subtle)]
                             ])),
-                        .init(delay: 0.7, pane: 1, action: .write([passed("Notify on the third failure")])),
-                        .init(delay: 0.5, pane: 1, action: .write([passed("Check recovery after an outage")])),
+                        .init(delay: 0.28, pane: 1, action: .write([passed("Notify on the third failure")])),
+                        .init(delay: 0.2, pane: 1, action: .write([passed("Check recovery after an outage")])),
                         .init(
-                            delay: 0.4, pane: 1,
+                            delay: 0.17, pane: 1,
                             action: .write([
                                 [], [.init(text: "2 passed", tone: .success), .init(text: " on build-box")],
                                 [.init(text: "Watching for changes", tone: .subtle)],
                             ])),
-                        .init(delay: 0.6, action: .add(.reply("Both API tests pass on build-box."))),
+                        .init(delay: 0.26, action: .add(.reply("Both API tests pass on build-box."))),
                     ])),
             Tab(
                 title: "Server logs", headers: [program("docker", at: "~/src/pulse-api")],
@@ -303,10 +294,10 @@ extension WorkspacesDemo {
             session: SampleSession(
                 [SampleTerminal(blocks: lines.isEmpty ? [] : [.output(lines)])],
                 steps: [
-                    .init(delay: 0.6, action: .type(command)), .init(delay: 0.25, action: .submit),
+                    .init(delay: 0.4, action: .type(command)), .init(delay: 0.18, action: .submit),
                 ]
                     + output.enumerated().map { index, line in
-                        SampleSession.Step(delay: index == 0 ? 0.4 : 0.16, action: .write([line]))
+                        SampleSession.Step(delay: index == 0 ? 0.24 : 0.11, action: .write([line]))
                     } + [
                         .init(delay: 0.1, action: .prompt)
                     ]))

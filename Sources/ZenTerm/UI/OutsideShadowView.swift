@@ -3,12 +3,16 @@ import AppKit
 // A layer shadow fills `shadowPath` under the card, which washes a see-through card, so the card is clipped out at draw time.
 final class OutsideShadowView: NSView {
     private let tier: FloatShadow.Tier
+    // On light glass the cutout and opaque caster overlap at antialiased pixels. Move the caster offscreen
+    // and shift its shadow back so only the blur can reach the edge.
+    private let isolatesLightShadow: Bool
     private(set) var color: NSColor
     var outset: CGFloat = 0 { didSet { needsDisplay = true } }
     private var edges: [NSLayoutConstraint] = []
     var cornerRadius: CGFloat = 0 { didSet { needsDisplay = true } }
 
-    init(tier: FloatShadow.Tier) {
+    init(tier: FloatShadow.Tier, isolatesLightShadow: Bool = false) {
+        self.isolatesLightShadow = isolatesLightShadow
         self.tier = tier
         color = FloatShadow.color(tier)
         super.init(frame: .zero)
@@ -48,8 +52,14 @@ final class OutsideShadowView: NSView {
         context.addRect(bounds)
         context.addPath(path)
         context.clip(using: .evenOdd)
-        let cast = FloatShadow.cast(tier, on: Theme.current.chrome.background)
-        context.setShadow(offset: cast.offset, blur: cast.blur * FloatShadow.contextBlurScale, color: color.cgColor)
+        let background = Theme.current.chrome.background
+        let cast = FloatShadow.cast(tier, on: background)
+        var drop = cast.offset
+        if isolatesLightShadow && !background.isDark {
+            context.translateBy(x: -bounds.width, y: 0)
+            drop.width += bounds.width
+        }
+        context.setShadow(offset: drop, blur: cast.blur * FloatShadow.contextBlurScale, color: color.cgColor)
         // swiftlint:disable:next raw_alpha - the card is clipped out, so only the fill's full opacity sets the shadow strength
         context.setFillColor(color.withAlphaComponent(1).cgColor)
         context.addPath(path)

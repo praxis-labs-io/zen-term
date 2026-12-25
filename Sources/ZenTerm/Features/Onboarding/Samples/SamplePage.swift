@@ -14,11 +14,9 @@ final class SamplePage: NSView {
 
     private weak var tour: SampleTour?
     private weak var demo: NSView?
-    private weak var selector: NSView?
     private lazy var visibility = SampleVisibility(of: demo ?? self) { [weak self] in
         self?.tour?.hold(.hidden, !$0)
     }
-    private var area: NSTrackingArea?
 
     func pause(_ tour: SampleTour) { self.tour = tour }
 
@@ -32,25 +30,14 @@ final class SamplePage: NSView {
     }
 
     @objc private func updateFocus() {
-        guard let first = window?.firstResponder as? NSView else { return tour?.hold(.focus, false) ?? () }
-        tour?.hold(.focus, first.isDescendant(of: self))
+        guard let first = window?.firstResponder as? NSView else { return tour?.focusChanged(false) ?? () }
+        tour?.focusChanged(first.isDescendant(of: self))
     }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        guard let tour, let window, let demo else { return }
-        visibility.refresh()
-        if let area { removeTrackingArea(area) }
-        let zone = demo.frame.union(selector?.frame ?? demo.frame).intersection(visibleRect)
-        guard !zone.isEmpty else { return tour.hold(.pointer, false) }
-        let area = NSTrackingArea(rect: zone, options: [.mouseEnteredAndExited, .activeAlways], owner: self)
-        addTrackingArea(area)
-        self.area = area
-        tour.hold(.pointer, zone.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)))
+        if tour != nil { visibility.refresh() }
     }
-
-    override func mouseEntered(with event: NSEvent) { tour?.hold(.pointer, true) }
-    override func mouseExited(with event: NSEvent) { tour?.hold(.pointer, false) }
 
     convenience init(_ title: String, subtitle: String, example: NSView, selector: NSView? = nil) {
         self.init(heading: ShowcaseHeading(title, subtitle: subtitle), example: example, selector: selector)
@@ -59,7 +46,6 @@ final class SamplePage: NSView {
     init(heading: NSView, example: NSView, selector: NSView?) {
         super.init(frame: .zero)
         demo = example
-        self.selector = selector
         for view in [heading, example, selector].compactMap({ $0 }) {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)

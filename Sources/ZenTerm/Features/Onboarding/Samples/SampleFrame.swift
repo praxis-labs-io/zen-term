@@ -6,10 +6,14 @@ final class SampleFrame: NSView, ThemeReapplying {
     private static let radius = ChromeMetrics.Radius.surface + ChromeMetrics.windowGutter
     private static let translucency: Float = 0.7
 
-    private let shadowView = OutsideShadowView(tier: .float)
-    private let surface = LitGlassView(radius: radius, glow: .bottomLeft, translucency: translucency)
+    private let shadowView = OutsideShadowView(tier: .float, isolatesLightShadow: true)
+    private let surface = LitGlassView(
+        radius: radius, glow: .bottomLeft, translucency: translucency, shadesLightBackground: true)
 
-    init(_ parts: [NSView]) {
+    private let focused: Bool
+
+    init(_ parts: [NSView], focused: Bool = false) {
+        self.focused = focused
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         for part in parts { surface.addSubview(part) }
@@ -27,6 +31,12 @@ final class SampleFrame: NSView, ThemeReapplying {
         shadowView.reapplyTheme()
         shadowView.surround(self)
         surface.reapplyTheme()
+        if focused {
+            let chrome = Theme.current.chrome
+            surface.layer?.backgroundColor = chrome.background.nsColor.cgColor
+            surface.layer?.borderWidth = ChromeMetrics.Border.width
+            surface.layer?.borderColor = chrome.accent.nsColor.cgColor
+        }
     }
 
     private func place(_ view: NSView, outset: CGFloat) {

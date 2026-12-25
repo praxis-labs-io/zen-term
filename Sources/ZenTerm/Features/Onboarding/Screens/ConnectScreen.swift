@@ -13,7 +13,7 @@ final class ConnectScreen: OnboardingScreen {
     func mount(_ context: OnboardingScreenContext) -> ShowcaseWindow.Composition {
         let heading = ShowcaseHeading(
             "Connect your agents",
-            subtitle: "With the zen CLI, agents can open panes and pages and start helpers.")
+            subtitle: "With the zen CLI, agents can run commands, start helpers and message each other.")
         let rows = ManagedAgent.allCases.enumerated().map { index, agent in
             AgentOptInRow(agent: agent, optIn: optIn, separated: index > 0)
         }

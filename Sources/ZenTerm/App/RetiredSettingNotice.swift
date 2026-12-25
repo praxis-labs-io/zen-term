@@ -12,12 +12,17 @@ final class RetiredSettingNotice {
 
     private let setting: Setting
     private let defaults: UserDefaults
+    private let canShow: () -> Bool
     private let show: (ToastContent) -> Bool
     private var toast: ToastContent?
     private var launchWindowsOpen = false
     private var shownThisLaunch = false
 
-    init(_ setting: Setting, defaults: UserDefaults = .standard, show: @escaping (ToastContent) -> Bool) {
+    init(
+        _ setting: Setting, defaults: UserDefaults = .standard, canShow: @escaping () -> Bool = { true },
+        show: @escaping (ToastContent) -> Bool
+    ) {
+        self.canShow = canShow
         self.setting = setting
         self.defaults = defaults
         self.show = show
@@ -50,11 +55,12 @@ final class RetiredSettingNotice {
     }
 
     func windowHoldingItClosed() {
+        shownThisLaunch = false
         surface()
     }
 
     private func surface() {
-        guard let toast, show(toast) else { return }
+        guard let toast, canShow(), show(toast) else { return }
         shownThisLaunch = true
         defaults.set(true, forKey: setting.shownKey)
     }

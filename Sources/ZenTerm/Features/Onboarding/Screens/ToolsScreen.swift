@@ -59,14 +59,13 @@ final class ToolsScreen: NSObject, OnboardingScreen {
             let opening = SampleTour(
                 clock: clock, every: { [weak self] in self?.cancelOpening == nil ? nil : Motion.Sample.arrival },
                 advance: { [weak self] in self?.open() })
-            tour.onHold = { [weak opening] held in opening?.hold(.pointer, held) }
+            tour.onHold = { [weak opening] held in opening?.hold(.interaction, held) }
             opening.target = { [weak stage, weak self] in stage?.target(self?.demo.choice ?? .lazygit) }
             opening.start(after: Motion.Sample.arrival)
             cancelOpening = { opening.cancel() }
-            if context.direction == .forward, demo.running.isEmpty {
-                tour.start(after: Motion.Sample.arrival + Motion.Sample.interval)
-            }
         }
+        tour.start(after: nextDelay.map { Motion.Sample.arrival + $0 })
+        _ = SampleInput(tour, in: [stage, selector], lifetime: context.lifetime)
         context.lifetime.onCancel { [self] in
             tour.cancel()
             self.tour = nil
@@ -85,7 +84,10 @@ final class ToolsScreen: NSObject, OnboardingScreen {
     }
 
     private var nextChoice: ToolsDemo.Choice {
-        switch demo.choice {
+        if demo.isMinimized, demo.choice == .scratch {
+            return demo.running.contains(.scratch) ? .scratch : .lazygit
+        }
+        return switch demo.choice {
         case .lazygit, .dock: .scratch
         case .scratch: returningFromDock ? .lazygit : .dock
         }
@@ -93,6 +95,7 @@ final class ToolsScreen: NSObject, OnboardingScreen {
 
     private var nextDelay: TimeInterval? {
         if nextChoice == .dock, demo.scratch.nextDelay != nil { return nil }
+        if demo.closed.contains(nextChoice == .lazygit ? .lazygit : .scratch) { return nil }
         return Motion.Sample.interval
     }
 
@@ -122,7 +125,8 @@ final class ToolsScreen: NSObject, OnboardingScreen {
 
     private func choose(_ choice: ToolsDemo.Choice) {
         guard !isSyncingSelector else { return }
-        tour?.cancel()
+        tour?.interact()
+        returningFromDock = false
         guard cancelOpening != nil || choice != demo.choice || demo.isMinimized else { return }
         demo.choose(choice)
         open()
@@ -130,7 +134,8 @@ final class ToolsScreen: NSObject, OnboardingScreen {
 
     private func handle(_ action: ToolsStage.Action) {
         if case .dockedFromEdge = action { return scratchLanded() }
-        tour?.cancel()
+        tour?.interact()
+        returningFromDock = false
         apply(action)
     }
 
@@ -171,7 +176,7 @@ final class ToolsScreen: NSObject, OnboardingScreen {
         let transcript = scratchPlayer.play(demo.scratch) { [weak self] in
             self?.demo.scratch = $0
             self?.played()
-            if $0.nextDelay == nil {
+            if $0.nextDelay == nil, self?.nextChoice == .dock {
                 self?.tour?.restart(after: Motion.Sample.readingBeat + Motion.Sample.cue)
             }
         }[0]
