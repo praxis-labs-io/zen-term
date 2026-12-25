@@ -1,5 +1,26 @@
 import AppKit
 
+final class SettingsSupportActions {
+    var isDismissing = false
+    private let openURL: (URL) -> String?
+    private let export: () -> Void
+
+    init(openURL: @escaping (URL) -> String?, export: @escaping () -> Void) {
+        self.openURL = openURL
+        self.export = export
+    }
+
+    func submit(draft: SettingsSupportDraft, report: SystemReport) -> String? {
+        guard !isDismissing, let issue = draft.issue(report: report) else { return nil }
+        return openURL(issue.url)
+    }
+
+    func exportDiagnostics() {
+        guard !isDismissing else { return }
+        export()
+    }
+}
+
 struct SettingsSupportDraft: Equatable {
     var title: String
     var whatHappened: String
@@ -23,8 +44,7 @@ final class SettingsSupportSection: SettingsSection {
     var onExitToNav: (() -> Void)?
 
     private let report: SystemReport
-    private let onOpenURL: (URL) -> String?
-    private let onExportDiagnostics: () -> Void
+    private let actions: SettingsSupportActions
     private let titleField = FieldBox(placeholder: "A short summary")
     private let whatHappened = TextAreaBox(placeholder: "What went wrong, and what you expected instead")
     private let errorLabel = FormErrorLabel(maximumLines: 3)
@@ -48,8 +68,7 @@ final class SettingsSupportSection: SettingsSection {
         onOpenURL: @escaping (URL) -> String?, onExportDiagnostics: @escaping () -> Void
     ) {
         self.report = report
-        self.onOpenURL = onOpenURL
-        self.onExportDiagnostics = onExportDiagnostics
+        actions = SettingsSupportActions(openURL: onOpenURL, export: onExportDiagnostics)
         openingInputs = SettingsSupportDraft(title: "", whatHappened: "")
         footer = nil
         buildFooter()
@@ -66,7 +85,7 @@ final class SettingsSupportSection: SettingsSection {
         whatHappened.onChange = { [weak self] in self?.refreshValidity() }
         whatHappened.onArrowUp = { [weak self] in self?.moveVertical(-1) }
         whatHappened.onArrowDown = { [weak self] in self?.moveVertical(1) }
-        whatHappened.onTab = { [weak self] in self?.focus(self?.openButton) }
+        whatHappened.onTab = { [weak self] in self?.focus(self?.exportButton) }
         whatHappened.onBacktab = { [weak self] in self?.moveTab(-1) }
         whatHappened.onSubmit = { [weak self] in self?.submit() }
         let whatGroup = LabeledField(caption: SectionCaption("What happened", required: true), control: whatHappened)
@@ -99,7 +118,10 @@ final class SettingsSupportSection: SettingsSection {
 
     func detailStops() -> [NSView] { [titleField.field, whatHappened.textView, exportButton, openButton] }
     func sectionWillHide() {}
-    func sectionWillDismiss() { isDismissing = true }
+    func sectionWillDismiss() {
+        isDismissing = true
+        actions.isDismissing = true
+    }
     func reapplyTheme() {
         let chrome = Theme.current.chrome
         envText.textColor = chrome.ink(.muted)
@@ -109,8 +131,7 @@ final class SettingsSupportSection: SettingsSection {
 
     private func buildFooter() {
         exportButton.onTap = { [weak self] in
-            guard let self, !self.isDismissing else { return }
-            self.onExportDiagnostics()
+            self?.actions.exportDiagnostics()
         }
         openButton.onTap = { [weak self] in self?.submit() }
         for button in [exportButton, openButton] {
@@ -171,8 +192,7 @@ final class SettingsSupportSection: SettingsSection {
         errorLabel.clear()
         let validation = validate(submitting: true)
         guard validation.isValid else { return validation.revealFirstInvalid() }
-        guard let issue = inputs.issue(report: report) else { return }
-        if let failure = onOpenURL(issue.url) {
+        if let failure = actions.submit(draft: inputs, report: report) {
             errorLabel.show(failure)
             focus(openButton)
         }

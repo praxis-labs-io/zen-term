@@ -278,6 +278,7 @@ final class WindowFormsCoordinator {
     func openReportIssue() {
         if isConfirmOpen { return }
         if let overlay = owner.modal?.overlay as? SettingsOverlay {
+            guard !overlay.isShowingOverlaidCard else { return }
             overlay.show(landing: .support)
             return
         }
