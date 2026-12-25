@@ -98,6 +98,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
     }
 
     private func addThemeRow() {
+        registerScalarKey("theme")
         themeEntries = ThemeCatalog.entries()
         let selected = currentThemeIndex()
         let dropdown = Dropdown(items: Self.themeItems(themeEntries, selected: selected), selectedIndex: selected) {
@@ -142,6 +143,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
     }
 
     private func addAccentRow() {
+        registerScalarKey("accent-color")
         let selected = currentAccentIndex()
         let dropdown = Dropdown(items: accentItems(selected: selected), selectedIndex: selected) {
             [weak self] index in self?.selectAccent(index)

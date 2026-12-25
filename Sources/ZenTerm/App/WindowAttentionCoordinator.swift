@@ -33,7 +33,7 @@ final class WindowAttentionCoordinator {
             owner.terminalServer?.label(surface, [ServerLabel.turnUnseen: turnUnseen ? "true" : ""])
         })
 
-    private lazy var agentSetupToasts = AgentSetupToasts(
+    private(set) lazy var agentSetupToasts = AgentSetupToasts(
         toasts: { [weak owner] in owner?.toasts }, offer: { [weak owner] in owner?.agentSetupOffer })
 
     init(owner: WindowController) {

@@ -77,6 +77,7 @@ enum SettingsDetail {
 
 final class ResetFlashLabel: NSTextField, ThemeReapplying {
     private var hideTimer: DispatchWorkItem?
+    var onVisibilityChange: ((Bool) -> Void)?
 
     init() {
         super.init(frame: .zero)
@@ -94,7 +95,11 @@ final class ResetFlashLabel: NSTextField, ThemeReapplying {
     func flash(_ text: String) {
         stringValue = text
         isHidden = false
-        let hide = DispatchWorkItem { [weak self] in self?.isHidden = true }
+        onVisibilityChange?(true)
+        let hide = DispatchWorkItem { [weak self] in
+            self?.isHidden = true
+            self?.onVisibilityChange?(false)
+        }
         hideTimer?.cancel()
         hideTimer = hide
         DispatchQueue.main.asyncAfter(deadline: .now() + Motion.Linger.notice, execute: hide)

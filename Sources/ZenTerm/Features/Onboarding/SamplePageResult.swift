@@ -9,6 +9,7 @@ final class SamplePageResult: NSView, ThemeReapplying {
     private var paint: Task<Void, Never>?
     private var firstFrame: NSImageView?
     private(set) var revealed = false
+    var onInteraction: (() -> Void)?
     var onReveal: (() -> Void)?
     var selected = false {
         didSet {
@@ -30,7 +31,8 @@ final class SamplePageResult: NSView, ThemeReapplying {
                 onReady: { [weak self] in
                     self?.ready = true
                     self?.reveal()
-                }, onFocusChange: { [weak self] in self?.focusChanged($0) })
+                }, onInteraction: { [weak self] in self?.onInteraction?() },
+                onFocusChange: { [weak self] in self?.focusChanged($0) })
             display(page)
         }
     }
@@ -134,6 +136,7 @@ final class SamplePageResult: NSView, ThemeReapplying {
         load?.cancel()
         endTransition()
         onReveal = nil
+        onInteraction = nil
         surface?.end()
         onFocusChange = nil
         surface = nil
@@ -176,6 +179,7 @@ final class SamplePageResult: NSView, ThemeReapplying {
     }
 
     private func command(_ action: String) {
+        if action != "focus" && action != "blur" { onInteraction?() }
         Task { [weak self] in
             guard let self, let surface else { return }
             if action == "blur", let responder = window?.firstResponder as? NSView, responder.isDescendant(of: self) {

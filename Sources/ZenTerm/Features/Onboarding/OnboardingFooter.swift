@@ -11,7 +11,9 @@ final class OnboardingFooter: NSView {
     var focusStops: [NSView] { [skip, back, primary] }
 
     init(send: @escaping (OnboardingNavigation.Action) -> Void) {
-        primary = ShowcaseAction(AgentOptIn.FinalAction.connectTitle, size: .footer) { send(.advance) }
+        primary = ShowcaseAction(AgentOptIn.FinalAction.connectTitle, size: .footer, softensLightGradient: true) {
+            send(.advance)
+        }
         widestPrimary = primary.intrinsicContentSize.width
         super.init(frame: .zero)
         skip.onTap = { send(.skip) }

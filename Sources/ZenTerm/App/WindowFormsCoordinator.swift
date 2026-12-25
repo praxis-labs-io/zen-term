@@ -323,7 +323,7 @@ final class WindowFormsCoordinator {
         machinesSection.initialFocus = focus
         let sections: [SettingsSection] = [
             SettingsAppearanceSection(),
-            SettingsGeneralSection(),
+            SettingsGeneralSection(), SettingsAgentsSection(),
             SettingsTerminalSection(),
             SettingsKeybindsSection(capturer: owner.keybindCapturer),
             machinesSection,

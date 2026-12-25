@@ -127,6 +127,9 @@ final class AgentSetupToasts {
                 onDeclined()
             })
         toast = showSticky(prompt.content, actions: actions)
+        offer()?.trackPrompt(for: agent) { [weak self, weak toast] in
+            toast.map { self?.toasts()?.dismiss($0) }
+        }
     }
 
     private func showFailure(_ error: AgentSetupError, title: String) {

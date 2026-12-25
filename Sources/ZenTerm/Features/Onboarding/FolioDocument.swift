@@ -2,7 +2,6 @@ import Foundation
 
 enum FolioDocument: String {
     case app, design
-    case card = "app mini"
 
     private nonisolated static let template: String? = {
         guard var html = PageTheme.resource("folio", "html", in: "page-examples") else { return nil }

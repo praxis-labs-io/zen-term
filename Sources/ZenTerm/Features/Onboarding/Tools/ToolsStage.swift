@@ -198,7 +198,7 @@ final class ToolsStage: NSView {
         toolHeader = header
         let overlay = SurfaceFloatOverlay(
             card: tool.spec, content: tool == .lazygit ? lazygit : makeScratch(), header: header,
-            onDismiss: { [weak self] in self?.onAction(.minimize) })
+            isolatesLightShadow: true, onDismiss: { [weak self] in self?.onAction(.minimize) })
         if tool == .lazygit { lazygit.isOpen = true }
         overlay.mount(in: scene, above: toolbar, covering: floatArea)
         float = overlay

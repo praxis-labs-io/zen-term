@@ -5,7 +5,7 @@ import PaneKit
 final class ToolsPanes: NSView {
     private(set) var docked: PanelHostView?
     private let main: PanelHostView
-    private let floatShadow = OutsideShadowView(tier: .float)
+    private let floatShadow = OutsideShadowView(tier: .float, isolatesLightShadow: true)
     private lazy var mainEdges = Edges(main, in: self)
     private var dockedEdges: Edges?
     private var landing: (() -> Void)?
@@ -163,6 +163,7 @@ final class ToolsPanes: NSView {
 
     private func castShadow(under pane: NSView, appearing: Bool) {
         addSubview(floatShadow, positioned: .below, relativeTo: pane)
+        floatShadow.reapplyTheme()
         floatShadow.surround(pane)
         floatShadow.layer?.opacity = appearing ? 0 : 1
         Motion.fade(floatShadow, to: appearing ? 1 : 0)

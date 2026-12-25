@@ -12,6 +12,10 @@ protocol SettingsSection: AnyObject {
     func reapplyTheme()
 }
 
+protocol ResettableSettingsSection: SettingsSection {
+    var onReset: ((ConfirmPrompt, @escaping (Bool) -> Void, NSView) -> Void)? { get set }
+}
+
 extension SettingsSection {
     var navTitle: String { landing.navTitle ?? "Settings" }
     var hasUnsavedChanges: Bool { false }

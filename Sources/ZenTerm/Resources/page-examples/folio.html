@@ -831,43 +831,6 @@
       .app .line > b {
         font-size: 13px;
       }
-      .mini {
-        color-scheme: light;
-        background: #fbfaf6;
-        color: #231f25;
-        font: 12px Folio, sans-serif;
-        padding: 12px;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        gap: 14px;
-      }
-      .mini .barline {
-        margin: 7px 0 0;
-        height: 6px;
-      }
-      .mini .card {
-        margin: 0;
-        width: 100%;
-        max-width: none;
-        box-shadow: none;
-        color: white;
-        border-radius: 10px;
-      }
-      .mini .card .brand {
-        font-size: max(15px, 9cqw);
-        color: white;
-      }
-      .mini .card .eyebrow {
-        display: none;
-      }
-      .mini .card .digits {
-        font-size: max(10px, 5cqw);
-        letter-spacing: 0.05em;
-      }
-      .mini .card .cardfoot {
-        font-size: 0;
-      }
       @media (max-height: 410px) {
         .bar {
           padding: 5px 10px;
@@ -1057,7 +1020,6 @@
       const root = document.body;
       const $ = (selector) => root.querySelector(selector);
       const design = root.classList.contains("design");
-      const miniature = root.classList.contains("mini");
       const boxes = [];
       let current = 1,
         grid = false,
@@ -1261,11 +1223,9 @@
         mark(1);
         layout();
         new ResizeObserver(layout).observe(canvas);
-      } else if (miniature) {
-        root.innerHTML = `${creditCard()}<div><div class="row"><strong>Monthly spend</strong><span>66%</span></div><div class="barline"><i style="width:66%"></i></div></div>`;
       } else go(1);
       recolor(1);
-      if (!miniature) root.addEventListener("click", interact);
+      root.addEventListener("click", interact);
     </script>
   </body>
 </html>

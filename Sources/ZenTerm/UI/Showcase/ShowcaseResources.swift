@@ -4,22 +4,34 @@ import CoreImage
 struct ShowcaseResources {
     let regular: CGFont?
     let semibold: CGFont?
-    let icon: CGImage?
-    let softIcon: CGImage?
+    struct Artwork: Sendable {
+        let tile: CGImage
+        let mark: CGImage?
+    }
+
+    let icon: Artwork?
+    let softIcon: Artwork?
+    let clearance: BrandForge.Clearance
 
     private(set) static var current: Self?
 
     static func prepare() async {
         guard current == nil else { return }
-        let (regular, semibold, icon, softIcon) = await load()
+        async let clearance = BrandForge.Clearance.prepare(
+            scale: ChromeMetrics.Brand.markScale, width: ChromeMetrics.Brand.markWidth)
+        let (regular, semibold, icon, softIcon) = await load(
+            scale: ChromeMetrics.Brand.markScale, width: ChromeMetrics.Brand.markWidth)
         func font(_ data: Data?) -> CGFont? {
             guard let data, let provider = CGDataProvider(data: data as CFData) else { return nil }
             return CGFont(provider)
         }
-        current = Self(regular: font(regular), semibold: font(semibold), icon: icon, softIcon: softIcon)
+        current = await Self(
+            regular: font(regular), semibold: font(semibold), icon: icon, softIcon: softIcon, clearance: clearance)
     }
 
-    @concurrent private static func load() async -> (Data?, Data?, CGImage?, CGImage?) {
+    @concurrent private static func load(
+        scale: CGFloat, width: CGFloat
+    ) async -> (Data?, Data?, Artwork?, Artwork?) {
         func resource(_ name: String, _ type: String) -> CFURL? {
             ZenTermResources.bundle.url(forResource: name, withExtension: type, subdirectory: "Resources/Showcase")
                 as CFURL?
@@ -35,9 +47,34 @@ struct ShowcaseResources {
         else {
             return (regular, semibold, nil, nil)
         }
-        let input = CIImage(cgImage: image)
-        let blur = CGFloat(image.width) * 0.047
-        let soft = CIContext().createCGImage(input.applyingGaussianBlur(sigma: blur), from: input.extent)
-        return (regular, semibold, image, soft)
+        let renderer = CIContext()
+        func soft(_ source: CGImage) -> CGImage? {
+            let input = CIImage(cgImage: source)
+            let blur = CGFloat(source.width) * 0.047
+            return renderer.createCGImage(input.applyingGaussianBlur(sigma: blur), from: input.extent)
+        }
+        let mark = markMask(scale: scale, width: width)
+        let sharp = Artwork(tile: image, mark: mark)
+        let blurred = soft(image).map { Artwork(tile: $0, mark: mark.flatMap(soft)) }
+        return (regular, semibold, sharp, blurred)
+    }
+
+    // The forge draws down from the top of its 512-unit canvas. Match the production stroke, not its glow.
+    nonisolated private static func markMask(scale: CGFloat, width: CGFloat) -> CGImage? {
+        guard
+            let context = CGContext(
+                data: nil, width: 512, height: 512, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        context.translateBy(x: 0, y: 512)
+        context.scaleBy(x: 1, y: -1)
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+        context.setLineWidth(width)
+        for path in BrandForge.mark(scale: scale) {
+            context.addPath(path)
+            context.strokePath()
+        }
+        return context.makeImage()
     }
 }
