@@ -113,7 +113,8 @@ questions, errors and retry stay inside the connection box, with the name draft 
 its group so its focus background reaches the edges. Confirmations replace the footer actions, except for Reset,
 which keeps its dialog.
 
-- Back sits beside the pinned title. Stack fields to fit the page and scroll the body, including the workspace tab
+- The pinned header is a single Back to Machines, Back to Workspaces or Back to Tools link with a leading chevron.
+  No chip or editor title. Stack fields to fit the page and scroll the body, including the workspace tab
   layout, environment and copy list. The workspace tab notice and Undo sit above the footer buttons.
 - Save is primary at the right, with Cancel beside it. An existing entry keeps Remove (machine) or Delete (workspace
   or tool) and its confirmation at the left. A successful save returns to the list. A failed save keeps the draft.

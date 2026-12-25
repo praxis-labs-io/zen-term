@@ -33,7 +33,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     func stopLogin() { login?.stopIfNeeded() }
 
     func cancelLogin() { login?.cancel() }
-    private let header = ModalHeader(title: "Edit Machine", chip: .host)
+    private lazy var header = ModalHeader(title: "Edit Machine", chip: .host)
     private let nameField = FieldBox(placeholder: "Its name on this Mac")
     private lazy var nameGroup = LabeledField(caption: SectionCaption("Name"), control: nameField)
     private let connection = ConnectionBox()
@@ -58,7 +58,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         super.init(width: ChromeMetrics.Modal.compact, onCancel: onCancel, onDismiss: onDismiss)
         configureFields()
         if let page {
-            page.install(header: header, fields: [nameGroup, connectionGroup], footer: actionsBar)
+            page.install(fields: [nameGroup, connectionGroup], footer: actionsBar)
             nameField.onArrowLeft = { [weak page] in page?.exitToNav() }
             page.back.onArrowLeft = { [weak page] in page?.exitToNav() }
         } else {

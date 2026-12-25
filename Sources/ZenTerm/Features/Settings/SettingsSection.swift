@@ -49,7 +49,7 @@ extension EditingSettingsSection {
 
     func makeEditorPage() -> SettingsEditorPage {
         SettingsEditorPage(
-            owner: owner, exitToNav: { [weak self] in self?.onExitToNav?() },
+            owner: owner, destination: navTitle, exitToNav: { [weak self] in self?.onExitToNav?() },
             onBack: { [weak self] in _ = self?.handleEscape() })
     }
 }

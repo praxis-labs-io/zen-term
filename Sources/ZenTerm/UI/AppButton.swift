@@ -5,6 +5,7 @@ final class AppButton: NSButton, HoverSuppressing {
 
     // Where a link goes, further into the app or out to the browser, or whether what it folds is showing.
     enum Arrow {
+        case back
         case within
         case outside
         case folded
@@ -12,6 +13,7 @@ final class AppButton: NSButton, HoverSuppressing {
 
         var symbol: String {
             switch self {
+            case .back: return "chevron.left"
             case .within: return "arrow.right"
             case .outside: return "arrow.up.right"
             case .folded: return "chevron.right"
@@ -221,7 +223,10 @@ final class AppButton: NSButton, HoverSuppressing {
                 .font: isLink ? ChromeType.font(.body) : ChromeType.font(.small, weight: .semibold),
             ]
             let title = NSMutableAttributedString(string: labelText, attributes: attributes)
-            if let arrow { title.append(Self.arrowText(arrow, color: textColor, attributes: attributes)) }
+            if let arrow {
+                let glyph = Self.arrowText(arrow, color: textColor, attributes: attributes)
+                title.insert(glyph, at: arrow == .back ? 0 : title.length)
+            }
             attributedTitle = title
             if arrow != nil, !labelText.isEmpty { setAccessibilityLabel(labelText) }
         }
@@ -239,7 +244,8 @@ final class AppButton: NSButton, HoverSuppressing {
         let attachment = NSTextAttachment()
         attachment.image = image
         let glyph = NSMutableAttributedString(string: " ", attributes: attributes)
-        glyph.append(NSAttributedString(attachment: attachment))
+        glyph.insert(NSAttributedString(attachment: attachment), at: arrow == .back ? 0 : glyph.length)
+        if arrow == .back { glyph.addAttributes(attributes, range: NSRange(location: 0, length: 1)) }
         return glyph
     }
 

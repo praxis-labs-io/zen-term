@@ -30,7 +30,6 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
     private var setup: MachineSetup?
     private var display = MachineSetupDisplay()
 
-    private let header: ModalHeader
     private let targetField = SuggestionField(
         placeholder: "user@host", leading: .process(.host), font: ChromeType.font(.body, face: .mono))
     private lazy var targetGroup = LabeledField(caption: SectionCaption("Target"), control: targetField)
@@ -56,7 +55,6 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         self.makeSetup = makeSetup
         self.onAdded = onAdded
         onClose = onCancel
-        header = ModalHeader(title: MachineSetupDisplay.title(of: Self.job(for: purpose, target: "")), chip: .host)
         super.init(width: ChromeMetrics.Modal.compact, onCancel: onCancel, onDismiss: nil)
         buildContent()
         switch purpose {
@@ -229,7 +227,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
             page.back.onArrowLeft = { [weak page] in page?.exitToNav() }
             page.back.onTab = { [weak self, weak page] in self?.step(from: page?.back, by: 1) }
             page.back.onBacktab = { [weak self, weak page] in self?.step(from: page?.back, by: -1) }
-            page.install(header: header, fields: fields, footer: footer)
+            page.install(fields: fields, footer: footer)
             return
         case .connection(let box, _, _):
             let controls = FormCard.verticalStack(
@@ -240,6 +238,8 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
             return
         case .standalone: break
         }
+        let title = MachineSetupDisplay.title(of: Self.job(for: purpose, target: ""))
+        let header = ModalHeader(title: title, chip: .host)
         let content = NSStackView(views: [header] + fields + [footer])
         content.orientation = .vertical
         content.alignment = .leading
