@@ -2,6 +2,7 @@ import AppKit
 
 protocol SettingsSection: AnyObject {
     var landing: SettingsLanding { get }
+    var rows: [SettingsRowDescription] { get }
     var footer: ModalActionBar? { get }
     var detailTitle: String { get }
     var detailFooter: ModalActionBar? { get }
@@ -23,6 +24,7 @@ protocol ResettableSettingsSection: SettingsSection {
 }
 
 extension SettingsSection {
+    var rows: [SettingsRowDescription] { [] }
     var navTitle: String { landing.navTitle ?? "Settings" }
     var detailTitle: String { landing == .support ? "Report an Issue" : navTitle }
     var detailFooter: ModalActionBar? { footer }

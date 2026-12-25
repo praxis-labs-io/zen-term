@@ -3,6 +3,12 @@ import WorktreeKit
 
 final class SettingsWorkspacesSection: SettingsSection {
     var landing: SettingsLanding { .workspaces }
+    var rows: [SettingsRowDescription] { Self.rowDescriptions }
+    static let rowDescriptions = [
+        SettingsRowDescription(
+            name: "Workspaces", description: "Folders with their own layout", group: "Workspaces",
+            focusKey: "workspaces")
+    ]
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)? { didSet { list.onExitToNav = onExitToNav } }
     var onEditWorkspace: ((Workspace?) -> Void)?

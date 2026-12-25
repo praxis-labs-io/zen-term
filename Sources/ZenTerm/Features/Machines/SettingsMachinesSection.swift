@@ -7,6 +7,12 @@ extension Notification.Name {
 
 final class SettingsMachinesSection: SettingsSection {
     var landing: SettingsLanding { .machines }
+    var rows: [SettingsRowDescription] { Self.rowDescriptions }
+    static let rowDescriptions = [
+        SettingsRowDescription(
+            name: "Machines", description: "Hosts that run panes and workspaces", group: "Machines",
+            focusKey: "machines")
+    ]
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)? { didSet { list.onExitToNav = onExitToNav } }
     var hasUnsavedChanges: Bool { editor?.hasUnsavedChanges ?? false }
