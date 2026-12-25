@@ -30,8 +30,8 @@ final class SettingsTerminalSection: SettingsFormSection {
         addGroup("Background") {
             self.addStepperRow(
                 key: "background-alpha", caption: "Background alpha", blurb: nil,
-                range: 0...100, step: 1, unit: "%", read: { $0.backgroundAlpha * 100 },
-                writeValue: { LayoutFormat.number(CGFloat($0 / 100)) })
+                range: 0...100, step: 1, unit: "%", read: { SettingsNumberConversion.percent($0.backgroundAlpha) },
+                writeValue: { LayoutFormat.number(CGFloat(SettingsNumberConversion.fraction($0))) })
         }
         addGroup("Cursor") {
             self.addSegmentedRow(
@@ -41,7 +41,7 @@ final class SettingsTerminalSection: SettingsFormSection {
             self.addToggleRow(key: "cursor-style-blink", caption: "Blink", blurb: nil, read: { $0.cursorBlink })
             self.addStepperRow(
                 key: "cursor-thickness", caption: "Thickness", blurb: nil,
-                range: 1...12, step: 1, unit: "px", read: { Double($0.cursorThickness) })
+                range: 1...12, step: 1, unit: "px", read: { Double($0.cursorThickness) }, integer: true)
             self.addShaderRow()
         }
         addGroup("Input") {

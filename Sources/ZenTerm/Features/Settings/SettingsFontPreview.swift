@@ -22,10 +22,13 @@ final class SettingsFontPreview: NSView, ThemeReapplying {
         dirtyRect.fill()
 
         let font = Self.font(for: GeneralConfig.current)
-        let attributes: [NSAttributedString.Key: Any] = [
+        var attributes: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: terminal.foreground.nsColor,
         ]
+        if GeneralConfig.current.fontThicken {
+            attributes[.strokeWidth] = -ChromeMetrics.Border.width / 2
+        }
         let inset = ChromeMetrics.Spacing.s10
         let lineHeight = font.ascender - font.descender + font.leading
         (sample as NSString).draw(
@@ -38,9 +41,7 @@ final class SettingsFontPreview: NSView, ThemeReapplying {
 
     private static func font(for config: GeneralConfig) -> NSFont {
         let size = config.fontSize
-        let base = NSFont(name: config.fontName, size: size) ?? fallbackFont(size: size)
-        guard config.fontThicken else { return base }
-        return NSFontManager.shared.convert(base, toHaveTrait: .boldFontMask)
+        return NSFont(name: config.fontName, size: size) ?? fallbackFont(size: size)
     }
 
     private static func fallbackFont(size: CGFloat) -> NSFont {

@@ -124,14 +124,20 @@ class SettingsFormSection: SettingsSection {
         key: String, caption: String, blurb: String?, range: ClosedRange<Double>, step: Double, unit: String,
         read: @escaping (GeneralConfig) -> Double,
         writeValue: @escaping (Double) -> String = { LayoutFormat.number(CGFloat($0)) },
-        accessibilityLabel: String? = nil
+        integer: Bool = false, accessibilityLabel: String? = nil
     ) {
         scalarKeys.append(key)
         let stepper = NumberStepper(
             range: range, step: step, unit: unit, value: read(GeneralConfig.current),
             accessibilityLabel: accessibilityLabel ?? caption)
         stepper.onChange = { [weak self, weak stepper] value in
-            guard let self, stepper != nil else { return }
+            guard let self, let stepper else { return }
+            guard !integer || SettingsNumberConversion.isWhole(value) else {
+                stepper.setValue(read(GeneralConfig.current))
+                self.rowFor(key)?.showMessage("Enter a whole number.")
+                return
+            }
+            self.rowFor(key)?.showMessage(nil)
             self.write(key, writeValue(value), row: key)
         }
         stepper.onInvalid = { [weak self] _ in
@@ -140,7 +146,10 @@ class SettingsFormSection: SettingsSection {
         }
         addRow(
             key: key, caption: caption, description: blurb, control: stepper, focusStop: stepper.field, width: nil,
-            refresh: { [weak stepper] in stepper?.setValue(read(GeneralConfig.current)) })
+            refresh: { [weak stepper] in
+                guard let stepper, stepper.field.field.currentEditor() == nil else { return }
+                stepper.setValue(read(GeneralConfig.current))
+            })
     }
 
     func addPreview(_ view: NSView, refresh: @escaping () -> Void) {

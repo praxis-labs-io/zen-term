@@ -52,7 +52,7 @@ final class SettingsGeneralSection: SettingsFormSection {
             self.addStepperRow(
                 key: "keep-awake-grace", caption: "Wait after agents finish",
                 blurb: nil, range: 0...600, step: 1, unit: "s",
-                read: { $0.keepAwakeGrace })
+                read: { $0.keepAwakeGrace }, integer: true)
         }
         addGroup("Menu Bar") {
             self.addToggleRow(
