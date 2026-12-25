@@ -17,8 +17,14 @@ final class SettingsMachinesSection: SettingsSection {
     var onExitToNav: (() -> Void)? { didSet { list.onExitToNav = onExitToNav } }
     var hasUnsavedChanges: Bool { editor?.hasUnsavedChanges ?? false }
     var detailTitle: String { editor == nil ? navTitle : "Edit Machine" }
-    var detailFooter: ModalActionBar? { editor == nil ? footer : nil }
+    var detailHeaderView: NSView? { editor?.detailHeaderView }
+    var detailFooter: ModalActionBar? { editor?.actionBar ?? footer }
     var isShowingOverlaidCard: Bool { editor?.isConfirmShowing ?? false }
+    func handleEscape() -> Bool {
+        guard let editor else { return false }
+        editor.requestBack()
+        return true
+    }
     var protectsDraftOnNavigation: Bool { editor != nil }
     var isBusy: Bool { editor?.isBusy ?? false }
     var editingMachineID: String? { editor?.machineID }
@@ -32,6 +38,7 @@ final class SettingsMachinesSection: SettingsSection {
     private var shown: [TerminalKit.Machine] = []
     private var detailHost: NSView?
     private var editor: SettingsMachineEditor?
+    private var editingOriginID: String?
     private var observer: NSObjectProtocol?
     private weak var openHint: NSView?
 
@@ -166,6 +173,7 @@ final class SettingsMachinesSection: SettingsSection {
             onRemoved: { [weak self] in self?.finishEditing() },
             onBack: { [weak self] in self?.finishEditing() })
         self.editor = editor
+        editingOriginID = id
         footer = nil
         mount(editor, in: host)
         onDetailChromeChange?()
@@ -185,7 +193,12 @@ final class SettingsMachinesSection: SettingsSection {
         mount(list.makeDetailView(), in: host)
         populate()
         onDetailChromeChange?()
-        focusInitialStop()
+        if let editingOriginID {
+            focus(editingOriginID)
+            self.editingOriginID = nil
+        } else {
+            focusInitialStop()
+        }
     }
 
     private func focus(_ id: String) {

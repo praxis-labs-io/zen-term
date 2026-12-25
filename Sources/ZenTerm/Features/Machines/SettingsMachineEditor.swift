@@ -27,6 +27,8 @@ final class SettingsMachineEditor: NSView, ThemeReapplying {
     private let removeButton = AppButton(title: "Remove", variant: .destructive)
     private let cancelButton = AppButton(title: "Cancel", variant: .secondary)
     private let saveButton = ModalShell.submitButton(title: "Save")
+    private lazy var editorActionBar = ModalActionBar(leading: [removeButton], trailing: [cancelButton, saveButton])
+    private lazy var detailHeader = FormCard.insetRow(makeHeaderView())
 
     init(
         machine: TerminalKit.Machine, actions: Actions, draftName: String? = nil,
@@ -75,6 +77,8 @@ final class SettingsMachineEditor: NSView, ThemeReapplying {
     var detailStops: [NSView] {
         [backButton, nameField.field, connection.action, removeButton, cancelButton, saveButton]
     }
+    var detailHeaderView: NSView { detailHeader }
+    var actionBar: ModalActionBar { editorActionBar }
 
     func focusInitialResponder() { window?.makeFirstResponder(nameField.field) }
 
@@ -108,20 +112,23 @@ final class SettingsMachineEditor: NSView, ThemeReapplying {
         nameField.onArrowDown = { [weak self] in self?.focus(self?.connection.action) }
         connection.action.onArrowUp = { [weak self] in self?.focus(self?.nameField.field) }
 
-        let footer = ModalActionBar(leading: [removeButton], trailing: [cancelButton, saveButton])
-        let content = NSStackView(views: [backButton, nameGroup, connectionGroup, footer])
+        let content = NSStackView(views: [nameGroup, connectionGroup])
         content.orientation = .vertical
         content.alignment = .leading
         content.spacing = ChromeMetrics.Spacing.modalSectionGap
-        content.edgeInsets = ChromeMetrics.Spacing.modalInsets
         content.translatesAutoresizingMaskIntoConstraints = false
-        for view in content.arrangedSubviews {
-            view.widthAnchor.constraint(
-                equalTo: content.widthAnchor,
-                constant: -ChromeMetrics.Spacing.modalInsets.left - ChromeMetrics.Spacing.modalInsets.right
-            ).isActive = true
-        }
-        return content
+        return SettingsDetail.scroll(for: content)
+    }
+
+    private func makeHeaderView() -> NSView {
+        let stack = NSStackView(views: [backButton, header])
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = ChromeMetrics.Spacing.modalSectionGap
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        backButton.setContentHuggingPriority(.required, for: .horizontal)
+        header.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        return stack
     }
 
     private func step(from view: NSView?, by delta: Int) {

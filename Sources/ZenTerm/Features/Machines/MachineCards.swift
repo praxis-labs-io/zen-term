@@ -13,13 +13,15 @@ enum MachineCards {
         let showToast: (ToastContent) -> Void
         let openSettings: (_ focusing: String?) -> Void
         let openSettingsEditor: ((_ focusing: String, _ draftName: String) -> Void)?
+        let resumeSettingsEditor: ((_ focusing: String, _ draftName: String) -> Void)?
 
         init(
             actions: MachineFormOverlay.Actions, machines: @escaping () -> [TerminalKit.Machine],
             present: @escaping (ModalOverlay) -> Void,
             presentWithoutLeaving: ((ModalOverlay) -> Void)? = nil, close: @escaping () -> Void,
             showToast: @escaping (ToastContent) -> Void, openSettings: @escaping (_ focusing: String?) -> Void,
-            openSettingsEditor: ((_ focusing: String, _ draftName: String) -> Void)? = nil
+            openSettingsEditor: ((_ focusing: String, _ draftName: String) -> Void)? = nil,
+            resumeSettingsEditor: ((_ focusing: String, _ draftName: String) -> Void)? = nil
         ) {
             self.actions = actions
             self.machines = machines
@@ -29,6 +31,7 @@ enum MachineCards {
             self.showToast = showToast
             self.openSettings = openSettings
             self.openSettingsEditor = openSettingsEditor
+            self.resumeSettingsEditor = resumeSettingsEditor
         }
     }
 
@@ -82,7 +85,9 @@ enum MachineCards {
             guard let current = host.machines().first(where: { $0.id == machine.id }) else {
                 return host.openSettings(nil)
             }
-            if let draftName, let openSettingsEditor = host.openSettingsEditor {
+            if let draftName, let resumeSettingsEditor = host.resumeSettingsEditor {
+                resumeSettingsEditor(current.id, draftName)
+            } else if let draftName, let openSettingsEditor = host.openSettingsEditor {
                 openSettingsEditor(current.id, draftName)
             } else {
                 let form = form(current, draftName: draftName, host: host)

@@ -5,9 +5,11 @@ protocol SettingsSection: AnyObject {
     var rows: [SettingsRowDescription] { get }
     var footer: ModalActionBar? { get }
     var detailTitle: String { get }
+    var detailHeaderView: NSView? { get }
     var detailFooter: ModalActionBar? { get }
     var onDetailChromeChange: (() -> Void)? { get set }
     var isShowingOverlaidCard: Bool { get }
+    func handleEscape() -> Bool
     var protectsDraftOnNavigation: Bool { get }
     var isBusy: Bool { get }
     var hasUnsavedChanges: Bool { get }
@@ -27,8 +29,10 @@ extension SettingsSection {
     var rows: [SettingsRowDescription] { [] }
     var navTitle: String { landing.navTitle ?? "Settings" }
     var detailTitle: String { landing == .support ? "Report an Issue" : navTitle }
+    var detailHeaderView: NSView? { nil }
     var detailFooter: ModalActionBar? { footer }
     var isShowingOverlaidCard: Bool { false }
+    func handleEscape() -> Bool { false }
     var protectsDraftOnNavigation: Bool { false }
     var isBusy: Bool { false }
     var onDetailChromeChange: (() -> Void)? {

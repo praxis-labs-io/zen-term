@@ -324,9 +324,9 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         detailStack = nil
         detailFooterViews.removeAll()
         let detailView = section.makeDetailView()
-        let headerView = ModalHeader(title: section.detailTitle)
-        detailHeader = headerView
-        let header = FormCard.insetRow(headerView)
+        let headerView = section.detailHeaderView ?? ModalHeader(title: section.detailTitle)
+        detailHeader = headerView as? ModalHeader
+        let header = section.detailHeaderView ?? FormCard.insetRow(headerView)
         let headingHeight = Self.navPadding + ChromeMetrics.Height.control + Self.navPadding
         header.heightAnchor.constraint(equalToConstant: headingHeight).isActive = true
         let detail = NSStackView(views: [header, detailView])
@@ -367,7 +367,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             view.removeFromSuperview()
         }
         detailFooterViews = []
-        detailHeader?.setTitle(section.detailTitle)
+        if section.detailHeaderView == nil { detailHeader?.setTitle(section.detailTitle) }
         if let footer = section.detailFooter { appendDetailFooter(footer, to: detailStack) }
     }
 
@@ -403,6 +403,16 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private func navFocusChanged() {
         guard !isMarking, !navFillSlide.holdsKeyboardFocus else { return }
         mountPendingDetail()
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if !isShowingOverlaidCard,
+            KeyboardFocus.key(for: event) == .escape,
+            sections.indices.contains(selectedIndex), sections[selectedIndex].handleEscape()
+        {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
     }
 
     override func viewDidMoveToWindow() {
