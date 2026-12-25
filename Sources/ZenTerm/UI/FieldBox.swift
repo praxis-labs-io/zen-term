@@ -28,7 +28,7 @@ final class FieldBox: NSView, NSTextFieldDelegate {
         applyPlaceholder()
     }
 
-    init(placeholder: String, hidesText: Bool = false) {
+    init(placeholder: String, hidesText: Bool = false, suffix: NSTextField? = nil) {
         self.placeholder = placeholder
         let reporting: NSTextField & FocusReporting = hidesText ? HiddenClickField() : ClickField()
         field = reporting
@@ -50,10 +50,21 @@ final class FieldBox: NSView, NSTextFieldDelegate {
         field.translatesAutoresizingMaskIntoConstraints = false
         addSubview(field)
 
+        let inset = suffix == nil ? ChromeMetrics.Spacing.controlInset : ChromeMetrics.Spacing.s6
+        if let suffix {
+            suffix.translatesAutoresizingMaskIntoConstraints = false
+            suffix.setContentHuggingPriority(.required, for: .horizontal)
+            suffix.setContentCompressionResistancePriority(.required, for: .horizontal)
+            addSubview(suffix)
+            NSLayoutConstraint.activate([
+                field.trailingAnchor.constraint(equalTo: suffix.leadingAnchor, constant: -ChromeMetrics.Spacing.s2),
+                suffix.centerYAnchor.constraint(equalTo: centerYAnchor),
+            ])
+        }
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.control),
-            field.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ChromeMetrics.Spacing.controlInset),
-            field.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -ChromeMetrics.Spacing.controlInset),
+            field.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
+            (suffix ?? field).trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
             field.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
     }

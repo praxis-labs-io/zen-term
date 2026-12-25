@@ -6,6 +6,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
     private static let cardSize = NSSize(width: ChromeMetrics.Modal.wide, height: ChromeMetrics.Modal.settingsHeight)
 
+    private let navBackground = NSView()
     private let navStack = NSStackView()
     private let navScroll = FadingScrollView()
     private var navRows: [NavRow] = []
@@ -13,7 +14,6 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private let detailContainer = NSView()
     private var selectedIndex = 0
     private var mountedIndex: Int?
-    private weak var detailHeader: ModalHeader?
     private var isMarking = false
     private var isTornDown = false
     private var resignKeyObserver: NSObjectProtocol?
@@ -117,6 +117,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     // In place, not via `selectSection`, which would cancel another window's armed keybind capture.
     override func reapplyTheme() {
         super.reapplyTheme()
+        navBackground.layer?.backgroundColor = Theme.current.chrome.background.nsColor.cgColor
         brandMark.contentTintColor = Theme.current.chrome.ink(.muted)
         versionLabel.textColor = Theme.current.chrome.ink(.muted)
         for section in sections { section.reapplyTheme() }
@@ -145,18 +146,10 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         for (index, section) in sections.enumerated() {
             section.onExitToNav = { [weak self] in self?.focusNav() }
             if section.landing == .machines || section.landing == .support, let last = navRows.last {
-                navStack.setCustomSpacing(ChromeMetrics.Spacing.navSectionGap, after: last)
+                navStack.setCustomSpacing(ChromeMetrics.Spacing.settingsNavSectionGap, after: last)
             }
             let row = NavRow(title: section.navTitle, variant: .symbol(section.landing.navSymbol)) { [weak self] in
                 self?.selectSection(index)
-            }
-            if let reporting = section as? SettingsCountReporting {
-                reporting.onCountChange = { [weak self, weak row, weak section, weak reporting] in
-                    guard let section, let reporting else { return }
-                    let title = self?.selectedIndex == index ? reporting.countedNavTitle : section.navTitle
-                    row?.setTitle(title)
-                    if self?.mountedIndex == index { self?.detailHeader?.setTitle(reporting.countedNavTitle) }
-                }
             }
             row.onArrowUp = { [weak self] in self?.moveNav(-1) }
             row.onArrowDown = { [weak self] in self?.moveNav(1) }
@@ -190,11 +183,22 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         let navWidth = navScroll.widthAnchor.constraint(
             equalTo: root.widthAnchor, multiplier: Self.navWidthRange.upperBound / Self.cardSize.width)
         navWidth.priority = .defaultHigh
+        navBackground.translatesAutoresizingMaskIntoConstraints = false
+        navBackground.wantsLayer = true
+        navBackground.layer?.cornerRadius = ChromeMetrics.Radius.surface
+        navBackground.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMinXMaxYCorner]
+        navBackground.layer?.backgroundColor = Theme.current.chrome.background.nsColor.cgColor
+        root.addSubview(navBackground)
         root.addSubview(navScroll)
         root.addSubview(footer)
         root.addSubview(divider)
         root.addSubview(detailContainer)
         NSLayoutConstraint.activate([
+            navBackground.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            navBackground.trailingAnchor.constraint(equalTo: navScroll.trailingAnchor),
+            navBackground.topAnchor.constraint(equalTo: root.topAnchor),
+            navBackground.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+
             navScroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             navScroll.topAnchor.constraint(equalTo: root.topAnchor),
             navScroll.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.navWidthRange.lowerBound),
@@ -273,9 +277,6 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         selectedIndex = index
         for (rowIndex, row) in navRows.enumerated() {
             row.isCurrent = rowIndex == index
-            if sections.indices.contains(rowIndex), let reporting = sections[rowIndex] as? SettingsCountReporting {
-                row.setTitle(rowIndex == index ? reporting.countedNavTitle : sections[rowIndex].navTitle)
-            }
         }
         isMarking = true
         window?.makeFirstResponder(navRows[index])
@@ -288,10 +289,11 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         mountedIndex = index
         for subview in detailContainer.subviews { subview.removeFromSuperview() }
         let section = sections[index]
-        let title = (section as? SettingsCountReporting)?.countedNavTitle ?? section.navTitle
-        let headerView = ModalHeader(title: title)
-        detailHeader = headerView
+        let headerView = ModalHeader(title: section.detailTitle)
         let header = FormCard.insetRow(headerView)
+        // Match the center of the Settings caption without tying the pinned title to a scrolling row.
+        let headingHeight = Self.navPadding + ChromeMetrics.Height.control + Self.navPadding
+        header.heightAnchor.constraint(equalToConstant: headingHeight).isActive = true
         var parts = [header, section.makeDetailView()]
         if let footer = section.footer {
             parts.append(Divider())

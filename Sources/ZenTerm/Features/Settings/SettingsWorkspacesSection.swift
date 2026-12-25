@@ -1,15 +1,10 @@
 import AppKit
 import WorktreeKit
 
-final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
+final class SettingsWorkspacesSection: SettingsSection {
     var landing: SettingsLanding { .workspaces }
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)? { didSet { list.onExitToNav = onExitToNav } }
-    var onCountChange: (() -> Void)?
-    private var workspaceCount = 0
-    private var hasLoadedWorkspaces = false
-    var count: Int { workspaceCount }
-    var countedNavTitle: String { hasLoadedWorkspaces ? "Workspaces (\(count))" : "Workspaces" }
     var onEditWorkspace: ((Workspace?) -> Void)?
     var onReorder: ((_ moved: Workspace, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)? {
         didSet {
@@ -83,11 +78,6 @@ final class SettingsWorkspacesSection: SettingsSection, SettingsCountReporting {
 
     private func populate(with workspaces: [Workspace]?, focusing title: String? = nil) {
         let focused = list.rows.first { KeyboardFocus.isFocused($0, in: list.rowsStack.window) }
-        if let workspaces {
-            workspaceCount = workspaces.count
-            hasLoadedWorkspaces = true
-        }
-        onCountChange?()
         openHint?.isHidden = (workspaces?.isEmpty ?? true)
         emptyHint?.isHidden = !(workspaces?.isEmpty ?? false)
         reorderHint?.isHidden = (workspaces?.count ?? 0) < 2

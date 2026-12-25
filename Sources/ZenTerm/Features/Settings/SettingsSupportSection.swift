@@ -108,25 +108,23 @@ final class SettingsSupportSection: SettingsSection {
         envText.applyThemedEditor()
         envNote.font = ChromeType.font(.caption)
         envNote.textColor = Theme.current.chrome.ink(.muted)
-        let envGroup = FormCard.verticalStack(
-            [SectionCaption("Environment"), envText, envNote], spacing: ChromeMetrics.Spacing.s6)
-
-        let group = SettingsGroup(title: "Report an Issue")
-        group.contentStack.addArrangedSubview(titleGroup)
-        group.contentStack.addArrangedSubview(whatGroup)
-        group.contentStack.addArrangedSubview(envGroup)
-        group.contentStack.addArrangedSubview(errorLabel)
-        let body = NSStackView(views: [group])
-        body.orientation = .vertical
-        body.alignment = .leading
+        let environment = SettingsGroup(title: "Environment")
+        environment.contentStack.addArrangedSubview(envText)
+        envText.widthAnchor.constraint(equalTo: environment.contentStack.widthAnchor).isActive = true
+        let body = FormCard.verticalStack(
+            [titleGroup, whatGroup, environment, envNote, errorLabel], spacing: SettingsDetail.groupGap)
+        body.setCustomSpacing(ChromeMetrics.Spacing.s6, after: environment)
         body.translatesAutoresizingMaskIntoConstraints = false
-        group.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         let scroll = SettingsDetail.scroll(for: body)
         detail = scroll
         return scroll
     }
 
-    func detailStops() -> [NSView] { [titleField.field, whatHappened.textView, exportButton, openButton] }
+    func detailStops() -> [NSView] {
+        var stops: [NSView] = [titleField.field, whatHappened.textView, exportButton]
+        if openButton.isEnabled { stops.append(openButton) }
+        return stops
+    }
     func sectionWillHide() {}
     func sectionWillDismiss() {
         isDismissing = true
@@ -143,6 +141,7 @@ final class SettingsSupportSection: SettingsSection {
         exportButton.onTap = { [weak self] in
             self?.actions.exportDiagnostics()
         }
+        openButton.isEnabled = false
         openButton.onTap = { [weak self] in self?.submit() }
         for button in [exportButton, openButton] {
             button.isKeyboardFocusable = true
@@ -150,9 +149,9 @@ final class SettingsSupportSection: SettingsSection {
             button.onArrowDown = { [weak self] in self?.moveVertical(1) }
         }
         exportButton.onArrowLeft = { [weak self] in self?.onExitToNav?() }
-        exportButton.onArrowRight = { [weak self] in self?.focus(self?.openButton) }
+        exportButton.onArrowRight = { [weak self] in self?.moveVertical(1) }
         openButton.onArrowLeft = { [weak self] in self?.focus(self?.exportButton) }
-        exportButton.onTab = { [weak self] in self?.focus(self?.openButton) }
+        exportButton.onTab = { [weak self] in self?.moveTab(1) }
         exportButton.onBacktab = { [weak self] in self?.focus(self?.whatHappened.textView) }
         openButton.onTab = { [weak self] in self?.moveTab(1) }
         openButton.onBacktab = { [weak self] in self?.focus(self?.exportButton) }
@@ -164,30 +163,16 @@ final class SettingsSupportSection: SettingsSection {
     private func focus(_ view: NSView?) { view?.window?.makeFirstResponder(view) }
     private func isFocused(_ view: NSView) -> Bool { KeyboardFocus.isFocused(view, in: titleField.field.window) }
 
-    private func verticalStops() -> [NSView] {
-        [titleField.field, whatHappened.textView, exportButton, openButton]
-    }
-    private func currentVerticalAnchor(in stops: [NSView]) -> NSView? {
-        if let direct = stops.first(where: isFocused) { return direct }
-        if isFocused(exportButton) { return openButton }
-        return nil
-    }
-    private func moveVertical(_ delta: Int) {
-        let stops = verticalStops()
-        let anchor = currentVerticalAnchor(in: stops).flatMap { anchor in
-            stops.firstIndex { candidate in candidate === anchor }
-        }
-        guard let next = KeyboardFocus.step(from: anchor, delta: delta, count: stops.count) else { return }
+    private func moveVertical(_ delta: Int) { moveFocus(delta, wrap: false) }
+    private func moveTab(_ delta: Int) { moveFocus(delta, wrap: true) }
+
+    private func moveFocus(_ delta: Int, wrap: Bool) {
+        let stops = detailStops()
+        let anchor = stops.firstIndex(where: isFocused)
+        guard let next = KeyboardFocus.step(from: anchor, delta: delta, count: stops.count, wrap: wrap) else { return }
         focus(stops[next])
     }
-    private func moveTab(_ delta: Int) {
-        let stops = verticalStops()
-        let anchor = currentVerticalAnchor(in: stops).flatMap { anchor in
-            stops.firstIndex { candidate in candidate === anchor }
-        }
-        guard let next = KeyboardFocus.step(from: anchor, delta: delta, count: stops.count, wrap: true) else { return }
-        focus(stops[next])
-    }
+
     private func wireField(_ box: FieldBox) {
         box.onChange = { [weak self] in self?.refreshValidity() }
         box.onArrowUp = { [weak self] in self?.moveVertical(-1) }
@@ -218,6 +203,7 @@ final class SettingsSupportSection: SettingsSection {
         return validation
     }
     private func refreshValidity() {
+        openButton.isEnabled = !inputs.isEmpty
         errorLabel.clear()
         validate(submitting: false)
     }

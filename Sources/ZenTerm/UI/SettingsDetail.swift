@@ -1,7 +1,11 @@
 import AppKit
 
 enum SettingsDetail {
-    static let scrollInsets = ChromeMetrics.Spacing.modalInsets
+    static let scrollInsets = NSEdgeInsets(
+        top: ChromeMetrics.Spacing.s4,
+        left: ChromeMetrics.Spacing.modalInsets.left,
+        bottom: ChromeMetrics.Spacing.modalInsets.bottom,
+        right: ChromeMetrics.Spacing.modalInsets.right)
     // A list's rows reach this far past the content edge, so their fill bleeds into the gutter while their text aligns.
     static let listOutset = ChromeMetrics.Spacing.controlInset
 

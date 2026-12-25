@@ -22,7 +22,9 @@ copy in the code where a board is older.
   hint may sit opposite. "Defaults restored." replaces the hint after a reset.
 - The nav leads each row with an outline symbol. The current page's symbol takes the accent.
 - The nav lists Appearance, General, Agents, Terminal, Shortcuts, then Machines, Workspaces, Tools, then Support.
-  The gaps before Machines and Support match the main sidebar section gap. No rules separate the groups.
+  The nav uses the theme background, one surface below the raised detail page.
+  The Settings caption and page title share a vertical center.
+  The gaps before Machines and Support are smaller than the main sidebar section gap. No rules separate the groups.
   The version sits at the foot.
 - `WindowFormsCoordinator` and `WindowController` are in `bin/oversized-types.txt`. A ticket that needs room there moves
   code out first.
@@ -42,13 +44,13 @@ An on toggle keeps `onAccent` for the knob. It picks the theme background or for
 
 ### Number stepper
 
-Minus, the value with its unit, plus. It takes a range, a step and a unit. The value can be typed, and a typed value may
+Minus, a compact field with the unit inside, plus. It takes a range, a step and a unit. The value can be typed, and a typed value may
 fall between steps. The control knows nothing about percent: Settings converts a stored fraction to a percent and back.
 
 ### Color swatches
 
-A row of dots with the rest behind a more button, which opens the existing swatch list. For the accent color the row holds
-Theme Default and six theme hues. Bright hues, black and white sit behind the button.
+The accent row shows six theme hues. More holds bright hues, black and white. The theme's accent is selected
+when there is no override. Choosing that color clears the override. Left and Right select colors in display order.
 
 ## Pages
 
@@ -59,12 +61,12 @@ alpha and the drawer sizes show as percent. Toolbar buttons moves into the Windo
 
 ### Agents
 
-The Agents group leaves General whole. Each setup row leads with its brand mark. Update is the primary button because it
-is the one thing on the page that needs doing. Reset covers the settings and never installs or removes an integration.
+Each integration has its own group, with its brand mark on the setup row and Update as the primary action.
+Programs and Attention follow. Reset covers the settings and never installs or removes an integration.
 
 ### Terminal and General
 
-A preview line sits at the top of the Font box. The chrome draws it as text in the terminal's font and theme colors, with
+An inset preview sits at the top of the Font box. The chrome draws it as text in the terminal's font and theme colors, with
 no terminal surface behind it. Number rows on both pages become steppers.
 
 ### Shortcut clashes
@@ -75,17 +77,21 @@ refusing. Settings and the command palette share the recorder, so both change.
 
 ### List pages
 
-Machines, Workspaces and Tools share one list for rows, keyboard movement and reordering. A machine's state is a colored
+Machines, Workspaces and Tools show plain names without counts in the nav and header.
+They share one list for rows, keyboard movement and reordering. A machine's state is a colored
 word with no dot. Rows keep their cards through the list change. The editor tickets move them into Settings.
 
 ### Empty lists
 
-One shared empty state: a symbol tile, a title, a sentence and a primary Add button in the middle of the page.
+One shared empty state sits centered between the page title and footer without a group fill. A muted symbol on
+a raised tile leads the title and sentence. The pinned footer keeps a hint on the left and the single primary
+Add action on the right, in the same place as on a populated page.
 
 ### Support
 
 Report an Issue becomes a page and its modal is deleted. Typed text is kept while the person visits other pages. Closing
-Settings with text in the form asks before discarding it.
+Settings with text in the form asks before discarding it. The fields span the page. Environment has its own box.
+Open on GitHub is disabled until both fields contain non-whitespace text.
 
 ### Reset
 
@@ -129,6 +135,7 @@ Each ticket's done-when lines are in Linear.
 | 3 | ZEN-1492 | Support page | ZEN-1490 |
 | 3 | ZEN-1494 | Appearance controls | ZEN-1486, ZEN-1487, ZEN-1490 |
 | 3 | ZEN-1495 | Agents page | ZEN-1490 |
+| 3 | ZEN-1514 | Group density, number fields, Agents, font preview and Support | ZEN-1494, ZEN-1495, ZEN-1496, ZEN-1492 |
 | 3 | ZEN-1496 | Font preview and steppers | ZEN-1486, ZEN-1490 |
 | 3 | ZEN-1497 | List pages | ZEN-1490 |
 | 3 | ZEN-1498 | Empty lists | ZEN-1497 |

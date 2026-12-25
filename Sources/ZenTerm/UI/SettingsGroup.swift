@@ -5,7 +5,7 @@ final class SettingsGroup: NSView, ThemeReapplying {
     var isFilled = true { didSet { reapplyTheme() } }
     private let box: NSView
 
-    init(title: String? = nil) {
+    init(title: String? = nil, preview: NSView? = nil) {
         contentStack = NSStackView()
         box = NSView()
         super.init(frame: .zero)
@@ -26,6 +26,16 @@ final class SettingsGroup: NSView, ThemeReapplying {
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         box.addSubview(contentStack)
+        let inset = ChromeMetrics.Spacing.s4
+        if let preview {
+            preview.translatesAutoresizingMaskIntoConstraints = false
+            box.addSubview(preview)
+            NSLayoutConstraint.activate([
+                preview.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: inset),
+                preview.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -inset),
+                preview.topAnchor.constraint(equalTo: box.topAnchor, constant: inset),
+            ])
+        }
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -34,8 +44,8 @@ final class SettingsGroup: NSView, ThemeReapplying {
             box.widthAnchor.constraint(equalTo: stack.widthAnchor),
             contentStack.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: ChromeMetrics.Spacing.s10),
             contentStack.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -ChromeMetrics.Spacing.s10),
-            contentStack.topAnchor.constraint(equalTo: box.topAnchor, constant: ChromeMetrics.Spacing.s10),
-            contentStack.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -ChromeMetrics.Spacing.s10),
+            contentStack.topAnchor.constraint(equalTo: preview?.bottomAnchor ?? box.topAnchor, constant: inset),
+            contentStack.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -inset),
         ])
         if let caption = stack.arrangedSubviews.first as? SectionCaption {
             stack.setCustomSpacing(SettingsDetail.captionGap, after: caption)

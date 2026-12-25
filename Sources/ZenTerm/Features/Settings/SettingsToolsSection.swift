@@ -1,12 +1,9 @@
 import AppKit
 
-final class SettingsToolsSection: SettingsSection, SettingsCountReporting {
+final class SettingsToolsSection: SettingsSection {
     var landing: SettingsLanding { .tools }
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)? { didSet { list.onExitToNav = onExitToNav } }
-    var onCountChange: (() -> Void)?
-    var count: Int { GeneralConfig.current.floats.count }
-    var countedNavTitle: String { "Tools (\(count))" }
     var onEditFloat: ((ToolFloat?) -> Void)?
     var onReorder: ((_ moved: String, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)? {
         didSet {
@@ -92,7 +89,6 @@ final class SettingsToolsSection: SettingsSection, SettingsCountReporting {
 
     private func populateRows() {
         let floats = GeneralConfig.current.floats
-        onCountChange?()
         openHint?.isHidden = floats.isEmpty
         emptyHint?.isHidden = !floats.isEmpty
         reorderHint?.isHidden = floats.count < 2

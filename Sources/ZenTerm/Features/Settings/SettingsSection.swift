@@ -12,18 +12,13 @@ protocol SettingsSection: AnyObject {
     func reapplyTheme()
 }
 
-protocol SettingsCountReporting: AnyObject {
-    var onCountChange: (() -> Void)? { get set }
-    var count: Int { get }
-    var countedNavTitle: String { get }
-}
-
 protocol ResettableSettingsSection: SettingsSection {
     var onReset: ((ConfirmPrompt, @escaping (Bool) -> Void, NSView) -> Void)? { get set }
 }
 
 extension SettingsSection {
     var navTitle: String { landing.navTitle ?? "Settings" }
+    var detailTitle: String { landing == .support ? "Report an Issue" : navTitle }
     var hasUnsavedChanges: Bool { false }
     func sectionWillHide() {}
     func sectionWillDismiss() {}
