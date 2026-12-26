@@ -80,7 +80,9 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             show(landing: .support)
             return true
         }
-        if (sections[selectedIndex] as? EditingSettingsSection)?.handle(chord) == true { return true }
+        if !isShowingOverlaidCard, (sections[selectedIndex] as? EditingSettingsSection)?.handle(chord) == true {
+            return true
+        }
         return false
     }
 
@@ -359,9 +361,9 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         let headingHeight = Self.navPadding + ChromeMetrics.Height.control + Self.navPadding
         header.heightAnchor.constraint(equalToConstant: headingHeight).isActive = true
         header.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        guard let footer = section.detailFooter else { return }
+        guard let footer = section.detailFooterView ?? section.detailFooter.map(FormCard.insetRow) else { return }
         let divider = Divider()
-        let actionBar = FormCard.insetRow(footer)
+        let actionBar = footer
         detailFooterViews = [divider, actionBar]
         stack.addArrangedSubview(divider)
         stack.addArrangedSubview(actionBar)

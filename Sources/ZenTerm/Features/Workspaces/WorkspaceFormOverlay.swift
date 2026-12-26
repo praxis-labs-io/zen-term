@@ -183,16 +183,30 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
         let carryGroup = FormCard.verticalStack(
             [SectionCaption("Copy into new worktrees"), carryPicker], spacing: ChromeMetrics.Spacing.s6)
         configureFooter()
-        let noticeStack = NSStackView(views: [notice, undoButton])
-        noticeStack.orientation = .vertical
-        noticeStack.alignment = .leading
-        noticeStack.spacing = ChromeMetrics.Spacing.s4
-        var leading: [NSView] = [noticeStack]
-        if onDelete != nil { leading.append(deleteButton) }
-        let pageFooter = ModalActionBar(leading: leading, trailing: [cancelButton, addButton])
+        let noticeRow = NSStackView(views: [notice, undoButton])
+        noticeRow.orientation = .horizontal
+        noticeRow.alignment = .centerY
+        noticeRow.spacing = ChromeMetrics.Spacing.s8
+        deleteButton.isHidden = onDelete == nil
+        let actionRow = NSStackView(views: [deleteButton, NSView(), cancelButton, addButton])
+        actionRow.orientation = .horizontal
+        actionRow.alignment = .centerY
+        actionRow.spacing = ChromeMetrics.Spacing.s8
+        actionRow.setCustomSpacing(ChromeMetrics.Spacing.s16, after: actionRow.arrangedSubviews[1])
+        actionRow.arrangedSubviews[1].setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let pageFooter = NSStackView(views: [noticeRow, actionRow])
+        pageFooter.orientation = .vertical
+        pageFooter.alignment = .leading
+        pageFooter.spacing = ChromeMetrics.Spacing.s6
+        pageFooter.setHuggingPriority(.defaultLow, for: .horizontal)
+        noticeRow.widthAnchor.constraint(equalTo: pageFooter.widthAnchor).isActive = true
+        actionRow.widthAnchor.constraint(equalTo: pageFooter.widthAnchor).isActive = true
         page.install(
-            fields: [nameRow, tabsGroup, envGroup, carryGroup, errorLabel], footer: pageFooter)
+            fields: [nameRow, tabsGroup, envGroup, carryGroup, errorLabel],
+            footerView: FormCard.insetRow(pageFooter), footer: nil)
         page.back.onArrowLeft = { [weak page] in page?.exitToNav() }
+        page.back.onArrowRight = { [weak self] in self?.focus(self?.titleField.field) }
+        page.back.onArrowDown = { [weak self] in self?.focus(self?.titleField.field) }
     }
 
     private var actionsBar: ModalActionBar {
@@ -230,10 +244,11 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
 
     private func buildNameRow() -> NSView {
         wireField(titleField)
+        titleField.onArrowLeft = { [weak self] in self?.page?.exitToNav() }
         titleField.onChange = { [weak self] in self?.nameEdited() }
         titleField.onArrowRight = { [weak self] in self?.focus(self?.folderPicker.field.field) }
         let titleGroup = LabeledField(caption: SectionCaption("Workspace name", required: true), control: titleField)
-        titleGroup.widthAnchor.constraint(equalToConstant: Self.nameWidth).isActive = true
+        if page == nil { titleGroup.widthAnchor.constraint(equalToConstant: Self.nameWidth).isActive = true }
         self.titleGroup = titleGroup
 
         wireField(folderPicker.field)
@@ -250,6 +265,7 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
         let row = NSStackView(views: [titleGroup, folderGroup])
         row.orientation = page == nil ? .horizontal : .vertical
         row.alignment = page == nil ? .top : .leading
+        if page != nil { titleGroup.widthAnchor.constraint(equalTo: row.widthAnchor).isActive = true }
         row.distribution = .fill
         row.spacing = page == nil ? ChromeMetrics.Spacing.s12 : ChromeMetrics.Spacing.modalSectionGap
         if page != nil { folderGroup.widthAnchor.constraint(equalTo: row.widthAnchor).isActive = true }

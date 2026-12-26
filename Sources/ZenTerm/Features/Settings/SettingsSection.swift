@@ -7,6 +7,7 @@ protocol SettingsSection: AnyObject {
     var detailTitle: String { get }
     var detailHeaderView: NSView? { get }
     var detailFooter: ModalActionBar? { get }
+    var detailFooterView: NSView? { get }
     var onDetailChromeChange: (() -> Void)? { get set }
     var isShowingOverlaidCard: Bool { get }
     func handleEscape() -> Bool
@@ -35,6 +36,7 @@ protocol EditingSettingsSection: SettingsSection {
 extension EditingSettingsSection {
     var detailHeaderView: NSView? { page?.header }
     var detailFooter: ModalActionBar? { page?.footer ?? footer }
+    var detailFooterView: NSView? { page?.footerView }
     var protectsDraftOnNavigation: Bool { page != nil }
 
     func owns(_ chord: Chord) -> Bool { false }
@@ -73,6 +75,7 @@ extension SettingsSection {
     var detailTitle: String { landing == .support ? "Report an Issue" : navTitle }
     var detailHeaderView: NSView? { nil }
     var detailFooter: ModalActionBar? { footer }
+    var detailFooterView: NSView? { nil }
     var isShowingOverlaidCard: Bool { false }
     func handleEscape() -> Bool { false }
     var protectsDraftOnNavigation: Bool { false }
