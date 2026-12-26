@@ -136,7 +136,6 @@ final class ToastPresenter {
         }
     }
 
-    // The pile's tracking area reports only in the active app, so a pointer that left meanwhile is caught here.
     private func presenceChanged() {
         pile.refreshHover()
         updateCountdowns()

@@ -13,6 +13,17 @@ final class ToastCountdownTests {
     private lazy var presenter = ToastPresenter(
         host: host, topInset: 12, trailingInset: 12, dismissAfter: 5, clock: clock)
 
+    private var pointerLocation = NSPoint(x: -1, y: -1)
+
+    init() {
+        PointerRest.pointerLocation = { [weak self] in self?.pointerLocation ?? .zero }
+        _ = PointerRest.claimPointerMove()
+    }
+
+    isolated deinit {
+        PointerRest.pointerLocation = { NSEvent.mouseLocation }
+    }
+
     private func show(_ title: String) -> ToastView {
         presenter.showSticky(
             ToastContent(variant: .info, title: title, message: nil), actions: [], autoDismiss: true)
@@ -62,6 +73,31 @@ final class ToastCountdownTests {
         #expect(!toast.isDismissing, "restarted, not resumed")
         clock.advance(by: 0.1)
         #expect(toast.isDismissing)
+    }
+
+    @Test func typingWithThePointerOverThePile_letsTheCountdownRun_untilThePointerMoves() throws {
+        let toast = show("First")
+        let pile = try pile(of: toast)
+        PointerRest.restUntilPointerMoves()
+        pile.mouseEntered(with: try pointer(.mouseEntered))
+
+        clock.advance(by: 4)
+        pointerLocation.x += 1
+        pile.mouseMoved(
+            with: try #require(
+                NSEvent.mouseEvent(
+                    with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                    eventNumber: 0, clickCount: 0, pressure: 0)))
+        (toast.superview as? any HoverSuppressing)?.pointerRestDidChange()
+        clock.advance(by: 10)
+        #expect(!toast.isDismissing, "paused once the pointer moved")
+
+        PointerRest.restUntilPointerMoves()
+        (toast.superview as? any HoverSuppressing)?.pointerRestDidChange()
+        clock.advance(by: 5)
+        #expect(toast.isDismissing, "a pointer that rests while you type is not on the toast")
+        pointerLocation.x += 1
+        _ = PointerRest.claimPointerMove()
     }
 
     @Test func aPointerThatLeftWhileTheAppWasInactive_leavesNothingPaused() throws {
