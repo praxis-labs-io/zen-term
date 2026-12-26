@@ -7,6 +7,8 @@ final class FieldBox: NSView, NSTextFieldDelegate {
     var onArrowDown: (() -> Void)?
     var onArrowLeft: (() -> Void)?
     var onArrowRight: (() -> Void)?
+    var onPlainArrowLeft: (() -> Bool)?
+    var onPlainArrowRight: (() -> Bool)?
     var onEnter: (() -> Void)?
     var onTab: (() -> Void)?
     var onBacktab: (() -> Void)?
@@ -117,9 +119,17 @@ final class FieldBox: NSView, NSTextFieldDelegate {
         case #selector(NSResponder.moveDown(_:)):
             onArrowDown?()
         case #selector(NSResponder.moveLeft(_:)):
+            if let onPlainArrowLeft {
+                guard isPlainArrow(textView) else { return false }
+                if onPlainArrowLeft() { return true }
+            }
             guard let onArrowLeft, cursorAtStart(textView) else { return false }
             onArrowLeft()
         case #selector(NSResponder.moveRight(_:)):
+            if let onPlainArrowRight {
+                guard isPlainArrow(textView) else { return false }
+                if onPlainArrowRight() { return true }
+            }
             guard let onArrowRight, cursorAtEnd(textView) else { return false }
             onArrowRight()
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertLineBreak(_:)):
@@ -141,6 +151,16 @@ final class FieldBox: NSView, NSTextFieldDelegate {
             return false
         }
         return true
+    }
+
+    static func shouldRoutePlainArrow(event: NSEvent?, hasMarkedText: Bool) -> Bool {
+        guard !hasMarkedText else { return false }
+        guard let event else { return true }
+        return KeyboardFocus.isUnmodified(event)
+    }
+
+    private func isPlainArrow(_ textView: NSTextView) -> Bool {
+        Self.shouldRoutePlainArrow(event: NSApp.currentEvent, hasMarkedText: textView.hasMarkedText())
     }
 
     private func cursorAtStart(_ textView: NSTextView) -> Bool {

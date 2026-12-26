@@ -8,10 +8,12 @@ final class NumberStepper: NSView, ThemeReapplying {
     private let unitLabel: NSTextField
     private var stopRepeat: MainClock.Cancel?
     private var valid = true
+    private let fieldWidthConstraint: NSLayoutConstraint
     let field: FieldBox
     var onChange: ((Double) -> Void)?
     var onTypedChange: ((Double) -> Void)?
     var onInvalid: ((String) -> Void)?
+    var onExitToNav: (() -> Void)?
     var value: Double { number.value }
     var isEnabled = true {
         didSet {
@@ -29,7 +31,9 @@ final class NumberStepper: NSView, ThemeReapplying {
         self.clock = clock
         number = StepperValue(range: range, step: step, value: value)
         unitLabel = NSTextField(labelWithString: unit)
-        field = FieldBox(placeholder: "", suffix: unitLabel)
+        let field = FieldBox(placeholder: "", suffix: unitLabel)
+        self.field = field
+        fieldWidthConstraint = field.widthAnchor.constraint(equalToConstant: ChromeMetrics.ControlWidth.stepperValue)
         minus = IconButton(symbol: "minus", accessibilityLabel: "Decrease \(accessibilityLabel)", restInk: .muted) {}
         plus = IconButton(symbol: "plus", accessibilityLabel: "Increase \(accessibilityLabel)", restInk: .muted) {}
         super.init(frame: .zero)
@@ -41,11 +45,20 @@ final class NumberStepper: NSView, ThemeReapplying {
         field.field.alignment = .right
         field.field.font = ChromeType.font(.body, face: .digits)
         field.field.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        NSLayoutConstraint.activate([
-            field.widthAnchor.constraint(greaterThanOrEqualToConstant: ChromeMetrics.ControlWidth.stepperValue),
-            field.widthAnchor.constraint(lessThanOrEqualToConstant: ChromeMetrics.ControlWidth.stepperMax),
-        ])
+        fieldWidthConstraint.isActive = true
         field.onChange = { [weak self] in self?.typedValueChanged() }
+        field.onPlainArrowLeft = { [weak self] in
+            guard let self, self.isEnabled, self.valid else { return false }
+            if self.advance(-1) { return true }
+            guard let onExitToNav = self.onExitToNav else { return false }
+            onExitToNav()
+            return true
+        }
+        field.onPlainArrowRight = { [weak self] in
+            guard let self, self.isEnabled, self.valid else { return false }
+            return self.advance(1)
+        }
+        field.onArrowLeft = { [weak self] in self?.onExitToNav?() }
         field.setText(number.text)
 
         minus.onClick = { [weak self] in self?.advance(-1) }
@@ -141,9 +154,24 @@ final class NumberStepper: NSView, ThemeReapplying {
         super.viewWillMove(toWindow: newWindow)
     }
 
+    static func fieldWidth(textWidth: CGFloat, suffixWidth: CGFloat) -> CGFloat {
+        let contentWidth =
+            textWidth + suffixWidth + ChromeMetrics.Spacing.s2
+            + ChromeMetrics.Spacing.s4
+            + (ChromeMetrics.Spacing.s6 * 2)
+        return min(
+            max(ChromeMetrics.ControlWidth.stepperValue, ceil(contentWidth)),
+            ChromeMetrics.ControlWidth.stepperMax)
+    }
+
     private func updateControls() {
         minus.isEnabled = isEnabled && valid && value > number.range.lowerBound
         plus.isEnabled = isEnabled && valid && value < number.range.upperBound
+        let textWidth = (field.text as NSString).size(
+            withAttributes: [.font: field.field.font ?? ChromeType.font(.body)]).width
+        fieldWidthConstraint.constant = Self.fieldWidth(
+            textWidth: textWidth,
+            suffixWidth: unitLabel.intrinsicContentSize.width)
         setAccessibilityValueDescription("\(field.text) \(unitLabel.stringValue)")
         reapplyTheme()
     }

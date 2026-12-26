@@ -195,7 +195,8 @@ class SettingsFormSection: ResettableSettingsSection {
             self?.rowFor(key)?.showMessage(message ?? "Enter a valid number.")
         }
         addRow(
-            key: key, caption: caption, description: blurb, control: stepper, focusStop: stepper.field, width: nil,
+            key: key, caption: caption, description: blurb, control: stepper,
+            focusStop: stepper.field.field, width: nil,
             refresh: { [weak self, weak stepper] in
                 guard let self, let stepper, stepper.field.field.currentEditor() == nil else { return }
                 let current = read(GeneralConfig.current)
@@ -300,7 +301,7 @@ class SettingsFormSection: ResettableSettingsSection {
         case let stepper as NumberStepper:
             stepper.field.onArrowUp = { [weak self] in self?.moveFocus(-1) }
             stepper.field.onArrowDown = { [weak self] in self?.moveFocus(1) }
-            stepper.field.onArrowLeft = { [weak self] in self?.onExitToNav?() }
+            stepper.onExitToNav = { [weak self] in self?.onExitToNav?() }
             stepper.field.onTab = { [weak self] in self?.moveTab(1) }
             stepper.field.onBacktab = { [weak self] in self?.moveTab(-1) }
         case let seg as SegmentedControl:
