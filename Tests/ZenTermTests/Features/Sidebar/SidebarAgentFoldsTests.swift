@@ -15,8 +15,8 @@ final class SidebarAgentFoldsTests {
     private lazy var folds = SidebarFolds(defaults: defaults)
     private lazy var agentFolds = SidebarFolds(defaults: defaults, key: "agents")
     private lazy var sidebar = SidebarController(
-        onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { _ in }, onNewWorktree: { _ in },
-        onRenameWorkspace: { _ in }, onCloseWorkspace: { _ in }, onAdd: {}, docked: true, revealClock: ManualClock(),
+        onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { _ in }, onRowAction: { _, _ in }, onAdd: {},
+        docked: true, revealClock: ManualClock(),
         folds: folds, agentFolds: agentFolds, probeBranch: { _, _ in .init() })
     private let air = TerminalKit.Machine(id: "id-air", name: "air", state: .connected)
 

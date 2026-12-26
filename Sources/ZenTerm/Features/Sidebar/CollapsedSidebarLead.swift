@@ -5,6 +5,7 @@ final class CollapsedSidebarLead: PopoverPicker {
     static let tabGap: CGFloat = ChromeMetrics.Spacing.s4
 
     var onActivate: (SidebarRowID) -> Void = { _ in }
+    var onRowAction: (SidebarRowAction, SidebarRowID) -> Void = { _, _ in }
     var onListOpened: () -> Void = {}
     var onListClosed: () -> Void = {}
 
@@ -13,6 +14,7 @@ final class CollapsedSidebarLead: PopoverPicker {
     private var items: [SidebarRowItem] = []
     private var headings: [Int: String] = [:]
     private var rowViews: [(index: Int, row: ListRow)] = []
+    private let rowMenu = RowMenu()
     private let tooltip = TooltipHost(label: "Switch workspace")
 
     init() {
@@ -22,6 +24,7 @@ final class CollapsedSidebarLead: PopoverPicker {
         titleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: TabChip.maxChipWidth).isActive = true
         setAccessibilityRole(.popUpButton)
         setAccessibilityLabel(tooltip.label)
+        onSecondaryClick = { [weak self] _ in self?.openMenu() }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -94,6 +97,22 @@ final class CollapsedSidebarLead: PopoverPicker {
         fitted.append(
             NSAttributedString(string: "…", attributes: label.attributes(at: kept.length - 1, effectiveRange: nil)))
         return fitted
+    }
+
+    var isListOrMenuOpen: Bool { isPopoverOpen || rowMenu.isOpen }
+
+    var menuItems: [[RowMenu.Item]] {
+        items.first(where: \.isActive)?.menuItems { [weak self] in self?.onRowAction($0, $1) } ?? []
+    }
+
+    private func openMenu() {
+        tooltip.dismiss()
+        rowMenu.open(menuItems, from: self)
+    }
+
+    override func closeList() {
+        rowMenu.close()
+        super.closeList()
     }
 
     override func mouseDown(with event: NSEvent) {

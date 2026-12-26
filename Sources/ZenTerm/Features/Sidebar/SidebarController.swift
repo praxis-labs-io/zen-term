@@ -92,7 +92,9 @@ final class SidebarController {
     var onFocusChanged: () -> Void = {}
     var onJump: (SurfaceID) -> Void = { _ in }
     var onCloseAgent: (SurfaceID) -> Void = { _ in }
-    var onAddOnMachine: (String) -> Void = { _ in }
+    // Nil is this Mac.
+    var onAddOnMachine: (String?) -> Void = { _ in }
+    var onEditMachine: (String?) -> Void = { _ in }
     var onRevealChanged: () -> Void = {}
     var onMoveWindowButtons: (_ to: HostWindow.WindowButtonPlacement, _ visible: Bool, _ animated: Bool) -> Void = {
         _, _, _ in
@@ -106,9 +108,9 @@ final class SidebarController {
 
     init(
         onPalette: @escaping () -> Void, onSettings: @escaping () -> Void, onToggle: @escaping () -> Void,
-        onActivate: @escaping (SidebarRowID) -> Void, onNewWorktree: @escaping (SidebarRowID) -> Void,
-        onRenameWorkspace: @escaping (WorkspaceID) -> Void, onCloseWorkspace: @escaping (WorkspaceID) -> Void,
-        onAdd: @escaping () -> Void, docked: Bool? = nil, revealClock: MainClock,
+        onActivate: @escaping (SidebarRowID) -> Void,
+        onRowAction: @escaping (SidebarRowAction, SidebarRowID) -> Void, onAdd: @escaping () -> Void,
+        docked: Bool? = nil, revealClock: MainClock,
         folds: SidebarFolds = .shared, agentFolds: SidebarFolds = .agents,
         probeBranch: @escaping (URL, @escaping () -> Void) -> GitRepoStatus.RefreshToken = {
             GitRepoStatus.refresh([$0], on: .thisMac, completion: $1)
@@ -121,10 +123,10 @@ final class SidebarController {
         edgeReveal = SidebarEdgeReveal(clock: revealClock)
         column = SidebarColumn(
             onPalette: onPalette, onSettings: onSettings, onToggle: onToggle, onActivate: onActivate,
-            onNewWorktree: onNewWorktree, onRenameWorkspace: onRenameWorkspace, onCloseWorkspace: onCloseWorkspace,
-            onAdd: onAdd)
+            onRowAction: onRowAction, onAdd: onAdd)
         collapsedToggle = SidebarFooter.button("sidebar.left", "Toggle sidebar", .toggleSidebar, onToggle)
         lead.onActivate = onActivate
+        lead.onRowAction = onRowAction
         updateButton.isHidden = true
         updateButton.onClick = { [weak self] in self?.onOpenUpdate() }
         column.onOpenUpdate = { [weak self] in self?.onOpenUpdate() }
@@ -156,6 +158,7 @@ final class SidebarController {
         view.onAgentFold = { key, folded in agentFolds.setFolded(folded, key) }
         view.onMachineAction = { [weak self] in self?.onMachineAction($0) }
         view.onAddOnMachine = { [weak self] in self?.onAddOnMachine($0) }
+        view.machineMenu = { [weak self] in self?.machineMenu(for: $0) }
         view.machineViews.onAction = { [weak self] in self?.onMachineAction($0) }
         view.machineViews.onSelect = { [weak self] next in
             guard let self else { return }
@@ -544,6 +547,18 @@ final class SidebarController {
             self.column.layer?.opacity = 1
             self.column.layer?.transform = CATransform3DIdentity
             self.settle()
+        }
+    }
+
+    // With one machine the heading is Workspaces, which names no machine.
+    func machineMenu(for machine: String?) -> MachineMenu? {
+        guard heads.count > 1, let head = heads.first(where: { $0.machine == machine }) else { return nil }
+        return MachineMenu(head, listsThisMac: GeneralConfig.current.machineTiles) { [weak self] action in
+            switch action {
+            case .start(let start): self?.onMachineAction(start)
+            case .newWorkspace: self?.onAddOnMachine(machine)
+            case .edit: self?.onEditMachine(machine)
+            }
         }
     }
 

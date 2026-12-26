@@ -34,6 +34,7 @@ final class SidebarMachineSection: NSView {
     }
     var onFold: (_ key: String, _ folded: Bool) -> Void = { _, _ in }
     var onAction: (MachineAction) -> Void = { _ in }
+    var onSecondaryClick: (NSPoint) -> Void = { _ in }
 
     init(machine: String?, addButton: IconButton?) {
         self.machine = machine
@@ -113,6 +114,29 @@ final class SidebarMachineSection: NSView {
                 addButton.centerYAnchor.constraint(equalTo: caption.centerYAnchor),
             ])
         }
+    }
+
+    // The caption is a text field, which would keep a click on the name from the heading around it.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === caption ? self : hit
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard event.modifierFlags.contains(.control), takesSecondaryClick(event) else {
+            return super.mouseDown(with: event)
+        }
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        if !takesSecondaryClick(event) { super.rightMouseDown(with: event) }
+    }
+
+    // A right-click the rows leave climbs here too, and only one on the heading is about the machine.
+    private func takesSecondaryClick(_ event: NSEvent) -> Bool {
+        guard !clip.frame.contains(convert(event.locationInWindow, from: nil)) else { return false }
+        onSecondaryClick(event.locationInWindow)
+        return true
     }
 
     func apply(_ item: SidebarSectionItem) {

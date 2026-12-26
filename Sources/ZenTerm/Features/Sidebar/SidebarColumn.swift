@@ -18,14 +18,11 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
 
     init(
         onPalette: @escaping () -> Void, onSettings: @escaping () -> Void, onToggle: @escaping () -> Void,
-        onActivate: @escaping (SidebarRowID) -> Void, onNewWorktree: @escaping (SidebarRowID) -> Void,
-        onRenameWorkspace: @escaping (WorkspaceID) -> Void, onCloseWorkspace: @escaping (WorkspaceID) -> Void,
-        onAdd: @escaping () -> Void
+        onActivate: @escaping (SidebarRowID) -> Void,
+        onRowAction: @escaping (SidebarRowAction, SidebarRowID) -> Void, onAdd: @escaping () -> Void
     ) {
         rows = SidebarView(
-            onSettings: onSettings, onActivate: onActivate, onNewWorktree: onNewWorktree,
-            onRenameWorkspace: onRenameWorkspace,
-            onCloseWorkspace: onCloseWorkspace, onAdd: onAdd)
+            onSettings: onSettings, onActivate: onActivate, onRowAction: onRowAction, onAdd: onAdd)
         footer = SidebarFooter(onPalette: onPalette)
         toggle = SidebarFooter.button("sidebar.left", "Toggle sidebar", .toggleSidebar, onToggle)
         super.init(frame: .zero)

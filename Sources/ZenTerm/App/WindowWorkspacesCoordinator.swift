@@ -110,8 +110,8 @@ final class WindowWorkspacesCoordinator {
             on: id, among: owner.listMachines?() ?? [], newerLayout: owner.newerLayoutMachines?() ?? [])
     }
 
-    func ghostParent(at path: String) -> Workspace? {
-        owner.workspaces.lazy.filter(\.isOnThisMac).compactMap(\.origin?.parent).first {
+    func ghostParent(at path: String, on machine: String? = nil) -> Workspace? {
+        owner.workspaces.lazy.filter { $0.machineID == machine }.compactMap(\.origin?.parent).first {
             $0.path.standardizedFileURL.path == path
         }
     }

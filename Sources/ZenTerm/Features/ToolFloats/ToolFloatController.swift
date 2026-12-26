@@ -416,6 +416,15 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         discard(key, by: .user)
     }
 
+    // Ends one tool float, shown or hidden. Every other float keeps running, and a hidden one leaves the screen alone.
+    func end(_ id: SurfaceID) {
+        if shownPaneSurface == nil, shownSurface.flatMap(surfaceID(of:)) == id { return endActive() }
+        guard let (key, live) = liveFloats.first(where: { $0.value.surface.flatMap(surfaceID(of:)) == id })
+        else { return }
+        removeDeparture(for: live.content.view)
+        discard(key, by: .user)
+    }
+
     private func contentForFloat(_ spec: ToolFloat, cwd: URL?, anchor: URL?, on machine: ShellMachine) -> PaneContent {
         let key = registryKey(for: spec)
         if let live = reusable(spec, anchor: anchor, on: machine) { return live }

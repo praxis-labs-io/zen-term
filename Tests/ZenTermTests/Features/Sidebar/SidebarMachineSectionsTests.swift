@@ -16,8 +16,7 @@ final class SidebarMachineSectionsTests {
     private var activated: [SidebarRowID] = []
     private lazy var sidebar = SidebarController(
         onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { [unowned self] in self.activated.append($0) },
-        onNewWorktree: { _ in },
-        onRenameWorkspace: { _ in }, onCloseWorkspace: { _ in }, onAdd: {}, docked: true, revealClock: ManualClock(),
+        onRowAction: { _, _ in }, onAdd: {}, docked: true, revealClock: ManualClock(),
         folds: folds, probeBranch: { _, _ in .init() })
     private let air = TerminalKit.Machine(id: "id-air", name: "air", state: .connected)
 
@@ -124,6 +123,22 @@ final class SidebarMachineSectionsTests {
         for section in sections { section.stateButtonForTesting?.onClick() }
 
         #expect(ran == [.reconnect(machine: "air"), .logIn(machine: "pro"), .update(machine: "max")])
+    }
+
+    @Test func aMachinesMenu_runsOnThatMachine_andOneMachineHasNone() throws {
+        var ran: [String] = []
+        sidebar.onMachineAction = { ran.append($0.title) }
+        sidebar.onAddOnMachine = { ran.append("new on \($0 ?? "this Mac")") }
+        sidebar.onEditMachine = { ran.append("edit \($0 ?? "this Mac")") }
+        render([Self.workspace(1, on: nil)], machines: [])
+        #expect(sidebar.machineMenu(for: nil) == nil)
+
+        renderBoth(air: .unreachable)
+        for machine in [nil, "id-air"] {
+            for item in try #require(sidebar.machineMenu(for: machine)).items.joined() { item.run() }
+        }
+
+        #expect(ran.filter { $0 != "edit this Mac" } == ["new on this Mac", "Reconnect air", "edit id-air"])
     }
 
     @Test func aMachinesStateIcon_followsItsState_andGivesWayToTheAddButtonOnceConnected() throws {
@@ -322,7 +337,7 @@ final class SidebarMachineSectionsTests {
     @Test func aRenamedMachine_keepsItsWorkspacesInItsSection_underTheNewName() throws {
         render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: [air])
         let before = sections[1]
-        var added: [String] = []
+        var added: [String?] = []
         sidebar.onAddOnMachine = { added.append($0) }
 
         render(
