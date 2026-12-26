@@ -503,15 +503,15 @@ final class WindowControlCoordinator {
         if owner.workspaces.count > 1 {
             named = owner.workspaces.filter(isRunning(workspace:)).map(\.name)
         } else if owner.activeWorkspace.tabIDs.count > 1 {
-            named = runningTabNames(in: owner.activeWorkspace)
+            named = runningTabNames(among: owner.activeWorkspace.tabIDs)
         } else {
             named = owner.activeWorkspace.activeID.map(hiddenRunningNames(inTab:)) ?? []
         }
         return named + owner.floats.hiddenRunningTitles(scope: nil)
     }
 
-    func runningTabNames(in workspace: WorkspaceController) -> [String] {
-        workspace.tabIDs.filter(isRunning(tab:)).map(owner.title(of:))
+    func runningTabNames(among tabs: [TabID]) -> [String] {
+        tabs.filter(isRunning(tab:)).map(owner.title(of:))
     }
 
     func layout(address: (TerminalSurface) -> String?, where included: (WorkspaceController) -> Bool = { _ in true })

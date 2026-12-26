@@ -27,18 +27,10 @@ final class MovePickers {
         let kind: ModalKind = command == .moveTabTo ? .moveTab : .movePane
         if owner.modal?.kind == kind { return owner.closeModal() }
         let workspace = owner.activeWorkspace
-        guard !owner.offline.refuses(workspace, .move), let tab = workspace.activeID,
-            let controller = workspace.activeController
-        else { return }
-        if kind == .moveTab {
-            present(
-                MoveDestinations.forTab(in: workspace.id, among: workspaces { _, _ in true }), as: kind,
-                noneText: "No other workspace on this machine"
-            ) { [weak owner] target in
-                guard case .workspace(let id) = target else { return }
-                owner?.workspacesCoordinator.moveTab(tab, to: id, following: true)
-            }
-        } else if let pane = controller.focusedPaneToken {
+        guard let tab = workspace.activeID else { return }
+        if kind == .moveTab { return openTabPicker(moving: tab) }
+        guard !owner.offline.refuses(workspace, .move), let controller = workspace.activeController else { return }
+        if let pane = controller.focusedPaneToken {
             present(
                 paneSections(moving: pane, in: tab, of: workspace), as: kind, noneText: "No place to move this pane"
             ) {
@@ -49,8 +41,26 @@ final class MovePickers {
         }
     }
 
+    func canMove(_ tab: TabID) -> Bool { !destinations(for: tab).isEmpty }
+
+    func openTabPicker(moving tab: TabID) {
+        guard let workspace = owner.workspace(of: tab), !owner.offline.refuses(workspace, .move) else { return }
+        if owner.floats.isOpen { owner.floats.removePresentation() }
+        present(
+            destinations(for: tab), as: .moveTab, answering: tab, noneText: "No other workspace on this machine"
+        ) { [weak owner] target in
+            guard case .workspace(let id) = target else { return }
+            owner?.workspacesCoordinator.moveTab(tab, to: id, following: true)
+        }
+    }
+
+    private func destinations(for tab: TabID) -> [MoveDestinations.Section] {
+        guard let workspace = owner.workspace(of: tab) else { return [] }
+        return MoveDestinations.forTab(in: workspace.id, among: workspaces { _, _ in true })
+    }
+
     private func present(
-        _ sections: [MoveDestinations.Section], as kind: ModalKind, noneText: String,
+        _ sections: [MoveDestinations.Section], as kind: ModalKind, answering tab: TabID? = nil, noneText: String,
         perform: @escaping (MoveDestinations.Target) -> Void
     ) {
         let picker = MovePickerOverlay(
@@ -60,7 +70,7 @@ final class MovePickers {
                 perform(target)
             },
             onDismiss: { [weak owner] in owner?.closeModal() })
-        owner.presentModal(picker, kind: kind)
+        owner.presentModal(picker, kind: kind, answering: tab)
     }
 
     private func paneSections(moving pane: Int, in tab: TabID, of workspace: WorkspaceController) -> [MoveDestinations

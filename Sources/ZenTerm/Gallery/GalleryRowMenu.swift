@@ -43,7 +43,7 @@
             [
                 [
                     RowMenu.Item(title: title, shortcut: .command(.createWorktree)) {},
-                    RowMenu.Item(title: "Rename Workspace…", shortcut: nil) {},
+                    RowMenu.Item(title: "Rename Workspace", shortcut: nil) {},
                 ],
                 [RowMenu.Item(title: "Close Workspace", shortcut: .command(.closeWorkspace)) {}],
             ]

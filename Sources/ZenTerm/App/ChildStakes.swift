@@ -77,6 +77,18 @@ struct ChildStakes {
             closing: subject, naming: names, alsoClosing: cascadedNames, closingOtherWindows: otherWindows.count)
     }
 
+    // The window closes too when the kept tab's own panes close with a parent in one of these.
+    func otherTabsPrompt(closing ids: [TabID], window: WindowController) -> ConfirmPrompt? {
+        let running = window.controlCoordinator.runningTabNames(among: ids)
+        guard !running.isEmpty || isRunning || hasCascaded || closesWindow || !otherWindows.isEmpty else { return nil }
+        let subject: CloseWarning.Subject =
+            closesWindow
+            ? .otherTabsAndWindow(running: window.windowIsRunning) : .otherTabs(running: !running.isEmpty)
+        return CloseWarning.prompt(
+            closing: subject, naming: names(closingWindow: closesWindow ? window : nil, or: running),
+            alsoClosing: cascadedNames, closingOtherWindows: otherWindows.count)
+    }
+
     func workspacePrompt(closing workspace: WorkspaceController, window: WindowController) -> ConfirmPrompt? {
         let closesWindow = window.holdsOneWorkspace || self.closesWindow
         let workspaceIsRunning = window.controlCoordinator.isRunning(workspace: workspace)
@@ -87,7 +99,8 @@ struct ChildStakes {
             ? .lastWorkspace(running: window.windowIsRunning)
             : .workspace(workspace.name, running: workspaceIsRunning)
         let names = names(
-            closingWindow: closesWindow ? window : nil, or: window.controlCoordinator.runningTabNames(in: workspace))
+            closingWindow: closesWindow ? window : nil,
+            or: window.controlCoordinator.runningTabNames(among: workspace.tabIDs))
         return CloseWarning.prompt(
             closing: subject, naming: names, alsoClosing: cascadedNames, closingOtherWindows: otherWindows.count)
     }

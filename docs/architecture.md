@@ -349,7 +349,7 @@ closes ends its drag through `onPaneTokensReleased`.
 Move Pane To and Move Tab To open `MovePickerOverlay`. `MoveDestinations` builds its rows and leaves out every
 place the move would refuse, since a palette row has no disabled state. `MovePickers` gathers the window's
 workspaces for it, performs a pick through `movePaneByHand` or `moveTab`, and keeps the order tabs were last shown
-in, which is not saved. A split refuses
+in, which is not saved. The command moves the active tab, and a tab's menu moves the tab it opened on. A split refuses
 unless the pane holds two panes at the floor, and its other side meets its floor too. A window
 resize drag stops where a pane of the active tab meets its floor (`HostWindow.sizeKeepingPaneFloors`), and
 `setFrameWithinLimits` grows a restored or pre-fill frame to hold the floors, as far as the screen allows.
@@ -657,7 +657,7 @@ connected and no keyboard focus or open row menu in the sidebar.
   The lead shows a spinner where the chevron goes until its first listing lands, unless git has said the folder is no repository, and a warning chip
   after a failed read. A failed read can be unfolded with no worktrees known: its row (`Row.unreadWorktrees`) stands over
   the worktrees of the last good read, and Return on it reads that workspace and its git status again. Only This Mac's
-  configured workspaces have a read state. The actions menu (`menuGroups`) lists what the selected row can do. Rename Workspace… and Close Workspace
+  configured workspaces have a read state. The actions menu (`menuGroups`) lists what the selected row can do. Rename Workspace and Close Workspace
   act only in this window, so a workspace open in another one leaves them out. An open worktree whose folder is gone lists
   Close Workspace alone, and one open in another window gets a toast that says to close it there. A ghost lead is a selectable row that opens its configured entry, unless that
   entry is already listed or sits on another machine, when it stays a label and takes no unopened worktrees. A row's
@@ -776,6 +776,9 @@ connected and no keyboard focus or open row menu in the sidebar.
   `closeWorkspace` is the single path a workspace goes through: ⌘⌃W closes each of its tabs,
   background ones first so nothing it closes is mounted. Closing the active workspace prefers
   the next row on its machine, then the previous one there, before crossing machine sections.
+- **A tab's right-click menu acts on that tab without selecting it** (`TabMenu`, opened by `TabBarView` at the
+  pointer). It leaves out Move Tab To… with no other workspace on the machine, and Close Other Tabs on an only tab.
+  `TabCloser` asks one question for all the tabs a close takes.
 - **Window stack, back to front:** canvas, tool float, tab bar, dock and sidebar, toast
   stack, modal card. Toasts sit above floats so a toast about a float, such as a chord it blocks, stays
   visible; a card sits above toasts because it owns the keyboard. `closeModal()` in
@@ -1028,7 +1031,7 @@ connected and no keyboard focus or open row menu in the sidebar.
   ↵ activates a row as a click does. Rows take focus from the keyboard only
   (`NavRow.takeKeyboardFocus`): AppKit promotes any clicked view that accepts.
   A right-click or ⌃-click opens the row's `RowMenu`, a `ListPopover` that never switches
-  workspaces (New Worktree…, Rename Workspace… and Close Workspace act on that row). An
+  workspaces (New Worktree…, Rename Workspace and Close Workspace act on that row). An
   Agents row whose surface is a pane, not a drawer or tool float, gets the same menu with
   Close, which takes `confirmClosing`, the close-stakes confirm ⌘W uses.
   Space opens it on the focused row. Focus stays where it was, and the menu holds the keyboard
@@ -1205,7 +1208,7 @@ New modal surfaces compose the existing primitives.
   `ModalShell.submitButton` is the primary button, bound to ⌘Return. A failed submit
   or delete (a config write, git, the browser) shows in a `FormErrorLabel` above the action
   bar, never a toast.
-- **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `SuggestionList` under a `SuggestionField`, `AddressPicker` under a page's header, `RowMenu` on a sidebar row
+- **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `SuggestionList` under a `SuggestionField`, `AddressPicker` under a page's header, `RowMenu` on a sidebar row, a tab
   or in a palette, the icon grid). A list grows to 500 points or the room beside its anchor, whichever is less, and never
   below 260; `growsToRoom` takes all the room. It owns its dismissal: a local event monitor closes it on Esc
   or a click outside the card, and when the window resizes, resigns key or closes, or the anchor leaves it. A click

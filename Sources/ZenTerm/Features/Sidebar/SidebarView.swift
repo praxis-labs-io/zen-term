@@ -588,7 +588,7 @@ final class SidebarView: NSView, ThemeReapplying {
         let creates = worktreeParents.contains(row) ? [create] : []
         guard case .workspace(let id) = row else { return [creates] }
         let rename = RowMenu.Item(
-            title: "Rename Workspace…", shortcut: row == activeRow ? .command(.renameWorkspace) : nil
+            title: "Rename Workspace", shortcut: row == activeRow ? .command(.renameWorkspace) : nil
         ) { [weak self] in
             self?.onRenameWorkspace(id)
         }
