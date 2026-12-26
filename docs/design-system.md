@@ -325,7 +325,8 @@ durations above. A site that stops or checks an animation goes through `Motion.c
 
 `NumberStepper` puts a compact `FieldBox` between muted minus and plus `IconButton`s. The unit is a fixed suffix inside the box. A held button repeats at the
 system key repeat rate. Buttons stop at the range limits. Plus and minus step from the typed value, which can fall
-between steps. The field keeps its arrow and Tab navigation. The caller handles invalid input and unit conversions.
+between steps. Plain Left and Right step the focused value; modified arrows and marked text remain text editing. The field keeps its Up, Down and Tab navigation.
+The caller handles invalid input and unit conversions.
 
 The Settings font preview draws text on a terminal background inset `s4` from the top and sides. The Font group keeps the same fill as other groups. It tries the configured family, then an installed JetBrains Mono, then the system monospace face. The terminal can use its embedded JetBrains Mono even when the preview cannot. The preview clips large sizes to keep the rows in place. It has no terminal surface or backend dependency.
 

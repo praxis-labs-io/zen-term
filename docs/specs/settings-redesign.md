@@ -45,7 +45,8 @@ An on toggle keeps `onAccent` for the knob. It picks the theme background or for
 ### Number stepper
 
 Minus, a compact field with the unit inside, plus. It takes a range, a step and a unit. The value can be typed, and a typed value may
-fall between steps. The control knows nothing about percent: Settings converts a stored fraction to a percent and back.
+fall between steps. Plain Left and Right step the focused value, while modified arrows remain text editing. The field keeps Tab
+navigation. The control knows nothing about percent: Settings converts a stored fraction to a percent and back.
 
 ### Color swatches
 

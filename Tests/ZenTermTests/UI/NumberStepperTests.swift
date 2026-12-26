@@ -5,6 +5,11 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 struct NumberStepperTests {
+    @Test(arguments: [(0.0, 0.0, 56.0), (30.0, 8.0, 56.0), (60.2, 9.1, 88.0), (120.0, 20.0, 112.0)])
+    func fieldWidthFitsDraftAndSuffix(textWidth: Double, suffixWidth: Double, expected: Double) {
+        #expect(Double(NumberStepper.fieldWidth(textWidth: textWidth, suffixWidth: suffixWidth)) == expected)
+    }
+
     @Test func stepsFromATypedValueBetweenSteps() {
         var number = StepperValue(range: 0...10, step: 2, value: 4)
         let accepted = number.type("5")
