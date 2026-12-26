@@ -20,8 +20,10 @@ struct SidebarRowItem: Equatable {
     let detail: String?
     let number: Int?
     let isActive: Bool
-    let makesWorktrees: Bool
+    let actions: [[SidebarRowAction]]
     var agentState: AttentionTone?
+
+    var makesWorktrees: Bool { actions.joined().contains(.newWorktree) }
 
     // Another machine's closed parent heads its worktrees, and this Mac cannot open it there.
     var isLabel: Bool {
@@ -78,7 +80,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private var settingsTrailing: NSLayoutConstraint?
     private var rows: [SidebarRowID: NavRow] = [:]
     private var numbers: [SidebarRowID: Int] = [:]
-    private var worktreeParents: Set<SidebarRowID> = []
+    private var items: [SidebarRowID: SidebarRowItem] = [:]
     private var labels: Set<SidebarRowID> = []
     private var activeRow: SidebarRowID?
     private var hoverCovers = 0
@@ -116,25 +118,22 @@ final class SidebarView: NSView, ThemeReapplying {
     var onFocusChanged: (() -> Void)?
     var onJump: ((SurfaceID) -> Void)?
     var onCloseAgent: ((SurfaceID) -> Void)?
+    var canDockAgent: (SurfaceID) -> Bool = { _ in false }
+    var onDockAgent: ((SurfaceID) -> Void)?
+    var machineMenu: (_ machine: String?) -> MachineMenu? = { _ in nil }
     var onFold: (_ key: String, _ folded: Bool) -> Void = { _, _ in }
     var onAgentFold: (_ key: String, _ folded: Bool) -> Void = { _, _ in }
     var onMachineAction: (MachineAction) -> Void = { _ in }
     var onAddOnMachine: (String) -> Void = { _ in }
     private let onActivate: (SidebarRowID) -> Void
-    private let onNewWorktree: (SidebarRowID) -> Void
-    private let onRenameWorkspace: (WorkspaceID) -> Void
-    private let onCloseWorkspace: (WorkspaceID) -> Void
+    private let onRowAction: (SidebarRowAction, SidebarRowID) -> Void
 
     init(
         onSettings: @escaping () -> Void, onActivate: @escaping (SidebarRowID) -> Void,
-        onNewWorktree: @escaping (SidebarRowID) -> Void,
-        onRenameWorkspace: @escaping (WorkspaceID) -> Void, onCloseWorkspace: @escaping (WorkspaceID) -> Void,
-        onAdd: @escaping () -> Void
+        onRowAction: @escaping (SidebarRowAction, SidebarRowID) -> Void, onAdd: @escaping () -> Void
     ) {
         self.onActivate = onActivate
-        self.onNewWorktree = onNewWorktree
-        self.onRenameWorkspace = onRenameWorkspace
-        self.onCloseWorkspace = onCloseWorkspace
+        self.onRowAction = onRowAction
         addButton = SidebarFooter.button("plus", "New workspace", .newWorkspace, onAdd)
         settingsButton = SidebarFooter.button("gearshape", "Settings", .openSettings, onSettings)
         super.init(frame: .zero)
@@ -152,6 +151,9 @@ final class SidebarView: NSView, ThemeReapplying {
         installScroll()
         addSubview(settingsButton)
         reapplyWindowButtonStrip()
+        machineViews.onSecondaryClick = { [weak self] machine, tile in
+            self?.openMachineMenu(for: machine, from: tile, placement: .besideAnchor)
+        }
         machineViews.onDown = { [weak self] in self?.moveFocus(1) }
         machineViews.onFocusChanged = { [weak self] in self?.onFocusChanged?() }
         content.addSubview(sectionStack)
@@ -305,7 +307,6 @@ final class SidebarView: NSView, ThemeReapplying {
             let rows = group.items.map { item in
                 let row = agentRow(for: item.id)
                 row.render(item)
-                wireMenu(of: row, for: item.id)
                 return row
             }
             guard let heading = group.heading else {
@@ -345,6 +346,7 @@ final class SidebarView: NSView, ThemeReapplying {
         if agentSections[machine] == nil {
             section.isSubheading = true
             section.onFold = { [weak self] in self?.onAgentFold($0, $1) }
+            openMenu(from: section)
             agentSections[machine] = section
         }
         for (index, row) in rows.enumerated() { place(row, at: index, in: section.rowStack) }
@@ -369,32 +371,40 @@ final class SidebarView: NSView, ThemeReapplying {
         if let row = agentRows[id] { return row }
         let row = SidebarAgentRow { [weak self] in self?.onJump?(id) }
         wire(row)
+        wireMenu(of: row, for: id)
         fillSlide.adopt(row)
         row.isShown = id == shownAgent
         agentRows[id] = row
         return row
     }
 
-    // A row with no menu keeps no handlers, so ⌃-click stays a plain click that jumps.
     private func wireMenu(of row: SidebarAgentRow, for id: SurfaceID) {
-        guard row.canClose else {
-            if rowMenu.anchor === row { rowMenu.close() }
-            row.onSpace = nil
-            row.onSecondaryClick = nil
-            return
-        }
         row.onSpace = { [weak self, weak row] in
             guard let self, let row else { return }
-            self.rowMenu.open(self.agentMenuItems(for: id), from: row, highlightingFirst: true)
+            rowMenu.open(agentMenuItems(for: id), from: row, highlightingFirst: true)
         }
         row.onSecondaryClick = { [weak self, weak row] _ in
             guard let self, let row else { return }
-            self.rowMenu.open(self.agentMenuItems(for: id), from: row)
+            rowMenu.open(agentMenuItems(for: id), from: row)
         }
     }
 
-    private func agentMenuItems(for id: SurfaceID) -> [[RowMenu.Item]] {
-        [[RowMenu.Item(title: "Close", shortcut: nil) { [weak self] in self?.onCloseAgent?(id) }]]
+    func agentMenuItems(for id: SurfaceID) -> [[RowMenu.Item]] {
+        let dock = RowMenu.Item(title: "Dock Float", shortcut: nil) { [weak self] in self?.onDockAgent?(id) }
+        let close = RowMenu.Item(title: "Close", shortcut: nil) { [weak self] in self?.onCloseAgent?(id) }
+        return (canDockAgent(id) ? [[dock]] : []) + [[close]]
+    }
+
+    private func openMenu(from section: SidebarMachineSection) {
+        section.onSecondaryClick = { [weak self, weak section] point in
+            guard let self, let section else { return }
+            openMachineMenu(for: section.machine, from: section, placement: .atPointer(point))
+        }
+    }
+
+    private func openMachineMenu(for machine: String?, from anchor: NSView, placement: ListPopover.Placement) {
+        guard let menu = machineMenu(machine) else { return }
+        rowMenu.open(menu.items, titled: menu.title, from: anchor, placement: placement)
     }
 
     private func wire(_ row: SidebarJumpRow) {
@@ -415,7 +425,7 @@ final class SidebarView: NSView, ThemeReapplying {
             rows[id] = nil
         }
         numbers = byID.compactMapValues(\.number)
-        worktreeParents = Set(items.filter(\.makesWorktrees).map(\.id))
+        self.items = byID
         labels = Set(items.filter(\.isLabel).map(\.id))
         let previouslyActive = activeRow
         activeRow = items.first(where: \.isActive)?.id
@@ -493,6 +503,7 @@ final class SidebarView: NSView, ThemeReapplying {
         let section = SidebarMachineSection(machine: machine, addButton: add ?? addButton)
         section.onFold = { [weak self] in self?.onFold($0, $1) }
         section.onAction = { [weak self] in self?.onMachineAction($0) }
+        openMenu(from: section)
         return section
     }
 
@@ -578,26 +589,11 @@ final class SidebarView: NSView, ThemeReapplying {
                 symbol: "plus", size: Self.newWorktreeSize, pointSize: ChromeMetrics.Icon.sm,
                 accessibilityLabel: "New worktree",
                 shortcut: { CommandCatalog.spec(for: .createWorktree).shortcut }
-            ) { [weak self] in self?.onNewWorktree(id) })
+            ) { [weak self] in self?.onRowAction(.newWorktree, id) })
     }
 
     func menuItems(for row: SidebarRowID) -> [[RowMenu.Item]] {
-        let create = RowMenu.Item(title: "New Worktree…", shortcut: .command(.createWorktree)) { [weak self] in
-            self?.onNewWorktree(row)
-        }
-        let creates = worktreeParents.contains(row) ? [create] : []
-        guard case .workspace(let id) = row else { return [creates] }
-        let rename = RowMenu.Item(
-            title: "Rename Workspace…", shortcut: row == activeRow ? .command(.renameWorkspace) : nil
-        ) { [weak self] in
-            self?.onRenameWorkspace(id)
-        }
-        let close = RowMenu.Item(
-            title: "Close Workspace", shortcut: row == activeRow ? .command(.closeWorkspace) : nil
-        ) { [weak self] in
-            self?.onCloseWorkspace(id)
-        }
-        return [creates + [rename, close]]
+        items[row]?.menuItems { [weak self] in self?.onRowAction($0, $1) } ?? []
     }
 
     override func viewDidHide() {

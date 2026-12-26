@@ -422,7 +422,6 @@
 {"file":"Tests/ZenTermTests/Features/Palette/AgentPickerOverlayTests.swift","text":"            #expect(picker.barHintsForTesting.last?.keys == \"⌃X\")","character":28},
 {"file":"Tests/ZenTermTests/Features/Palette/AgentPickerOverlayTests.swift","text":"            #expect(picker.barHintsForTesting.last?.keys == \"⌘W\")","character":28},
 {"file":"Tests/ZenTermTests/Features/Palette/AgentPickerOverlayTests.swift","text":"            #expect(picker.barHintsForTesting.map(\\.label) == [AgentPickerOverlay.returnAction])","character":28},
-{"file":"Tests/ZenTermTests/Features/Palette/AgentPickerOverlayTests.swift","text":"            #expect(picker.barHintsForTesting.map(\\.label) == [AgentPickerOverlay.returnAction])","character":28},
 {"file":"Tests/ZenTermTests/Features/Palette/AgentPickerOverlayTests.swift","text":"            #expect(picker.barHintsForTesting.map(\\.label) == labels)","character":28},
 {"file":"Tests/ZenTermTests/Features/Palette/AgentPickerOverlayTests.swift","text":"            #expect(picker.barHintsForTesting.map(\\.label) == labels)","character":28},
 {"file":"Tests/ZenTermTests/Features/Palette/AgentPickerOverlayTests.swift","text":"            picker.rowsForTesting == [\"# Zen Term\", family[0].0, \"  \" + family[1].0, \"    gate\", \"    gate rerun\"],","character":20},

@@ -1050,11 +1050,20 @@ connected and no keyboard focus or open row menu in the sidebar.
   ↵ activates a row as a click does. Rows take focus from the keyboard only
   (`NavRow.takeKeyboardFocus`): AppKit promotes any clicked view that accepts.
   A right-click or ⌃-click opens the row's `RowMenu`, a `ListPopover` that never switches
-  workspaces (New Worktree…, Rename Workspace… and Close Workspace act on that row). An
-  Agents row whose surface is a pane, not a drawer or tool float, gets the same menu with
-  Close, which takes `confirmClosing`, the close-stakes confirm ⌘W uses.
-  Space opens it on the focused row. Focus stays where it was, and the menu holds the keyboard
-  (`RowMenu.takesKey`) until it closes.
+  workspaces. Space opens it on the focused row. Focus stays where it was, and the menu holds the
+  keyboard (`RowMenu.takesKey`) until it closes.
+- **A sidebar menu acts on what it was opened from**, whichever workspace is active.
+  `SidebarEntry` decides a row's `SidebarRowAction`s and `SidebarRowActions` runs them. A worktree
+  adds Remove Worktree…, and a closed parent has no rename or close. What needs a folder or an entry
+  on this Mac is left out for another machine, whose Copy Path copies that machine's path. A
+  right-click on the collapsed lead opens the active workspace's menu.
+  Every Agents row has Close, drawers, Scratch and hidden tool floats included. A pane or Scratch takes
+  `confirmClosing`, the close-stakes confirm ⌘W uses. A tool float asks first while its program runs,
+  then ends through `ToolFloatController.end`. An agent in a float pane has Dock Float,
+  shown or hidden, unless the float runs on another machine than its workspace.
+  A machine's heading and its tile share one `MachineMenu`: the action its state offers, New
+  Workspace, and Edit Machine…, which opens Settings on that machine's form. A machine Settings does
+  not list has no Edit Machine…, and the one Workspaces section has no menu.
 - **Collapsed, the sidebar still reveals from the window's leading edge.**
   `SidebarEdgeReveal` watches an 8pt strip there, measured from where a hand aiming at the
   edge comes to rest, and floats `SidebarColumn` as a card over the panes after a hold.
@@ -1064,7 +1073,7 @@ connected and no keyboard focus or open row menu in the sidebar.
   through the top or bottom hides it. It is pinned by focus in the card, an open row menu or
   confirm, or `peek_sidebar` having opened it (`SidebarController.togglePeek`, the same
   `reveal()` without the keyboard), and suppressed by a modal, a tool float, a window that is not key, a held
-  mouse button, or the collapsed lead's open list. Suppression has to be explicit because tracking is geometric, not
+  mouse button, or the collapsed lead's open list or menu. Suppression has to be explicit because tracking is geometric, not
   hit-tested.
   **Two toggles exist.** The card carries one and the window keeps one for the collapsed
   sidebar, because the card's rides in and out with it while the window's holds its spot
@@ -1155,8 +1164,8 @@ connected and no keyboard focus or open row menu in the sidebar.
   surface to the tree: `PaneFloats.release` gives a `PaneInTransit` and
   `PaneCanvasController.receive` places it at `PaneSlot.rootEnd`. Nothing is released and nothing
   reattaches, so the pane keeps its token and its `SurfaceID`, and with them its attention, its
-  Agents row and its own children. Dock Float acts only on the float pane that is showing. The
-  command palette hides a float to open, so it does not list the command: a float pane's header has
+  Agents row and its own children. The Dock Float command acts only on the float
+  pane that is showing, and an Agents row's item on that row's. The command palette hides a float to open, so it does not list the command: a float pane's header has
   a Dock button (`PaneHeader.Control.dock`), and the command takes a shortcut in Settings.
 - **A pane moves back to its parent agent's float as a pane move**, `PaneMove.Destination.float`.
   `PaneFloatMove` decides whether the parent is open here with an agent at or above it, and which tab
@@ -1587,7 +1596,8 @@ key in `config` overrides it, and moves the search highlight when the theme sets
 `MachineCommand`; its worktrees live in `~/.zenterm/worktrees` under that machine's home. Headless
 and blocking; callers hop off-main. The ⌘P picker folds the closed ones under each workspace and lists them by branch, or short head when detached, creates with ⌥⏎ and removes with
 ⌘⇧⌫, or from the row's actions menu. A workspace's sidebar row creates them too, with its hover ＋ or ⌥⏎, and reads the
-workspace's entry fresh for the card. Settings does not list them.
+workspace's entry fresh for the card. A worktree's own sidebar row removes it. Both removals ask through
+`WorktreeRemovalRequest`. Settings does not list them.
 
 - **Git is the whole registry** (`worktree list --porcelain -z`): record one is the main
   checkout, `prunable` records drop, and only a create rollback prunes.

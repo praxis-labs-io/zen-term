@@ -101,4 +101,5 @@
 2 Tests/IntegrationTests/WindowWiring/QuitKeyTests.swift
 2 Tests/IntegrationTests/WindowWiring/RowMenuWiringTests.swift
 2 Tests/IntegrationTests/WindowWiring/ScrollAndFindChordTests.swift
+2 Tests/IntegrationTests/WindowWiring/SidebarMenuActionTests.swift
 2 Tests/IntegrationTests/WindowWiring/WindowKeyFocusTests.swift
