@@ -163,16 +163,17 @@ enum Motion {
             return
         }
         inLayer.transform = CATransform3DIdentity
+        let outLayer = outgoing?.layer
+        let shown = outLayer.map { shownTranslation(of: $0) } ?? .zero
         let slideIn = CABasicAnimation(keyPath: "transform.translation")
-        slideIn.fromValue = NSValue(size: NSSize(width: offset.dx, height: offset.dy))
+        slideIn.fromValue = NSValue(size: NSSize(width: offset.dx + shown.width, height: offset.dy + shown.height))
         slideIn.toValue = NSValue(size: .zero)
         slideIn.duration = duration
         slideIn.timingFunction = landingTiming
 
-        let outLayer = outgoing?.layer
         outLayer?.transform = CATransform3DMakeTranslation(-offset.dx, -offset.dy, 0)
         let slideOut = CABasicAnimation(keyPath: "transform.translation")
-        slideOut.fromValue = NSValue(size: .zero)
+        slideOut.fromValue = NSValue(size: shown)
         slideOut.toValue = NSValue(size: NSSize(width: -offset.dx, height: -offset.dy))
         slideOut.duration = duration
         slideOut.timingFunction = landingTiming
@@ -181,6 +182,13 @@ enum Motion {
             inLayer.add(slideIn, forKey: key("transform.translation"))
             outLayer?.add(slideOut, forKey: key("transform.translation"))
         }
+    }
+
+    // The incoming canvas starts edge to edge with the outgoing one wherever a slide in flight has it drawn.
+    private static func shownTranslation(of layer: CALayer) -> NSSize {
+        guard isRunning(on: layer, keyPath: "transform.translation"), let shown = layer.presentation()?.transform
+        else { return .zero }
+        return NSSize(width: shown.m41, height: shown.m42)
     }
 
     private static let drawerSlideKeyPath = "drawerSlide"
