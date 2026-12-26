@@ -27,7 +27,7 @@ class SidebarJumpRow: ListRow {
         switch KeyboardFocus.key(for: event) {
         case .up: onArrowUp?()
         case .down: onArrowDown?()
-        case .activate where KeyboardFocus.isReturn(event): (onReturn ?? onChoose)()
+        case .activate where KeyboardFocus.isReturn(event): if !event.isARepeat { (onReturn ?? onChoose)() }
         case .escape where onEscape != nil && KeyboardFocus.isUnmodified(event): onEscape?()
         default: super.keyDown(with: event)
         }

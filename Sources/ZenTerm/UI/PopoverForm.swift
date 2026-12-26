@@ -159,7 +159,7 @@ final class PopoverForm: NSView, ThemeReapplying {
         switch KeyboardFocus.key(for: event) {
         case .up: moveHighlight(-1)
         case .down: moveHighlight(1)
-        case .activate: if let cursor { choose(cursor) }
+        case .activate: if let cursor, !event.isARepeat { choose(cursor) }
         case .tab(let shift): moveFocus(shift ? -1 : 1)
         default: super.keyDown(with: event)
         }

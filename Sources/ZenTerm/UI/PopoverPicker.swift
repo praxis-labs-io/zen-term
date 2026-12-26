@@ -254,7 +254,7 @@ extension PopoverPicker: NSTextFieldDelegate {
         case #selector(NSResponder.moveUp(_:)): moveHighlight(-1)
         case #selector(NSResponder.moveDown(_:)): moveHighlight(1)
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertLineBreak(_:)):
-            pickHighlighted()
+            if !KeyboardFocus.isKeyRepeating { pickHighlighted() }
         case #selector(NSResponder.insertTab(_:)):
             closeList()
             onTab?()

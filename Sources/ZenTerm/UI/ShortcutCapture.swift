@@ -43,6 +43,7 @@ final class ShortcutCapture {
         if event.type == .flagsChanged { return .preview(Chord.modifierGlyph(event.modifierFlags)) }
         switch KeyboardFocus.key(for: event) {
         case .escape: return .cancel
+        case .activate where event.isARepeat: return nil
         case .activate:
             guard KeyboardFocus.isReturn(event), let pending else { break }
             return .take(pending.0, pending.1)

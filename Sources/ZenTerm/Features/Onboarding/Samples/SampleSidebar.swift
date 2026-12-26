@@ -167,7 +167,8 @@ final class SampleSidebar: NSView {
         switch KeyboardFocus.key(for: event) {
         case .up: moveCursor(to: KeyboardFocus.step(from: cursor, delta: -1, count: rows.count) ?? cursor)
         case .down: moveCursor(to: KeyboardFocus.step(from: cursor, delta: 1, count: rows.count) ?? cursor)
-        case .activate where KeyboardFocus.isUnmodified(event): if let cursor { onSelect?(rows[cursor].id) }
+        case .activate where KeyboardFocus.isUnmodified(event):
+            if let cursor, !event.isARepeat { onSelect?(rows[cursor].id) }
         default: super.keyDown(with: event)
         }
     }

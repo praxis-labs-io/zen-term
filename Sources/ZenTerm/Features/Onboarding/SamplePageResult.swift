@@ -168,7 +168,7 @@ final class SamplePageResult: NSView, ThemeReapplying {
         switch KeyboardFocus.key(for: event) {
         case .up, .left: command("previous")
         case .down, .right: command("next")
-        case .activate: command("activate")
+        case .activate: if !event.isARepeat { command("activate") }
         default: super.keyDown(with: event)
         }
     }

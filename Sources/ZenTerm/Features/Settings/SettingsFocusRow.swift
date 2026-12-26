@@ -39,7 +39,7 @@ class SettingsFocusRow: ListRow {
             }
         }
         switch key {
-        case .activate: onChoose()
+        case .activate: if !event.isARepeat { onChoose() }
         case .up: onArrowUp?()
         case .down: onArrowDown?()
         case .right where onArrowRight != nil: onArrowRight?()

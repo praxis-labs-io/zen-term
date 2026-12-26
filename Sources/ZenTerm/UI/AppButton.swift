@@ -41,6 +41,7 @@ final class AppButton: NSButton, HoverSuppressing {
         didSet { if arrow != oldValue { restyle() } }
     }
     private var labelText: String
+    private var isHeldEquivalent = false
     private lazy var controlState = ControlState(
         host: self, hoverChanged: { [weak self] in self?.restyle() }, focusChanged: { [weak self] in self?.restyle() })
 
@@ -162,6 +163,12 @@ final class AppButton: NSButton, HoverSuppressing {
     // The focus ring is drawn on a layer border instead.
     override func drawFocusRingMask() {}
 
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        isHeldEquivalent = event.type == .keyDown && event.isARepeat
+        defer { isHeldEquivalent = false }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func keyDown(with event: NSEvent) {
         guard isKeyboardFocusable else { return super.keyDown(with: event) }
         switch KeyboardFocus.key(for: event) {
@@ -176,7 +183,7 @@ final class AppButton: NSButton, HoverSuppressing {
                 (onTab ?? onArrowDown)?()
             }
         case .activate where variant == .destructive && !KeyboardFocus.isReturn(event): return
-        case .activate: fire()
+        case .activate: if !event.isARepeat { fire() }
         default: super.keyDown(with: event)
         }
     }
@@ -287,7 +294,7 @@ final class AppButton: NSButton, HoverSuppressing {
             tint: chrome.tint(away, alpha: ChromeTheme.primaryHoverBlend), over: chrome.accent.nsColor)
     }
 
-    @objc private func fire() { onTap() }
+    @objc private func fire() { if !isHeldEquivalent { onTap() } }
 
     #if DEBUG
         func forceFocusForGallery() { controlState.setKeyboardFocus(true) }

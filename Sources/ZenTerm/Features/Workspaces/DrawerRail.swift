@@ -70,7 +70,7 @@ final class DrawerRail: ControlView, ThemeReapplying {
         case .up: onEdge?(.up)
         case .down: onEdge?(.down)
         case .tab(let shift): (shift ? onBacktab : onTab)?()
-        case .activate where KeyboardFocus.isUnmodified(event): onOpen?()
+        case .activate where KeyboardFocus.isUnmodified(event): if !event.isARepeat { onOpen?() }
         default: super.keyDown(with: event)
         }
     }

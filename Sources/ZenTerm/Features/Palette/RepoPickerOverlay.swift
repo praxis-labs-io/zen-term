@@ -200,7 +200,7 @@ final class RepoPickerOverlay: PaletteOverlay {
     // Takes Tab on every row, so it never moves the keyboard out of the search field.
     override func toggleFold(at index: Int) -> Bool {
         closeActionsMenu()
-        guard !isKeyRepeating, let fold = toggleableFold(at: index),
+        guard !KeyboardFocus.isKeyRepeating, let fold = toggleableFold(at: index),
             let lead = lines.firstIndex(where: { $0.fold?.workspace == fold.workspace })
         else { return true }
         holdingScroll {
@@ -217,11 +217,6 @@ final class RepoPickerOverlay: PaletteOverlay {
         let rows = lines.indices.filter { lines[$0].fold?.workspace == workspace }
         guard let first = rows.first, let last = rows.last else { return nil }
         return first...(lines[first].fold?.isUnfolded == true ? last : first)
-    }
-
-    private var isKeyRepeating: Bool {
-        guard let event = NSApp?.currentEvent, event.type == .keyDown else { return false }
-        return event.isARepeat
     }
 
     // An open worktree stays listed while its group is folded, so there it has nothing to hide.

@@ -39,6 +39,12 @@ enum KeyboardFocus {
     /// Not `deviceIndependentFlagsMask`: AppKit tags every arrow with `.function` and `.numericPad`.
     private static let reservableModifiers: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
 
+    // For a text field's commands, which arrive without their event.
+    static var isKeyRepeating: Bool {
+        guard let event = NSApp?.currentEvent, event.type == .keyDown else { return false }
+        return event.isARepeat
+    }
+
     static func isOptionOnly(_ event: NSEvent) -> Bool {
         event.modifierFlags.intersection(reservableModifiers) == .option
     }

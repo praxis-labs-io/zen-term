@@ -589,7 +589,7 @@ class ListRow: ControlView, ThemeReapplying {
         guard let onSpace, KeyboardFocus.key(for: event) == .activate, KeyboardFocus.isSpace(event) else {
             return super.keyDown(with: event)
         }
-        onSpace()
+        if !event.isARepeat { onSpace() }
     }
 
     // A control inside the row that acts on its press passes the release up the responder chain to here.

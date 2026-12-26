@@ -223,11 +223,10 @@ final class ColorSwatchPicker: PickerAnchor {
     }
 
     override func keyDown(with event: NSEvent) {
-        guard !isPopoverOpen else {
-            listKeyDown(KeyboardFocus.key(for: event))
-            return
-        }
-        switch KeyboardFocus.key(for: event) {
+        let key = KeyboardFocus.key(for: event)
+        if key == .activate, event.isARepeat { return }
+        guard !isPopoverOpen else { return listKeyDown(key) }
+        switch key {
         case .left where selection.selectedIndex == 0 && onArrowLeft != nil:
             onArrowLeft?()
         case .left:
