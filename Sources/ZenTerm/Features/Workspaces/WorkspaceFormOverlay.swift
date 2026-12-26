@@ -207,6 +207,8 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
         page.back.onArrowLeft = { [weak page] in page?.exitToNav() }
         page.back.onArrowRight = { [weak self] in self?.focus(self?.titleField.field) }
         page.back.onArrowDown = { [weak self] in self?.focus(self?.titleField.field) }
+        page.back.onTab = { [weak self] in self?.focus(self?.titleField.field) }
+        page.back.onBacktab = { [weak page] in page?.exitToNav() }
     }
 
     private var actionsBar: ModalActionBar {
@@ -245,6 +247,7 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
     private func buildNameRow() -> NSView {
         wireField(titleField)
         titleField.onArrowLeft = { [weak self] in self?.page?.exitToNav() }
+        titleField.onBacktab = { [weak self] in self?.focus(self?.page?.back) }
         titleField.onChange = { [weak self] in self?.nameEdited() }
         titleField.onArrowRight = { [weak self] in self?.focus(self?.folderPicker.field.field) }
         let titleGroup = LabeledField(caption: SectionCaption("Workspace name", required: true), control: titleField)
