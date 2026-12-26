@@ -59,6 +59,7 @@ extension ReservedChord {
         case .checkForUpdates: return "check_for_updates"
         case .reportIssue: return "report_issue"
         case .clearPageHistory: return "clear_page_history"
+        case .editAddress: return "edit_address"
         case .newTool: return "new_tool_float"
         case .increaseFontSize: return "increase_font_size"
         case .decreaseFontSize: return "decrease_font_size"
@@ -127,7 +128,7 @@ extension ReservedChord {
             .closeWorkspace, .renameWorkspace,
             .moveWorkspaceUp, .moveWorkspaceDown, .nextWaitingAgent, .toggleAgentPicker, .keepAwake, .turnOffKeepAwake,
             .keepAwakeUntilAgentsFinish,
-            .keepAwakeForOneHour, .keepAwakeWithDisplay, .newPage, .clearPageHistory,
+            .keepAwakeForOneHour, .keepAwakeWithDisplay, .newPage, .clearPageHistory, .editAddress,
             .dockFloat:
             return false
         }
@@ -194,6 +195,7 @@ extension ReservedChord {
         case "check_for_updates": self = .checkForUpdates
         case "report_issue": self = .reportIssue
         case "clear_page_history": self = .clearPageHistory
+        case "edit_address": self = .editAddress
         case "new_tool_float": self = .newTool
         case "increase_font_size": self = .increaseFontSize
         case "decrease_font_size": self = .decreaseFontSize

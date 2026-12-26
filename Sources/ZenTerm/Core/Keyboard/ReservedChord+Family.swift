@@ -21,7 +21,7 @@ extension ReservedChord {
             moveWorkspaceUp, moveWorkspaceDown,
             nextWaitingAgent, toggleAgentPicker, keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish,
             keepAwakeForOneHour, keepAwakeWithDisplay,
-            newPage, clearPageHistory,
+            newPage, clearPageHistory, editAddress,
             dockFloat
 
         nonisolated struct Surfaces: OptionSet {
@@ -55,7 +55,7 @@ extension ReservedChord {
             case .moveTabLeft, .moveTabRight:
                 return [.settings, .zen]
             case .selectMachine, .newWindow, .createWorktree, .removeWorktree, .toggleCommandPalette, .findNext,
-                .findPrevious,
+                .findPrevious, .editAddress,
                 .dockFloat:
                 return [.settings, .zen]
             case .reloadConfig, .checkForUpdates, .reportIssue, .increaseFontSize, .decreaseFontSize,
@@ -120,6 +120,7 @@ extension ReservedChord {
             case .checkForUpdates: return [.checkForUpdates]
             case .reportIssue: return [.reportIssue]
             case .clearPageHistory: return [.clearPageHistory]
+            case .editAddress: return [.editAddress]
             case .newTool: return [.newTool]
             case .increaseFontSize: return [.increaseFontSize]
             case .decreaseFontSize: return [.decreaseFontSize]
@@ -216,6 +217,7 @@ extension ReservedChord {
         case .checkForUpdates: return .checkForUpdates
         case .reportIssue: return .reportIssue
         case .clearPageHistory: return .clearPageHistory
+        case .editAddress: return .editAddress
         case .newTool: return .newTool
         case .increaseFontSize: return .increaseFontSize
         case .decreaseFontSize: return .decreaseFontSize

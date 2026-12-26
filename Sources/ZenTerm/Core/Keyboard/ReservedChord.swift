@@ -36,6 +36,7 @@ nonisolated enum ReservedChord: Hashable, Sendable {
     case checkForUpdates
     case reportIssue
     case clearPageHistory
+    case editAddress
     case newTool
     // App-wide: libghostty binds the same chords but applies each to the focused surface only.
     case increaseFontSize, decreaseFontSize, resetFontSize
