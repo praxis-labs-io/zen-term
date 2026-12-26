@@ -209,7 +209,7 @@ final class PaletteKeyWiringTests: WindowTestCase {
         let commands = [CommandCatalog.spec(for: .newTab), runOnly]
         for isSample in [true, false] {
             let overlay = CommandPaletteOverlay(
-                commands: { commands }, presentsSample: isSample, onRun: { _ in XCTFail("ran a command") },
+                commands: { commands }, onRun: { _ in XCTFail("ran a command") }, presentsSample: isSample,
                 onDismiss: {})
             let window = try mount(overlay)
             for view in overlay.rowViews where isSample || (view as? ListRow)?.title != commands[0].title {
@@ -234,6 +234,7 @@ final class PaletteKeyWiringTests: WindowTestCase {
     }
 
     // Dequeued like a real press, so `NSApp.currentEvent` and the popover's event monitor both see it.
+    // AppKit gives a window that is not on screen no mouse events, so the hit view gets the press here.
     @discardableResult
     private func click(
         _ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags = [], on view: NSView, in window: NSWindow
@@ -246,10 +247,12 @@ final class PaletteKeyWiringTests: WindowTestCase {
                 with: type, location: point, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
                 context: nil, eventNumber: clicks, clickCount: 1, pressure: 1))
         NSApp.postEvent(event, atStart: true)
-        NSApp.sendEvent(
-            try XCTUnwrap(
-                NSApp.nextEvent(
-                    matching: NSEvent.EventTypeMask(type: type), until: .distantPast, inMode: .default, dequeue: true)))
+        let dequeued = try XCTUnwrap(
+            NSApp.nextEvent(
+                matching: NSEvent.EventTypeMask(type: type), until: .distantPast, inMode: .default, dequeue: true))
+        NSApp.sendEvent(dequeued)
+        let hit = try XCTUnwrap(window.contentView?.hitTest(point))
+        type == .rightMouseDown ? hit.rightMouseDown(with: dequeued) : hit.mouseDown(with: dequeued)
         return point
     }
 
