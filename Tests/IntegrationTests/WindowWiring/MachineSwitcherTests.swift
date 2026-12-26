@@ -127,8 +127,21 @@ final class MachineSwitcherTests: WindowTestCase {
         XCTAssertEqual(spawned.count, started)
         XCTAssertEqual(c.workspaces.map(\.id), [home.id])
         XCTAssertTrue(CommandCatalog.commands(for: c).allSatisfy { $0.chord?.worksOnEmptyMachine ?? true })
+        if !c.sidebar.isDocked { press(.toggleSidebar, c) }
+        press(.navLeft, c)
+        XCTAssertTrue(c.sidebar.hasFocus)
+        press(.navRight, c)
+        XCTAssertEqual((c.window.firstResponder as? AppButton)?.title, "New Workspace")
+
+        c.sidebar.beginRename(home.id, placeholder: "") { _ in }
+        c.renderTabBar()
+        drainMainQueue()
+        XCTAssertTrue(c.machines.isOnEmptyMachine, "a rename on another machine leaves the empty one showing")
+
         press(.toggleCommandPalette, c)
         XCTAssertEqual(c.modal?.kind, .commandPalette)
+        press(.splitVertical, c)
+        XCTAssertEqual(c.modal?.kind, .commandPalette, "a command with nothing to act on leaves the card open")
 
         let saved = c.layoutView { _ in nil }
         XCTAssertEqual(saved.workspaces.map(\.key), [home.key])

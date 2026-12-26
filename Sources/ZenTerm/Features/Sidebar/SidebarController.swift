@@ -577,6 +577,12 @@ final class SidebarController {
 
     var shownScope: SidebarMachineScope { scope }
 
+    // Not `shownScope`, which a rename on another machine turns to All while its field is open.
+    func offersTile(of machine: String?) -> Bool {
+        guard GeneralConfig.current.machineTiles, heads.count > 1 else { return false }
+        return heads.first { $0.machine == machine }?.isOffline == false
+    }
+
     // All stays put. A picked machine that is offline is forgotten once the window moves to another one.
     func follow(_ machine: String?) {
         guard chosenScope != .all, chosenScope != .machine(machine) else { return }

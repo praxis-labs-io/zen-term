@@ -32,6 +32,11 @@ final class MachineSwitcher {
         owner.workspaces.first { $0.id == lastShown } ?? owner.workspaces.first
     }
 
+    func blocks(_ chord: ReservedChord) -> Bool {
+        guard isOnEmptyMachine, !chord.worksOnEmptyMachine else { return false }
+        return !(owner.floats.isOpen && chord.acts(onShownFloat: owner.floats.activeID))
+    }
+
     func noteShown(_ workspace: WorkspaceController) {
         guard workspace !== standIn else { return }
         standIn = nil
@@ -71,7 +76,7 @@ final class MachineSwitcher {
     private func settle() {
         guard isOnEmptyMachine, !owner.didTearDown else { return }
         let machine = owner.activeWorkspace.machineID
-        if owner.sidebar.shownScope != .machine(machine) {
+        if !owner.sidebar.offersTile(of: machine) {
             if let lastWorkspace { owner.show(lastWorkspace, transition: .instant) }
         } else if let id = resuming(machine), let arrived = owner.workspace(id: id) {
             owner.show(arrived, transition: .instant)
@@ -100,9 +105,10 @@ final class MachineSwitcher {
         isOnEmptyMachine && owner.activeWorkspace.machineID == machine
     }
 
+    func isWaiting(on machine: String?) -> Bool { isShowingEmpty(machine) && openings.isWaiting(on: machine) }
+
     func beginOpening(on machine: String?) -> Bool {
-        guard isShowingEmpty(machine) else { return true }
-        guard openings.begin(on: machine) else { return false }
+        guard isShowingEmpty(machine), openings.begin(on: machine) else { return false }
         refreshEmptyView()
         return true
     }

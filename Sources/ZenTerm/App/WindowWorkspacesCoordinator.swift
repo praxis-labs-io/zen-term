@@ -95,11 +95,13 @@ final class WindowWorkspacesCoordinator {
     ) {
         owner.closeModal()
         if let refusal = refusal(on: id) { return owner.machines.refuse(refusal, on: id) }
-        guard owner.machines.beginOpening(on: id) else { return }
+        let isPlain = name == nil && config == nil && filling == nil
+        if isPlain, owner.machines.isWaiting(on: id) { return }
+        let showsWait = config == nil && owner.machines.beginOpening(on: id)
         let askedFrom = (owner.activeWorkspace.id, owner.activeWorkspace.activeID)
         MachineWorkspaces.folder(of: config, on: id, among: owner.listMachines?() ?? []) { [weak self] folder in
             guard let self else { return }
-            owner.machines.endOpening(on: id)
+            if showsWait { owner.machines.endOpening(on: id) }
             if let refusal = refusal(on: id) { return owner.machines.refuse(refusal, on: id) }
             let opened = appendWorkspace(named: name ?? config?.title, at: folder, config: config, on: id)
             filling?(opened)

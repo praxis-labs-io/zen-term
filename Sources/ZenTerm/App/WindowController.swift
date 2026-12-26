@@ -1099,6 +1099,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         activeWorkspace = workspace
         sidebar.follow(workspace.machineID)
         mount(transition, then: finished)
+        workspacesCoordinator.refreshPalette()
         if let tab = workspace.activeID { attentionCoordinator.visit(tab) }
         attentionCoordinator.renderAttention()
     }
@@ -1492,9 +1493,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func handle(_ chord: ReservedChord) {
         markUsed()
-        if activeWorkspace.activeID == nil {
-            guard machines.isOnEmptyMachine, chord.worksOnEmptyMachine else { return }
-        }
+        if activeWorkspace.activeID == nil, !machines.isOnEmptyMachine { return }
         forms.closingModalKind = nil
         if isConfirmOpen { return }
         if let modal {
@@ -1506,7 +1505,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 return
             }
             if chord == .toggleSidebar { return toggleSidebar() }
-            guard modal.kind.canReplace(with: chord) else { return }
+            guard modal.kind.canReplace(with: chord), !machines.blocks(chord) else { return }
             if let settings = modal.overlay as? SettingsOverlay {
                 return settings.leave { [weak self] in
                     self?.closeModal()
@@ -1520,6 +1519,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func performAfterModal(_ chord: ReservedChord, closing: ModalKind?) {
+        if machines.blocks(chord) { return }
         forms.closingModalKind = closing
         let (active, leaving) = (activeController, shownSurface)
         if floats.isOpen {

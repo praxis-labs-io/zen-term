@@ -3,7 +3,9 @@ struct MachineOpenings {
     private var waiting: Set<String?> = []
     private var failures: [String?: String] = [:]
 
-    // False while the machine is still answering an earlier press.
+    func isWaiting(on machine: String?) -> Bool { waiting.contains(machine) }
+
+    // False while the machine is still answering an earlier request.
     mutating func begin(on machine: String?) -> Bool {
         guard waiting.insert(machine).inserted else { return false }
         failures[machine] = nil
@@ -18,7 +20,7 @@ struct MachineOpenings {
 
     func state(on machine: String?, needsUpdate: Bool) -> MachineEmptyView.State {
         if needsUpdate { return .needsUpdate }
-        if waiting.contains(machine) { return .opening }
+        if isWaiting(on: machine) { return .opening }
         return failures[machine].map { .failed($0) } ?? .ready
     }
 }

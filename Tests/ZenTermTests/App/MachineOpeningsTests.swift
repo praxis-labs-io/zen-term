@@ -55,10 +55,20 @@ struct MachineOpeningsTests {
             .toggleToolFloat("lazygit"), .moveTabTo,
         ]
         let on: [ReservedChord] = [
-            .newTab, .newWorkspace, .toggleRepoPicker, .toggleCommandPalette, .openSettings, .selectMachine(1),
+            .newTab, .newWorkspace, .navLeft, .navRight, .toggleRepoPicker, .toggleCommandPalette, .openSettings,
+            .selectMachine(1),
         ]
 
         #expect(off.filter(\.worksOnEmptyMachine) == [])
         #expect(on.filter { !$0.worksOnEmptyMachine } == [])
+    }
+
+    @Test func aFloatOverAnEmptyMachine_takesItsOwnCommands_andNoOtherTools() {
+        #expect(ReservedChord.closePane.acts(onShownFloat: "lazygit"))
+        #expect(ReservedChord.toggleSearch.acts(onShownFloat: "lazygit"))
+        #expect(ReservedChord.toggleToolFloat("lazygit").acts(onShownFloat: "lazygit"))
+        #expect(!ReservedChord.toggleToolFloat("btop").acts(onShownFloat: "lazygit"))
+        #expect(!ReservedChord.closeWorkspace.acts(onShownFloat: "lazygit"))
+        #expect(!ReservedChord.dockFloat.acts(onShownFloat: "lazygit"))
     }
 }
