@@ -9,10 +9,14 @@ struct ClickedLink {
     let machine: String?
 
     init(_ text: String, kind: ghostty_action_open_url_kind_e, machine: String?, folder: URL?) {
+        self.init(text, isProgramLink: Self.isProgramLink(kind), machine: machine, folder: folder)
+    }
+
+    init(_ text: String, isProgramLink: Bool, machine: String?, folder: URL?) {
         self.text = text
         self.machine = machine
+        self.isProgramLink = isProgramLink
         target = TerminalLinkTarget(text, machine: machine, folder: folder)
-        isProgramLink = Self.isProgramLink(kind)
     }
 
     // libghostty sends a link it found in the text as UNKNOWN, and its own files as TEXT or HTML.

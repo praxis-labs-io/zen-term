@@ -270,6 +270,15 @@ final class PaneHeader: ControlView, ThemeReapplying {
         }
     }
 
+    func offers(_ control: Control) -> Bool { controls.contains(control) && !unavailableControls.contains(control) }
+
+    func press(_ control: Control) { onControl(control) }
+
+    // The address pill takes a left click for itself, so a ⌃-click on it has to be handed the header's menu.
+    override var onSecondaryClick: ((NSPoint) -> Void)? {
+        didSet { addressBox.onSecondaryClick = onSecondaryClick }
+    }
+
     func setEnabled(_ enabled: Bool, _ control: Control) {
         guard let button = buttons[control] else { return }
         button.isEnabled = enabled

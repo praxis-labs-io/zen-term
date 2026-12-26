@@ -207,6 +207,9 @@ extension PaneFloats: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, heldLink link: HeldLink) {
         presenter?.surface(s, heldLink: link)
     }
+    func surface(_ s: TerminalSurface, wantsMenuAt point: CGPoint, link: TerminalLink?) {
+        presenter?.surface(s, wantsMenuAt: point, link: link)
+    }
     func surfaceWantsFocus(_ s: TerminalSurface) { presenter?.surfaceWantsFocus(s) }
     func surface(_ s: TerminalSurface, cwdDidChange url: URL) {
         presenter?.surface(s, cwdDidChange: url)

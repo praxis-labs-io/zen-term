@@ -107,6 +107,7 @@ final class PaneCanvasController: NSObject {
     var openPagesElsewhere: (() -> [PageAddressList.OpenPage])?
     var onFocusOpenPage: ((Int) -> Void)?
     var onOpenRecentPage: ((RecentPage) -> Void)?
+    var onOpenLinkInNewTab: ((URL) -> Void)?
     var onConfirmPageDownload: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)?
     var onPageMessage: ((PageSurface, String) async -> String?)?
 
@@ -118,6 +119,7 @@ final class PaneCanvasController: NSObject {
     }
 
     var removedWorktree: () -> WorktreeOrigin? = { nil }
+    var refusesSplit: () -> Bool = { false }
 
     /// Prefers the live process cwd, so inheritance works without OSC 7.
     var focusedCWD: URL? {
@@ -384,6 +386,11 @@ final class PaneCanvasController: NSObject {
         header.showNotices(of: surface)
         header.linkState = surface.linkState
         header.sizeOwner = surface.sizeOwner
+        PaneMenu.attach(to: header) { [weak self, weak surface] header in
+            PaneMenu.groups(
+                of: header, lead: [PaneMenu.copyPath(surface?.currentDirectory ?? self?.cwdByLeaf[id])],
+                movePane: { [weak self] in self?.movePane(id) })
+        }
         host.backgroundOverride = surface.backgroundOverride
         hostByLeaf[id] = host
         refreshHeaderControls(of: id, host)
@@ -392,6 +399,11 @@ final class PaneCanvasController: NSObject {
             self?.onHeaderDrag?(self?.tokenByLeaf[id], phase, point)
         }
         return host
+    }
+
+    private func movePane(_ id: PaneID) {
+        focus(id)
+        onHeaderControl?(.movePaneTo)
     }
 
     private func pageHostView(for id: PaneID, _ page: PageSurface) -> NSView {
@@ -407,7 +419,7 @@ final class PaneCanvasController: NSObject {
             },
             onAddressBegin: { [weak self] in self?.markFocused(id) },
             onFocusRequest: { [weak self] in self?.focus(id) }
-        ).host(for: page)
+        ).host(for: page, movePane: { [weak self] in self?.movePane(id) })
         host.onSizeChange = { [weak self, weak host] in
             guard let self, let host else { return }
             self.refreshHeaderControls(of: id, host)
@@ -1217,6 +1229,9 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, heldLink link: HeldLink) {
         onSurfaceEvent?(s, .heldLink(link))
     }
+    func surface(_ s: TerminalSurface, wantsMenuAt point: CGPoint, link: TerminalLink?) {
+        onSurfaceEvent?(s, .menuWanted(at: point, link: link))
+    }
     func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String] {
         guard let id = leafID(of: s) else { return [:] }
         let saved = recordByLeaf[id].flatMap { LayoutDocument.Record($0) }
@@ -1365,6 +1380,23 @@ extension PaneCanvasController: PageSurfaceDelegate {
 
     func page(_ page: PageSurface, ended download: PageDownloads.Item) {
         onRequestToast?(Self.downloadEndedToast(download))
+    }
+
+    func page(_ page: PageSurface, open url: URL, in destination: PageLinkDestination) {
+        switch destination {
+        case .newTab: onOpenLinkInNewTab?(url)
+        case .newPaneRight:
+            if refusesSplit() { return }
+            guard pageCanOpenBeside(page), let token = registry.leaf(showing: page).flatMap({ tokenByLeaf[$0] }),
+                let opened = openPage(.init(address: url.absoluteString), beside: token, toward: .right, cwd: nil)
+            else { return NSSound.beep() }
+            focus(token: opened)
+        }
+    }
+
+    func pageCanOpenBeside(_ page: PageSurface) -> Bool {
+        guard !isZoomed, let host = registry.leaf(showing: page).flatMap({ hostByLeaf[$0] }) else { return false }
+        return Self.hasRoomToSplit(host, .vertical)
     }
 
     static func downloadEndedToast(_ download: PageDownloads.Item) -> ToastContent {

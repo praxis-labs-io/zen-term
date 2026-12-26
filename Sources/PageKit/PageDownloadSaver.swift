@@ -12,7 +12,7 @@ final class PageDownloadSaver {
     private var committedURL: URL?
     private var appRequest: (url: URL, policy: PageDownloadPolicy)?
     private var automaticResponse: URL?
-    private var requests: [ObjectIdentifier: (url: URL?, policy: PageDownloadPolicy)] = [:]
+    private var requests: [ObjectIdentifier: (url: URL?, policy: PageDownloadPolicy, fromMenu: Bool)] = [:]
     private var confirmations: [ObjectIdentifier: CheckedContinuation<Bool, Never>] = [:]
     private var saving: [(download: WKDownload, id: Int, destination: PageDownloadDestinations.Reservation)] = []
     private var hasEnded = false
@@ -74,9 +74,40 @@ final class PageDownloadSaver {
 
     func adopt(_ download: WKDownload, policy: PageDownloadPolicy) {
         guard !hasEnded, let page else { return download.cancel(nil) }
-        requests[ObjectIdentifier(download)] = (download.originalRequest?.url, policy)
+        requests[ObjectIdentifier(download)] = (download.originalRequest?.url, policy, false)
         download.delegate = page.navigationEvents
         keepPage()
+    }
+
+    // The person chose this download in the page's menu, so nothing asks again.
+    func save(_ request: URLRequest, in webView: WKWebView) {
+        guard let url = request.url, let tunnel = page?.tunnel, PageAddress.isLoopback(url) else {
+            return start(request, in: webView)
+        }
+        Task { [weak self, weak webView] in
+            do {
+                var forwarded = request
+                forwarded.url = try await tunnel.open(tunnel.remote(url))
+                guard let self, let webView, !self.hasEnded else { return }
+                self.start(forwarded, in: webView)
+            } catch {
+                self?.failedToStart(url, reason: error.localizedDescription)
+            }
+        }
+    }
+
+    private func start(_ request: URLRequest, in webView: WKWebView) {
+        webView.startDownload(using: request) { [weak self] download in
+            guard let self, !self.hasEnded, let page = self.page else { return download.cancel(nil) }
+            self.requests[ObjectIdentifier(download)] = (request.url, .automatic, true)
+            download.delegate = page.navigationEvents
+        }
+    }
+
+    private func failedToStart(_ url: URL?, reason: String) {
+        guard !hasEnded else { return }
+        let name = PageDownloads.fileName(url?.scheme == "data" ? "" : url?.lastPathComponent ?? "")
+        if let item = downloads.end(downloads.start(folder.appending(path: name)), failure: reason) { ended(item) }
     }
 
     func destination(for download: WKDownload, from response: URLResponse, named suggestedFilename: String) async
@@ -84,6 +115,11 @@ final class PageDownloadSaver {
     {
         let id = ObjectIdentifier(download)
         guard let request = requests[id], !hasEnded else { return nil }
+        if request.fromMenu, let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
+            _ = release(download)
+            failedToStart(request.url, reason: "The site answered with status \(status).")
+            return nil
+        }
         if request.policy == .confirm {
             let site = response.url?.host() ?? committedURL?.host() ?? "this Mac"
             let confirmed = await confirm(id, name: PageDownloads.fileName(suggestedFilename), from: site)
@@ -121,7 +157,11 @@ final class PageDownloadSaver {
     }
 
     func failed(_ download: WKDownload, reason: String) {
-        guard let (id, destination) = release(download) else { return }
+        let request = requests[ObjectIdentifier(download)]
+        guard let (id, destination) = release(download) else {
+            if let request { failedToStart(request.url, reason: reason) }
+            return
+        }
         Task { await PageDownloadDestinations.shared.release(destination) }
         if let item = downloads.end(id, failure: reason) { ended(item) }
     }

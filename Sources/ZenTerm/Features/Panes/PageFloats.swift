@@ -64,6 +64,7 @@ final class PageFloats: NSObject {
     var openPagesElsewhere: (() -> [PageAddressList.OpenPage])?
     var onFocusOpenPage: ((Int) -> Void)?
     var onOpenRecentPage: ((RecentPage) -> Void)?
+    var onOpenLinkInNewTab: ((URL) -> Void)?
     var onPageMessage: ((PageSurface, String) async -> String?)?
 
     init(
@@ -195,6 +196,13 @@ extension PageFloats: PageSurfaceDelegate {
     func page(_ page: PageSurface, ended download: PageDownloads.Item) {
         onRequestToast?(PaneCanvasController.downloadEndedToast(download))
     }
+
+    func page(_ page: PageSurface, open url: URL, in destination: PageLinkDestination) {
+        guard destination == .newTab else { return NSSound.beep() }
+        onOpenLinkInNewTab?(url)
+    }
+
+    func pageCanOpenBeside(_ page: PageSurface) -> Bool { false }
 
     func pageDidFinishLoad(_ page: PageSurface) {}
 

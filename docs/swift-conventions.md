@@ -406,7 +406,8 @@ leaks between cases. `WindowTestCase` replaces it with a neutral event in teardo
 any other test that dequeues an event calls it too. A key test still must hold with or without a current
 event: use a key that types nothing (Escape, or an arrow with its real flags).
 Code reading `currentEvent` for modifiers needs the event pinned first, and only an XCTest test can pin
-it: `NSApp.nextEvent` inside a Swift Testing test ends the test process with exit code 0 and no failure.
+it: `NSApp.nextEvent` inside a Swift Testing test ends the test process with exit code 0 and no failure, as does
+opening an `NSMenu` there, even an empty one. Call `willOpenMenu` with a menu the test builds.
 Below the window, call `activate(index:modifiers:)` with the modifiers: `PaletteOverlay`'s Return handler is
 what reads `currentEvent`, and no `activate` reads modifiers today.
 

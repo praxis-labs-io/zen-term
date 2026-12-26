@@ -168,6 +168,11 @@ final class TabController: NSObject {
         set { paneCanvas.removedWorktree = newValue }
     }
 
+    var refusesSplit: () -> Bool {
+        get { paneCanvas.refusesSplit }
+        set { paneCanvas.refusesSplit = newValue }
+    }
+
     var sessionCWD: URL? { removedWorktree()?.relocating(focusedCWD) ?? focusedCWD }
 
     // Not `focusedCWD`: removing a worktree matches the folder the tab was opened for.
@@ -284,6 +289,7 @@ final class TabController: NSObject {
     var openPagesElsewhere: (() -> [PageAddressList.OpenPage])?
     var onFocusOpenPage: ((Int) -> Void)?
     var onOpenRecentPage: ((RecentPage) -> Void)?
+    var onOpenLinkInNewTab: ((URL) -> Void)?
     var onConfirmPageDownload: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)? {
         didSet { paneCanvas.onConfirmPageDownload = onConfirmPageDownload }
     }
@@ -426,6 +432,7 @@ final class TabController: NSObject {
         paneCanvas.openPagesElsewhere = { [weak self] in self?.openPagesElsewhere?() ?? [] }
         paneCanvas.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
         paneCanvas.onOpenRecentPage = { [weak self] in self?.onOpenRecentPage?($0) }
+        paneCanvas.onOpenLinkInNewTab = { [weak self] in self?.onOpenLinkInNewTab?($0) }
         wireFloats()
     }
 
@@ -1005,6 +1012,7 @@ final class TabController: NSObject {
         floats.openPagesElsewhere = { [weak self] in self?.openPagesElsewhere?() ?? [] }
         floats.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
         floats.onOpenRecentPage = { [weak self] in self?.onOpenRecentPage?($0) }
+        floats.onOpenLinkInNewTab = { [weak self] in self?.onOpenLinkInNewTab?($0) }
         floats.onPageMessage = { [weak self] page, json in
             guard let handler = self?.onPageMessage else { return "This page has no parent pane." }
             return await handler(page, json)
@@ -1223,6 +1231,11 @@ final class TabController: NSObject {
         return token
     }
 
+    private func moveDrawerPane(at edge: DrawerEdge) {
+        focusDrawer(edge)
+        onHeaderControl?(.movePaneTo)
+    }
+
     private func makeDrawerPagePanel(edge: DrawerEdge, page: PageSurface) -> PanelHostView {
         let panel = PagePanel(
             controls: [.back, .reload] + drawerControls(edge), workspace: openedCWD,
@@ -1233,7 +1246,7 @@ final class TabController: NSObject {
             onControl: { [weak self] in self?.handle($0, at: edge) },
             onAddressBegin: { [weak self] in self?.markDrawerFocused(edge) },
             onFocusRequest: { [weak self] in self?.focusDrawer(edge) }
-        ).host(for: page)
+        ).host(for: page, movePane: { [weak self] in self?.moveDrawerPane(at: edge) })
         panel.translatesAutoresizingMaskIntoConstraints = false
         panel.header?.onDrag = { [weak self] in self?.dragDrawer(edge, $0, at: $1) }
         return panel
@@ -1332,6 +1345,11 @@ final class TabController: NSObject {
             onControl: { [weak self] in self?.handle($0, at: edge) })
         header.showNotices(of: surface)
         header.onDrag = { [weak self] in self?.dragDrawer(edge, $0, at: $1) }
+        PaneMenu.attach(to: header) { [weak self, weak surface] header in
+            PaneMenu.groups(
+                of: header, lead: [PaneMenu.copyPath(surface?.currentDirectory)],
+                movePane: { [weak self] in self?.moveDrawerPane(at: edge) })
+        }
         let panel = PanelHostView(
             content: surface.view,
             header: header,
@@ -2082,6 +2100,9 @@ extension TabController: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, heldLink link: HeldLink) {
         relay(s, .heldLink(link))
     }
+    func surface(_ s: TerminalSurface, wantsMenuAt point: CGPoint, link: TerminalLink?) {
+        relay(s, .menuWanted(at: point, link: link))
+    }
     func surface(_ s: TerminalSurface, scrollPositionDidChange position: TerminalScrollPosition) {
         relay(s, .scrollPosition(position))
     }
@@ -2219,6 +2240,12 @@ extension TabController: PageSurfaceDelegate {
     }
 
     func page(_ page: PageSurface, ended download: PageDownloads.Item) { paneCanvas.page(page, ended: download) }
+
+    func page(_ page: PageSurface, open url: URL, in destination: PageLinkDestination) {
+        paneCanvas.page(page, open: url, in: destination)
+    }
+
+    func pageCanOpenBeside(_ page: PageSurface) -> Bool { false }
 
     func pageDidFinishLoad(_ page: PageSurface) {
         let drawer = drawerEdge(showing: page).flatMap { drawers[$0]?.token }

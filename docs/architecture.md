@@ -44,6 +44,11 @@ Contract details that are not decoration:
   `interrupt()` asks the server (`terminal.interrupt`) or signals the direct pty's group.
 - **`surfaceDidFailToStart` is delivered asynchronously**, never inside `start`, so a
   consumer has finished wiring the surface first.
+- **`surface(_:wantsMenuAt:link:)` is a right-click the program left.** A program that tracks the
+  mouse takes its right-click, and nothing is reported. ⇧ opens the menu over one that has not
+  claimed Shift, and a ⌃-click opens it while no program tracks the mouse. The surface asks for
+  focus first unless it has it. The link is a `TerminalLink`, whose `open(from:)` runs the checks a
+  ⌘-click does.
 - **`disposition(of:)` asks the backend what it would do with a chord.** It takes a
   `TerminalKey` (keyCode, modifiers, unshifted codepoint, typed text), not an
   `NSEvent`, because both callers ask about a chord nobody pressed. Both spellings
@@ -273,6 +278,10 @@ fixtures live in `ZenTermAppTestSupport`.
   characters, or a link that names nothing are refused with a toast. In a pane on another
   machine, a program's file link must name that machine, its name must not launch or script,
   and the confirm hands it to `RemoteFileOpener`.
+- **A right-click looks for its link the way ⌘ does.** `CapturedLinkPointer.link(at:restoring:)` reports the
+  pointer under ⌘, or ⌘⇧ while the mouse is captured, reads the hover, and puts the pointer back. A hover
+  carries text and no `OSC8` mark, so `TerminalLink` counts a link as found in the text only when it is a
+  path the screen shows under the pointer (`ShownLink`). Every other link is judged as a program's.
 - **No per-pane user variable.** `OSC 1337 SetUserVar` is unimplemented upstream. Pane
   signals ride the nav socket (`$ZEN_SOCK`, `$ZEN_PANE`).
 - **Scrolling is whole-cell.** No config or shader changes it, and momentum phase is
@@ -401,6 +410,19 @@ that failed before it committed uncovers the page beneath. A page opened from a 
 its folder answers 404 for the file, or when its folder is missing or its machine out of reach
 (`PageFailure.missing`). `PageFolders` asks for a refused folder again while a page holds it, and the
 page loads once it is served, as the folder's watch reloads a 404 once the file appears.
+
+**A page's right-click menu is WebKit's, edited.** AppKit calls `PageWebView.willOpenMenu` for it, and never for
+a page that cancels `contextmenu`. `PageContextMenu` rebuilds the menu from `PageMenuLayout`, a pure function of WebKit's
+item identifiers and the page's `PageMenuState`. Look Up, Translate, Share, spelling and media controls stay. A menu with
+no identifier it knows is left alone, as while a page with no history loads, since WebKit's Stop item has none.
+WebKit gives no public URL for the link under the pointer, so each link, image, media or frame item runs WebKit's own
+new-window item and takes the request that `createWebViewWith` then receives. A `target=_blank` link or a script's window
+has no choice waiting and loads in place. The URL is mapped back from its forward or its served folder first. The
+chrome opens a new tab or a pane to the right through `PageSurfaceDelegate`, and only a pane in the split tree with room
+beside it offers the pane. WebKit's own download items reach no public delegate, so `PageDownloadSaver` starts the
+download, without asking first. `PageSurface.actions` and `perform(_:)` hold the page's items: Back, Forward, Reload, Copy
+Page Address, and Open in Browser, or for a file Show in Finder, Open in Default App and Copy Path. Another
+machine's files and loopback pages open in no app on this Mac.
 
 **The address field lists the pages shown in any pane.** `PageHistory.shared` holds the newest 200
 pages as `RecentPage`s: the file or URL a page loads from again, never a served URL or a temporary file, and the id of its
@@ -1221,6 +1243,10 @@ New modal surfaces compose the existing primitives.
 - **Secondary click:** a right-click or ⌃-click on a `ControlView` calls `onSecondaryClick` with the pointer's
   position in the window. With no handler a right-click climbs to the view around the control and a ⌃-click is a
   click. A subclass that overrides `mouseDown` returns early when `takesSecondaryClick(_:)` is true.
+- **Pane menus:** a right-click on a terminal opens `TerminalMenu`, and one on a pane's header opens the header's
+  menu (`PaneMenu.attach`), which moves no focus. A page's leads with `PageSurface.actions`. Both take their pane items from `PaneMenu`, which offers a
+  control only while the header does and runs it through the header, so it acts on that pane. A terminal item
+  focuses its pane again if focus moved while the menu was open.
 - **Keyboard model:** ↑/↓ between rows, ←/→ within a row, Return advances, ⌘Return
   submits, Esc cancels. A card with a single field (rename) submits on Return. Every card is fully
   operable without a mouse.

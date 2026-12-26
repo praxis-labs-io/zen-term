@@ -47,8 +47,14 @@ struct PagePanel {
         return header
     }
 
-    func host(for page: PageSurface) -> PanelHostView {
-        let host = PanelHostView(content: page.view, header: header(for: page), onFocusRequest: onFocusRequest)
+    func host(for page: PageSurface, movePane: @escaping () -> Void) -> PanelHostView {
+        let header = header(for: page)
+        PaneMenu.attach(to: header) { [weak page] header in
+            PaneMenu.groups(
+                of: header, lead: PaneMenu.page(offering: page?.actions ?? []) { [weak page] in page?.perform($0) },
+                movePane: movePane)
+        }
+        let host = PanelHostView(content: page.view, header: header, onFocusRequest: onFocusRequest)
         host.onThemeChange = { [weak page] in page?.theme = PageTheme.variables() }
         return host
     }

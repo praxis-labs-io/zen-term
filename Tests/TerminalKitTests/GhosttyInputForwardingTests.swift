@@ -101,48 +101,48 @@ final class GhosttyInputForwardingTests: XCTestCase {
         for item in cases {
             let event = try flagsChanged(keyCode: item.keyCode, named: item.named, held: [item.side])
             XCTAssertEqual(
-                GhosttyHostView.modifierTransition(for: event), GHOSTTY_ACTION_PRESS,
+                event.ghosttyModifierTransition, GHOSTTY_ACTION_PRESS,
                 "\(item.name) going down is a press")
         }
     }
 
     func test_releasingTheLastHeldModifierReportsARelease() throws {
         let event = try flagsChanged(keyCode: 0x38)
-        XCTAssertEqual(GhosttyHostView.modifierTransition(for: event), GHOSTTY_ACTION_RELEASE)
+        XCTAssertEqual(event.ghosttyModifierTransition, GHOSTTY_ACTION_RELEASE)
     }
 
     func test_releasingOneSideWhileTheOtherIsHeldReportsARelease() throws {
         let leftReleased = try flagsChanged(
             keyCode: 0x38, named: .shift, held: [UInt(NX_DEVICERSHIFTKEYMASK)])
         XCTAssertEqual(
-            GhosttyHostView.modifierTransition(for: leftReleased), GHOSTTY_ACTION_RELEASE,
+            leftReleased.ghosttyModifierTransition, GHOSTTY_ACTION_RELEASE,
             "left shift came up; right is what is still holding .shift set")
 
         let rightReleased = try flagsChanged(
             keyCode: 0x3C, named: .shift, held: [UInt(NX_DEVICELSHIFTKEYMASK)])
         XCTAssertEqual(
-            GhosttyHostView.modifierTransition(for: rightReleased), GHOSTTY_ACTION_RELEASE,
+            rightReleased.ghosttyModifierTransition, GHOSTTY_ACTION_RELEASE,
             "right shift came up; left is what is still holding .shift set")
     }
 
     func test_aModifierWithNoSideInformationReadsAsAPress() throws {
         let event = try flagsChanged(keyCode: 0x38, named: .shift)
         XCTAssertEqual(
-            GhosttyHostView.modifierTransition(for: event), GHOSTTY_ACTION_PRESS,
+            event.ghosttyModifierTransition, GHOSTTY_ACTION_PRESS,
             "the named flag is the only evidence there is, and it says shift is down")
     }
 
     func test_capsLockUsesTheNamedFlagAlone() throws {
         XCTAssertEqual(
-            GhosttyHostView.modifierTransition(for: try flagsChanged(keyCode: 0x39, named: .capsLock)),
+            try flagsChanged(keyCode: 0x39, named: .capsLock).ghosttyModifierTransition,
             GHOSTTY_ACTION_PRESS)
         XCTAssertEqual(
-            GhosttyHostView.modifierTransition(for: try flagsChanged(keyCode: 0x39)),
+            try flagsChanged(keyCode: 0x39).ghosttyModifierTransition,
             GHOSTTY_ACTION_RELEASE)
     }
 
     func test_aNonModifierKeyCodeIsNotAModifierTransition() throws {
-        XCTAssertNil(GhosttyHostView.modifierTransition(for: try flagsChanged(keyCode: 0x3F)))
+        XCTAssertNil(try flagsChanged(keyCode: 0x3F).ghosttyModifierTransition)
     }
 
     func test_aReleaseWithNoMatchingPressIsNotForwarded() throws {
