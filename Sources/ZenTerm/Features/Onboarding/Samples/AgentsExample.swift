@@ -35,6 +35,7 @@ final class AgentsExample {
     }
 
     private static let noticeInset = ChromeMetrics.Spacing.s12
+    private static let noticeOffset = CGVector(dx: ChromeMetrics.Spacing.s24, dy: 0)
     private var noticeClearance: CGFloat { Self.noticeInset + notice.fittingSize.height }
 
     var focusStops: [NSView] { [stage.sidebar, stage.tabs] + notice.actionStops }
@@ -289,7 +290,7 @@ final class AgentsExample {
         isNoticeShown = true
         for button in notice.actionStops { button.isEnabled = true }
         notice.isHidden = false
-        Motion.slideFade(notice, appearing: true, from: CGVector(dx: ChromeMetrics.Spacing.s24, dy: 0))
+        Motion.slideFade(notice, appearing: true, from: Self.noticeOffset)
     }
 
     // Its answers leave the Tab order as it starts to fade, not when it is gone.
@@ -297,7 +298,8 @@ final class AgentsExample {
         guard isNoticeShown else { return }
         isNoticeShown = false
         for button in notice.actionStops { button.isEnabled = false }
-        Motion.springScaleFade(notice, appearing: false) { [weak self] in
+        Motion.slideFade(notice, appearing: false, from: Self.noticeOffset, duration: Motion.fadeDuration) {
+            [weak self] in
             guard let self, !isNoticeShown else { return }
             notice.isHidden = true
         }

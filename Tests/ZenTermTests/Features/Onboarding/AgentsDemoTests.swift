@@ -114,8 +114,11 @@ struct AgentsDemoTests {
     }
 
     @Test(ReducedMotion(enabled: true)) func aDismissedNoticeLeavesTheScreenAndReturns() {
+        let landings = MotionLandings()
+        Motion.landing = landings.hold
         let mounted = Mounted()
         mounted.dismiss?.performClick(nil)
+        landings.land()
         #expect(!mounted.showsToast)
         mounted.switchButton?.performClick(nil)
         #expect(mounted.selection == Self.status)
@@ -161,6 +164,8 @@ struct AgentsDemoTests {
     }
 
     @Test(ReducedMotion(enabled: true)) func reducedMotionShowsEverythingAndMovesNothing() {
+        let landings = MotionLandings()
+        Motion.landing = landings.hold
         let mounted = Mounted()
         #expect(mounted.showsToast)
         #expect(mounted.screen.demo.conversations[Self.status].session.remaining == 0)
@@ -169,6 +174,7 @@ struct AgentsDemoTests {
         mounted.select(Self.helper)
         #expect(mounted.screen.demo.conversations[Self.helper].session.remaining == 0)
         mounted.select(Self.deploy)
+        landings.land()
         #expect(!mounted.showsToast)
         mounted.select(Self.spec)
         #expect(mounted.showsToast)
