@@ -36,7 +36,7 @@ struct RowMenuWiringTests {
             keys.setKeymap([newTab: .newTab, Chord(command: true, control: true, key: "w"): .closeWorkspace])
             let typedClose = TypedKey.chord("w", [.command, .control], keyCode: 13)
             let typedNewTab = TypedKey.chord("t", .command, keyCode: 17)
-            func type(_ key: TypedKey, isARepeat: Bool = false) throws {
+            @MainActor func type(_ key: TypedKey, isARepeat: Bool = false) throws {
                 let event = try key.event(windowNumber: window.windowNumber, isARepeat: isARepeat)
                 if let kept = keys.route(event) { window.firstResponder?.keyDown(with: kept) }
             }
@@ -77,7 +77,7 @@ struct RowMenuWiringTests {
         }
     }
 
-    @Test func aMenu_closesWhenAnAncestorOfItsAnchorLeavesTheWindow() async {
+    @Test func aMenu_closesWhenItsAnchorLeavesTheWindow_orAModalCoversIt() async {
         await withBareWindow { window in
             let pane = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
             let anchor = NSView(frame: pane.bounds)
@@ -94,5 +94,15 @@ struct RowMenuWiringTests {
             #expect(!menu.isOpen)
             #expect(covers == [true, false])
         }
+
+        let window = HostWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600))
+        defer { window.close() }
+        let anchor = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        window.contentView?.addSubview(anchor)
+        let menu = RowMenu()
+        menu.open(items(), from: anchor)
+        #expect(menu.isOpen)
+        window.hoverCover = NSView()
+        #expect(!menu.isOpen, "a confirm or a palette over the menu gets its own keys")
     }
 }

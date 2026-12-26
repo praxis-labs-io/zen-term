@@ -50,10 +50,17 @@ final class RowMenu {
         keyHolder?.takes(event, boundTo: command) ?? false
     }
 
+    // A card over the whole window takes the keyboard from a menu under it.
+    static func closeCovered(in window: NSWindow) {
+        guard let menu = keyHolder, menu.anchor?.window === window else { return }
+        menu.close()
+    }
+
     // A palette's search field keeps the keyboard and drives its own menu.
     private let takesKeyboard: Bool
     private var popover: ListPopover?
     private(set) weak var anchor: NSView?
+    private var anchorWatch: WindowExitWatch?
     private var itemViews: [ListRow] = []
     private var itemShortcuts: [Item.Shortcut?] = []
     private var highlighted: Int?
@@ -96,6 +103,9 @@ final class RowMenu {
         popover.open(rows: rows)
         self.popover = popover
         self.anchor = anchor
+        let anchorWatch = WindowExitWatch { [weak self] in self?.close() }
+        anchor.addSubview(anchorWatch)
+        self.anchorWatch = anchorWatch
         if takesKeyboard { Self.keyHolder = self }
         hasIssuedCover = true
         onOpenChanged?(true)
@@ -109,6 +119,9 @@ final class RowMenu {
         if Self.keyHolder === self { Self.keyHolder = nil }
         popover?.close()
         popover = nil
+        anchorWatch?.onExit = nil
+        anchorWatch?.removeFromSuperview()
+        anchorWatch = nil
         anchor = nil
         itemViews = []
         itemShortcuts = []
@@ -154,5 +167,22 @@ final class RowMenu {
         guard isOpen, let highlighted, itemViews.indices.contains(highlighted) else { return false }
         itemViews[highlighted].onChoose()
         return true
+    }
+}
+
+// Sits in the anchor, because AppKit tells only the views inside a window that they have left it.
+private final class WindowExitWatch: NSView {
+    var onExit: (() -> Void)?
+
+    init(onExit: @escaping () -> Void) {
+        self.onExit = onExit
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { onExit?() }
     }
 }
