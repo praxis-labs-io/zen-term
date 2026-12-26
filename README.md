@@ -96,7 +96,7 @@ ZenTerm's.
 - **Panes that tile.** Split right or down, and move between panes by direction
   rather than by order.
 - **Two drawers per tab.** One along the bottom, one down the right side, each
-  running its own shell and resizable from the keyboard.
+  running its own shell. Resize one from the keyboard or by dragging the gap beside it.
 - **Tool floats.** Any command you name in the config becomes a card over your
   work on a chord you pick: lazygit, lazydocker, btop, a dev server. A float can
   stay warm between opens, or shut down when you dismiss it.
