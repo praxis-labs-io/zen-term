@@ -84,6 +84,7 @@ public final class PageSurface: NSObject, ServedPage {
     let races = PageScriptRaces()
     let sessionRestore = PageSessionRestore()
     let navigationEvents = PageNavigationEvents()
+    let contextMenu = PageContextMenu()
     var pendingURL: URL?
     // Set from the call that starts a load, since WebKit reports `isLoading` only once the load begins.
     var isNavigating = false
@@ -120,6 +121,7 @@ public final class PageSurface: NSObject, ServedPage {
         servedHistory.page = self
         tunnelLoads.page = self
         navigationEvents.page = self
+        contextMenu.page = self
         faviconFinder.page = self
         downloadSaver.page = self
         frame.onWindow = { [weak self] in
@@ -150,6 +152,8 @@ public final class PageSurface: NSObject, ServedPage {
         webView.allowsBackForwardNavigationGestures = true
         webView.navigationDelegate = navigationEvents
         webView.uiDelegate = navigationEvents
+        webView.onMenu = { [weak self] in self?.contextMenu.edit($0) }
+        webView.onPress = { [weak self] in self?.contextMenu.forgetChoice() }
         webView.onFocus = { [weak self] in
             guard let self else { return }
             self.delegate?.pageWantsFocus(self)
@@ -342,7 +346,7 @@ public final class PageSurface: NSObject, ServedPage {
     /// failure.
     public var savedAddress: URL? { pageURL.map { file(showing: $0) ?? $0 } }
 
-    private func file(showing shown: URL) -> URL? { shown.isFileURL ? shown : servedFolderSet.file(at: shown) }
+    func file(showing shown: URL) -> URL? { shown.isFileURL ? shown : servedFolderSet.file(at: shown) }
 
     private var servedFile: URL? { url.flatMap(servedFolderSet.file(at:)) }
 
