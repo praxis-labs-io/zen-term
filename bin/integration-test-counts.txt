@@ -92,7 +92,7 @@
 3 Tests/IntegrationTests/WindowWiring/IncomingLayoutMoveTests.swift
 2 Tests/IntegrationTests/WindowWiring/MovePickerTests.swift
 2 Tests/IntegrationTests/WindowWiring/NavDragWiringTests.swift
-6 Tests/IntegrationTests/WindowWiring/PaletteKeyWiringTests.swift
+8 Tests/IntegrationTests/WindowWiring/PaletteKeyWiringTests.swift
 2 Tests/IntegrationTests/WindowWiring/PaneDropWiringTests.swift
 3 Tests/IntegrationTests/WindowWiring/QuitConfirmTests.swift
 2 Tests/IntegrationTests/WindowWiring/QuitKeyTests.swift

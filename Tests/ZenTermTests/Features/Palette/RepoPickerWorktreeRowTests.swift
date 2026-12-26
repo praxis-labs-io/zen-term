@@ -605,7 +605,7 @@ final class RepoPickerWorktreeRowTests {
         overlay.stepOntoAWorkspace()
         overlay.setWorktrees(listing(repo, "one"), for: repo)
         toggleFold("workspace:alpha", in: overlay)
-        #expect(menu(of: overlay) == [["Open", "Hide Worktrees", "New Worktree…"]])
+        #expect(menu(of: overlay) == [["Open", "Hide Worktrees", "New Worktree…"], ["Edit Workspace…"]])
 
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
 
@@ -624,13 +624,13 @@ final class RepoPickerWorktreeRowTests {
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
         mount(overlay)
         overlay.stepOntoAWorkspace()
-        #expect(menu(of: overlay) == [["Open", "New Worktree…"]])
+        #expect(menu(of: overlay) == [["Open", "New Worktree…"], ["Edit Workspace…"]])
         #expect(overlay.barHintsForTesting.map(\.label) == ["Open", "Actions"])
 
         overlay.setWorktrees(listing(repo, "one"), for: repo)
 
         #expect(overlay.menuTitle(at: overlay.selected) == "alpha")
-        #expect(menu(of: overlay) == [["Open", "Show Worktrees", "New Worktree…"]])
+        #expect(menu(of: overlay) == [["Open", "Show Worktrees", "New Worktree…"], ["Edit Workspace…"]])
         #expect(menuKeys(of: overlay)["Show Worktrees"] == "⇥")
         #expect(overlay.barHintsForTesting.map(\.label) == ["Open", "Show Worktrees", "Actions"])
 
@@ -685,6 +685,48 @@ final class RepoPickerWorktreeRowTests {
         overlay.setWorktrees(listing(repo, "one"), for: repo)
 
         #expect(menu(of: overlay) == [["Switch", "Show Worktrees", "New Worktree…"]])
+    }
+
+    @Test func editWorkspace_isOfferedForAConfiguredWorkspaceOnThisMac_andEditsThatRows() throws {
+        let alpha = path("alpha")
+        let beta = path("beta")
+        let entries = [workspace("alpha", path: alpha), workspace("beta", path: beta)]
+        func edited(
+            _ row: String, open: [RunningWorkspace] = [], elsewhere: [RunningWorkspace] = []
+        ) throws -> [String] {
+            var edited: [String] = []
+            let overlay = makeRepoPicker(
+                entries: entries, open: open, elsewhere: elsewhere, onEdit: { edited.append($0.title) })
+            mount(overlay)
+            let items = overlay.menuGroups(at: try self.row(row, in: overlay)).joined()
+            for item in items where item.title == "Edit Workspace…" { item.run() }
+            return edited
+        }
+        func openBeta(isConfigured: Bool) -> RunningWorkspace {
+            running(window: 1, name: "beta", folder: beta, isWorktree: false, isConfigured: isConfigured)
+        }
+
+        #expect(try edited("workspace:beta") == ["beta"])
+        #expect(try edited("open:beta", open: [openBeta(isConfigured: true)]) == ["beta"])
+        #expect(try edited("open:beta", elsewhere: [openBeta(isConfigured: true)]) == ["beta"])
+        #expect(try edited("open:beta", open: [openBeta(isConfigured: false)]).isEmpty, "an unconfigured workspace")
+    }
+
+    @Test func aConfiguredWorkspaceOnAnotherMachine_offersNoEditWorkspace() {
+        let overlay = makeMachinePicker(
+            open: [
+                running(
+                    window: 1, name: "api", folder: path("api"), isWorktree: false, machine: "air", isConfigured: true)
+            ],
+            load: { [api = workspace("api", path: path("api")), site = workspace("site", path: path("site"))] in
+                $0([api, site])
+            })
+        mount(overlay)
+        overlay.stepOntoAWorkspace()
+
+        let titles = overlay.rowViews.indices.flatMap { overlay.menuGroups(at: $0).joined().map(\.title) }
+        #expect(titles.contains("Rename Workspace…"), "premise: the machine's workspaces are listed")
+        #expect(!titles.contains("Edit Workspace…"))
     }
 
     @Test func anotherMachinesWorkspaces_offerNoNewWorktree_andAClosedOneHasNoActions() {
@@ -1706,13 +1748,14 @@ final class RepoPickerWorktreeRowTests {
         onSwitch: @escaping (WorkspaceID) -> Void = { _ in },
         onReveal: @escaping (Int, WorkspaceID) -> Bool = { _, _ in true },
         onCreateWorktree: @escaping () -> Void = {}, onRemoveWorktree: @escaping () -> Void = {},
+        onEdit: @escaping (Workspace) -> Void = { _ in },
         onRename: @escaping (WorkspaceID) -> Void = { _ in }, onClose: @escaping (WorkspaceID) -> Void = { _ in }
     ) -> RepoPickerOverlay {
         RepoPickerOverlay(
             entries: entries, open: open, elsewhere: elsewhere, current: current,
             removals: removals, openState: openState, onChoose: onChoose, onSwitch: onSwitch, onReveal: onReveal,
             onAddWorkspace: {}, onCreateWorktree: onCreateWorktree, onRemoveWorktree: onRemoveWorktree,
-            onRename: onRename, onClose: onClose, onDismiss: {})
+            onEdit: onEdit, onRename: onRename, onClose: onClose, onDismiss: {})
     }
 
     private func mount(_ overlay: PaletteOverlay) {

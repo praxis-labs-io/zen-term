@@ -13,6 +13,7 @@ final class RepoPickerOverlay: PaletteOverlay {
     private let onOpenOnMachine: (String?, Workspace?) -> Void
     private let onCreateWorktree: () -> Void
     private let onRemoveWorktree: () -> Void
+    private let onEdit: (Workspace) -> Void
     private let onRename: (WorkspaceID) -> Void
     private let onClose: (WorkspaceID) -> Void
     private var machineEntries: [WorkspacePickerList.MachineEntries]
@@ -49,7 +50,8 @@ final class RepoPickerOverlay: PaletteOverlay {
         loadMachineWorkspaces: (String, @escaping ([Workspace]) -> Void) -> Void = { _, _ in },
         onOpenOnMachine: @escaping (String?, Workspace?) -> Void = { _, _ in },
         onCreateWorktree: @escaping () -> Void = {}, onRemoveWorktree: @escaping () -> Void = {},
-        onRename: @escaping (WorkspaceID) -> Void = { _ in }, onClose: @escaping (WorkspaceID) -> Void = { _ in },
+        onEdit: @escaping (Workspace) -> Void = { _ in }, onRename: @escaping (WorkspaceID) -> Void = { _ in },
+        onClose: @escaping (WorkspaceID) -> Void = { _ in },
         presentsSample: Bool = false, onDismiss: @escaping () -> Void
     ) {
         self.entries = entries
@@ -69,6 +71,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         self.onOpenOnMachine = onOpenOnMachine
         self.onCreateWorktree = onCreateWorktree
         self.onRemoveWorktree = onRemoveWorktree
+        self.onEdit = onEdit
         self.onRename = onRename
         self.onClose = onClose
         #if DEBUG
@@ -466,12 +469,16 @@ final class RepoPickerOverlay: PaletteOverlay {
             let shortcut = RowMenu.Item.Shortcut.command(.removeWorktree)
             groups.append([item("Remove Worktree…", shortcut, isDestructive: true) { _ = $0.handle(.removeWorktree) }])
         }
+        var workspace =
+            editableWorkspace(at: index).map { entry in
+                [item("Edit Workspace…", nil) { $0.onEdit(entry) }]
+            } ?? []
         if case .open(let running) = row, !running.isWorktree, let id = running.id {
-            groups.append([
+            workspace += [
                 item("Rename Workspace…", nil) { $0.onRename(id) }, item("Close Workspace", nil) { $0.onClose(id) },
-            ])
+            ]
         }
-        return groups
+        return workspace.isEmpty ? groups : groups + [workspace]
     }
 
     private func item(
@@ -501,6 +508,18 @@ final class RepoPickerOverlay: PaletteOverlay {
         guard let machine = running.machine else { return entries.first(where: sitsHere) }
         guard running.isConfigured else { return nil }
         return machineEntries.first { $0.machine == machine }?.workspaces.first(where: sitsHere)
+    }
+
+    // The entry in this Mac's workspaces file that the row stands for.
+    private func editableWorkspace(at index: Int) -> Workspace? {
+        switch lines[index].row {
+        case .workspace(let entry): return entry
+        case .closedParent(_, let entry): return entry
+        case .open(let running), .elsewhere(let running):
+            guard running.machine == nil, running.isConfigured, !running.isWorktree else { return nil }
+            return entry(for: running)
+        default: return nil
+        }
     }
 
     var createTarget: CreateTarget? { createTarget(at: selected) }

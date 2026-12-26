@@ -33,6 +33,8 @@ final class HintFooter: NSView, ThemeReapplying {
     private let hairline = Divider()
     private let pairs = NSStackView()
     private(set) var hints: [Hint] = []
+    // Returns false to leave the click to the view around the bar.
+    var onHintClick: ((Hint, NSEvent) -> Bool)?
 
     enum Side { case leading, trailing }
 
@@ -71,6 +73,13 @@ final class HintFooter: NSView, ThemeReapplying {
         self.hints = hints
         for arrangedSubview in pairs.arrangedSubviews { arrangedSubview.removeFromSuperview() }
         for hint in hints { pairs.addArrangedSubview(Item(hint)) }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let hit = pairs.arrangedSubviews.firstIndex {
+            $0.bounds.contains($0.convert(event.locationInWindow, from: nil))
+        }
+        guard let hit, onHintClick?(hints[hit], event) == true else { return super.mouseDown(with: event) }
     }
 
     var hintsWidth: CGFloat { pairs.fittingSize.width.rounded(.up) }

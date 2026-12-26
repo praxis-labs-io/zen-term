@@ -9,6 +9,7 @@ import ZenTermTestSupport
 @MainActor
 final class PaletteKeyWiringTests: WindowTestCase {
     private var window: NSWindow?
+    private var clicks = 0
 
     override func tearDown() {
         window = nil
@@ -164,6 +165,102 @@ final class PaletteKeyWiringTests: WindowTestCase {
 
         XCTAssertTrue(overlay.performKeyEquivalent(with: commandK), "the panel still claims the chord")
         XCTAssertFalse(overlay.isActionsMenuOpen)
+    }
+
+    func test_aRightClickOnARow_opensThatRowsMenuAtThePointer_andARefreshKeepsItThere() throws {
+        let alpha = URL(fileURLWithPath: "/zenterm-key-wiring/alpha")
+        let beta = URL(fileURLWithPath: "/zenterm-key-wiring/beta")
+        var edited: [String] = []
+        let overlay = RepoPickerOverlay(
+            entries: [
+                Workspace(title: "alpha", path: alpha, tabs: [], env: [:]),
+                Workspace(title: "beta", path: beta, tabs: [], env: [:]),
+            ],
+            onChoose: { workspace, _ in XCTFail("chose \(workspace.title)") }, onAddWorkspace: {},
+            onEdit: { edited.append($0.title) }, onDismiss: {})
+        let window = try mount(overlay)
+        let selectedTitle = { (overlay.rowViews[overlay.selected] as? ListRow)?.title }
+        let press = { (selector: Selector) in
+            _ = overlay.control(NSTextField(), textView: NSTextView(), doCommandBy: selector)
+        }
+
+        try click(.rightMouseDown, on: row("alpha", in: overlay), in: window)
+        XCTAssertTrue(overlay.isActionsMenuOpen)
+        XCTAssertEqual(selectedTitle(), "alpha")
+
+        let point = try click(.leftMouseDown, .control, on: row("beta", in: overlay), in: window)
+        XCTAssertTrue(overlay.isActionsMenuOpen)
+        XCTAssertEqual(selectedTitle(), "beta")
+        XCTAssertEqual(try menuCorner(in: window), point)
+
+        let worktree = Worktree(
+            path: URL(fileURLWithPath: "/zenterm-key-wiring/one"), branch: "one", head: "0000000", isLocked: false)
+        overlay.setWorktrees(
+            WorktreeListing(commonDir: beta.appendingPathComponent(".git"), worktrees: [worktree]), for: beta)
+        XCTAssertEqual(try menuCorner(in: window), point, "the menu that gained Show Worktrees stays at the pointer")
+
+        press(#selector(NSResponder.moveUp(_:)))
+        press(#selector(NSResponder.insertNewline(_:)))
+        XCTAssertEqual(edited, ["beta"], "Edit Workspace… is the last item of the clicked row's menu")
+    }
+
+    func test_clicksThatOpenNoMenu_andTheActionsHintThatTogglesIt() throws {
+        let runOnly = PaletteCommand(title: "Add Machine…", shortcut: "", category: .app, action: .addMachine)
+        let commands = [CommandCatalog.spec(for: .newTab), runOnly]
+        for isSample in [true, false] {
+            let overlay = CommandPaletteOverlay(
+                commands: { commands }, presentsSample: isSample, onRun: { _ in XCTFail("ran a command") },
+                onDismiss: {})
+            let window = try mount(overlay)
+            for view in overlay.rowViews where isSample || (view as? ListRow)?.title != commands[0].title {
+                try click(.rightMouseDown, on: view, in: window)
+                try click(.leftMouseDown, .control, on: view, in: window)
+                XCTAssertFalse(overlay.isActionsMenuOpen, "\(view)")
+            }
+            guard !isSample else { continue }
+
+            try click(.rightMouseDown, on: row(commands[0].title, in: overlay), in: window)
+            XCTAssertTrue(overlay.isActionsMenuOpen, "premise: New Tab has more than Run")
+            overlay.closeActionsMenu()
+            let hint = try XCTUnwrap(
+                descendants(of: overlay.footer).compactMap { $0 as? HintFooter.Item }.last, "Actions is the last hint")
+            try click(.leftMouseDown, on: hint, in: window)
+            XCTAssertTrue(overlay.isActionsMenuOpen)
+            try click(.leftMouseDown, on: hint, in: window)
+            XCTAssertFalse(overlay.isActionsMenuOpen, "the click that shuts the menu does not open it again")
+            try click(.leftMouseDown, on: hint, in: window)
+            XCTAssertTrue(overlay.isActionsMenuOpen)
+        }
+    }
+
+    // Dequeued like a real press, so `NSApp.currentEvent` and the popover's event monitor both see it.
+    @discardableResult
+    private func click(
+        _ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags = [], on view: NSView, in window: NSWindow
+    ) throws -> NSPoint {
+        window.contentView?.layoutSubtreeIfNeeded()
+        let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        clicks += 1
+        let event = try XCTUnwrap(
+            NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, eventNumber: clicks, clickCount: 1, pressure: 1))
+        NSApp.postEvent(event, atStart: true)
+        NSApp.sendEvent(
+            try XCTUnwrap(
+                NSApp.nextEvent(
+                    matching: NSEvent.EventTypeMask(type: type), until: .distantPast, inMode: .default, dequeue: true)))
+        return point
+    }
+
+    private func row(_ title: String, in overlay: PaletteOverlay) throws -> NSView {
+        try XCTUnwrap(overlay.rowViews.first { ($0 as? ListRow)?.title == title })
+    }
+
+    private func menuCorner(in window: NSWindow) throws -> NSPoint {
+        let card = try XCTUnwrap(
+            window.contentView?.subviews.last { $0 is ShadowCardView })
+        return card.convert(NSPoint(x: card.bounds.minX, y: card.bounds.maxY), to: nil)
     }
 
     private func mount(_ overlay: PaletteOverlay) throws -> NSWindow {
