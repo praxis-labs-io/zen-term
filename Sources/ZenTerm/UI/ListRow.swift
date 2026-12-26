@@ -315,6 +315,7 @@ class ListRow: ControlView, ThemeReapplying {
         inset.edgeInsets = NSEdgeInsets(top: 0, left: glyph.fittingSize.width + titleLineGap, bottom: 0, right: 0)
         inset.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         inset.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        inset.setHuggingPriority(.defaultLow - 1, for: .vertical)
         return inset
     }
 
