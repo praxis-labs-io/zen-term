@@ -75,6 +75,9 @@ final class SidebarController {
     private var hiddenStates: Set<AttentionTone> = []
     private var groupsAgentsByMachine = true
     private var branchProbes: [URL: GitRepoStatus.RefreshToken] = [:]
+    private var floatFocusReturn: (surface: SurfaceID, stop: SidebarFocusStop)?
+    var isFloatSurface: (SurfaceID) -> Bool = { _ in false }
+    var canRestoreFloatFocus: () -> Bool = { true }
     private let probeBranch: (URL, @escaping () -> Void) -> GitRepoStatus.RefreshToken
     let folds: SidebarFolds
     private let agentFolds: SidebarFolds
@@ -136,7 +139,10 @@ final class SidebarController {
             self?.onLeave()
         }
         view.onFocusChanged = { [weak self] in self?.onFocusChanged() }
-        view.onJump = { [weak self] in self?.onJump($0) }
+        view.onJump = { [weak self] surface in
+            self?.rememberFloatFocus(for: surface, isFloat: self?.isFloatSurface(surface) == true)
+            self?.onJump(surface)
+        }
         view.onCloseAgent = { [weak self] in self?.onCloseAgent($0) }
         view.onFold = { [weak self] key, folded in
             folds.setFolded(folded, key, state: self?.heads.first { $0.foldKey == key }?.state)
@@ -186,6 +192,33 @@ final class SidebarController {
 
     var view: SidebarView { column.rows }
     var floatFlightFloor: NSView { column }
+
+    private func rememberFloatFocus(for surface: SurfaceID, isFloat: Bool) {
+        guard isFloat, view.hasFocus else { return }
+        guard let stop = view.focusedStop else { return }
+        floatFocusReturn = (surface, stop)
+    }
+
+    func restoreFloatFocus(
+        _ surface: SurfaceID?, or fallback: (@MainActor () -> Void)? = nil
+    ) {
+        guard canRestoreFloatFocus() else {
+            floatFocusReturn = nil
+            fallback?()
+            return
+        }
+        guard let pending = floatFocusReturn else {
+            fallback?()
+            return
+        }
+        guard pending.surface == surface else { return }
+        floatFocusReturn = nil
+        guard focusStop(pending.stop) else {
+            fallback?()
+            return
+        }
+        onFocusChanged()
+    }
 
     func floatHome(for surface: SurfaceID) -> NSView? {
         guard !isSliding, isDocked || isRevealed else { return nil }
@@ -809,7 +842,10 @@ final class SidebarController {
         #endif
     }
 
-    func markShownAgent(_ shown: SurfaceID?) { view.markShownAgent(shown) }
+    func markShownAgent(_ shown: SurfaceID?) {
+        if let shown, floatFocusReturn?.surface != shown { floatFocusReturn = nil }
+        view.markShownAgent(shown)
+    }
 
     func setOpenModal(palette: Bool, settings: Bool) {
         footer.setPaletteOpen(palette)

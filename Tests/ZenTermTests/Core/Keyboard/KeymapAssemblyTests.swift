@@ -28,6 +28,15 @@ final class KeymapAssemblyTests: XCTestCase {
         for (index, shifted) in ")!@#$%^&*(".enumerated() {
             let chord = Chord(command: true, shift: true, key: String(shifted))
             XCTAssertEqual(map[chord]?.actionToken, "select_machine_\(index)")
+            XCTAssertEqual(Chord.displayed(.selectMachine(index), in: map), chord)
+        }
+    }
+
+    func test_machineViewShortcuts_alsoUseOptionNumbersIncludingZeroForAll() {
+        let map = assemble()
+        for index in 0...9 {
+            let chord = Chord(command: true, option: true, key: String(index))
+            XCTAssertEqual(map[chord]?.actionToken, "select_machine_\(index)")
         }
     }
 
@@ -99,7 +108,8 @@ final class KeymapAssemblyTests: XCTestCase {
         var counts: [ReservedChord: Int] = [:]
         for action in assemble().values { counts[action, default: 0] += 1 }
         XCTAssertEqual(
-            counts.filter { $0.value > 1 }.map(\.key), [.increaseFontSize],
+            Set(counts.filter { $0.value > 1 }.map(\.key)),
+            Set([.increaseFontSize] + (0...9).map(ReservedChord.selectMachine)),
             "a second default chord needs a reason at the call site, and a line in this test")
     }
 
@@ -128,11 +138,15 @@ final class KeymapAssemblyTests: XCTestCase {
         XCTAssertEqual(map[Chord(command: true, option: true, key: "←")], .navLeft)
     }
 
-    func test_tabMoveAndCloseChords_takeOption() {
+    func test_tabCloseChord_takesOption() {
         let map = assemble()
-        XCTAssertEqual(map[Chord(command: true, option: true, key: "[")], .moveTabLeft)
-        XCTAssertEqual(map[Chord(command: true, option: true, key: "]")], .moveTabRight)
         XCTAssertEqual(map[Chord(command: true, option: true, key: "w")], .closeTab)
+    }
+
+    func test_machineCycleChords_takeOptionBrackets() {
+        let map = assemble()
+        XCTAssertEqual(map[Chord(command: true, option: true, key: "[")], .prevMachine)
+        XCTAssertEqual(map[Chord(command: true, option: true, key: "]")], .nextMachine)
     }
 
     func test_rebindingIncrease_freesBothDefaultChords() {

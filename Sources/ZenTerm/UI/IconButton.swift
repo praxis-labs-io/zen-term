@@ -72,7 +72,7 @@ final class IconButton: ControlView, ThemeReapplying {
 
     var activityDotForTesting: StateDot { activityDot }
     private let activityDot = StateDot()
-    private static let dotInset: CGFloat = StateDot.diameter / 2 + 2
+    private static let dotInset: CGFloat = StateDot.diameter / 2 + ChromeMetrics.Spacing.s4
 
     private let tooltip: TooltipHost
 

@@ -87,6 +87,8 @@ extension ReservedChord {
         case .selectWorkspace(let n): return "select_workspace_\(n)"
         case .prevWorkspace: return "prev_workspace"
         case .nextWorkspace: return "next_workspace"
+        case .prevMachine: return "prev_machine"
+        case .nextMachine: return "next_machine"
         case .closeWorkspace: return "close_workspace"
         case .renameWorkspace: return "rename_workspace"
         case .moveWorkspaceUp: return "move_workspace_up"
@@ -121,7 +123,8 @@ extension ReservedChord {
             .clearScreen, .selectAll, .scrollToSelection, .pasteSelection, .writeScreenFile,
             .copyScreenFilePath, .openScreenFile,
             .dismissToast, .dismissAllToasts,
-            .selectMachine, .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .renameWorkspace,
+            .selectMachine, .selectWorkspace, .prevWorkspace, .nextWorkspace, .prevMachine, .nextMachine,
+            .closeWorkspace, .renameWorkspace,
             .moveWorkspaceUp, .moveWorkspaceDown, .nextWaitingAgent, .toggleAgentPicker, .keepAwake, .turnOffKeepAwake,
             .keepAwakeUntilAgentsFinish,
             .keepAwakeForOneHour, .keepAwakeWithDisplay, .newPage, .clearPageHistory,
@@ -220,6 +223,8 @@ extension ReservedChord {
         case "start_search": self = .toggleSearch
         case "prev_workspace": self = .prevWorkspace
         case "next_workspace": self = .nextWorkspace
+        case "prev_machine": self = .prevMachine
+        case "next_machine": self = .nextMachine
         case "close_workspace": self = .closeWorkspace
         case "rename_workspace": self = .renameWorkspace
         case "move_workspace_up": self = .moveWorkspaceUp

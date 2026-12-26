@@ -17,7 +17,8 @@ extension ReservedChord {
             clearScreen, scrollToSelection, writeScreenFile, copyScreenFilePath, openScreenFile, selectAll,
             pasteSelection, jumpToPreviousPrompt, jumpToNextPrompt, dismissToast, dismissAllToasts, selectMachine,
             selectWorkspace,
-            prevWorkspace, nextWorkspace, closeWorkspace, renameWorkspace, moveWorkspaceUp, moveWorkspaceDown,
+            prevWorkspace, nextWorkspace, prevMachine, nextMachine, closeWorkspace, renameWorkspace,
+            moveWorkspaceUp, moveWorkspaceDown,
             nextWaitingAgent, toggleAgentPicker, keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish,
             keepAwakeForOneHour, keepAwakeWithDisplay,
             newPage, clearPageHistory,
@@ -34,8 +35,8 @@ extension ReservedChord {
         nonisolated var surfaces: Surfaces {
             switch self {
             case .splitVertical, .splitHorizontal, .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane,
-                .closePane, .closeTab, .closeWindow, .newTab, .selectTab, .prevTab, .nextTab, .moveTabLeft,
-                .moveTabRight, .renameTab, .resizeLeft, .resizeRight, .resizeUp, .resizeDown,
+                .closePane, .closeTab, .closeWindow, .newTab, .selectTab, .prevTab, .nextTab, .renameTab,
+                .resizeLeft, .resizeRight, .resizeUp, .resizeDown,
                 .rearrangePanes, .movePaneTo, .moveTabTo, .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch,
                 .movePaneToLayout, .movePaneToFloat,
                 .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .fillScreen,
@@ -45,11 +46,14 @@ extension ReservedChord {
                 .scrollPageDown, .searchSelection, .clearScreen, .scrollToSelection, .writeScreenFile,
                 .copyScreenFilePath, .openScreenFile, .pasteSelection, .jumpToPreviousPrompt,
                 .jumpToNextPrompt, .dismissToast, .dismissAllToasts, .selectWorkspace, .prevWorkspace,
-                .nextWorkspace, .closeWorkspace, .renameWorkspace, .moveWorkspaceUp, .moveWorkspaceDown,
+                .nextWorkspace, .prevMachine, .nextMachine, .closeWorkspace, .renameWorkspace,
+                .moveWorkspaceUp, .moveWorkspaceDown,
                 .nextWaitingAgent, .toggleAgentPicker, .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish,
                 .keepAwakeForOneHour,
                 .keepAwakeWithDisplay, .newPage:
                 return .everywhere
+            case .moveTabLeft, .moveTabRight:
+                return [.settings, .zen]
             case .selectMachine, .newWindow, .createWorktree, .removeWorktree, .toggleCommandPalette, .findNext,
                 .findPrevious,
                 .dockFloat:
@@ -142,6 +146,8 @@ extension ReservedChord {
             case .dismissAllToasts: return [.dismissAllToasts]
             case .prevWorkspace: return [.prevWorkspace]
             case .nextWorkspace: return [.nextWorkspace]
+            case .prevMachine: return [.prevMachine]
+            case .nextMachine: return [.nextMachine]
             case .closeWorkspace: return [.closeWorkspace]
             case .renameWorkspace: return [.renameWorkspace]
             case .moveWorkspaceUp: return [.moveWorkspaceUp]
@@ -238,6 +244,8 @@ extension ReservedChord {
         case .selectWorkspace: return .selectWorkspace
         case .prevWorkspace: return .prevWorkspace
         case .nextWorkspace: return .nextWorkspace
+        case .prevMachine: return .prevMachine
+        case .nextMachine: return .nextMachine
         case .closeWorkspace: return .closeWorkspace
         case .renameWorkspace: return .renameWorkspace
         case .moveWorkspaceUp: return .moveWorkspaceUp

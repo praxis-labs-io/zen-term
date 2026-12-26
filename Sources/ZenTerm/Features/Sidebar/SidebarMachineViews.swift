@@ -85,7 +85,7 @@ final class SidebarMachineViews: NSView {
         guard heads.count > 1 else { return }
         let columns = min(heads.count + 1, columnLimit)
         let width =
-            (SidebarView.width - 2 * SidebarView.captionLeading - CGFloat(columns - 1) * Self.gap) / CGFloat(columns)
+            (SidebarView.width - 2 * SidebarView.padding - CGFloat(columns - 1) * Self.gap) / CGFloat(columns)
         let size = NSSize(width: width, height: tileHeight)
         add(.all, title: "All Machines", symbol: "square.grid.2x2", size: size)
         for (head, profile) in zip(heads, appearances) {
@@ -105,6 +105,14 @@ final class SidebarMachineViews: NSView {
     func select(_ index: Int) {
         guard canSelect(index) else { return }
         buttons[index].onClick()
+    }
+
+    func cycle(_ delta: Int) {
+        let selectable = buttons.indices.filter { canSelect($0) }
+        guard let current = selectable.firstIndex(where: { buttons[$0].isActive }),
+            let next = KeyboardFocus.step(from: current, delta: delta, count: selectable.count)
+        else { return }
+        select(selectable[next])
     }
 
     private func step(_ delta: Int) {
