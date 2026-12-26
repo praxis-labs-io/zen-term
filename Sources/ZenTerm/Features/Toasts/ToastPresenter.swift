@@ -46,19 +46,14 @@ final class ToastPresenter {
             shadowRoom, shadowFall,
         ])
         pile.onClear = { [weak self] in self?.dismissAll() }
-        pile.onUnfoldChange = { [weak self] unfolded in
-            unfolded ? self?.pauseCountdowns() : self?.startCountdownsNowSomeoneIsHere()
-        }
-        for name in [NSWindow.didBecomeKeyNotification, NSApplication.didBecomeActiveNotification] {
+        pile.onAttentionChange = { [weak self] in self?.updateCountdowns() }
+        for name in [
+            NSWindow.didBecomeKeyNotification, NSApplication.didBecomeActiveNotification,
+            NSWindow.didResignKeyNotification, NSApplication.didResignActiveNotification,
+        ] {
             presenceObservers.append(
                 NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) {
-                    [weak self] _ in self?.startCountdownsNowSomeoneIsHere()
-                })
-        }
-        for name in [NSWindow.didResignKeyNotification, NSApplication.didResignActiveNotification] {
-            presenceObservers.append(
-                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) {
-                    [weak self] _ in self?.pauseCountdownsNowNobodyIsHere()
+                    [weak self] _ in self?.presenceChanged()
                 })
         }
     }
@@ -97,13 +92,15 @@ final class ToastPresenter {
         Motion.slideFade(view, appearing: true, from: CGVector(dx: offscreen, dy: 0))
     }
 
-    private var countdownsHeld: Bool { !isPresent() || pile.isUnfolded }
+    private func countsDown(_ toast: ToastView) -> Bool {
+        isPresent() && !pile.isUnfolded && !pile.isHovering && pile.isShowing(toast)
+    }
 
-    // A toast counts down only while you are in the window it is in, whether you were there when it
-    // arrived or walked away halfway through. Coming back restarts it, so `auto` is always a whole
-    // duration of your attention rather than whatever was left of it.
+    // A toast counts down only while it shows in the window you are in, with the pointer off the pile.
+    // Every pause restarts it, so `auto` is always a whole duration of your attention rather than
+    // whatever was left of it.
     private func armAutoDismiss(_ toast: ToastView) {
-        guard !countdownsHeld else { return waitingForYou.add(toast) }
+        guard countsDown(toast) else { return waitingForYou.add(toast) }
         let cancel = clock.schedule(after: dismissAfter) { [weak self, weak toast] in
             guard let self, let toast else { return }
             self.countdowns.removeObject(forKey: toast)
@@ -112,25 +109,23 @@ final class ToastPresenter {
         countdowns.setObject(Countdown(cancel: cancel), forKey: toast)
     }
 
-    private func startCountdownsNowSomeoneIsHere() {
-        guard !countdownsHeld else { return }
-        let held = waitingForYou.allObjects
-        guard !held.isEmpty else { return }
-        waitingForYou.removeAllObjects()
-        held.forEach(armAutoDismiss)
-    }
-
-    private func pauseCountdownsNowNobodyIsHere() {
-        guard !isPresent() else { return }
-        pauseCountdowns()
-    }
-
-    private func pauseCountdowns() {
-        for toast in countdowns.keyEnumerator().allObjects.compactMap({ $0 as? ToastView }) {
+    private func updateCountdowns() {
+        let counting = countdowns.keyEnumerator().allObjects.compactMap { $0 as? ToastView }
+        for toast in counting where !countsDown(toast) {
             countdowns.object(forKey: toast)?.cancel()
             countdowns.removeObject(forKey: toast)
             waitingForYou.add(toast)
         }
+        for toast in waitingForYou.allObjects where countsDown(toast) {
+            waitingForYou.remove(toast)
+            armAutoDismiss(toast)
+        }
+    }
+
+    // The pile's tracking area reports only in the active app, so a pointer that left meanwhile is caught here.
+    private func presenceChanged() {
+        pile.refreshHover()
+        updateCountdowns()
     }
 
     @discardableResult

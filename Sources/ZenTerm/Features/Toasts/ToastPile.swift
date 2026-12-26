@@ -2,7 +2,7 @@ import AppKit
 
 // Every toast and card, folded behind one in front by default and unfolded into a list on a click.
 final class ToastPile: NSView {
-    var onUnfoldChange: ((Bool) -> Void)?
+    var onAttentionChange: (() -> Void)?
     private(set) var isUnfolded = false
     private(set) var cards: [NSView] = []
     private var leaving: Set<ObjectIdentifier> = []
@@ -12,7 +12,7 @@ final class ToastPile: NSView {
     private let clear = AppButton(title: "Clear", variant: .quietLink)
     // Mounted behind the cards, so it slides out from under the list rather than across it.
     private let footer: NSStackView
-    private var isHovering = false
+    private(set) var isHovering = false
     private var restingPoses: [ObjectIdentifier: CATransform3D] = [:]
     private var arrangement: [NSLayoutConstraint] = []
     private var clickMonitor: Any?
@@ -124,7 +124,6 @@ final class ToastPile: NSView {
         isUnfolded = unfolded
         listToggle.setTitle(unfolded ? Self.showLess : Self.showMore)
         unfolded && foldsOnClickOutside ? watchForClicksOutside() : stopWatchingClicks()
-        onUnfoldChange?(unfolded)
     }
 
     private func raise(_ card: NSView) {
@@ -161,7 +160,7 @@ final class ToastPile: NSView {
     }
 
     // A stack that folds out from under a still pointer, or rebuilds its tracking area, never gets `mouseExited`.
-    private func refreshHover() {
+    func refreshHover() {
         guard isHovering, !pointerIsOver else { return }
         setHovering(false)
     }
@@ -181,6 +180,7 @@ final class ToastPile: NSView {
         isHovering = hovering
         fadeToTargets(sparing: nil)
         window?.invalidateCursorRects(for: self)
+        onAttentionChange?()
     }
 
     override func resetCursorRects() {
@@ -226,7 +226,10 @@ final class ToastPile: NSView {
         window?.invalidateCursorRects(for: self)
         fadeToTargets(sparing: arriving)
         if let arriving { settle(arriving) }
-        defer { refreshHover() }
+        defer {
+            refreshHover()
+            onAttentionChange?()
+        }
         guard animated, !wasEmpty, !Motion.isReduceMotionEnabled() else {
             (window?.contentView ?? superview)?.layoutSubtreeIfNeeded()
             restack(sparing: arriving, animated: false)

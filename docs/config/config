@@ -240,8 +240,9 @@
 # completion-toast = off              # off | sticky | auto
 
 # Seconds a notice that clears itself stays up. Covers every notice that clears
-# itself, not only the two above. The count stops while the notices are
-# unfolded and starts again from the top when they fold.
+# itself, not only the two above. The count runs while the notice shows,
+# and stops while another notice covers it, the pointer is over the notices or
+# they are unfolded. It starts again from the top after each stop.
 # In-app Settings edit: applies to the next notice.
 # toast-duration = 4                  # 1-60
 
