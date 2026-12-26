@@ -184,7 +184,7 @@
   .zv-gates b { font-family: var(--zen-font-mono); font-size: var(--zen-size-caption); font-weight: var(--zen-weight-regular); color: var(--zen-ink-muted); }
 
   @media (prefers-reduced-motion: reduce) {
-    .zv-seg-pill, .zv-chev, .zv-fold > summary .zv-head h2::before { transition: none; }
+    .zv-seg-pill, .zv-chev, .zv-fold > summary .zv-head h2::before, details.zd-fold > summary .zd-caption::before { transition: none; }
     .zv-more { transition: none; }
   }
   @media (prefers-reduced-transparency: reduce) {

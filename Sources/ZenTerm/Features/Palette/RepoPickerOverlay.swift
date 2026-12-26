@@ -80,6 +80,12 @@ final class RepoPickerOverlay: PaletteOverlay {
                 opensWorkspaces: MachineWorkspaces.opensWorkspaces($0, newerLayout: newerLayout))
         }
         machineIDs = Dictionary(machines.map { ($0.name, $0.id) }) { first, _ in first }
+        #if DEBUG
+            for index in machineEntries.indices {
+                guard let id = machineIDs[machineEntries[index].machine] else { continue }
+                machineEntries[index].workspaces = SidebarFakeMachines.workspaces(on: id) ?? []
+            }
+        #endif
         super.init(
             placeholder: "Search workspaces",
             emptyText: "",
@@ -96,10 +102,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         refreshRows()
         for machine in machineEntries.filter(\.opensWorkspaces).map(\.machine) {
             #if DEBUG
-                if let id = machineIDs[machine], let fakes = SidebarFakeMachines.workspaces(on: id) {
-                    setWorkspaces(fakes, on: machine)
-                    continue
-                }
+                if SidebarFakeMachines.isFake(machine: machineIDs[machine]) { continue }
             #endif
             loadMachineWorkspaces(machine) { [weak self] workspaces in self?.setWorkspaces(workspaces, on: machine) }
         }

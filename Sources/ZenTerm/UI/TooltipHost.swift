@@ -23,5 +23,7 @@ final class TooltipHost {
         TooltipPresenter.shared.hide(for: source)
     }
 
+    func dismiss() { TooltipPresenter.shared.dismiss() }
+
     var shortcutForTesting: String? { shortcut?() }
 }

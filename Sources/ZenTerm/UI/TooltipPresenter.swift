@@ -12,14 +12,17 @@ final class TooltipPresenter {
     private weak var owner: NSView?
     private var cancelPending: MainClock.Cancel?
     var clock: MainClock = TimerClock()
+    private var warmUntil: Date?
     private var keyMonitor: Any?
     private var dismissObservers: [NSObjectProtocol] = []
 
     func scheduleShow(
         for source: NSView, label: String, shortcut: String?, style: ChromeTooltip.Style = .line
     ) {
+        let isWarm = tooltip != nil || warmUntil.map { clock.now < $0 } == true
         teardown()
         owner = source
+        if isWarm { return present(for: source, label: label, shortcut: shortcut, style: style, fadesIn: false) }
         cancelPending = clock.schedule(after: Motion.hoverIntent) { [weak self, weak source] in
             guard let self, let source, self.owner === source else { return }
             self.present(for: source, label: label, shortcut: shortcut, style: style)
@@ -41,7 +44,9 @@ final class TooltipPresenter {
 
     func hide(for source: NSView) {
         guard owner === source else { return }
+        let wasShown = tooltip != nil
         teardown()
+        if wasShown { warmUntil = clock.now.addingTimeInterval(Motion.hoverWarmth) }
     }
 
     private func present(
@@ -71,7 +76,11 @@ final class TooltipPresenter {
         dismissObservers = []
     }
 
-    func dismiss() { teardown() }
+    // A press ends the warm period too, so what it brings under the pointer waits its turn.
+    func dismiss() {
+        teardown()
+        warmUntil = nil
+    }
 
     private func installDismissTriggers(in window: NSWindow) {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in

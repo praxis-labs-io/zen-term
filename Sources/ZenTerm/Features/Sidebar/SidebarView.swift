@@ -94,6 +94,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private let scroll = FadingScrollView()
     private let content = FlippedView()
     private lazy var fillSlide = RowFillSlide(host: content)
+    private lazy var listSlide = SidebarListSlide(content: content)
     private var contentEndsAtRows: NSLayoutConstraint?
     private var contentEndsAtAgents: NSLayoutConstraint?
     private var agentRows: [SurfaceID: SidebarAgentRow] = [:]
@@ -462,6 +463,15 @@ final class SidebarView: NSView, ThemeReapplying {
         }
         refreshRowHover()
         if removedFocusedRow { onLeave?() }
+    }
+
+    // The machine tiles hold still, and the list under them moves the way the tiles run.
+    func slidingList(forward: Bool, _ change: () -> Void) {
+        let picture = listSlide.capture()
+        guard let picture else { return change() }
+        fillSlide.placeInPlace(change)
+        layoutSubtreeIfNeeded()
+        listSlide.play(picture, forward: forward)
     }
 
     private func arrangeSections(_ items: [SidebarSectionItem]) {

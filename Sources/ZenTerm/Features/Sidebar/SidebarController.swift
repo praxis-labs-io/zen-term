@@ -156,9 +156,10 @@ final class SidebarController {
         view.machineViews.onAction = { [weak self] in self?.onMachineAction($0) }
         view.machineViews.onSelect = { [weak self] next in
             guard let self, scope != next else { return }
-            scope = next
-            renderRows()
-            renderAgents(agents)
+            showScope(next) {
+                self.renderRows()
+                self.renderAgents(self.agents)
+            }
         }
         view.agentFilter.onPress = { [weak self] in
             guard let self else { return }
@@ -540,6 +541,21 @@ final class SidebarController {
         }
     }
 
+    private func showScope(_ next: SidebarMachineScope, _ change: () -> Void) {
+        guard next != scope else { return change() }
+        let forward = tileOrder(of: next) > tileOrder(of: scope)
+        view.slidingList(forward: forward) {
+            scope = next
+            change()
+        }
+    }
+
+    // A machine that is gone sorts last, so the list it leaves for All Machines still slides back.
+    private func tileOrder(of scope: SidebarMachineScope) -> Int {
+        guard case .machine(let id) = scope else { return 0 }
+        return (heads.firstIndex { $0.machine == id } ?? heads.count) + 1
+    }
+
     var isHoverCovered: Bool { view.isHoverCovered }
 
     private func isRevealPinned() -> Bool {
@@ -557,10 +573,17 @@ final class SidebarController {
         #if DEBUG
             heads = SidebarFakeMachines.adding(to: heads)
         #endif
-        if heads != previous {
-            scope = scope.validated(in: heads)
-            renderAgents(agents)
+        showScope(scope.validated(in: heads)) {
+            renderEntries(
+                of: order, workspaces: workspaces, active: active, machines: machines, headsChanged: heads != previous)
         }
+    }
+
+    private func renderEntries(
+        of order: WorkspaceOrder, workspaces: [WorkspaceController], active: WorkspaceController?,
+        machines: [TerminalKit.Machine], headsChanged: Bool
+    ) {
+        if headsChanged { renderAgents(agents) }
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
         let offline = Set(machines.filter(\.state.isOffline).map(\.id))
         let next = order.sections.flatMap { section in

@@ -2,9 +2,9 @@ import AppKit
 
 extension Motion {
     enum Palette {
-        static let stagger: CFTimeInterval = 0.022
-        static let longestDelay: CFTimeInterval = 0.176
-        static let arrival: CFTimeInterval = 0.24
+        static let stagger: CFTimeInterval = 0.01
+        static let longestDelay: CFTimeInterval = 0.06
+        static let arrival = Motion.pageSlideDuration
         private static let key = "palette.arrival"
 
         static func delay(ofRow order: Int) -> CFTimeInterval { min(Double(order) * stagger, longestDelay) }
@@ -29,18 +29,9 @@ extension Motion {
             layer.add(group, forKey: key)
         }
 
-        static func dissolveIn(_ view: NSView) {
-            view.wantsLayer = true
-            guard !Motion.isReduceMotionEnabled(), let layer = view.layer else { return }
-            let shown = layer.opacity
-            layer.opacity = 0
-            Motion.fade(view, to: shown)
-        }
-
         static func settle(_ view: NSView) {
             guard let layer = view.layer else { return }
             layer.removeAnimation(forKey: key)
-            Motion.cancel(layer, keyPath: "opacity")
         }
 
         // A card replaced while it still springs in hands its scale and opacity to the one that takes its place.

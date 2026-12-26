@@ -161,7 +161,7 @@ final class IconButton: ControlView, ThemeReapplying {
     }
 
     override func mouseDown(with event: NSEvent) {
-        tooltip.hide(from: self)
+        tooltip.dismiss()
         guard isEnabled else { return }
         onPress?()
         guard firesOnRelease else { return onClick() }

@@ -98,7 +98,7 @@ final class ToastPresenter {
             return Motion.fade(view, to: 0, completion: completion)
         }
         Motion.slideFade(
-            view, appearing: false, from: offscreen, duration: Motion.fadeDuration, completion: completion)
+            view, appearing: false, from: offscreen, duration: Motion.leaveDuration, completion: completion)
     }
 
     private func offscreenOffset(of view: NSView) -> CGVector? {

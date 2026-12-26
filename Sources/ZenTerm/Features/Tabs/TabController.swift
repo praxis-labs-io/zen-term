@@ -1157,7 +1157,9 @@ final class TabController: NSObject {
     }
 
     func toggleDrawer(_ edge: DrawerEdge) {
-        if isZoomed, zoomedPanel != .drawer(edge) { return zoomDrawer(edge) }
+        if isZoomed, zoomedPanel != .drawer(edge) {
+            return zoomDrawer(edge)
+        }
         exitZoomIfNeeded(animated: false)
         let opening = !openDrawers.contains(edge)
         setDrawer(edge, open: opening)
@@ -1437,6 +1439,21 @@ final class TabController: NSObject {
 
     func toggleZoom() {
         guard !isCovered() else { return }
+        flyingZoom(of: focusedPaneToken) { switchZoom() }
+    }
+
+    // Focus Mode moves a card between its place in the layout and the whole tab, as docking a float does.
+    private func flyingZoom(of token: Int?, _ change: () -> Void) {
+        let flight = token.flatMap { token in
+            (view.window as? HostWindow).flatMap {
+                TabPaneFlight(in: $0, tab: self, moving: token, including: flightDrawers())
+            }
+        }
+        change()
+        flight?.play(including: flightDrawers())
+    }
+
+    private func switchZoom() {
         if isZoomed {
             exitZoom()
             return
@@ -1450,47 +1467,41 @@ final class TabController: NSObject {
             zoomedPanel = .pane
             relayoutPanels()
             view.layoutSubtreeIfNeeded()
-            paneCanvas.zoomFocusedLeaf(resizesCanvas: isBottomOpen || isRightOpen)
+            paneCanvas.zoomFocusedLeaf()
         case .drawer(let edge):
             guard openDrawers.contains(edge), let panel = drawers[edge]?.panel else { return }
             panel.isZoomed = true
             zoomedPanel = .drawer(edge)
             relayoutPanels()
-            popZoom(panel, growing: true)
+            panel.superview?.layoutSubtreeIfNeeded()
         }
     }
 
-    // Unanimated when a drawer slide follows, so one motion carries the change.
-    private func exitZoom(animated: Bool = true) {
+    private func exitZoom() {
         switch zoomedPanel {
         case .pane:
             zoomedPanel = nil
             relayoutPanels()
             view.layoutSubtreeIfNeeded()
-            paneCanvas.unzoom(resizesCanvas: isBottomOpen || isRightOpen, animated: animated)
+            paneCanvas.unzoom()
         case .drawer(let edge):
             for drawer in drawers.values { drawer.panel.isZoomed = false }
             zoomedPanel = nil
             relayoutPanels()
-            if animated, let panel = drawers[edge]?.panel { popZoom(panel, growing: false) }
+            drawers[edge]?.panel.superview?.layoutSubtreeIfNeeded()
         case nil: return
         }
     }
 
-    private func popZoom(_ view: NSView, growing: Bool) {
-        view.superview?.layoutSubtreeIfNeeded()
-        Motion.zoomPop(view, growing: growing)
-    }
-
+    // Unanimated when a drawer slide follows, so one motion carries the change.
     @discardableResult func exitZoomIfNeeded(animated: Bool = true) -> Bool {
-        if isZoomed {
-            exitZoom(animated: animated)
-            return true
-        }
-        return false
+        guard isZoomed else { return false }
+        if animated { flyingZoom(of: focusedPaneToken) { exitZoom() } } else { exitZoom() }
+        return true
     }
 
-    // In Focus Mode a drawer open behind the zoom looks closed, so either one comes up zoomed, in one pop.
+    // In Focus Mode a drawer open behind the zoom looks closed, so either one comes up zoomed. Nothing flies: it has
+    // no place on screen to come from.
     private func zoomDrawer(_ edge: DrawerEdge) {
         let fromPane = zoomedPanel == .pane
         setDrawer(edge, open: true)
@@ -1498,9 +1509,9 @@ final class TabController: NSObject {
         for (other, drawer) in drawers { drawer.panel.isZoomed = other == edge }
         zoomedPanel = .drawer(edge)
         relayoutPanels()
-        if fromPane { paneCanvas.unzoom(animated: false) }
+        if fromPane { paneCanvas.unzoom() }
         focusDrawer(edge)
-        if let panel = drawers[edge]?.panel { popZoom(panel, growing: true) }
+        drawers[edge]?.panel.superview?.layoutSubtreeIfNeeded()
     }
 
     private(set) var paneDrag: PaneDrag?
@@ -1830,6 +1841,7 @@ final class TabController: NSObject {
     ) {
         Motion.drawerSlide(
             panel: panel, opening: opening, parkOffset: parkOffset, animate: animate, in: content,
+            duration: opening ? Motion.pageSlideDuration : Motion.leaveDuration,
             beforeSlide: { [weak self] in self?.beginDrawerSlide() },
             completion: { [weak self] in
                 guard let self else { return }
@@ -1843,6 +1855,13 @@ final class TabController: NSObject {
             })
     }
 
+    private func canvasInset(from edge: DrawerEdge) -> CGFloat {
+        switch edge {
+        case .bottom: content.isFlipped ? content.bounds.maxY - canvas.frame.maxY : canvas.frame.minY
+        case .right: content.bounds.maxX - canvas.frame.maxX
+        }
+    }
+
     private func animateBottomDrawer(opening: Bool) {
         guard let bottomPanel = bottomDrawerPanel else {
             relayoutPanels()
@@ -1851,11 +1870,11 @@ final class TabController: NSObject {
         content.layoutSubtreeIfNeeded()
         let target = max(0, content.bounds.height * bottomDrawerRatio)
         let slide = target + ChromeMetrics.panelGap
+        let start = Motion.isSlidingDrawer(bottomPanel) ? -canvasInset(from: .bottom) : opening ? 0 : -slide
 
         NSLayoutConstraint.deactivate(tileConstraints)
         setAttached(bottomPanel, true)
-        let canvasBottomC = canvas.bottomAnchor.constraint(
-            equalTo: content.bottomAnchor, constant: opening ? 0 : -slide)
+        let canvasBottomC = canvas.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: start)
         let drawerHeight = bottomPanel.heightAnchor.constraint(equalToConstant: target)
         drawerHeight.priority = .defaultHigh
         var cs: [NSLayoutConstraint] = [
@@ -1905,11 +1924,11 @@ final class TabController: NSObject {
         content.layoutSubtreeIfNeeded()
         let target = max(0, content.bounds.width * rightDrawerRatio)
         let slide = target + ChromeMetrics.panelGap
+        let start = Motion.isSlidingDrawer(rightPanel) ? -canvasInset(from: .right) : opening ? 0 : -slide
 
         NSLayoutConstraint.deactivate(tileConstraints)
         setAttached(rightPanel, true)
-        let canvasTrailingC = canvas.trailingAnchor.constraint(
-            equalTo: content.trailingAnchor, constant: opening ? 0 : -slide)
+        let canvasTrailingC = canvas.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: start)
         let drawerWidth = rightPanel.widthAnchor.constraint(equalToConstant: target)
         drawerWidth.priority = .defaultHigh
         var cs: [NSLayoutConstraint] = [
@@ -1927,7 +1946,7 @@ final class TabController: NSObject {
                 equalTo: content.heightAnchor, multiplier: bottomDrawerRatio)
             height.priority = .defaultHigh
             let trailing = bottomPanel.trailingAnchor.constraint(
-                equalTo: content.trailingAnchor, constant: opening ? 0 : -slide)
+                equalTo: content.trailingAnchor, constant: start)
             bottomTrailingC = trailing
             cs += [
                 bottomPanel.leadingAnchor.constraint(equalTo: content.leadingAnchor),

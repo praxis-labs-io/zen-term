@@ -4,24 +4,21 @@ extension Motion {
     enum PaneSlide {
         private static let movement = "paneSlide"
         private static let lift = "paneLift"
-        private static let travelDuration: CFTimeInterval = 0.240
-        private static let settleDuration: CFTimeInterval = 0.110
 
         static func move(_ layer: CALayer, from start: CGRect, lifted: Bool) {
             let end = layer.frame
             guard !start.isEmpty, !end.isEmpty, start != end else { return }
             if lifted {
-                let travel = FramePath.arrival(
-                    from: start, to: end, rest: end, anchor: layer.anchorPoint,
-                    travel: travelDuration, settle: settleDuration)
+                let travel = FramePath.card(
+                    from: start, to: end, rest: end, anchor: layer.anchorPoint)
                 layer.add(travel, forKey: Motion.key(movement))
             } else {
                 let travel = CABasicAnimation(keyPath: "transform")
                 travel.fromValue = NSValue(
                     caTransform3D: FramePath.transform(end, to: start, anchor: layer.anchorPoint))
                 travel.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-                travel.duration = travelDuration
-                travel.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                travel.duration = FramePath.cardDuration
+                travel.timingFunction = Motion.landingTiming
                 layer.add(travel, forKey: Motion.key(movement))
             }
         }
@@ -32,7 +29,7 @@ extension Motion {
             let raised = CABasicAnimation(keyPath: "zPosition")
             raised.fromValue = front
             raised.toValue = front
-            raised.duration = travelDuration + settleDuration
+            raised.duration = FramePath.cardDuration
             layer.add(raised, forKey: Motion.key(lift))
         }
 

@@ -253,7 +253,9 @@ final class ListPopover {
         lockedAbove = nil
         stopDismissing()
         card.isClosing = true
-        Motion.springScaleFade(card, appearing: false) { [weak card] in card?.removeFromSuperview() }
+        Motion.springScaleFade(card, appearing: false, from: trigger(of: card)) { [weak card] in
+            card?.removeFromSuperview()
+        }
     }
 
     // Resizes the card in place, keeping its scroll, after the anchor's width changes.
@@ -297,7 +299,16 @@ final class ListPopover {
     private func present(_ built: PopoverCard, in window: NSWindow, on contentView: NSView) {
         mount(built, on: contentView)
         startDismissing(in: window)
-        Motion.springScaleFade(built, appearing: true)
+        Motion.springScaleFade(built, appearing: true, from: trigger(of: built))
+    }
+
+    // The point of the card nearest its anchor, which it grows out of and closes back into.
+    private func trigger(of card: NSView) -> CGPoint? {
+        guard anchor.window != nil, anchor.window === card.window else { return nil }
+        let anchored = card.convert(anchor.bounds, from: anchor)
+        return CGPoint(
+            x: min(max(anchored.midX, card.bounds.minX), card.bounds.maxX),
+            y: min(max(anchored.midY, card.bounds.minY), card.bounds.maxY))
     }
 
     private func mount(_ built: PopoverCard, on contentView: NSView) {

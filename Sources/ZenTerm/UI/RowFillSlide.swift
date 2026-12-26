@@ -132,7 +132,9 @@ final class RowFillSlide {
         track.marked = next
 
         let held = track.arriving
-        let start = placesInPlace ? nil : slideStart(of: track, mark: mark, from: previous, to: next)
+        let answersKey = mark == .focus
+        let landsInPlace = placesInPlace || answersKey
+        let start = landsInPlace ? nil : slideStart(of: track, mark: mark, from: previous, to: next)
         track.generation += 1
         let generation = track.generation
         guard let next, let start, let target = frame(of: next) else {
@@ -141,8 +143,10 @@ final class RowFillSlide {
                 track.departedThisTurn = nil
                 track.departedRow = nil
             }
-            for row in [held, previous, next] { row?.refreshFill() }
-            if next == nil, !placesInPlace { depart(track, row: previous, from: start, generation: generation) }
+            for row in [held, previous, next] {
+                if answersKey { row?.snapRestingFill() } else { row?.refreshFill() }
+            }
+            if next == nil, !landsInPlace { depart(track, row: previous, from: start, generation: generation) }
             return
         }
         if let held { releaseRiders(of: track, at: held) }

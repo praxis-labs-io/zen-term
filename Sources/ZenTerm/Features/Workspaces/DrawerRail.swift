@@ -83,7 +83,7 @@ final class DrawerRail: ControlView, ThemeReapplying {
     override func pointerDidArrive() { tooltip.show(from: self) }
 
     override func mouseDown(with event: NSEvent) {
-        tooltip.hide(from: self)
+        tooltip.dismiss()
         onOpen?()
     }
 

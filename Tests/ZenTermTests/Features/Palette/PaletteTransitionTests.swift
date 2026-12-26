@@ -71,40 +71,6 @@ struct PaletteTransitionTests {
         #expect(delays.max() == Motion.Palette.longestDelay)
     }
 
-    @Test func aSwitch_leavesTheOldContentsDissolving_inTheNewCard() {
-        let old = Picker(["Alpha"])
-        let next = Picker(["Beta"])
-
-        switching(from: old, to: next)
-
-        #expect(old.superview == nil)
-        #expect(next.transition.remnants.count == 1)
-        #expect(old.transition.remnants.isEmpty)
-    }
-
-    @Test func aRemnant_takesNoClickKeyOrVoiceOver() throws {
-        let next = Picker(["Beta"])
-        switching(from: Picker(["Alpha"]), to: next)
-        let remnant = try #require(next.transition.remnants.first)
-        let escape = try TypedKey.escape.event()
-
-        #expect(remnant.hitTest(.zero) == nil)
-        #expect(!remnant.performKeyEquivalent(with: escape))
-        #expect(!remnant.isAccessibilityElement())
-        #expect(remnant.accessibilityChildren()?.isEmpty == true)
-    }
-
-    @Test func aSecondSwitch_carriesWhatWasStillLeaving() {
-        let second = Picker(["Beta"])
-        let third = Picker(["Gamma"])
-        switching(from: Picker(["Alpha"]), to: second)
-
-        switching(from: second, to: third)
-
-        #expect(third.transition.remnants.count == 2)
-        #expect(second.transition.remnants.isEmpty)
-    }
-
     @Test func aReplacedPicker_isReleased() {
         weak let old: Picker?
         let next = Picker(["Beta"])
@@ -115,20 +81,19 @@ struct PaletteTransitionTests {
         }
 
         #expect(old == nil)
-        #expect(next.transition.remnants.count == 1)
     }
 
     @Test(arguments: [
         #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)), #selector(NSResponder.insertTab(_:)),
         #selector(NSResponder.insertNewline(_:)),
     ])
-    func aKey_settlesTheSwitch(_ selector: Selector) {
+    func aKey_settlesTheArrival(_ selector: Selector) {
         let next = Picker(["Beta", "Gamma"])
-        switching(from: Picker(["Alpha"]), to: next)
+        mount(next)
+        next.animateIn()
 
         press(selector, in: next)
 
-        #expect(next.transition.remnants.isEmpty)
         #expect(next.transition.arriving.isEmpty)
     }
 
@@ -143,24 +108,24 @@ struct PaletteTransitionTests {
         #expect(old.ran.isEmpty)
     }
 
-    @Test func typing_settlesTheSwitch() {
+    @Test func typing_settlesTheArrival() {
         let next = Picker(["Beta"])
-        switching(from: Picker(["Alpha"]), to: next)
+        mount(next)
+        next.animateIn()
 
         next.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
 
-        #expect(next.transition.remnants.isEmpty)
         #expect(next.transition.arriving.isEmpty)
     }
 
-    @Test func aLiveUpdate_neitherReplaysNorEndsTheSwitch() {
+    @Test func aLiveUpdate_neitherReplaysNorEndsTheArrival() {
         let next = Picker(["Beta"])
-        switching(from: Picker(["Alpha"]), to: next)
+        mount(next)
+        next.animateIn()
         let arriving = next.transition.arriving
 
         next.show(["Beta", "Gamma"])
 
-        #expect(next.transition.remnants.count == 1)
         #expect(next.transition.arriving == arriving)
     }
 
@@ -193,25 +158,15 @@ struct PaletteTransitionTests {
         #expect(panel.isResizingList)
     }
 
-    @Test func aSwitchsResize_endsAtAKey() {
-        let next = Picker(["Beta", "Gamma", "Delta"])
-        switching(from: Picker(["Alpha"]), to: next)
-        let wasResizing = next.isResizingList
-
-        press(#selector(NSResponder.moveDown(_:)), in: next)
-
-        #expect(wasResizing)
-        #expect(!next.isResizingList)
-    }
-
-    @Test(.reducedMotion) func underReduceMotion_aSwitchIsImmediate() {
+    @Test func aSwitch_isImmediate() {
         let old = Picker(["Alpha"])
-        let next = Picker(["Beta"])
+        let next = Picker(["Beta", "Gamma", "Delta"])
 
         switching(from: old, to: next)
 
         #expect(old.superview == nil)
-        #expect(next.transition.remnants.isEmpty)
         #expect(next.transition.arriving.isEmpty)
+        #expect(!next.isResizingList)
     }
+
 }

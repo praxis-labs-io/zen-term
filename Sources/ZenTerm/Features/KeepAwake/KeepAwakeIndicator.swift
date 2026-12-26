@@ -89,7 +89,7 @@ final class KeepAwakeIndicator: ControlView, ThemeReapplying {
     }
 
     override func mouseDown(with event: NSEvent) {
-        tooltip.hide(from: self)
+        tooltip.dismiss()
         onClick()
     }
 

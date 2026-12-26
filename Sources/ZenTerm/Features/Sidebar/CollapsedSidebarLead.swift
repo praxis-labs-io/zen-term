@@ -97,7 +97,7 @@ final class CollapsedSidebarLead: PopoverPicker {
     }
 
     override func mouseDown(with event: NSEvent) {
-        tooltip.hide(from: self)
+        tooltip.dismiss()
         super.mouseDown(with: event)
     }
 

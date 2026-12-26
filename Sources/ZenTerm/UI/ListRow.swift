@@ -497,6 +497,8 @@ class ListRow: ControlView, ThemeReapplying {
 
     func refreshFill() { easeFill(restingFill) }
 
+    func snapRestingFill() { snapFill(restingFill) }
+
     // The slide takes over this row's fill where it stands, so a fill that looks unchanged over it can cut to it.
     func passFillToSlide(_ slid: CGColor) {
         let resting = restingFill
@@ -562,6 +564,7 @@ class ListRow: ControlView, ThemeReapplying {
         super.viewDidMoveToWindow()
         if window == nil { hideTooltip() }
         fillSlide?.rowMarksDidChange(self)
+        if window != nil { snapRestingFill() }
     }
 
     override func viewDidChangeBackingProperties() {
@@ -570,7 +573,7 @@ class ListRow: ControlView, ThemeReapplying {
     }
 
     override func mouseDown(with event: NSEvent) {
-        hideTooltip()
+        TooltipPresenter.shared.dismiss()
         if event.modifierFlags.contains(.control), let onSecondaryClick { return onSecondaryClick() }
         isPressed = true
         if focusesOnClick { window?.makeFirstResponder(self) }
@@ -581,7 +584,7 @@ class ListRow: ControlView, ThemeReapplying {
 
     override func rightMouseDown(with event: NSEvent) {
         guard let onSecondaryClick else { return super.rightMouseDown(with: event) }
-        hideTooltip()
+        TooltipPresenter.shared.dismiss()
         onSecondaryClick()
     }
 

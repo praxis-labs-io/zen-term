@@ -17,17 +17,17 @@ enum Motion {
         }
     }
 
-    static let pageSlideDuration: CFTimeInterval = 0.28
+    static let pageSlideDuration: CFTimeInterval = 0.2
+    static let leaveDuration: CFTimeInterval = 0.18
     static let landingTiming = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
     static let easeOutTiming = CAMediaTimingFunction(name: .easeOut)
     static let loopDuration: CFTimeInterval = 0.9
-    static let fadeDuration: CFTimeInterval = 0.18
-    static let entranceFadeDuration: CFTimeInterval = 0.11
+    static let fadeDuration: CFTimeInterval = 0.12
     static let hoverIntent: TimeInterval = 0.45
+    static let hoverWarmth: TimeInterval = 0.3
     static let settingsNavSettle: TimeInterval = 0.1
     static let dragHold: TimeInterval = 1
     static let entranceScale: CGFloat = 0.97
-    static let zoomScale: CGFloat = 0.9
 
     enum Linger {
         static let ack: TimeInterval = 0.7
@@ -66,7 +66,8 @@ enum Motion {
     }
 
     static func springScaleFade(
-        _ view: NSView, appearing: Bool, resuming: (transform: CATransform3D, opacity: Float)? = nil,
+        _ view: NSView, appearing: Bool, from origin: CGPoint? = nil,
+        resuming: (transform: CATransform3D, opacity: Float)? = nil,
         completion: (() -> Void)? = nil
     ) {
         view.wantsLayer = true
@@ -77,7 +78,8 @@ enum Motion {
         }
 
         let shownTransform = CATransform3DIdentity
-        let hiddenTransform = centeredScale(entranceScale, in: layer.bounds)
+        let hiddenTransform =
+            origin.map { scale(entranceScale, about: $0) } ?? centeredScale(entranceScale, in: layer.bounds)
         let targetTransform = appearing ? shownTransform : hiddenTransform
         let targetOpacity: Float = appearing ? 1 : 0
 
@@ -111,7 +113,7 @@ enum Motion {
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = fromOpacity
         fade.toValue = targetOpacity
-        fade.duration = entranceFadeDuration
+        fade.duration = fadeDuration
         fade.timingFunction = easeOutTiming
 
         run(completion: completion) {
@@ -120,35 +122,8 @@ enum Motion {
         }
     }
 
-    static func zoomPop(_ view: NSView, growing: Bool) {
-        view.wantsLayer = true
-        view.layoutSubtreeIfNeeded()
-        guard let layer = view.layer else { return }
-        layer.transform = CATransform3DIdentity
-        layer.opacity = 1
-        if isReduceMotionEnabled() { return }
-
-        let fromScale = growing ? zoomScale : 2 - zoomScale
-        let scale = CABasicAnimation(keyPath: "transform")
-        scale.fromValue = NSValue(caTransform3D: centeredScale(fromScale, in: layer.bounds))
-        scale.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-        scale.duration = pageSlideDuration
-        scale.timingFunction = landingTiming
-
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0
-        fade.toValue = 1
-        fade.duration = entranceFadeDuration
-        fade.timingFunction = easeOutTiming
-
-        run(completion: nil) {
-            layer.add(scale, forKey: "zoom.transform")
-            layer.add(fade, forKey: "zoom.opacity")
-        }
-    }
-
     static func slideSwap(
-        incoming: NSView, outgoing: NSView?, offset: CGVector,
+        incoming: NSView, outgoing: NSView?, offset: CGVector, resuming: NSSize? = nil,
         duration: CFTimeInterval = pageSlideDuration, completion: @escaping () -> Void
     ) {
         incoming.wantsLayer = true
@@ -163,16 +138,17 @@ enum Motion {
             return
         }
         inLayer.transform = CATransform3DIdentity
+        let outLayer = outgoing?.layer
+        let shown = resuming ?? outLayer.map { shownTranslation(of: $0) } ?? .zero
         let slideIn = CABasicAnimation(keyPath: "transform.translation")
-        slideIn.fromValue = NSValue(size: NSSize(width: offset.dx, height: offset.dy))
+        slideIn.fromValue = NSValue(size: NSSize(width: offset.dx + shown.width, height: offset.dy + shown.height))
         slideIn.toValue = NSValue(size: .zero)
         slideIn.duration = duration
         slideIn.timingFunction = landingTiming
 
-        let outLayer = outgoing?.layer
         outLayer?.transform = CATransform3DMakeTranslation(-offset.dx, -offset.dy, 0)
         let slideOut = CABasicAnimation(keyPath: "transform.translation")
-        slideOut.fromValue = NSValue(size: .zero)
+        slideOut.fromValue = NSValue(size: shown)
         slideOut.toValue = NSValue(size: NSSize(width: -offset.dx, height: -offset.dy))
         slideOut.duration = duration
         slideOut.timingFunction = landingTiming
@@ -181,6 +157,13 @@ enum Motion {
             inLayer.add(slideIn, forKey: key("transform.translation"))
             outLayer?.add(slideOut, forKey: key("transform.translation"))
         }
+    }
+
+    // The incoming canvas starts edge to edge with the outgoing one wherever a slide in flight has it drawn.
+    static func shownTranslation(of layer: CALayer) -> NSSize {
+        guard isRunning(on: layer, keyPath: "transform.translation"), let shown = layer.presentation()?.transform
+        else { return .zero }
+        return NSSize(width: shown.m41, height: shown.m42)
     }
 
     private static let drawerSlideKeyPath = "drawerSlide"
@@ -192,7 +175,7 @@ enum Motion {
     static func drawerSlide(
         panel: NSView, opening: Bool, parkOffset: CGVector,
         animate: [(constraint: NSLayoutConstraint, to: CGFloat)], in root: NSView,
-        beforeSlide: () -> Void, completion: @escaping () -> Void
+        duration: CFTimeInterval = pageSlideDuration, beforeSlide: () -> Void, completion: @escaping () -> Void
     ) {
         let slideStarts = animate.map(\.constraint.constant)
         for (constraint, target) in animate { constraint.constant = target }
@@ -204,16 +187,18 @@ enum Motion {
         let parked = CATransform3DMakeTranslation(parkOffset.dx, parkOffset.dy, 0)
         let restT = opening ? CATransform3DIdentity : parked
         panel.wantsLayer = true
+        let interrupted = isSlidingDrawer(panel) ? panel.layer?.presentation()?.transform : nil
         panel.layer?.transform = restT
         let slideAnim = CABasicAnimation(keyPath: "transform")
-        slideAnim.fromValue = NSValue(caTransform3D: opening ? parked : CATransform3DIdentity)
+        slideAnim.fromValue = NSValue(
+            caTransform3D: interrupted ?? (opening ? parked : CATransform3DIdentity))
         slideAnim.toValue = NSValue(caTransform3D: restT)
-        slideAnim.duration = pageSlideDuration
+        slideAnim.duration = duration
         slideAnim.timingFunction = landingTiming
 
         NSAnimationContext.runAnimationGroup(
             { ctx in
-                ctx.duration = pageSlideDuration
+                ctx.duration = duration
                 ctx.timingFunction = landingTiming
                 for (constraint, target) in animate { constraint.animator().constant = target }
                 panel.layer?.add(slideAnim, forKey: key(drawerSlideKeyPath))
@@ -330,6 +315,7 @@ enum Motion {
     }
 
     // The keyframes drive position.x as the leading edge, so the layer's anchorPoint must be (0, 0.5).
+    // The leading edge keeps pace with the canvas slide, and the trailing edge follows a beat behind.
     static func stretch(_ layer: CALayer, to target: CGRect, animated: Bool) {
         guard animated || layer.frame != target else { return }
         let start = layer.presentation()?.frame ?? layer.frame
@@ -342,26 +328,26 @@ enum Motion {
         guard animated, !isReduceMotionEnabled() else { return }
 
         let movingRight = target.midX >= start.midX
-        let leftValues: [CGFloat] =
-            movingRight
-            ? [start.minX, start.minX, target.minX] : [start.minX, target.minX, target.minX]
-        let widthValues: [CGFloat] =
-            movingRight
-            ? [start.width, target.maxX - start.minX, target.width]
-            : [start.width, start.maxX - target.minX, target.width]
-
-        let left = CAKeyframeAnimation(keyPath: "position.x")
-        left.values = leftValues.map { $0 as NSNumber }
-        let width = CAKeyframeAnimation(keyPath: "bounds.size.width")
-        width.values = widthValues.map { $0 as NSNumber }
-        for anim in [left, width] {
-            anim.keyTimes = [0, 0.5, 1]
-            anim.duration = pageSlideDuration
-            anim.timingFunctions = [easeOutTiming, landingTiming]
+        let samples = 24
+        let edges = (0...samples).map { sample -> (left: CGFloat, right: CGFloat) in
+            let time = CGFloat(sample) / CGFloat(samples)
+            let lead = FramePath.landing(time)
+            let trail = FramePath.landing(max(0, (time - stretchLag) / (1 - stretchLag)))
+            return (
+                FramePath.lerp(start.minX, target.minX, movingRight ? trail : lead),
+                FramePath.lerp(start.maxX, target.maxX, movingRight ? lead : trail)
+            )
         }
+        let left = CAKeyframeAnimation(keyPath: "position.x")
+        left.values = edges.map { $0.left as NSNumber }
+        let width = CAKeyframeAnimation(keyPath: "bounds.size.width")
+        width.values = edges.map { ($0.right - $0.left) as NSNumber }
+        for anim in [left, width] { anim.duration = pageSlideDuration }
         layer.add(left, forKey: "stretch.left")
         layer.add(width, forKey: "stretch.width")
     }
+
+    private static let stretchLag: CGFloat = 0.2
 
     // AppKit resets a view's backing-layer transform on its next layout, so the pose lives in the animation only.
     static func morph(_ layer: CALayer, from start: CATransform3D, to end: CATransform3D) {
@@ -465,11 +451,13 @@ enum Motion {
 
     /// Independent of `anchorPoint`, which AppKit may put at the center or a corner.
     static func centeredScale(_ scale: CGFloat, in bounds: CGRect) -> CATransform3D {
-        let cx = bounds.midX
-        let cy = bounds.midY
-        var t = CATransform3DMakeTranslation(cx, cy, 0)
+        self.scale(scale, about: CGPoint(x: bounds.midX, y: bounds.midY))
+    }
+
+    private static func scale(_ scale: CGFloat, about pivot: CGPoint) -> CATransform3D {
+        var t = CATransform3DMakeTranslation(pivot.x, pivot.y, 0)
         t = CATransform3DScale(t, scale, scale, 1)
-        return CATransform3DTranslate(t, -cx, -cy, 0)
+        return CATransform3DTranslate(t, -pivot.x, -pivot.y, 0)
     }
 
     static func loop(_ layer: CALayer, keyPath: String, from start: CGFloat, to end: CGFloat) {
