@@ -41,6 +41,19 @@ final class DrawerPageTests {
             reattaching: { $0 }, adopting: { $0 })
     }
 
+    @Test func aDrawerPagesLinkOpensInANewTabAndNeverBesideIt() throws {
+        _ = open()
+        let page = try page()
+        let link = try #require(URL(string: "https://example.com/next"))
+        var opened: [URL] = []
+        tab.onOpenLinkInNewTab = { opened.append($0) }
+
+        page.delegate?.page(page, open: link, in: .newTab)
+
+        #expect(opened == [link])
+        #expect(page.delegate?.pageCanOpenBeside(page) == false)
+    }
+
     @Test func aPageOpensItsDrawer_andTheDrawersToggleHidesAndShowsThatPage() throws {
         let token = open(name: "spec")
         let page = try page()

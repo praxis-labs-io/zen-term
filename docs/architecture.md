@@ -402,6 +402,19 @@ its folder answers 404 for the file, or when its folder is missing or its machin
 (`PageFailure.missing`). `PageFolders` asks for a refused folder again while a page holds it, and the
 page loads once it is served, as the folder's watch reloads a 404 once the file appears.
 
+**A page's right-click menu is WebKit's, edited.** AppKit calls `PageWebView.willOpenMenu` for it, and never for
+a page that cancels `contextmenu`. `PageContextMenu` rebuilds the menu from `PageMenuLayout`, a pure function of WebKit's
+item identifiers and the page's `PageMenuState`. Look Up, Translate, Share, spelling and media controls stay. A menu with
+no identifier it knows is left alone, as while a page with no history loads, since WebKit's Stop item has none.
+WebKit gives no public URL for the link under the pointer, so each link, image, media or frame item runs WebKit's own
+new-window item and takes the request that `createWebViewWith` then receives. A `target=_blank` link or a script's window
+has no choice waiting and loads in place. The URL is mapped back from its forward or its served folder first. The
+chrome opens a new tab or a pane to the right through `PageSurfaceDelegate`, and only a pane in the split tree with room
+beside it offers the pane. WebKit's own download items reach no public delegate, so `PageDownloadSaver` starts the
+download, without asking first. `PageSurface.actions` and `perform(_:)` hold the page's items: Back, Forward, Reload, Copy
+Page Address, and Open in Browser, or for a file Show in Finder, Open in Default App and Copy Path. Another
+machine's files and loopback pages open in no app on this Mac.
+
 **The address field lists the pages shown in any pane.** `PageHistory.shared` holds the newest 200
 pages as `RecentPage`s: the file or URL a page loads from again, never a served URL or a temporary file, and the id of its
 machine. A pane records the page it shows once the load ends. A reload leaves its place, and so does a new title,
