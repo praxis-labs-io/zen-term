@@ -6,7 +6,7 @@ public struct TerminalLink {
     public let text: String
     /// The added machine whose terminal showed it. Nil: this Mac. A loopback `webPage` names a port there.
     public let machine: String?
-    private let clicked: ClickedLink
+    let clicked: ClickedLink
 
     // The hover that finds a link gives only its text, so where it came from is read off the screen. A target the pointer
     // is on is one the person can read. Any other is the program's own (OSC 8), as is one with a scheme, to be safe.

@@ -1244,7 +1244,7 @@ New modal surfaces compose the existing primitives.
   position in the window. With no handler a right-click climbs to the view around the control and a ⌃-click is a
   click. A subclass that overrides `mouseDown` returns early when `takesSecondaryClick(_:)` is true.
 - **Pane menus:** a right-click on a terminal opens `TerminalMenu`, and one on a pane's header opens the header's
-  menu (`PaneMenu.attach`), which moves no focus. Both take their pane items from `PaneMenu`, which offers a
+  menu (`PaneMenu.attach`), which moves no focus. A page's leads with `PageSurface.actions`. Both take their pane items from `PaneMenu`, which offers a
   control only while the header does and runs it through the header, so it acts on that pane. A terminal item
   focuses its pane again if focus moved while the menu was open.
 - **Keyboard model:** ↑/↓ between rows, ←/→ within a row, Return advances, ⌘Return

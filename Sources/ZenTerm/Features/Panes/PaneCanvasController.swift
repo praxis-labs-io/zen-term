@@ -389,10 +389,7 @@ final class PaneCanvasController: NSObject {
         PaneMenu.attach(to: header) { [weak self, weak surface] header in
             PaneMenu.groups(
                 of: header, lead: [PaneMenu.copyPath(surface?.currentDirectory ?? self?.cwdByLeaf[id])],
-                movePane: { [weak self] in
-                    self?.focus(id)
-                    self?.onHeaderControl?(.movePaneTo)
-                })
+                movePane: { [weak self] in self?.movePane(id) })
         }
         host.backgroundOverride = surface.backgroundOverride
         hostByLeaf[id] = host
@@ -402,6 +399,11 @@ final class PaneCanvasController: NSObject {
             self?.onHeaderDrag?(self?.tokenByLeaf[id], phase, point)
         }
         return host
+    }
+
+    private func movePane(_ id: PaneID) {
+        focus(id)
+        onHeaderControl?(.movePaneTo)
     }
 
     private func pageHostView(for id: PaneID, _ page: PageSurface) -> NSView {
@@ -417,7 +419,7 @@ final class PaneCanvasController: NSObject {
             },
             onAddressBegin: { [weak self] in self?.markFocused(id) },
             onFocusRequest: { [weak self] in self?.focus(id) }
-        ).host(for: page)
+        ).host(for: page, movePane: { [weak self] in self?.movePane(id) })
         host.onSizeChange = { [weak self, weak host] in
             guard let self, let host else { return }
             self.refreshHeaderControls(of: id, host)

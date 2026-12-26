@@ -1231,6 +1231,11 @@ final class TabController: NSObject {
         return token
     }
 
+    private func moveDrawerPane(at edge: DrawerEdge) {
+        focusDrawer(edge)
+        onHeaderControl?(.movePaneTo)
+    }
+
     private func makeDrawerPagePanel(edge: DrawerEdge, page: PageSurface) -> PanelHostView {
         let panel = PagePanel(
             controls: [.back, .reload] + drawerControls(edge), workspace: openedCWD,
@@ -1241,7 +1246,7 @@ final class TabController: NSObject {
             onControl: { [weak self] in self?.handle($0, at: edge) },
             onAddressBegin: { [weak self] in self?.markDrawerFocused(edge) },
             onFocusRequest: { [weak self] in self?.focusDrawer(edge) }
-        ).host(for: page)
+        ).host(for: page, movePane: { [weak self] in self?.moveDrawerPane(at: edge) })
         panel.translatesAutoresizingMaskIntoConstraints = false
         panel.header?.onDrag = { [weak self] in self?.dragDrawer(edge, $0, at: $1) }
         return panel
@@ -1343,10 +1348,7 @@ final class TabController: NSObject {
         PaneMenu.attach(to: header) { [weak self, weak surface] header in
             PaneMenu.groups(
                 of: header, lead: [PaneMenu.copyPath(surface?.currentDirectory)],
-                movePane: { [weak self] in
-                    self?.focusDrawer(edge)
-                    self?.onHeaderControl?(.movePaneTo)
-                })
+                movePane: { [weak self] in self?.moveDrawerPane(at: edge) })
         }
         let panel = PanelHostView(
             content: surface.view,

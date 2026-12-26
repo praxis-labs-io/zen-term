@@ -4,15 +4,9 @@ import ZenTermTestSupport
 
 @testable import TerminalKit
 
-@Suite(.leakChecked, .serialized)
-@MainActor
+@Suite(.leakChecked)
 struct TerminalLinkTests {
     private static let folder = URL(fileURLWithPath: "/work/app")
-
-    private final class Recorder: TerminalSurfaceDelegate {
-        var held: [HeldLink] = []
-        func surface(_ s: TerminalSurface, heldLink link: HeldLink) { held.append(link) }
-    }
 
     private func link(_ text: String, isShown: Bool = true, machine: String? = nil) -> TerminalLink {
         TerminalLink(text, isShown: isShown, machine: machine, folder: Self.folder)
@@ -47,11 +41,8 @@ struct TerminalLinkTests {
     }
 
     @Test(arguments: ["zen-unknown-scheme://run", "tel:123"])
-    func openingALinkAProgramChoseWaitsForThePerson(_ text: String) throws {
-        let recorder = Recorder()
-        let surface = RecordingSurface()
-        surface.delegate = recorder
-        link(text).open(from: surface)
-        #expect(recorder.held == [.needsConfirmation(try #require(URL(string: text)))])
+    func aLinkToAnotherAppWaitsForThePerson(_ text: String) throws {
+        let held = HeldLink.needsConfirmation(try #require(URL(string: text)))
+        #expect(link(text).clicked.verdict == .held(held))
     }
 }

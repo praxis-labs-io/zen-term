@@ -1,4 +1,5 @@
 import AppKit
+import PageKit
 import Testing
 import ZenTermTestSupport
 
@@ -36,6 +37,21 @@ struct PaneMenuTests {
             titles(PaneMenu.groups(of: drawer, lead: [PaneMenu.copyPath(nil)], movePane: {})) == [
                 ["Focus Mode", "Move Pane To…"], ["Hide Drawer", "Close Pane"],
             ])
+    }
+
+    @Test func aPagesMenuLeadsWithWhatThePageOffers_andLeavesItsFileExtrasOut() {
+        var performed: [PageAction] = []
+        let lead = PaneMenu.page(
+            offering: [.back, .reload, .copyAddress, .showInFinder, .openInDefaultApp, .copyPath]
+        ) { performed.append($0) }
+        let page = header([.back, .reload, .splitVertical, .focusMode, .close])
+        #expect(
+            titles(PaneMenu.groups(of: page, lead: lead, movePane: {})) == [
+                ["Back", "Reload"], ["Copy Page Address", "Show in Finder"], ["Split Vertically", "Focus Mode"],
+                ["Move Pane To…"], ["Close Pane"],
+            ])
+        for item in lead.joined() { item.run() }
+        #expect(performed == [.back, .reload, .copyAddress, .showInFinder])
     }
 
     @Test func anItemPressesTheHeadersControl() {

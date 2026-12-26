@@ -1,4 +1,5 @@
 import AppKit
+import PageKit
 
 // The right-click menu of a pane's header, and the items the terminal's own menu shares with it. An item runs the
 // header's control, so it shows only while its button would and acts on that header's pane.
@@ -34,6 +35,18 @@ enum PaneMenu {
         let arrange = items(arranging, of: header)
         let panes = hide.isEmpty ? [arrange, [move]] : [arrange + [move]]
         return lead + panes + [hide + items(closing, of: header)]
+    }
+
+    // What the page offers now, as the header's menu lists it.
+    static func page(
+        offering offered: [PageAction], perform: @escaping (PageAction) -> Void
+    ) -> [[RowMenu.Item]] {
+        let groups: [[PageAction]] = [[.back, .forward, .reload], [.copyAddress, .openInBrowser, .showInFinder]]
+        return groups.map { group in
+            group.filter(offered.contains).map { action in
+                RowMenu.Item(title: action.title, shortcut: nil) { perform(action) }
+            }
+        }
     }
 
     static func copyPath(_ folder: URL?) -> [RowMenu.Item] {
