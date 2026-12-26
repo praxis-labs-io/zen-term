@@ -1,7 +1,7 @@
 import Foundation
 import WorktreeKit
 
-nonisolated enum WorkspacePersistence {
+enum WorkspacePersistence {
     static func save(
         _ workspace: Workspace, replacing originalTitle: String?, completion: @escaping (String?) -> Void
     ) {

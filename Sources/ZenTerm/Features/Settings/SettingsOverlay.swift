@@ -354,7 +354,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         ])
     }
 
-    private func installChrome(for section: SettingsSection, in stack: NSStackView) {
+    @MainActor private func installChrome(for section: SettingsSection, in stack: NSStackView) {
         let header = section.detailHeaderView ?? FormCard.insetRow(ModalHeader(title: section.detailTitle))
         detailHeader = header
         stack.insertArrangedSubview(header, at: 0)
