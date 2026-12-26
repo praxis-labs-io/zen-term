@@ -13,8 +13,6 @@ final class InlineRenameField: NSTextField, NSTextFieldDelegate, ThemeReapplying
         super.init(frame: .zero)
         isBordered = false
         isEditable = true
-        wantsLayer = true
-        layer?.cornerRadius = ChromeMetrics.Radius.control
         drawsBackground = false
         focusRingType = .none
         stringValue = title
@@ -37,7 +35,6 @@ final class InlineRenameField: NSTextField, NSTextFieldDelegate, ThemeReapplying
 
     func reapplyTheme() {
         let chrome = Theme.current.chrome
-        FieldChrome.apply(to: self, isFocused: true)
         textColor = chrome.ink(.normal)
         placeholderAttributedString = NSAttributedString(
             string: placeholder, attributes: [.foregroundColor: chrome.ink(.muted)])

@@ -295,8 +295,8 @@ final class SidebarController {
 
     private var edgeOffset: CGFloat { isDocked ? SidebarView.width : 0 }
     private var leadOffset: CGFloat { isDocked ? 0 : lead.contentWidth }
-    // The lead is the name's box, so it starts its fill's bleed before the name, which sits beside the toggle.
-    private var leadLeadingOffset: CGFloat { isDocked ? 0 : leadInset - PopoverPicker.plainBleed }
+    // The lead is the name's box, so its fill, not the name, sits beside the toggle.
+    private var leadLeadingOffset: CGFloat { isDocked ? 0 : leadInset - ChromeMetrics.Spacing.s4 }
     // Docked, the first tab lines up with the pane edge; collapsed, it sits a small gap after the workspace name.
     private var tabBarPull: CGFloat {
         isDocked
