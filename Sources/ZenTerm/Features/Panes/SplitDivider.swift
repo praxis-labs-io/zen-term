@@ -2,15 +2,11 @@ import AppKit
 import PaneKit
 
 final class SplitDivider: NSView {
-    typealias DragHandler = (SplitID, SplitAxis, Double) -> Void
-
-    let splitID: SplitID
     let axis: SplitAxis
-    private let onDrag: DragHandler
+    private let onDrag: (CGFloat, CGFloat) -> Void
     private var grabOffset: CGFloat?
 
-    init(splitID: SplitID, axis: SplitAxis, onDrag: @escaping DragHandler) {
-        self.splitID = splitID
+    init(axis: SplitAxis, onDrag: @escaping (_ center: CGFloat, _ extent: CGFloat) -> Void) {
         self.axis = axis
         self.onDrag = onDrag
         super.init(frame: .zero)
@@ -38,7 +34,7 @@ final class SplitDivider: NSView {
         let extent = axis == .vertical ? container.bounds.width : container.bounds.height
         guard extent > 0 else { return }
         let pointer = position(of: container.convert(event.locationInWindow, from: nil), in: container)
-        onDrag(splitID, axis, Double((pointer - grabOffset) / extent))
+        onDrag(pointer - grabOffset, extent)
     }
 
     override func mouseUp(with event: NSEvent) { endDrag() }

@@ -60,7 +60,6 @@ final class TabController: NSObject {
     private var rightDrawerRatio = min(
         TabController.rightDrawerFraction, TabController.maxDrawerFraction)
     private static var drawerResizeStep: CGFloat { GeneralConfig.current.drawerResizeStep }
-    private static let minDrawerExtent: CGFloat = 160
     private static var maxDrawerFraction: CGFloat { GeneralConfig.current.maxDrawerFraction }
 
     private var drawers: [DrawerEdge: Drawer] = [:]
@@ -111,6 +110,7 @@ final class TabController: NSObject {
     }
 
     private var tileConstraints: [NSLayoutConstraint] = []
+    private var drawerDividers: [DrawerEdge: SplitDivider] = [:]
 
     private var bottomDrawerAnimationID = 0
     private var rightDrawerAnimationID = 0
@@ -1174,6 +1174,7 @@ final class TabController: NSObject {
 
     private func slideDrawer(_ edge: DrawerEdge, opening: Bool) {
         guard !Motion.isReduceMotionEnabled(), view.window != nil else { return relayoutPanels() }
+        removeDrawerDividers()
         switch edge {
         case .bottom: animateBottomDrawer(opening: opening)
         case .right: animateRightDrawer(opening: opening)
@@ -1685,9 +1686,41 @@ final class TabController: NSObject {
 
     private func nudgedDrawerRatio(_ ratio: CGFloat, by deltaPixels: CGFloat, along axis: CGFloat) -> CGFloat {
         guard axis > 0 else { return ratio }
-        let ceiling = max(Self.minDrawerExtent, axis * Self.maxDrawerFraction)
-        let extent = min(max(ratio * axis + deltaPixels, Self.minDrawerExtent), ceiling)
-        return extent / axis
+        return DrawerSizing(axis: axis, maxFraction: Self.maxDrawerFraction).ratio(for: ratio * axis + deltaPixels)
+    }
+
+    private func removeDrawerDividers() {
+        for divider in drawerDividers.values { divider.removeFromSuperview() }
+        drawerDividers.removeAll()
+    }
+
+    private func drawerDivider(_ edge: DrawerEdge) -> SplitDivider {
+        if let divider = drawerDividers[edge] { return divider }
+        let divider = SplitDivider(axis: edge == .right ? .vertical : .horizontal) { [weak self] center, axis in
+            self?.resizeDrawer(edge, center: center, axis: axis)
+        }
+        content.addSubview(divider)
+        drawerDividers[edge] = divider
+        return divider
+    }
+
+    private func resizeDrawer(_ edge: DrawerEdge, center: CGFloat, axis: CGFloat) {
+        guard !isZoomed, activeDrawerSlides == 0, paneDrag == nil, openDrawers.contains(edge),
+            let panel = drawers[edge]?.panel, let room = paneCanvas.roomAboveFloors
+        else { return }
+        let ratio = DrawerSizing(axis: axis, maxFraction: Self.maxDrawerFraction).draggedRatio(
+            center: center, gap: ChromeMetrics.panelGap,
+            current: edge == .right ? panel.frame.width : panel.frame.height,
+            room: edge == .right ? room.width : room.height)
+        switch edge {
+        case .right:
+            guard rightDrawerRatio != ratio else { return }
+            rightDrawerRatio = ratio
+        case .bottom:
+            guard bottomDrawerRatio != ratio else { return }
+            bottomDrawerRatio = ratio
+        }
+        relayoutPanels()
     }
 
     private func flippedFrame(of panel: NSView) -> CGRect { PaneGeometry.flipped(panel, in: content) }
@@ -1926,6 +1959,9 @@ final class TabController: NSObject {
         tileConstraints = []
 
         let effectiveZoom = self.effectiveZoom
+        if effectiveZoom != nil || !drawerDividers.keys.allSatisfy(openDrawers.contains) {
+            removeDrawerDividers()
+        }
 
         let canvasVisible: Bool
         let bottomVisible: Bool
@@ -1965,7 +2001,12 @@ final class TabController: NSObject {
             let width = rightPanel.widthAnchor.constraint(
                 equalTo: content.widthAnchor, multiplier: rightDrawerRatio)
             width.priority = .defaultHigh
+            let divider = drawerDivider(.right)
             cs += [
+                divider.leadingAnchor.constraint(equalTo: canvas.trailingAnchor),
+                divider.trailingAnchor.constraint(equalTo: rightPanel.leadingAnchor),
+                divider.topAnchor.constraint(equalTo: rightPanel.topAnchor),
+                divider.bottomAnchor.constraint(equalTo: rightPanel.bottomAnchor),
                 rightPanel.topAnchor.constraint(equalTo: content.topAnchor),
                 rightPanel.bottomAnchor.constraint(equalTo: content.bottomAnchor),
                 rightPanel.trailingAnchor.constraint(equalTo: content.trailingAnchor),
@@ -1980,7 +2021,12 @@ final class TabController: NSObject {
             let height = bottomPanel.heightAnchor.constraint(
                 equalTo: content.heightAnchor, multiplier: bottomDrawerRatio)
             height.priority = .defaultHigh
+            let divider = drawerDivider(.bottom)
             cs += [
+                divider.topAnchor.constraint(equalTo: canvas.bottomAnchor),
+                divider.bottomAnchor.constraint(equalTo: bottomPanel.topAnchor),
+                divider.leadingAnchor.constraint(equalTo: bottomPanel.leadingAnchor),
+                divider.trailingAnchor.constraint(equalTo: bottomPanel.trailingAnchor),
                 bottomPanel.leadingAnchor.constraint(equalTo: content.leadingAnchor),
                 bottomPanel.bottomAnchor.constraint(equalTo: content.bottomAnchor),
                 height,

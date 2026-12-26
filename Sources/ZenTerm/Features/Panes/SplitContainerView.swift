@@ -2,6 +2,8 @@ import AppKit
 import PaneKit
 
 final class SplitContainerView: NSView {
+    typealias DragHandler = (SplitID, SplitAxis, Double) -> Void
+
     // Both sit below the window staying put, so neither ever grows the window: `HostWindow.sizeKeepingPaneFloors`
     // stops a resize drag at the floors instead. A ratio yields to the floors, and a nested ratio to every ratio above
     // it, so a divider being moved lands where it was put and the panes inside give way.
@@ -23,7 +25,7 @@ final class SplitContainerView: NSView {
 
     init(
         node: PaneNode, gutter: CGFloat = ChromeMetrics.panelGap,
-        register: ((SplitID, SplitContainerView) -> Void)? = nil, onDrag: SplitDivider.DragHandler? = nil,
+        register: ((SplitID, SplitContainerView) -> Void)? = nil, onDrag: DragHandler? = nil,
         depth: Int = 0, leafView: (PaneID) -> NSView
     ) {
         self.depth = depth
@@ -153,7 +155,7 @@ final class SplitContainerView: NSView {
 
     private func build(
         _ node: PaneNode, gutter: CGFloat,
-        register: ((SplitID, SplitContainerView) -> Void)?, onDrag: SplitDivider.DragHandler?,
+        register: ((SplitID, SplitContainerView) -> Void)?, onDrag: DragHandler?,
         leafView: (PaneID) -> NSView
     ) {
         switch node {
@@ -222,9 +224,11 @@ final class SplitContainerView: NSView {
     }
 
     private func mountDivider(
-        id: SplitID, axis: SplitAxis, after first: NSView, onDrag: @escaping SplitDivider.DragHandler
+        id: SplitID, axis: SplitAxis, after first: NSView, onDrag: @escaping DragHandler
     ) {
-        let divider = SplitDivider(splitID: id, axis: axis, onDrag: onDrag)
+        let divider = SplitDivider(axis: axis) { center, extent in
+            onDrag(id, axis, Double(center / extent))
+        }
         addSubview(divider)
         let center: NSLayoutConstraint
         let extent: NSLayoutConstraint
