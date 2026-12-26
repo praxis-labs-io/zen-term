@@ -13,7 +13,9 @@ enum SettingsDetail {
         view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -(listOutset + listOutset)).isActive = true
     }
 
-    static func scroll(for rowsStack: NSStackView, outset: CGFloat = 0) -> NSScrollView {
+    static func scroll(
+        for rowsStack: NSStackView, top: CGFloat = scrollInsets.top, outset: CGFloat = 0
+    ) -> NSScrollView {
         let doc = FlippedView()
         doc.translatesAutoresizingMaskIntoConstraints = false
         doc.addSubview(rowsStack)
@@ -24,7 +26,7 @@ enum SettingsDetail {
             doc.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
             doc.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
             doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            rowsStack.topAnchor.constraint(equalTo: doc.topAnchor, constant: scrollInsets.top),
+            rowsStack.topAnchor.constraint(equalTo: doc.topAnchor, constant: top),
             rowsStack.leadingAnchor.constraint(
                 equalTo: doc.leadingAnchor, constant: scrollInsets.left - outset),
             rowsStack.trailingAnchor.constraint(
