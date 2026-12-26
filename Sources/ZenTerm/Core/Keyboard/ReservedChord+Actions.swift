@@ -5,6 +5,7 @@ extension ReservedChord {
         switch self {
         case .splitVertical: return "split_vertical"
         case .splitHorizontal: return "split_horizontal"
+        case .splitBestFit: return "split_best_fit"
         case .navLeft: return "nav_left"
         case .navRight: return "nav_right"
         case .navUp: return "nav_up"
@@ -107,7 +108,7 @@ extension ReservedChord {
         case .increaseFontSize, .decreaseFontSize: return true
         case .scrollPageUp, .scrollPageDown: return true
         case .jumpToPreviousPrompt, .jumpToNextPrompt: return true
-        case .splitVertical, .splitHorizontal, .closePane, .closeTab, .closeWindow,
+        case .splitVertical, .splitHorizontal, .splitBestFit, .closePane, .closeTab, .closeWindow,
             .newTab, .newWindow, .selectTab,
             .prevTab, .nextTab, .moveTabLeft, .moveTabRight, .renameTab,
             .rearrangePanes, .movePaneTo, .moveTabTo, .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch,
@@ -155,6 +156,7 @@ extension ReservedChord {
         switch token {
         case "split_vertical": self = .splitVertical
         case "split_horizontal": self = .splitHorizontal
+        case "split_best_fit": self = .splitBestFit
         case "nav_left": self = .navLeft
         case "nav_right": self = .navRight
         case "nav_up": self = .navUp

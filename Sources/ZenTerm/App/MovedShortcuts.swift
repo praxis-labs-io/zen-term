@@ -1,7 +1,7 @@
 import Foundation
 import ServerKit
 
-// Offers a config from v2.1.0 or earlier the tab, pane and Move Tab shortcuts moved since.
+// Offers a config from v2.1.0 or earlier the default shortcuts moved since.
 nonisolated enum MovedShortcuts {
     private static let former: [(action: ReservedChord, chord: Chord)] = [
         (.prevTab, Chord(command: true, key: "[")),
@@ -10,6 +10,11 @@ nonisolated enum MovedShortcuts {
         (.nextPane, Chord(command: true, shift: true, key: "]")),
         (.moveTabLeft, Chord(command: true, option: true, key: "[")),
         (.moveTabRight, Chord(command: true, option: true, key: "]")),
+        (.newWorkspace, Chord(command: true, control: true, key: "t")),
+        (.newWindow, Chord(command: true, key: "n")),
+        (.fillScreen, Chord(command: true, key: "⏎")),
+        (.dismissToast, Chord(command: true, shift: true, key: "n")),
+        (.dismissAllToasts, Chord(command: true, shift: true, option: true, key: "n")),
     ]
 
     @MainActor
@@ -72,6 +77,22 @@ nonisolated enum MovedShortcuts {
             lines.append(machines.count == 1 ? "It used to move tabs." : "They used to move tabs.")
         } else if !movedTabs.isEmpty {
             lines.append("No shortcut moves tabs now.")
+        }
+
+        func now(_ action: ReservedChord, _ does: String) -> String {
+            Chord.displayed(action, in: keymap).map { "\($0.displayGlyph) now \(does)." } ?? "No shortcut \(does) now."
+        }
+        if moved.contains(.newWorkspace) { lines.append(now(.newWorkspace, "opens a workspace")) }
+        if moved.contains(.newWindow) { lines.append(now(.newWindow, "opens a window")) }
+        if moved.contains(.fillScreen) {
+            lines.append(
+                keymap[Chord(command: true, key: "⏎")] == .splitBestFit
+                    ? now(.splitBestFit, "splits a pane") : "No shortcut fills the screen now.")
+        }
+        if moved.contains(.dismissToast) {
+            lines.append(now(.dismissToast, "dismisses a notice"))
+        } else if moved.contains(.dismissAllToasts) {
+            lines.append(now(.dismissAllToasts, "dismisses all notices"))
         }
         return lines.joined(separator: "\n")
     }

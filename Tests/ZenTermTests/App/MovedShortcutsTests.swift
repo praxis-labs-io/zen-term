@@ -38,6 +38,12 @@ final class MovedShortcutsTests {
         #expect(try action("cmd+shift+]", in: kept.config) == .nextPane)
         #expect(try action("cmd+opt+[", in: kept.config) == .moveTabLeft)
         #expect(try action("cmd+opt+]", in: kept.config) == .moveTabRight)
+        #expect(try action("cmd+n", in: kept.config) == .newWindow)
+        #expect(try action("cmd+ctrl+t", in: kept.config) == .newWorkspace)
+        #expect(try action("cmd+enter", in: kept.config) == .fillScreen)
+        #expect(try action("cmd+shift+n", in: kept.config) == .dismissToast)
+        #expect(try action("cmd+shift+opt+n", in: kept.config) == .dismissAllToasts)
+        #expect(kept.config.unboundActions.contains(.splitBestFit))
         #expect(KeybindConflict.all(in: kept.config) == [])
         #expect(kept.text.hasPrefix("theme = zen-ink\n"))
     }
@@ -81,7 +87,10 @@ final class MovedShortcutsTests {
         let actions = MovedShortcuts.linesKeepingFormer(in: "", typeable: unshifted).compactMap { line in
             if case .bind(_, let action) = line { return action } else { return nil }
         }
-        #expect(actions == [.prevTab, .nextTab, .moveTabLeft, .moveTabRight])
+        #expect(
+            actions == [
+                .prevTab, .nextTab, .moveTabLeft, .moveTabRight, .newWorkspace, .newWindow, .fillScreen,
+            ])
     }
 
     private func message(_ configText: String) -> [String] {
@@ -95,6 +104,8 @@ final class MovedShortcutsTests {
             message("") == [
                 "⌘[ and ⌘] now switch panes.", "⌘⇧[ and ⌘⇧] now switch tabs.",
                 "⌘⌥[ and ⌘⌥] now switch machines.", "They used to move tabs.",
+                "⌘N now opens a workspace.", "⌘⇧N now opens a window.", "⌘⏎ now splits a pane.",
+                "⌘⇧. now dismisses a notice.",
             ])
     }
 
@@ -109,6 +120,11 @@ final class MovedShortcutsTests {
         #expect(floatHoldsOne.first == "⌘] now switches panes.")
 
         let machinesMoved = message("keybind = prev_machine=ctrl+1\nkeybind = next_machine=ctrl+2\n")
-        #expect(machinesMoved.last == "No shortcut moves tabs now.")
+        #expect(machinesMoved.contains("No shortcut moves tabs now."))
+
+        let returnTaken = message("keybind = toggle_focus_mode=cmd+enter\n")
+        #expect(!returnTaken.contains { $0.contains("⌘⏎") || $0.contains("fills the screen") })
+        let splitMoved = message("keybind = split_best_fit=ctrl+1\n")
+        #expect(splitMoved.contains("No shortcut fills the screen now."))
     }
 }

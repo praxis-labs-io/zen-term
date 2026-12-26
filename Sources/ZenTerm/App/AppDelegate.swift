@@ -383,7 +383,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func route(_ chord: ReservedChord, in target: (any KeyTarget)?) {
         target?.markUsed()
-        if case .newWindow = chord, windows.isEmpty { return reopenWindows() }
+        if windows.isEmpty, [.newWindow, .newWorkspace].contains(chord) { return reopenWindows() }
         if case .newWindow = chord {
             if let target, target.isModalOverlayOpen || target.isConfirmOpen { return }
             newWindow(

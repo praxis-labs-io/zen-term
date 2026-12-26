@@ -600,7 +600,7 @@ final class TabController: NSObject {
             },
             recipe: recipeTab.map { LayoutDocument.Recipe(tab: $0, mainPane: paneCanvas.mainPaneIndex) })
     }
-    func split(_ axis: SplitAxis) {
+    func split(_ axis: SplitAxis?) {
         if isZoomed {
             toastZoomBlocked("split")
             return

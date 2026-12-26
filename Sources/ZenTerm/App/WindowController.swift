@@ -1547,7 +1547,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 return
             case let move where floats.showsScratch && move.movesShownScratch: break
             case .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane, .focusSidebar,
-                .splitVertical, .splitHorizontal, .resizeLeft, .resizeRight, .resizeUp, .resizeDown, .rearrangePanes,
+                .splitVertical, .splitHorizontal, .splitBestFit,
+                .resizeLeft, .resizeRight, .resizeUp, .resizeDown, .rearrangePanes,
                 .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .movePaneTo, .movePaneToNewTab, .movePaneToDrawer,
                 .movePaneToScratch, .movePaneToLayout, .movePaneToFloat:
                 toastFloatBlocked()
@@ -1575,12 +1576,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         switch chord {
         case .newPage(let placement): openPage("", at: placement)
         case .editAddress: active?.focusedPageHeader?.editAddress()
-        case .splitVertical:
-            Log.info("pane split (vertical)", category: .panes)
-            if !offline.refuses(activeWorkspace, .split) { active?.split(.vertical) }
-        case .splitHorizontal:
-            Log.info("pane split (horizontal)", category: .panes)
-            if !offline.refuses(activeWorkspace, .split) { active?.split(.horizontal) }
+        case .splitVertical, .splitHorizontal, .splitBestFit:
+            Log.info("pane split (\(chord.actionToken))", category: .panes)
+            let axis: SplitAxis? = chord == .splitBestFit ? nil : chord == .splitVertical ? .vertical : .horizontal
+            if !offline.refuses(activeWorkspace, .split) { active?.split(axis) }
         case .prevPane: active?.cyclePane(-1)
         case .nextPane: active?.cyclePane(1)
         case .navLeft: navigate(.left)

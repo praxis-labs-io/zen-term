@@ -16,6 +16,14 @@ final class PaneFloorTests: XCTestCase {
         XCTAssertFalse(PaneFloor.hasRoomToSplit(width: 319, height: 488, on: .horizontal, gap: gap))
     }
 
+    func test_bestFit_splitsTheLongerSide_orTheOneWithRoom() {
+        XCTAssertEqual(PaneFloor.bestFitAxis(width: 1200, height: 800, gap: gap), .vertical)
+        XCTAssertEqual(PaneFloor.bestFitAxis(width: 700, height: 800, gap: gap), .horizontal)
+        XCTAssertEqual(PaneFloor.bestFitAxis(width: 800, height: 800, gap: gap), .vertical)
+        XCTAssertEqual(PaneFloor.bestFitAxis(width: 600, height: 500, gap: gap), .horizontal, "too narrow for two")
+        XCTAssertEqual(PaneFloor.bestFitAxis(width: 500, height: 400, gap: gap), .vertical, "no room on either")
+    }
+
     func test_nestedSplits_sumTheirFloorsAlongTheAxis_andTakeTheLargerAcrossIt() {
         let stacked = PaneNode.split(id: SplitID(2), axis: .horizontal, ratio: 0.5, a: leaf(2), b: leaf(3))
         let root = PaneNode.split(id: SplitID(1), axis: .vertical, ratio: 0.9, a: leaf(1), b: stacked)

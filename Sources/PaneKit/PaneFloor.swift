@@ -16,6 +16,17 @@ public enum PaneFloor {
         let acrossAxis: SplitAxis = axis == .vertical ? .horizontal : .vertical
         return along >= 2 * extent(on: axis) + gap && across >= extent(on: acrossAxis)
     }
+
+    /// The axis that splits a pane's longer side, or the other one when only that has room. A square pane splits on
+    /// `.vertical`.
+    public static func bestFitAxis(width: Double, height: Double, gap: Double) -> SplitAxis {
+        let (longer, shorter): (SplitAxis, SplitAxis) =
+            width >= height ? (.vertical, .horizontal) : (.horizontal, .vertical)
+        let onlyShorterFits =
+            !hasRoomToSplit(width: width, height: height, on: longer, gap: gap)
+            && hasRoomToSplit(width: width, height: height, on: shorter, gap: gap)
+        return onlyShorterFits ? shorter : longer
+    }
 }
 
 extension PaneNode {
