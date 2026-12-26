@@ -27,7 +27,7 @@ extension PageSurface {
     // A link's URL as another page loads it: the machine's rather than its forward's, and the file a served URL names.
     func address(ofLink url: URL) -> URL {
         let remote = tunnel?.remote(url) ?? url
-        return file(showing: remote) ?? remote
+        return file(showing: remote)?.withPlace(of: remote) ?? remote
     }
 
     private static func copy(_ text: String) {

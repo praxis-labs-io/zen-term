@@ -12,6 +12,9 @@ enum OpenPages {
         tab.onFocusOpenPage = { focus($0, in: windows()) }
         tab.onOpenRecentPage = { [weak window] recent in window.map { open(recent, from: $0) } }
         tab.onOpenLinkInNewTab = { [weak window] link in window.map { open(link, fromPageIn: id, of: $0) } }
+        tab.refusesSplit = { [weak window] in
+            window.map { $0.offline.refuses($0.workspace(of: id), .split) } ?? true
+        }
         tab.scratchToken = { [weak window] in window?.floats.scratchToken(of: $0) }
         tab.onScratchPageChanged = { [weak window] in window?.floats.scratchPageChanged($0) }
         tab.onPageMessage = { [weak window] page, json in

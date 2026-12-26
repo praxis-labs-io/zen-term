@@ -90,6 +90,14 @@ struct PageMenuLayoutTests {
         #expect(Self.titles(items, PageMenuState(address: Self.web)) == ["Copy Link"])
     }
 
+    @Test func anItemWebKitDisabledIsNeverOfferedEnabled() {
+        var items = Self.link
+        items[2].isEnabled = false
+        #expect(Self.titles(items, PageMenuState(address: Self.web))?.contains("Download Linked File") == false)
+        items[1].isEnabled = false
+        #expect(Self.titles(items, PageMenuState(address: Self.web)) == ["Open Link", "Copy Link", "-", "Share…"])
+    }
+
     @Test func aWebPageOffersItsAddressAndTheBrowser() {
         #expect(
             Self.titles(Self.background, PageMenuState(address: Self.web))

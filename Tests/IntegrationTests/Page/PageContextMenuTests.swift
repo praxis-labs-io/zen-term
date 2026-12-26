@@ -105,6 +105,15 @@ final class PageContextMenuTests {
         #expect(tabs == [site.url("/next")])
         #expect(canvas.pageHandles.count == 1)
 
+        var refusals = 0
+        canvas.refusesSplit = {
+            refusals += 1
+            return true
+        }
+        try choose("Open Link in New Pane Right", on: page)
+        await waitUntil("the split to be refused", timeout: .seconds(5)) { refusals == 1 }
+        #expect(canvas.pageHandles.count == 1, "a refused split opened a pane")
+        canvas.refusesSplit = { false }
         try choose("Open Link in New Pane Right", on: page)
         await waitUntil("the pane to open", timeout: .seconds(5)) { canvas.pageHandles.count == 2 }
         #expect(canvas.pageHandles.map(\.token).first == source.token, "the pane did not open to the right")
@@ -143,10 +152,20 @@ final class PageContextMenuTests {
         #expect(saved.state == .done)
         #expect(try String(contentsOf: saved.file, encoding: .utf8) == "next")
 
-        site.stop()
+        let gone = try await LoopbackSite([
+            "/": .init(status: 200, html: "page"), "/next": .init(status: 404, html: "missing"),
+        ])
+        defer { gone.stop() }
+        page.load(gone.url("/"))
+        try #require(await page.settled(within: 5).error == nil)
+        try choose("Download Linked File", on: page)
+        await waitUntil("the missing file to fail", timeout: .seconds(5)) { page.downloads.items.count == 2 }
+        #expect(page.downloads.items.last?.state == .failed("The site answered with status 404."))
+
+        gone.stop()
         try choose("Download Linked File", on: page)
         await waitUntil("the refused download to fail", timeout: .seconds(5)) {
-            page.downloads.items.count == 2 && page.downloads.items.last?.state != .inProgress
+            page.downloads.items.count == 3 && page.downloads.items.last?.state != .inProgress
         }
         let refused = try #require(page.downloads.items.last)
         guard case .failed = refused.state else {
@@ -155,6 +174,6 @@ final class PageContextMenuTests {
         }
         #expect(refused.file.lastPathComponent == "next")
         #expect(delegate.confirmations == 0)
-        #expect(page.url == site.url("/"))
+        #expect(page.url == gone.url("/"))
     }
 }

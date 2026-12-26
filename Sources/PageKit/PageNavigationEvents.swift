@@ -82,6 +82,7 @@ extension PageNavigationEvents: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
         guard let page, !page.tunnelLoads.isOpening else { return }
         if page.isNavigating, let navigation, let awaited = page.awaited, navigation !== awaited { return }
+        page.contextMenu.forgetChoice()
         page.folderReload.committed(navigation, in: webView)
         page.downloadSaver.committed(at: webView.url)
         page.clearFailure()

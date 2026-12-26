@@ -168,6 +168,11 @@ final class TabController: NSObject {
         set { paneCanvas.removedWorktree = newValue }
     }
 
+    var refusesSplit: () -> Bool {
+        get { paneCanvas.refusesSplit }
+        set { paneCanvas.refusesSplit = newValue }
+    }
+
     var sessionCWD: URL? { removedWorktree()?.relocating(focusedCWD) ?? focusedCWD }
 
     // Not `focusedCWD`: removing a worktree matches the folder the tab was opened for.

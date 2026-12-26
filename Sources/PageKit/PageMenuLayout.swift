@@ -3,6 +3,7 @@ enum PageMenuLayout {
         let identifier: String?
         var title = ""
         var isSeparator = false
+        var isEnabled = true
     }
 
     // `carrier` is the index of WebKit's new-window item, which reports the link's URL when it runs.
@@ -33,14 +34,16 @@ enum PageMenuLayout {
     static func entries(for items: [Item], state: PageMenuState) -> [Entry]? {
         let known = items.map { $0.identifier.flatMap(WebKitItem.init) }
         guard known.contains(where: { $0 != nil }) else { return nil }
-        let linkCarrier = known.firstIndex(of: .openLinkInNewWindow)
+        func carrier(_ item: WebKitItem) -> Int? { items.indices.first { known[$0] == item && items[$0].isEnabled } }
+        let linkCarrier = carrier(.openLinkInNewWindow)
         let linkDownload = linkCarrier.flatMap { carrier in
-            known.firstIndex(of: .downloadLinkedFile).map {
-                Entry.link(.download, title: items[$0].title, carrier: carrier)
+            known.firstIndex(of: .downloadLinkedFile).flatMap {
+                items[$0].isEnabled ? Entry.link(.download, title: items[$0].title, carrier: carrier) : nil
             }
         }
         func download(at index: Int, carriedBy item: WebKitItem) -> [Entry] {
-            known.firstIndex(of: item).map { [.link(.download, title: items[index].title, carrier: $0)] } ?? []
+            guard items[index].isEnabled, let carrier = carrier(item) else { return [] }
+            return [.link(.download, title: items[index].title, carrier: carrier)]
         }
         let navigationEnd = known.lastIndex { $0?.isNavigation == true }.map { last in
             items[last...].firstIndex(where: \.isSeparator) ?? items.endIndex
@@ -51,6 +54,7 @@ enum PageMenuLayout {
         for index in items.indices {
             if index == navigationEnd, !pageActions.isEmpty { entries += [.separator] + pageActions }
             switch known[index] {
+            case _? where !items[index].isEnabled: break
             case .openLinkInNewWindow?: entries += linkEntries(carrier: index, state: state)
             case .copyLink?: entries += [.kept(index)] + [linkDownload].compactMap { $0 }
             case .downloadLinkedFile?:

@@ -12,7 +12,7 @@ final class PageDownloadSaver {
     private var committedURL: URL?
     private var appRequest: (url: URL, policy: PageDownloadPolicy)?
     private var automaticResponse: URL?
-    private var requests: [ObjectIdentifier: (url: URL?, policy: PageDownloadPolicy)] = [:]
+    private var requests: [ObjectIdentifier: (url: URL?, policy: PageDownloadPolicy, fromMenu: Bool)] = [:]
     private var confirmations: [ObjectIdentifier: CheckedContinuation<Bool, Never>] = [:]
     private var saving: [(download: WKDownload, id: Int, destination: PageDownloadDestinations.Reservation)] = []
     private var hasEnded = false
@@ -74,7 +74,7 @@ final class PageDownloadSaver {
 
     func adopt(_ download: WKDownload, policy: PageDownloadPolicy) {
         guard !hasEnded, let page else { return download.cancel(nil) }
-        requests[ObjectIdentifier(download)] = (download.originalRequest?.url, policy)
+        requests[ObjectIdentifier(download)] = (download.originalRequest?.url, policy, false)
         download.delegate = page.navigationEvents
         keepPage()
     }
@@ -99,7 +99,7 @@ final class PageDownloadSaver {
     private func start(_ request: URLRequest, in webView: WKWebView) {
         webView.startDownload(using: request) { [weak self] download in
             guard let self, !self.hasEnded, let page = self.page else { return download.cancel(nil) }
-            self.requests[ObjectIdentifier(download)] = (request.url, .automatic)
+            self.requests[ObjectIdentifier(download)] = (request.url, .automatic, true)
             download.delegate = page.navigationEvents
         }
     }
@@ -115,6 +115,11 @@ final class PageDownloadSaver {
     {
         let id = ObjectIdentifier(download)
         guard let request = requests[id], !hasEnded else { return nil }
+        if request.fromMenu, let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
+            _ = release(download)
+            failedToStart(request.url, reason: "The site answered with status \(status).")
+            return nil
+        }
         if request.policy == .confirm {
             let site = response.url?.host() ?? committedURL?.host() ?? "this Mac"
             let confirmed = await confirm(id, name: PageDownloads.fileName(suggestedFilename), from: site)

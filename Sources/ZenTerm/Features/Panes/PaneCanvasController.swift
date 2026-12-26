@@ -119,6 +119,7 @@ final class PaneCanvasController: NSObject {
     }
 
     var removedWorktree: () -> WorktreeOrigin? = { nil }
+    var refusesSplit: () -> Bool = { false }
 
     /// Prefers the live process cwd, so inheritance works without OSC 7.
     var focusedCWD: URL? {
@@ -1372,6 +1373,7 @@ extension PaneCanvasController: PageSurfaceDelegate {
         switch destination {
         case .newTab: onOpenLinkInNewTab?(url)
         case .newPaneRight:
+            if refusesSplit() { return }
             guard pageCanOpenBeside(page), let token = registry.leaf(showing: page).flatMap({ tokenByLeaf[$0] }),
                 let opened = openPage(.init(address: url.absoluteString), beside: token, toward: .right, cwd: nil)
             else { return NSSound.beep() }

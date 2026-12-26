@@ -11,7 +11,8 @@ enum PageBrowser {
         Task {
             guard let browser = await application() else { return NSSound.beep() }
             _ = try? await NSWorkspace.shared.open(
-                [url], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
+                [URL(fileURLWithPath: url.path)], withApplicationAt: browser,
+                configuration: NSWorkspace.OpenConfiguration())
         }
     }
 

@@ -20,7 +20,8 @@ final class PageContextMenu {
     }
 
     weak var page: PageSurface?
-    private var pending: PageLinkChoice?
+    private static let answerLimit = Duration.seconds(5)
+    private var pending: (choice: PageLinkChoice, chosen: ContinuousClock.Instant)?
 
     func edit(_ menu: NSMenu) {
         pending = nil
@@ -28,7 +29,8 @@ final class PageContextMenu {
         let items = menu.items
         let described = items.map {
             PageMenuLayout.Item(
-                identifier: $0.identifier?.rawValue, title: $0.title, isSeparator: $0.isSeparatorItem)
+                identifier: $0.identifier?.rawValue, title: $0.title, isSeparator: $0.isSeparatorItem,
+                isEnabled: $0.isEnabled)
         }
         guard let entries = PageMenuLayout.entries(for: described, state: page.menuState) else { return }
         menu.removeAllItems()
@@ -39,9 +41,10 @@ final class PageContextMenu {
     func forgetChoice() { pending = nil }
 
     func take(_ action: WKNavigationAction, in webView: WKWebView) -> Bool {
-        guard let choice = pending, let page, action.navigationType == .other, let url = action.request.url
+        guard let (choice, chosen) = pending, let page, action.navigationType == .other, let url = action.request.url
         else { return false }
         pending = nil
+        guard chosen.duration(to: .now) < Self.answerLimit else { return false }
         switch page.menuState.outcome(of: choice, link: page.address(ofLink: url)) {
         case .open(let link, let destination): page.delegate?.page(page, open: link, in: destination)
         case .browser(let link): PageBrowser.open(link)
@@ -61,7 +64,7 @@ final class PageContextMenu {
             let carrier = items[carrier]
             return Item(title: title, symbol: choice.symbol) { [weak self] in
                 guard let self, let action = carrier.action else { return }
-                self.pending = choice
+                self.pending = (choice, .now)
                 if !NSApp.sendAction(action, to: carrier.target, from: carrier) { self.pending = nil }
             }
         }
