@@ -43,6 +43,17 @@ struct StepperWriteGenerationTests {
         #expect(second == nil)
     }
 
+    @Test func aDisabledFocusedActionKeepsItsNearestAvailableAnchor() {
+        let stops = [true, false, true, true]
+
+        #expect(SettingsFormSection.focusAnchorIndex(available: stops, current: 1, delta: 1) == 0)
+        #expect(SettingsFormSection.focusAnchorIndex(available: stops, current: 1, delta: -1) == 1)
+    }
+
+    @Test func anUnavailableCurrentStopDoesNotInventAnAnchor() {
+        #expect(SettingsFormSection.focusAnchorIndex(available: [true], current: 2, delta: 1) == nil)
+    }
+
     @Test func latestFailureSettlesOnlyLatestWrite() {
         var writes = StepperWriteGeneration()
         let first = writes.begin("background-alpha")
