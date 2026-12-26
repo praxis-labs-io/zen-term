@@ -10,7 +10,7 @@ struct SidebarRowActions {
         switch action {
         case .newWorktree: owner.forms.createWorktreeFromSidebar(row)
         case .rename: workspace(row).map { owner.openRenameWorkspace($0.id) }
-        case .edit: place(of: row).map { owner.forms.editWorkspace(at: $0.folder, named: $0.name) }
+        case .edit: place(of: row).map { owner.forms.editWorkspace(at: $0.folder, named: $0.title) }
         case .showInFinder: place(of: row).map { NSWorkspace.shared.activateFileViewerSelecting([$0.folder]) }
         case .copyPath: place(of: row).map { copy($0.folder.path) }
         case .close: workspace(row).map { owner.requestCloseWorkspace(id: $0.id) }
@@ -23,9 +23,10 @@ struct SidebarRowActions {
         return owner.workspace(id: id)
     }
 
-    private func place(of row: SidebarRowID) -> (folder: URL, name: String)? {
+    // Named by the workspaces file's title, which a rename leaves alone.
+    private func place(of row: SidebarRowID) -> (folder: URL, title: String)? {
         switch row {
-        case .workspace: workspace(row).map { ($0.folder, $0.name) }
+        case .workspace: workspace(row).map { ($0.folder, $0.givenName) }
         case .ghost(let path, let machine):
             owner.workspacesCoordinator.ghostParent(at: path, on: machine).map { ($0.path, $0.title) }
         }

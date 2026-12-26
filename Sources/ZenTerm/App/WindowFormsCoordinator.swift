@@ -134,7 +134,7 @@ final class WindowFormsCoordinator {
         switch row {
         case .workspace(let id):
             guard let workspace = owner.workspace(id: id) else { return }
-            presentNewWorktree(forEntryAt: workspace.folder, named: workspace.name)
+            presentNewWorktree(forEntryAt: workspace.folder, named: workspace.givenName)
         case .ghost(_, machine: _?): return
         case .ghost(let path, machine: nil):
             guard let parent = owner.workspacesCoordinator.ghostParent(at: path) else { return }
@@ -143,7 +143,7 @@ final class WindowFormsCoordinator {
     }
 
     private func presentNewWorktree(forEntryAt folder: URL, named name: String) {
-        withEntry(at: folder, for: .worktreeForm, missing: WorktreeToasts.newWorktreeMissing(name: name)) {
+        withEntry(at: folder, named: name, for: .worktreeForm, missing: WorktreeToasts.newWorktreeMissing) {
             [weak self, weak owner] entry in
             self?.presentNewWorktree(
                 RepoPickerOverlay.CreateTarget(workspace: entry, repo: entry.path),
@@ -155,7 +155,7 @@ final class WindowFormsCoordinator {
     }
 
     func editWorkspace(at folder: URL, named name: String) {
-        withEntry(at: folder, for: .workspaceForm, missing: WorktreeToasts.editWorkspaceMissing(name: name)) {
+        withEntry(at: folder, named: name, for: .workspaceForm, missing: WorktreeToasts.editWorkspaceMissing) {
             [weak self, weak owner] entry in
             self?.openWorkspaceForm(editing: entry, returningTo: { [weak owner] in owner?.closeModal() })
         }
@@ -163,16 +163,16 @@ final class WindowFormsCoordinator {
 
     // Reads the entry fresh, so the card shows what the file says now.
     private func withEntry(
-        at folder: URL, for kind: ModalKind, missing: ToastContent, present: @escaping (Workspace) -> Void
+        at folder: URL, named name: String, for kind: ModalKind, missing: @escaping (String) -> ToastContent,
+        present: @escaping (Workspace) -> Void
     ) {
         owner.closeModal()
         pendingModal.kind = kind
-        let path = folder.standardizedFileURL.path
         ConfigLoader.loadWorkspaces { [weak self, weak owner] entries in
             guard let self, let owner, self.pendingModal.kind == kind else { return }
-            guard let entry = entries.first(where: { $0.path.standardizedFileURL.path == path }) else {
+            guard let entry = entries.entry(at: folder, titled: name) else {
                 self.pendingModal.kind = nil
-                return owner.toasts.show(missing)
+                return owner.toasts.show(missing(name))
             }
             present(entry)
         }
