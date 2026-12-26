@@ -50,6 +50,8 @@ import WorktreeKit
                     [
                         RetiredSettingNotice.Setting.sessionPersistence.toast,
                         RetiredSettingNotice.Setting.remoteHosts.toast,
+                        RetiredSettingNotice.Setting.movedShortcuts.toast,
+                        MovedShortcuts.failedToast(reason: "The file is read-only."),
                     ]
                 ),
                 (
