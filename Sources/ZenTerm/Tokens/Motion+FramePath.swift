@@ -4,6 +4,8 @@ extension Motion {
     enum FramePath {
         static let overshoot: CGFloat = 1.012
         static let cardDuration: CFTimeInterval = 0.25
+        static let floatDuration: CFTimeInterval = 0.32
+        private static let floatOvershoot: CGFloat = 1.025
         private static let samples = 24
 
         static func transform(_ rest: CGRect, to destination: CGRect, anchor: CGPoint) -> CATransform3D {
@@ -33,18 +35,34 @@ extension Motion {
             }
         }
 
+        // A float reaches its place a little large, then sets down, so the landing shows once the travel is over.
+        static func touchdown(
+            from start: CGRect, to end: CGRect, rest: CGRect, anchor: CGPoint
+        ) -> CAKeyframeAnimation {
+            let travel = CGFloat(Motion.pageSlideDuration / floatDuration)
+            return keyframes(rest: rest, anchor: anchor, duration: floatDuration) { time in
+                let progress = landing(min(1, time / travel))
+                let height = sin(.pi * pow(time, 0.75))
+                return swollen(from: start, to: end, progress, by: 1 + (floatOvershoot - 1) * height * height)
+            }
+        }
+
         private static func card(
             from start: CGRect, to end: CGRect, rest: CGRect, anchor: CGPoint
         ) -> CAKeyframeAnimation {
             keyframes(rest: rest, anchor: anchor, duration: cardDuration) { time in
-                let progress = landing(time)
-                let swell = 1 + (overshoot - 1) * sin(.pi * time)
-                let width = lerp(start.width, end.width, progress) * swell
-                let height = lerp(start.height, end.height, progress) * swell
-                return CGRect(
-                    x: lerp(start.midX, end.midX, progress) - width / 2,
-                    y: lerp(start.midY, end.midY, progress) - height / 2, width: width, height: height)
+                swollen(from: start, to: end, landing(time), by: 1 + (overshoot - 1) * sin(.pi * time))
             }
+        }
+
+        private static func swollen(
+            from start: CGRect, to end: CGRect, _ progress: CGFloat, by swell: CGFloat
+        ) -> CGRect {
+            let width = lerp(start.width, end.width, progress) * swell
+            let height = lerp(start.height, end.height, progress) * swell
+            return CGRect(
+                x: lerp(start.midX, end.midX, progress) - width / 2,
+                y: lerp(start.midY, end.midY, progress) - height / 2, width: width, height: height)
         }
 
         static func keyframes(

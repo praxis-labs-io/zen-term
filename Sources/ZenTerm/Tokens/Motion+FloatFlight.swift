@@ -9,7 +9,7 @@ extension Motion {
         var duration: CFTimeInterval {
             if Motion.style == .optimized {
                 return switch self {
-                case .show, .swapIn: FramePath.cardDuration
+                case .show, .swapIn: FramePath.floatDuration
                 case .hide: Motion.leaveDuration
                 case .swapOut: Motion.fadeDuration
                 }
@@ -61,6 +61,9 @@ extension Motion {
         fileprivate func path(
             from start: CGRect, to end: CGRect, rest: CGRect, anchor: CGPoint
         ) -> CAKeyframeAnimation {
+            if isArrival, Motion.style == .optimized {
+                return FramePath.touchdown(from: start, to: end, rest: rest, anchor: anchor)
+            }
             if isArrival {
                 return FramePath.arrival(
                     from: start, to: end, rest: rest, anchor: anchor,
