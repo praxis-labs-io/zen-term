@@ -120,12 +120,15 @@ final class SettingsTerminalSection: SettingsFormSection {
             guard let self else { return }
             self.installedFontFamilies = families
             self.refreshFontFamilyRow()
-            self.fontDropdown?.reloadOpenList(keeping: nil)
         }
     }
 
     private func refreshFontFamilyRow() {
         let current = GeneralConfig.current.fontName
+        let highlighted = fontDropdown.flatMap { dropdown in
+            fontChoices.indices.contains(dropdown.list.highlighted)
+                ? fontChoices[dropdown.list.highlighted].family : nil
+        }
         fontChoices = FontFamilyCatalog.choices(
             installed: installedFontFamilies, current: current, builtIn: GeneralConfig.builtIn.fontName,
             resolves: { NSFont(name: $0, size: NSFont.systemFontSize) != nil })
@@ -134,6 +137,7 @@ final class SettingsTerminalSection: SettingsFormSection {
             DropdownItem(title: choice.family, group: nil, note: choice.note, isSelected: index == selected)
         }
         fontDropdown?.setItems(items, selectedIndex: selected)
+        fontDropdown?.reloadOpenList(keeping: fontChoices.firstIndex { $0.family == highlighted })
     }
 
     private func selectFontFamily(_ index: Int) {

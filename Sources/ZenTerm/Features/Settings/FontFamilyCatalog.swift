@@ -18,10 +18,12 @@ enum FontFamilyCatalog {
         installed: [String], current: String, builtIn: String, resolves: (String) -> Bool
     ) -> [Choice] {
         var families = installed.filter { !matches($0, builtIn) } + [builtIn]
-        if !families.contains(where: { matches($0, current) }) { families.append(current) }
+        let isListed = families.contains { matches($0, current) }
+        if !isListed { families.append(current) }
         return families.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { family in
             if family == builtIn { return Choice(family: family, note: "Default") }
-            return Choice(family: family, note: resolves(family) ? nil : "Not Installed")
+            let isMissing = !isListed && family == current && !resolves(family)
+            return Choice(family: family, note: isMissing ? "Not Installed" : nil)
         }
     }
 

@@ -24,6 +24,10 @@ struct FontFamilyCatalogTests {
         #expect(FontFamilyCatalog.index(of: "Gone Mono", in: listed) == 2)
     }
 
+    @Test func neverMarksAListedFontAsNotInstalled() {
+        #expect(choices(current: "Menlo", missing: ["Menlo"]).allSatisfy { $0.note != "Not Installed" })
+    }
+
     @Test func matchesAConfiguredFamilyInAnyCase() {
         let listed = choices(current: "menlo")
         #expect(listed.count == 3)
