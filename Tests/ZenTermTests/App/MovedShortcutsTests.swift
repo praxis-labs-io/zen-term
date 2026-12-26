@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import ServerKit
 import Testing
 import ZenTermTestSupport
@@ -103,7 +103,7 @@ final class MovedShortcutsTests {
     }
 
     @Test func eachChangeShowsTheOldKeysAndTheNew() {
-        #expect(changes("").count == 11)
+        #expect(changes("").count == 14)
         #expect(
             change(.prevTab, in: "")
                 == ShortcutChange(
@@ -112,6 +112,15 @@ final class MovedShortcutsTests {
         #expect(change(.newWorkspace, in: "")?.new == Chord(command: true, key: "n"))
         #expect(change(.fillScreen, in: "") != nil)
         #expect(change(.fillScreen, in: "")?.new == nil)
+    }
+
+    @Test func aShortcutThatKeepingTheOldKeysTakesAwayIsListed() {
+        for action in [ReservedChord.prevMachine, .nextMachine, .splitBestFit] {
+            let taken = change(action, in: "")
+            #expect(taken != nil)
+            #expect(taken?.old == nil)
+            #expect(taken?.new == Chord.displayed(action, in: KeymapDefaults.map))
+        }
     }
 
     @Test func aShortcutTheConfigNamesIsNoChange() {

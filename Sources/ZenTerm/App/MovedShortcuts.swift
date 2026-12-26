@@ -53,9 +53,13 @@ nonisolated enum MovedShortcuts {
     static func changes(
         for configText: String, typeable: Set<Chord>, keymap: [Chord: ReservedChord]
     ) -> [ShortcutChange] {
-        linesKeepingFormer(in: configText, typeable: typeable).compactMap { line in
-            guard case .bind(let chord, let action) = line else { return nil }
-            return ShortcutChange(action: action, old: chord, new: Chord.displayed(action, in: keymap))
+        linesKeepingFormer(in: configText, typeable: typeable).map { line in
+            switch line {
+            case .bind(let chord, let action):
+                return ShortcutChange(action: action, old: chord, new: Chord.displayed(action, in: keymap))
+            case .unbind(let action):
+                return ShortcutChange(action: action, old: nil, new: Chord.displayed(action, in: keymap))
+            }
         }
     }
 

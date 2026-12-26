@@ -1,7 +1,7 @@
 import AppKit
 import TerminalKit
 
-// Each shortcut's name, with its old and new keys in columns.
+// Each shortcut's name, with its old and new keys in columns, scrolling in a window too short for them.
 final class ConfirmCardShortcuts: NSView, ThemeReapplying {
     private var inks: [(label: NSTextField, level: ChromeTheme.InkLevel)] = []
 
@@ -13,7 +13,7 @@ final class ConfirmCardShortcuts: NSView, ThemeReapplying {
         let grid = NSGridView(
             views: [header]
                 + changes.map {
-                    [label(CommandCatalog.title(for: $0.action), .normal), keys($0.old), keys($0.new)]
+                    [name(of: $0.action), keys($0.old), keys($0.new)]
                 })
         grid.rowSpacing = ChromeMetrics.Spacing.s6
         grid.columnSpacing = ChromeMetrics.Spacing.s16
@@ -22,12 +22,27 @@ final class ConfirmCardShortcuts: NSView, ThemeReapplying {
         for column in 1...2 { grid.column(at: column).xPlacement = .trailing }
         grid.column(at: 0).xPlacement = .fill
         grid.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(grid)
+        let document = FlippedView()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        document.addSubview(grid)
+        let scroll = FadingScrollView(document: document)
+        let clip = scroll.contentView
+        addSubview(scroll)
+        let fit = scroll.heightAnchor.constraint(equalTo: document.heightAnchor)
+        fit.priority = .dragThatCannotResizeWindow
         NSLayoutConstraint.activate([
-            grid.leadingAnchor.constraint(equalTo: leadingAnchor),
-            grid.trailingAnchor.constraint(equalTo: trailingAnchor),
-            grid.topAnchor.constraint(equalTo: topAnchor),
-            grid.bottomAnchor.constraint(equalTo: bottomAnchor),
+            grid.leadingAnchor.constraint(equalTo: document.leadingAnchor),
+            grid.trailingAnchor.constraint(equalTo: document.trailingAnchor),
+            grid.topAnchor.constraint(equalTo: document.topAnchor),
+            grid.bottomAnchor.constraint(equalTo: document.bottomAnchor),
+            document.topAnchor.constraint(equalTo: clip.topAnchor),
+            document.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+            document.widthAnchor.constraint(equalTo: clip.widthAnchor),
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
+            fit,
         ])
         reapplyTheme()
     }
@@ -38,8 +53,16 @@ final class ConfirmCardShortcuts: NSView, ThemeReapplying {
         for (label, level) in inks { label.textColor = Theme.current.chrome.ink(level) }
     }
 
+    private func name(of action: ReservedChord) -> NSView {
+        let name = label(CommandCatalog.title(for: action), .normal)
+        name.setContentHuggingPriority(.fittingSizeCompression, for: .horizontal)
+        return name
+    }
+
     private func keys(_ chord: Chord?) -> NSView {
-        chord.map { KeycapView(shortcut: $0.displayGlyph) } ?? label("Not set", .muted)
+        let keys = chord.map { KeycapView(shortcut: $0.displayGlyph) } ?? label("Not set", .muted)
+        keys.setContentHuggingPriority(.required, for: .horizontal)
+        return keys
     }
 
     private func label(_ text: String, _ level: ChromeTheme.InkLevel) -> NSTextField {

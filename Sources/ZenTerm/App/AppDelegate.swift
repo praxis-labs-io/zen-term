@@ -56,7 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return true
         })
     private var controlResponder: ControlResponder?
-    private let keys = KeyInterceptor(keepsLocal: { ($0.window ?? NSApp?.keyWindow) is ShowcaseWindow })
+    private let keys = KeyInterceptor(keepsLocal: { keepsOwnKeys($0.window ?? NSApp?.keyWindow) })
     private var navSocket: NavSocketServer?
     private var controlSocket: ControlServer?
     private var quitConfirmPending = false
@@ -516,6 +516,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if wc.window.isMiniaturized { wc.window.deminiaturize(nil) }
         wc.window.makeKeyAndOrderFront(nil)
     }
+
+    // A file panel has shortcuts of its own, such as the one that shows hidden files.
+    private static func keepsOwnKeys(_ window: NSWindow?) -> Bool { window is ShowcaseWindow || window is NSSavePanel }
 
     private func keyTarget() -> (any KeyTarget)? {
         #if DEBUG
