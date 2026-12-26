@@ -50,8 +50,7 @@ enum IconCatalog {
     static func displayName(_ symbol: String) -> String {
         if let name = displayOverrides[symbol] { return name }
         let stem = trimmingFillSuffix(symbol)
-        let spaced = stem.replacingOccurrences(of: ".", with: " ")
-        return spaced.prefix(1).uppercased() + spaced.dropFirst()
+        return stem.split(separator: ".").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
     }
 
     private static func trimmingFillSuffix(_ symbol: String) -> String {
@@ -93,10 +92,10 @@ enum IconCatalog {
         "list.bullet.clipboard": "Checklist",
         "magnifyingglass": "Search",
         "folder": "Files",
-        "folder.badge.gearshape": "Config dir",
+        "folder.badge.gearshape": "Config Dir",
         "envelope": "Email",
         "bubble.left.and.bubble.right": "Chat",
-        "paperplane": "HTTP client",
+        "paperplane": "HTTP Client",
         "lock": "Secrets",
         "key": "Keys",
         "shield": "Security",
@@ -106,20 +105,24 @@ enum IconCatalog {
         "waveform": "Music",
         "rectangle.3.group": "Panes",
         "square.grid.2x2": "Dashboard",
+        "desktopcomputer": "Desktop",
+        "laptopcomputer": "Laptop",
+        "server.rack": "Server",
+        "macmini": "Mac mini",
         "github": "GitHub",
         "neovim": "Neovim",
         "openai": "OpenAI",
         "opencode": "OpenCode",
         "sqlite": "SQLite",
         "square.fill.on.square": "Float",
-        "apple.terminal.on.rectangle": "Terminal window",
+        "apple.terminal.on.rectangle": "Terminal Window",
         "chevron.left.forwardslash.chevron.right": "Code",
         "wrench.and.screwdriver": "Tools",
         "slider.horizontal.3": "Controls",
-        "chart.line.uptrend.xyaxis": "Line chart",
+        "chart.line.uptrend.xyaxis": "Line Chart",
         "filemenu.and.selection": "Outline",
-        "arrow.triangle.branch": "Git branch",
-        "arrow.triangle.pull": "Pull request",
+        "arrow.triangle.branch": "Git Branch",
+        "arrow.triangle.pull": "Pull Request",
         "plus.forwardslash.minus": "Diff",
         "note.text": "Notes",
         "htop": "htop",

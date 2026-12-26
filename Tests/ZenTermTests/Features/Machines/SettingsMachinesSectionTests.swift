@@ -100,6 +100,18 @@ struct SettingsMachinesSectionTests {
         #expect(texts(in: try #require(rows(in: detail).first)).contains("laptop"))
     }
 
+    @Test func movingARow_reordersTheMachines_andNeverPassesThisMac() throws {
+        let order = MachineOrder(defaults: try TemporaryDefaults.make())
+        let section = SettingsMachinesSection(cards: cards(), order: order) { order.arranged([air, box]) }
+        let detail = section.makeDetailView()
+
+        try #require(rows(in: detail).first).onMoveUp?()
+        #expect(rows(in: detail).map(\.machineID) == ["c1", "c2"])
+
+        try #require(rows(in: detail).first).onMoveDown?()
+        #expect(rows(in: detail).map(\.machineID) == ["c2", "c1"])
+    }
+
     @Test func choosingARow_opensThatMachinesForm() throws {
         let shown = Shown()
         let section = SettingsMachinesSection(cards: cards(shown, listing: [air, box])) { [air, box] }

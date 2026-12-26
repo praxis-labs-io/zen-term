@@ -55,19 +55,26 @@ final class IconCatalogTests: XCTestCase {
     func test_displayName_humanizesOrOverrides() {
         XCTAssertEqual(IconCatalog.displayName("spotify"), "Spotify")
         XCTAssertEqual(IconCatalog.displayName("play.rectangle"), "Run")
-        XCTAssertEqual(IconCatalog.displayName("paperplane"), "HTTP client")
+        XCTAssertEqual(IconCatalog.displayName("paperplane"), "HTTP Client")
         XCTAssertEqual(IconCatalog.displayName("cpu"), "CPU")
         XCTAssertEqual(IconCatalog.displayName("openai"), "OpenAI", "humanizes to \"Openai\" on its own")
         XCTAssertEqual(IconCatalog.displayName("sqlite"), "SQLite")
         XCTAssertEqual(IconCatalog.displayName("htop"), "htop", "the tool spells its own name lowercase")
     }
 
+    func test_displayName_namesTheMachineSymbols() {
+        XCTAssertEqual(IconCatalog.displayName("laptopcomputer"), "Laptop")
+        XCTAssertEqual(IconCatalog.displayName("desktopcomputer"), "Desktop")
+        XCTAssertEqual(IconCatalog.displayName("server.rack"), "Server")
+        XCTAssertEqual(IconCatalog.displayName("macmini"), "Mac mini", "Apple spells mini lowercase")
+    }
+
     func test_displayName_dropsATrailingFillFromACustomSymbol() {
         XCTAssertEqual(IconCatalog.displayName("heart.fill"), "Heart")
-        XCTAssertEqual(IconCatalog.displayName("circle.inset.filled"), "Circle inset")
+        XCTAssertEqual(IconCatalog.displayName("circle.inset.filled"), "Circle Inset")
         XCTAssertEqual(IconCatalog.displayName("airplane"), "Airplane", "no suffix → untouched")
         XCTAssertEqual(
-            IconCatalog.displayName("externaldrive.fill.badge.plus"), "Externaldrive fill badge plus",
+            IconCatalog.displayName("externaldrive.fill.badge.plus"), "Externaldrive Fill Badge Plus",
             "only a trailing marker goes; a mid-name .fill is part of the symbol")
     }
 
@@ -86,7 +93,7 @@ final class IconCatalogTests: XCTestCase {
     }
 
     func test_droppedIcons_keepTheirLabels() {
-        XCTAssertEqual(IconCatalog.displayName("apple.terminal.on.rectangle"), "Terminal window")
+        XCTAssertEqual(IconCatalog.displayName("apple.terminal.on.rectangle"), "Terminal Window")
         XCTAssertEqual(IconCatalog.displayName("slider.horizontal.3"), "Controls")
         XCTAssertEqual(IconCatalog.displayName("plus.forwardslash.minus"), "Diff")
         XCTAssertEqual(IconCatalog.displayName("envelope"), "Email", "the metaphor is mail, not the object")
