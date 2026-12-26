@@ -110,6 +110,29 @@ struct TabBarRenderTests {
         #expect(tooltips[1].shortcut == nil)
     }
 
+    @Test func contextMenuActionsTargetTheClickedTabWithoutSelectingIt() throws {
+        var selected: [TabID] = []
+        var renamed: [TabID] = []
+        var closed: [TabID] = []
+        let bar = TabBarView(
+            onSelect: { selected.append($0) }, onClose: { closed.append($0) }, onRename: { renamed.append($0) })
+        bar.render([item(1, "active", index: 1, active: true), item(2, "inactive", index: 2)])
+        let event = try #require(
+            NSEvent.mouseEvent(
+                with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let menu = try #require(bar.chips[1].menu(for: event))
+        let rename = menu.indexOfItem(withTitle: "Rename Tab")
+        let close = menu.indexOfItem(withTitle: "Close Tab")
+        try #require(rename >= 0 && close >= 0)
+        menu.performActionForItem(at: rename)
+        menu.performActionForItem(at: close)
+
+        #expect(selected.isEmpty)
+        #expect(renamed == [TabID(2)])
+        #expect(closed == [TabID(2)])
+    }
+
     @Test func onlyTheMiddleButtonCloses() {
         #expect(TerminalTabChip.closesOn(mouseButton: 2))
         #expect(!TerminalTabChip.closesOn(mouseButton: 0))

@@ -19,6 +19,10 @@ final class TerminalTabChip: TabChip {
     }
     let dragHandle = DragHandle()
     private var press = TabChipPress()
+    private var renameField: InlineRenameField?
+
+    var isRenaming: Bool { renameField != nil }
+    override var showsClose: Bool { super.showsClose && !isRenaming }
     private lazy var tooltip = TooltipHost(label: "") { [weak self] in
         guard let self, self.tabIndex <= 9 else { return nil }
         return CommandCatalog.spec(for: .selectTab(self.tabIndex)).shortcut
@@ -69,7 +73,7 @@ final class TerminalTabChip: TabChip {
 
     override func hoverDidChange() {
         super.hoverDidChange()
-        guard showsHover, let path = directoryLabel else { return tooltip.hide(from: self) }
+        guard !isRenaming, showsHover, let path = directoryLabel else { return tooltip.hide(from: self) }
         tooltip.label = path
         tooltip.show(from: self)
     }
@@ -78,6 +82,7 @@ final class TerminalTabChip: TabChip {
 
     override func mouseDown(with event: NSEvent) {
         tooltip.dismiss()
+        if event.modifierFlags.contains(.control) { return showMenu(with: event) }
         let isSecond = isSecondClickOfOwnPair(event)
         press.begin(isSecondOfPair: isSecond)
         if isSecond {
@@ -89,6 +94,66 @@ final class TerminalTabChip: TabChip {
 
     override func mouseUp(with event: NSEvent) {
         if press.end(inside: bounds.contains(convert(event.locationInWindow, from: nil))) { onClick() }
+    }
+
+    override func rightMouseDown(with event: NSEvent) { showMenu(with: event) }
+
+    private func showMenu(with event: NSEvent) {
+        tooltip.dismiss()
+        guard let menu = menu(for: event) else { return }
+        NSMenu.popUpContextMenu(menu, with: event, for: self)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(tabMenuItem("Rename Tab", action: #selector(renameFromMenu)))
+        menu.addItem(tabMenuItem("Close Tab", action: #selector(closeFromMenu), enabled: isClosable))
+        return menu
+    }
+
+    private func tabMenuItem(_ title: String, action: Selector, enabled: Bool = true) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.isEnabled = enabled
+        return item
+    }
+
+    @objc private func renameFromMenu() { onDoubleClick() }
+    @objc private func closeFromMenu() { onClose() }
+
+    func beginRename(placeholder: String, onFinish: @escaping (String?, Bool) -> Void) {
+        if let renameField { return renameField.focus() }
+        tooltip.dismiss()
+        let field = InlineRenameField(
+            title: title, placeholder: placeholder, font: Self.chipFont, alignment: process == nil ? .center : .left
+        ) { [weak self] name, refocus in
+            guard let self else { return }
+            self.renameField?.removeFromSuperview()
+            self.renameField = nil
+            self.label.isHidden = false
+            self.restyle()
+            onFinish(name, refocus)
+        }
+        renameField = field
+        label.isHidden = true
+        addSubview(field)
+        restyle()
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        field.focus()
+    }
+
+    func cancelRename() { renameField?.cancel() }
+
+    override func layout() {
+        super.layout()
+        renameField?.frame = label.convert(label.bounds, to: self)
+    }
+
+    override func reapplyTheme() {
+        super.reapplyTheme()
+        renameField?.reapplyTheme()
     }
 
     override func accessibilityPerformPress() -> Bool {

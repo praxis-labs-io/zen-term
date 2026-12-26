@@ -960,7 +960,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     // One surface reports focused: the focused one in the key window's active tab, as libghostty's own apprt does.
     private func syncWindowFocus() {
-        let holdsKeyFocus = windowIsKey && !sidebar.hasFocus && !sidebar.lead.isPopoverOpen
+        let holdsKeyFocus = windowIsKey && !sidebar.hasFocus && !sidebar.lead.isPopoverOpen && !tabBar.isRenaming
         activeController?.setFocusBorderVisible(holdsKeyFocus && !sidebar.isRevealed)
         for controller in allTabControllers {
             controller.setHoldsKeyFocus(holdsKeyFocus && controller === activeController)
@@ -1144,20 +1144,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func openRenameTab(_ id: TabID) {
         guard let controller = controller(id), !offline.refuses(workspace(of: id), .rename) else { return }
         forms.cancelConfirm()
-        if modal?.kind == .renameTab {
-            closeModal()
-            return
-        }
         if modal != nil { closeModal() }
-        let overlay = RenameOverlay(
-            title: "Rename Tab", current: controller.title, placeholder: controller.liveTitle,
-            onSubmit: { [weak self] name in
-                guard let self else { return }
-                if !offline.refuses(workspace(of: id), .rename) { renameTab(id, to: name) }
-                closeModal()
-            },
-            onCancel: { [weak self] in self?.closeModal() })
-        presentModal(overlay, kind: .renameTab, answering: id)
+        endModes()
+        tabBar.beginRename(id, placeholder: controller.liveTitle) { [weak self] name, refocus in
+            guard let self else { return }
+            if let name, !offline.refuses(workspace(of: id), .rename) { renameTab(id, to: name) }
+            if refocus { restoreFocusToActive() } else { syncWindowFocus() }
+        }
+        syncWindowFocus()
     }
 
     func renameTab(_ id: TabID, to name: String) {
@@ -1173,15 +1167,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         else { return }
         forms.cancelConfirm()
         if modal != nil { closeModal() }
-        let overlay = RenameOverlay(
-            title: "Rename Workspace", current: workspace.name, placeholder: workspace.givenName,
-            onSubmit: { [weak self, weak workspace] name in
-                guard let self else { return }
-                if !offline.refuses(workspace, .rename) { renameWorkspace(id, to: name) }
-                closeModal()
-            },
-            onCancel: { [weak self] in self?.closeModal() })
-        presentModal(overlay, kind: .renameWorkspace)
+        endModes()
+        sidebar.beginRename(id, placeholder: workspace.givenName) { [weak self, weak workspace] name in
+            guard let self, let workspace, !offline.refuses(workspace, .rename) else { return }
+            renameWorkspace(id, to: name)
+        }
     }
 
     @discardableResult

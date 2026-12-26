@@ -449,7 +449,7 @@
 #   move_pane_to_float  (no default binding; the focused pane goes to a float of the agent that
 #                        started it, while that agent runs, and closes with it. Also a button in
 #                        the pane's header)
-#   rename_tab          (no default binding; double-click a tab, or use the palette)
+#   rename_tab          (no default binding; double-click a tab, right-click it, or use the palette)
 #   toggle_sidebar  toggle_bottom_drawer  toggle_right_drawer  toggle_focus_mode  fill_screen
 #   focus_sidebar       (no default binding; ⌘⌥← past the leftmost pane gets there too)
 #   peek_sidebar        (shows a collapsed sidebar over the panes, as resting at the left
@@ -497,6 +497,9 @@
 #   new_page_tab  new_page_left  new_page_right  new_page_up
 #   new_page_down   (no default binding; also in the command palette)
 #   clear_page_history  (no default binding; also in the command palette and Edit menu)
+#
+# Rename in the tab or sidebar label. Return saves, Escape cancels, and an
+# empty name restores the automatic title or name.
 #
 # Defaults (uncomment to change; these are what ships):
 # keybind = split_vertical=cmd+d                 # a new pane to the right

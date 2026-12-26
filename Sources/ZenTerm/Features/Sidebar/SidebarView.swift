@@ -418,7 +418,8 @@ final class SidebarView: NSView, ThemeReapplying {
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
         var removedFocusedRow = false
         for (id, row) in rows where byID[id]?.variant != row.variant {
-            removedFocusedRow = removedFocusedRow || KeyboardFocus.isFocused(row, in: window)
+            removedFocusedRow = removedFocusedRow || row.isRenamingTitle || KeyboardFocus.isFocused(row, in: window)
+            row.cancelRenamingTitle()
             if rowMenu.anchor === row { rowMenu.close() }
             row.removeFromSuperview()
             rows[id] = nil
@@ -453,6 +454,10 @@ final class SidebarView: NSView, ThemeReapplying {
             }
         }
         if crossesAFold { fillSlide.placeInPlace(apply) } else { apply() }
+        if let renamingRow, !isShown(renamingRow) {
+            cancelRename()
+            removedFocusedRow = true
+        }
         if activeRow != previouslyActive { revealActiveRow() }
         let foldedFocus = sections.contains { section in
             section.rows.contains { !section.shows($0) && KeyboardFocus.isFocused($0, in: window) }
@@ -613,6 +618,7 @@ final class SidebarView: NSView, ThemeReapplying {
     override func viewDidHide() {
         super.viewDidHide()
         rowMenu.close()
+        cancelRename()
     }
 
     private func isMenuOpen(on row: ListRow?) -> Bool { rowMenu.isOpen && row != nil && rowMenu.anchor === row }
@@ -621,8 +627,29 @@ final class SidebarView: NSView, ThemeReapplying {
         if isMenuOpen(on: row) { rowMenu.moveHighlight(delta) } else { moveFocus(delta) }
     }
 
+    private var renamingRow: SidebarRowID?
+
+    func beginRename(_ id: SidebarRowID, placeholder: String, onSubmit: @escaping (String) -> Void) {
+        guard isShown(id), let row = rows[id] else { return }
+        if renamingRow != id { cancelRename() }
+        layoutSubtreeIfNeeded()
+        scroll.reveal(row)
+        renamingRow = id
+        row.beginRenamingTitle(placeholder: placeholder) { [weak self] name, refocus in
+            guard let self else { return }
+            self.renamingRow = nil
+            if let name { onSubmit(name) }
+            if refocus { self.focusRow(id) }
+            self.onFocusChanged?()
+        }
+        onFocusChanged?()
+    }
+
+    func cancelRename() { renamingRow.flatMap { rows[$0] }?.cancelRenamingTitle() }
+
     var hasFocus: Bool {
-        updateCard?.holdsKeyboardFocus == true || focusStops.contains { KeyboardFocus.isFocused($0, in: window) }
+        renamingRow != nil || updateCard?.holdsKeyboardFocus == true
+            || focusStops.contains { KeyboardFocus.isFocused($0, in: window) }
     }
 
     var agentsSectionHasFocus: Bool {
