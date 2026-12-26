@@ -484,12 +484,14 @@ final class GhosttyHostView: NSView {
         return GhosttyInput.key(surfacePtr, key)
     }
 
-    // A ⌃-click is the menu's right-click only while no program tracks the mouse, and its release has to match.
+    // A ⌃-click is the menu's right-click unless it is the program's, and a release has to match its press.
     private var isControlClick = false
+    private var rightClickMods = GHOSTTY_MODS_NONE
 
     override func mouseDown(with event: NSEvent) {
         isControlClick =
-            event.modifierFlags.contains(.control) && surfacePtr.map(ghostty_surface_mouse_captured) == false
+            event.modifierFlags.contains(.control)
+            && (surfacePtr.map(ghostty_surface_mouse_captured) == false || owner?.menuComesBeforeProgram == true)
         if isControlClick { return pressRight(event, holding: 0) }
         pressPointer(0, event)
         owner?.reportFocusWanted()
@@ -513,12 +515,13 @@ final class GhosttyHostView: NSView {
 
     override func rightMouseUp(with event: NSEvent) { releaseRight(event, holding: 1) }
 
-    // libghostty answers whether the program took the press. The menu is for one it left.
+    // libghostty answers whether the program took the press, and Shift takes it back. The menu is for one it left.
     private func pressRight(_ event: NSEvent, holding button: Int) {
         pressPointer(button, event)
         guard let surfacePtr else { return super.rightMouseDown(with: event) }
-        guard !GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT, event.ghosttyMods)
-        else { return }
+        rightClickMods = owner?.menuComesBeforeProgram == true ? GHOSTTY_MODS_SHIFT : GHOSTTY_MODS_NONE
+        let mods = ghostty_input_mods_e(event.ghosttyMods.rawValue | rightClickMods.rawValue)
+        guard !GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT, mods) else { return }
         let link = linkPointer.link(at: canvasPoint(event.locationInWindow), restoring: event.ghosttyMods)
         owner?.reportMenuWanted(at: event.locationInWindow, link: link)
     }
@@ -526,7 +529,8 @@ final class GhosttyHostView: NSView {
     private func releaseRight(_ event: NSEvent, holding button: Int) {
         pointerGate.release(button)
         guard let surfacePtr else { return super.rightMouseUp(with: event) }
-        GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT, event.ghosttyMods)
+        let mods = ghostty_input_mods_e(event.ghosttyMods.rawValue | rightClickMods.rawValue)
+        GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT, mods)
         settleSkippedExit(event)
     }
 

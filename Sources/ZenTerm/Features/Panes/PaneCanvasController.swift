@@ -1229,6 +1229,9 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, heldLink link: HeldLink) {
         onSurfaceEvent?(s, .heldLink(link))
     }
+    func surfaceMenuComesBeforeProgram(_ s: TerminalSurface) -> Bool {
+        surfaceID(of: s).map { running($0, s).isAgent } == true
+    }
     func surface(_ s: TerminalSurface, wantsMenuAt point: CGPoint, link: TerminalLink?) {
         onSurfaceEvent?(s, .menuWanted(at: point, link: link))
     }

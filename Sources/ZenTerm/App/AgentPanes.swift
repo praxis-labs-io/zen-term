@@ -20,7 +20,7 @@ enum AgentPanes {
         _ id: SurfaceID, _ surface: TerminalSurface, in coordinator: WindowAttentionCoordinator
     ) -> PaneIdentity.Running {
         guard let name = coordinator.liveAgent(id)?.name else { return PaneIdentity.running(in: surface) }
-        return PaneIdentity.Running(process: ProcessIcon.forAgent(name), name: name)
+        return PaneIdentity.Running(process: ProcessIcon.forAgent(name), name: name, isAgent: true)
     }
 
     static func task(_ id: SurfaceID, in coordinator: WindowAttentionCoordinator) -> String? {

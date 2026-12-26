@@ -13,6 +13,8 @@ final class GhosttySecondaryClickTests: SurfaceHostSuite {
             case menu(link: String?)
         }
         var events: [Event] = []
+        var menuComesFirst = false
+        func surfaceMenuComesBeforeProgram(_ s: TerminalSurface) -> Bool { menuComesFirst }
         func surfaceWantsFocus(_ s: TerminalSurface) { events.append(.focus) }
         func surface(_ s: TerminalSurface, wantsMenuAt point: CGPoint, link: TerminalLink?) {
             events.append(.menu(link: link?.text))
@@ -88,5 +90,13 @@ final class GhosttySecondaryClickTests: SurfaceHostSuite {
         try click(.control, column: 8, on: surface)
         await awaitText("[<16;9;1M", on: surface)
         #expect(recorder.events == [.focus], "a tracked ⌃-click stays the program's left click")
+
+        recorder.events = []
+        recorder.menuComesFirst = true
+        try click(.right, column: 8, on: surface)
+        try click(.control, column: 8, on: surface)
+        #expect(recorder.events == [.focus, onLink, .focus, onLink], "an agent's pane opens the menu over the program")
+        let reports = surface.text(lastLines: 100)?.components(separatedBy: "[<2;").count
+        #expect(reports == 3, "the program saw the first right-click's press and release, and neither of these")
     }
 }

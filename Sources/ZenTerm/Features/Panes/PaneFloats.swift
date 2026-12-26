@@ -207,6 +207,9 @@ extension PaneFloats: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, heldLink link: HeldLink) {
         presenter?.surface(s, heldLink: link)
     }
+    func surfaceMenuComesBeforeProgram(_ s: TerminalSurface) -> Bool {
+        presenter?.surfaceMenuComesBeforeProgram(s) == true
+    }
     func surface(_ s: TerminalSurface, wantsMenuAt point: CGPoint, link: TerminalLink?) {
         presenter?.surface(s, wantsMenuAt: point, link: link)
     }

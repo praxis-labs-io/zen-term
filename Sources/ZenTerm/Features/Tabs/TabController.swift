@@ -2100,6 +2100,9 @@ extension TabController: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, heldLink link: HeldLink) {
         relay(s, .heldLink(link))
     }
+    func surfaceMenuComesBeforeProgram(_ s: TerminalSurface) -> Bool {
+        drawerEdge(showing: s).flatMap { drawers[$0]?.surfaceID }.map { running($0, s).isAgent } == true
+    }
     func surface(_ s: TerminalSurface, wantsMenuAt point: CGPoint, link: TerminalLink?) {
         relay(s, .menuWanted(at: point, link: link))
     }
