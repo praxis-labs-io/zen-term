@@ -1843,6 +1843,13 @@ final class TabController: NSObject {
             })
     }
 
+    private func canvasInset(from edge: DrawerEdge) -> CGFloat {
+        switch edge {
+        case .bottom: content.isFlipped ? content.bounds.maxY - canvas.frame.maxY : canvas.frame.minY
+        case .right: content.bounds.maxX - canvas.frame.maxX
+        }
+    }
+
     private func animateBottomDrawer(opening: Bool) {
         guard let bottomPanel = bottomDrawerPanel else {
             relayoutPanels()
@@ -1851,11 +1858,11 @@ final class TabController: NSObject {
         content.layoutSubtreeIfNeeded()
         let target = max(0, content.bounds.height * bottomDrawerRatio)
         let slide = target + ChromeMetrics.panelGap
+        let start = Motion.isSlidingDrawer(bottomPanel) ? -canvasInset(from: .bottom) : opening ? 0 : -slide
 
         NSLayoutConstraint.deactivate(tileConstraints)
         setAttached(bottomPanel, true)
-        let canvasBottomC = canvas.bottomAnchor.constraint(
-            equalTo: content.bottomAnchor, constant: opening ? 0 : -slide)
+        let canvasBottomC = canvas.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: start)
         let drawerHeight = bottomPanel.heightAnchor.constraint(equalToConstant: target)
         drawerHeight.priority = .defaultHigh
         var cs: [NSLayoutConstraint] = [
@@ -1905,11 +1912,11 @@ final class TabController: NSObject {
         content.layoutSubtreeIfNeeded()
         let target = max(0, content.bounds.width * rightDrawerRatio)
         let slide = target + ChromeMetrics.panelGap
+        let start = Motion.isSlidingDrawer(rightPanel) ? -canvasInset(from: .right) : opening ? 0 : -slide
 
         NSLayoutConstraint.deactivate(tileConstraints)
         setAttached(rightPanel, true)
-        let canvasTrailingC = canvas.trailingAnchor.constraint(
-            equalTo: content.trailingAnchor, constant: opening ? 0 : -slide)
+        let canvasTrailingC = canvas.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: start)
         let drawerWidth = rightPanel.widthAnchor.constraint(equalToConstant: target)
         drawerWidth.priority = .defaultHigh
         var cs: [NSLayoutConstraint] = [
@@ -1927,7 +1934,7 @@ final class TabController: NSObject {
                 equalTo: content.heightAnchor, multiplier: bottomDrawerRatio)
             height.priority = .defaultHigh
             let trailing = bottomPanel.trailingAnchor.constraint(
-                equalTo: content.trailingAnchor, constant: opening ? 0 : -slide)
+                equalTo: content.trailingAnchor, constant: start)
             bottomTrailingC = trailing
             cs += [
                 bottomPanel.leadingAnchor.constraint(equalTo: content.leadingAnchor),

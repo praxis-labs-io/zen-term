@@ -204,9 +204,11 @@ enum Motion {
         let parked = CATransform3DMakeTranslation(parkOffset.dx, parkOffset.dy, 0)
         let restT = opening ? CATransform3DIdentity : parked
         panel.wantsLayer = true
+        let interrupted = isSlidingDrawer(panel) ? panel.layer?.presentation()?.transform : nil
         panel.layer?.transform = restT
         let slideAnim = CABasicAnimation(keyPath: "transform")
-        slideAnim.fromValue = NSValue(caTransform3D: opening ? parked : CATransform3DIdentity)
+        slideAnim.fromValue = NSValue(
+            caTransform3D: interrupted ?? (opening ? parked : CATransform3DIdentity))
         slideAnim.toValue = NSValue(caTransform3D: restT)
         slideAnim.duration = pageSlideDuration
         slideAnim.timingFunction = landingTiming
