@@ -398,10 +398,10 @@ final class PaneCanvasControllerTests {
         holdLikeAWindow(restored, NSSize(width: 1600, height: 1200))
         let left = try #require(restored.paneFrames().first { $0.value.minX == 0 }?.key)
 
-        #expect(restored.resize(token: left, axis: .vertical, to: .points(732)))
+        #expect(restored.resize(token: left, axis: .vertical, to: .points(900)))
         restored.canvasView.layoutSubtreeIfNeeded()
 
-        #expect(abs((restored.paneFrames()[left]?.width ?? 0) - 732) <= 1)
+        #expect(abs((restored.paneFrames()[left]?.width ?? 0) - 900) <= 1)
         for frame in restored.paneFrames().values { #expect(frame.width >= PaneFloor.width - 0.5) }
     }
 
@@ -609,14 +609,14 @@ final class PaneCanvasControllerTests {
         layout()
         let b = try #require(controller.focusedPaneToken)
         controller.split(.vertical)
-        holdLikeAWindow(controller, NSSize(width: 1232, height: 800))
+        holdLikeAWindow(controller, NSSize(width: 900, height: 800))
         let c = try #require(controller.focusedPaneToken)
         #expect(!controller.hasRoomToSplit(token: c, axis: .vertical))
         let before = (a: width(a), c: width(c))
 
         controller.resize(.left)
 
-        #expect(width(c) > before.c + 20)
+        #expect(width(c) > before.c + 15)
         #expect(abs(width(b) - PaneFloor.width) <= 1)
         #expect(abs((before.a - width(a)) - (width(c) - before.c)) <= 1)
     }

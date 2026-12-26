@@ -121,7 +121,7 @@ final class TabRearrangeTests {
     }
 
     @Test func aChangeThatPutsAPaneUnderItsFloorIsRefused_withAToast() throws {
-        mounted.resize(to: NSSize(width: 1200, height: 1000))
+        mounted.resize(to: NSSize(width: 900, height: 1000))
         tab.focusPane(token: try token("c"))
 
         tab.rearrange(.moveLeft)

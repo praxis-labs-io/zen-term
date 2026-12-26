@@ -39,38 +39,38 @@ struct DividerMoveTests {
         let tree = pairOnTheRight()
 
         let right = try #require(tree.movingDivider(of: outer, to: 0.99, gap: gap, extentOf: drawn(2000)))
-        #expect(try abs(extents(right, extent: 2000).inner - (320 + gap + 320)) < 1e-9)
+        #expect(try abs(extents(right, extent: 2000).inner - (240 + gap + 240)) < 1e-9)
         let left = try #require(tree.movingDivider(of: outer, to: 0.01, gap: gap, extentOf: drawn(2000)))
-        #expect(try abs(extents(left, extent: 2000).outer - (320 + gap / 2)) < 1e-9)
+        #expect(try abs(extents(left, extent: 2000).outer - (240 + gap / 2)) < 1e-9)
         let middle = try #require(tree.movingDivider(of: outer, to: 0.4, gap: gap, extentOf: drawn(2000)))
         #expect(try abs(#require(middle.ratio(of: outer)) - 0.4) < 1e-9)
     }
 
     @Test func aDividerBetweenTwoPanesAtTheirFloors_takesRoomFromThePanePastThem() throws {
         let tree = pairOnTheRight()
-        #expect(try abs(extents(tree, extent: 1232).inner - 648) < 1e-9)
+        #expect(try abs(extents(tree, extent: 900).inner - 488) < 1e-9)
 
-        let moved = try #require(tree.movingDivider(of: inner, to: 0.5 - 100 / 648, gap: gap, extentOf: drawn(1232)))
+        let moved = try #require(tree.movingDivider(of: inner, to: 0.5 - 100 / 488, gap: gap, extentOf: drawn(900)))
 
-        let after = try extents(moved, extent: 1232)
-        #expect(abs(after.inner - 748) < 1e-9)
-        #expect(abs(after.innerRatio * after.inner - gap / 2 - 320) < 1e-9)
+        let after = try extents(moved, extent: 900)
+        #expect(abs(after.inner - 588) < 1e-9)
+        #expect(abs(after.innerRatio * after.inner - gap / 2 - 240) < 1e-9)
     }
 
     @Test func aPushedPane_stopsWhenThePanePastItMeetsItsFloor() throws {
-        let moved = try #require(pairOnTheRight().movingDivider(of: inner, to: -5, gap: gap, extentOf: drawn(1232)))
+        let moved = try #require(pairOnTheRight().movingDivider(of: inner, to: -5, gap: gap, extentOf: drawn(900)))
 
-        #expect(try abs(extents(moved, extent: 1232).outer - gap / 2 - 320) < 1e-9)
-        #expect(moved.movingDivider(of: inner, to: -5, gap: gap, extentOf: drawn(1232)) == nil)
+        #expect(try abs(extents(moved, extent: 900).outer - gap / 2 - 240) < 1e-9)
+        #expect(moved.movingDivider(of: inner, to: -5, gap: gap, extentOf: drawn(900)) == nil)
     }
 
     @Test func aDividerPushesTheOtherWay_andDownAStack() throws {
-        let right = try #require(pairOnTheLeft().movingDivider(of: inner, to: 5, gap: gap, extentOf: drawn(1232)))
-        #expect(try abs(1232 - extents(right, extent: 1232).outer - gap / 2 - 320) < 1e-9)
+        let right = try #require(pairOnTheLeft().movingDivider(of: inner, to: 5, gap: gap, extentOf: drawn(900)))
+        #expect(try abs(900 - extents(right, extent: 900).outer - gap / 2 - 240) < 1e-9)
 
         let up = try #require(
-            pairOnTheRight(axis: .horizontal).movingDivider(of: inner, to: -5, gap: gap, extentOf: drawn(870)))
-        #expect(try abs(extents(up, extent: 870).outer - gap / 2 - 240) < 1e-9)
+            pairOnTheRight(axis: .horizontal).movingDivider(of: inner, to: -5, gap: gap, extentOf: drawn(600)))
+        #expect(try abs(extents(up, extent: 600).outer - gap / 2 - 160) < 1e-9)
     }
 
     @Test func aDividerWithRoomOnBothSides_leavesTheOuterRatioAsStored() throws {
@@ -101,9 +101,9 @@ struct DividerMoveTests {
     }
 
     @Test func nothingMoves_whenTheFloorsDoNotFit_orTheSplitIsMissing() {
-        #expect(pairOnTheRight().movingDivider(of: inner, to: 0.4, gap: gap, extentOf: drawn(975)) == nil)
-        #expect(pairOnTheRight().shownSplit(inner, gap: gap, extentOf: drawn(975)) == nil)
-        #expect(pairOnTheRight().shownSplit(inner, gap: gap, extentOf: drawn(976)) != nil)
+        #expect(pairOnTheRight().movingDivider(of: inner, to: 0.4, gap: gap, extentOf: drawn(735)) == nil)
+        #expect(pairOnTheRight().shownSplit(inner, gap: gap, extentOf: drawn(735)) == nil)
+        #expect(pairOnTheRight().shownSplit(inner, gap: gap, extentOf: drawn(736)) != nil)
         #expect(pairOnTheRight().movingDivider(of: SplitID(9), to: 0.4, gap: gap, extentOf: drawn(2000)) == nil)
     }
 
@@ -115,11 +115,11 @@ struct DividerMoveTests {
         let pair = PaneNode.split(id: inner, axis: .vertical, ratio: 0.5, a: leaf(5), b: leaf(6))
         let stacked = PaneNode.split(id: SplitID(4), axis: .horizontal, ratio: 0.5, a: row, b: pair)
 
-        let rows = tree(stacked).movingDivider(of: inner, to: 0.4, gap: gap) { _ in 1200 }
+        let rows = tree(stacked).movingDivider(of: inner, to: 0.4, gap: gap) { _ in 900 }
         #expect(abs((rows?.ratio(of: inner) ?? 0) - 0.4) < 1e-9)
 
         let beside = tree(.split(id: outer, axis: .vertical, ratio: 0.2, a: leaf(7), b: stacked))
-        let nested = beside.movingDivider(of: inner, to: 0.4, gap: gap) { $0 == self.outer ? 1500 : 1172 }
+        let nested = beside.movingDivider(of: inner, to: 0.4, gap: gap) { $0 == self.outer ? 1148 : 900 }
         #expect(abs((nested?.ratio(of: inner) ?? 0) - 0.4) < 1e-9)
         #expect(nested?.ratio(of: outer) == 0.2)
     }

@@ -15,7 +15,7 @@ final class TabShortDragTests {
         tab.split(.horizontal)
         tab.split(.horizontal)
         mounted.settle()
-        mounted.resize(to: NSSize(width: 1468, height: 912))
+        mounted.resize(to: NSSize(width: 1468, height: 592))
         mounted.settle()
         tab.onPaneDrop = { [weak tab = mounted.tab] in tab?.place(pane: $0, at: $1, focusing: true) }
     }
@@ -34,7 +34,7 @@ final class TabShortDragTests {
 
     @Test func aShortCancelledDragLeavesEveryRowItsHeight() {
         let before = tab.tiledFrames.map(\.frame)
-        #expect(before.map(\.height) == [408, 240, 240])
+        #expect(before.map(\.height) == [248, 160, 160])
         for (token, frame) in tab.tiledFrames {
             for (dx, dy) in [(7.0, 0.0), (0, 7), (0, -7), (-7, -7), (0, -20), (0, 30)] {
                 let press = CGPoint(x: frame.midX, y: frame.minY + 12)

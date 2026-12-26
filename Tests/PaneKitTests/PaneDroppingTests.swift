@@ -127,7 +127,7 @@ struct PaneDroppingTests {
 
     @Test func aDropWithNoRoomAtTheFloor_isRefused() {
         let tree = Fixture.tree(Fixture.row(1, 0.5, Fixture.leaf(a), Fixture.leaf(b)))
-        let narrow = CGRect(x: 0, y: 0, width: 700, height: 400)
+        let narrow = CGRect(x: 0, y: 0, width: 700, height: 300)
         #expect(tree.drop(new, at: .rootEdge(.left), in: narrow, gap: 8) == .refused)
         #expect(tree.drop(new, at: .edge(of: a, .up), in: narrow, gap: 8) == .refused)
         let tall = CGRect(x: 0, y: 0, width: 700, height: 800)
@@ -139,7 +139,7 @@ struct PaneDroppingTests {
     @Test func aDropInALayoutAlreadyShortOfRoom_isRefused() {
         let tree = Fixture.tree(
             Fixture.row(1, 0.5, Fixture.leaf(a), Fixture.column(2, 0.5, Fixture.leaf(b), Fixture.leaf(c))))
-        let short = CGRect(x: 0, y: 0, width: 600, height: 800)
+        let short = CGRect(x: 0, y: 0, width: 400, height: 800)
         #expect(tree.drop(b, at: .edge(of: c, .down), in: short, gap: 8) == .refused)
     }
 
