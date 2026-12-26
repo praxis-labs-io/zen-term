@@ -78,7 +78,9 @@ nonisolated struct Chord: Hashable, Sendable {
     static func displayed(
         _ action: ReservedChord, in keymap: [Chord: ReservedChord]
     ) -> Chord? {
-        keymap.filter { $0.value == action }.keys.min { $0.configToken < $1.configToken }
+        let chords = keymap.filter { $0.value == action }.keys
+        if case .selectMachine = action, let shifted = chords.first(where: \.shift) { return shifted }
+        return chords.min { $0.configToken < $1.configToken }
     }
 
     static func glyphForSpecialKey(_ keyCode: UInt16) -> String? {

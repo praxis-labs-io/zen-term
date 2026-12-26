@@ -16,6 +16,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     private let servesSurface: (TerminalSurface) -> Bool
     private let yieldFocus: () -> Void
     private let restoreFocus: () -> Void
+    private let restoreFocusSurface: ((SurfaceID?) -> Void)?
     /// Optional: `TabList.activeID` traps on an empty list, and `closeTab` empties it before teardown reads this.
     private let currentTabID: () -> TabID?
     private let makeSurface: () -> TerminalSurface
@@ -85,6 +86,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         servesSurface: @escaping (TerminalSurface) -> Bool = { _ in true },
         yieldFocus: @escaping () -> Void,
         restoreFocus: @escaping () -> Void,
+        restoreFocusSurface: ((SurfaceID?) -> Void)? = nil,
         currentTabID: @escaping () -> TabID? = { nil },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
         startShell: @escaping ToolFloatStart = { _, surface, id, config, _ in startSurfaceNow(surface, id, config, [:])
@@ -101,6 +103,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         self.servesSurface = servesSurface
         self.yieldFocus = yieldFocus
         self.restoreFocus = restoreFocus
+        self.restoreFocusSurface = restoreFocusSurface
         self.currentTabID = currentTabID
         self.makeSurface = makeSurface
         self.startShell = startShell
@@ -179,6 +182,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         }
         return liveFloats.values.first { $0.surface.flatMap(surfaceID(of:)) == id }.map { ($0.spec, $0.tab) }
     }
+
+    func isFloat(_ id: SurfaceID) -> Bool { float(of: id) != nil || shownPaneSurface == id }
 
     private func surfaceID(of surface: TerminalSurface) -> SurfaceID? { idBySurface[ObjectIdentifier(surface)] }
 
@@ -503,7 +508,9 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         if wasShown { activeFloat?.overlay.removeFromSuperview() }
         if wasShown { activeFloat = nil }
         let id = live.surface.flatMap { idBySurface.removeValue(forKey: ObjectIdentifier($0)) }
-        if wasShown { restoreFocus() }
+        if wasShown {
+            if let restoreFocusSurface { restoreFocusSurface(id) } else { restoreFocus() }
+        }
         onStateChanged?()
         onScratchChanged?()
         return PaneInTransit(
@@ -659,7 +666,11 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         }
         if !survives { active.content.terminal.map { release($0, by: .user) } }
         if transition != .swapOut {
-            restoreFocus()
+            if let restoreFocusSurface {
+                restoreFocusSurface(active.content.terminal.flatMap(surfaceID(of:)))
+            } else {
+                restoreFocus()
+            }
             onStateChanged?()
         }
     }
@@ -790,12 +801,15 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         let live = key(showing: s.view).flatMap { liveFloats.removeValue(forKey: $0) }
         let shown = activeFloat.flatMap { s === $0.content.terminal ? $0.overlay : nil }
         guard live != nil || shown != nil else { return }
+        let id = idBySurface[ObjectIdentifier(s)]
         if let shown {
             activeFloat = nil
             shown.animateOut { shown.removeFromSuperview() }
         }
         release(s, token: live?.pane?.token, by: .agent)
-        if shown != nil { restoreFocus() }
+        if shown != nil {
+            if let restoreFocusSurface { restoreFocusSurface(id) } else { restoreFocus() }
+        }
         onStateChanged?()
     }
 

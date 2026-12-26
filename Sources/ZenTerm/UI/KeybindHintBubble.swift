@@ -81,7 +81,7 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
             inputRow.widthAnchor.constraint(equalToConstant: contentWidth),
             previewGroup.widthAnchor.constraint(equalTo: inputRow.widthAnchor),
             previewBox.heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.control),
-            noteLabel.widthAnchor.constraint(equalTo: previewBox.widthAnchor),
+            noteLabel.widthAnchor.constraint(equalTo: inputRow.widthAnchor),
             previewHost.centerXAnchor.constraint(equalTo: previewBox.centerXAnchor),
             previewHost.centerYAnchor.constraint(equalTo: previewBox.centerYAnchor),
             previewHost.leadingAnchor.constraint(

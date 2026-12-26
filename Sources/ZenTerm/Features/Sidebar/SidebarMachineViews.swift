@@ -85,7 +85,7 @@ final class SidebarMachineViews: NSView {
         guard heads.count > 1 else { return }
         let columns = min(heads.count + 1, columnLimit)
         let width =
-            (SidebarView.width - 2 * SidebarView.captionLeading - CGFloat(columns - 1) * Self.gap) / CGFloat(columns)
+            (SidebarView.width - 2 * SidebarView.padding - CGFloat(columns - 1) * Self.gap) / CGFloat(columns)
         let size = NSSize(width: width, height: tileHeight)
         add(.all, title: "All Machines", symbol: "square.grid.2x2", size: size)
         for (head, profile) in zip(heads, appearances) {

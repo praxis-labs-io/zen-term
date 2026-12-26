@@ -149,8 +149,8 @@ final class SidebarView: NSView, ThemeReapplying {
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: Self.width),
             sectionsTop,
-            machineViews.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.captionLeading),
-            machineViews.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.captionLeading),
+            machineViews.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.padding),
+            machineViews.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.padding),
             workspacesCaption.centerYAnchor.constraint(equalTo: content.topAnchor, constant: Self.captionHeight / 2),
             workspacesCaption.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.captionLeading),
             sectionStack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
