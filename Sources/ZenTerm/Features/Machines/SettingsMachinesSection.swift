@@ -65,6 +65,11 @@ final class SettingsMachinesSection: EditingSettingsSection {
 
     func detailStops() -> [NSView] { editor?.stops ?? adding?.stops ?? list.detailStops() }
 
+    func openAddFromSearch() {
+        guard let cards else { return }
+        add(cards)
+    }
+
     func sectionWillHide() {
         editor?.stopLogin()
         adding?.stopIfNeeded()

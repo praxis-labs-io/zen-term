@@ -47,6 +47,8 @@ final class SettingsWorkspacesSection: EditingSettingsSection {
     private weak var openHint: NSView?
     private weak var emptyHint: NSTextField?
     private var mountGeneration = 0
+    private var loadingWorkspaces = false
+    private var pendingAddFromSearch = false
     private var shown: [Workspace] = []
     private var gitRefresh: GitRepoStatus.RefreshToken? { didSet { oldValue?.cancel() } }
 
@@ -73,7 +75,16 @@ final class SettingsWorkspacesSection: EditingSettingsSection {
 
     func detailStops() -> [NSView] { editorPage == nil ? list.detailStops() : editorStops() }
 
+    func openAddFromSearch() {
+        if loadingWorkspaces {
+            pendingAddFromSearch = true
+        } else {
+            addWorkspace()
+        }
+    }
+
     func sectionWillHide() {
+        pendingAddFromSearch = false
         mountGeneration += 1
         gitRefresh = nil
         editor = nil
@@ -181,10 +192,16 @@ final class SettingsWorkspacesSection: EditingSettingsSection {
     private func populateRows(focusing title: String? = nil, adding: Bool = false) {
         mountGeneration += 1
         let generation = mountGeneration
+        loadingWorkspaces = true
         ConfigLoader.loadWorkspaces { [weak self] workspaces in
             guard let self, generation == self.mountGeneration else { return }
+            self.loadingWorkspaces = false
             let focusTitle = self.editor == nil ? title : nil
             self.populate(with: workspaces, focusing: focusTitle)
+            if self.pendingAddFromSearch, self.editor == nil {
+                self.pendingAddFromSearch = false
+                self.addWorkspace()
+            }
             if self.editor == nil, adding, let button = self.list.addButton {
                 button.window?.makeFirstResponder(button)
             }

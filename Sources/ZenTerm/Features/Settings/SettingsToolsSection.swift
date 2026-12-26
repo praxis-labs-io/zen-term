@@ -85,6 +85,8 @@ final class SettingsToolsSection: EditingSettingsSection {
 
     func detailStops() -> [NSView] { editor?.settingsStops ?? list.detailStops() }
 
+    func openAddFromSearch() { edit(nil) }
+
     func sectionWillHide() {
         editor?.stopForSettings()
         editor = nil

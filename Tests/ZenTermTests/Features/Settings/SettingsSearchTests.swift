@@ -12,14 +12,13 @@ struct SettingsSearchTests {
         #expect(SettingsSearch.results(for: "pane-gap").contains { $0.row.settingKey == "pane-gap" })
     }
 
-    @Test func keepsRowsGroupedInNavigationOrder() {
+    @Test func ranksStrongNameMatchesBeforeIncidentalMatches() {
         let results = SettingsSearch.results(for: "a")
-        let pages = results.map(\.page)
-        let order = SettingsRowIndex.pages.map(\.0)
-        let pageOrder = pages.reduce(into: [SettingsLanding]()) { result, page in
-            if result.last != page { result.append(page) }
-        }.compactMap(order.firstIndex)
-        #expect(pageOrder == pageOrder.sorted())
+        #expect(
+            results.dropFirst().allSatisfy { result in
+                result.relevance <= results.first?.relevance ?? 0
+            })
+        #expect(results.contains { $0.row.name.localizedCaseInsensitiveContains("a") })
     }
 
     @Test func whitespaceOnlyQueryHasNoResults() {
@@ -38,5 +37,25 @@ struct SettingsSearchTests {
         let destination = SettingsSearch.destination(for: result)
         #expect(destination.page == .terminal)
         #expect(destination.focusKey == "font-family")
+    }
+
+    @Test func workspaceRankingPutsPageAndAddActionAheadOfIncidentalMatches() {
+        let results = SettingsSearch.results(for: "workspa")
+        #expect(results.prefix(2).map(\.row.name) == ["Workspaces", "Add Workspace"])
+        #expect(results.filter { $0.row.name == "Add Workspace" }.count == 1)
+        #expect(results[1].activation == .addWorkspace)
+    }
+
+    @Test func commandSearchOnlyOffersSafeSettingsActions() {
+        let results = SettingsSearch.results(for: "tool")
+        #expect(results.contains { $0.row.name == "Add Tool Float" && $0.activation == .addToolFloat })
+        #expect(results.contains { $0.row.name == "New Tool Float…" && $0.page == .shortcuts })
+        #expect(!results.contains { $0.row.name == "Close Pane" })
+    }
+
+    @Test func duplicateResultsCollapseBySourceAndPage() {
+        let results = SettingsSearch.results(for: "workspace")
+        let keys = results.map { "\($0.pageTitle)|\($0.row.name)|\($0.activation)" }
+        #expect(Set(keys).count == keys.count)
     }
 }
