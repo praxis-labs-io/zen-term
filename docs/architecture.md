@@ -303,7 +303,7 @@ reparented rather than rebuilt.
 
 `PaneCanvasController` owns the tree, the registry and per-leaf state, and is every
 pane's `TerminalSurfaceDelegate`. Zoom changes only what `rebuildViews()` mounts at the
-root. Keyboard resize, a divider drag and `pane.resize` share one apply, `PaneTree.movingDivider`: every pane
+root. Keyboard resize, a tiled divider drag and `pane.resize` share one apply, `PaneTree.movingDivider`: every pane
 keeps its floor (`PaneFloor`: 320pt wide, 240pt tall), and a pane at its floor is pushed along, taking room
 from the panes past it, so a divider stops only when every pane on that side is at its floor. It changes
 ratios and swaps their constraints in place. The Move Pane, Flip and Equalize commands, `pane.move` and
@@ -780,6 +780,9 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   `hoverCover`: every control ordered behind it shows no hover, apart from the owner's own
   suppression. A popover the card opens mounts on the content view, in front of the card, and keeps
   its hover.
+- **Drawer dividers share the pane drag handle, not the pane tree.** `TabController` keeps
+  each drawer's ratio across hide and show. A drag can grow the drawer only by the room
+  the tiled panes have above their floors.
 - **Hidden drawers are detached, not `isHidden`**: a 0x0 view resizes its PTY to zero
   columns and crashes TUIs.
 - **Titles update on push**, re-read every 1.5s as a backstop that also polls drawer busy

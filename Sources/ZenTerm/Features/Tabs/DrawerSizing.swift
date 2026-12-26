@@ -5,13 +5,16 @@ struct DrawerSizing {
     let axis: CGFloat
     let maxFraction: CGFloat
 
+    private var ceiling: CGFloat { max(Self.minimum, axis * maxFraction) }
+
     func ratio(for extent: CGFloat) -> CGFloat {
-        let ceiling = max(Self.minimum, axis * maxFraction)
         return min(max(extent, Self.minimum), ceiling) / axis
     }
 
     func draggedRatio(center: CGFloat, gap: CGFloat, current: CGFloat, room: CGFloat) -> CGFloat {
-        let requested = ratio(for: axis - center - gap / 2)
-        return min(requested, (current + max(0, room)) / axis)
+        let requested = axis - center - gap / 2
+        let lower = min(current, Self.minimum)
+        let upper = min(max(current, ceiling), current + max(0, room))
+        return min(max(requested, lower), upper) / axis
     }
 }
