@@ -5,6 +5,7 @@ import WorktreeKit
 // A machine's part of the sidebar before it renders: its caption, whether it folds, and its rows.
 struct SidebarSectionItem: Equatable {
     static let workspacesTitle = "Workspaces"
+    static let noWorkspacesText = "No workspaces open"
 
     // The machine's id, which a rename keeps. Nil is this Mac.
     let machine: String?
@@ -14,7 +15,7 @@ struct SidebarSectionItem: Equatable {
     let isFolded: Bool
     let state: TerminalKit.Machine.State?
     let addsWorkspace: Bool
-    // Shown below any rows still open when the machine's document is newer than this app reads.
+    // A line below the rows: the machine's document is newer than this app reads, or its picked tile has no rows.
     let notice: String?
     // What the machine needs a person to start, the same action the palette lists.
     let action: MachineAction?

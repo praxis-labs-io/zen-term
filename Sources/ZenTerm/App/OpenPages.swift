@@ -66,14 +66,15 @@ enum OpenPages {
     }
 
     // In a new tab of the clicked pane's workspace, as the person's own page. A float's program can run on a machine its
-    // workspace is not on, and a loopback page there has to load from the program's machine.
+    // workspace is not on, and a loopback page there has to load from the program's machine. So does any page clicked in
+    // a float over an empty machine, which has no workspace to hold it.
     static func open(
         _ link: URL, on linkMachine: String?, clickedIn surface: TerminalSurface, of window: WindowController
     ) {
         let holder = window.workspaces.first { $0.allSurfaces.contains { $0 === surface } }
         let isWindowFloat = window.floats.allSurfaces.contains { $0 === surface }
         guard let workspace = holder ?? (isWindowFloat ? window.activeWorkspace : nil) else { return }
-        guard reaches(link, on: linkMachine, from: workspace.machineID) else {
+        guard workspace.activeID != nil, reaches(link, on: linkMachine, from: workspace.machineID) else {
             let machine = linkMachine.map { name in
                 window.listMachines?().first { $0.name == name }?.id ?? name
             }

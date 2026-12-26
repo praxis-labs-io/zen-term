@@ -69,6 +69,7 @@ final class SidebarController {
     private var entries: [SidebarEntry] = []
     private var heads: [SidebarSectionItem] = []
     private var scope = SidebarMachineScope.all
+    private var activeMachine: String??
     // The tile last picked. It outlives its machine going offline, while `scope` shows All Machines.
     private(set) var chosenScope = SidebarMachineScope.all
     private var appearanceObserver: NSObjectProtocol?
@@ -88,6 +89,7 @@ final class SidebarController {
     private let agentFolds: SidebarFolds
     var onFoldsChanged: () -> Void = {}
     var onScopeChosen: () -> Void = {}
+    var onMachinePicked: (SidebarMachineScope) -> Void = { _ in }
     var onLeave: () -> Void = {}
     var onFocusChanged: () -> Void = {}
     var onJump: (SurfaceID) -> Void = { _ in }
@@ -163,11 +165,8 @@ final class SidebarController {
         view.machineViews.onSelect = { [weak self] next in
             guard let self else { return }
             choose(next)
-            guard scope != next else { return }
-            showScope(next) {
-                self.renderRows()
-                self.renderAgents(self.agents)
-            }
+            switchScope(to: next)
+            onMachinePicked(next)
         }
         view.agentFilter.onPress = { [weak self] in
             guard let self else { return }
@@ -568,12 +567,41 @@ final class SidebarController {
         onScopeChosen()
     }
 
+    private func switchScope(to next: SidebarMachineScope) {
+        guard scope != next else { return }
+        showScope(next) {
+            renderRows()
+            renderAgents(agents)
+        }
+    }
+
+    var shownScope: SidebarMachineScope { scope }
+
+    // Not `shownScope`, which a rename on another machine turns to All while its field is open.
+    func offersTile(of machine: String?) -> Bool {
+        guard GeneralConfig.current.machineTiles, heads.count > 1 else { return false }
+        return heads.first { $0.machine == machine }?.isOffline == false
+    }
+
+    // All stays put. A picked machine that is offline is forgotten once the window moves to another one.
+    func follow(_ machine: String?) {
+        guard chosenScope != .all, chosenScope != .machine(machine) else { return }
+        let next: SidebarMachineScope = scope == .all ? .all : .machine(machine)
+        choose(next)
+        switchScope(to: next)
+    }
+
+    func machineTitle(_ id: String?) -> String {
+        heads.first { $0.machine == id }?.displayTitle ?? SidebarSectionItem.thisMacName
+    }
+
     func restoreScope(_ saved: SidebarMachineScope) {
         chosenScope = saved
     }
 
     private var availableScope: SidebarMachineScope {
         guard GeneralConfig.current.machineTiles else { return .all }
+        if case .machine(let id) = chosenScope, let activeMachine, activeMachine != id { return .all }
         return chosenScope.shown(after: scope, in: heads, isSidebarInUse: view.hasFocus || view.rowMenu.isOpen)
     }
 
@@ -604,6 +632,7 @@ final class SidebarController {
         order: WorkspaceOrder, workspaces: [WorkspaceController], active: WorkspaceController?,
         machines: [TerminalKit.Machine] = [], newerLayout: Set<String> = []
     ) {
+        activeMachine = active.map(\.machineID)
         let previous = heads
         heads = Self.heads(of: order, machines: machines, newerLayout: newerLayout)
         #if DEBUG
@@ -778,6 +807,7 @@ final class SidebarController {
     }
 
     private var foldedMachines: Set<String?> {
+        if case .machine(let id) = scope { return Set(heads.map(\.machine)).subtracting([id]) }
         var folded: Set<String?> = []
         for head in heads {
             if let key = head.foldKey, folds.isFolded(key, state: head.state) { folded.insert(head.machine) }
@@ -807,12 +837,15 @@ final class SidebarController {
         let useHeading = scope != .all && GeneralConfig.current.machineTileTitles
         view.render(
             heads.filter { scope.includes($0.machine) }.map { head in
-                SidebarSectionItem(
+                let rows = rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine)
+                let isBare = scope != .all && rows.isEmpty && (head.state ?? .connected) == .connected
+                return SidebarSectionItem(
                     machine: head.machine, title: useHeading ? SidebarSectionItem.workspacesTitle : head.displayTitle,
                     foldKey: scope == .all ? head.foldKey : nil,
                     isFolded: scope == .all && folded.contains(head.machine),
-                    state: head.state, addsWorkspace: head.addsWorkspace, notice: head.notice, action: head.action,
-                    rows: rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine))
+                    state: head.state, addsWorkspace: head.addsWorkspace,
+                    notice: head.notice ?? (isBare ? SidebarSectionItem.noWorkspacesText : nil), action: head.action,
+                    rows: rows)
             })
         var leadRows: [SidebarRowItem] = []
         var headings: [Int: String] = [:]
@@ -827,7 +860,11 @@ final class SidebarController {
     }
 
     private func renderLead() {
-        guard let active = entries.first(where: \.isActive) else { return }
+        guard let active = entries.first(where: \.isActive) else {
+            guard case .machine(let id) = scope else { return }
+            lead.setMachineName(machineTitle(id))
+            return applyLeadWidth()
+        }
         if case .worktree(let origin) = active.kind {
             let branch = active.pinnedName ?? active.folder.flatMap { GitRepoStatus.branch($0, on: .thisMac) }
             lead.setWorkspaceName(origin.parent.title, worktree: branch ?? origin.name)

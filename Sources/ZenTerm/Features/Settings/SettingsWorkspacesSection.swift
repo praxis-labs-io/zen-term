@@ -221,7 +221,7 @@ final class SettingsWorkspacesSection: EditingSettingsSection {
         }
         shown = workspaces
         if workspaces.isEmpty {
-            let empty = SettingsEmptyState(
+            let empty = EmptyState(
                 icon: .workspace,
                 title: "Add your first workspace",
                 message: "Add a folder with its own layout for quick access.")

@@ -20,6 +20,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
     // A relative path typed as an address resolves against it.
     private let folder: URL?
     private let local: Bool
+    private let opensPages: () -> Bool
     private(set) var pageLookup: Task<Void, Never>?
     private var filteredQuery = ""
     // Kept for its query, so a config reload brings the open rows back with the rest.
@@ -30,6 +31,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
 
     init(
         commands: @escaping () -> [PaletteCommand], folder: URL? = nil, local: Bool = true,
+        opensPages: @escaping () -> Bool = { true },
         capturer: KeybindCapturing? = nil,
         saveShortcut: @escaping ShortcutRecorder.Save = { ShortcutWriter.save($0, to: $1, completion: $2) },
         onRun: @escaping (PaletteCommand.Action) -> Void,
@@ -41,6 +43,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
         self.resolveCommands = commands
         self.folder = folder
         self.local = local
+        self.opensPages = opensPages
         let resolved = commands()
         self.commands = resolved
         self.rows = Self.grouped(resolved, favorites: presentsSample ? [] : GeneralConfig.current.favoriteCommands)
@@ -165,6 +168,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
                     return a.command.title.localizedCaseInsensitiveCompare(b.command.title) == .orderedAscending
                 }
                 .map { .command($0.command) }
+            guard opensPages() else { return }
             if let foundPages {
                 rows.insert(contentsOf: foundPages.map { .command($0) }, at: 0)
                 return
@@ -174,7 +178,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
                 let pages = await CommandCatalog.pageCommands(for: q, folder: folder, local: local)
                 guard let self, !Task.isCancelled else { return }
                 self.foundPages = pages
-                guard !pages.isEmpty else { return }
+                guard !pages.isEmpty, self.opensPages() else { return }
                 let insert = {
                     self.rows.insert(contentsOf: pages.map { .command($0) }, at: 0)
                     self.refreshRows()

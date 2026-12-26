@@ -11,6 +11,7 @@ final class CollapsedSidebarLead: PopoverPicker {
 
     private var workspaceName = ""
     private var worktreeName: String?
+    private var leadsTabs = true
     private var items: [SidebarRowItem] = []
     private var headings: [Int: String] = [:]
     private var rowViews: [(index: Int, row: ListRow)] = []
@@ -36,9 +37,16 @@ final class CollapsedSidebarLead: PopoverPicker {
         return min(resting.intrinsicContentSize.width, TabChip.maxChipWidth) + Self.plainBleed * 2
     }
 
+    func setMachineName(_ name: String) { setName(name, worktree: nil, leadsTabs: false) }
+
     func setWorkspaceName(_ name: String, worktree: String? = nil) {
+        setName(name, worktree: worktree, leadsTabs: true)
+    }
+
+    private func setName(_ name: String, worktree: String?, leadsTabs: Bool) {
         workspaceName = name
         worktreeName = worktree
+        self.leadsTabs = leadsTabs
         title = worktree.map { "\(name) / \($0)" } ?? name
         setAccessibilityValue(title)
     }
@@ -77,7 +85,7 @@ final class CollapsedSidebarLead: PopoverPicker {
             label.append(run(worktreeName, worktreeInk))
         }
         let shown = NSMutableAttributedString(attributedString: Self.fitted(label))
-        if !isEditing { shown.append(run(":", worktreeName == nil ? nameInk : worktreeInk)) }
+        if !isEditing, leadsTabs { shown.append(run(":", worktreeName == nil ? nameInk : worktreeInk)) }
         return shown
     }
 

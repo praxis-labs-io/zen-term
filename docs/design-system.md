@@ -155,7 +155,7 @@ shared chip sheen, and a hue that already does is used as is.
 
 ## Empty lists
 
-Use `SettingsEmptyState` when a Settings list has no items and offers an Add action. It combines a large `IconBadge`, a title and a sentence in the detail viewport, with the page's single primary Add action in the pinned footer beside its hint. The empty list has no fill, centers the state in the available viewport and scrolls when constrained. Use `EmptyStateLabel` for a muted informational line when there is no action to offer.
+Use `EmptyState` when a Settings list has no items and offers an Add action. It combines a large `IconBadge`, a title and a sentence in the detail viewport, with the page's single primary Add action in the pinned footer beside its hint. The empty list has no fill, centers the state in the available viewport and scrolls when constrained. Use `EmptyStateLabel` for a muted informational line when there is no action to offer.
 
 ## State
 
@@ -310,7 +310,7 @@ key inside a list and a switch between palettes answer at once, with no motion.
 | `springScaleFade` | Modals, popovers, standalone page floats and float removal |
 | `floatFlight` | Window floats appearing or minimizing. Transforms the live card over the chrome without laying it out each frame. Scratch and tools travel from and to a compact origin above their visible toolbar button, or below it with the tab bar at the top. A helper's origin is just beyond the right edge of its own visible Agents row. The card arrives a little large and then sets down (`FramePath.touchdown`), and minimizes along a shallow curve. With no visible home it uses `springScaleFade`. A ready swap opens the incoming card as the old card recedes in place; a pending preflight does not hold the old card. |
 | `fade` | Plain opacity changes, tooltips, the link preview, and find in the header |
-| `crossfade` | A process chip swapping its mark when its program changes, find or scroll mode takes its header, or its link state changes; with `whenReduced`, a dissolve that stands in for movement |
+| `crossfade` | A machine's empty state taking the place of its last closed workspace, a process chip swapping its mark when its program changes, find or scroll mode takes its header, or its link state changes; with `whenReduced`, a dissolve that stands in for movement |
 | `MachineConnect` | A machine emblem's choreography: its rain, and the settle into its answer |
 | `ease` | A hover fill or color change |
 | `loop` | A back-and-forth that repeats until cancelled, like the update progress bar's sweep |

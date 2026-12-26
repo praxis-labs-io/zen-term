@@ -142,7 +142,7 @@ final class SettingsToolsSection: EditingSettingsSection {
         }
         if floats.isEmpty {
             extras.append(
-                SettingsEmptyState(
+                EmptyState(
                     icon: .tool,
                     title: "Add your first tool",
                     message: "Add a toolbar button and shortcut for a command you use."))

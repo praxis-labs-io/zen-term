@@ -181,7 +181,7 @@ final class SettingsMachinesSection: EditingSettingsSection {
                 list.replaceRows([], extras: [EmptyStateLabel("No machines yet.")])
                 return
             }
-            let empty = SettingsEmptyState(
+            let empty = EmptyState(
                 icon: .host,
                 title: "Add your first machine",
                 message: "Run agents on another machine over SSH. Its workspaces show up in the sidebar "

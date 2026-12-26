@@ -627,8 +627,11 @@ Each window's picked machine tile is in `LayoutViewMemory`. While that machine i
 yet the sidebar shows All Machines. It returns to the picked machine at the first render with that machine
 connected and no keyboard focus or open row menu in the sidebar.
 
-- **A window starts with one workspace, with no config entry**, and always shows a workspace
-  (`WindowController.activeWorkspace`). A workspace without a
+- **A window starts with one workspace, with no config entry**, and always has an
+  `activeWorkspace`. On a machine with nothing open that is `MachineSwitcher`'s stand-in: it holds no
+  tabs, is never in `workspaces`, and is never saved, so a relaunch opens on All with the workspace
+  shown before it. `ReservedChord.worksOnEmptyMachine` lists the commands that run there. Closing a
+  machine's last workspace stays on that machine. A workspace without a
   config entry is named for its active tab's focused terminal's folder, live, by
   `PathDisplay.folderName` (so at home it reads as the home folder's name). It uses the
   workspace's own folder if the focused pane is a page or has no folder.
@@ -1092,8 +1095,11 @@ connected and no keyboard focus or open row menu in the sidebar.
   the panes' floor. Growing the window never redocks it. ⌃⌘S always collapses a docked sidebar,
   and docks a collapsed one where the window can dock and floats it where it cannot.
 - **With one machine the sidebar is one Workspaces section.** With more and machine tiles enabled,
-  the window's tiles scope its workspace and agent rows without changing the active terminal, shortcut numbers
-  or collapsed picker. The scope follows the machine id through renames and returns to All if the
+  the window's tiles scope its workspace and agent rows, and its workspace shortcuts, to one machine.
+  `MachineSwitcher` shows the workspace last used there, else the first in order, else the empty state.
+  A picked machine with nothing open shows one muted line in place of its rows.
+  All leaves the terminal as it is. Activating a workspace on another machine moves the tile with it,
+  unless the tile is All. The scope follows the machine id through renames and returns to All if the
   machine disappears or goes offline. Agent families stay with their starter. A machine's display
   name and icon live on this Mac by id, apart from the name the server uses.
   This Mac defaults to its host name up to the first dot.

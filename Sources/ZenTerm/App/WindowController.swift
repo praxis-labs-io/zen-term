@@ -15,7 +15,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     let window: HostWindow
 
     private(set) var workspaces: [WorkspaceController] { didSet { onLayoutChanged?() } }
-    private(set) var activeWorkspace: WorkspaceController
+    private(set) var activeWorkspace: WorkspaceController { didSet { machines.noteShown(activeWorkspace) } }
     private var nextWorkspaceID = 2
     let terminalServer: TerminalServer?
     private var nextTabID = 1
@@ -257,6 +257,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private(set) lazy var attentionCoordinator = WindowAttentionCoordinator(owner: self)
     private(set) lazy var controlCoordinator = WindowControlCoordinator(owner: self, reattachments: reattachments)
     private(set) lazy var workspacesCoordinator = WindowWorkspacesCoordinator(owner: self)
+    private(set) lazy var machines = MachineSwitcher(owner: self)
     private(set) lazy var movePickers = MovePickers(owner: self)
     private lazy var tabCloser = TabCloser(owner: self)
     private lazy var navDrags = NavDrags(owner: self)
@@ -405,6 +406,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         onPalette = { [weak self] in self?.handle(.toggleCommandPalette) }
         onSettings = { [weak self] in self?.handle(.openSettings) }
         onToggleSidebar = { [weak self] in self?.handle(.toggleSidebar) }
+        sidebar.onMachinePicked = { [weak self] in self?.machines.pick($0) }
         sidebar.onLeave = { [weak self] in self?.restoreFocusToActive() }
         sidebar.onFocusChanged = { [weak self] in
             self?.syncWindowFocus()
@@ -428,7 +430,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 || NSEvent.pressedMouseButtons != 0 || sidebar.lead.isListOrMenuOpen
         }
         sidebar.onLeadListOpened = { [weak self] in self?.syncWindowFocus() }
-        onActivateRow = { [weak self] in self?.activateFromSidebar($0) }
+        onActivateRow = { [weak self] in self?.workspacesCoordinator.activateFromSidebar($0) }
         onRowAction = { [weak self] in self.map(SidebarRowActions.init(owner:))?.run($0, on: $1) }
         sidebar.isFloatSurface = { [weak self] in self?.floats.isFloat($0) == true }
         sidebar.canRestoreFloatFocus = { [weak self] in self?.modal == nil && self?.isConfirmOpen == false }
@@ -464,6 +466,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 if change.contains(.chromeLayout) {
                     self.window.reapplyWindowChrome()
                     self.sidebar.reapplyChromeLayout()
+                    self.machines.machinesRendered()
                     self.placement.apply(GeneralConfig.current.tabBarPosition)
                     self.container.layoutSubtreeIfNeeded()
                     for controller in self.allTabControllers { controller.reapplyChromeLayout() }
@@ -807,11 +810,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     enum MountTransition {
         case instant
+        case crossfade
         case slide(from: SlideEdge)
     }
 
     func mount(_ transition: MountTransition, then finished: @escaping () -> Void = {}) {
-        guard let canvas = activeController?.view else {
+        guard let canvas = machines.emptyCanvas() ?? activeController?.view else {
             unmountCanvas()
             return finished()
         }
@@ -833,7 +837,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         attentionCoordinator.renderDock()
 
         switch transition {
-        case .instant:
+        case .instant, .crossfade:
+            if case .crossfade = transition, let layer = canvasHost.layer { Motion.crossfade(layer) }
             outgoing?.removeFromSuperview()
             finished()
         case .slide(let edge):
@@ -925,6 +930,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             floats.refocus()
         } else if let activeController {
             activeController.restoreUnifiedFocus()
+        } else {
+            machines.focusEmptyView()
         }
     }
 
@@ -940,7 +947,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     // An open card holds the keyboard until it closes, and closing it comes back through here.
-    private func restoreFocusToActive() {
+    func restoreFocusToActive() {
         if modal == nil, !isConfirmOpen { focusActive() }
         syncWindowFocus()
         if floats.isOpen { attentionCoordinator.answerFocusedAgent() }
@@ -1001,7 +1008,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         ])
     }
 
-    private func newTab() { addTab(cwd: ShellLaunch.newSessionCWD(focused: activeController?.sessionCWD)) }
+    private func newTab() {
+        if machines.isOnEmptyMachine { return workspacesCoordinator.newWorkspace() }
+        addTab(cwd: ShellLaunch.newSessionCWD(focused: activeController?.sessionCWD))
+    }
 
     private func addTab(cwd: URL?) {
         let workspace = activeWorkspace
@@ -1074,22 +1084,26 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard let workspace = workspace(id: id), workspace !== activeWorkspace
         else { return finished() }
         Log.info("workspace switched", category: .tabs)
+        leaveOverlays()
+        show(workspace, transition: transition ?? workspacesCoordinator.slide(to: id), then: finished)
+    }
+
+    func leaveOverlays() {
         closeModal()
         closeFloatForTabChange()
         forms.cancelConfirm(navigating: true)
-        let transition = transition ?? slide(to: id)
-        activeWorkspace = workspace
-        mount(transition, then: finished)
-        if let tab = workspace.activeID { attentionCoordinator.visit(tab) }
-        attentionCoordinator.renderAttention()
     }
 
-    private func slide(to new: WorkspaceID) -> MountTransition {
-        let line = order.navigableWorkspaces
-        guard let from = line.firstIndex(of: activeWorkspace.id), let to = line.firstIndex(of: new),
-            from != to
-        else { return .instant }
-        return .slide(from: to > from ? .fromBottom : .fromTop)
+    func show(
+        _ workspace: WorkspaceController, transition: MountTransition, then finished: @escaping () -> Void = {}
+    ) {
+        endModes()
+        activeWorkspace = workspace
+        sidebar.follow(workspace.machineID)
+        mount(transition, then: finished)
+        workspacesCoordinator.refreshPalette()
+        if let tab = workspace.activeID { attentionCoordinator.visit(tab) }
+        attentionCoordinator.renderAttention()
     }
 
     private func cycleTab(_ delta: Int) {
@@ -1098,25 +1112,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             let i = ids.firstIndex(of: active)
         else { return }
         select(ids[(i + delta + ids.count) % ids.count], slideFrom: delta > 0 ? .fromRight : .fromLeft)
-    }
-
-    private func activateFromSidebar(_ row: SidebarRowID) {
-        sidebar.hideReveal()
-        switch row {
-        case .workspace(let id):
-            guard id != activeWorkspace.id else {
-                restoreFocusToActive()
-                return
-            }
-            activate(id)
-        case .ghost(_, machine: _?): return
-        case .ghost(let path, machine: nil):
-            guard let parent = workspacesCoordinator.ghostParent(at: path) else { return }
-            ConfigLoader.loadWorkspaces { [weak self] entries in
-                self?.workspacesCoordinator.openWorkspace(
-                    entries.first { $0.path.standardizedFileURL.path == path } ?? parent)
-            }
-        }
     }
 
     var order: WorkspaceOrder {
@@ -1230,7 +1225,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let landing =
             workspace === activeWorkspace
             ? workspacesCoordinator.landing(afterClosing: workspace.id, in: current) : nil
-        let transition = landing.map(slide(to:)) ?? .instant
+        let transition = landing.map(workspacesCoordinator.slide(to:)) ?? .instant
         workspaces.removeAll { $0 === workspace }
         workspace.recipeReadEnded()
         worktreeRemovedToasts[workspace.id].map(toasts.dismiss)
@@ -1243,10 +1238,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return attentionCoordinator.renderAttention()
         }
         guard let next = workspaces.first(where: { $0.id == (landing ?? workspaces.first?.id) }) else { return }
-        activeWorkspace = next
-        mount(transition)
-        if let tab = next.activeID { attentionCoordinator.visit(tab) }
-        attentionCoordinator.renderAttention()
+        let successor = machines.successor(to: workspace, landing: next)
+        show(successor, transition: successor === next ? transition : .crossfade)
     }
 
     private func togglesRunningFloat(_ chord: ReservedChord) -> Bool {
@@ -1264,7 +1257,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     // A palette opened over another palette takes its card's place in one frame, because any motion between two cards reads as a flicker.
     func presentModal(_ overlay: ModalOverlay, kind: ModalKind, answering tab: TabID? = nil) {
         let replaced = overlay is PaletteOverlay ? modal?.overlay as? PaletteOverlay : nil
-        if activeWorkspace.activeController == nil {
+        if activeWorkspace.activeController == nil, !machines.isOnEmptyMachine {
             if replaced != nil { closeModal() }
             return
         }
@@ -1502,7 +1495,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func handle(_ chord: ReservedChord) {
         markUsed()
-        if activeWorkspace.activeID == nil { return }
+        if activeWorkspace.activeID == nil, !machines.isOnEmptyMachine { return }
         forms.closingModalKind = nil
         if isConfirmOpen { return }
         if let modal {
@@ -1514,7 +1507,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 return
             }
             if chord == .toggleSidebar { return toggleSidebar() }
-            guard modal.kind.canReplace(with: chord) else { return }
+            guard modal.kind.canReplace(with: chord), !machines.blocks(chord) else { return }
             if let settings = modal.overlay as? SettingsOverlay {
                 return settings.leave { [weak self] in
                     self?.closeModal()
@@ -1528,6 +1521,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func performAfterModal(_ chord: ReservedChord, closing: ModalKind?) {
+        if machines.blocks(chord) { return }
         forms.closingModalKind = closing
         let (active, leaving) = (activeController, shownSurface)
         if floats.isOpen {
@@ -1992,6 +1986,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         sidebar.render(
             order: order, workspaces: workspaces, active: activeWorkspace,
             machines: listMachines?() ?? [], newerLayout: newerLayoutMachines?() ?? [])
+        machines.machinesRendered()
         attentionCoordinator.renderAgents()
         attentionCoordinator.refreshCards()
     }

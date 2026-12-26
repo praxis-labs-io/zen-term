@@ -94,7 +94,8 @@ final class WindowFormsCoordinator {
         }
         let palette = CommandPaletteOverlay(
             commands: { [weak owner] in owner.map(CommandCatalog.commands(for:)) ?? [] },
-            folder: owner.sessionCWD, local: owner.activeWorkspaceIsLocal, capturer: owner.keybindCapturer,
+            folder: owner.sessionCWD, local: owner.activeWorkspaceIsLocal,
+            opensPages: { [weak owner] in owner?.machines.isOnEmptyMachine == false }, capturer: owner.keybindCapturer,
             onRun: { [weak self] action in self?.runPaletteAction(action) },
             onShortcutFailed: { [weak owner] in owner?.showToast($0) },
             fillsInOn: TimerClock(), onDismiss: { [weak owner] in owner?.closeModal() }
@@ -548,7 +549,9 @@ final class WindowFormsCoordinator {
 
     func runPaletteAction(_ action: PaletteCommand.Action) {
         switch action {
-        case .chord(let chord): runCommand(chord)
+        case .chord(let chord):
+            owner.closeModal()
+            owner.handle(chord)
         case .openPage(let address, let placement):
             owner.closeModal()
             owner.openPage(address, at: placement)
@@ -559,11 +562,6 @@ final class WindowFormsCoordinator {
             guard let host = machineCardHost() else { return }
             MachineCards.run(action.machine, host: host)
         }
-    }
-
-    private func runCommand(_ chord: ReservedChord) {
-        owner.closeModal()
-        owner.handle(chord)
     }
 
     func presentConfirm(

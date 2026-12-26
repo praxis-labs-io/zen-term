@@ -17,7 +17,10 @@ final class WindowWorkspacesCoordinator {
     }
 
     func foldedMachines(in order: WorkspaceOrder) -> Set<String?> {
-        order.foldedMachines(machines: owner.listMachines?() ?? [], folds: owner.sidebar.folds)
+        if case .machine(let id) = owner.sidebar.shownScope {
+            return Set(order.sections.map(\.machine)).subtracting([id])
+        }
+        return order.foldedMachines(machines: owner.listMachines?() ?? [], folds: owner.sidebar.folds)
     }
 
     func navigableWorkspaces() -> [WorkspaceID] {
@@ -91,11 +94,15 @@ final class WindowWorkspacesCoordinator {
         filling: ((WorkspaceController) -> Void)? = nil
     ) {
         owner.closeModal()
-        if let refusal = refusal(on: id) { return owner.showToast(refusal) }
+        if let refusal = refusal(on: id) { return owner.machines.refuse(refusal, on: id) }
+        let isPlain = name == nil && config == nil && filling == nil
+        if isPlain, owner.machines.isWaiting(on: id) { return }
+        let showsWait = config == nil && owner.machines.beginOpening(on: id)
         let askedFrom = (owner.activeWorkspace.id, owner.activeWorkspace.activeID)
         MachineWorkspaces.folder(of: config, on: id, among: owner.listMachines?() ?? []) { [weak self] folder in
             guard let self else { return }
-            if let refusal = refusal(on: id) { return owner.showToast(refusal) }
+            if showsWait { owner.machines.endOpening(on: id) }
+            if let refusal = refusal(on: id) { return owner.machines.refuse(refusal, on: id) }
             let opened = appendWorkspace(named: name ?? config?.title, at: folder, config: config, on: id)
             filling?(opened)
             let moved = (owner.activeWorkspace.id, owner.activeWorkspace.activeID) != askedFrom
@@ -108,6 +115,31 @@ final class WindowWorkspacesCoordinator {
     private func refusal(on id: String?) -> ToastContent? {
         MachineWorkspaces.refusal(
             on: id, among: owner.listMachines?() ?? [], newerLayout: owner.newerLayoutMachines?() ?? [])
+    }
+
+    func slide(to new: WorkspaceID) -> WindowController.MountTransition {
+        let line = owner.order.navigableWorkspaces
+        guard let from = line.firstIndex(of: owner.activeWorkspace.id), let to = line.firstIndex(of: new), from != to
+        else { return .instant }
+        return .slide(from: to > from ? .fromBottom : .fromTop)
+    }
+
+    func activateFromSidebar(_ row: SidebarRowID) {
+        owner.sidebar.hideReveal()
+        switch row {
+        case .workspace(let id):
+            guard id != owner.activeWorkspace.id else { return owner.restoreFocusToActive() }
+            owner.activate(id)
+        case .ghost(_, machine: _?): return
+        case .ghost(let path, machine: nil): openGhost(at: path)
+        }
+    }
+
+    private func openGhost(at path: String) {
+        guard let parent = ghostParent(at: path) else { return }
+        ConfigLoader.loadWorkspaces { [weak self] entries in
+            self?.openWorkspace(entries.first { $0.path.standardizedFileURL.path == path } ?? parent)
+        }
     }
 
     func ghostParent(at path: String, on machine: String? = nil) -> Workspace? {
