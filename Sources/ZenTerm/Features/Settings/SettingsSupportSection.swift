@@ -121,11 +121,17 @@ final class SettingsSupportSection: SettingsSection {
         let environment = SettingsGroup(title: "Environment")
         environment.contentStack.addArrangedSubview(envText)
         envText.widthAnchor.constraint(equalTo: environment.contentStack.widthAnchor).isActive = true
-        let body = FormCard.verticalStack(
-            [titleGroup, whatGroup, environment, envNote, errorLabel], spacing: SettingsDetail.groupGap)
+        let body = NSStackView(views: [titleGroup, whatGroup, environment, envNote, errorLabel])
+        body.orientation = .vertical
+        body.alignment = .centerX
+        body.spacing = SettingsDetail.groupGap
+        environment.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
+        for field in [titleGroup, whatGroup, envNote, errorLabel] {
+            SettingsDetail.pinToListContent(field, in: body)
+        }
         body.setCustomSpacing(ChromeMetrics.Spacing.s6, after: environment)
         body.translatesAutoresizingMaskIntoConstraints = false
-        let scroll = SettingsDetail.scroll(for: body)
+        let scroll = SettingsDetail.scroll(for: body, outset: SettingsDetail.listOutset)
         detail = scroll
         return scroll
     }

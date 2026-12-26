@@ -27,6 +27,7 @@ protocol EditingSettingsSection: SettingsSection {
     var owner: SettingsOverlay? { get set }
     var page: SettingsEditorPage? { get }
     func finishEditing()
+    func openAddFromSearch()
     func owns(_ chord: Chord) -> Bool
     func handle(_ chord: ReservedChord) -> Bool
     func performKeyEquivalent(with event: NSEvent) -> Bool

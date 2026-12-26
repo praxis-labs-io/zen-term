@@ -126,11 +126,12 @@ which keeps its dialog.
 
 ## Search
 
-A search field takes the place of the Settings heading at the top of the nav, and the find shortcut focuses it. Each page
+A search field sits below the Settings heading with the bound Find shortcut in a keycap. Find focuses it. Each page
 lists its rows, and `SettingsLanding` reads the same list, so a key's page is written once.
 
-Results take the page's place as list rows, grouped by page in nav order. A result is a link to its row, not a live
-control. Escape clears the search before it closes Settings. T15 and T16 show results and no match. Neither has page actions.
+Results take the page's place. Direct page and Add matches precede incidental shortcut and group matches.
+List page names appear once. Add opens the editor; a shortcut result focuses the command in Shortcuts.
+Page titles, section captions and row text share one leading edge. Group fills extend into the gutter. Escape clears the search before it closes Settings. T15 and T16 show results and no match. Neither has page actions.
 Search comes last because the Agents page and the shared list change which rows a page has.
 
 ## Tickets

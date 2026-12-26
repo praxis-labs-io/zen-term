@@ -68,7 +68,7 @@ class SettingsFormSection: ResettableSettingsSection {
         footer = ModalActionBar(leading: [resetAllButton], trailing: [hint, resetAllMessage].compactMap { $0 })
         stops.append(resetAllButton)
 
-        let scroll = SettingsDetail.scroll(for: stack)
+        let scroll = SettingsDetail.scroll(for: stack, outset: SettingsDetail.listOutset)
         refreshRows()
         return scroll
     }

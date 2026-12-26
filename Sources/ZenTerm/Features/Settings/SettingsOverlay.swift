@@ -24,9 +24,11 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private var isMarking = false
     private var isTornDown = false
     private var resignKeyObserver: NSObjectProtocol?
-    private let searchField = FieldBox(
-        placeholder: "Search Settings",
-        suffix: NSTextField(labelWithString: CommandCatalog.spec(for: .toggleSearch).shortcut))
+    private let heading = SectionCaption("Settings")
+    private let searchField: FieldBox = {
+        let shortcut = CommandCatalog.spec(for: .toggleSearch).shortcut
+        return FieldBox(placeholder: "Search", suffix: shortcut.isEmpty ? nil : KeycapView(shortcut: shortcut))
+    }()
     private var searchQuery = ""
     private let divider = Divider(.vertical)
     private let brandMark = NSImageView()
@@ -82,7 +84,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             return true
         }
         if SettingsSearch.handles(chord) {
-            focusSearch()
+            if !isBusy, !isShowingOverlaidCard { focusSearch() }
             return true
         }
         if chord == .reportIssue, !isShowingOverlaidCard {
@@ -160,18 +162,23 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         headingRow.translatesAutoresizingMaskIntoConstraints = false
         searchField.onChange = { [weak self] in self?.updateSearch() }
         searchField.onArrowDown = { [weak self] in self?.focusFirstSearchResult() }
-        searchField.onEnter = { [weak self] in self?.focusFirstSearchResult() }
+        searchField.onEnter = { [weak self] in self?.searchResultRows.first?.onChoose() }
         searchField.onTab = { [weak self] in self?.focusSearchTabForward() }
         searchField.onBacktab = { [weak self] in self?.focusNavTail() }
         searchField.onEscape = { [weak self] in self?.escapeSearch() }
-        headingRow.addSubview(searchField)
+        headingRow.addSubview(heading)
         NSLayoutConstraint.activate([
-            searchField.leadingAnchor.constraint(equalTo: headingRow.leadingAnchor),
-            searchField.trailingAnchor.constraint(equalTo: headingRow.trailingAnchor),
-            searchField.centerYAnchor.constraint(equalTo: headingRow.centerYAnchor),
+            heading.leadingAnchor.constraint(
+                equalTo: headingRow.leadingAnchor, constant: ChromeMetrics.Spacing.controlInset),
+            heading.trailingAnchor.constraint(equalTo: headingRow.trailingAnchor),
+            heading.centerYAnchor.constraint(equalTo: headingRow.centerYAnchor),
             headingRow.heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.control),
         ])
         navStack.addArrangedSubview(headingRow)
+        navStack.addArrangedSubview(searchField)
+        searchField.widthAnchor.constraint(equalTo: headingRow.widthAnchor).isActive = true
+        navStack.setCustomSpacing(Self.navPadding, after: headingRow)
+        navStack.setCustomSpacing(Self.navPadding, after: searchField)
         headingRow.widthAnchor.constraint(
             equalTo: navStack.widthAnchor,
             constant: -(navStack.edgeInsets.left + navStack.edgeInsets.right)
@@ -324,8 +331,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         let hasSearchQuery = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let exitedSearch = hasSearchQuery && (isShowingSearchResults || mountedIndex == nil)
         if hasSearchQuery {
-            searchQuery = ""
-            searchField.setText("")
+            clearQuery()
             if exitedSearch {
                 isShowingSearchResults = false
                 searchResultRows = []
@@ -386,6 +392,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         }
         hideSelectedSection()
         mountedIndex = index
+        navRows[index].isCurrent = true
         for subview in detailContainer.subviews { subview.removeFromSuperview() }
         let section = sections[index]
         detailStack = nil
@@ -407,58 +414,23 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private func mountSearchResults() {
         hideSelectedSection()
         isShowingSearchResults = true
+        navRows[selectedIndex].isCurrent = false
         mountedIndex = nil
         searchResultRows = []
         for subview in detailContainer.subviews { subview.removeFromSuperview() }
         let results = SettingsSearch.results(for: searchQuery)
-        let rowsStack = NSStackView()
-        rowsStack.orientation = .vertical
-        rowsStack.alignment = .leading
-        rowsStack.spacing = SettingsDetail.rowGap
-        rowsStack.translatesAutoresizingMaskIntoConstraints = false
-        let title = results.count == 1 ? "1 Result" : "\(results.count) Results"
-        var lastPage: SettingsLanding?
-        for result in results {
-            if result.page != lastPage {
-                let caption = SectionCaption(result.pageTitle)
-                rowsStack.addArrangedSubview(caption)
-                lastPage = result.page
-            }
-            let row = NavRow(
-                title: result.row.name,
-                onActivate: { [weak self] in self?.openSearchResult(result) })
-            row.setDetail("\(result.pageTitle) · \(result.row.group)")
-            row.highlightTitle(searchQuery)
+        let detail = SettingsSearchPage.build(results: results, query: searchQuery) { [weak self] result, row in
+            guard let self else { return }
+            let open: () -> Void = { [weak self] in self?.openSearchResult(result) }
+            row.onChoose = open
+            row.onReturn = open
+            row.onEnterDetail = open
             row.onArrowUp = { [weak self] in self?.moveSearchResult(-1) }
             row.onArrowDown = { [weak self] in self?.moveSearchResult(1) }
             row.onTab = { [weak self] in self?.moveSearchTab(1) }
             row.onBacktab = { [weak self] in self?.moveSearchTab(-1) }
-            row.onReturn = { [weak self] in self?.openSearchResult(result) }
-            row.onEnterDetail = { [weak self] in self?.openSearchResult(result) }
             searchResultRows.append(row)
-            rowsStack.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true
         }
-        if results.isEmpty {
-            let empty = NSView()
-            let message = SettingsDetail.emptyHint("No settings match \u{201c}\(searchQuery)\u{201d}.")
-            empty.addSubview(message)
-            NSLayoutConstraint.activate([
-                empty.heightAnchor.constraint(greaterThanOrEqualToConstant: ChromeMetrics.Modal.settingsHeight / 2),
-                empty.widthAnchor.constraint(equalTo: rowsStack.widthAnchor),
-                message.centerXAnchor.constraint(equalTo: empty.centerXAnchor),
-                message.centerYAnchor.constraint(equalTo: empty.centerYAnchor),
-            ])
-            rowsStack.addArrangedSubview(empty)
-        }
-        let scroll = SettingsDetail.scroll(for: rowsStack)
-        let clearHint = NSStackView(views: [KeycapView(shortcut: "esc"), SettingsDetail.emptyHint("Clear Search")])
-        clearHint.orientation = .horizontal
-        clearHint.alignment = .centerY
-        clearHint.spacing = ChromeMetrics.Spacing.s4
-        let footer = ModalActionBar(leading: [SettingsDetail.openHint()], trailing: [clearHint])
-        let detail = FormCard.verticalStack(
-            [FormCard.insetRow(ModalHeader(title: title)), scroll, Divider(), FormCard.insetRow(footer)], spacing: 0)
         detail.translatesAutoresizingMaskIntoConstraints = false
         detailContainer.addSubview(detail)
         NSLayoutConstraint.activate([
@@ -472,11 +444,13 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private func openSearchResult(_ result: SettingsSearchResult) {
         let destination = SettingsSearch.destination(for: result)
         guard let index = sections.firstIndex(where: { $0.landing == destination.page }) else { return }
-        searchField.field.resignFirstResponder()
-        searchQuery = ""
-        searchField.setText("")
+        clearQuery()
         selectSection(index)
-        sections[index].focusRow(result.row)
+        if result.isCommand {
+            mountedEditor?.openAddFromSearch()
+        } else {
+            sections[index].focusRow(result.row)
+        }
     }
 
     private func moveSearchResult(_ delta: Int) {
@@ -509,6 +483,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
     private func focusSearch() {
         window?.makeFirstResponder(searchField.field)
+        navScroll.reveal(searchField)
     }
 
     private func updateSearch() {
@@ -524,12 +499,19 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         }
         switch navigation(passingShortcuts: false) {
         case .blocked:
-            return
+            clearQuery()
         case .confirm:
-            leave { [weak self] in self?.mountSearchResults() }
+            ask(.unsavedChanges) { [weak self] accepted in
+                if accepted { self?.mountSearchResults() } else { self?.clearQuery() }
+            }
         case .deferShortcuts, .select:
             mountSearchResults()
         }
+    }
+
+    private func clearQuery() {
+        searchQuery = ""
+        searchField.setText("")
     }
 
     private func escapeSearch() {
@@ -543,16 +525,15 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         }
     }
 
-    private func installChrome(for section: SettingsSection, in stack: NSStackView) {
+    @MainActor private func installChrome(for section: SettingsSection, in stack: NSStackView) {
         let header = section.detailHeaderView ?? FormCard.insetRow(ModalHeader(title: section.detailTitle))
         detailHeader = header
         stack.insertArrangedSubview(header, at: 0)
         let headingHeight = Self.navPadding + ChromeMetrics.Height.control + Self.navPadding
         header.heightAnchor.constraint(equalToConstant: headingHeight).isActive = true
         header.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        guard let footer = section.detailFooter else { return }
+        guard let actionBar = section.detailFooterView ?? section.detailFooter.map(FormCard.insetRow) else { return }
         let divider = Divider()
-        let actionBar = FormCard.insetRow(footer)
         detailFooterViews = [divider, actionBar]
         stack.addArrangedSubview(divider)
         stack.addArrangedSubview(actionBar)
@@ -626,13 +607,19 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         question.focusCancel()
     }
 
+    private var mountedEditor: EditingSettingsSection? {
+        mountedIndex.flatMap { sections[$0] as? EditingSettingsSection }
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        guard let question, let hit, !hit.isDescendant(of: question) else { return hit }
-        return self
+        guard let hit = super.hitTest(point) else { return nil }
+        if mountedEditor?.blocksEditorInput == true { return self }
+        if let question, !hit.isDescendant(of: question) { return self }
+        return hit
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if mountedEditor?.blocksEditorInput == true { return true }
         if let question {
             if KeyboardFocus.key(for: event) == .escape {
                 question.decline()
@@ -651,7 +638,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             _ = ModalEscape.handle(event, in: window, dismissing: isDismissing) {
                 handled = self.sections[mountedIndex].handleEscape()
             }
-            if handled { return true }
+            if handled || mountedEditor?.performKeyEquivalent(with: event) == true { return true }
         }
         return super.performKeyEquivalent(with: event)
     }

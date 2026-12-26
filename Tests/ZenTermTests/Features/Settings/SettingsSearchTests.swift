@@ -21,6 +21,12 @@ struct SettingsSearchTests {
         #expect(results.contains { $0.row.name.localizedCaseInsensitiveContains("a") })
     }
 
+    @Test func broadSearchKeepsEachPageTogether() {
+        let results = SettingsSearch.results(for: "a")
+        let groups = results.indices.filter { $0 == 0 || results[$0].page != results[$0 - 1].page }
+        #expect(groups.count == Set(results.map(\.pageTitle)).count)
+    }
+
     @Test func whitespaceOnlyQueryHasNoResults() {
         #expect(SettingsSearch.results(for: "  \n") == [])
     }
@@ -32,8 +38,8 @@ struct SettingsSearchTests {
         #expect(SettingsSearchEscape.decision(for: "  ") == .close)
     }
 
-    @Test func openingAResultResolvesItsPageAndFocusKey() {
-        let result = SettingsSearch.results(for: "font").first!
+    @Test func openingAResultResolvesItsPageAndFocusKey() throws {
+        let result = try #require(SettingsSearch.results(for: "font").first)
         let destination = SettingsSearch.destination(for: result)
         #expect(destination.page == .terminal)
         #expect(destination.focusKey == "font-family")
@@ -43,7 +49,7 @@ struct SettingsSearchTests {
         let results = SettingsSearch.results(for: "workspa")
         #expect(results.prefix(2).map(\.row.name) == ["Workspaces", "Add Workspace"])
         #expect(results.filter { $0.row.name == "Add Workspace" }.count == 1)
-        #expect(results[1].activation == .addWorkspace)
+        #expect(results.dropFirst().first?.activation == .addWorkspace)
     }
 
     @Test func commandSearchOnlyOffersSafeSettingsActions() {

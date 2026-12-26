@@ -21,7 +21,7 @@ final class SettingsGroup: NSView, ThemeReapplying {
         if let title { stack.addArrangedSubview(SectionCaption(title)) }
         stack.addArrangedSubview(box)
         stack.orientation = .vertical
-        stack.alignment = .leading
+        stack.alignment = .centerX
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         box.addSubview(contentStack)
@@ -41,12 +41,13 @@ final class SettingsGroup: NSView, ThemeReapplying {
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             box.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            contentStack.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: ChromeMetrics.Spacing.s10),
-            contentStack.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -ChromeMetrics.Spacing.s10),
+            contentStack.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: SettingsDetail.listOutset),
+            contentStack.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -SettingsDetail.listOutset),
             contentStack.topAnchor.constraint(equalTo: preview?.bottomAnchor ?? box.topAnchor, constant: inset),
             contentStack.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -inset),
         ])
         if let caption = stack.arrangedSubviews.first as? SectionCaption {
+            SettingsDetail.pinToListContent(caption, in: stack)
             stack.setCustomSpacing(SettingsDetail.captionGap, after: caption)
         }
         reapplyTheme()

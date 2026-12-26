@@ -157,7 +157,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
         resetAllButton.onTap = { [weak self] in self?.resetAll() }
         footer = ModalActionBar(leading: [resetAllButton], trailing: [resetAllMessage])
 
-        let scroll = SettingsDetail.scroll(for: rowsStack)
+        let scroll = SettingsDetail.scroll(for: rowsStack, outset: SettingsDetail.listOutset)
         detailScroll = scroll
         let initialCount = Int(ceil(ChromeMetrics.Modal.settingsHeight / ChromeMetrics.Height.settingsRow))
         let count = NSWorkspace.shared.isVoiceOverEnabled ? renderedRows.count : initialCount

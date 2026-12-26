@@ -36,28 +36,19 @@ enum SettingsSearch {
     static func results(for query: String) -> [SettingsSearchResult] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else { return [] }
-        let settings = SettingsRowIndex.pages.flatMap { page, rows in
-            rows.compactMap { row -> SettingsSearchResult? in
-                guard row.availability == .always else { return nil }
-                guard
-                    let score = score(
-                        needle, name: row.name, description: row.description, group: row.group, key: row.settingKey),
-                    score > 0
-                else { return nil }
-                return SettingsSearchResult(row: row, page: page, activation: .row, relevance: score)
-            }
-        }
         let commands = commandResults(for: needle)
-        var seen = Set<String>()
-        return (settings + commands)
-            .sorted { lhs, rhs in
-                if lhs.relevance != rhs.relevance { return lhs.relevance > rhs.relevance }
-                return lhs.row.name.localizedCaseInsensitiveCompare(rhs.row.name) == .orderedAscending
+        let groups = SettingsRowIndex.pages.map { page, rows in
+            var matches = rows.compactMap { row -> SettingsSearchResult? in
+                guard row.availability == .always,
+                    let relevance = score(
+                        needle, name: row.name, description: row.description, group: row.group, key: row.settingKey)
+                else { return nil }
+                return SettingsSearchResult(row: row, page: page, activation: .row, relevance: relevance)
             }
-            .filter { result in
-                let key = "\(result.pageTitle.lowercased())|\(result.row.name.lowercased())|\(result.activation)"
-                return seen.insert(key).inserted
-            }
+            matches.append(contentsOf: commands.filter { $0.page == page })
+            return matches.sorted { $0.relevance > $1.relevance }
+        }
+        return groups.sorted { ($0.first?.relevance ?? 0) > ($1.first?.relevance ?? 0) }.flatMap { $0 }
     }
 
     static func destination(for result: SettingsSearchResult) -> SettingsSearchDestination {
@@ -65,23 +56,12 @@ enum SettingsSearch {
     }
 
     private static func commandResults(for needle: String) -> [SettingsSearchResult] {
-        var results = [
+        [
             command("Add Machine", page: .machines, focusKey: "machines", activation: .addMachine, needle: needle),
             command(
                 "Add Workspace", page: .workspaces, focusKey: "workspaces", activation: .addWorkspace, needle: needle),
             command("Add Tool Float", page: .tools, focusKey: "tools", activation: .addToolFloat, needle: needle),
         ].compactMap { $0 }
-        let safe: [ReservedChord] = [.openSettings, .toggleRepoPicker, .toggleScrollMode, .toggleSearch, .newTool]
-        for chord in safe {
-            let spec = CommandCatalog.spec(for: chord)
-            guard let row = SettingsKeybindsSection.rowDescriptions.first(where: { $0.name == spec.title }),
-                let score = score(needle, name: row.name, description: row.description, group: row.group, key: nil)
-            else { continue }
-            results.append(
-                SettingsSearchResult(
-                    row: row, page: .shortcuts, activation: .row, relevance: score - 50))
-        }
-        return results
     }
 
     private static func command(

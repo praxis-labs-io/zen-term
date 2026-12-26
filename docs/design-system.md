@@ -65,8 +65,8 @@ Three ways in, never a raw alpha:
 - **A role-toned surface behind text** takes `chrome.tint(_:alpha:)` with `ChromeTheme.badgeTint`
   or `.flashTint`. It sits outside the per-theme fill scale, so it never goes next to a
   sibling `fill(_:)`.
-- **The Settings nav** uses `chrome.background` from the heading through the version footer. The detail page keeps the raised modal fill.
-- **A Settings group** fills with `chrome.fill(alpha: ChromeTheme.settingsGroup)`, a quiet surface lighter than a resting control fill. It has no border or dividers. Insets are `s10` at the sides and `s4` above and below. Machines, Workspaces and Tools use the same fill on each row with `s6` between rows. Hover and focus cover the row from edge to edge.
+- **The Settings nav** uses `chrome.background` from the heading through the version footer. The detail page keeps the raised modal fill. The Settings heading sits above Search, with the bound Find shortcut in a keycap. Search and the first nav row are separated by `s8`.
+- **A Settings group** fills with `chrome.fill(alpha: ChromeTheme.settingsGroup)`, a quiet surface lighter than a resting control fill. It has no border or dividers. The fill extends `s10` past the content on both sides so page titles, section captions and row text share a leading edge. Vertical insets are `s4`. Machines, Workspaces and Tools use the same fill on each row with `s6` between rows. Hover and focus cover the row from edge to edge.
 - **A Markdown callout** (`PageTheme.calloutHues`) fills with its ANSI hue at `calloutTint` over the page. Its title
   is that hue, blended toward black or white in 1% steps until it reaches `solidGlyphContrast` on the fill
   (`ChromeThemeDeriver.legible`).

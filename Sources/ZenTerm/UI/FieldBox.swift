@@ -30,7 +30,7 @@ final class FieldBox: NSView, NSTextFieldDelegate {
         applyPlaceholder()
     }
 
-    init(placeholder: String, hidesText: Bool = false, suffix: NSTextField? = nil) {
+    init(placeholder: String, hidesText: Bool = false, suffix: NSView? = nil) {
         self.placeholder = placeholder
         let reporting: NSTextField & FocusReporting = hidesText ? HiddenClickField() : ClickField()
         field = reporting
