@@ -5,23 +5,20 @@ final class SettingsListController {
     let fillSlide: RowFillSlide
     private(set) var rows: [SettingsFocusRow] = []
     var addButton: AppButton? { didSet { wireAddButton() } }
-    private let flushSingleRow: Bool
     private var detailScroll: NSScrollView?
-    private weak var group: SettingsGroup?
-    private var groupViewportConstraint: NSLayoutConstraint?
+    private var emptyViewportConstraint: NSLayoutConstraint?
     private var isReordering = false
     var onExitToNav: (() -> Void)?
     var onReorder: ((_ row: SettingsFocusRow, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)? {
         didSet { for row in rows { wire(row) } }
     }
 
-    init(addButton: AppButton? = nil, flushSingleRow: Bool = false) {
-        self.flushSingleRow = flushSingleRow
+    init(addButton: AppButton? = nil) {
         self.addButton = addButton
         fillSlide = RowFillSlide(host: rowsStack)
         rowsStack.orientation = .vertical
         rowsStack.alignment = .centerX
-        rowsStack.spacing = ChromeMetrics.Spacing.s2
+        rowsStack.spacing = ChromeMetrics.Spacing.s6
         rowsStack.translatesAutoresizingMaskIntoConstraints = false
         wireAddButton()
     }
@@ -37,18 +34,9 @@ final class SettingsListController {
     func makeDetailView() -> NSView {
         // The viewport constraint must stay with the scroll view when rows refresh before a return visit.
         if let detailScroll { return detailScroll }
-        let group = SettingsGroup()
-        self.group = group
-        group.contentStack.addArrangedSubview(rowsStack)
-        rowsStack.widthAnchor.constraint(equalTo: group.contentStack.widthAnchor).isActive = true
-        let host = NSStackView(views: [group])
-        host.orientation = .vertical
-        host.alignment = .centerX
-        host.translatesAutoresizingMaskIntoConstraints = false
-        group.widthAnchor.constraint(equalTo: host.widthAnchor).isActive = true
-        let scroll = SettingsDetail.scroll(for: host, outset: SettingsDetail.listOutset)
+        let scroll = SettingsDetail.scroll(for: rowsStack, outset: SettingsDetail.listOutset)
         detailScroll = scroll
-        groupViewportConstraint = group.heightAnchor.constraint(
+        emptyViewportConstraint = rowsStack.heightAnchor.constraint(
             greaterThanOrEqualTo: scroll.contentView.heightAnchor,
             constant: -(SettingsDetail.scrollInsets.top + SettingsDetail.scrollInsets.bottom))
         updateEmptyLayout()
@@ -74,10 +62,7 @@ final class SettingsListController {
     }
 
     private func updateEmptyLayout() {
-        let emptyState = rowsStack.arrangedSubviews.compactMap { $0 as? SettingsEmptyState }.first
-        group?.isFilled = emptyState == nil
-        if flushSingleRow { group?.setFlush(rows.count == 1) }
-        groupViewportConstraint?.isActive = emptyState != nil
+        emptyViewportConstraint?.isActive = rowsStack.arrangedSubviews.contains { $0 is SettingsEmptyState }
     }
 
     func wire(_ row: SettingsFocusRow) {

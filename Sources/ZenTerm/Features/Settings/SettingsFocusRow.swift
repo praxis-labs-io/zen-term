@@ -19,6 +19,11 @@ class SettingsFocusRow: ListRow {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    override var restingFill: NSColor {
+        let base = Theme.current.chrome.fill(alpha: ChromeTheme.settingsGroup)
+        return ChromeTheme.surface(tint: super.restingFill, over: base)
+    }
+
     // KeyboardFocus.key(for:) decodes the keyCode alone, so ⌥ is checked here.
     override func keyDown(with event: NSEvent) {
         let key = KeyboardFocus.key(for: event)

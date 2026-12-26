@@ -66,7 +66,7 @@ Three ways in, never a raw alpha:
   or `.flashTint`. It sits outside the per-theme fill scale, so it never goes next to a
   sibling `fill(_:)`.
 - **The Settings nav** uses `chrome.background` from the heading through the version footer. The detail page keeps the raised modal fill.
-- **A Settings group** fills with `chrome.fill(alpha: ChromeTheme.settingsGroup)`, a quiet surface lighter than a resting control fill. It has no border or dividers. Insets are `s10` at the sides and `s4` above and below.
+- **A Settings group** fills with `chrome.fill(alpha: ChromeTheme.settingsGroup)`, a quiet surface lighter than a resting control fill. It has no border or dividers. Insets are `s10` at the sides and `s4` above and below. Machines, Workspaces and Tools use the same fill on each row with `s6` between rows. Hover and focus cover the row from edge to edge.
 - **A Markdown callout** (`PageTheme.calloutHues`) fills with its ANSI hue at `calloutTint` over the page. Its title
   is that hue, blended toward black or white in 1% steps until it reaches `solidGlyphContrast` on the fill
   (`ChromeThemeDeriver.legible`).
@@ -155,7 +155,7 @@ shared chip sheen, and a hue that already does is used as is.
 
 ## Empty lists
 
-Use `SettingsEmptyState` when a Settings list has no items and offers an Add action. It combines a large `IconBadge`, a title and a sentence in the detail viewport, with the page's single primary Add action in the pinned footer beside its hint. The empty list drops the group fill, centers the state in the available viewport and scrolls when constrained. Use `EmptyStateLabel` for a muted informational line when there is no action to offer.
+Use `SettingsEmptyState` when a Settings list has no items and offers an Add action. It combines a large `IconBadge`, a title and a sentence in the detail viewport, with the page's single primary Add action in the pinned footer beside its hint. The empty list has no fill, centers the state in the available viewport and scrolls when constrained. Use `EmptyStateLabel` for a muted informational line when there is no action to offer.
 
 ## State
 

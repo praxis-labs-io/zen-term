@@ -25,7 +25,7 @@ final class SettingsMachinesSection: EditingSettingsSection {
 
     private let cards: MachineCards.Host?
     private let machines: () -> [TerminalKit.Machine]
-    private let list = SettingsListController(flushSingleRow: true)
+    private let list = SettingsListController()
     private var shown: [TerminalKit.Machine] = []
     private var detailHost: NSView?
     private var editor: MachineFormOverlay?
