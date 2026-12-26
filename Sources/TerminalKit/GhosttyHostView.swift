@@ -454,7 +454,7 @@ final class GhosttyHostView: NSView {
 
     // Keyed by keyCode so both sides of a modifier pair independently under the kitty protocol.
     func modifierActionToForward(for event: NSEvent) -> ghostty_input_action_e? {
-        guard let action = Self.modifierTransition(for: event) else { return nil }
+        guard let action = event.ghosttyModifierTransition else { return nil }
         if action == GHOSTTY_ACTION_PRESS {
             guard !hasMarkedText(), !reportedModifierKeys.contains(event.keyCode) else { return nil }
             reportedModifierKeys.insert(event.keyCode)
@@ -465,28 +465,6 @@ final class GhosttyHostView: NSView {
     }
 
     private var reportedModifierKeys: Set<UInt16> = []
-
-    private static let modifierKeyCodes: [UInt16: (named: UInt32, side: UInt?, otherSide: UInt?)] = [
-        0x39: (GHOSTTY_MODS_CAPS.rawValue, nil, nil),
-        0x38: (GHOSTTY_MODS_SHIFT.rawValue, UInt(NX_DEVICELSHIFTKEYMASK), UInt(NX_DEVICERSHIFTKEYMASK)),
-        0x3C: (GHOSTTY_MODS_SHIFT.rawValue, UInt(NX_DEVICERSHIFTKEYMASK), UInt(NX_DEVICELSHIFTKEYMASK)),
-        0x3B: (GHOSTTY_MODS_CTRL.rawValue, UInt(NX_DEVICELCTLKEYMASK), UInt(NX_DEVICERCTLKEYMASK)),
-        0x3E: (GHOSTTY_MODS_CTRL.rawValue, UInt(NX_DEVICERCTLKEYMASK), UInt(NX_DEVICELCTLKEYMASK)),
-        0x3A: (GHOSTTY_MODS_ALT.rawValue, UInt(NX_DEVICELALTKEYMASK), UInt(NX_DEVICERALTKEYMASK)),
-        0x3D: (GHOSTTY_MODS_ALT.rawValue, UInt(NX_DEVICERALTKEYMASK), UInt(NX_DEVICELALTKEYMASK)),
-        0x37: (GHOSTTY_MODS_SUPER.rawValue, UInt(NX_DEVICELCMDKEYMASK), UInt(NX_DEVICERCMDKEYMASK)),
-        0x36: (GHOSTTY_MODS_SUPER.rawValue, UInt(NX_DEVICERCMDKEYMASK), UInt(NX_DEVICELCMDKEYMASK)),
-    ]
-
-    // AppKit reports resulting state, so the moved side's device flag sets direction; no device flag reads as a press.
-    static func modifierTransition(for event: NSEvent) -> ghostty_input_action_e? {
-        guard let modifier = modifierKeyCodes[event.keyCode] else { return nil }
-        guard event.ghosttyMods.rawValue & modifier.named != 0 else { return GHOSTTY_ACTION_RELEASE }
-        let raw = event.modifierFlags.rawValue
-        if let side = modifier.side, raw & side != 0 { return GHOSTTY_ACTION_PRESS }
-        if let other = modifier.otherSide, raw & other != 0 { return GHOSTTY_ACTION_RELEASE }
-        return GHOSTTY_ACTION_PRESS
-    }
 
     @discardableResult
     func keyAction(

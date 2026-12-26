@@ -47,7 +47,7 @@ final class GhosttyProgramStatusTests: SurfaceHostSuite {
         let status = "claude-code".withCString { app in
             "approve\u{1b}[31m Write\u{7}".withCString { msg in
                 "Review\u{7} PR".withCString { title in
-                    GhosttySurface.programStatus(
+                    TerminalProgramStatus(
                         ghostty_action_program_status_s(
                             state: GHOSTTY_PROGRAM_STATUS_STATE_BLOCKED, kind: GHOSTTY_PROGRAM_STATUS_KIND_PERMISSION,
                             app: app, msg: msg, title: title))
@@ -90,7 +90,7 @@ final class GhosttyProgramStatusTests: SurfaceHostSuite {
         _ state: ghostty_action_program_status_state_e, _ kind: ghostty_action_program_status_kind_e
     ) -> TerminalProgramStatus? {
         "".withCString { empty in
-            GhosttySurface.programStatus(
+            TerminalProgramStatus(
                 ghostty_action_program_status_s(state: state, kind: kind, app: empty, msg: empty, title: empty))
         }
     }
