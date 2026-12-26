@@ -123,6 +123,19 @@ final class PageContextMenuTests {
 
         #expect(page.url == site.url("/"))
         #expect(!page.canGoBack)
+
+        _ = try? await page.evaluate("window.open('/next')", within: 5)
+        await waitUntil("a script's window to load in place", timeout: .seconds(5)) { page.url == site.url("/next") }
+        try #require(await page.settled(within: 5).error == nil)
+        page.load(site.url("/"))
+        try #require(await page.settled(within: 5).error == nil)
+        _ = try? await page.evaluate(
+            "document.body.innerHTML = '<a target=_blank href=/next>n</a>'; document.querySelector('a').click()",
+            within: 5)
+        await waitUntil("a new-window link to load in place", timeout: .seconds(5)) { page.url == site.url("/next") }
+        #expect(tabs.count == 1)
+        #expect(canvas.pageHandles.count == 2)
+
         canvas.zoomFocusedLeaf()
         #expect(!canvas.pageCanOpenBeside(page))
     }
