@@ -139,7 +139,10 @@ final class MovePickerTests: WindowTestCase {
         let move = try XCTUnwrap(
             c.tabBar.menuItems(for: clicked).flatMap { $0 }.first { $0.title == "Move Tab To…" })
 
+        c.handle(.openSettings)
+        let settings = try XCTUnwrap(c.modal?.overlay as? SettingsOverlay)
         move.run()
+        XCTAssertTrue(settings.isDismissing, "the picker takes the place of an open card")
         try choose("web", in: try XCTUnwrap(c.modal?.overlay as? MovePickerOverlay))
 
         XCTAssertEqual(c.activeWorkspace.name, "web")

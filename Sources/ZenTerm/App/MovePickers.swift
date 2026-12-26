@@ -45,6 +45,8 @@ final class MovePickers {
 
     func openTabPicker(moving tab: TabID) {
         guard let workspace = owner.workspace(of: tab), !owner.offline.refuses(workspace, .move) else { return }
+        owner.forms.cancelConfirm()
+        if let modal = owner.modal, !(modal.overlay is PaletteOverlay) { owner.closeModal() }
         if owner.floats.isOpen { owner.floats.removePresentation() }
         present(
             destinations(for: tab), as: .moveTab, answering: tab, noneText: "No other workspace on this machine"
