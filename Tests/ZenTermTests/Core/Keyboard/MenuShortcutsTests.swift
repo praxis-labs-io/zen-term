@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
@@ -38,6 +39,19 @@ final class MenuShortcutsTests: XCTestCase {
         let item = NSMenuItem(title: "Odd", action: nil, keyEquivalent: "x")
         item.keyEquivalentModifierMask = []
         XCTAssertNil(MenuShortcuts.chord(for: item))
+    }
+
+    func test_aRowMenuItemShowsAndTakesTheKeyOfTheMainMenuItemItNames() throws {
+        MainMenu.install()
+        let copy = RowMenu.Item(title: "Copy", shortcut: .mainMenu(#selector(NSText.copy(_:)))) {}
+        XCTAssertEqual(RowMenu.content(copy).trailing, .keycap("⌘C"))
+        let typed = try TypedKey.chord("c", .command, keyCode: 8).event(windowNumber: 0)
+        XCTAssertEqual(copy.shortcut?.isTyped(by: typed, boundTo: nil), true)
+        let other = try TypedKey.chord("v", .command, keyCode: 9).event(windowNumber: 0)
+        XCTAssertEqual(copy.shortcut?.isTyped(by: other, boundTo: nil), false)
+        let unbound = RowMenu.Item(title: "About", shortcut: .mainMenu(#selector(AppDelegate.showAbout(_:)))) {}
+        XCTAssertNil(RowMenu.content(unbound).trailing)
+        XCTAssertEqual(unbound.shortcut?.isTyped(by: typed, boundTo: nil), false)
     }
 
     func test_protectedReachesIntoSubmenus() {

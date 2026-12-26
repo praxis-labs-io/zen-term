@@ -57,6 +57,16 @@ struct SecondaryClickTests {
         #expect(fired == 0)
     }
 
+    @Test func aPagesAddressPill_opensTheHeadersMenu_andNoPicker() throws {
+        let pill = PaneAddressField(text: NSTextField(labelWithString: "example.com"), font: ChromeType.font(.small))
+        pill.isField = true
+        var picked = 0
+        pill.onOpenPicker = { picked += 1 }
+        let points = try rightAndControlClick(pill)
+        #expect(points == threeAtThePointer)
+        #expect(picked == 0)
+    }
+
     @Test func aHeader_opensItsMenu_andStartsNoDrag() throws {
         let header = PaneHeader(
             content: PaneHeader.Content(process: .shell, name: "zsh", path: nil), controls: [.close],

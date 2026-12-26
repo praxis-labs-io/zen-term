@@ -1,3 +1,4 @@
+import CoreGraphics
 import TerminalKit
 
 enum SurfaceEvent {
@@ -8,4 +9,5 @@ enum SurfaceEvent {
     case openRemoteFile(RemoteFileLink)
     case openRemotePage(RemoteWebLink)
     case heldLink(HeldLink)
+    case menuWanted(at: CGPoint, link: TerminalLink?)
 }

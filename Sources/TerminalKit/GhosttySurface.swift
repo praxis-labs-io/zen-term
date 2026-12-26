@@ -288,7 +288,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
     }
 
     func modifiersDidChange(_ event: NSEvent) {
-        let isPress = GhosttyHostView.modifierTransition(for: event) == GHOSTTY_ACTION_PRESS
+        let isPress = event.ghosttyModifierTransition == GHOSTTY_ACTION_PRESS
         guard !isPress || hostView.window?.isKeyWindow == true else { return }
         hostView.flagsChanged(with: event)
     }
@@ -581,6 +581,12 @@ final class GhosttySurface: NSObject, TerminalSurface {
 
     func reportFocusWanted() { delegate?.surfaceWantsFocus(self) }
 
+    // A pane that already has the keyboard is not asked for again, since taking focus ends scroll mode and its selection.
+    func reportMenuWanted(at point: CGPoint, link: TerminalLink?) {
+        if !isFocused { reportFocusWanted() }
+        delegate?.surface(self, wantsMenuAt: point, link: link)
+    }
+
     // Child exit and selection changes go out a turn later: one frees the surface mid-tick, one holds the grid's lock.
     func handle(_ action: ghostty_action_s) -> Bool {
         guard closer == nil else { return false }
@@ -612,7 +618,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
             delegate?.surface(self, progressDidChange: TerminalProgress(action.action.progress_report))
             return true
         case GHOSTTY_ACTION_PROGRAM_STATUS:
-            delegate?.surface(self, programStatusDidChange: Self.programStatus(action.action.program_status))
+            delegate?.surface(self, programStatusDidChange: TerminalProgramStatus(action.action.program_status))
             return true
         case GHOSTTY_ACTION_COMMAND_FINISHED:
             delegate?.surface(
@@ -756,35 +762,5 @@ final class GhosttySurface: NSObject, TerminalSurface {
         } else {
             SecureInput.shared.removeScoped(secureInputID)
         }
-    }
-
-    static func programStatus(_ report: ghostty_action_program_status_s) -> TerminalProgramStatus? {
-        let state: TerminalProgramStatus.State
-        switch report.state {
-        case GHOSTTY_PROGRAM_STATUS_STATE_IDLE: state = .idle
-        case GHOSTTY_PROGRAM_STATUS_STATE_WORKING: state = .working
-        case GHOSTTY_PROGRAM_STATUS_STATE_DONE: state = .done
-        case GHOSTTY_PROGRAM_STATUS_STATE_BLOCKED: state = .blocked(need(report.kind))
-        case GHOSTTY_PROGRAM_STATUS_STATE_ERROR: state = .failed
-        default: return nil
-        }
-        return TerminalProgramStatus(
-            state: state, app: displayable(report.app), message: displayable(report.msg),
-            title: displayable(report.title))
-    }
-
-    private static func need(_ kind: ghostty_action_program_status_kind_e) -> TerminalProgramStatus.Need? {
-        switch kind {
-        case GHOSTTY_PROGRAM_STATUS_KIND_PERMISSION: return .permission
-        case GHOSTTY_PROGRAM_STATUS_KIND_QUESTION: return .question
-        case GHOSTTY_PROGRAM_STATUS_KIND_AUTH: return .auth
-        default: return nil
-        }
-    }
-
-    private static func displayable(_ cString: UnsafePointer<CChar>?) -> String? {
-        guard let cString else { return nil }
-        return TerminalProgramStatus.displayable(
-            String(decoding: Data(bytes: cString, count: strlen(cString)), as: UTF8.self))
     }
 }

@@ -4,12 +4,16 @@ final class RowMenu {
     struct Item {
         enum Shortcut: Equatable {
             case command(ReservedChord)
+            // The key equivalent of the main menu item that sends this action.
+            case mainMenu(Selector)
             case returnKey
             case tab
 
             func isTyped(by event: NSEvent, boundTo command: ReservedChord?) -> Bool {
                 switch self {
                 case .command(let shown): shown == command
+                case .mainMenu(let action):
+                    MenuShortcuts.chord(running: action).map { $0 == Chord(event: event) } ?? false
                 case .returnKey: KeyboardFocus.isReturn(event)
                 case .tab: KeyboardFocus.isUnmodified(event) && KeyboardFocus.key(for: event) == .tab(shift: false)
                 }
@@ -30,6 +34,7 @@ final class RowMenu {
         let shortcut =
             switch item.shortcut {
             case .command(let chord): CommandCatalog.spec(for: chord).shortcut
+            case .mainMenu(let action): MenuShortcuts.chord(running: action)?.displayGlyph ?? ""
             case .returnKey: returnKey
             case .tab: tabKey
             case nil: ""

@@ -18,6 +18,19 @@ enum MenuShortcuts {
         return owners[chord]
     }
 
+    @MainActor
+    static func chord(running action: Selector) -> Chord? {
+        mainMenu.flatMap { item(running: action, in: $0) }.flatMap(chord(for:))
+    }
+
+    private static func item(running action: Selector, in menu: NSMenu) -> NSMenuItem? {
+        for item in menu.items {
+            if item.action == action { return item }
+            if let found = item.submenu.flatMap({ self.item(running: action, in: $0) }) { return found }
+        }
+        return nil
+    }
+
     // `NSApp` is nil in a test process that never made an application, and unwrapping it crashes the suite.
     private static var mainMenu: NSMenu? {
         guard let app = NSApp else { return nil }

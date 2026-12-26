@@ -117,6 +117,7 @@ final class PaneAddressField: ControlView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        guard !takesSecondaryClick(event) else { return }
         guard isField else { return super.mouseDown(with: event) }
         onOpenPicker?()
     }
