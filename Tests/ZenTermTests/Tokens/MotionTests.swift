@@ -59,4 +59,30 @@ final class MotionTests {
         MotionConfig.apply(.system)
         #expect(Motion.isReduceMotionEnabled() == systemValue, "`.system` must restore the OS reader")
     }
+
+    @Test func theLandingFunctionMatchesTheLandingCurve() {
+        #expect(Motion.FramePath.landing(0) < 0.001)
+        #expect(Motion.FramePath.landing(1) == 1)
+        #expect(abs(Motion.FramePath.landing(0.2) - 0.752) < 0.005)
+        #expect(abs(Motion.FramePath.landing(0.5) - 0.972) < 0.005)
+    }
+
+    @Test func anOptimizedCardStartsAtItsHomeAndEndsAtRest() throws {
+        let style = Motion.style
+        defer { Motion.style = style }
+        Motion.style = .optimized
+        let home = CGRect(x: 10, y: 20, width: 30, height: 40)
+        let rest = CGRect(x: 100, y: 100, width: 600, height: 400)
+        let anchor = CGPoint(x: 0.5, y: 0.5)
+
+        let path = Motion.FramePath.arrival(from: home, to: rest, rest: rest, anchor: anchor, travel: 1, settle: 1)
+
+        let values = try #require(path.values as? [NSValue])
+        let first = try #require(values.first).caTransform3DValue
+        let last = try #require(values.last).caTransform3DValue
+        #expect(path.duration == Motion.FramePath.cardDuration)
+        #expect(abs(first.m11 - 0.05) < 0.001)
+        #expect(abs(last.m11 - 1) < 0.001)
+        #expect(abs(last.m41) < 0.001)
+    }
 }
