@@ -365,6 +365,7 @@ enum Motion {
         guard animated, !isReduceMotionEnabled() else { return }
 
         let movingRight = target.midX >= start.midX
+        if style == .optimized { return stretchWithCanvas(layer, from: start, to: target, movingRight: movingRight) }
         let leftValues: [CGFloat] =
             movingRight
             ? [start.minX, start.minX, target.minX] : [start.minX, target.minX, target.minX]
@@ -385,6 +386,29 @@ enum Motion {
         layer.add(left, forKey: "stretch.left")
         layer.add(width, forKey: "stretch.width")
     }
+
+    // The leading edge keeps pace with the canvas slide, and the trailing edge follows a beat behind.
+    private static func stretchWithCanvas(_ layer: CALayer, from start: CGRect, to target: CGRect, movingRight: Bool) {
+        let samples = 24
+        let edges = (0...samples).map { sample -> (left: CGFloat, right: CGFloat) in
+            let time = CGFloat(sample) / CGFloat(samples)
+            let lead = FramePath.landing(time)
+            let trail = FramePath.landing(max(0, (time - stretchLag) / (1 - stretchLag)))
+            return (
+                FramePath.lerp(start.minX, target.minX, movingRight ? trail : lead),
+                FramePath.lerp(start.maxX, target.maxX, movingRight ? lead : trail)
+            )
+        }
+        let left = CAKeyframeAnimation(keyPath: "position.x")
+        left.values = edges.map { $0.left as NSNumber }
+        let width = CAKeyframeAnimation(keyPath: "bounds.size.width")
+        width.values = edges.map { ($0.right - $0.left) as NSNumber }
+        for anim in [left, width] { anim.duration = pageSlideDuration }
+        layer.add(left, forKey: "stretch.left")
+        layer.add(width, forKey: "stretch.width")
+    }
+
+    private static let stretchLag: CGFloat = 0.2
 
     // AppKit resets a view's backing-layer transform on its next layout, so the pose lives in the animation only.
     static func morph(_ layer: CALayer, from start: CATransform3D, to end: CATransform3D) {

@@ -52,6 +52,7 @@ Fixes come first and are on in both styles.
 10. **Draw the command palette before its hidden rows are built.** On in both styles.
 11. **Lift palette rows in** as one opens or takes another's place.
 12. **Set a float down** once it has arrived.
+13. **Move the pill with the canvas.** Its leading edge takes the canvas curve and its trailing edge follows a beat behind.
 
 ## Out of scope
 
