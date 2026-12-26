@@ -111,7 +111,7 @@ final class HostWindow: NSWindow {
         let floor = window.frameRect(forContentRect: NSRect(origin: .zero, size: window.contentMinSize)).size
         target.size.width = max(target.width, floor.width, minimumSize.width)
         target.size.height = max(target.height, floor.height, minimumSize.height)
-        if let visible = (Self.screen(holdingMostOf: target) ?? NSScreen.main ?? window.screen)?.visibleFrame {
+        if let visible = (Self.screen(holdingMostOf: frame) ?? NSScreen.main ?? window.screen)?.visibleFrame {
             target.size.width = min(target.width, visible.width)
             target.size.height = min(target.height, visible.height)
             target.origin.x = min(max(target.minX, visible.minX), visible.maxX - target.width)
