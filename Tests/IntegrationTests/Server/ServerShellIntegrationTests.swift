@@ -102,8 +102,10 @@ final class ServerShellIntegrationTests: ServedSurfaceSuite {
         await waitUntil("the folder after cd", timeout: Self.serverTimeout) {
             spy.cwds.last?.lastPathComponent == "sub"
         }
+        await awaitIdlePrompt(surface, grid, count: 2)
 
         await assertBusyThenIdle(surface)
+        await awaitIdlePrompt(surface, grid, count: 3)
         #expect(spy.titles.contains { $0.contains("cat") }, "the running command's title: \(spy.titles)")
         #expect(promptRows(grid) >= 3)
 
