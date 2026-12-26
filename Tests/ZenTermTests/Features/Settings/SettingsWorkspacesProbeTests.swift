@@ -36,6 +36,18 @@ final class SettingsWorkspacesProbeTests {
         try? FileManager.default.removeItem(at: root)
     }
 
+    @Test func deletingAWorkspace_selectsTheNextRow_orThePreviousAtTheEnd() {
+        let workspaces = [
+            Workspace(title: "Alpha", path: root, tabs: [], env: [:]),
+            Workspace(title: "Beta", path: root, tabs: [], env: [:]),
+            Workspace(title: "Gamma", path: root, tabs: [], env: [:]),
+        ]
+
+        #expect(SettingsWorkspacesSection.nextFocusTitle(afterDeleting: "Beta", from: workspaces) == "Gamma")
+        #expect(SettingsWorkspacesSection.nextFocusTitle(afterDeleting: "Gamma", from: workspaces) == "Beta")
+        #expect(SettingsWorkspacesSection.nextFocusTitle(afterDeleting: "Missing", from: workspaces) == nil)
+    }
+
     @Test func aRow_buildsWithItsBadgeHidden_whenNothingHasProbedTheFolder() {
         let row = WorkspaceRow(workspace: Workspace(title: "Repo", path: root, tabs: [], env: [:]))
 
