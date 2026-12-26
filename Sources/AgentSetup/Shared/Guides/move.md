@@ -27,7 +27,7 @@ address and where each pane sits. A pane is its address, name or token.
   see the result.
 - A moved pane keeps its program and scrollback, or its page and session, and its
   token and address. Nothing restarts, and a waiting agent is still waiting.
-- It takes the size its new place gives it. Each tiled pane needs 320 by 240
+- It takes the size its new place gives it. Each tiled pane needs 240 by 160
   points.
 - A move stays in its window and on its machine.
 - There is no undo. Move it back.

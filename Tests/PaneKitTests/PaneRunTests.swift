@@ -144,8 +144,8 @@ struct PaneRunTests {
 
     @Test func aRectTooSmallForThePanesFloors_hasNoFrames() {
         let row = Fixture.example().root
-        #expect(row.frames(in: CGRect(x: 0, y: 0, width: 976, height: 488), gap: 8) != nil)
-        #expect(row.frames(in: CGRect(x: 0, y: 0, width: 975, height: 488), gap: 8) == nil)
-        #expect(row.frames(in: CGRect(x: 0, y: 0, width: 976, height: 487), gap: 8) == nil)
+        #expect(row.frames(in: CGRect(x: 0, y: 0, width: 736, height: 328), gap: 8) != nil)
+        #expect(row.frames(in: CGRect(x: 0, y: 0, width: 735, height: 328), gap: 8) == nil)
+        #expect(row.frames(in: CGRect(x: 0, y: 0, width: 736, height: 327), gap: 8) == nil)
     }
 }

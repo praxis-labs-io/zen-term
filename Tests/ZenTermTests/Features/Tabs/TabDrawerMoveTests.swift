@@ -155,7 +155,7 @@ final class TabDrawerMoveTests {
     }
 
     @Test func aDrawersPaneFitsALayoutThatOnlyHasRoomOnceTheDrawerCloses() throws {
-        target.resize(to: NSSize(width: 900, height: 600))
+        target.resize(to: NSSize(width: 620, height: 600))
         target.tab.toggleDrawer(.right)
         target.settle()
         try #require(target.tab.arrivalRefusal == .tooSmall)
@@ -167,7 +167,7 @@ final class TabDrawerMoveTests {
     }
 
     @Test func aDrawersPaneStaysPut_whenTheLayoutHasNoRoom() throws {
-        target.resize(to: NSSize(width: 500, height: 600))
+        target.resize(to: NSSize(width: 400, height: 600))
         target.tab.toggleDrawer(.right)
         target.settle()
 

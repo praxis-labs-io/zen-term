@@ -233,7 +233,7 @@ final class FloatDockTests {
     @Test func aTabWithNoRoomForAnotherPaneIsRefused_beforeTheServerHearsOfIt() async throws {
         let tab = mountTab(
             .split(axis: .vertical, ratio: 0.5, a: Self.leaf("t1"), b: Self.leaf("t2")),
-            size: NSSize(width: 900, height: 600))
+            size: NSSize(width: 700, height: 600))
         let token = try openFloat(at: "t9", in: tab)
 
         #expect(await dock(token, in: tab) == .noRoom)

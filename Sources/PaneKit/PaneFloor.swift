@@ -2,8 +2,8 @@ import Foundation
 
 /// The smallest a pane in a tab's tree may be, in points, and the room and ratios that keep every pane at it.
 public enum PaneFloor {
-    public static let width: Double = 320
-    public static let height: Double = 240
+    public static let width: Double = 240
+    public static let height: Double = 160
 
     /// The floor along `axis`: the width for `.vertical`, the height for `.horizontal`.
     public static func extent(on axis: SplitAxis) -> Double {

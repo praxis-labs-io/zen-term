@@ -313,7 +313,7 @@ reparented rather than rebuilt.
 `PaneCanvasController` owns the tree, the registry and per-leaf state, and is every
 pane's `TerminalSurfaceDelegate`. Zoom changes only what `rebuildViews()` mounts at the
 root. Keyboard resize, a tiled divider drag and `pane.resize` share one apply, `PaneTree.movingDivider`: every pane
-keeps its floor (`PaneFloor`: 320pt wide, 240pt tall), and a pane at its floor is pushed along, taking room
+keeps its floor (`PaneFloor`: 240pt wide, 160pt tall), and a pane at its floor is pushed along, taking room
 from the panes past it, so a divider stops only when every pane on that side is at its floor. It changes
 ratios and swaps their constraints in place. The Move Pane, Flip and Equalize commands, `pane.move` and
 `pane.arrange` share another, `PaneCanvasController.rearrange`: a `PaneRearrangement` runs one `PaneTree` operation and

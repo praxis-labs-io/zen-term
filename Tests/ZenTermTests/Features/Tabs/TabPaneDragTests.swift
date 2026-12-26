@@ -127,7 +127,7 @@ final class TabPaneDragTests {
     }
 
     @Test func aTargetWithNoRoomKeepsItsMarkInTheRefusedTone_andADropThereChangesNothing() throws {
-        mounted.resize(to: NSSize(width: 1100, height: 1000))
+        mounted.resize(to: NSSize(width: 900, height: 1000))
         try #require(layout == "[a b {c d}]")
 
         let mark = try #require(try drag("c", to: 5, 500), "a fourth column fits no pane at its floor")
