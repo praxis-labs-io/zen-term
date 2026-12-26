@@ -135,7 +135,7 @@ enum Motion {
         guard let layer = view.layer else { return }
         layer.transform = CATransform3DIdentity
         layer.opacity = 1
-        if isReduceMotionEnabled() { return }
+        if isReduceMotionEnabled() || style == .optimized { return }
 
         let fromScale = growing ? zoomScale : 2 - zoomScale
         let scale = CABasicAnimation(keyPath: "transform")

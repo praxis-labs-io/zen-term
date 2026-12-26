@@ -1157,7 +1157,9 @@ final class TabController: NSObject {
     }
 
     func toggleDrawer(_ edge: DrawerEdge) {
-        if isZoomed, zoomedPanel != .drawer(edge) { return zoomDrawer(edge) }
+        if isZoomed, zoomedPanel != .drawer(edge) {
+            return flyingZoom(of: drawers[edge]?.token) { zoomDrawer(edge) }
+        }
         exitZoomIfNeeded(animated: false)
         let opening = !openDrawers.contains(edge)
         setDrawer(edge, open: opening)
@@ -1437,6 +1439,23 @@ final class TabController: NSObject {
 
     func toggleZoom() {
         guard !isCovered() else { return }
+        flyingZoom(of: focusedPaneToken) { switchZoom() }
+    }
+
+    // Focus Mode moves a card between its place in the layout and the whole tab, as docking a float does.
+    private func flyingZoom(of token: Int?, _ change: () -> Void) {
+        let flight =
+            Motion.style == .optimized
+            ? token.flatMap { token in
+                (view.window as? HostWindow).flatMap {
+                    TabPaneFlight(in: $0, tab: self, moving: token, including: flightDrawers())
+                }
+            } : nil
+        change()
+        flight?.play(including: flightDrawers())
+    }
+
+    private func switchZoom() {
         if isZoomed {
             exitZoom()
             return
@@ -1483,11 +1502,9 @@ final class TabController: NSObject {
     }
 
     @discardableResult func exitZoomIfNeeded(animated: Bool = true) -> Bool {
-        if isZoomed {
-            exitZoom(animated: animated)
-            return true
-        }
-        return false
+        guard isZoomed else { return false }
+        if animated { flyingZoom(of: focusedPaneToken) { exitZoom() } } else { exitZoom(animated: false) }
+        return true
     }
 
     // In Focus Mode a drawer open behind the zoom looks closed, so either one comes up zoomed, in one pop.
