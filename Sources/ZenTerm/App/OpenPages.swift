@@ -6,11 +6,15 @@ import TerminalKit
 // The pages open across the app's windows, as a page's address list offers them.
 @MainActor
 enum OpenPages {
-    static func connect(_ tab: TabController, in window: WindowController) {
+    static func connect(_ tab: TabController, id: TabID, in window: WindowController) {
         let windows = { [weak window] in window?.controlCoordinator.familyWindows ?? [] }
         tab.openPagesElsewhere = { [weak tab] in outside(tab, in: windows()) }
         tab.onFocusOpenPage = { focus($0, in: windows()) }
         tab.onOpenRecentPage = { [weak window] recent in window.map { open(recent, from: $0) } }
+        tab.onOpenLinkInNewTab = { [weak window] link in window.map { open(link, fromPageIn: id, of: $0) } }
+        tab.refusesSplit = { [weak window] in
+            window.map { $0.offline.refuses($0.workspace(of: id), .split) } ?? true
+        }
         tab.scratchToken = { [weak window] in window?.floats.scratchToken(of: $0) }
         tab.onScratchPageChanged = { [weak window] in window?.floats.scratchPageChanged($0) }
         tab.onPageMessage = { [weak window] page, json in
@@ -76,6 +80,12 @@ enum OpenPages {
             return open(link.absoluteString, on: machine, from: window)
         }
         guard !window.offline.refuses(workspace, .openTab) else { return }
+        openTab(of: link.absoluteString, in: workspace, of: window).map { window.focusPage($0.pane, in: $0.tab) }
+    }
+
+    // In a new tab of the page's workspace, so a machine's link loads from that machine.
+    private static func open(_ link: URL, fromPageIn tab: TabID, of window: WindowController) {
+        guard let workspace = window.workspace(of: tab), !window.offline.refuses(workspace, .openTab) else { return }
         openTab(of: link.absoluteString, in: workspace, of: window).map { window.focusPage($0.pane, in: $0.tab) }
     }
 

@@ -5,8 +5,17 @@ final class PageWebView: WKWebView {
     var onFocus: (() -> Void)?
     var onResign: (() -> Void)?
     var onInteraction: (() -> Void)?
+    var onPress: (() -> Void)?
+    var onMenu: ((NSMenu) -> Void)?
+
+    // AppKit calls this for WebKit's menu too, and never for a page that cancels `contextmenu`.
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        onMenu?(menu)
+    }
 
     override func mouseDown(with event: NSEvent) {
+        onPress?()
         onInteraction?()
         super.mouseDown(with: event)
     }
@@ -17,6 +26,7 @@ final class PageWebView: WKWebView {
     }
 
     override func keyDown(with event: NSEvent) {
+        onPress?()
         onInteraction?()
         super.keyDown(with: event)
     }

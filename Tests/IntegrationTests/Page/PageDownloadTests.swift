@@ -13,6 +13,8 @@ struct PageDownloadTests {
         var answer: ((Bool) -> Void)?
 
         func pageDidChange(_ page: PageSurface) {}
+        func page(_ page: PageSurface, open url: URL, in destination: PageLinkDestination) {}
+        func pageCanOpenBeside(_ page: PageSurface) -> Bool { false }
         func pageWantsFocus(_ page: PageSurface) {}
         func pageDidFinishLoad(_ page: PageSurface) {}
         func page(_ page: PageSurface, ended download: PageDownloads.Item) {}

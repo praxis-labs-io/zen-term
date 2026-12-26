@@ -107,6 +107,7 @@ final class PaneCanvasController: NSObject {
     var openPagesElsewhere: (() -> [PageAddressList.OpenPage])?
     var onFocusOpenPage: ((Int) -> Void)?
     var onOpenRecentPage: ((RecentPage) -> Void)?
+    var onOpenLinkInNewTab: ((URL) -> Void)?
     var onConfirmPageDownload: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)?
     var onPageMessage: ((PageSurface, String) async -> String?)?
 
@@ -118,6 +119,7 @@ final class PaneCanvasController: NSObject {
     }
 
     var removedWorktree: () -> WorktreeOrigin? = { nil }
+    var refusesSplit: () -> Bool = { false }
 
     /// Prefers the live process cwd, so inheritance works without OSC 7.
     var focusedCWD: URL? {
@@ -1376,6 +1378,23 @@ extension PaneCanvasController: PageSurfaceDelegate {
 
     func page(_ page: PageSurface, ended download: PageDownloads.Item) {
         onRequestToast?(Self.downloadEndedToast(download))
+    }
+
+    func page(_ page: PageSurface, open url: URL, in destination: PageLinkDestination) {
+        switch destination {
+        case .newTab: onOpenLinkInNewTab?(url)
+        case .newPaneRight:
+            if refusesSplit() { return }
+            guard pageCanOpenBeside(page), let token = registry.leaf(showing: page).flatMap({ tokenByLeaf[$0] }),
+                let opened = openPage(.init(address: url.absoluteString), beside: token, toward: .right, cwd: nil)
+            else { return NSSound.beep() }
+            focus(token: opened)
+        }
+    }
+
+    func pageCanOpenBeside(_ page: PageSurface) -> Bool {
+        guard !isZoomed, let host = registry.leaf(showing: page).flatMap({ hostByLeaf[$0] }) else { return false }
+        return Self.hasRoomToSplit(host, .vertical)
     }
 
     static func downloadEndedToast(_ download: PageDownloads.Item) -> ToastContent {
