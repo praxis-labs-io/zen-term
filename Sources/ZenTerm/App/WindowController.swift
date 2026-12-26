@@ -809,6 +809,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     enum MountTransition {
         case instant
+        case crossfade
         case slide(from: SlideEdge)
     }
 
@@ -835,7 +836,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         attentionCoordinator.renderDock()
 
         switch transition {
-        case .instant:
+        case .instant, .crossfade:
+            if case .crossfade = transition, let layer = canvasHost.layer { Motion.crossfade(layer) }
             outgoing?.removeFromSuperview()
             finished()
         case .slide(let edge):
@@ -1234,7 +1236,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
         guard let next = workspaces.first(where: { $0.id == (landing ?? workspaces.first?.id) }) else { return }
         let successor = machines.successor(to: workspace, landing: next)
-        show(successor, transition: successor === next ? transition : .instant)
+        show(successor, transition: successor === next ? transition : .crossfade)
     }
 
     private func togglesRunningFloat(_ chord: ReservedChord) -> Bool {
