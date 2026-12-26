@@ -180,6 +180,20 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
 
     func detailStops() -> [NSView] { renderedRows.compactMap(\.chip) + [resetAllButton].compactMap { $0 } }
 
+    func focusRow(_ row: SettingsRowDescription) {
+        guard let index = renderedRows.firstIndex(where: { String(describing: $0.action) == row.focusKey }) else {
+            return
+        }
+        let target = renderedRows[index]
+        target.highlightDestination()
+        prepare(target)
+        guard let chip = target.chip else { return }
+        windowForSettingsFocus?.makeFirstResponder(chip)
+        KeyboardFocus.reveal(target, among: detailStops())
+    }
+
+    private var windowForSettingsFocus: NSWindow? { detailScroll?.window }
+
     func sectionWillHide() {
         if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
         scrollObserver = nil

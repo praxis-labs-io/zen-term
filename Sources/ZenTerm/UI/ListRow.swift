@@ -127,6 +127,7 @@ class ListRow: ControlView, ThemeReapplying {
     private let stack = NSStackView()
     // Kept across rebuilds, so a row that re-renders on hover keeps the label its layout and callers hold.
     private let titleLabel = NSTextField(labelWithString: "")
+    private var titleHighlight: String?
     // Sits after the title and its suffix on the title's first baseline, so it must report one.
     private let titleAccessory: NSView?
     // Kept across rebuilds too, or a theme change restarts its animation from the first frame.
@@ -191,6 +192,11 @@ class ListRow: ControlView, ThemeReapplying {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func highlightTitle(_ query: String?) {
+        titleHighlight = query?.trimmingCharacters(in: .whitespacesAndNewlines)
+        rebuild()
+    }
 
     func render(_ content: Content, accessories: [NSView]? = nil) {
         let accessoriesChange = accessories.map { !$0.elementsEqual(self.accessories, by: ===) } ?? false
@@ -265,6 +271,19 @@ class ListRow: ControlView, ThemeReapplying {
         title.font = ChromeType.font(content.nests ? .small : .body)
         title.textColor = content.isDestructive ? chrome.destructive.nsColor : chrome.ink(content.ink)
         title.lineBreakMode = .byTruncatingTail
+        if let titleHighlight, !titleHighlight.isEmpty {
+            let text = NSMutableAttributedString(
+                string: content.title,
+                attributes: [.font: title.font as Any, .foregroundColor: title.textColor as Any])
+            let range = (content.title as NSString).range(of: titleHighlight, options: .caseInsensitive)
+            if range.location != NSNotFound {
+                text.addAttribute(
+                    .backgroundColor,
+                    value: chrome.tint(chrome.accent, alpha: ChromeTheme.badgeTint),
+                    range: range)
+            }
+            title.attributedStringValue = text
+        }
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let head = titleLine(title, chrome)
         guard let subtitle = content.subtitle else { return head }

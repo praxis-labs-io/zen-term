@@ -16,6 +16,7 @@ final class NavRow: ListRow {
     var onArrowRelease: (() -> Void)?
     var onBacktab: (() -> Void)?
     var onEnterDetail: (() -> Void)?
+    var onTab: (() -> Void)?
     var onReturn: (() -> Void)?
     var onEscape: (() -> Void)?
     var onFocusChanged: (() -> Void)?
@@ -143,7 +144,8 @@ final class NavRow: ListRow {
         case .up: onArrowUp?()
         case .tab(shift: true): onBacktab?()
         case .down: onArrowDown?()
-        case .right, .tab(shift: false): onEnterDetail?()
+        case .right: onEnterDetail?()
+        case .tab(shift: false): onTab?() ?? onEnterDetail?()
         case .activate where onReturn != nil && KeyboardFocus.isReturn(event): onReturn?()
         case .escape where onEscape != nil && KeyboardFocus.isUnmodified(event): onEscape?()
         default: super.keyDown(with: event)

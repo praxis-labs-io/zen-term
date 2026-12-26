@@ -9,6 +9,7 @@ final class LayoutRow: NSView, ThemeReapplying {
     let withoutMessage = NSLayoutGuide()
     private(set) var messageKind: MessageKind?
     var isDimmed = false { didSet { reapplyTheme() } }
+    private lazy var destinationHighlight = DestinationHighlight(view: self)
 
     init(
         caption: String, description: String?, control: NSView, controlWidth: CGFloat?,
@@ -89,9 +90,19 @@ final class LayoutRow: NSView, ThemeReapplying {
         descriptionLabel?.stringValue = text
     }
 
+    func highlightDestination() {
+        destinationHighlight.flash(
+            Theme.current.chrome.tint(Theme.current.chrome.accent, alpha: ChromeTheme.badgeTint))
+    }
+
     func reapplyTheme() {
         let chrome = Theme.current.chrome
-        captionLabel.textColor = isDimmed ? chrome.ink(.faint) : chrome.ink(.normal)
-        descriptionLabel?.textColor = chrome.ink(isDimmed ? .faint : .muted)
+        destinationHighlight.reapply(chrome.tint(chrome.accent, alpha: ChromeTheme.badgeTint))
+        captionLabel.textColor =
+            isDimmed
+            ? chrome.ink(.faint)
+            : chrome.ink(.normal)
+        descriptionLabel?.textColor = chrome.ink(
+            isDimmed ? .faint : .muted)
     }
 }

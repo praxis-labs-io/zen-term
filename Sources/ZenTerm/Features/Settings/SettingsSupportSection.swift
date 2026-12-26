@@ -135,6 +135,21 @@ final class SettingsSupportSection: SettingsSection {
         if openButton.isEnabled { stops.append(openButton) }
         return stops
     }
+    func focusRow(_ row: SettingsRowDescription) {
+        let target: NSView?
+        if row.focusKey == "title" {
+            target = titleField.field
+        } else if row.focusKey == "what-happened" {
+            target = whatHappened.textView
+        } else if row.focusKey == "environment" {
+            target = envText
+        } else {
+            target = nil
+        }
+        guard let target else { return }
+        target.window?.makeFirstResponder(target)
+        KeyboardFocus.reveal(target, among: detailStops())
+    }
     func sectionWillHide() {}
     func sectionWillDismiss() {
         isDismissing = true

@@ -503,6 +503,25 @@ class SettingsFormSection: ResettableSettingsSection {
             available: all.map(isAvailableFocusStop), current: current, delta: delta)
     }
 
+    func focusRow(_ row: SettingsRowDescription) {
+        let control = controlForKey[row.focusKey] ?? row.settingKey.flatMap { controlForKey[$0] }
+        guard let control else { return }
+        guard let targetRow = renderedRows.first(where: { control.isDescendant(of: $0) }) else { return }
+        targetRow.highlightDestination()
+        let responder: NSView
+        if let box = control as? FieldBox {
+            responder = box.field
+        } else if let stepper = control as? NumberStepper {
+            responder = stepper.field.field
+        } else {
+            responder = control
+        }
+        windowForSettingsFocus?.makeFirstResponder(responder)
+        KeyboardFocus.reveal(targetRow, among: detailStops())
+    }
+
+    private var windowForSettingsFocus: NSWindow? { renderedRows.first?.window }
+
     func rowFor(_ key: String) -> LayoutRow? {
         guard let control = controlForKey[key] else { return nil }
         return renderedRows.first { control.isDescendant(of: $0) }
