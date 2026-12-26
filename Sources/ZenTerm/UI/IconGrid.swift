@@ -12,8 +12,13 @@ struct IconGrid {
 
     var highlightedSymbol: String? { symbols.indices.contains(highlighted) ? symbols[highlighted] : nil }
 
-    init(including selected: String) {
-        sections = IconCatalog.sections(including: selected)
+    init(including selected: String, leading: IconCatalog.Section? = nil) {
+        var catalog = IconCatalog.sections(including: selected)
+        if let leading {
+            if leading.symbols.contains(selected) && !IconCatalog.all.contains(selected) { catalog.removeFirst() }
+            catalog.insert(leading, at: 0)
+        }
+        sections = catalog
         symbols = sections.flatMap(\.symbols)
         var bounds: [Range<Int>] = []
         var start = 0

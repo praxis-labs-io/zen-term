@@ -34,6 +34,8 @@ final class GeneralConfigParserTests: XCTestCase {
             background-alpha = 0.7
             window-chrome = false
             pane-headers = false
+            machine-tiles = false
+            machine-tile-titles = true
             agent-processes = false
             backdrop-alpha = 0.9
             pane-gap = 12
@@ -57,6 +59,8 @@ final class GeneralConfigParserTests: XCTestCase {
         XCTAssertEqual(config.backgroundAlpha, 0.7)
         XCTAssertFalse(config.windowChrome)
         XCTAssertFalse(config.paneHeaders)
+        XCTAssertFalse(config.machineTiles)
+        XCTAssertTrue(config.machineTileTitles)
         XCTAssertFalse(config.agentProcesses)
         XCTAssertEqual(config.backdropAlpha, 0.9)
         XCTAssertEqual(config.panelGap, 12)

@@ -47,6 +47,7 @@ nonisolated struct ConfigChange: OptionSet {
         if oldTheme != newTheme { change.insert(.theme) }
         if old.windowChrome != new.windowChrome || old.backdropAlpha != new.backdropAlpha
             || old.panelGap != new.panelGap || old.paneHeaders != new.paneHeaders
+            || old.machineTiles != new.machineTiles || old.machineTileTitles != new.machineTileTitles
             || old.agentProcesses != new.agentProcesses
         {
             change.insert(.chromeLayout)

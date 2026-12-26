@@ -232,6 +232,7 @@ class SettingsFormSection: ResettableSettingsSection {
 
     func addToggleRow(
         key: String, caption: String, blurb: String?, read: @escaping (GeneralConfig) -> Bool,
+        enabled: @escaping (GeneralConfig) -> Bool = { _ in true },
         token: @escaping (Bool) -> String = { LayoutFormat.boolToken($0) }
     ) {
         scalarKeys.append(key)
@@ -239,9 +240,13 @@ class SettingsFormSection: ResettableSettingsSection {
             self?.writeOrRemove(key, token(on), row: key)
         }
         toggle.setAccessibilityLabel(caption)
+        toggle.isEnabled = enabled(GeneralConfig.current)
         addRow(
             key: key, caption: caption, description: blurb, control: toggle, focusStop: toggle, width: nil,
-            refresh: { [weak toggle] in toggle?.setOn(read(GeneralConfig.current)) })
+            refresh: { [weak toggle] in
+                toggle?.isEnabled = enabled(GeneralConfig.current)
+                toggle?.setOn(read(GeneralConfig.current))
+            })
     }
 
     func addTextRow(

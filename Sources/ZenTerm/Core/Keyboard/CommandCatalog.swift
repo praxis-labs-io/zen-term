@@ -137,6 +137,7 @@ enum CommandCatalog {
         case .createWorktree: return workspace("New Worktree…", glyph, chord)
         case .removeWorktree: return workspace("Remove Worktree…", glyph, chord)
         case .findPrevious: return terminal("Find Previous", glyph, chord)
+        case .selectMachine(let n): return workspace(n == 0 ? "Show All Machines" : "Select Machine \(n)", glyph, chord)
         case .selectWorkspace(let n): return workspace("Select Workspace \(n)", glyph, chord)
         case .prevWorkspace: return workspace("Previous Workspace", glyph, chord)
         case .nextWorkspace: return workspace("Next Workspace", glyph, chord)

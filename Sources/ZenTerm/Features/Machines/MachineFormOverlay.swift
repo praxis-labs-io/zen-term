@@ -35,7 +35,9 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     func cancelLogin() { login?.cancel() }
     private lazy var header = ModalHeader(title: "Edit Machine", chip: .host)
     private let nameField = FieldBox(placeholder: "Its name on this Mac")
-    private lazy var nameGroup = LabeledField(caption: SectionCaption("Name"), control: nameField)
+    private lazy var nameGroup = LabeledField(
+        caption: SectionCaption(tileFields == nil ? "Name" : "Server Name"), control: nameField)
+    private let tileFields: MachineAppearanceFields?
     private let connection = ConnectionBox()
     private lazy var connectionGroup = LabeledField(caption: SectionCaption("Connection"), control: connection)
     private let removeButton = AppButton(title: "Remove", variant: .destructive)
@@ -49,6 +51,9 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         page: SettingsEditorPage? = nil
     ) {
         self.page = page
+        tileFields =
+            page != nil && GeneralConfig.current.machineTiles
+            ? MachineAppearanceFields(id: machine.id, name: machine.name) : nil
         self.machine = machine
         self.clock = clock
         self.actions = actions
@@ -58,7 +63,11 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         super.init(width: ChromeMetrics.Modal.compact, onCancel: onCancel, onDismiss: onDismiss)
         configureFields()
         if let page {
-            page.install(fields: [nameGroup, connectionGroup], footer: actionsBar)
+            tileFields?.wire(
+                move: { [weak self] in self?.step(from: $0, by: $1) },
+                save: { [weak self] in self?.save() })
+            page.install(fields: (tileFields?.fields ?? []) + [nameGroup, connectionGroup], footer: actionsBar)
+            tileFields?.display.onArrowLeft = { [weak page] in page?.exitToNav() }
             nameField.onArrowLeft = { [weak page] in page?.exitToNav() }
             page.back.onArrowLeft = { [weak page] in page?.exitToNav() }
         } else {
@@ -89,11 +98,11 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
 
     override var isBusy: Bool { page != nil && (running != nil || login?.isBusy == true) }
 
-    override var hasUnsavedChanges: Bool { enteredName != machine.name }
+    override var hasUnsavedChanges: Bool { enteredName != machine.name || tileFields?.isEdited == true }
 
     func focusInitialResponder() {
         if let card = confirm.card { return card.focusInitialResponder() }
-        focus(nameField.field)
+        focus(tileFields?.display.field ?? nameField.field)
     }
 
     static func offersUpdate(_ machine: TerminalKit.Machine, bundledBuild: String?) -> Bool {
@@ -116,6 +125,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     var stops: [NSView] {
         if let login { return login.stops }
         return [page?.back].compactMap { $0 }
+            + (tileFields?.stops ?? [])
             + [nameField.field, connection.action, removeButton, cancelButton, saveButton]
     }
 
@@ -146,6 +156,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         }
         nameField.onTab = { [weak self] in self?.step(from: self?.nameField.field, by: 1) }
         nameField.onBacktab = { [weak self] in self?.step(from: self?.nameField.field, by: -1) }
+        if tileFields != nil { nameField.onArrowUp = nameField.onBacktab }
         nameField.onArrowDown = { [weak self] in self?.focus(self?.connection.action) }
         connection.action.onArrowUp = { [weak self] in self?.focus(self?.nameField.field) }
     }
@@ -290,8 +301,18 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
             nameGroup.setMessage("Enter a name.")
             return focus(nameField.field)
         }
-        guard name != machine.name else { return cancel() }
-        run(.rename(to: name)) { [weak self] in self?.onDone(.renamed(name)) }
+        guard name != machine.name else {
+            if let tileFields, tileFields.isEdited {
+                tileFields.save()
+                return cancelDiscardingChanges()
+            }
+            return cancel()
+        }
+        run(.rename(to: name)) { [weak self] in
+            guard let self else { return }
+            tileFields?.save()
+            onDone(.renamed(name))
+        }
     }
 
     private func remove() {

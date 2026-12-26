@@ -3,6 +3,24 @@ import AppKit
 final class IconButton: ControlView, ThemeReapplying {
     var onClick: () -> Void
     private let icon = GlyphView()
+    private let restingImage: NSImage?
+    var actionImage: NSImage? {
+        didSet {
+            icon.wantsLayer = actionImage != nil
+            update()
+        }
+    }
+    private var visibleLabel: NSTextField?
+
+    func replaceGlyph(with spinner: NSView?) {
+        icon.isHidden = spinner != nil
+        guard let spinner else { return }
+        addSubview(spinner)
+        NSLayoutConstraint.activate([
+            spinner.centerXAnchor.constraint(equalTo: icon.centerXAnchor),
+            spinner.centerYAnchor.constraint(equalTo: icon.centerYAnchor),
+        ])
+    }
 
     var firesOnRelease = false
     var onPress: (() -> Void)?
@@ -38,12 +56,14 @@ final class IconButton: ControlView, ThemeReapplying {
     }
 
     enum Activity {
-        case live, warning
+        case live, warning, blocked, done
 
         var dotState: StateDot.State {
             switch self {
             case .live: return .live
             case .warning: return .warning
+            case .blocked: return .blocked
+            case .done: return .done
             }
         }
     }
@@ -62,10 +82,11 @@ final class IconButton: ControlView, ThemeReapplying {
     init(
         symbol: String, size: NSSize = NSSize(width: ChromeMetrics.Height.sm, height: ChromeMetrics.Height.sm),
         pointSize: CGFloat = ChromeMetrics.Icon.sm, weight: NSFont.Weight = .medium,
-        accessibilityLabel label: String, shortcut: (() -> String?)? = nil,
+        accessibilityLabel label: String, shortcut: (() -> String?)? = nil, visibleTitle: String? = nil,
         restsFilled: Bool = false, restInk: ChromeTheme.InkLevel = .subtle,
         onClick: @escaping () -> Void
     ) {
+        restingImage = IconCatalog.image(symbol, pointSize: pointSize, weight: weight)
         self.onClick = onClick
         self.restsFilled = restsFilled
         self.restInk = restInk
@@ -73,7 +94,7 @@ final class IconButton: ControlView, ThemeReapplying {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = ChromeMetrics.Radius.control
-        let image = IconCatalog.image(symbol, pointSize: pointSize, weight: weight)
+        let image = restingImage
         icon.image = image
         icon.imageScaling = .scaleNone
         icon.translatesAutoresizingMaskIntoConstraints = false
@@ -91,12 +112,30 @@ final class IconButton: ControlView, ThemeReapplying {
             widthAnchor.constraint(equalToConstant: size.width),
             heightAnchor.constraint(equalToConstant: size.height),
             icon.centerXAnchor.constraint(equalTo: centerXAnchor),
-            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+            icon.centerYAnchor.constraint(
+                equalTo: centerYAnchor, constant: visibleTitle == nil ? 0 : -ChromeMetrics.Spacing.s8),
             icon.widthAnchor.constraint(equalToConstant: image?.size.width ?? 0),
             icon.heightAnchor.constraint(equalToConstant: image?.size.height ?? 0),
             activityDot.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -Self.dotInset),
             activityDot.centerYAnchor.constraint(equalTo: topAnchor, constant: Self.dotInset),
         ])
+        if let visibleTitle {
+            let text = NSTextField(labelWithString: visibleTitle)
+            text.font = ChromeType.font(.small)
+            text.alignment = .center
+            text.lineBreakMode = .byTruncatingTail
+            text.maximumNumberOfLines = 1
+            text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            text.setAccessibilityElement(false)
+            text.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(text)
+            NSLayoutConstraint.activate([
+                text.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ChromeMetrics.Spacing.s4),
+                text.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -ChromeMetrics.Spacing.s4),
+                text.centerYAnchor.constraint(equalTo: centerYAnchor, constant: ChromeMetrics.Spacing.s10),
+            ])
+            visibleLabel = text
+        }
         update()
     }
 
@@ -205,5 +244,13 @@ final class IconButton: ControlView, ThemeReapplying {
         easeFill(bg)
         showFocusRing(hasKeyboardFocus)
         icon.contentTintColor = tint
+        if let actionImage {
+            let next = isEnabled && (showsHover || hasKeyboardFocus) ? actionImage : restingImage
+            if icon.image !== next {
+                if let layer = icon.layer, window != nil { Motion.crossfade(layer) }
+                icon.image = next
+            }
+        }
+        visibleLabel?.textColor = tint
     }
 }

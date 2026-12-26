@@ -40,6 +40,9 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
                 ]
         ),
         (
+            "Machines", (0...9).map { .selectMachine($0) }
+        ),
+        (
             "Workspaces",
             [.toggleRepoPicker, .newWorkspace, .createWorktree, .removeWorktree, .prevWorkspace, .nextWorkspace]
                 + (1...9).map { .selectWorkspace($0) } + [

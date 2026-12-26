@@ -154,8 +154,9 @@ struct SettingsMachinesSectionTests {
         section.machinesChanged()
 
         #expect(rows(in: detail).count == 2)
+        let local = try #require(section.detailStops().first as? SettingsFocusRow)
         #expect(
             section.detailStops().map(ObjectIdentifier.init)
-                == (rows(in: detail) + [add]).map(ObjectIdentifier.init))
+                == ([local] + rows(in: detail) + [add]).map(ObjectIdentifier.init))
     }
 }

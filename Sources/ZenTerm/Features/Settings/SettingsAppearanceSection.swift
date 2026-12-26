@@ -9,6 +9,10 @@ final class SettingsAppearanceSection: SettingsFormSection {
         .init(name: "Accent color", group: "Theme", settingKey: "accent-color", focusKey: "accent-color"),
         .init(name: "Icon style", group: "Theme", settingKey: "icon-style", focusKey: "icon-style"),
         .init(name: "Window buttons", group: "Window", settingKey: "window-chrome", focusKey: "window-chrome"),
+        .init(name: "Machine tiles", group: "Window", settingKey: "machine-tiles", focusKey: "machine-tiles"),
+        .init(
+            name: "Machine tile titles", group: "Window", settingKey: "machine-tile-titles",
+            focusKey: "machine-tile-titles"),
         .init(name: "Pane headers", group: "Window", settingKey: "pane-headers", focusKey: "pane-headers"),
         .init(
             name: "Toolbar buttons", description: "Shortcuts work when hidden", group: "Window",
@@ -47,6 +51,12 @@ final class SettingsAppearanceSection: SettingsFormSection {
         }
         addGroup("Window") {
             self.addToggleRow(key: "window-chrome", caption: "Window buttons", blurb: nil, read: { $0.windowChrome })
+            self.addToggleRow(
+                key: "machine-tiles", caption: "Machine tiles", blurb: "Filter the sidebar by machine",
+                read: { $0.machineTiles })
+            self.addToggleRow(
+                key: "machine-tile-titles", caption: "Machine tile titles", blurb: nil,
+                read: { $0.machineTileTitles }, enabled: { $0.machineTiles })
             self.addToggleRow(key: "pane-headers", caption: "Pane headers", blurb: nil, read: { $0.paneHeaders })
             self.addToolbarButtonsRow()
         }

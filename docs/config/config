@@ -112,6 +112,14 @@
 # In-app Settings edit: applies live.
 # pane-headers = true                 # true | false
 
+# Show tiles above Workspaces when there is more than one machine.
+# Off shows all machines under their server names and keeps each section's fold.
+# machine-tiles = true                 # true | false
+
+# Show names on the machine tiles in the sidebar. With titles off, the
+# selected machine's name takes the place of the Workspaces heading.
+# machine-tile-titles = false          # true | false
+
 # How the icons that lead tabs, pane headers and rows are colored. `tinted` draws
 # each icon on a lifted tile tinted with the theme's colors. `neutral` draws every
 # icon as a neutral one, with no color behind it; a link warning and a running mode
@@ -469,6 +477,7 @@
 #                        which has no `key:` field: it rebinds and unbinds like
 #                        any other action)
 #   new_workspace  prev_workspace  next_workspace
+#   select_machine_0 … select_machine_9
 #   select_workspace_1 … select_workspace_9  close_workspace
 #   move_workspace_up  move_workspace_down   (no default binding; moves the workspace and
 #                        its worktrees in the sidebar. A worktree moves among its workspace's
@@ -546,6 +555,10 @@
 # keybind = reset_font_size=cmd+0                # back to font-size above
 # keybind = prev_workspace=cmd+ctrl+[            # in sidebar order, wrapping
 # keybind = next_workspace=cmd+ctrl+]
+# Machine tiles: 0 shows All, 1 through 9 follow sidebar order, including
+# this Mac. Offline machines keep their numbers. macOS can take 3 through 5
+# for screenshots before ZenTerm receives them.
+# keybind = select_machine_0=cmd+shift+0           # … through select_machine_9=cmd+shift+9
 # keybind = select_workspace_1=cmd+ctrl+1         # … through select_workspace_9=cmd+ctrl+9
 # keybind = close_workspace=cmd+ctrl+w           # asks first if something runs, or if it is the last
 #                                                # one

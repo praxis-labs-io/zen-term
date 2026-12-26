@@ -53,6 +53,17 @@ struct AgentGroupsTests {
         #expect(groups.map(\.heading) == [nil])
     }
 
+    @Test func machineViewsKeepRemoteHelpersWithTheirStarter() {
+        let items = [
+            item(1, in: "Term", order: 0),
+            item(2, in: "Elsewhere", order: 3, on: "air", level: 1),
+            item(3, in: "Notes", order: 1, on: "air"),
+        ]
+        #expect(SidebarMachineScope.machine(nil).agents(in: items).map(\.id.raw) == [1, 2])
+        #expect(SidebarMachineScope.machine("air").agents(in: items).map(\.id.raw) == [3])
+        #expect(SidebarMachineScope.all.agents(in: items) == items)
+    }
+
     @Test func aHelper_staysUnderItsAgent_whereverItRuns() {
         let items = [
             item(1, in: "Term", order: 0),

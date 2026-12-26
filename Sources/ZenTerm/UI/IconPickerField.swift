@@ -13,9 +13,9 @@ final class IconPickerField: PickerAnchor {
     private static let cellSpacing: CGFloat = ChromeMetrics.Spacing.s4
     private static let sectionGap: CGFloat = ChromeMetrics.Spacing.s12
 
-    init(selected: String) {
+    init(selected: String, leading: IconCatalog.Section? = nil) {
         let initial = selected.isEmpty ? IconCatalog.defaultSymbol : selected
-        grid = IconGrid(including: initial)
+        grid = IconGrid(including: initial, leading: leading)
         self.selected = initial
         super.init(style: .field)
 

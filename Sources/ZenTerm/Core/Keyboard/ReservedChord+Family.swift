@@ -15,7 +15,8 @@ extension ReservedChord {
             reportIssue, newTool, increaseFontSize, decreaseFontSize, resetFontSize, toggleScrollMode, toggleSearch,
             scrollToTop, scrollToBottom, scrollPageUp, scrollPageDown, findNext, findPrevious, searchSelection,
             clearScreen, scrollToSelection, writeScreenFile, copyScreenFilePath, openScreenFile, selectAll,
-            pasteSelection, jumpToPreviousPrompt, jumpToNextPrompt, dismissToast, dismissAllToasts, selectWorkspace,
+            pasteSelection, jumpToPreviousPrompt, jumpToNextPrompt, dismissToast, dismissAllToasts, selectMachine,
+            selectWorkspace,
             prevWorkspace, nextWorkspace, closeWorkspace, renameWorkspace, moveWorkspaceUp, moveWorkspaceDown,
             nextWaitingAgent, toggleAgentPicker, keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish,
             keepAwakeForOneHour, keepAwakeWithDisplay,
@@ -49,7 +50,8 @@ extension ReservedChord {
                 .keepAwakeForOneHour,
                 .keepAwakeWithDisplay, .newPage:
                 return .everywhere
-            case .newWindow, .createWorktree, .removeWorktree, .toggleCommandPalette, .findNext, .findPrevious,
+            case .selectMachine, .newWindow, .createWorktree, .removeWorktree, .toggleCommandPalette, .findNext,
+                .findPrevious,
                 .dockFloat:
                 return [.settings, .zen]
             case .reloadConfig, .checkForUpdates, .reportIssue, .increaseFontSize, .decreaseFontSize,
@@ -63,6 +65,7 @@ extension ReservedChord {
         var chords: [ReservedChord] {
             switch self {
             case .selectTab: return (1...9).map { .selectTab($0) }
+            case .selectMachine: return (0...9).map { .selectMachine($0) }
             case .selectWorkspace: return (1...9).map { .selectWorkspace($0) }
             case .toggleToolFloat: return ToolFloatCatalog.all.map { .toggleToolFloat($0.id) }
             case .splitVertical: return [.splitVertical]
@@ -231,6 +234,7 @@ extension ReservedChord {
         case .jumpToNextPrompt: return .jumpToNextPrompt
         case .dismissToast: return .dismissToast
         case .dismissAllToasts: return .dismissAllToasts
+        case .selectMachine: return .selectMachine
         case .selectWorkspace: return .selectWorkspace
         case .prevWorkspace: return .prevWorkspace
         case .nextWorkspace: return .nextWorkspace
