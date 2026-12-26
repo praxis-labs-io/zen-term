@@ -31,6 +31,8 @@ final class Dropdown: PopoverPicker {
         self.selectedIndex = selectedIndex
         self.onChange = onChange
         super.init(maxListWidth: maxListWidth)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.popUpButton)
         renderSelection()
     }
 
@@ -45,6 +47,7 @@ final class Dropdown: PopoverPicker {
     private func renderSelection() {
         let item = items.indices.contains(selectedIndex) ? items[selectedIndex] : nil
         title = item?.title ?? ""
+        setAccessibilityValue(title)
         leadingGlyph?.removeFromSuperview()
         leadingGlyph = item?.leading.map { ListRow.leadingGlyph($0, Theme.current.chrome) }
         guard let leadingGlyph else {
@@ -60,6 +63,12 @@ final class Dropdown: PopoverPicker {
             titleLabel.leadingAnchor.constraint(
                 equalTo: leadingGlyph.trailingAnchor, constant: ChromeMetrics.Spacing.s6),
         ])
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        window?.makeFirstResponder(self)
+        popover.isOpen ? closeList() : openList()
+        return true
     }
 
     var leadingGlyphForTesting: NSView? { leadingGlyph }
