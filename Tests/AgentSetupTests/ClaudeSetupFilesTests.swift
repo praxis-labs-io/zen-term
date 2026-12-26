@@ -101,82 +101,10 @@ final class ClaudeSetupFilesTests: XCTestCase {
         }
     }
 
-    func test_shippedHookSaysNothingOutsideAPane() throws {
-        let (status, output) = try runShippedHook(environment: try zenContextEnvironment(answering: "context"))
-
-        XCTAssertEqual(status, 0)
-        XCTAssertTrue(output.isEmpty)
-    }
-
-    func test_shippedHookPrintsZensContext_inAPaneWithNoAppSocket() throws {
-        var environment = try zenContextEnvironment(answering: "This session runs in ZenTerm pane t7.")
-        environment["HC_TERMINAL_ID"] = "t7"
-
-        for start in ["startup", "clear", "resume", "compact"] {
-            let (status, output) = try runShippedHook(environment: environment, start: start)
-
-            XCTAssertEqual(status, 0)
-            XCTAssertEqual(output, "This session runs in ZenTerm pane t7.\n", start)
-        }
-    }
-
-    func test_shippedHookSaysNothingWhenZenHasNoContext() throws {
-        var environment = try zenContextEnvironment(answering: nil)
-        environment["HC_TERMINAL_ID"] = "t7"
-
-        let (status, output) = try runShippedHook(environment: environment)
-
-        XCTAssertEqual(status, 0)
-        XCTAssertTrue(output.isEmpty)
-    }
-
     func test_shippedHookReadsNoJSON() throws {
         let hook = String(decoding: try XCTUnwrap(shipped).contents[1], as: UTF8.self)
 
         XCTAssertFalse(hook.contains("plutil"))
         XCTAssertFalse(hook.contains("ZEN_CONTROL_SOCK"))
-    }
-
-    // A stub `zen` that answers `context --agent claude` with `context`, or fails it when nil.
-    private func zenContextEnvironment(answering context: String?) throws -> [String: String] {
-        let bin = root.appendingPathComponent("stub-bin")
-        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-        let reply = root.appendingPathComponent("context.txt")
-        try Data((context ?? "").utf8).write(to: reply)
-        let answer = context == nil ? "exit 1" : "cat '\(reply.path)'"
-        let script = """
-            #!/bin/bash
-            case "$*" in
-              "context --agent claude") \(answer) ;;
-              *) exit 1 ;;
-            esac
-            """
-        let zen = bin.appendingPathComponent("zen")
-        try Data(script.utf8).write(to: zen)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: zen.path)
-        return ["PATH": "\(bin.path):/usr/bin:/bin"]
-    }
-
-    // `start` is the SessionStart `source` Claude Code sends on stdin.
-    private func runShippedHook(environment: [String: String], start: String = "startup") throws -> (Int32, String) {
-        let files = try XCTUnwrap(shipped)
-        let script = root.appendingPathComponent("zenterm-context.sh")
-        try files.contents[1].write(to: script)
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        process.arguments = [script.path]
-        process.environment = environment
-        let output = Pipe()
-        process.standardOutput = output
-        let inputURL = root.appendingPathComponent("session-start.json")
-        try Data(#"{"session_id":"s1","source":"\#(start)"}"#.utf8).write(to: inputURL)
-        let input = try FileHandle(forReadingFrom: inputURL)
-        defer { try? input.close() }
-        process.standardInput = input
-
-        try process.run()
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return (process.terminationStatus, String(decoding: data, as: UTF8.self))
     }
 }

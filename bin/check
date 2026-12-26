@@ -22,7 +22,7 @@ mkdir -p .build 2>/dev/null && touch .build/.metadata_never_index 2>/dev/null ||
 bin/lint
 
 echo "▸ script tests"
-node --test bin/tests/agent-eval.mjs bin/tests/pi-bootstrap.mjs bin/tests/release-appcast.mjs
+node --test bin/tests/agent-eval.mjs bin/tests/claude-context-hook.mjs bin/tests/pi-bootstrap.mjs bin/tests/release-appcast.mjs
 
 # Harmless linker noise from libghostty-internal.a — filtered out so real output stands out.
 # `-Xlinker -w` doesn't suppress these on the current linker.
