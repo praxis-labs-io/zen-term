@@ -6,6 +6,7 @@ import TerminalKit
 // A pane's mode chrome with no pane behind it: it keeps what scroll mode and find last showed.
 @MainActor
 final class RecordingModeHost: NSView, TerminalModeHost {
+    let header: PaneHeader? = nil
     private(set) var state: ScrollCursorView.State?
     private(set) var readout: String?
     private(set) var findField: FindField?

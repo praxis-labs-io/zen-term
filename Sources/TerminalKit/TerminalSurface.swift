@@ -284,6 +284,9 @@ public protocol TerminalSurfaceDelegate: AnyObject {
     func surface(_ s: TerminalSurface, heldLink link: HeldLink)
     /// The user clicked the content. The chrome decides whether focus moves.
     func surfaceWantsFocus(_ s: TerminalSurface)
+    /// The user asked for a menu and the program did not take the click. `point` is in the window's coordinates, and
+    /// `link` is what is under it. A surface without the keyboard sends `surfaceWantsFocus` first.
+    func surface(_ s: TerminalSurface, wantsMenuAt point: CGPoint, link: TerminalLink?)
     /// The backend could not create the terminal and the surface is inert. Never sent synchronously
     /// inside `start`.
     func surfaceDidFailToStart(_ s: TerminalSurface)
@@ -325,6 +328,7 @@ extension TerminalSurfaceDelegate {
     public func surface(_ s: TerminalSurface, wantsToOpenRemotePage link: RemoteWebLink) {}
     public func surface(_ s: TerminalSurface, heldLink link: HeldLink) {}
     public func surfaceWantsFocus(_ s: TerminalSurface) {}
+    public func surface(_ s: TerminalSurface, wantsMenuAt point: CGPoint, link: TerminalLink?) {}
     public func surfaceDidFailToStart(_ s: TerminalSurface) {}
     public func surface(_ s: TerminalSurface, scrollPositionDidChange position: TerminalScrollPosition) {}
     public func surface(_ s: TerminalSurface, searchTotalDidChange total: Int?) {}

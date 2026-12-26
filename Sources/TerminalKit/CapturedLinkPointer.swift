@@ -1,9 +1,10 @@
 import AppKit
 internal import GhosttyKit
 
-// Finds and opens web links under ⌘ in a pane on another machine whose program captures the mouse. libghostty looks
-// for links there only under Shift, so Shift is added for the look alone. libghostty drops that report as a repeat of
-// the program's own, except under SGR pixel reports (mode 1016), where the program sees a Shift motion too.
+// Finds the link a right-click is on, and finds and opens web links under ⌘ in a pane on another machine whose program
+// captures the mouse. libghostty looks for links there only under Shift, so Shift is added for the look alone. libghostty
+// drops that report as a repeat of the program's own, except under SGR pixel reports (mode 1016), where the program sees
+// a Shift motion too.
 final class CapturedLinkPointer {
     weak var owner: GhosttySurface?
 
@@ -99,6 +100,34 @@ final class CapturedLinkPointer {
         hovered = link
         if link != nil || announced != nil { announce() }
         return link
+    }
+
+    // The link ⌘ would find at `point`, in a pane on any machine. Nothing is announced for the look, and the pointer goes
+    // back to where the press left it.
+    func link(at point: CGPoint, restoring mods: ghostty_input_mods_e) -> TerminalLink? {
+        guard let owner, let surface = owner.surfacePtr, point.x >= 0, point.y >= 0 else { return nil }
+        let look = ghostty_surface_mouse_captured(surface) ? Self.commandShift : Self.command
+        isLooking = true
+        hovered = nil
+        ghostty_surface_mouse_pos(surface, -1, -1, look)
+        ghostty_surface_mouse_pos(surface, point.x, point.y, look)
+        let found = hovered
+        ghostty_surface_mouse_pos(surface, -1, -1, look)
+        ghostty_surface_mouse_pos(surface, point.x, point.y, mods)
+        isLooking = false
+        if hovered != announced { announce() }
+        return found.map { text in
+            TerminalLink(
+                text, isShown: isShown(text, at: point), machine: owner.machine, folder: owner.currentDirectory)
+        }
+    }
+
+    private func isShown(_ link: String, at point: CGPoint) -> Bool {
+        guard let grid = owner?.grid, let metrics = owner?.cellMetrics else { return false }
+        let cell = TerminalGridPoint(
+            row: grid.viewportTop + max(Int((point.y - metrics.gridInset) / metrics.cellHeight), 0),
+            column: min(max(Int((point.x - metrics.gridInset) / metrics.cellWidth), 0), metrics.columns - 1))
+        return ShownLink.covers(link, at: cell, row: grid.row)
     }
 
     // libghostty ignores a position it already holds, and looks for a link again only once the pointer has left its cell.
