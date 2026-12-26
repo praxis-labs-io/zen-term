@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermAppTestSupport
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -152,5 +153,39 @@ struct PaletteShellTests {
         mount(palette)
         try type("zzz", into: palette)
         #expect(emptyState(in: palette) == "No matching commands")
+    }
+
+    private func command(_ number: Int) -> PaletteCommand {
+        PaletteCommand(title: "Command \(number)", shortcut: "", category: .tabs, action: .editToolFloat(.scratch))
+    }
+
+    @Test func aLongCommandListOpensWithTheRowsInView_andFillsInTheRest() {
+        let clock = ManualClock()
+        let commands = (1...80).map(command)
+        let palette = CommandPaletteOverlay(
+            commands: { commands }, onRun: { _ in }, fillsInOn: clock, onDismiss: {})
+        let host = NSView(frame: NSRect(x: 0, y: 0, width: 700, height: 560))
+        host.addSubview(palette)
+        mount(palette)
+        let atOpen = palette.rowViews.count
+        #expect(atOpen < 80)
+
+        palette.animateIn()
+        clock.advance(by: 1)
+
+        #expect(palette.rowViews.count == palette.numberOfRows())
+        #expect(palette.rowViews.count > atOpen)
+    }
+
+    @Test func aQueryTypedBeforeTheListFillsIn_searchesEveryCommand() throws {
+        let commands = (1...80).map(command)
+        let palette = CommandPaletteOverlay(
+            commands: { commands }, onRun: { _ in }, fillsInOn: ManualClock(), onDismiss: {})
+        mount(palette)
+
+        try type("Command 80", into: palette)
+
+        #expect(palette.rowViews.count == palette.numberOfRows())
+        #expect(palette.numberOfRows() > 0)
     }
 }
