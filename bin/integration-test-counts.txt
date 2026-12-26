@@ -43,6 +43,7 @@
 2 Tests/IntegrationTests/Server/ForeignShellLaunchTests.swift
 2 Tests/IntegrationTests/Server/MovedTabLabelTests.swift
 1 Tests/IntegrationTests/Server/ServerConnectionTests.swift
+4 Tests/IntegrationTests/Server/ServerEndpointDeadlineTests.swift
 2 Tests/IntegrationTests/Server/ServerOutliveParentTests.swift
 2 Tests/IntegrationTests/Server/ServerPaneReadTests.swift
 1 Tests/IntegrationTests/Server/ServerPaneRunTests.swift

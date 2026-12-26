@@ -199,11 +199,9 @@ final class PaletteInteractionTests {
             commands: { CommandCatalog.commands(tabCount: 1, workspaceCount: 1) }, onRun: { ran = $0 },
             onDismiss: {})
         mount(overlay)
-        overlay.layoutSubtreeIfNeeded()
 
         type("linear.app", into: overlay)
         await waitUntil("the open rows") { self.rows(in: overlay).first?.title == "Open linear.app in New Tab" }
-        overlay.layoutSubtreeIfNeeded()
 
         #expect(
             rows(in: overlay).prefix(5).map(\.title) == [
@@ -219,15 +217,17 @@ final class PaletteInteractionTests {
         mount(overlay)
 
         type("new page", into: overlay)
-        overlay.layoutSubtreeIfNeeded()
 
         #expect(rows(in: overlay).allSatisfy { !$0.title.hasPrefix("Open ") || $0.title.hasPrefix("Open Workspace") })
         #expect(rows(in: overlay).first?.title.hasPrefix("New Page") == true)
     }
 
-    private func catalogPalette() -> CommandPaletteOverlay {
+    private func catalogPalette(
+        matching keep: @escaping (PaletteCommand) -> Bool = { _ in true }
+    ) -> CommandPaletteOverlay {
         CommandPaletteOverlay(
-            commands: { CommandCatalog.commands(tabCount: 3, workspaceCount: 1) }, onRun: { _ in }, onDismiss: {})
+            commands: { CommandCatalog.commands(tabCount: 3, workspaceCount: 1).filter(keep) }, onRun: { _ in },
+            onDismiss: {})
     }
 
     private func details(in overlay: PaletteOverlay) -> [String: String] {
@@ -237,9 +237,8 @@ final class PaletteInteractionTests {
     }
 
     @Test func commandPalette_filtering_namesEachRowsCategory() {
-        let overlay = catalogPalette()
+        let overlay = catalogPalette { $0.title == "Close Tab" || $0.title == "Close Pane" || $0.title == "New Tab" }
         mount(overlay)
-        overlay.layoutSubtreeIfNeeded()
         type("close", into: overlay)
 
         let shown = details(in: overlay)
@@ -249,9 +248,8 @@ final class PaletteInteractionTests {
     }
 
     @Test func commandPalette_emptyQuery_groupsUnderHeadersWithNoDetail() {
-        let overlay = catalogPalette()
+        let overlay = makeCommandPalette()
         mount(overlay)
-        overlay.layoutSubtreeIfNeeded()
         type("close", into: overlay)
         type("", into: overlay)
 
@@ -272,9 +270,8 @@ final class PaletteInteractionTests {
     }
 
     @Test func commandPalette_aToolFloatsChipDrawsItsConfiguredIcon() throws {
-        let overlay = catalogPalette()
+        let overlay = catalogPalette { $0.title == ToolFloat.scratch.title }
         mount(overlay)
-        overlay.layoutSubtreeIfNeeded()
         let scratch = try #require(rows(in: overlay).first { $0.title == ToolFloat.scratch.title })
         let chip = try #require(scratch.processBadgeForTesting, "a float row leads with a chip")
 
@@ -285,11 +282,12 @@ final class PaletteInteractionTests {
     }
 
     @Test func commandPalette_scrollModeAndFindRowsWearTheirOwnChips() throws {
-        let overlay = catalogPalette()
+        let targets: [(String, ProcessIcon)] = [("Scroll Mode", .scrollMode), ("Find in Scrollback", .find)]
+        let titles = Set(targets.map(\.0))
+        let overlay = catalogPalette { titles.contains($0.title) }
         mount(overlay)
-        overlay.layoutSubtreeIfNeeded()
         let shown = rows(in: overlay)
-        for (title, icon) in [("Scroll Mode", ProcessIcon.scrollMode), ("Find in Scrollback", .find)] {
+        for (title, icon) in targets {
             let row = try #require(shown.first { $0.title == title }, Comment(rawValue: title))
             let chip = try #require(row.processBadgeForTesting, Comment(rawValue: title))
             #expect(chip.process == icon, Comment(rawValue: title))
