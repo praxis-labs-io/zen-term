@@ -77,7 +77,8 @@ import WorktreeKit
                             MovedShortcuts.prompt(
                                 MovedShortcuts.changes(
                                     for: "", typeable: MovedShortcuts.typeableChords(canType: { _ in true }),
-                                    keymap: KeymapDefaults.map))
+                                    keymap: KeymapDefaults.map),
+                                keepOld: {})
                         )
                     ]),
             ]

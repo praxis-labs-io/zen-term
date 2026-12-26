@@ -15,6 +15,8 @@ struct ConfirmPrompt {
     let title: String
     let body: Body
     var cancelLabel = "Cancel"
+    // For a Cancel button that is an answer of its own. Escape and a click outside still only close the card.
+    var onCancelButton: (() -> Void)?
     let confirmLabel: String
     var start = Start.unfocused
     var confirmVariant = AppButton.Variant.destructive
