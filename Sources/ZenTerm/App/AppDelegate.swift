@@ -141,7 +141,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     // until one answers, so a server that is slow to come up never has its saved layout overwritten.
     nonisolated static let layoutLoadRetryDelays: [TimeInterval] = [1, 2, 5, 10, 30]
     private weak var freshLaunchWindow: WindowController?
-    private var freshLaunchFrame = NSRect.zero
+    private var freshLaunchFrame = LaunchWindowFrame(.zero)
+    private var pendingTourFrame: NSRect?
     private var isQuitting = false
     private var endsProgramsAtQuit = false
     // Quit and End Programs confirms in a window, so with none open it asks in the first one that opens.
@@ -276,7 +277,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             showsWithWindows: GeneralConfig.current.menuBarWithWindows,
             load: { [weak self] in await self?.menuBarContents() },
             choose: { [weak self] target in self?.choose(target) })
-        onboarding.launch(frame: windowFrames.frame)
+        onboarding.launch(frame: windowFrames.frame) { [weak self] frame, target in
+            guard let self else { return }
+            if layoutLoadBudget.isAwaiting {
+                pendingTourFrame = frame
+            } else if let target {
+                handoffTourFrame(frame, to: target)
+            }
+        }
         openLaunchWindows()
         configApplier.surfaceConfigNotices()
         let config = ConfigFolder.generalConfig(in: ConfigLoader.defaultRoot)
@@ -660,22 +668,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     // The launch's own announcement finds no window to show in, since these open after the load.
     private func launchWindowsOpened() {
+        if let frame = pendingTourFrame, let target = windows.last {
+            handoffTourFrame(frame, to: target.window)
+        }
+        pendingTourFrame = nil
         configApplier.surfaceConfigNotices()
         for notice in retiredNotices { notice.launchWindowsOpened() }
         reportBackendShadow()
     }
 
+    private func handoffTourFrame(_ frame: NSRect, to target: NSWindow) {
+        guard let controller = windows.first(where: { $0.window === target }),
+            target.isVisible, !target.isMiniaturized, !target.styleMask.contains(.fullScreen),
+            controller.layoutFrame == target.frame
+        else { return }
+        let previous = target.frame
+        if controller === freshLaunchWindow, previous != freshLaunchFrame.untouchedFrame { return }
+        controller.window.setFrameWithinLimits(frame, animate: false)
+        if controller === freshLaunchWindow {
+            freshLaunchFrame.inherit(frame, from: previous, applied: target.frame)
+        }
+        windowFrames.remember(target, placedFrame: target.frame)
+        controller.onLayoutChanged?()
+    }
+
     private func openFreshLaunchWindow() {
         newWindow(initialCWD: nil, atLaunch: true)
         freshLaunchWindow = windows.last
-        freshLaunchFrame = windows.last?.window.frame ?? .zero
+        freshLaunchFrame = LaunchWindowFrame(windows.last?.window.frame ?? .zero)
     }
 
     // Runs after the orphans are placed, so a fresh window that took one stays.
     private func closeFreshLaunchWindowIfUntouched() {
         guard let fresh = freshLaunchWindow, windows.contains(where: { $0 === fresh }), fresh.isUntouched,
-            fresh.window.frame == freshLaunchFrame
+            fresh.window.frame == freshLaunchFrame.untouchedFrame
         else { return }
+        if let frame = freshLaunchFrame.replacementFrame, let replacement = windows.last, replacement !== fresh {
+            handoffTourFrame(frame, to: replacement.window)
+        }
         Log.info("closing the untouched fresh window the late layout replaces", category: .workspace)
         fresh.window.close()
         configApplier.resurfaceConfigNotices()

@@ -55,9 +55,13 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
         self.offers = offers
     }
 
-    func launch(frame: NSRect?) {
+    func launch(frame: NSRect?, handoff: @escaping (NSRect, NSWindow?) -> Void) {
         guard !isOpen, let navigation = OnboardingNavigation.begin(.launch, in: defaults) else { return }
         present(navigation, returningTo: nil, frame: frame)
+        window?.onWillDismiss = { tour in
+            guard !tour.isMiniaturized else { return }
+            handoff(tour.frame, tour.fallbackWindow)
+        }
     }
 
     private func request(from source: WindowController?, via origin: Source = .help) -> Request {
@@ -88,10 +92,7 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
 
     // Order before restoration, not after loading the artwork. Neither operation should take key back.
     private func present(_ navigation: OnboardingNavigation, returningTo source: NSWindow?, frame: NSRect?) {
-        let showcase = ShowcaseWindow(title: "Welcome to ZenTerm", returningTo: source)
-        if source == nil {
-            showcase.setFrame(HostWindow.frameWithinLimits(frame ?? showcase.frame, for: showcase), display: false)
-        }
+        let showcase = ShowcaseWindow(title: "Welcome to ZenTerm", returningTo: source, openingFrame: frame)
         recovery.window = showcase
         offers.pause()
         let dismissed = { [weak self, weak showcase] in

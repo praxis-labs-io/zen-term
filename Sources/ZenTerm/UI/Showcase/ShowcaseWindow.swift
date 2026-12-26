@@ -15,6 +15,7 @@ final class ShowcaseWindow: NSWindow {
         var transitionDuration = Motion.Showcase.departure
     }
 
+    private static let presentationSize = NSSize(width: 1040, height: 768)
     private weak var returnWindow: NSWindow?
     weak var fallbackWindow: NSWindow?
     private let clock: MainClock
@@ -27,12 +28,13 @@ final class ShowcaseWindow: NSWindow {
     private var dispatchingKeyDown = false
     private var focusStops: () -> [NSView] = { [] }
     private lazy var editor = ChromeTextView.makeFieldEditor()
+    var onWillDismiss: ((ShowcaseWindow) -> Void)?
     var onDismiss: (() -> Void)?
 
-    init(title: String, returningTo source: NSWindow?, clock: MainClock = TimerClock()) {
+    init(title: String, returningTo source: NSWindow?, openingFrame: NSRect? = nil, clock: MainClock = TimerClock()) {
         returnWindow = source
         self.clock = clock
-        let size = source?.frame.size ?? NSSize(width: 1040, height: 720)
+        let size = Self.presentationSize
         super.init(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -43,12 +45,15 @@ final class ShowcaseWindow: NSWindow {
         isMovableByWindowBackground = true
         isReleasedWhenClosed = false
         tabbingMode = .disallowed
-        contentMinSize = NSSize(width: 480, height: 320)
-        if let source {
-            setFrame(source.frame, display: false)
-        } else {
-            center()
-        }
+        let preferred = source?.frame ?? openingFrame
+        if preferred == nil { center() }
+        setFrame(HostWindow.frameWithinLimits(preferred ?? frame, for: self, minimumSize: size), display: false)
+        updateMinimumSize()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(updateMinimumSize), name: NSWindow.didChangeScreenNotification, object: self)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(updateMinimumSize), name: NSApplication.didChangeScreenParametersNotification,
+            object: nil)
         let root = NSView()
         root.wantsLayer = true
         contentView = root
@@ -63,6 +68,12 @@ final class ShowcaseWindow: NSWindow {
         NotificationCenter.default.addObserver(
             self, selector: #selector(refreshTheme), name: .configDidChange, object: nil)
         refreshTheme()
+    }
+
+    @objc private func updateMinimumSize() {
+        let size = Self.presentationSize
+        let available = (screen ?? NSScreen.main)?.visibleFrame.size ?? size
+        contentMinSize = NSSize(width: min(size.width, available.width), height: min(size.height, available.height))
     }
 
     @objc private func refreshTheme() {
@@ -186,9 +197,16 @@ final class ShowcaseWindow: NSWindow {
 
     override func cancelOperation(_ sender: Any?) { close() }
 
+    private func beginDismissal() {
+        isDismissing = true
+        let prepare = onWillDismiss
+        onWillDismiss = nil
+        prepare?(self)
+    }
+
     func dismiss(keepingPlayback: Bool = false) {
         guard !isDismissing else { return }
-        isDismissing = true
+        beginDismissal()
         if !keepingPlayback { lifetime?.cancel() }
         Motion.Showcase.dissolve(self) { [weak self] in
             guard self?.lifetime != nil else { return }
@@ -205,17 +223,21 @@ final class ShowcaseWindow: NSWindow {
     }
 
     func closeWithoutRestoringFocus() {
+        onWillDismiss = nil
         returnWindow = nil
         fallbackWindow = nil
         close()
     }
 
     override func close() {
-        isDismissing = true
+        beginDismissal()
         let restore = isKeyWindow && NSApp.isActive
         lifetime?.cancel()
         lifetime = nil
-        NotificationCenter.default.removeObserver(self, name: .configDidChange, object: nil)
+        let center = NotificationCenter.default
+        center.removeObserver(self, name: .configDidChange, object: nil)
+        center.removeObserver(self, name: NSWindow.didChangeScreenNotification, object: self)
+        center.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
         makeFirstResponder(nil)
         focusStops = { [] }
         stage.layer?.removeAllAnimations()
