@@ -76,6 +76,36 @@ struct KeepAwakeControlsTests {
         #expect(!controls.isOn, "the switch shows on for a hold that never started")
     }
 
+    @Test func aMacRefusal_goesToTheToast_andTheSwitchStaysOff() {
+        power.refusesMac = true
+
+        controls.flip(true)
+        controls.choose(3)
+
+        #expect(refusals.seen == [.system, .system])
+        #expect(!controls.isOn)
+        #expect(controls.status(now: clock.now) == nil)
+        #expect(controls.rows.allSatisfy { !$0.isCurrent })
+    }
+
+    @Test func aDisplayRefusal_goesToTheToast_andTheControlsShowTheMacAlone() {
+        controls.flip(true)
+        power.refusesDisplay = true
+
+        controls.chooseDisplay(1)
+
+        #expect(refusals.seen == [.display])
+        #expect(controls.isOn)
+        #expect(controls.displaySelection == 0, "the control claims a display macOS refused")
+        #expect(controls.status(now: clock.now) == "Awake until you turn it off. The display can sleep.")
+
+        controls.chooseDisplay(0)
+        power.refusesDisplay = false
+        controls.choose(3)
+
+        #expect(!keepAwake.holdsDisplay, "choosing This Mac after a refusal was not kept")
+    }
+
     @Test func choosingARow_startsThatHold_andChecksIt() {
         #expect(controls.rows.map(\.isCurrent) == [false, false, false, false, false])
 

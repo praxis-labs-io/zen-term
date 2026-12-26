@@ -7,24 +7,36 @@ final class IOKitPowerAssertions: PowerAssertions {
 
     private var system: IOPMAssertionID?
     private var display: IOPMAssertionID?
+    private let create: @MainActor (String) -> IOPMAssertionID?
+    private let drop: (IOPMAssertionID) -> Void
 
-    func hold(keepingDisplayOn: Bool) {
-        if system == nil { system = Self.create(kIOPMAssertPreventUserIdleSystemSleep) }
+    init(
+        create: @escaping @MainActor (String) -> IOPMAssertionID? = { IOKitPowerAssertions.createAssertion($0) },
+        drop: @escaping (IOPMAssertionID) -> Void = { IOPMAssertionRelease($0) }
+    ) {
+        self.create = create
+        self.drop = drop
+    }
+
+    func hold(keepingDisplayOn: Bool) -> PowerHeld {
+        if system == nil { system = create(kIOPMAssertPreventUserIdleSystemSleep) }
+        guard system != nil else { return .nothing }
         if keepingDisplayOn, display == nil {
-            display = Self.create(kIOPMAssertPreventUserIdleDisplaySleep)
+            display = create(kIOPMAssertPreventUserIdleDisplaySleep)
         } else if !keepingDisplayOn {
-            Self.drop(&display)
+            drop(&display)
         }
+        return display == nil ? .mac : .macAndDisplay
     }
 
     func release() {
-        Self.drop(&system)
-        Self.drop(&display)
+        drop(&system)
+        drop(&display)
     }
 
     isolated deinit { release() }
 
-    private static func create(_ type: String) -> IOPMAssertionID? {
+    private static func createAssertion(_ type: String) -> IOPMAssertionID? {
         var id = IOPMAssertionID(0)
         let result = IOPMAssertionCreateWithName(
             type as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), reason, &id)
@@ -35,9 +47,9 @@ final class IOKitPowerAssertions: PowerAssertions {
         return id
     }
 
-    private static func drop(_ id: inout IOPMAssertionID?) {
+    private func drop(_ id: inout IOPMAssertionID?) {
         guard let held = id else { return }
-        IOPMAssertionRelease(held)
+        drop(held)
         id = nil
     }
 }
