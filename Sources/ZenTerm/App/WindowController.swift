@@ -103,6 +103,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 self?.activeController?.yieldFocusToFloat()
             },
             restoreFocus: { [weak self] in self?.restoreFocusToActive() },
+            restoreFocusSurface: { [weak self] in self?.sidebar.restoreFloatFocus($0, or: self?.restoreFocusToActive) },
             currentTabID: { [weak self] in self?.activeWorkspace.activeID },
             startShell: { [weak self] tool, surface, id, launch, served in
                 guard let self else { return surface.start(launch) }
@@ -152,7 +153,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         controller.onHeaderControl = { [weak self] in self?.controlCoordinator.floatHeaderPressed($0) }
         return controller
     }()
-
     func requestCloseFloat() {
         if let pane = floats.shownPaneSurface {
             return controlCoordinator.requestClose(agent: pane, refusing: .closeFloat)
@@ -438,6 +438,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         onNewWorktree = { [weak self] in self?.forms.createWorktreeFromSidebar($0) }
         onCloseWorkspace = { [weak self] in self?.requestCloseWorkspace(id: $0) }
         onRenameWorkspace = { [weak self] in self?.openRenameWorkspace($0) }
+        sidebar.isFloatSurface = { [weak self] in self?.floats.isFloat($0) == true }
+        sidebar.canRestoreFloatFocus = { [weak self] in self?.modal == nil && self?.isConfirmOpen == false }
         sidebar.onJump = { [weak self] in self?.attentionCoordinator.toggleAgentRow($0) }
         sidebar.onOpenUpdate = { [weak self] in self?.updatePresenter?.openDialog() }
         sidebar.bindMachineActions(to: self)
@@ -446,7 +448,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         onBottom = { [weak self] in self?.handle(.toggleBottomDrawer) }
         onRight = { [weak self] in self?.handle(.toggleRightDrawer) }
         onToolFloat = { [weak self] spec in self?.handle(.toggleToolFloat(spec.id)) }
-
         firstWorkspace.setController(makeController(cwd: initialCWD, in: firstWorkspace), for: firstID)
 
         layoutContainer()
@@ -935,7 +936,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func closeFloatForTabChange() { floats.removePresentation() }
-
     private func focusActive() {
         if floats.isOpen {
             floats.refocus()
