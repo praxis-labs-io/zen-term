@@ -466,6 +466,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 if change.contains(.chromeLayout) {
                     self.window.reapplyWindowChrome()
                     self.sidebar.reapplyChromeLayout()
+                    self.machines.machinesRendered()
                     self.placement.apply(GeneralConfig.current.tabBarPosition)
                     self.container.layoutSubtreeIfNeeded()
                     for controller in self.allTabControllers { controller.reapplyChromeLayout() }
@@ -1096,6 +1097,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func show(
         _ workspace: WorkspaceController, transition: MountTransition, then finished: @escaping () -> Void = {}
     ) {
+        endModes()
         activeWorkspace = workspace
         sidebar.follow(workspace.machineID)
         mount(transition, then: finished)

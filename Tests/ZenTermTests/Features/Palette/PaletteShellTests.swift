@@ -177,6 +177,26 @@ struct PaletteShellTests {
         #expect(palette.rowViews.count > atOpen)
     }
 
+    @Test func aTypedAddress_offersAPage_onlyWhileOneCanOpen() async throws {
+        var opensPages = false
+        let palette = CommandPaletteOverlay(
+            commands: { [] }, opensPages: { opensPages }, onRun: { _ in }, onDismiss: {})
+        mount(palette)
+
+        try type("linear.app", into: palette)
+        await palette.pageLookup?.value
+        #expect(palette.numberOfRows() == 0)
+
+        opensPages = true
+        palette.reapplyKeymap()
+        await palette.pageLookup?.value
+        #expect(palette.numberOfRows() > 0)
+
+        opensPages = false
+        palette.reapplyKeymap()
+        #expect(palette.numberOfRows() == 0)
+    }
+
     @Test func aQueryTypedBeforeTheListFillsIn_searchesEveryCommand() throws {
         let commands = (1...80).map(command)
         let palette = CommandPaletteOverlay(

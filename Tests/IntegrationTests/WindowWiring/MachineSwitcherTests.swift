@@ -72,9 +72,14 @@ final class MachineSwitcherTests: WindowTestCase {
     func test_pickingAMachine_showsItsLastWorkspace_orItsEmptyState() throws {
         let c = start()
         let home = c.activeWorkspace.id
+        let keys = KeyInterceptor()
+        c.keyModeHost = keys
+        press(.toggleScrollMode, c)
+        XCTAssertNotNil(keys.modeHandler)
 
         press(.selectMachine(2), c)
         XCTAssertTrue(c.machines.isOnEmptyMachine)
+        XCTAssertNil(keys.modeHandler, "scroll mode ends with the terminal it was reading")
         XCTAssertEqual((c.window.firstResponder as? AppButton)?.title, "New Workspace")
 
         c.window.sendEvent(try TypedKey.returnKey.event(in: c.window))
@@ -142,6 +147,8 @@ final class MachineSwitcherTests: WindowTestCase {
         XCTAssertEqual(c.modal?.kind, .commandPalette)
         press(.splitVertical, c)
         XCTAssertEqual(c.modal?.kind, .commandPalette, "a command with nothing to act on leaves the card open")
+        press(.toggleCommandPalette, c)
+        XCTAssertNil(c.modal)
 
         let saved = c.layoutView { _ in nil }
         XCTAssertEqual(saved.workspaces.map(\.key), [home.key])
@@ -153,5 +160,15 @@ final class MachineSwitcherTests: WindowTestCase {
         report(.connected, to: c)
         XCTAssertEqual(c.activeWorkspace.id, home.id)
         XCTAssertEqual(c.sidebar.shownScope, .all)
+
+        press(.selectMachine(2), c)
+        XCTAssertTrue(c.machines.isOnEmptyMachine)
+        let config = AppConfig.state.general
+        defer { AppConfig.state.general = config }
+        AppConfig.state.general.machineTiles = false
+        NotificationCenter.default.post(
+            name: .configDidChange, object: nil, userInfo: [ConfigChange.userInfoKey: ConfigChange.chromeLayout])
+        drainMainQueue()
+        XCTAssertEqual(c.activeWorkspace.id, home.id, "turning the tiles off leaves no empty machine showing")
     }
 }
