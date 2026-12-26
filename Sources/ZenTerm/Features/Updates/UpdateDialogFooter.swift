@@ -8,6 +8,7 @@ final class UpdateDialogFooter: NSView, ThemeReapplying {
     private let laterButton = AppButton(title: Action.later.title, variant: .link)
     private let primaryButton: ShowcaseAction
     private let failureLabel = FormErrorLabel(maximumLines: 1)
+    private let spinner = Spinner()
     private let phaseLabel = NSTextField(labelWithString: "")
     private let percentLabel = NSTextField(labelWithString: "")
     private let progressBar = UpdateProgressBar()
@@ -20,7 +21,7 @@ final class UpdateDialogFooter: NSView, ThemeReapplying {
         var send: () -> Void = {}
         primaryButton = ShowcaseAction(Action.update.title, size: .footer) { send() }
         actionBar = ModalActionBar(leading: [skipButton, failureLabel], trailing: [laterButton, primaryButton])
-        let labels = NSStackView(views: [phaseLabel, NSView(), percentLabel])
+        let labels = NSStackView(views: [spinner, phaseLabel, NSView(), percentLabel])
         progress = NSStackView(views: [labels, progressBar])
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
@@ -91,6 +92,14 @@ final class UpdateDialogFooter: NSView, ThemeReapplying {
         percentLabel.stringValue = work.percent
         progressBar.setAccessibilityLabel(work.phase)
         progressBar.fraction = work.fraction
+        showStillDot(work.fraction == nil && Motion.isReduceMotionEnabled())
+    }
+
+    // A sweep that can't move reads as measured progress. The bar turns clear, not hidden, to keep its place and VoiceOver's element.
+    private func showStillDot(_ still: Bool) {
+        spinner.isHidden = !still
+        spinner.isSpinning = still
+        progressBar.alphaValue = still ? 0 : 1
     }
 
     private func announce(_ phase: String) {
