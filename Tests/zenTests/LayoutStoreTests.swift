@@ -94,11 +94,13 @@ final class LayoutStoreTests: XCTestCase {
         }
     }
 
-    func test_anEmptyTitleClearsATabName_andAWorkspaceNameIsTrimmed() throws {
+    func test_aNameIsTrimmed_andABlankOneClearsIt() throws {
         let named = tab("old")
         let document = document([named])
 
         XCTAssertNil(document.renamingTab(named.key, to: "")?.workspaces[0].tabs[0].name)
+        XCTAssertNil(document.renamingTab(named.key, to: " \n")?.workspaces[0].tabs[0].name)
+        XCTAssertEqual(document.renamingTab(named.key, to: " api ")?.workspaces[0].tabs[0].name, "api")
         XCTAssertEqual(
             document.renamingWorkspace(document.workspaces[0].key, to: "  api \n")?.workspaces[0].pinnedName, "api")
         XCTAssertNil(document.renamingWorkspace(document.workspaces[0].key, to: " ")?.workspaces[0].pinnedName)

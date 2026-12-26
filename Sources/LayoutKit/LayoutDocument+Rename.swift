@@ -1,7 +1,13 @@
 import Foundation
 
 extension LayoutDocument {
-    /// The document with tab `key` named `title`, an empty title clearing its name. Nil when no workspace holds it.
+    /// The name `title` gives a tab or workspace: trimmed, nil when nothing is left, which clears the name.
+    public static func givenName(_ title: String) -> String? {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// The document with tab `key` named `title` trimmed, an empty title clearing its name. Nil when no workspace holds it.
     public func renamingTab(_ key: UUID, to title: String) -> LayoutDocument? {
         guard workspaces.contains(where: { $0.tabs.contains { $0.key == key } }) else { return nil }
         return LayoutDocument(
@@ -9,7 +15,7 @@ extension LayoutDocument {
                 var workspace = workspace
                 workspace.tabs = workspace.tabs.map { tab in
                     var tab = tab
-                    if tab.key == key { tab.name = title.isEmpty ? nil : title }
+                    if tab.key == key { tab.name = Self.givenName(title) }
                     return tab
                 }
                 return workspace
@@ -21,11 +27,10 @@ extension LayoutDocument {
     /// such workspace.
     public func renamingWorkspace(_ key: UUID, to title: String) -> LayoutDocument? {
         guard workspaces.contains(where: { $0.key == key }) else { return nil }
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         return LayoutDocument(
             workspaces: workspaces.map { workspace in
                 var workspace = workspace
-                if workspace.key == key { workspace.pinnedName = trimmed.isEmpty ? nil : trimmed }
+                if workspace.key == key { workspace.pinnedName = Self.givenName(title) }
                 return workspace
             },
             core: core)
