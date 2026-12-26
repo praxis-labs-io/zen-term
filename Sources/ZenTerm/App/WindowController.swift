@@ -255,11 +255,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     // An open card keeps the keyboard: the picker is where the user watches the removal.
     func closeTabs(atPath path: URL, by closer: TerminalCloser) {
-        let card = modal?.overlay
-        for id in allTabIDs where controlCoordinator.isClosedByRemoval(id, atPath: path) {
-            closeTab(id, dismissingModal: false, by: closer)
+        ModalShell.keepingKeyboard(in: modal?.overlay as? ModalShell) {
+            for id in allTabIDs where controlCoordinator.isClosedByRemoval(id, atPath: path) {
+                closeTab(id, dismissingModal: false, by: closer)
+            }
         }
-        if let card, modal?.overlay === card { card.focusInitialResponder() }
     }
 
     private(set) lazy var forms = WindowFormsCoordinator(owner: self)

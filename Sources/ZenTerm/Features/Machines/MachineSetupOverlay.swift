@@ -177,15 +177,15 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
 
     private func buildContent() {
         targetField.onChange = { [weak self] in self?.edited(self?.targetGroup) }
-        targetField.onEnter = { [weak self] in self?.focus(self?.nameField.field) }
-        targetField.onArrowDown = { [weak self] in self?.focus(self?.nameField.field) }
+        targetField.onEnter = { [weak self] in self?.move(to: self?.nameField.field) }
+        targetField.onArrowDown = { [weak self] in self?.move(to: self?.nameField.field) }
         targetField.onSubmit = { [weak self] in self?.primary(byKey: true) }
         targetField.onTab = { [weak self] in self?.step(from: self?.targetField.field, by: 1) }
         targetField.onBacktab = { [weak self] in self?.step(from: self?.targetField.field, by: -1) }
         nameField.onChange = { [weak self] in self?.edited(self?.nameGroup) }
         nameField.onEnter = { [weak self] in self?.primary(byKey: true) }
         nameField.onSubmit = { [weak self] in self?.primary(byKey: true) }
-        nameField.onArrowUp = { [weak self] in self?.focus(self?.targetField.field) }
+        nameField.onArrowUp = { [weak self] in self?.move(to: self?.targetField.field) }
         nameField.onTab = { [weak self] in self?.step(from: self?.nameField.field, by: 1) }
         nameField.onBacktab = { [weak self] in self?.step(from: self?.nameField.field, by: -1) }
         answerField.onEnter = { [weak self] in self?.primary(byKey: true) }
@@ -202,8 +202,8 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
             button.onTab = { [weak self, weak button] in self?.step(from: button, by: 1) }
             button.onBacktab = { [weak self, weak button] in self?.step(from: button, by: -1) }
         }
-        cancelButton.onArrowRight = { [weak self] in self?.focus(self?.primaryButton) }
-        primaryButton.onArrowLeft = { [weak self] in self?.focus(self?.cancelButton) }
+        cancelButton.onArrowRight = { [weak self] in self?.move(to: self?.primaryButton) }
+        primaryButton.onArrowLeft = { [weak self] in self?.move(to: self?.cancelButton) }
 
         fingerprintLine.font = ChromeType.font(.small, face: .mono)
         fingerprintLine.maximumNumberOfLines = 2
@@ -262,6 +262,16 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         fingerprintLine.textColor = chrome.ink(.normal)
         lingerCommand.textColor = chrome.ink(.normal)
         messageLine.reapplyTheme()
+    }
+
+    // makeFirstResponder focuses a disabled or hidden button, so an arrow checks first.
+    private func move(to view: NSView?) {
+        guard let view, Self.canMove(to: view, in: stops) else { return }
+        focus(view)
+    }
+
+    static func canMove(to view: NSView, in stops: [NSView]) -> Bool {
+        view.acceptsFirstResponder && stops.contains(view)
     }
 
     private func step(from view: NSView?, by delta: Int) {

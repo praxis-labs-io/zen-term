@@ -118,6 +118,18 @@ struct MachineSetupOverlayTests {
         cli.finish(.failure(CancellationError()))
     }
 
+    @Test func anArrow_skipsAButtonThatIsDisabledOrGone() {
+        let cancel = AppButton(title: "Cancel", variant: .secondary)
+        let add = AppButton(title: "Add", variant: .primary)
+        for button in [cancel, add] { button.isKeyboardFocusable = true }
+        #expect(MachineSetupOverlay.canMove(to: add, in: [cancel, add]))
+        #expect(!MachineSetupOverlay.canMove(to: cancel, in: [add]))
+
+        add.isEnabled = false
+
+        #expect(!MachineSetupOverlay.canMove(to: add, in: [cancel, add]))
+    }
+
     @Test func aClickBesideTheCardDuringAConnect_stopsItAsCancelDoes() async throws {
         var cancelled = false
         let card = card(onCancel: { cancelled = true })
