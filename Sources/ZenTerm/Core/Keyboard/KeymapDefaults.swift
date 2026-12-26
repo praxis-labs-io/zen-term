@@ -12,6 +12,7 @@ nonisolated enum KeymapDefaults {
 
         map[Chord(command: true, key: "d")] = .splitVertical
         map[Chord(command: true, shift: true, key: "d")] = .splitHorizontal
+        map[Chord(command: true, key: "⏎")] = .splitBestFit
         map[Chord(command: true, option: true, key: "←")] = .navLeft
         map[Chord(command: true, option: true, key: "→")] = .navRight
         map[Chord(command: true, option: true, key: "↑")] = .navUp
@@ -34,10 +35,9 @@ nonisolated enum KeymapDefaults {
         map[Chord(command: true, shift: true, key: "[")] = .prevTab
         map[Chord(command: true, shift: true, key: "]")] = .nextTab
         map[Chord(command: true, key: "t")] = .newTab
-        map[Chord(command: true, key: "n")] = .newWindow
+        map[Chord(command: true, shift: true, key: "n")] = .newWindow
         for n in 1...9 { map[Chord(command: true, key: "\(n)")] = .selectTab(n) }
 
-        map[Chord(command: true, key: "⏎")] = .fillScreen
         map[Chord(command: true, shift: true, key: "⏎")] = .toggleZoom
         map[Chord(command: true, control: true, key: "s")] = .toggleSidebar
         map[Chord(command: true, key: "s")] = .peekSidebar
@@ -47,7 +47,7 @@ nonisolated enum KeymapDefaults {
 
         map[Chord(command: true, shift: true, key: "p")] = .toggleCommandPalette
         map[Chord(command: true, key: "p")] = .toggleRepoPicker
-        map[Chord(command: true, control: true, key: "t")] = .newWorkspace
+        map[Chord(command: true, key: "n")] = .newWorkspace
         map[Chord(option: true, key: "⏎")] = .createWorktree
         map[Chord(command: true, shift: true, key: "⌫")] = .removeWorktree
         map[Chord(command: true, key: "\\")] = .toggleRightDrawer
@@ -77,10 +77,10 @@ nonisolated enum KeymapDefaults {
         map[Chord(command: true, shift: true, key: "↑")] = .jumpToPreviousPrompt
         map[Chord(command: true, shift: true, key: "↓")] = .jumpToNextPrompt
 
-        map[Chord(command: true, shift: true, key: "n")] = .dismissToast
-        map[Chord(command: true, shift: true, option: true, key: "n")] = .dismissAllToasts
+        map[Chord(command: true, shift: true, key: ".")] = .dismissToast
+        map[Chord(command: true, shift: true, option: true, key: ".")] = .dismissAllToasts
 
-        for n in 0...9 { map[Chord(command: true, option: true, key: "\(n)")] = .selectMachine(n) }
+        for n in 0...9 { map[Chord(command: true, option: true, key: "\((n + 1) % 10)")] = .selectMachine(n) }
         for n in 1...9 { map[Chord(command: true, control: true, key: "\(n)")] = .selectWorkspace(n) }
         map[Chord(command: true, control: true, key: "[")] = .prevWorkspace
         map[Chord(command: true, control: true, key: "]")] = .nextWorkspace

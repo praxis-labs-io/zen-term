@@ -49,12 +49,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return !isQuitting && !onboarding.isOpen
         },
         show: { [weak self] toast in
-            guard let window = self?.controlTarget() else { return false }
-            MovedShortcuts.offer(toast, in: window.toasts) { self?.movedShortcutsNotice.settle() }
+            guard let self, let window = controlTarget(), let config = movedShortcutsNotice.heldConfig else {
+                return false
+            }
+            MovedShortcuts.offer(toast, for: config, in: window) { [weak self] in self?.movedShortcutsNotice.settle() }
             return true
         })
     private var controlResponder: ControlResponder?
-    private let keys = KeyInterceptor(keepsLocal: { ($0.window ?? NSApp?.keyWindow) is ShowcaseWindow })
+    private let keys = KeyInterceptor(keepsLocal: { keepsOwnKeys($0.window ?? NSApp?.keyWindow) })
     private var navSocket: NavSocketServer?
     private var controlSocket: ControlServer?
     private var quitConfirmPending = false
@@ -383,7 +385,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func route(_ chord: ReservedChord, in target: (any KeyTarget)?) {
         target?.markUsed()
-        if case .newWindow = chord, windows.isEmpty { return reopenWindows() }
+        if windows.isEmpty, [.newWindow, .newWorkspace].contains(chord) { return reopenWindows() }
         if case .newWindow = chord {
             if let target, target.isModalOverlayOpen || target.isConfirmOpen { return }
             newWindow(
@@ -514,6 +516,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if wc.window.isMiniaturized { wc.window.deminiaturize(nil) }
         wc.window.makeKeyAndOrderFront(nil)
     }
+
+    // A file panel has shortcuts of its own, such as the one that shows hidden files.
+    private static func keepsOwnKeys(_ window: NSWindow?) -> Bool { window is ShowcaseWindow || window is NSSavePanel }
 
     private func keyTarget() -> (any KeyTarget)? {
         #if DEBUG

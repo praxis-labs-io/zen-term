@@ -23,19 +23,31 @@ final class KeymapAssemblyTests: XCTestCase {
         XCTAssertEqual(map[Chord.parse("cmd+shift+j")!], .toggleToolFloat("dev"))
     }
 
-    func test_machineViewShortcuts_useOptionNumbersIncludingZeroForAll() {
+    func test_machineViewShortcuts_startAtOneForAll() {
         let map = assemble()
-        for index in 0...9 {
-            let chord = Chord(command: true, option: true, key: String(index))
-            XCTAssertEqual(map[chord]?.actionToken, "select_machine_\(index)")
-            XCTAssertNil(map[Chord(command: true, shift: true, key: String(index))], "macOS screenshots use ⌘⇧3 to 5")
+        for (index, key) in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"].enumerated() {
+            XCTAssertEqual(map[Chord(command: true, option: true, key: key)], .selectMachine(index))
+            XCTAssertNil(map[Chord(command: true, shift: true, key: key)], "macOS screenshots use ⌘⇧3 to 5")
         }
+    }
+
+    func test_commandN_opensAWorkspace_andShiftAWindow() {
+        let map = assemble()
+        XCTAssertEqual(map[Chord(command: true, key: "n")], .newWorkspace)
+        XCTAssertEqual(map[Chord(command: true, shift: true, key: "n")], .newWindow)
+        XCTAssertNil(map[Chord(command: true, control: true, key: "t")])
+        XCTAssertEqual(map[Chord(command: true, shift: true, key: ".")], .dismissToast)
+        XCTAssertEqual(map[Chord(command: true, shift: true, option: true, key: ".")], .dismissAllToasts)
+    }
+
+    func test_fillScreen_shipsNoChord() {
+        XCTAssertEqual(assemble().filter { $0.value == .fillScreen }, [:])
     }
 
     func test_defaultsPresent() {
         let map = assemble()
         XCTAssertEqual(map[Chord(command: true, key: "f")], .toggleSearch)
-        XCTAssertEqual(map[Chord(command: true, key: "⏎")], .fillScreen)
+        XCTAssertEqual(map[Chord(command: true, key: "⏎")], .splitBestFit)
         XCTAssertEqual(map[Chord(command: true, control: true, key: "s")], .toggleSidebar)
         XCTAssertEqual(map[Chord(command: true, key: "d")], .splitVertical)
         XCTAssertEqual(map[Chord(command: true, shift: true, key: ",")], .reloadConfig)
@@ -91,7 +103,7 @@ final class KeymapAssemblyTests: XCTestCase {
         let map = assemble()
         XCTAssertNil(map[Chord(control: true, key: "⇥")], "⌃⇥ tab cycling, ⌘⇧] is the default")
         XCTAssertNil(map[Chord(shift: true, control: true, key: "⇥")], "and ⌃⇧⇥")
-        XCTAssertNil(map[Chord(command: true, control: true, key: "f")], "⌃⌘F fill screen, ⌘⏎ is it")
+        XCTAssertNil(map[Chord(command: true, control: true, key: "f")], "⌃⌘F is macOS's native fullscreen")
         XCTAssertNil(map[Chord(command: true, key: "/")], "⌘/ find, ⌘F is it")
         XCTAssertNil(map[Chord(command: true, option: true, key: "r")], "⌘⌥R reload, ⌘⇧, is it")
     }
@@ -125,7 +137,6 @@ final class KeymapAssemblyTests: XCTestCase {
         XCTAssertEqual(map[Chord(command: true, control: true, key: "[")], .prevWorkspace)
         XCTAssertEqual(map[Chord(command: true, control: true, key: "]")], .nextWorkspace)
         XCTAssertEqual(map[Chord(command: true, control: true, key: "w")], .closeWorkspace)
-        XCTAssertEqual(map[Chord(command: true, control: true, key: "t")], .newWorkspace)
         XCTAssertEqual(map[Chord(command: true, shift: true, key: "[")], .prevTab)
         XCTAssertEqual(map[Chord(command: true, option: true, key: "←")], .navLeft)
     }

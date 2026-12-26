@@ -3,7 +3,8 @@ import Foundation
 extension ReservedChord {
     // ReservedChord cannot be CaseIterable (payloads), so Family lists the cases and says where each appears.
     enum Family: CaseIterable {
-        case splitVertical, splitHorizontal, navLeft, navRight, navUp, navDown, prevPane, nextPane, closePane, closeTab,
+        case splitVertical, splitHorizontal, splitBestFit, navLeft, navRight, navUp, navDown, prevPane, nextPane,
+            closePane, closeTab,
             closeWindow, newTab, newWindow, selectTab, prevTab, nextTab, moveTabLeft, moveTabRight, renameTab,
             resizeLeft, resizeRight, resizeUp, resizeDown, rearrangePanes, movePaneTo, moveTabTo, movePaneToNewTab,
             movePaneToDrawer, movePaneToScratch, movePaneToLayout, movePaneToFloat,
@@ -34,7 +35,8 @@ extension ReservedChord {
 
         nonisolated var surfaces: Surfaces {
             switch self {
-            case .splitVertical, .splitHorizontal, .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane,
+            case .splitVertical, .splitHorizontal, .splitBestFit, .navLeft, .navRight, .navUp, .navDown, .prevPane,
+                .nextPane,
                 .closePane, .closeTab, .closeWindow, .newTab, .selectTab, .prevTab, .nextTab, .renameTab,
                 .resizeLeft, .resizeRight, .resizeUp, .resizeDown,
                 .rearrangePanes, .movePaneTo, .moveTabTo, .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch,
@@ -74,6 +76,7 @@ extension ReservedChord {
             case .toggleToolFloat: return ToolFloatCatalog.all.map { .toggleToolFloat($0.id) }
             case .splitVertical: return [.splitVertical]
             case .splitHorizontal: return [.splitHorizontal]
+            case .splitBestFit: return [.splitBestFit]
             case .navLeft: return [.navLeft]
             case .navRight: return [.navRight]
             case .navUp: return [.navUp]
@@ -169,6 +172,7 @@ extension ReservedChord {
         switch self {
         case .splitVertical: return .splitVertical
         case .splitHorizontal: return .splitHorizontal
+        case .splitBestFit: return .splitBestFit
         case .navLeft: return .navLeft
         case .navRight: return .navRight
         case .navUp: return .navUp

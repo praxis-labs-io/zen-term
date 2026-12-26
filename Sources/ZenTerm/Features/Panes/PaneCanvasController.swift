@@ -736,9 +736,12 @@ final class PaneCanvasController: NSObject {
 
     func focusLeaf(_ id: PaneID) { focus(id) }
 
-    func split(_ axis: SplitAxis) {
-        guard hostByLeaf[tree.focusedLeaf] != nil else { return }
-        guard split(tree.focusedLeaf, axis: axis, command: nil, focusing: true) != nil else {
+    // Nil splits the pane's longer side.
+    func split(_ axis: SplitAxis?) {
+        guard let size = hostByLeaf[tree.focusedLeaf]?.bounds.size else { return }
+        let bestFit = PaneFloor.bestFitAxis(
+            width: Double(size.width), height: Double(size.height), gap: Double(ChromeMetrics.panelGap))
+        guard split(tree.focusedLeaf, axis: axis ?? bestFit, command: nil, focusing: true) != nil else {
             NSSound.beep()
             return
         }

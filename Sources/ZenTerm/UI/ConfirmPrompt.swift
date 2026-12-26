@@ -3,6 +3,7 @@ struct ConfirmPrompt {
     enum Body {
         case message(String)
         case checklist([ConfirmCardChecklist.Item])
+        case shortcuts([ShortcutChange])
     }
 
     // A close is answered with Return; a delete cannot be undone, so Return there answers nothing.

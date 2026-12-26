@@ -13,7 +13,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
     var onReset: ((ConfirmPrompt, @escaping (Bool) -> Void, NSView) -> Void)?
 
     static let groups: [(String, [ReservedChord])] = [
-        ("Panes", [.splitHorizontal, .splitVertical, .closePane, .toggleZoom, .dockFloat]),
+        ("Panes", [.splitHorizontal, .splitVertical, .splitBestFit, .closePane, .toggleZoom, .dockFloat]),
         ("Pages", PagePlacement.allCases.map { .newPage($0) } + [.editAddress]),
         (
             "Scrollback",

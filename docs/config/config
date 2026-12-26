@@ -194,7 +194,7 @@
 # shell = /bin/zsh
 # shell-args = -l -i                  # whitespace-separated argv
 
-# Where a new tab (⌘T) or window (⌘N) starts. Off = your home directory, so a new
+# Where a new tab (⌘T) or window (⌘⇧N) starts. Off = your home directory, so a new
 # tab is a clean slate. On = the focused pane's working directory. Panes (⌘D / ⌘⇧D),
 # drawers, tool floats and ⌘P workspace tabs inherit either way.
 # In-app Settings edit: applies to the next tab or window you open.
@@ -425,7 +425,7 @@
 # app displays and writes back, so it's the one to reach for.
 #
 # Actions (the full set):
-#   split_horizontal   split_vertical   close_pane
+#   split_horizontal   split_vertical   split_best_fit   close_pane
 #   nav_left  nav_right  nav_up  nav_down  prev_pane  next_pane
 #   resize_left  resize_right  resize_up  resize_down
 #   move_pane_left  move_pane_right  move_pane_up  move_pane_down
@@ -450,7 +450,8 @@
 #                        started it, while that agent runs, and closes with it. Also a button in
 #                        the pane's header)
 #   rename_tab          (no default binding; double-click a tab, right-click it, or use the palette)
-#   toggle_sidebar  toggle_bottom_drawer  toggle_right_drawer  toggle_focus_mode  fill_screen
+#   toggle_sidebar  toggle_bottom_drawer  toggle_right_drawer  toggle_focus_mode
+#   fill_screen         (no default binding; the window fills the desktop without taking a space)
 #   focus_sidebar       (no default binding; ⌘⌥← past the leftmost pane gets there too)
 #   peek_sidebar        (shows a collapsed sidebar over the panes, as resting at the left
 #                        edge does, and leaves the keyboard in the pane. Press again or
@@ -506,6 +507,7 @@
 # Defaults (uncomment to change; these are what ships):
 # keybind = split_vertical=cmd+d                 # a new pane to the right
 # keybind = split_horizontal=cmd+shift+d         # a new pane below
+# keybind = split_best_fit=cmd+enter             # a new pane to the right of a wide pane, or below a tall one
 # keybind = close_pane=cmd+w                     # the focused pane or drawer; the last pane takes the tab.
 #                                                # Over a float it hides the float; one not kept running ends,
 #                                                # as clicking outside it does.
@@ -524,7 +526,7 @@
 # keybind = move_pane_up=cmd+opt+shift+up
 # keybind = move_pane_right=cmd+opt+shift+right
 # keybind = new_tab=cmd+t
-# keybind = new_window=cmd+n
+# keybind = new_window=cmd+shift+n
 # keybind = close_tab=cmd+opt+w                 # the whole tab, however many panes it holds
 # keybind = close_window=cmd+shift+w            # closes the window outright, without asking twice
 # keybind = prev_tab=cmd+shift+[
@@ -536,7 +538,6 @@
 # keybind = toggle_right_drawer=cmd+\
 # keybind = toggle_float:scratch=cmd+;           # the built-in scratch shell
 # keybind = toggle_focus_mode=cmd+shift+enter    # one pane/drawer fills the window
-# keybind = fill_screen=cmd+enter                # the window fills the desktop
 # keybind = toggle_scroll_mode=cmd+shift+s       # vim keys move the focused pane's scrollback
 # keybind = toggle_search=cmd+f                  # find in the focused pane's scrollback
 # keybind = scroll_to_top=cmd+home
@@ -553,11 +554,11 @@
 # keybind = write_screen_file_open=cmd+shift+opt+j     # …opens the file instead
 # keybind = jump_to_previous_prompt=cmd+shift+up
 # keybind = jump_to_next_prompt=cmd+shift+down
-# keybind = dismiss_toast=cmd+shift+n            # the oldest notice; press again to walk down
-# keybind = dismiss_all_toasts=cmd+shift+opt+n
+# keybind = dismiss_toast=cmd+shift+.            # the oldest notice; press again to walk down
+# keybind = dismiss_all_toasts=cmd+shift+opt+.
 # keybind = toggle_command_palette=cmd+shift+p
 # keybind = toggle_workspace_picker=cmd+p
-# keybind = new_workspace=cmd+ctrl+t             # no config entry; starts in your home folder
+# keybind = new_workspace=cmd+n                  # no config entry; starts in your home folder
 # keybind = create_worktree=opt+enter            # over a picker or sidebar row: cut a worktree of it
 # keybind = remove_worktree=cmd+shift+backspace  # over a worktree row: delete its folder, or close one already gone
 # keybind = open_settings=cmd+,
@@ -567,9 +568,11 @@
 # keybind = reset_font_size=cmd+0                # back to font-size above
 # keybind = prev_workspace=cmd+ctrl+[            # in sidebar order, wrapping
 # keybind = next_workspace=cmd+ctrl+]
-# Machine tiles: 0 shows All, 1 through 9 follow sidebar order, including
-# this Mac. Offline machines keep their numbers.
-# keybind = select_machine_0=cmd+opt+0             # … through select_machine_9=cmd+opt+9
+# Machine tiles: select_machine_0 shows All, 1 through 9 follow sidebar order,
+# including this Mac. Offline machines keep their numbers. The keys follow the
+# tiles from the left, so each is one past its machine's number.
+# keybind = select_machine_0=cmd+opt+1             # … through select_machine_8=cmd+opt+9
+# keybind = select_machine_9=cmd+opt+0
 # keybind = prev_machine=cmd+opt+[               # step through the machine tiles, wrapping
 # keybind = next_machine=cmd+opt+]
 # keybind = select_workspace_1=cmd+ctrl+1         # … through select_workspace_9=cmd+ctrl+9
@@ -585,8 +588,9 @@
 #
 #   ⌃⇥  ⌃⇧⇥       not bound, because ⌘⇧] and ⌘⇧[ step through tabs already.
 #                 `keybind = next_tab=ctrl+tab` if you want it back.
-#   ⌘⏎            Fill Screen, which maximizes the window without taking a space.
-#                 Ghostty goes to native fullscreen.
+#   ⌘N  ⌘⇧N       a new workspace and a new window. Ghostty opens a window with ⌘N.
+#   ⌘⏎            splits the focused pane along its longer side. Ghostty goes to native
+#                 fullscreen. Bind `fill_screen` for a window that fills the desktop.
 #   ⌃⌘F           not bound. It is macOS's own native-fullscreen chord.
 #   ⌘9            the ninth tab. Ghostty goes to the last one.
 #   ⌘G  ⌘⇧G       not bound. Enter and shift+Enter step through matches in the find field.
@@ -609,6 +613,7 @@
 #   ⇧ and an arrow, Home, End, Page Up or Page Down, extends a selection
 #
 # These actions ship with no shortcut:
+#   fill_screen          fills the desktop with the window, without taking a space
 #   check_for_updates    runs a manual update check
 #   report_issue         opens Settings on the Support page
 #   new_tool_float       opens the form that adds a tool float
@@ -623,7 +628,7 @@
 #                        and _down open it on that side
 #   clear_page_history   clears the recent pages the address field lists
 #
-# The first two are menu-bar errands; the rest are things you do once in a while, so they
+# Two are menu-bar errands; the rest are things you do once in a while, so they
 # spend no chord by default. All are in the command palette, and take a chord here if you
 # want one.
 #

@@ -36,7 +36,7 @@ final class TextEditingChordRoutingTests {
         let event = try Self.commandReturn.event()
 
         #expect(interceptor().route(event) === event, "the guard has to hand the real event back")
-        #expect(fired == [], "and Fill Screen must not have run behind it")
+        #expect(fired == [], "and Split Best Fit must not have run behind it")
     }
 
     @Test func commandShiftReturnReachesItAsWell() throws {
@@ -52,7 +52,7 @@ final class TextEditingChordRoutingTests {
 
         #expect(keys.route(try Self.commandReturn.event()) == nil)
         #expect(keys.route(try Self.commandShiftReturn.event()) == nil)
-        #expect(fired == [.fillScreen, .toggleZoom])
+        #expect(fired == [.splitBestFit, .toggleZoom])
     }
 
     @Test func commandShiftDeleteInThePickersField_removesTheWorktree() throws {

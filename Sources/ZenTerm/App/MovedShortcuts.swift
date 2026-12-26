@@ -1,7 +1,7 @@
-import Foundation
+import AppKit
 import ServerKit
 
-// Offers a config from v2.1.0 or earlier the tab, pane and Move Tab shortcuts moved since.
+// Offers a config from v2.1.0 or earlier the default shortcuts moved since.
 nonisolated enum MovedShortcuts {
     private static let former: [(action: ReservedChord, chord: Chord)] = [
         (.prevTab, Chord(command: true, key: "[")),
@@ -10,6 +10,11 @@ nonisolated enum MovedShortcuts {
         (.nextPane, Chord(command: true, shift: true, key: "]")),
         (.moveTabLeft, Chord(command: true, option: true, key: "[")),
         (.moveTabRight, Chord(command: true, option: true, key: "]")),
+        (.newWorkspace, Chord(command: true, control: true, key: "t")),
+        (.newWindow, Chord(command: true, key: "n")),
+        (.fillScreen, Chord(command: true, key: "⏎")),
+        (.dismissToast, Chord(command: true, shift: true, key: "n")),
+        (.dismissAllToasts, Chord(command: true, shift: true, option: true, key: "n")),
     ]
 
     @MainActor
@@ -45,49 +50,40 @@ nonisolated enum MovedShortcuts {
         return kept.map { .bind($0.chord, $0.action) } + losers.map { .unbind($0) }
     }
 
-    static func message(
+    static func changes(
         for configText: String, typeable: Set<Chord>, keymap: [Chord: ReservedChord]
-    ) -> String {
-        var moved: Set<ReservedChord> = []
-        for case .bind(_, let action) in linesKeepingFormer(in: configText, typeable: typeable) { moved.insert(action) }
-
-        func switches(_ actions: [ReservedChord], _ noun: String) -> String {
-            let glyphs = actions.compactMap { Chord.displayed($0, in: keymap)?.displayGlyph }
-            switch glyphs.count {
-            case 0: return "No shortcut switches \(noun) now."
-            case 1: return "\(glyphs[0]) now switches \(noun)."
-            default: return "\(glyphs.joined(separator: " and ")) now switch \(noun)."
+    ) -> [ShortcutChange] {
+        linesKeepingFormer(in: configText, typeable: typeable).map { line in
+            switch line {
+            case .bind(let chord, let action):
+                return ShortcutChange(action: action, old: chord, new: Chord.displayed(action, in: keymap))
+            case .unbind(let action):
+                return ShortcutChange(action: action, old: nil, new: Chord.displayed(action, in: keymap))
             }
         }
-
-        var lines: [String] = []
-        if !moved.isDisjoint(with: [.prevPane, .nextPane]) { lines.append(switches([.prevPane, .nextPane], "panes")) }
-        if !moved.isDisjoint(with: [.prevTab, .nextTab]) { lines.append(switches([.prevTab, .nextTab], "tabs")) }
-        let movedTabs = former.filter {
-            moved.contains($0.action) && [.moveTabLeft, .moveTabRight].contains($0.action)
-        }
-        let machines = movedTabs.compactMap { keymap[$0.chord] }.filter { [.prevMachine, .nextMachine].contains($0) }
-        if !machines.isEmpty {
-            lines.append(switches(machines, "machines"))
-            lines.append(machines.count == 1 ? "It used to move tabs." : "They used to move tabs.")
-        } else if !movedTabs.isEmpty {
-            lines.append("No shortcut moves tabs now.")
-        }
-        return lines.joined(separator: "\n")
     }
 
+    // The notice stays up behind the card, so Cancel leaves the question open.
     @MainActor
-    static func offer(_ content: ToastContent, in toasts: ToastPresenter, onAnswer: @escaping () -> Void) {
-        let shown = toasts.showDismissible(content) { dismiss in
+    static func offer(
+        _ content: ToastContent, for configText: String, in window: WindowController, onAnswer: @escaping () -> Void
+    ) {
+        let toasts = window.toasts
+        let shown = toasts.showDismissible(content) { [weak window] dismiss in
             actions(
                 useNew: {
                     dismiss()
                     onAnswer()
                 },
-                keepOld: {
-                    dismiss()
-                    keepFormer { failure in
-                        if let failure { toasts.show(failure) } else { onAnswer() }
+                review: {
+                    guard let window, window.modal == nil, !window.isConfirmOpen else { return NSSound.beep() }
+                    let changes = changes(
+                        for: configText, typeable: typeableChords(), keymap: GeneralConfig.current.keymap)
+                    window.forms.presentConfirm(prompt(changes)) {
+                        dismiss()
+                        keepFormer { failure in
+                            if let failure { toasts.show(failure) } else { onAnswer() }
+                        }
                     }
                 })
         }
@@ -99,11 +95,18 @@ nonisolated enum MovedShortcuts {
     }
 
     @MainActor
-    static func actions(useNew: @escaping () -> Void, keepOld: @escaping () -> Void) -> [ToastAction] {
+    static func actions(useNew: @escaping () -> Void, review: @escaping () -> Void) -> [ToastAction] {
         [
             ToastAction(title: "Use New Shortcuts", kind: .cancel, run: useNew),
-            ToastAction(title: "Keep Old Shortcuts", kind: .primary, run: keepOld),
+            ToastAction(title: "Review…", kind: .primary, run: review),
         ]
+    }
+
+    @MainActor
+    static func prompt(_ changes: [ShortcutChange]) -> ConfirmPrompt {
+        ConfirmPrompt(
+            title: toast.title, body: .shortcuts(changes), confirmLabel: "Keep Old Shortcuts",
+            confirmVariant: .primary)
     }
 
     @MainActor
@@ -125,9 +128,9 @@ nonisolated enum MovedShortcuts {
     }
 
     @MainActor
-    static func toast(message: String) -> ToastContent {
-        ToastContent(variant: .info, title: "Default Shortcuts Changed", message: message)
-    }
+    static let toast = ToastContent(
+        variant: .info, title: "Default Shortcuts Changed",
+        message: "Some shortcuts have new keys.\nThe ones you set are unchanged.")
 
     @MainActor
     static func failedToast(reason: String) -> ToastContent {
@@ -140,14 +143,7 @@ nonisolated enum MovedShortcuts {
 extension RetiredSettingNotice.Setting {
     static let movedShortcuts = Self(
         shownKey: "MovedShortcutsNoticeAnswered",
-        toast: MovedShortcuts.toast(
-            message: MovedShortcuts.message(
-                for: "", typeable: MovedShortcuts.typeableChords(canType: { _ in true }), keymap: KeymapDefaults.map)),
-        toastForConfig: {
-            MovedShortcuts.toast(
-                message: MovedShortcuts.message(
-                    for: $0, typeable: MovedShortcuts.typeableChords(), keymap: GeneralConfig.current.keymap))
-        },
+        toast: MovedShortcuts.toast,
         asksUntilAnswered: true,
         isHeld: { !MovedShortcuts.linesKeepingFormer(in: $0, typeable: MovedShortcuts.typeableChords()).isEmpty })
 }

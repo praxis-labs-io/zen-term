@@ -639,7 +639,7 @@ connected and no keyboard focus or open row menu in the sidebar.
   workspace keeps its config title as its identity, and empty clears it. A renamed worktree
   shows its name where it would show its branch: its sidebar row, the collapsed lead and
   ⌘P's row, which keeps the branch at the right.
-  ⌘⌃T opens one on the focused workspace's machine, at the end of its section, in that machine's home folder: a workspace
+  ⌘N opens one on the focused workspace's machine, at the end of its section, in that machine's home folder: a workspace
   is a place, and one opened on the focused pane's folder would collide with the open workspace already identified by it.
   A section's add button opens one on its own machine. A workspace is open when
   one with a config entry is open at its folder, so renaming it in Settings does not open a
@@ -707,7 +707,7 @@ connected and no keyboard focus or open row menu in the sidebar.
   workspace remains). `slide(to:)`, `CollapsedSidebarLead`, `RunningWorkspace.listed` and `zen list`
   read the full list regardless of fold state.
 - **`activate(_:)` is the single path a switch goes through**: a row click, the workspace
-  chords, ⌘P, ⌘⌃T, and revealing a background tab. An open workspace slides in on the y axis,
+  chords, ⌘P, ⌘N, and revealing a background tab. An open workspace slides in on the y axis,
   from below when it sits lower in the sidebar; a new
   workspace mounts without motion, its tabs already
   started with their recipes, on the tab its launch focus names. A close's landing slides the
@@ -1562,8 +1562,9 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   nothing on its own. The config keeps those lines: an unknown key loads with no diagnostic, and
   `ConfigWriter` keeps it.
 - **A default shortcut that moved is offered back.** `MovedShortcuts` is a `RetiredSettingNotice` for the
-  tab, pane and Move Tab shortcuts of v2.1.0 and earlier, and it asks at each launch until it is answered.
-  A launch with no saved window frame is a new install, so it asks nothing. Keep Old Shortcuts adds
+  default shortcuts of v2.1.0 and earlier that moved since, and it asks at each launch until it is answered.
+  A launch with no saved window frame is a new install, so it asks nothing. Review opens a confirm card
+  listing each old and new key, and its Keep Old Shortcuts adds
   `keybind` lines, skips any action or chord the config names and any chord the keyboard cannot type, and
   unbinds a default that loses its chord.
 - **Writers go through `ConfigFileIO`:** never treat an unreadable file as empty, and

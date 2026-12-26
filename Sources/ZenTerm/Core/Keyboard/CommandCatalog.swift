@@ -61,6 +61,7 @@ enum CommandCatalog {
         switch chord {
         case .splitHorizontal: return pane("Split Horizontally", glyph, chord)
         case .splitVertical: return pane("Split Vertically", glyph, chord)
+        case .splitBestFit: return pane("Split Best Fit", glyph, chord)
         case .navLeft: return pane("Focus Pane Left", glyph, chord)
         case .navDown: return pane("Focus Pane Down", glyph, chord)
         case .navUp: return pane("Focus Pane Up", glyph, chord)
@@ -187,7 +188,7 @@ enum CommandCatalog {
             .moveTabTo, .renameTab, .toggleBottomDrawer, .toggleRightDrawer, .closeTab,
         ]
         chords += [
-            .splitHorizontal, .splitVertical,
+            .splitHorizontal, .splitVertical, .splitBestFit,
             .navLeft, .navDown, .navUp, .navRight, .prevPane, .nextPane,
             .resizeLeft, .resizeDown, .resizeUp, .resizeRight,
         ]

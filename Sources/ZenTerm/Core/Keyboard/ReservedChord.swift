@@ -1,5 +1,5 @@
 nonisolated enum ReservedChord: Hashable, Sendable {
-    case splitVertical, splitHorizontal
+    case splitVertical, splitHorizontal, splitBestFit
     case navLeft, navRight, navUp, navDown
     case prevPane, nextPane
     case closePane
