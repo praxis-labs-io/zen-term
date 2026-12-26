@@ -7,7 +7,7 @@ enum SettingsSearchPage {
     ) -> NSStackView {
         let title = results.count == 1 ? "1 Result" : "\(results.count) Results"
         let header = FormCard.insetRow(ModalHeader(title: title))
-        let body = results.isEmpty ? noMatch(query) : list(results, query: query, wire: wire)
+        let body = results.isEmpty ? noMatch(query) : list(results, wire: wire)
         let clear = NSStackView(views: [KeycapView(shortcut: "esc"), SettingsDetail.emptyHint("Clear Search")])
         clear.orientation = .horizontal
         clear.alignment = .centerY
@@ -18,7 +18,7 @@ enum SettingsSearchPage {
     }
 
     private static func list(
-        _ results: [SettingsSearchResult], query: String,
+        _ results: [SettingsSearchResult],
         wire: (SettingsSearchResult, NavRow) -> Void
     ) -> NSView {
         let stack = NSStackView()
@@ -46,7 +46,6 @@ enum SettingsSearchPage {
             if !isList && group != result.pageTitle && group != result.row.name {
                 row.setDetail(group)
             }
-            row.highlightTitle(query)
             wire(result, row)
             stack.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true

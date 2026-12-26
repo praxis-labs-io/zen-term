@@ -156,7 +156,6 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
         searchField.onChange = { [weak self] in self?.updateSearch() }
         searchField.onArrowDown = { [weak self] in self?.focusFirstSearchResult() }
-        searchField.onEnter = { [weak self] in self?.searchResultRows.first?.onChoose() }
         searchField.onTab = { [weak self] in self?.focusSearchTabForward() }
         searchField.onBacktab = { [weak self] in self?.focusNavTail() }
         searchField.onEscape = { [weak self] in self?.escapeSearch() }
@@ -449,7 +448,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
     private func focusFirstSearchResult() {
         guard let first = searchResultRows.first else {
-            focusNav()
+            if !isShowingSearchResults { focusNav() }
             return
         }
         window?.makeFirstResponder(first)

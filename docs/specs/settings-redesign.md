@@ -129,7 +129,7 @@ which keeps its dialog.
 Search sits at the top of the nav. Find focuses it. Each page
 lists its rows, and `SettingsLanding` reads the same list, so a key's page is written once.
 
-Results take the page's place. Direct page and Add matches precede incidental shortcut and group matches.
+Results take the page's place. Text stays plain. Return or Down in Search focuses the first result with a row fill. Return on a result opens it. Direct page and Add matches precede incidental shortcut and group matches.
 List page names appear once. Add opens the editor; a shortcut result focuses the command in Shortcuts.
 Page titles, section captions and row text share one leading edge. Group fills extend into the gutter. Escape clears the search before it closes Settings. T15 and T16 show results and no match. Neither has page actions.
 Search comes last because the Agents page and the shared list change which rows a page has.
