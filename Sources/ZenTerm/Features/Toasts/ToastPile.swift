@@ -1,8 +1,8 @@
 import AppKit
 
 // Every toast and card, folded behind one in front by default and unfolded into a list on a click.
-final class ToastPile: NSView {
-    var onUnfoldChange: ((Bool) -> Void)?
+final class ToastPile: NSView, HoverSuppressing {
+    var onAttentionChange: (() -> Void)?
     private(set) var isUnfolded = false
     private(set) var cards: [NSView] = []
     private var leaving: Set<ObjectIdentifier> = []
@@ -12,7 +12,8 @@ final class ToastPile: NSView {
     private let clear = AppButton(title: "Clear", variant: .quietLink)
     // Mounted behind the cards, so it slides out from under the list rather than across it.
     private let footer: NSStackView
-    private var isHovering = false
+    private lazy var hover = ControlState(
+        host: self, hoverChanged: { [weak self] in self?.hoverDidChange() }, focusChanged: {})
     private var restingPoses: [ObjectIdentifier: CATransform3D] = [:]
     private var arrangement: [NSLayoutConstraint] = []
     private var clickMonitor: Any?
@@ -83,10 +84,11 @@ final class ToastPile: NSView {
 
     func release(_ card: NSView) {
         guard cards.contains(where: { $0 === card }) else { return }
+        let wasShowing = isShowing(card)
         leaving.insert(ObjectIdentifier(card))
         if settled.count <= 1 { setUnfolded(false) }
         front.map(raise)
-        raise(card)
+        if wasShowing { raise(card) }
         relayout(animated: true)
     }
 
@@ -124,7 +126,6 @@ final class ToastPile: NSView {
         isUnfolded = unfolded
         listToggle.setTitle(unfolded ? Self.showLess : Self.showMore)
         unfolded && foldsOnClickOutside ? watchForClicksOutside() : stopWatchingClicks()
-        onUnfoldChange?(unfolded)
     }
 
     private func raise(_ card: NSView) {
@@ -153,18 +154,18 @@ final class ToastPile: NSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(
-            NSTrackingArea(
-                rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
-        refreshHover()
+        hover.updateTrackingArea()
+        dropStaleHover()
     }
 
     // A stack that folds out from under a still pointer, or rebuilds its tracking area, never gets `mouseExited`.
-    private func refreshHover() {
-        guard isHovering, !pointerIsOver else { return }
-        setHovering(false)
+    private func dropStaleHover() {
+        guard hover.isHovered, !pointerIsOver else { return }
+        hover.clearHover()
     }
+
+    // An app that becomes active again gets no `mouseEntered` until the pointer moves.
+    func refreshHover() { hover.setHovered(pointerIsOver && NSApp.isActive) }
 
     // Unlike `pointerIsInside`, true in a window that is not key, where the tracking area still reports.
     private var pointerIsOver: Bool {
@@ -172,15 +173,26 @@ final class ToastPile: NSView {
         return convert(visibleRect, to: nil).contains(window.mouseLocationOutsideOfEventStream)
     }
 
-    override func mouseEntered(with event: NSEvent) { setHovering(true) }
+    override func mouseEntered(with event: NSEvent) { hover.pointerEntered() }
 
-    override func mouseExited(with event: NSEvent) { setHovering(false) }
+    override func mouseMoved(with event: NSEvent) { hover.pointerMoved() }
 
-    private func setHovering(_ hovering: Bool) {
-        guard hovering != isHovering else { return }
-        isHovering = hovering
+    override func mouseExited(with event: NSEvent) { hover.pointerExited() }
+
+    var isHovering: Bool { hover.showsHover }
+
+    var isHoverSuppressed: Bool { hover.isHoverSuppressed }
+
+    func setHoverSuppressed(_ suppressed: Bool) { hover.setHoverSuppressed(suppressed) }
+
+    func hoverCoverDidChange() { hover.hoverCoverDidChange() }
+
+    func pointerRestDidChange() { hover.pointerRestDidChange() }
+
+    private func hoverDidChange() {
         fadeToTargets(sparing: nil)
         window?.invalidateCursorRects(for: self)
+        onAttentionChange?()
     }
 
     override func resetCursorRects() {
@@ -226,7 +238,10 @@ final class ToastPile: NSView {
         window?.invalidateCursorRects(for: self)
         fadeToTargets(sparing: arriving)
         if let arriving { settle(arriving) }
-        defer { refreshHover() }
+        defer {
+            dropStaleHover()
+            onAttentionChange?()
+        }
         guard animated, !wasEmpty, !Motion.isReduceMotionEnabled() else {
             (window?.contentView ?? superview)?.layoutSubtreeIfNeeded()
             restack(sparing: arriving, animated: false)

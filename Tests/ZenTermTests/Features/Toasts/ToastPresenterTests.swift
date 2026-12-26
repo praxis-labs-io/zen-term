@@ -117,10 +117,10 @@ final class ToastPresenterTests {
 
     @Test func aToastWithActions_outlivesTheCountdown() async {
         let presenter = ToastPresenter(host: host, topInset: 12, trailingInset: 12, dismissAfter: 5, clock: clock)
-        presenter.show(ToastContent(variant: .info, title: "Plain", message: nil))
         presenter.showSticky(
             ToastContent(variant: .warning, title: "Terminal Didn't Start", message: "Why."),
             actions: [ToastAction(title: "Retry", kind: .primary) {}])
+        presenter.show(ToastContent(variant: .info, title: "Plain", message: nil))
 
         clock.advance(by: 5)
         await waitUntil("the plain toast to run out its countdown") { self.arrangedToasts().count == 1 }

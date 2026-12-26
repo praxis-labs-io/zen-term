@@ -3,7 +3,7 @@ import AppKit
 final class ToastView: ShadowCardView, ThemeReapplying {
     var onClose: (() -> Void)?
     var onDismissed: (() -> Void)?
-    private(set) var isDismissing = false
+    var isDismissing = false
     private let hasActions: Bool
     private let variant: ToastVariant
     private let glyph = NSImageView()
@@ -244,11 +244,5 @@ final class ToastView: ShadowCardView, ThemeReapplying {
 
     func refreshShortcuts() {
         for shortcutSlot in shortcutSlots { shortcutSlot.refresh() }
-    }
-
-    func animateOut(completion: @escaping () -> Void) {
-        guard !isDismissing else { return }
-        isDismissing = true
-        Motion.springScaleFade(self, appearing: false, completion: completion)
     }
 }
