@@ -61,6 +61,8 @@ final class SidebarController {
     private var order = WorkspaceOrder([])
     private var entries: [SidebarEntry] = []
     private var heads: [SidebarSectionItem] = []
+    private var scope = SidebarMachineScope.all
+    private var appearanceObserver: NSObjectProtocol?
     private var foldObserver: NSObjectProtocol?
     private var renderedRows: [SidebarRowItem] = []
     private var agents: [SidebarAgentItem] = []
@@ -136,9 +138,25 @@ final class SidebarController {
         view.onAgentFold = { key, folded in agentFolds.setFolded(folded, key) }
         view.onMachineAction = { [weak self] in self?.onMachineAction($0) }
         view.onAddOnMachine = { [weak self] in self?.onAddOnMachine($0) }
+        view.machineViews.onAction = { [weak self] in self?.onMachineAction($0) }
+        view.machineViews.onSelect = { [weak self] next in
+            guard let self, scope != next else { return }
+            scope = next
+            renderRows()
+            renderAgents(agents)
+        }
         view.agentFilter.onPress = { [weak self] in
             guard let self else { return }
             view.agentFilter.toggle(agentFilterSections()) { [weak self] in self?.toggleAgentFilter(at: $0) }
+        }
+        appearanceObserver = NotificationCenter.default.addObserver(
+            forName: MachineAppearance.didChange, object: UserDefaults.standard, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.renderRows()
+                self.renderAgents(self.agents)
+            }
         }
         foldObserver = NotificationCenter.default.addObserver(
             forName: .sidebarFoldsDidChange, object: nil, queue: .main
@@ -156,6 +174,7 @@ final class SidebarController {
     }
 
     isolated deinit {
+        appearanceObserver.map(NotificationCenter.default.removeObserver)
         foldObserver.map(NotificationCenter.default.removeObserver)
     }
 
@@ -472,12 +491,15 @@ final class SidebarController {
         order: WorkspaceOrder, workspaces: [WorkspaceController], active: WorkspaceController?,
         machines: [TerminalKit.Machine] = [], newerLayout: Set<String> = []
     ) {
-        let named = heads.map(\.title)
+        let previous = heads
         heads = Self.heads(of: order, machines: machines, newerLayout: newerLayout)
         #if DEBUG
             heads = SidebarFakeMachines.adding(to: heads)
         #endif
-        if heads.map(\.title) != named { renderAgents(agents) }
+        if heads != previous {
+            scope = scope.validated(in: heads)
+            renderAgents(agents)
+        }
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
         let offline = Set(machines.filter(\.state.isOffline).map(\.id))
         let next = order.sections.flatMap { section in
@@ -574,8 +596,8 @@ final class SidebarController {
 
     func focusActiveRow() {
         let visible = entries.filter { view.isShown($0.row) }
-        guard let row = (visible.first(where: \.isActive) ?? visible.first)?.row else { return }
-        view.focusRow(row)
+        if let row = (visible.first(where: \.isActive) ?? visible.first)?.row, view.focusRow(row) { return }
+        if let tile = view.machineViews.focusStop { view.window?.makeFirstResponder(tile) }
     }
 
     func refreshBranches() {
@@ -638,20 +660,22 @@ final class SidebarController {
         let folded = foldedMachines
         renderedRows = rowItems(skipping: folded)
         let rowsByMachine = Dictionary(grouping: zip(entries, renderedRows)) { $0.0.machine }
+        let useHeading = scope != .all && GeneralConfig.current.machineTileTitles
         view.render(
-            heads.map { head in
+            heads.filter { scope.includes($0.machine) }.map { head in
                 SidebarSectionItem(
-                    machine: head.machine, title: head.title, foldKey: head.foldKey,
-                    isFolded: folded.contains(head.machine),
+                    machine: head.machine, title: useHeading ? SidebarSectionItem.workspacesTitle : head.displayTitle,
+                    foldKey: scope == .all ? head.foldKey : nil,
+                    isFolded: scope == .all && folded.contains(head.machine),
                     state: head.state, addsWorkspace: head.addsWorkspace, notice: head.notice, action: head.action,
                     rows: rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine))
-            })
+            }, scoped: scope != .all)
         var leadRows: [SidebarRowItem] = []
         var headings: [Int: String] = [:]
         for head in heads {
             let rows =
                 rowsByMachine[head.machine].map { $0.map(\.1).filter { !$0.isLabel } } ?? fakeRows(on: head.machine)
-            if heads.count > 1, !rows.isEmpty { headings[leadRows.count] = head.title }
+            if heads.count > 1, !rows.isEmpty { headings[leadRows.count] = head.displayTitle }
             leadRows += rows
         }
         lead.setItems(leadRows, headings: headings)
@@ -676,20 +700,22 @@ final class SidebarController {
         leadWidth?.constant = lead.contentWidth
     }
 
-    var machineNames: [(id: String?, name: String)] { heads.map { (id: $0.machine, name: $0.title) } }
+    var machineNames: [(id: String?, name: String)] { heads.map { (id: $0.machine, name: $0.displayTitle) } }
 
     func renderAgents(_ items: [SidebarAgentItem]) {
         agents = items
         #if DEBUG
-            let shown = items + SidebarFakeMachines.agents
+            let available = items + SidebarFakeMachines.agents
         #else
-            let shown = items
+            let available = items
         #endif
-        let machines = machineNames
+        view.machineViews.render(GeneralConfig.current.machineTiles ? heads : [], scope: scope, agents: available)
+        let shown = scope.agents(in: available)
+        let machines = machineNames.filter { scope.includes($0.id) }
         let states = Set(AttentionTone.allCases).subtracting(hiddenStates)
         let processes = GeneralConfig.current.agentProcesses
         let groups: [AgentGroups.Group]
-        if groupsAgentsByMachine || heads.count < 2 {
+        if groupsAgentsByMachine || machines.count < 2 {
             groups = AgentGroups.make(shown, machines: machines)
                 .map { group in
                     AgentGroups.Group(
@@ -722,7 +748,7 @@ final class SidebarController {
             SidebarFilterMenu.Section(title: "Status", items: states),
             SidebarFilterMenu.Section(title: "Processes", items: processes),
         ]
-        guard heads.count > 1 else { return kinds }
+        guard scope == .all, heads.count > 1 else { return kinds }
         let view = [CheckboxDropdownItem(title: "Group by Machine", isChecked: groupsAgentsByMachine)]
         return kinds + [SidebarFilterMenu.Section(title: "View", items: view)]
     }
@@ -783,6 +809,11 @@ final class SidebarController {
     }
 
     func reapplyChromeLayout() {
+        if heads.count > 1 {
+            if !GeneralConfig.current.machineTiles { scope = .all }
+            renderRows()
+            renderAgents(agents)
+        }
         applyLeadWidth()
         if !isSliding { tabBarLeading?.constant = tabBarPull }
         canvasOffset?.constant = canvasGap

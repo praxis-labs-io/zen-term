@@ -14,13 +14,15 @@ final class MachineRow: SettingsFocusRow {
         label.setContentHuggingPriority(.required, for: .horizontal)
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
         statusLabel = label
+        let title =
+            GeneralConfig.current.machineTiles ? MachineAppearance.load(machine.id).title(machine.name) : machine.name
         super.init(
             Content(
-                title: machine.name,
+                title: title,
                 subtitle: machine.target.isEmpty ? nil : machine.target,
                 subtitleFace: .mono, trailing: editable ? .chevron : nil),
             accessories: [label])
-        setAccessibilityLabel("Edit \(machine.name)")
+        setAccessibilityLabel("Edit \(title)")
         showState()
     }
 

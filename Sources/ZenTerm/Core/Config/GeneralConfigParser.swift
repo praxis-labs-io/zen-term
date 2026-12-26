@@ -55,6 +55,10 @@ enum GeneralConfigParser {
                 if let b = parseBool(value, key, &diagnostics) { config.windowChrome = b }
             case "agent-processes":
                 if let b = parseBool(value, key, &diagnostics) { config.agentProcesses = b }
+            case "machine-tiles":
+                if let b = parseBool(value, key, &diagnostics) { config.machineTiles = b }
+            case "machine-tile-titles":
+                if let b = parseBool(value, key, &diagnostics) { config.machineTileTitles = b }
             case "pane-headers":
                 if let b = parseBool(value, key, &diagnostics) { config.paneHeaders = b }
             case "backdrop-alpha":

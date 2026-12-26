@@ -297,6 +297,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         if TextEditingChords.owns(chord, firstResponder: firstResponder) { return true }
         if modalOwns(chord) { return true }
         if case .peekSidebar = action, !canPeekSidebar { return true }
+        if case .selectMachine(let n) = action, !sidebar.view.machineViews.canSelect(n) { return true }
         if PickerChordGuard.shouldPassThrough(
             action: action, repoPickerIsOpen: isRepoPickerOpen, sidebarHasFocus: isSidebarFocused)
         {
@@ -433,17 +434,15 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 || NSEvent.pressedMouseButtons != 0 || sidebar.lead.isPopoverOpen
         }
         sidebar.onLeadListOpened = { [weak self] in self?.syncWindowFocus() }
-        sidebar.onFoldsChanged = { [weak self] in self?.workspacesCoordinator.foldsChanged() }
         onActivateRow = { [weak self] in self?.activateFromSidebar($0) }
         onNewWorktree = { [weak self] in self?.forms.createWorktreeFromSidebar($0) }
         onCloseWorkspace = { [weak self] in self?.requestCloseWorkspace(id: $0) }
         onRenameWorkspace = { [weak self] in self?.openRenameWorkspace($0) }
         sidebar.onJump = { [weak self] in self?.attentionCoordinator.toggleAgentRow($0) }
         sidebar.onOpenUpdate = { [weak self] in self?.updatePresenter?.openDialog() }
-        sidebar.onMachineAction = { [weak self] in self?.forms.runPaletteAction(.machine($0)) }
+        sidebar.bindMachineActions(to: self)
         sidebar.onCloseAgent = { [weak self] in self?.controlCoordinator.requestClose(agent: $0) }
         onNewWorkspace = { [weak self] in self?.workspacesCoordinator.openWorkspaceOnThisMac() }
-        sidebar.onAddOnMachine = { [weak self] in self?.workspacesCoordinator.openWorkspace(on: $0, config: nil) }
         onBottom = { [weak self] in self?.handle(.toggleBottomDrawer) }
         onRight = { [weak self] in self?.handle(.toggleRightDrawer) }
         onToolFloat = { [weak self] spec in self?.handle(.toggleToolFloat(spec.id)) }
@@ -1587,7 +1586,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 .jumpToPreviousPrompt, .jumpToNextPrompt, .pasteSelection, .clearScreen,
                 .writeScreenFile, .copyScreenFilePath, .openScreenFile,
                 .dismissToast, .dismissAllToasts,
-                .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .newWorkspace,
+                .selectMachine, .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .newWorkspace,
                 .nextWaitingAgent, .newPage, .dockFloat:
                 break
             default:
@@ -1703,6 +1702,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .openSettings: forms.openSettings()
         case .reportIssue: forms.openReportIssue()
         case .newTool: forms.openNewToolForm()
+        case .selectMachine(let n): sidebar.view.machineViews.select(n)
         case .selectWorkspace(let n): workspacesCoordinator.selectWorkspace(n)
         case .prevWorkspace: workspacesCoordinator.cycleWorkspace(-1)
         case .nextWorkspace: workspacesCoordinator.cycleWorkspace(1)

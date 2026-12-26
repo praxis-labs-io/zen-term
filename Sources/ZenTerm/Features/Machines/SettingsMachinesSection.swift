@@ -15,13 +15,20 @@ final class SettingsMachinesSection: EditingSettingsSection {
     ]
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)? { didSet { list.onExitToNav = onExitToNav } }
-    var hasUnsavedChanges: Bool { editor?.hasUnsavedChanges ?? adding?.hasUnsavedChanges ?? false }
+    var hasUnsavedChanges: Bool { editor?.hasUnsavedChanges ?? adding?.hasUnsavedChanges ?? local?.isEdited ?? false }
     weak var owner: SettingsOverlay?
     var isBusy: Bool { editor?.isBusy ?? adding?.isBusy ?? false }
     var editingMachineID: String? { editingOriginID }
     var onDetailChromeChange: (() -> Void)?
     var initialFocus: String?
     private var adding: MachineSetupOverlay?
+    private var local: MachineAppearanceFields?
+    private var localStops: [NSView] {
+        guard let local, let page else { return [] }
+        return [page.back] + local.stops + localButtons
+    }
+    private var localButtons: [AppButton] = []
+    private weak var localRow: SettingsFocusRow?
 
     private let cards: MachineCards.Host?
     private let machines: () -> [TerminalKit.Machine]
@@ -63,7 +70,9 @@ final class SettingsMachinesSection: EditingSettingsSection {
         return host
     }
 
-    func detailStops() -> [NSView] { editor?.stops ?? adding?.stops ?? list.detailStops() }
+    func detailStops() -> [NSView] {
+        local == nil ? (editor?.stops ?? adding?.stops ?? list.detailStops()) : localStops
+    }
 
     func sectionWillHide() {
         editor?.stopLogin()
@@ -72,6 +81,8 @@ final class SettingsMachinesSection: EditingSettingsSection {
         editor = nil
         page = nil
         editingOriginID = nil
+        local = nil
+        localButtons = []
         detailHost = nil
     }
 
@@ -149,9 +160,50 @@ final class SettingsMachinesSection: EditingSettingsSection {
                 row.onChoose = { [weak self] in self?.edit(machine.id) }
                 return row
             }
-            list.replaceRows(rows)
+            if cards != nil && GeneralConfig.current.machineTiles {
+                let title = MachineAppearance.load(nil).title(SidebarSectionItem.thisMacName)
+                let row = SettingsFocusRow(.init(title: title, subtitle: "This Mac", trailing: .chevron))
+                row.onChoose = { [weak self] in self?.editLocal() }
+                localRow = row
+                list.replaceRows([row] + rows)
+            } else {
+                list.replaceRows(rows)
+            }
         }
         if let restore { focus(restore) }
+    }
+
+    private func editLocal() {
+        guard page == nil, let host = detailHost else { return }
+        let page = makeEditorPage()
+        let fields = MachineAppearanceFields(id: nil, name: SidebarSectionItem.thisMacName)
+        let cancel = AppButton(title: "Cancel", variant: .secondary)
+        let save = ModalShell.submitButton(title: "Save")
+        cancel.onTap = { [weak self] in self?.finishEditing() }
+        save.onTap = { [weak self] in
+            self?.local?.save()
+            self?.finishEditing()
+        }
+        let move: (NSView, Int) -> Void = { [weak self] view, delta in
+            guard let self, let target = MachineFormOverlay.stop(after: view, by: delta, in: localStops) else { return }
+            target.window?.makeFirstResponder(target)
+            KeyboardFocus.reveal(target, among: localStops)
+        }
+        fields.wire(move: move, save: save.onTap)
+        fields.display.onArrowLeft = { [weak page] in page?.exitToNav() }
+        localButtons = [cancel, save]
+        for button in [page.back, cancel, save] {
+            button.isKeyboardFocusable = true
+            button.onTab = { [weak button] in if let button { move(button, 1) } }
+            button.onBacktab = { [weak button] in if let button { move(button, -1) } }
+        }
+        page.install(fields: fields.fields, footer: ModalActionBar(leading: [], trailing: localButtons))
+        guard let body = page.body else { return }
+        self.page = page
+        local = fields
+        mount(body, in: host)
+        onDetailChromeChange?()
+        fields.display.window?.makeFirstResponder(fields.display.field)
     }
 
     private func add(_ cards: MachineCards.Host) {
@@ -200,6 +252,9 @@ final class SettingsMachinesSection: EditingSettingsSection {
 
     func finishEditing() {
         guard !isBusy else { return }
+        let wasLocal = local != nil
+        local = nil
+        localButtons = []
         editor?.stopLogin()
         adding?.stopIfNeeded()
         adding = nil
@@ -209,7 +264,9 @@ final class SettingsMachinesSection: EditingSettingsSection {
         mount(list.makeDetailView(), in: host)
         populate()
         onDetailChromeChange?()
-        if let editingOriginID {
+        if wasLocal, let localRow {
+            localRow.window?.makeFirstResponder(localRow)
+        } else if let editingOriginID {
             focus(editingOriginID)
             self.editingOriginID = nil
         } else if let button = list.addButton {

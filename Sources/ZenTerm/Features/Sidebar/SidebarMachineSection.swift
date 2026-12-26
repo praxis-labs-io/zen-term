@@ -24,6 +24,11 @@ final class SidebarMachineSection: NSView {
     private var foldGeneration = 0
     private var item: SidebarSectionItem?
     private(set) var isFolded = false
+    var isScoped = false {
+        didSet {
+            if isScoped != oldValue, foldHeight?.isActive != true { showRows() }
+        }
+    }
     // Under a Workspaces or Agents caption, the machine's name reads faint and sits low, with its rows.
     var isSubheading = false {
         didSet {
@@ -204,7 +209,7 @@ final class SidebarMachineSection: NSView {
     private func showRows() {
         for row in rows { row.isHidden = !shows(row) }
         noticeRow.isHidden = isFolded
-        rowStack.edgeInsets.top = isSubheading && !isFolded ? SidebarView.subheadingGap : 0
+        rowStack.edgeInsets.top = (isScoped || isSubheading) && !isFolded ? SidebarView.subheadingGap : 0
     }
 
     // A button's glyph is fixed when it is made, so a new action takes a new button.

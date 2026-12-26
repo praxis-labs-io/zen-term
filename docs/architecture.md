@@ -1044,9 +1044,14 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   sidebar yield to collapsed without changing `SidebarDockMemory`, so the drag carries on down to
   the panes' floor. Growing the window never redocks it. ⌃⌘S always collapses a docked sidebar,
   and docks a collapsed one where the window can dock and floats it where it cannot.
-- **With one machine the sidebar is one Workspaces section. Once a second machine exists, each
-  machine gets a `SidebarMachineSection`**, captioned with its name. This Mac's caption is its host
-  name up to the first dot, the name zen-server gives its core. A chevron folds a section, on the spring, to its caption and the active workspace's row, or the
+- **With one machine the sidebar is one Workspaces section.** With more and machine tiles enabled,
+  the window's tiles scope its workspace and agent rows without changing the active terminal, shortcut numbers
+  or collapsed picker. The scope follows the machine id through renames and returns to All if the
+  machine disappears or goes offline. Agent families stay with their starter. A machine's display
+  name and icon live on this Mac by id, apart from the name the server uses.
+  This Mac defaults to its host name up to the first dot.
+- **All gives each machine a `SidebarMachineSection`** captioned with its display name.
+  A chevron folds a section, on the spring, to its caption and the active workspace's row, or the
   caption alone when the active workspace is elsewhere. Folded rows leave the arrow walk and
   numbered workspace shortcuts, and an active row pinned inside a folded section carries no shortcut.
   `SidebarFolds` remembers folds on this Mac by machine id, so every window follows and a renamed
@@ -1065,7 +1070,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   are refused by `OfflineMachineGate` with a toast whose title names the refused action
   (`OfflineMachineGate.Action`) and whose message names the machine. A close confirm or a rename
   checks again when it is accepted. A drawer is refused only when opening it would start a terminal. The `zen` control verbs are not gated.
-  Once a second machine exists, a Workspaces caption heads the sections, whose captions turn faint
+  In All, a Workspaces caption heads the sections, whose captions turn faint
   under it. A workspace row shows no
   branch; a worktree row is named for its branch.
 - **Collapsed, the workspace name that leads the tab bar switches workspaces.**

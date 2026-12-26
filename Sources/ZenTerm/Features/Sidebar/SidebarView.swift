@@ -36,7 +36,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private static let captionInset: CGFloat = ChromeMetrics.Spacing.controlInset
     static let captionLeading = padding + captionInset
     // A machine's heading sits low in its slot, so it reads with the rows below it rather than the caption above.
-    static let subheadingCenterY = captionHeight / 2 + ChromeMetrics.Spacing.s4
+    static let subheadingCenterY = captionHeight / 2 + subheadingGap
     // The gap sits inside the fold's clip, so a folded machine's caption stays tight on its row.
     static let subheadingGap = ChromeMetrics.Spacing.s4
     // The sidebar and the panes start one window gutter down, so the strip centers on the pane headers' line.
@@ -57,6 +57,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private let sectionStack = NSStackView()
     private var sections: [SidebarMachineSection] = []
     private var addButtons: [String: IconButton] = [:]
+    let machineViews = SidebarMachineViews()
     private let settingsButton: IconButton
     private var hidesSettingsButton = false
     private var rows: [SidebarRowID: NavRow] = [:]
@@ -128,9 +129,13 @@ final class SidebarView: NSView, ThemeReapplying {
         rowMenu.onOpenChanged = { [weak self] isOpen in
             self?.setHoverCovered(isOpen, exempting: isOpen ? self?.rowMenu.anchor : nil)
         }
+        addSubview(machineViews)
+        machineViews.translatesAutoresizingMaskIntoConstraints = false
         installScroll()
         addSubview(settingsButton)
         reapplyWindowButtonStrip()
+        machineViews.onDown = { [weak self] in self?.moveFocus(1) }
+        machineViews.onFocusChanged = { [weak self] in self?.onFocusChanged?() }
         content.addSubview(sectionStack)
         workspacesCaption.translatesAutoresizingMaskIntoConstraints = false
         workspacesCaption.isHidden = true
@@ -144,6 +149,8 @@ final class SidebarView: NSView, ThemeReapplying {
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: Self.width),
             sectionsTop,
+            machineViews.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.captionLeading),
+            machineViews.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.captionLeading),
             workspacesCaption.centerYAnchor.constraint(equalTo: content.topAnchor, constant: Self.captionHeight / 2),
             workspacesCaption.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.captionLeading),
             sectionStack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
@@ -167,10 +174,11 @@ final class SidebarView: NSView, ThemeReapplying {
         clip.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(
             self, selector: #selector(refreshRowHover), name: NSView.boundsDidChangeNotification, object: clip)
-        let scrollTop = scroll.topAnchor.constraint(equalTo: topAnchor)
+        let scrollTop = machineViews.topAnchor.constraint(equalTo: topAnchor)
         self.scrollTop = scrollTop
         NSLayoutConstraint.activate([
             scrollTop,
+            scroll.topAnchor.constraint(equalTo: machineViews.bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
             content.topAnchor.constraint(equalTo: clip.topAnchor),
@@ -376,7 +384,7 @@ final class SidebarView: NSView, ThemeReapplying {
         row.onFocusChanged = { [weak self] in self?.onFocusChanged?() }
     }
 
-    func render(_ sectionItems: [SidebarSectionItem]) {
+    func render(_ sectionItems: [SidebarSectionItem], scoped: Bool = false) {
         let items = sectionItems.flatMap(\.rows)
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
         var removedFocusedRow = false
@@ -399,7 +407,10 @@ final class SidebarView: NSView, ThemeReapplying {
         let nested = sectionItems.count > 1
         workspacesCaption.isHidden = !nested
         sectionsTop?.constant = nested ? Self.captionHeight : 0
-        for section in sections { section.isSubheading = nested }
+        for section in sections {
+            section.isSubheading = nested
+            section.isScoped = scoped
+        }
         let apply = { [self] in
             for sectionItem in sectionItems {
                 guard let section = sections.first(where: { $0.machine == sectionItem.machine }) else { continue }
@@ -510,6 +521,7 @@ final class SidebarView: NSView, ThemeReapplying {
 
     // The one place hover is settled, so a row built while a cover is up starts suppressed like the rest.
     @objc private func refreshRowHover() {
+        machineViews.suppressHover(hoverCovers > 0)
         for row in hoverRows {
             let isLabel = rows.first { $0.value === row }.map { labels.contains($0.key) } ?? false
             row.setHoverSuppressed(isLabel || (hoverCovers > 0 && row !== hoverExempt))
@@ -627,13 +639,18 @@ final class SidebarView: NSView, ThemeReapplying {
             updateCard?.takeKeyboardFocus()
             return
         }
-        guard let row = stops[next] as? ListRow else { return }
-        row.takeKeyboardFocus()
-        scroll.reveal(stops[next])
+        if let row = stops[next] as? ListRow {
+            row.takeKeyboardFocus()
+            scroll.reveal(row)
+        } else {
+            window?.makeFirstResponder(stops[next])
+        }
     }
 
     private var focusStops: [NSView] {
-        orderedRows.filter { row in !labels.contains { rows[$0] === row } } + orderedAgentRows
+        var stops: [NSView] = orderedRows.filter { row in !labels.contains { rows[$0] === row } } + orderedAgentRows
+        if let tile = machineViews.focusStop { stops.insert(tile, at: 0) }
+        return stops
     }
 
     func floatHome(for surface: SurfaceID) -> NSView? {
@@ -657,6 +674,7 @@ final class SidebarView: NSView, ThemeReapplying {
 
     override func keyDown(with event: NSEvent) {
         switch KeyboardFocus.key(for: event) {
+        case .escape where machineViews.focused != nil: onLeave?()
         case .left, .right, .tab: return
         default: super.keyDown(with: event)
         }

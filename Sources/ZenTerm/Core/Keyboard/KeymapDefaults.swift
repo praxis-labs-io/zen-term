@@ -81,6 +81,7 @@ nonisolated enum KeymapDefaults {
         map[Chord(command: true, shift: true, key: "n")] = .dismissToast
         map[Chord(command: true, shift: true, option: true, key: "n")] = .dismissAllToasts
 
+        for n in 0...9 { map[Chord(command: true, shift: true, key: "\(n)")] = .selectMachine(n) }
         for n in 1...9 { map[Chord(command: true, control: true, key: "\(n)")] = .selectWorkspace(n) }
         map[Chord(command: true, control: true, key: "[")] = .prevWorkspace
         map[Chord(command: true, control: true, key: "]")] = .nextWorkspace

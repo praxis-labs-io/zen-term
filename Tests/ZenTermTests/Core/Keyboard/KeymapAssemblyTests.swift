@@ -23,6 +23,14 @@ final class KeymapAssemblyTests: XCTestCase {
         XCTAssertEqual(map[Chord.parse("cmd+shift+j")!], .toggleToolFloat("dev"))
     }
 
+    func test_machineViewShortcuts_useShiftedNumbersIncludingZeroForAll() {
+        let map = assemble()
+        for (index, shifted) in ")!@#$%^&*(".enumerated() {
+            let chord = Chord(command: true, shift: true, key: String(shifted))
+            XCTAssertEqual(map[chord]?.actionToken, "select_machine_\(index)")
+        }
+    }
+
     func test_defaultsPresent() {
         let map = assemble()
         XCTAssertEqual(map[Chord(command: true, key: "f")], .toggleSearch)

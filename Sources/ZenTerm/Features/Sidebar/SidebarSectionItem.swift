@@ -26,6 +26,11 @@ struct SidebarSectionItem: Equatable {
             notice: nil, action: nil, rows: rows)
     }
 
+    var displayTitle: String {
+        guard GeneralConfig.current.machineTiles, machine != nil || foldKey != nil else { return title }
+        return MachineAppearance.load(machine).title(title)
+    }
+
     var isOffline: Bool { state?.isOffline == true }
 
     // What the caption's trailing slot holds: the add button while connected, else the machine's state.

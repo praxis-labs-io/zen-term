@@ -231,7 +231,7 @@ needs fixing, not a new step.
 | `Radius.icon(_:)` | A process chip's app-icon corner, from its side |
 | `Border.width` | Every border, edge and focus ring |
 | `Border.paneFocus` | A focused pane |
-| `Icon.xs`, `.sm`, `.md`, `.xl` | SF Symbol point sizes |
+| `Icon.xs`, `.sm`, `.md`, `.xl` | SF Symbol point sizes. Machine tiles crossfade between the machine and action glyphs at `.sm` on hover or keyboard focus. |
 | `Icon.slot` | The box an icon sits in beside a label |
 | `ControlWidth.number`, `.text`, `.list` | A Settings or form control's width: a number field, a text field, a dropdown or list, and a palette's actions menu |
 | `ControlWidth.paneTitleMax` | The widest a page header's title grows |

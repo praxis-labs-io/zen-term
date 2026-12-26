@@ -83,6 +83,7 @@ extension ReservedChord {
         case .pasteSelection: return "paste_selection"
         case .dismissToast: return "dismiss_toast"
         case .dismissAllToasts: return "dismiss_all_toasts"
+        case .selectMachine(let n): return "select_machine_\(n)"
         case .selectWorkspace(let n): return "select_workspace_\(n)"
         case .prevWorkspace: return "prev_workspace"
         case .nextWorkspace: return "next_workspace"
@@ -120,7 +121,7 @@ extension ReservedChord {
             .clearScreen, .selectAll, .scrollToSelection, .pasteSelection, .writeScreenFile,
             .copyScreenFilePath, .openScreenFile,
             .dismissToast, .dismissAllToasts,
-            .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .renameWorkspace,
+            .selectMachine, .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .renameWorkspace,
             .moveWorkspaceUp, .moveWorkspaceDown, .nextWaitingAgent, .toggleAgentPicker, .keepAwake, .turnOffKeepAwake,
             .keepAwakeUntilAgentsFinish,
             .keepAwakeForOneHour, .keepAwakeWithDisplay, .newPage, .clearPageHistory,
@@ -248,6 +249,8 @@ extension ReservedChord {
             } else if let rest = token.dropPrefixIfPresent("select_workspace_"), let n = Int(rest), (1...9).contains(n)
             {
                 self = .selectWorkspace(n)
+            } else if let rest = token.dropPrefixIfPresent("select_machine_"), let n = Int(rest), (0...9).contains(n) {
+                self = .selectMachine(n)
             } else if let id = token.dropPrefixIfPresent("toggle_float:"), !id.isEmpty {
                 self = .toggleToolFloat(id)
             } else {
