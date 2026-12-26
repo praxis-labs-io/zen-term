@@ -12,9 +12,9 @@ public final class PageSurface: NSObject, ServedPage {
     public var view: NSView { frame }
     /// The address shown: the failed one while a failure covers the page.
     public var url: URL? { showing.url }
-    /// The page's title, else what its address names. A failure covering the page shows no title of the page's.
+    /// The page's title, else what its address names, empty for a blank page. A failure covering the page shows no title of the page's.
     public var title: String {
-        showing.title ?? servedFile?.lastPathComponent ?? url?.host() ?? url?.lastPathComponent ?? ""
+        showing.title ?? servedFile?.lastPathComponent ?? showing.addressName
     }
     // The page beneath any failure, which Back uncovers and which keeps its folders, favicon and saved address.
     var pageURL: URL? {

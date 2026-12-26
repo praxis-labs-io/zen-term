@@ -16,6 +16,12 @@ public struct PageShown: Equatable, Sendable {
         self.contentType = contentType
     }
 
+    /// What the address names: its host, else its last path component. Empty with no address and for `about:blank`.
+    public var addressName: String {
+        guard let url, url.scheme?.lowercased() != "about" else { return "" }
+        return url.host() ?? url.lastPathComponent
+    }
+
     /// The page as it shows under `failure`: the failed address, else the page's own, with no title or response.
     public func covered(by failure: PageFailure?) -> PageShown {
         guard let failure else { return self }
