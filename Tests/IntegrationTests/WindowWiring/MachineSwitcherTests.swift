@@ -120,7 +120,7 @@ final class MachineSwitcherTests: WindowTestCase {
         XCTAssertEqual(c.activeWorkspace.name, "elsewhere")
     }
 
-    func test_anEmptyMachine_actsOnNoOtherMachine_andIsNotSaved() {
+    func test_anEmptyMachine_actsOnNoOtherMachine_andIsNotSaved() throws {
         let c = start()
         let home = c.activeWorkspace
         press(.selectMachine(2), c)
@@ -163,6 +163,22 @@ final class MachineSwitcherTests: WindowTestCase {
 
         press(.selectMachine(2), c)
         XCTAssertTrue(c.machines.isOnEmptyMachine)
+        let float = ToolFloat(
+            id: "probe", order: 1, title: "Probe", icon: "hammer", command: "", dir: nil, widthFraction: 0.6,
+            heightFraction: 0.6, requiresGitRepo: false, persist: .window,
+            toggle: Chord(command: true, control: true, key: "9"))
+        c.floats.toggle(float)
+        press(.closePane, c)
+        XCTAssertFalse(c.floats.isOpen)
+        c.floats.toggle(float)
+        let link = try XCTUnwrap(URL(string: "https://page.invalid"))
+        OpenPages.open(link, on: nil, clickedIn: try XCTUnwrap(c.floats.shownSurface), of: c)
+        drainMainQueue()
+        XCTAssertEqual(c.activeWorkspace.id, home.id, "a float's link opens on the machine its program runs on")
+        XCTAssertEqual(home.tabIDs.count, 2)
+        press(.selectMachine(2), c)
+        XCTAssertTrue(c.machines.isOnEmptyMachine)
+
         let config = AppConfig.state.general
         defer { AppConfig.state.general = config }
         AppConfig.state.general.machineTiles = false
