@@ -2,16 +2,16 @@ import AppKit
 
 extension Motion {
     enum Palette {
-        static let stagger: CFTimeInterval = 0.022
-        static let longestDelay: CFTimeInterval = 0.176
-        static let arrival: CFTimeInterval = 0.24
+        static var stagger: CFTimeInterval { Motion.paced(0.022, 0.01) }
+        static var longestDelay: CFTimeInterval { Motion.paced(0.176, 0.06) }
+        static var arrival: CFTimeInterval { Motion.paced(0.24, Motion.pageSlideDuration) }
         private static let key = "palette.arrival"
 
         static func delay(ofRow order: Int) -> CFTimeInterval { min(Double(order) * stagger, longestDelay) }
 
         static func arrive(_ view: NSView, order: Int) {
             view.wantsLayer = true
-            guard !Motion.isReduceMotionEnabled(), Motion.style == .current, let layer = view.layer else { return }
+            guard !Motion.isReduceMotionEnabled(), let layer = view.layer else { return }
             let below: CGFloat = view.superview?.isFlipped == true ? 1 : -1
             let slide = CABasicAnimation(keyPath: "transform.translation")
             let offset = NSSize(width: -ChromeMetrics.Spacing.s6, height: below * ChromeMetrics.Spacing.s8)
@@ -27,6 +27,15 @@ extension Motion {
             group.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + delay(ofRow: order)
             group.fillMode = .backwards
             layer.add(group, forKey: key)
+        }
+
+        // The old contents leave the way the new rows arrive, up and to the trailing side.
+        static func liftAway(_ view: NSView, completion: @escaping () -> Void) {
+            guard Motion.style == .optimized else { return Motion.fade(view, to: 0, completion: completion) }
+            let above: CGFloat = view.superview?.isFlipped == true ? -1 : 1
+            let offset = CGVector(dx: ChromeMetrics.Spacing.s6, dy: above * ChromeMetrics.Spacing.s8)
+            Motion.slideFade(
+                view, appearing: false, from: offset, duration: Motion.fadeDuration, completion: completion)
         }
 
         static func dissolveIn(_ view: NSView) {

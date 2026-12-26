@@ -699,7 +699,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         transition.dissolveOut(previous.contents, after: previous.transition)
         previous.removeFromSuperview()
         revealSelectionOnPresent()
-        transition.dissolveIn(shownRows() + [searchField, footer.pairs])
+        transition.replace(rows: shownRows(), shell: [searchField, footer.pairs])
         resizeList(
             from: height, to: requestedListHeight, animated: true,
             over: Motion.pageSlideDuration, timing: Motion.landingTiming)

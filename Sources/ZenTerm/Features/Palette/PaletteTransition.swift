@@ -23,9 +23,16 @@ final class PaletteTransition {
         for (order, view) in views.enumerated() { Motion.Palette.arrive(view, order: order) }
     }
 
-    func dissolveIn(_ views: [NSView]) {
-        track(views)
-        for view in views { Motion.Palette.dissolveIn(view) }
+    func replace(rows: [NSView], shell: [NSView]) {
+        track(rows + shell)
+        for view in shell { Motion.Palette.dissolveIn(view) }
+        for (order, view) in rows.enumerated() {
+            if Motion.style == .optimized {
+                Motion.Palette.arrive(view, order: order)
+            } else {
+                Motion.Palette.dissolveIn(view)
+            }
+        }
     }
 
     // A panel replaced before its own arrival ends brings what was still leaving along, so nothing on screen cuts out.
@@ -34,7 +41,7 @@ final class PaletteTransition {
         remnant.wantsLayer = true
         Self.fill(remnant, with: contents)
         for leaving in previous.remnants + [remnant] { Self.fill(card, with: leaving) }
-        Motion.fade(remnant, to: 0) { [weak remnant] in remnant?.removeFromSuperview() }
+        Motion.Palette.liftAway(remnant) { [weak remnant] in remnant?.removeFromSuperview() }
     }
 
     func settle() {

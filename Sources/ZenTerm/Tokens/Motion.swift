@@ -20,7 +20,7 @@ enum Motion {
     enum Style { case current, optimized }
 
     static var style: Style = .optimized
-    private static func paced(_ current: CFTimeInterval, _ optimized: CFTimeInterval) -> CFTimeInterval {
+    static func paced(_ current: CFTimeInterval, _ optimized: CFTimeInterval) -> CFTimeInterval {
         style == .current ? current : optimized
     }
 
