@@ -99,6 +99,9 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     private let actionsMenu = RowMenu(takesKeyboard: false)
     private var actionsRow: AnyHashable?
     private var actionsShown: [[String]] = []
+    private var actionsOpenedAt = PaletteOverlay.actionsPlacement
+    // The press that shut the menu also lands on what is under it, and on the Actions hint it must not open it again.
+    private var pressThatShutActions: Int?
     private let listVerticalInset: CGFloat = ChromeMetrics.Spacing.s8
     private var settledListHeight: CGFloat = 0
     private var requestedListHeight = PaletteOverlay.maxListHeight
@@ -150,6 +153,12 @@ class PaletteOverlay: ModalShell, ModalOverlay {
             yieldWidthToWindow()
             scrollView.hasVerticalScroller = false
         }
+
+        actionsMenu.onOpenChanged = { [weak self] isOpen in
+            let press = NSApp.currentEvent.flatMap { $0.type == .leftMouseDown ? $0.eventNumber : nil }
+            self?.pressThatShutActions = isOpen ? nil : press
+        }
+        footer.onHintClick = { [weak self] in self?.clickHint($0, press: $1) ?? false }
 
         searchGlyph.image = IconCatalog.image("magnifyingglass", pointSize: ChromeMetrics.Icon.md, weight: .regular)
         searchGlyph.contentTintColor = Theme.current.chrome.ink(.muted)
@@ -448,6 +457,11 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         updateRow(row.view, at: index)
         row.view.onActivate = { [weak self] in self?.clickRow { $0.activateRow(at: index) } }
         (row.view as? ListRow)?.onPointerEnter = { [weak self] in self?.pointRow(at: index) }
+        if offersActions {
+            (row.view as? ListRow)?.onSecondaryClick = { [weak self] point in
+                self?.clickRow { $0.openActionsMenu(onRow: index, at: point) }
+            }
+        }
         return row
     }
 
@@ -622,16 +636,34 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         guard !actionsMenu.isOpen else { return actionsMenu.close() }
         guard laidOutRows.indices.contains(selected), isSelectable(at: selected), hasActions(at: selected)
         else { return }
-        openActionsMenu()
+        openActionsMenu(Self.actionsPlacement)
     }
 
-    private func openActionsMenu() {
+    private func clickHint(_ hint: HintFooter.Hint, press: NSEvent) -> Bool {
+        guard hint == Self.actionsHint else { return false }
+        if press.eventNumber != pressThatShutActions { toggleActionsMenu() }
+        return true
+    }
+
+    private func openActionsMenu(onRow index: Int, at point: NSPoint) {
+        guard !presentsSample, laidOutRows.indices.contains(index), isSelectable(at: index) else { return }
+        settlePresentation()
+        selected = index
+        selectionIsDefault = false
+        moveHighlight()
+        guard hasActions(at: index) else { return actionsMenu.close() }
+        openActionsMenu(.atPointer(point), highlightingFirst: false)
+    }
+
+    // Anchored to the footer at the pointer too: a refresh can replace the row's view, and the menu outlives it.
+    private func openActionsMenu(_ placement: ListPopover.Placement, highlightingFirst: Bool = true) {
         let groups = menuGroups(at: selected)
         actionsRow = laidOutRows[selected].id
         actionsShown = groups.map { $0.map(\.title) }
+        actionsOpenedAt = placement
         actionsMenu.open(
             groups, titled: menuTitle(at: selected), from: footer,
-            placement: Self.actionsPlacement, highlightingFirst: true)
+            placement: placement, highlightingFirst: highlightingFirst)
     }
 
     // A reload can keep the row and still change what it can do.
@@ -641,7 +673,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         guard row != nil, row == actionsRow, hasActions(at: selected) else { return actionsMenu.close() }
         guard menuGroups(at: selected).map({ $0.map(\.title) }) != actionsShown else { return }
         let highlighted = actionsMenu.highlightedTitle
-        openActionsMenu()
+        openActionsMenu(actionsOpenedAt, highlightingFirst: highlighted != nil)
         highlighted.map(actionsMenu.highlight(titled:))
     }
 
