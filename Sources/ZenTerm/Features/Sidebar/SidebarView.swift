@@ -63,7 +63,8 @@ final class SidebarView: NSView, ThemeReapplying {
     private static let newWorktreeSize = NSSize(width: ChromeMetrics.Height.xs, height: ChromeMetrics.Height.xs)
     private static let sectionGap = ChromeMetrics.Spacing.navSectionGap
     private static let machineGap: CGFloat = ChromeMetrics.Spacing.s4
-    private static let contentBottomGap: CGFloat = ChromeMetrics.Spacing.s8
+    // From where the rows fade out to what shows past them: the machine tiles above, the footer's glyphs below.
+    static let scrollClearance: CGFloat = ChromeMetrics.Spacing.s12
 
     private var scrollTop: NSLayoutConstraint?
     private let addButton: IconButton
@@ -248,7 +249,8 @@ final class SidebarView: NSView, ThemeReapplying {
     }
 
     func limitContent(above anchor: NSLayoutYAxisAnchor) {
-        scroll.bottomAnchor.constraint(equalTo: anchor, constant: -Self.contentBottomGap).isActive = true
+        scroll.bottomAnchor.constraint(equalTo: anchor, constant: SidebarFooter.glyphInset - Self.scrollClearance)
+            .isActive = true
     }
 
     private func refreshAgentsSection() {
