@@ -158,19 +158,22 @@ bump invocation resumes it; naming a different version starts a new release.
 Two rules are not negotiable, because a published tag is permanent: never reuse a
 version, even after a release that failed halfway, and never go backwards.
 
-**What each component means**, for an app rather than a library. Breaking is about
-the things someone built a habit or a config around: a chord that no longer does
-what it did, a config key renamed or dropped, a default that flipped.
+**What each component means.** ZenTerm is an app, so the number says how big the release is to the
+person using it. It is not a compatibility promise, and semver's breaking-change rule does not apply.
 
-| Bump | Example | Means |
+| Bump | Means | Shipped as |
 |---|---|---|
-| **patch** | `1.0.0` → `1.0.1` | Fixes only. Nothing new, nothing moved. |
-| **minor** | `1.0.0` → `1.1.0` | New features, nothing existing broke. |
-| **major** | `1.0.0` → `2.0.0` | Something people relied on changed or went away. |
+| **patch** | Fixes and polish to what is already there. | `v0.4.1`, `v1.5.2` |
+| **minor** | Something new to use, or a default, shortcut or config key that changed. The usual release. | `v1.5.0`, `v2.2.0` |
+| **major** | What ZenTerm is changed. | `v1.0.0` open source, `v2.0.0` work across machines |
 
-New features are a minor bump no matter how large they are. v1.0.0 is where the
-0.x freedom to move chords and config keys without a major bump ended: from here,
-breaking someone's config costs a major.
+- **Start from minor.** Drop to patch when the notes would have only fixes and polish.
+- **A major is Drew's call.** Size, commit count and changed defaults never add up to one. Propose a
+  minor, and say so if the headline changes how you would describe ZenTerm to someone new.
+- **A change to someone's habits or config costs a notice, not a major.** When a default shortcut
+  moves or a config key goes away, the notes list the old and new, and the app says so once. Where
+  the old behavior still works, the app offers to keep it, as `MovedShortcuts` does.
+- **Dropping a macOS version can ship in a minor.** The notes say so at the top.
 
 ## Notes
 
