@@ -1,7 +1,7 @@
 import AppKit
 import WorktreeKit
 
-final class SettingsWorkspacesSection: SettingsSection {
+final class SettingsWorkspacesSection: EditingSettingsSection {
     var landing: SettingsLanding { .workspaces }
     var rows: [SettingsRowDescription] { Self.rowDescriptions }
     static let rowDescriptions = [
@@ -11,7 +11,17 @@ final class SettingsWorkspacesSection: SettingsSection {
     ]
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)? { didSet { list.onExitToNav = onExitToNav } }
-    var onEditWorkspace: ((Workspace?) -> Void)?
+    var onDetailChromeChange: (() -> Void)?
+    weak var owner: SettingsOverlay?
+    var page: SettingsEditorPage? { editorPage }
+    var hasUnsavedChanges: Bool { editor?.hasUnsavedChanges == true }
+    var isBusy: Bool { editor?.isBusy == true }
+    var blocksEditorInput: Bool { editor?.isBusy == true }
+    private var editor: WorkspaceFormOverlay?
+    private var editorPage: SettingsEditorPage?
+    private weak var detailHost: NSView?
+    private var editingTitle: String?
+
     var onReorder: ((_ moved: Workspace, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)? {
         didSet {
             list.onReorder = { [weak self] row, delta, done in
@@ -37,12 +47,13 @@ final class SettingsWorkspacesSection: SettingsSection {
     private weak var openHint: NSView?
     private weak var emptyHint: NSTextField?
     private var mountGeneration = 0
+    private var shown: [Workspace] = []
     private var gitRefresh: GitRepoStatus.RefreshToken? { didSet { oldValue?.cancel() } }
 
     func makeDetailView() -> NSView {
         let button = AppButton(title: "＋ Add Workspace", variant: .primary)
         button.isKeyboardFocusable = true
-        button.onTap = { [weak self] in self?.onEditWorkspace?(nil) }
+        button.onTap = { [weak self] in self?.addWorkspace() }
         list.addButton = button
         let hint = SettingsDetail.reorderHint()
         reorderHint = hint
@@ -53,13 +64,108 @@ final class SettingsWorkspacesSection: SettingsSection {
         footer = ModalActionBar(leading: [open, empty, hint], trailing: [button])
         empty.isHidden = true
         populateRows()
-        return list.makeDetailView()
+        let host = NSView()
+        host.translatesAutoresizingMaskIntoConstraints = false
+        detailHost = host
+        mount(list.makeDetailView(), in: host)
+        return host
     }
 
-    func detailStops() -> [NSView] { list.detailStops() }
+    func detailStops() -> [NSView] { editorPage == nil ? list.detailStops() : editorStops() }
+
     func sectionWillHide() {
         mountGeneration += 1
         gitRefresh = nil
+        editor = nil
+        editorPage = nil
+        detailHost = nil
+    }
+
+    func owns(_ chord: Chord) -> Bool { editor?.owns(chord) == true }
+    func handle(_ chord: ReservedChord) -> Bool { editor?.handle(chord) == true }
+    func performKeyEquivalent(with event: NSEvent) -> Bool {
+        editor?.performKeyEquivalent(with: event) == true
+    }
+    func cancelActiveStep() -> Bool { editor?.cancelActiveStep() == true }
+
+    private func finishEditing(focusing title: String? = nil, adding: Bool = false) {
+        guard !isBusy else { return }
+        editingTitle = nil
+        editor = nil
+        editorPage = nil
+        guard let host = detailHost else { return }
+        mount(list.makeDetailView(), in: host)
+        populateRows(focusing: title, adding: adding)
+        onDetailChromeChange?()
+    }
+
+    func finishEditing() { finishEditing(focusing: editingTitle, adding: editingTitle == nil) }
+
+    private func mount(_ view: NSView, in host: NSView) {
+        for subview in host.subviews { subview.removeFromSuperview() }
+        view.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            view.topAnchor.constraint(equalTo: host.topAnchor),
+            view.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+        ])
+    }
+
+    private func editorStops() -> [NSView] {
+        [editorPage?.back, editor?.firstFocusStop].compactMap { $0 }
+    }
+
+    private func addWorkspace() { openEditor(nil) }
+
+    private func edit(_ workspace: Workspace) { openEditor(workspace) }
+
+    private func openEditor(_ workspace: Workspace?) {
+        guard editor == nil, let host = detailHost else { return }
+        let page = makeEditorPage()
+        let originalTitle = workspace?.title
+        let existingTitles = Set(shown.map(\.title)).subtracting(workspace.map { [$0.title] } ?? [])
+        let form = WorkspaceFormOverlay(
+            editing: workspace, existingTitles: existingTitles,
+            onSubmit: { built, done in
+                WorkspacePersistence.save(built, replacing: originalTitle, completion: done)
+            },
+            onSaved: { [weak self] built in self?.finishEditing(focusing: built.title) },
+            onCancel: { [weak self] in self?.finishEditing(focusing: originalTitle, adding: originalTitle == nil) },
+            onDismiss: { [weak self] in self?.finishEditing(focusing: originalTitle, adding: originalTitle == nil) },
+            onDelete: workspace.map { existing in
+                { done in WorkspacePersistence.delete(existing, completion: done) }
+            },
+            onDeleted: { [weak self] in self?.finishEditing(focusing: self?.nextFocusAfterDelete()) },
+            onDeleteConfirmation: { [weak self] prompt, answer in self?.owner?.ask(prompt, then: answer) }, page: page)
+        guard let body = page.body else { return }
+        editor = form
+        editorPage = page
+        editingTitle = originalTitle
+        mount(body, in: host)
+        form.install(in: host.window)
+        onDetailChromeChange?()
+        form.focusInitialResponder()
+    }
+
+    static func nextFocusTitle(afterDeleting title: String, from workspaces: [Workspace]) -> String? {
+        guard let index = workspaces.firstIndex(where: { $0.title == title }) else { return nil }
+        let next = workspaces.indices.contains(index + 1) ? index + 1 : index - 1
+        return workspaces.indices.contains(next) ? workspaces[next].title : nil
+    }
+
+    private func nextFocusAfterDelete() -> String? {
+        guard let title = editingTitle else { return nil }
+        return Self.nextFocusTitle(afterDeleting: title, from: shown)
+    }
+
+    private func focus(title: String) {
+        let target =
+            list.rows.compactMap { $0 as? WorkspaceRow }.first { $0.workspace.title == title } ?? list.rows.first
+        guard let target else { return }
+        target.window?.makeFirstResponder(target)
+        KeyboardFocus.reveal(target, among: list.detailStops())
     }
     isolated deinit { gitRefresh?.cancel() }
 
@@ -72,12 +178,16 @@ final class SettingsWorkspacesSection: SettingsSection {
         emptyHint?.textColor = Theme.current.chrome.ink(.muted)
     }
 
-    private func populateRows() {
+    private func populateRows(focusing title: String? = nil, adding: Bool = false) {
         mountGeneration += 1
         let generation = mountGeneration
         ConfigLoader.loadWorkspaces { [weak self] workspaces in
             guard let self, generation == self.mountGeneration else { return }
-            self.populate(with: workspaces)
+            let focusTitle = self.editor == nil ? title : nil
+            self.populate(with: workspaces, focusing: focusTitle)
+            if self.editor == nil, adding, let button = self.list.addButton {
+                button.window?.makeFirstResponder(button)
+            }
         }
         populate(with: nil)
     }
@@ -88,9 +198,11 @@ final class SettingsWorkspacesSection: SettingsSection {
         emptyHint?.isHidden = !(workspaces?.isEmpty ?? false)
         reorderHint?.isHidden = (workspaces?.count ?? 0) < 2
         guard let workspaces else {
+            shown = []
             list.replaceRows([], extras: [])
             return
         }
+        shown = workspaces
         if workspaces.isEmpty {
             let empty = SettingsEmptyState(
                 icon: .workspace,
@@ -100,7 +212,7 @@ final class SettingsWorkspacesSection: SettingsSection {
         } else {
             let rows = workspaces.map { workspace -> WorkspaceRow in
                 let row = WorkspaceRow(workspace: workspace)
-                row.onChoose = { [weak self, weak row] in row.map { self?.onEditWorkspace?($0.workspace) } }
+                row.onChoose = { [weak self, weak row] in row.map { self?.edit($0.workspace) } }
                 return row
             }
             list.replaceRows(rows)

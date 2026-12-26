@@ -27,7 +27,10 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
     private let onSubmit: (Workspace, @escaping WriteCompletion) -> Void
     private let onSaved: (Workspace) -> Void
     private let onDelete: ((@escaping WriteCompletion) -> Void)?
+    private let onDeleteConfirmation: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)?
     private let onDeleted: () -> Void
+    private let page: SettingsEditorPage?
+    private weak var mountedWindow: NSWindow?
     private let folderValidation = DirectoryValidation()
     private var folderExists: Bool?
     private var isCheckingFolder = false
@@ -63,18 +66,26 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
         onSubmit: @escaping (Workspace, @escaping WriteCompletion) -> Void,
         onSaved: @escaping (Workspace) -> Void, onCancel: @escaping () -> Void,
         onDismiss: @escaping () -> Void, onDelete: ((@escaping WriteCompletion) -> Void)? = nil,
-        onDeleted: @escaping () -> Void
+        onDeleted: @escaping () -> Void,
+        onDeleteConfirmation: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)? = nil,
+        page: SettingsEditorPage? = nil
     ) {
         self.editingWorkspace = editing
         self.existingTitles = existingTitles
         self.onSubmit = onSubmit
         self.onDelete = onDelete
+        self.onDeleteConfirmation = onDeleteConfirmation
         self.onSaved = onSaved
         self.onDeleted = onDeleted
+        self.page = page
         self.form = WorkspaceForm(editing: editing)
         super.init(width: ChromeMetrics.Modal.wide, onCancel: onCancel, onDismiss: onDismiss)
-        card.heightAnchor.constraint(lessThanOrEqualToConstant: Self.maxHeight).isActive = true
-        embed(buildContent())
+        if let page {
+            configurePage(page)
+        } else {
+            card.heightAnchor.constraint(lessThanOrEqualToConstant: Self.maxHeight).isActive = true
+            embed(buildContent())
+        }
         prefill()
         renderTabs()
         folderChanged()
@@ -91,9 +102,20 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
             carry: Set(carryPicker.carried), tabs: form.tabs, launchFocus: form.launchFocus)
     }
 
+    var firstFocusStop: NSView { titleField.field }
+
+    func install(in window: NSWindow?) { mountedWindow = window }
+
+    private var focusWindow: NSWindow? { mountedWindow ?? window }
+
+    override func focus(_ view: NSView?) {
+        guard let view else { return }
+        focusWindow?.makeFirstResponder(view)
+    }
+
     func focusInitialResponder() {
         if let card = confirm.card { return card.focusInitialResponder() }
-        window?.makeFirstResponder(titleField.field)
+        focusWindow?.makeFirstResponder(titleField.field)
     }
 
     override func cancel() {
@@ -113,6 +135,8 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
     }
 
     func owns(_ chord: Chord) -> Bool { chord == Self.submitChord || chord == Self.launchFocusChord }
+
+    func cancelActiveStep() -> Bool { tabStrip.cancelRename() }
 
     func handle(_ chord: ReservedChord) -> Bool {
         guard !isBusy else { return true }
@@ -135,6 +159,46 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
     override func reapplyTheme() {
         super.reapplyTheme()
         notice.textColor = Theme.current.chrome.ink(.subtle)
+    }
+
+    private func configurePage(_ page: SettingsEditorPage) {
+        let nameRow = buildNameRow()
+        let tabsGroup = buildTabsGroup()
+
+        envStack.orientation = .vertical
+        envStack.alignment = .leading
+        envStack.spacing = ChromeMetrics.Spacing.s6
+        addVarButton.onTap = { [weak self] in self?.addEnvRow() }
+        let envControls = FormCard.verticalStack(
+            [envStack, Self.leadingWrap(addVarButton), envError], spacing: ChromeMetrics.Spacing.s8)
+        let envGroup = FormCard.verticalStack(
+            [SectionCaption("Environment"), envControls], spacing: ChromeMetrics.Spacing.s6)
+
+        carryPicker.onChanged = { [weak self] in self?.refreshValidity() }
+        carryPicker.onArrowUp = { [weak self] in self?.moveVertical(-1) }
+        carryPicker.onArrowDown = { [weak self] in self?.moveVertical(1) }
+        carryPicker.onTab = { [weak self] in self?.moveTab(1) }
+        carryPicker.onBacktab = { [weak self] in self?.moveTab(-1) }
+        carryPicker.onFocusLost = { [weak self] in self?.focus(self?.addVarButton) }
+        let carryGroup = FormCard.verticalStack(
+            [SectionCaption("Copy into new worktrees"), carryPicker], spacing: ChromeMetrics.Spacing.s6)
+        configureFooter()
+        let noticeStack = NSStackView(views: [notice, undoButton])
+        noticeStack.orientation = .vertical
+        noticeStack.alignment = .leading
+        noticeStack.spacing = ChromeMetrics.Spacing.s4
+        var leading: [NSView] = [noticeStack]
+        if onDelete != nil { leading.append(deleteButton) }
+        let pageFooter = ModalActionBar(leading: leading, trailing: [cancelButton, addButton])
+        page.install(
+            fields: [nameRow, tabsGroup, envGroup, carryGroup, errorLabel], footer: pageFooter)
+        page.back.onArrowLeft = { [weak page] in page?.exitToNav() }
+    }
+
+    private var actionsBar: ModalActionBar {
+        var leading: [NSView] = []
+        if onDelete != nil { leading.append(deleteButton) }
+        return ModalActionBar(leading: leading, trailing: [cancelButton, addButton])
     }
 
     private func buildContent() -> NSStackView {
@@ -184,10 +248,11 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
         self.folderGroup = folderGroup
 
         let row = NSStackView(views: [titleGroup, folderGroup])
-        row.orientation = .horizontal
-        row.alignment = .top
+        row.orientation = page == nil ? .horizontal : .vertical
+        row.alignment = page == nil ? .top : .leading
         row.distribution = .fill
-        row.spacing = ChromeMetrics.Spacing.s12
+        row.spacing = page == nil ? ChromeMetrics.Spacing.s12 : ChromeMetrics.Spacing.modalSectionGap
+        if page != nil { folderGroup.widthAnchor.constraint(equalTo: row.widthAnchor).isActive = true }
         return row
     }
 
@@ -236,6 +301,11 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
     }
 
     private func buildFooter() -> NSView {
+        configureFooter()
+        return FormCard.footer(makeFooterActionBar(), failure: errorLabel)
+    }
+
+    private func configureFooter() {
         notice.font = ChromeType.font(.small)
         notice.textColor = Theme.current.chrome.ink(.subtle)
         notice.lineBreakMode = .byTruncatingTail
@@ -247,10 +317,8 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
 
         cancelButton.onTap = { [weak self] in self?.closeForm() }
         addButton.onTap = { [weak self] in self?.submit() }
-        var leading: [NSView] = [notice, undoButton]
         if onDelete != nil {
             deleteButton.onTap = { [weak self] in self?.delete() }
-            leading.insert(deleteButton, at: 0)
         }
         for button in [addVarButton, undoButton, cancelButton, addButton, deleteButton] {
             button.isKeyboardFocusable = true
@@ -260,8 +328,12 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
             button.onBacktab = { [weak self] in self?.moveTab(-1) }
         }
         wireFooterArrows()
-        return FormCard.footer(
-            ModalActionBar(leading: leading, trailing: [cancelButton, addButton]), failure: errorLabel)
+    }
+
+    private func makeFooterActionBar() -> ModalActionBar {
+        var leading: [NSView] = [notice, undoButton]
+        if onDelete != nil { leading.insert(deleteButton, at: 0) }
+        return ModalActionBar(leading: leading, trailing: [cancelButton, addButton])
     }
 
     private func wireFooterArrows() {
@@ -403,7 +475,7 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
         return nil
     }
 
-    private func isFocused(_ view: NSView) -> Bool { KeyboardFocus.isFocused(view, in: window) }
+    private func isFocused(_ view: NSView) -> Bool { KeyboardFocus.isFocused(view, in: focusWindow) }
 
     private func wireField(_ box: FieldBox) {
         box.onChange = { [weak self] in self?.refreshValidity() }
@@ -436,7 +508,7 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
         envRows.append(row)
         envStack.addArrangedSubview(row)
         row.widthAnchor.constraint(equalTo: envStack.widthAnchor).isActive = true
-        if window?.makeFirstResponder(row.keyBox.field) == true {
+        if focusWindow?.makeFirstResponder(row.keyBox.field) == true {
             layoutSubtreeIfNeeded()
             KeyboardFocus.reveal(row, among: verticalStops(), travelling: .down)
         }
@@ -448,7 +520,7 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
         envRows.removeAll { $0 === row }
         envStack.removeArrangedSubview(row)
         row.removeFromSuperview()
-        window?.makeFirstResponder(addVarButton)
+        focusWindow?.makeFirstResponder(addVarButton)
         refreshValidity()
     }
 
@@ -474,11 +546,18 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
             isCheckingFolder = false
         }
         let name = editingWorkspace.title
-        confirm.present(
-            ConfirmCard(
-                Self.deletePrompt(named: name),
-                onCancel: { [weak self] in self?.confirm.dismiss { self?.focus(self?.deleteButton) } },
-                onConfirm: { [weak self] in self?.confirm.dismiss { self?.performDelete() } }))
+        let prompt = Self.deletePrompt(named: name)
+        if let onDeleteConfirmation {
+            onDeleteConfirmation(prompt) { [weak self] accepted in
+                if accepted { self?.performDelete() }
+            }
+        } else {
+            confirm.present(
+                ConfirmCard(
+                    prompt,
+                    onCancel: { [weak self] in self?.confirm.dismiss { self?.focus(self?.deleteButton) } },
+                    onConfirm: { [weak self] in self?.confirm.dismiss { self?.performDelete() } }))
+        }
     }
 
     static func deletePrompt(named name: String) -> ConfirmPrompt {

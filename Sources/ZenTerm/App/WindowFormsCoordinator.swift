@@ -295,9 +295,6 @@ final class WindowFormsCoordinator {
             self.reorderToolFloats(moved, by: delta, completion: done)
         }
         let workspacesSection = SettingsWorkspacesSection()
-        workspacesSection.onEditWorkspace = { [weak self] ws in
-            self?.leavingSettings { [weak self] in self?.openWorkspaceForm(editing: ws) }
-        }
         workspacesSection.onReorder = { [weak self] moved, delta, done in
             ConfigLoader.write {
                 try WorkspacesWriter.move(moved.title, by: delta, configRoot: $0)
@@ -537,15 +534,7 @@ final class WindowFormsCoordinator {
                 editing: workspace,
                 existingTitles: existingTitles,
                 onSubmit: { built, complete in
-                    ConfigLoader.write { root in
-                        if let originalTitle {
-                            try WorkspacesWriter.update(built, originalTitle: originalTitle, configRoot: root)
-                        } else {
-                            try WorkspacesWriter.append(built, configRoot: root)
-                        }
-                    } completion: {
-                        complete($0.failureMessage("Couldn't write the workspaces file"))
-                    }
+                    WorkspacePersistence.save(built, replacing: originalTitle, completion: complete)
                 },
                 onSaved: { [weak owner] built in
                     if originalTitle == nil {
@@ -560,13 +549,7 @@ final class WindowFormsCoordinator {
                 onCancel: done,
                 onDismiss: { [weak owner] in owner?.closeModal() },
                 onDelete: workspace.map { existing in
-                    { complete in
-                        ConfigLoader.write {
-                            try WorkspacesWriter.remove(title: existing.title, configRoot: $0)
-                        } completion: {
-                            complete($0.failureMessage("Couldn't write the workspaces file"))
-                        }
-                    }
+                    { complete in WorkspacePersistence.delete(existing, completion: complete) }
                 },
                 onDeleted: done
             )

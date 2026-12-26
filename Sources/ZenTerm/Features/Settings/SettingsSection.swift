@@ -25,6 +25,10 @@ protocol EditingSettingsSection: SettingsSection {
     var owner: SettingsOverlay? { get set }
     var page: SettingsEditorPage? { get }
     func finishEditing()
+    func owns(_ chord: Chord) -> Bool
+    func handle(_ chord: ReservedChord) -> Bool
+    func performKeyEquivalent(with event: NSEvent) -> Bool
+    var blocksEditorInput: Bool { get }
     func cancelActiveStep() -> Bool
 }
 
@@ -32,6 +36,11 @@ extension EditingSettingsSection {
     var detailHeaderView: NSView? { page?.header }
     var detailFooter: ModalActionBar? { page?.footer ?? footer }
     var protectsDraftOnNavigation: Bool { page != nil }
+
+    func owns(_ chord: Chord) -> Bool { false }
+    func handle(_ chord: ReservedChord) -> Bool { false }
+    func performKeyEquivalent(with event: NSEvent) -> Bool { false }
+    var blocksEditorInput: Bool { false }
 
     func cancelActiveStep() -> Bool { false }
 

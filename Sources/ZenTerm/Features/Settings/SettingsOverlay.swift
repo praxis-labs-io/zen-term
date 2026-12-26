@@ -67,7 +67,8 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
     func owns(_ chord: Chord) -> Bool {
         let section = sections[selectedIndex]
-        return chord == ModalShell.submitChord && (section.landing == .support || section.protectsDraftOnNavigation)
+        return (section as? EditingSettingsSection)?.owns(chord) == true
+            || chord == ModalShell.submitChord && (section.landing == .support || section.protectsDraftOnNavigation)
     }
 
     func handle(_ chord: ReservedChord) -> Bool {
@@ -79,6 +80,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             show(landing: .support)
             return true
         }
+        if (sections[selectedIndex] as? EditingSettingsSection)?.handle(chord) == true { return true }
         return false
     }
 
@@ -435,11 +437,22 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
-        guard let question, let hit, !hit.isDescendant(of: question) else { return hit }
+        guard let question, let hit, !hit.isDescendant(of: question) else {
+            if let mountedIndex,
+                (sections[mountedIndex] as? EditingSettingsSection)?.blocksEditorInput == true,
+                hit != nil
+            {
+                return self
+            }
+            return hit
+        }
         return self
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let mountedIndex, (sections[mountedIndex] as? EditingSettingsSection)?.blocksEditorInput == true {
+            return true
+        }
         if let question {
             if KeyboardFocus.key(for: event) == .escape {
                 question.decline()
@@ -453,6 +466,9 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
                 handled = self.sections[mountedIndex].handleEscape()
             }
             if handled { return true }
+            if (sections[mountedIndex] as? EditingSettingsSection)?.performKeyEquivalent(with: event) == true {
+                return true
+            }
         }
         return super.performKeyEquivalent(with: event)
     }
