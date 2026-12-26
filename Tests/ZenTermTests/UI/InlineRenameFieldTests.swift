@@ -7,8 +7,8 @@ import ZenTermTestSupport
 @Suite(.leakChecked)
 @MainActor
 struct InlineRenameFieldTests {
-    @Test(arguments: ["next name", "", "current"])
-    func returnSubmitsOnlyAnEdit(_ typed: String) {
+    @Test(arguments: ["next name", "", "current"], [false, true])
+    func returnSubmitsTheNewNameOrPinsTheCurrentOne(_ typed: String, lineBreak: Bool) {
         var names: [String?] = []
         let field = InlineRenameField(title: "current", placeholder: "default", font: nil, alignment: .left) {
             name, _ in names.append(name)
@@ -16,10 +16,11 @@ struct InlineRenameFieldTests {
         let editor = NSTextView()
         editor.string = typed
 
-        #expect(field.control(field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        let command = lineBreak ? #selector(NSResponder.insertLineBreak(_:)) : #selector(NSResponder.insertNewline(_:))
+        #expect(field.control(field, textView: editor, doCommandBy: command))
         field.cancel()
 
-        #expect(names == [typed == "current" ? nil : typed])
+        #expect(names == [typed])
     }
 
     @Test func escapeDiscardsTheDraftAndReturnsFocus() {

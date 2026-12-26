@@ -178,15 +178,13 @@ final class SidebarMachineSectionsTests {
     @Test func renameRevealsTheTargetWorkspaceInAFoldedMachineWithoutActivatingIt() {
         let local = Self.workspace(1, on: nil)
         let remote = Self.workspace(2, on: "air")
-        let row = SidebarRowID.workspace(remote.id)
         render([local, remote], machines: [air], active: local)
-        folds.setFolded(true, "id-air")
-        #expect(!sidebar.view.isShown(row))
+        folds.setFolded(true, air.id)
+        #expect(folds.isFolded(air.id))
 
         sidebar.beginRename(remote.id, placeholder: remote.givenName) { _ in }
 
-        let isRevealed = sidebar.view.isShown(row)
-        #expect(isRevealed)
+        #expect(!folds.isFolded(air.id))
         #expect(activated.isEmpty)
     }
 

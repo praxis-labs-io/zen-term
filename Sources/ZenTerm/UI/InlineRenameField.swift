@@ -2,7 +2,6 @@ import AppKit
 
 final class InlineRenameField: NSTextField, NSTextFieldDelegate, ThemeReapplying {
     private let placeholder: String
-    private let initialTitle: String
     private var onFinish: ((String?, Bool) -> Void)?
 
     init(
@@ -10,7 +9,6 @@ final class InlineRenameField: NSTextField, NSTextFieldDelegate, ThemeReapplying
         onFinish: @escaping (String?, Bool) -> Void
     ) {
         self.placeholder = placeholder
-        initialTitle = title
         self.onFinish = onFinish
         super.init(frame: .zero)
         isBordered = false
@@ -56,11 +54,8 @@ final class InlineRenameField: NSTextField, NSTextFieldDelegate, ThemeReapplying
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
-        case #selector(NSResponder.insertNewline(_:)):
-            if !KeyboardFocus.isKeyRepeating {
-                let title = textView.string
-                finish(title == initialTitle ? nil : title, refocus: true)
-            }
+        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertLineBreak(_:)):
+            if !KeyboardFocus.isKeyRepeating { finish(textView.string, refocus: true) }
         case #selector(NSResponder.cancelOperation(_:)):
             finish(nil, refocus: true)
         default:

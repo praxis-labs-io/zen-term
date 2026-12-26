@@ -1146,10 +1146,15 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         forms.cancelConfirm()
         if modal != nil { closeModal() }
         endModes()
+        let previousStop = sidebar.focusedStop
         tabBar.beginRename(id, placeholder: controller.liveTitle) { [weak self] name, refocus in
             guard let self else { return }
             if let name, !offline.refuses(workspace(of: id), .rename) { renameTab(id, to: name) }
-            if refocus { restoreFocusToActive() } else { syncWindowFocus() }
+            if refocus, previousStop.map({ self.sidebar.focusStop($0) }) != true {
+                restoreFocusToActive()
+            } else {
+                syncWindowFocus()
+            }
         }
         syncWindowFocus()
     }
