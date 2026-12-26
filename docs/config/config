@@ -47,7 +47,7 @@
 # ─── Terminal Appearance ─────────────────────────────────────────────────────
 
 # Monospaced font for the terminal surfaces. (Colors live in a theme file, not
-# here. See the Theme section above.)
+# here. See the Theme section above.) Settings lists the installed ones.
 # font-family = JetBrainsMono Nerd Font Mono
 # font-size = 14                      # points; clamped to 6…32. ⌘+ / ⌘- step this for the
                                       # session (⌘0 returns here); the file is unchanged.

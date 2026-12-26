@@ -24,11 +24,13 @@ final class Dropdown: PopoverPicker {
     private var leadingGlyph: NSView?
     private var rowViews: [(index: Int, row: ListRow)] = []
 
-    init(items: [DropdownItem], selectedIndex: Int, onChange: @escaping (Int) -> Void) {
+    init(
+        items: [DropdownItem], selectedIndex: Int, maxListWidth: CGFloat? = nil, onChange: @escaping (Int) -> Void
+    ) {
         self.items = items
         self.selectedIndex = selectedIndex
         self.onChange = onChange
-        super.init()
+        super.init(maxListWidth: maxListWidth)
         renderSelection()
     }
 

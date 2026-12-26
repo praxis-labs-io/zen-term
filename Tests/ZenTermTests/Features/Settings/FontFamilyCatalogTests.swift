@@ -1,0 +1,32 @@
+import Testing
+
+@testable import ZenTerm
+
+@Suite(.leakChecked)
+struct FontFamilyCatalogTests {
+    private func choices(current: String, missing: Set<String> = []) -> [FontFamilyCatalog.Choice] {
+        FontFamilyCatalog.choices(
+            installed: ["Menlo", "Built In", "Andale Mono"], current: current, builtIn: "Built In",
+            resolves: { !missing.contains($0) })
+    }
+
+    @Test func listsTheDefaultOnceAndFirst() {
+        #expect(
+            choices(current: "Menlo") == [
+                .init(family: "Built In", note: "Default"), .init(family: "Andale Mono", note: nil),
+                .init(family: "Menlo", note: nil),
+            ])
+    }
+
+    @Test func keepsAConfiguredFontThatIsNotListed() {
+        let listed = choices(current: "Gone Mono", missing: ["Gone Mono"])
+        #expect(listed[1] == .init(family: "Gone Mono", note: "Not Installed"))
+        #expect(FontFamilyCatalog.index(of: "Gone Mono", in: listed) == 1)
+    }
+
+    @Test func matchesAConfiguredFamilyInAnyCase() {
+        let listed = choices(current: "menlo")
+        #expect(listed.count == 3)
+        #expect(FontFamilyCatalog.index(of: "menlo", in: listed) == 2)
+    }
+}

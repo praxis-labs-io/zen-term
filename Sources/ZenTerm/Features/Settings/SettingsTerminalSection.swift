@@ -32,6 +32,9 @@ final class SettingsTerminalSection: SettingsFormSection {
 
     private static let cursorStyles: [TerminalBehavior.CursorStyle] = [.block, .bar, .underline]
 
+    private var installedFontFamilies: [String] = []
+    private var fontChoices: [FontFamilyCatalog.Choice] = []
+    private weak var fontDropdown: Dropdown?
     private var shaderTokens: [String?] = []
     private weak var shaderDropdown: Dropdown?
     private weak var fontPreview: SettingsFontPreview?
@@ -40,10 +43,7 @@ final class SettingsTerminalSection: SettingsFormSection {
         let preview = SettingsFontPreview()
         fontPreview = preview
         addGroup("Font", preview: preview) {
-            self.addTextRow(
-                key: "font-family", caption: "Font family", blurb: nil,
-                placeholder: GeneralConfig.builtIn.fontName, read: { $0.fontName },
-                width: ChromeMetrics.ControlWidth.text)
+            self.addFontFamilyRow()
             self.addStepperRow(
                 key: "font-size", caption: "Font size", blurb: nil,
                 range: Double(SessionFontSize.range.lowerBound)...Double(SessionFontSize.range.upperBound), step: 1,
@@ -99,6 +99,46 @@ final class SettingsTerminalSection: SettingsFormSection {
     /// Static so the stored read closure doesn't retain the section.
     private static func cursorStyleIndex(_ c: GeneralConfig) -> Int {
         cursorStyles.firstIndex(of: c.cursorStyle) ?? 0
+    }
+
+    private func addFontFamilyRow() {
+        registerScalarKey("font-family")
+        let dropdown = Dropdown(items: [], selectedIndex: 0, maxListWidth: ChromeMetrics.Modal.compact) {
+            [weak self] index in self?.selectFontFamily(index)
+        }
+        dropdown.setAccessibilityLabel("Font family")
+        fontDropdown = dropdown
+        refreshFontFamilyRow()
+
+        addCustomRow(
+            key: "font-family", caption: "Font family", description: nil,
+            control: dropdown, focusStop: dropdown, width: ChromeMetrics.ControlWidth.fontFamily,
+            refresh: { [weak self] in self?.refreshFontFamilyRow() })
+
+        Task { [weak self] in
+            let families = await FontFamilyCatalog.installedMonospaced()
+            guard let self else { return }
+            self.installedFontFamilies = families
+            self.refreshFontFamilyRow()
+            self.fontDropdown?.reloadOpenList(keeping: nil)
+        }
+    }
+
+    private func refreshFontFamilyRow() {
+        let current = GeneralConfig.current.fontName
+        fontChoices = FontFamilyCatalog.choices(
+            installed: installedFontFamilies, current: current, builtIn: GeneralConfig.builtIn.fontName,
+            resolves: { NSFont(name: $0, size: NSFont.systemFontSize) != nil })
+        let selected = FontFamilyCatalog.index(of: current, in: fontChoices)
+        let items = fontChoices.enumerated().map { index, choice in
+            DropdownItem(title: choice.family, group: nil, note: choice.note, isSelected: index == selected)
+        }
+        fontDropdown?.setItems(items, selectedIndex: selected)
+    }
+
+    private func selectFontFamily(_ index: Int) {
+        guard fontChoices.indices.contains(index) else { return }
+        writeOrRemove("font-family", index == 0 ? nil : fontChoices[index].family, row: "font-family")
     }
 
     private func addShaderRow() {
