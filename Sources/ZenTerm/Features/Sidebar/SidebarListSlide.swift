@@ -29,6 +29,7 @@ final class SidebarListSlide {
         ghost?.removeFromSuperview()
         let leaving = Ghost(image: picture.image)
         leaving.imageScaling = .scaleNone
+        leaving.imageAlignment = .alignTopLeft
         leaving.frame = clip.bounds
         clip.addSubview(leaving)
         ghost = leaving
