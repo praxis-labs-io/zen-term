@@ -24,15 +24,15 @@ nonisolated enum KeymapDefaults {
         map[Chord(command: true, shift: true, option: true, key: "→")] = .rearrangePanes(.moveRight)
         map[Chord(command: true, shift: true, option: true, key: "↑")] = .rearrangePanes(.moveUp)
         map[Chord(command: true, shift: true, option: true, key: "↓")] = .rearrangePanes(.moveDown)
-        map[Chord(command: true, shift: true, key: "[")] = .prevPane
-        map[Chord(command: true, shift: true, key: "]")] = .nextPane
+        map[Chord(command: true, key: "[")] = .prevPane
+        map[Chord(command: true, key: "]")] = .nextPane
         map[Chord(command: true, key: "w")] = .closePane
         map[Chord(command: true, option: true, key: "w")] = .closeTab
         map[Chord(command: true, shift: true, key: "w")] = .closeWindow
         map[Chord(command: true, shift: true, key: "s")] = .toggleScrollMode
 
-        map[Chord(command: true, key: "[")] = .prevTab
-        map[Chord(command: true, key: "]")] = .nextTab
+        map[Chord(command: true, shift: true, key: "[")] = .prevTab
+        map[Chord(command: true, shift: true, key: "]")] = .nextTab
         map[Chord(command: true, key: "t")] = .newTab
         map[Chord(command: true, key: "n")] = .newWindow
         for n in 1...9 { map[Chord(command: true, key: "\(n)")] = .selectTab(n) }
@@ -43,6 +43,7 @@ nonisolated enum KeymapDefaults {
         map[Chord(command: true, key: "s")] = .peekSidebar
 
         map[Chord(command: true, key: "f")] = .toggleSearch
+        map[Chord(command: true, key: "l")] = .editAddress
 
         map[Chord(command: true, shift: true, key: "p")] = .toggleCommandPalette
         map[Chord(command: true, key: "p")] = .toggleRepoPicker
@@ -79,10 +80,7 @@ nonisolated enum KeymapDefaults {
         map[Chord(command: true, shift: true, key: "n")] = .dismissToast
         map[Chord(command: true, shift: true, option: true, key: "n")] = .dismissAllToasts
 
-        for n in 0...9 {
-            map[Chord(command: true, shift: true, key: "\(n)")] = .selectMachine(n)
-            map[Chord(command: true, option: true, key: "\(n)")] = .selectMachine(n)
-        }
+        for n in 0...9 { map[Chord(command: true, option: true, key: "\(n)")] = .selectMachine(n) }
         for n in 1...9 { map[Chord(command: true, control: true, key: "\(n)")] = .selectWorkspace(n) }
         map[Chord(command: true, control: true, key: "[")] = .prevWorkspace
         map[Chord(command: true, control: true, key: "]")] = .nextWorkspace

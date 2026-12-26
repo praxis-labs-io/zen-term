@@ -155,6 +155,7 @@ enum CommandCatalog {
         case .keepAwakeForOneHour: return app("Keep Awake for 1 Hour", glyph, chord)
         case .keepAwakeWithDisplay: return app("Keep Mac and Display Awake", glyph, chord)
         case .clearPageHistory: return page("Page: Clear History", glyph, chord)
+        case .editAddress: return page("Page: Edit Address", glyph, chord)
         case .newPage(let placement): return page(placement.commandTitle, glyph, chord)
         }
     }

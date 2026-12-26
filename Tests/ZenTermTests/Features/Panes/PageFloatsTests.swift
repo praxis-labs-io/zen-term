@@ -1,4 +1,5 @@
 import AppKit
+import PageKit
 import PaneKit
 import TerminalKit
 import Testing
@@ -48,5 +49,18 @@ final class PageFloatsTests {
         floats.pageDidChange(page)
         #expect(header.visibleControlsForTesting == [.reload, .end])
         #expect(header.buttonForTesting(.back)?.isHidden == true)
+    }
+
+    @Test func aPageFloatsLinkOpensInANewTabAndNeverBesideIt() throws {
+        _ = floats.open(.init(address: "about:blank"), cwd: nil)
+        let page = try #require(floats.handles.first?.content.page)
+        let link = try #require(URL(string: "https://example.com/next"))
+        var opened: [URL] = []
+        floats.onOpenLinkInNewTab = { opened.append($0) }
+
+        floats.page(page, open: link, in: .newTab)
+
+        #expect(opened == [link])
+        #expect(!floats.pageCanOpenBeside(page))
     }
 }
