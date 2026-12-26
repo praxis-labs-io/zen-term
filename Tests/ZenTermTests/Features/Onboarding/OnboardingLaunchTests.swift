@@ -104,6 +104,23 @@ struct OnboardingLaunchTests {
         #expect(target() == nil)
     }
 
+    @Test func lateRestoreCanReplaceAnAutomaticHandoffButNotAUserResize() {
+        let start = NSRect(x: 0, y: 0, width: 900, height: 560)
+        let tour = NSRect(x: 50, y: 80, width: 1100, height: 800)
+        let clamped = NSRect(x: 50, y: 80, width: 1200, height: 800)
+        var fresh = LaunchWindowFrame(start)
+        #expect(fresh.replacementFrame == nil)
+        fresh.inherit(tour, from: start, applied: clamped)
+        #expect(fresh.untouchedFrame == clamped)
+        #expect(fresh.replacementFrame == tour)
+        #expect(fresh.untouchedFrame != start)
+
+        var moved = LaunchWindowFrame(start)
+        moved.inherit(tour, from: clamped, applied: tour)
+        #expect(moved.untouchedFrame != tour)
+        #expect(moved.replacementFrame == nil)
+    }
+
     @Test func replayStartsAtWelcomeAndLeavesProgressAndCompletionAlone() throws {
         let defaults = try TemporaryDefaults.make()
         let launch = try #require(OnboardingNavigation.begin(.launch, in: defaults))

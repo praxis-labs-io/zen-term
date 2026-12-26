@@ -2142,7 +2142,8 @@ reports none.
   current screen on entry and completion on Skip or finish under one defaults key per tour
   version. Help brings an open tour forward or starts a replay without that store.
   `OnboardingPresentation` orders its own `ShowcaseWindow` before the launch windows, which
-  open behind it. A late layout replaces the focus fallback, not the tour.
+  open behind it. The launch tour gives its final frame to the session it reveals before
+  the dissolve. Help replay leaves session frames alone.
 - **Showcase owns window focus and the lifetime of each mounted screen.** The onboarding
   coordinator owns navigation and consent. Examples bind native views to isolated fixtures
   and local `PageSurface` content, never to a live workspace, shell or agent. Input stays
@@ -2154,8 +2155,9 @@ reports none.
   Mac made since then merges. Another machine's workspaces restore from `LayoutCopies` with this
   Mac's, with no wait on that machine. A machine this Mac showed nothing of starts from an empty
   base, so its first write here never removes its workspaces. A load slower than `layoutLoadSeconds` opens a fresh window. The late layout closes
-  that window when `WindowController.isUntouched` holds and its frame is the one it opened at,
-  and opens beside it otherwise. A pane counts as touched once `TerminalSurface.hasTakenInput`
+  that window if `WindowController.isUntouched` holds and its frame matches the opening frame
+  or the one the tour gave it. In that case the replacement inherits any tour frame.
+  Otherwise both windows stay open. A pane counts as touched once `TerminalSurface.hasTakenInput`
   reads true: a served surface learns it from its write callback, and one with its own pty from
   `GhosttyInput`, the only place TerminalKit may call libghostty's key, text, mouse button,
   clipboard completion and binding action functions. No document, an empty or unreadable one, or an unreachable server opens

@@ -55,9 +55,13 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
         self.offers = offers
     }
 
-    func launch(frame: NSRect?) {
+    func launch(frame: NSRect?, handoff: @escaping (NSRect, NSWindow?) -> Void) {
         guard !isOpen, let navigation = OnboardingNavigation.begin(.launch, in: defaults) else { return }
         present(navigation, returningTo: nil, frame: frame)
+        window?.onWillDismiss = { tour in
+            guard !tour.isMiniaturized else { return }
+            handoff(tour.frame, tour.fallbackWindow)
+        }
     }
 
     private func request(from source: WindowController?, via origin: Source = .help) -> Request {

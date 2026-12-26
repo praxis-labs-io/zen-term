@@ -28,6 +28,7 @@ final class ShowcaseWindow: NSWindow {
     private var dispatchingKeyDown = false
     private var focusStops: () -> [NSView] = { [] }
     private lazy var editor = ChromeTextView.makeFieldEditor()
+    var onWillDismiss: ((ShowcaseWindow) -> Void)?
     var onDismiss: (() -> Void)?
 
     init(title: String, returningTo source: NSWindow?, openingFrame: NSRect? = nil, clock: MainClock = TimerClock()) {
@@ -196,9 +197,16 @@ final class ShowcaseWindow: NSWindow {
 
     override func cancelOperation(_ sender: Any?) { close() }
 
+    private func beginDismissal() {
+        isDismissing = true
+        let prepare = onWillDismiss
+        onWillDismiss = nil
+        prepare?(self)
+    }
+
     func dismiss(keepingPlayback: Bool = false) {
         guard !isDismissing else { return }
-        isDismissing = true
+        beginDismissal()
         if !keepingPlayback { lifetime?.cancel() }
         Motion.Showcase.dissolve(self) { [weak self] in
             guard self?.lifetime != nil else { return }
@@ -215,13 +223,14 @@ final class ShowcaseWindow: NSWindow {
     }
 
     func closeWithoutRestoringFocus() {
+        onWillDismiss = nil
         returnWindow = nil
         fallbackWindow = nil
         close()
     }
 
     override func close() {
-        isDismissing = true
+        beginDismissal()
         let restore = isKeyWindow && NSApp.isActive
         lifetime?.cancel()
         lifetime = nil
