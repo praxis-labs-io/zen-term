@@ -5,7 +5,7 @@
 #        bin/lint --prune <rule> ...        drop the fixed entries from .swiftlint/baseline/<rule>.json
 #        bin/lint --move <old path> <new path>   keep a moved file's or folder's baseline entries
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/.." && /bin/pwd -P)"
 
 mode=lint
 case "${1:-}" in
@@ -35,8 +35,9 @@ if [[ $mode == prune ]]; then
     }
     rules=("$@")
 else
+    here=$(/bin/pwd -P)
     for path in "$@"; do
-        [[ "$path" == /* ]] || path="$PWD/$path"
+        [[ "$path" == /* ]] || path="$here/$path"
         targets+=("$path")
     done
 fi
