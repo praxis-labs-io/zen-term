@@ -7,11 +7,16 @@ import ZenTermTestSupport
 @Suite(.leakChecked)
 @MainActor
 struct PageTextWaitTests {
+    private func pageState(_ page: PageSurface) -> String {
+        "hasWebView=\(page.hasWebView) isNavigating=\(page.isNavigating) isLoading=\(page.isLoading)"
+            + " url=\(String(describing: page.url)) failure=\(String(describing: page.failure))"
+    }
+
     @Test func waitingForTextStartsADeferredLoad() async throws {
         let fixture = try PageFixture(deferred: "<p>Ready</p>")
         defer { fixture.end() }
         #expect(!fixture.page.hasWebView)
-        #expect(await fixture.page.waitForText("Ready", within: 5))
+        #expect(await fixture.page.waitForText("Ready", within: 5), "\(pageState(fixture.page))")
     }
 
     @Test func textThePageAddsAfterTheWaitBeganAnswers() async throws {
@@ -31,7 +36,7 @@ struct PageTextWaitTests {
             page.goBack()
             await waitUntil("the page to append Ready") { try await page.text(within: 1).contains("Ready") }
         }
-        #expect(await fixture.page.waitForText("Ready", within: 5))
+        #expect(await fixture.page.waitForText("Ready", within: 5), "\(pageState(fixture.page))")
         #expect(probed)
     }
 }

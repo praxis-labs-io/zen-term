@@ -1,5 +1,4 @@
 [
-{"file":"Tests/AgentSetupTests/ClaudeSetupFilesTests.swift","text":"        let process = Process()","character":23},
 {"file":"Tests/ServerKitTests/ShellIntegrationLaunchTests.swift","text":"            let process = Process()","character":27},
 {"file":"Tests/ZenTermTests/Features/Diagnostics/DiagnosticsBundleBuilderTests.swift","text":"        let process = Process()","character":23},
 {"file":"Tests/ZenTermTests/Features/Machines/RemoteFileOpenerTests.swift","text":"            let process = Process()","character":27},

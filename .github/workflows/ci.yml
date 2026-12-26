@@ -492,4 +492,4 @@ jobs:
       - name: Script tests
         run: |
           node --version
-          node --test bin/tests/agent-eval.mjs bin/tests/pi-bootstrap.mjs bin/tests/release-appcast.mjs
+          node --test bin/tests/agent-eval.mjs bin/tests/claude-context-hook.mjs bin/tests/pi-bootstrap.mjs bin/tests/release-appcast.mjs

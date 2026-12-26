@@ -24,7 +24,12 @@ func timedOut(
         }
     }
     var held = await holds()
-    while !held, ContinuousClock.now < deadline {
+    for _ in 0..<8 where !held && !Task.isCancelled && ContinuousClock.now < deadline {
+        await Task.yield()
+        guard !Task.isCancelled else { break }
+        held = await holds()
+    }
+    while !held, !Task.isCancelled, ContinuousClock.now < deadline {
         do { try await Task.sleep(for: .milliseconds(10)) } catch { break }
         held = await holds()
     }
