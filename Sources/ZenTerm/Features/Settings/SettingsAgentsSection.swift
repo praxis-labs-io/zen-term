@@ -32,8 +32,11 @@ final class SettingsAgentsSection: SettingsFormSection {
     override var footerHint: String? { "Set Up and Remove apply right away" }
 
     private var setupStates: [ManagedAgent: AgentSetupState] = [:]
+    private var refreshGenerations: [ManagedAgent: UInt64] = [:]
+    private var busyAgents: Set<ManagedAgent> = []
 
     override func populate() {
+        busyAgents = []
         for agent in ManagedAgent.allCases {
             addGroup(agent.displayName, resettable: false) { self.addAgentSetupRows(for: agent) }
         }
@@ -78,44 +81,78 @@ final class SettingsAgentsSection: SettingsFormSection {
         update.isHidden = true
 
         setup.onTap = { [weak self, weak setup, weak update] in
-            guard let self, let setup, let update else { return }
+            guard let self, let setup, let update, setup.isEnabled, !busyAgents.contains(agent) else { return }
             let state = setupStates[agent] ?? .notInstalled
             refreshSetup(
                 for: agent, applying: state == .notInstalled ? .install : .remove, setup: setup, update: update)
         }
         update.onTap = { [weak self, weak setup, weak update] in
-            guard let self, let setup, let update else { return }
+            guard let self, let setup, let update, update.isEnabled, !busyAgents.contains(agent) else { return }
             refreshSetup(for: agent, applying: .install, setup: setup, update: update)
         }
         refreshSetup(for: agent, applying: nil, setup: setup, update: update)
     }
 
     private func refreshSetup(
-        for agent: ManagedAgent, applying change: AgentCodeSetup.Change?, setup: AppButton, update: AppButton
+        for agent: ManagedAgent, applying change: AgentCodeSetup.Change?, setup: AppButton,
+        update: AppButton
     ) {
-        setup.isEnabled = false
-        update.isEnabled = false
+        let generation = (refreshGenerations[agent] ?? 0) &+ 1
+        refreshGenerations[agent] = generation
+        let setupWasFocused = KeyboardFocus.isFocused(setup, in: setup.window)
+        let updateWasFocused = KeyboardFocus.isFocused(update, in: update.window)
+        let updateWasVisible = !update.isHidden
+        let isApplying = change != nil
+        if isApplying {
+            busyAgents.insert(agent)
+            setFocusStopAvailable(setup, false)
+            setFocusStopAvailable(update, false)
+            setup.isEnabled = !updateWasFocused
+            update.isEnabled = !setupWasFocused
+        } else {
+            setup.isEnabled = false
+            update.isEnabled = false
+        }
         let row = rowFor(Self.setupKey(for: agent))
         let updateRow = rowFor(Self.updateKey(for: agent))
         AgentCodeSetup.refresh(agent, applying: change) {
             [weak self, weak setup, weak update, weak row, weak updateRow] result in
-            guard let self, let setup, let update, let row, row === rowFor(Self.setupKey(for: agent)) else { return }
+            guard let self, let setup, let update, let row,
+                row === rowFor(Self.setupKey(for: agent)), refreshGenerations[agent] == generation
+            else { return }
+            busyAgents.remove(agent)
+            setFocusStopAvailable(setup, true)
+            setFocusStopAvailable(update, true)
+            let state: AgentSetupState
+            let succeeded: Bool
             switch result {
-            case .success(let state):
-                setupStates[agent] = state
+            case .success(let refreshedState):
+                setupStates[agent] = refreshedState
+                state = refreshedState
+                succeeded = true
                 row.showMessage(nil)
             case .failure(let error):
+                state = setupStates[agent] ?? .notInstalled
+                succeeded = false
                 row.showMessage(error.message)
             }
-            let state = setupStates[agent] ?? .notInstalled
             row.setDescription(AgentCodeSetup.summary(for: agent, state: state))
             setup.setTitle(state == .notInstalled ? "Set Up" : "Remove")
             setup.isEnabled = true
             let description = updateDescription(for: agent, state: state)
-            updateRow?.setDescription(description ?? "")
-            updateRow?.isHidden = description == nil
-            update.isHidden = description == nil
-            update.isEnabled = agent.permitsReplacingEdits || description != nil
+            let shouldShowUpdate = succeeded ? description != nil : updateWasVisible
+            let focusedAction = setupWasFocused ? setup : (updateWasFocused ? update : nil)
+            let shouldRestoreFocus = focusedAction.map { setup.window?.firstResponder === $0 } ?? false
+            let focusTarget = focusedAction === update && shouldShowUpdate ? update : setup
+            if shouldRestoreFocus { setup.window?.makeFirstResponder(focusTarget) }
+            updateRow?.setDescription(shouldShowUpdate ? (description ?? "") : "")
+            updateRow?.isHidden = !shouldShowUpdate
+            update.isHidden = !shouldShowUpdate
+            update.isEnabled = shouldShowUpdate && (agent.permitsReplacingEdits || description != nil)
+            if shouldRestoreFocus {
+                let revealTarget = shouldShowUpdate && focusTarget === update ? update : setup
+                KeyboardFocus.reveal(revealTarget, among: detailStops())
+            }
         }
     }
 

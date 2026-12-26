@@ -13,6 +13,7 @@ class SettingsFormSection: ResettableSettingsSection {
     private weak var footerHintLabel: NSTextField?
     private var renderedRows: [LayoutRow] = []
     private var stops: [NSView] = []
+    private var unavailableFocusStops: Set<ObjectIdentifier> = []
     private var controlForKey: [String: NSView] = [:]
     private var scalarKeys: [String] = []
     private var refreshers: [() -> Void] = []
@@ -32,6 +33,7 @@ class SettingsFormSection: ResettableSettingsSection {
     func makeDetailView() -> NSView {
         renderedRows = []
         stops = []
+        unavailableFocusStops = []
         controlForKey = [:]
         scalarKeys = []
         refreshers = []
@@ -71,7 +73,15 @@ class SettingsFormSection: ResettableSettingsSection {
         return scroll
     }
 
-    func detailStops() -> [NSView] { stops.filter { !$0.isHidden } }
+    func detailStops() -> [NSView] { stops.filter { isAvailableFocusStop($0) } }
+
+    func setFocusStopAvailable(_ view: NSView, _ available: Bool) {
+        if available {
+            unavailableFocusStops.remove(ObjectIdentifier(view))
+        } else {
+            unavailableFocusStops.insert(ObjectIdentifier(view))
+        }
+    }
 
     func reapplyTheme() {
         footerHintLabel?.textColor = Theme.current.chrome.ink(.muted)
@@ -454,18 +464,18 @@ class SettingsFormSection: ResettableSettingsSection {
     }
 
     private func moveFocus(_ delta: Int) {
-        let visible = stops.filter { !$0.isHidden }
-        let window = visible.first?.window
-        let anchor = visible.firstIndex { KeyboardFocus.isFocused($0, in: window) }
+        let visible = stops.filter { isAvailableFocusStop($0) }
+        let window = stops.first?.window
+        let anchor = focusAnchor(in: stops, visible: visible, delta: delta, window: window)
         SettingsDetail.moveFocus(stops: visible, from: anchor, delta: delta) { [renderedRows] target in
             renderedRows.first { target.isDescendant(of: $0) } ?? target
         }
     }
 
     private func moveTab(_ delta: Int) {
-        let visible = stops.filter { !$0.isHidden }
-        let window = visible.first?.window
-        let anchor = visible.firstIndex { KeyboardFocus.isFocused($0, in: window) }
+        let visible = stops.filter { isAvailableFocusStop($0) }
+        let window = stops.first?.window
+        let anchor = focusAnchor(in: stops, visible: visible, delta: delta, window: window)
         if delta < 0, anchor == 0 {
             onExitToNav?()
             return
@@ -473,6 +483,24 @@ class SettingsFormSection: ResettableSettingsSection {
         SettingsDetail.moveFocus(stops: visible, from: anchor, delta: delta, wrap: true) { [renderedRows] target in
             renderedRows.first { target.isDescendant(of: $0) } ?? target
         }
+    }
+
+    private func isAvailableFocusStop(_ view: NSView) -> Bool {
+        !view.isHidden && !unavailableFocusStops.contains(ObjectIdentifier(view))
+            && (view as? NSControl)?.isEnabled != false
+    }
+
+    static func focusAnchorIndex(available: [Bool], current: Int, delta: Int) -> Int? {
+        guard available.indices.contains(current) else { return nil }
+        let before = available[..<current].filter { $0 }.count
+        return delta > 0 ? before - 1 : before
+    }
+
+    private func focusAnchor(in all: [NSView], visible: [NSView], delta: Int, window: NSWindow?) -> Int? {
+        if let anchor = visible.firstIndex(where: { KeyboardFocus.isFocused($0, in: window) }) { return anchor }
+        guard let current = all.firstIndex(where: { KeyboardFocus.isFocused($0, in: window) }) else { return nil }
+        return Self.focusAnchorIndex(
+            available: all.map(isAvailableFocusStop), current: current, delta: delta)
     }
 
     func rowFor(_ key: String) -> LayoutRow? {
