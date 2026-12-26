@@ -56,7 +56,9 @@ final class WindowFormsCoordinator {
                     owner?.closeModal()
                     return true
                 },
-                onAddWorkspace: { [weak self] in self?.openAddWorkspaceForm() },
+                onAddWorkspace: { [weak self, weak owner] in
+                    self?.openWorkspaceForm(editing: nil, returningTo: { [weak owner] in owner?.closeModal() })
+                },
                 onNewWorkspace: { [weak owner] in owner?.workspacesCoordinator.newWorkspace(named: $0) },
                 machines: owner.listMachines?() ?? [], newerLayout: owner.newerLayoutMachines?() ?? [],
                 loadMachineWorkspaces: { [weak owner] machine, done in
@@ -67,6 +69,9 @@ final class WindowFormsCoordinator {
                 onOpenOnMachine: { [weak owner] in owner?.workspacesCoordinator.openWorkspace(on: $0, config: $1) },
                 onCreateWorktree: { [weak self] in self?.createWorktreeFromPicker() },
                 onRemoveWorktree: { [weak self] in self?.removeSelectedWorktreeInPicker() },
+                onEdit: { [weak self] in
+                    self?.openWorkspaceForm(editing: $0, returningTo: { [weak self] in self?.reopenRepoPicker() })
+                },
                 onRename: { [weak owner] id in
                     owner?.closeModal()
                     owner?.openRenameWorkspace(id)
@@ -116,17 +121,12 @@ final class WindowFormsCoordinator {
         owner.presentModal(picker, kind: .agentPicker)
     }
 
-    private func openAddWorkspaceForm() {
-        openWorkspaceForm(editing: nil, returningTo: { [weak owner] in owner?.closeModal() })
-    }
-
     private func createWorktreeFromPicker() {
         guard let picker = owner.modal?.overlay as? RepoPickerOverlay, let target = picker.createTarget
         else { return }
         owner.closeModal()
-        presentNewWorktree(
-            target, onCancel: { [weak self] in self?.reopenRepoPicker() },
-            afterEdit: { [weak self] in self?.reopenRepoPicker() })
+        let reopenPicker: () -> Void = { [weak self] in self?.reopenRepoPicker() }
+        presentNewWorktree(target, onCancel: reopenPicker, afterEdit: reopenPicker)
     }
 
     func createWorktreeFromSidebar(_ row: SidebarRowID) {
