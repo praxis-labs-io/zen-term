@@ -72,7 +72,8 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
     func owns(_ chord: Chord) -> Bool {
         let section = sections[selectedIndex]
-        return chord == ModalShell.submitChord && (section.landing == .support || section.protectsDraftOnNavigation)
+        return (section as? EditingSettingsSection)?.owns(chord) == true
+            || chord == ModalShell.submitChord && (section.landing == .support || section.protectsDraftOnNavigation)
     }
 
     func handle(_ chord: ReservedChord) -> Bool {
@@ -86,6 +87,9 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         }
         if chord == .reportIssue, !isShowingOverlaidCard {
             show(landing: .support)
+            return true
+        }
+        if !isShowingOverlaidCard, (sections[selectedIndex] as? EditingSettingsSection)?.handle(chord) == true {
             return true
         }
         return false
@@ -466,7 +470,8 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     }
 
     private func openSearchResult(_ result: SettingsSearchResult) {
-        guard let index = sections.firstIndex(where: { $0.landing == result.page }) else { return }
+        let destination = SettingsSearch.destination(for: result)
+        guard let index = sections.firstIndex(where: { $0.landing == destination.page }) else { return }
         searchField.field.resignFirstResponder()
         searchQuery = ""
         searchField.setText("")

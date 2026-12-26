@@ -34,9 +34,9 @@ struct SettingsSearchTests {
     }
 
     @Test func openingAResultResolvesItsPageAndFocusKey() {
-        let result = SettingsSearch.result(at: 0, for: "font")
-        #expect(result?.page == .terminal)
-        #expect(result?.row.focusKey == "font-family")
-        #expect(SettingsSearch.result(at: 999, for: "font") == nil)
+        let result = SettingsSearch.results(for: "font").first!
+        let destination = SettingsSearch.destination(for: result)
+        #expect(destination.page == .terminal)
+        #expect(destination.focusKey == "font-family")
     }
 }

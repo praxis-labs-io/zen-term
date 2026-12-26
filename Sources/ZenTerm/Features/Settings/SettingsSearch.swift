@@ -33,8 +33,7 @@ enum SettingsSearch {
         }
     }
 
-    static func result(at index: Int, for query: String) -> SettingsSearchResult? {
-        let results = results(for: query)
-        return results.indices.contains(index) ? results[index] : nil
+    static func destination(for result: SettingsSearchResult) -> (page: SettingsLanding, focusKey: String) {
+        (result.page, result.row.focusKey)
     }
 }

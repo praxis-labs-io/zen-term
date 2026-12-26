@@ -6,6 +6,7 @@ final class SettingsEditorPage {
     let exitToNav: () -> Void
     let header: NSView
     private(set) var footer: ModalActionBar?
+    private(set) var footerView: NSView?
     private(set) var body: NSView?
 
     init(
@@ -21,7 +22,12 @@ final class SettingsEditorPage {
     }
 
     func install(fields: [NSView], footer: ModalActionBar) {
+        install(fields: fields, footerView: FormCard.insetRow(footer), footer: footer)
+    }
+
+    func install(fields: [NSView], footerView: NSView, footer: ModalActionBar? = nil) {
         self.footer = footer
+        self.footerView = footerView
         let content = FormCard.verticalStack(fields, spacing: ChromeMetrics.Spacing.modalSectionGap)
         content.detachesHiddenViews = true
         content.translatesAutoresizingMaskIntoConstraints = false
