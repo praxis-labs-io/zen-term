@@ -259,7 +259,7 @@ struct MachineFormOverlayTests {
         #expect(MachineFormOverlay.stop(after: remove, by: -1, in: stops) === name)
     }
 
-    @Test func focusingAnActionThatCannotBePressed_landsWhereTabWould() {
+    @Test func focusingAnActionThatCannotBePressed_fallsBackToTheName_notOnToRemove() {
         let name = NSTextField()
         let action = AppButton(title: "Reconnect", variant: .muted)
         let remove = AppButton(title: "Remove", variant: .destructive)
@@ -270,7 +270,7 @@ struct MachineFormOverlayTests {
 
         action.isEnabled = false
 
-        #expect(MachineFormOverlay.stop(at: action, in: stops) === remove)
+        #expect(MachineFormOverlay.stop(at: action, in: stops) === name)
     }
 
     @Test func reconnect_saysItIsReconnecting_thenHowItEnded_andLeavesSaveLive() throws {
