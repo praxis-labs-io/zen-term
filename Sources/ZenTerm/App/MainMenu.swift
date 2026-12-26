@@ -67,6 +67,9 @@ enum MainMenu {
                 action: #selector(OnboardingPreviewCommand.show(_:)),
                 keyEquivalent: ""
             ).target = OnboardingPreviewCommand.shared
+            debugMenu.addItem(
+                withTitle: "Optimized Animation", action: #selector(AppDelegate.toggleMotionStyle(_:)),
+                keyEquivalent: "")
             let simulatorItem = debugMenu.addItem(withTitle: "Update Simulator", action: nil, keyEquivalent: "")
             let simulatorMenu = NSMenu(title: "Update Simulator")
             simulatorItem.submenu = simulatorMenu

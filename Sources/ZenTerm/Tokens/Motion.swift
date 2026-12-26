@@ -17,12 +17,21 @@ enum Motion {
         }
     }
 
-    static let pageSlideDuration: CFTimeInterval = 0.28
+    enum Style { case current, optimized }
+
+    static var style: Style = .optimized
+    private static func paced(_ current: CFTimeInterval, _ optimized: CFTimeInterval) -> CFTimeInterval {
+        style == .current ? current : optimized
+    }
+
+    static var pageSlideDuration: CFTimeInterval { paced(0.28, 0.2) }
+    static var drawerCloseDuration: CFTimeInterval { paced(0.28, leaveDuration) }
+    static let leaveDuration: CFTimeInterval = 0.18
     static let landingTiming = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
     static let easeOutTiming = CAMediaTimingFunction(name: .easeOut)
     static let loopDuration: CFTimeInterval = 0.9
-    static let fadeDuration: CFTimeInterval = 0.18
-    static let entranceFadeDuration: CFTimeInterval = 0.11
+    static var fadeDuration: CFTimeInterval { paced(0.18, 0.12) }
+    static var entranceFadeDuration: CFTimeInterval { paced(0.11, 0.12) }
     static let hoverIntent: TimeInterval = 0.45
     static let settingsNavSettle: TimeInterval = 0.1
     static let dragHold: TimeInterval = 1
@@ -200,7 +209,7 @@ enum Motion {
     static func drawerSlide(
         panel: NSView, opening: Bool, parkOffset: CGVector,
         animate: [(constraint: NSLayoutConstraint, to: CGFloat)], in root: NSView,
-        beforeSlide: () -> Void, completion: @escaping () -> Void
+        duration: CFTimeInterval = pageSlideDuration, beforeSlide: () -> Void, completion: @escaping () -> Void
     ) {
         let slideStarts = animate.map(\.constraint.constant)
         for (constraint, target) in animate { constraint.constant = target }
@@ -218,12 +227,12 @@ enum Motion {
         slideAnim.fromValue = NSValue(
             caTransform3D: interrupted ?? (opening ? parked : CATransform3DIdentity))
         slideAnim.toValue = NSValue(caTransform3D: restT)
-        slideAnim.duration = pageSlideDuration
+        slideAnim.duration = duration
         slideAnim.timingFunction = landingTiming
 
         NSAnimationContext.runAnimationGroup(
             { ctx in
-                ctx.duration = pageSlideDuration
+                ctx.duration = duration
                 ctx.timingFunction = landingTiming
                 for (constraint, target) in animate { constraint.animator().constant = target }
                 panel.layer?.add(slideAnim, forKey: key(drawerSlideKeyPath))

@@ -946,6 +946,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             ComponentGalleryWindow.shared.show()
         }
 
+        @objc func toggleMotionStyle(_ sender: NSMenuItem) {
+            Motion.style = Motion.style == .current ? .optimized : .current
+        }
+
         @objc func simulateUpdate(_ sender: NSMenuItem) {
             guard let scenario = UpdateSimulator.Scenario(rawValue: sender.tag) else { return }
             guard let updateSimulator else {
@@ -963,6 +967,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        #if DEBUG
+            if menuItem.action == #selector(toggleMotionStyle(_:)) {
+                menuItem.state = Motion.style == .optimized ? .on : .off
+            }
+        #endif
         switch menuItem.action {
         case #selector(reportAnIssue(_:)), #selector(exportDiagnostics(_:)):
             return keyController() != nil

@@ -1830,6 +1830,7 @@ final class TabController: NSObject {
     ) {
         Motion.drawerSlide(
             panel: panel, opening: opening, parkOffset: parkOffset, animate: animate, in: content,
+            duration: opening ? Motion.pageSlideDuration : Motion.drawerCloseDuration,
             beforeSlide: { [weak self] in self?.beginDrawerSlide() },
             completion: { [weak self] in
                 guard let self else { return }
