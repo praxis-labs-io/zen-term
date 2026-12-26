@@ -68,7 +68,7 @@ class SettingsFormSection: ResettableSettingsSection {
         footer = ModalActionBar(leading: [resetAllButton], trailing: [hint, resetAllMessage].compactMap { $0 })
         stops.append(resetAllButton)
 
-        let scroll = SettingsDetail.scroll(for: stack)
+        let scroll = SettingsDetail.scroll(for: stack, outset: SettingsDetail.listOutset)
         refreshRows()
         return scroll
     }
@@ -506,6 +506,14 @@ class SettingsFormSection: ResettableSettingsSection {
         guard let current = all.firstIndex(where: { KeyboardFocus.isFocused($0, in: window) }) else { return nil }
         return Self.focusAnchorIndex(
             available: all.map(isAvailableFocusStop), current: current, delta: delta)
+    }
+
+    func focusRow(_ row: SettingsRowDescription) {
+        guard let target = rowFor(row.focusKey) ?? row.settingKey.flatMap(rowFor) else { return }
+        if let stop = detailStops().first(where: { $0.isDescendant(of: target) }) {
+            stop.window?.makeFirstResponder(stop)
+        }
+        KeyboardFocus.reveal(target, among: renderedRows)
     }
 
     func rowFor(_ key: String) -> LayoutRow? {

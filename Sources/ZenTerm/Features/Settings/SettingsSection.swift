@@ -17,6 +17,7 @@ protocol SettingsSection: AnyObject {
     var onExitToNav: (() -> Void)? { get set }
     func makeDetailView() -> NSView
     func detailStops() -> [NSView]
+    func focusRow(_ row: SettingsRowDescription)
     func sectionWillHide()
     func sectionWillDismiss()
     func reapplyTheme()
@@ -26,6 +27,7 @@ protocol EditingSettingsSection: SettingsSection {
     var owner: SettingsOverlay? { get set }
     var page: SettingsEditorPage? { get }
     func finishEditing()
+    func openAddFromSearch()
     func owns(_ chord: Chord) -> Bool
     func handle(_ chord: ReservedChord) -> Bool
     func performKeyEquivalent(with event: NSEvent) -> Bool
@@ -78,6 +80,11 @@ extension SettingsSection {
     var detailFooterView: NSView? { nil }
     var isShowingOverlaidCard: Bool { false }
     func handleEscape() -> Bool { false }
+    func focusRow(_ row: SettingsRowDescription) {
+        guard let target = detailStops().first else { return }
+        target.window?.makeFirstResponder(target)
+        KeyboardFocus.reveal(target, among: detailStops())
+    }
     var protectsDraftOnNavigation: Bool { false }
     var isBusy: Bool { false }
     var onDetailChromeChange: (() -> Void)? {

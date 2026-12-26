@@ -1,5 +1,5 @@
 // The Settings section a config problem or a command opens on.
-enum SettingsLanding {
+enum SettingsLanding: Equatable {
     case top, tools, workspaces, terminal, appearance, general, agents, shortcuts, machines, support
 
     init(_ scope: ConfigDiagnostic.Scope) {
@@ -45,7 +45,7 @@ enum SettingsLanding {
 }
 
 enum SettingsRowIndex {
-    private static let pages: [(SettingsLanding, [SettingsRowDescription])] = [
+    static let pages: [(SettingsLanding, [SettingsRowDescription])] = [
         (.appearance, SettingsAppearanceSection.rowDescriptions),
         (.general, SettingsGeneralSection.rowDescriptions),
         (.agents, SettingsAgentsSection.rowDescriptions),

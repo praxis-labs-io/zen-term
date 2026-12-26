@@ -121,11 +121,17 @@ final class SettingsSupportSection: SettingsSection {
         let environment = SettingsGroup(title: "Environment")
         environment.contentStack.addArrangedSubview(envText)
         envText.widthAnchor.constraint(equalTo: environment.contentStack.widthAnchor).isActive = true
-        let body = FormCard.verticalStack(
-            [titleGroup, whatGroup, environment, envNote, errorLabel], spacing: SettingsDetail.groupGap)
+        let body = NSStackView(views: [titleGroup, whatGroup, environment, envNote, errorLabel])
+        body.orientation = .vertical
+        body.alignment = .centerX
+        body.spacing = SettingsDetail.groupGap
+        environment.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
+        for field in [titleGroup, whatGroup, envNote, errorLabel] {
+            SettingsDetail.pinToListContent(field, in: body)
+        }
         body.setCustomSpacing(ChromeMetrics.Spacing.s6, after: environment)
         body.translatesAutoresizingMaskIntoConstraints = false
-        let scroll = SettingsDetail.scroll(for: body)
+        let scroll = SettingsDetail.scroll(for: body, outset: SettingsDetail.listOutset)
         detail = scroll
         return scroll
     }
@@ -134,6 +140,21 @@ final class SettingsSupportSection: SettingsSection {
         var stops: [NSView] = [titleField.field, whatHappened.textView, exportButton]
         if openButton.isEnabled { stops.append(openButton) }
         return stops
+    }
+    func focusRow(_ row: SettingsRowDescription) {
+        let target: NSView?
+        if row.focusKey == "title" {
+            target = titleField.field
+        } else if row.focusKey == "what-happened" {
+            target = whatHappened.textView
+        } else if row.focusKey == "environment" {
+            target = envText
+        } else {
+            target = nil
+        }
+        guard let target else { return }
+        target.window?.makeFirstResponder(target)
+        KeyboardFocus.reveal(target, among: detailStops())
     }
     func sectionWillHide() {}
     func sectionWillDismiss() {

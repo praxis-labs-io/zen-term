@@ -74,6 +74,11 @@ final class SettingsMachinesSection: EditingSettingsSection {
         local == nil ? (editor?.stops ?? adding?.stops ?? list.detailStops()) : localStops
     }
 
+    func openAddFromSearch() {
+        guard let cards else { return }
+        add(cards)
+    }
+
     func sectionWillHide() {
         editor?.stopLogin()
         adding?.stopIfNeeded()
