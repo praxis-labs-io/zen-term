@@ -12,7 +12,7 @@ struct CollapsedSidebarLeadListTests {
     {
         SidebarRowItem(
             id: .ghost(name), variant: nested ? .nested(.workspaceWorktree) : .leading(.workspace), name: name,
-            detail: detail, number: nil, isActive: current, makesWorktrees: false)
+            detail: detail, number: nil, isActive: current, actions: [])
     }
 
     private struct Opened {

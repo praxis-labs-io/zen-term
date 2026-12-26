@@ -54,6 +54,22 @@ struct ToolFloatSlotTests {
         widthFraction: 0.85, heightFraction: 0.85, requiresGitRepo: false, persist: .window,
         toggle: Chord(command: true, shift: true, key: "b"))
 
+    @Test func endingAHiddenFloat_endsItAlone_andLeavesTheOneOnScreen() throws {
+        let slot = Slot()
+        slot.floats.toggle(Self.btop)
+        slot.floats.toggle(Self.btop)
+        let hidden = try #require(slot.floats.surfaceID("btop"))
+        slot.floats.toggle(.scratch)
+        let restores = slot.focusRestores
+
+        slot.floats.end(hidden)
+
+        #expect(slot.spawned.map(\.closer) == [.user, nil])
+        #expect(slot.floats.showsScratch)
+        #expect(slot.focusRestores == restores, "the keyboard stays where it was")
+        #expect(slot.floats.surfaceID("btop") == nil)
+    }
+
     @Test func aWindowFloatIsOneInstanceSharedAcrossTabs() {
         let slot = Slot()
         slot.floats.toggle(Self.btop)

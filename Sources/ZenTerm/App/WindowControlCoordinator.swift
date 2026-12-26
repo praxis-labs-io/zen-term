@@ -362,16 +362,27 @@ final class WindowControlCoordinator {
         return TerminalAddress.machine(of: at) == workspace(of: tab)?.machineID.map(MachineNames.name)
     }
 
-    func dockShownFloat() {
-        let shown = owner.floats.shownPaneSurface
-        let floats = owner.activeWorkspace.activeID.flatMap { id in owner.controller(id).map { (id, $0.paneHandles) } }
-        guard let shown, let (tab, panes) = floats,
-            let pane = panes.first(where: { $0.location == .float && $0.surfaceID == shown })
-        else { return owner.toasts.show(FloatDock.Refusal.notAgentFloat.toast) }
+    private func agentFloat(_ surface: SurfaceID?) -> (tab: TabID, pane: PaneHandle)? {
+        surface.flatMap { surface in pane { $0.location == .float && $0.surfaceID == surface } }
+    }
+
+    func canDock(float surface: SurfaceID) -> Bool {
+        guard let (tab, pane) = agentFloat(surface), let terminal = pane.surface else { return false }
+        return runsOnWorkspaceMachine(terminal, in: tab)
+    }
+
+    func dockShownFloat() { dock(float: owner.floats.shownPaneSurface) }
+
+    // A hidden float can sit in another tab, or behind the float on screen. Docking it leaves the keyboard there.
+    func dock(float surface: SurfaceID?) {
+        guard let (tab, pane) = agentFloat(surface) else {
+            return owner.toasts.show(FloatDock.Refusal.notAgentFloat.toast)
+        }
         Task { [weak owner] in
             let refusal = await owner?.controlCoordinator.dockFloat(pane.token, in: tab)
             guard let owner, !owner.didTearDown else { return }
             if let refusal { return owner.toasts.show(refusal.toast) }
+            guard owner.activeWorkspace.activeID == tab, !owner.floats.isOpen, !owner.forms.hasCard else { return }
             owner.controller(tab)?.focusPane(token: pane.token)
         }
     }
@@ -433,9 +444,10 @@ final class WindowControlCoordinator {
         agent surface: SurfaceID, refusing action: OfflineMachineGate.Action = .closeAgent,
         over picker: PaletteOverlay? = nil
     ) {
-        guard let found = pane(where: { $0.surfaceID == surface }), found.pane.drawer == nil,
-            let c = owner.controller(found.tab)
-        else { return }
+        guard let found = pane(where: { $0.surfaceID == surface }) else {
+            return requestCloseToolFloat(surface, refusing: action, over: picker)
+        }
+        guard let c = owner.controller(found.tab) else { return }
         let lastPane = c.isSinglePane && found.pane.location == .tree
         owner.confirmClosing(found.pane, in: found.tab, lastPane: lastPane, refusing: action, over: picker) {
             [weak self] in
@@ -443,6 +455,25 @@ final class WindowControlCoordinator {
             else { return }
             self.removePane(live.pane.token, in: live.tab, by: .user)
         }
+    }
+
+    // A window's tool float belongs to no workspace, so no offline machine refuses its close.
+    private func requestCloseToolFloat(
+        _ surface: SurfaceID, refusing action: OfflineMachineGate.Action, over picker: PaletteOverlay?
+    ) {
+        let workspace = owner.floats.float(of: surface)?.tab.flatMap { owner.workspace(of: $0) }
+        guard !owner.offline.refuses(workspace, action) else { return }
+        let end = owner.offline.rechecking(workspace, action) { [weak owner] in owner?.floats.end(surface) }
+        confirmEnding(owner.floats.surface(surface), over: picker, end: end)
+    }
+
+    // A tool float is no pane, so it has no children and its own program is all a close can stop.
+    func confirmEnding(_ surface: TerminalSurface?, over picker: PaletteOverlay? = nil, end: @escaping () -> Void) {
+        guard let surface, surface.isBusy else { return end() }
+        let prompt = CloseWarning.prompt(
+            closing: .float(running: PaneCanvasController.runningProgram(in: surface)))
+        if let picker { return picker.presentConfirm(prompt, onConfirm: end) }
+        owner.forms.presentConfirm(prompt, onConfirm: end)
     }
 
     func closeStakes(atPath path: URL) -> CloseStakes {
