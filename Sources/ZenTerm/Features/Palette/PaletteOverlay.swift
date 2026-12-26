@@ -131,10 +131,8 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     // A detached list has no viewport to scroll into, so its reveal waits for the presented layout.
     private var revealsOnPresent = false
     private lazy var fillSlide = RowFillSlide(host: rowsStack)
-    private(set) lazy var transition = PaletteTransition(in: stage)
+    private(set) lazy var transition = PaletteTransition(in: card)
     private let contents = NSStackView()
-    // Clips a switch to the card, whose own layer draws a shadow and cannot.
-    private let stage = NSView()
     // Set as the panel takes another's place. Read it through `isStillSwitching`, which ends it with the motion.
     private var isSwitching = false
     var isResizingList: Bool { listHeight.constant != requestedListHeight }
@@ -190,18 +188,9 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         stack.orientation = .vertical
         stack.spacing = 0
         stack.alignment = .leading
-        stage.wantsLayer = true
-        stage.layer?.cornerRadius = ChromeMetrics.Radius.surface
-        stage.layer?.masksToBounds = true
-        embed(stage)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        stage.addSubview(stack)
+        embed(stack)
 
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: stage.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: stage.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: stage.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: stage.bottomAnchor),
             searchRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
             searchRow.heightAnchor.constraint(equalToConstant: Self.searchRowHeight),
             divider.widthAnchor.constraint(equalTo: stack.widthAnchor),
@@ -695,28 +684,23 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         fillInRows()
     }
 
-    func takePlace(of previous: PaletteOverlay, forward: Bool = true) {
+    func takePlace(of previous: PaletteOverlay) {
         superview?.layoutSubtreeIfNeeded()
-        guard !Motion.isReduceMotionEnabled() else {
+        guard Motion.style == .current, !Motion.isReduceMotionEnabled() else {
+            Motion.Palette.continueEntrance(of: previous.card, on: card)
             previous.removeFromSuperview()
             revealSelectionOnPresent()
             fillInRows()
             return
         }
         let height = previous.scrollView.frame.height
-        let slides = Motion.style == .optimized
-        let highlight = slides || selectedRow == nil ? nil : previous.releaseSelection()
+        let highlight = selectedRow == nil ? nil : previous.releaseSelection()
         Motion.Palette.continueEntrance(of: previous.card, on: card)
-        previous.releaseContents()
-        if slides {
-            transition.slide(contents, replacing: previous.contents, after: previous.transition, forward: forward)
-        } else {
-            previous.hideSharedParts()
-            transition.dissolveOut(previous.contents, after: previous.transition)
-        }
+        previous.stripShell()
+        transition.dissolveOut(previous.contents, after: previous.transition)
         previous.removeFromSuperview()
         revealSelectionOnPresent()
-        if !slides { transition.dissolveIn(shownRows() + [searchField, footer.pairs]) }
+        transition.dissolveIn(shownRows() + [searchField, footer.pairs])
         resizeList(
             from: height, to: requestedListHeight, animated: true,
             over: Motion.pageSlideDuration, timing: Motion.landingTiming)
@@ -725,15 +709,12 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         fillInRows()
     }
 
-    private func releaseContents() {
+    // Leaves only what differs between two panels, so the parts they share hold still under the dissolve.
+    private func stripShell() {
         actionsMenu.close()
         listHeight.isActive = false
         scrollView.hasVerticalScroller = false
         searchField.refusesFirstResponder = true
-    }
-
-    // Leaves only what differs between two panels, so the parts they share hold still under the dissolve.
-    private func hideSharedParts() {
         for shared in [searchGlyph, divider, footer.hairline] { shared.alphaValue = 0 }
     }
 

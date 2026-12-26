@@ -16,27 +16,7 @@ final class PaletteTransition {
     var arriving: [NSView] { arrivals.allObjects }
     var remnants: [Remnant] { card.subviews.compactMap { $0 as? Remnant } }
 
-    private weak var sliding: NSView?
-
     init(in card: NSView) { self.card = card }
-
-    // Pushes the old panel's contents out as the new ones follow them in, edge to edge, so the card is never empty.
-    func slide(_ contents: NSView, replacing old: NSView, after previous: PaletteTransition, forward: Bool) {
-        let shown = old.layer.map { Motion.shownTranslation(of: $0) } ?? .zero
-        for leaving in previous.remnants { leaving.removeFromSuperview() }
-        let remnant = Remnant()
-        remnant.wantsLayer = true
-        Self.fill(remnant, with: old)
-        old.layer?.removeAllAnimations()
-        Self.fill(card, with: remnant)
-        card.layoutSubtreeIfNeeded()
-        sliding = contents
-        let width = card.bounds.width
-        Motion.slideSwap(
-            incoming: contents, outgoing: remnant, offset: CGVector(dx: forward ? width : -width, dy: 0),
-            resuming: shown
-        ) { [weak remnant] in remnant?.removeFromSuperview() }
-    }
 
     func open(_ views: [NSView]) {
         track(views)
@@ -58,8 +38,6 @@ final class PaletteTransition {
     }
 
     func settle() {
-        sliding?.layer.map { Motion.cancel($0, keyPath: "transform.translation") }
-        sliding = nil
         for view in arriving { Motion.Palette.settle(view) }
         for remnant in remnants { remnant.removeFromSuperview() }
         arrivals.removeAllObjects()

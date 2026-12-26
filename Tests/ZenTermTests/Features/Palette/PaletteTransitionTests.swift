@@ -47,9 +47,12 @@ struct PaletteTransitionTests {
         host.addSubview(picker)
     }
 
-    private func switching(from old: Picker, to next: Picker) {
+    private func switching(from old: Picker, to next: Picker, style: Motion.Style = .current) {
         mount(old)
         mount(next)
+        let kept = Motion.style
+        defer { Motion.style = kept }
+        Motion.style = style
         next.takePlace(of: old)
     }
 
@@ -71,7 +74,7 @@ struct PaletteTransitionTests {
         #expect(delays.max() == Motion.Palette.longestDelay)
     }
 
-    @Test func aSwitch_leavesTheOldContentsLeaving_inTheNewCard() {
+    @Test func aSwitch_leavesTheOldContentsDissolving_inTheNewCard() {
         let old = Picker(["Alpha"])
         let next = Picker(["Beta"])
 
@@ -94,30 +97,15 @@ struct PaletteTransitionTests {
         #expect(remnant.accessibilityChildren()?.isEmpty == true)
     }
 
-    @Test func aSecondSwitch_leavesOnlyTheNewestContentsLeaving() {
+    @Test func aSecondSwitch_carriesWhatWasStillLeaving() {
         let second = Picker(["Beta"])
         let third = Picker(["Gamma"])
         switching(from: Picker(["Alpha"]), to: second)
 
         switching(from: second, to: third)
 
-        #expect(third.transition.remnants.count == 1)
+        #expect(third.transition.remnants.count == 2)
         #expect(second.transition.remnants.isEmpty)
-    }
-
-    @Test(arguments: [true, false])
-    func aSwitch_neverFadesTheOldContents_andSlidesThemTheWayItGoes(forward: Bool) throws {
-        let old = Picker(["Alpha"])
-        let next = Picker(["Beta"])
-        mount(old)
-        mount(next)
-
-        next.takePlace(of: old, forward: forward)
-
-        let layer = try #require(next.transition.remnants.first?.layer)
-        #expect(layer.opacity == 1)
-        #expect(layer.animation(forKey: Motion.key("opacity")) == nil)
-        #expect(forward ? layer.transform.m41 < 0 : layer.transform.m41 > 0)
     }
 
     @Test func aReplacedPicker_isReleased() {
@@ -216,6 +204,18 @@ struct PaletteTransitionTests {
         press(#selector(NSResponder.moveDown(_:)), in: next)
 
         #expect(wasResizing)
+        #expect(!next.isResizingList)
+    }
+
+    @Test func anOptimizedSwitch_isImmediate() {
+        let old = Picker(["Alpha"])
+        let next = Picker(["Beta", "Gamma", "Delta"])
+
+        switching(from: old, to: next, style: .optimized)
+
+        #expect(old.superview == nil)
+        #expect(next.transition.remnants.isEmpty)
+        #expect(next.transition.arriving.isEmpty)
         #expect(!next.isResizingList)
     }
 

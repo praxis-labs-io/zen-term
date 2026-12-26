@@ -4,16 +4,6 @@ enum ModalKind {
     case repoPicker, commandPalette, agentPicker, movePane, moveTab, workspaceForm, settings, toolFloatForm
     case renameTab, renameWorkspace, worktreeForm, machineForm, updateDialog
 
-    // Where each picker sits beside the others, so going back to one slides back.
-    var pickerOrder: Int {
-        switch self {
-        case .commandPalette: return 0
-        case .repoPicker: return 1
-        case .agentPicker: return 2
-        default: return 3
-        }
-    }
-
     var selfToggle: ReservedChord? {
         switch self {
         case .repoPicker: return .toggleRepoPicker

@@ -50,8 +50,8 @@ Fixes come first and are on in both styles.
 8. **Grow popovers from their trigger.**
 9. **Show the next tooltip at once** while one is showing or has just closed.
 10. **Draw the command palette before its hidden rows are built.** On in both styles.
-11. **Lift palette rows in** as one opens. **Slide one palette to another** inside a card that holds still, in the order
-    command palette, workspaces, agents. Nothing fades, so the card is never empty.
+11. **Lift palette rows in** as one opens. **Switch between palettes with no motion.** A crossfade flashed
+    and a slide was worse.
 12. **Set a float down** once it has arrived.
 13. **Move the pill with the canvas.** Its leading edge takes the canvas curve and its trailing edge follows a beat behind.
 14. **Slide the sidebar's list when it shows another machine.** Sideways, in tile order, as tabs move.
