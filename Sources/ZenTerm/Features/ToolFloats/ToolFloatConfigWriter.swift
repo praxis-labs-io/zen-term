@@ -1,6 +1,12 @@
 import Foundation
 
 enum ToolFloatConfigWriter {
+    nonisolated static let goneMessage = "This tool float is no longer in the config."
+
+    private nonisolated struct FloatGone: LocalizedError {
+        var errorDescription: String? { goneMessage }
+    }
+
     static func save(
         originalID: String?, float: ToolFloat, completion: @escaping ConfigFormOverlay.WriteCompletion
     ) {
@@ -11,6 +17,16 @@ enum ToolFloatConfigWriter {
                 floatUpserts: [float], floatRemovals: removals, configRoot: $0)
         } completion: { result in
             completion(Self.message(result, context: "Couldn't save \(float.id) to ZenTerm's config"))
+        }
+    }
+
+    static func hideFromToolbar(id: String, completion: @escaping ConfigFormOverlay.WriteCompletion) {
+        AppConfig.write {
+            guard try ConfigWriter.setField("toolbar", to: "false", ofFloat: id, configRoot: $0) else {
+                throw FloatGone()
+            }
+        } completion: { result in
+            completion(Self.message(result, context: "Couldn't save \(id) to ZenTerm's config"))
         }
     }
 

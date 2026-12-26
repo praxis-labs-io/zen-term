@@ -9,12 +9,14 @@ enum PaneMenu {
     static let closing: [PaneHeader.Control] = [.close, .end]
     private static let hidingDrawer: [PaneHeader.Control] = [.hideBottomDrawer, .hideRightDrawer]
 
-    static func attach(to header: PaneHeader, _ groups: @escaping (PaneHeader) -> [[RowMenu.Item]]) {
+    @discardableResult
+    static func attach(to header: PaneHeader, _ groups: @escaping (PaneHeader) -> [[RowMenu.Item]]) -> RowMenu {
         let menu = RowMenu()
         header.onSecondaryClick = { [weak header] point in
             guard let header else { return }
             menu.open(groups(header), from: header, placement: .atPointer(point))
         }
+        return menu
     }
 
     static func items(_ controls: [PaneHeader.Control], of header: PaneHeader) -> [RowMenu.Item] {
@@ -36,6 +38,10 @@ enum PaneMenu {
         return lead + panes + [hide + items(closing, of: header)]
     }
 
+    static func floatGroups(of header: PaneHeader, lead: [[RowMenu.Item]]) -> [[RowMenu.Item]] {
+        lead + [items([.dock, .moveToLayout], of: header), items([.minimize, .hideScratch] + closing, of: header)]
+    }
+
     static func page(
         offering offered: [PageAction], perform: @escaping (PageAction) -> Void
     ) -> [[RowMenu.Item]] {
@@ -45,6 +51,10 @@ enum PaneMenu {
                 RowMenu.Item(title: action.title, shortcut: nil) { perform(action) }
             }
         }
+    }
+
+    static func page(of page: PageSurface?) -> [[RowMenu.Item]] {
+        Self.page(offering: page?.actions ?? []) { [weak page] in page?.perform($0) }
     }
 
     static func copyPath(_ folder: URL?) -> [RowMenu.Item] {

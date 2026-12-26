@@ -113,6 +113,8 @@ import WorktreeKit
                     [
                         TabController.surfaceFailedToast(descriptor: "A pane"),
                         ToolFloat.scratch.gitGuardToast(pinned: true),
+                        ToolFloat.scratch.hiddenWhileRunningToast,
+                        ToolFloat.hideFailedToast(reason: "The file is read-only."),
                     ]
                 ),
                 (

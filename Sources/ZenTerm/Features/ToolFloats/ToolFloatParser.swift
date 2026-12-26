@@ -36,6 +36,12 @@ enum ToolFloatParser {
         return id.isEmpty ? nil : id
     }
 
+    /// The float a line makes, or nil for one `parseLine` drops.
+    nonisolated static func usableID(fields: [String: String]) -> String? {
+        guard fields["command"]?.isEmpty == false, fields["key"].flatMap(Chord.parse) != nil else { return nil }
+        return identity(fields: fields)
+    }
+
     nonisolated static func fields(_ value: String) -> [String: String] {
         var fields: [String: String] = [:]
         for token in tokenize(value[...]) {
