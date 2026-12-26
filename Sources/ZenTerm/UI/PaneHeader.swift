@@ -451,6 +451,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
     }
 
     override func mouseDown(with event: NSEvent) {
+        guard !takesSecondaryClick(event) else { return }
         dragHandle.press(event, in: window)
         super.mouseDown(with: event)
     }

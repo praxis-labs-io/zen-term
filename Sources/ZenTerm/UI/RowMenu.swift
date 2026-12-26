@@ -30,10 +30,19 @@ final class RowMenu {
             title: item.title, trailing: shortcut.isEmpty ? nil : .keycap(shortcut), isDestructive: item.isDestructive)
     }
 
+    // The open menu that holds the keyboard. `KeyInterceptor` asks it before a chord, a mode or a pane.
+    private static weak var keyHolder: RowMenu?
+
+    static func takesKey(_ event: NSEvent) -> Bool { keyHolder?.takes(event) ?? false }
+
+    // A palette's search field keeps the keyboard and drives its own menu.
+    private let takesKeyboard: Bool
     private var popover: ListPopover?
     private(set) weak var anchor: NSView?
     private var itemViews: [ListRow] = []
     private var highlighted: Int?
+
+    init(takesKeyboard: Bool = true) { self.takesKeyboard = takesKeyboard }
 
     var isOpen: Bool { popover?.isOpen == true }
 
@@ -46,6 +55,7 @@ final class RowMenu {
         placement: ListPopover.Placement = .besideAnchor, highlightingFirst: Bool = false
     ) {
         close()
+        if takesKeyboard { Self.keyHolder?.close() }
         let groups = groups.filter { !$0.isEmpty }
         guard !groups.isEmpty, anchor.window != nil else { return }
         let popover = ListPopover(anchor: anchor, placement: placement)
@@ -69,6 +79,7 @@ final class RowMenu {
         popover.open(rows: rows)
         self.popover = popover
         self.anchor = anchor
+        if takesKeyboard { Self.keyHolder = self }
         hasIssuedCover = true
         onOpenChanged?(true)
         if highlightingFirst { moveHighlight(1) }
@@ -78,6 +89,7 @@ final class RowMenu {
         let hadCover = hasIssuedCover
         hasIssuedCover = false
         defer { if hadCover { onOpenChanged?(false) } }
+        if Self.keyHolder === self { Self.keyHolder = nil }
         popover?.close()
         popover = nil
         anchor = nil
@@ -91,6 +103,20 @@ final class RowMenu {
         guard isOpen, let next = KeyboardFocus.step(from: highlighted, delta: delta, count: itemViews.count)
         else { return }
         highlight(next)
+    }
+
+    // Takes every key typed in its window, the ones it has no use for too, so none acts on the view behind it.
+    private func takes(_ event: NSEvent) -> Bool {
+        guard isOpen, let window = anchor?.window, event.windowNumber == window.windowNumber else { return false }
+        guard KeyboardFocus.isUnmodified(event) else { return true }
+        switch KeyboardFocus.key(for: event) {
+        case .up: moveHighlight(-1)
+        case .down: moveHighlight(1)
+        case .escape: close()
+        case .activate where KeyboardFocus.isReturn(event) && !event.isARepeat: _ = chooseHighlighted()
+        default: break
+        }
+        return true
     }
 
     var highlightedTitle: String? { highlighted.map { itemViews[$0].title } }

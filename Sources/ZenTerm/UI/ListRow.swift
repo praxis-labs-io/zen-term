@@ -78,7 +78,6 @@ class ListRow: ControlView, ThemeReapplying {
     private weak var subtitleLine: NSTextField?
     private let subtitleTip = TooltipHost(label: "")
     var onChoose: () -> Void
-    var onSecondaryClick: (() -> Void)?
     var onSpace: (() -> Void)?
     // The pointer moves a list's cursor instead of filling its own row, or two rows would look chosen.
     var onPointerEnter: (() -> Void)? {
@@ -637,19 +636,13 @@ class ListRow: ControlView, ThemeReapplying {
 
     override func mouseDown(with event: NSEvent) {
         TooltipPresenter.shared.dismiss()
-        if event.modifierFlags.contains(.control), let onSecondaryClick { return onSecondaryClick() }
+        guard !takesSecondaryClick(event) else { return }
         isPressed = true
         if focusesOnClick { window?.makeFirstResponder(self) }
     }
 
     // A press that became a drag is no click, wherever it is released.
     func abandonPress() { isPressed = false }
-
-    override func rightMouseDown(with event: NSEvent) {
-        guard let onSecondaryClick else { return super.rightMouseDown(with: event) }
-        TooltipPresenter.shared.dismiss()
-        onSecondaryClick()
-    }
 
     override func keyDown(with event: NSEvent) {
         guard let onSpace, KeyboardFocus.key(for: event) == .activate, KeyboardFocus.isSpace(event) else {

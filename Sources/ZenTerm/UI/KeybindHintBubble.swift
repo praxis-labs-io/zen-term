@@ -108,7 +108,7 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
 
     func place(near anchor: NSView, placement: ListPopover.Placement = .besideAnchor) {
         switch placement {
-        case .besideAnchor:
+        case .besideAnchor, .atPointer:
             self.anchor = anchor
             reposition()
         case .aboveTrailing(_, let inset):
