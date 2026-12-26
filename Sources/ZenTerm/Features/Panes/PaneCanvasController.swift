@@ -551,7 +551,6 @@ final class PaneCanvasController: NSObject {
         zoomedLeaf = nil
         rebuildIfCollapsing()
         focus(tree.focusedLeaf, announces: false)
-        canvasView.layoutSubtreeIfNeeded()
     }
 
     private func rebuildIfCollapsing() {

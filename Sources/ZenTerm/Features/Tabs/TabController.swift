@@ -1158,7 +1158,7 @@ final class TabController: NSObject {
 
     func toggleDrawer(_ edge: DrawerEdge) {
         if isZoomed, zoomedPanel != .drawer(edge) {
-            return flyingZoom(of: drawers[edge]?.token) { zoomDrawer(edge) }
+            return zoomDrawer(edge)
         }
         exitZoomIfNeeded(animated: false)
         let opening = !openDrawers.contains(edge)
@@ -1500,7 +1500,8 @@ final class TabController: NSObject {
         return true
     }
 
-    // In Focus Mode a drawer open behind the zoom looks closed, so either one comes up zoomed.
+    // In Focus Mode a drawer open behind the zoom looks closed, so either one comes up zoomed. Nothing flies: it has
+    // no place on screen to come from.
     private func zoomDrawer(_ edge: DrawerEdge) {
         let fromPane = zoomedPanel == .pane
         setDrawer(edge, open: true)
