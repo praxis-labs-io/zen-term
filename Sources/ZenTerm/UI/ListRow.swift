@@ -497,6 +497,8 @@ class ListRow: ControlView, ThemeReapplying {
 
     func refreshFill() { easeFill(restingFill) }
 
+    func snapRestingFill() { snapFill(restingFill) }
+
     // The slide takes over this row's fill where it stands, so a fill that looks unchanged over it can cut to it.
     func passFillToSlide(_ slid: CGColor) {
         let resting = restingFill

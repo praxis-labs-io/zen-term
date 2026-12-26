@@ -11,7 +11,7 @@ extension Motion {
 
         static func arrive(_ view: NSView, order: Int) {
             view.wantsLayer = true
-            guard !Motion.isReduceMotionEnabled(), let layer = view.layer else { return }
+            guard !Motion.isReduceMotionEnabled(), Motion.style == .current, let layer = view.layer else { return }
             let below: CGFloat = view.superview?.isFlipped == true ? 1 : -1
             let slide = CABasicAnimation(keyPath: "transform.translation")
             let offset = NSSize(width: -ChromeMetrics.Spacing.s6, height: below * ChromeMetrics.Spacing.s8)

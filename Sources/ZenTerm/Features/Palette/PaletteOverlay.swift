@@ -531,7 +531,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         else { return }
         selected = selectable[next]
         selectionIsDefault = false
-        updateHighlight()
+        moveHighlight()
         fillSlide.holdInViewport { scrollSelectedToVisible(travelling: delta < 0 ? .up : .down) }
     }
 
@@ -540,11 +540,17 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         guard index != selected, laidOutRows.indices.contains(index), isSelectable(at: index) else { return }
         selected = index
         selectionIsDefault = false
-        updateHighlight()
+        moveHighlight()
     }
 
     private func firstSelectableIndex() -> Int {
         (0..<laidOutRows.count).first { isSelectable(at: $0) } ?? 0
+    }
+
+    private func moveHighlight() {
+        guard Motion.style == .optimized else { return updateHighlight() }
+        fillSlide.placeInPlace(updateHighlight)
+        for case let row as ListRow in rowViews { row.snapRestingFill() }
     }
 
     private func updateHighlight() {
