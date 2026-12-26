@@ -7,7 +7,9 @@ final class KeepAwakeToastTests: XCTestCase {
     private let ended: [KeepAwake.Release] = [
         .agentsFinished, .timeUp(30 * 60), .timeUp(60 * 60), .timeUp(2 * 60 * 60), .battery(percent: 9),
     ]
-    private let refused: [KeepAwake.Refusal] = [.nothingWorking, .battery(percent: 8, stop: 10)]
+    private let refused: [KeepAwake.Refusal] = [
+        .nothingWorking, .battery(percent: 8, stop: 10), .system, .display,
+    ]
 
     func test_eachRelease_namesItsCause() {
         let messages = ended.map { KeepAwakeToasts.ended($0).message }
@@ -37,12 +39,19 @@ final class KeepAwakeToastTests: XCTestCase {
     }
 
     func test_aHoldThatNeverStarted_isNotCalledEnded() {
-        for refusal in refused {
+        for refusal in refused where refusal != .display {
             XCTAssertEqual(KeepAwakeToasts.refused(refusal).title, "Keep Awake Didn't Start")
         }
         XCTAssertEqual(
             KeepAwakeToasts.refused(.battery(percent: 8, stop: 10)).message,
             "Battery is at 8%, below the 10% stop.")
+        XCTAssertEqual(KeepAwakeToasts.refused(.system).message, "macOS refused to keep your Mac awake.")
+    }
+
+    func test_aRefusedDisplay_saysTheMacStaysAwake() {
+        XCTAssertEqual(KeepAwakeToasts.refused(.display).title, "Display Can Sleep")
+        XCTAssertEqual(
+            KeepAwakeToasts.refused(.display).message, "macOS refused to keep it on.\nYour Mac stays awake.")
     }
 
     func test_copy_fitsTheToastWithoutWrapping() {
