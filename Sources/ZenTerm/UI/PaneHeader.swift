@@ -43,11 +43,11 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .dock: return .dockFloat
             case .moveToLayout: return .movePaneToLayout
             case .moveToFloat: return .movePaneToFloat
-            case .close: return .closePane
+            case .close, .minimize: return .closePane
             case .hideBottomDrawer: return DrawerEdge.bottom.toggleChord
             case .hideRightDrawer: return DrawerEdge.right.toggleChord
             case .hideScratch: return .toggleToolFloat(ToolFloat.scratch.id)
-            case .minimize, .end, .back, .reload: return nil
+            case .end, .back, .reload: return nil
             }
         }
 
@@ -64,11 +64,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         }
 
         var shortcut: String? {
-            switch self {
-            case .minimize: return CommandCatalog.spec(for: .closePane).shortcut
-            case .end, .back, .reload: return nil
-            default: return chord.map { CommandCatalog.spec(for: $0).shortcut }
-            }
+            chord.map { CommandCatalog.spec(for: $0).shortcut }
         }
     }
 

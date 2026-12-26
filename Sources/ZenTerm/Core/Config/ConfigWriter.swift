@@ -34,17 +34,24 @@ nonisolated enum ConfigWriter {
         }
     }
 
-    /// Returns false when no line holds the float. Leaves the rest of its line as written, since a hand-written
-    /// command's quotes do not survive `serializeFloat`.
-    static func setKey(_ chord: Chord, ofFloat id: String, configRoot: URL) throws -> Bool {
+    /// Returns false when no line the parser keeps holds the float. Leaves the rest of its line as written, since a
+    /// hand-written command's quotes do not survive `serializeFloat`. A new field goes first, clear of an unclosed quote.
+    static func setField(
+        _ field: String, to value: String, ofFloat id: String, configRoot: URL
+    ) throws -> Bool {
         try edit(configRoot) { lines in
-            guard let index = lines.lastIndex(where: { floatID(of: $0) == id }) else { return false }
+            guard let index = lines.lastIndex(where: { floatFields(of: $0).flatMap(ToolFloatParser.usableID) == id })
+            else { return false }
             let line = lines[index]
             guard let equals = line.firstIndex(of: "=") else { return false }
             let end = ConfigText.commentStart(in: line) ?? line.endIndex
             let tokens = ToolFloatParser.tokenize(line[line.index(after: equals)..<end])
-            guard let key = tokens.last(where: { $0.hasPrefix("key:") }) else { return false }
-            lines[index].replaceSubrange(key.startIndex..<key.endIndex, with: "key:\(chord.configToken)")
+            guard let first = tokens.first else { return false }
+            if let written = tokens.last(where: { $0.hasPrefix("\(field):") }) {
+                lines[index].replaceSubrange(written.startIndex..<written.endIndex, with: "\(field):\(value)")
+            } else {
+                lines[index].insert(contentsOf: "\(field):\(value) ", at: first.startIndex)
+            }
             return true
         }
     }
@@ -202,9 +209,12 @@ nonisolated enum ConfigWriter {
     }
 
     private static func floatID(of line: String) -> String? {
+        floatFields(of: line).flatMap { ToolFloatParser.identity(fields: $0) }
+    }
+
+    private static func floatFields(of line: String) -> [String: String]? {
         guard activeAssignmentKey(line) == "float", let equals = line.firstIndex(of: "=") else { return nil }
-        let value = ConfigText.stripComment(String(line[line.index(after: equals)...]))
-        return ToolFloatParser.identity(fields: ToolFloatParser.fields(value))
+        return ToolFloatParser.fields(ConfigText.stripComment(String(line[line.index(after: equals)...])))
     }
 
     private static func quotedValue(_ value: String) -> String {

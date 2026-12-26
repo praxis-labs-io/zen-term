@@ -54,6 +54,23 @@ struct PaneMenuTests {
         #expect(performed == [.back, .reload, .copyAddress, .showInFinder])
     }
 
+    @Test func aFloatsMenuFollowsItsHeadersButtons() {
+        func menu(_ controls: [PaneHeader.Control], lead: [[RowMenu.Item]] = []) -> [[String]] {
+            titles(PaneMenu.floatGroups(of: header(controls), lead: lead))
+        }
+        #expect(menu(ToolFloat.paneHeaderControls(docks: true)) == [["Dock Float"], ["Minimize", "Close"]])
+        #expect(menu(ToolFloat.paneHeaderControls(docks: false)) == [["Minimize", "Close"]])
+        #expect(
+            menu(ToolFloat.scratch.headerControls) == [["Move Pane to Tab Layout"], ["Hide Scratch", "Close"]])
+        let page = PaneMenu.page(offering: [.reload, .copyAddress]) { _ in }
+        #expect(menu([.back, .reload, .end], lead: page) == [["Reload"], ["Copy Page Address"], ["Close"]])
+    }
+
+    @Test func minimizeShowsTheShortcutThatHidesAFloat() {
+        let items = PaneMenu.items([.minimize, .end], of: header(ToolFloat.toolHeaderControls))
+        #expect(items.map(\.shortcut) == [.command(.closePane), nil])
+    }
+
     @Test func anItemPressesTheHeadersControl() {
         var pressed: [PaneHeader.Control] = []
         let pane = header([.splitVertical, .focusMode, .close]) { pressed.append($0) }

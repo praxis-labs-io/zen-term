@@ -149,7 +149,7 @@ import WorktreeKit
                 let states = fake.agents.filter { $0.workspace == index }.map(\.pane.states)
                 return SidebarRowItem(
                     id: .ghost("/fake/\(fake.name)/\(name)", machine: id(fake)), variant: .leading(.workspace),
-                    name: name, detail: nil, number: nil, isActive: false, makesWorktrees: false,
+                    name: name, detail: nil, number: nil, isActive: false, actions: [],
                     agentState: [.blocked, .done].first { state in states.contains { $0.contains(state) } })
             }
         }

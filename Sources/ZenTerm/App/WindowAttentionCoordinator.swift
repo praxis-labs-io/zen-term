@@ -749,7 +749,6 @@ final class WindowAttentionCoordinator {
             item.offlineState = place.offlineState
             item.agentLabel = label
             let pane = panes[id]
-            item.canClose = pane?.location == .tree || pane?.location == .float
             return AgentFamilies.Member(
                 item: item, since: attention.agentSince(of: id), position: place.position, token: pane?.token,
                 parent: pane?.record.parent, isAgent: true)
@@ -766,7 +765,6 @@ final class WindowAttentionCoordinator {
             item.process = ProcessIcon.running(in: surface)
             item.place = place.listed
             item.offlineState = place.offlineState
-            item.canClose = pane.location == .tree || pane.location == .float
             return AgentFamilies.Member(
                 item: item, since: nil, position: place.position, token: pane.token, parent: pane.record.parent,
                 isAgent: false)

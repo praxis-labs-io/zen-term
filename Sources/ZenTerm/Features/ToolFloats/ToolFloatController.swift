@@ -32,7 +32,12 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     private var holdsCover = false
 
     // A nil spec is a tab's float pane: shown here, owned and ended by its tab.
-    private var activeFloat: (spec: ToolFloat?, content: PaneContent, overlay: SurfaceFloatOverlay, tab: TabID?)?
+    private var activeFloat: (spec: ToolFloat?, content: PaneContent, overlay: SurfaceFloatOverlay, tab: TabID?)? {
+        didSet { if oldValue?.overlay !== activeFloat?.overlay { headerMenu?.close() } }
+    }
+
+    // Its items act on the float on screen, so it closes with the one it was opened from.
+    private var headerMenu: RowMenu?
 
     private var shownPane: SurfaceID?
     private var liveFloats: [String: LiveFloat] = [:]
@@ -71,6 +76,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     // A float's program is read like a pane's, so an agent under a runtime shows as the agent.
     var program: ((SurfaceID, TerminalSurface) -> PaneIdentity.Running?)?
     var onHeaderControl: ((PaneHeader.Control) -> Void)?
+    var onEdit: ((String) -> Void)?
     // A page in Scratch still answers to its tab, which builds its header.
     var scratchTab: ((TabID) -> TabController?)?
     var onScratchChanged: (() -> Void)?
@@ -195,6 +201,11 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             result.append(surface)
         }
         return result
+    }
+
+    // The shown program that hiding its float would end.
+    var surfaceEndedByHiding: TerminalSurface? {
+        activeFloat?.spec?.persist == .ephemeral ? shownSurface : nil
     }
 
     var shownSurface: TerminalSurface? { activeFloat?.content.terminal }
@@ -361,6 +372,11 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         presentOverlay(overlay)
         activeFloat = (spec, content, overlay, tab)
         shownPane = pane
+        headerMenu = overlay.header.map { header in
+            PaneMenu.attach(to: header) { [weak self] in
+                PaneMenu.floatGroups(of: $0, lead: self?.headerMenuLead ?? [])
+            }
+        }
         if transferring {
             overlay.superview?.layoutSubtreeIfNeeded()
         } else {
@@ -370,6 +386,13 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         refocus()
         (pane ?? content.terminal.flatMap(surfaceID(of:))).map { onShown?($0) }
         onStateChanged?()
+    }
+
+    var headerMenuLead: [[RowMenu.Item]] {
+        guard let active = activeFloat else { return [] }
+        if let page = active.content.page { return PaneMenu.page(of: page) }
+        guard let id = active.spec?.id, !ToolFloat.isBuiltIn(id) else { return [] }
+        return [[RowMenu.Item(title: ToolFloatMenu.Action.edit.title, shortcut: nil) { [onEdit] in onEdit?(id) }]]
     }
 
     private func home(of spec: ToolFloat?, pane: SurfaceID?) -> FloatHome? {
@@ -413,6 +436,15 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         let persists = active.spec?.persist != .ephemeral
         removePresentation()
         guard persists, let key = key(showing: active.content.view) else { return }
+        discard(key, by: .user)
+    }
+
+    // Ends one tool float, shown or hidden. Every other float keeps running, and a hidden one leaves the screen alone.
+    func end(_ id: SurfaceID) {
+        if shownPaneSurface == nil, shownSurface.flatMap(surfaceID(of:)) == id { return endActive() }
+        guard let (key, live) = liveFloats.first(where: { $0.value.surface.flatMap(surfaceID(of:)) == id })
+        else { return }
+        removeDeparture(for: live.content.view)
         discard(key, by: .user)
     }
 

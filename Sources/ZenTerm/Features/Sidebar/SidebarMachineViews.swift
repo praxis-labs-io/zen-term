@@ -4,6 +4,7 @@ final class SidebarMachineViews: NSView {
     var onSelect: (SidebarMachineScope) -> Void = { _ in }
     var onAction: (MachineAction) -> Void = { _ in }
     var onReconnect: MachineRedial.Dial?
+    var onSecondaryClick: (_ machine: String?, _ tile: IconButton) -> Void = { _, _ in }
     private enum Feedback: Equatable {
         case dialing(UUID)
         case failed(UUID)
@@ -150,6 +151,9 @@ final class SidebarMachineViews: NSView {
         if let action {
             button.actionImage = IconCatalog.image(
                 SidebarMachineSection.look(of: action).symbol, pointSize: ChromeMetrics.Icon.sm)
+        }
+        if case .machine(let id) = scope {
+            button.onSecondaryClick = { [weak self, weak button] _ in button.map { self?.onSecondaryClick(id, $0) } }
         }
         button.isKeyboardFocusable = true
         button.focusesOnClick = false

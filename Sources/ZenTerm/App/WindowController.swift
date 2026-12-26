@@ -151,18 +151,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self.map { AgentPanes.running(id, surface, in: $0.attentionCoordinator) }
         }
         controller.onHeaderControl = { [weak self] in self?.controlCoordinator.floatHeaderPressed($0) }
+        controller.onEdit = { [weak self] in self.map(ToolFloatActions.init(owner:))?.edit($0) }
         return controller
     }()
-    func requestCloseFloat() {
-        if let pane = floats.shownPaneSurface {
-            return controlCoordinator.requestClose(agent: pane, refusing: .closeFloat)
-        }
-        guard let surface = floats.shownSurface, surface.isBusy else { return floats.endActive() }
-        let program = PaneCanvasController.runningProgram(in: surface)
-        forms.presentConfirm(CloseWarning.prompt(closing: .float(running: program))) { [weak self] in
-            self?.floats.endActive()
-        }
-    }
 
     // Always laid out, so a float pane opened in a tab that is not showing sizes to the card it will show in.
     private var floatArea: NSLayoutGuide { placement.floatArea }
@@ -385,9 +376,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         var onSettings: () -> Void = {}
         var onToggleSidebar: () -> Void = {}
         var onActivateRow: (SidebarRowID) -> Void = { _ in }
-        var onNewWorktree: (SidebarRowID) -> Void = { _ in }
-        var onCloseWorkspace: (WorkspaceID) -> Void = { _ in }
-        var onRenameWorkspace: (WorkspaceID) -> Void = { _ in }
+        var onRowAction: (SidebarRowAction, SidebarRowID) -> Void = { _, _ in }
         var onNewWorkspace: () -> Void = {}
         var onBottom: () -> Void = {}
         var onRight: () -> Void = {}
@@ -400,9 +389,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             hiddenButtons: GeneralConfig.current.hiddenToolbarButtons)
         sidebar = SidebarController(
             onPalette: { onPalette() }, onSettings: { onSettings() }, onToggle: { onToggleSidebar() },
-            onActivate: { onActivateRow($0) }, onNewWorktree: { onNewWorktree($0) },
-            onRenameWorkspace: { onRenameWorkspace($0) }, onCloseWorkspace: { onCloseWorkspace($0) },
-            onAdd: { onNewWorkspace() }, docked: sidebarDocked, revealClock: Self.clock)
+            onActivate: { onActivateRow($0) }, onRowAction: { onRowAction($0, $1) }, onAdd: { onNewWorkspace() },
+            docked: sidebarDocked, revealClock: Self.clock)
         super.init()
         nextTabID = 2
 
@@ -434,23 +422,21 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         sidebar.edgeReveal.isSuppressed = { [weak self] in
             guard let self else { return true }
             return sidebar.isDocked || isModalOverlayOpen || isToolFloatOpen || !windowIsKey
-                || NSEvent.pressedMouseButtons != 0 || sidebar.lead.isPopoverOpen
+                || NSEvent.pressedMouseButtons != 0 || sidebar.lead.isListOrMenuOpen
         }
         sidebar.onLeadListOpened = { [weak self] in self?.syncWindowFocus() }
         onActivateRow = { [weak self] in self?.activateFromSidebar($0) }
-        onNewWorktree = { [weak self] in self?.forms.createWorktreeFromSidebar($0) }
-        onCloseWorkspace = { [weak self] in self?.requestCloseWorkspace(id: $0) }
-        onRenameWorkspace = { [weak self] in self?.openRenameWorkspace($0) }
+        onRowAction = { [weak self] in self.map(SidebarRowActions.init(owner:))?.run($0, on: $1) }
         sidebar.isFloatSurface = { [weak self] in self?.floats.isFloat($0) == true }
         sidebar.canRestoreFloatFocus = { [weak self] in self?.modal == nil && self?.isConfirmOpen == false }
         sidebar.onJump = { [weak self] in self?.attentionCoordinator.toggleAgentRow($0) }
         sidebar.onOpenUpdate = { [weak self] in self?.updatePresenter?.openDialog() }
-        sidebar.bindMachineActions(to: self)
-        sidebar.onCloseAgent = { [weak self] in self?.controlCoordinator.requestClose(agent: $0) }
+        sidebar.bindMenus(to: self)
         onNewWorkspace = { [weak self] in self?.workspacesCoordinator.openWorkspaceOnThisMac() }
         onBottom = { [weak self] in self?.handle(.toggleBottomDrawer) }
         onRight = { [weak self] in self?.handle(.toggleRightDrawer) }
         onToolFloat = { [weak self] spec in self?.handle(.toggleToolFloat(spec.id)) }
+        dock.toolFloatMenu = { [weak self] in self.map(ToolFloatActions.init(owner:))?.menu(of: $0) ?? [] }
         firstWorkspace.setController(makeController(cwd: initialCWD, in: firstWorkspace), for: firstID)
 
         layoutContainer()

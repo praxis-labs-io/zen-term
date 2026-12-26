@@ -213,7 +213,9 @@ final class CommandPaletteOverlay: PaletteOverlay {
             let float = ToolFloatCatalog.userDefined.first(where: { $0.id == id })
         {
             items.append(
-                RowMenu.Item(title: "Edit Tool Float…", shortcut: nil) { [onRun] in onRun(.editToolFloat(float)) })
+                RowMenu.Item(title: ToolFloatMenu.Action.edit.title, shortcut: nil) { [onRun] in
+                    onRun(.editToolFloat(float))
+                })
         }
         return [items]
     }
