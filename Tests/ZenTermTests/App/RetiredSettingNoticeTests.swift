@@ -198,8 +198,37 @@ final class RetiredSettingNoticeTests {
         #expect(shown.count == 2)
     }
 
+    @Test func movedShortcutsAskAtEachLaunchUntilAnswered() {
+        let setting = RetiredSettingNotice.Setting.movedShortcuts
+        let first = makeNotice(setting)
+        first.configRead("")
+        first.launchWindowsOpened()
+        first.windowOpened()
+        #expect(shown == [setting.toast])
+
+        let next = makeNotice(setting)
+        next.configRead("")
+        next.launchWindowsOpened()
+        #expect(shown.count == 2)
+
+        next.settle()
+        next.windowHoldingItClosed()
+        let last = makeNotice(setting)
+        last.configRead("")
+        last.launchWindowsOpened()
+        #expect(shown.count == 2)
+    }
+
+    @Test func aFirstLaunchSettledBeforeTheConfigIsReadAsksNothing() {
+        let notice = makeNotice(.movedShortcuts)
+        notice.settle()
+        notice.configRead("")
+        notice.launchWindowsOpened()
+        #expect(shown.isEmpty)
+    }
+
     @Test func eachMessageLineFitsTheToastWithoutWrapping() throws {
-        for setting in [RetiredSettingNotice.Setting.sessionPersistence, .remoteHosts] {
+        for setting in [RetiredSettingNotice.Setting.sessionPersistence, .remoteHosts, .movedShortcuts] {
             let message = try #require(setting.toast.message)
             for line in message.split(separator: "\n") {
                 let width = (String(line) as NSString).size(withAttributes: [.font: ToastView.messageFont]).width

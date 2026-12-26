@@ -153,6 +153,7 @@ final class AddressPicker: NSObject {
     }
 
     func open(address: String = "") {
+        if isOpen, let editor = inputField.currentEditor() { return editor.selectAll(nil) }
         inputField.stringValue = address
         state.open(address: address, list: source?())
         list.setSections(state.sections)

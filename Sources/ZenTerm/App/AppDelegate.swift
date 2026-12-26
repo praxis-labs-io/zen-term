@@ -40,7 +40,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             window.forms.offerAddMachine(toast)
             return true
         },
+        movedShortcutsNotice,
     ]
+    private lazy var movedShortcutsNotice: RetiredSettingNotice = RetiredSettingNotice(
+        .movedShortcuts,
+        canShow: { [weak self] in
+            guard let self else { return false }
+            return !isQuitting && !onboarding.isOpen
+        },
+        show: { [weak self] toast in
+            guard let window = self?.controlTarget() else { return false }
+            MovedShortcuts.offer(toast, in: window.toasts) { self?.movedShortcutsNotice.settle() }
+            return true
+        })
     private var controlResponder: ControlResponder?
     private let keys = KeyInterceptor(keepsLocal: { ($0.window ?? NSApp?.keyWindow) is ShowcaseWindow })
     private var navSocket: NavSocketServer?
@@ -220,6 +232,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
 
         UserDefaults.standard.register(defaults: ["ApplePressAndHoldEnabled": false])
+
+        if windowFrames.frame == nil { movedShortcutsNotice.settle() }
 
         MainMenu.install(onboarding: onboarding)
 
