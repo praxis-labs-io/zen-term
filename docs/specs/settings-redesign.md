@@ -126,7 +126,7 @@ which keeps its dialog.
 
 ## Search
 
-A search field sits below the Settings heading with the bound Find shortcut in a keycap. Find focuses it. Each page
+Search sits at the top of the nav. Find focuses it. Each page
 lists its rows, and `SettingsLanding` reads the same list, so a key's page is written once.
 
 Results take the page's place. Direct page and Add matches precede incidental shortcut and group matches.

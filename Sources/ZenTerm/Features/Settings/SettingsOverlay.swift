@@ -24,9 +24,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private var isMarking = false
     private var isTornDown = false
     private var resignKeyObserver: NSObjectProtocol?
-    private let heading = SectionCaption("Settings")
-    private let findHint = NSStackView()
-    private lazy var searchField = FieldBox(placeholder: "Search", suffix: findHint)
+    private let searchField = FieldBox(placeholder: "Search")
     private var searchQuery = ""
     private let divider = Divider(.vertical)
     private let brandMark = NSImageView()
@@ -156,32 +154,15 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         navStack.edgeInsets = NSEdgeInsets(
             top: Self.navPadding, left: Self.navPadding, bottom: Self.navPadding, right: Self.navPadding)
 
-        let headingRow = NSView()
-        headingRow.translatesAutoresizingMaskIntoConstraints = false
-        findHint.orientation = .horizontal
-        refreshFindHint()
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(keymapChanged(_:)), name: .configDidChange, object: nil)
         searchField.onChange = { [weak self] in self?.updateSearch() }
         searchField.onArrowDown = { [weak self] in self?.focusFirstSearchResult() }
         searchField.onEnter = { [weak self] in self?.searchResultRows.first?.onChoose() }
         searchField.onTab = { [weak self] in self?.focusSearchTabForward() }
         searchField.onBacktab = { [weak self] in self?.focusNavTail() }
         searchField.onEscape = { [weak self] in self?.escapeSearch() }
-        headingRow.addSubview(heading)
-        NSLayoutConstraint.activate([
-            heading.leadingAnchor.constraint(
-                equalTo: headingRow.leadingAnchor, constant: ChromeMetrics.Spacing.controlInset),
-            heading.trailingAnchor.constraint(equalTo: headingRow.trailingAnchor),
-            heading.centerYAnchor.constraint(equalTo: headingRow.centerYAnchor),
-            headingRow.heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.control),
-        ])
-        navStack.addArrangedSubview(headingRow)
         navStack.addArrangedSubview(searchField)
-        searchField.widthAnchor.constraint(equalTo: headingRow.widthAnchor).isActive = true
-        navStack.setCustomSpacing(Self.navPadding, after: headingRow)
         navStack.setCustomSpacing(Self.navPadding, after: searchField)
-        headingRow.widthAnchor.constraint(
+        searchField.widthAnchor.constraint(
             equalTo: navStack.widthAnchor,
             constant: -(navStack.edgeInsets.left + navStack.edgeInsets.right)
         ).isActive = true
@@ -471,15 +452,6 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         }
         window?.makeFirstResponder(first)
         KeyboardFocus.reveal(first, among: searchResultRows)
-    }
-
-    @objc private func keymapChanged(_ note: Notification) {
-        if ConfigChange.from(note).contains(.keymap) { refreshFindHint() }
-    }
-
-    private func refreshFindHint() {
-        let shortcut = CommandCatalog.spec(for: .toggleSearch).shortcut
-        findHint.setViews(shortcut.isEmpty ? [] : [KeycapView(shortcut: shortcut)], in: .leading)
     }
 
     private func focusSearch() {
