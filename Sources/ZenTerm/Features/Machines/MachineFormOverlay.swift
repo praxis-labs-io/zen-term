@@ -135,6 +135,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     }
 
     private func configureFields() {
+        nameField.field.setAccessibilityLabel(tileFields == nil ? "Name" : "Server Name")
         nameField.setText(machine.name)
         nameField.onSubmit = { [weak self] in self?.save() }
         nameField.onEnter = { [weak self] in self?.save() }

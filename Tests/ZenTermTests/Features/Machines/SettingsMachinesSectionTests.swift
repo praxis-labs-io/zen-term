@@ -124,7 +124,9 @@ struct SettingsMachinesSectionTests {
         let section = SettingsMachinesSection(cards: cards(shown, listing: [machine])) { [machine] }
         let detail = section.makeDetailView()
         try #require(rows(in: detail).first).onChoose()
-        let name = try #require(section.detailStops().compactMap { $0 as? NSTextField }.first)
+        let fields = section.detailStops().compactMap { $0 as? NSTextField }
+        let name = try #require(fields.first { $0.accessibilityLabel() == "Server Name" })
+        #expect(name.stringValue == machine.name)
         name.stringValue = "Laptop"
         let login = try #require(section.detailStops().compactMap { $0 as? AppButton }.first { $0.title == "Log In" })
         login.onTap()
