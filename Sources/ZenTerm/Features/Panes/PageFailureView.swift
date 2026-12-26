@@ -8,6 +8,7 @@ final class PageFailureView: NSView, ThemeReapplying {
     private let messageLabel = BalancedLabel(
         font: ChromeType.font(.small), wrapWidth: ChromeMetrics.PaneState.messageWidth)
     private let showInFinder = AppButton(title: "Show in Finder", variant: .secondary)
+    private let stack = NSStackView()
     private weak var page: PageSurface?
     private var folder: URL?
 
@@ -43,7 +44,7 @@ final class PageFailureView: NSView, ThemeReapplying {
             NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: folder.path)
         }
 
-        let stack = NSStackView(views: [badge, titleLabel, messageLabel, showInFinder])
+        for view in [badge, titleLabel, messageLabel, showInFinder] { stack.addArrangedSubview(view) }
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = ChromeMetrics.Spacing.s8
@@ -68,6 +69,14 @@ final class PageFailureView: NSView, ThemeReapplying {
         super.layout()
         let room = bounds.width - 2 * ChromeMetrics.Spacing.s16
         messageLabel.wrapWidth = max(0, min(ChromeMetrics.PaneState.messageWidth, room))
+        hideBadgeWhenShort()
+    }
+
+    private func hideBadgeWhenShort() {
+        let badgeRoom = badge.fittingSize.height + ChromeMetrics.Spacing.s12
+        let fullHeight = stack.fittingSize.height + (badge.isHidden ? badgeRoom : 0)
+        let isShort = fullHeight > bounds.height
+        if badge.isHidden != isShort { badge.isHidden = isShort }
     }
 
     private func show(_ failure: PageFailure, local: Bool) {
