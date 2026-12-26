@@ -1097,6 +1097,7 @@ connected and no keyboard focus or open row menu in the sidebar.
 - **With one machine the sidebar is one Workspaces section.** With more and machine tiles enabled,
   the window's tiles scope its workspace and agent rows, and its workspace shortcuts, to one machine.
   `MachineSwitcher` shows the workspace last used there, else the first in order, else the empty state.
+  A picked machine with nothing open shows one muted line in place of its rows.
   All leaves the terminal as it is. Activating a workspace on another machine moves the tile with it,
   unless the tile is All. The scope follows the machine id through renames and returns to All if the
   machine disappears or goes offline. Agent families stay with their starter. A machine's display

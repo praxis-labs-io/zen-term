@@ -831,12 +831,15 @@ final class SidebarController {
         let useHeading = scope != .all && GeneralConfig.current.machineTileTitles
         view.render(
             heads.filter { scope.includes($0.machine) }.map { head in
-                SidebarSectionItem(
+                let rows = rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine)
+                let isBare = scope != .all && rows.isEmpty && (head.state ?? .connected) == .connected
+                return SidebarSectionItem(
                     machine: head.machine, title: useHeading ? SidebarSectionItem.workspacesTitle : head.displayTitle,
                     foldKey: scope == .all ? head.foldKey : nil,
                     isFolded: scope == .all && folded.contains(head.machine),
-                    state: head.state, addsWorkspace: head.addsWorkspace, notice: head.notice, action: head.action,
-                    rows: rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine))
+                    state: head.state, addsWorkspace: head.addsWorkspace,
+                    notice: head.notice ?? (isBare ? SidebarSectionItem.noWorkspacesText : nil), action: head.action,
+                    rows: rows)
             })
         var leadRows: [SidebarRowItem] = []
         var headings: [Int: String] = [:]
