@@ -147,13 +147,23 @@ class ModalShell: NSView, ThemeReapplying {
     }
 
     func refocus(_ view: NSView?, selecting selection: NSRange?) {
-        guard let view, view.window === window, !view.isHiddenOrHasHiddenAncestor else {
+        guard let view, view.window === window, !view.isHiddenOrHasHiddenAncestor, view.acceptsFirstResponder else {
             (self as? ModalOverlay)?.focusInitialResponder()
             return
         }
         focus(view)
         guard let selection, let editor = window?.firstResponder as? NSTextView else { return }
         editor.setSelectedRange(selection)
+    }
+
+    // Focusing a field selects its text, so the next key would replace what the person is typing.
+    static func keepingKeyboard(in card: ModalShell?, through change: () -> Void) {
+        guard let card else { return change() }
+        let held = card.focusedView.flatMap { $0.isDescendant(of: card) ? $0 : nil }
+        let selection = held == nil ? nil : (card.window?.firstResponder as? NSTextView)?.selectedRange()
+        change()
+        guard !card.isDismissing, card.focusedView?.isDescendant(of: card) != true else { return }
+        card.refocus(held, selecting: selection)
     }
 
     var focusedView: NSView? {
