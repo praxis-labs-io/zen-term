@@ -19,7 +19,7 @@ final class TooltipPresenter {
     func scheduleShow(
         for source: NSView, label: String, shortcut: String?, style: ChromeTooltip.Style = .line
     ) {
-        let isWarm = Motion.style == .optimized && (tooltip != nil || warmUntil.map { clock.now < $0 } == true)
+        let isWarm = tooltip != nil || warmUntil.map { clock.now < $0 } == true
         teardown()
         owner = source
         if isWarm { return present(for: source, label: label, shortcut: shortcut, style: style, fadesIn: false) }

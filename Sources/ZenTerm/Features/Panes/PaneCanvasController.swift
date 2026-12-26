@@ -538,30 +538,24 @@ final class PaneCanvasController: NSObject {
         for host in hostByLeaf.values { host.reapplyChromeLayout() }
     }
 
-    func zoomFocusedLeaf(resizesCanvas: Bool = false) {
+    func zoomFocusedLeaf() {
         guard zoomedLeaf == nil else { return }
         zoomedLeaf = tree.focusedLeaf
         rebuildIfCollapsing()
         focus(tree.focusedLeaf, announces: false)
-        popZoomTransition(resizesCanvas: resizesCanvas, growing: true)
+        canvasView.layoutSubtreeIfNeeded()
     }
 
-    func unzoom(resizesCanvas: Bool = false, animated: Bool = true) {
+    func unzoom() {
         guard zoomedLeaf != nil else { return }
         zoomedLeaf = nil
         rebuildIfCollapsing()
         focus(tree.focusedLeaf, announces: false)
-        if animated { popZoomTransition(resizesCanvas: resizesCanvas, growing: false) }
+        canvasView.layoutSubtreeIfNeeded()
     }
 
     private func rebuildIfCollapsing() {
         if tree.leafIDs.count > 1 { reconcileAndRender(endingRemovedBy: .agent) }
-    }
-
-    private func popZoomTransition(resizesCanvas: Bool, growing: Bool) {
-        guard resizesCanvas || tree.leafIDs.count > 1, let root = canvasView.subviews.first else { return }
-        canvasView.layoutSubtreeIfNeeded()
-        Motion.zoomPop(root, growing: growing)
     }
 
     func setPanesFocused(_ on: Bool) {

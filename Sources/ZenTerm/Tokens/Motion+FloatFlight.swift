@@ -7,17 +7,10 @@ extension Motion {
         var isArrival: Bool { self == .show || self == .swapIn }
 
         var duration: CFTimeInterval {
-            if Motion.style == .optimized {
-                return switch self {
-                case .show, .swapIn: FramePath.floatDuration
-                case .hide: Motion.leaveDuration
-                case .swapOut: Motion.fadeDuration
-                }
-            }
-            return switch self {
-            case .show, .swapIn: Motion.pageSlideDuration + Self.settleDuration
-            case .hide: 0.205
-            case .swapOut: 0.120
+            switch self {
+            case .show, .swapIn: FramePath.floatDuration
+            case .hide: Motion.leaveDuration
+            case .swapOut: Motion.fadeDuration
             }
         }
 
@@ -25,7 +18,6 @@ extension Motion {
         fileprivate static let entranceFade: CFTimeInterval = 0.070
         fileprivate static let exitFade: CFTimeInterval = 0.035
         fileprivate static let recession: CGFloat = 0.96
-        fileprivate static let settleDuration: CFTimeInterval = 0.130
         fileprivate static let bendFraction: CGFloat = 0.07
         fileprivate static let animationKey = "floatFlight"
 
@@ -61,13 +53,8 @@ extension Motion {
         fileprivate func path(
             from start: CGRect, to end: CGRect, rest: CGRect, anchor: CGPoint
         ) -> CAKeyframeAnimation {
-            if isArrival, Motion.style == .optimized {
-                return FramePath.touchdown(from: start, to: end, rest: rest, anchor: anchor)
-            }
             if isArrival {
-                return FramePath.arrival(
-                    from: start, to: end, rest: rest, anchor: anchor,
-                    travel: Motion.pageSlideDuration, settle: Self.settleDuration)
+                return FramePath.touchdown(from: start, to: end, rest: rest, anchor: anchor)
             }
             let dx = end.midX - start.midX
             let dy = end.midY - start.midY
@@ -76,9 +63,7 @@ extension Motion {
             let bendX = distance > 0 ? -dy / distance * bend : 0
             let bendY = distance > 0 ? dx / distance * bend : 0
             return FramePath.keyframes(rest: rest, anchor: anchor, duration: duration) { t in
-                let progress =
-                    Motion.style == .optimized
-                    ? FramePath.landing(t) : self == .hide ? FramePath.smoothstep(t) : t * (2 - t)
+                let progress = FramePath.landing(t)
                 let offset = sin(.pi * progress)
                 return CGRect(
                     x: FramePath.lerp(start.minX, end.minX, progress) + bendX * offset,
@@ -128,7 +113,7 @@ extension Motion {
         case .hide:
             fade.beginTime = phase.duration - FloatFlight.exitFade
             fade.duration = FloatFlight.exitFade
-            fade.timingFunction = style == .optimized ? easeOutTiming : CAMediaTimingFunction(name: .easeIn)
+            fade.timingFunction = easeOutTiming
         case .swapOut:
             fade.duration = phase.duration
             fade.timingFunction = easeOutTiming

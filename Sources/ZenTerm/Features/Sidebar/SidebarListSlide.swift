@@ -18,7 +18,7 @@ final class SidebarListSlide {
     init(content: NSView) { self.content = content }
 
     func capture() -> Picture? {
-        guard Motion.style == .optimized, !Motion.isReduceMotionEnabled(), let content, content.window != nil,
+        guard !Motion.isReduceMotionEnabled(), let content, content.window != nil,
             let image = Self.picture(of: content, in: content.visibleRect)
         else { return nil }
         return Picture(image: image, shown: content.layer.map { Motion.shownTranslation(of: $0) } ?? .zero)

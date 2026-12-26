@@ -132,7 +132,7 @@ final class RowFillSlide {
         track.marked = next
 
         let held = track.arriving
-        let answersKey = mark == .focus && Motion.style == .optimized
+        let answersKey = mark == .focus
         let landsInPlace = placesInPlace || answersKey
         let start = landsInPlace ? nil : slideStart(of: track, mark: mark, from: previous, to: next)
         track.generation += 1

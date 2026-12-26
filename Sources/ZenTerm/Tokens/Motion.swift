@@ -17,27 +17,17 @@ enum Motion {
         }
     }
 
-    enum Style { case current, optimized }
-
-    static var style: Style = .optimized
-    static func paced(_ current: CFTimeInterval, _ optimized: CFTimeInterval) -> CFTimeInterval {
-        style == .current ? current : optimized
-    }
-
-    static var pageSlideDuration: CFTimeInterval { paced(0.28, 0.2) }
-    static var drawerCloseDuration: CFTimeInterval { paced(0.28, leaveDuration) }
+    static let pageSlideDuration: CFTimeInterval = 0.2
     static let leaveDuration: CFTimeInterval = 0.18
     static let landingTiming = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
     static let easeOutTiming = CAMediaTimingFunction(name: .easeOut)
     static let loopDuration: CFTimeInterval = 0.9
-    static var fadeDuration: CFTimeInterval { paced(0.18, 0.12) }
-    static var entranceFadeDuration: CFTimeInterval { paced(0.11, 0.12) }
+    static let fadeDuration: CFTimeInterval = 0.12
     static let hoverIntent: TimeInterval = 0.45
     static let hoverWarmth: TimeInterval = 0.3
     static let settingsNavSettle: TimeInterval = 0.1
     static let dragHold: TimeInterval = 1
     static let entranceScale: CGFloat = 0.97
-    static let zoomScale: CGFloat = 0.9
 
     enum Linger {
         static let ack: TimeInterval = 0.7
@@ -88,9 +78,8 @@ enum Motion {
         }
 
         let shownTransform = CATransform3DIdentity
-        let pivot = style == .optimized ? origin : nil
         let hiddenTransform =
-            pivot.map { scale(entranceScale, about: $0) } ?? centeredScale(entranceScale, in: layer.bounds)
+            origin.map { scale(entranceScale, about: $0) } ?? centeredScale(entranceScale, in: layer.bounds)
         let targetTransform = appearing ? shownTransform : hiddenTransform
         let targetOpacity: Float = appearing ? 1 : 0
 
@@ -124,39 +113,12 @@ enum Motion {
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = fromOpacity
         fade.toValue = targetOpacity
-        fade.duration = entranceFadeDuration
+        fade.duration = fadeDuration
         fade.timingFunction = easeOutTiming
 
         run(completion: completion) {
             layer.add(spring, forKey: key("transform"))
             layer.add(fade, forKey: key("opacity"))
-        }
-    }
-
-    static func zoomPop(_ view: NSView, growing: Bool) {
-        view.wantsLayer = true
-        view.layoutSubtreeIfNeeded()
-        guard let layer = view.layer else { return }
-        layer.transform = CATransform3DIdentity
-        layer.opacity = 1
-        if isReduceMotionEnabled() || style == .optimized { return }
-
-        let fromScale = growing ? zoomScale : 2 - zoomScale
-        let scale = CABasicAnimation(keyPath: "transform")
-        scale.fromValue = NSValue(caTransform3D: centeredScale(fromScale, in: layer.bounds))
-        scale.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-        scale.duration = pageSlideDuration
-        scale.timingFunction = landingTiming
-
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0
-        fade.toValue = 1
-        fade.duration = entranceFadeDuration
-        fade.timingFunction = easeOutTiming
-
-        run(completion: nil) {
-            layer.add(scale, forKey: "zoom.transform")
-            layer.add(fade, forKey: "zoom.opacity")
         }
     }
 
@@ -353,6 +315,7 @@ enum Motion {
     }
 
     // The keyframes drive position.x as the leading edge, so the layer's anchorPoint must be (0, 0.5).
+    // The leading edge keeps pace with the canvas slide, and the trailing edge follows a beat behind.
     static func stretch(_ layer: CALayer, to target: CGRect, animated: Bool) {
         guard animated || layer.frame != target else { return }
         let start = layer.presentation()?.frame ?? layer.frame
@@ -365,30 +328,6 @@ enum Motion {
         guard animated, !isReduceMotionEnabled() else { return }
 
         let movingRight = target.midX >= start.midX
-        if style == .optimized { return stretchWithCanvas(layer, from: start, to: target, movingRight: movingRight) }
-        let leftValues: [CGFloat] =
-            movingRight
-            ? [start.minX, start.minX, target.minX] : [start.minX, target.minX, target.minX]
-        let widthValues: [CGFloat] =
-            movingRight
-            ? [start.width, target.maxX - start.minX, target.width]
-            : [start.width, start.maxX - target.minX, target.width]
-
-        let left = CAKeyframeAnimation(keyPath: "position.x")
-        left.values = leftValues.map { $0 as NSNumber }
-        let width = CAKeyframeAnimation(keyPath: "bounds.size.width")
-        width.values = widthValues.map { $0 as NSNumber }
-        for anim in [left, width] {
-            anim.keyTimes = [0, 0.5, 1]
-            anim.duration = pageSlideDuration
-            anim.timingFunctions = [easeOutTiming, landingTiming]
-        }
-        layer.add(left, forKey: "stretch.left")
-        layer.add(width, forKey: "stretch.width")
-    }
-
-    // The leading edge keeps pace with the canvas slide, and the trailing edge follows a beat behind.
-    private static func stretchWithCanvas(_ layer: CALayer, from start: CGRect, to target: CGRect, movingRight: Bool) {
         let samples = 24
         let edges = (0...samples).map { sample -> (left: CGFloat, right: CGFloat) in
             let time = CGFloat(sample) / CGFloat(samples)

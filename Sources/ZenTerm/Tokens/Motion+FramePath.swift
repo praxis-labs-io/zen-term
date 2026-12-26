@@ -17,24 +17,6 @@ extension Motion {
             return CATransform3DScale(CATransform3DMakeTranslation(dx, dy, 0), sx, sy, 1)
         }
 
-        static func arrival(
-            from start: CGRect, to end: CGRect, rest: CGRect, anchor: CGPoint,
-            travel: CFTimeInterval, settle: CFTimeInterval
-        ) -> CAKeyframeAnimation {
-            if Motion.style == .optimized { return card(from: start, to: end, rest: rest, anchor: anchor) }
-            let peak = CGFloat(travel / (travel + settle))
-            return keyframes(rest: rest, anchor: anchor, duration: travel + settle, adding: peak) { time in
-                let approach = smoothstep(min(1, time / peak))
-                let landing = smoothstep(max(0, (time - peak) / (1 - peak)))
-                let width = lerp(lerp(start.width, end.width * overshoot, approach), end.width, landing)
-                let height = lerp(lerp(start.height, end.height * overshoot, approach), end.height, landing)
-                return CGRect(
-                    x: lerp(start.midX, end.midX, approach) - width / 2,
-                    y: lerp(start.midY, end.midY, approach) - height / 2,
-                    width: width, height: height)
-            }
-        }
-
         // A float reaches its place a little large, then sets down, so the landing shows once the travel is over.
         static func touchdown(
             from start: CGRect, to end: CGRect, rest: CGRect, anchor: CGPoint
@@ -47,7 +29,7 @@ extension Motion {
             }
         }
 
-        private static func card(
+        static func card(
             from start: CGRect, to end: CGRect, rest: CGRect, anchor: CGPoint
         ) -> CAKeyframeAnimation {
             keyframes(rest: rest, anchor: anchor, duration: cardDuration) { time in
@@ -66,22 +48,15 @@ extension Motion {
         }
 
         static func keyframes(
-            rest: CGRect, anchor: CGPoint, duration: CFTimeInterval, adding peak: CGFloat? = nil,
-            frame: (CGFloat) -> CGRect
+            rest: CGRect, anchor: CGPoint, duration: CFTimeInterval, frame: (CGFloat) -> CGRect
         ) -> CAKeyframeAnimation {
             let path = CAKeyframeAnimation(keyPath: "transform")
-            var times = (0...samples).map { CGFloat($0) / CGFloat(samples) }
-            if let peak {
-                times.append(peak)
-                times.sort()
-            }
+            let times = (0...samples).map { CGFloat($0) / CGFloat(samples) }
             path.keyTimes = times.map { NSNumber(value: Double($0)) }
             path.values = times.map { NSValue(caTransform3D: transform(rest, to: frame($0), anchor: anchor)) }
             path.duration = duration
             return path
         }
-
-        static func smoothstep(_ t: CGFloat) -> CGFloat { t * t * (3 - 2 * t) }
 
         // `landingTiming` as a function, for a path that bends or swells on the way.
         static func landing(_ time: CGFloat) -> CGFloat {

@@ -1444,13 +1444,11 @@ final class TabController: NSObject {
 
     // Focus Mode moves a card between its place in the layout and the whole tab, as docking a float does.
     private func flyingZoom(of token: Int?, _ change: () -> Void) {
-        let flight =
-            Motion.style == .optimized
-            ? token.flatMap { token in
-                (view.window as? HostWindow).flatMap {
-                    TabPaneFlight(in: $0, tab: self, moving: token, including: flightDrawers())
-                }
-            } : nil
+        let flight = token.flatMap { token in
+            (view.window as? HostWindow).flatMap {
+                TabPaneFlight(in: $0, tab: self, moving: token, including: flightDrawers())
+            }
+        }
         change()
         flight?.play(including: flightDrawers())
     }
@@ -1469,45 +1467,40 @@ final class TabController: NSObject {
             zoomedPanel = .pane
             relayoutPanels()
             view.layoutSubtreeIfNeeded()
-            paneCanvas.zoomFocusedLeaf(resizesCanvas: isBottomOpen || isRightOpen)
+            paneCanvas.zoomFocusedLeaf()
         case .drawer(let edge):
             guard openDrawers.contains(edge), let panel = drawers[edge]?.panel else { return }
             panel.isZoomed = true
             zoomedPanel = .drawer(edge)
             relayoutPanels()
-            popZoom(panel, growing: true)
+            panel.superview?.layoutSubtreeIfNeeded()
         }
     }
 
-    // Unanimated when a drawer slide follows, so one motion carries the change.
-    private func exitZoom(animated: Bool = true) {
+    private func exitZoom() {
         switch zoomedPanel {
         case .pane:
             zoomedPanel = nil
             relayoutPanels()
             view.layoutSubtreeIfNeeded()
-            paneCanvas.unzoom(resizesCanvas: isBottomOpen || isRightOpen, animated: animated)
+            paneCanvas.unzoom()
         case .drawer(let edge):
             for drawer in drawers.values { drawer.panel.isZoomed = false }
             zoomedPanel = nil
             relayoutPanels()
-            if animated, let panel = drawers[edge]?.panel { popZoom(panel, growing: false) }
+            drawers[edge]?.panel.superview?.layoutSubtreeIfNeeded()
         case nil: return
         }
     }
 
-    private func popZoom(_ view: NSView, growing: Bool) {
-        view.superview?.layoutSubtreeIfNeeded()
-        Motion.zoomPop(view, growing: growing)
-    }
-
+    // Unanimated when a drawer slide follows, so one motion carries the change.
     @discardableResult func exitZoomIfNeeded(animated: Bool = true) -> Bool {
         guard isZoomed else { return false }
-        if animated { flyingZoom(of: focusedPaneToken) { exitZoom() } } else { exitZoom(animated: false) }
+        if animated { flyingZoom(of: focusedPaneToken) { exitZoom() } } else { exitZoom() }
         return true
     }
 
-    // In Focus Mode a drawer open behind the zoom looks closed, so either one comes up zoomed, in one pop.
+    // In Focus Mode a drawer open behind the zoom looks closed, so either one comes up zoomed.
     private func zoomDrawer(_ edge: DrawerEdge) {
         let fromPane = zoomedPanel == .pane
         setDrawer(edge, open: true)
@@ -1515,9 +1508,9 @@ final class TabController: NSObject {
         for (other, drawer) in drawers { drawer.panel.isZoomed = other == edge }
         zoomedPanel = .drawer(edge)
         relayoutPanels()
-        if fromPane { paneCanvas.unzoom(animated: false) }
+        if fromPane { paneCanvas.unzoom() }
         focusDrawer(edge)
-        if let panel = drawers[edge]?.panel { popZoom(panel, growing: true) }
+        drawers[edge]?.panel.superview?.layoutSubtreeIfNeeded()
     }
 
     private(set) var paneDrag: PaneDrag?
@@ -1847,7 +1840,7 @@ final class TabController: NSObject {
     ) {
         Motion.drawerSlide(
             panel: panel, opening: opening, parkOffset: parkOffset, animate: animate, in: content,
-            duration: opening ? Motion.pageSlideDuration : Motion.drawerCloseDuration,
+            duration: opening ? Motion.pageSlideDuration : Motion.leaveDuration,
             beforeSlide: { [weak self] in self?.beginDrawerSlide() },
             completion: { [weak self] in
                 guard let self else { return }
