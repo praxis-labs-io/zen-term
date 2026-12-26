@@ -100,6 +100,7 @@ enum ChromeMetrics {
         static let stepperMax: CGFloat = 112
         static let text: CGFloat = 200
         static let list: CGFloat = 220
+        static let fontFamily: CGFloat = 260
         static let emptyStateMessage: CGFloat = 300
         static let paneTitleMin: CGFloat = 48
         static let paneTitleMax: CGFloat = 160

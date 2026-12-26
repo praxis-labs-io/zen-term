@@ -233,7 +233,7 @@ needs fixing, not a new step.
 | `Border.paneFocus` | A focused pane |
 | `Icon.xs`, `.sm`, `.md`, `.xl` | SF Symbol point sizes. Machine tiles crossfade between the machine and action glyphs at `.sm` on hover or keyboard focus. |
 | `Icon.slot` | The box an icon sits in beside a label |
-| `ControlWidth.number`, `.text`, `.list` | A Settings or form control's width: a number field, a text field, a dropdown or list, and a palette's actions menu |
+| `ControlWidth.number`, `.text`, `.list`, `.fontFamily` | A Settings or form control's width: a number field, a text field, a dropdown or list and a palette's actions menu, and the font family dropdown |
 | `ControlWidth.paneTitleMax` | The widest a page header's title grows |
 | `ControlWidth.paneTitleMin` | The narrowest a page header's title truncates to: with less room it hides |
 | `ControlWidth.paneAddressMin` | The narrowest a page header's address pill holds before controls collapse |
