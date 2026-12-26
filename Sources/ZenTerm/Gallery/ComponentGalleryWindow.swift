@@ -158,7 +158,7 @@
             let sections =
                 GalleryButtons.sections() + GalleryFields.sections() + GalleryPickers.sections()
                 + GalleryCards.sections() + GallerySettings.sections() + GalleryToasts.sections()
-                + GalleryConfirms.sections()
+                + GalleryConfirms.sections() + [GalleryRowMenu.section()]
                 + GalleryTabs.sections() + GalleryPaneHeaders.sections() + GalleryType.sections()
             let stack = NSStackView(views: sections)
             stack.orientation = .vertical

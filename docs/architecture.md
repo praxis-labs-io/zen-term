@@ -1031,8 +1031,8 @@ connected and no keyboard focus or open row menu in the sidebar.
   workspaces (New Worktree…, Rename Workspace… and Close Workspace act on that row). An
   Agents row whose surface is a pane, not a drawer or tool float, gets the same menu with
   Close, which takes `confirmClosing`, the close-stakes confirm ⌘W uses.
-  Space opens it on the focused row. Focus stays on the row, whose ↑/↓ walk the menu and
-  ↵ chooses; Esc closes it back to the row.
+  Space opens it on the focused row. Focus stays where it was, and the menu holds the keyboard
+  (`RowMenu.takesKey`) until it closes.
 - **Collapsed, the sidebar still reveals from the window's leading edge.**
   `SidebarEdgeReveal` watches an 8pt strip there, measured from where a hand aiming at the
   edge comes to rest, and floats `SidebarColumn` as a card over the panes after a hold.
@@ -1186,8 +1186,8 @@ New modal surfaces compose the existing primitives.
   is released at once, so none of its callbacks run.
   The shell also owns the actions menu, a `RowMenu` above the bar for the selected row. A panel that
   returns true from `offersActions` claims `PaletteOverlay.actionsChord` while it is open, and the bar shows
-  Actions where `menuGroups` holds more than Return's item. The search field keeps the keyboard, and its
-  ↑/↓ and ↵ drive the open menu. The menu anchors to the footer, whose hint views are replaced. A reload
+  Actions where `menuGroups` holds more than Return's item. The search field keeps the keyboard
+  (`RowMenu(takesKeyboard: false)`), and its ↑/↓ and ↵ drive the open menu. The menu anchors to the footer, whose hint views are replaced. A reload
   keeps the menu while its row stays selected (`reselect`), opens it again when the row's items changed, and
   closes it when only Return's item is left. Typing, a theme or keymap reload, or the panel closing closes it,
   and so does `closeActionsMenu()`, which a panel calls before a shortcut acts on its row.
@@ -1208,15 +1208,19 @@ New modal surfaces compose the existing primitives.
 - **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `SuggestionList` under a `SuggestionField`, `AddressPicker` under a page's header, `RowMenu` on a sidebar row
   or in a palette, the icon grid). A list grows to 500 points or the room beside its anchor, whichever is less, and never
   below 260; `growsToRoom` takes all the room. It owns its dismissal: a local event monitor closes it on Esc
-  or a click outside the card, and when the window resizes, resigns key or closes. A click
+  or a click outside the card, and when the window resizes, resigns key or closes. A `RowMenu` also closes when its anchor leaves the window or a modal covers it. A click
   outside still lands, except on a toggle's own anchor (`anchorToggles`), where it would reopen
   the list. Esc during input-method composition is left to the marked text. Owners only hear
   `onSelfClose`; `absorbsEscape` lets a typed query take the first Esc. It opens and closes
-  through `Motion.springScaleFade`. It sits beside its anchor, or above its trailing edge at a fixed width
-  (`Placement.aboveTrailing`). A picker that opens one (`Dropdown`, `CheckboxDropdown`, the
+  through `Motion.springScaleFade`. It sits beside its anchor, above its trailing edge at a fixed width
+  (`Placement.aboveTrailing`), or at a point in the window (`Placement.atPointer`), where it fits its widest row
+  between 180 and 320 points, opens down and right, and flips or shifts to stay inside the window. A picker that opens one (`Dropdown`, `CheckboxDropdown`, the
   collapsed lead, `IconPickerField`) is a `PickerAnchor`, which owns the closed control, its focus and
   the keys it takes while closed. `PopoverPicker` adds the filterable list, whose query, rows and
   highlight are a `PickerList`. The icon grid's highlight is an `IconGrid`.
+- **Secondary click:** a right-click or ⌃-click on a `ControlView` calls `onSecondaryClick` with the pointer's
+  position in the window. With no handler a right-click climbs to the view around the control and a ⌃-click is a
+  click. A subclass that overrides `mouseDown` returns early when `takesSecondaryClick(_:)` is true.
 - **Keyboard model:** ↑/↓ between rows, ←/→ within a row, Return advances, ⌘Return
   submits, Esc cancels. A card with a single field (rename) submits on Return. Every card is fully
   operable without a mouse.
@@ -1252,7 +1256,8 @@ New modal surfaces compose the existing primitives.
 the responder chain. A control's own `keyDown` test can pass while the key never reaches
 it.
 
-`KeyInterceptor.route(_:)` order: capture mode consumes everything; `flagsChanged` fans out
+`KeyInterceptor.route(_:)` order: an open `RowMenu` takes every `keyDown` in its window, app shortcuts included
+(↑, ↓, Return and Esc drive it, a shortcut shown on one of its items runs that item, and the rest do nothing); capture mode consumes everything; `flagsChanged` fans out
 and passes; a chord resolves; whatever is left goes to `modeHandler`, then the PTY.
 `modeHandler` sits below chord routing so a mode never swallows ⌘T or the palette.
 

@@ -96,7 +96,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     private let emptyLabel: EmptyStateLabel
     private let defaultEmptyText: String
     let footer: HintFooter
-    private let actionsMenu = RowMenu()
+    private let actionsMenu = RowMenu(takesKeyboard: false)
     private var actionsRow: AnyHashable?
     private var actionsShown: [[String]] = []
     private let listVerticalInset: CGFloat = ChromeMetrics.Spacing.s8
@@ -656,11 +656,6 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     override func animateOut(completion: @escaping () -> Void) {
         actionsMenu.close()
         super.animateOut(completion: completion)
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window == nil { actionsMenu.close() }
     }
 
     var barHintsForTesting: [HintFooter.Hint] { footer.hints }

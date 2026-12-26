@@ -84,7 +84,7 @@
             return sized
         }
 
-        private static func header(
+        static func header(
             _ content: PaneHeader.Content, controls: [PaneHeader.Control] = paneControls, width: CGFloat = 480
         ) -> PaneHeader {
             let header = PaneHeader(content: content, controls: controls, onControl: { _ in })

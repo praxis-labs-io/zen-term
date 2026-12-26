@@ -293,7 +293,6 @@ final class SidebarView: NSView, ThemeReapplying {
         var removedFocusedRow = false
         for (id, row) in agentRows where !ids.contains(id) {
             removedFocusedRow = removedFocusedRow || KeyboardFocus.isFocused(row, in: window)
-            if rowMenu.anchor === row { rowMenu.close() }
             row.removeFromSuperview()
             agentRows[id] = nil
         }
@@ -370,14 +369,6 @@ final class SidebarView: NSView, ThemeReapplying {
         if let row = agentRows[id] { return row }
         let row = SidebarAgentRow { [weak self] in self?.onJump?(id) }
         wire(row)
-        row.onArrowUp = { [weak self, weak row] in self?.arrow(-1, on: row) }
-        row.onArrowDown = { [weak self, weak row] in self?.arrow(1, on: row) }
-        row.onReturn = { [weak self, weak row] in
-            guard let self else { return }
-            if self.isMenuOpen(on: row), self.rowMenu.chooseHighlighted() { return }
-            self.rowMenu.close()
-            self.onJump?(id)
-        }
         fillSlide.adopt(row)
         row.isShown = id == shownAgent
         agentRows[id] = row
@@ -387,16 +378,16 @@ final class SidebarView: NSView, ThemeReapplying {
     // A row with no menu keeps no handlers, so ⌃-click stays a plain click that jumps.
     private func wireMenu(of row: SidebarAgentRow, for id: SurfaceID) {
         guard row.canClose else {
-            if isMenuOpen(on: row) { rowMenu.close() }
+            if rowMenu.anchor === row { rowMenu.close() }
             row.onSpace = nil
             row.onSecondaryClick = nil
             return
         }
         row.onSpace = { [weak self, weak row] in
-            guard let self, let row, !self.isMenuOpen(on: row) else { return }
+            guard let self, let row else { return }
             self.rowMenu.open(self.agentMenuItems(for: id), from: row, highlightingFirst: true)
         }
-        row.onSecondaryClick = { [weak self, weak row] in
+        row.onSecondaryClick = { [weak self, weak row] _ in
             guard let self, let row else { return }
             self.rowMenu.open(self.agentMenuItems(for: id), from: row)
         }
@@ -420,7 +411,6 @@ final class SidebarView: NSView, ThemeReapplying {
         for (id, row) in rows where byID[id]?.variant != row.variant {
             removedFocusedRow = removedFocusedRow || row.isRenamingTitle || KeyboardFocus.isFocused(row, in: window)
             row.cancelRenamingTitle()
-            if rowMenu.anchor === row { rowMenu.close() }
             row.removeFromSuperview()
             rows[id] = nil
         }
@@ -537,21 +527,16 @@ final class SidebarView: NSView, ThemeReapplying {
                 Self.selectShortcut(self?.numbers[id])
             }
         }
-        row.onArrowUp = { [weak self, weak row] in self?.arrow(-1, on: row) }
-        row.onArrowDown = { [weak self, weak row] in self?.arrow(1, on: row) }
+        row.onArrowUp = { [weak self] in self?.moveFocus(-1) }
+        row.onArrowDown = { [weak self] in self?.moveFocus(1) }
         row.onFocusChanged = { [weak self] in self?.onFocusChanged?() }
-        row.onReturn = { [weak self, weak row] in
-            guard let self else { return }
-            if self.isMenuOpen(on: row), self.rowMenu.chooseHighlighted() { return }
-            self.rowMenu.close()
-            self.onActivate(id)
-        }
+        row.onReturn = { [weak self] in self?.onActivate(id) }
         row.onSpace = { [weak self, weak row] in
-            guard let self, let row, !self.isMenuOpen(on: row) else { return }
+            guard let self, let row else { return }
             self.rowMenu.open(self.menuItems(for: id), from: row, highlightingFirst: true)
         }
         row.onEscape = { [weak self] in self?.onLeave?() }
-        row.onSecondaryClick = { [weak self, weak row] in
+        row.onSecondaryClick = { [weak self, weak row] _ in
             guard let self, let row else { return }
             self.rowMenu.open(self.menuItems(for: id), from: row)
         }
@@ -619,12 +604,6 @@ final class SidebarView: NSView, ThemeReapplying {
         super.viewDidHide()
         rowMenu.close()
         cancelRename()
-    }
-
-    private func isMenuOpen(on row: ListRow?) -> Bool { rowMenu.isOpen && row != nil && rowMenu.anchor === row }
-
-    private func arrow(_ delta: Int, on row: ListRow?) {
-        if isMenuOpen(on: row) { rowMenu.moveHighlight(delta) } else { moveFocus(delta) }
     }
 
     private var renamingRow: SidebarRowID?

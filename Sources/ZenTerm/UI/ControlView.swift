@@ -12,6 +12,26 @@ class ControlView: NSView, HoverSuppressing {
     var isHoverSuppressed: Bool { state.isHoverSuppressed }
     var showsHover: Bool { state.showsHover }
 
+    // Takes the pointer's position in the window. A right-click that a control leaves climbs to the view around it.
+    var onSecondaryClick: ((NSPoint) -> Void)?
+
+    // A subclass that acts on its own `mouseDown` asks this first, or a ⌃-click presses it as well.
+    func takesSecondaryClick(_ event: NSEvent) -> Bool {
+        guard let onSecondaryClick, event.type == .rightMouseDown || event.modifierFlags.contains(.control)
+        else { return false }
+        TooltipPresenter.shared.dismiss()
+        onSecondaryClick(event.locationInWindow)
+        return true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if !takesSecondaryClick(event) { super.mouseDown(with: event) }
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        if !takesSecondaryClick(event) { super.rightMouseDown(with: event) }
+    }
+
     func hoverDidChange() {}
     func focusDidChange() {}
     func pointerDidArrive() {}

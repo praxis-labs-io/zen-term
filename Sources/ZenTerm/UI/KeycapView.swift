@@ -33,7 +33,7 @@ final class KeycapView: NSView, ThemeReapplying {
         tokenStack = stack
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = ChromeMetrics.Radius.control
+        layer?.cornerRadius = ChromeMetrics.Radius.inline
         layer?.backgroundColor = Self.background(style)?.cgColor
         translatesAutoresizingMaskIntoConstraints = false
 

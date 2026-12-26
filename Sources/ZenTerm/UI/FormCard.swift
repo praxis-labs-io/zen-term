@@ -26,7 +26,7 @@ enum FormCard {
             view.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         }
 
-        let scroll = SettingsDetail.scroll(for: body)
+        let scroll = SettingsDetail.scroll(for: body, top: ChromeMetrics.Spacing.modalInsets.top)
         scroll.heightAnchor.constraint(
             lessThanOrEqualTo: body.heightAnchor,
             constant: ChromeMetrics.Spacing.modalInsets.top + ChromeMetrics.Spacing.modalInsets.bottom

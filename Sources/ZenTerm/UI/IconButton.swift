@@ -161,6 +161,7 @@ final class IconButton: ControlView, ThemeReapplying {
     }
 
     override func mouseDown(with event: NSEvent) {
+        guard !takesSecondaryClick(event) else { return }
         tooltip.dismiss()
         guard isEnabled else { return }
         onPress?()
