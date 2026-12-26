@@ -5,7 +5,7 @@ enum SidebarRowAction {
     var title: String {
         switch self {
         case .newWorktree: "New Worktree…"
-        case .rename: "Rename Workspace…"
+        case .rename: "Rename Workspace"
         case .edit: "Edit Workspace…"
         case .showInFinder: "Show in Finder"
         case .copyPath: "Copy Path"

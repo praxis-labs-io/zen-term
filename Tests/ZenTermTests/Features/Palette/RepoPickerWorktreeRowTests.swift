@@ -743,7 +743,7 @@ final class RepoPickerWorktreeRowTests {
         overlay.stepOntoAWorkspace()
 
         let titles = overlay.rowViews.indices.flatMap { overlay.menuGroups(at: $0).joined().map(\.title) }
-        #expect(titles.contains("Rename Workspace…"), "premise: the machine's workspaces are listed")
+        #expect(titles.contains("Rename Workspace"), "premise: the machine's workspaces are listed")
         #expect(!titles.contains("Edit Workspace…"))
     }
 
