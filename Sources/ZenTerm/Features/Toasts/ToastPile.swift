@@ -83,10 +83,11 @@ final class ToastPile: NSView {
 
     func release(_ card: NSView) {
         guard cards.contains(where: { $0 === card }) else { return }
+        let wasShowing = isShowing(card)
         leaving.insert(ObjectIdentifier(card))
         if settled.count <= 1 { setUnfolded(false) }
         front.map(raise)
-        raise(card)
+        if wasShowing { raise(card) }
         relayout(animated: true)
     }
 

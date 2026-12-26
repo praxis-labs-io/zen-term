@@ -87,9 +87,23 @@ final class ToastPresenter {
     }
 
     private func enter(_ view: NSView) {
-        guard pile.isShowing(view), let edge = view.window?.contentView?.bounds.maxX else { return }
-        let offscreen = edge - view.convert(view.bounds, to: nil).minX
-        Motion.slideFade(view, appearing: true, from: CGVector(dx: offscreen, dy: 0))
+        guard pile.isShowing(view), let offscreen = offscreenOffset(of: view) else { return }
+        Motion.slideFade(view, appearing: true, from: offscreen)
+    }
+
+    private func leave(_ view: NSView, completion: @escaping () -> Void) {
+        let wasShowing = pile.isShowing(view)
+        pile.release(view)
+        guard wasShowing, let offscreen = offscreenOffset(of: view) else {
+            return Motion.fade(view, to: 0, completion: completion)
+        }
+        Motion.slideFade(
+            view, appearing: false, from: offscreen, duration: Motion.fadeDuration, completion: completion)
+    }
+
+    private func offscreenOffset(of view: NSView) -> CGVector? {
+        guard let edge = view.window?.contentView?.bounds.maxX else { return nil }
+        return CGVector(dx: edge - view.convert(view.bounds, to: nil).minX, dy: 0)
     }
 
     private func countsDown(_ toast: ToastView) -> Bool {
@@ -168,8 +182,7 @@ final class ToastPresenter {
 
     func remove(card: ShadowCardView) {
         dispatchPrecondition(condition: .onQueue(.main))
-        pile.release(card)
-        Motion.springScaleFade(card, appearing: false) { [weak self, weak card] in
+        leave(card) { [weak self, weak card] in
             guard let self, let card else { return }
             self.pile.remove(card)
         }
@@ -198,8 +211,8 @@ final class ToastPresenter {
         countdowns.removeObject(forKey: toast)
         waitingForYou.remove(toast)
         guard !toast.isDismissing else { return }
-        pile.release(toast)
-        toast.animateOut { [weak self, weak toast] in
+        toast.isDismissing = true
+        leave(toast) { [weak self, weak toast] in
             guard let self, let toast else { return }
             self.pile.remove(toast)
             toast.onDismissed?()
