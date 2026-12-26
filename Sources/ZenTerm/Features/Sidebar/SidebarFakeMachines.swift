@@ -15,6 +15,8 @@ import WorktreeKit
             var program: String?
             var state: AttentionTone = .working
             var children: [Pane] = []
+
+            var states: Set<AttentionTone> { children.reduce(into: [state]) { $0.formUnion($1.states) } }
         }
 
         private struct Fake {
@@ -143,10 +145,12 @@ import WorktreeKit
 
         static func rows(on machine: String?) -> [SidebarRowItem]? {
             guard let fake = active.first(where: { id($0) == machine }) else { return nil }
-            return fake.workspaces.map { name in
-                SidebarRowItem(
+            return fake.workspaces.enumerated().map { index, name in
+                let states = fake.agents.filter { $0.workspace == index }.map(\.pane.states)
+                return SidebarRowItem(
                     id: .ghost("/fake/\(fake.name)/\(name)", machine: id(fake)), variant: .leading(.workspace),
-                    name: name, detail: nil, number: nil, isActive: false, makesWorktrees: false)
+                    name: name, detail: nil, number: nil, isActive: false, makesWorktrees: false,
+                    agentState: [.blocked, .done].first { state in states.contains { $0.contains(state) } })
             }
         }
 
