@@ -25,10 +25,8 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private var isTornDown = false
     private var resignKeyObserver: NSObjectProtocol?
     private let heading = SectionCaption("Settings")
-    private let searchField: FieldBox = {
-        let shortcut = CommandCatalog.spec(for: .toggleSearch).shortcut
-        return FieldBox(placeholder: "Search", suffix: shortcut.isEmpty ? nil : KeycapView(shortcut: shortcut))
-    }()
+    private let findHint = NSStackView()
+    private lazy var searchField = FieldBox(placeholder: "Search", suffix: findHint)
     private var searchQuery = ""
     private let divider = Divider(.vertical)
     private let brandMark = NSImageView()
@@ -160,6 +158,10 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
         let headingRow = NSView()
         headingRow.translatesAutoresizingMaskIntoConstraints = false
+        findHint.orientation = .horizontal
+        refreshFindHint()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keymapChanged(_:)), name: .configDidChange, object: nil)
         searchField.onChange = { [weak self] in self?.updateSearch() }
         searchField.onArrowDown = { [weak self] in self?.focusFirstSearchResult() }
         searchField.onEnter = { [weak self] in self?.searchResultRows.first?.onChoose() }
@@ -328,27 +330,17 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
     private func requestSection(_ index: Int, entersDetail: Bool = true, arrow: Bool = false) {
         guard sections.indices.contains(index) else { return }
-        let hasSearchQuery = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let exitedSearch = hasSearchQuery && (isShowingSearchResults || mountedIndex == nil)
-        if hasSearchQuery {
-            clearQuery()
-            if exitedSearch {
-                isShowingSearchResults = false
-                searchResultRows = []
-            }
-        }
         let decision = navigation(passingShortcuts: arrow && sections[index].landing == .shortcuts)
         guard decision != .blocked else { return }
+        let exitedSearch = isShowingSearchResults
+        if !searchQuery.isEmpty { clearQuery() }
+        if exitedSearch {
+            isShowingSearchResults = false
+            searchResultRows = []
+        }
         if index == selectedIndex {
-            if case .confirm = decision {
-                leave { [weak self] in
-                    self?.mountDetail(index)
-                    if entersDetail { self?.enterDetail() }
-                }
-            } else {
-                if exitedSearch { mountDetail(index) } else if !arrow { mountPendingDetail() }
-                if entersDetail { enterDetail() }
-            }
+            if exitedSearch || !arrow { mountPendingDetail() }
+            if entersDetail { enterDetail() }
             return
         }
         let change = { [weak self] in
@@ -479,6 +471,15 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         }
         window?.makeFirstResponder(first)
         KeyboardFocus.reveal(first, among: searchResultRows)
+    }
+
+    @objc private func keymapChanged(_ note: Notification) {
+        if ConfigChange.from(note).contains(.keymap) { refreshFindHint() }
+    }
+
+    private func refreshFindHint() {
+        let shortcut = CommandCatalog.spec(for: .toggleSearch).shortcut
+        findHint.setViews(shortcut.isEmpty ? [] : [KeycapView(shortcut: shortcut)], in: .leading)
     }
 
     private func focusSearch() {
