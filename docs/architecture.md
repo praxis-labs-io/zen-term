@@ -1257,7 +1257,7 @@ the responder chain. A control's own `keyDown` test can pass while the key never
 it.
 
 `KeyInterceptor.route(_:)` order: an open `RowMenu` takes every `keyDown` in its window, app shortcuts included
-(↑, ↓, Return and Esc drive it, and the rest do nothing); capture mode consumes everything; `flagsChanged` fans out
+(↑, ↓, Return and Esc drive it, a shortcut shown on one of its items runs that item, and the rest do nothing); capture mode consumes everything; `flagsChanged` fans out
 and passes; a chord resolves; whatever is left goes to `modeHandler`, then the PTY.
 `modeHandler` sits below chord routing so a mode never swallows ⌘T or the palette.
 

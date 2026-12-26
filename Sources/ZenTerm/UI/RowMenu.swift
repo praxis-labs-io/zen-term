@@ -6,6 +6,14 @@ final class RowMenu {
             case command(ReservedChord)
             case returnKey
             case tab
+
+            func isTyped(by event: NSEvent, boundTo command: ReservedChord?) -> Bool {
+                switch self {
+                case .command(let shown): shown == command
+                case .returnKey: KeyboardFocus.isReturn(event)
+                case .tab: KeyboardFocus.isUnmodified(event) && KeyboardFocus.key(for: event) == .tab(shift: false)
+                }
+            }
         }
 
         let title: String
@@ -33,13 +41,16 @@ final class RowMenu {
     // The open menu that holds the keyboard. `KeyInterceptor` asks it before a chord, a mode or a pane.
     private static weak var keyHolder: RowMenu?
 
-    static func takesKey(_ event: NSEvent) -> Bool { keyHolder?.takes(event) ?? false }
+    static func takesKey(_ event: NSEvent, boundTo command: ReservedChord?) -> Bool {
+        keyHolder?.takes(event, boundTo: command) ?? false
+    }
 
     // A palette's search field keeps the keyboard and drives its own menu.
     private let takesKeyboard: Bool
     private var popover: ListPopover?
     private(set) weak var anchor: NSView?
     private var itemViews: [ListRow] = []
+    private var itemShortcuts: [Item.Shortcut?] = []
     private var highlighted: Int?
 
     init(takesKeyboard: Bool = true) { self.takesKeyboard = takesKeyboard }
@@ -74,6 +85,7 @@ final class RowMenu {
                 view.onPointerEnter = { [weak self] in self?.highlight(index) }
             }
             itemViews += views
+            itemShortcuts += group.map(\.shortcut)
             rows += views.map { ListPopover.Row(view: $0, height: Self.rowHeight) }
         }
         popover.open(rows: rows)
@@ -94,6 +106,7 @@ final class RowMenu {
         popover = nil
         anchor = nil
         itemViews = []
+        itemShortcuts = []
         highlighted = nil
     }
 
@@ -106,15 +119,16 @@ final class RowMenu {
     }
 
     // Takes every key typed in its window, the ones it has no use for too, so none acts on the view behind it.
-    private func takes(_ event: NSEvent) -> Bool {
+    private func takes(_ event: NSEvent, boundTo command: ReservedChord?) -> Bool {
         guard isOpen, let window = anchor?.window, event.windowNumber == window.windowNumber else { return false }
-        guard KeyboardFocus.isUnmodified(event) else { return true }
-        switch KeyboardFocus.key(for: event) {
+        switch KeyboardFocus.isUnmodified(event) ? KeyboardFocus.key(for: event) : nil {
         case .up: moveHighlight(-1)
         case .down: moveHighlight(1)
         case .escape: close()
-        case .activate where KeyboardFocus.isReturn(event) && !event.isARepeat: _ = chooseHighlighted()
-        default: break
+        default:
+            if event.isARepeat || (KeyboardFocus.isReturn(event) && chooseHighlighted()) { return true }
+            itemShortcuts.firstIndex { $0?.isTyped(by: event, boundTo: command) == true }
+                .map { itemViews[$0].onChoose() }
         }
         return true
     }
