@@ -5,7 +5,9 @@ import AppKit
 struct ToolFloatActions {
     unowned let owner: WindowController
 
+    // A card leaves the toolbar in reach, and an item here would replace the card without asking.
     func menu(of float: ToolFloat) -> [[RowMenu.Item]] {
+        guard !owner.forms.hasCard else { return [] }
         let running = owner.floats.surfaceID(float.id)
         return ToolFloatMenu.groups(of: float, isRunning: running != nil) { [weak owner] action in
             guard let owner else { return }
@@ -20,8 +22,10 @@ struct ToolFloatActions {
     // By id, since a float on screen keeps the settings it opened with. A card takes a shown float's place.
     func edit(_ id: String) {
         guard let float = ToolFloatCatalog.userDefined.first(where: { $0.id == id }) else { return }
-        owner.floats.removePresentation()
-        owner.forms.runPaletteAction(.editToolFloat(float))
+        owner.controlCoordinator.confirmEnding(owner.floats.surfaceEndedByHiding) { [weak owner] in
+            owner?.floats.removePresentation()
+            owner?.forms.runPaletteAction(.editToolFloat(float))
+        }
     }
 
     private func hideFromToolbar(_ float: ToolFloat) {

@@ -31,10 +31,10 @@ final class ToolFloatMenuWiringTests: WindowTestCase {
         try super.tearDownWithError()
     }
 
-    private func float(_ id: String, key: String) -> ToolFloat {
+    private func float(_ id: String, key: String, persist: ToolFloat.Persistence = .window) -> ToolFloat {
         ToolFloat(
             id: id, order: 1, title: id, icon: "hammer", command: "", dir: nil, widthFraction: 0.6,
-            heightFraction: 0.6, requiresGitRepo: false, persist: .window,
+            heightFraction: 0.6, requiresGitRepo: false, persist: persist,
             toggle: Chord(command: true, control: true, key: key))
     }
 
@@ -42,12 +42,30 @@ final class ToolFloatMenuWiringTests: WindowTestCase {
         view.subviews + view.subviews.flatMap { descendants(of: $0) }
     }
 
-    func test_closeOnAHiddenBusyFloat_asksFirst_thenEndsItAlone() throws {
+    private func makeWindow() -> WindowController {
         let c = WindowController(
             contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
             initialCWD: FileManager.default.temporaryDirectory)
         controller = c
         c.mountAndStart()
+        return c
+    }
+
+    private func choose(_ title: String, onButtonOf float: ToolFloat, in c: WindowController) throws {
+        let items = try XCTUnwrap(c.dock.toolFloatMenu?(float)).joined()
+        try XCTUnwrap(items.first { $0.title == title }).run()
+        drainMainQueue()
+    }
+
+    private func confirmClose(in c: WindowController) throws {
+        let card = try XCTUnwrap(c.forms.confirmCard)
+        try XCTUnwrap(descendants(of: card).compactMap { $0 as? AppButton }.first { $0.title == "Close" })
+            .performClick(nil)
+        drainMainQueue()
+    }
+
+    func test_closeOnAHiddenBusyFloat_asksFirst_thenEndsItAlone() throws {
+        let c = makeWindow()
         let (clicked, shown) = (float("clicked", key: "p"), float("shown", key: "o"))
         c.floats.toggle(clicked)
         c.floats.toggle(shown)
@@ -56,19 +74,35 @@ final class ToolFloatMenuWiringTests: WindowTestCase {
         hidden.isBusy = true
         onScreen.isBusy = true
 
-        let items = try XCTUnwrap(c.dock.toolFloatMenu?(clicked)).joined()
-        try XCTUnwrap(items.first { $0.title == "Close" }).run()
-        drainMainQueue()
+        try choose("Close", onButtonOf: clicked, in: c)
 
         XCTAssertNil(hidden.closer, "it asks first")
-        let card = try XCTUnwrap(c.forms.confirmCard)
-        try XCTUnwrap(descendants(of: card).compactMap { $0 as? AppButton }.first { $0.title == "Close" })
-            .performClick(nil)
-        drainMainQueue()
+        try confirmClose(in: c)
 
         XCTAssertEqual(hidden.closer, .user)
         XCTAssertEqual(spawned.filter { $0 !== hidden }.compactMap(\.closer), [])
         XCTAssertTrue(c.floats.shownSurface === onScreen)
         XCTAssertFalse(try XCTUnwrap(c.dock.toolFloatMenu?(clicked)).joined().contains { $0.title == "Close" })
+    }
+
+    func test_edit_asksBeforeEndingTheProgramOnScreen_andAnOpenCardHasNoMenuBesideIt() throws {
+        let (edited, shown) = (float("edited", key: "p"), float("shown", key: "o", persist: .ephemeral))
+        let state = AppConfig.State()
+        state.general.floats = [edited, shown]
+        try AppConfig.$scopedState.withValue(state) {
+            let c = makeWindow()
+            c.floats.toggle(shown)
+            let onScreen = try XCTUnwrap(spawned.last)
+            onScreen.isBusy = true
+
+            try choose("Edit Tool Float…", onButtonOf: edited, in: c)
+            XCTAssertNil(onScreen.closer, "it asks first")
+            XCTAssertNil(c.modal)
+            try confirmClose(in: c)
+
+            XCTAssertEqual(onScreen.closer, .user)
+            XCTAssertEqual(c.modal?.kind, .toolFloatForm)
+            XCTAssertEqual(c.dock.toolFloatMenu?(edited).count, 0)
+        }
     }
 }

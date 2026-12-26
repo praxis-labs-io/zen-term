@@ -253,11 +253,12 @@ final class ConfigWriterTests: XCTestCase {
     func test_float_setField_changesOnlyThatFieldOfThatFloat() throws {
         let top = "float = title:top command:htop key:cmd+shift+t toolbar:true"
         let dev = "float = title:dev  command:\"run 'a b'\" key:cmd+shift+d"
+        let hidden = "float = toolbar:false title:dev  command:\"run 'a b'\" key:cmd+shift+d"
         let dir = tempDirPath()
         try seed("# tools\n\(dev)  # my dev float\n\(top)\ntheme = x\n", in: dir)
 
         XCTAssertTrue(try ConfigWriter.setField("toolbar", to: "false", ofFloat: "dev", configRoot: dir))
-        XCTAssertEqual(try read(dir), "# tools\n\(dev) toolbar:false  # my dev float\n\(top)\ntheme = x\n")
+        XCTAssertEqual(try read(dir), "# tools\n\(hidden)  # my dev float\n\(top)\ntheme = x\n")
         XCTAssertEqual(ConfigLoader.loadGeneralConfig(configRoot: dir).floats.map(\.showsInToolbar), [false, true])
 
         XCTAssertTrue(try ConfigWriter.setField("toolbar", to: "false", ofFloat: "top", configRoot: dir))
@@ -266,6 +267,20 @@ final class ConfigWriterTests: XCTestCase {
         let written = try read(dir)
         XCTAssertFalse(try ConfigWriter.setField("toolbar", to: "false", ofFloat: "gone", configRoot: dir))
         XCTAssertEqual(try read(dir), written)
+    }
+
+    func test_float_setField_skipsALineTheParserDrops_andStaysOutOfAnUnclosedQuote() throws {
+        let dropped = "float = title:dev command:top"
+        let dir = tempDirPath()
+        try seed("float = title:dev key:cmd+shift+d command:\"htop\n\(dropped)\n", in: dir)
+        let command = ConfigLoader.loadGeneralConfig(configRoot: dir).floats.first?.command
+
+        XCTAssertTrue(try ConfigWriter.setField("toolbar", to: "false", ofFloat: "dev", configRoot: dir))
+
+        let float = try XCTUnwrap(ConfigLoader.loadGeneralConfig(configRoot: dir).floats.first)
+        XCTAssertFalse(float.showsInToolbar)
+        XCTAssertEqual(float.command, command)
+        XCTAssertTrue(try read(dir).hasSuffix("\n\(dropped)\n"))
     }
 
     func test_float_removal_deletesByIDLeavingOthers() throws {

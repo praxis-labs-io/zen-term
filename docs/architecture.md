@@ -1260,6 +1260,7 @@ New modal surfaces compose the existing primitives.
   float's Edit Tool Float…. That menu closes when its float leaves the screen. A tool float's toolbar button opens
   `ToolFloatMenu`, which `ToolFloatActions` runs on the clicked float, shown or hidden. Hide from Toolbar writes only the
   `toolbar:` field of that float's line (`ConfigWriter.setField`). A running float keeps its button until it ends.
+  An open card has no button menu beside it, and Edit asks before it ends a busy float that hiding ends.
 - **Keyboard model:** ↑/↓ between rows, ←/→ within a row, Return advances, ⌘Return
   submits, Esc cancels. A card with a single field (rename) submits on Return. Every card is fully
   operable without a mouse.

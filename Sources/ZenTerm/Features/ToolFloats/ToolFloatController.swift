@@ -203,6 +203,11 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         return result
     }
 
+    // The shown program that hiding its float would end.
+    var surfaceEndedByHiding: TerminalSurface? {
+        activeFloat?.spec?.persist == .ephemeral ? shownSurface : nil
+    }
+
     var shownSurface: TerminalSurface? { activeFloat?.content.terminal }
 
     func refocus() {
