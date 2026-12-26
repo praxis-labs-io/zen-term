@@ -2714,7 +2714,7 @@ SIMD routines in Ghostty's text processing. See the Apache License 2.0 in full a
 
 **MIT, with the external licenses below**
 
-The updater that delivers in-app updates. Version 2.9.4, shipped as a framework in `Contents/Frameworks`.
+The updater that delivers in-app updates. Version 2.9.5, shipped as a framework in `Contents/Frameworks`.
 
 ```text
 Copyright (c) 2006-2013 Andy Matuschak.
