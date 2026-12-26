@@ -286,10 +286,7 @@ final class WindowFormsCoordinator {
             if landing == .top { return settings.cancel() }
             return settings.show(landing: landing)
         }
-        let toolsSection = SettingsToolsSection()
-        toolsSection.onEditFloat = { [weak self] float in
-            self?.leavingSettings { [weak self] in self?.openToolFloatForm(editing: float) }
-        }
+        let toolsSection = SettingsToolsSection(capturer: owner.keybindCapturer)
         toolsSection.onReorder = { [weak self] moved, delta, done in
             guard let self else { return done(false) }
             self.reorderToolFloats(moved, by: delta, completion: done)
@@ -439,14 +436,7 @@ final class WindowFormsCoordinator {
             existingIDs: existingIDs,
             capturer: owner.keybindCapturer,
             onSubmit: { built, done in
-                let removals: Set<String> = (originalID.map { $0 != built.id ? [$0] : [] }) ?? []
-                AppConfig.write {
-                    try ConfigWriter.apply(
-                        edits: FavoriteCommands.renamingFloat(originalID, to: built.id),
-                        floatUpserts: [built], floatRemovals: removals, configRoot: $0)
-                } completion: { result in
-                    done(result.failureMessage("Couldn't save \(built.id) to ZenTerm's config"))
-                }
+                ToolFloatConfigWriter.save(originalID: originalID, float: built, completion: done)
             },
             onSaved: { [weak self] in self?.finishToolFloatForm(returnTo) },
             onCancel: { [weak self] in self?.finishToolFloatForm(returnTo) },
@@ -455,13 +445,7 @@ final class WindowFormsCoordinator {
                 owner?.closeModal()
             },
             onDelete: float.map { existing in
-                { done in
-                    AppConfig.write {
-                        try ConfigWriter.apply(floatRemovals: [existing.id], configRoot: $0)
-                    } completion: {
-                        done($0.failureMessage("Couldn't delete \(existing.id) from ZenTerm's config"))
-                    }
-                }
+                { done in ToolFloatConfigWriter.delete(id: existing.id, completion: done) }
             },
             onDeleted: { [weak self] in self?.finishToolFloatForm(returnTo) }
         )

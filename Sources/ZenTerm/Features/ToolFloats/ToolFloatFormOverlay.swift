@@ -15,8 +15,10 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
     private let onDelete: ((@escaping WriteCompletion) -> Void)?
     private let onSaved: () -> Void
     private let onDeleted: () -> Void
+    private let page: SettingsEditorPage?
     private let folderValidation = DirectoryValidation()
     private var isCheckingFolder = false
+    private var busyShield: NSView?
 
     private lazy var header = ModalHeader(
         title: editingFloat == nil ? "New Tool Float" : "Edit Tool Float", chip: .tool)
@@ -64,7 +66,8 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
         editing: ToolFloat?, existingIDs: Set<String>, capturer: KeybindCapturing?,
         onSubmit: @escaping (ToolFloat, @escaping WriteCompletion) -> Void,
         onSaved: @escaping () -> Void, onCancel: @escaping () -> Void, onDismiss: @escaping () -> Void,
-        onDelete: ((@escaping WriteCompletion) -> Void)? = nil, onDeleted: @escaping () -> Void
+        onDelete: ((@escaping WriteCompletion) -> Void)? = nil, onDeleted: @escaping () -> Void,
+        page: SettingsEditorPage? = nil
     ) {
         self.editingFloat = editing
         self.existingIDs = existingIDs
@@ -73,9 +76,18 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
         self.onSaved = onSaved
         self.onDeleted = onDeleted
         self.onSubmit = onSubmit
+        self.page = page
         super.init(width: ChromeMetrics.Modal.standard, onCancel: onCancel, onDismiss: onDismiss)
         card.heightAnchor.constraint(lessThanOrEqualToConstant: FormCard.maxHeight).isActive = true
-        embed(buildContent())
+        if let page {
+            page.install(fields: buildFields() + [errorLabel], footer: buildFooter())
+            titleField.onArrowLeft = { [weak page] in page?.exitToNav() }
+            page.back.onArrowLeft = { [weak page] in page?.exitToNav() }
+            page.back.onTab = { [weak self] in self?.moveTab(1) }
+            page.back.onBacktab = { [weak self] in self?.moveTab(-1) }
+        } else {
+            embed(buildContent())
+        }
         prefill()
         openingInputs = inputs
     }
@@ -94,9 +106,67 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
             toolbar: toolbarSegment.selectedIndex)
     }
 
+    private var focusWindow: NSWindow? { page?.owner?.window ?? window }
+
+    override func focus(_ view: NSView?) {
+        guard let view else { return }
+        if view === self, let back = page?.back {
+            focusWindow?.makeFirstResponder(back)
+        } else {
+            focusWindow?.makeFirstResponder(view)
+        }
+    }
+
+    override func save(
+        disabling buttons: [AppButton], errorLabel: FormErrorLabel, onFailure: @escaping () -> Void,
+        onSuccess: @escaping () -> Void, write: (@escaping WriteCompletion) -> Void
+    ) {
+        guard page != nil else {
+            return super.save(
+                disabling: buttons, errorLabel: errorLabel, onFailure: onFailure, onSuccess: onSuccess, write: write)
+        }
+        installBusyShield()
+        super.save(
+            disabling: buttons, errorLabel: errorLabel,
+            onFailure: { [weak self] in
+                self?.removeBusyShield()
+                onFailure()
+            },
+            onSuccess: { [weak self] in
+                self?.removeBusyShield()
+                onSuccess()
+            }, write: write)
+    }
+
+    private func installBusyShield() {
+        guard busyShield == nil, let owner = page?.owner else { return }
+        let shield = NSView()
+        shield.translatesAutoresizingMaskIntoConstraints = false
+        owner.addSubview(shield)
+        NSLayoutConstraint.activate([
+            shield.leadingAnchor.constraint(equalTo: owner.leadingAnchor),
+            shield.trailingAnchor.constraint(equalTo: owner.trailingAnchor),
+            shield.topAnchor.constraint(equalTo: owner.topAnchor),
+            shield.bottomAnchor.constraint(equalTo: owner.bottomAnchor),
+        ])
+        busyShield = shield
+    }
+
+    private func removeBusyShield() {
+        busyShield?.removeFromSuperview()
+        busyShield = nil
+    }
+
     func focusInitialResponder() {
         if let card = confirm.card { return card.focusInitialResponder() }
-        window?.makeFirstResponder(titleField.field)
+        focus(titleField.field)
+    }
+
+    func stopForSettings() {
+        capture.end()
+        folderValidation.cancel()
+        isCheckingFolder = false
+        removeBusyShield()
     }
 
     override func animateOut(completion: @escaping () -> Void) {
@@ -105,7 +175,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
         super.animateOut(completion: completion)
     }
 
-    private func buildContent() -> NSStackView {
+    private func buildFields() -> [NSView] {
         wireField(titleField)
         titleField.onChange = { [weak self] in self?.refreshValidity() }
         let titleGroup = LabeledField(caption: SectionCaption("Title", required: true), control: titleField)
@@ -195,23 +265,38 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
             deleteButton.onArrowRight = { [weak self] in self?.focus(self?.cancelButton) }
             cancelButton.onArrowLeft = { [weak self] in self?.focus(self?.deleteButton) }
         }
-        submitButton.onTab = { [weak self] in self?.focus(self?.cancelButton) }
-        cancelButton.onBacktab = { [weak self] in self?.focus(self?.submitButton) }
-        if onDelete != nil {
-            cancelButton.onTab = { [weak self] in self?.focus(self?.deleteButton) }
-            deleteButton.onBacktab = { [weak self] in self?.focus(self?.cancelButton) }
-        } else {
+        if page != nil {
+            submitButton.onTab = { [weak self] in self?.moveTab(1) }
+            cancelButton.onBacktab = { [weak self] in self?.moveTab(-1) }
             cancelButton.onTab = { [weak self] in self?.moveTab(1) }
+            deleteButton.onBacktab = { [weak self] in self?.moveTab(-1) }
+        } else {
+            submitButton.onTab = { [weak self] in self?.focus(self?.cancelButton) }
+            cancelButton.onBacktab = { [weak self] in self?.focus(self?.submitButton) }
+            if onDelete != nil {
+                cancelButton.onTab = { [weak self] in self?.focus(self?.deleteButton) }
+                deleteButton.onBacktab = { [weak self] in self?.focus(self?.cancelButton) }
+            } else {
+                cancelButton.onTab = { [weak self] in self?.moveTab(1) }
+            }
         }
+        return [
+            titleGroup, iconGroup, chordGroup, commandGroup, dirGroup, sizeGroup,
+            gitGroup, persistGroup, toolbarGroup,
+        ]
+    }
+
+    private func buildFooter() -> ModalActionBar {
         let actionBar = ModalActionBar(
             leading: onDelete == nil ? [] : [deleteButton], trailing: [cancelButton, submitButton])
-        let footer = FormCard.footer(actionBar, failure: errorLabel)
+        return actionBar
+    }
 
+    private func buildContent() -> NSStackView {
+        let fields = buildFields()
         return FormCard.content(
-            rows: [
-                header, titleGroup, iconGroup, chordGroup, commandGroup, dirGroup, sizeGroup,
-                gitGroup, persistGroup, toolbarGroup,
-            ], footer: footer, spacing: ChromeMetrics.Spacing.modalSectionGap)
+            rows: [header] + fields, footer: FormCard.footer(buildFooter(), failure: errorLabel),
+            spacing: ChromeMetrics.Spacing.modalSectionGap)
     }
 
     /// Seeds only a chord capture would accept, or Save writes back a `key:` the load refused.
@@ -249,7 +334,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
         chordGroup?.setMessage(nil)
         chordChip.setCapturing(true)
         capture.begin(
-            over: self, near: chordChip, ownAction: ownAction, canTake: false,
+            over: page?.owner ?? self, near: chordChip, ownAction: ownAction, canTake: false,
             onDismiss: { [weak self] in self?.cancelCapture() },
             onVerdict: { [weak self] verdict in
                 guard let self else { return }
@@ -290,8 +375,18 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
         renderChord()
     }
 
-    private func verticalStops() -> [NSView] {
+    var settingsStops: [NSView] { [page?.back].compactMap { $0 } + formStops }
+
+    private var formStops: [NSView] {
         [
+            titleField.field, iconPicker, chordChip, commandField.field,
+            dirPicker.field.field, widthField.field, gitSegment, persistSegment, toolbarSegment,
+        ] + (onDelete == nil ? [] : [deleteButton]) + [cancelButton, submitButton]
+    }
+
+    private func verticalStops() -> [NSView] {
+        if page != nil { return settingsStops }
+        return [
             titleField.field, iconPicker, chordChip, commandField.field,
             dirPicker.field.field, widthField.field, gitSegment, persistSegment, toolbarSegment,
             submitButton,
@@ -318,7 +413,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
         return nil
     }
 
-    private func isFocused(_ view: NSView) -> Bool { KeyboardFocus.isFocused(view, in: window) }
+    private func isFocused(_ view: NSView) -> Bool { KeyboardFocus.isFocused(view, in: focusWindow) }
 
     /// Height is not wired here: it isn't a vertical stop, so `moveVertical` would skip it.
     private func wireField(_ box: FieldBox) {
@@ -367,12 +462,27 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
         endCapture()
         save(
             disabling: [submitButton, deleteButton, cancelButton], errorLabel: errorLabel,
-            onFailure: { [weak self] in self?.focusInitialResponder() }, onSuccess: onSaved,
+            onFailure: { [weak self] in
+                self?.focusInitialResponder()
+                self?.errorLabel.scrollToVisible(self?.errorLabel.bounds ?? .zero)
+            }, onSuccess: onSaved,
             write: { onSubmit(float, $0) })
     }
 
     private func delete() {
-        guard !isBusy, !isDismissing, let editingFloat, confirm.card == nil else { return }
+        guard !isBusy, !isDismissing, let editingFloat else { return }
+        folderValidation.cancel()
+        isCheckingFolder = false
+        endCapture()
+        errorLabel.clear()
+        if let owner = page?.owner {
+            owner.ask(Self.deletePrompt(named: editingFloat.title)) { [weak self] accepted in
+                guard accepted else { return }
+                self?.performDelete()
+            }
+            return
+        }
+        guard confirm.card == nil else { return }
         folderValidation.cancel()
         isCheckingFolder = false
         endCapture()
@@ -395,7 +505,10 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
         guard let onDelete else { return }
         save(
             disabling: [submitButton, deleteButton, cancelButton], errorLabel: errorLabel,
-            onFailure: { [weak self] in self?.focus(self?.deleteButton) }, onSuccess: onDeleted, write: onDelete)
+            onFailure: { [weak self] in
+                self?.focus(self?.deleteButton)
+                self?.errorLabel.scrollToVisible(self?.errorLabel.bounds ?? .zero)
+            }, onSuccess: onDeleted, write: onDelete)
     }
 
     private func buildFloat(dir: URL?) -> ToolFloat? {
