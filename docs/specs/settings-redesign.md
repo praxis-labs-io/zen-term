@@ -85,7 +85,8 @@ refusing. Settings and the command palette share the recorder, so both change.
 ### List pages
 
 Machines, Workspaces and Tools show plain names without counts in the nav and header.
-They share one list for rows, keyboard movement and reordering. A machine's state is a colored
+Each item has its own rounded fill, separated from the next by `s6`. Focus and hover cover the whole row.
+The lists share keyboard movement and reordering. A machine's state is a colored
 word with no dot. Rows keep their cards through the list change. The editor tickets move them into Settings.
 
 ### Empty lists
@@ -112,8 +113,7 @@ use that page too. Entry points outside Settings keep their cards and share the 
 Add Machine runs setup in the page. Connection actions stay at the right edge of the state row during login. Login progress,
 questions, errors and retry stay inside the connection box, with the name draft in place. A fast result waits
 until the login message has been visible for `Motion.Linger.ack`. A question or cancellation never waits.
-A lone machine row fills
-its group so its focus background reaches the edges. Confirmations replace the footer actions, except for Reset,
+Confirmations replace the footer actions, except for Reset,
 which keeps its dialog.
 
 - The pinned header is a single Back to Machines, Back to Workspaces or Back to Tools link with a left arrow.
