@@ -1,10 +1,13 @@
 import AppKit
 
 final class NumberStepper: NSView, ThemeReapplying {
+    enum HeldPress { case inside, outside, ended }
+
     private var number: StepperValue
     private let clock: MainClock
-    private let minus: IconButton
-    private let plus: IconButton
+    private let heldPress: (IconButton) -> HeldPress
+    let minus: IconButton
+    let plus: IconButton
     private let unitLabel: NSTextField
     private var stopRepeat: MainClock.Cancel?
     private var valid = true
@@ -26,9 +29,11 @@ final class NumberStepper: NSView, ThemeReapplying {
 
     init(
         range: ClosedRange<Double>, step: Double, unit: String, value: Double,
-        accessibilityLabel: String = "Value", clock: MainClock = TimerClock()
+        accessibilityLabel: String = "Value", clock: MainClock = TimerClock(),
+        heldPress: @escaping (IconButton) -> HeldPress = { NumberStepper.heldPress(on: $0) }
     ) {
         self.clock = clock
+        self.heldPress = heldPress
         number = StepperValue(range: range, step: step, value: value)
         unitLabel = NSTextField(labelWithString: unit)
         let field = FieldBox(placeholder: "", suffix: unitLabel)
@@ -130,18 +135,27 @@ final class NumberStepper: NSView, ThemeReapplying {
 
     private func beginRepeating(_ direction: Int) {
         endRepeating()
-        stopRepeat = clock.schedule(after: NSEvent.keyRepeatDelay) { [weak self] in
-            self?.repeatStep(direction)
-        }
+        scheduleRepeat(direction, after: NSEvent.keyRepeatDelay)
+    }
+
+    private func scheduleRepeat(_ direction: Int, after delay: TimeInterval) {
+        stopRepeat = clock.schedule(after: delay) { [weak self] in self?.repeatStep(direction) }
     }
 
     private func repeatStep(_ direction: Int) {
-        guard window?.isKeyWindow == true, !isHiddenOrHasHiddenAncestor,
-            NSEvent.pressedMouseButtons & 1 != 0, advance(direction), stopRepeat != nil
-        else { return endRepeating() }
-        stopRepeat = clock.schedule(after: NSEvent.keyRepeatInterval) { [weak self] in
-            self?.repeatStep(direction)
+        switch heldPress(direction < 0 ? minus : plus) {
+        case .inside: guard advance(direction), stopRepeat != nil else { return endRepeating() }
+        case .outside: break
+        case .ended: return endRepeating()
         }
+        scheduleRepeat(direction, after: NSEvent.keyRepeatInterval)
+    }
+
+    static func heldPress(on button: IconButton) -> HeldPress {
+        guard button.window?.isKeyWindow == true, !button.isHiddenOrHasHiddenAncestor,
+            NSEvent.pressedMouseButtons & 1 != 0
+        else { return .ended }
+        return button.pointerIsInside ? .inside : .outside
     }
 
     private func endRepeating() {
