@@ -186,6 +186,11 @@ struct PageAddressListTests {
             #expect(picker.cardView === initialCard)
             #expect(window.firstResponder === picker.inputField.currentEditor(), "re-expanding kept focus")
 
+            header.editAddress()
+            #expect(picker.isOpen, "Edit Address again keeps the picker open")
+            #expect(picker.inputField.currentEditor()?.selectedRange == NSRange(location: 0, length: 8))
+            #expect(ended == 0)
+
             let handled = picker.control(
                 picker.inputField, textView: try #require(picker.inputField.currentEditor() as? NSTextView),
                 doCommandBy: #selector(NSResponder.cancelOperation(_:)))
