@@ -1014,6 +1014,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   runs from the sidebar's edge to the tab bar's. While a canvas slides, the host's mask
   (`EdgeFade`) keeps it opaque to that edge and fades it out just past it, under the chrome;
   resting content is never faded, so nothing jumps when the mask lifts.
+  `TabBarPlacement` pins the tab bar and dock under or over that host (`tab-bar-position`), and owns the
+  area floats, modals and toasts take, so nothing else asks which side the bar is on to place a view.
   Docking slides through `Motion.drawerSlide`, the drawers' path, holding the active
   tab's grids so they reflow once. Rows read the window's workspaces,
   never a copy. A new window opens the way the last toggle left one, for the launch only.
@@ -1042,7 +1044,9 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   **Two toggles exist.** The card carries one and the window keeps one for the collapsed
   sidebar, because the card's rides in and out with it while the window's holds its spot
   through a dock slide. They are only ever swapped while the card covers that corner, and
-  docked they resolve to the same frame.
+  docked they resolve to the same frame. With the tab bar at the top they sit apart: the card's is in
+  `SidebarView`'s strip beside Settings and rides with the rows, and the window's follows the window
+  buttons and fades with a dock slide.
   **A window too narrow for the docked sidebar cannot dock** (`SidebarController.canDock`): it
   needs `minimumDockableWidth`, the window's own minimum plus the sidebar's, and room for the
   active tab's panes at their floors beside the sidebar. There the toggle floats the card instead,
@@ -1098,6 +1102,9 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   after each. The Settings button sits at the strip's trailing edge, in `SidebarView`, so it
   slides with the rows. `window-chrome = false` hides both and closes the strip, and the Workspaces caption then centers on
   the first pane header's line. The sidebar's toggle, docked or on the window, centers on the rows' chips.
+  With the tab bar at the top the bar centers on that strip, so the buttons show whatever `window-chrome` says
+  (`GeneralConfig.showsWindowButtons`), and stay put while the sidebar is collapsed. A tab chip there sits in
+  the titlebar, so `HostWindow` covers it as it does a pane card (`TitlebarCovered`), or a drag would move the window.
 - **Tool floats are window-level** because a surface is one `NSView`. `ToolFloatController`
   reaches the active tab through closures. `ToolFloat.Scope.tab` floats are filed under
   `tabID/id` and shut down with their tab; Scratch is the only one. The dock slides with docking,

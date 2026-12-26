@@ -99,9 +99,15 @@
 # Show the window buttons (close, minimize, zoom) and the Settings button at the
 # top of the sidebar. They hide while the sidebar is collapsed. Off = never shown;
 # close and minimize still work via ⌘W / ⌘M and the menu, Settings via ⌘, and the
-# window drags by its background.
+# window drags by its background. With tab-bar-position = top they always show.
 # In-app Settings edit: applies live.
 # window-chrome = true                # true | false
+
+# Where the tabs and the toolbar sit. `top` lines them up with the window buttons, which
+# then always show, also while the sidebar is collapsed. The sidebar toggle moves next to
+# the Settings button.
+# In-app Settings edit: applies live.
+# tab-bar-position = bottom           # bottom | top
 
 # A header atop every pane, drawer and float: what runs there and where, with
 # buttons to split, enter Focus Mode, hide a drawer or Scratch, minimize a float,
@@ -129,7 +135,7 @@
 # In-app Settings edit: applies live.
 # icon-style = solid                  # solid | tinted | neutral
 
-# Hide any of the built-in buttons in the footer toolbar (bottom-right of the tab
+# Hide any of the built-in buttons in the toolbar (at the right of the tab
 # bar), the sidebar footer, or the top of the sidebar. Comma-separated, any order.
 # Hiding is visual only: every hidden button's shortcut stays live. A hidden
 # bottom-drawer, right-drawer or scratch button comes back while its shell is busy

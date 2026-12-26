@@ -32,8 +32,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var toasts: ToastPresenter {
         if let builtToasts { return builtToasts }
         let presenter = ToastPresenter(
-            host: container, below: modal?.overlay ?? forms.confirmCard, floor: floatArea.bottomAnchor,
-            topInset: Self.toastTopInset,
+            host: container, below: modal?.overlay ?? forms.confirmCard, ceiling: canvasHost.topAnchor,
+            floor: floatArea.bottomAnchor, topInset: Self.toastTopInset,
             trailingInset: Self.toastTrailingInset, dismissAfter: GeneralConfig.current.toastDuration,
             isPresent: { [weak self] in self.map { Self.isPresent($0.window) } ?? true }, clock: Self.clock)
         builtToasts = presenter
@@ -165,7 +165,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     // Always laid out, so a float pane opened in a tab that is not showing sizes to the card it will show in.
-    private let floatArea = NSLayoutGuide()
+    private var floatArea: NSLayoutGuide { placement.floatArea }
+    private lazy var placement = TabBarPlacement(
+        container: container, canvasHost: canvasHost, tabBar: tabBar, dock: dock, sidebar: sidebar)
     var floatPaneSize: NSSize { floatArea.frame.size }
 
     let tabBar: TabBarView
@@ -426,6 +428,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         sidebar.onMoveWindowButtons = { [weak self] in
             self?.window.moveWindowButtons(to: $0, visible: $1, animated: $2)
         }
+        sidebar.windowButtonsWidth = { [weak self] in self?.window.windowButtonsWidth ?? 0 }
         sidebar.onFocusYield = { [weak self] in self?.captureFocusReturn() }
         sidebar.onFocusRestore = { [weak self] in self?.restoreFocusToActive() }
         sidebar.edgeReveal.isSuppressed = { [weak self] in
@@ -472,6 +475,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 if change.contains(.chromeLayout) {
                     self.window.reapplyWindowChrome()
                     self.sidebar.reapplyChromeLayout()
+                    self.placement.apply(GeneralConfig.current.tabBarPosition)
+                    self.container.layoutSubtreeIfNeeded()
                     for controller in self.allTabControllers { controller.reapplyChromeLayout() }
                     self.floats.applyHeaderShown()
                     self.attentionCoordinator.renderAgents()
@@ -547,19 +552,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         container.addSubview(tabBar)
         container.addSubview(dock)
         sidebar.install(in: container, besideTabBar: tabBar)
-        installFloatArea()
+        _ = placement
         sidebar.setHiddenButtons(GeneralConfig.current.hiddenToolbarButtons)
-        NSLayoutConstraint.activate([
-            canvasHost.leadingAnchor.constraint(equalTo: sidebar.edgeAnchor),
-            canvasHost.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            canvasHost.topAnchor.constraint(equalTo: container.topAnchor),
-            canvasHost.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
-            tabBar.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            tabBar.heightAnchor.constraint(equalToConstant: TabBarView.height),
-            dock.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -ChromeMetrics.windowGutter),
-            dock.centerYAnchor.constraint(equalTo: tabBar.chipBandCenterYAnchor),
-            tabBar.trailingAnchor.constraint(equalTo: dock.leadingAnchor, constant: -ChromeMetrics.Spacing.s8),
-        ])
     }
 
     private func toggleScrollMode() {
@@ -899,9 +893,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 end: 0)
             return horizontalSlideFade
         case .fromBottom, .fromTop:
+            let isUnderBar = tabBar.position == .top
             verticalSlideFade.update(
-                frame: CGRect(x: 0, y: -depth, width: bounds.width, height: bounds.height + depth), start: depth,
-                end: 0)
+                frame: CGRect(
+                    x: 0, y: isUnderBar ? 0 : -depth, width: bounds.width, height: bounds.height + depth),
+                start: isUnderBar ? 0 : depth, end: isUnderBar ? depth : 0)
             return verticalSlideFade
         }
     }
@@ -931,7 +927,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             canvas.leadingAnchor.constraint(equalTo: sidebar.canvasLeadingAnchor),
             canvas.trailingAnchor.constraint(equalTo: canvasHost.trailingAnchor),
             canvas.topAnchor.constraint(equalTo: canvasHost.topAnchor),
-            canvas.bottomAnchor.constraint(equalTo: tabBar.topAnchor, constant: -ChromeMetrics.footerGap),
+            canvas.bottomAnchor.constraint(equalTo: canvasHost.bottomAnchor, constant: -ChromeMetrics.footerGap),
         ])
     }
 
@@ -977,17 +973,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         overlay.mount(in: container, above: sidebar.floatFlightFloor, covering: floatArea)
     }
 
-    private func installFloatArea() {
-        container.addLayoutGuide(floatArea)
-        let gutter = ChromeMetrics.windowGutter
-        NSLayoutConstraint.activate([
-            floatArea.leadingAnchor.constraint(equalTo: sidebar.canvasLeadingAnchor, constant: gutter),
-            floatArea.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -gutter),
-            floatArea.topAnchor.constraint(equalTo: container.topAnchor, constant: gutter),
-            floatArea.bottomAnchor.constraint(equalTo: tabBar.topAnchor, constant: -ChromeMetrics.footerGap),
-        ])
-    }
-
     private func dimWindow(under overlay: NSView) {
         let dim = ModalDimView()
         container.addSubview(dim, positioned: .below, relativeTo: overlay)
@@ -1023,8 +1008,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         NSLayoutConstraint.activate([
             overlay.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: gutter),
             overlay.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -gutter),
-            overlay.topAnchor.constraint(equalTo: container.topAnchor, constant: gutter),
-            overlay.bottomAnchor.constraint(equalTo: tabBar.topAnchor, constant: -ChromeMetrics.footerGap),
+            overlay.topAnchor.constraint(equalTo: floatArea.topAnchor),
+            overlay.bottomAnchor.constraint(equalTo: floatArea.bottomAnchor),
         ])
     }
 
