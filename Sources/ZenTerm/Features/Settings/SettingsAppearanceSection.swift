@@ -230,10 +230,11 @@ final class SettingsAppearanceSection: SettingsFormSection {
         registerScalarKey("icon-style")
         let selected = Self.currentIconStyleIndex()
         let segmented = SegmentedControl(
-            options: Self.iconStyleOptions, selectedIndex: selected
-        ) { [weak self] index in
-            self?.selectIconStyle(index)
-        }
+            options: Self.iconStyleOptions, selectedIndex: selected,
+            preview: { index in
+                IconBadge(process: .pane, size: .small, style: GeneralConfig.IconStyle.allCases[index])
+            },
+            onChange: { [weak self] index in self?.selectIconStyle(index) })
         iconStyleSegmented = segmented
 
         addCustomRow(
