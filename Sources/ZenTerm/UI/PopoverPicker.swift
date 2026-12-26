@@ -58,7 +58,7 @@ class PopoverPicker: PickerAnchor {
             titleLeading.constant = Self.plainBleed
             let queryTrailing = queryField.trailingAnchor.constraint(
                 equalTo: contentTrailingAnchor, constant: -Self.plainBleed)
-            queryTrailing.priority = .defaultHigh
+            queryTrailing.priority = .defaultLow + 1
             queryTrailing.isActive = true
         }
         restyle()
