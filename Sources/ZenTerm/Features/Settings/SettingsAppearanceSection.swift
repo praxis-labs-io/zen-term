@@ -232,7 +232,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
         let segmented = SegmentedControl(
             options: Self.iconStyleOptions, selectedIndex: selected,
             preview: { index in
-                IconBadge(process: .pane, size: .small, style: GeneralConfig.IconStyle.allCases[index])
+                IconBadge(process: .workspace, size: .small, style: GeneralConfig.IconStyle.allCases[index])
             },
             onChange: { [weak self] index in self?.selectIconStyle(index) })
         iconStyleSegmented = segmented
