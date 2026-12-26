@@ -1162,7 +1162,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func renameTab(_ id: TabID, to name: String) {
         guard let workspace = workspace(of: id), let controller = workspace.controller(id) else { return }
-        controller.pinnedTitle = name.isEmpty ? nil : name
+        controller.pinnedTitle = LayoutDocument.givenName(name)
         workspace.setTitle(controller.title, for: id)
         renderTabBar()
         onLayoutChanged?()

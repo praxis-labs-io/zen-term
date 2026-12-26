@@ -4,16 +4,22 @@ import Foundation
 /// page, the failed address and nothing of the page beneath it.
 public struct PageShown: Equatable, Sendable {
     public let url: URL?
-    /// The page's own title, nil when it has none, so the reader falls back to what the address names.
+    /// The page's own title, nil when it has none or only whitespace, so the reader falls back to what the address names.
     public let title: String?
     public let status: Int?
     public let contentType: String?
 
     public init(url: URL?, title: String?, status: Int?, contentType: String?) {
         self.url = url
-        self.title = title
+        self.title = title.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 }
         self.status = status
         self.contentType = contentType
+    }
+
+    /// What the address names: its host, else its last path component. Empty with no address and for `about:blank`.
+    public var addressName: String {
+        guard let url, url.scheme?.lowercased() != "about" else { return "" }
+        return url.host() ?? url.lastPathComponent
     }
 
     /// The page as it shows under `failure`: the failed address, else the page's own, with no title or response.

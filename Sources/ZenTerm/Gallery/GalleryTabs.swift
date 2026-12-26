@@ -52,13 +52,17 @@ import WorktreeKit
                 TabBarItem(
                     id: TabID(5), index: 5, title: "working", isActive: false, indicator: .spinner,
                     process: ProcessIcon.forAgent("gemini")),
-                TabBarItem(id: TabID(6), index: 6, title: longTitle, isActive: false, indicator: nil),
+                TabBarItem(
+                    id: TabID(7), index: 6, title: "a", isActive: false, indicator: nil, process: .shell),
+                TabBarItem(id: TabID(6), index: 7, title: longTitle, isActive: false, indicator: nil),
             ])
             bar.forceHoverForGallery(tab: TabID(2))
             return GallerySection(
                 title: "TabBarView",
                 rows: [
-                    GallerySection.Row(label: "Active, hover over a dot, blocked, done, working, long", samples: [bar])
+                    GallerySection.Row(
+                        label: "Active, hover over a dot, blocked, done, working, short, long",
+                        samples: [bar])
                 ])
         }
 

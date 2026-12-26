@@ -156,7 +156,7 @@ final class TabController: NSObject {
     }
 
     var pinnedTitle: String?
-    var title: String { pinnedTitle ?? liveTitle }
+    var title: String { PaneIdentity.tabTitle(pinned: pinnedTitle, live: liveTitle) }
     var liveTitle: String { paneCanvas.title }
     // The folder the tab's name reads, which a focused drawer or page does not change: a page's folder only resolves its addresses.
     var paneFolder: URL? { paneCanvas.focusesPage ? nil : paneCanvas.focusedCWD }

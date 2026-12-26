@@ -361,8 +361,8 @@ or on another machine, or when the tab's machine is not connected.
 
 ### `tab.rename`
 
-`args`: `tab`, `title` (required). An empty `title` gives the tab back the title its
-program sets.
+`args`: `tab`, `title` (required). The `title` is trimmed, and an empty one gives the tab back the
+title its program sets.
 
 ### `tab.close`
 

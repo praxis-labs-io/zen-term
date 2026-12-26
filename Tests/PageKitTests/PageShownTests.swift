@@ -19,6 +19,20 @@ struct PageShownTests {
         #expect(shown == PageShown(url: page.url, title: nil, status: nil, contentType: nil))
     }
 
+    @Test(arguments: ["", " ", "\n\u{00A0} "])
+    func aBlankTitleIsNone(_ title: String) {
+        #expect(PageShown(url: page.url, title: title, status: 200, contentType: nil).title == nil)
+    }
+
+    @Test(arguments: [
+        (nil, ""), ("about:blank", ""), ("https://example.com/docs", "example.com"),
+        ("file:///tmp/notes.html", "notes.html"),
+    ])
+    func anAddressNamesItsHostOrFile(_ address: String?, _ name: String) {
+        let shown = PageShown(url: address.flatMap { URL(string: $0) }, title: nil, status: nil, contentType: nil)
+        #expect(shown.addressName == name)
+    }
+
     @Test func noFailureShowsThePage() {
         #expect(page.covered(by: nil) == page)
     }
