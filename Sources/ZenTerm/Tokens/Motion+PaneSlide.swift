@@ -20,8 +20,9 @@ extension Motion {
                 travel.fromValue = NSValue(
                     caTransform3D: FramePath.transform(end, to: start, anchor: layer.anchorPoint))
                 travel.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-                travel.duration = travelDuration
-                travel.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                travel.duration = Motion.style == .optimized ? FramePath.cardDuration : travelDuration
+                travel.timingFunction =
+                    Motion.style == .optimized ? Motion.landingTiming : CAMediaTimingFunction(name: .easeInEaseOut)
                 layer.add(travel, forKey: Motion.key(movement))
             }
         }
@@ -32,7 +33,7 @@ extension Motion {
             let raised = CABasicAnimation(keyPath: "zPosition")
             raised.fromValue = front
             raised.toValue = front
-            raised.duration = travelDuration + settleDuration
+            raised.duration = Motion.style == .optimized ? FramePath.cardDuration : travelDuration + settleDuration
             layer.add(raised, forKey: Motion.key(lift))
         }
 

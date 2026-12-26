@@ -7,7 +7,14 @@ extension Motion {
         var isArrival: Bool { self == .show || self == .swapIn }
 
         var duration: CFTimeInterval {
-            switch self {
+            if Motion.style == .optimized {
+                return switch self {
+                case .show, .swapIn: FramePath.cardDuration
+                case .hide: Motion.leaveDuration
+                case .swapOut: Motion.fadeDuration
+                }
+            }
+            return switch self {
             case .show, .swapIn: Motion.pageSlideDuration + Self.settleDuration
             case .hide: 0.205
             case .swapOut: 0.120
@@ -66,7 +73,9 @@ extension Motion {
             let bendX = distance > 0 ? -dy / distance * bend : 0
             let bendY = distance > 0 ? dx / distance * bend : 0
             return FramePath.keyframes(rest: rest, anchor: anchor, duration: duration) { t in
-                let progress = self == .hide ? FramePath.smoothstep(t) : t * (2 - t)
+                let progress =
+                    Motion.style == .optimized
+                    ? FramePath.landing(t) : self == .hide ? FramePath.smoothstep(t) : t * (2 - t)
                 let offset = sin(.pi * progress)
                 return CGRect(
                     x: FramePath.lerp(start.minX, end.minX, progress) + bendX * offset,
@@ -116,7 +125,7 @@ extension Motion {
         case .hide:
             fade.beginTime = phase.duration - FloatFlight.exitFade
             fade.duration = FloatFlight.exitFade
-            fade.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            fade.timingFunction = style == .optimized ? easeOutTiming : CAMediaTimingFunction(name: .easeIn)
         case .swapOut:
             fade.duration = phase.duration
             fade.timingFunction = easeOutTiming

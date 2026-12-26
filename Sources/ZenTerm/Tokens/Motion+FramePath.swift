@@ -3,6 +3,7 @@ import AppKit
 extension Motion {
     enum FramePath {
         static let overshoot: CGFloat = 1.012
+        static let cardDuration: CFTimeInterval = 0.25
         private static let samples = 24
 
         static func transform(_ rest: CGRect, to destination: CGRect, anchor: CGPoint) -> CATransform3D {
@@ -18,6 +19,7 @@ extension Motion {
             from start: CGRect, to end: CGRect, rest: CGRect, anchor: CGPoint,
             travel: CFTimeInterval, settle: CFTimeInterval
         ) -> CAKeyframeAnimation {
+            if Motion.style == .optimized { return card(from: start, to: end, rest: rest, anchor: anchor) }
             let peak = CGFloat(travel / (travel + settle))
             return keyframes(rest: rest, anchor: anchor, duration: travel + settle, adding: peak) { time in
                 let approach = smoothstep(min(1, time / peak))
@@ -28,6 +30,20 @@ extension Motion {
                     x: lerp(start.midX, end.midX, approach) - width / 2,
                     y: lerp(start.midY, end.midY, approach) - height / 2,
                     width: width, height: height)
+            }
+        }
+
+        private static func card(
+            from start: CGRect, to end: CGRect, rest: CGRect, anchor: CGPoint
+        ) -> CAKeyframeAnimation {
+            keyframes(rest: rest, anchor: anchor, duration: cardDuration) { time in
+                let progress = landing(time)
+                let swell = 1 + (overshoot - 1) * sin(.pi * time)
+                let width = lerp(start.width, end.width, progress) * swell
+                let height = lerp(start.height, end.height, progress) * swell
+                return CGRect(
+                    x: lerp(start.midX, end.midX, progress) - width / 2,
+                    y: lerp(start.midY, end.midY, progress) - height / 2, width: width, height: height)
             }
         }
 
@@ -48,6 +64,23 @@ extension Motion {
         }
 
         static func smoothstep(_ t: CGFloat) -> CGFloat { t * t * (3 - 2 * t) }
+
+        // `landingTiming` as a function, for a path that bends or swells on the way.
+        static func landing(_ time: CGFloat) -> CGFloat {
+            var points = [Float](repeating: 0, count: 4)
+            Motion.landingTiming.getControlPoint(at: 1, values: &points[0])
+            Motion.landingTiming.getControlPoint(at: 2, values: &points[2])
+            let (x1, y1, x2, y2) = (CGFloat(points[0]), CGFloat(points[1]), CGFloat(points[2]), CGFloat(points[3]))
+            func bezier(_ s: CGFloat, _ a: CGFloat, _ b: CGFloat) -> CGFloat {
+                3 * (1 - s) * (1 - s) * s * a + 3 * (1 - s) * s * s * b + s * s * s
+            }
+            var (low, high): (CGFloat, CGFloat) = (0, 1)
+            for _ in 0..<24 {
+                let middle = (low + high) / 2
+                if bezier(middle, x1, x2) < time { low = middle } else { high = middle }
+            }
+            return time >= 1 ? 1 : bezier((low + high) / 2, y1, y2)
+        }
 
         static func lerp(_ a: CGFloat, _ b: CGFloat, _ progress: CGFloat) -> CGFloat { a + (b - a) * progress }
     }
