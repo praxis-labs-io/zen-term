@@ -12,9 +12,13 @@ nonisolated enum MovedShortcuts {
         (.moveTabRight, Chord(command: true, option: true, key: "]")),
     ]
 
-    // An action or chord the config already names is the user's choice, so neither is touched. A default that loses
-    // its chord is unbound, or each launch would report the conflict.
-    static func linesKeepingFormer(in configText: String) -> [KeybindParser.Line] {
+    @MainActor
+    static func typeableChords(canType: @MainActor (Chord) -> Bool = KeyboardLayout.canType) -> Set<Chord> {
+        Set(former.map(\.chord).filter { canType($0) })
+    }
+
+    // A default that loses its chord is unbound, or each launch would report the conflict.
+    static func linesKeepingFormer(in configText: String, typeable: Set<Chord>) -> [KeybindParser.Line] {
         var named: Set<ReservedChord> = []
         var claimed: Set<Chord> = []
         for line in configText.split(whereSeparator: \.isNewline) {
@@ -33,10 +37,43 @@ nonisolated enum MovedShortcuts {
             default: break
             }
         }
-        let kept = former.filter { !named.contains($0.action) && !claimed.contains($0.chord) }
+        let kept = former.filter {
+            !named.contains($0.action) && !claimed.contains($0.chord) && typeable.contains($0.chord)
+        }
         named.formUnion(kept.map(\.action))
         let losers = kept.compactMap { KeymapDefaults.map[$0.chord] }.filter { !named.contains($0) }
         return kept.map { .bind($0.chord, $0.action) } + losers.map { .unbind($0) }
+    }
+
+    static func message(
+        for configText: String, typeable: Set<Chord>, keymap: [Chord: ReservedChord]
+    ) -> String {
+        var moved: Set<ReservedChord> = []
+        for case .bind(_, let action) in linesKeepingFormer(in: configText, typeable: typeable) { moved.insert(action) }
+
+        func switches(_ actions: [ReservedChord], _ noun: String) -> String {
+            let glyphs = actions.compactMap { Chord.displayed($0, in: keymap)?.displayGlyph }
+            switch glyphs.count {
+            case 0: return "No shortcut switches \(noun) now."
+            case 1: return "\(glyphs[0]) now switches \(noun)."
+            default: return "\(glyphs.joined(separator: " and ")) now switch \(noun)."
+            }
+        }
+
+        var lines: [String] = []
+        if !moved.isDisjoint(with: [.prevPane, .nextPane]) { lines.append(switches([.prevPane, .nextPane], "panes")) }
+        if !moved.isDisjoint(with: [.prevTab, .nextTab]) { lines.append(switches([.prevTab, .nextTab], "tabs")) }
+        let movedTabs = former.filter {
+            moved.contains($0.action) && [.moveTabLeft, .moveTabRight].contains($0.action)
+        }
+        let machines = movedTabs.compactMap { keymap[$0.chord] }.filter { [.prevMachine, .nextMachine].contains($0) }
+        if !machines.isEmpty {
+            lines.append(switches(machines, "machines"))
+            lines.append(machines.count == 1 ? "It used to move tabs." : "They used to move tabs.")
+        } else if !movedTabs.isEmpty {
+            lines.append("No shortcut moves tabs now.")
+        }
+        return lines.joined(separator: "\n")
     }
 
     @MainActor
@@ -71,15 +108,25 @@ nonisolated enum MovedShortcuts {
 
     @MainActor
     private static func keepFormer(completion: @escaping (ToastContent?) -> Void) {
-        AppConfig.write {
-            try ConfigWriter.addKeybinds(configRoot: $0, linesKeepingFormer)
-        } completion: { result in
-            if case .failure(let error) = result {
-                completion(failedToast(reason: error.localizedDescription))
-            } else {
-                completion(nil)
-            }
-        }
+        AppConfig.write(
+            preparing: {
+                let typeable = typeableChords()
+                return { root in
+                    try ConfigWriter.addKeybinds(configRoot: root) { linesKeepingFormer(in: $0, typeable: typeable) }
+                }
+            },
+            completion: { result in
+                if case .failure(let error) = result {
+                    completion(failedToast(reason: error.localizedDescription))
+                } else {
+                    completion(nil)
+                }
+            })
+    }
+
+    @MainActor
+    static func toast(message: String) -> ToastContent {
+        ToastContent(variant: .info, title: "Default Shortcuts Changed", message: message)
     }
 
     @MainActor
@@ -93,16 +140,14 @@ nonisolated enum MovedShortcuts {
 extension RetiredSettingNotice.Setting {
     static let movedShortcuts = Self(
         shownKey: "MovedShortcutsNoticeAnswered",
-        toast: ToastContent(
-            variant: .info, title: "Default Shortcuts Changed",
-            message: [
-                (ReservedChord.prevPane, ReservedChord.nextPane, "panes"), (.prevTab, .nextTab, "tabs"),
-                (.prevMachine, .nextMachine, "machines"),
-            ].map { "\(glyph($0)) and \(glyph($1)) now switch \($2)." }.joined(separator: "\n")),
+        toast: MovedShortcuts.toast(
+            message: MovedShortcuts.message(
+                for: "", typeable: MovedShortcuts.typeableChords(canType: { _ in true }), keymap: KeymapDefaults.map)),
+        toastForConfig: {
+            MovedShortcuts.toast(
+                message: MovedShortcuts.message(
+                    for: $0, typeable: MovedShortcuts.typeableChords(), keymap: GeneralConfig.current.keymap))
+        },
         asksUntilAnswered: true,
-        isHeld: { !MovedShortcuts.linesKeepingFormer(in: $0).isEmpty })
-
-    private static func glyph(_ action: ReservedChord) -> String {
-        KeymapDefaults.chords(of: action).first?.displayGlyph ?? ""
-    }
+        isHeld: { !MovedShortcuts.linesKeepingFormer(in: $0, typeable: MovedShortcuts.typeableChords()).isEmpty })
 }

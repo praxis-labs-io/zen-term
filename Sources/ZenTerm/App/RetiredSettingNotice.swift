@@ -7,15 +7,16 @@ final class RetiredSettingNotice {
     struct Setting {
         let shownKey: String
         let toast: ToastContent
+        var toastForConfig: (@MainActor (_ configText: String) -> ToastContent)?
         var asksUntilAnswered = false
-        let isHeld: @Sendable (_ configText: String) -> Bool
+        let isHeld: @MainActor (_ configText: String) -> Bool
     }
 
     private let setting: Setting
     private let defaults: UserDefaults
     private let canShow: () -> Bool
     private let show: (ToastContent) -> Bool
-    private var toast: ToastContent?
+    private var heldConfig: String?
     private var launchWindowsOpen = false
     private var shownThisLaunch = false
 
@@ -41,7 +42,7 @@ final class RetiredSettingNotice {
 
     func configRead(_ text: String) {
         guard !defaults.bool(forKey: setting.shownKey), setting.isHeld(text) else { return }
-        toast = setting.toast
+        heldConfig = text
         if launchWindowsOpen { surface() }
     }
 
@@ -61,12 +62,12 @@ final class RetiredSettingNotice {
     }
 
     func settle() {
-        toast = nil
+        heldConfig = nil
         defaults.set(true, forKey: setting.shownKey)
     }
 
     private func surface() {
-        guard let toast, canShow(), show(toast) else { return }
+        guard let heldConfig, canShow(), show(setting.toastForConfig?(heldConfig) ?? setting.toast) else { return }
         shownThisLaunch = true
         if !setting.asksUntilAnswered { defaults.set(true, forKey: setting.shownKey) }
     }

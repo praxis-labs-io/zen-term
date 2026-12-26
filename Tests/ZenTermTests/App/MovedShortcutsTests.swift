@@ -12,11 +12,15 @@ final class MovedShortcutsTests {
 
     deinit { try? FileManager.default.removeItem(at: folder) }
 
+    private let everyChord = MovedShortcuts.typeableChords(canType: { _ in true })
+
     private func keepingFormer(_ text: String) throws -> (text: String, config: GeneralConfig) {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = ConfigFolder.generalConfig(in: folder)
         try text.write(to: url, atomically: true, encoding: .utf8)
-        try ConfigWriter.addKeybinds(configRoot: folder, MovedShortcuts.linesKeepingFormer)
+        try ConfigWriter.addKeybinds(configRoot: folder) { [everyChord] in
+            MovedShortcuts.linesKeepingFormer(in: $0, typeable: everyChord)
+        }
         let written = try String(contentsOf: url, encoding: .utf8)
         return (written, GeneralConfigParser.parse(written, fallback: .builtIn))
     }
@@ -65,7 +69,46 @@ final class MovedShortcutsTests {
 
     @Test func keepingTwiceAddsNothingMore() throws {
         let once = try keepingFormer("")
-        #expect(MovedShortcuts.linesKeepingFormer(in: once.text).isEmpty)
+        #expect(MovedShortcuts.linesKeepingFormer(in: once.text, typeable: everyChord).isEmpty)
         #expect(!RetiredSettingNotice.Setting.movedShortcuts.isHeld(once.text))
+    }
+
+    @Test func aFormerChordTheKeyboardCannotTypeIsNotOffered() {
+        let none = MovedShortcuts.typeableChords(canType: { _ in false })
+        #expect(MovedShortcuts.linesKeepingFormer(in: "", typeable: none).isEmpty)
+
+        let unshifted = MovedShortcuts.typeableChords(canType: { !$0.shift })
+        let actions = MovedShortcuts.linesKeepingFormer(in: "", typeable: unshifted).compactMap { line in
+            if case .bind(_, let action) = line { return action } else { return nil }
+        }
+        #expect(actions == [.prevTab, .nextTab, .moveTabLeft, .moveTabRight])
+    }
+
+    private func message(_ configText: String) -> [String] {
+        let config = GeneralConfigParser.parse(configText, fallback: .builtIn)
+        return MovedShortcuts.message(for: configText, typeable: everyChord, keymap: config.keymap)
+            .split(separator: "\n").map(String.init)
+    }
+
+    @Test func theMessageSaysWhatMovedTabsBefore() {
+        #expect(
+            message("") == [
+                "⌘[ and ⌘] now switch panes.", "⌘⇧[ and ⌘⇧] now switch tabs.",
+                "⌘⌥[ and ⌘⌥] now switch machines.", "They used to move tabs.",
+            ])
+    }
+
+    @Test func theMessageLeavesOutShortcutsTheConfigNames() {
+        let panesNamed = message("keybind = prev_pane=ctrl+h\nkeybind = next_pane=ctrl+l\n")
+        #expect(panesNamed.first == "⌘⇧[ and ⌘⇧] now switch tabs.")
+        #expect(!panesNamed.contains { $0.contains("panes") })
+    }
+
+    @Test func theMessageReadsTheLiveShortcut() {
+        let floatHoldsOne = message("float = title:Dev command:run key:cmd+[\n")
+        #expect(floatHoldsOne.first == "⌘] now switches panes.")
+
+        let machinesMoved = message("keybind = prev_machine=ctrl+1\nkeybind = next_machine=ctrl+2\n")
+        #expect(machinesMoved.last == "No shortcut moves tabs now.")
     }
 }

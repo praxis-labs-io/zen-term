@@ -49,7 +49,6 @@ nonisolated enum ConfigWriter {
         }
     }
 
-    /// Adds the keybind lines `make` returns for the file's text, and leaves every line already there.
     static func addKeybinds(configRoot: URL, _ make: (String) -> [KeybindParser.Line]) throws {
         try edit(configRoot) { lines in
             let added = make(lines.joined(separator: "\n")).map(serializeKeybind)
