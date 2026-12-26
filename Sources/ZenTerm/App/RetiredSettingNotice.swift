@@ -1,12 +1,13 @@
 import Foundation
 import ServerKit
 
-// Tells a config that still holds a retired setting, once, what replaced it.
+// Tells a config that still holds a retired setting or default, once, what replaced it.
 @MainActor
 final class RetiredSettingNotice {
     struct Setting {
         let shownKey: String
         let toast: ToastContent
+        var asksUntilAnswered = false
         let isHeld: @Sendable (_ configText: String) -> Bool
     }
 
@@ -59,10 +60,15 @@ final class RetiredSettingNotice {
         surface()
     }
 
+    func settle() {
+        toast = nil
+        defaults.set(true, forKey: setting.shownKey)
+    }
+
     private func surface() {
         guard let toast, canShow(), show(toast) else { return }
         shownThisLaunch = true
-        defaults.set(true, forKey: setting.shownKey)
+        if !setting.asksUntilAnswered { defaults.set(true, forKey: setting.shownKey) }
     }
 }
 

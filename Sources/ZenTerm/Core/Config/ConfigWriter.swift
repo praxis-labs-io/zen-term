@@ -49,6 +49,27 @@ nonisolated enum ConfigWriter {
         }
     }
 
+    /// Adds the keybind lines `make` returns for the file's text, and leaves every line already there.
+    static func addKeybinds(configRoot: URL, _ make: (String) -> [KeybindParser.Line]) throws {
+        try edit(configRoot) { lines in
+            let added = make(lines.joined(separator: "\n")).map(serializeKeybind)
+            guard !added.isEmpty else { return false }
+            if let last = lines.lastIndex(where: isKeybindLine) {
+                lines.insert(contentsOf: added, at: last + 1)
+            } else {
+                insertKeybindBlock(added, in: &lines)
+            }
+            return true
+        }
+    }
+
+    private static func serializeKeybind(_ line: KeybindParser.Line) -> String {
+        switch line {
+        case .bind(let chord, let action): "keybind = \(action.actionToken)=\(chord.configToken)"
+        case .unbind(let action): "keybind = \(action.actionToken)=none"
+        }
+    }
+
     /// Writes nothing when `change` returns false, and returns what it returned.
     @discardableResult
     private static func edit(_ configRoot: URL, _ change: (inout [String]) -> Bool) throws -> Bool {
@@ -100,8 +121,8 @@ nonisolated enum ConfigWriter {
         let rebinds =
             keybinds.binds
             .filter { _, action in keybinds.chords(of: action) != chords(of: action, in: KeymapDefaults.map) }
-            .map { chord, action in "keybind = \(action.actionToken)=\(chord.configToken)" }
-        let unbinds = keybinds.unbound.map { "keybind = \($0.actionToken)=none" }
+            .map { chord, action in serializeKeybind(.bind(chord, action)) }
+        let unbinds = keybinds.unbound.map { serializeKeybind(.unbind($0)) }
         let block = floatBinds + (rebinds + unbinds).sorted()
 
         var result: [String] = []
@@ -116,15 +137,17 @@ nonisolated enum ConfigWriter {
             }
             result.append(line)
         }
-        if !inserted, !block.isEmpty {
-            if let headerIndex = result.firstIndex(where: { $0.contains("─── Keybinds") }) {
-                result.insert(contentsOf: block, at: headerIndex + 1)
-            } else {
-                if let last = result.last, !last.isEmpty { result.append("") }
-                result.append(contentsOf: block)
-            }
-        }
+        if !inserted, !block.isEmpty { insertKeybindBlock(block, in: &result) }
         lines = result
+    }
+
+    private static func insertKeybindBlock(_ block: [String], in lines: inout [String]) {
+        if let headerIndex = lines.firstIndex(where: { $0.contains("─── Keybinds") }) {
+            lines.insert(contentsOf: block, at: headerIndex + 1)
+        } else {
+            if let last = lines.last, !last.isEmpty { lines.append("") }
+            lines.append(contentsOf: block)
+        }
     }
 
     private static func chords(

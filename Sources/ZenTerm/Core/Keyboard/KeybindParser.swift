@@ -1,6 +1,6 @@
 import Foundation
 
-enum KeybindParser {
+nonisolated enum KeybindParser {
     enum Line: Equatable {
         case bind(Chord, ReservedChord)
         case unbind(ReservedChord)

@@ -23,20 +23,12 @@ final class KeymapAssemblyTests: XCTestCase {
         XCTAssertEqual(map[Chord.parse("cmd+shift+j")!], .toggleToolFloat("dev"))
     }
 
-    func test_machineViewShortcuts_useShiftedNumbersIncludingZeroForAll() {
-        let map = assemble()
-        for (index, shifted) in ")!@#$%^&*(".enumerated() {
-            let chord = Chord(command: true, shift: true, key: String(shifted))
-            XCTAssertEqual(map[chord]?.actionToken, "select_machine_\(index)")
-            XCTAssertEqual(Chord.displayed(.selectMachine(index), in: map), chord)
-        }
-    }
-
-    func test_machineViewShortcuts_alsoUseOptionNumbersIncludingZeroForAll() {
+    func test_machineViewShortcuts_useOptionNumbersIncludingZeroForAll() {
         let map = assemble()
         for index in 0...9 {
             let chord = Chord(command: true, option: true, key: String(index))
             XCTAssertEqual(map[chord]?.actionToken, "select_machine_\(index)")
+            XCTAssertNil(map[Chord(command: true, shift: true, key: String(index))], "macOS screenshots use ⌘⇧3 to 5")
         }
     }
 
@@ -97,7 +89,7 @@ final class KeymapAssemblyTests: XCTestCase {
 
     func test_theRemainingDuplicates_areGone() {
         let map = assemble()
-        XCTAssertNil(map[Chord(control: true, key: "⇥")], "⌃⇥ tab cycling, ⌘] is the default")
+        XCTAssertNil(map[Chord(control: true, key: "⇥")], "⌃⇥ tab cycling, ⌘⇧] is the default")
         XCTAssertNil(map[Chord(shift: true, control: true, key: "⇥")], "and ⌃⇧⇥")
         XCTAssertNil(map[Chord(command: true, control: true, key: "f")], "⌃⌘F fill screen, ⌘⏎ is it")
         XCTAssertNil(map[Chord(command: true, key: "/")], "⌘/ find, ⌘F is it")
@@ -109,7 +101,7 @@ final class KeymapAssemblyTests: XCTestCase {
         for action in assemble().values { counts[action, default: 0] += 1 }
         XCTAssertEqual(
             Set(counts.filter { $0.value > 1 }.map(\.key)),
-            Set([.increaseFontSize] + (0...9).map(ReservedChord.selectMachine)),
+            [.increaseFontSize],
             "a second default chord needs a reason at the call site, and a line in this test")
     }
 
@@ -134,7 +126,7 @@ final class KeymapAssemblyTests: XCTestCase {
         XCTAssertEqual(map[Chord(command: true, control: true, key: "]")], .nextWorkspace)
         XCTAssertEqual(map[Chord(command: true, control: true, key: "w")], .closeWorkspace)
         XCTAssertEqual(map[Chord(command: true, control: true, key: "t")], .newWorkspace)
-        XCTAssertEqual(map[Chord(command: true, key: "[")], .prevTab)
+        XCTAssertEqual(map[Chord(command: true, shift: true, key: "[")], .prevTab)
         XCTAssertEqual(map[Chord(command: true, option: true, key: "←")], .navLeft)
     }
 

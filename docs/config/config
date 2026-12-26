@@ -433,7 +433,7 @@
 #   equalize_all_panes  (no default binding for these four; also in the command palette.
 #                        flip_vertical reverses a column, flip_horizontal a row)
 #   new_tab  new_window  close_tab  close_window  prev_tab  next_tab  select_tab_1 … select_tab_9
-#   move_tab_left  move_tab_right
+#   move_tab_left  move_tab_right  (no default binding; shift the active tab one slot along the bar)
 #   move_tab_to         (no default binding; pick the workspace the tab moves to)
 #   move_pane_to        (no default binding; pick where the focused pane goes: a drawer, Scratch,
 #                        its agent's float, a new tab or another tab)
@@ -485,7 +485,7 @@
 #                        which has no `key:` field: it rebinds and unbinds like
 #                        any other action)
 #   new_workspace  prev_workspace  next_workspace
-#   select_machine_0 … select_machine_9
+#   select_machine_0 … select_machine_9  prev_machine  next_machine
 #   select_workspace_1 … select_workspace_9  close_workspace
 #   move_workspace_up  move_workspace_down   (no default binding; moves the workspace and
 #                        its worktrees in the sidebar. A worktree moves among its workspace's
@@ -497,6 +497,8 @@
 #   new_page_tab  new_page_left  new_page_right  new_page_up
 #   new_page_down   (no default binding; also in the command palette)
 #   clear_page_history  (no default binding; also in the command palette and Edit menu)
+#   edit_address        (opens the focused page's address to type in. Over a terminal, the key
+#                        goes to the program)
 #
 # Defaults (uncomment to change; these are what ships):
 # keybind = split_vertical=cmd+d                 # a new pane to the right
@@ -508,8 +510,8 @@
 # keybind = nav_down=cmd+opt+down
 # keybind = nav_up=cmd+opt+up
 # keybind = nav_right=cmd+opt+right
-# keybind = prev_pane=cmd+shift+[                # step through the panes in order, wrapping
-# keybind = next_pane=cmd+shift+]
+# keybind = prev_pane=cmd+[                      # step through the panes in order, wrapping
+# keybind = next_pane=cmd+]
 # keybind = resize_left=cmd+ctrl+left
 # keybind = resize_down=cmd+ctrl+down
 # keybind = resize_up=cmd+ctrl+up
@@ -522,10 +524,8 @@
 # keybind = new_window=cmd+n
 # keybind = close_tab=cmd+opt+w                 # the whole tab, however many panes it holds
 # keybind = close_window=cmd+shift+w            # closes the window outright, without asking twice
-# keybind = prev_tab=cmd+[
-# keybind = next_tab=cmd+]
-# keybind = move_tab_left=cmd+opt+[             # shift the active tab one slot along the bar
-# keybind = move_tab_right=cmd+opt+]
+# keybind = prev_tab=cmd+shift+[
+# keybind = next_tab=cmd+shift+]
 # keybind = select_tab_1=cmd+1                    # … through select_tab_9=cmd+9
 # keybind = toggle_sidebar=cmd+ctrl+s            # dock or collapse the workspace sidebar
 # keybind = peek_sidebar=cmd+s                   # show a collapsed sidebar without docking it
@@ -540,6 +540,7 @@
 # keybind = scroll_to_bottom=cmd+end
 # keybind = scroll_page_up=cmd+page_up
 # keybind = scroll_page_down=cmd+page_down
+# keybind = edit_address=cmd+l                  # the focused page's address
 # keybind = search_selection=cmd+e               # find what you have selected
 # keybind = paste_selection=cmd+shift+v          # paste what you have selected
 # keybind = clear_screen=cmd+k                   # clears the scrollback with it
@@ -564,9 +565,10 @@
 # keybind = prev_workspace=cmd+ctrl+[            # in sidebar order, wrapping
 # keybind = next_workspace=cmd+ctrl+]
 # Machine tiles: 0 shows All, 1 through 9 follow sidebar order, including
-# this Mac. Offline machines keep their numbers. macOS can take 3 through 5
-# for screenshots before ZenTerm receives them.
-# keybind = select_machine_0=cmd+shift+0           # … through select_machine_9=cmd+shift+9
+# this Mac. Offline machines keep their numbers.
+# keybind = select_machine_0=cmd+opt+0             # … through select_machine_9=cmd+opt+9
+# keybind = prev_machine=cmd+opt+[               # step through the machine tiles, wrapping
+# keybind = next_machine=cmd+opt+]
 # keybind = select_workspace_1=cmd+ctrl+1         # … through select_workspace_9=cmd+ctrl+9
 # keybind = close_workspace=cmd+ctrl+w           # asks first if something runs, or if it is the last
 #                                                # one
@@ -575,21 +577,20 @@
 #
 # ─── Coming from Ghostty ─────────────────────────────────────────────────────
 #
-# The table above is Ghostty's, chord for chord, with three exceptions.
+# Where Ghostty has a shortcut for something ZenTerm does, the table above uses it,
+# apart from these:
 #
-# ⌘[ and ⌘] are tabs here rather than panes, matching Safari and the rest of the
-# Mac. Ghostty's ⌃⇥ tab cycling isn't bound either, because ⌘] already is:
-# `keybind = next_tab=ctrl+tab` if you want it back.
+#   ⌃⇥  ⌃⇧⇥       not bound, because ⌘⇧] and ⌘⇧[ step through tabs already.
+#                 `keybind = next_tab=ctrl+tab` if you want it back.
+#   ⌘⏎            Fill Screen, which maximizes the window without taking a space.
+#                 Ghostty goes to native fullscreen.
+#   ⌃⌘F           not bound. It is macOS's own native-fullscreen chord.
+#   ⌘9            the ninth tab. Ghostty goes to the last one.
+#   ⌘G  ⌘⇧G       not bound. Enter and shift+Enter step through matches in the find field.
+#   ⌘⌃=           not bound. Bind `equalize_panes` to it if you use it.
+#   ⌘↑  ⌘↓        not bound. ⌘⇧↑ and ⌘⇧↓ jump between prompts.
 #
-# ⌃⌘F does nothing. Ghostty spells fullscreen that way as well as ⌘⏎, and ⌃⌘F is
-# macOS's own native-fullscreen chord, which this isn't: Fill Screen maximizes the
-# window without taking a space.
-#
-# Pane cycling takes ⌘⇧[ and ⌘⇧], which is Ghostty's tab cycling. With tabs on the
-# unshifted pair here, the whole bracket family is inverted: Ghostty puts panes on the
-# bare pair and tabs on the shifted one, and ZenTerm does the opposite.
-#
-# Every action holds exactly one shortcut, so there is one place to look when you
+# Every action holds one shortcut, apart from increase_font_size, so there is one place to look when you
 # want to change something, and rebinding it moves the whole action.
 #
 # Every other chord reaches the program in your pane, with the exceptions below.
@@ -613,6 +614,7 @@
 #   keep_awake_until_agents_finish   holds it until the working agents finish
 #   keep_awake_for_1_hour            holds it for an hour
 #   keep_awake_display   holds the display awake too, keeping the hold's end
+#   move_tab_left        moves the active tab one slot along the bar, and _right the other way
 #   new_page_tab         opens a page in a new tab, its address ready to type
 #   new_page_left        opens one to the left of the focused pane; _right, _up
 #                        and _down open it on that side

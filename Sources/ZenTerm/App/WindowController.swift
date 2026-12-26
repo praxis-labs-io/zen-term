@@ -299,14 +299,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         if TextEditingChords.owns(chord, firstResponder: firstResponder) { return true }
         if modalOwns(chord) { return true }
         if case .peekSidebar = action, !canPeekSidebar { return true }
+        if case .editAddress = action, isToolFloatOpen || activeController?.focusedPageHeader == nil { return true }
         if case .selectMachine(let n) = action, !sidebar.view.machineViews.canSelect(n) { return true }
-        if PickerChordGuard.shouldPassThrough(
+        return PickerChordGuard.shouldPassThrough(
             action: action, repoPickerIsOpen: isRepoPickerOpen, sidebarHasFocus: isSidebarFocused)
-        {
-            return true
-        }
-        return NavGuard.shouldPassThrough(
-            chord: chord, action: action, focusedPaneIsVim: focusedPaneIsVim, toolFloatIsOpen: isToolFloatOpen)
+            || NavGuard.shouldPassThrough(
+                chord: chord, action: action, focusedPaneIsVim: focusedPaneIsVim, toolFloatIsOpen: isToolFloatOpen)
     }
 
     var isSidebarFocused: Bool { sidebar.hasFocus }
@@ -1581,6 +1579,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
         switch chord {
         case .newPage(let placement): openPage("", at: placement)
+        case .editAddress: active?.focusedPageHeader?.editAddress()
         case .splitVertical:
             Log.info("pane split (vertical)", category: .panes)
             if !offline.refuses(activeWorkspace, .split) { active?.split(.vertical) }
