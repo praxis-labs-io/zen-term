@@ -65,7 +65,7 @@ class PopoverPicker: PickerAnchor {
     }
 
     // The plain style's fill reaches this far past its text on each side, so the text holds still as it fills.
-    static let plainBleed: CGFloat = ChromeMetrics.Spacing.s4
+    static let plainBleed: CGFloat = ChromeMetrics.Spacing.s8
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 

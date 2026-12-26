@@ -367,11 +367,11 @@ Scroll mode names itself in the header: the chip turns to `ProcessIcon.scrollMod
 
 A dot is a `StateDot`: blocked reads `blocked`, done `done`, idle muted ink, live `accent`, warning (Keep Awake near its battery stop on the collapsed sidebar's toggle, and a critical update on its update button) `warning`, working `working`. It is never a ring. Under Reduce Motion a spinning `Spinner` shows a still dot in its role instead: working for an agent, live for loading. A sidebar workspace or worktree row shows a blocked or done dot in the Agents rows' trailing column, and its hover ＋ replaces it. An Agents row centers its chip, dot or spinner on the title's line, and its workspace line starts with the title's text (`ListRow.Content.leadingOnTitleLine`). A nested Agents row's chip starts where its parent's title does (`ListRow.Nesting.underTitle`), one step per level.
 
-A boxed input (a text field, a text area, a picker) takes its rest fill and border from `FieldChrome`.
+A boxed input (a text field, a text area, a picker) takes its rest fill and border from `FieldChrome`. A name edited in place (`InlineRenameField`, the collapsed sidebar's search) draws no box of its own: the tab, row or pill around it is the box.
 
 A picker that reads as a label at rest takes the plain anchor (`PickerAnchor.Style.plain`), as the collapsed sidebar's workspace name does: no box or chevron, the mono caption face, clear at rest, `fill(.hover)` under the pointer and `fill(.active)` while its list is open. Its fill bleeds `PopoverPicker.plainBleed` past the text, so the text holds still. A list that names rows of different widths can widen its card to its widest row, capped (`ListPopover`'s `fitsRowsUpTo`).
 
-A multi-select list is `CheckboxDropdown` rows, or `ListRow.Leading.checkbox` in a list of its own. The box leads the row, inset by the gap above and below it. Checked, it fills with the Solid chip's deepened accent under the white check; unchecked, it is an empty border in `ink(.muted)`. A `ListPopover` card pads its rows evenly on all four sides. A list in sections splits them with `ListPopover.Row.sectionDivider`, a `divider` rule that crosses the padding to the card's edges; `separator` is the inset hairline between a menu's groups.
+A multi-select list is `CheckboxDropdown` rows, or `ListRow.Leading.checkbox` in a list of its own. The box leads the row, inset by the gap above and below it. Checked, it fills with the Solid chip's deepened accent under the white check; unchecked, it is an empty border in `ink(.muted)`. A `ListPopover` card pads its rows evenly on all four sides. A list in sections splits them with `ListPopover.Row.sectionDivider`, a `divider` rule; `separator` is the hairline between a menu's groups. Both cross the padding to the card's edges.
 
 A boolean setting is a `ToggleSwitch`, never On/Off segments: off is a `fill(.active)` track with its knob in the control's ink, on is the accent track. A choice among named values is a `SegmentedControl`. A `ColorSwatchPicker` shows the visible named colors as dots and puts hidden colors behind More in a `ListPopover`. Every dot keeps a `swatchRing` edge; the selected dot adds a foreground ring. The picker is one Tab stop. Left and Right select a color as they move, with the visible dots first and the colors in More next. Return or Space opens More.
 
@@ -388,7 +388,7 @@ ends with an arrow: `.within` for a page in the app, `.outside` for the browser.
 A mark on a rounded chip is an `IconBadge`: tinted by one role, or a process chip (see
 [Process chips](#process-chips)).
 
-A modal's title row is `ModalHeader` and its button row is `ModalActionBar`. A form's title leads with its palette group's chip at `.small` (Workspace, Worktree, Host, Tool, App), and a `FormCard` footer sits `FormCard.footerInset` from its rule and the card's edge. A keyboard-only card uses
+A modal's title row is `ModalHeader` and its button row is `ModalActionBar`. A title has no icon or chip. A `FormCard` footer sits `FormCard.footerInset` from its rule and the card's edge. A keyboard-only card uses
 `HintFooter` in its place: right aligned, each hint its Title Case label then its key. The shortcut recorder's hints sit left (`side: .leading`), and its input row runs their exact length. The shared hairline rule is `Divider`, whose `strength` picks `ChromeTheme.hairline` or the toolbar's `divider`, and the shared muted "nothing here"
 line is `EmptyStateLabel`.
 
