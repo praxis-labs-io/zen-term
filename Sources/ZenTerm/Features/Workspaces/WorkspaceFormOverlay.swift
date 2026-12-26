@@ -163,6 +163,8 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
 
     private func configurePage(_ page: SettingsEditorPage) {
         let nameRow = buildNameRow()
+        titleField.onArrowLeft = { [weak self] in self?.page?.exitToNav() }
+        titleField.onBacktab = { [weak self] in self?.focus(self?.page?.back) }
         let tabsGroup = buildTabsGroup()
 
         envStack.orientation = .vertical
@@ -246,8 +248,6 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
 
     private func buildNameRow() -> NSView {
         wireField(titleField)
-        titleField.onArrowLeft = { [weak self] in self?.page?.exitToNav() }
-        titleField.onBacktab = { [weak self] in self?.focus(self?.page?.back) }
         titleField.onChange = { [weak self] in self?.nameEdited() }
         titleField.onArrowRight = { [weak self] in self?.focus(self?.folderPicker.field.field) }
         let titleGroup = LabeledField(caption: SectionCaption("Workspace name", required: true), control: titleField)
