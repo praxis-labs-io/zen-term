@@ -75,8 +75,10 @@ final class SplitContainerView: NSView {
         }
         for splitInExtent in splitInExtents { splitInExtent.isActive = false }
         splitInExtents = []
-        secondChild?.layer?.removeAnimation(forKey: "split.slide")
-        secondChild?.layer?.transform = CATransform3DIdentity
+        for child in [firstChild, secondChild] {
+            child?.layer?.removeAnimation(forKey: "split.slide")
+            child?.layer?.transform = CATransform3DIdentity
+        }
         SlideClip.remove(from: self)
         guard let first = firstChild, let second = secondChild,
             first.superview === self, second.superview === self
@@ -86,7 +88,7 @@ final class SplitContainerView: NSView {
     }
 
     func animateSplitIn(
-        duration: CFTimeInterval, timing: CAMediaTimingFunction,
+        newLeafFirst: Bool, duration: CFTimeInterval, timing: CAMediaTimingFunction,
         suspendGrids: @escaping (Bool) -> Void = { _ in }
     ) {
         guard let first = firstChild, let second = secondChild, let axis = splitAxis,
@@ -99,25 +101,26 @@ final class SplitContainerView: NSView {
         suspendGrids(true)
         self.suspendGrids = suspendGrids
 
-        let finalFirst = vertical ? first.bounds.width : first.bounds.height
-        let finalSecond = vertical ? second.bounds.width : second.bounds.height
-        let slide = finalSecond + gutter
+        let (arriving, staying) = newLeafFirst ? (first, second) : (second, first)
+        let finalArriving = vertical ? arriving.bounds.width : arriving.bounds.height
+        let finalStaying = vertical ? staying.bounds.width : staying.bounds.height
+        let slide = finalArriving + gutter
 
         ratioConstraint.isActive = false
         secondFollowsFirst.isActive = false
-        let firstExtent = (vertical ? first.widthAnchor : first.heightAnchor).constraint(equalToConstant: extent)
-        let secondExtent = (vertical ? second.widthAnchor : second.heightAnchor).constraint(
-            equalToConstant: finalSecond)
-        firstExtent.isActive = true
-        secondExtent.isActive = true
-        splitInExtents = [firstExtent, secondExtent]
+        let stayingExtent = (vertical ? staying.widthAnchor : staying.heightAnchor).constraint(equalToConstant: extent)
+        let arrivingExtent = (vertical ? arriving.widthAnchor : arriving.heightAnchor).constraint(
+            equalToConstant: finalArriving)
+        stayingExtent.isActive = true
+        arrivingExtent.isActive = true
+        splitInExtents = [stayingExtent, arrivingExtent]
         layoutSubtreeIfNeeded()
 
         SlideClip.apply(to: self)
-        second.wantsLayer = true
+        arriving.wantsLayer = true
         let keyPath = vertical ? "transform.translation.x" : "transform.translation.y"
-        let from: CGFloat = vertical ? slide : -slide
-        second.layer?.transform = CATransform3DIdentity
+        let from: CGFloat = vertical == newLeafFirst ? -slide : slide
+        arriving.layer?.transform = CATransform3DIdentity
         let slideAnim = CABasicAnimation(keyPath: keyPath)
         slideAnim.fromValue = from
         slideAnim.toValue = 0
@@ -128,8 +131,8 @@ final class SplitContainerView: NSView {
             { ctx in
                 ctx.duration = duration
                 ctx.timingFunction = timing
-                firstExtent.animator().constant = finalFirst
-                second.layer?.add(slideAnim, forKey: "split.slide")
+                stayingExtent.animator().constant = finalStaying
+                arriving.layer?.add(slideAnim, forKey: "split.slide")
             },
             completionHandler: Motion.landing { [weak self] in
                 self?.settleSplitIn()
