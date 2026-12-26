@@ -43,8 +43,15 @@ final class SidebarMachineViews: NSView {
             feedback = feedback.filter { id, _ in
                 sections.contains { $0.machine == id && ($0.state == .unreachable || $0.state == .connecting) }
             }
+            let restore = focusedScope
             heads = sections
             rebuild()
+            if let restore, let all = buttons.first {
+                let target = zip(heads, buttons.dropFirst()).first {
+                    restore == .machine($0.0.machine) && $0.1.isEnabled
+                }
+                window?.makeFirstResponder(target?.1 ?? all)
+            }
         }
         guard let all = buttons.first else { return }
         all.isActive = scope == .all
@@ -63,6 +70,11 @@ final class SidebarMachineViews: NSView {
                 button.activity = states.contains(.done) ? .done : nil
             }
         }
+    }
+
+    private var focusedScope: SidebarMachineScope? {
+        guard let focused, let index = buttons.firstIndex(of: focused) else { return nil }
+        return index == 0 ? .all : .machine(heads[index - 1].machine)
     }
 
     private func rebuild() {
