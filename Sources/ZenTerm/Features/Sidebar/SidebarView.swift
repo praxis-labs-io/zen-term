@@ -21,6 +21,7 @@ struct SidebarRowItem: Equatable {
     let number: Int?
     let isActive: Bool
     let makesWorktrees: Bool
+    var agentState: AttentionTone?
 
     // Another machine's closed parent heads its worktrees, and this Mac cannot open it there.
     var isLabel: Bool {
@@ -419,6 +420,7 @@ final class SidebarView: NSView, ThemeReapplying {
                     place(row, at: index, in: section.rowStack)
                     row.setTitle(item.name)
                     row.setDetail(item.detail)
+                    row.setAgentState(item.agentState)
                     row.isCurrent = item.isActive
                     setNewWorktreeButton(on: row, for: item)
                 }

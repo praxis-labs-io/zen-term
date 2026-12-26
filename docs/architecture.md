@@ -967,7 +967,10 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   change together: a blocked or done `StateDot` or a `working` `Spinner` in its close slot,
   and nothing when idle. A tab with several agents shows blocked over done over working; a
   tab with no agent shows nothing.
-  The workspace and worktree rows show no agent state. The store latches an unseen ask
+  A sidebar workspace or worktree row shows only a wait: a blocked or done `StateDot`, blocked over
+  done, from the agents in its own tabs and floats (`SidebarAgentItem.waitingStates`). The Agents
+  filter does not change it, an offline machine's rows show none, and the row's hover ＋ takes its
+  place. The store latches an unseen ask
   on its surface for the count other windows read, so an ask answered while unseen counts
   until you look, and a closed pane's ask folds into its tab's residual. A finished command latches `completed`
   for its card and draws no dot. A toolbar button's dot says only that its drawer or float
