@@ -285,7 +285,7 @@ public protocol TerminalSurfaceDelegate: AnyObject {
     /// The user clicked the content. The chrome decides whether focus moves.
     func surfaceWantsFocus(_ s: TerminalSurface)
     /// The user asked for a menu and the program did not take the click. `point` is in the window's coordinates, and
-    /// `link` is what is under it. Sent after `surfaceWantsFocus`.
+    /// `link` is what is under it. A surface without the keyboard sends `surfaceWantsFocus` first.
     func surface(_ s: TerminalSurface, wantsMenuAt point: CGPoint, link: TerminalLink?)
     /// The backend could not create the terminal and the surface is inert. Never sent synchronously
     /// inside `start`.

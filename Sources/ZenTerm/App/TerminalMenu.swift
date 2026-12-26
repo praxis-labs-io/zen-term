@@ -93,7 +93,9 @@ final class TerminalMenu {
         case .openLink: link?.open(from: surface)
         case .openLinkInNewTab:
             link?.webPage.map { OpenPages.open($0, on: link?.machine, clickedIn: surface, of: window) }
-        case .openLinkInNewPaneRight: link?.webPage.map { window.openPage($0.absoluteString, at: .right) }
+        case .openLinkInNewPaneRight:
+            guard let page = link?.webPage, !window.offline.refuses(window.activeWorkspace, .split) else { return }
+            window.openPage(page.absoluteString, at: .right)
         case .copyLink: link.map { PaneMenu.copy($0.text) }
         case .showInFinder: link?.file.map(showInFinder)
         case .copy: window.copy(nil)
@@ -103,16 +105,22 @@ final class TerminalMenu {
         }
     }
 
-    private func showInFinder(_ file: URL) {
+    // A compiler or grep prints `file:line:column`, and the terminal's link takes in the numbers.
+    nonisolated static func files(namedBy link: URL) -> [URL] {
+        let bare = link.path.replacing(#/(:\d+){1,2}$/#, with: "")
+        return bare == link.path ? [link] : [link, URL(fileURLWithPath: bare)]
+    }
+
+    private func showInFinder(_ link: URL) {
         DispatchQueue.global(qos: .userInitiated).async { [weak window] in
-            let exists = FileManager.default.fileExists(atPath: file.path)
+            let found = Self.files(namedBy: link).first { FileManager.default.fileExists(atPath: $0.path) }
             DispatchQueue.main.async {
-                guard exists else {
-                    let path = TerminalLinkText.revealed(file.path)
+                guard let found else {
+                    let path = TerminalLinkText.revealed(link.path)
                     window?.showToast(HeldLinkPrompt.refusal(of: path, because: .missing))
                     return
                 }
-                NSWorkspace.shared.activateFileViewerSelecting([file])
+                NSWorkspace.shared.activateFileViewerSelecting([found])
             }
         }
     }

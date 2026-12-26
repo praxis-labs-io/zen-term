@@ -25,7 +25,6 @@ enum PaneMenu {
         }
     }
 
-    // `lead` is what the header's own content offers, above what every pane does.
     static func groups(
         of header: PaneHeader, lead: [[RowMenu.Item]], movePane: @escaping () -> Void
     ) -> [[RowMenu.Item]] {
@@ -37,7 +36,6 @@ enum PaneMenu {
         return lead + panes + [hide + items(closing, of: header)]
     }
 
-    // What the page offers now, as the header's menu lists it.
     static func page(
         offering offered: [PageAction], perform: @escaping (PageAction) -> Void
     ) -> [[RowMenu.Item]] {

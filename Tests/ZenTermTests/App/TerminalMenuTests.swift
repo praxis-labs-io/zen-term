@@ -54,6 +54,14 @@ struct TerminalMenuTests {
         #expect(titles(groups).first == ["Open Link", "Copy Link", "Show in Finder"])
     }
 
+    @Test(arguments: [
+        ("/w/a.swift:12:5", ["/w/a.swift:12:5", "/w/a.swift"]), ("/w/a.swift:12", ["/w/a.swift:12", "/w/a.swift"]),
+        ("/w/a.swift", ["/w/a.swift"]), ("/w/a:b.md", ["/w/a:b.md"]),
+    ])
+    func aPathWithALineNumberAlsoNamesTheFileWithoutIt(path: String, names: [String]) {
+        #expect(TerminalMenu.files(namedBy: URL(fileURLWithPath: path)).map(\.path) == names)
+    }
+
     @Test func aPaneWithNoRoomOffersNoSplitAndNoPageBesideIt() {
         let narrow = header(tree)
         narrow.setEnabled(false, .splitVertical)
