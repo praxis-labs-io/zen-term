@@ -1233,7 +1233,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return attentionCoordinator.renderAttention()
         }
         guard let next = workspaces.first(where: { $0.id == (landing ?? workspaces.first?.id) }) else { return }
-        show(machines.successor(to: workspace, landing: next), transition: transition)
+        let successor = machines.successor(to: workspace, landing: next)
+        show(successor, transition: successor === next ? transition : .instant)
     }
 
     private func togglesRunningFloat(_ chord: ReservedChord) -> Bool {
