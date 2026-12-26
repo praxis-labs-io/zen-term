@@ -167,10 +167,10 @@
                 lead.setItems([
                     SidebarRowItem(
                         id: .ghost("zen-term"), variant: .leading(.workspace), name: "zen-term", detail: nil,
-                        number: 1, isActive: true, makesWorktrees: true),
+                        number: 1, isActive: true, actions: [[.newWorktree]]),
                     SidebarRowItem(
                         id: .ghost("polish-pass"), variant: .nested(.workspaceWorktree), name: "polish-pass",
-                        detail: nil, number: 2, isActive: false, makesWorktrees: false),
+                        detail: nil, number: 2, isActive: false, actions: []),
                 ])
                 lead.widthAnchor.constraint(equalToConstant: lead.contentWidth).isActive = true
                 return lead

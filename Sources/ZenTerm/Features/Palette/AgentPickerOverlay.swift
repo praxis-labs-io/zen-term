@@ -121,7 +121,7 @@ final class AgentPickerOverlay: PaletteOverlay {
     }
 
     private func closableAgent(at index: Int) -> SurfaceID? {
-        guard rows.indices.contains(index), case .agent(let item) = rows[index], item.canClose else { return nil }
+        guard rows.indices.contains(index), case .agent(let item) = rows[index] else { return nil }
         return item.id
     }
 

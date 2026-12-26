@@ -14,8 +14,8 @@ final class SidebarBranchProbeTests {
 
     private let runner = FakeRunnerScope.current
     private lazy var sidebar = SidebarController(
-        onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { _ in }, onNewWorktree: { _ in },
-        onRenameWorkspace: { _ in }, onCloseWorkspace: { _ in }, onAdd: {}, docked: true, revealClock: ManualClock())
+        onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { _ in }, onRowAction: { _, _ in }, onAdd: {},
+        docked: true, revealClock: ManualClock())
 
     init() {
         GitRepoStatus.resetForTesting()

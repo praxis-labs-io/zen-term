@@ -36,8 +36,8 @@ final class SidebarUpdateButtonTests: XCTestCase {
     private func makeSidebar(docked: Bool) -> SidebarController {
         let tabBar = TabBarView(onSelect: { _ in }, onClose: { _ in }, onRename: { _ in })
         let sidebar = SidebarController(
-            onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { _ in }, onNewWorktree: { _ in },
-            onRenameWorkspace: { _ in }, onCloseWorkspace: { _ in }, onAdd: {}, docked: docked,
+            onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { _ in }, onRowAction: { _, _ in }, onAdd: {},
+            docked: docked,
             revealClock: ManualClock())
         sidebars.append(sidebar)
         tabBar.translatesAutoresizingMaskIntoConstraints = false

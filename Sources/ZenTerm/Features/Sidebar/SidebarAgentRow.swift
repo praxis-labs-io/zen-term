@@ -26,7 +26,6 @@ struct SidebarAgentItem: Equatable {
     // Spoken only: the indent already shows the starter to the eye.
     var startedBy: String?
     var process = ProcessIcon.unknownAgent
-    var canClose = false
     var place = Place(name: "", order: Int.max)
     var agentLabel: String?
     // Set while its pane's machine is offline: the row keeps its last state in faint ink until the machine reconnects.
@@ -167,8 +166,6 @@ final class SidebarAgentRow: SidebarJumpRow {
         if case .process = role { return processJumpHint }
         return jumpHint
     }
-
-    var canClose: Bool { item?.canClose == true }
 
     var itemForTesting: SidebarAgentItem? { item }
 

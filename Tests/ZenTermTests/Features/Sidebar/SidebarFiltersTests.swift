@@ -13,8 +13,8 @@ final class SidebarFiltersTests {
     private let configRoot = FileManager.default.temporaryDirectory
         .appendingPathComponent("zenterm-sidebar-filters-\(UUID().uuidString)", isDirectory: true)
     private lazy var sidebar = SidebarController(
-        onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { _ in }, onNewWorktree: { _ in },
-        onRenameWorkspace: { _ in }, onCloseWorkspace: { _ in }, onAdd: {}, docked: true, revealClock: ManualClock(),
+        onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { _ in }, onRowAction: { _, _ in }, onAdd: {},
+        docked: true, revealClock: ManualClock(),
         probeBranch: { _, _ in .init() })
     private let air = TerminalKit.Machine(id: "id-air", name: "air", state: .connected)
 

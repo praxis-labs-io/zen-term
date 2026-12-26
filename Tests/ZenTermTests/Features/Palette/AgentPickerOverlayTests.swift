@@ -81,22 +81,10 @@ struct AgentPickerOverlayTests {
         #expect(emptyState(in: picker) == AgentPickerOverlay.noAgentsText)
     }
 
-    @Test func onAnAgentThatCannotClose_theBarOffersFocusAlone_andClosePaneDoesNothing() {
-        withClosePaneBound(to: [Chord(command: true, key: "w")]) {
-            var closed: [SurfaceID] = []
-            let picker = AgentPickerOverlay(
-                items: family, onFocus: { _ in }, onClose: { closed.append($0) }, onDismiss: {})
-
-            #expect(picker.barHintsForTesting.map(\.label) == [AgentPickerOverlay.returnAction])
-            #expect(!press(.closePane, in: picker))
-            #expect(closed.isEmpty)
-        }
-    }
-
     @Test func closePane_closesTheSelectedAgent_notTheOneOnScreen() {
         var closed: [SurfaceID] = []
         let picker = AgentPickerOverlay(
-            items: closableFamily, onScreen: SurfaceID(raw: 1), onFocus: { _ in }, onClose: { closed.append($0) },
+            items: family, onScreen: SurfaceID(raw: 1), onFocus: { _ in }, onClose: { closed.append($0) },
             onDismiss: {})
 
         #expect(press(.closePane, in: picker))
@@ -108,7 +96,7 @@ struct AgentPickerOverlayTests {
     @Test func theBar_offersCloseWithTheKeymapsShortcut_andFollowsARebind() {
         withClosePaneBound(to: [Chord(command: true, key: "w")]) {
             let picker = AgentPickerOverlay(
-                items: closableFamily, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
+                items: family, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
             let labels = [AgentPickerOverlay.returnAction, AgentPickerOverlay.closeAction]
             #expect(picker.barHintsForTesting.map(\.label) == labels)
             #expect(picker.barHintsForTesting.last?.keys == "⌘W")
@@ -177,11 +165,11 @@ struct AgentPickerOverlayTests {
 
     @Test func whenTheSelectedAgentLeaves_theNextOneIsSelected() {
         let picker = AgentPickerOverlay(
-            items: closableFamily, onScreen: SurfaceID(raw: 1), onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
+            items: family, onScreen: SurfaceID(raw: 1), onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
         picker.activateRow(at: 1)
         #expect(picker.rowsForTesting[picker.selected] == "Fix the login bug", "precondition")
 
-        picker.show(Array(closableFamily.dropFirst()), machines: [], onScreen: SurfaceID(raw: 4))
+        picker.show(Array(family.dropFirst()), machines: [], onScreen: SurfaceID(raw: 4))
 
         #expect(picker.rowsForTesting[picker.selected].contains("Review the token store"))
     }
@@ -189,25 +177,25 @@ struct AgentPickerOverlayTests {
     @Test func aConfigReload_keepsTheSelectedAgent_soClosePaneStillEndsIt() {
         var closed: [SurfaceID] = []
         let picker = AgentPickerOverlay(
-            items: closableFamily, onFocus: { _ in }, onClose: { closed.append($0) }, onDismiss: {})
+            items: family, onFocus: { _ in }, onClose: { closed.append($0) }, onDismiss: {})
         picker.activateRow(at: 2)
 
         picker.reapplyKeymap()
 
         #expect(press(.closePane, in: picker))
-        #expect(closed == [closableFamily[1].id])
+        #expect(closed == [family[1].id])
     }
 
     @Test func aConfirm_leavesWithTheAgentItAsksAbout_andStaysWhenAnotherLeaves() {
-        let picker = AgentPickerOverlay(items: closableFamily, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
+        let picker = AgentPickerOverlay(items: family, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
         picker.activateRow(at: 1)
         #expect(press(.closePane, in: picker))
         picker.presentConfirm(CloseWarning.prompt(closing: .tab)) {}
 
-        picker.show(Array(closableFamily.dropLast()), machines: [], onScreen: nil)
+        picker.show(Array(family.dropLast()), machines: [], onScreen: nil)
         #expect(picker.confirm.card != nil)
 
-        picker.show(Array(closableFamily.dropFirst()), machines: [], onScreen: nil)
+        picker.show(Array(family.dropFirst()), machines: [], onScreen: nil)
         #expect(picker.confirm.card == nil)
     }
 
@@ -215,14 +203,6 @@ struct AgentPickerOverlayTests {
         #expect(ModalKind.agentPicker.ignoresFromZen(.closePane))
         #expect(!ModalKind.agentPicker.ignoresFromZen(.toggleAgentPicker))
         #expect(!ModalKind.commandPalette.ignoresFromZen(.closePane))
-    }
-
-    private var closableFamily: [SidebarAgentItem] {
-        family.map { item in
-            var closable = item
-            closable.canClose = true
-            return closable
-        }
     }
 
     private func press(_ chord: ReservedChord, in overlay: any ModalOverlay) -> Bool {

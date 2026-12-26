@@ -130,6 +130,16 @@ struct SettingsMachinesSectionTests {
         #expect(!mounted.handleEscape())
     }
 
+    @Test func openedToEditAMachine_showsThatMachinesForm() async {
+        let section = SettingsMachinesSection(cards: cards(listing: [air, box])) { [air, box] }
+        section.opening = .edit("c2")
+
+        _ = section.makeDetailView()
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+
+        #expect(section.editingMachineID == "c2")
+    }
+
     @Test func cancellingLoginKeepsTheMachineDraftWithoutPresentingAnotherCard() throws {
         let machine = TerminalKit.Machine(id: "c1", name: "air", state: .needsLogin, target: "air.local")
         let shown = Shown()
