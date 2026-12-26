@@ -120,6 +120,7 @@
 
 # Show tiles above Workspaces when there is more than one machine.
 # Off shows all machines under their server names and keeps each section's fold.
+# This Mac comes first. Settings > Machines sets the order of the rest.
 # machine-tiles = true                 # true | false
 
 # Show names on the machine tiles in the sidebar. With titles off, the

@@ -665,8 +665,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   closures beside the folder-identity two above, not a replacement: folder identity
   deliberately ignores unconfigured workspaces and the enumeration does not.
 - **`WorkspaceOrder` is the sidebar's order, derived from the window's workspace list at every read.** It is one
-  section per machine: this Mac's first, then each machine the server lists in the order it was
-  added, then any machine only a restored workspace names. A listed machine with no workspace
+  section per machine: this Mac's first, then each machine the server lists in `MachineOrder`, which Settings
+  changes, this Mac keeps by machine id, and a machine added later joins at the end of, then any machine only a restored workspace names. A listed machine with no workspace
   still has its section, and so does one whose document has a newer schema, though none of its workspaces restore.
   Inside a section, a
   worktree workspace keeps the `WorktreeOrigin` it opened from and nests under the open

@@ -245,6 +245,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.keepAwake.didWake() }
         }
+        // swiftlint:disable:next discarded_notification_center_observer - lives as long as the app
+        NotificationCenter.default.addObserver(
+            forName: MachineOrder.didChange, object: UserDefaults.standard, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                NotificationCenter.default.post(name: .machinesDidChange, object: nil)
+                self?.machinesChanged()
+            }
+        }
 
         if UpdateController.isSupported {
             updateController = UpdateController(announce: { [weak self] in self?.announce($0) })
@@ -849,7 +858,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             other.activateWorkspace(at: path)
             return true
         }
-        wc.listMachines = { [weak self] in self?.terminalServer?.machines ?? [] }
+        wc.listMachines = { [weak self] in MachineOrder().arranged(self?.terminalServer?.machines ?? []) }
         wc.newerLayoutMachines = { [weak self] in self?.layoutSync?.newerLayouts ?? [] }
         wc.machineActions = { [weak self] in self?.machineActions() }
         if let frame = restoring?.frame {

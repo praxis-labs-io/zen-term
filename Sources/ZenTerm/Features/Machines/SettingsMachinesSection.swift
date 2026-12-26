@@ -32,6 +32,7 @@ final class SettingsMachinesSection: EditingSettingsSection {
 
     private let cards: MachineCards.Host?
     private let machines: () -> [TerminalKit.Machine]
+    private let order: MachineOrder
     private let list = SettingsListController()
     private var shown: [TerminalKit.Machine] = []
     private var detailHost: NSView?
@@ -39,12 +40,23 @@ final class SettingsMachinesSection: EditingSettingsSection {
     private(set) var page: SettingsEditorPage?
     private var editingOriginID: String?
     private var observer: NSObjectProtocol?
+    private weak var reorderHint: NSTextField?
     private weak var openHint: NSView?
     private weak var emptyHint: NSTextField?
 
-    init(cards: MachineCards.Host?, machines: @escaping () -> [TerminalKit.Machine]) {
+    init(
+        cards: MachineCards.Host?, order: MachineOrder = MachineOrder(), machines: @escaping () -> [TerminalKit.Machine]
+    ) {
         self.cards = cards
+        self.order = order
         self.machines = machines
+        guard cards != nil else { return }
+        list.onReorder = { [weak self] row, delta, done in
+            guard let self, let row = row as? MachineRow else { return done(false) }
+            let saved = self.order.move(row.machineID, by: delta, among: self.machines())
+            if saved { machinesChanged() }
+            done(saved)
+        }
     }
 
     isolated deinit { observer.map(NotificationCenter.default.removeObserver) }
@@ -57,7 +69,9 @@ final class SettingsMachinesSection: EditingSettingsSection {
             openHint = open
             let empty = SettingsDetail.emptyHint("Machines connect over SSH")
             emptyHint = empty
-            footer = ModalActionBar(leading: [open, empty], trailing: [button])
+            let hint = SettingsDetail.reorderHint()
+            reorderHint = hint
+            footer = ModalActionBar(leading: [open, empty, hint], trailing: [button])
             empty.isHidden = true
         }
         observeMachines()
@@ -122,6 +136,7 @@ final class SettingsMachinesSection: EditingSettingsSection {
     }
 
     func reapplyTheme() {
+        reorderHint?.textColor = Theme.current.chrome.ink(.faint)
         emptyHint?.textColor = Theme.current.chrome.ink(.muted)
         adding?.reapplyTheme()
         editor?.reapplyTheme()
@@ -148,6 +163,7 @@ final class SettingsMachinesSection: EditingSettingsSection {
         shown = machines()
         openHint?.isHidden = shown.isEmpty
         emptyHint?.isHidden = !shown.isEmpty
+        reorderHint?.isHidden = shown.count < 2
         if shown.isEmpty {
             guard cards != nil else {
                 list.replaceRows([], extras: [EmptyStateLabel("No machines yet.")])
