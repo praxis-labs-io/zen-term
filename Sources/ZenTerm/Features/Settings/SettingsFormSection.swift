@@ -492,7 +492,7 @@ class SettingsFormSection: ResettableSettingsSection {
 
     private func isAvailableFocusStop(_ view: NSView) -> Bool {
         !view.isHidden && !unavailableFocusStops.contains(ObjectIdentifier(view))
-            && (view as? NSControl)?.isEnabled != false
+            && view.acceptsFirstResponder
     }
 
     static func focusAnchorIndex(available: [Bool], current: Int, delta: Int) -> Int? {
