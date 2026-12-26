@@ -13,6 +13,7 @@ zen pane open <folder>/index.html --drawer right --name <name>-tracker
 
 ## What to edit
 
+- Keep the template’s page padding. Don’t add padding to `body`, `main` or a wrapper around the page.
 - `data.json` holds everything on the page. Replace all of the example before you show the page.
 - The page reloads when you save a file. Keep one tracker per piece of work and change it in place.
 

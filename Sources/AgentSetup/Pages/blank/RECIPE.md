@@ -12,6 +12,8 @@ zen pane open <folder>/index.html --split right --name <name>
 
 ## What to edit
 
+- Keep `body { padding: 0; }`. The existing `<main class="zd-page zd-stack">` sets the page padding and the gaps
+  between sections. Put sections inside it without another padded wrapper.
 - `index.html` is the page. Replace the title and the line under it, and build inside `<main>`.
 - The `<style>` in `index.html` is for the page's own rules.
 - Add files beside it as the page needs them. `fetch('data.json', { cache: 'no-store' })` keeps facts apart from

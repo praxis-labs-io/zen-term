@@ -29,6 +29,8 @@ zen help page new                             # the templates, one line each
 - Read `RECIPE.md` in the new folder, replace every example, then open the page with the `zen pane open` line the
   recipe gives. The command opens nothing.
 - Name a folder that does not exist, where git ignores it or in a temporary folder.
+- Each template sets its own page padding. Don’t add padding to `body`, `main` or a wrapper around the page.
+  Use `gap` between sections and padding inside components.
 - A template is a starting point, never a required format. What the user describes wins. When they ask for
   columns, sections, states, wording or a layout the template lacks, change your copy. Each recipe says which file
   holds what.

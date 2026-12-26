@@ -13,6 +13,7 @@ A Markdown file that needs none of the extras below opens as it is: `zen pane op
 
 ## What to edit
 
+- Keep the template’s page padding. Don’t add padding to `body`, `main` or a wrapper around the page.
 - `spec.md` is the document. Replace all of the example. When the document lives in a repo, that file is the source:
   copy it here again when it changes.
 - `data.json` holds `title` and `spec`, the file to draw. `items[]` and `designs[]` are optional.

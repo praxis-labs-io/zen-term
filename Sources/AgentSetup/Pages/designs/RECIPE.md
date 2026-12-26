@@ -11,6 +11,7 @@ zen pane open <folder>/index.html --name <name>-designs
 
 ## What to edit
 
+- Keep the template’s page padding. Don’t add padding to `body`, `main` or a wrapper around the page.
 - `data.json` holds `title`, `summary?`, `link? {label, url}` and `groups[]`. Replace all of the example.
 - `boards/` holds one HTML file for each design, with whatever it loads. A design that is an image goes in a small
   HTML file that shows it.
