@@ -564,6 +564,7 @@ class ListRow: ControlView, ThemeReapplying {
         super.viewDidMoveToWindow()
         if window == nil { hideTooltip() }
         fillSlide?.rowMarksDidChange(self)
+        if window != nil { snapRestingFill() }
     }
 
     override func viewDidChangeBackingProperties() {
