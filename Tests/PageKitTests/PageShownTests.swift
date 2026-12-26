@@ -19,6 +19,11 @@ struct PageShownTests {
         #expect(shown == PageShown(url: page.url, title: nil, status: nil, contentType: nil))
     }
 
+    @Test(arguments: ["", " ", "\n\u{00A0} "])
+    func aBlankTitleIsNone(_ title: String) {
+        #expect(PageShown(url: page.url, title: title, status: 200, contentType: nil).title == nil)
+    }
+
     @Test func noFailureShowsThePage() {
         #expect(page.covered(by: nil) == page)
     }

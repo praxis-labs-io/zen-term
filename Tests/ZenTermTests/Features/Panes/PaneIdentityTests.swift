@@ -50,6 +50,17 @@ final class PaneIdentityTests: XCTestCase {
         XCTAssertEqual(PaneIdentity.tabTitle(title: "~/My Projects/app", directory: spaced), "app")
     }
 
+    func test_aBlankName_neverBlanksTheTab() {
+        XCTAssertEqual(PaneIdentity.tabTitle(pinned: "notes", live: "zen-term"), "notes")
+        XCTAssertEqual(PaneIdentity.tabTitle(pinned: "  ", live: "zen-term"), "zen-term")
+        XCTAssertEqual(PaneIdentity.tabTitle(pinned: nil, live: "zen-term"), "zen-term")
+    }
+
+    func test_aPageWithNoTitleOrAddress_stillHasAName() {
+        XCTAssertEqual(PaneIdentity.pageTitle(""), "Page")
+        XCTAssertEqual(PaneIdentity.pageTitle("ZenTerm"), "ZenTerm")
+    }
+
     func test_aTabWithNoTitle_readsItsFolder() {
         XCTAssertEqual(tab(""), "zen-term")
         XCTAssertEqual(PaneIdentity.tabTitle(title: nil, directory: nil), "shell")

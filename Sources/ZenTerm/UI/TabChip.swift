@@ -110,10 +110,14 @@ class TabChip: ControlView, ThemeReapplying {
     var textWidth: CGFloat { ceil(label.cell?.cellSize.width ?? label.intrinsicContentSize.width) }
 
     var fittingWidth: CGFloat {
-        Self.clamp(labelLeading + textWidth + Self.labelInset) + (indicator == nil ? 0 : Self.indicatorSlotGrowth)
+        min(max(labelLeading + textWidth + Self.labelInset, floorWidth), Self.maxChipWidth)
+            + (indicator == nil ? 0 : Self.indicatorSlotGrowth)
     }
 
-    static func clamp(_ width: CGFloat) -> CGFloat { min(max(width, minWidth), maxChipWidth) }
+    // An icon chip fits its title, with room for the close button beside the icon.
+    private var floorWidth: CGFloat {
+        process == nil ? Self.minWidth : labelLeading + Self.closeSlotSize + Self.closeSlotInset
+    }
 
     private var labelLeading: CGFloat {
         process == nil ? Self.labelInset : Self.processInset + Self.processSize.side + Self.processGap
@@ -178,11 +182,10 @@ class TabChip: ControlView, ThemeReapplying {
             x: slot.midX - spin.width / 2, y: slot.midY - spin.height / 2, width: spin.width, height: spin.height)
         let side = Self.processSize.side
         let trailing = indicator == nil ? bounds.width - Self.labelInset : slot.minX
-        let centering = process == nil ? 0 : max(0, (trailing - labelLeading - textWidth) / 2)
         processBadge.frame = CGRect(
-            x: Self.processInset + centering, y: (bounds.height - side) / 2, width: side, height: side)
-        let labelX = labelLeading + centering
-        labelFrame = CGRect(x: labelX, y: 0, width: max(0, trailing - labelX), height: bounds.height)
+            x: Self.processInset, y: (bounds.height - side) / 2, width: side, height: side)
+        labelFrame = CGRect(
+            x: labelLeading, y: 0, width: max(0, trailing - labelLeading), height: bounds.height)
         labelContainer.frame = labelFrame
         let labelHeight = label.intrinsicContentSize.height
         label.frame = CGRect(

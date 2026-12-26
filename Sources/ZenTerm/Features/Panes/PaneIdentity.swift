@@ -27,6 +27,12 @@ enum PaneIdentity {
         return shown.isEmpty ? directory.flatMap { PathDisplay.folderName($0) } ?? "shell" : shown
     }
 
+    static func tabTitle(pinned: String?, live: String) -> String {
+        pinned.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 } ?? live
+    }
+
+    static func pageTitle(_ title: String) -> String { title.isEmpty ? "Page" : title }
+
     private static func programName(in surface: TerminalSurface) -> String {
         if let program = PaneCanvasController.runningProgram(in: surface) { return program }
         guard let foreground = surface.foreground else { return "shell" }

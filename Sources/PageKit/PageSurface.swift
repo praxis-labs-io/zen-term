@@ -23,7 +23,7 @@ public final class PageSurface: NSObject, ServedPage {
     private var showing: PageShown {
         PageShown(
             url: pageURL,
-            title: made?.title.flatMap { $0.isEmpty ? nil : $0 }, status: records.status,
+            title: made?.title, status: records.status,
             contentType: records.contentType
         ).covered(by: failure)
     }

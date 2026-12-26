@@ -112,7 +112,7 @@ final class MovePickers {
                 AgentPanes.running($0, surface, in: owner.attentionCoordinator)
             }
             return (running ?? PaneIdentity.running(in: surface)).name
-        case .page(let page): return page.title.isEmpty ? "Page" : page.title
+        case .page(let page): return PaneIdentity.pageTitle(page.title)
         }
     }
 }

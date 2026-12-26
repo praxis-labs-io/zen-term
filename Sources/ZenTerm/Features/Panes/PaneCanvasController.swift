@@ -152,7 +152,7 @@ final class PaneCanvasController: NSObject {
     }
 
     var title: String {
-        if let page = registry.page(for: tree.focusedLeaf) { return page.title }
+        if let page = registry.page(for: tree.focusedLeaf) { return PaneIdentity.pageTitle(page.title) }
         let surface = registry.surface(for: tree.focusedLeaf)
         if let surface, let id = surfaceIDByLeaf[tree.focusedLeaf], let task = reportedTask(id, surface) { return task }
         return PaneIdentity.tabTitle(
