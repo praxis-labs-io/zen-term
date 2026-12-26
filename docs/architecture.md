@@ -657,7 +657,7 @@ connected and no keyboard focus or open row menu in the sidebar.
   The lead shows a spinner where the chevron goes until its first listing lands, unless git has said the folder is no repository, and a warning chip
   after a failed read. A failed read can be unfolded with no worktrees known: its row (`Row.unreadWorktrees`) stands over
   the worktrees of the last good read, and Return on it reads that workspace and its git status again. Only This Mac's
-  configured workspaces have a read state. The actions menu (`menuGroups`) lists what the selected row can do. Rename Workspace… and Close Workspace
+  configured workspaces have a read state. The actions menu (`menuGroups`) lists what the selected row can do. Edit Workspace… is there for a workspace configured on this Mac, never a worktree, and its form returns to the picker. Rename Workspace… and Close Workspace
   act only in this window, so a workspace open in another one leaves them out. An open worktree whose folder is gone lists
   Close Workspace alone, and one open in another window gets a toast that says to close it there. A ghost lead is a selectable row that opens its configured entry, unless that
   entry is already listed or sits on another machine, when it stays a label and takes no unopened worktrees. A row's
@@ -1184,16 +1184,17 @@ New modal surfaces compose the existing primitives.
   between them. The shell keeps the card still while
   `PaletteTransition` dissolves the replaced panel's contents inside the new card. The replaced panel itself
   is released at once, so none of its callbacks run.
-  The shell also owns the actions menu, a `RowMenu` above the bar for the selected row. A panel that
+  The shell also owns the actions menu, a `RowMenu` for the selected row. ⌘K and a click on the bar's Actions open it above
+  the bar. A right-click or ⌃-click selects the row it lands on and opens the menu at the pointer. A panel that
   returns true from `offersActions` claims `PaletteOverlay.actionsChord` while it is open, and the bar shows
   Actions where `menuGroups` holds more than Return's item. The search field keeps the keyboard
-  (`RowMenu(takesKeyboard: false)`), and its ↑/↓ and ↵ drive the open menu. The menu anchors to the footer, whose hint views are replaced. A reload
-  keeps the menu while its row stays selected (`reselect`), opens it again when the row's items changed, and
+  (`RowMenu(takesKeyboard: false)`), and its ↑/↓ and ↵ drive the open menu. The menu anchors to the footer wherever it opened, because a reload replaces hint views and rows. A reload
+  keeps the menu while its row stays selected (`reselect`), opens it again in the same place when the row's items changed, and
   closes it when only Return's item is left. Typing, a theme or keymap reload, or the panel closing closes it,
   and so does `closeActionsMenu()`, which a panel calls before a shortcut acts on its row.
   `presentConfirm(_:onConfirm:)` shows a confirm over the panel, keeps the menu shut under it, and returns the
   keyboard to its search field.
-  The command palette's Change Shortcut… opens a `ShortcutRecorder` where the menu was
+  The command palette's Change Shortcut… opens a `ShortcutRecorder` above the bar
   (`PaletteOverlay.actionsPlacement`), pinned to the footer. A reload while it records keeps the command
   selected, found by its action. The palette ends the recording however it goes away, because every window shares one `KeybindCapturing`
   and an armed one takes every key.
