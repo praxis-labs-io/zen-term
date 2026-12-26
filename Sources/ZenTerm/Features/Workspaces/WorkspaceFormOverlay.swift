@@ -37,7 +37,7 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
     private var form: WorkspaceForm
 
     private lazy var header = ModalHeader(
-        title: editingWorkspace == nil ? "Add Workspace" : "Edit Workspace", chip: .workspace)
+        title: editingWorkspace == nil ? "Add Workspace" : "Edit Workspace")
 
     private let titleField = FieldBox(placeholder: WorkspaceFormOverlay.namePlaceholder)
     private let folderPicker = DirectoryPickerField(placeholder: "Type a path, or Choose")

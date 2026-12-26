@@ -119,8 +119,8 @@ global exemption for every covered view in the window, and ownership without the
 survives a release the view never saw.
 
 **A cursor rect is not blind the same way.** A sibling's rect does win over the view beneath it, so a
-view that covers another only has to claim its own, as `BackdropView` does. Nothing has to tell it a
-cover went up. The seven `resetCursorRects` overrides in the chrome are all a child over its own
+view that covers another only has to claim its own, as `BackdropView` and a `ListPopover` card do. Nothing has to tell it a
+cover went up. The other `resetCursorRects` overrides in the chrome are each a child over its own
 parent, so they do not answer this on their own.
 
 **To prove an `NSView` override exists, let the responder chain answer.** Default `flagsChanged` and
