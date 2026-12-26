@@ -114,7 +114,7 @@ final class SidebarMachineViews: NSView {
     func cycle(_ delta: Int) {
         let selectable = buttons.indices.filter { canSelect($0) }
         guard let current = selectable.firstIndex(where: { buttons[$0].isActive }),
-            let next = KeyboardFocus.step(from: current, delta: delta, count: selectable.count)
+            let next = KeyboardFocus.step(from: current, delta: delta, count: selectable.count, wrap: true)
         else { return }
         select(selectable[next])
     }

@@ -62,7 +62,7 @@ final class SettingsListController {
     }
 
     private func updateEmptyLayout() {
-        emptyViewportConstraint?.isActive = rowsStack.arrangedSubviews.contains { $0 is SettingsEmptyState }
+        emptyViewportConstraint?.isActive = rowsStack.arrangedSubviews.contains { $0 is EmptyState }
     }
 
     func wire(_ row: SettingsFocusRow) {

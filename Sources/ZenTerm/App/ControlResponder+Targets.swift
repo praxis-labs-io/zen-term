@@ -48,7 +48,12 @@ extension ControlResponder {
 
     func workspace(_ address: String?, for request: ControlRequest) -> Result<WorkspacePlace, ControlError> {
         guard let address else {
-            return caller(request).map { WorkspacePlace(window: $0.window, id: $0.workspace) }
+            return caller(request).flatMap { context in
+                guard context.window.workspace(id: context.workspace) != nil else {
+                    return .failure(ControlError(.notFound, "No workspace is open on the machine in view."))
+                }
+                return .success(WorkspacePlace(window: context.window, id: context.workspace))
+            }
         }
         return findOpenWorkspace(address)
     }

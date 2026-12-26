@@ -548,4 +548,44 @@ final class SidebarMachineSectionsTests {
         #expect(chosen == [.machine("id-air"), .all])
         #expect(sections.map(\.machine) == [nil, "id-air"])
     }
+
+    @Test func steppingPastEitherEndOfTheTiles_wraps() {
+        render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: [air])
+
+        sidebar.view.machineViews.cycle(-1)
+        #expect(sidebar.shownScope == .machine("id-air"))
+
+        sidebar.view.machineViews.cycle(1)
+        #expect(sidebar.shownScope == .all)
+    }
+
+    @Test func theTileFollowsTheWindowToAnotherMachine_unlessItIsAll() {
+        let workspaces = [Self.workspace(1, on: nil), Self.workspace(2, on: "air")]
+        render(workspaces, machines: [air], active: workspaces[0])
+
+        sidebar.follow("id-air")
+        #expect(sidebar.shownScope == .all)
+
+        sidebar.view.machineViews.select(1)
+        sidebar.follow("id-air")
+        #expect(sidebar.shownScope == .machine("id-air"))
+        #expect(sidebar.chosenScope == .machine("id-air"))
+    }
+
+    @Test func aReconnectedMachine_isPickedAgainOnlyIfTheWindowStayedOnIt() {
+        let workspaces = [Self.workspace(1, on: nil), Self.workspace(2, on: "air")]
+        let offline = Machine(id: "id-air", name: "air", state: .unreachable)
+        render(workspaces, machines: [air], active: workspaces[1])
+        sidebar.view.machineViews.select(2)
+
+        render(workspaces, machines: [offline], active: workspaces[1])
+        #expect(sidebar.shownScope == .all)
+        render(workspaces, machines: [air], active: workspaces[1])
+        #expect(sidebar.shownScope == .machine("id-air"))
+
+        render(workspaces, machines: [offline], active: workspaces[1])
+        sidebar.follow(nil)
+        render(workspaces, machines: [air], active: workspaces[0])
+        #expect(sidebar.shownScope == .all)
+    }
 }

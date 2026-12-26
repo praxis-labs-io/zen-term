@@ -1,0 +1,133 @@
+import AppKit
+import ServerKit
+import TerminalKit
+import XCTest
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+@MainActor
+final class MachineSwitcherTests: WindowTestCase {
+    private var originalOverride: (() -> TerminalSurface)?
+    private var controller: WindowController?
+    private var spawned: [RecordingSurface] = []
+    private var root = FileManager.default.temporaryDirectory
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        originalOverride = TerminalSurfaceFactory.makeOverride
+        TerminalSurfaceFactory.makeOverride = { [weak self] in
+            let surface = RecordingSurface()
+            self?.spawned.append(surface)
+            return surface
+        }
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zenterm-machine-switcher-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        controller?.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+        controller.map { AttentionCenter.shared.forget(windowID: $0.windowID) }
+        controller = nil
+        spawned = []
+        TerminalSurfaceFactory.makeOverride = originalOverride
+        try? FileManager.default.removeItem(at: root)
+        try super.tearDownWithError()
+    }
+
+    private func makeWindow() -> WindowController {
+        let c = WindowController(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: root)
+        c.mountAndStart()
+        controller = c
+        return c
+    }
+
+    private static func desk(_ state: Machine.State) -> Machine {
+        Machine(id: "desk", name: "desk", state: state, facts: MachineFacts(home: "/tmp", shell: nil, integration: nil))
+    }
+
+    private var machine = desk(.connected)
+
+    private func start() -> WindowController {
+        let c = makeWindow()
+        c.listMachines = { [weak self] in self.map { [$0.machine] } ?? [] }
+        c.machinesChanged()
+        drainMainQueue()
+        return c
+    }
+
+    private func press(_ chord: ReservedChord, _ c: WindowController) {
+        c.handle(chord)
+        drainMainQueue()
+    }
+
+    private func report(_ state: Machine.State, to c: WindowController) {
+        machine = Self.desk(state)
+        c.machinesChanged()
+        drainMainQueue()
+    }
+
+    func test_pickingAMachine_showsItsLastWorkspace_orItsEmptyState() throws {
+        let c = start()
+        let home = c.activeWorkspace.id
+
+        press(.selectMachine(2), c)
+        XCTAssertTrue(c.machines.isOnEmptyMachine)
+        XCTAssertEqual((c.window.firstResponder as? AppButton)?.title, "New Workspace")
+
+        press(.newTab, c)
+        let first = c.activeWorkspace.id
+        XCTAssertEqual(c.activeWorkspace.machineID, "desk")
+        press(.newWorkspace, c)
+        press(.prevWorkspace, c)
+        XCTAssertEqual(c.activeWorkspace.id, first)
+
+        press(.selectMachine(1), c)
+        XCTAssertEqual(c.activeWorkspace.id, home)
+        press(.selectMachine(2), c)
+        XCTAssertEqual(c.activeWorkspace.id, first)
+
+        for workspace in c.workspaces where workspace.machineID == "desk" { c.removeWorkspace(workspace.id, by: .user) }
+        drainMainQueue()
+        XCTAssertTrue(c.machines.isOnEmptyMachine)
+        XCTAssertEqual(c.activeWorkspace.machineID, "desk")
+
+        let arrived = c.mintTabID()
+        c.appendWorkspace(
+            WorkspaceController(
+                id: c.mintWorkspaceID(), isConfigured: false, name: "elsewhere", folder: root, firstTab: arrived,
+                machineID: "desk"))
+        c.renderTabBar()
+        drainMainQueue()
+        XCTAssertEqual(c.activeWorkspace.name, "elsewhere")
+    }
+
+    func test_anEmptyMachine_actsOnNoOtherMachine_andIsNotSaved() {
+        let c = start()
+        let home = c.activeWorkspace
+        press(.selectMachine(2), c)
+        let started = spawned.count
+
+        for chord: ReservedChord in [.splitVertical, .toggleBottomDrawer, .closePane, .closeWorkspace, .closeTab] {
+            press(chord, c)
+        }
+        XCTAssertEqual(spawned.count, started)
+        XCTAssertEqual(c.workspaces.map(\.id), [home.id])
+        XCTAssertTrue(CommandCatalog.commands(for: c).allSatisfy { $0.chord?.worksOnEmptyMachine ?? true })
+        press(.toggleCommandPalette, c)
+        XCTAssertEqual(c.modal?.kind, .commandPalette)
+
+        let saved = c.layoutView { _ in nil }
+        XCTAssertEqual(saved.workspaces.map(\.key), [home.key])
+        XCTAssertEqual(saved.activeWorkspace, home.key)
+        XCTAssertEqual(saved.machineScope, .all)
+
+        report(.unreachable, to: c)
+        XCTAssertEqual(c.activeWorkspace.id, home.id)
+        report(.connected, to: c)
+        XCTAssertEqual(c.activeWorkspace.id, home.id)
+        XCTAssertEqual(c.sidebar.shownScope, .all)
+    }
+}

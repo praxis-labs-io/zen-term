@@ -1,17 +1,25 @@
 import AppKit
 
-final class SettingsEmptyState: NSView, ThemeReapplying {
+final class EmptyState: NSView, ThemeReapplying {
     private let titleLabel: NSTextField
     private let messageLabel: NSTextField
 
-    init(icon: ProcessIcon, title: String, message: String) {
+    var message: String {
+        get { messageLabel.stringValue }
+        set { messageLabel.stringValue = newValue }
+    }
+
+    convenience init(icon: ProcessIcon, title: String, message: String) {
+        self.init(mark: IconBadge(process: icon, size: .large), title: title, message: message)
+    }
+
+    init(mark: NSView, title: String, message: String, action: NSView? = nil) {
         titleLabel = NSTextField(labelWithString: title)
         messageLabel = NSTextField(wrappingLabelWithString: message)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         setContentHuggingPriority(.defaultLow, for: .vertical)
         setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-        let tile = IconBadge(process: icon, size: .large)
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.font = ChromeType.font(.title, weight: .semibold)
         titleLabel.alignment = .center
@@ -22,11 +30,15 @@ final class SettingsEmptyState: NSView, ThemeReapplying {
         messageLabel.alignment = .center
         messageLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        let stack = NSStackView(views: [tile, titleLabel, messageLabel])
+        let stack = NSStackView(views: [mark, titleLabel, messageLabel])
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = ChromeMetrics.Spacing.s8
+        if let action {
+            stack.addArrangedSubview(action)
+            stack.setCustomSpacing(ChromeMetrics.Spacing.s16, after: messageLabel)
+        }
         addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ChromeMetrics.Spacing.s32),

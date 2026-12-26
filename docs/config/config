@@ -119,6 +119,8 @@
 # pane-headers = true                 # true | false
 
 # Show tiles above Workspaces when there is more than one machine.
+# Picking one shows that machine: the workspace you last used there, or a
+# button to open one.
 # Off shows all machines under their server names and keeps each section's fold.
 # This Mac comes first. Settings > Machines sets the order of the rest.
 # machine-tiles = true                 # true | false
@@ -566,7 +568,7 @@
 # keybind = increase_font_size=cmd+=             # ⌘+ (cmd+shift+=) does this too
 # keybind = decrease_font_size=cmd+-
 # keybind = reset_font_size=cmd+0                # back to font-size above
-# keybind = prev_workspace=cmd+ctrl+[            # in sidebar order, wrapping
+# keybind = prev_workspace=cmd+ctrl+[            # in sidebar order, wrapping; on the picked machine only
 # keybind = next_workspace=cmd+ctrl+]
 # Machine tiles: select_machine_0 shows All, 1 through 9 follow sidebar order,
 # including this Mac. Offline machines keep their numbers. The keys follow the

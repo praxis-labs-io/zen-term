@@ -36,6 +36,7 @@ import WorktreeKit
         }
 
         private static let fakes: [Fake] = [
+            Fake(name: "empty-desk", workspaces: [], agents: []),
             Fake(
                 name: "omakase-air", workspaces: ["Field Notes", "Photo Library"],
                 agents: [

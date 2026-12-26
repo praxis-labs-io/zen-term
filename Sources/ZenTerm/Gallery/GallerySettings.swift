@@ -14,7 +14,7 @@
                 equalToConstant: ChromeMetrics.Modal.standard
                     - ChromeMetrics.Spacing.modalInsets.left - ChromeMetrics.Spacing.modalInsets.right
             ).isActive = true
-            let empty = SettingsEmptyState(
+            let empty = EmptyState(
                 icon: .workspace,
                 title: "Add your first workspace",
                 message: "Add a folder with its own layout for quick access.")
@@ -25,7 +25,7 @@
                     title: "SettingsGroup",
                     rows: [GallerySection.Row(label: "Grouped rows", samples: [group])]),
                 GallerySection(
-                    title: "SettingsEmptyState",
+                    title: "EmptyState",
                     rows: [GallerySection.Row(label: "Empty list", samples: [empty])]),
             ]
         }

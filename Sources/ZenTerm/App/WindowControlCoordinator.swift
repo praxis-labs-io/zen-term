@@ -536,7 +536,7 @@ final class WindowControlCoordinator {
 
     func runningNamesInWindow() -> [String] {
         let named: [String]
-        if owner.workspaces.count > 1 {
+        if owner.workspaces.count > 1 || owner.machines.isOnEmptyMachine {
             named = owner.workspaces.filter(isRunning(workspace:)).map(\.name)
         } else if owner.activeWorkspace.tabIDs.count > 1 {
             named = runningTabNames(among: owner.activeWorkspace.tabIDs)
@@ -703,9 +703,10 @@ final class WindowControlCoordinator {
     }
 
     func layoutView(address: (TerminalSurface) -> String?) -> LayoutViewMemory.Window {
-        LayoutViewMemory.Window(
+        let saved = owner.machines.savedView
+        return LayoutViewMemory.Window(
             frame: owner.layoutFrame, sidebarDocked: owner.sidebar.isDocked,
-            machineScope: owner.sidebar.chosenScope, activeWorkspace: owner.activeWorkspace.key,
+            machineScope: saved.scope, activeWorkspace: saved.workspace,
             workspaces: owner.workspaces.filter(\.isRecordedInLayout).map { workspace in
                 LayoutViewMemory.Workspace(
                     key: workspace.key, activeTab: workspace.activeID.flatMap { workspace.controller($0)?.key },
