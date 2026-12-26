@@ -1,6 +1,6 @@
 import AppKit
 
-final class SettingsToolsSection: SettingsSection {
+final class SettingsToolsSection: EditingSettingsSection {
     var landing: SettingsLanding { .tools }
     var rows: [SettingsRowDescription] { Self.rowDescriptions }
     static let rowDescriptions = [
@@ -8,7 +8,15 @@ final class SettingsToolsSection: SettingsSection {
     ]
     private(set) var footer: ModalActionBar?
     var onExitToNav: (() -> Void)? { didSet { list.onExitToNav = onExitToNav } }
-    var onEditFloat: ((ToolFloat?) -> Void)?
+    var onDetailChromeChange: (() -> Void)?
+    private let keybindCapturer: KeybindCapturing?
+    weak var owner: SettingsOverlay?
+    private(set) var page: SettingsEditorPage?
+    private var editor: ToolFloatFormOverlay?
+    private var detailHost: NSView?
+    private var editingOriginID: String?
+    var hasUnsavedChanges: Bool { editor?.hasUnsavedChanges ?? false }
+    var isBusy: Bool { editor?.isBusy ?? false }
     var onReorder: ((_ moved: String, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)? {
         didSet {
             list.onReorder = { [weak self] row, delta, done in
@@ -40,7 +48,8 @@ final class SettingsToolsSection: SettingsSection {
     private weak var openHint: NSView?
     private weak var emptyHint: NSTextField?
 
-    init() {
+    init(capturer: KeybindCapturing? = nil) {
+        keybindCapturer = capturer
         configObserver = NotificationCenter.default.addObserver(
             forName: .configDidChange, object: nil, queue: .main
         ) { [weak self] note in
@@ -56,7 +65,7 @@ final class SettingsToolsSection: SettingsSection {
     func makeDetailView() -> NSView {
         let button = AppButton(title: "＋ Add Tool Float", variant: .primary)
         button.isKeyboardFocusable = true
-        button.onTap = { [weak self] in self?.onEditFloat?(nil) }
+        button.onTap = { [weak self] in self?.edit(nil) }
         list.addButton = button
         let hint = SettingsDetail.reorderHint()
         reorderHint = hint
@@ -67,11 +76,25 @@ final class SettingsToolsSection: SettingsSection {
         footer = ModalActionBar(leading: [open, empty, hint], trailing: [button])
         empty.isHidden = true
         populateRows()
-        return list.makeDetailView()
+        let host = NSView()
+        host.translatesAutoresizingMaskIntoConstraints = false
+        detailHost = host
+        mount(list.makeDetailView(), in: host)
+        return host
     }
 
-    func detailStops() -> [NSView] { list.detailStops() }
+    func detailStops() -> [NSView] { editor?.settingsStops ?? list.detailStops() }
+
+    func sectionWillHide() {
+        editor?.stopForSettings()
+        editor = nil
+        page = nil
+        detailHost = nil
+        editingOriginID = nil
+    }
     func reapplyTheme() {
+        editor?.reapplyTheme()
+
         reorderHint?.textColor = Theme.current.chrome.ink(.faint)
         emptyHint?.textColor = Theme.current.chrome.ink(.muted)
     }
@@ -89,6 +112,18 @@ final class SettingsToolsSection: SettingsSection {
             return nil
         }
         return messages.isEmpty ? nil : messages.joined(separator: "\n")
+    }
+
+    private func mount(_ view: NSView, in host: NSView) {
+        for child in host.subviews { child.removeFromSuperview() }
+        view.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            view.topAnchor.constraint(equalTo: host.topAnchor),
+            view.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+        ])
     }
 
     private func populateRows() {
@@ -113,10 +148,63 @@ final class SettingsToolsSection: SettingsSection {
         let rows = floats.map { float -> ToolFloatRow in
             let row = ToolFloatRow(float: float)
             row.showMessage(fieldDiagnosticMessages(for: float.id))
-            row.onChoose = { [weak self, weak row] in row.map { self?.onEditFloat?($0.float) } }
+            row.onChoose = { [weak self, weak row] in row.map { self?.edit($0.float) } }
             return row
         }
         list.replaceRows(rows, extras: extras)
+    }
+
+    private func edit(_ float: ToolFloat?) {
+        guard page == nil, let host = detailHost else { return }
+        let page = makeEditorPage()
+        let existingIDs = Set(GeneralConfig.current.floats.map(\.id))
+            .subtracting(float.map { [$0.id] } ?? [])
+            .union(ToolFloat.builtInIDs)
+        let form = ToolFloatFormOverlay(
+            editing: float, existingIDs: existingIDs, capturer: keybindCapturer,
+            onSubmit: { [weak self] built, done in self?.save(originalID: float?.id, built: built, done: done) },
+            onSaved: { [weak self] in self?.finishEditing() },
+            onCancel: { [weak self] in self?.finishEditing() },
+            onDismiss: { [weak self] in self?.finishEditing() },
+            onDelete: float.map { value in { [weak self] done in self?.delete(value.id, done: done) } },
+            onDeleted: { [weak self] in self?.finishEditing() }, page: page)
+        guard let body = page.body else { return }
+        self.page = page
+        self.editor = form
+        editingOriginID = float?.id
+        mount(body, in: host)
+        onDetailChromeChange?()
+        form.focusInitialResponder()
+    }
+
+    private func save(originalID: String?, built: ToolFloat, done: @escaping ConfigFormOverlay.WriteCompletion) {
+        ToolFloatConfigWriter.save(originalID: originalID, float: built, completion: done)
+    }
+
+    private func delete(_ id: String, done: @escaping ConfigFormOverlay.WriteCompletion) {
+        ToolFloatConfigWriter.delete(id: id, completion: done)
+    }
+
+    func finishEditing() {
+        guard !isBusy else { return }
+        editor?.stopForSettings()
+        let originID = editingOriginID
+        editingOriginID = nil
+        editor = nil
+        page = nil
+        guard let host = detailHost else { return }
+        mount(list.makeDetailView(), in: host)
+        populateRows()
+        onDetailChromeChange?()
+        if let originID,
+            let row = list.rows.compactMap({ $0 as? ToolFloatRow }).first(where: { $0.float.id == originID })
+        {
+            row.window?.makeFirstResponder(row)
+            KeyboardFocus.reveal(row, among: list.detailStops())
+        } else if let button = list.addButton {
+            button.window?.makeFirstResponder(button)
+        }
+
     }
 
     private func reapplyRows() {
