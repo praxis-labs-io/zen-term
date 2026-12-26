@@ -5,6 +5,7 @@ final class ConfirmCard: ModalShell, ModalOverlay {
     static let shortcutsWidth: CGFloat = 380
 
     private let onConfirm: () -> Void
+    private let onCancelButton: (() -> Void)?
     private let start: ConfirmPrompt.Start
     private weak var keyboardHolder: NSView?
 
@@ -28,17 +29,18 @@ final class ConfirmCard: ModalShell, ModalOverlay {
         self.init(
             title: prompt.title, message: message, details: details, width: width, cancelLabel: prompt.cancelLabel,
             confirmLabel: prompt.confirmLabel, confirmVariant: prompt.confirmVariant, start: prompt.start,
-            onCancel: onCancel, onConfirm: onConfirm)
+            onCancelButton: prompt.onCancelButton, onCancel: onCancel, onConfirm: onConfirm)
     }
 
     private init(
         title: String, message: String, details: NSView?, width: CGFloat, cancelLabel: String,
         confirmLabel: String, confirmVariant: AppButton.Variant, start: ConfirmPrompt.Start,
-        onCancel: @escaping () -> Void,
+        onCancelButton: (() -> Void)?, onCancel: @escaping () -> Void,
         onConfirm: @escaping () -> Void
     ) {
         self.details = details
         self.onConfirm = onConfirm
+        self.onCancelButton = onCancelButton
         self.start = start
         header = ModalHeader(title: title)
         cancelButton = AppButton(title: cancelLabel, variant: .secondary)
@@ -88,7 +90,11 @@ final class ConfirmCard: ModalShell, ModalOverlay {
         messageLabel.maximumNumberOfLines = 0
         messageLabel.stringValue = message
 
-        cancelButton.onTap = { [weak self] in self?.cancel() }
+        cancelButton.onTap = { [weak self] in
+            guard let self, !self.isDismissing else { return }
+            self.cancel()
+            self.onCancelButton?()
+        }
         confirmButton.onTap = { [weak self] in
             guard let self, !self.isDismissing else { return }
             self.onConfirm()

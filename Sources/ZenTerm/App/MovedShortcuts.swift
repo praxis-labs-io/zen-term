@@ -63,28 +63,30 @@ nonisolated enum MovedShortcuts {
         }
     }
 
-    // The notice stays up behind the card, so Cancel leaves the question open.
+    // The notice stays up behind the card, so Escape leaves the question open.
     @MainActor
     static func offer(
         _ content: ToastContent, for configText: String, in window: WindowController, onAnswer: @escaping () -> Void
     ) {
         let toasts = window.toasts
         let shown = toasts.showDismissible(content) { [weak window] dismiss in
-            actions(
-                useNew: {
-                    dismiss()
-                    onAnswer()
-                },
+            let useNew = {
+                dismiss()
+                onAnswer()
+            }
+            return actions(
+                useNew: useNew,
                 review: {
                     guard let window, window.modal == nil, !window.isConfirmOpen else { return NSSound.beep() }
                     let changes = changes(
                         for: configText, typeable: typeableChords(), keymap: GeneralConfig.current.keymap)
-                    window.forms.presentConfirm(prompt(changes)) {
+                    let prompt = prompt(changes) {
                         dismiss()
                         keepFormer { failure in
                             if let failure { toasts.show(failure) } else { onAnswer() }
                         }
                     }
+                    window.forms.presentConfirm(prompt, onConfirm: useNew)
                 })
         }
         let dismiss = shown.onClose
@@ -97,16 +99,16 @@ nonisolated enum MovedShortcuts {
     @MainActor
     static func actions(useNew: @escaping () -> Void, review: @escaping () -> Void) -> [ToastAction] {
         [
-            ToastAction(title: "Use New Shortcuts", kind: .cancel, run: useNew),
-            ToastAction(title: "Review…", kind: .primary, run: review),
+            ToastAction(title: "Review…", kind: .cancel, run: review),
+            ToastAction(title: "Use New Shortcuts", kind: .primary, run: useNew),
         ]
     }
 
     @MainActor
-    static func prompt(_ changes: [ShortcutChange]) -> ConfirmPrompt {
+    static func prompt(_ changes: [ShortcutChange], keepOld: @escaping () -> Void) -> ConfirmPrompt {
         ConfirmPrompt(
-            title: toast.title, body: .shortcuts(changes), confirmLabel: "Keep Old Shortcuts",
-            confirmVariant: .primary)
+            title: toast.title, body: .shortcuts(changes), cancelLabel: "Keep Old Shortcuts",
+            onCancelButton: keepOld, confirmLabel: "Use New Shortcuts", start: .onConfirm, confirmVariant: .primary)
     }
 
     @MainActor
