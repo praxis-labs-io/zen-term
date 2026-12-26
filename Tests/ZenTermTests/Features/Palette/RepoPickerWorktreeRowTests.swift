@@ -712,6 +712,24 @@ final class RepoPickerWorktreeRowTests {
         #expect(try edited("open:beta", open: [openBeta(isConfigured: false)]).isEmpty, "an unconfigured workspace")
     }
 
+    @Test(arguments: [("api logs", ["api logs"]), ("renamed", [])])
+    func editWorkspace_ofEntriesSharingAFolder_editsTheOneThatIsOpen_orIsNotOffered(name: String, expected: [String])
+        throws
+    {
+        let shared = path("api")
+        var edited: [String] = []
+        let overlay = makeRepoPicker(
+            entries: [workspace("api", path: shared), workspace("api logs", path: shared)],
+            open: [running(window: 1, name: name, folder: shared, isWorktree: false, isConfigured: true)],
+            onEdit: { edited.append($0.title) })
+        mount(overlay)
+
+        let items = overlay.menuGroups(at: try row("open:\(name)", in: overlay)).joined()
+        for item in items where item.title == "Edit Workspace…" { item.run() }
+
+        #expect(edited == expected)
+    }
+
     @Test func aConfiguredWorkspaceOnAnotherMachine_offersNoEditWorkspace() {
         let overlay = makeMachinePicker(
             open: [

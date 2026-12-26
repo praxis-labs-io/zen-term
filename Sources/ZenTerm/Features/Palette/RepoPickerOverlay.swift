@@ -510,14 +510,16 @@ final class RepoPickerOverlay: PaletteOverlay {
         return machineEntries.first { $0.machine == machine }?.workspaces.first(where: sitsHere)
     }
 
-    // The entry in this Mac's workspaces file that the row stands for.
+    // Entries can share a folder. The name tells them apart, and a renamed one matches none.
     private func editableWorkspace(at index: Int) -> Workspace? {
         switch lines[index].row {
         case .workspace(let entry): return entry
         case .closedParent(_, let entry): return entry
         case .open(let running), .elsewhere(let running):
             guard running.machine == nil, running.isConfigured, !running.isWorktree else { return nil }
-            return entry(for: running)
+            let path = running.folder.standardizedFileURL.path
+            let sharing = entries.filter { $0.path.standardizedFileURL.path == path }
+            return sharing.count > 1 ? sharing.first { $0.title == running.name } : sharing.first
         default: return nil
         }
     }
