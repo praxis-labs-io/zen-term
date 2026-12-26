@@ -280,14 +280,15 @@ public final class TerminalServer {
         terminals.filter(\.isLive).map { LiveTerminal(address: $0.address, cwd: $0.cwd, labels: $0.labels) }
     }
 
-    /// The session's running terminals and the ones that ended for good, read in one listing, and its machines. Each
-    /// live terminal's labels, on any reachable machine, go to the pane that reattaches to it, before its attach.
+    /// The session's running terminals and the ones that ended for good, read from the server's in-memory event
+    /// snapshot with no wait on added machines, and its machines. Each live terminal's labels, on this machine and
+    /// any already-mirrored one, go to the pane that reattaches to it, before its attach.
     public func relaunchTerminals() async throws -> RelaunchTerminals {
         try await connection.connect()
         watchTerminals()
         let snapshotEpoch = watchEpoch
-        let (listed, machines, renames) = try await Self.listedTogether(
-            terminals: { [connection] in try await connection.terminals(includingFinished: true) },
+        let (listed, machines, renames) = try await Self.relaunchSnapshot(
+            snapshot: { [connection] in try await connection.watchedSnapshot() },
             machines: { [connection] in
                 do {
                     return try await connection.machines()
@@ -315,21 +316,28 @@ public final class TerminalServer {
             machines: machines.map { _ in self.machines })
     }
 
-    // A rename between the two reads would name an ended terminal by a name its machine no longer answers to. Past the
-    // last relist, the renames still unsettled move the listing's addresses to the final names.
-    static func listedTogether<Listing>(
-        terminals: () async throws -> Listing, machines: () async -> [ServerMachine]?
-    ) async throws -> (Listing, [ServerMachine]?, MachineRenames) {
+    // A snapshot carrying machines reads both under one server lock; an older server without them falls back to paired
+    // reads so a rename between them never leaves an ended terminal under its old name.
+    static func relaunchSnapshot(
+        snapshot: () async throws -> ServerSnapshot, machines: () async -> [ServerMachine]?
+    ) async throws -> (terminals: [ServerTerminal], machines: [ServerMachine]?, renames: MachineRenames) {
+        let initial = try await snapshot()
+        if let listedMachines = initial.machines {
+            return (initial.terminals, listedMachines, MachineRenames(from: [], to: []))
+        }
         let names = { (listed: [ServerMachine]?) in listed.map { $0.map { [$0.id, $0.name] } } }
         var before = await machines()
         var attempt = 1
         while true {
-            let listed = try await terminals()
+            let snap = try await snapshot()
+            if let listedMachines = snap.machines {
+                return (snap.terminals, listedMachines, MachineRenames(from: [], to: []))
+            }
             let after = await machines()
             guard attempt < relistLimit, names(after) != names(before) else {
                 let renames = MachineRenames(
                     from: (before ?? []).map(Machine.init), to: (after ?? []).map(Machine.init))
-                return (listed, after, renames)
+                return (snap.terminals, after, renames)
             }
             before = after
             attempt += 1

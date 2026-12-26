@@ -74,34 +74,65 @@ struct MachineRenamesTests {
         #expect(killed == ["1/t7"])
     }
 
-    @Test func aRenameBetweenTheRelaunchReads_listsTheTerminalsAgain_underTheNameTheServerAnswersToNow() async throws {
+    private func terminal(_ address: String) throws -> ServerTerminal {
+        let json = #"{"address":"\#(address)","state":"live","argv":[],"cwd":"/","labels":{},"cols":80,"rows":24}"#
+        return try JSONDecoder().decode(ServerTerminal.self, from: Data(json.utf8))
+    }
+
+    @Test func aSnapshotCarryingMachines_completesInOneRead_withoutListingMachinesSeparately() async throws {
+        var snapshotReads = 0
+        var machineReads = 0
+        let listedMachine = ServerMachine(id: "1", name: "air", state: "connecting")
+        let entry = try terminal("t1")
+
+        let (listed, machines, renames) = try await TerminalServer.relaunchSnapshot(
+            snapshot: {
+                snapshotReads += 1
+                return ServerSnapshot(terminals: [entry], machines: [listedMachine])
+            },
+            machines: {
+                machineReads += 1
+                return [listedMachine]
+            })
+
+        #expect(snapshotReads == 1)
+        #expect(machineReads == 0)
+        #expect(listed == [entry])
+        #expect(machines == [listedMachine])
+        #expect(renames.isEmpty)
+    }
+
+    @Test func aRenameBetweenTheRelaunchReads_readsTheSnapshotAgain_underTheNameTheServerAnswersToNow() async throws {
         var name = "air"
         var reads: [String] = []
-        let (listed, machines, renames) = try await TerminalServer.listedTogether(
-            terminals: {
-                reads.append("\(name)/t7")
-                if reads.count == 1 { name = "laptop" }
-                return reads.last!
+        let (listed, machines, renames) = try await TerminalServer.relaunchSnapshot(
+            snapshot: {
+                let address = "\(name)/t7"
+                reads.append(address)
+                if reads.count == 2 { name = "laptop" }
+                return ServerSnapshot(terminals: [try self.terminal(address)], machines: nil)
             },
             machines: { [ServerMachine(id: "1", name: name, state: "connected")] })
 
-        #expect(listed == "laptop/t7")
+        #expect(listed.map(\.address) == ["laptop/t7"])
         #expect(machines?.map(\.name) == ["laptop"])
-        #expect(reads == ["air/t7", "laptop/t7"])
+        #expect(reads == ["air/t7", "air/t7", "laptop/t7"])
         #expect(renames.isEmpty)
     }
 
     @Test func aRenameAtEveryRelaunchRead_movesTheLastListingToTheFinalNames_ratherThanFailing() async throws {
         var reads = 0
-        let (listed, machines, renames) = try await TerminalServer.listedTogether(
-            terminals: { "m\(reads)/t7" },
+        let (listed, machines, renames) = try await TerminalServer.relaunchSnapshot(
+            snapshot: {
+                ServerSnapshot(terminals: [try self.terminal("m\(reads)/t7")], machines: nil)
+            },
             machines: {
                 reads += 1
                 return [ServerMachine(id: "1", name: "m\(reads)", state: "connected")]
             })
 
         #expect(machines?.map(\.name) == ["m4"])
-        #expect(renames.renamed(listed) == "m4/t7")
+        #expect(listed.first.flatMap { renames.renamed($0.address) } == "m4/t7")
     }
 
     @Test func aRenameMovesTheNewAddresssCachedForeground_overTheOldOne() {

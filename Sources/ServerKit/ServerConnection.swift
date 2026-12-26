@@ -257,18 +257,19 @@ public final class ServerConnection: @unchecked Sendable {
     /// Every terminal the server's event snapshot holds: its own, and each added machine's as last seen, which
     /// `terminals()` leaves out while that machine is not connected. Closes the subscription it opens to read them.
     public func watchedTerminals() async throws -> [ServerTerminal] {
-        struct Snapshot: Decodable { let terminals: [ServerTerminal] }
+        try await watchedSnapshot().terminals
+    }
+
+    /// The server's in-memory event snapshot: its own live and finished terminals, each added machine's last-seen
+    /// terminals, and the added machines when the server includes them. Closes the subscription it opens to read them.
+    public func watchedSnapshot() async throws -> ServerSnapshot {
         let reply = try await call("events.subscribe", [:]) { [weak self] result in
             guard let reply = try? JSONSerialization.jsonObject(with: result) as? [String: Any],
                 let channel = (reply["channel"] as? NSNumber)?.uint32Value
             else { return }
             self?.send(ServerFrame(channel: channel, kind: .close))
         }
-        do {
-            return try JSONDecoder().decode(Snapshot.self, from: reply).terminals
-        } catch {
-            throw ServerError.malformedReply("events.subscribe: \(error)")
-        }
+        return try ServerSnapshot.decode(from: reply)
     }
 
     public func terminal(_ address: String) async throws -> ServerTerminal {

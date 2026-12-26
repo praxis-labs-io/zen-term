@@ -216,8 +216,10 @@ nonisolated struct LayoutRestore {
     static func addressesMissing(from listed: RelaunchTerminals, in document: LayoutDocument) -> Set<String> {
         guard !document.isFromAnotherStore(than: listed.core) else { return [] }
         let recorded = document.workspaces.flatMap { $0.tabs.flatMap(\.terminals) }
-        return Set(recorded.compactMap(\.terminal)).subtracting(listed.live.map(\.address)).subtracting(
-            listed.endedForGood)
+        return Set(recorded.compactMap(\.terminal))
+            .filter { TerminalAddress.machine(of: $0) == nil }
+            .subtracting(listed.live.map(\.address))
+            .subtracting(listed.endedForGood)
     }
 
     // Neither Scratch nor a tool float is a pane, so neither is an orphan. Resolves symlinks, so it runs off main.

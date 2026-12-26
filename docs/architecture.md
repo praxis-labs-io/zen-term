@@ -2196,8 +2196,8 @@ reports none.
   another Mac may have moved one. A workspace no window claims joins the last window. A tab's
   `recipe` names the configured tab it was built from and the pane its main command runs in,
   and only that command reruns, there, in a pane whose terminal is gone for good.
-- **A restored pane reattaches to its terminal.** The restore lists the server's live
-  terminals beside the document load. A pane whose address is still live keeps it, takes the
+- **A restored pane reattaches to its terminal.** The restore reads the server's in-memory event
+  snapshot beside the document load, with no wait on added machines. A pane whose address is still live keeps it, takes the
   token its `zen.pane` label holds, and `TerminalServer.reattach` shows that terminal with
   10,000 lines of scrollback. The link holds the address from the first call, so the
   recorder's first write keeps it. A pane whose program exited or was killed
@@ -2206,7 +2206,7 @@ reports none.
   view state follows the panes left, and a restore that leaves no pane opens one fresh window.
   A recipe's main pane stays and reruns its command. The server drops an ended record after a
   day, but never reuses an address, so it answers `not_found` with `removed` for one it ran and
-  dropped: `TerminalServer.removedTerminals` checks each recorded address the listing leaves out,
+  dropped: `TerminalServer.removedTerminals` checks each recorded address on this Mac the snapshot leaves out,
   and those panes close the same way. The document records the server store's `core.id`
   (`TerminalServer.coreID`). A store made anew, such as one copied to another Mac, numbers its
   terminals from the start again, so under another `core.id` every pane starts fresh and nothing
