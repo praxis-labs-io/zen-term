@@ -1208,7 +1208,7 @@ New modal surfaces compose the existing primitives.
 - **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `SuggestionList` under a `SuggestionField`, `AddressPicker` under a page's header, `RowMenu` on a sidebar row
   or in a palette, the icon grid). A list grows to 500 points or the room beside its anchor, whichever is less, and never
   below 260; `growsToRoom` takes all the room. It owns its dismissal: a local event monitor closes it on Esc
-  or a click outside the card, and when the window resizes, resigns key or closes, or the anchor leaves it. A click
+  or a click outside the card, and when the window resizes, resigns key or closes. A `RowMenu` also closes when its anchor leaves the window or a modal covers it. A click
   outside still lands, except on a toggle's own anchor (`anchorToggles`), where it would reopen
   the list. Esc during input-method composition is left to the marked text. Owners only hear
   `onSelfClose`; `absorbsEscape` lets a typed query take the first Esc. It opens and closes
@@ -1257,7 +1257,7 @@ the responder chain. A control's own `keyDown` test can pass while the key never
 it.
 
 `KeyInterceptor.route(_:)` order: an open `RowMenu` takes every `keyDown` in its window, app shortcuts included
-(↑, ↓, Return and Esc drive it, and the rest do nothing); capture mode consumes everything; `flagsChanged` fans out
+(↑, ↓, Return and Esc drive it, a shortcut shown on one of its items runs that item, and the rest do nothing); capture mode consumes everything; `flagsChanged` fans out
 and passes; a chord resolves; whatever is left goes to `modeHandler`, then the PTY.
 `modeHandler` sits below chord routing so a mode never swallows ⌘T or the palette.
 

@@ -1,5 +1,6 @@
 import AppKit
 
+/// Owners close it when the anchor leaves the window: the card lives on the content view and outlives it.
 final class ListPopover {
     enum Placement {
         case besideAnchor
@@ -88,7 +89,6 @@ final class ListPopover {
     private var resizeObserver: NSObjectProtocol?
     private var dismissObservers: [NSObjectProtocol] = []
     private var monitor: Any?
-    private var anchorWatch: WindowExitWatch?
 
     var onSelfClose: (() -> Void)?
     var absorbsEscape: (() -> Bool)?
@@ -127,7 +127,6 @@ final class ListPopover {
         if let resizeObserver { NotificationCenter.default.removeObserver(resizeObserver) }
         for dismissObserver in dismissObservers { NotificationCenter.default.removeObserver(dismissObserver) }
         if let monitor { NSEvent.removeMonitor(monitor) }
-        anchorWatch?.removeFromSuperview()
     }
 
     var isOpen: Bool { card != nil }
@@ -347,9 +346,6 @@ final class ListPopover {
 
     /// Observes resize with `queue: nil`, which runs synchronously; a queue would leave the card stranded for a turn.
     private func startDismissing(in window: NSWindow) {
-        let anchorWatch = WindowExitWatch { [weak self] in self?.dismiss() }
-        anchor?.addSubview(anchorWatch)
-        self.anchorWatch = anchorWatch
         resizeObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didResizeNotification, object: window, queue: nil
         ) { [weak self] _ in
@@ -364,9 +360,6 @@ final class ListPopover {
     }
 
     private func stopDismissing() {
-        anchorWatch?.onExit = nil
-        anchorWatch?.removeFromSuperview()
-        anchorWatch = nil
         if let resizeObserver { NotificationCenter.default.removeObserver(resizeObserver) }
         resizeObserver = nil
         for dismissObserver in dismissObservers { NotificationCenter.default.removeObserver(dismissObserver) }
@@ -633,21 +626,4 @@ private final class PopoverCard: ShadowCardView, ThemeReapplying {
     func reapplyTheme() { CardChrome.reapplyTheme(to: self, tier: .overlay) }
 
     override func hitTest(_ point: NSPoint) -> NSView? { isClosing ? nil : super.hitTest(point) }
-}
-
-// Sits in the anchor, because AppKit tells only the views inside a window that they have left it.
-private final class WindowExitWatch: NSView {
-    var onExit: (() -> Void)?
-
-    init(onExit: @escaping () -> Void) {
-        self.onExit = onExit
-        super.init(frame: .zero)
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window == nil { onExit?() }
-    }
 }

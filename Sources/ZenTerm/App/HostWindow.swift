@@ -35,7 +35,10 @@ final class HostWindow: NSWindow {
     var hoverCover: NSView? {
         didSet {
             guard hoverCover !== oldValue else { return }
-            if hoverCover != nil { paneFlights.cancel() }
+            if hoverCover != nil {
+                paneFlights.cancel()
+                RowMenu.closeCovered(in: self)
+            }
             for host in contentView?.descendants(ofType: (any HoverSuppressing).self) ?? [] {
                 host.hoverCoverDidChange()
             }
