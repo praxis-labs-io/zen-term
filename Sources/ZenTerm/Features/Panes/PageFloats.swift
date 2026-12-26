@@ -83,6 +83,8 @@ final class PageFloats: NSObject {
         entries.map { PaneHandle(token: $0.token, content: .page($0.page), location: .float, record: $0.record) }
     }
 
+    var topmostHeader: PaneHeader? { entries.last?.overlay.header }
+
     func contains(token: Int) -> Bool { entries.contains { $0.token == token } }
 
     func open(_ launch: PageLaunch, cwd: URL?) -> Int {

@@ -196,6 +196,12 @@ final class TabController: NSObject {
 
     var focusesPage: Bool { paneCanvas.focusesPage }
 
+    var focusedPageHeader: PaneHeader? {
+        if let header = pageFloats.topmostHeader { return header }
+        guard isDrawerFocused else { return paneCanvas.focusedPageHeader }
+        return focusedDrawer.flatMap { $0.page == nil ? nil : $0.panel.header }
+    }
+
     var tabChip: ProcessIcon? {
         if let chip = paneCanvas.focusedPageChip { return chip }
         guard let id = paneCanvas.focusedSurfaceID, let surface = paneCanvas.surface(id) else { return nil }

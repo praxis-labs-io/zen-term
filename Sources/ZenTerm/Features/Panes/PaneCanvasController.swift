@@ -1287,6 +1287,10 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         return registry.page(for: tree.focusedLeaf) != nil
     }
 
+    var focusedPageHeader: PaneHeader? {
+        registry.page(for: tree.focusedLeaf).flatMap { _ in hostByLeaf[tree.focusedLeaf]?.header }
+    }
+
     // A page not yet mounted has only its address, read by its shape since a tab chip may not touch the disk.
     var focusedPageChip: ProcessIcon? {
         let id = tree.focusedLeaf
