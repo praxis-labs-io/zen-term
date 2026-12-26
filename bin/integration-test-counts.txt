@@ -27,6 +27,7 @@
 1 Tests/IntegrationTests/Page/PageAgentNavigationTests.swift
 1 Tests/IntegrationTests/Page/PageBridgeSmokeTests.swift
 1 Tests/IntegrationTests/Page/PageConsoleCaptureTests.swift
+2 Tests/IntegrationTests/Page/PageContextMenuTests.swift
 2 Tests/IntegrationTests/Page/PageDownloadTests.swift
 1 Tests/IntegrationTests/Page/PageFaviconLoadTests.swift
 15 Tests/IntegrationTests/Page/PageFaviconsTests.swift

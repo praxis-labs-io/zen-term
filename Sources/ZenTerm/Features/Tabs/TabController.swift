@@ -284,6 +284,7 @@ final class TabController: NSObject {
     var openPagesElsewhere: (() -> [PageAddressList.OpenPage])?
     var onFocusOpenPage: ((Int) -> Void)?
     var onOpenRecentPage: ((RecentPage) -> Void)?
+    var onOpenLinkInNewTab: ((URL) -> Void)?
     var onConfirmPageDownload: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)? {
         didSet { paneCanvas.onConfirmPageDownload = onConfirmPageDownload }
     }
@@ -426,6 +427,7 @@ final class TabController: NSObject {
         paneCanvas.openPagesElsewhere = { [weak self] in self?.openPagesElsewhere?() ?? [] }
         paneCanvas.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
         paneCanvas.onOpenRecentPage = { [weak self] in self?.onOpenRecentPage?($0) }
+        paneCanvas.onOpenLinkInNewTab = { [weak self] in self?.onOpenLinkInNewTab?($0) }
         wireFloats()
     }
 
@@ -1005,6 +1007,7 @@ final class TabController: NSObject {
         floats.openPagesElsewhere = { [weak self] in self?.openPagesElsewhere?() ?? [] }
         floats.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
         floats.onOpenRecentPage = { [weak self] in self?.onOpenRecentPage?($0) }
+        floats.onOpenLinkInNewTab = { [weak self] in self?.onOpenLinkInNewTab?($0) }
         floats.onPageMessage = { [weak self] page, json in
             guard let handler = self?.onPageMessage else { return "This page has no parent pane." }
             return await handler(page, json)
@@ -2219,6 +2222,12 @@ extension TabController: PageSurfaceDelegate {
     }
 
     func page(_ page: PageSurface, ended download: PageDownloads.Item) { paneCanvas.page(page, ended: download) }
+
+    func page(_ page: PageSurface, open url: URL, in destination: PageLinkDestination) {
+        paneCanvas.page(page, open: url, in: destination)
+    }
+
+    func pageCanOpenBeside(_ page: PageSurface) -> Bool { false }
 
     func pageDidFinishLoad(_ page: PageSurface) {
         let drawer = drawerEdge(showing: page).flatMap { drawers[$0]?.token }

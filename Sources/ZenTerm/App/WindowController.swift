@@ -1908,7 +1908,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         c.onOverlayStateChanged = { [weak self] in self?.attentionCoordinator.renderDock() }
         c.onLayoutChanged = { [weak self] in self?.onLayoutChanged?() }
         c.onRequestToast = { [weak self] content in self?.toasts.show(content) }
-        OpenPages.connect(c, in: self)
+        OpenPages.connect(c, id: id, in: self)
         c.onConfirmPageDownload = { [weak self] prompt, answer in
             guard let self, !self.didTearDown, self.modal == nil, !self.isConfirmOpen else { return answer(false) }
             self.forms.presentConfirm(prompt, onConfirm: { answer(true) }, onCancel: { answer(false) })

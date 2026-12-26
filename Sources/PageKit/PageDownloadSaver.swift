@@ -79,6 +79,37 @@ final class PageDownloadSaver {
         keepPage()
     }
 
+    // The person chose this download in the page's menu, so nothing asks again.
+    func save(_ request: URLRequest, in webView: WKWebView) {
+        guard let url = request.url, let tunnel = page?.tunnel, PageAddress.isLoopback(url) else {
+            return start(request, in: webView)
+        }
+        Task { [weak self, weak webView] in
+            do {
+                var forwarded = request
+                forwarded.url = try await tunnel.open(tunnel.remote(url))
+                guard let self, let webView, !self.hasEnded else { return }
+                self.start(forwarded, in: webView)
+            } catch {
+                self?.failedToStart(url, reason: error.localizedDescription)
+            }
+        }
+    }
+
+    private func start(_ request: URLRequest, in webView: WKWebView) {
+        webView.startDownload(using: request) { [weak self] download in
+            guard let self, !self.hasEnded, let page = self.page else { return download.cancel(nil) }
+            self.requests[ObjectIdentifier(download)] = (request.url, .automatic)
+            download.delegate = page.navigationEvents
+        }
+    }
+
+    private func failedToStart(_ url: URL?, reason: String) {
+        guard !hasEnded else { return }
+        let name = PageDownloads.fileName(url?.scheme == "data" ? "" : url?.lastPathComponent ?? "")
+        if let item = downloads.end(downloads.start(folder.appending(path: name)), failure: reason) { ended(item) }
+    }
+
     func destination(for download: WKDownload, from response: URLResponse, named suggestedFilename: String) async
         -> URL?
     {
@@ -121,7 +152,11 @@ final class PageDownloadSaver {
     }
 
     func failed(_ download: WKDownload, reason: String) {
-        guard let (id, destination) = release(download) else { return }
+        let request = requests[ObjectIdentifier(download)]
+        guard let (id, destination) = release(download) else {
+            if let request { failedToStart(request.url, reason: reason) }
+            return
+        }
         Task { await PageDownloadDestinations.shared.release(destination) }
         if let item = downloads.end(id, failure: reason) { ended(item) }
     }
