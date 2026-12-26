@@ -396,6 +396,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             guard let self else { return }
             let open: () -> Void = { [weak self] in self?.openSearchResult(result) }
             row.onChoose = open
+            row.onSpace = open
             row.onReturn = open
             row.onEnterDetail = open
             row.onArrowUp = { [weak self] in self?.moveSearchResult(-1) }
@@ -419,6 +420,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         guard let index = sections.firstIndex(where: { $0.landing == destination.page }) else { return }
         clearQuery()
         selectSection(index)
+        detailContainer.layoutSubtreeIfNeeded()
         if result.isCommand {
             mountedEditor?.openAddFromSearch()
         } else {

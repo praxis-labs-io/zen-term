@@ -25,6 +25,7 @@ final class NavRow: ListRow {
         didSet { if variant != oldValue { refreshContent() } }
     }
     private var detail: String?
+    private let showsDisclosure: Bool
     private(set) var hoverAccessory: NSView?
 
     override var isCurrent: Bool {
@@ -33,8 +34,9 @@ final class NavRow: ListRow {
 
     init(
         title: String, variant: Variant = .standard, focusesOnClick: Bool = true,
-        onActivate: @escaping () -> Void
+        showsDisclosure: Bool = false, onActivate: @escaping () -> Void
     ) {
+        self.showsDisclosure = showsDisclosure
         self.variant = variant
         super.init(ListRow.Content(title: title), onChoose: onActivate)
         self.focusesOnClick = focusesOnClick
@@ -69,6 +71,7 @@ final class NavRow: ListRow {
         if showsHoverAccessory, let hoverAccessory { shown.append(hoverAccessory) }
         var next = variant.content(title: content.title, ink: titleInkLevel)
         next.note = showsHoverAccessory ? nil : detail
+        if showsDisclosure { next.trailing = .chevron }
         render(next, accessories: shown)
         tintSymbol()
         setAccessibilityValue(detail?.isEmpty == false ? detail : nil)

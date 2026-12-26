@@ -41,7 +41,7 @@ enum SettingsSearchPage {
                 }
                 lastPage = result.page
             }
-            let row = NavRow(title: result.row.name, onActivate: {})
+            let row = NavRow(title: result.row.name, showsDisclosure: true, onActivate: {})
             let group = result.row.group
             if !isList && group != result.pageTitle && group != result.row.name {
                 row.setDetail(group)
