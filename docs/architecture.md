@@ -1271,7 +1271,7 @@ and passes; a chord resolves; whatever is left goes to `modeHandler`, then the P
   chords bypass it in `AppDelegate.route`; a palette pick
   of one returns there through `onAppGlobalCommand`. The sidebar toggle passes through an
   open card, which stays open. A chord that opens another surface (the palette, the workspace
-  picker, Settings, Report Issue, New Tool, a float) replaces the palette, picker or Settings, and
+  picker, Settings, New Tool, a float) replaces the palette, picker or Settings, and
   does nothing over a form. A card is offered every other chord first
   (`ModalOverlay.handle`, how the workspace form takes the tab shortcuts, the workspace picker takes ⌥⏎ and ⌘⇧⌫, and the agent picker takes
   Close Pane) and swallows what it declines; a key it `owns` passes `passThroughGuard` to reach it as a key event
@@ -1440,15 +1440,22 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   window the late layout closes takes its notices with it, and
   `ConfigApplier.resurfaceConfigNotices` shows them again in the window that replaces it.
 - **No file watcher.** Hand edits apply on ⌘⇧,.
-- **Settings > Machines lists `TerminalServer.machines`.** A row shows the machine's name, its
+- **Settings owns one mounted page.** `SettingsOverlay` routes Find to its search field and
+  Report Issue to Support. `SettingsRowIndex` supplies both search and config diagnostic
+  destinations. A result mounts the page before it reveals the row and focuses its control.
+  Shortcut results focus a binding without running its command. The three list pages host
+  their editors inside Settings. `SettingsNavigation` checks for busy work and unsaved drafts
+  before a page change can tear down the editor.
+- **Settings > Machines lists `TerminalServer.machines`.** With machine tiles enabled it also
+  offers This Mac for local appearance edits. A server row shows the machine's name, its
   target in mono and a state word at the trailing edge: Connected in `positive`, Needs Login and
   Needs Update in `warning`, and Connecting or Not Connected in muted ink. The state updates in
   place while the page is open. ↩ or a click opens `MachineFormOverlay`: the name, then a `ConnectionBox` with
   the state word, the target in mono, the one action the state needs and a line that is never
   empty, as `MachineConnection` reads them. It renames, logs in, updates and removes through the
   bundled CLI (`hc machine … --json`, `TerminalServer.change`), off-main, one change at a time.
-  Log In opens the setup card, which asks ssh's questions, and `MachineCards` brings the form back
-  after it. Reconnect asks `MachineRedial` for a dial now and hears how it ended:
+  In Settings, Log In keeps SSH questions and install consent in the editor.
+  Reconnect asks `MachineRedial` for a dial now and hears how it ended:
   `machine.connect` answers with the machine's line, and one still not connected fails with its reason.
   That reason stays through the state event that confirms it, and goes once the machine connects.
   Update takes the action when the machine needs one, or when its `build` differs from the bundled
