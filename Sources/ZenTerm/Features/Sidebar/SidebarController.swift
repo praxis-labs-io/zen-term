@@ -66,6 +66,7 @@ final class SidebarController {
     private var foldObserver: NSObjectProtocol?
     private var renderedRows: [SidebarRowItem] = []
     private var agents: [SidebarAgentItem] = []
+    private var waitingStates: [WorkspaceID: AttentionTone] = [:]
     // States the Agents filter hides, with their rows.
     private var hiddenStates: Set<AttentionTone> = []
     private var groupsAgentsByMachine = true
@@ -684,7 +685,12 @@ final class SidebarController {
             uniqueKeysWithValues: order.navigableWorkspaces(skipping: folded).enumerated().map { ($1, $0 + 1) })
         return entries.map { entry in
             var numbered = entry
-            if case .workspace(let id) = entry.row { numbered.number = numbers[id] } else { numbered.number = nil }
+            if case .workspace(let id) = entry.row {
+                numbered.number = numbers[id]
+                numbered.agentState = waitingStates[id]
+            } else {
+                numbered.number = nil
+            }
             return numbered.rowItem()
         }
     }
@@ -737,6 +743,11 @@ final class SidebarController {
 
     func renderAgents(_ items: [SidebarAgentItem]) {
         agents = items
+        let waiting = SidebarAgentItem.waitingStates(in: items)
+        if waiting != waitingStates {
+            waitingStates = waiting
+            renderRows()
+        }
         #if DEBUG
             let available = items + SidebarFakeMachines.agents
         #else

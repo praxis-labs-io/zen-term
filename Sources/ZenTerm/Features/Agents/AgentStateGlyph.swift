@@ -1,16 +1,16 @@
 import AppKit
 
-// An Agents row's state mark: a dot for blocked, done and idle, a spinner while working.
+// A sidebar row's agent state mark: a dot for blocked, done and idle, a spinner while working.
 final class AgentStateGlyph: NSView {
     static let size = NSSize(width: 14, height: 16)
 
     let dot = StateDot()
     private let spinner = Spinner()
 
-    // The marks sit on their row's title line, so the row pins them rather than this slot.
+    // An Agents row pins the marks to its title line. A one-line row leaves them centered in this slot.
     var marks: [NSView] { [dot, spinner] }
 
-    init() {
+    init(centersMarks: Bool = false) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         spinner.role = \.working
@@ -18,6 +18,7 @@ final class AgentStateGlyph: NSView {
             mark.translatesAutoresizingMaskIntoConstraints = false
             addSubview(mark)
             mark.centerXAnchor.constraint(equalTo: centerXAnchor).isActive = true
+            if centersMarks { mark.centerYAnchor.constraint(equalTo: centerYAnchor).isActive = true }
         }
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: Self.size.width),
