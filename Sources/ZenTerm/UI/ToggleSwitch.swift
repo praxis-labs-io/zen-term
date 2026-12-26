@@ -95,7 +95,7 @@ final class ToggleSwitch: ControlView, ThemeReapplying {
     override func keyDown(with event: NSEvent) {
         guard isEnabled else { return super.keyDown(with: event) }
         switch KeyboardFocus.key(for: event) {
-        case .activate where KeyboardFocus.isUnmodified(event): flip()
+        case .activate where KeyboardFocus.isUnmodified(event): if !event.isARepeat { flip() }
         case .left: onArrowLeft?()
         case .right: break
         case .up: onArrowUp?()
