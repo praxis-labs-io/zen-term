@@ -14,7 +14,6 @@ final class KeybindRow: NSView, ThemeReapplying {
     private var messageLabel: FormErrorLabel?
     private(set) var messageKind: MessageKind?
     private var lastShortcut = ""
-    private lazy var destinationHighlight = DestinationHighlight(view: self)
 
     init(action: ReservedChord) {
         self.action = action
@@ -82,15 +81,8 @@ final class KeybindRow: NSView, ThemeReapplying {
     }
     func focusChip() { if let chip { window?.makeFirstResponder(chip) } }
 
-    func highlightDestination() {
-        destinationHighlight.flash(
-            Theme.current.chrome.tint(Theme.current.chrome.accent, alpha: ChromeTheme.badgeTint))
-    }
-
     func reapplyTheme() {
-        let chrome = Theme.current.chrome
-        destinationHighlight.reapply(chrome.tint(chrome.accent, alpha: ChromeTheme.badgeTint))
-        titleLabel?.textColor = chrome.ink(.normal)
+        titleLabel?.textColor = Theme.current.chrome.ink(.normal)
         chip?.render(shortcut: lastShortcut)
     }
 }

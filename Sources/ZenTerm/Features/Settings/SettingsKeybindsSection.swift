@@ -185,7 +185,6 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
             return
         }
         let target = renderedRows[index]
-        target.highlightDestination()
         prepare(target)
         guard let chip = target.chip else { return }
         windowForSettingsFocus?.makeFirstResponder(chip)

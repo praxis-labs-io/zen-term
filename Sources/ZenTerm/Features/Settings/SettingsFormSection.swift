@@ -509,7 +509,6 @@ class SettingsFormSection: ResettableSettingsSection {
             stop.window?.makeFirstResponder(stop)
         }
         KeyboardFocus.reveal(target, among: renderedRows)
-        target.highlightDestination()
     }
 
     func rowFor(_ key: String) -> LayoutRow? {
