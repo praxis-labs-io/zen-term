@@ -13,6 +13,8 @@ final class ToggleDock: NSView {
     private var dividers: [NSView] = []
     private let stack = NSStackView()
     private let onToolFloat: (ToolFloat) -> Void
+    private let floatMenu = RowMenu()
+    var toolFloatMenu: ((ToolFloat) -> [[RowMenu.Item]])?
 
     init(
         onNewTab: @escaping () -> Void,
@@ -113,6 +115,10 @@ final class ToggleDock: NSView {
                 shortcut: { CommandCatalog.spec(for: .toggleToolFloat(spec.id)).shortcut },
                 onClick: { [weak self] in self?.onToolFloat(spec) }
             )
+            btn.onSecondaryClick = { [weak self, weak btn] point in
+                guard let self, let btn, let groups = toolFloatMenu?(spec) else { return }
+                floatMenu.open(groups, from: btn, placement: .atPointer(point))
+            }
             btn.isHidden = !spec.showsInToolbar
             toolFloatBtns[spec.id] = btn
             stack.addArrangedSubview(btn)
@@ -151,6 +157,7 @@ final class ToggleDock: NSView {
             btn.isActive = floatID == id
             btn.activity = isLive ? .live : nil
             btn.isHidden = toolbarHiddenFloatIDs.contains(id) && floatID != id && !isLive
+            if btn.isHidden, floatMenu.anchor === btn { floatMenu.close() }
         }
 
         scratchBtn.isActive = floatID == ToolFloat.scratch.id

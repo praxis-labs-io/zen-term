@@ -138,6 +138,20 @@ final class ToolFloatHeaderTests {
         #expect(PaneHeader.Control.dock.shortcut == CommandCatalog.spec(for: .dockFloat).shortcut)
     }
 
+    @Test func onlyAToolFloatsMenu_offersEdit_andItNamesThatFloat() throws {
+        var edited: [String] = []
+        floats.onEdit = { edited.append($0) }
+        func leads(_ spec: ToolFloat) throws -> [String] {
+            _ = try open(spec)
+            for item in floats.headerMenuLead.joined() { item.run() }
+            return floats.headerMenuLead.joined().map(\.title)
+        }
+
+        #expect(try leads(.scratch).isEmpty)
+        #expect(try leads(probe()) == ["Edit Tool Float…"])
+        #expect(edited == ["probe"])
+    }
+
     @Test func scratchsMoveButton_leavesTheMoveToTheWindow_andKeepsScratchShowing() throws {
         let (header, _) = try open(.scratch)
 

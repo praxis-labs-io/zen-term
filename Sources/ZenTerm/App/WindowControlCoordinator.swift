@@ -351,9 +351,14 @@ final class WindowControlCoordinator {
         switch Self.floatHeaderAction(for: control, showsScratch: owner.floats.showsScratch) {
         case .dock: dockShownFloat()
         case .moveScratchToLayout: owner.workspacesCoordinator.moveFocusedPane(.movePaneToLayout)
-        case .close: owner.requestCloseFloat()
+        case .close: requestCloseShownFloat()
         case .ignore: break
         }
+    }
+
+    private func requestCloseShownFloat() {
+        if let pane = owner.floats.shownPaneSurface { return requestClose(agent: pane, refusing: .closeFloat) }
+        confirmEnding(owner.floats.shownSurface) { [weak owner] in owner?.floats.endActive() }
     }
 
     // A terminal that has not started has no address yet, and docks or is refused once it has one.

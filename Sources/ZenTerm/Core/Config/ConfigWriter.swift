@@ -36,15 +36,21 @@ nonisolated enum ConfigWriter {
 
     /// Returns false when no line holds the float. Leaves the rest of its line as written, since a hand-written
     /// command's quotes do not survive `serializeFloat`.
-    static func setKey(_ chord: Chord, ofFloat id: String, configRoot: URL) throws -> Bool {
+    static func setField(
+        _ field: String, to value: String, ofFloat id: String, configRoot: URL
+    ) throws -> Bool {
         try edit(configRoot) { lines in
             guard let index = lines.lastIndex(where: { floatID(of: $0) == id }) else { return false }
             let line = lines[index]
             guard let equals = line.firstIndex(of: "=") else { return false }
             let end = ConfigText.commentStart(in: line) ?? line.endIndex
             let tokens = ToolFloatParser.tokenize(line[line.index(after: equals)..<end])
-            guard let key = tokens.last(where: { $0.hasPrefix("key:") }) else { return false }
-            lines[index].replaceSubrange(key.startIndex..<key.endIndex, with: "key:\(chord.configToken)")
+            guard let last = tokens.last else { return false }
+            if let written = tokens.last(where: { $0.hasPrefix("\(field):") }) {
+                lines[index].replaceSubrange(written.startIndex..<written.endIndex, with: "\(field):\(value)")
+            } else {
+                lines[index].insert(contentsOf: " \(field):\(value)", at: last.endIndex)
+            }
             return true
         }
     }

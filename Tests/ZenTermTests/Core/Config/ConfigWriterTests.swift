@@ -250,6 +250,24 @@ final class ConfigWriterTests: XCTestCase {
             try read(dir), "float = order:1 title:dev key:cmd+shift+d command:new  # my dev float\n")
     }
 
+    func test_float_setField_changesOnlyThatFieldOfThatFloat() throws {
+        let top = "float = title:top command:htop key:cmd+shift+t toolbar:true"
+        let dev = "float = title:dev  command:\"run 'a b'\" key:cmd+shift+d"
+        let dir = tempDirPath()
+        try seed("# tools\n\(dev)  # my dev float\n\(top)\ntheme = x\n", in: dir)
+
+        XCTAssertTrue(try ConfigWriter.setField("toolbar", to: "false", ofFloat: "dev", configRoot: dir))
+        XCTAssertEqual(try read(dir), "# tools\n\(dev) toolbar:false  # my dev float\n\(top)\ntheme = x\n")
+        XCTAssertEqual(ConfigLoader.loadGeneralConfig(configRoot: dir).floats.map(\.showsInToolbar), [false, true])
+
+        XCTAssertTrue(try ConfigWriter.setField("toolbar", to: "false", ofFloat: "top", configRoot: dir))
+        XCTAssertEqual(ConfigLoader.loadGeneralConfig(configRoot: dir).floats.map(\.showsInToolbar), [false, false])
+
+        let written = try read(dir)
+        XCTAssertFalse(try ConfigWriter.setField("toolbar", to: "false", ofFloat: "gone", configRoot: dir))
+        XCTAssertEqual(try read(dir), written)
+    }
+
     func test_float_removal_deletesByIDLeavingOthers() throws {
         let dir = tempDirPath()
         try seed(

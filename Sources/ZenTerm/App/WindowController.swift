@@ -151,14 +151,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self.map { AgentPanes.running(id, surface, in: $0.attentionCoordinator) }
         }
         controller.onHeaderControl = { [weak self] in self?.controlCoordinator.floatHeaderPressed($0) }
+        controller.onEdit = { [weak self] in self.map(ToolFloatActions.init(owner:))?.edit($0) }
         return controller
     }()
-    func requestCloseFloat() {
-        if let pane = floats.shownPaneSurface {
-            return controlCoordinator.requestClose(agent: pane, refusing: .closeFloat)
-        }
-        controlCoordinator.confirmEnding(floats.shownSurface) { [weak self] in self?.floats.endActive() }
-    }
 
     // Always laid out, so a float pane opened in a tab that is not showing sizes to the card it will show in.
     private var floatArea: NSLayoutGuide { placement.floatArea }
@@ -441,6 +436,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         onBottom = { [weak self] in self?.handle(.toggleBottomDrawer) }
         onRight = { [weak self] in self?.handle(.toggleRightDrawer) }
         onToolFloat = { [weak self] spec in self?.handle(.toggleToolFloat(spec.id)) }
+        dock.toolFloatMenu = { [weak self] in self.map(ToolFloatActions.init(owner:))?.menu(of: $0) ?? [] }
         firstWorkspace.setController(makeController(cwd: initialCWD, in: firstWorkspace), for: firstID)
 
         layoutContainer()

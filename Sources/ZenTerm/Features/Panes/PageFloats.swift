@@ -173,6 +173,9 @@ final class PageFloats: NSObject {
             recent: history, focus: { [weak self] in self?.onFocusOpenPage?($0) },
             open: { [weak self] in self?.onOpenRecentPage?($0) })
         PagePanel.refresh(header, showing: page, workspace: workspace)
+        PaneMenu.attach(to: header) { [weak page] header in
+            PaneMenu.floatGroups(of: header, lead: PaneMenu.page(of: page))
+        }
         return header
     }
 }

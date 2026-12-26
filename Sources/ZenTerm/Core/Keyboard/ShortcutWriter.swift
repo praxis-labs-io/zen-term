@@ -17,7 +17,7 @@ enum ShortcutWriter {
         let message: String
     }
 
-    private static let floatGone = Failure(message: "This tool float is no longer in the config.")
+    private static let floatGone = Failure(message: ToolFloatConfigWriter.goneMessage)
 
     typealias Completion = (Result<Displacement?, Failure>) -> Void
 
@@ -102,7 +102,8 @@ enum ShortcutWriter {
             if let id = configFloatID(action) {
                 let chord = try floatChord(for: edit, of: id, in: .current)
                 return { [floatGone] in
-                    guard try ConfigWriter.setKey(chord, ofFloat: id, configRoot: $0) else { throw floatGone }
+                    guard try ConfigWriter.setField("key", to: chord.configToken, ofFloat: id, configRoot: $0)
+                    else { throw floatGone }
                 }
             }
             let change = try applying(edit, to: action, in: .current)

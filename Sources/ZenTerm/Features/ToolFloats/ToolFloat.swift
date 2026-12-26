@@ -94,6 +94,18 @@ extension ToolFloat {
     }
 }
 
+extension ToolFloat {
+    static func hideFailedToast(reason: String) -> ToastContent {
+        ToastContent(variant: .warning, title: "Couldn't Hide Tool Float", message: reason)
+    }
+
+    var hiddenWhileRunningToast: ToastContent {
+        ToastContent(
+            variant: .info, title: ToolFloatMenu.Action.hideFromToolbar.title,
+            message: "\(title) is still running.\nIts button hides when it ends.")
+    }
+}
+
 extension PaneHeader.Control {
     // Any other control on a float's header hides the float.
     var isDecidedByWindow: Bool { self == .end || self == .dock || self == .moveToLayout }
