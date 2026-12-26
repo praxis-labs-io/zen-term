@@ -267,6 +267,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private(set) lazy var controlCoordinator = WindowControlCoordinator(owner: self, reattachments: reattachments)
     private(set) lazy var workspacesCoordinator = WindowWorkspacesCoordinator(owner: self)
     private(set) lazy var movePickers = MovePickers(owner: self)
+    private lazy var tabCloser = TabCloser(owner: self)
     private lazy var navDrags = NavDrags(owner: self)
 
     var isConfirmOpen: Bool { forms.isConfirmOpen }
@@ -407,8 +408,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         nextTabID = 2
 
         onSelect = { [weak self] in self?.select($0) }
-        onClose = { [weak self] in self?.requestCloseTab($0) }
+        onClose = { [weak self] in self?.tabCloser.request($0) }
         onRename = { [weak self] in self?.openRenameTab($0) }
+        tabBar.tabMenu = TabMenu(
+            onRename: onRename, onMoveTo: { [weak self] in self?.movePickers.openTabPicker(moving: $0) },
+            onClose: onClose, onCloseOthers: { [weak self] in self?.tabCloser.requestOthers(keeping: $0) },
+            canMove: { [weak self] in self?.movePickers.canMove($0) == true })
         directoryOf = { [weak self] id in self?.workspace(of: id)?.controller(id)?.focusedCWD }
         onNewTab = { [weak self] in self?.newTab() }
         onPalette = { [weak self] in self?.handle(.toggleCommandPalette) }
@@ -1192,7 +1197,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return true
     }
 
-    private func closeTab(_ id: TabID, dismissingModal: Bool = true, by closer: TerminalCloser) {
+    func closeTab(_ id: TabID, dismissingModal: Bool = true, by closer: TerminalCloser) {
         guard let workspace = workspace(of: id) else { return }
         let isShowing = id == activeWorkspace.activeID
         dismissOverlays(closing: id, isShowing: isShowing, dismissingModal: dismissingModal)
@@ -1615,7 +1620,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             requestClosePane()
         case .closeTab:
             Log.info("close tab", category: .tabs)
-            activeWorkspace.activeID.map(requestCloseTab)
+            activeWorkspace.activeID.map(tabCloser.request)
         case .closeWindow:
             Log.info("close window", category: .tabs)
             requestCloseWindow()
@@ -1825,15 +1830,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         forms.presentConfirm(prompt, scope: .tab(tab), onConfirm: close)
     }
 
-    private func requestCloseTab(_ id: TabID) {
-        guard let workspace = workspace(of: id), !offline.refuses(workspace, .close) else { return }
-        let children = controlCoordinator.childStakes(closing: [id])
-        guard let prompt = children.tabPrompt(closing: id, window: self) else { return closeTab(id, by: .user) }
-        forms.presentConfirm(
-            prompt, scope: .tab(id),
-            onConfirm: offline.rechecking(workspace, .close) { [weak self] in self?.closeTab(id, by: .user) })
-    }
-
     func requestCloseWorkspace(id: WorkspaceID) {
         guard let workspace = workspaces.first(where: { $0.id == id }) else { return }
         requestCloseWorkspace(workspace)
@@ -1843,10 +1839,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard !offline.refuses(workspace, .close) else { return }
         let children = controlCoordinator.childStakes(closing: Set(workspace.tabIDs))
         guard let prompt = children.workspacePrompt(closing: workspace, window: self) else {
-            return closeTabs(of: workspace) { closeTab($0, by: .user) }
+            return closeTabs(workspace.tabIDs, of: workspace) { closeTab($0, by: .user) }
         }
         let close = offline.rechecking(workspace, .close) { [weak self] in
-            self?.closeTabs(of: workspace) { self?.closeTab($0, by: .user) }
+            self?.closeTabs(workspace.tabIDs, of: workspace) { self?.closeTab($0, by: .user) }
         }
         forms.presentConfirm(prompt, onConfirm: close)
     }
@@ -1855,12 +1851,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func removeWorkspace(_ id: WorkspaceID, by closer: TerminalCloser) {
         guard let workspace = workspaces.first(where: { $0.id == id }) else { return }
-        closeTabs(of: workspace) { removeTab($0, by: closer) }
+        closeTabs(workspace.tabIDs, of: workspace) { removeTab($0, by: closer) }
     }
 
-    private func closeTabs(of workspace: WorkspaceController, closing close: (TabID) -> Void) {
-        let background = workspace.tabIDs.filter { $0 != workspace.activeID }
-        for id in background + [workspace.activeID].compactMap({ $0 }) { close(id) }
+    func closeTabs(_ tabs: [TabID], of workspace: WorkspaceController, closing close: (TabID) -> Void) {
+        let open = workspace.tabIDs.filter(tabs.contains)
+        for id in open.filter({ $0 != workspace.activeID }) + open.filter({ $0 == workspace.activeID }) { close(id) }
     }
 
     private func requestCloseWindow() {

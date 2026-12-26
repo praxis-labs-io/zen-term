@@ -82,7 +82,7 @@
 1 Tests/IntegrationTests/Terminal/SurfaceTeardownLeakTests.swift
 1 Tests/IntegrationTests/Terminal/TerminalIdentityTests.swift
 1 Tests/IntegrationTests/WindowWiring/AgentPickerFloatTests.swift
-3 Tests/IntegrationTests/WindowWiring/CloseCommandTests.swift
+4 Tests/IntegrationTests/WindowWiring/CloseCommandTests.swift
 1 Tests/IntegrationTests/WindowWiring/ControlActionTests.swift
 2 Tests/IntegrationTests/WindowWiring/ControlListingTests.swift
 1 Tests/IntegrationTests/WindowWiring/ControlPageNavigationTests.swift
@@ -90,7 +90,7 @@
 7 Tests/IntegrationTests/WindowWiring/ControlPaneTests.swift
 3 Tests/IntegrationTests/WindowWiring/ControlTabMoveTests.swift
 3 Tests/IntegrationTests/WindowWiring/IncomingLayoutMoveTests.swift
-2 Tests/IntegrationTests/WindowWiring/MovePickerTests.swift
+3 Tests/IntegrationTests/WindowWiring/MovePickerTests.swift
 2 Tests/IntegrationTests/WindowWiring/NavDragWiringTests.swift
 6 Tests/IntegrationTests/WindowWiring/PaletteKeyWiringTests.swift
 2 Tests/IntegrationTests/WindowWiring/PaneDropWiringTests.swift

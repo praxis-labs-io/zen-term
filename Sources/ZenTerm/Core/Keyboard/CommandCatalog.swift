@@ -95,7 +95,7 @@ enum CommandCatalog {
         case .selectTab(let n): return tab("Select Tab \(n)", glyph, chord)
         case .moveTabLeft: return tab("Move Tab Left", glyph, chord)
         case .moveTabRight: return tab("Move Tab Right", glyph, chord)
-        case .renameTab: return tab("Rename Tab…", glyph, chord)
+        case .renameTab: return tab("Rename Tab", glyph, chord)
         case .toggleBottomDrawer: return tab("Toggle Bottom Drawer", glyph, chord)
         case .toggleRightDrawer: return tab("Toggle Right Drawer", glyph, chord)
         case .toggleToolFloat(let id):
@@ -144,7 +144,7 @@ enum CommandCatalog {
         case .prevMachine: return workspace("Previous Machine", glyph, chord)
         case .nextMachine: return workspace("Next Machine", glyph, chord)
         case .closeWorkspace: return workspace("Close Workspace", glyph, chord)
-        case .renameWorkspace: return workspace("Rename Workspace…", glyph, chord)
+        case .renameWorkspace: return workspace("Rename Workspace", glyph, chord)
         case .moveWorkspaceUp: return workspace("Move Workspace Up", glyph, chord)
         case .moveWorkspaceDown: return workspace("Move Workspace Down", glyph, chord)
         case .nextWaitingAgent: return workspace("Jump to Waiting Agent", glyph, chord)

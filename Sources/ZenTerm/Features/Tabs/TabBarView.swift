@@ -41,6 +41,13 @@ final class TabBarView: NSView, ThemeReapplying {
     private var activeTabIndex: Int?
     private var lastItems: [TabBarItem] = []
     var onDrag: ((TabID, DragHandle.Phase, NSPoint) -> Void)?
+    var tabMenu: TabMenu?
+    private let rowMenu = RowMenu()
+
+    func menuItems(for id: TabID) -> [[RowMenu.Item]] {
+        guard let tabMenu, let item = lastItems.first(where: { $0.id == id }) else { return [] }
+        return tabMenu.items(for: id, isActive: item.isActive, isOnlyTab: lastItems.count == 1)
+    }
 
     var isRenaming: Bool { chips.contains(where: \.isRenaming) }
 
@@ -63,6 +70,7 @@ final class TabBarView: NSView, ThemeReapplying {
         self.directory = directory
         super.init(frame: .zero)
         wantsLayer = true
+        rowMenu.onOpenChanged = { [weak self] _ in self?.refreshHover() }
 
         docView.wantsLayer = true
         docView.layer?.insertSublayer(pill, at: 0)
@@ -122,6 +130,10 @@ final class TabBarView: NSView, ThemeReapplying {
                         onDoubleClick: { [weak self] in self?.onRename(id) },
                         directory: { [weak self] in self?.directory(id) })
                     fresh.onDrag = { [weak self] in self?.onDrag?(id, $0, $1) }
+                    fresh.onSecondaryClick = { [weak self, weak fresh] point in
+                        guard let self, let fresh else { return }
+                        rowMenu.open(menuItems(for: id), from: fresh, placement: .atPointer(point))
+                    }
                     docView.addSubview(fresh)
                     return fresh
                 }()
@@ -211,6 +223,7 @@ final class TabBarView: NSView, ThemeReapplying {
 
     // Per-chip tracking areas miss `mouseExited` when chips scroll under a stationary cursor.
     private func refreshHover() {
+        for chip in chips { chip.setHoverSuppressed(rowMenu.isOpen && rowMenu.anchor !== chip) }
         guard let window, window.isKeyWindow else {
             for chip in chips { chip.setHovered(isPinnedHover(chip.id)) }
             return

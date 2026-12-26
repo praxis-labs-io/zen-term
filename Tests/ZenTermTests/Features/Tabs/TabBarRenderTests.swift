@@ -110,27 +110,49 @@ struct TabBarRenderTests {
         #expect(tooltips[1].shortcut == nil)
     }
 
-    @Test func contextMenuActionsTargetTheClickedTabWithoutSelectingIt() throws {
-        var selected: [TabID] = []
-        var renamed: [TabID] = []
-        var closed: [TabID] = []
-        let bar = TabBarView(
-            onSelect: { selected.append($0) }, onClose: { closed.append($0) }, onRename: { renamed.append($0) })
-        bar.render([item(1, "active", index: 1, active: true), item(2, "inactive", index: 2)])
-        let event = try #require(
-            NSEvent.mouseEvent(
-                with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
-                context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        let menu = try #require(bar.chips[1].menu(for: event))
-        let rename = menu.indexOfItem(withTitle: "Rename Tab")
-        let close = menu.indexOfItem(withTitle: "Close Tab")
-        try #require(rename >= 0 && close >= 0)
-        menu.performActionForItem(at: rename)
-        menu.performActionForItem(at: close)
+    private final class Ran {
+        var actions: [String] = []
+    }
 
-        #expect(selected.isEmpty)
-        #expect(renamed == [TabID(2)])
-        #expect(closed == [TabID(2)])
+    private func withMenu(_ ran: Ran = Ran(), canMove: Bool = true) -> TabBarView {
+        let bar = TabBarView(
+            onSelect: { ran.actions.append("select \($0.raw)") }, onClose: { _ in }, onRename: { _ in })
+        bar.tabMenu = TabMenu(
+            onRename: { ran.actions.append("rename \($0.raw)") }, onMoveTo: { ran.actions.append("move \($0.raw)") },
+            onClose: { ran.actions.append("close \($0.raw)") },
+            onCloseOthers: { ran.actions.append("close others \($0.raw)") }, canMove: { _ in canMove })
+        return bar
+    }
+
+    private func titles(_ groups: [[RowMenu.Item]]) -> [[String]] { groups.map { $0.map(\.title) } }
+
+    @Test func everyMenuItem_actsOnTheClickedTab_whileAnotherIsActive() {
+        let ran = Ran()
+        let bar = withMenu(ran)
+        bar.render([item(1, "active", index: 1, active: true), item(2, "clicked", index: 2)])
+
+        let groups = bar.menuItems(for: TabID(2))
+        #expect(titles(groups) == [["Rename Tab", "Move Tab To…"], ["Close Tab", "Close Other Tabs"]])
+        for item in groups.flatMap({ $0 }) { item.run() }
+
+        #expect(ran.actions == ["rename 2", "move 2", "close 2", "close others 2"])
+    }
+
+    @Test func theMenu_leavesOutAMoveWithNowhereToGo_andClosingOthersOnAnOnlyTab() {
+        let bar = withMenu(canMove: false)
+        bar.render([item(1, "only", index: 1, active: true)])
+
+        #expect(titles(bar.menuItems(for: TabID(1))) == [["Rename Tab"], ["Close Tab"]])
+    }
+
+    @Test func onlyTheActiveTabsMenu_namesShortcuts() {
+        let bar = withMenu()
+        bar.render([item(1, "active", index: 1, active: true), item(2, "other", index: 2)])
+
+        #expect(
+            bar.menuItems(for: TabID(1)).flatMap { $0.map(\.shortcut) }
+                == [.command(.renameTab), .command(.moveTabTo), .command(.closeTab), nil])
+        #expect(bar.menuItems(for: TabID(2)).flatMap { $0 }.allSatisfy { $0.shortcut == nil })
     }
 
     @Test func onlyTheMiddleButtonCloses() {

@@ -468,7 +468,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         }
         if case .open(let running) = row, !running.isWorktree, let id = running.id {
             groups.append([
-                item("Rename Workspace…", nil) { $0.onRename(id) }, item("Close Workspace", nil) { $0.onClose(id) },
+                item("Rename Workspace", nil) { $0.onRename(id) }, item("Close Workspace", nil) { $0.onClose(id) },
             ])
         }
         return groups

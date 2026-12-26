@@ -45,7 +45,7 @@ struct CommandPaletteFavoritesTests {
         setFavorites([.closePane, .selectWorkspace(5), .renameTab])
         #expect(
             titles(palette()) == [
-                "# Favorites", "Close Pane", "Rename Tab…", "# Tabs", "New Tab", "Close Tab", "# Tools",
+                "# Favorites", "Close Pane", "Rename Tab", "# Tabs", "New Tab", "Close Tab", "# Tools",
                 "New Tool Float…",
             ])
     }
@@ -97,8 +97,8 @@ struct CommandPaletteFavoritesTests {
     }
 
     @Test(arguments: [
-        ([ReservedChord.newTool, .closePane, .renameTab], "Rename Tab…"),
-        ([.newTool, .renameTab, .closePane], "Rename Tab…"),
+        ([ReservedChord.newTool, .closePane, .renameTab], "Rename Tab"),
+        ([.newTool, .renameTab, .closePane], "Rename Tab"),
         ([.closePane], "New Tab"),
     ])
     func anUnfavoritedCommand_leavesTheSelectionWhereItWas(

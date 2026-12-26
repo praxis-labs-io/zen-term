@@ -30,7 +30,7 @@ final class CommandCatalogTests: XCTestCase {
     func test_renameWorkspace_isListedUnbound() {
         let entry = CommandCatalog.commands(tabCount: 1, workspaceCount: 1).first { $0.chord == .renameWorkspace }
 
-        XCTAssertEqual(entry?.title, "Rename Workspace…")
+        XCTAssertEqual(entry?.title, "Rename Workspace")
         XCTAssertEqual(entry?.shortcut, "", "Rename Workspace has no default binding")
     }
 
@@ -42,11 +42,11 @@ final class CommandCatalogTests: XCTestCase {
             names,
             [
                 "Open Workspace Picker", "New Workspace", "Previous Workspace", "Next Workspace",
-                "Previous Machine", "Next Machine", "Move Workspace Up", "Move Workspace Down", "Rename Workspace…",
+                "Previous Machine", "Next Machine", "Move Workspace Up", "Move Workspace Down", "Rename Workspace",
                 "Jump to Waiting Agent",
                 "Open Agent Picker",
                 "Close Workspace",
-                "New Tab", "Previous Tab", "Next Tab", "Move Tab To…", "Rename Tab…",
+                "New Tab", "Previous Tab", "Next Tab", "Move Tab To…", "Rename Tab",
                 "Toggle Bottom Drawer", "Toggle Right Drawer",
                 "Close Tab",
                 "Split Horizontally", "Split Vertically",

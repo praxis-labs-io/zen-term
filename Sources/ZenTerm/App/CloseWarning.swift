@@ -2,6 +2,8 @@ import ControlProtocol
 import WorktreeKit
 
 enum CloseWarning {
+    static let closeOtherTabsTitle = "Close Other Tabs"
+
     enum Subject: Equatable {
         case pane(running: String?)
         case idlePane
@@ -10,10 +12,12 @@ enum CloseWarning {
         case float(running: String?)
         case idleFloat
         case tab(running: Bool)
+        case otherTabs(running: Bool)
         case window(running: Bool)
         case workspace(String, running: Bool)
         case lastPane(running: Bool)
         case lastTab(running: Bool)
+        case otherTabsAndWindow(running: Bool)
         case lastWorkspace(running: Bool)
 
         static var tab: Self { .tab(running: true) }
@@ -34,8 +38,9 @@ enum CloseWarning {
             case .drawer, .idleDrawer: return "Close Drawer"
             case .float, .idleFloat: return "Close Float"
             case .tab: return "Close Tab"
+            case .otherTabs: return CloseWarning.closeOtherTabsTitle
             case .workspace: return "Close Workspace"
-            case .window, .lastPane, .lastTab, .lastWorkspace: return "Close Window"
+            case .window, .lastPane, .lastTab, .otherTabsAndWindow, .lastWorkspace: return "Close Window"
             }
         }
 
@@ -45,6 +50,7 @@ enum CloseWarning {
             case .idleDrawer: return "this drawer"
             case .idleFloat: return "this float"
             case .tab(running: false): return "this tab"
+            case .otherTabs(running: false): return "the other tabs"
             case .window(running: false): return "this window"
             case .workspace(let name, running: false): return name
             default: return nil
@@ -55,8 +61,9 @@ enum CloseWarning {
             switch self {
             case .pane, .drawer, .float: return true
             case .idlePane, .idleDrawer, .idleFloat: return false
-            case .tab(let running), .window(let running), .workspace(_, let running),
-                .lastPane(let running), .lastTab(let running), .lastWorkspace(let running):
+            case .tab(let running), .otherTabs(let running), .window(let running), .workspace(_, let running),
+                .lastPane(let running), .lastTab(let running), .otherTabsAndWindow(let running),
+                .lastWorkspace(let running):
                 return running
             }
         }
@@ -70,6 +77,7 @@ enum CloseWarning {
             case .idleDrawer: return "Closing this drawer will close its child panes"
             case .idleFloat: return "Closing this float will close its child panes"
             case .tab: return "Closing this tab will stop everything running in it"
+            case .otherTabs: return "Closing the other tabs will stop everything running in them"
             case .window: return "Closing this window will stop everything running in it"
             case .workspace(let name, _): return "Closing \(name) will stop everything running in it"
             case .lastPane(let running):
@@ -77,6 +85,9 @@ enum CloseWarning {
                     + (running ? " and stop everything running in it" : "")
             case .lastTab(let running):
                 return "Closing this tab will close the window"
+                    + (running ? " and stop everything running in it" : "")
+            case .otherTabsAndWindow(let running):
+                return "Closing the other tabs will close the window"
                     + (running ? " and stop everything running in it" : "")
             case .lastWorkspace(let running):
                 return "Closing this workspace will close the window"

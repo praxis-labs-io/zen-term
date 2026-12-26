@@ -132,4 +132,26 @@ final class CloseCommandTests: WindowTestCase {
         XCTAssertNil(c.pane(token: parent))
         XCTAssertNil(c.page(token: child))
     }
+
+    func test_closeOtherTabs_asksOnceForEveryBusyTab_andKeepsTheClickedOne() throws {
+        let c = onScreen()
+        c.handle(.newTab)
+        c.handle(.newTab)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        let tabs = c.activeTabIDs
+        XCTAssertEqual(tabs.count, 3)
+        XCTAssertEqual(c.activeWorkspace.activeID, tabs[2])
+        for surface in spawned { surface.isBusy = true }
+        let closeOthers = try XCTUnwrap(
+            c.tabBar.menuItems(for: tabs[0]).flatMap { $0 }.first { $0.title == "Close Other Tabs" })
+
+        closeOthers.run()
+        XCTAssertTrue(c.isConfirmOpen)
+        XCTAssertEqual(c.activeTabIDs, tabs, "nothing closes before the answer")
+
+        try pressClose(c)
+        XCTAssertFalse(c.isConfirmOpen, "one answer covers both busy tabs")
+        XCTAssertEqual(c.activeTabIDs, [tabs[0]])
+        XCTAssertEqual(c.activeWorkspace.activeID, tabs[0])
+    }
 }

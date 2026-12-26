@@ -91,10 +91,10 @@ struct SidebarMenuItemsTests {
             item(ghost, makesWorktrees: true),
         ])
 
-        #expect(titles(view.menuItems(for: .workspace(alpha))) == ["Rename Workspace…", "Close Workspace"])
+        #expect(titles(view.menuItems(for: .workspace(alpha))) == ["Rename Workspace", "Close Workspace"])
         #expect(
             titles(view.menuItems(for: .workspace(beta)))
-                == ["New Worktree…", "Rename Workspace…", "Close Workspace"])
+                == ["New Worktree…", "Rename Workspace", "Close Workspace"])
         #expect(titles(view.menuItems(for: ghost)) == ["New Worktree…"], "a ghost is not open to close")
     }
 
@@ -115,7 +115,7 @@ struct SidebarMenuItemsTests {
 
     @Test func aMenuItemsKeycap_isItsShortcutFromTheKeymap() {
         let close = RowMenu.Item(title: "Close Workspace", shortcut: .command(.closeWorkspace)) {}
-        let rename = RowMenu.Item(title: "Rename Workspace…", shortcut: nil) {}
+        let rename = RowMenu.Item(title: "Rename Workspace", shortcut: nil) {}
 
         #expect(RowMenu.content(close).trailing == .keycap(CommandCatalog.spec(for: .closeWorkspace).shortcut))
         #expect(RowMenu.content(rename).trailing == nil)

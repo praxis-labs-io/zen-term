@@ -662,13 +662,13 @@ final class RepoPickerWorktreeRowTests {
 
         #expect(
             menu(of: overlay) == [
-                ["Switch", "Show Worktrees", "New Worktree…"], ["Rename Workspace…", "Close Workspace"],
+                ["Switch", "Show Worktrees", "New Worktree…"], ["Rename Workspace", "Close Workspace"],
             ])
         let keys = menuKeys(of: overlay)
-        #expect(keys["Rename Workspace…"] == nil, "its shortcut renames the current workspace")
+        #expect(keys["Rename Workspace"] == nil, "its shortcut renames the current workspace")
         #expect(keys["Close Workspace"] == nil, "its shortcut closes the current workspace")
 
-        choose("Rename Workspace…", in: overlay)
+        choose("Rename Workspace", in: overlay)
         choose("Close Workspace", in: overlay)
 
         #expect(renamed == [WorkspaceID(raw: 2)])
@@ -695,7 +695,7 @@ final class RepoPickerWorktreeRowTests {
         overlay.stepOntoAWorkspace()
 
         #expect(selectedTitle(in: overlay) == "api")
-        #expect(menu(of: overlay) == [["Switch"], ["Rename Workspace…", "Close Workspace"]])
+        #expect(menu(of: overlay) == [["Switch"], ["Rename Workspace", "Close Workspace"]])
 
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
 
