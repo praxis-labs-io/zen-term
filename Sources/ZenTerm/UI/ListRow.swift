@@ -573,7 +573,7 @@ class ListRow: ControlView, ThemeReapplying {
     }
 
     override func mouseDown(with event: NSEvent) {
-        hideTooltip()
+        TooltipPresenter.shared.dismiss()
         if event.modifierFlags.contains(.control), let onSecondaryClick { return onSecondaryClick() }
         isPressed = true
         if focusesOnClick { window?.makeFirstResponder(self) }
@@ -584,7 +584,7 @@ class ListRow: ControlView, ThemeReapplying {
 
     override func rightMouseDown(with event: NSEvent) {
         guard let onSecondaryClick else { return super.rightMouseDown(with: event) }
-        hideTooltip()
+        TooltipPresenter.shared.dismiss()
         onSecondaryClick()
     }
 

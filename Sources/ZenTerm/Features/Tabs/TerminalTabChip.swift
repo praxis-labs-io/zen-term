@@ -77,7 +77,7 @@ final class TerminalTabChip: TabChip {
     private var directoryLabel: String? { directory().map { PathDisplay.abbreviatingHome($0.path) } }
 
     override func mouseDown(with event: NSEvent) {
-        tooltip.hide(from: self)
+        tooltip.dismiss()
         let isSecond = isSecondClickOfOwnPair(event)
         press.begin(isSecondOfPair: isSecond)
         if isSecond {

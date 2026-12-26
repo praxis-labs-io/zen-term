@@ -76,7 +76,11 @@ final class TooltipPresenter {
         dismissObservers = []
     }
 
-    func dismiss() { teardown() }
+    // A press ends the warm period too, so what it brings under the pointer waits its turn.
+    func dismiss() {
+        teardown()
+        warmUntil = nil
+    }
 
     private func installDismissTriggers(in window: NSWindow) {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
