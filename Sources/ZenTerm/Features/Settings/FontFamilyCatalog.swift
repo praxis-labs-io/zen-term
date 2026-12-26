@@ -17,13 +17,12 @@ enum FontFamilyCatalog {
     static func choices(
         installed: [String], current: String, builtIn: String, resolves: (String) -> Bool
     ) -> [Choice] {
-        var families = installed.filter { !matches($0, builtIn) }
-            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        if !matches(current, builtIn), !families.contains(where: { matches($0, current) }) {
-            families.insert(current, at: 0)
+        var families = installed.filter { !matches($0, builtIn) } + [builtIn]
+        if !families.contains(where: { matches($0, current) }) { families.append(current) }
+        return families.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { family in
+            if family == builtIn { return Choice(family: family, note: "Default") }
+            return Choice(family: family, note: resolves(family) ? nil : "Not Installed")
         }
-        return [Choice(family: builtIn, note: "Default")]
-            + families.map { Choice(family: $0, note: resolves($0) ? nil : "Not Installed") }
     }
 
     static func index(of family: String, in choices: [Choice]) -> Int {

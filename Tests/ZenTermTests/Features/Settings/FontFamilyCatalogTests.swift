@@ -10,18 +10,18 @@ struct FontFamilyCatalogTests {
             resolves: { !missing.contains($0) })
     }
 
-    @Test func listsTheDefaultOnceAndFirst() {
+    @Test func listsTheDefaultOnceInAlphabeticalOrder() {
         #expect(
             choices(current: "Menlo") == [
-                .init(family: "Built In", note: "Default"), .init(family: "Andale Mono", note: nil),
+                .init(family: "Andale Mono", note: nil), .init(family: "Built In", note: "Default"),
                 .init(family: "Menlo", note: nil),
             ])
     }
 
     @Test func keepsAConfiguredFontThatIsNotListed() {
         let listed = choices(current: "Gone Mono", missing: ["Gone Mono"])
-        #expect(listed[1] == .init(family: "Gone Mono", note: "Not Installed"))
-        #expect(FontFamilyCatalog.index(of: "Gone Mono", in: listed) == 1)
+        #expect(listed[2] == .init(family: "Gone Mono", note: "Not Installed"))
+        #expect(FontFamilyCatalog.index(of: "Gone Mono", in: listed) == 2)
     }
 
     @Test func matchesAConfiguredFamilyInAnyCase() {

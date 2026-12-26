@@ -138,7 +138,8 @@ final class SettingsTerminalSection: SettingsFormSection {
 
     private func selectFontFamily(_ index: Int) {
         guard fontChoices.indices.contains(index) else { return }
-        writeOrRemove("font-family", index == 0 ? nil : fontChoices[index].family, row: "font-family")
+        let family = fontChoices[index].family
+        writeOrRemove("font-family", family == GeneralConfig.builtIn.fontName ? nil : family, row: "font-family")
     }
 
     private func addShaderRow() {
