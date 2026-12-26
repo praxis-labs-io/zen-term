@@ -13,6 +13,7 @@ class SettingsFormSection: ResettableSettingsSection {
     private weak var footerHintLabel: NSTextField?
     private var renderedRows: [LayoutRow] = []
     private var stops: [NSView] = []
+    private var unavailableFocusStops: Set<ObjectIdentifier> = []
     private var controlForKey: [String: NSView] = [:]
     private var scalarKeys: [String] = []
     private var refreshers: [() -> Void] = []
@@ -32,6 +33,7 @@ class SettingsFormSection: ResettableSettingsSection {
     func makeDetailView() -> NSView {
         renderedRows = []
         stops = []
+        unavailableFocusStops = []
         controlForKey = [:]
         scalarKeys = []
         refreshers = []
@@ -72,6 +74,14 @@ class SettingsFormSection: ResettableSettingsSection {
     }
 
     func detailStops() -> [NSView] { stops.filter { isAvailableFocusStop($0) } }
+
+    func setFocusStopAvailable(_ view: NSView, _ available: Bool) {
+        if available {
+            unavailableFocusStops.remove(ObjectIdentifier(view))
+        } else {
+            unavailableFocusStops.insert(ObjectIdentifier(view))
+        }
+    }
 
     func reapplyTheme() {
         footerHintLabel?.textColor = Theme.current.chrome.ink(.muted)
@@ -475,7 +485,8 @@ class SettingsFormSection: ResettableSettingsSection {
     }
 
     private func isAvailableFocusStop(_ view: NSView) -> Bool {
-        !view.isHidden && (view as? NSControl)?.isEnabled != false
+        !view.isHidden && !unavailableFocusStops.contains(ObjectIdentifier(view))
+            && (view as? NSControl)?.isEnabled != false
     }
 
     static func focusAnchorIndex(available: [Bool], current: Int, delta: Int) -> Int? {

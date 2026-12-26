@@ -33,8 +33,10 @@ final class SettingsAgentsSection: SettingsFormSection {
 
     private var setupStates: [ManagedAgent: AgentSetupState] = [:]
     private var refreshGenerations: [ManagedAgent: UInt64] = [:]
+    private var busyAgents: Set<ManagedAgent> = []
 
     override func populate() {
+        busyAgents = []
         for agent in ManagedAgent.allCases {
             addGroup(agent.displayName, resettable: false) { self.addAgentSetupRows(for: agent) }
         }
@@ -79,13 +81,13 @@ final class SettingsAgentsSection: SettingsFormSection {
         update.isHidden = true
 
         setup.onTap = { [weak self, weak setup, weak update] in
-            guard let self, let setup, let update, setup.isEnabled else { return }
+            guard let self, let setup, let update, setup.isEnabled, !busyAgents.contains(agent) else { return }
             let state = setupStates[agent] ?? .notInstalled
             refreshSetup(
                 for: agent, applying: state == .notInstalled ? .install : .remove, setup: setup, update: update)
         }
         update.onTap = { [weak self, weak setup, weak update] in
-            guard let self, let setup, let update, update.isEnabled else { return }
+            guard let self, let setup, let update, update.isEnabled, !busyAgents.contains(agent) else { return }
             refreshSetup(for: agent, applying: .install, setup: setup, update: update)
         }
         refreshSetup(for: agent, applying: nil, setup: setup, update: update)
@@ -100,8 +102,17 @@ final class SettingsAgentsSection: SettingsFormSection {
         let setupWasFocused = KeyboardFocus.isFocused(setup, in: setup.window)
         let updateWasFocused = KeyboardFocus.isFocused(update, in: update.window)
         let updateWasVisible = !update.isHidden
-        setup.isEnabled = false
-        update.isEnabled = false
+        let isApplying = change != nil
+        if isApplying {
+            busyAgents.insert(agent)
+            setFocusStopAvailable(setup, false)
+            setFocusStopAvailable(update, false)
+            setup.isEnabled = !updateWasFocused
+            update.isEnabled = !setupWasFocused
+        } else {
+            setup.isEnabled = false
+            update.isEnabled = false
+        }
         let row = rowFor(Self.setupKey(for: agent))
         let updateRow = rowFor(Self.updateKey(for: agent))
         AgentCodeSetup.refresh(agent, applying: change) {
@@ -109,6 +120,9 @@ final class SettingsAgentsSection: SettingsFormSection {
             guard let self, let setup, let update, let row,
                 row === rowFor(Self.setupKey(for: agent)), refreshGenerations[agent] == generation
             else { return }
+            busyAgents.remove(agent)
+            setFocusStopAvailable(setup, true)
+            setFocusStopAvailable(update, true)
             let state: AgentSetupState
             let succeeded: Bool
             switch result {
