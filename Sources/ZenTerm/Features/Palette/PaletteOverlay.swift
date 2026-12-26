@@ -131,8 +131,10 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     // A detached list has no viewport to scroll into, so its reveal waits for the presented layout.
     private var revealsOnPresent = false
     private lazy var fillSlide = RowFillSlide(host: rowsStack)
-    private(set) lazy var transition = PaletteTransition(in: card)
+    private(set) lazy var transition = PaletteTransition(in: stage)
     private let contents = NSStackView()
+    // Clips a switch to the card, whose own layer draws a shadow and cannot.
+    private let stage = NSView()
     // Set as the panel takes another's place. Read it through `isStillSwitching`, which ends it with the motion.
     private var isSwitching = false
     var isResizingList: Bool { listHeight.constant != requestedListHeight }
@@ -188,9 +190,18 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         stack.orientation = .vertical
         stack.spacing = 0
         stack.alignment = .leading
-        embed(stack)
+        stage.wantsLayer = true
+        stage.layer?.cornerRadius = ChromeMetrics.Radius.surface
+        stage.layer?.masksToBounds = true
+        embed(stage)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stage.addSubview(stack)
 
         NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: stage.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: stage.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: stage.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: stage.bottomAnchor),
             searchRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
             searchRow.heightAnchor.constraint(equalToConstant: Self.searchRowHeight),
             divider.widthAnchor.constraint(equalTo: stack.widthAnchor),
@@ -463,13 +474,13 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         if laidOutRows.count >= numberOfRows() { openingRows = nil }
     }
 
-    // Each batch waits for a timer, so the card draws first and a keystroke lands between batches.
-    private func fillInRows() {
+    // Rows added below move the coordinates the highlight glides in, so the first batch waits for the motion to end.
+    private func fillInRows(after delay: TimeInterval = Motion.Palette.landed) {
         guard openingRows != nil else { return }
-        cancelFillIn = clock.schedule(after: Self.batchInterval) { [weak self] in
+        cancelFillIn = clock.schedule(after: delay) { [weak self] in
             guard let self, superview != nil else { return }
             layOutRemainingRows(upTo: laidOutRows.count + Self.rowsPerBatch)
-            fillInRows()
+            fillInRows(after: Self.batchInterval)
         }
     }
 
@@ -684,7 +695,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         fillInRows()
     }
 
-    func takePlace(of previous: PaletteOverlay) {
+    func takePlace(of previous: PaletteOverlay, forward: Bool = true) {
         superview?.layoutSubtreeIfNeeded()
         guard !Motion.isReduceMotionEnabled() else {
             previous.removeFromSuperview()
@@ -693,13 +704,19 @@ class PaletteOverlay: ModalShell, ModalOverlay {
             return
         }
         let height = previous.scrollView.frame.height
-        let highlight = selectedRow == nil ? nil : previous.releaseSelection()
+        let slides = Motion.style == .optimized
+        let highlight = slides || selectedRow == nil ? nil : previous.releaseSelection()
         Motion.Palette.continueEntrance(of: previous.card, on: card)
-        previous.stripShell()
-        transition.dissolveOut(previous.contents, after: previous.transition)
+        previous.releaseContents()
+        if slides {
+            transition.slide(contents, replacing: previous.contents, after: previous.transition, forward: forward)
+        } else {
+            previous.hideSharedParts()
+            transition.dissolveOut(previous.contents, after: previous.transition)
+        }
         previous.removeFromSuperview()
         revealSelectionOnPresent()
-        transition.replace(rows: shownRows(), shell: [searchField, footer.pairs])
+        if !slides { transition.dissolveIn(shownRows() + [searchField, footer.pairs]) }
         resizeList(
             from: height, to: requestedListHeight, animated: true,
             over: Motion.pageSlideDuration, timing: Motion.landingTiming)
@@ -708,12 +725,15 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         fillInRows()
     }
 
-    // Leaves only what differs between two panels, so the parts they share hold still under the dissolve.
-    private func stripShell() {
+    private func releaseContents() {
         actionsMenu.close()
         listHeight.isActive = false
         scrollView.hasVerticalScroller = false
         searchField.refusesFirstResponder = true
+    }
+
+    // Leaves only what differs between two panels, so the parts they share hold still under the dissolve.
+    private func hideSharedParts() {
         for shared in [searchGlyph, divider, footer.hairline] { shared.alphaValue = 0 }
     }
 

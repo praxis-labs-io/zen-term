@@ -23,7 +23,7 @@ A keypress inside a list needs none of these, so it gets an instant answer.
 | Travel | 200 ms | tabs, workspaces, drawers opening, splits, the sidebar, folds, the tab pill |
 | Card | 250 ms in total, with the 1.012 landing inside it | docking, pane moves, Focus Mode |
 | Touchdown | 200 ms of travel, 320 ms in total: it arrives 2.5% large, then settles | a float opening |
-| Rise | rows move up 8 pt and across 6 pt over 200 ms, 10 ms apart and 60 ms at most | a palette opening, or taking another's place |
+| Rise | rows move up 8 pt and across 6 pt over 200 ms, 10 ms apart and 60 ms at most | a palette opening |
 | Origin | where the thing lives | floats from their button, popovers from their trigger |
 | Instant | no motion | a list's focus or cursor fill moved by a key or the pointer |
 
@@ -50,7 +50,8 @@ Fixes come first and are on in both styles.
 8. **Grow popovers from their trigger.**
 9. **Show the next tooltip at once** while one is showing or has just closed.
 10. **Draw the command palette before its hidden rows are built.** On in both styles.
-11. **Lift palette rows in** as one opens or takes another's place.
+11. **Lift palette rows in** as one opens. **Slide one palette to another** inside a card that holds still, in the order
+    command palette, workspaces, agents. Nothing fades, so the card is never empty.
 12. **Set a float down** once it has arrived.
 13. **Move the pill with the canvas.** Its leading edge takes the canvas curve and its trailing edge follows a beat behind.
 14. **Slide the sidebar's list when it shows another machine.** Sideways, in tile order, as tabs move.

@@ -171,6 +171,8 @@ struct PaletteShellTests {
         #expect(atOpen < 80)
 
         palette.animateIn()
+        clock.advance(by: Motion.Palette.landed / 2)
+        #expect(palette.rowViews.count == atOpen)
         clock.advance(by: 1)
 
         #expect(palette.rowViews.count == palette.numberOfRows())

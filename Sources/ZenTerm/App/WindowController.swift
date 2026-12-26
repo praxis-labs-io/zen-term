@@ -1281,6 +1281,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     // A palette opened over another palette takes its card's place in one frame, because a fade between two cards reads as a flicker.
     func presentModal(_ overlay: ModalOverlay, kind: ModalKind, answering tab: TabID? = nil) {
         let replaced = overlay is PaletteOverlay ? modal?.overlay as? PaletteOverlay : nil
+        let forward = kind.pickerOrder >= (modal?.kind.pickerOrder ?? 0)
         if activeWorkspace.activeController == nil {
             if replaced != nil { closeModal() }
             return
@@ -1296,7 +1297,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         window.hoverCover = overlay
         overlay.focusInitialResponder()
         if let replaced, let palette = overlay as? PaletteOverlay {
-            palette.takePlace(of: replaced)
+            palette.takePlace(of: replaced, forward: forward)
         } else {
             overlay.animateIn()
         }
