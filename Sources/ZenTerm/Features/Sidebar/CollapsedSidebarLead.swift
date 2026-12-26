@@ -40,7 +40,13 @@ final class CollapsedSidebarLead: PopoverPicker {
         setAccessibilityValue(title)
     }
 
+    // The list shows no agent state, so a change in one never rebuilds it while it is open.
     func setItems(_ rows: [SidebarRowItem], headings: [Int: String] = [:]) {
+        let rows = rows.map { row in
+            var stateless = row
+            stateless.agentState = nil
+            return stateless
+        }
         guard rows != items || headings != self.headings else { return }
         let kept = items.indices.contains(list.highlighted) ? items[list.highlighted].id : nil
         items = rows

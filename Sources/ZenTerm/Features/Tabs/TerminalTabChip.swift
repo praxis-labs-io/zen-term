@@ -56,7 +56,13 @@ final class TerminalTabChip: TabChip {
         setAccessibilityValue(isCurrent)
     }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        (window as? HostWindow)?.titlebarCoveredViewsChanged()
+    }
+
     override func viewDidMoveToWindow() {
+        (window as? HostWindow)?.titlebarCoveredViewsChanged()
         super.viewDidMoveToWindow()
         if window == nil { tooltip.hide(from: self) }
     }

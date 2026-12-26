@@ -25,6 +25,8 @@ final class NavRow: ListRow {
         didSet { if variant != oldValue { refreshContent() } }
     }
     private var detail: String?
+    private var agentState: AttentionTone?
+    private lazy var stateGlyph = AgentStateGlyph(centersMarks: true)
     private let showsDisclosure: Bool
     private(set) var hoverAccessory: NSView?
 
@@ -58,6 +60,16 @@ final class NavRow: ListRow {
         refreshContent()
     }
 
+    func setAgentState(_ state: AttentionTone?) {
+        guard state != agentState else { return }
+        agentState = state
+        if let state {
+            stateGlyph.show(state)
+            stateGlyph.reapplyThemeTree()
+        }
+        refreshContent()
+    }
+
     func setHoverAccessory(_ accessory: NSView?) {
         guard accessory !== hoverAccessory else { return }
         hoverAccessory = accessory
@@ -68,13 +80,18 @@ final class NavRow: ListRow {
 
     private func refreshContent() {
         var shown: [NSView] = []
-        if showsHoverAccessory, let hoverAccessory { shown.append(hoverAccessory) }
+        if showsHoverAccessory, let hoverAccessory {
+            shown.append(hoverAccessory)
+        } else if agentState != nil {
+            shown.append(stateGlyph)
+        }
         var next = variant.content(title: content.title, ink: titleInkLevel)
         next.note = showsHoverAccessory ? nil : detail
         if showsDisclosure { next.trailing = .chevron }
         render(next, accessories: shown)
         tintSymbol()
-        setAccessibilityValue(detail?.isEmpty == false ? detail : nil)
+        let spoken = [detail, agentState?.accessibilityName].compactMap { $0 }.filter { !$0.isEmpty }
+        setAccessibilityValue(spoken.isEmpty ? nil : spoken.joined(separator: ", "))
     }
 
     private var titleInkLevel: ChromeTheme.InkLevel {
@@ -104,6 +121,7 @@ final class NavRow: ListRow {
 
     override func reapplyTheme() {
         if let hoverAccessory, hoverAccessory.superview == nil { hoverAccessory.reapplyThemeTree() }
+        if agentState != nil, stateGlyph.superview == nil { stateGlyph.reapplyThemeTree() }
         super.reapplyTheme()
         tintSymbol()
     }

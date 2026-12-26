@@ -21,6 +21,18 @@ struct GeneralConfig: Equatable {
         }
     }
 
+    enum TabBarPosition: String, CaseIterable {
+        case bottom
+        case top
+
+        var displayName: String {
+            switch self {
+            case .bottom: return "Bottom"
+            case .top: return "Top"
+            }
+        }
+    }
+
     var cursorStyle: TerminalBehavior.CursorStyle
     var cursorBlink: Bool
     var cursorThickness: Int
@@ -51,6 +63,7 @@ struct GeneralConfig: Equatable {
     // Holds names the palette cannot list now, such as a deleted tool float's, so they come back in place.
     var favoriteCommands: [ReservedChord] = []
     var paneHeaders = true
+    var tabBarPosition: TabBarPosition = .bottom
     var machineTiles = true
     var machineTileTitles = false
     // The sidebar lists agent processes, such as a dev server, under their agent.
@@ -136,6 +149,9 @@ struct GeneralConfig: Equatable {
         let legacy = ai.flatMap { AgentRoster.program(of: $0) }?.lowercased()
         return legacy.map { agents.contains($0) ? agents : agents + [$0] } ?? agents
     }
+
+    // A tab bar at the top lines up with the window buttons, so they always show beside it.
+    var showsWindowButtons: Bool { windowChrome || tabBarPosition == .top }
 
     var terminalBehavior: TerminalBehavior {
         TerminalBehavior(

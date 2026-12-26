@@ -117,6 +117,11 @@
 
         private static func focusRows() -> GallerySection {
             let nav = { sized(NavRow(title: "General") {}) }
+            let waiting = { (state: AttentionTone) -> ListRow in
+                let row = NavRow(title: "zen-term", variant: .leading(.workspace)) {}
+                row.setAgentState(state)
+                return sized(row)
+            }
             let settings = { sized(SettingsFocusRow(ListRow.Content(title: "api-server", subtitle: "~/Dev/api"))) }
             let jump = { sized(SidebarJumpRow(ListRow.Content(title: "zen-term"), tooltip: "Jump") {}) }
             let focused = { (row: ListRow) -> ListRow in
@@ -127,6 +132,7 @@
                 title: "NavRow, SettingsFocusRow and SidebarJumpRow",
                 rows: [
                     GallerySection.Row(label: "NavRow", samples: [nav(), focused(nav())]),
+                    GallerySection.Row(label: "Agent waiting, done", samples: [waiting(.blocked), waiting(.done)]),
                     GallerySection.Row(label: "SettingsFocusRow", samples: [settings(), focused(settings())]),
                     GallerySection.Row(label: "SidebarJumpRow", samples: [jump(), focused(jump())]),
                 ])

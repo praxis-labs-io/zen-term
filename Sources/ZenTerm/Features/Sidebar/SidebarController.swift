@@ -6,13 +6,19 @@ import WorktreeKit
 // Docks and collapses one window's sidebar, and owns the edges the canvas, tool floats and tab bar start from.
 @MainActor
 final class SidebarController {
+    // The workspace name gives way first in a narrow window, then the tabs. Over `windowSizeStayPut`, neither would.
+    static let leadWidthPriority = NSLayoutConstraint.Priority.windowSizeStayPut - 2
     private static let leadNameGap: CGFloat = ChromeMetrics.Spacing.s6
-    private static var leadInsetBesideToggle: CGFloat {
-        SidebarFooter.toggleInset + SidebarFooter.buttonSize.width + leadNameGap
+    private var hasTabBarAtTop: Bool { GeneralConfig.current.tabBarPosition == .top }
+    // The window buttons lead a tab bar at the top, and the toggle follows them.
+    private var collapsedToggleInset: CGFloat {
+        guard hasTabBarAtTop else { return SidebarFooter.toggleInset }
+        return SidebarView.captionLeading + windowButtonsWidth() + ChromeMetrics.Spacing.s8
     }
     private var leadInset: CGFloat {
-        guard updateEntry != nil else { return Self.leadInsetBesideToggle }
-        return Self.leadInsetBesideToggle + SidebarFooter.buttonSize.width + SidebarFooter.spacing
+        let besideToggle = collapsedToggleInset + SidebarFooter.buttonSize.width + Self.leadNameGap
+        guard updateEntry != nil else { return besideToggle }
+        return besideToggle + SidebarFooter.buttonSize.width + SidebarFooter.spacing
     }
     // Docking below this would leave the panes less than the window's own minimum, so the sidebar floats instead.
     static let minimumDockableWidth = HostWindow.minimumContentSize.width + SidebarView.width
@@ -51,6 +57,7 @@ final class SidebarController {
     private var edgeLeading: NSLayoutConstraint?
     private var canvasOffset: NSLayoutConstraint?
     private var leadLeading: NSLayoutConstraint?
+    private var collapsedToggleLeading: NSLayoutConstraint?
     private var leadWidth: NSLayoutConstraint?
     private var tabBarLeading: NSLayoutConstraint?
     private var columnLeading: NSLayoutConstraint?
@@ -66,6 +73,7 @@ final class SidebarController {
     private var foldObserver: NSObjectProtocol?
     private var renderedRows: [SidebarRowItem] = []
     private var agents: [SidebarAgentItem] = []
+    private var waitingStates: [WorkspaceID: AttentionTone] = [:]
     // States the Agents filter hides, with their rows.
     private var hiddenStates: Set<AttentionTone> = []
     private var groupsAgentsByMachine = true
@@ -86,6 +94,7 @@ final class SidebarController {
     var onMoveWindowButtons: (_ to: HostWindow.WindowButtonPlacement, _ visible: Bool, _ animated: Bool) -> Void = {
         _, _, _ in
     }
+    var windowButtonsWidth: () -> CGFloat = { 0 }
     var onFocusYield: () -> Void = {}
     var onFocusRestore: () -> Void = {}
     var onOpenUpdate: () -> Void = {}
@@ -236,10 +245,14 @@ final class SidebarController {
         let canvasOffset = canvasEdge.leadingAnchor.constraint(equalTo: edge.leadingAnchor, constant: canvasGap)
         let leadLeading = lead.leadingAnchor.constraint(equalTo: edge.leadingAnchor, constant: leadLeadingOffset)
         let leadWidth = lead.widthAnchor.constraint(equalToConstant: leadOffset)
+        leadWidth.priority = Self.leadWidthPriority
         let tabBarLeading = tabBar.leadingAnchor.constraint(equalTo: lead.trailingAnchor, constant: tabBarPull)
         let sidebarTop = column.topAnchor.constraint(equalTo: container.topAnchor, constant: ChromeMetrics.windowGutter)
         let columnLeading = column.leadingAnchor.constraint(equalTo: container.leadingAnchor)
         let columnBottom = column.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+        let collapsedToggleLeading = collapsedToggle.leadingAnchor.constraint(
+            equalTo: container.leadingAnchor, constant: collapsedToggleInset)
+        self.collapsedToggleLeading = collapsedToggleLeading
         self.columnLeading = columnLeading
         self.columnBottom = columnBottom
         self.edgeLeading = edgeLeading
@@ -259,8 +272,7 @@ final class SidebarController {
             columnLeading,
             sidebarTop,
             columnBottom,
-            collapsedToggle.leadingAnchor.constraint(
-                equalTo: container.leadingAnchor, constant: SidebarFooter.toggleInset),
+            collapsedToggleLeading,
             collapsedToggle.centerYAnchor.constraint(equalTo: tabBar.chipBandCenterYAnchor),
             updateButton.leadingAnchor.constraint(
                 equalTo: collapsedToggle.trailingAnchor, constant: SidebarFooter.spacing),
@@ -297,10 +309,11 @@ final class SidebarController {
         isRevealed = false
         revealID &+= 1
         edgeReveal.setRevealed(false)
-        if wasRevealed { onRevealChanged() } else { handTheToggleToTheWindow() }
+        if wasRevealed { onRevealChanged() }
         isDocked.toggle()
+        if !wasRevealed { swapToggles() }
         SidebarDockMemory.shared.remember(isDocked)
-        if isDocked, !wasRevealed {
+        if isDocked, !wasRevealed, !hasTabBarAtTop {
             parkWindowButtons(Self.windowButtonPlacement(onCard: false).shifted(by: -SidebarView.width))
         }
         moveWindowButtons(animated: true)
@@ -380,6 +393,8 @@ final class SidebarController {
     private func settle() {
         column.setContentHidden(!isShown)
         column.setToggleHidden(!isShown)
+        for button in [collapsedToggle, updateButton] { button.layer?.opacity = 1 }
+        column.settleWindowButtonStrip()
         footer.layer?.opacity = isShown ? 1 : 0
         lead.isHidden = isDocked
         setCollapsedControlsHidden(isDocked)
@@ -405,17 +420,25 @@ final class SidebarController {
         applyLeadWidth()
     }
 
-    // Only ever swapped while the card covers the window's toggle, so neither one is seen arriving or leaving.
-    private func handTheToggleToTheWindow() {
-        column.setToggleHidden(true)
+    // With the bar at the bottom both toggles share one spot, so the window's stands in for the slide unseen.
+    // With it at the top the sidebar's rides out with the rows, and the window's fades in beside the window buttons.
+    private func swapToggles() {
+        column.setToggleHidden(!hasTabBarAtTop)
         setCollapsedControlsHidden(false)
+        guard hasTabBarAtTop else { return }
+        column.fadeWindowButtonStrip(appearing: isDocked)
+        for control in [collapsedToggle, updateButton] {
+            control.layer?.opacity = isDocked ? 1 : 0
+            Motion.fade(control, to: isDocked ? 0 : 1, duration: Motion.pageSlideDuration)
+        }
     }
 
     var isShown: Bool { isDocked || isRevealed }
 
     // The titlebar's buttons travel and fade with the column, from or to its parked spot past the window's edge.
+    // Beside a tab bar at the top they stay, and only shift onto the card and back.
     private func moveWindowButtons(animated: Bool) {
-        if isShown {
+        if isShown || hasTabBarAtTop {
             onMoveWindowButtons(Self.windowButtonPlacement(onCard: isRevealed), true, animated)
         } else {
             let wasOnCard = column.isFloating
@@ -458,7 +481,11 @@ final class SidebarController {
         edgeReveal.setRevealed(true)
         settle()
         column.superview?.layoutSubtreeIfNeeded()
-        parkWindowButtons(Self.windowButtonPlacement(onCard: true).shifted(by: revealPark.dx))
+        if hasTabBarAtTop {
+            column.fadeWindowButtonStrip(appearing: true)
+        } else {
+            parkWindowButtons(Self.windowButtonPlacement(onCard: true).shifted(by: revealPark.dx))
+        }
         moveWindowButtons(animated: true)
         Motion.slideFade(column, appearing: true, from: revealPark) { [weak self] in
             guard let self, self.revealID == id else { return }
@@ -492,6 +519,7 @@ final class SidebarController {
     func hideReveal(restoringFocus: Bool = true) {
         guard isRevealed, let columnLeading, let columnBottom else { return }
         let handBackFocus = restoringFocus && view.hasFocus
+        if hasTabBarAtTop { column.fadeWindowButtonStrip(appearing: false) }
         isRevealed = false
         revealHoldsFocus = false
         revealID &+= 1
@@ -684,7 +712,12 @@ final class SidebarController {
             uniqueKeysWithValues: order.navigableWorkspaces(skipping: folded).enumerated().map { ($1, $0 + 1) })
         return entries.map { entry in
             var numbered = entry
-            if case .workspace(let id) = entry.row { numbered.number = numbers[id] } else { numbered.number = nil }
+            if case .workspace(let id) = entry.row {
+                numbered.number = numbers[id]
+                numbered.agentState = waitingStates[id]
+            } else {
+                numbered.number = nil
+            }
             return numbered.rowItem()
         }
     }
@@ -737,6 +770,11 @@ final class SidebarController {
 
     func renderAgents(_ items: [SidebarAgentItem]) {
         agents = items
+        let waiting = SidebarAgentItem.waitingStates(in: items)
+        if waiting != waitingStates {
+            waitingStates = waiting
+            renderRows()
+        }
         #if DEBUG
             let available = items + SidebarFakeMachines.agents
         #else
@@ -854,6 +892,8 @@ final class SidebarController {
         if !isSliding { tabBarLeading?.constant = tabBarPull }
         canvasOffset?.constant = canvasGap
         view.reapplyWindowButtonStrip()
+        column.placeToggle(for: GeneralConfig.current.tabBarPosition)
+        collapsedToggleLeading?.constant = collapsedToggleInset
         moveWindowButtons(animated: false)
     }
 

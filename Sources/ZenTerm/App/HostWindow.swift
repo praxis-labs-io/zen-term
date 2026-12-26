@@ -67,7 +67,7 @@ final class HostWindow: NSWindow {
         isReleasedWhenClosed = false
         isOpaque = false
         backgroundColor = .clear
-        setWindowButtonsHidden(!GeneralConfig.current.windowChrome)
+        setWindowButtonsHidden(!GeneralConfig.current.showsWindowButtons)
         for name in [
             NSWindow.didResizeNotification, NSWindow.didExitFullScreenNotification,
             NSWindow.didDeminiaturizeNotification,
@@ -170,7 +170,7 @@ final class HostWindow: NSWindow {
         windowButtonsVisible = visible
         windowButtonMove &+= 1
         let move = windowButtonMove
-        let shown = visible && GeneralConfig.current.windowChrome
+        let shown = visible && GeneralConfig.current.showsWindowButtons
         let opacity: CGFloat = shown ? 1 : 0
         if shown { setWindowButtonsHidden(false) }
         guard animated, !Motion.isReduceMotionEnabled() else {
@@ -228,39 +228,46 @@ final class HostWindow: NSWindow {
     }
 
     func reapplyWindowChrome() {
-        guard let windowButtonPlacement else { return setWindowButtonsHidden(!GeneralConfig.current.windowChrome) }
+        guard let windowButtonPlacement else {
+            return setWindowButtonsHidden(!GeneralConfig.current.showsWindowButtons)
+        }
         moveWindowButtons(to: windowButtonPlacement, visible: windowButtonsVisible, animated: false)
     }
 
     private var windowButtons: [NSButton] { Self.windowButtonTypes.compactMap { standardWindowButton($0) } }
+
+    var windowButtonsWidth: CGFloat {
+        let frames = windowButtons.map(\.frame)
+        return (frames.map(\.maxX).max() ?? 0) - (frames.map(\.minX).min() ?? 0)
+    }
 
     private func setWindowButtonsHidden(_ hidden: Bool) {
         for windowButton in windowButtons { windowButton.isHidden = hidden }
         if windowButtonPlacement != nil { layoutWindowButtons() }
     }
 
-    private var paneCards: [PanelHostView]?
-    private var paneCovers: [TitlebarStillView] = []
+    private var coveredViews: [any TitlebarCovered]?
+    private var titlebarCovers: [TitlebarStillView] = []
 
-    func paneCardsChanged() { paneCards = nil }
+    func titlebarCoveredViewsChanged() { coveredViews = nil }
 
     // AppKit calls this after every event, so a cover is in place before the next press.
     override func update() {
         super.update()
-        coverPaneCards()
+        coverTitlebarViews()
     }
 
-    private func coverPaneCards() {
+    private func coverTitlebarViews() {
         guard let titlebarContainer else { return }
-        let cards = paneCards ?? contentView?.descendants(ofType: PanelHostView.self) ?? []
-        paneCards = cards
+        let views = coveredViews ?? contentView?.descendants(ofType: (any TitlebarCovered).self) ?? []
+        coveredViews = views
         let band = titlebarContainer.bounds
-        let covered = cards.filter { !$0.isHiddenOrHasHiddenAncestor }
-            .map { titlebarContainer.convert($0.bounds, from: $0).intersection(band) }
+        let covered = views.filter { !$0.isHiddenOrHasHiddenAncestor }
+            .map { titlebarContainer.convert($0.titlebarCoveredRect, from: $0).intersection(band) }
             .filter { !$0.isEmpty }
-        while paneCovers.count > covered.count { paneCovers.removeLast().removeFromSuperview() }
-        while paneCovers.count < covered.count { paneCovers.append(TitlebarStillView()) }
-        for (cover, frame) in zip(paneCovers, covered) {
+        while titlebarCovers.count > covered.count { titlebarCovers.removeLast().removeFromSuperview() }
+        while titlebarCovers.count < covered.count { titlebarCovers.append(TitlebarStillView()) }
+        for (cover, frame) in zip(titlebarCovers, covered) {
             if cover.superview !== titlebarContainer { titlebarContainer.addSubview(cover) }
             if cover.frame != frame { cover.frame = frame }
         }

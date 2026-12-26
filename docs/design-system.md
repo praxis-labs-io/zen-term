@@ -21,7 +21,7 @@ Everything in the chrome resolves from `Theme.current`. Chrome UI takes
 | `accent` | Pane focus, the primary action, loading. See [Accent](#accent) |
 | `onAccent` | Text and rings on an accent fill, and nowhere else. The background or the foreground, whichever contrasts more with `accent` |
 | `working` | An agent mid-turn. ANSI yellow, whatever the accent |
-| `done` | An agent that finished its turn, on its Agents row and its tab. ANSI blue, whatever the accent |
+| `done` | An agent that finished its turn, on its Agents row, its tab and its workspace's sidebar row. ANSI blue, whatever the accent |
 | `blocked` | An agent asking for approval. ANSI red, whatever the accent |
 | `positive` | Success, completed, kept |
 | `warning` | Caution: proceeding has a cost |
@@ -300,7 +300,7 @@ Animation goes through `Motion`. Its helpers check Reduce Motion themselves, exc
 | `Sample.arrive` | An onboarding example's sidebar, panes and tabs assembling |
 | `Sample.blink` | A sample terminal's cursor. The one without the keyboard only dims, out of phase with the other |
 | `springScaleFade` | Modals, standalone page floats and float removal, toasts leaving |
-| `floatFlight` | Window floats appearing or minimizing. Transforms the live card over the chrome without laying it out each frame. Scratch and tools travel from and to a compact origin above their visible toolbar button. A helper's origin is just beyond the right edge of its own visible Agents row. The card lands with one scale return, and minimizes along a shallow curve. With no visible home it uses `springScaleFade`. A ready swap opens the incoming card as the old card recedes in place; a pending preflight does not hold the old card. |
+| `floatFlight` | Window floats appearing or minimizing. Transforms the live card over the chrome without laying it out each frame. Scratch and tools travel from and to a compact origin above their visible toolbar button, or below it with the tab bar at the top. A helper's origin is just beyond the right edge of its own visible Agents row. The card lands with one scale return, and minimizes along a shallow curve. With no visible home it uses `springScaleFade`. A ready swap opens the incoming card as the old card recedes in place; a pending preflight does not hold the old card. |
 | `fade` | Plain opacity changes, tooltips, the link preview, and find in the header |
 | `crossfade` | A process chip swapping its mark when its program changes, find or scroll mode takes its header, or its link state changes; with `whenReduced`, a dissolve that stands in for movement |
 | `MachineConnect` | A machine emblem's choreography: its rain, and the settle into its answer |
@@ -358,7 +358,7 @@ A pane whose terminal will not survive a relaunch, or is out of reach, says so i
 
 Scroll mode names itself in the header: the chip turns to `ProcessIcon.scrollMode`, the name reads Scroll mode and its readout (the cursor's position, a selection's count, a copy's confirmation) takes the path's place in its muted ink, in the `.digits` face; the controls stay. A pane with headers off keeps its header hidden. Find open over scroll mode keeps its own chip and field.
 
-A dot is a `StateDot`: blocked reads `blocked`, done `done`, idle muted ink, live `accent`, warning (Keep Awake near its battery stop on the collapsed sidebar's toggle, and a critical update on its update button) `warning`, working `working`. It is never a ring. Under Reduce Motion a spinning `Spinner` shows a still dot in its role instead: working for an agent, live for loading. An Agents row centers its chip, dot or spinner on the title's line, and its workspace line starts with the title's text (`ListRow.Content.leadingOnTitleLine`). A nested Agents row's chip starts where its parent's title does (`ListRow.Nesting.underTitle`), one step per level.
+A dot is a `StateDot`: blocked reads `blocked`, done `done`, idle muted ink, live `accent`, warning (Keep Awake near its battery stop on the collapsed sidebar's toggle, and a critical update on its update button) `warning`, working `working`. It is never a ring. Under Reduce Motion a spinning `Spinner` shows a still dot in its role instead: working for an agent, live for loading. A sidebar workspace or worktree row shows a blocked or done dot in the Agents rows' trailing column, and its hover ＋ replaces it. An Agents row centers its chip, dot or spinner on the title's line, and its workspace line starts with the title's text (`ListRow.Content.leadingOnTitleLine`). A nested Agents row's chip starts where its parent's title does (`ListRow.Nesting.underTitle`), one step per level.
 
 A boxed input (a text field, a text area, a picker) takes its rest fill and border from `FieldChrome`.
 

@@ -25,6 +25,12 @@ final class TabBarView: NSView, ThemeReapplying {
     // The floating sidebar keeps its own toggle this far above the card's bottom, matching the docked one's band.
     static let chipBandInset: CGFloat = (height + ChromeMetrics.footerGap) / 2
 
+    // At the top the bar ends at its chips, so the panes' own gutter is the gap below them.
+    var position = GeneralConfig.TabBarPosition.bottom {
+        didSet { chipBandCenter?.constant = position == .top ? -TabChip.height / 2 : -Self.chipBandInset }
+    }
+    private var chipBandCenter: NSLayoutConstraint?
+
     private let scrollView = FadingScrollView(axis: .horizontal)
     private let docView = NSView()
     // Kept per tab across renders: rebuilding blinked the hovered chip's tooltip on every title poll.
@@ -74,11 +80,13 @@ final class TabBarView: NSView, ThemeReapplying {
         pill.zPosition = -1
         pill.isHidden = true
 
+        let chipBandCenter = scrollView.centerYAnchor.constraint(equalTo: bottomAnchor, constant: -Self.chipBandInset)
+        self.chipBandCenter = chipBandCenter
         NSLayoutConstraint.activate([
             scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
             scrollView.heightAnchor.constraint(equalToConstant: TabChip.height),
-            scrollView.centerYAnchor.constraint(equalTo: bottomAnchor, constant: -Self.chipBandInset),
+            chipBandCenter,
         ])
     }
 

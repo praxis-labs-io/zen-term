@@ -1,7 +1,7 @@
 import AppKit
 
 struct FloatHome {
-    enum Edge { case above, trailing }
+    enum Edge { case above, below, trailing }
 
     let view: NSView
     let edge: Edge
@@ -21,6 +21,8 @@ struct FloatHome {
         switch edge {
         case .above:
             return CGRect(x: bounds.midX - side / 2, y: bounds.maxY + gap, width: side, height: side)
+        case .below:
+            return CGRect(x: bounds.midX - side / 2, y: bounds.minY - gap - side, width: side, height: side)
         case .trailing:
             return CGRect(x: bounds.maxX + gap, y: bounds.midY - side / 2, width: side, height: side)
         }

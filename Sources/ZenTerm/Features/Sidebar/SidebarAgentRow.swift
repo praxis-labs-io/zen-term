@@ -13,6 +13,7 @@ struct SidebarAgentItem: Equatable {
         let order: Int
         // Nil is this Mac.
         var machine: String?
+        var workspace: WorkspaceID?
     }
 
     let id: SurfaceID
@@ -69,6 +70,13 @@ extension SidebarAgentItem {
         guard !waiting.isEmpty else { return nil }
         let current = waiting.firstIndex { $0.id == focused }
         return waiting[((current ?? -1) + 1) % waiting.count]
+    }
+
+    static func waitingStates(in items: [SidebarAgentItem]) -> [WorkspaceID: AttentionTone] {
+        items.filter(\.isWaiting).reduce(into: [:]) { states, item in
+            guard let workspace = item.place.workspace, states[workspace] != .blocked else { return }
+            states[workspace] = item.state
+        }
     }
 
     // The generic chip cannot say which agent it is, so the picker and VoiceOver name it unless the title already is it.

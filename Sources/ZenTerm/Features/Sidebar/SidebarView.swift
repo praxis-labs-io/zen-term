@@ -21,6 +21,7 @@ struct SidebarRowItem: Equatable {
     let number: Int?
     let isActive: Bool
     let makesWorktrees: Bool
+    var agentState: AttentionTone?
 
     // Another machine's closed parent heads its worktrees, and this Mac cannot open it there.
     var isLabel: Bool {
@@ -42,8 +43,18 @@ final class SidebarView: NSView, ThemeReapplying {
     // Less the drop inside the first machine's slot, so the two captions' centers sit one caption height apart.
     static let nestedSectionsTop = captionHeight - subheadingGap
     // The sidebar and the panes start one window gutter down, so the strip centers on the pane headers' line.
-    static var windowButtonCenterY: CGFloat { ModeChrome.headerCenterY }
-    static var windowButtonStripHeight: CGFloat { windowButtonCenterY * 2 }
+    // Beside a tab bar at the top it centers on the tabs instead, and ends where the panes start.
+    static var windowButtonCenterY: CGFloat {
+        isBesideTabBar ? TabBarView.chipBandInset - ChromeMetrics.windowGutter : ModeChrome.headerCenterY
+    }
+    static var windowButtonStripHeight: CGFloat {
+        isBesideTabBar ? TabBarView.height : windowButtonCenterY * 2
+    }
+    // The toggle takes the trailing column beside a tab bar at the top, and Settings sits before it.
+    private static var settingsInset: CGFloat {
+        trailingColumnInset + (isBesideTabBar ? SidebarFooter.buttonSize.width + SidebarFooter.spacing : 0)
+    }
+    private static var isBesideTabBar: Bool { GeneralConfig.current.tabBarPosition == .top }
     // The add and settings buttons center on the agent rows' state marks, so the right edge reads as one column.
     static let trailingColumnInset =
         padding + ChromeMetrics.Spacing.controlInset + AgentStateGlyph.size.width / 2
@@ -60,8 +71,10 @@ final class SidebarView: NSView, ThemeReapplying {
     private var sections: [SidebarMachineSection] = []
     private var addButtons: [String: IconButton] = [:]
     let machineViews = SidebarMachineViews()
-    private let settingsButton: IconButton
+    let settingsButton: IconButton
     private var hidesSettingsButton = false
+    private var settingsCenter: NSLayoutConstraint?
+    private var settingsTrailing: NSLayoutConstraint?
     private var rows: [SidebarRowID: NavRow] = [:]
     private var numbers: [SidebarRowID: Int] = [:]
     private var worktreeParents: Set<SidebarRowID> = []
@@ -146,6 +159,12 @@ final class SidebarView: NSView, ThemeReapplying {
         workspacesCaption.ink = .subtle
         agentsCaption.ink = .subtle
         installAgents()
+        let settingsCenter = settingsButton.centerYAnchor.constraint(
+            equalTo: topAnchor, constant: Self.windowButtonCenterY)
+        self.settingsCenter = settingsCenter
+        let settingsTrailing = settingsButton.centerXAnchor.constraint(
+            equalTo: trailingAnchor, constant: -Self.settingsInset)
+        self.settingsTrailing = settingsTrailing
         let sectionsTop = sectionStack.topAnchor.constraint(equalTo: content.topAnchor)
         self.sectionsTop = sectionsTop
 
@@ -158,8 +177,8 @@ final class SidebarView: NSView, ThemeReapplying {
             workspacesCaption.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.captionLeading),
             sectionStack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             sectionStack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            settingsButton.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -Self.trailingColumnInset),
-            settingsButton.centerYAnchor.constraint(equalTo: topAnchor, constant: Self.windowButtonCenterY),
+            settingsTrailing,
+            settingsCenter,
         ])
         render([.thisMacAlone(rows: [])])
     }
@@ -423,6 +442,7 @@ final class SidebarView: NSView, ThemeReapplying {
                     place(row, at: index, in: section.rowStack)
                     row.setTitle(item.name)
                     row.setDetail(item.detail)
+                    row.setAgentState(item.agentState)
                     row.isCurrent = item.isActive
                     setNewWorktreeButton(on: row, for: item)
                 }
@@ -711,8 +731,20 @@ final class SidebarView: NSView, ThemeReapplying {
 
     // The window's buttons sit over this strip, above the scroll area, so the rows scroll beneath them.
     func reapplyWindowButtonStrip() {
-        scrollTop?.constant = GeneralConfig.current.windowChrome ? Self.windowButtonStripHeight : Self.chromelessTop
+        settingsCenter?.constant = Self.windowButtonCenterY
+        settingsTrailing?.constant = -Self.settingsInset
+        scrollTop?.constant =
+            GeneralConfig.current.showsWindowButtons ? Self.windowButtonStripHeight : Self.chromelessTop
         refreshSettingsButton()
+    }
+
+    // The sidebar's toggle, while the tab bar at the top moves it out of the footer.
+    func addToWindowButtonStrip(_ toggle: IconButton) -> [NSLayoutConstraint] {
+        addSubview(toggle)
+        return [
+            toggle.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -Self.trailingColumnInset),
+            toggle.centerYAnchor.constraint(equalTo: settingsButton.centerYAnchor),
+        ]
     }
 
     func setSettingsButtonHidden(_ hidden: Bool) {
@@ -723,7 +755,7 @@ final class SidebarView: NSView, ThemeReapplying {
     func setSettingsOpen(_ open: Bool) { settingsButton.isActive = open }
 
     private func refreshSettingsButton() {
-        settingsButton.isHidden = hidesSettingsButton || !GeneralConfig.current.windowChrome
+        settingsButton.isHidden = hidesSettingsButton || !GeneralConfig.current.showsWindowButtons
     }
 
     var addButtonForTesting: IconButton { addButton }

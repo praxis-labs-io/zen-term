@@ -149,11 +149,11 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         if newWindow !== window { (window as? HostWindow)?.paneFlights.cancel(containing: self) }
         super.viewWillMove(toWindow: newWindow)
-        (window as? HostWindow)?.paneCardsChanged()
+        (window as? HostWindow)?.titlebarCoveredViewsChanged()
     }
 
     override func viewDidMoveToWindow() {
-        (window as? HostWindow)?.paneCardsChanged()
+        (window as? HostWindow)?.titlebarCoveredViewsChanged()
         super.viewDidMoveToWindow()
         needsLayout = true
         veil.setRaised((window as? HostWindow)?.floatCoversPanes ?? false, animated: false)

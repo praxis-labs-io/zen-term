@@ -93,6 +93,8 @@ enum GeneralConfigParser {
                 if let r = parseReduceMotion(value, &diagnostics) { config.reduceMotion = r }
             case "icon-style":
                 if let style = parseIconStyle(value, &diagnostics) { config.iconStyle = style }
+            case "tab-bar-position":
+                if let position = parseTabBarPosition(value, &diagnostics) { config.tabBarPosition = position }
             case "agent-notifications":
                 if let b = parseBool(value, key, &diagnostics) { config.agentNotifications = b }
             case "attention-toast":
@@ -334,6 +336,16 @@ enum GeneralConfigParser {
             "GeneralConfig: `icon-style` expected solid/tinted/neutral, got `\(value)`, using default",
             category: .config)
         diagnostics.append(invalid("icon-style", got: value, expected: "solid, tinted, or neutral"))
+        return nil
+    }
+
+    private static func parseTabBarPosition(
+        _ value: String, _ diagnostics: inout [ConfigDiagnostic]
+    ) -> GeneralConfig.TabBarPosition? {
+        if let position = GeneralConfig.TabBarPosition(rawValue: value.lowercased()) { return position }
+        Log.warning(
+            "GeneralConfig: `tab-bar-position` expected bottom/top, got `\(value)`, using default", category: .config)
+        diagnostics.append(invalid("tab-bar-position", got: value, expected: "bottom or top"))
         return nil
     }
 

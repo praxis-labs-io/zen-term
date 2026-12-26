@@ -8,7 +8,12 @@ final class SettingsAppearanceSection: SettingsFormSection {
         .init(name: "Theme", group: "Theme", settingKey: "theme", focusKey: "theme"),
         .init(name: "Accent color", group: "Theme", settingKey: "accent-color", focusKey: "accent-color"),
         .init(name: "Icon style", group: "Theme", settingKey: "icon-style", focusKey: "icon-style"),
-        .init(name: "Window buttons", group: "Window", settingKey: "window-chrome", focusKey: "window-chrome"),
+        .init(
+            name: "Tab bar position", description: "Moves the toolbar with it", group: "Window",
+            settingKey: "tab-bar-position", focusKey: "tab-bar-position"),
+        .init(
+            name: "Window buttons", description: "Always shown with the tab bar at the top", group: "Window",
+            settingKey: "window-chrome", focusKey: "window-chrome"),
         .init(name: "Machine tiles", group: "Window", settingKey: "machine-tiles", focusKey: "machine-tiles"),
         .init(
             name: "Machine tile titles", group: "Window", settingKey: "machine-tile-titles",
@@ -40,6 +45,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
     private weak var themeDropdown: Dropdown?
     private weak var accentPicker: ColorSwatchPicker?
     private weak var iconStyleSegmented: SegmentedControl?
+    private weak var tabBarPositionSegmented: SegmentedControl?
 
     static let iconStyleOptions = GeneralConfig.IconStyle.allCases.map(\.displayName)
 
@@ -50,7 +56,10 @@ final class SettingsAppearanceSection: SettingsFormSection {
             self.addIconStyleRow()
         }
         addGroup("Window") {
-            self.addToggleRow(key: "window-chrome", caption: "Window buttons", blurb: nil, read: { $0.windowChrome })
+            self.addTabBarPositionRow()
+            self.addToggleRow(
+                key: "window-chrome", caption: "Window buttons", blurb: "Always shown with the tab bar at the top",
+                read: { $0.showsWindowButtons }, enabled: { $0.tabBarPosition == .bottom })
             self.addToggleRow(
                 key: "machine-tiles", caption: "Machine tiles", blurb: "Filter the sidebar by machine",
                 read: { $0.machineTiles })
@@ -94,6 +103,27 @@ final class SettingsAppearanceSection: SettingsFormSection {
                 key: "reduce-motion", caption: "Reduce motion", blurb: nil, read: { Self.reducesMotion($0) },
                 token: { LayoutFormat.reduceMotionToken($0 ? .on : .off) })
         }
+    }
+
+    private func addTabBarPositionRow() {
+        registerScalarKey("tab-bar-position")
+        let positions = GeneralConfig.TabBarPosition.allCases
+        let segmented = SegmentedControl(
+            options: positions.map(\.displayName), selectedIndex: Self.currentTabBarPositionIndex()
+        ) { [weak self] index in
+            self?.write("tab-bar-position", positions[index].rawValue, row: "tab-bar-position")
+        }
+        tabBarPositionSegmented = segmented
+        addCustomRow(
+            key: "tab-bar-position", caption: "Tab bar position", description: "Moves the toolbar with it",
+            control: segmented, focusStop: segmented, width: nil,
+            refresh: { [weak self] in
+                self?.tabBarPositionSegmented?.setSelection(Self.currentTabBarPositionIndex())
+            })
+    }
+
+    private static func currentTabBarPositionIndex() -> Int {
+        GeneralConfig.TabBarPosition.allCases.firstIndex(of: GeneralConfig.current.tabBarPosition) ?? 0
     }
 
     private weak var toolbarList: CheckboxDropdown?
