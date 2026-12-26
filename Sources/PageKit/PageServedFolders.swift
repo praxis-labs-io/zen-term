@@ -178,7 +178,8 @@ final class PageServedFolders {
     }
 
     private static func folder(of file: URL) -> URL {
-        file.hasDirectoryPath ? file : file.deletingLastPathComponent()
+        let file = URL(fileURLWithPath: file.path, isDirectory: file.hasDirectoryPath)
+        return file.hasDirectoryPath ? file : file.deletingLastPathComponent()
     }
 
     private static func servingFolder(of file: URL, among folders: Dictionary<URL, URL>.Keys) -> URL? {
@@ -186,10 +187,11 @@ final class PageServedFolders {
             .max { $0.pathComponents.count < $1.pathComponents.count }
     }
 
-    private static func servedURL(of file: URL, in folder: URL, at base: URL) -> URL {
-        file.pathComponents.dropFirst(folder.pathComponents.count).reduce(base) { url, component in
+    nonisolated static func servedURL(of file: URL, in folder: URL, at base: URL) -> URL {
+        let served = file.pathComponents.dropFirst(folder.pathComponents.count).reduce(base) { url, component in
             url.appending(component: component)
         }
+        return served.withPlace(of: file)
     }
 
     nonisolated static func file(at url: URL, under base: URL, in folder: URL) -> URL? {

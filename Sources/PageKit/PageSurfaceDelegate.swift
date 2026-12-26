@@ -11,6 +11,10 @@ public protocol PageSurfaceDelegate: AnyObject {
     func page(_ page: PageSurface, ended download: PageDownloads.Item)
     /// Asks whether the person wants to save the named download from the given site.
     func page(_ page: PageSurface, confirmDownload name: String, from site: String, answer: @escaping (Bool) -> Void)
+    /// The person chose to open a link on the page in `destination`. `url` is the page's machine's, or a file's.
+    func page(_ page: PageSurface, open url: URL, in destination: PageLinkDestination)
+    /// Whether a pane can open to the right of the page now.
+    func pageCanOpenBeside(_ page: PageSurface) -> Bool
     /// A load finished, so what the page shows is worth keeping.
     func pageDidFinishLoad(_ page: PageSurface)
     /// The page sent a JSON message through `window.zen.send(value)` when no wait held it; returns nil on delivery or
