@@ -40,7 +40,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
                 ]
         ),
         (
-            "Machines", (0...9).map { .selectMachine($0) }
+            "Machines", [.prevMachine, .nextMachine] + (0...9).map { .selectMachine($0) }
         ),
         (
             "Workspaces",

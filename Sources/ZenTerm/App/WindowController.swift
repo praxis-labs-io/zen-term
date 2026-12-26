@@ -1586,7 +1586,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 .jumpToPreviousPrompt, .jumpToNextPrompt, .pasteSelection, .clearScreen,
                 .writeScreenFile, .copyScreenFilePath, .openScreenFile,
                 .dismissToast, .dismissAllToasts,
-                .selectMachine, .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .newWorkspace,
+                .selectMachine, .selectWorkspace, .prevWorkspace, .nextWorkspace, .prevMachine, .nextMachine,
+                .closeWorkspace, .newWorkspace,
                 .nextWaitingAgent, .newPage, .dockFloat:
                 break
             default:
@@ -1706,6 +1707,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .selectWorkspace(let n): workspacesCoordinator.selectWorkspace(n)
         case .prevWorkspace: workspacesCoordinator.cycleWorkspace(-1)
         case .nextWorkspace: workspacesCoordinator.cycleWorkspace(1)
+        case .prevMachine: sidebar.view.machineViews.cycle(-1)
+        case .nextMachine: sidebar.view.machineViews.cycle(1)
         case .nextWaitingAgent: attentionCoordinator.jumpToNextWaitingAgent()
         case .toggleAgentPicker: forms.toggleAgentPicker(leaving: leaving)
         case .closeWorkspace:
