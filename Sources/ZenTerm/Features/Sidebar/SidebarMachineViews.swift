@@ -25,8 +25,11 @@ final class SidebarMachineViews: NSView {
     private var columnLimit: Int { showsTitles ? 3 : 5 }
 
     override var intrinsicContentSize: NSSize {
-        let rows = (buttons.count + columnLimit - 1) / columnLimit
-        return NSSize(width: NSView.noIntrinsicMetric, height: CGFloat(rows) * (tileHeight + Self.gap))
+        guard !buttons.isEmpty else { return NSSize(width: NSView.noIntrinsicMetric, height: 0) }
+        let rows = CGFloat((buttons.count + columnLimit - 1) / columnLimit)
+        return NSSize(
+            width: NSView.noIntrinsicMetric,
+            height: rows * tileHeight + (rows - 1) * Self.gap + SidebarView.scrollClearance)
     }
 
     func suppressHover(_ suppressed: Bool) {
