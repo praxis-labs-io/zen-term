@@ -4,6 +4,14 @@ protocol SettingsSection: AnyObject {
     var landing: SettingsLanding { get }
     var rows: [SettingsRowDescription] { get }
     var footer: ModalActionBar? { get }
+    var detailTitle: String { get }
+    var detailHeaderView: NSView? { get }
+    var detailFooter: ModalActionBar? { get }
+    var onDetailChromeChange: (() -> Void)? { get set }
+    var isShowingOverlaidCard: Bool { get }
+    func handleEscape() -> Bool
+    var protectsDraftOnNavigation: Bool { get }
+    var isBusy: Bool { get }
     var hasUnsavedChanges: Bool { get }
     var onExitToNav: (() -> Void)? { get set }
     func makeDetailView() -> NSView
@@ -11,6 +19,39 @@ protocol SettingsSection: AnyObject {
     func sectionWillHide()
     func sectionWillDismiss()
     func reapplyTheme()
+}
+
+protocol EditingSettingsSection: SettingsSection {
+    var owner: SettingsOverlay? { get set }
+    var page: SettingsEditorPage? { get }
+    func finishEditing()
+    func cancelActiveStep() -> Bool
+}
+
+extension EditingSettingsSection {
+    var detailHeaderView: NSView? { page?.header }
+    var detailFooter: ModalActionBar? { page?.footer ?? footer }
+    var protectsDraftOnNavigation: Bool { page != nil }
+
+    func cancelActiveStep() -> Bool { false }
+
+    func handleEscape() -> Bool {
+        guard page != nil else { return false }
+        if cancelActiveStep() { return true }
+        guard !isBusy, owner?.isShowingOverlaidCard != true else { return true }
+        if hasUnsavedChanges {
+            owner?.leave { [weak self] in self?.finishEditing() }
+        } else {
+            finishEditing()
+        }
+        return true
+    }
+
+    func makeEditorPage() -> SettingsEditorPage {
+        SettingsEditorPage(
+            owner: owner, destination: navTitle, exitToNav: { [weak self] in self?.onExitToNav?() },
+            onBack: { [weak self] in _ = self?.handleEscape() })
+    }
 }
 
 protocol ResettableSettingsSection: SettingsSection {
@@ -21,6 +62,16 @@ extension SettingsSection {
     var rows: [SettingsRowDescription] { [] }
     var navTitle: String { landing.navTitle ?? "Settings" }
     var detailTitle: String { landing == .support ? "Report an Issue" : navTitle }
+    var detailHeaderView: NSView? { nil }
+    var detailFooter: ModalActionBar? { footer }
+    var isShowingOverlaidCard: Bool { false }
+    func handleEscape() -> Bool { false }
+    var protectsDraftOnNavigation: Bool { false }
+    var isBusy: Bool { false }
+    var onDetailChromeChange: (() -> Void)? {
+        get { nil }
+        set {}
+    }
     var hasUnsavedChanges: Bool { false }
     func sectionWillHide() {}
     func sectionWillDismiss() {}

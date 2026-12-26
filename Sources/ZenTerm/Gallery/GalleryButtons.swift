@@ -41,6 +41,7 @@
 
         private static func arrowLinks() -> [NSView] {
             [
+                AppButton(title: "Back to Machines", variant: .link, arrow: .back),
                 AppButton(title: "Show Details", variant: .link, arrow: .within),
                 AppButton(title: "View on GitHub", variant: .link, arrow: .outside),
                 hovered(AppButton(title: "Hover", variant: .link, arrow: .outside)),

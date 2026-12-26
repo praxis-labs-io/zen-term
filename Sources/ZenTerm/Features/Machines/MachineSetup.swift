@@ -120,7 +120,15 @@ final class MachineSetup {
 
     // The ssh master the first login opened is still up, so the rerun asks nothing again.
     func install() {
-        guard case .offeringInstall = state, case .add(let target, let name) = job else { return }
+        guard case .offeringInstall = state else { return }
+        if case .logIn(let machine) = job {
+            run(.install, within: MachineChange.update.timeout) { [runner] _, deadline in
+                try await runner.change(.update, machine, deadline)
+                return .updated
+            }
+            return
+        }
+        guard case .add(let target, let name) = job else { return }
         let add = MachineAdd(target: target, name: name, installs: true)
         run(.install, within: MachineAdd.timeout) { [runner] askpass, deadline in
             .added(try await runner.add(add, askpass, deadline))

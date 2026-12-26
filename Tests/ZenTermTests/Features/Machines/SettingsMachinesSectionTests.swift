@@ -107,8 +107,41 @@ struct SettingsMachinesSectionTests {
 
         try #require(rows(in: detail).last).onChoose()
 
-        let form = try #require(shown.cards.last as? MachineFormOverlay)
-        #expect(form.connectionForTesting.address == "box")
+        #expect(shown.cards.isEmpty)
+        #expect(section.editingMachineID == "c2")
+        let mounted: SettingsSection = section
+        #expect(mounted.protectsDraftOnNavigation)
+        #expect(!mounted.hasUnsavedChanges)
+        #expect(mounted.handleEscape())
+        #expect(section.editingMachineID == nil)
+        #expect(!mounted.protectsDraftOnNavigation)
+        #expect(!mounted.handleEscape())
+    }
+
+    @Test func cancellingLoginKeepsTheMachineDraftWithoutPresentingAnotherCard() throws {
+        let machine = TerminalKit.Machine(id: "c1", name: "air", state: .needsLogin, target: "air.local")
+        let shown = Shown()
+        let section = SettingsMachinesSection(cards: cards(shown, listing: [machine])) { [machine] }
+        let detail = section.makeDetailView()
+        try #require(rows(in: detail).first).onChoose()
+        let name = try #require(section.detailStops().compactMap { $0 as? NSTextField }.first)
+        name.stringValue = "Laptop"
+        let login = try #require(section.detailStops().compactMap { $0 as? AppButton }.first { $0.title == "Log In" })
+        login.onTap()
+
+        #expect(shown.cards.isEmpty)
+        let back = try #require(section.page?.back)
+        let loginStops = section.detailStops()
+        let cancel = try #require(loginStops.last)
+        let previous = MachineFormOverlay.stop(after: cancel, by: -1, in: loginStops)
+        #expect(previous === back)
+        #expect(section.cancelActiveStep())
+        login.onTap()
+        #expect(section.handleEscape())
+        #expect(!section.cancelActiveStep())
+        #expect(section.editingMachineID == machine.id)
+        #expect(section.hasUnsavedChanges)
+        #expect(name.stringValue == "Laptop")
     }
 
     @Test func theStopsAreTheRows_thenTheSameAddButtonAfterARebuild() throws {

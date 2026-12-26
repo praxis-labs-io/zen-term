@@ -52,6 +52,19 @@ struct MachineSetupDisplayTests {
         #expect(Display.of(.asking(question, during: .logIn), job: .add(target: "box", name: nil)).primary == .proceed)
     }
 
+    @Test func anInlineInstallStaysAvailableWithoutMakingReturnConsent() {
+        let missing = MachineRefused(kind: "hc_missing", message: "Missing server")
+        let jobs: [MachineSetup.Job] = [.add(target: "air", name: nil), .logIn(machine: "air")]
+        for job in jobs {
+            let offer = Display.of(.offeringInstall(missing), job: job, inline: true)
+            #expect(offer.primary.title == "Install")
+            #expect(offer.primaryEnabled && !offer.primary.takesReturn)
+            #expect(!offer.editsFields)
+            #expect(offer.line != .none)
+            #expect(!Display.of(.offeringInstall(missing), job: job).primaryEnabled)
+        }
+    }
+
     @Test func aFailure_namesTheTarget_andReopensTheForm() {
         let display = Display.of(.failed("the connection timed out"), job: .add(target: "me@box", name: nil))
         #expect(display.line == .message("Couldn't add me@box: the connection timed out", .destructive))

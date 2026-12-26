@@ -5,6 +5,7 @@ final class SettingsListController {
     let fillSlide: RowFillSlide
     private(set) var rows: [SettingsFocusRow] = []
     var addButton: AppButton? { didSet { wireAddButton() } }
+    private let flushSingleRow: Bool
     private var detailScroll: NSScrollView?
     private weak var group: SettingsGroup?
     private var groupViewportConstraint: NSLayoutConstraint?
@@ -14,7 +15,8 @@ final class SettingsListController {
         didSet { for row in rows { wire(row) } }
     }
 
-    init(addButton: AppButton? = nil) {
+    init(addButton: AppButton? = nil, flushSingleRow: Bool = false) {
+        self.flushSingleRow = flushSingleRow
         self.addButton = addButton
         fillSlide = RowFillSlide(host: rowsStack)
         rowsStack.orientation = .vertical
@@ -74,6 +76,7 @@ final class SettingsListController {
     private func updateEmptyLayout() {
         let emptyState = rowsStack.arrangedSubviews.compactMap { $0 as? SettingsEmptyState }.first
         group?.isFilled = emptyState == nil
+        if flushSingleRow { group?.setFlush(rows.count == 1) }
         groupViewportConstraint?.isActive = emptyState != nil
     }
 

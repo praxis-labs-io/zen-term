@@ -4,6 +4,15 @@ final class SettingsGroup: NSView, ThemeReapplying {
     let contentStack: NSStackView
     var isFilled = true { didSet { reapplyTheme() } }
     private let box: NSView
+    private var contentInsets: [NSLayoutConstraint] = []
+
+    func setFlush(_ flush: Bool) {
+        let horizontal = flush ? 0 : ChromeMetrics.Spacing.s10
+        let vertical = flush ? 0 : ChromeMetrics.Spacing.s4
+        for (constraint, value) in zip(contentInsets, [horizontal, -horizontal, vertical, -vertical]) {
+            constraint.constant = value
+        }
+    }
 
     init(title: String? = nil, preview: NSView? = nil) {
         contentStack = NSStackView()
@@ -42,11 +51,14 @@ final class SettingsGroup: NSView, ThemeReapplying {
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             box.widthAnchor.constraint(equalTo: stack.widthAnchor),
+        ])
+        contentInsets = [
             contentStack.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: ChromeMetrics.Spacing.s10),
             contentStack.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -ChromeMetrics.Spacing.s10),
             contentStack.topAnchor.constraint(equalTo: preview?.bottomAnchor ?? box.topAnchor, constant: inset),
             contentStack.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -inset),
-        ])
+        ]
+        NSLayoutConstraint.activate(contentInsets)
         if let caption = stack.arrangedSubviews.first as? SectionCaption {
             stack.setCustomSpacing(SettingsDetail.captionGap, after: caption)
         }

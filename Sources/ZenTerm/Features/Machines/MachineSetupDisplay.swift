@@ -10,19 +10,20 @@ struct MachineSetupDisplay: Equatable {
 
     enum Primary: Equatable {
         case start(String)
-        case trust, proceed, answer, done
+        case trust, proceed, answer, install, done
 
         var title: String {
             switch self {
             case .start(let title): title
             case .trust: "Trust"
             case .proceed, .answer: "Continue"
+            case .install: "Install"
             case .done: "Done"
             }
         }
 
         // Return never says yes to ssh: Trust and Continue take a click, or Tab then Return.
-        var takesReturn: Bool { self != .trust && self != .proceed }
+        var takesReturn: Bool { self != .trust && self != .proceed && self != .install }
     }
 
     static let retry = "That didn't work. Try again."
@@ -41,7 +42,7 @@ struct MachineSetupDisplay: Equatable {
     // A run that leaves nothing more to say closes the card.
     var closes = false
 
-    static func of(_ state: MachineSetup.State, job: MachineSetup.Job) -> MachineSetupDisplay {
+    static func of(_ state: MachineSetup.State, job: MachineSetup.Job, inline: Bool = false) -> MachineSetupDisplay {
         var display = MachineSetupDisplay()
         display.primary = .start(startTitle(of: job))
         switch state {
@@ -65,8 +66,13 @@ struct MachineSetupDisplay: Equatable {
                 display.asksSecret = true
                 if question.isRetry { display.line = .message(retry, .destructive) }
             }
-        case .offeringInstall:
-            break
+        case .offeringInstall(let refused):
+            if inline {
+                let prompt = MachineSetup.installPrompt(for: refused, target: subject(of: job))
+                if case .message(let text) = prompt.body { display.line = .message(text, .muted) }
+                display.primary = .install
+                display.primaryEnabled = true
+            }
         case .done(.added(let machine)):
             display.line = .message("Added \(machine.name).", .muted)
             display.primary = .done
