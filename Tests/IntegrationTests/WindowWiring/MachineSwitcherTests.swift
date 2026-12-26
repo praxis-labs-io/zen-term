@@ -77,7 +77,9 @@ final class MachineSwitcherTests: WindowTestCase {
         XCTAssertTrue(c.machines.isOnEmptyMachine)
         XCTAssertEqual((c.window.firstResponder as? AppButton)?.title, "New Workspace")
 
-        press(.newTab, c)
+        c.window.sendEvent(try TypedKey.returnKey.event(in: c.window))
+        drainMainQueue()
+        XCTAssertFalse(c.machines.isOnEmptyMachine)
         let first = c.activeWorkspace.id
         XCTAssertEqual(c.activeWorkspace.machineID, "desk")
         press(.newWorkspace, c)
@@ -93,6 +95,15 @@ final class MachineSwitcherTests: WindowTestCase {
         drainMainQueue()
         XCTAssertTrue(c.machines.isOnEmptyMachine)
         XCTAssertEqual(c.activeWorkspace.machineID, "desk")
+
+        for chord: ReservedChord in [.newTab, .newWorkspace] {
+            press(chord, c)
+            XCTAssertFalse(c.machines.isOnEmptyMachine)
+            XCTAssertEqual(c.activeWorkspace.machineID, "desk")
+            c.removeWorkspace(c.activeWorkspace.id, by: .user)
+            drainMainQueue()
+            XCTAssertTrue(c.machines.isOnEmptyMachine)
+        }
 
         let arrived = c.mintTabID()
         c.appendWorkspace(

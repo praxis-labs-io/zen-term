@@ -35,6 +35,7 @@ final class MachineEmptyView: NSView {
     init(machine: String, icon: String, onNew: @escaping () -> Void) {
         self.machine = machine
         button = AppButton(variant: .primary, onTap: onNew)
+        button.isKeyboardFocusable = true
         let action = NSStackView(views: [button, spinner])
         action.setHuggingPriority(.required, for: .horizontal)
         content = EmptyState(
