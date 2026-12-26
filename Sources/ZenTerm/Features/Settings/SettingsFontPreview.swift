@@ -22,7 +22,7 @@ final class SettingsFontPreview: NSView, ThemeReapplying {
     override func draw(_ dirtyRect: NSRect) {
         let terminal = Theme.current.terminal
 
-        let font = Self.font(for: GeneralConfig.current)
+        let font = TerminalFont.resolve(GeneralConfig.current.fontName, size: GeneralConfig.current.fontSize)
         var attributes: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: terminal.foreground.nsColor,
@@ -43,20 +43,5 @@ final class SettingsFontPreview: NSView, ThemeReapplying {
     func reapplyTheme() {
         layer?.backgroundColor = Theme.current.terminal.background.nsColor.cgColor
         needsDisplay = true
-    }
-
-    private static func font(for config: GeneralConfig) -> NSFont {
-        let size = config.fontSize
-        return NSFont(name: config.fontName, size: size) ?? jetBrainsFallback(size: size)
-    }
-
-    private static func jetBrainsFallback(size: CGFloat) -> NSFont {
-        // swiftlint:disable:next untokened_font - matches Ghostty's embedded fallback family
-        return NSFont(name: "JetBrains Mono", size: size) ?? fallbackFont(size: size)
-    }
-
-    private static func fallbackFont(size: CGFloat) -> NSFont {
-        // swiftlint:disable:next untokened_font - terminal fallback font
-        return NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
     }
 }

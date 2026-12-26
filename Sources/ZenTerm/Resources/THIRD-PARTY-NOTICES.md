@@ -5670,7 +5670,7 @@ Regular and Semibold for Showcase. The fonts and their license ship together in 
 
 Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono).
 
-Embedded in the ZenTerm executable as the default terminal font (variable regular and variable italic).
+Embedded in the ZenTerm executable as the default terminal font (variable regular and variable italic). The variable regular also ships with its license in `Resources/Fonts` (`OFL.txt`), for terminal text the app draws itself.
 
 ```text
 Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
