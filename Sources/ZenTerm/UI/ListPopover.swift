@@ -626,4 +626,7 @@ private final class PopoverCard: ShadowCardView, ThemeReapplying {
     func reapplyTheme() { CardChrome.reapplyTheme(to: self, tier: .overlay) }
 
     override func hitTest(_ point: NSPoint) -> NSView? { isClosing ? nil : super.hitTest(point) }
+
+    // A terminal under the card claims its whole pane for the I-beam.
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
 }
