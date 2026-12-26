@@ -37,11 +37,12 @@ final class SplitGridHoldTests {
         return (root, container)
     }
 
-    @Test func containerTornOutMidSlide_releasesTheGridHold() {
+    @Test(arguments: [false, true])
+    func containerTornOutMidSlide_releasesTheGridHold(newLeafFirst: Bool) {
         let (root, container) = makeSplit()
         var holds: [Bool] = []
         container.animateSplitIn(
-            duration: 0.28, timing: CAMediaTimingFunction(name: .easeOut),
+            newLeafFirst: newLeafFirst, duration: 0.28, timing: CAMediaTimingFunction(name: .easeOut),
             suspendGrids: { holds.append($0) })
         #expect(holds == [true], "the slide should have taken the hold")
 
@@ -53,11 +54,12 @@ final class SplitGridHoldTests {
         withExtendedLifetime(root) {}
     }
 
-    @Test func settledSlide_doesNotReleaseAgainOnTeardown() {
+    @Test(arguments: [false, true])
+    func settledSlide_doesNotReleaseAgainOnTeardown(newLeafFirst: Bool) {
         let (root, container) = makeSplit()
         var holds: [Bool] = []
         container.animateSplitIn(
-            duration: 0.28, timing: CAMediaTimingFunction(name: .easeOut),
+            newLeafFirst: newLeafFirst, duration: 0.28, timing: CAMediaTimingFunction(name: .easeOut),
             suspendGrids: { holds.append($0) })
 
         container.setRatio(0.5)

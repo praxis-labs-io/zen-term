@@ -775,7 +775,7 @@ final class PaneCanvasController: NSObject {
         if focusing { focusActivePane() }
         if !Motion.isReduceMotionEnabled(), let split = splitViewByID[newSplit] {
             split.animateSplitIn(
-                duration: Motion.pageSlideDuration, timing: Motion.landingTiming,
+                newLeafFirst: newLeafFirst, duration: Motion.pageSlideDuration, timing: Motion.landingTiming,
                 suspendGrids: { [weak self] suspended in
                     for surface in self?.allSurfaces ?? [] { surface.setSizeSyncSuspended(suspended) }
                 })
