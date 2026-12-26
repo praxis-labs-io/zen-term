@@ -36,6 +36,14 @@ enum KeepAwakeToasts {
             return ToastContent(
                 variant: .warning, title: "Keep Awake Didn't Start",
                 message: "Battery is at \(percent)%, below the \(stop)% stop.")
+        case .system:
+            return ToastContent(
+                variant: .warning, title: "Keep Awake Didn't Start",
+                message: "macOS refused to keep your Mac awake.")
+        case .display:
+            return ToastContent(
+                variant: .warning, title: "Display Can Sleep",
+                message: "macOS refused to keep it on.\nYour Mac stays awake.")
         }
     }
 

@@ -16,7 +16,9 @@ struct KeepAwakeControls {
 
     var isOn: Bool { keepAwake.isOn }
 
-    var displaySelection: Int { keepAwake.keepsDisplayOn ? 1 : 0 }
+    var displaySelection: Int {
+        (keepAwake.hold == nil ? keepAwake.keepsDisplayOn : keepAwake.holdsDisplay) ? 1 : 0
+    }
 
     var openingHighlight: Int? { !keepAwake.isOn && keepAwake.activeCount > 0 ? Self.agentsRow : nil }
 
@@ -24,7 +26,7 @@ struct KeepAwakeControls {
         let panes = keepAwake.paneHolds.here
         guard let hold = keepAwake.hold else { return KeepAwakeSummary.panesSentence(count: panes, alone: true) }
         let own = KeepAwakeSummary.sentence(
-            hold: hold, keepsDisplayOn: keepAwake.keepsDisplayOn, activeCount: keepAwake.activeCount, now: now)
+            hold: hold, keepsDisplayOn: keepAwake.holdsDisplay, activeCount: keepAwake.activeCount, now: now)
         return ([own] + [KeepAwakeSummary.panesSentence(count: panes, alone: false)].compactMap { $0 }).joined(
             separator: " ")
     }
@@ -47,7 +49,9 @@ struct KeepAwakeControls {
 
     func choose(_ index: Int) { start(Self.choices[index].until) }
 
-    func chooseDisplay(_ selection: Int) { keepAwake.setKeepsDisplayOn(selection == 1) }
+    func chooseDisplay(_ selection: Int) {
+        if let refusal = keepAwake.setKeepsDisplayOn(selection == 1) { onRefused(refusal) }
+    }
 
     var otherMachines: [KeepAwake.PaneHolds.Machine] { keepAwake.paneHolds.machines }
 

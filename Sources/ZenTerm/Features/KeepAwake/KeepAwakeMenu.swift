@@ -64,9 +64,9 @@ final class KeepAwakeMenu {
 
     private func makeForm() -> PopoverForm {
         let toggle = ToggleSwitch(isOn: controls.isOn) { [weak self] in self?.flip($0) }
-        let scope = SegmentedControl(options: KeepAwakeControls.displayOptions, fillsWidth: true) { [weak self] in
-            self?.chooseDisplay($0)
-        }
+        let scope = SegmentedControl(
+            options: KeepAwakeControls.displayOptions, notifiesOnReselect: true, fillsWidth: true
+        ) { [weak self] in self?.chooseDisplay($0) }
         shownMachines = controls.otherMachines
         endButtons = Dictionary(
             uniqueKeysWithValues: shownMachines.map { machine in

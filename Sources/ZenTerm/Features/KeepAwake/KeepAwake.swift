@@ -22,6 +22,9 @@ final class KeepAwake {
     enum Refusal: Equatable {
         case nothingWorking
         case battery(percent: Int, stop: Int)
+        case system
+        // The hold is on; only its display was refused.
+        case display
     }
 
     struct Hold: Equatable {
@@ -66,7 +69,9 @@ final class KeepAwake {
     // the holds no other request is ending.
     private var ending: [String: Int] = [:]
     private var batteryStopToast: Release?
+    // The choice, which macOS can refuse. `holdsDisplay` is what it granted.
     private(set) var keepsDisplayOn: Bool
+    private(set) var holdsDisplay = false
     var onRelease: ((Release) -> Void)?
 
     private let power: PowerAssertions
@@ -95,8 +100,6 @@ final class KeepAwake {
 
     var isOn: Bool { hold != nil || paneHolds.here > 0 }
 
-    var holdsDisplay: Bool { hold != nil && keepsDisplayOn }
-
     var activeCount: Int { count() }
 
     var battery: BatteryReading? { batterySource.reading }
@@ -107,18 +110,20 @@ final class KeepAwake {
     func start(_ until: Until? = nil, keepsDisplayOn display: Bool? = nil) -> Refusal? {
         if until == .agentsFinish, count() == 0 { return .nothingWorking }
         if let percent = percentBelowStop(), let stop = batteryStop { return .battery(percent: percent, stop: stop) }
+        let refusal = assertPower(keepingDisplayOn: display ?? keepsDisplayOn)
+        if refusal == .system { return refusal }
         if let display { keepsDisplayOn = display }
         if until != nil || hold == nil { begin(until ?? .turnedOff) }
-        applyPower()
         announce()
-        return nil
+        return refusal
     }
 
-    func setKeepsDisplayOn(_ display: Bool) {
-        guard display != keepsDisplayOn else { return }
+    @discardableResult
+    func setKeepsDisplayOn(_ display: Bool) -> Refusal? {
         keepsDisplayOn = display
-        if isOn { applyPower() }
+        let refusal = hold == nil ? nil : assertPower(keepingDisplayOn: display)
         announce()
+        return refusal
     }
 
     // Asks this Mac's server even with no hold seen yet, since its events can trail a new hold. Another machine's
@@ -132,7 +137,7 @@ final class KeepAwake {
         guard hold != nil else { return }
         cancelTimers()
         hold = nil
-        applyPower()
+        releasePower()
         announce()
     }
 
@@ -191,14 +196,18 @@ final class KeepAwake {
         }
     }
 
-    func settingsChanged() {
+    @discardableResult
+    func settingsChanged() -> Refusal? {
+        var refusal: Refusal?
         let display = settings().keepsDisplayOn
         if display != seenDisplaySetting {
             seenDisplaySetting = display
             keepsDisplayOn = display
-            if isOn { applyPower() }
+            if hold != nil { refusal = assertPower(keepingDisplayOn: display) }
         }
-        if !endBelowBatteryStop() { announce() }
+        if endBelowBatteryStop() { return nil }
+        announce()
+        return refusal
     }
 
     private func followAgents(active: Int) -> Bool {
@@ -274,18 +283,25 @@ final class KeepAwake {
     private func release(_ reason: Release) {
         cancelTimers()
         hold = nil
-        applyPower()
+        releasePower()
         announce()
         onRelease?(reason)
     }
 
     // Each machine's server asserts for its own panes' holds.
-    private func applyPower() {
-        if hold != nil {
-            power.hold(keepingDisplayOn: keepsDisplayOn)
-        } else {
-            power.release()
+    private func assertPower(keepingDisplayOn display: Bool) -> Refusal? {
+        let held = power.hold(keepingDisplayOn: display)
+        holdsDisplay = held == .macAndDisplay
+        guard held != .nothing else {
+            endOwnHold()
+            return .system
         }
+        return display && !holdsDisplay ? .display : nil
+    }
+
+    private func releasePower() {
+        power.release()
+        holdsDisplay = false
     }
 
     private func cancelTimers() {
