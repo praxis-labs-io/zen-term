@@ -34,7 +34,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
         saveShortcut: @escaping ShortcutRecorder.Save = { ShortcutWriter.save($0, to: $1, completion: $2) },
         onRun: @escaping (PaletteCommand.Action) -> Void,
         onShortcutFailed: @escaping (ToastContent) -> Void = { _ in }, presentsSample: Bool = false,
-        onDismiss: @escaping () -> Void
+        fillsInOn: MainClock? = nil, onDismiss: @escaping () -> Void
     ) {
         recorder = ShortcutRecorder(capturer: capturer, write: saveShortcut)
         self.onShortcutFailed = onShortcutFailed
@@ -48,7 +48,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
         super.init(
             placeholder: "Search commands",
             emptyText: "No matching commands",
-            presentsSample: presentsSample, onDismiss: onDismiss)
+            presentsSample: presentsSample, fillsInOn: fillsInOn, onDismiss: onDismiss)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }

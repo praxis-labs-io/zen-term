@@ -114,6 +114,13 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         let height: NSLayoutConstraint
     }
     private var laidOutRows: [LaidOutRow] = []
+    // More than the tallest list shows, so the rows still to come never change what is on screen.
+    private static let rowsAtOpen = 16
+    private static let rowsPerBatch = 12
+    private static let batchInterval: TimeInterval = 1.0 / 60
+    private var openingRows: Int?
+    private var clock: MainClock = TimerClock()
+    private var cancelFillIn: MainClock.Cancel?
     var laidOutIdentities: [AnyHashable?] { laidOutRows.map(\.id) }
     // Shown as an example with no session behind it: the height holds, no scroller or actions show and only Escape cancels.
     let presentsSample: Bool
@@ -131,7 +138,8 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     var isResizingList: Bool { listHeight.constant != requestedListHeight }
 
     init(
-        placeholder: String, emptyText: String, presentsSample: Bool = false, onDismiss: @escaping () -> Void
+        placeholder: String, emptyText: String, presentsSample: Bool = false, fillsInOn: MainClock? = nil,
+        onDismiss: @escaping () -> Void
     ) {
         self.presentsSample = presentsSample
         self.emptyLabel = EmptyStateLabel(emptyText)
@@ -210,7 +218,11 @@ class PaletteOverlay: ModalShell, ModalOverlay {
                 self, selector: #selector(settlePresentation), name: name, object: scrollView)
         }
 
-        reloadRows()
+        if let fillsInOn {
+            clock = fillsInOn
+            openingRows = Self.rowsAtOpen
+        }
+        layOutRows()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -370,6 +382,12 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     private func reloadRows(scrolls: Bool = true) {
+        cancelFillIn?()
+        openingRows = nil
+        layOutRows(scrolls: scrolls)
+    }
+
+    private func layOutRows(scrolls: Bool = true) {
         keepingGlide { fillSlide.placeInPlace { rebuildRows(scrolls: scrolls) } }
     }
 
@@ -380,31 +398,15 @@ class PaletteOverlay: ModalShell, ModalOverlay {
             if let id = row.id { reusable[id] = row }
         }
 
-        let count = numberOfRows()
+        let count = min(numberOfRows(), openingRows ?? .max)
         var next: [LaidOutRow] = []
         var arrived: [PaletteRowView] = []
         var total: CGFloat = 0
         for index in 0..<count {
             let id = rowIdentity(at: index)
-            let row: LaidOutRow
-            if let id, let reused = reusable.removeValue(forKey: id) {
-                reused.height.constant = Self.height(of: reused.view, at: index)
-                rowsStack.insertArrangedSubview(reused.view, at: index)
-                row = reused
-            } else {
-                let view = makeRow(at: index)
-                if animatesNextReload { arrived.append(view) }
-                rowsStack.insertArrangedSubview(view, at: index)
-                (view as? ListRow).map(fillSlide.adopt)
-                let heightConstraint = view.heightAnchor.constraint(equalToConstant: Self.height(of: view, at: index))
-                NSLayoutConstraint.activate([
-                    view.widthAnchor.constraint(equalTo: rowsStack.widthAnchor), heightConstraint,
-                ])
-                row = LaidOutRow(id: id, view: view, height: heightConstraint)
-            }
-            updateRow(row.view, at: index)
-            row.view.onActivate = { [weak self] in self?.clickRow { $0.activateRow(at: index) } }
-            (row.view as? ListRow)?.onPointerEnter = { [weak self] in self?.pointRow(at: index) }
+            let reused = id.flatMap { reusable.removeValue(forKey: $0) }
+            let row = layOutRow(at: index, id: id, reusing: reused)
+            if reused == nil, animatesNextReload { arrived.append(row.view) }
             next.append(row)
             total += row.height.constant
         }
@@ -427,6 +429,47 @@ class PaletteOverlay: ModalShell, ModalOverlay {
             row.wantsLayer = true
             row.layer?.opacity = 0
             Motion.fade(row, to: 1)
+        }
+    }
+
+    private func layOutRow(at index: Int, id: AnyHashable?, reusing reused: LaidOutRow?) -> LaidOutRow {
+        let row: LaidOutRow
+        if let reused {
+            reused.height.constant = Self.height(of: reused.view, at: index)
+            rowsStack.insertArrangedSubview(reused.view, at: index)
+            row = reused
+        } else {
+            let view = makeRow(at: index)
+            rowsStack.insertArrangedSubview(view, at: index)
+            (view as? ListRow).map(fillSlide.adopt)
+            let heightConstraint = view.heightAnchor.constraint(equalToConstant: Self.height(of: view, at: index))
+            NSLayoutConstraint.activate([
+                view.widthAnchor.constraint(equalTo: rowsStack.widthAnchor), heightConstraint,
+            ])
+            row = LaidOutRow(id: id, view: view, height: heightConstraint)
+        }
+        updateRow(row.view, at: index)
+        row.view.onActivate = { [weak self] in self?.clickRow { $0.activateRow(at: index) } }
+        (row.view as? ListRow)?.onPointerEnter = { [weak self] in self?.pointRow(at: index) }
+        return row
+    }
+
+    private func layOutRemainingRows(upTo limit: Int = .max) {
+        guard openingRows != nil else { return }
+        let end = min(numberOfRows(), limit)
+        for index in laidOutRows.count..<max(laidOutRows.count, end) {
+            laidOutRows.append(layOutRow(at: index, id: rowIdentity(at: index), reusing: nil))
+        }
+        if laidOutRows.count >= numberOfRows() { openingRows = nil }
+    }
+
+    // Each batch waits for a timer, so the card draws first and a keystroke lands between batches.
+    private func fillInRows() {
+        guard openingRows != nil else { return }
+        cancelFillIn = clock.schedule(after: Self.batchInterval) { [weak self] in
+            guard let self, superview != nil else { return }
+            layOutRemainingRows(upTo: laidOutRows.count + Self.rowsPerBatch)
+            fillInRows()
         }
     }
 
@@ -524,6 +567,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     private func moveSelection(_ delta: Int) {
+        layOutRemainingRows()
         let selectable = laidOutRows.indices.filter { isSelectable(at: $0) }
         guard
             let next = KeyboardFocus.step(
@@ -637,6 +681,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         super.animateIn()
         revealSelectionOnPresent()
         if !presentsSample { transition.open(shownRows()) }
+        fillInRows()
     }
 
     func takePlace(of previous: PaletteOverlay) {
@@ -644,6 +689,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         guard !Motion.isReduceMotionEnabled() else {
             previous.removeFromSuperview()
             revealSelectionOnPresent()
+            fillInRows()
             return
         }
         let height = previous.scrollView.frame.height
@@ -659,6 +705,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
             over: Motion.pageSlideDuration, timing: Motion.landingTiming)
         isSwitching = true
         if let highlight { glideSelection(fromWindow: highlight) }
+        fillInRows()
     }
 
     // Leaves only what differs between two panels, so the parts they share hold still under the dissolve.

@@ -21,9 +21,11 @@ A keypress inside a list needs none of these, so it gets an instant answer.
 | Fade | 120 ms, `easeOutTiming` | hover fills, veils, tooltips, crossfades |
 | Leave | 180 ms | drawers closing, toasts leaving, floats minimizing |
 | Travel | 200 ms | tabs, workspaces, drawers opening, splits, the sidebar, folds, the tab pill |
-| Card | 250 ms in total, with the 1.012 landing inside it | floats, docking, pane moves, Focus Mode |
+| Card | 250 ms in total, with the 1.012 landing inside it | docking, pane moves, Focus Mode |
+| Touchdown | 200 ms of travel, 320 ms in total: it arrives 2.5% large, then settles | a float opening |
+| Rise | rows move up 8 pt and across 6 pt over 200 ms, 10 ms apart and 60 ms at most | a palette opening, or taking another's place |
 | Origin | where the thing lives | floats from their button, popovers from their trigger |
-| Instant | no motion | palette rows, a list's focus or cursor fill moved by a key or the pointer |
+| Instant | no motion | a list's focus or cursor fill moved by a key or the pointer |
 
 Reduce Motion behaves as it does today.
 
@@ -44,9 +46,12 @@ Fixes come first and are on in both styles.
 5. **Move cards one way.** `FloatFlight` and `PaneSlide` share one path on `landingTiming`, with no smoothstep and
    no `easeIn`.
 6. **Fly the pane into Focus Mode.** It travels from its real frame with the card move, and nothing fades.
-7. **Answer palette keys at once.** No row stagger and no highlight glide on an arrow key.
+7. **Answer palette keys at once.** No highlight glide on an arrow key.
 8. **Grow popovers from their trigger.**
 9. **Show the next tooltip at once** while one is showing or has just closed.
+10. **Draw the command palette before its hidden rows are built.** On in both styles.
+11. **Lift palette rows in** as one opens or takes another's place.
+12. **Set a float down** once it has arrived.
 
 ## Out of scope
 

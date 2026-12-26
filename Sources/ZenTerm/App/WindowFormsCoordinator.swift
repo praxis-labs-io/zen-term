@@ -91,7 +91,7 @@ final class WindowFormsCoordinator {
             folder: owner.sessionCWD, local: owner.activeWorkspaceIsLocal, capturer: owner.keybindCapturer,
             onRun: { [weak self] action in self?.runPaletteAction(action) },
             onShortcutFailed: { [weak owner] in owner?.showToast($0) },
-            onDismiss: { [weak owner] in owner?.closeModal() }
+            fillsInOn: TimerClock(), onDismiss: { [weak owner] in owner?.closeModal() }
         )
         owner.presentModal(palette, kind: .commandPalette)
     }
