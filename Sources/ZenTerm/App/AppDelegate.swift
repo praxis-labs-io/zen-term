@@ -49,8 +49,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return !isQuitting && !onboarding.isOpen
         },
         show: { [weak self] toast in
-            guard let window = self?.controlTarget() else { return false }
-            MovedShortcuts.offer(toast, in: window.toasts) { self?.movedShortcutsNotice.settle() }
+            guard let self, let window = controlTarget(), let config = movedShortcutsNotice.heldConfig else {
+                return false
+            }
+            MovedShortcuts.offer(toast, for: config, in: window) { [weak self] in self?.movedShortcutsNotice.settle() }
             return true
         })
     private var controlResponder: ControlResponder?

@@ -7,7 +7,6 @@ final class RetiredSettingNotice {
     struct Setting {
         let shownKey: String
         let toast: ToastContent
-        var toastForConfig: (@MainActor (_ configText: String) -> ToastContent)?
         var asksUntilAnswered = false
         let isHeld: @MainActor (_ configText: String) -> Bool
     }
@@ -16,7 +15,7 @@ final class RetiredSettingNotice {
     private let defaults: UserDefaults
     private let canShow: () -> Bool
     private let show: (ToastContent) -> Bool
-    private var heldConfig: String?
+    private(set) var heldConfig: String?
     private var launchWindowsOpen = false
     private var shownThisLaunch = false
 
@@ -67,7 +66,7 @@ final class RetiredSettingNotice {
     }
 
     private func surface() {
-        guard let heldConfig, canShow(), show(setting.toastForConfig?(heldConfig) ?? setting.toast) else { return }
+        guard heldConfig != nil, canShow(), show(setting.toast) else { return }
         shownThisLaunch = true
         if !setting.asksUntilAnswered { defaults.set(true, forKey: setting.shownKey) }
     }

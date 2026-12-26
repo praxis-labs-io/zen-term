@@ -69,6 +69,17 @@ import WorktreeKit
                         ("Worktree", worktreePrompt()),
                         ("Unsaved changes", .unsavedChanges),
                     ]),
+                section(
+                    "Confirm cards: shortcuts",
+                    [
+                        (
+                            "Default shortcuts changed",
+                            MovedShortcuts.prompt(
+                                MovedShortcuts.changes(
+                                    for: "", typeable: MovedShortcuts.typeableChords(canType: { _ in true }),
+                                    keymap: KeymapDefaults.map))
+                        )
+                    ]),
             ]
         }
 

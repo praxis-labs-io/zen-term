@@ -93,38 +93,35 @@ final class MovedShortcutsTests {
             ])
     }
 
-    private func message(_ configText: String) -> [String] {
+    private func changes(_ configText: String) -> [ShortcutChange] {
         let config = GeneralConfigParser.parse(configText, fallback: .builtIn)
-        return MovedShortcuts.message(for: configText, typeable: everyChord, keymap: config.keymap)
-            .split(separator: "\n").map(String.init)
+        return MovedShortcuts.changes(for: configText, typeable: everyChord, keymap: config.keymap)
     }
 
-    @Test func theMessageSaysWhatMovedTabsBefore() {
+    private func change(_ action: ReservedChord, in configText: String) -> ShortcutChange? {
+        changes(configText).first { $0.action == action }
+    }
+
+    @Test func eachChangeShowsTheOldKeysAndTheNew() {
+        #expect(changes("").count == 11)
         #expect(
-            message("") == [
-                "⌘[ and ⌘] now switch panes.", "⌘⇧[ and ⌘⇧] now switch tabs.",
-                "⌘⌥[ and ⌘⌥] now switch machines.", "They used to move tabs.",
-                "⌘N now opens a workspace.", "⌘⇧N now opens a window.", "⌘⏎ now splits a pane.",
-                "⌘⇧. now dismisses a notice.",
-            ])
+            change(.prevTab, in: "")
+                == ShortcutChange(
+                    action: .prevTab, old: Chord(command: true, key: "["),
+                    new: Chord(command: true, shift: true, key: "[")))
+        #expect(change(.newWorkspace, in: "")?.new == Chord(command: true, key: "n"))
+        #expect(change(.fillScreen, in: "") != nil)
+        #expect(change(.fillScreen, in: "")?.new == nil)
     }
 
-    @Test func theMessageLeavesOutShortcutsTheConfigNames() {
-        let panesNamed = message("keybind = prev_pane=ctrl+h\nkeybind = next_pane=ctrl+l\n")
-        #expect(panesNamed.first == "⌘⇧[ and ⌘⇧] now switch tabs.")
-        #expect(!panesNamed.contains { $0.contains("panes") })
+    @Test func aShortcutTheConfigNamesIsNoChange() {
+        #expect(change(.prevPane, in: "keybind = prev_pane=ctrl+h\n") == nil)
+        #expect(change(.nextPane, in: "keybind = prev_pane=ctrl+h\n") != nil)
     }
 
-    @Test func theMessageReadsTheLiveShortcut() {
-        let floatHoldsOne = message("float = title:Dev command:run key:cmd+[\n")
-        #expect(floatHoldsOne.first == "⌘] now switches panes.")
-
-        let machinesMoved = message("keybind = prev_machine=ctrl+1\nkeybind = next_machine=ctrl+2\n")
-        #expect(machinesMoved.contains("No shortcut moves tabs now."))
-
-        let returnTaken = message("keybind = toggle_focus_mode=cmd+enter\n")
-        #expect(!returnTaken.contains { $0.contains("⌘⏎") || $0.contains("fills the screen") })
-        let splitMoved = message("keybind = split_best_fit=ctrl+1\n")
-        #expect(splitMoved.contains("No shortcut fills the screen now."))
+    @Test func aChangeShowsNoNewKeysWhenTheConfigTookThem() {
+        let config = "float = title:Dev command:run key:cmd+shift+n\n"
+        #expect(change(.newWindow, in: config)?.old == Chord(command: true, key: "n"))
+        #expect(change(.newWindow, in: config)?.new == nil)
     }
 }

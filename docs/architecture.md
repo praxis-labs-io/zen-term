@@ -1519,7 +1519,8 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   `ConfigWriter` keeps it.
 - **A default shortcut that moved is offered back.** `MovedShortcuts` is a `RetiredSettingNotice` for the
   default shortcuts of v2.1.0 and earlier that moved since, and it asks at each launch until it is answered.
-  A launch with no saved window frame is a new install, so it asks nothing. Keep Old Shortcuts adds
+  A launch with no saved window frame is a new install, so it asks nothing. Review opens a confirm card
+  listing each old and new key, and its Keep Old Shortcuts adds
   `keybind` lines, skips any action or chord the config names and any chord the keyboard cannot type, and
   unbinds a default that loses its chord.
 - **Writers go through `ConfigFileIO`:** never treat an unreadable file as empty, and

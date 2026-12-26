@@ -2,6 +2,7 @@ import AppKit
 
 final class ConfirmCard: ModalShell, ModalOverlay {
     static let width: CGFloat = 300
+    static let shortcutsWidth: CGFloat = 380
 
     private let onConfirm: () -> Void
     private let start: ConfirmPrompt.Start
@@ -9,36 +10,40 @@ final class ConfirmCard: ModalShell, ModalOverlay {
 
     private let header: ModalHeader
     private let messageLabel = NSTextField(labelWithString: "")
-    private let checklist: ConfirmCardChecklist?
+    private let details: NSView?
     private let cancelButton: AppButton
     private let confirmButton: AppButton
 
     convenience init(_ prompt: ConfirmPrompt, onCancel: @escaping () -> Void, onConfirm: @escaping () -> Void) {
         let message: String
-        let checklist: ConfirmCardChecklist?
+        let details: NSView?
+        var width = Self.width
         switch prompt.body {
-        case .message(let text): (message, checklist) = (text, nil)
-        case .checklist(let items): (message, checklist) = ("", ConfirmCardChecklist(items: items))
+        case .message(let text): (message, details) = (text, nil)
+        case .checklist(let items): (message, details) = ("", ConfirmCardChecklist(items: items))
+        case .shortcuts(let changes):
+            (message, details) = ("", ConfirmCardShortcuts(changes: changes))
+            width = Self.shortcutsWidth
         }
         self.init(
-            title: prompt.title, message: message, checklist: checklist, cancelLabel: prompt.cancelLabel,
+            title: prompt.title, message: message, details: details, width: width, cancelLabel: prompt.cancelLabel,
             confirmLabel: prompt.confirmLabel, confirmVariant: prompt.confirmVariant, start: prompt.start,
             onCancel: onCancel, onConfirm: onConfirm)
     }
 
     private init(
-        title: String, message: String, checklist: ConfirmCardChecklist?, cancelLabel: String,
+        title: String, message: String, details: NSView?, width: CGFloat, cancelLabel: String,
         confirmLabel: String, confirmVariant: AppButton.Variant, start: ConfirmPrompt.Start,
         onCancel: @escaping () -> Void,
         onConfirm: @escaping () -> Void
     ) {
-        self.checklist = checklist
+        self.details = details
         self.onConfirm = onConfirm
         self.start = start
         header = ModalHeader(title: title)
         cancelButton = AppButton(title: cancelLabel, variant: .secondary)
         confirmButton = AppButton(title: confirmLabel, variant: confirmVariant)
-        super.init(width: Self.width, onCancel: onCancel)
+        super.init(width: width, onCancel: onCancel)
         embed(buildContent(message: message))
     }
 
@@ -100,7 +105,7 @@ final class ConfirmCard: ModalShell, ModalOverlay {
 
         let footer = ModalActionBar(trailing: [cancelButton, confirmButton])
 
-        let content = NSStackView(views: [header, checklist ?? messageLabel, footer])
+        let content = NSStackView(views: [header, details ?? messageLabel, footer])
         content.orientation = .vertical
         content.alignment = .leading
         content.spacing = ChromeMetrics.Spacing.modalSectionGap
