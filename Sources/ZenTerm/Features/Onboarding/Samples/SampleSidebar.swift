@@ -61,7 +61,7 @@ final class SampleSidebar: NSView {
                 for (index, machine) in machines.enumerated() {
                     above = add(
                         machine.rows, titled: machine.name, machine: machine.name, below: above ?? topAnchor,
-                        gap: index == 0 ? gap + SidebarView.captionHeight : ChromeMetrics.Spacing.s4)
+                        gap: index == 0 ? gap + SidebarView.nestedSectionsTop : ChromeMetrics.Spacing.s4)
                 }
             }
         }

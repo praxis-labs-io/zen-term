@@ -159,6 +159,7 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
     }
 
     func showUpdateEntry(_ entry: UpdateEntryPoint?) {
+        updateSlot.edgeInsets.top = entry == nil ? 0 : SidebarFooter.glyphInset
         updateSlot.edgeInsets.bottom = entry == nil ? 0 : ChromeMetrics.Spacing.s8
         guard let entry else {
             let removesFocus = rows.updateCard?.holdsKeyboardFocus == true

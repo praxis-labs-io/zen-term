@@ -735,7 +735,7 @@ final class SidebarController {
                     isFolded: scope == .all && folded.contains(head.machine),
                     state: head.state, addsWorkspace: head.addsWorkspace, notice: head.notice, action: head.action,
                     rows: rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine))
-            }, scoped: scope != .all)
+            })
         var leadRows: [SidebarRowItem] = []
         var headings: [Int: String] = [:]
         for head in heads {
