@@ -14,6 +14,7 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
     // Every other side moved inward with the card and took the window's gutter along; the top edge stays put.
     private(set) var contentTop: NSLayoutConstraint?
     private(set) var isFloating = false
+    private var togglePins: [NSLayoutConstraint] = []
 
     init(
         onPalette: @escaping () -> Void, onSettings: @escaping () -> Void, onToggle: @escaping () -> Void,
@@ -35,7 +36,7 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
             outline.translatesAutoresizingMaskIntoConstraints = false
             outline.isHidden = true
         }
-        for child in [cardFill, rows, updateSlot, footer, toggle, cardEdge] as [NSView] { addSubview(child) }
+        for child in [cardFill, rows, updateSlot, footer, cardEdge] as [NSView] { addSubview(child) }
         let contentTop = rows.topAnchor.constraint(equalTo: topAnchor)
         self.contentTop = contentTop
         NSLayoutConstraint.activate(
@@ -52,15 +53,33 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
             rows.leadingAnchor.constraint(equalTo: leadingAnchor),
             contentTop,
             rows.bottomAnchor.constraint(equalTo: bottomAnchor),
-            toggle.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarFooter.toggleInset),
-            toggle.centerYAnchor.constraint(equalTo: bottomAnchor, constant: -TabBarView.chipBandInset),
-            footer.leadingAnchor.constraint(equalTo: toggle.trailingAnchor, constant: SidebarFooter.spacing),
-            footer.centerYAnchor.constraint(equalTo: toggle.centerYAnchor),
+            footer.centerYAnchor.constraint(equalTo: bottomAnchor, constant: -TabBarView.chipBandInset),
             updateSlot.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarView.padding),
             updateSlot.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SidebarView.padding),
-            updateSlot.bottomAnchor.constraint(equalTo: toggle.topAnchor),
+            updateSlot.bottomAnchor.constraint(equalTo: footer.topAnchor),
         ])
         rows.limitContent(above: updateSlot.topAnchor)
+        placeToggle(for: GeneralConfig.current.tabBarPosition)
+    }
+
+    // The footer leads with the toggle, or beside a tab bar at the top the toggle sits next to Settings.
+    func placeToggle(for position: GeneralConfig.TabBarPosition) {
+        NSLayoutConstraint.deactivate(togglePins)
+        switch position {
+        case .bottom:
+            addSubview(toggle, positioned: .below, relativeTo: cardEdge)
+            togglePins = [
+                toggle.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarFooter.toggleInset),
+                toggle.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
+                footer.leadingAnchor.constraint(equalTo: toggle.trailingAnchor, constant: SidebarFooter.spacing),
+            ]
+        case .top:
+            togglePins =
+                rows.addToWindowButtonStrip(toggle) + [
+                    footer.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarFooter.toggleInset)
+                ]
+        }
+        NSLayoutConstraint.activate(togglePins)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -153,6 +172,19 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
         updateSlot.addArrangedSubview(card)
         card.widthAnchor.constraint(equalTo: updateSlot.widthAnchor).isActive = true
         rows.updateCard = card
+    }
+
+    // Beside a tab bar at the top the window buttons stay put, so the controls crossing them on a slide fade.
+    func fadeWindowButtonStrip(appearing: Bool) {
+        for button in [toggle, rows.settingsButton] {
+            button.layer?.opacity = appearing ? 0 : 1
+            Motion.fade(
+                button, to: appearing ? 1 : 0, duration: appearing ? Motion.pageSlideDuration : Motion.fadeDuration)
+        }
+    }
+
+    func settleWindowButtonStrip() {
+        for button in [toggle, rows.settingsButton] { button.layer?.opacity = 1 }
     }
 
     // The window keeps a toggle of its own for the collapsed sidebar, so only one of the two is ever on screen.

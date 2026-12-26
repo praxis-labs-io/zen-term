@@ -32,6 +32,7 @@ struct GeneralConfigFieldCoverageTests {
         "machineTiles": (.live(.chromeLayout), { $0.machineTiles.toggle() }),
         "machineTileTitles": (.live(.chromeLayout), { $0.machineTileTitles.toggle() }),
         "paneHeaders": (.live(.chromeLayout), { $0.paneHeaders.toggle() }),
+        "tabBarPosition": (.live(.chromeLayout), { $0.tabBarPosition = .top }),
         "agentProcesses": (.live(.chromeLayout), { $0.agentProcesses.toggle() }),
         "reduceMotion": (.live(.motion), { $0.reduceMotion = .on }),
         "iconStyle": (.live(.iconStyle), { $0.iconStyle = .neutral }),

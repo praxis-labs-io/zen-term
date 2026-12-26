@@ -22,7 +22,8 @@ final class ToastPresenter {
     }
 
     init(
-        host: NSView, below: NSView? = nil, floor: NSLayoutYAxisAnchor? = nil, topInset: CGFloat,
+        host: NSView, below: NSView? = nil, ceiling: NSLayoutYAxisAnchor? = nil, floor: NSLayoutYAxisAnchor? = nil,
+        topInset: CGFloat,
         trailingInset: CGFloat, dismissAfter: TimeInterval = Motion.Linger.toast,
         isPresent: @escaping () -> Bool = { true }, clock: MainClock = TimerClock()
     ) {
@@ -38,7 +39,7 @@ final class ToastPresenter {
         NSLayoutConstraint.activate([
             pile.topAnchor.constraint(equalTo: document.topAnchor, constant: topInset),
             pile.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -trailingInset),
-            viewport.topAnchor.constraint(equalTo: host.topAnchor),
+            viewport.topAnchor.constraint(equalTo: ceiling ?? host.topAnchor),
             viewport.bottomAnchor.constraint(equalTo: floor ?? host.bottomAnchor),
             viewport.trailingAnchor.constraint(equalTo: host.trailingAnchor),
             viewport.widthAnchor.constraint(equalTo: document.widthAnchor),

@@ -368,7 +368,10 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     private func home(of spec: ToolFloat?, pane: SurfaceID?) -> FloatHome? {
-        if let spec { return toolHome(spec.id).map { FloatHome(view: $0, edge: .above) } }
+        if let spec {
+            let edge: FloatHome.Edge = GeneralConfig.current.tabBarPosition == .top ? .below : .above
+            return toolHome(spec.id).map { FloatHome(view: $0, edge: edge) }
+        }
         return pane.flatMap(paneHome).map { FloatHome(view: $0, edge: .trailing) }
     }
 

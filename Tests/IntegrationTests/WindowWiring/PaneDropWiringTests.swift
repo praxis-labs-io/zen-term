@@ -55,7 +55,7 @@ final class PaneDropWiringTests: WindowTestCase {
         XCTAssertEqual(tiled(tab), [panes[1], panes[0]])
     }
 
-    func test_aPaneCardUnderTheTitlebar_isCoveredByAViewThatRefusesTheWindowMove() throws {
+    func test_aPaneCardOrTabChipUnderTheTitlebar_isCoveredByAViewThatRefusesTheWindowMove() throws {
         let (c, _) = try makeWindow()
         let contentView = try XCTUnwrap(c.window.contentView)
         let frameView = try XCTUnwrap(contentView.superview)
@@ -65,25 +65,31 @@ final class PaneDropWiringTests: WindowTestCase {
         let panel = PanelHostView(content: NSView(), header: header, onFocusRequest: {})
         panel.frame = NSRect(x: 300, y: contentView.bounds.maxY - 308, width: 400, height: 300)
         contentView.addSubview(panel)
+        let chip = TerminalTabChip(
+            id: TabID(99), index: 1, onClick: {}, onClose: {}, onDoubleClick: {}, directory: { nil })
+        chip.frame = NSRect(x: 800, y: contentView.bounds.maxY - TabChip.height, width: 120, height: TabChip.height)
+        contentView.addSubview(chip)
 
         c.window.update()
 
         XCTAssertTrue(c.window.isMovable)
         XCTAssertTrue(c.window.isMovableByWindowBackground)
-        let card = panel.convert(panel.bounds, to: nil)
-        let covering: () -> [TitlebarStillView] = {
+        let covering: (NSRect) -> [TitlebarStillView] = { card in
             frameView.descendants(ofType: TitlebarStillView.self).filter {
                 let covered = $0.convert($0.bounds, to: nil)
                 return covered.minX == card.minX && covered.maxX == card.maxX && covered.maxY == card.maxY
                     && covered.height > 0
             }
         }
-        XCTAssertEqual(covering().count, 1)
-        XCTAssertEqual(covering().first?.mouseDownCanMoveWindow, false)
+        for view in [panel, chip] {
+            let card = view.convert(view.bounds, to: nil)
+            XCTAssertEqual(covering(card).count, 1)
+            XCTAssertEqual(covering(card).first?.mouseDownCanMoveWindow, false)
 
-        panel.removeFromSuperview()
-        c.window.update()
+            view.removeFromSuperview()
+            c.window.update()
 
-        XCTAssertTrue(covering().isEmpty)
+            XCTAssertTrue(covering(card).isEmpty)
+        }
     }
 }
