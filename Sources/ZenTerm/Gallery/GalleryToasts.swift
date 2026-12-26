@@ -93,6 +93,7 @@ import WorktreeKit
                         KeepAwakeToasts.ended(.timeUp(60 * 60), panesHolding: 1),
                         KeepAwakeToasts.refused(.battery(percent: 8, stop: 10)),
                         KeepAwakeToasts.refused(.nothingWorking),
+                        KeepAwakeToasts.refused(.system), KeepAwakeToasts.refused(.display),
                         KeepAwakeToasts.endFailed(machine: "air"),
                     ]
                 ),

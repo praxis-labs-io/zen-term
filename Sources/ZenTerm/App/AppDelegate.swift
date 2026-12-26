@@ -315,7 +315,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 let change = ConfigChange.from(note)
                 self.configApplier.apply(change)
                 if change.contains(.theme) { self.applyThemeAppearance() }
-                if change.contains(.keepAwake) { self.keepAwake.settingsChanged() }
+                if change.contains(.keepAwake), let refusal = self.keepAwake.settingsChanged() {
+                    self.announce(KeepAwakeToasts.refused(refusal))
+                }
             }
         }
 
