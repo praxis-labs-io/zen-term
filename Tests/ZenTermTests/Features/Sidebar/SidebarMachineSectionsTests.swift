@@ -469,4 +469,38 @@ final class SidebarMachineSectionsTests {
         #expect(sections.map(\.chevronForTesting.isHidden) == [true])
         #expect(sidebar.view.rowsForTesting.map { $0.tooltip?.shortcutForTesting } == ["⌘⌃1", "⌘⌃2"])
     }
+
+    @Test func aRestoredMachineScope_waitsForItsMachineToConnect() {
+        let workspaces = [Self.workspace(1, on: nil), Self.workspace(2, on: "air")]
+        sidebar.restoreScope(.machine("id-air"))
+
+        render([workspaces[0]], machines: [])
+        #expect(sections.map(\.machine) == [nil])
+
+        render(workspaces, machines: [Machine(id: "id-air", name: "air", state: .unreachable)])
+        #expect(sections.map(\.machine) == [nil, "id-air"])
+        #expect(sidebar.chosenScope == .machine("id-air"))
+
+        render(workspaces, machines: [air])
+        #expect(sections.map(\.machine) == ["id-air"])
+    }
+
+    @Test func pickingAMachineTile_reportsTheChoiceOnce_andAllMachinesReplacesItWhileTheMachineIsOffline() {
+        let workspaces = [Self.workspace(1, on: nil), Self.workspace(2, on: "air")]
+        var chosen: [SidebarMachineScope] = []
+        sidebar.onScopeChosen = { [unowned self] in chosen.append(self.sidebar.chosenScope) }
+        render(workspaces, machines: [air])
+        sidebar.renderAgents([])
+
+        sidebar.view.machineViews.select(2)
+        sidebar.view.machineViews.select(2)
+        #expect(chosen == [.machine("id-air")])
+
+        render(workspaces, machines: [Machine(id: "id-air", name: "air", state: .unreachable)])
+        sidebar.view.machineViews.select(0)
+        render(workspaces, machines: [air])
+
+        #expect(chosen == [.machine("id-air"), .all])
+        #expect(sections.map(\.machine) == [nil, "id-air"])
+    }
 }

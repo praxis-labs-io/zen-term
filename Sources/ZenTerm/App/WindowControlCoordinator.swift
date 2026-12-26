@@ -668,7 +668,8 @@ final class WindowControlCoordinator {
 
     func layoutView(address: (TerminalSurface) -> String?) -> LayoutViewMemory.Window {
         LayoutViewMemory.Window(
-            frame: owner.layoutFrame, sidebarDocked: owner.sidebar.isDocked, activeWorkspace: owner.activeWorkspace.key,
+            frame: owner.layoutFrame, sidebarDocked: owner.sidebar.isDocked,
+            machineScope: owner.sidebar.chosenScope, activeWorkspace: owner.activeWorkspace.key,
             workspaces: owner.workspaces.filter(\.isRecordedInLayout).map { workspace in
                 LayoutViewMemory.Workspace(
                     key: workspace.key, activeTab: workspace.activeID.flatMap { workspace.controller($0)?.key },

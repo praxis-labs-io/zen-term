@@ -69,6 +69,8 @@ final class SidebarController {
     private var entries: [SidebarEntry] = []
     private var heads: [SidebarSectionItem] = []
     private var scope = SidebarMachineScope.all
+    // The tile last picked. It outlives its machine going offline, while `scope` shows All Machines.
+    private(set) var chosenScope = SidebarMachineScope.all
     private var appearanceObserver: NSObjectProtocol?
     private var foldObserver: NSObjectProtocol?
     private var renderedRows: [SidebarRowItem] = []
@@ -85,6 +87,7 @@ final class SidebarController {
     let folds: SidebarFolds
     private let agentFolds: SidebarFolds
     var onFoldsChanged: () -> Void = {}
+    var onScopeChosen: () -> Void = {}
     var onLeave: () -> Void = {}
     var onFocusChanged: () -> Void = {}
     var onJump: (SurfaceID) -> Void = { _ in }
@@ -155,7 +158,9 @@ final class SidebarController {
         view.onAddOnMachine = { [weak self] in self?.onAddOnMachine($0) }
         view.machineViews.onAction = { [weak self] in self?.onMachineAction($0) }
         view.machineViews.onSelect = { [weak self] next in
-            guard let self, scope != next else { return }
+            guard let self else { return }
+            choose(next)
+            guard scope != next else { return }
             showScope(next) {
                 self.renderRows()
                 self.renderAgents(self.agents)
@@ -541,6 +546,20 @@ final class SidebarController {
         }
     }
 
+    private func choose(_ next: SidebarMachineScope) {
+        guard next != chosenScope else { return }
+        chosenScope = next
+        onScopeChosen()
+    }
+
+    func restoreScope(_ saved: SidebarMachineScope) {
+        chosenScope = saved
+    }
+
+    private var availableScope: SidebarMachineScope {
+        GeneralConfig.current.machineTiles ? chosenScope.validated(in: heads) : .all
+    }
+
     private func showScope(_ next: SidebarMachineScope, _ change: () -> Void) {
         guard next != scope else { return change() }
         let forward = tileOrder(of: next) > tileOrder(of: scope)
@@ -573,7 +592,7 @@ final class SidebarController {
         #if DEBUG
             heads = SidebarFakeMachines.adding(to: heads)
         #endif
-        showScope(scope.validated(in: heads)) {
+        showScope(availableScope) {
             renderEntries(
                 of: order, workspaces: workspaces, active: active, machines: machines, headsChanged: heads != previous)
         }
@@ -907,7 +926,7 @@ final class SidebarController {
 
     func reapplyChromeLayout() {
         if heads.count > 1 {
-            if !GeneralConfig.current.machineTiles { scope = .all }
+            scope = availableScope
             renderRows()
             renderAgents(agents)
         }

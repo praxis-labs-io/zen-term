@@ -11,6 +11,7 @@ nonisolated struct LayoutRestore {
     struct Window {
         let frame: CGRect?
         let sidebarDocked: Bool?
+        let machineScope: SidebarMachineScope?
         let workspaces: [RestoredWorkspace]
         let activeWorkspace: Int
     }
@@ -174,7 +175,7 @@ nonisolated struct LayoutRestore {
             guard !members.isEmpty else { continue }
             windows.append(
                 Window(
-                    frame: view.frame, sidebarDocked: view.sidebarDocked,
+                    frame: view.frame, sidebarDocked: view.sidebarDocked, machineScope: view.machineScope,
                     workspaces: members.compactMap { member in byKey[member.key].map { restored($0, member) } },
                     activeWorkspace: members.firstIndex { $0.key == view.activeWorkspace } ?? 0))
         }
@@ -183,7 +184,7 @@ nonisolated struct LayoutRestore {
             let last = windows.popLast()
             windows.append(
                 Window(
-                    frame: last?.frame, sidebarDocked: last?.sidebarDocked,
+                    frame: last?.frame, sidebarDocked: last?.sidebarDocked, machineScope: last?.machineScope,
                     workspaces: (last?.workspaces ?? []) + unplaced, activeWorkspace: last?.activeWorkspace ?? 0))
         }
         self.windows = windows

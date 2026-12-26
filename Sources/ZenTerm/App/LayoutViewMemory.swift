@@ -11,6 +11,7 @@ final class LayoutViewMemory {
     nonisolated struct Window: Codable, Equatable {
         let frame: CGRect?
         let sidebarDocked: Bool
+        var machineScope: SidebarMachineScope?
         let activeWorkspace: UUID?
         let workspaces: [Workspace]
     }
