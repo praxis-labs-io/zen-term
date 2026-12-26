@@ -75,7 +75,8 @@ enum Motion {
     }
 
     static func springScaleFade(
-        _ view: NSView, appearing: Bool, resuming: (transform: CATransform3D, opacity: Float)? = nil,
+        _ view: NSView, appearing: Bool, from origin: CGPoint? = nil,
+        resuming: (transform: CATransform3D, opacity: Float)? = nil,
         completion: (() -> Void)? = nil
     ) {
         view.wantsLayer = true
@@ -86,7 +87,9 @@ enum Motion {
         }
 
         let shownTransform = CATransform3DIdentity
-        let hiddenTransform = centeredScale(entranceScale, in: layer.bounds)
+        let pivot = style == .optimized ? origin : nil
+        let hiddenTransform =
+            pivot.map { scale(entranceScale, about: $0) } ?? centeredScale(entranceScale, in: layer.bounds)
         let targetTransform = appearing ? shownTransform : hiddenTransform
         let targetOpacity: Float = appearing ? 1 : 0
 
@@ -484,11 +487,13 @@ enum Motion {
 
     /// Independent of `anchorPoint`, which AppKit may put at the center or a corner.
     static func centeredScale(_ scale: CGFloat, in bounds: CGRect) -> CATransform3D {
-        let cx = bounds.midX
-        let cy = bounds.midY
-        var t = CATransform3DMakeTranslation(cx, cy, 0)
+        self.scale(scale, about: CGPoint(x: bounds.midX, y: bounds.midY))
+    }
+
+    private static func scale(_ scale: CGFloat, about pivot: CGPoint) -> CATransform3D {
+        var t = CATransform3DMakeTranslation(pivot.x, pivot.y, 0)
         t = CATransform3DScale(t, scale, scale, 1)
-        return CATransform3DTranslate(t, -cx, -cy, 0)
+        return CATransform3DTranslate(t, -pivot.x, -pivot.y, 0)
     }
 
     static func loop(_ layer: CALayer, keyPath: String, from start: CGFloat, to end: CGFloat) {
