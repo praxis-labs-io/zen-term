@@ -1,4 +1,4 @@
-enum SidebarMachineScope: Equatable {
+nonisolated enum SidebarMachineScope: Codable, Equatable {
     case all
     case machine(String?)
 
@@ -6,15 +6,16 @@ enum SidebarMachineScope: Equatable {
         self == .all || self == .machine(id)
     }
 
-    func agents(in items: [SidebarAgentItem]) -> [SidebarAgentItem] {
+    @MainActor func agents(in items: [SidebarAgentItem]) -> [SidebarAgentItem] {
         guard self != .all else { return items }
         return AgentGroups.make(items, machines: []).first { includes($0.machine) }?.items ?? []
     }
 
-    func validated(in heads: [SidebarSectionItem]) -> Self {
-        guard heads.count > 1, heads.contains(where: { includes($0.machine) && !$0.isOffline }) else {
-            return .all
-        }
-        return self
+    // Returning to a picked machine removes rows, so it waits for a dial to succeed and for the sidebar to be out of use.
+    @MainActor func shown(after current: Self, in heads: [SidebarSectionItem], isSidebarInUse: Bool) -> Self {
+        guard heads.count > 1, let head = heads.first(where: { self == .machine($0.machine) }), !head.isOffline
+        else { return .all }
+        guard current != self else { return self }
+        return head.state != .connecting && !isSidebarInUse ? self : .all
     }
 }

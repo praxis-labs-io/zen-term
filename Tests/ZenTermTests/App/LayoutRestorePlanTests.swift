@@ -80,7 +80,7 @@ final class LayoutRestorePlanTests: XCTestCase {
                 frame: nil, sidebarDocked: true, activeWorkspace: nil,
                 workspaces: [LayoutViewMemory.Workspace(key: UUID(), activeTab: nil, tabs: [])]),
             LayoutViewMemory.Window(
-                frame: nil, sidebarDocked: false, activeWorkspace: a.key,
+                frame: nil, sidebarDocked: false, machineScope: .machine("id-air"), activeWorkspace: a.key,
                 workspaces: [LayoutViewMemory.Workspace(key: a.key, activeTab: nil, tabs: [])]),
         ]
 
@@ -89,6 +89,7 @@ final class LayoutRestorePlanTests: XCTestCase {
         XCTAssertEqual(restore.windows.count, 1)
         XCTAssertEqual(restore.windows.first?.workspaces.map(\.layout), [a, b])
         XCTAssertEqual(restore.windows.first?.sidebarDocked, false)
+        XCTAssertEqual(restore.windows.first?.machineScope, .machine("id-air"))
     }
 
     func test_aWindowsWorkspacesFollowTheDocumentsOrder_overTheOrderThisMacLastShowed() throws {

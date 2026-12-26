@@ -813,6 +813,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let wc = WindowController(
             contentRect: rect, initialCWD: initialCWD, terminalServer: terminalServer,
             sidebarDocked: restoring?.sidebarDocked)
+        if let scope = restoring?.machineScope { wc.sidebar.restoreScope(scope) }
+        wc.sidebar.onScopeChosen = { [weak wc] in wc?.onLayoutChanged?() }
         wc.keybindCapturer = keys
         wc.keyModeHost = keys
         wc.onAppGlobalCommand = { [weak self] chord in self?.route(chord, in: self?.keyController()) }

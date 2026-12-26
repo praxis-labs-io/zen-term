@@ -53,6 +53,26 @@ final class LayoutViewMemoryTests: XCTestCase {
         XCTAssertEqual(remembered, keyed)
     }
 
+    func test_eachMachineScopeSurvivesARelaunch_andViewStateSavedWithoutOneStillReads() throws {
+        let scopes: [SidebarMachineScope?] = [.all, .machine(nil), .machine("id-air"), nil]
+        let windows = scopes.map {
+            LayoutViewMemory.Window(
+                frame: nil, sidebarDocked: true, machineScope: $0, activeWorkspace: nil, workspaces: [])
+        }
+        LayoutViewMemory(defaults: defaults).remember(windows)
+
+        guard case .keyed(let remembered) = LayoutViewMemory(defaults: defaults).saved else {
+            return XCTFail("the keyed view state was not read")
+        }
+        XCTAssertEqual(remembered, windows)
+
+        defaults.set(Data(#"[{"sidebarDocked":true,"workspaces":[]}]"#.utf8), forKey: LayoutViewMemory.key)
+        guard case .keyed(let older) = LayoutViewMemory(defaults: defaults).saved else {
+            return XCTFail("the older view state was not read")
+        }
+        XCTAssertEqual(older.map(\.machineScope), [nil])
+    }
+
     func test_schemaOneViewStateConvertsAgainstTheDocument_droppingWorkspacesAndTabsItNoLongerHolds() throws {
         let kept = LayoutDocument.Tab(
             key: UUID(), name: nil,
