@@ -6,6 +6,12 @@ extension Notification.Name {
 }
 
 final class SettingsMachinesSection: EditingSettingsSection {
+    // Where the section lands once it is on screen. A nil machine to edit is this Mac.
+    enum Opening {
+        case focus(String)
+        case edit(String?)
+    }
+
     var landing: SettingsLanding { .machines }
     var rows: [SettingsRowDescription] { Self.rowDescriptions }
     static let rowDescriptions = [
@@ -20,7 +26,7 @@ final class SettingsMachinesSection: EditingSettingsSection {
     var isBusy: Bool { editor?.isBusy ?? adding?.isBusy ?? false }
     var editingMachineID: String? { editingOriginID }
     var onDetailChromeChange: (() -> Void)?
-    var initialFocus: String?
+    var opening: Opening?
     private var adding: MachineSetupOverlay?
     private var local: MachineAppearanceFields?
     private var localStops: [NSView] {
@@ -76,7 +82,7 @@ final class SettingsMachinesSection: EditingSettingsSection {
         }
         observeMachines()
         populate()
-        focusInitialStop()
+        land()
         let host = NSView()
         host.translatesAutoresizingMaskIntoConstraints = false
         detailHost = host
@@ -142,10 +148,16 @@ final class SettingsMachinesSection: EditingSettingsSection {
         editor?.reapplyTheme()
     }
 
-    private func focusInitialStop() {
-        guard let initialFocus else { return }
-        self.initialFocus = nil
-        DispatchQueue.main.async { [weak self] in self?.focus(initialFocus) }
+    private func land() {
+        guard let opening else { return }
+        self.opening = nil
+        DispatchQueue.main.async { [weak self] in
+            switch opening {
+            case .focus(let id): self?.focus(id)
+            case .edit(let id?): self?.edit(id)
+            case .edit(nil): self?.editLocal()
+            }
+        }
     }
 
     private func observeMachines() {
