@@ -188,23 +188,35 @@ public final class TerminalServer {
         report(foregrounds[address], to: ghostty)
         let snapshotEpoch = watchEpoch
         Task {
-            let attaches: Bool
-            var recorded: ServerTerminal?
+            let lookup: Result<ServerTerminal, Error>
             do {
                 try await connection.connect()
                 watchTerminals()
-                recorded = try await connection.terminal(address)
-                attaches = recorded?.isLive == true || recorded?.endedForGood == true
-            } catch ServerError.refused(kind: "not_found", _, _) {
-                attaches = false
+                lookup = .success(try await connection.terminal(address))
             } catch {
-                Log.warning("server terminal \(address) not checked, attaching anyway: \(error)", category: .surface)
-                attaches = true
+                lookup = .failure(error)
             }
-            if let recorded, recorded.isLive {
-                noteLiveTerminal(recorded, at: address, ifWatchUnchangedSince: snapshotEpoch)
-            }
-            guard attaches else {
+            switch Self.preAttachCourse(for: lookup) {
+            case .attach(let recorded):
+                if case .failure(let error) = lookup {
+                    Log.warning(
+                        "server terminal \(address) not checked, attaching anyway: \(error)", category: .surface)
+                }
+                if let recorded, recorded.isLive {
+                    noteLiveTerminal(recorded, at: address, ifWatchUnchangedSince: snapshotEpoch)
+                }
+                let fresh =
+                    startingFreshWhenGone ? replacement(for: config, labels: labels, onLaunch: onFreshLaunch) : nil
+                let rerunning = rerun.map { rerun in
+                    { () async -> Replacement? in
+                        guard let config = await rerun() else { return nil }
+                        return self.replacement(for: config, labels: labels, onLaunch: onFreshLaunch)
+                    }
+                }
+                launched(
+                    address, size: recorded.map { ($0.columns, $0.rows) }, in: link, config: config, isReattach: true,
+                    fresh: fresh, rerun: rerunning)
+            case .startFresh:
                 Log.info("\(pane): server terminal \(address) is gone, starting a fresh one", category: .surface)
                 guard links[link.key] === link, let surface = link.surface else {
                     return settle(.failed, pane: pane, detail: "its pane closed")
@@ -219,19 +231,51 @@ public final class TerminalServer {
                 }
                 clearPreAttachAgent(of: link)
                 let current = labels.merging(link.relabels) { $1 }
-                return start(surface, config, labels: current, relaunching: true, onStart: { onFreshLaunch?(config) })
-            }
-            let fresh = startingFreshWhenGone ? replacement(for: config, labels: labels, onLaunch: onFreshLaunch) : nil
-            let rerunning = rerun.map { rerun in
-                { () async -> Replacement? in
-                    guard let config = await rerun() else { return nil }
-                    return self.replacement(for: config, labels: labels, onLaunch: onFreshLaunch)
+                start(surface, config, labels: current, relaunching: true, onStart: { onFreshLaunch?(config) })
+            case .removed:
+                clearPreAttachAgent(of: link)
+                let rerunConfig = startingFreshWhenGone ? await rerun?() : nil
+                guard links[link.key] === link, let surface = link.surface else {
+                    return settle(.failed, pane: pane, detail: "its pane closed")
                 }
+                link.address = nil
+                forget(link)
+                onAddressesChanged?()
+                guard let rerunConfig else {
+                    settle(link, .closed, detail: "\(address) ended before it attached")
+                    surface.delegate?.surfaceDidExit(surface, code: nil)
+                    return
+                }
+                let current = labels.merging(link.relabels) { $1 }
+                start(
+                    surface, rerunConfig, labels: current, relaunching: true,
+                    onStart: { onFreshLaunch?(rerunConfig) })
             }
-            launched(
-                address, size: recorded.map { ($0.columns, $0.rows) }, in: link, config: config, isReattach: true,
-                fresh: fresh, rerun: rerunning)
         }
+    }
+
+    enum PreAttachCourse: Equatable {
+        case attach(ServerTerminal?)
+        case startFresh
+        case removed
+    }
+
+    static func preAttachCourse(for lookup: Result<ServerTerminal, Error>) -> PreAttachCourse {
+        switch lookup {
+        case .success(let recorded):
+            return (recorded.isLive || recorded.endedForGood) ? .attach(recorded) : .startFresh
+        case .failure(ServerError.refused(kind: "not_found", _, removed: true)):
+            return .removed
+        case .failure(ServerError.refused(kind: "not_found", _, _)):
+            return .startFresh
+        case .failure:
+            return .attach(nil)
+        }
+    }
+
+    static func attachRefusalEndedForGood(kind: String, removed: Bool) -> Bool? {
+        if kind == "not_found" { return removed }
+        return kind == "finished" ? nil : false
     }
 
     /// Sets `labels` on the terminal `surface` shows, or is starting, keeping its other labels. A replacement of that
@@ -280,14 +324,15 @@ public final class TerminalServer {
         terminals.filter(\.isLive).map { LiveTerminal(address: $0.address, cwd: $0.cwd, labels: $0.labels) }
     }
 
-    /// The session's running terminals and the ones that ended for good, read in one listing, and its machines. Each
-    /// live terminal's labels, on any reachable machine, go to the pane that reattaches to it, before its attach.
+    /// The session's running terminals and the ones that ended for good, read from the server's in-memory event
+    /// snapshot with no wait on added machines, and its machines. Each live terminal's labels, on this machine and
+    /// any already-mirrored one, go to the pane that reattaches to it, before its attach.
     public func relaunchTerminals() async throws -> RelaunchTerminals {
         try await connection.connect()
         watchTerminals()
         let snapshotEpoch = watchEpoch
-        let (listed, machines, renames) = try await Self.listedTogether(
-            terminals: { [connection] in try await connection.terminals(includingFinished: true) },
+        let (listed, machines, renames) = try await Self.relaunchSnapshot(
+            snapshot: { [connection] in try await connection.watchedSnapshot() },
             machines: { [connection] in
                 do {
                     return try await connection.machines()
@@ -315,21 +360,28 @@ public final class TerminalServer {
             machines: machines.map { _ in self.machines })
     }
 
-    // A rename between the two reads would name an ended terminal by a name its machine no longer answers to. Past the
-    // last relist, the renames still unsettled move the listing's addresses to the final names.
-    static func listedTogether<Listing>(
-        terminals: () async throws -> Listing, machines: () async -> [ServerMachine]?
-    ) async throws -> (Listing, [ServerMachine]?, MachineRenames) {
+    // A snapshot carrying machines reads both under one server lock; an older server without them falls back to paired
+    // reads so a rename between them never leaves an ended terminal under its old name.
+    static func relaunchSnapshot(
+        snapshot: () async throws -> ServerSnapshot, machines: () async -> [ServerMachine]?
+    ) async throws -> (terminals: [ServerTerminal], machines: [ServerMachine]?, renames: MachineRenames) {
+        let initial = try await snapshot()
+        if let listedMachines = initial.machines {
+            return (initial.terminals, listedMachines, MachineRenames(from: [], to: []))
+        }
         let names = { (listed: [ServerMachine]?) in listed.map { $0.map { [$0.id, $0.name] } } }
         var before = await machines()
         var attempt = 1
         while true {
-            let listed = try await terminals()
+            let snap = try await snapshot()
+            if let listedMachines = snap.machines {
+                return (snap.terminals, listedMachines, MachineRenames(from: [], to: []))
+            }
             let after = await machines()
             guard attempt < relistLimit, names(after) != names(before) else {
                 let renames = MachineRenames(
                     from: (before ?? []).map(Machine.init), to: (after ?? []).map(Machine.init))
-                return (listed, after, renames)
+                return (snap.terminals, after, renames)
             }
             before = after
             attempt += 1
@@ -744,27 +796,34 @@ public final class TerminalServer {
                     attachment.detach()
                     try? await Task.sleep(nanoseconds: UInt64(Self.resizeSettle * 1_000_000_000))
                 }
-            } catch ServerError.refused(let kind, _, _)
+            } catch ServerError.refused(let kind, _, let removed)
                 where isReattach && link.awaitsRelaunchOutcome && fresh != nil && Self.goneKinds.contains(kind)
             {
                 var request = fresh
-                if kind == "finished" {
+                let endedForGood: Bool
+                if let known = Self.attachRefusalEndedForGood(kind: kind, removed: removed) {
+                    endedForGood = known
+                } else {
                     do {
-                        if try await connection.terminal(target).endedForGood {
-                            clearPreAttachAgent(of: link)
-                            request = await rerun?()
-                            guard links[link.key] === link else {
-                                return settle(link, .failed, detail: "its pane closed while \(address) attached")
-                            }
-                            if request == nil {
-                                settle(link, .closed, detail: "\(address) ended before it attached")
-                                return await finishedBeforeAttach(target, in: link)
-                            }
-                        }
+                        endedForGood = try await connection.terminal(target).endedForGood
                     } catch let error as ServerError where Self.isWaitedOut(error) {
                         await waitOutLinkDown(link, attempt: &linkDownAttempt)
                         continue
-                    } catch {}
+                    } catch {
+                        endedForGood = false
+                    }
+                }
+                if endedForGood {
+                    clearPreAttachAgent(of: link)
+                    request = await rerun?()
+                    guard links[link.key] === link else {
+                        return settle(link, .failed, detail: "its pane closed while \(address) attached")
+                    }
+                    if request == nil {
+                        settle(link, .closed, detail: "\(address) ended before it attached")
+                        if kind == "not_found" { return ended(link, TerminalEnding(reason: "removed")) }
+                        return await finishedBeforeAttach(target, in: link)
+                    }
                 }
                 clearPreAttachAgent(of: link)
                 guard let request, let terminal = await run(request, inPlaceOf: address, in: link) else { return }
@@ -776,6 +835,9 @@ public final class TerminalServer {
             } catch ServerError.refused(kind: "finished", _, _) {
                 settle(link, isReattach ? .closed : .failed, detail: "\(address) ended before it attached")
                 return await finishedBeforeAttach(target, in: link)
+            } catch ServerError.refused(kind: "not_found", _, removed: true) {
+                settle(link, isReattach ? .closed : .failed, detail: "\(address) ended before it attached")
+                return ended(link, TerminalEnding(reason: "removed"))
             } catch let error as ServerError where Self.isWaitedOut(error) {
                 guard links[link.key] === link else {
                     return settle(link, .failed, detail: "its pane closed while \(address) attached")

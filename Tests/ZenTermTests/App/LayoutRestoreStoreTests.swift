@@ -51,6 +51,19 @@ struct LayoutRestoreStoreTests {
         #expect(LayoutRestore.addressesMissing(from: listed, in: document(core: "old")).isEmpty)
     }
 
+    @Test func addressesMissingLeavesOutAnotherMachinesTerminals() {
+        let tab = Doc.Tab(
+            key: UUID(), name: nil,
+            panes: .split(axis: .vertical, ratio: 0.5, a: .leaf(at("t1")), b: .leaf(at("work-dev/t7"))),
+            drawers: Doc.Drawers(bottom: at("t3"), right: at("omakase-xps/t9")), floats: [])
+        let workspace = Doc.Workspace(
+            key: UUID(), folder: "/", configured: false, name: nil, pinnedName: nil, worktree: nil,
+            tabs: [tab])
+        let listed = RelaunchTerminals(live: running("t1"), core: "same")
+
+        #expect(LayoutRestore.addressesMissing(from: listed, in: Doc(workspaces: [workspace], core: "same")) == ["t3"])
+    }
+
     @Test func aPaneWhoseTerminalTheServerRemovedCloses() throws {
         let restore = LayoutRestore(
             document: document(core: "same"), live: running("t1"), removed: ["t2"], core: "same", views: [],
