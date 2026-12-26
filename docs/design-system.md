@@ -367,7 +367,7 @@ Scroll mode names itself in the header: the chip turns to `ProcessIcon.scrollMod
 
 A dot is a `StateDot`: blocked reads `blocked`, done `done`, idle muted ink, live `accent`, warning (Keep Awake near its battery stop on the collapsed sidebar's toggle, and a critical update on its update button) `warning`, working `working`. It is never a ring. Under Reduce Motion a spinning `Spinner` shows a still dot in its role instead: working for an agent, live for loading. A sidebar workspace or worktree row shows a blocked or done dot in the Agents rows' trailing column, and its hover ＋ replaces it. An Agents row centers its chip, dot or spinner on the title's line, and its workspace line starts with the title's text (`ListRow.Content.leadingOnTitleLine`). A nested Agents row's chip starts where its parent's title does (`ListRow.Nesting.underTitle`), one step per level.
 
-A boxed input (a text field, a text area, a picker) takes its rest fill and border from `FieldChrome`.
+A boxed input (a text field, a text area, a picker) takes its rest fill and border from `FieldChrome`. A name edited in place (`InlineRenameField`, the collapsed sidebar's search) draws no box of its own: the tab, row or pill around it is the box.
 
 A picker that reads as a label at rest takes the plain anchor (`PickerAnchor.Style.plain`), as the collapsed sidebar's workspace name does: no box or chevron, the mono caption face, clear at rest, `fill(.hover)` under the pointer and `fill(.active)` while its list is open. Its fill bleeds `PopoverPicker.plainBleed` past the text, so the text holds still. A list that names rows of different widths can widen its card to its widest row, capped (`ListPopover`'s `fitsRowsUpTo`).
 
