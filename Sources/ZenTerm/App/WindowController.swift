@@ -576,14 +576,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func searchSelection() {
-        guard let target = modeTarget else { return }
-        guard let selected = target.surface.copySelection(),
-            !selected.isEmpty
-        else { return }
+        guard let target = modeTarget, let selected = target.surface.selectedText else { return }
         search.begin(surface: target.surface, panel: target.host, seed: selected)
     }
 
-    private var modeTarget: (surface: TerminalSurface, host: TerminalModeHost)? {
+    private lazy var terminalMenu = TerminalMenu(window: self)
+
+    var modeTarget: (surface: TerminalSurface, host: TerminalModeHost)? {
         if floats.isOpen { return floats.shownTarget }
         guard let panel = activeController?.focusedScrollTarget else { return nil }
         return (panel.surface, panel.panel)
@@ -595,11 +594,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     // Not the pasteboard: ghostty's `paste_from_selection` means the X11 selection clipboard, which macOS lacks.
     private func pasteSelection() {
-        guard let target = modeTarget else { return }
-        guard let selected = target.surface.copySelection(),
-            !selected.isEmpty
-        else { return }
-        target.surface.paste(selected)
+        guard let surface = modeTarget?.surface, let selected = surface.selectedText else { return }
+        surface.paste(selected)
     }
 
     private func report(_ surface: TerminalSurface, _ event: SurfaceEvent) {
@@ -612,8 +608,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .search(let event):
             search.handle(event, from: surface, panel: modeTarget?.host)
         case .recordLoaded(let id, let record): attentionCoordinator.recordLoaded(id, record)
-        case .openRemotePage(let link): OpenPages.open(link, clickedIn: surface, of: self)
+        case .openRemotePage(let link): OpenPages.open(link.url, on: link.machine, clickedIn: surface, of: self)
         case .openRemoteFile(let link): remoteFileOpener?.open(link) { [weak self] in self?.showToast($0) }
+        case .menuWanted(let point, let link):
+            guard let target = modeTarget, target.surface === surface else { return }
+            terminalMenu.open(on: surface, in: target.host, at: point, link: link)
         case .heldLink(let link): HeldLinkPrompt.present(link, in: self, remoteFiles: remoteFileOpener)
         }
     }
@@ -1873,11 +1872,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func runningNamesInWindow() -> [String] { controlCoordinator.runningNamesInWindow() }
 
     @objc func copy(_ sender: Any?) {
-        guard !isConfirmOpen, !isModalOverlayOpen, let text = editSurface?.copySelection(), !text.isEmpty else {
-            return
-        }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        guard !isConfirmOpen, !isModalOverlayOpen, let text = editSurface?.selectedText else { return }
+        PaneMenu.copy(text)
     }
     @objc func paste(_ sender: Any?) {
         guard !isConfirmOpen, !isModalOverlayOpen, let surface = editSurface else { return }

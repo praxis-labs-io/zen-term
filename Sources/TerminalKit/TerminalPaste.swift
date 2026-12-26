@@ -25,6 +25,11 @@ public enum TerminalPaste: Equatable {
         }
     }
 
+    /// Whether `pasteboard` offers anything a paste could take. Reads only its types, so macOS never asks about it.
+    public static func isOffered(by pasteboard: NSPasteboard) -> Bool {
+        pasteboard.availableType(from: [.string, .fileURL, .png, .tiff]) != nil
+    }
+
     /// The text a paste types: each item's file URL as a shell-escaped full path, else its string, joined by
     /// spaces. Leaves out a path with a control character. Nil when no item has either.
     public static func text(_ pasteboard: NSPasteboard) -> String? {

@@ -75,6 +75,7 @@
 2 Tests/IntegrationTests/Terminal/GhosttyGridTests.swift
 1 Tests/IntegrationTests/Terminal/GhosttyHostViewAccessibilityTests.swift
 1 Tests/IntegrationTests/Terminal/GhosttyProgramExitMarkTests.swift
+1 Tests/IntegrationTests/Terminal/GhosttySecondaryClickTests.swift
 2 Tests/IntegrationTests/Terminal/GhosttyShiftEnterEncodingTests.swift
 3 Tests/IntegrationTests/Terminal/OrphanWatcherTests.swift
 3 Tests/IntegrationTests/Terminal/ShellIntegrationParityTests.swift
@@ -94,6 +95,7 @@
 2 Tests/IntegrationTests/WindowWiring/NavDragWiringTests.swift
 6 Tests/IntegrationTests/WindowWiring/PaletteKeyWiringTests.swift
 2 Tests/IntegrationTests/WindowWiring/PaneDropWiringTests.swift
+1 Tests/IntegrationTests/WindowWiring/PaneMenuWiringTests.swift
 3 Tests/IntegrationTests/WindowWiring/QuitConfirmTests.swift
 2 Tests/IntegrationTests/WindowWiring/QuitKeyTests.swift
 2 Tests/IntegrationTests/WindowWiring/RowMenuWiringTests.swift

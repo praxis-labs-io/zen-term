@@ -1332,6 +1332,14 @@ final class TabController: NSObject {
             onControl: { [weak self] in self?.handle($0, at: edge) })
         header.showNotices(of: surface)
         header.onDrag = { [weak self] in self?.dragDrawer(edge, $0, at: $1) }
+        PaneMenu.attach(to: header) { [weak self, weak surface] header in
+            PaneMenu.groups(
+                of: header, lead: [PaneMenu.copyPath(surface?.currentDirectory)],
+                movePane: { [weak self] in
+                    self?.focusDrawer(edge)
+                    self?.onHeaderControl?(.movePaneTo)
+                })
+        }
         let panel = PanelHostView(
             content: surface.view,
             header: header,
@@ -2081,6 +2089,9 @@ extension TabController: TerminalSurfaceDelegate {
     }
     func surface(_ s: TerminalSurface, heldLink link: HeldLink) {
         relay(s, .heldLink(link))
+    }
+    func surface(_ s: TerminalSurface, wantsMenuAt point: CGPoint, link: TerminalLink?) {
+        relay(s, .menuWanted(at: point, link: link))
     }
     func surface(_ s: TerminalSurface, scrollPositionDidChange position: TerminalScrollPosition) {
         relay(s, .scrollPosition(position))

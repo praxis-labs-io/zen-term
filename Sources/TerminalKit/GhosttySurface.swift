@@ -581,6 +581,12 @@ final class GhosttySurface: NSObject, TerminalSurface {
 
     func reportFocusWanted() { delegate?.surfaceWantsFocus(self) }
 
+    // A pane that already has the keyboard is not asked for again, since taking focus ends scroll mode and its selection.
+    func reportMenuWanted(at point: CGPoint, link: TerminalLink?) {
+        if !isFocused { reportFocusWanted() }
+        delegate?.surface(self, wantsMenuAt: point, link: link)
+    }
+
     // Child exit and selection changes go out a turn later: one frees the surface mid-tick, one holds the grid's lock.
     func handle(_ action: ghostty_action_s) -> Bool {
         guard closer == nil else { return false }

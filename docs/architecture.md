@@ -44,6 +44,11 @@ Contract details that are not decoration:
   `interrupt()` asks the server (`terminal.interrupt`) or signals the direct pty's group.
 - **`surfaceDidFailToStart` is delivered asynchronously**, never inside `start`, so a
   consumer has finished wiring the surface first.
+- **`surface(_:wantsMenuAt:link:)` is a right-click the program left.** A program that tracks the
+  mouse takes its right-click, and nothing is reported. ⇧ opens the menu over one that has not
+  claimed Shift, and a ⌃-click opens it while no program tracks the mouse. The surface asks for
+  focus first unless it has it. The link is a `TerminalLink`, whose `open(from:)` runs the checks a
+  ⌘-click does.
 - **`disposition(of:)` asks the backend what it would do with a chord.** It takes a
   `TerminalKey` (keyCode, modifiers, unshifted codepoint, typed text), not an
   `NSEvent`, because both callers ask about a chord nobody pressed. Both spellings
@@ -273,6 +278,10 @@ fixtures live in `ZenTermAppTestSupport`.
   characters, or a link that names nothing are refused with a toast. In a pane on another
   machine, a program's file link must name that machine, its name must not launch or script,
   and the confirm hands it to `RemoteFileOpener`.
+- **A right-click looks for its link the way ⌘ does.** `CapturedLinkPointer.link(at:restoring:)` reports the
+  pointer under ⌘, or ⌘⇧ while the mouse is captured, reads the hover, and puts the pointer back. A hover
+  carries text and no `OSC8` mark, so `TerminalLink` counts a link as found in the text only when it is a
+  path the screen shows under the pointer (`ShownLink`). Every other link is judged as a program's.
 - **No per-pane user variable.** `OSC 1337 SetUserVar` is unimplemented upstream. Pane
   signals ride the nav socket (`$ZEN_SOCK`, `$ZEN_PANE`).
 - **Scrolling is whole-cell.** No config or shader changes it, and momentum phase is
@@ -1221,6 +1230,10 @@ New modal surfaces compose the existing primitives.
 - **Secondary click:** a right-click or ⌃-click on a `ControlView` calls `onSecondaryClick` with the pointer's
   position in the window. With no handler a right-click climbs to the view around the control and a ⌃-click is a
   click. A subclass that overrides `mouseDown` returns early when `takesSecondaryClick(_:)` is true.
+- **Pane menus:** a right-click on a terminal opens `TerminalMenu`, and one on a pane's header opens the header's
+  menu (`PaneMenu.attach`), which moves no focus. Both take their pane items from `PaneMenu`, which offers a
+  control only while the header does and runs it through the header, so it acts on that pane. A terminal item
+  focuses its pane again if focus moved while the menu was open.
 - **Keyboard model:** ↑/↓ between rows, ←/→ within a row, Return advances, ⌘Return
   submits, Esc cancels. A card with a single field (rename) submits on Return. Every card is fully
   operable without a mouse.

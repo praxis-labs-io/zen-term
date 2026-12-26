@@ -384,6 +384,14 @@ final class PaneCanvasController: NSObject {
         header.showNotices(of: surface)
         header.linkState = surface.linkState
         header.sizeOwner = surface.sizeOwner
+        PaneMenu.attach(to: header) { [weak self, weak surface] header in
+            PaneMenu.groups(
+                of: header, lead: [PaneMenu.copyPath(surface?.currentDirectory ?? self?.cwdByLeaf[id])],
+                movePane: { [weak self] in
+                    self?.focus(id)
+                    self?.onHeaderControl?(.movePaneTo)
+                })
+        }
         host.backgroundOverride = surface.backgroundOverride
         hostByLeaf[id] = host
         refreshHeaderControls(of: id, host)
@@ -1216,6 +1224,9 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
     }
     func surface(_ s: TerminalSurface, heldLink link: HeldLink) {
         onSurfaceEvent?(s, .heldLink(link))
+    }
+    func surface(_ s: TerminalSurface, wantsMenuAt point: CGPoint, link: TerminalLink?) {
+        onSurfaceEvent?(s, .menuWanted(at: point, link: link))
     }
     func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String] {
         guard let id = leafID(of: s) else { return [:] }
