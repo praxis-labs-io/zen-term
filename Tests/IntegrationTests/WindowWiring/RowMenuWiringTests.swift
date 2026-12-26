@@ -36,7 +36,7 @@ struct RowMenuWiringTests {
             keys.setKeymap([newTab: .newTab, Chord(command: true, control: true, key: "w"): .closeWorkspace])
             let typedClose = TypedKey.chord("w", [.command, .control], keyCode: 13)
             let typedNewTab = TypedKey.chord("t", .command, keyCode: 17)
-            func type(_ key: TypedKey, isARepeat: Bool = false) throws {
+            @MainActor func type(_ key: TypedKey, isARepeat: Bool = false) throws {
                 let event = try key.event(windowNumber: window.windowNumber, isARepeat: isARepeat)
                 if let kept = keys.route(event) { window.firstResponder?.keyDown(with: kept) }
             }
