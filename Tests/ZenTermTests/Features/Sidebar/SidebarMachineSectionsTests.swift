@@ -175,6 +175,19 @@ final class SidebarMachineSectionsTests {
         #expect(sidebar.view.rowsForTesting.map(\.titleForTesting) == ["repo 1", "repo 2"])
     }
 
+    @Test func renameRevealsTheTargetWorkspaceInAFoldedMachineWithoutActivatingIt() {
+        let local = Self.workspace(1, on: nil)
+        let remote = Self.workspace(2, on: "air")
+        render([local, remote], machines: [air], active: local)
+        folds.setFolded(true, air.id)
+        #expect(folds.isFolded(air.id))
+
+        sidebar.beginRename(remote.id, placeholder: remote.givenName) { _ in }
+
+        #expect(!folds.isFolded(air.id))
+        #expect(activated.isEmpty)
+    }
+
     private func air(_ state: TerminalKit.Machine.State) -> TerminalKit.Machine {
         TerminalKit.Machine(id: "id-air", name: "air", state: state)
     }

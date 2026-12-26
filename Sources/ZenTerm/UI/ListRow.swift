@@ -127,6 +127,43 @@ class ListRow: ControlView, ThemeReapplying {
     private let stack = NSStackView()
     // Kept across rebuilds, so a row that re-renders on hover keeps the label its layout and callers hold.
     private let titleLabel = NSTextField(labelWithString: "")
+    private var renameField: InlineRenameField?
+
+    var isRenamingTitle: Bool { renameField != nil }
+
+    func beginRenamingTitle(placeholder: String, onFinish: @escaping (String?, Bool) -> Void) {
+        if let renameField { return renameField.focus() }
+        hideTooltip()
+        let field = InlineRenameField(
+            title: title, placeholder: placeholder, font: titleLabel.font, alignment: .left
+        ) { [weak self] name, refocus in
+            guard let self else { return }
+            self.renameField?.removeFromSuperview()
+            self.renameField = nil
+            self.titleLabel.alphaValue = 1
+            onFinish(name, refocus)
+        }
+        renameField = field
+        titleLabel.alphaValue = 0
+        addSubview(field, positioned: .above, relativeTo: nil)
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        field.focus()
+    }
+
+    func cancelRenamingTitle() { renameField?.cancel() }
+
+    override func layout() {
+        super.layout()
+        guard let renameField else { return }
+        var frame = titleLabel.convert(titleLabel.bounds, to: self)
+        let trailing = stack.views(in: .trailing).first
+        let end = trailing.map { $0.convert($0.bounds, to: self).minX - stack.spacing } ?? stack.frame.maxX
+        frame.size.width = max(frame.width, end - frame.minX)
+        renameField.frame = frame
+    }
+
+    func hitsRenameField(_ view: NSView) -> Bool { renameField.map(view.isDescendant) == true }
     // Sits after the title and its suffix on the title's first baseline, so it must report one.
     private let titleAccessory: NSView?
     // Kept across rebuilds too, or a theme change restarts its animation from the first frame.
@@ -205,6 +242,7 @@ class ListRow: ControlView, ThemeReapplying {
     func reapplyTheme() {
         rebuild()
         refreshFill()
+        renameField?.reapplyTheme()
     }
 
     func centerOnTitleLine(_ views: [NSView]) {
@@ -558,7 +596,9 @@ class ListRow: ControlView, ThemeReapplying {
 
     private func hideTooltip() { TooltipPresenter.shared.hide(for: self) }
 
-    override func pointerDidArrive() { hoverTooltip?.show(from: self) }
+    override func pointerDidArrive() {
+        if !isRenamingTitle { hoverTooltip?.show(from: self) }
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

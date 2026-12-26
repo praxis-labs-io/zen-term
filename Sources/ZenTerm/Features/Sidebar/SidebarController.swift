@@ -527,6 +527,7 @@ final class SidebarController {
         let handBackFocus = restoringFocus && view.hasFocus
         if hasTabBarAtTop { column.fadeWindowButtonStrip(appearing: false) }
         isRevealed = false
+        view.cancelRename()
         revealHoldsFocus = false
         revealID &+= 1
         let id = revealID
@@ -639,6 +640,25 @@ final class SidebarController {
                 name: parent.title, pinnedName: nil, folder: nil, number: nil, isActive: false, isConfigured: true,
                 isWorktreeRemoved: false, machine: machine)
         }
+    }
+
+    func beginRename(_ id: WorkspaceID, placeholder: String, onSubmit: @escaping (String) -> Void) {
+        let row = SidebarRowID.workspace(id)
+        guard let entry = entries.first(where: { $0.row == row }) else { return }
+        if !scope.includes(entry.machine) {
+            showScope(.all) {
+                renderRows()
+                renderAgents(agents)
+            }
+        }
+        if scope == .all, let head = heads.first(where: { $0.machine == entry.machine }), let key = head.foldKey,
+            folds.isFolded(key, state: head.state)
+        {
+            folds.setFolded(false, key, state: head.state)
+        }
+        if !isShown { reveal() }
+        guard isShown else { return }
+        view.beginRename(row, placeholder: placeholder, onSubmit: onSubmit)
     }
 
     var hasFocus: Bool { view.hasFocus }

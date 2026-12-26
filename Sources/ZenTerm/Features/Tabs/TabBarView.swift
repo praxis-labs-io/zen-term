@@ -42,6 +42,15 @@ final class TabBarView: NSView, ThemeReapplying {
     private var lastItems: [TabBarItem] = []
     var onDrag: ((TabID, DragHandle.Phase, NSPoint) -> Void)?
 
+    var isRenaming: Bool { chips.contains(where: \.isRenaming) }
+
+    func beginRename(_ id: TabID, placeholder: String, onFinish: @escaping (String?, Bool) -> Void) {
+        guard let chip = chips.first(where: { $0.id == id }) else { return }
+        layoutSubtreeIfNeeded()
+        scrollView.reveal(chip)
+        chip.beginRename(placeholder: placeholder, onFinish: onFinish)
+    }
+
     init(
         onSelect: @escaping (TabID) -> Void,
         onClose: @escaping (TabID) -> Void,
@@ -122,7 +131,10 @@ final class TabBarView: NSView, ThemeReapplying {
             next.append(chip)
             if item.isActive { activeChip = chip }
         }
-        for view in reusable.values { view.removeFromSuperview() }
+        for chip in reusable.values {
+            chip.cancelRename()
+            chip.removeFromSuperview()
+        }
         chips = next
         layoutChips()
 
