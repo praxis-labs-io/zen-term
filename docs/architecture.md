@@ -46,8 +46,7 @@ Contract details that are not decoration:
   consumer has finished wiring the surface first.
 - **`surface(_:wantsMenuAt:link:)` is a right-click the program left.** A program that tracks the
   mouse takes its right-click, and nothing is reported. ⇧ opens the menu over one that has not
-  claimed Shift, and a ⌃-click opens it while no program tracks the mouse. In an agent's pane both
-  open the menu with no ⇧ (`surfaceMenuComesBeforeProgram`). The surface asks for
+  claimed Shift, and a ⌃-click opens it while no program tracks the mouse. The surface asks for
   focus first unless it has it. The link is a `TerminalLink`, whose `open(from:)` runs the checks a
   ⌘-click does.
 - **`disposition(of:)` asks the backend what it would do with a chord.** It takes a

@@ -729,9 +729,6 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) { relay(s, .openRemoteFile(link)) }
     func surface(_ s: TerminalSurface, wantsToOpenRemotePage link: RemoteWebLink) { relay(s, .openRemotePage(link)) }
     func surface(_ s: TerminalSurface, heldLink link: HeldLink) { relay(s, .heldLink(link)) }
-    func surfaceMenuComesBeforeProgram(_ s: TerminalSurface) -> Bool {
-        surfaceID(of: s).flatMap { program?($0, s) }?.isAgent == true
-    }
     func surface(_ s: TerminalSurface, wantsMenuAt point: CGPoint, link: TerminalLink?) {
         relay(s, .menuWanted(at: point, link: link))
     }

@@ -581,8 +581,6 @@ final class GhosttySurface: NSObject, TerminalSurface {
 
     func reportFocusWanted() { delegate?.surfaceWantsFocus(self) }
 
-    var menuComesBeforeProgram: Bool { delegate?.surfaceMenuComesBeforeProgram(self) == true }
-
     // A pane that already has the keyboard is not asked for again, since taking focus ends scroll mode and its selection.
     func reportMenuWanted(at point: CGPoint, link: TerminalLink?) {
         if !isFocused { reportFocusWanted() }

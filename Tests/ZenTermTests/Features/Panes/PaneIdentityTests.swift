@@ -1,6 +1,4 @@
-import TerminalKit
 import XCTest
-import ZenTermTestSupport
 
 @testable import ZenTerm
 
@@ -66,14 +64,5 @@ final class PaneIdentityTests: XCTestCase {
     func test_aTabWithNoTitle_readsItsFolder() {
         XCTAssertEqual(tab(""), "zen-term")
         XCTAssertEqual(PaneIdentity.tabTitle(title: nil, directory: nil), "shell")
-    }
-
-    func test_onlyAnAgentsProgramIsAnAgent() {
-        let surface = RecordingSurface()
-        let agents = ["claude", "codex", "vim", "tmux"].filter { program in
-            surface.foreground = ForegroundProgram(pid: 1, name: program, argv: [program])
-            return PaneIdentity.running(in: surface).isAgent
-        }
-        XCTAssertEqual(agents, ["claude", "codex"])
     }
 }

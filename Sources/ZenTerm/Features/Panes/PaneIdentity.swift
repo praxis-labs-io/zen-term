@@ -7,14 +7,10 @@ enum PaneIdentity {
     struct Running: Equatable {
         var process: ProcessIcon
         var name: String
-        var isAgent = false
     }
 
     static func running(in surface: TerminalSurface) -> Running {
-        let name = programName(in: surface)
-        return Running(
-            process: ProcessIcon.running(in: surface), name: name,
-            isAgent: AgentRoster.agentName(launching: name, listed: GeneralConfig.current.listedAgents) != nil)
+        Running(process: ProcessIcon.running(in: surface), name: programName(in: surface))
     }
 
     static func header(named name: String?, running: Running, directory: URL?) -> PaneHeader.Content {
