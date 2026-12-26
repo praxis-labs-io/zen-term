@@ -30,7 +30,7 @@ final class SegmentedControl: ControlView, ThemeReapplying {
 
     init(
         options: [String], selectedIndex: Int = 0, notifiesOnReselect: Bool = false, fillsWidth: Bool = false,
-        onChange: @escaping (Int) -> Void
+        preview: ((Int) -> NSView)? = nil, onChange: @escaping (Int) -> Void
     ) {
         self.optionTitles = options
         self.fillsWidth = fillsWidth
@@ -50,7 +50,9 @@ final class SegmentedControl: ControlView, ThemeReapplying {
         layer?.insertSublayer(selectedSurface, at: 0)
 
         segments = options.enumerated().map { index, title in
-            Segment(title: title, centersTitle: fillsWidth) { [weak self] in self?.select(index) }
+            Segment(title: title, preview: preview?(index), centersTitle: fillsWidth) { [weak self] in
+                self?.select(index)
+            }
         }
         var leading = leadingAnchor
         var leadingInset = Self.inset
@@ -176,7 +178,7 @@ private final class Segment: ControlView {
         }
     }
 
-    init(title: String, centersTitle: Bool, onPress: @escaping () -> Void) {
+    init(title: String, preview: NSView?, centersTitle: Bool, onPress: @escaping () -> Void) {
         label = NSTextField(labelWithString: title)
         self.onPress = onPress
         super.init(frame: .zero)
@@ -184,25 +186,34 @@ private final class Segment: ControlView {
         layer?.cornerRadius = ChromeMetrics.Radius.capsule(ChromeMetrics.Height.sm)
         translatesAutoresizingMaskIntoConstraints = false
         label.font = ChromeType.font(.small, weight: .semibold)
-        label.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(label)
+        let content: NSView
+        if let preview {
+            let stack = NSStackView(views: [preview, label])
+            stack.spacing = ChromeMetrics.Spacing.s4
+            stack.alignment = .centerY
+            content = stack
+        } else {
+            content = label
+        }
+        content.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(content)
         setAccessibilityElement(true)
         setAccessibilityRole(.radioButton)
         setAccessibilityLabel(title)
         let inset = ChromeMetrics.Spacing.controlInset
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.sm),
-            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            content.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         NSLayoutConstraint.activate(
             centersTitle
                 ? [
-                    label.centerXAnchor.constraint(equalTo: centerXAnchor),
-                    label.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: inset),
+                    content.centerXAnchor.constraint(equalTo: centerXAnchor),
+                    content.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: inset),
                 ]
                 : [
-                    label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
-                    label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
+                    content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
+                    content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
                 ])
         restyle()
     }
