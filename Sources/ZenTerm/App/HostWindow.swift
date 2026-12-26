@@ -263,7 +263,7 @@ final class HostWindow: NSWindow {
         coveredViews = views
         let band = titlebarContainer.bounds
         let covered = views.filter { !$0.isHiddenOrHasHiddenAncestor }
-            .map { titlebarContainer.convert($0.bounds, from: $0).intersection(band) }
+            .map { titlebarContainer.convert($0.titlebarCoveredRect, from: $0).intersection(band) }
             .filter { !$0.isEmpty }
         while titlebarCovers.count > covered.count { titlebarCovers.removeLast().removeFromSuperview() }
         while titlebarCovers.count < covered.count { titlebarCovers.append(TitlebarStillView()) }

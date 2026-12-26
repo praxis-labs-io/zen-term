@@ -476,6 +476,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                     self.window.reapplyWindowChrome()
                     self.sidebar.reapplyChromeLayout()
                     self.placement.apply(GeneralConfig.current.tabBarPosition)
+                    self.container.layoutSubtreeIfNeeded()
                     for controller in self.allTabControllers { controller.reapplyChromeLayout() }
                     self.floats.applyHeaderShown()
                     self.attentionCoordinator.renderAgents()

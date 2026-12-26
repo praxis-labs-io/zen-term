@@ -17,9 +17,12 @@ final class TabBarPlacement {
         self.tabBar = tabBar
         container.addLayoutGuide(floatArea)
         let gutter = ChromeMetrics.windowGutter
+        let tabRoom = tabBar.widthAnchor.constraint(greaterThanOrEqualToConstant: TabChip.minWidth)
+        tabRoom.priority = SidebarController.leadWidthPriority + 1
         NSLayoutConstraint.activate([
             canvasHost.leadingAnchor.constraint(equalTo: sidebar.edgeAnchor),
             canvasHost.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            tabRoom,
             dock.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -gutter),
             dock.centerYAnchor.constraint(equalTo: tabBar.chipBandCenterYAnchor),
             tabBar.trailingAnchor.constraint(equalTo: dock.leadingAnchor, constant: -ChromeMetrics.Spacing.s8),

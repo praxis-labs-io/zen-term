@@ -6,6 +6,8 @@ import WorktreeKit
 // Docks and collapses one window's sidebar, and owns the edges the canvas, tool floats and tab bar start from.
 @MainActor
 final class SidebarController {
+    // The workspace name gives way first in a narrow window, then the tabs. Over `windowSizeStayPut`, neither would.
+    static let leadWidthPriority = NSLayoutConstraint.Priority.windowSizeStayPut - 2
     private static let leadNameGap: CGFloat = ChromeMetrics.Spacing.s6
     private var hasTabBarAtTop: Bool { GeneralConfig.current.tabBarPosition == .top }
     // The window buttons lead a tab bar at the top, and the toggle follows them.
@@ -242,6 +244,7 @@ final class SidebarController {
         let canvasOffset = canvasEdge.leadingAnchor.constraint(equalTo: edge.leadingAnchor, constant: canvasGap)
         let leadLeading = lead.leadingAnchor.constraint(equalTo: edge.leadingAnchor, constant: leadLeadingOffset)
         let leadWidth = lead.widthAnchor.constraint(equalToConstant: leadOffset)
+        leadWidth.priority = Self.leadWidthPriority
         let tabBarLeading = tabBar.leadingAnchor.constraint(equalTo: lead.trailingAnchor, constant: tabBarPull)
         let sidebarTop = column.topAnchor.constraint(equalTo: container.topAnchor, constant: ChromeMetrics.windowGutter)
         let columnLeading = column.leadingAnchor.constraint(equalTo: container.leadingAnchor)
