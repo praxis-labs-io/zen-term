@@ -281,6 +281,55 @@ final class KeepAwakeTests: XCTestCase {
         XCTAssertEqual(keepAwake.hold?.until, .duration(60 * 60))
     }
 
+    func test_aRefusedMac_startsNoHold_andKeepsTheDisplayChoice() {
+        power.refusesMac = true
+
+        XCTAssertEqual(keepAwake.start(.duration(60 * 60), keepsDisplayOn: true), .system)
+
+        XCTAssertNil(keepAwake.hold)
+        XCTAssertFalse(keepAwake.isOn)
+        XCTAssertFalse(keepAwake.holdsDisplay)
+        XCTAssertFalse(keepAwake.keepsDisplayOn, "a start that never happened changed the choice")
+        clock.advance(by: 60 * 60)
+        XCTAssertEqual(releases, [], "a timer ran for a hold that never started")
+    }
+
+    func test_aRefusedDisplay_keepsTheMacAwake_andClaimsNoDisplay() {
+        power.refusesDisplay = true
+
+        XCTAssertEqual(keepAwake.start(.turnedOff, keepsDisplayOn: true), .display)
+
+        XCTAssertEqual(keepAwake.hold?.until, .turnedOff)
+        XCTAssertEqual(power.held, false)
+        XCTAssertFalse(keepAwake.holdsDisplay)
+    }
+
+    func test_aDisplayRefusedDuringAHold_keepsTheHold_andCanBeAskedForAgain() {
+        keepAwake.start(.duration(60 * 60))
+        power.refusesDisplay = true
+
+        XCTAssertEqual(keepAwake.setKeepsDisplayOn(true), .display)
+        XCTAssertEqual(keepAwake.hold?.until, .duration(60 * 60))
+        XCTAssertFalse(keepAwake.holdsDisplay)
+
+        power.refusesDisplay = false
+        XCTAssertNil(keepAwake.setKeepsDisplayOn(true))
+        XCTAssertTrue(keepAwake.holdsDisplay)
+        keepAwake.turnOff()
+        XCTAssertFalse(keepAwake.holdsDisplay)
+    }
+
+    func test_theDisplaySetting_refusedDuringAHold_isReported() {
+        keepAwake.start(.turnedOff)
+        power.refusesDisplay = true
+        settings.keepsDisplayOn = true
+
+        XCTAssertEqual(keepAwake.settingsChanged(), .display)
+
+        XCTAssertTrue(keepAwake.isOn)
+        XCTAssertFalse(keepAwake.holdsDisplay)
+    }
+
     func test_everyChange_isAnnounced() {
         let announced = expectation(forNotification: .keepAwakeDidChange, object: keepAwake)
         announced.expectedFulfillmentCount = 2
