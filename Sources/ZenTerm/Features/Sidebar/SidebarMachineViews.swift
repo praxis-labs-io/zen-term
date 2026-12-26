@@ -20,13 +20,16 @@ final class SidebarMachineViews: NSView {
     private var buttons: [IconButton] = []
     private var covered = false
     private static let gap = ChromeMetrics.Spacing.s4
+    private static let bottomGap = ChromeMetrics.Spacing.s12
     private var tileHeight: CGFloat { showsTitles ? ChromeMetrics.Height.xl : ChromeMetrics.Height.lg }
     private var showsTitles = false
     private var columnLimit: Int { showsTitles ? 3 : 5 }
 
     override var intrinsicContentSize: NSSize {
-        let rows = (buttons.count + columnLimit - 1) / columnLimit
-        return NSSize(width: NSView.noIntrinsicMetric, height: CGFloat(rows) * (tileHeight + Self.gap))
+        guard !buttons.isEmpty else { return NSSize(width: NSView.noIntrinsicMetric, height: 0) }
+        let rows = CGFloat((buttons.count + columnLimit - 1) / columnLimit)
+        return NSSize(
+            width: NSView.noIntrinsicMetric, height: rows * tileHeight + (rows - 1) * Self.gap + Self.bottomGap)
     }
 
     func suppressHover(_ suppressed: Bool) {

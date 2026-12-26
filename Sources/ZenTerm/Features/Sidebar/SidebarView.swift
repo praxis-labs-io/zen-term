@@ -39,6 +39,8 @@ final class SidebarView: NSView, ThemeReapplying {
     static let subheadingCenterY = captionHeight / 2 + subheadingGap
     // The gap sits inside the fold's clip, so a folded machine's caption stays tight on its row.
     static let subheadingGap = ChromeMetrics.Spacing.s4
+    // Less the drop inside the first machine's slot, so the two captions' centers sit one caption height apart.
+    static let nestedSectionsTop = captionHeight - subheadingGap
     // The sidebar and the panes start one window gutter down, so the strip centers on the pane headers' line.
     static var windowButtonCenterY: CGFloat { ModeChrome.headerCenterY }
     static var windowButtonStripHeight: CGFloat { windowButtonCenterY * 2 }
@@ -72,6 +74,7 @@ final class SidebarView: NSView, ThemeReapplying {
     // Over the machine sections once there is more than one, so the top of the sidebar reads like the Agents section.
     private let workspacesCaption = SectionCaption(SidebarSectionItem.workspacesTitle)
     private var sectionsTop: NSLayoutConstraint?
+    private var agentsTop: NSLayoutConstraint?
     let agentFilter = SidebarFilterMenu(accessibilityLabel: "Choose which agents to show")
     private let agentStack = NSStackView()
     private let scroll = FadingScrollView()
@@ -204,9 +207,11 @@ final class SidebarView: NSView, ThemeReapplying {
         contentEndsAtRows = content.bottomAnchor.constraint(equalTo: sectionStack.bottomAnchor)
         contentEndsAtAgents = content.bottomAnchor.constraint(equalTo: agentStack.bottomAnchor)
         let below = sectionStack.bottomAnchor
+        let agentsTop = agentStack.topAnchor.constraint(equalTo: below)
+        self.agentsTop = agentsTop
         NSLayoutConstraint.activate([
             agentsCaption.centerYAnchor.constraint(equalTo: below, constant: Self.sectionGap + Self.captionHeight / 2),
-            agentStack.topAnchor.constraint(equalTo: below, constant: Self.sectionGap + Self.captionHeight),
+            agentsTop,
             agentsCaption.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.captionLeading),
             agentStack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             agentStack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
@@ -252,6 +257,8 @@ final class SidebarView: NSView, ThemeReapplying {
     }
 
     private func arrangeAgents() {
+        let nested = agentViews.first is SidebarMachineSection
+        agentsTop?.constant = Self.sectionGap + (nested ? Self.nestedSectionsTop : Self.captionHeight)
         for (index, view) in agentViews.enumerated() {
             place(view, at: index, in: agentStack, inset: view is SidebarMachineSection ? 0 : Self.padding)
         }
@@ -384,7 +391,7 @@ final class SidebarView: NSView, ThemeReapplying {
         row.onFocusChanged = { [weak self] in self?.onFocusChanged?() }
     }
 
-    func render(_ sectionItems: [SidebarSectionItem], scoped: Bool = false) {
+    func render(_ sectionItems: [SidebarSectionItem]) {
         let items = sectionItems.flatMap(\.rows)
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
         var removedFocusedRow = false
@@ -406,11 +413,8 @@ final class SidebarView: NSView, ThemeReapplying {
         arrangeSections(sectionItems)
         let nested = sectionItems.count > 1
         workspacesCaption.isHidden = !nested
-        sectionsTop?.constant = nested ? Self.captionHeight : 0
-        for section in sections {
-            section.isSubheading = nested
-            section.isScoped = scoped
-        }
+        sectionsTop?.constant = nested ? Self.nestedSectionsTop : 0
+        for section in sections { section.isSubheading = nested }
         let apply = { [self] in
             for sectionItem in sectionItems {
                 guard let section = sections.first(where: { $0.machine == sectionItem.machine }) else { continue }
