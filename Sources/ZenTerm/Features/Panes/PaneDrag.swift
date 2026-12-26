@@ -40,8 +40,12 @@ final class PaneDrag {
 
     func move(to windowPoint: NSPoint) {
         guard !isOver else { return }
-        under = answer(overlay.convert(windowPoint, from: nil), overlay)
         NSCursor.closedHand.set()
+        track(windowPoint)
+    }
+
+    private func track(_ windowPoint: NSPoint) {
+        under = answer(overlay.convert(windowPoint, from: nil), overlay)
         overlay.dimmed = dimming(overlay)
         overlay.mark = under?.shows
     }
@@ -54,7 +58,7 @@ final class PaneDrag {
 
     func end(at windowPoint: NSPoint) {
         guard !isOver else { return }
-        move(to: windowPoint)
+        track(windowPoint)
         let landing = under
         finish()
         if let landing, landing.shows.tone == .takes { drop(landing.target) }

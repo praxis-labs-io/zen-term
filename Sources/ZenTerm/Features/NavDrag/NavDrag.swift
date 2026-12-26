@@ -28,6 +28,10 @@ final class NavDrag {
 
     func move(to windowPoint: NSPoint) {
         NSCursor.closedHand.set()
+        track(windowPoint)
+    }
+
+    private func track(_ windowPoint: NSPoint) {
         let point = overlay.convert(windowPoint, from: nil)
         overlay.moveTooltip(to: point)
         let next = answer(point)
@@ -46,7 +50,7 @@ final class NavDrag {
 
     // What the release lands on, if anything here takes it.
     func end(at windowPoint: NSPoint) -> NavDropPlan.Drop? {
-        move(to: windowPoint)
+        track(windowPoint)
         return under.drop
     }
 
