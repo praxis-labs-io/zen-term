@@ -33,7 +33,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     func stopLogin() { login?.stopIfNeeded() }
 
     func cancelLogin() { login?.cancel() }
-    private lazy var header = ModalHeader(title: "Edit Machine", chip: .host)
+    private lazy var header = ModalHeader(title: "Edit Machine")
     private let nameField = FieldBox(placeholder: "Its name on this Mac")
     private lazy var nameGroup = LabeledField(
         caption: SectionCaption(tileFields == nil ? "Name" : "Server Name"), control: nameField)

@@ -240,7 +240,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         case .standalone: break
         }
         let title = MachineSetupDisplay.title(of: Self.job(for: purpose, target: ""))
-        let header = ModalHeader(title: title, chip: .host)
+        let header = ModalHeader(title: title)
         let content = NSStackView(views: [header] + fields + [footer])
         content.orientation = .vertical
         content.alignment = .leading

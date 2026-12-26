@@ -13,7 +13,7 @@ final class NewWorktreeOverlay: ModalShell, ModalOverlay {
     private let onSubmit: (WorktreeStore.Request) -> Void
     private let onEditWorkspace: (() -> Void)?
 
-    private let header = ModalHeader(title: "New Worktree", chip: .workspaceWorktree)
+    private let header = ModalHeader(title: "New Worktree")
 
     private let branchField = SuggestionField(placeholder: "feature/name", leading: .symbol("arrow.branch"))
     private var branchGroup: LabeledField?

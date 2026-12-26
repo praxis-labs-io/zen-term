@@ -1,27 +1,29 @@
 import AppKit
 
-/// Owners close it from `viewDidMoveToWindow`: the card lives on the content view and outlives a torn-out ancestor.
+/// Owners close it when the anchor leaves the window: the card lives on the content view and outlives it.
 final class ListPopover {
     enum Placement {
         case besideAnchor
         case aboveTrailing(width: CGFloat, inset: CGFloat)
+        // In window coordinates, as an event carries it.
+        case atPointer(NSPoint)
     }
 
     struct Row {
         let view: NSView
         let height: CGFloat
 
-        static func separator() -> Row { rule(Divider(), outset: 0) }
+        static func separator() -> Row { rule(Divider()) }
 
-        // Crosses the card's padding to both edges, so the sections read as separate lists.
-        static func sectionDivider() -> Row { rule(Divider(strength: .divider), outset: ListPopover.inset) }
+        static func sectionDivider() -> Row { rule(Divider(strength: .divider)) }
 
-        private static func rule(_ line: Divider, outset: CGFloat) -> Row {
+        // Crosses the card's padding to both edges.
+        private static func rule(_ line: Divider) -> Row {
             let host = NSView()
             host.addSubview(line)
             NSLayoutConstraint.activate([
-                line.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: -outset),
-                line.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: outset),
+                line.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: -ListPopover.inset),
+                line.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: ListPopover.inset),
                 line.centerYAnchor.constraint(equalTo: host.centerYAnchor),
             ])
             return Row(view: host, height: ChromeMetrics.Spacing.s6)
@@ -68,7 +70,7 @@ final class ListPopover {
         let scrollBottom: NSLayoutConstraint
     }
 
-    private unowned let anchor: NSView
+    private weak var anchor: NSView?
     private let placement: Placement
     /// Swallows a click on the anchor: a toggle's own click would reopen the list it just closed.
     private let anchorToggles: Bool
@@ -92,6 +94,7 @@ final class ListPopover {
     var absorbsEscape: (() -> Bool)?
 
     private static let minWidth: CGFloat = 180
+    private static let maxPointerWidth: CGFloat = 320
     private static let maxHeight: CGFloat = 500
     // A short window still gives a list this much, where the card may overlap the window's edge.
     private static let minRoom: CGFloat = 260
@@ -148,6 +151,20 @@ final class ListPopover {
         anchorRect: NSRect, width: CGFloat, containerWidth: CGFloat, inset: CGFloat
     ) -> CGFloat {
         max(Self.margin, min(anchorRect.maxX - inset - width, containerWidth - width - Self.margin))
+    }
+
+    static func pointerWidth(widestRow: CGFloat) -> CGFloat {
+        min(max(ceil(widestRow) + Self.inset * 2, Self.minWidth), Self.maxPointerWidth)
+    }
+
+    // Opens down and to the right of the pointer, and flips to its other side where the window ends first.
+    static func pointerOrigin(point: NSPoint, cardSize: NSSize, containerSize: NSSize) -> NSPoint {
+        let maxX = containerSize.width - cardSize.width - Self.margin
+        let maxY = containerSize.height - cardSize.height - Self.margin
+        let x = point.x > maxX ? point.x - cardSize.width : point.x
+        let below = point.y - cardSize.height
+        let y = below < Self.margin ? point.y : below
+        return NSPoint(x: max(Self.margin, min(x, maxX)), y: max(Self.margin, min(y, maxY)))
     }
 
     static func cardHeight(
@@ -214,7 +231,7 @@ final class ListPopover {
     }
 
     private func unmountForReplace() -> NSView? {
-        guard let old = card, let contentView = anchor.window?.contentView else { return nil }
+        guard let old = card, let contentView = anchor?.window?.contentView else { return nil }
         old.removeFromSuperview()
         rowsHost = nil
         return contentView
@@ -266,9 +283,14 @@ final class ListPopover {
     }
 
     func reposition() {
-        guard let card, let contentView = anchor.window?.contentView else { return }
+        guard let card, let anchor, let contentView = anchor.window?.contentView else { return }
         card.layoutSubtreeIfNeeded()
         let size = card.frame.size
+        if case .atPointer(let point) = placement {
+            card.frame.origin = Self.pointerOrigin(
+                point: contentView.convert(point, from: nil), cardSize: size, containerSize: contentView.bounds.size)
+            return
+        }
         let placementView = boundsView ?? anchor
         let origin = placementView.convert(placementView.bounds, to: contentView)
         let x: CGFloat
@@ -292,7 +314,7 @@ final class ListPopover {
     }
 
     private func openingContext() -> (NSWindow, NSView)? {
-        guard card == nil, let window = anchor.window, let contentView = window.contentView else { return nil }
+        guard card == nil, let window = anchor?.window, let contentView = window.contentView else { return nil }
         return (window, contentView)
     }
 
@@ -302,10 +324,15 @@ final class ListPopover {
         Motion.springScaleFade(built, appearing: true, from: trigger(of: built))
     }
 
-    // The point of the card nearest its anchor, which it grows out of and closes back into.
+    // The point of the card nearest its anchor or pointer, which it grows out of and closes back into.
     private func trigger(of card: NSView) -> CGPoint? {
-        guard anchor.window != nil, anchor.window === card.window else { return nil }
-        let anchored = card.convert(anchor.bounds, from: anchor)
+        guard let anchor, anchor.window != nil, anchor.window === card.window else { return nil }
+        let anchored: NSRect
+        if case .atPointer(let point) = placement {
+            anchored = NSRect(origin: card.convert(point, from: nil), size: .zero)
+        } else {
+            anchored = card.convert(anchor.bounds, from: anchor)
+        }
         return CGPoint(
             x: min(max(anchored.midX, card.bounds.minX), card.bounds.maxX),
             y: min(max(anchored.midY, card.bounds.minY), card.bounds.maxY))
@@ -348,7 +375,7 @@ final class ListPopover {
     }
 
     private func swallows(_ press: Press) -> Bool {
-        guard let card, let window = anchor.window, press.windowNumber == window.windowNumber,
+        guard let card, let anchor, let window = anchor.window, press.windowNumber == window.windowNumber,
             let contentView = window.contentView
         else { return false }
         if press.isKey {
@@ -365,6 +392,7 @@ final class ListPopover {
     }
 
     private func anchoredSize(rows: [Row], contentHeight: CGFloat) -> NSSize {
+        guard let anchor else { return card?.frame.size ?? .zero }
         let width: CGFloat
         if let boundsView, let maxWidth {
             let boundsWidth =
@@ -373,12 +401,13 @@ final class ListPopover {
             width = min(maxWidth, max(0, boundsWidth - boundsInset * 2))
         } else if case .aboveTrailing(let fixed, _) = placement {
             width = fixed
+        } else if case .atPointer = placement {
+            width = Self.pointerWidth(widestRow: Self.widest(rows))
         } else {
             let floor = max(anchor.bounds.width, Self.minWidth)
             var measured = floor
             if let cap = fitsRowsUpTo {
-                let widestRow = rows.map(\.view.fittingSize.width).max() ?? 0
-                measured = min(max(widestRow + Self.inset * 2, floor), max(cap, floor))
+                measured = min(max(Self.widest(rows) + Self.inset * 2, floor), max(cap, floor))
             }
             width = measured
         }
@@ -389,6 +418,8 @@ final class ListPopover {
             contentHeight: contentHeight, maxHeight: cap)
         return NSSize(width: width, height: height)
     }
+
+    private static func widest(_ rows: [Row]) -> CGFloat { rows.map(\.view.fittingSize.width).max() ?? 0 }
 
     private var footerHeight: CGFloat { footerView?.fittingSize.height ?? 0 }
 
@@ -401,7 +432,7 @@ final class ListPopover {
     // Locks a pinned-header card to one side of its anchor so filtering never moves the input across the header.
     private func chooseLockedSide(rowsEmpty: Bool, contentHeight: CGFloat) -> Bool? {
         if case .aboveTrailing = placement { return true }
-        guard let headerHeight = measuredHeaderHeight(), let contentView = anchor.window?.contentView else {
+        guard let headerHeight = measuredHeaderHeight(), let anchor, let contentView = anchor.window?.contentView else {
             return nil
         }
         let placementView = boundsView ?? anchor
@@ -419,7 +450,8 @@ final class ListPopover {
 
     // The taller of the spaces below and above the anchor, or the locked side's room for a pinned-header card.
     private func roomBesideAnchor() -> CGFloat {
-        guard let contentView = anchor.window?.contentView else { return Self.minRoom }
+        guard let anchor, let contentView = anchor.window?.contentView else { return Self.minRoom }
+        if case .atPointer = placement { return contentView.bounds.height - Self.margin * 2 }
         let placementView = boundsView ?? anchor
         let origin = placementView.convert(placementView.bounds, to: contentView)
         let below = origin.minY - Self.gap - Self.margin

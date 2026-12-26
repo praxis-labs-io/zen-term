@@ -54,7 +54,11 @@ final class KeyInterceptor {
     }
 
     func route(_ event: NSEvent) -> NSEvent? {
-        if event.type == .keyDown { PointerRest.restUntilPointerMoves() }
+        if event.type == .keyDown {
+            PointerRest.restUntilPointerMoves()
+            let command = Chord(event: event).flatMap { keymap[$0] }
+            if RowMenu.takesKey(event, boundTo: command) { return nil }
+        }
         let local = keepsLocal(event)
         if !local {
             if event.type == .keyDown, KeyboardFocus.key(for: event) == .escape, let endDrag = Self.endDragOnEscape {

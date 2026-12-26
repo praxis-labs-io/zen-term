@@ -21,7 +21,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
     private var busyShield: NSView?
 
     private lazy var header = ModalHeader(
-        title: editingFloat == nil ? "New Tool Float" : "Edit Tool Float", chip: .tool)
+        title: editingFloat == nil ? "New Tool Float" : "Edit Tool Float")
 
     private let titleField = FieldBox(placeholder: "Open GitDash")
     private lazy var iconPicker: IconPickerField = {

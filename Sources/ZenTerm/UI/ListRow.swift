@@ -78,7 +78,6 @@ class ListRow: ControlView, ThemeReapplying {
     private weak var subtitleLine: NSTextField?
     private let subtitleTip = TooltipHost(label: "")
     var onChoose: () -> Void
-    var onSecondaryClick: (() -> Void)?
     var onSpace: (() -> Void)?
     // The pointer moves a list's cursor instead of filling its own row, or two rows would look chosen.
     var onPointerEnter: (() -> Void)? {
@@ -178,6 +177,21 @@ class ListRow: ControlView, ThemeReapplying {
     private lazy var stackLeading = stack.leadingAnchor.constraint(equalTo: leadingAnchor)
     private lazy var stackTop = stack.topAnchor.constraint(equalTo: topAnchor)
     private lazy var stackBottom = stack.bottomAnchor.constraint(equalTo: bottomAnchor)
+    private lazy var stackTrailing = stack.trailingAnchor.constraint(
+        equalTo: trailingAnchor, constant: -ChromeMetrics.Spacing.controlInset)
+    // A keycap sits as far from the row's trailing edge as from its top and bottom, at any row height.
+    private lazy var keycapTrailing: [NSLayoutConstraint] = {
+        let gap = NSLayoutGuide()
+        addLayoutGuide(gap)
+        let width = gap.widthAnchor.constraint(
+            equalTo: heightAnchor, multiplier: 0.5, constant: -ChromeMetrics.Height.xs / 2)
+        width.priority = .required - 1
+        return [
+            gap.leadingAnchor.constraint(equalTo: stack.trailingAnchor),
+            gap.trailingAnchor.constraint(equalTo: trailingAnchor),
+            width,
+        ]
+    }()
     private var footnoteBottom: NSLayoutConstraint?
     // Pinned again on every rebuild: moving the title into a new lines stack drops constraints on it.
     private var titleLineViews: [NSView] = []
@@ -217,10 +231,7 @@ class ListRow: ControlView, ThemeReapplying {
         stack.spacing = ChromeMetrics.Spacing.s8
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
-        NSLayoutConstraint.activate([
-            stackLeading, stackTop, stackBottom,
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -ChromeMetrics.Spacing.controlInset),
-        ])
+        NSLayoutConstraint.activate([stackLeading, stackTop, stackBottom])
         setAccessibilityLabel(content.title)
         refreshAccessibilitySelected()
         rebuild()
@@ -390,6 +401,17 @@ class ListRow: ControlView, ThemeReapplying {
         stackTop.constant = pad
         stackBottom.constant = trimmedSubtitleDescent - pad
         footnoteBottom?.constant = -pad
+        pinTrailing()
+    }
+
+    private func pinTrailing() {
+        guard case .keycap = content.trailing else {
+            NSLayoutConstraint.deactivate(keycapTrailing)
+            stackTrailing.isActive = true
+            return
+        }
+        stackTrailing.isActive = false
+        NSLayoutConstraint.activate(keycapTrailing)
     }
 
     private func placeFootnote() {
@@ -614,19 +636,13 @@ class ListRow: ControlView, ThemeReapplying {
 
     override func mouseDown(with event: NSEvent) {
         TooltipPresenter.shared.dismiss()
-        if event.modifierFlags.contains(.control), let onSecondaryClick { return onSecondaryClick() }
+        guard !takesSecondaryClick(event) else { return }
         isPressed = true
         if focusesOnClick { window?.makeFirstResponder(self) }
     }
 
     // A press that became a drag is no click, wherever it is released.
     func abandonPress() { isPressed = false }
-
-    override func rightMouseDown(with event: NSEvent) {
-        guard let onSecondaryClick else { return super.rightMouseDown(with: event) }
-        TooltipPresenter.shared.dismiss()
-        onSecondaryClick()
-    }
 
     override func keyDown(with event: NSEvent) {
         guard let onSpace, KeyboardFocus.key(for: event) == .activate, KeyboardFocus.isSpace(event) else {

@@ -113,6 +113,7 @@ class PickerAnchor: ControlView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        guard !takesSecondaryClick(event) else { return }
         window?.makeFirstResponder(self)
         popover.isOpen ? closeList() : openList()
     }
