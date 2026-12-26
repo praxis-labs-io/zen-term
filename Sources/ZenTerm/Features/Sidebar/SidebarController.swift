@@ -557,7 +557,8 @@ final class SidebarController {
     }
 
     private var availableScope: SidebarMachineScope {
-        GeneralConfig.current.machineTiles ? chosenScope.validated(in: heads) : .all
+        guard GeneralConfig.current.machineTiles else { return .all }
+        return chosenScope.shown(after: scope, in: heads, isSidebarInUse: view.hasFocus || view.rowMenu.isOpen)
     }
 
     private func showScope(_ next: SidebarMachineScope, _ change: () -> Void) {

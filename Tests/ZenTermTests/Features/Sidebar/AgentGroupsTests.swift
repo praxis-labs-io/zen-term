@@ -53,6 +53,19 @@ struct AgentGroupsTests {
         #expect(groups.map(\.heading) == [nil])
     }
 
+    @Test func aReconnectWhileTheSidebarIsInUse_keepsAllMachines_andNeverDropsAPickedMachineShowing() {
+        let heads = [nil, "id-air"].map {
+            SidebarSectionItem(
+                machine: $0, title: "", foldKey: nil, isFolded: false, state: $0 == nil ? nil : .connected,
+                addsWorkspace: true, notice: nil, action: nil, rows: [])
+        }
+        let picked = SidebarMachineScope.machine("id-air")
+
+        #expect(picked.shown(after: .all, in: heads, isSidebarInUse: true) == .all)
+        #expect(picked.shown(after: .all, in: heads, isSidebarInUse: false) == picked)
+        #expect(picked.shown(after: picked, in: heads, isSidebarInUse: true) == picked)
+    }
+
     @Test func machineViewsKeepRemoteHelpersWithTheirStarter() {
         let items = [
             item(1, in: "Term", order: 0),

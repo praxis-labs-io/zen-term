@@ -485,6 +485,23 @@ final class SidebarMachineSectionsTests {
         #expect(sections.map(\.machine) == ["id-air"])
     }
 
+    @Test func aFailedRedialOfThePickedMachine_leavesAllMachinesShowing() {
+        let workspaces = [Self.workspace(1, on: nil), Self.workspace(2, on: "air")]
+        func sectionsShown(_ state: TerminalKit.Machine.State) -> [String?] {
+            render(workspaces, machines: [Machine(id: "id-air", name: "air", state: state)])
+            return sections.map(\.machine)
+        }
+        sidebar.restoreScope(.machine("id-air"))
+
+        #expect(sectionsShown(.connecting) == [nil, "id-air"])
+        #expect(sectionsShown(.connected) == ["id-air"])
+        #expect(sectionsShown(.connecting) == ["id-air"])
+        #expect(sectionsShown(.unreachable) == [nil, "id-air"])
+        #expect(sectionsShown(.connecting) == [nil, "id-air"])
+        #expect(sectionsShown(.unreachable) == [nil, "id-air"])
+        #expect(sectionsShown(.connected) == ["id-air"])
+    }
+
     @Test func pickingAMachineTile_reportsTheChoiceOnce_andAllMachinesReplacesItWhileTheMachineIsOffline() {
         let workspaces = [Self.workspace(1, on: nil), Self.workspace(2, on: "air")]
         var chosen: [SidebarMachineScope] = []

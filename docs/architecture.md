@@ -602,7 +602,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
 A window with no restored sidebar state docks or collapses its sidebar as `SidebarDockMemory` holds:
 the last toggle on this Mac, kept in its defaults, so it lasts across launches.
 Each window's picked machine tile is in `LayoutViewMemory`. While that machine is offline or not listed
-yet the sidebar shows All Machines, and it returns to the picked machine when that machine is available.
+yet the sidebar shows All Machines. It returns to the picked machine at the first render with that machine
+connected and no keyboard focus or open row menu in the sidebar.
 
 - **A window starts with one workspace, with no config entry**, and always shows a workspace
   (`WindowController.activeWorkspace`). A workspace without a
