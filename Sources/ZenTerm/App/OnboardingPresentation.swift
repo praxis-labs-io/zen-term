@@ -90,7 +90,9 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
     private func present(_ navigation: OnboardingNavigation, returningTo source: NSWindow?, frame: NSRect?) {
         let showcase = ShowcaseWindow(title: "Welcome to ZenTerm", returningTo: source)
         if source == nil {
-            showcase.setFrame(HostWindow.frameWithinLimits(frame ?? showcase.frame, for: showcase), display: false)
+            let opening = HostWindow.frameWithinLimits(
+                frame ?? showcase.frame, for: showcase, minimumSize: showcase.frame.size)
+            showcase.setFrame(opening, display: false)
         }
         recovery.window = showcase
         offers.pause()

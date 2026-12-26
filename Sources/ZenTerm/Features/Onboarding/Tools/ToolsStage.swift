@@ -72,7 +72,7 @@ final class ToolsStage: NSView {
             appFrame.trailingAnchor.constraint(equalTo: trailingAnchor),
             appFrame.topAnchor.constraint(equalTo: topAnchor),
             appFrame.bottomAnchor.constraint(equalTo: bottomAnchor),
-            appFrame.heightAnchor.constraint(greaterThanOrEqualToConstant: ChromeMetrics.Sample.minHeight),
+            appFrame.heightAnchor.constraint(greaterThanOrEqualToConstant: ChromeMetrics.Sample.minToolsHeight),
             scene.leadingAnchor.constraint(equalTo: appFrame.leadingAnchor),
             scene.trailingAnchor.constraint(equalTo: appFrame.trailingAnchor),
             scene.topAnchor.constraint(equalTo: appFrame.topAnchor),

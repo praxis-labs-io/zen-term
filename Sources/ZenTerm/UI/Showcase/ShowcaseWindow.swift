@@ -32,7 +32,7 @@ final class ShowcaseWindow: NSWindow {
     init(title: String, returningTo source: NSWindow?, clock: MainClock = TimerClock()) {
         returnWindow = source
         self.clock = clock
-        let size = source?.frame.size ?? NSSize(width: 1040, height: 720)
+        let size = source?.frame.size ?? NSSize(width: 1040, height: 768)
         super.init(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],

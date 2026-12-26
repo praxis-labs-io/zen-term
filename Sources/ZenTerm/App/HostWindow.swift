@@ -102,15 +102,15 @@ final class HostWindow: NSWindow {
 
     func setFrameWithinLimits(_ frame: NSRect, animate: Bool) {
         let panes = paneFloorSize(self.frame.size) ?? .zero
-        setFrame(Self.frameWithinLimits(frame, for: self, panes: panes), display: true, animate: animate)
+        setFrame(Self.frameWithinLimits(frame, for: self, minimumSize: panes), display: true, animate: animate)
     }
 
     // A saved frame can sit under the minimum or off the display.
-    static func frameWithinLimits(_ frame: NSRect, for window: NSWindow, panes: NSSize = .zero) -> NSRect {
+    static func frameWithinLimits(_ frame: NSRect, for window: NSWindow, minimumSize: NSSize) -> NSRect {
         var target = frame
         let floor = window.frameRect(forContentRect: NSRect(origin: .zero, size: window.contentMinSize)).size
-        target.size.width = max(target.width, floor.width, panes.width)
-        target.size.height = max(target.height, floor.height, panes.height)
+        target.size.width = max(target.width, floor.width, minimumSize.width)
+        target.size.height = max(target.height, floor.height, minimumSize.height)
         if let visible = (Self.screen(holdingMostOf: target) ?? NSScreen.main ?? window.screen)?.visibleFrame {
             target.size.width = min(target.width, visible.width)
             target.size.height = min(target.height, visible.height)
