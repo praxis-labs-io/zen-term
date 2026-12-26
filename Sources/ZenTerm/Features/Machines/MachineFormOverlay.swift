@@ -130,8 +130,8 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     }
 
     override func focus(_ view: NSView?) {
-        guard let view else { return }
-        view.window?.makeFirstResponder(view)
+        guard let view, let target = Self.stop(at: view, in: stops) else { return }
+        target.window?.makeFirstResponder(target)
     }
 
     private func configureFields() {
@@ -184,6 +184,11 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
 
     private func step(from view: NSView?, by delta: Int) {
         focus(Self.stop(after: view, by: delta, in: stops))
+    }
+
+    // makeFirstResponder does not check acceptsFirstResponder, so it would focus a disabled button.
+    static func stop(at view: NSView, in stops: [NSView]) -> NSView? {
+        view.acceptsFirstResponder ? view : stop(after: view, by: 1, in: stops)
     }
 
     // The action is disabled while the machine connects or a change runs, and a disabled button refuses focus.
