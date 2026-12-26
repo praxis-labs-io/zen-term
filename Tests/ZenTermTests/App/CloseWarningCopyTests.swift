@@ -40,6 +40,18 @@ struct CloseWarningCopyTests {
                 == "Closing this pane will close the window and stop everything running in it, including vim and npm.")
     }
 
+    @Test func theOtherTabsAreNamedTogether() {
+        #expect(
+            CloseWarning.message(closing: .otherTabs(running: true), naming: ["api", "logs"])
+                == "Closing the other tabs will stop everything running in them, including api and logs.")
+        #expect(
+            CloseWarning.message(closing: .otherTabs(running: false), naming: [], alsoClosing: ["preview"])
+                == "Closing the other tabs will also close preview.")
+        #expect(
+            CloseWarning.message(closing: .otherTabsAndWindow(running: true), naming: ["api"])
+                == "Closing the other tabs will close the window and stop everything running in it, including api.")
+    }
+
     @Test func idleSubjectsNameCascadedPanesWithoutClaimingAProcessStops() {
         #expect(
             CloseWarning.message(closing: .idlePane, naming: [], alsoClosing: ["preview"])

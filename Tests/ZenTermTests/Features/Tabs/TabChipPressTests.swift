@@ -15,19 +15,24 @@ final class TabChipPressTests {
             onDoubleClick: { [weak self] in self?.seen.append("rename") }, directory: { nil })
         chip.frame = NSRect(x: 0, y: 0, width: 100, height: 28)
         chip.onDrag = { [weak self] phase, _ in self?.seen.append("\(phase)") }
+        chip.onSecondaryClick = { [weak self] point in self?.seen.append("menu \(Int(point.x))") }
         return chip
     }()
 
-    private func event(_ type: NSEvent.EventType, _ x: CGFloat, clicks: Int = 1) throws -> NSEvent {
+    private func event(
+        _ type: NSEvent.EventType, _ x: CGFloat, clicks: Int = 1, modifiers: NSEvent.ModifierFlags = []
+    ) throws -> NSEvent {
         try #require(
             NSEvent.mouseEvent(
-                with: type, location: NSPoint(x: x, y: 10), modifierFlags: [], timestamp: 0, windowNumber: 0,
+                with: type, location: NSPoint(x: x, y: 10), modifierFlags: modifiers, timestamp: 0, windowNumber: 0,
                 context: nil, eventNumber: 0, clickCount: clicks, pressure: 1))
     }
 
     // As the app delivers it: the drag sees each event first, and the chip gets what the drag leaves.
-    private func send(_ type: NSEvent.EventType, _ x: CGFloat, clicks: Int = 1) throws {
-        let event = try event(type, x, clicks: clicks)
+    private func send(
+        _ type: NSEvent.EventType, _ x: CGFloat, clicks: Int = 1, modifiers: NSEvent.ModifierFlags = []
+    ) throws {
+        let event = try event(type, x, clicks: clicks, modifiers: modifiers)
         guard let left = chip.dragHandle.follow(event) else { return }
         switch type {
         case .leftMouseDown: chip.mouseDown(with: left)
@@ -92,5 +97,14 @@ final class TabChipPressTests {
             try send(.leftMouseUp, 50, clicks: clicks)
         }
         #expect(seen == ["select", "rename"])
+    }
+
+    @Test func aControlClickOpensTheMenu_andNeverDragsSelectsOrRenames() throws {
+        for clicks in [1, 2] {
+            try send(.leftMouseDown, 50, clicks: clicks, modifiers: .control)
+            try send(.leftMouseDragged, 90, clicks: clicks, modifiers: .control)
+            try send(.leftMouseUp, 50, clicks: clicks, modifiers: .control)
+        }
+        #expect(seen == ["menu 50", "menu 50"])
     }
 }

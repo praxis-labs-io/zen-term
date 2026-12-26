@@ -96,14 +96,14 @@ struct SidebarMenuItemsTests {
 
         #expect(
             menu(entry(row, kind: .workspace)) == [
-                ["New Worktree…"], ["Rename Workspace…", "Edit Workspace…"], folder, ["Close Workspace"],
+                ["New Worktree…"], ["Rename Workspace", "Edit Workspace…"], folder, ["Close Workspace"],
             ])
         #expect(
             menu(entry(row, kind: .workspace), isRepo: false)
-                == [["Rename Workspace…", "Edit Workspace…"], folder, ["Close Workspace"]])
+                == [["Rename Workspace", "Edit Workspace…"], folder, ["Close Workspace"]])
         #expect(
             menu(entry(row, kind: .workspace, isConfigured: false))
-                == [["Rename Workspace…"], folder, ["Close Workspace"]], "it has no entry to edit")
+                == [["Rename Workspace"], folder, ["Close Workspace"]], "it has no entry to edit")
     }
 
     @Test func aWorktreeRowsMenu_removesIt_untilItsFolderIsGone() throws {
@@ -111,11 +111,11 @@ struct SidebarMenuItemsTests {
 
         #expect(
             menu(entry(row, kind: worktree)) == [
-                ["Rename Workspace…"], ["Show in Finder", "Copy Path"], ["Close Workspace", "Remove Worktree…"],
+                ["Rename Workspace"], ["Show in Finder", "Copy Path"], ["Close Workspace", "Remove Worktree…"],
             ])
         #expect(
             menu(entry(row, kind: worktree, isWorktreeRemoved: true))
-                == [["Rename Workspace…"], ["Copy Path"], ["Close Workspace"]])
+                == [["Rename Workspace"], ["Copy Path"], ["Close Workspace"]])
         let items = entry(row, kind: worktree).rowItem().menuItems { _, _ in }.joined()
         #expect(items.filter(\.isDestructive).map(\.title) == ["Remove Worktree…"])
     }
@@ -127,7 +127,7 @@ struct SidebarMenuItemsTests {
     }
 
     @Test func anotherMachinesRows_leaveOutWhatNeedsThisMac_andKeepCopyPath() {
-        let open = [["Rename Workspace…"], ["Copy Path"], ["Close Workspace"]]
+        let open = [["Rename Workspace"], ["Copy Path"], ["Close Workspace"]]
 
         #expect(menu(entry(.workspace(alpha), kind: .workspace, on: "air")) == open)
         #expect(menu(entry(.workspace(alpha), kind: worktree, on: "air")) == open)
@@ -188,7 +188,7 @@ struct SidebarMenuItemsTests {
 
     @Test func aMenuItemsKeycap_isItsShortcutFromTheKeymap() {
         let close = RowMenu.Item(title: "Close Workspace", shortcut: .command(.closeWorkspace)) {}
-        let rename = RowMenu.Item(title: "Rename Workspace…", shortcut: nil) {}
+        let rename = RowMenu.Item(title: "Rename Workspace", shortcut: nil) {}
 
         #expect(RowMenu.content(close).trailing == .keycap(CommandCatalog.spec(for: .closeWorkspace).shortcut))
         #expect(RowMenu.content(rename).trailing == nil)

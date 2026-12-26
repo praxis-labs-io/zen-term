@@ -117,12 +117,12 @@ struct CommandPaletteShortcutTests {
     func aReloadThatChangesAShortcut_keepsItsCommandSelected(_ query: String) {
         let palette = Palette()
         palette.type(query)
-        palette.select("Rename Tab…")
+        palette.select("Rename Tab")
 
         palette.rebind(.renameTab, to: "⌘Y")
         palette.overlay.reapplyKeymap()
 
-        #expect(palette.selectedTitle == "Rename Tab…")
+        #expect(palette.selectedTitle == "Rename Tab")
         #expect(palette.field?.stringValue == query)
     }
 
@@ -141,7 +141,7 @@ struct CommandPaletteShortcutTests {
     @Test func aSavedShortcut_staysOnItsRow_throughTheReload() throws {
         let palette = Palette()
         palette.type("tab")
-        try palette.record("Rename Tab…")
+        try palette.record("Rename Tab")
         palette.capturer.feed(try Self.chordKey.event())
         #expect(palette.saved == [.bind(Self.chord)])
 
@@ -149,7 +149,7 @@ struct CommandPaletteShortcutTests {
         palette.overlay.reapplyKeymap()
         palette.answer(.success(nil))
 
-        #expect(palette.selectedTitle == "Rename Tab…")
+        #expect(palette.selectedTitle == "Rename Tab")
         #expect(palette.bubble != nil)
         #expect(!palette.capturer.isArmed)
         palette.type("tabs")
@@ -178,7 +178,7 @@ struct CommandPaletteShortcutTests {
 
     @Test func aCommandThatLeavesTheList_endsItsRecording() throws {
         let palette = Palette()
-        try palette.record("Rename Tab…")
+        try palette.record("Rename Tab")
         palette.commands.removeAll { $0.chord == .renameTab }
 
         palette.overlay.refreshCommands()
@@ -189,9 +189,9 @@ struct CommandPaletteShortcutTests {
 
     @Test func pointingAtARow_whileRecording_keepsTheSelection() throws {
         let palette = Palette()
-        try palette.record("Rename Tab…")
+        try palette.record("Rename Tab")
         (palette.overlay.rowViews.last as? SelectableRowView)?.onPointerEnter?()
-        #expect(palette.selectedTitle == "Rename Tab…")
+        #expect(palette.selectedTitle == "Rename Tab")
 
         palette.capturer.feed(try TypedKey.escape.event())
         (palette.overlay.rowViews.last as? SelectableRowView)?.onPointerEnter?()
@@ -200,7 +200,7 @@ struct CommandPaletteShortcutTests {
 
     @Test func escape_closesTheRecorder_thenThePalette() throws {
         let palette = Palette()
-        try palette.record("Rename Tab…")
+        try palette.record("Rename Tab")
         palette.capturer.feed(try TypedKey.escape.event())
         #expect(palette.bubble == nil)
         #expect(palette.dismissals == 0)
@@ -211,7 +211,7 @@ struct CommandPaletteShortcutTests {
 
     @Test func escape_duringTheSavedNote_closesOnlyTheNote() throws {
         let palette = Palette()
-        try palette.record("Rename Tab…")
+        try palette.record("Rename Tab")
         palette.capturer.feed(try Self.chordKey.event())
         palette.answer(.success(nil))
 
@@ -227,7 +227,7 @@ struct CommandPaletteShortcutTests {
 
     @Test func aFailureAfterTheRecorderClosed_isAToast() throws {
         let palette = Palette()
-        try palette.record("Rename Tab…")
+        try palette.record("Rename Tab")
         palette.capturer.feed(try Self.chordKey.event())
         palette.overlay.cancel()
         palette.answer(.failure(.init(message: "Couldn't write config: disk full")))
@@ -243,7 +243,7 @@ struct CommandPaletteShortcutTests {
         let palette = Palette()
         let host = NSView(frame: palette.overlay.frame)
         host.addSubview(palette.overlay)
-        try palette.record("Rename Tab…")
+        try palette.record("Rename Tab")
         #expect(palette.capturer.isArmed)
 
         switch departure {

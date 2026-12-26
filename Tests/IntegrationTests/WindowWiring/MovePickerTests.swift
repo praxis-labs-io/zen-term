@@ -130,4 +130,23 @@ final class MovePickerTests: WindowTestCase {
         XCTAssertEqual(c.activeWorkspace.name, "web")
         XCTAssertEqual(c.activeWorkspace.activeID, tab)
     }
+
+    func test_aTabsMenu_movesTheClickedTab_whileAnotherIsActive() throws {
+        let c = try makeWindow()
+        let clicked = try XCTUnwrap(c.activeTabIDs.first)
+        XCTAssertNotEqual(c.activeWorkspace.activeID, clicked)
+        let home = c.activeWorkspace
+        let move = try XCTUnwrap(
+            c.tabBar.menuItems(for: clicked).flatMap { $0 }.first { $0.title == "Move Tab To…" })
+
+        c.handle(.openSettings)
+        let settings = try XCTUnwrap(c.modal?.overlay as? SettingsOverlay)
+        move.run()
+        XCTAssertTrue(settings.isDismissing, "the picker takes the place of an open card")
+        try choose("web", in: try XCTUnwrap(c.modal?.overlay as? MovePickerOverlay))
+
+        XCTAssertEqual(c.activeWorkspace.name, "web")
+        XCTAssertEqual(c.activeWorkspace.activeID, clicked)
+        XCTAssertFalse(home.tabIDs.contains(clicked))
+    }
 }

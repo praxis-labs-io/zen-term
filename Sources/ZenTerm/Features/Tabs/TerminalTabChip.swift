@@ -81,8 +81,8 @@ final class TerminalTabChip: TabChip {
     private var directoryLabel: String? { directory().map { PathDisplay.abbreviatingHome($0.path) } }
 
     override func mouseDown(with event: NSEvent) {
+        guard !takesSecondaryClick(event) else { return }
         tooltip.dismiss()
-        if event.modifierFlags.contains(.control) { return showMenu(with: event) }
         let isSecond = isSecondClickOfOwnPair(event)
         press.begin(isSecondOfPair: isSecond)
         if isSecond {
@@ -95,32 +95,6 @@ final class TerminalTabChip: TabChip {
     override func mouseUp(with event: NSEvent) {
         if press.end(inside: bounds.contains(convert(event.locationInWindow, from: nil))) { onClick() }
     }
-
-    override func rightMouseDown(with event: NSEvent) { showMenu(with: event) }
-
-    private func showMenu(with event: NSEvent) {
-        tooltip.dismiss()
-        guard let menu = menu(for: event) else { return }
-        NSMenu.popUpContextMenu(menu, with: event, for: self)
-    }
-
-    override func menu(for event: NSEvent) -> NSMenu? {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        menu.addItem(tabMenuItem("Rename Tab", action: #selector(renameFromMenu)))
-        menu.addItem(tabMenuItem("Close Tab", action: #selector(closeFromMenu), enabled: isClosable))
-        return menu
-    }
-
-    private func tabMenuItem(_ title: String, action: Selector, enabled: Bool = true) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        item.target = self
-        item.isEnabled = enabled
-        return item
-    }
-
-    @objc private func renameFromMenu() { onDoubleClick() }
-    @objc private func closeFromMenu() { onClose() }
 
     func beginRename(placeholder: String, onFinish: @escaping (String?, Bool) -> Void) {
         if let renameField { return renameField.focus() }

@@ -475,7 +475,7 @@ final class RepoPickerOverlay: PaletteOverlay {
             } ?? []
         if case .open(let running) = row, !running.isWorktree, let id = running.id {
             workspace += [
-                item("Rename Workspace…", nil) { $0.onRename(id) }, item("Close Workspace", nil) { $0.onClose(id) },
+                item("Rename Workspace", nil) { $0.onRename(id) }, item("Close Workspace", nil) { $0.onClose(id) },
             ]
         }
         return workspace.isEmpty ? groups : groups + [workspace]
@@ -510,16 +510,13 @@ final class RepoPickerOverlay: PaletteOverlay {
         return machineEntries.first { $0.machine == machine }?.workspaces.first(where: sitsHere)
     }
 
-    // Entries can share a folder. The name tells them apart, and a renamed one matches none.
     private func editableWorkspace(at index: Int) -> Workspace? {
         switch lines[index].row {
         case .workspace(let entry): return entry
         case .closedParent(_, let entry): return entry
         case .open(let running), .elsewhere(let running):
             guard running.machine == nil, running.isConfigured, !running.isWorktree else { return nil }
-            let path = running.folder.standardizedFileURL.path
-            let sharing = entries.filter { $0.path.standardizedFileURL.path == path }
-            return sharing.count > 1 ? sharing.first { $0.title == running.name } : sharing.first
+            return entries.entry(at: running.folder, titled: running.name)
         default: return nil
         }
     }
