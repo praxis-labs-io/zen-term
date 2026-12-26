@@ -766,7 +766,7 @@ extension PaletteOverlay: NSTextFieldDelegate {
             move(1)
             return true
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertLineBreak(_:)):
-            if actionsMenu.chooseHighlighted() { return true }
+            if KeyboardFocus.isKeyRepeating || actionsMenu.chooseHighlighted() { return true }
             guard laidOutRows.indices.contains(selected), isSelectable(at: selected) else { return true }
             activate(index: selected, modifiers: NSApp.currentEvent?.modifierFlags ?? [])
             return true

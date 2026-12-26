@@ -271,7 +271,7 @@ extension AddressPicker: NSTextFieldDelegate {
         switch sel {
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertLineBreak(_:)):
             guard !textView.hasMarkedText() else { return false }
-            submitCurrent()
+            if !KeyboardFocus.isKeyRepeating { submitCurrent() }
             return true
         case #selector(NSResponder.cancelOperation(_:)):
             guard !textView.hasMarkedText() else { return false }

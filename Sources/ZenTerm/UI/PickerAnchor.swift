@@ -100,6 +100,7 @@ class PickerAnchor: ControlView {
 
     override func keyDown(with event: NSEvent) {
         let key = KeyboardFocus.key(for: event)
+        if key == .activate, event.isARepeat { return }
         guard !popover.isOpen else { return listKeyDown(key) }
         switch key {
         case .activate: openList()

@@ -123,7 +123,7 @@ final class PaneAddressField: ControlView {
 
     override func keyDown(with event: NSEvent) {
         guard isField, KeyboardFocus.key(for: event) == .activate else { return super.keyDown(with: event) }
-        onOpenPicker?()
+        if !event.isARepeat { onOpenPicker?() }
     }
 
     override func resetCursorRects() {

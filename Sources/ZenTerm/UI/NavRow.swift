@@ -167,7 +167,7 @@ final class NavRow: ListRow {
         case .down: onArrowDown?()
         case .right: onEnterDetail?()
         case .tab(shift: false): onTab?() ?? onEnterDetail?()
-        case .activate where onReturn != nil && KeyboardFocus.isReturn(event): onReturn?()
+        case .activate where onReturn != nil && KeyboardFocus.isReturn(event): if !event.isARepeat { onReturn?() }
         case .escape where onEscape != nil && KeyboardFocus.isUnmodified(event): onEscape?()
         default: super.keyDown(with: event)
         }

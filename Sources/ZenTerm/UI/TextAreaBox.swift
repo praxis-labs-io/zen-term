@@ -70,7 +70,7 @@ final class TextAreaBox: NSView, NSTextViewDelegate {
         switch selector {
         case #selector(NSResponder.insertNewline(_:)):
             guard NSApp.currentEvent?.modifierFlags.contains(.command) == true else { return false }
-            onSubmit?()
+            if !KeyboardFocus.isKeyRepeating { onSubmit?() }
         case #selector(NSResponder.moveUp(_:)):
             guard let onArrowUp, textView.selectedRange() == NSRange(location: 0, length: 0) else {
                 return false

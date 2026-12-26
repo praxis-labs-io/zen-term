@@ -133,6 +133,7 @@ final class FieldBox: NSView, NSTextFieldDelegate {
             guard let onArrowRight, cursorAtEnd(textView) else { return false }
             onArrowRight()
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertLineBreak(_:)):
+            if KeyboardFocus.isKeyRepeating { return true }
             if NSApp.currentEvent?.modifierFlags.contains(.command) == true {
                 onSubmit?()
             } else {

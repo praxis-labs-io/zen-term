@@ -66,7 +66,7 @@ final class KeybindChip: ControlView, ThemeReapplying {
 
     override func keyDown(with event: NSEvent) {
         switch KeyboardFocus.key(for: event) {
-        case .activate: onActivate?()
+        case .activate: if !event.isARepeat { onActivate?() }
         case .delete: onRemove?()
         case .up: onArrowUp?()
         case .down: onArrowDown?()

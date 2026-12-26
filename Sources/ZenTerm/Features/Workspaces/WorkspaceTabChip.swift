@@ -109,7 +109,7 @@ final class WorkspaceTabChip: TabChip, NSTextFieldDelegate {
         case .up: onArrowUp?()
         case .down: onArrowDown?()
         case .tab(let shift): (shift ? onBacktab : onTab)?()
-        case .activate where KeyboardFocus.isUnmodified(event): beginRename()
+        case .activate where KeyboardFocus.isUnmodified(event): if !event.isARepeat { beginRename() }
         default: super.keyDown(with: event)
         }
     }
@@ -214,7 +214,7 @@ final class WorkspaceTabChip: TabChip, NSTextFieldDelegate {
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
         case #selector(NSResponder.insertNewline(_:)):
-            endRename(commit: true, refocus: true)
+            if !KeyboardFocus.isKeyRepeating { commitRename() }
         case #selector(NSResponder.cancelOperation(_:)):
             cancelRename()
         default:
