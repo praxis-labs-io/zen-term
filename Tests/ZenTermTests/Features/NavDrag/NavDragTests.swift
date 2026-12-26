@@ -67,4 +67,14 @@ final class NavDragTests {
         drag = nil
         #expect(!clock.hasPendingWork)
     }
+
+    @Test(arguments: [10, 500])
+    func aMoveShowsTheClosedHand_andTheReleaseLeavesTheCursorAlone(releaseX: CGFloat) {
+        let drag = drag()
+        drag.move(to: point(400))
+        #expect(NSCursor.current == .closedHand)
+        NSCursor.arrow.set()
+        _ = drag.end(at: point(releaseX))
+        #expect(NSCursor.current == .arrow)
+    }
 }

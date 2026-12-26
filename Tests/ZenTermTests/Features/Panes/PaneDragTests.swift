@@ -77,4 +77,14 @@ final class PaneDragTests {
         drag.end(at: NSPoint(x: 50, y: 300))
         #expect(dropped.isEmpty)
     }
+
+    @Test(arguments: [50, 750])
+    func aMoveShowsTheClosedHand_andTheReleaseLeavesTheCursorAlone(releaseX: CGFloat) {
+        let drag = drag()
+        drag.move(to: NSPoint(x: 400, y: 300))
+        #expect(NSCursor.current == .closedHand)
+        NSCursor.arrow.set()
+        drag.end(at: NSPoint(x: releaseX, y: 300))
+        #expect(NSCursor.current == .arrow)
+    }
 }
