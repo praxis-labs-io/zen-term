@@ -152,7 +152,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         controller.onHeaderControl = { [weak self] in self?.controlCoordinator.floatHeaderPressed($0) }
         return controller
     }()
-
     func requestCloseFloat() {
         if let pane = floats.shownPaneSurface {
             return controlCoordinator.requestClose(agent: pane, refusing: .closeFloat)
@@ -446,7 +445,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         onBottom = { [weak self] in self?.handle(.toggleBottomDrawer) }
         onRight = { [weak self] in self?.handle(.toggleRightDrawer) }
         onToolFloat = { [weak self] spec in self?.handle(.toggleToolFloat(spec.id)) }
-
         firstWorkspace.setController(makeController(cwd: initialCWD, in: firstWorkspace), for: firstID)
 
         layoutContainer()
@@ -935,7 +933,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func closeFloatForTabChange() { floats.removePresentation() }
-
     private func focusActive() {
         if floats.isOpen {
             floats.refocus()
@@ -1586,7 +1583,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 .jumpToPreviousPrompt, .jumpToNextPrompt, .pasteSelection, .clearScreen,
                 .writeScreenFile, .copyScreenFilePath, .openScreenFile,
                 .dismissToast, .dismissAllToasts,
-                .selectMachine, .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .newWorkspace,
+                .selectMachine, .selectWorkspace, .prevWorkspace, .nextWorkspace, .prevMachine, .nextMachine,
+                .closeWorkspace, .newWorkspace,
                 .nextWaitingAgent, .newPage, .dockFloat:
                 break
             default:
@@ -1706,6 +1704,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .selectWorkspace(let n): workspacesCoordinator.selectWorkspace(n)
         case .prevWorkspace: workspacesCoordinator.cycleWorkspace(-1)
         case .nextWorkspace: workspacesCoordinator.cycleWorkspace(1)
+        case .prevMachine: sidebar.view.machineViews.cycle(-1)
+        case .nextMachine: sidebar.view.machineViews.cycle(1)
         case .nextWaitingAgent: attentionCoordinator.jumpToNextWaitingAgent()
         case .toggleAgentPicker: forms.toggleAgentPicker(leaving: leaving)
         case .closeWorkspace:
