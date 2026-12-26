@@ -223,6 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
         MainMenu.install(onboarding: onboarding)
 
+        TerminalFont.registerBundled()
         AppConfig.loadAtLaunch()
         applyThemeAppearance()
         terminalServer = ServerIdentity.current()

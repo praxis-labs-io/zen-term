@@ -52,13 +52,6 @@ it without an "unidentified developer" warning.
 
 Apple Silicon, macOS 15 or later. There is no Intel build.
 
-ZenTerm expects [JetBrains Mono Nerd Font](https://www.nerdfonts.com/font-downloads),
-which macOS does not ship:
-
-```sh
-brew install --cask font-jetbrains-mono-nerd-font
-```
-
 On first launch, **Welcome to ZenTerm** shows how to work with panes, workspaces and
 agents. Close it to resume on the next launch, or choose **Skip Setup** to go to your
 session. **Help > Welcome to ZenTerm** replays the tour without changing your progress.

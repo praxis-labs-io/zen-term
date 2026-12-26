@@ -335,7 +335,7 @@ system key repeat rate. Buttons stop at the range limits. Plus and minus step fr
 between steps. Plain Left and Right step the focused value; modified arrows and marked text remain text editing. The field keeps its Up, Down and Tab navigation.
 The caller handles invalid input and unit conversions.
 
-The Settings font preview draws text on a terminal background inset `s4` from the top and sides. The Font group keeps the same fill as other groups. It tries the configured family, then an installed JetBrains Mono, then the system monospace face. The terminal can use its embedded JetBrains Mono even when the preview cannot. The preview clips large sizes to keep the rows in place. It has no terminal surface or backend dependency.
+The Settings font preview draws text on a terminal background inset `s4` from the top and sides. The Font group keeps the same fill as other groups. Terminal text the chrome draws takes its font from `TerminalFont`: the configured family, then the bundled JetBrains Mono, with icons from the bundled Symbols Nerd Font. Both match the copies Ghostty embeds. The preview clips large sizes to keep the rows in place. It has no terminal surface or backend dependency.
 
 Tokens live in `Sources/ZenTerm/Tokens/`, and shared components in `Sources/ZenTerm/UI/`.
 Neither depends on a feature or on `App/`. The dev build's Component Gallery is the

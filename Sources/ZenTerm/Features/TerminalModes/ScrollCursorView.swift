@@ -66,9 +66,7 @@ final class ScrollCursorView: NSView {
 
     // Terminal text, not chrome type: the glyph has to match the cell libghostty drew under it.
     private static var terminalFont: NSFont {
-        let size = SessionFontSize.points
-        return NSFont(name: Theme.current.terminal.fontName, size: size)
-            ?? .monospacedSystemFont(ofSize: size, weight: .regular)  // swiftlint:disable:this untokened_font
+        TerminalFont.resolve(Theme.current.terminal.fontName, size: SessionFontSize.points)
     }
 
     private func fill(_ rects: [CGRect]) {

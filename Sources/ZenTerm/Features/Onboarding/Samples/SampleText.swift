@@ -76,7 +76,7 @@ final class SampleText: NSTextField, ThemeReapplying {
         let mono = ChromeType.font(.body, face: .mono)
         let key = MetricsKey(fontName: Theme.current.terminal.fontName, pointSize: mono.pointSize)
         if let hit = cachedMetrics[key] { return hit }
-        let font = NSFont(name: key.fontName, size: key.pointSize) ?? mono
+        let font = TerminalFont.resolve(key.fontName, size: key.pointSize)
         let boldFont = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
         let cellSize = NSSize(
             width: ("0" as NSString).size(withAttributes: [.font: font]).width,
