@@ -35,10 +35,53 @@ final class ThemeCatalogTests: XCTestCase {
             })
     }
 
-    private func writeUserTheme(_ name: String, in root: URL) throws {
+    private func writeUserTheme(_ name: String, _ text: String = "background = 000000\n", in root: URL) throws {
         let themes = root.appendingPathComponent("themes")
         try FileManager.default.createDirectory(at: themes, withIntermediateDirectories: true)
-        try "background = 000000\n".write(to: themes.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        try text.write(to: themes.appendingPathComponent(name), atomically: true, encoding: .utf8)
+    }
+
+    private func notes(of entries: [ThemeEntry]) -> [String: String?] {
+        let items = SettingsAppearanceSection.themeItems(entries, selected: 0)
+        return Dictionary(uniqueKeysWithValues: items.map { ($0.title, $0.note) })
+    }
+
+    func test_userThemes_areLabeledByTheBackgroundTheAppDraws() async throws {
+        let root = try makeTempRoot()
+        try writeUserTheme("a-light", "background = #fafafa\n", in: root)
+        try writeUserTheme("a-dark", "background = #101010\n", in: root)
+        try writeUserTheme("no-background", "foreground = #101010\n", in: root)
+        try writeUserTheme("unreadable", in: root)
+        try Data([0xFF, 0xFE, 0xFF]).write(to: root.appendingPathComponent("themes/unreadable"))
+
+        let labeled = await ThemeCatalog.readingLightness(
+            of: ThemeCatalog.entries(configRoot: root), configRoot: root)
+
+        let notes = notes(of: labeled)
+        XCTAssertEqual(notes["a-light"], "Light")
+        XCTAssertEqual(notes["a-dark"], "Dark")
+        for name in ["no-background", "unreadable"] {
+            var general = GeneralConfig.builtIn
+            general.themeName = name
+            let drawn = ConfigLoader.loadAppTheme(configRoot: root, general: general).terminal.background
+            XCTAssertEqual(notes[name], drawn.isDark ? "Dark" : "Light", name)
+        }
+    }
+
+    func test_userThemes_haveNoLabelUntilTheirFilesAreRead() throws {
+        let root = try makeTempRoot()
+        try writeUserTheme("my-theme", in: root)
+        XCTAssertEqual(notes(of: ThemeCatalog.entries(configRoot: root))["my-theme"], .some(nil))
+    }
+
+    func test_readingLightness_keepsEveryThemeAtItsIndex() async throws {
+        let root = try makeTempRoot()
+        try writeUserTheme("my-theme", "background = #fafafa\n", in: root)
+        try writeUserTheme(ThemeCatalog.defaultThemeName, in: root)
+        let entries = ThemeCatalog.entries(configRoot: root)
+        let labeled = await ThemeCatalog.readingLightness(of: entries, configRoot: root)
+        XCTAssertEqual(labeled.map(\.name), entries.map(\.name))
+        XCTAssertTrue(labeled.allSatisfy { $0.isDark != nil })
     }
 
     func test_zenTermsOwnThemes_leadTheListInAGroupOfTheirOwn_zenInkFirst() throws {
