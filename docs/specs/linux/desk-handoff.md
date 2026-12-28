@@ -88,6 +88,34 @@ Build a small throwaway Rust crate (outside production targets, in `spikes/`) th
 
 Record **pass**, **pass with limits**, or **blocked** for each task, along with commands, package versions, AMD GL renderer string, DMA-BUF result, patch rebase effort, and a clear recommendation on `libghostty` versus `libghostty-vt` `GtkGLArea`.
 
+## Recorded results (`omakase-desk`, 28 December 2026)
+
+Spike code lives on local worktree branch `spike/linux-phase-0` (based on `474505185`) in `spikes/linux-ghostty/` and `spikes/linux-rust-host/`. Production `main` and `vendor/ghostty` remain untouched (**verified**).
+
+### Environment and package versions
+
+| Component | Version |
+| --- | --- |
+| Kernel and OS | Omarchy Linux `7.3.8-4-omarchy` (**verified**) |
+| GPU and GL renderer | `GL vendor=AMD; renderer=AMD Radeon Graphics (radeonsi, renoir, ACO, DRM 3.64, 7.3.8-4-omarchy); version=4.6 (Core Profile) Mesa 26.3.1-arch1.3` (**verified**) |
+| Toolchains | `rustc 1.95.0`, `cargo 1.95.0`, `zig 0.17.0`, `gcc 16.2.1`, `cmake 4.5.1` (**verified**) |
+| GTK and WebKit | `gtk4 4.24.2`, `gtk4-wayland 4.24.2`, `webkitgtk-6.0 2.54.3`, `javascriptcoregtk-6.0 2.54.3`, `libsoup-3.0 3.8.1` (**verified**) |
+| Rust crates | `gtk4 0.11.5`, `gdk4 0.11.5`, `webkit6 0.6.1`, `javascriptcore6 0.6.0` (**verified**) |
+
+### Task verdicts
+
+| Task | Verdict | Evidence |
+| --- | --- | --- |
+| 1. Reproduce `zen-1428` on AMD Radeon Vega | **Pass** | All 4 CTest suites passed in `0.31 s` with identical pixel counts to Intel Arc B390 (`2393` ink pixels at 2x, `539` at 1x, **measured**). Unmodified 2x Wayland smoke passed in headless `sway` (`400x240` to `560x300` logical, `800x480` to `1120x600` device pixels, `top ink=2393`, **measured**). Running on the live Hyprland output failed before fixing fractional scale because `HDMI-A-2` ran at `1.6x` with DPMS off and locked (**verified**). |
+| 2.1 DMA-BUF zero-copy presentation | **Pass** | Upgraded `linux-embedded-frame.patch` to 315 lines, removing `Device.zig` and `OpenGL.zig` `allow_dmabuf` overrides and exposing `GHOSTTY_LINUX_FRAME_DMABUF`, `GHOSTTY_LINUX_FRAME_MEMORY`, and `ghostty_surface_report_presentation_health` (**verified**). Imported zero-copy frames via `GdkDmabufTextureBuilder` (`fourcc=0x34324241`, `modifier=0x00ffffffffffffff`, `planes=1`) across `1.00x`, `1.50x`, `1.60x`, and `2.00x` Wayland outputs with visual inspection of `window-1.5x.png` (**verified**). 60-frame benchmark at `1920x1080` measured `1.237 ms/frame` for DMA-BUF versus `3.736 ms/frame` for CPU RGBA8 readback (**measured**). |
+| 2.2 Physical GDK input, dead keys, IME, and fractional scaling | **Pass with limits** | Real Wayland events via `wtype` through `GtkEventControllerKey` and `GtkIMMulticontext` into `libghostty` passed for ASCII, `Ctrl+C` (`0x03`), `Up` (`ESC [ A`), `Return` (`0x0d`), `dead_acute + e` (`é`, `c3 a9`), and `Multi_key + ' + e` (`é`, `c3 a9`) with live `preedit` and `commit` callbacks (**verified**). Two host rules surfaced: bind `gtk_im_context_set_client_widget` on `realize` without also calling `gtk_event_controller_key_set_im_context`, and remap functional `keyval` values to canonical XKB keycodes because `embedded.zig` bypasses `gtk_key.remapKey` (**verified**). **Limit:** tested via headless `sway`, `wtype`, and `gtk-im-context-simple`, not with a live physical keyboard on `fcitx5` or `ibus` under Hyprland. |
+| 2.3 Second Ghostty pin rebase | **Pass** | Tested the 315-line DMA-BUF patch against upstream Ghostty `7141f98deb` (28 December 2026, two months newer than pinned `83fb95624b` from 27 October 2026). Every Zig hunk in `embedded.zig`, `SharedDeps.zig`, `Metal.zig`, and `OpenGL.zig` applied with zero conflicts; only `include/ghostty.h` hunk 2 needed context from ZenTerm's carried `ghostty-external-io.patch` (**verified**). |
+| 3. `gtk4-rs` + `webkit6-rs` host probe | **Pass** | Built `spikes/linux-rust-host` (`gtk4 0.11.5`, `webkit6 0.6.1`, `libghostty.so`) and ran `--smoke` across `1x`, `1.5x`, and `2x` Wayland outputs (**verified**). Left pane presented zero-copy DMA-BUF Ghostty frames; right pane rendered two `WebKitGTK 2.54.3` views over a loopback HTTP server with injected `window.zen.send` round-trips, isolated persistent `NetworkSession` directories (both saw `prior=null`), and preserved live GL and JS state across `GtkStack` hide and reshow (**verified** and visually inspected in `rust-webkit-1.5x.png` and `rust-webkit-2x.png`). **Limit:** AMD Radeon Vega only; NVIDIA and Intel remain untested for `WebKitGTK`. |
+
+### Recommendation: `libghostty` versus `libghostty-vt` `GtkGLArea`
+
+**Keep patched `libghostty` as the Linux terminal widget.** DMA-BUF zero-copy export already exists in upstream Ghostty's `OpenGL` renderer, works at `1.237 ms/frame` at 1080p on AMD Wayland across `1x`, `1.5x`, `1.6x`, and `2x` scales, and imports into `gtk4-rs` through `gdk::DmabufTextureBuilder` with automatic CPU fallback (**verified** and **measured**). Removing the `allow_dmabuf` hack eliminated every upstream Zig conflict across two months of Ghostty commits, leaving less rebase friction than ZenTerm's existing macOS patches (**verified**). Keep `libghostty-vt` inside `GtkGLArea` only as a contingency if upstream removes `OpenGL` DMA-BUF export or breaks `apprt/embedded.zig` on Linux.
+
 ## Guardrails
 
 - Do not touch or restart the installed `~/.local/bin/zenterm-server`, `zen`, or `zen-tui` binaries on `omakase-desk`.

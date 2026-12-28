@@ -13,12 +13,13 @@ Tested on native x86_64 Wayland (Omarchy Linux 7.3.10-4, Hyprland 0.57.2, `Mesa 
 
 ## Remaining unproven work from this spike
 
-Carry these forward into Phase 0 of [plan.md](plan.md) before committing to patched `libghostty` over the `libghostty-vt` fallback:
+Phase 0 follow-up on `omakase-desk` (28 December 2026, AMD Radeon Vega, `spike/linux-phase-0`) closed the AMD DMA-BUF, fractional scaling (`1x`, `1.5x`, `1.6x`, `2x`), headless GDK/IME, and two-month pin rebase (`7141f98deb`) checks. See [desk-handoff.md](desk-handoff.md) for the recorded measurements and commands.
 
-- DMA-BUF zero-copy frame presentation from Ghostty into GTK 4 (replacing CPU RGBA8 readback) and frame-pacing measurement.
-- Physical GDK key event dispatch, dead keys, and Wayland IME.
-- Rebasing `linux-embedded-frame.patch` onto a second Ghostty pin and recording maintenance effort.
-- 1.5x fractional scaling and AMD and NVIDIA GPU testing.
+Remaining checks before committing to full Linux rollout:
+
+- Live physical keyboard and external IME daemon (`fcitx5` or `ibus`) check on a visible Hyprland session.
+- NVIDIA GPU testing for both `libghostty` DMA-BUF import and `WebKitGTK` presentation.
+- Re-running the DMA-BUF path on Intel Arc (`omakase-xps`).
 
 ## Baseline
 
