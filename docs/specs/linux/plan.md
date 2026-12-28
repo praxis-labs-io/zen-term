@@ -59,27 +59,27 @@ Do not fund the full Linux app until the remaining three gates pass on real hard
 
 ### Phase 1: Establish `zenterm-core` with the first shared slices
 
-Move pure state and rules from Swift into `zenterm-core` slice by slice, keeping existing macOS behavior and tests passing after every slice. In Linear, track this epic as a Project named **Linux Client** with the PR-sized tickets below (1 ticket = 1 branch = 1 PR).
+Move pure state and rules from Swift into `zenterm-core` slice by slice, keeping existing macOS behavior and tests passing after every slice. In Linear, this epic is tracked under project **Linux client** (`P-ZEN-112`) with the PR-sized tickets below (1 ticket = 1 branch = 1 PR).
 
 #### Phase 1 tickets
 
-1. **Stand up `zenterm-core` crate, `bin/build-zenterm-core`, and Mac UniFFI wiring.** zen-term, M.
-   - Adds `core/zenterm-core` Rust crate (`uniffi 0.33`), `core/swift` local SwiftPM package, and `bin/build-zenterm-core` packaging `libzenterm_core.a` as static `zenterm_coreFFI.framework` inside `Frameworks/ZenTermCoreFFI.xcframework` with a `bin/build-stamp` check in `bin/run`, `bin/check`, and `bin/release`.
+1. **ZEN-1563: Stand up `zenterm-core` crate, `bin/build-zenterm-core`, and Mac UniFFI wiring.** zen-term, M.
+   - Adds `core/zenterm-core` Rust crate (`uniffi 0.33`), `core/ZenTermCore` local SwiftPM package, and `bin/build-zenterm-core` packaging `libzenterm_core.a` as static `zenterm_coreFFI.framework` inside `Frameworks/ZenTermCoreFFI.xcframework` with a `bin/build-stamp` check in `bin/run`, `bin/check`, and `bin/release`.
    - Done when: `bin/build-zenterm-core` builds the crate, regenerates bindings and `.xcframework`, and writes its stamp; `cargo test` passes on Linux and macOS; `ZenTerm` links `ZenTermCore` statically with zero dynamic `zenterm_core` dependency; `@Suite(.leakChecked)` round-trip test, `bin/check-warnings`, and `bin/lint` pass in CI.
-2. **Port `LayoutKit` and move-versus-close `LayoutMerge` into `zenterm-core`.** zen-term, L. Blocked by Ticket 1; unblocks `ZEN-1201` and `ZEN-1302`.
+2. **ZEN-1564: Port `LayoutKit` and move-versus-close `LayoutMerge` into `zenterm-core`.** zen-term, L. Blocked by `ZEN-1563`; unblocks `ZEN-1201` and `ZEN-1302`.
    - Ports `LayoutDocument` and `LayoutMerge` into `zenterm-core` with explicit pane move-versus-close semantics from [headless-machine.md](headless-machine.md), migrates Mac callers onto `ZenTermCore`, and deletes the old Swift merge implementation with no compatibility shims.
    - Done when: all existing `LayoutKit` and `LayoutMerge` tests pass against `zenterm-core` on macOS, Rust tests prove schema round-trips and move-versus-close handback invariants on Linux, and macOS CI passes.
-3. **Port `PaneKit` and `TabKit` pure logic into `zenterm-core`.** zen-term, L. Blocked by Ticket 1.
+3. **ZEN-1565: Port `PaneKit` and `TabKit` pure logic into `zenterm-core`.** zen-term, L. Blocked by `ZEN-1563`.
    - Ports `PaneNode`, `PaneTree` (ops, moving, dropping, placing, arranging, frames, lookup), `PaneFloor`, `DividerMove`, `PaneDiff`, `TabID`, and `TabList` into `zenterm-core`, keeping view registries in Swift.
    - Done when: all existing `PaneKitTests` and `TabKitTests` pass through `zenterm-core`, Rust unit tests cover divider floors, drop areas, tree operations, and tab ordering on Linux, and macOS CI passes.
-4. **Port `ControlProtocol` wire schemas and command parity registry into `zenterm-core`.** zen-term, L. Blocked by Ticket 1.
+4. **ZEN-1566: Port `ControlProtocol` wire schemas and command parity registry into `zenterm-core`.** zen-term, L. Blocked by `ZEN-1563`.
    - Ports control request, response, and error wire schemas, `PaneSendRules`, `ZenEnvelope`, and a compile-checked command parity registry (`shipped`, `pending`, or `never` with a reason) into `zenterm-core`, migrating Swift `ControlProtocol` codecs onto it.
    - Done when: golden JSON wire-compatibility tests pass in both Rust and Swift, every `CommandCatalog` command has a parity entry, `ControlProtocolTests` and `zenTests` pass, and `Linux zen` plus macOS CI pass.
-5. **Extend `zen-server` `host_app.rs` `app_managed` contract to Linux desktop installs.** zen-server + zen-term pin bump, S.
+5. **ZEN-1567: Extend `zen-server` `host_app.rs` `app_managed` contract to Linux desktop installs.** zen-server + zen-term pin bump, S.
    - Extends `lookup()` and `serves_from_app()` in `vendor/zen-server/crates/herdr-core/src/host_app.rs` to recognize Linux desktop installs (`/usr/bin/zenterm-server`, `/usr/lib/zen-term/`, `~/.local/share/zen-term/`), matching Mac-to-Mac behavior 1:1.
    - Done when: `hc machine add` connects to a Linux app-managed server without writing to `~/.local/bin`, `hc machine update` returns `app_managed` directing the user to update ZenTerm on the Linux host, and `herdr-core` integration tests cover both paths.
 
-**Phase 1 exit check.** After Tickets 1 through 4 land, change one shared workflow (splitting a pane) and add one new workflow (restore with a remote machine) across both platforms, then record the duplicate UI effort before starting Phase 2 tickets.
+**Phase 1 exit check.** After `ZEN-1563` through `ZEN-1566` land, change one shared workflow (splitting a pane) and add one new workflow (restore with a remote machine) across both platforms, then record the duplicate UI effort before starting Phase 2 tickets.
 
 ### Phase 2: Linux terminal daily driver
 
