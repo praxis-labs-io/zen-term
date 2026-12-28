@@ -26,10 +26,13 @@ final class RemoteFileOpener {
     private nonisolated static let tooLargeExit: Int32 = 5
     private nonisolated static let notAFileExit: Int32 = 6
 
-    // Prints the file's absolute path to stderr and its bytes to stdout, so a file of exactly the cap still fits.
+    // Reads the first of its arguments that exists. Prints the file's absolute path to stderr and its bytes to stdout,
+    // so a file of exactly the cap still fits.
     nonisolated static let script = """
-        p=$1
-        case $p in "~") p=$HOME ;; "~/"*) p=$HOME/${p#"~/"} ;; /*) ;; *) p=$PWD/$p ;; esac
+        for p in "$@"; do
+          case $p in "~") p=$HOME ;; "~/"*) p=$HOME/${p#"~/"} ;; /*) ;; *) p=$PWD/$p ;; esac
+          [ -e "$p" ] && break
+        done
         [ -d "$p" ] && exit \(folderExit)
         [ -e "$p" ] || exit \(missingExit)
         [ -f "$p" ] || exit \(notAFileExit)
@@ -64,7 +67,8 @@ final class RemoteFileOpener {
     nonisolated static func copy(_ link: RemoteFileLink, exec: Exec, into root: URL) async -> Result<URL, Refusal> {
         let result: MachineExecResult
         do {
-            result = try await exec(["/bin/sh", "-c", script, "sh", link.path], link.machine, timeout)
+            let argv = ["/bin/sh", "-c", script, "sh"] + LinkedFile.paths(namedBy: link.path)
+            result = try await exec(argv, link.machine, timeout)
         } catch {
             Log.warning("\(link.path) was not read from \(link.machine): \(error)", category: .surface)
             return .failure(.unreachable)

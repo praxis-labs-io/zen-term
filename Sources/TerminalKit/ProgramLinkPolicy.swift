@@ -42,7 +42,7 @@ enum ProgramLinkPolicy {
         }
     }
 
-    // The path is left for that machine, so only the type its name gives is known here.
+    // The path is left for that machine, so only the types its possible names give are known here.
     private static func verdict(for remote: RemoteFileLink, link: String) -> Verdict {
         let shown = TerminalLinkText.revealed(remote.path)
         if let url = URL(string: link), url.scheme != nil {
@@ -53,8 +53,8 @@ enum ProgramLinkPolicy {
         if TerminalLinkText.hasHiddenCharacters(remote.path) {
             return .held(.refused(target: shown, reason: .hiddenCharacters))
         }
-        let ext = (remote.path as NSString).pathExtension
-        guard !launches(ext), !runsCode(UTType(filenameExtension: ext)) else {
+        let extensions = LinkedFile.paths(namedBy: remote.path).map { ($0 as NSString).pathExtension }
+        guard !extensions.contains(where: { launches($0) || runsCode(UTType(filenameExtension: $0)) }) else {
             return .held(.refused(target: shown, reason: .runsCode))
         }
         return .held(.remoteFileNeedsConfirmation(remote))
@@ -80,7 +80,7 @@ enum ProgramLinkPolicy {
 
     // Judges what the link resolves to, so `..`, a symlink or a Finder alias with a harmless name cannot hide an app.
     static func inspect(_ url: URL) -> Verdict {
-        guard let resolved = resolve(url) else {
+        guard let resolved = resolve(LinkedFile.existing(url) ?? url) else {
             let shown = TerminalLinkText.revealed(url.standardizedFileURL.resolvingSymlinksInPath().path)
             return .held(.refused(target: shown, reason: .missing))
         }

@@ -21,6 +21,24 @@ struct TerminalLinkTargetTests {
                 == .file(URL(fileURLWithPath: "/tmp/b.txt")))
     }
 
+    @Test(arguments: ["Sources/App.swift:42", "./main.rs:10:5", "../b.md"])
+    func aRelativePathInAPaneOnThisMacStartsInThePanesFolder(_ path: String) {
+        let file = URL(fileURLWithPath: NSString(string: "/home/drew/app/\(path)").standardizingPath)
+        #expect(TerminalLinkTarget(path, machine: nil, folder: folder) == .file(file))
+    }
+
+    @Test(arguments: ["~", "~\(NSUserName())"])
+    func aPathUnderHomeInAPaneOnThisMacIsNotJoinedToThePanesFolder(_ home: String) {
+        let file = URL(fileURLWithPath: NSHomeDirectory() + "/a.md:3")
+        #expect(TerminalLinkTarget("\(home)/a.md:3", machine: nil, folder: folder) == .file(file))
+    }
+
+    @Test func aLineNumberIsLeftOnAPathForTheMachineThatHoldsTheFile() {
+        #expect(
+            TerminalLinkTarget("src/main.rs:10:5", machine: "air", folder: folder)
+                == .remoteFile(RemoteFileLink(path: "/home/drew/app/src/main.rs:10:5", machine: "air")))
+    }
+
     @Test func anAbsolutePathInAPaneOnAnotherMachineIsLeftForThatMachineToResolve() {
         #expect(
             TerminalLinkTarget("/Users/drew/notes/../a.md", machine: "air", folder: folder)

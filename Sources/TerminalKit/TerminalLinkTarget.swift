@@ -11,15 +11,21 @@ enum TerminalLinkTarget: Equatable {
         let parsed = URL(string: link).flatMap { $0.scheme == nil ? nil : $0 }
         switch (parsed, machine) {
         case (let url?, nil): self = .url(url)
-        case (nil, nil): self = .file(URL(fileURLWithPath: NSString(string: link).standardizingPath))
+        case (nil, nil): self = .file(Self.localFile(link, in: folder))
         case (let url?, _?) where !url.isFileURL: self = .url(url)
         case (let url, let machine?):
-            self = .remoteFile(RemoteFileLink(path: Self.remotePath(url?.path ?? link, in: folder), machine: machine))
+            self = .remoteFile(RemoteFileLink(path: Self.joined(url?.path ?? link, in: folder), machine: machine))
         }
     }
 
+    // libghostty joins a relative path to the pane's folder only when that file exists, which `file:line` never does.
+    private static func localFile(_ path: String, in folder: URL?) -> URL {
+        let whole = joined(NSString(string: path).expandingTildeInPath, in: folder)
+        return URL(fileURLWithPath: NSString(string: whole).standardizingPath)
+    }
+
     // Left as clicked: `..` after a link on that machine names a folder only that machine can resolve.
-    private static func remotePath(_ path: String, in folder: URL?) -> String {
+    private static func joined(_ path: String, in folder: URL?) -> String {
         guard let folder, !path.hasPrefix("/"), path != "~", !path.hasPrefix("~/") else { return path }
         return folder.path.hasSuffix("/") ? folder.path + path : folder.path + "/" + path
     }

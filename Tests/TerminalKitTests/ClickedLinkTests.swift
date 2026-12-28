@@ -214,6 +214,37 @@ struct ClickedLinkTests {
                 == .held(.refused(target: "/Users/drew/build.py", reason: .runsCode)))
     }
 
+    @Test(arguments: ["notes.md:3", "notes.md:3:7"])
+    func aProgramsLinkWithALineNumberOffersTheFileThatOpens(_ name: String) throws {
+        try withFolder { folder in
+            let notes = folder.appendingPathComponent("notes.md")
+            try Data("x".utf8).write(to: notes)
+
+            #expect(
+                settled(folder.path + "/" + name, Self.program)
+                    == .held(.needsConfirmation(notes.resolvingSymlinksInPath())))
+        }
+    }
+
+    @Test func aProgramsLinkWithALineNumberIsJudgedByTheFileThatOpens() throws {
+        try withFolder { folder in
+            let script = folder.appendingPathComponent("build.py")
+            try Data("x".utf8).write(to: script)
+            let numbered = folder.appendingPathComponent("build.py:3")
+
+            expectRefusedAsCode(numbered, shown: script)
+            try Data("x".utf8).write(to: numbered)
+            #expect(
+                settled(numbered.absoluteString, Self.program)
+                    == .held(.needsConfirmation(numbered.resolvingSymlinksInPath())))
+        }
+    }
+
+    @Test(arguments: ["/Users/drew/build.py:3", "/Users/drew/Tool.app:3:1", "/Users/drew/setup.command:9"])
+    func aProgramsRemoteLinkIsRefusedWhenAnyNameItCanOpenRunsCode(_ path: String) {
+        #expect(verdict(path, Self.program, machine: "air") == .held(.refused(target: path, reason: .runsCode)))
+    }
+
     private func expectRefusedAsCode(
         _ file: URL, shown: URL, sourceLocation: SourceLocation = #_sourceLocation
     ) {

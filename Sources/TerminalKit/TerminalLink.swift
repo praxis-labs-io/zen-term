@@ -15,8 +15,7 @@ public struct TerminalLink {
         self.machine = machine
         let isPath = URL(string: text)?.scheme == nil
         clicked = ClickedLink(
-            machine == nil && isPath ? Self.localPath(text, in: folder) : text, isProgramLink: !(isShown && isPath),
-            machine: machine, folder: folder)
+            text, isProgramLink: !(isShown && isPath), machine: machine, folder: folder)
     }
 
     /// The web page it opens. Nil for any other link, and for one the surface holds back.
@@ -35,9 +34,4 @@ public struct TerminalLink {
 
     /// Opens it as a ⌘-click does. `surface` is the one that showed it, and its delegate hears of a link that waits.
     public func open(from surface: TerminalSurface) { clicked.open(from: surface) }
-
-    private static func localPath(_ path: String, in folder: URL?) -> String {
-        guard let folder, !path.hasPrefix("/"), !path.hasPrefix("~") else { return path }
-        return folder.appending(path: path).path
-    }
 }
