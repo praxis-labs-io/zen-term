@@ -1,6 +1,5 @@
 #[cfg(feature = "webkit")]
 pub mod enabled {
-    use gtk4::glib;
     use std::cell::RefCell;
     use std::io::{Read, Write};
     use std::net::TcpListener;
@@ -19,7 +18,6 @@ pub mod enabled {
         pub primary_view: WebView,
         pub isolated_view: WebView,
         pub state: Rc<RefCell<WebProbeState>>,
-        pub base_url: String,
     }
 
     fn start_loopback_server() -> String {
@@ -81,7 +79,7 @@ pub mod enabled {
         let ucm = UserContentManager::new();
         let injected = UserScript::new(
             "window.zen = { send: function(msg) { window.webkit.messageHandlers.zen.postMessage(String(msg)); } };",
-            UserContentInjectedFrames::TopFrameOnly,
+            UserContentInjectedFrames::TopFrame,
             UserScriptInjectionTime::Start,
             &[],
             &[],
@@ -125,7 +123,6 @@ pub mod enabled {
             primary_view,
             isolated_view,
             state,
-            base_url,
         }
     }
 
