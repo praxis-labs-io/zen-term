@@ -26,7 +26,7 @@ typedef struct {
     ghostty_app_t app;
     ghostty_surface_t surface;
     WindowAttachment *link;
-    bool closing, attach_smoke, smoke_complete, replay_ready;
+    bool closing, attach_smoke, smoke_complete, replay_ready, log_input;
     SharedSmokePhase shared_phase;
     int wake_fd;
     int result;
@@ -41,7 +41,10 @@ typedef struct {
     window_host_s *host;
     GskRenderNode *frame_node;
     bool smoke_marker_ink;
-    int width, height, scale;
+    bool logged_frame_kind;
+    bool presented_dmabuf;
+    int width, height;
+    double scale;
 } FrameView;
 
 typedef GtkWidgetClass FrameViewClass;
@@ -84,17 +87,74 @@ static void release_frame(gpointer data) {
     ghostty_linux_frame_release(data);
 }
 
+static double view_surface_scale(GtkWidget *widget) {
+    GtkNative *native = gtk_widget_get_native(widget);
+    if (native) {
+        GdkSurface *surface = gtk_native_get_surface(native);
+        if (surface) {
+            const double scale = gdk_surface_get_scale(surface);
+            if (scale > 0.0) return scale;
+        }
+    }
+    const int factor = gtk_widget_get_scale_factor(widget);
+    return factor > 0 ? (double)factor : 1.0;
+}
+
+static uint32_t snapped_px(int logical, double scale) {
+    const double px = (double)logical * scale;
+    return px >= 1.0 ? (uint32_t)(px + 0.5) : 1;
+}
+
 static GskRenderNode *frame_node(FrameView *view, ghostty_linux_frame_t frame,
                                  const ghostty_linux_frame_info_s *info) {
-    // The texture can outlive both this snapshot and the view's reference.
-    GBytes *bytes = g_bytes_new_with_free_func(info->pixels, info->len, release_frame, frame);
-    GdkTexture *texture = gdk_memory_texture_new(info->width, info->height, GDK_MEMORY_R8G8B8A8_PREMULTIPLIED,
-                                                 bytes, info->stride);
-    g_bytes_unref(bytes);
+    GdkTexture *texture = NULL;
+    if (info->kind == GHOSTTY_LINUX_FRAME_DMABUF) {
+        const ghostty_linux_frame_dmabuf_s *d = &info->data.dmabuf;
+        GdkDmabufTextureBuilder *builder = gdk_dmabuf_texture_builder_new();
+        gdk_dmabuf_texture_builder_set_display(builder, gtk_widget_get_display(GTK_WIDGET(view)));
+        gdk_dmabuf_texture_builder_set_width(builder, info->width);
+        gdk_dmabuf_texture_builder_set_height(builder, info->height);
+        gdk_dmabuf_texture_builder_set_fourcc(builder, d->fourcc);
+        gdk_dmabuf_texture_builder_set_modifier(builder, d->modifier);
+        gdk_dmabuf_texture_builder_set_premultiplied(builder, d->premultiplied);
+        gdk_dmabuf_texture_builder_set_n_planes(builder, d->num_planes);
+        for (uint8_t i = 0; i < d->num_planes; ++i) {
+            gdk_dmabuf_texture_builder_set_fd(builder, i, d->fds[i]);
+            gdk_dmabuf_texture_builder_set_offset(builder, i, (guint)d->offsets[i]);
+            gdk_dmabuf_texture_builder_set_stride(builder, i, (guint)d->strides[i]);
+        }
+        g_autoptr(GError) error = NULL;
+        texture = gdk_dmabuf_texture_builder_build(builder, release_frame, frame, &error);
+        g_object_unref(builder);
+        if (!texture) {
+            fprintf(stderr, "GdkDmabufTextureBuilder failed (%s); falling back to CPU memory frames\n",
+                    error ? error->message : "unknown");
+            ghostty_linux_frame_release(frame);
+            ghostty_surface_report_presentation_health(view->host->surface, false);
+            return NULL;
+        }
+        view->presented_dmabuf = true;
+        if (!view->logged_frame_kind) {
+            printf("presentation: DMA-BUF zero-copy (fourcc=0x%08x, modifier=0x%016llx, planes=%u)\n",
+                   d->fourcc, (unsigned long long)d->modifier, d->num_planes);
+            view->logged_frame_kind = true;
+        }
+    } else {
+        const ghostty_linux_frame_memory_s *m = &info->data.memory;
+        // The texture can outlive both this snapshot and the view's reference.
+        GBytes *bytes = g_bytes_new_with_free_func(m->pixels, m->len, release_frame, frame);
+        texture = gdk_memory_texture_new(info->width, info->height, GDK_MEMORY_R8G8B8A8_PREMULTIPLIED,
+                                         bytes, m->stride);
+        g_bytes_unref(bytes);
+        if (!view->logged_frame_kind) {
+            puts("presentation: CPU memory RGBA8 readback");
+            view->logged_frame_kind = true;
+        }
+    }
 
     // Ghostty returns the bottom row first. Flip in the snapshot, not in a CPU copy.
-    const float width = (float)info->width / view->scale;
-    const float height = (float)info->height / view->scale;
+    const float width = (float)((double)info->width / view->scale);
+    const float height = (float)((double)info->height / view->scale);
     GtkSnapshot *snapshot = gtk_snapshot_new();
     gtk_snapshot_translate(snapshot, &GRAPHENE_POINT_INIT(0, height));
     gtk_snapshot_scale(snapshot, 1, -1);
@@ -104,12 +164,14 @@ static GskRenderNode *frame_node(FrameView *view, ghostty_linux_frame_t frame,
 }
 
 static bool attachment_marker_ink(const FrameView *view, const ghostty_linux_frame_info_s *info, bool replay) {
-    const uint32_t width = MIN(info->width, (uint32_t)view->width * view->scale);
-    const uint32_t height = MIN(info->height, (uint32_t)view->height * view->scale);
+    if (info->kind != GHOSTTY_LINUX_FRAME_MEMORY) return true;
+    const ghostty_linux_frame_memory_s *m = &info->data.memory;
+    const uint32_t width = MIN(info->width, snapped_px(view->width, view->scale));
+    const uint32_t height = MIN(info->height, snapped_px(view->height, view->scale));
     size_t ink = 0;
     // The scratch prints magenta replay and green live markers. The buffer's last rows are the visible top.
     for (uint32_t y = info->height - height; y < info->height; ++y) {
-        const uint8_t *row = info->pixels + y * info->stride;
+        const uint8_t *row = m->pixels + y * m->stride;
         for (uint32_t x = 0; x < width; ++x) {
             const uint8_t *p = row + x * 4;
             const bool marker = replay ? p[0] > 192 && p[1] < 64 && p[2] > 192
@@ -133,11 +195,14 @@ static void frame_view_snapshot(GtkWidget *widget, GtkSnapshot *snapshot) {
             host->result = EXIT_FAILURE;
             close_requested(host->window, host);
         } else if (info.width == canvas.width_px && info.height == canvas.height_px) {
-            g_clear_pointer(&view->frame_node, gsk_render_node_unref);
             const bool replay = host->shared_nonce && host->shared_phase <= SHARED_QUERY;
-            view->smoke_marker_ink = host->attach_smoke && attachment_marker_ink(view, &info, replay);
-            view->frame_node = frame_node(view, frame, &info);
+            GskRenderNode *next = frame_node(view, frame, &info);
             frame = NULL;
+            if (next) {
+                g_clear_pointer(&view->frame_node, gsk_render_node_unref);
+                view->smoke_marker_ink = host->attach_smoke && attachment_marker_ink(view, &info, replay);
+                view->frame_node = next;
+            }
         }
         if (frame) ghostty_linux_frame_release(frame);
     }
@@ -151,11 +216,11 @@ static void frame_view_snapshot(GtkWidget *widget, GtkSnapshot *snapshot) {
 static void frame_view_size_allocate(GtkWidget *widget, int width, int height, int baseline) {
     (void)baseline;
     FrameView *view = (FrameView *)widget;
-    const int scale = gtk_widget_get_scale_factor(widget);
+    const double scale = view_surface_scale(widget);
     if (width < 1 || height < 1 || view->host->closing) return;
     if (width == view->width && height == view->height && scale == view->scale) return;
 
-    const bool first_allocation = view->scale == 0;
+    const bool first_allocation = view->scale == 0.0;
     const bool scale_changed = view->scale != scale;
     if (!view->host->link || scale_changed) g_clear_pointer(&view->frame_node, gsk_render_node_unref);
     view->width = width;
@@ -165,15 +230,15 @@ static void frame_view_size_allocate(GtkWidget *widget, int width, int height, i
         window_attachment_layout(view->host->link, width, height, scale);
     } else {
         if (scale_changed) ghostty_surface_set_content_scale(view->host->surface, scale, scale);
-        ghostty_surface_set_size(view->host->surface, (uint32_t)width * scale, (uint32_t)height * scale);
+        ghostty_surface_set_size(view->host->surface, snapped_px(width, scale), snapped_px(height, scale));
         if (first_allocation) ghostty_surface_external_output(view->host->surface, fixture, sizeof(fixture) - 1);
     }
 }
 
-static void scale_changed(GtkWidget *widget, GParamSpec *property, gpointer userdata) {
+static void scale_changed(GObject *object, GParamSpec *property, gpointer userdata) {
+    (void)object;
     (void)property;
-    (void)userdata;
-    gtk_widget_queue_allocate(widget);
+    gtk_widget_queue_allocate(GTK_WIDGET(userdata));
 }
 
 static void frame_view_dispose(GObject *object) {
@@ -189,7 +254,7 @@ static void frame_view_class_init(FrameViewClass *class) {
 }
 
 static void frame_view_init(FrameView *view) {
-    g_signal_connect(view, "notify::scale-factor", G_CALLBACK(scale_changed), NULL);
+    g_signal_connect(view, "notify::scale-factor", G_CALLBACK(scale_changed), view);
 }
 
 static void sync_viewer(window_host_s *host) {
@@ -259,7 +324,7 @@ static void attachment_smoke_progress(void *userdata, bool complete) {
 
 static GdkTexture *capture_frame(FrameView *view) {
     GtkSnapshot *snapshot = gtk_snapshot_new();
-    gtk_snapshot_scale(snapshot, view->scale, view->scale);
+    gtk_snapshot_scale(snapshot, (float)view->scale, (float)view->scale);
     gtk_snapshot_push_clip(snapshot, &GRAPHENE_RECT_INIT(0, 0, view->width, view->height));
     gtk_snapshot_append_node(snapshot, view->frame_node);
     gtk_snapshot_pop(snapshot);
@@ -378,13 +443,10 @@ static void smoke_after_paint(GdkFrameClock *clock, FrameView *view) {
     GdkSurface *window_surface = gtk_native_get_surface(GTK_NATIVE(host->window));
     const int window_width = gdk_surface_get_width(window_surface);
     const int window_height = gdk_surface_get_height(window_surface);
+    const double surface_scale = gdk_surface_get_scale(window_surface);
     if ((window_width == host->initial_window_width && window_height == host->initial_window_height)
         || (view->width == host->initial_frame_width && view->height == host->initial_frame_height)) return;
-    if (view->scale != 2 || gdk_surface_get_scale(window_surface) != 2) {
-        fputs("smoke requires a 2x Wayland window\n", stderr);
-        g_main_loop_quit(host->loop);
-        return;
-    }
+    if (view->scale != surface_scale || surface_scale <= 0.0) return;
 
     // Render the on-screen terminal node in device pixels, without any desktop content.
     GdkTexture *capture = capture_frame(view);
@@ -405,14 +467,16 @@ static void smoke_after_paint(GdkFrameClock *clock, FrameView *view) {
             }
         }
     }
-    if (width != view->width * 2 || height != view->height * 2 || bottom_ink > 32) {
-        fprintf(stderr, "wrong snapshot dimensions or orientation: %dx%d, top ink=%zu, bottom ink=%zu\n",
-                width, height, top_ink, bottom_ink);
+    const int expected_w = (int)snapped_px(view->width, view->scale);
+    const int expected_h = (int)snapped_px(view->height, view->scale);
+    if (abs(width - expected_w) > 1 || abs(height - expected_h) > 1 || bottom_ink > 32) {
+        fprintf(stderr, "wrong snapshot dimensions or orientation: %dx%d (expected %dx%d at %.2fx), top ink=%zu, bottom ink=%zu\n",
+                width, height, expected_w, expected_h, view->scale, top_ink, bottom_ink);
         g_main_loop_quit(host->loop);
     } else if (top_ink > 32) {
-        printf("%s paint: Wayland window %dx%d logical; 2x fixture snapshot %dx%d pixels; top ink=%zu\n",
+        printf("%s paint: Wayland window %dx%d logical; %.2fx fixture snapshot %dx%d pixels; top ink=%zu; dmabuf=%s\n",
                host->initial_window_width ? "resized" : "initial", window_width, window_height,
-               width, height, top_ink);
+               view->scale, width, height, top_ink, view->presented_dmabuf ? "yes" : "no");
         if (!host->initial_window_width) {
             host->initial_window_width = window_width;
             host->initial_window_height = window_height;
@@ -431,9 +495,16 @@ static void smoke_after_paint(GdkFrameClock *clock, FrameView *view) {
     g_object_unref(capture);
 }
 
-static void discard_fixture_bytes(void *userdata, external_io_bytes_e kind, GBytes *bytes) {
-    (void)userdata;
-    (void)kind;
+static void fixture_bytes(void *userdata, external_io_bytes_e kind, GBytes *bytes) {
+    const window_host_s *host = userdata;
+    if (host && host->log_input) {
+        gsize len = 0;
+        const uint8_t *data = g_bytes_get_data(bytes, &len);
+        printf("input(%s, %zu):", kind == EXTERNAL_IO_TYPED ? "typed" : "auto", (size_t)len);
+        for (gsize i = 0; i < len; ++i) printf(" %02x", data[i]);
+        putchar('\n');
+        fflush(stdout);
+    }
     g_bytes_unref(bytes);
 }
 
@@ -444,6 +515,8 @@ static bool explicit_address(const char *address) {
 }
 
 int main(int argc, char **argv) {
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    const bool log_input = argc == 2 && strcmp(argv[1], "--log-input") == 0;
     const bool smoke = argc == 3 && strcmp(argv[1], "--smoke") == 0;
     const bool shared_smoke = argc == 6 && strcmp(argv[1], "--shared-smoke") == 0;
     const bool replay_capture = argc == 7 && strcmp(argv[1], "--attach-smoke") == 0 && strcmp(argv[5], "--capture") == 0;
@@ -451,7 +524,7 @@ int main(int argc, char **argv) {
         ((argc == 5 || argc == 6) && strcmp(argv[1], "--attach-smoke") == 0);
     const bool attach = (argc == 4 && strcmp(argv[1], "--attach") == 0) || attach_smoke;
     const char *nonce = shared_smoke ? argv[4] : NULL;
-    if ((argc != 1 && !smoke && !attach) || (attach && (!g_path_is_absolute(argv[2]) || !explicit_address(argv[3])))
+    if ((argc != 1 && !log_input && !smoke && !attach) || (attach && (!g_path_is_absolute(argv[2]) || !explicit_address(argv[3])))
         || (nonce && (!*nonce || strlen(nonce) > 24 || strspn(nonce, "0123456789-") != strlen(nonce)))) {
         fprintf(stderr, "usage: %s [--smoke CAPTURE.png | --attach SERVER MACHINE/TERMINAL |\n"
                         "       --attach-smoke SERVER MACHINE/TERMINAL REPLAY [LIVE | --capture CAPTURE.png] |\n"
@@ -478,6 +551,7 @@ int main(int argc, char **argv) {
     g_autofree char *live = nonce ? g_strdup_printf("LIVE-%s", nonce) : NULL;
     window_host_s host = {
         .wake_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC), .result = EXIT_FAILURE, .shared_nonce = nonce,
+        .log_input = log_input,
     };
     if (host.wake_fd < 0) {
         perror("eventfd");
@@ -519,7 +593,7 @@ int main(int argc, char **argv) {
             .smoke_progress = attachment_smoke_progress,
         });
     }
-    external_io_sink_s sink = { .bytes = discard_fixture_bytes };
+    external_io_sink_s sink = { .userdata = &host, .bytes = fixture_bytes };
     const ghostty_external_io_s external_io = host.link ? window_attachment_external_io(host.link) : external_io_for_sink(&sink);
     ghostty_surface_config_s surface_config = ghostty_surface_config_new();
     surface_config.platform_tag = GHOSTTY_PLATFORM_LINUX;
@@ -549,7 +623,9 @@ int main(int argc, char **argv) {
     g_signal_connect(host.view, "map", G_CALLBACK(viewer_mapped), &host);
     g_signal_connect(host.view, "unmap", G_CALLBACK(viewer_mapped), &host);
     gtk_widget_realize(GTK_WIDGET(host.window));
-    g_signal_connect(gtk_native_get_surface(GTK_NATIVE(host.window)), "notify::state", G_CALLBACK(viewer_changed), &host);
+    GdkSurface *native_surface = gtk_native_get_surface(GTK_NATIVE(host.window));
+    g_signal_connect(native_surface, "notify::state", G_CALLBACK(viewer_changed), &host);
+    g_signal_connect(native_surface, "notify::scale", G_CALLBACK(scale_changed), host.view);
     const guint wake_source = g_unix_fd_add(host.wake_fd, G_IO_IN, tick_app, &host);
     gtk_widget_set_visible(GTK_WIDGET(host.window), TRUE);
     if (smoke) {

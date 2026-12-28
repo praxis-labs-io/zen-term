@@ -52,10 +52,23 @@ static void write_clipboard(
 }
 
 static inline bool valid_frame(const ghostty_linux_frame_info_s *info) {
-    return info->pixels && info->width > 0 && info->height > 0
-        && info->format == GHOSTTY_LINUX_FRAME_RGBA8_PREMULTIPLIED
-        && info->stride == (size_t)info->width * 4
-        && info->len == info->stride * info->height;
+    if (info->width == 0 || info->height == 0) return false;
+    if (info->kind == GHOSTTY_LINUX_FRAME_DMABUF) {
+        const ghostty_linux_frame_dmabuf_s *d = &info->data.dmabuf;
+        if (d->num_planes < 1 || d->num_planes > 4) return false;
+        for (uint8_t i = 0; i < d->num_planes; ++i) {
+            if (d->fds[i] < 0 || d->strides[i] <= 0 || d->offsets[i] < 0) return false;
+        }
+        return true;
+    }
+    if (info->kind == GHOSTTY_LINUX_FRAME_MEMORY) {
+        const ghostty_linux_frame_memory_s *m = &info->data.memory;
+        return m->pixels
+            && m->format == GHOSTTY_LINUX_FRAME_RGBA8_PREMULTIPLIED
+            && m->stride == (size_t)info->width * 4
+            && m->len == m->stride * info->height;
+    }
+    return false;
 }
 
 #endif

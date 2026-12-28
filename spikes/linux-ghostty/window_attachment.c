@@ -15,7 +15,8 @@ struct WindowAttachment {
     GCond changed;
     AttachmentGrids grids;
     ZtViewerDisplay display;
-    int width, height, scale, applied_scale;
+    int width, height;
+    double scale, applied_scale;
     guint layout_idle, smoke_idle;
     bool shown, focused, bound, closing, failed;
     bool layout_dirty, applying, feeding;
@@ -111,13 +112,13 @@ static gboolean apply_layout(gpointer data) {
     }
     ghostty_surface_size_s size = ghostty_surface_size(link->surface);
     // The pinned default config has 2 points on each side at 96 * scale DPI.
-    const uint32_t padding = 2 * (2 * 96 * link->scale / 72);
+    const uint32_t padding = 2 * (uint32_t)(2.0 * 96.0 * link->scale / 72.0 + 0.5);
     const bool has_cells = size.cell_width_px && size.cell_height_px;
     AttachmentGrid fit = {0};
     if (has_cells) {
         fit = (AttachmentGrid){
-            fit_cells((uint64_t)link->width * link->scale, padding, size.cell_width_px),
-            fit_cells((uint64_t)link->height * link->scale, padding, size.cell_height_px),
+            fit_cells((uint64_t)((double)link->width * link->scale + 0.5), padding, size.cell_width_px),
+            fit_cells((uint64_t)((double)link->height * link->scale + 0.5), padding, size.cell_height_px),
         };
     }
     bool valid = has_cells;
@@ -339,7 +340,7 @@ void window_attachment_set_surface(WindowAttachment *link, ghostty_surface_t sur
     link->surface = surface;
 }
 
-void window_attachment_layout(WindowAttachment *link, int width, int height, int scale) {
+void window_attachment_layout(WindowAttachment *link, int width, int height, double scale) {
     link->width = width;
     link->height = height;
     link->scale = scale;

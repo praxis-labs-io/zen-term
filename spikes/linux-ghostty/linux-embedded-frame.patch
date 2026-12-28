@@ -1,5 +1,5 @@
 diff --git i/include/ghostty.h w/include/ghostty.h
-index f288b2d..ea10adc 100644
+index f288b2d..3926959 100644
 --- i/include/ghostty.h
 +++ w/include/ghostty.h
 @@ -70,6 +70,9 @@ typedef enum {
@@ -10,9 +10,9 @@ index f288b2d..ea10adc 100644
 +  GHOSTTY_PLATFORM_LINUX,
 +#endif
  } ghostty_platform_e;
-
+ 
  typedef enum {
-@@ -1278,6 +1281,29 @@ GHOSTTY_API void ghostty_surface_free(ghostty_surface_t);
+@@ -1278,6 +1281,53 @@ GHOSTTY_API void ghostty_surface_free(ghostty_surface_t);
  GHOSTTY_API void ghostty_surface_external_output(ghostty_surface_t,
                                                   const uint8_t*,
                                                   size_t);
@@ -20,30 +20,54 @@ index f288b2d..ea10adc 100644
 +typedef struct ghostty_linux_frame* ghostty_linux_frame_t;
 +
 +typedef enum {
++  GHOSTTY_LINUX_FRAME_DMABUF = 1,
++  GHOSTTY_LINUX_FRAME_MEMORY = 2,
++} ghostty_linux_frame_kind_e;
++
++typedef enum {
 +  // Premultiplied RGBA8, with the bottom row first.
 +  GHOSTTY_LINUX_FRAME_RGBA8_PREMULTIPLIED = 1,
 +} ghostty_linux_frame_format_e;
 +
 +typedef struct {
++  uint32_t fourcc;
++  uint64_t modifier;
++  bool premultiplied;
++  uint8_t num_planes;
++  int fds[4];
++  int offsets[4];
++  int strides[4];
++} ghostty_linux_frame_dmabuf_s;
++
++typedef struct {
 +  const uint8_t* pixels;
 +  size_t len;
-+  uint32_t width;
-+  uint32_t height;
 +  size_t stride;
 +  ghostty_linux_frame_format_e format;
++} ghostty_linux_frame_memory_s;
++
++typedef struct {
++  ghostty_linux_frame_kind_e kind;
++  uint32_t width;
++  uint32_t height;
++  union {
++    ghostty_linux_frame_dmabuf_s dmabuf;
++    ghostty_linux_frame_memory_s memory;
++  } data;
 +} ghostty_linux_frame_info_s;
 +
 +// Call on the host thread. NULL means no frame was taken; info is left unchanged.
-+// On success, pixels belong to the frame until ghostty_linux_frame_release.
++// Frame resources (DMA-BUF fds or CPU pixels) stay owned until ghostty_linux_frame_release.
 +GHOSTTY_API ghostty_linux_frame_t ghostty_surface_take_frame(ghostty_surface_t,
 +                                                            ghostty_linux_frame_info_s*);
 +GHOSTTY_API void ghostty_linux_frame_release(ghostty_linux_frame_t);
++GHOSTTY_API void ghostty_surface_report_presentation_health(ghostty_surface_t, bool);
 +#endif
  GHOSTTY_API void* ghostty_surface_userdata(ghostty_surface_t);
  GHOSTTY_API ghostty_app_t ghostty_surface_app(ghostty_surface_t);
  GHOSTTY_API ghostty_surface_config_s ghostty_surface_inherited_config(ghostty_surface_t, ghostty_surface_context_e);
 diff --git i/src/apprt/embedded.zig w/src/apprt/embedded.zig
-index 9894cbe..275fa44 100644
+index 9894cbe..0d9d561 100644
 --- i/src/apprt/embedded.zig
 +++ w/src/apprt/embedded.zig
 @@ -383,6 +383,7 @@ pub const App = struct {
@@ -51,7 +75,7 @@ index 9894cbe..275fa44 100644
      macos: MacOS,
      ios: IOS,
 +    linux: void,
-
+ 
      // If our build target for libghostty is not darwin then we do
      // not include macos support at all.
 @@ -425,6 +426,8 @@ pub const Platform = union(PlatformTag) {
@@ -64,16 +88,16 @@ index 9894cbe..275fa44 100644
      }
  };
 @@ -435,6 +438,7 @@ pub const PlatformTag = enum(c_int) {
-
+ 
      macos = 1,
      ios = 2,
 +    linux = 3,
  };
-
+ 
  pub const EnvVar = extern struct {
 @@ -513,9 +517,12 @@ pub const Surface = struct {
      };
-
+ 
      pub fn init(self: *Surface, app: *App, opts: Options) !void {
 +        const platform = try Platform.init(opts.platform_tag, opts.platform);
 +        if (platform == .linux and opts.external_io == null) return error.ExternalIORequired;
@@ -87,23 +111,13 @@ index 9894cbe..275fa44 100644
              .content_scale = .{
 @@ -1015,6 +1022,8 @@ pub const Surface = struct {
      }
-
+ 
      pub fn draw(self: *Surface) void {
 +        // The surfaceless OpenGL context is current on the renderer thread.
 +        if (self.platform == .linux) return self.refresh();
          self.core_surface.draw() catch |err| {
              log.err("error in draw err={}", .{err});
              return;
-@@ -1271,8 +1280,8 @@ pub const Surface = struct {
-     }
-
-     pub fn renderDeviceOptions(self: *const Surface) !renderer.Device.Options {
--        // The Metal renderer currently does not have any options
-         _ = self;
-+        if (comptime builtin.target.os.tag == .linux) return .{ .allow_dmabuf = false };
-         return .{};
-     }
- };
 @@ -1724,6 +1733,9 @@ pub const CAPI = struct {
          if (builtin.target.os.tag.isDarwin()) {
              _ = Darwin;
@@ -112,54 +126,115 @@ index 9894cbe..275fa44 100644
 +            _ = Linux;
 +        }
      }
-
+ 
      /// Create a new app.
-@@ -2717,6 +2729,51 @@ pub const CAPI = struct {
+@@ -2717,6 +2729,112 @@ pub const CAPI = struct {
      extern "c" fn CGSSetWindowBackgroundBlurRadius(*anyopaque, usize, c_int) i32;
      extern "c" fn CGSDefaultConnectionForThread() *anyopaque;
-
+ 
 +    const Linux = struct {
-+        const Memory = renderer.OpenGL.ExportedFrame.Memory;
++        const ExportedFrame = renderer.OpenGL.ExportedFrame;
 +
-+        const FrameInfo = extern struct {
-+            pixels: [*]const u8,
-+            len: usize,
-+            width: u32,
-+            height: u32,
-+            stride: usize,
-+            format: enum(c_int) { rgba8_premultiplied = 1 },
++        const FrameHandle = struct {
++            alloc: Allocator,
++            frame: ExportedFrame,
 +        };
 +
-+        export fn ghostty_surface_take_frame(surface: *Surface, info: *FrameInfo) ?*Memory {
-+            const frame = surface.core_surface.renderer.takeFrame() orelse return null;
-+            const memory = switch (frame) {
-+                .memory => |value| value,
-+                .dmabuf => {
-+                    frame.deinit();
-+                    return null;
-+                },
-+            };
++        const FrameKind = enum(c_int) {
++            dmabuf = 1,
++            memory = 2,
++        };
 +
-+            const handle = memory.alloc.create(Memory) catch {
-+                memory.deinit();
++        const FrameFormat = enum(c_int) {
++            rgba8_premultiplied = 1,
++        };
++
++        const DmabufInfo = extern struct {
++            fourcc: u32,
++            modifier: u64,
++            premultiplied: bool,
++            num_planes: u8,
++            fds: [4]c_int,
++            offsets: [4]c_int,
++            strides: [4]c_int,
++        };
++
++        const MemoryInfo = extern struct {
++            pixels: [*]const u8,
++            len: usize,
++            stride: usize,
++            format: FrameFormat,
++        };
++
++        const FrameData = extern union {
++            dmabuf: DmabufInfo,
++            memory: MemoryInfo,
++        };
++
++        const FrameInfo = extern struct {
++            kind: FrameKind,
++            width: u32,
++            height: u32,
++            data: FrameData,
++        };
++
++        export fn ghostty_surface_take_frame(surface: *Surface, info: *FrameInfo) ?*FrameHandle {
++            const frame = surface.core_surface.renderer.takeFrame() orelse return null;
++            const alloc = surface.app.core_app.alloc;
++            const handle = alloc.create(FrameHandle) catch {
++                frame.deinit();
 +                return null;
 +            };
-+            handle.* = memory;
-+            info.* = .{
-+                .pixels = memory.pixels.ptr,
-+                .len = memory.pixels.len,
-+                .width = memory.width,
-+                .height = memory.height,
-+                .stride = @as(usize, memory.width) * 4,
-+                .format = .rgba8_premultiplied,
++            handle.* = .{
++                .alloc = alloc,
++                .frame = frame,
 +            };
++            switch (frame) {
++                .dmabuf => |dmabuf| {
++                    info.* = .{
++                        .kind = .dmabuf,
++                        .width = dmabuf.width,
++                        .height = dmabuf.height,
++                        .data = .{
++                            .dmabuf = .{
++                                .fourcc = dmabuf.fourcc,
++                                .modifier = dmabuf.modifier,
++                                .premultiplied = dmabuf.premultiplied,
++                                .num_planes = dmabuf.planes.count,
++                                .fds = dmabuf.planes.fds,
++                                .offsets = dmabuf.planes.offsets,
++                                .strides = dmabuf.planes.strides,
++                            },
++                        },
++                    };
++                },
++                .memory => |memory| {
++                    info.* = .{
++                        .kind = .memory,
++                        .width = memory.width,
++                        .height = memory.height,
++                        .data = .{
++                            .memory = .{
++                                .pixels = memory.pixels.ptr,
++                                .len = memory.pixels.len,
++                                .stride = @as(usize, memory.width) * 4,
++                                .format = .rgba8_premultiplied,
++                            },
++                        },
++                    };
++                },
++            }
 +            return handle;
 +        }
 +
-+        export fn ghostty_linux_frame_release(handle: *Memory) void {
++        export fn ghostty_linux_frame_release(handle: *FrameHandle) void {
 +            const alloc = handle.alloc;
-+            handle.deinit();
++            handle.frame.deinit();
 +            alloc.destroy(handle);
++        }
++
++        export fn ghostty_surface_report_presentation_health(surface: *Surface, healthy: bool) void {
++            surface.core_surface.reportPresentationHealth(if (healthy) .healthy else .unhealthy);
 +        }
 +    };
 +
@@ -173,7 +248,7 @@ index 8f4e239..9fac0c8 100644
 @@ -653,8 +653,9 @@ pub fn add(
          }
      }
-
+ 
 -    // If we're building an exe then we have additional dependencies.
 -    if (step.kind != .lib) {
 +    const linux_embedded_gl = step.kind == .lib and
@@ -185,7 +260,7 @@ index 8f4e239..9fac0c8 100644
 @@ -662,15 +663,18 @@ pub fn add(
              .flags = &.{},
          });
-
+ 
 -        // Link EGL for GTK.
 -        if (self.config.app_runtime == .gtk) {
 +        // The GTK and Linux embedded runtimes use EGL.
@@ -197,7 +272,7 @@ index 8f4e239..9fac0c8 100644
              step.root_module.linkSystemLibrary("egl", dynamic_link_opts);
          }
 +    }
-
+ 
 +    // If we're building an exe then we have additional dependencies.
 +    if (step.kind != .lib) {
          // When we're targeting flatpak we ALWAYS link GTK so we
@@ -214,9 +289,9 @@ index 581b0ce..6a78549 100644
 +                .linux => unreachable,
              },
          },
-
+ 
 diff --git i/src/renderer/OpenGL.zig w/src/renderer/OpenGL.zig
-index 0abf318..00937f6 100644
+index 0abf318..ad52f78 100644
 --- i/src/renderer/OpenGL.zig
 +++ w/src/renderer/OpenGL.zig
 @@ -203,6 +203,18 @@ pub fn threadEnter(self: *OpenGL, surface: *apprt.Surface) !void {
@@ -236,44 +311,5 @@ index 0abf318..00937f6 100644
 +    const value = gl.glad.context.GetString.?(name);
 +    return if (value != null) std.mem.span(value) else "(unknown)";
  }
-
+ 
  /// Callback called by renderer.Thread when it exits. Called on the render
-@@ -281,7 +293,7 @@ pub fn present(
- ) !ExportedFrame {
-     // We only export DMABUFs when the apprt can present them.
-     // Otherwise, use CPU buffers.
--    if (presentation_health == .healthy) {
-+    if (self.device.allow_dmabuf and presentation_health == .healthy) {
-         if (target.exportDmabuf(self.device.display, self.egl_context)) |dmabuf| {
-             return .{ .dmabuf = dmabuf };
-         } else |_| {
-diff --git i/src/renderer/opengl/Device.zig w/src/renderer/opengl/Device.zig
-index c3ad1b1..da1a1ec 100644
---- i/src/renderer/opengl/Device.zig
-+++ w/src/renderer/opengl/Device.zig
-@@ -21,6 +21,9 @@ pub const Options = struct {
-     /// Caller is responsible for managing the lifetime of the display.
-     /// The default EGL display will be used when null.
-     display: ?*egl.Display = null,
-+
-+    /// Whether the host can import DMA-BUF frames.
-+    allow_dmabuf: bool = true,
- };
-
- /// The EGL display.
-@@ -33,6 +36,7 @@ display: *egl.Display,
- /// The EGL config used to create surface renderer contexts. Chosen
- /// once here so that all contexts share compatible capabilities.
- config: *egl.Config,
-+allow_dmabuf: bool,
-
- pub fn init(alloc: Allocator, options: Options) !*Device {
-     const self = try alloc.create(Device);
-@@ -69,6 +73,7 @@ pub fn init(alloc: Allocator, options: Options) !*Device {
-     self.* = .{
-         .display = display,
-         .config = config,
-+        .allow_dmabuf = options.allow_dmabuf,
-     };
-     return self;
- }

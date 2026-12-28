@@ -22,19 +22,46 @@ typedef struct {
 } fixture_ink_s;
 
 static fixture_ink_s fixture_ink(const ghostty_linux_frame_info_s *info) {
+    const ghostty_linux_frame_memory_s *m = &info->data.memory;
     size_t count = 0;
     uint32_t left = info->width, right = 0;
-    for (size_t i = 0; i < info->len; i += 4) {
-        const uint8_t *pixel = info->pixels + i;
+    for (size_t i = 0; i < m->len; i += 4) {
+        const uint8_t *pixel = m->pixels + i;
         // The fixture draws bright green text on the default background.
         if (pixel[0] < 64 && pixel[1] > 192 && pixel[2] < 64 && pixel[3] == 255) {
-            const uint32_t x = (uint32_t)((i % info->stride) / 4);
+            const uint32_t x = (uint32_t)((i % m->stride) / 4);
             if (x < left) left = x;
             if (x > right) right = x;
             ++count;
         }
     }
     return (fixture_ink_s){ .pixels = count, .width = count ? right - left + 1 : 0 };
+}
+
+static ghostty_linux_frame_t wait_for_dmabuf(
+    ghostty_app_t app, ghostty_surface_t surface, atomic_bool *needs_tick,
+    uint32_t width, uint32_t height, ghostty_linux_frame_info_s *info
+) {
+    const struct timespec pause = { .tv_nsec = 10000000 };
+    for (int attempt = 0; attempt < 500; ++attempt) {
+        if (atomic_exchange(needs_tick, false)) ghostty_app_tick(app);
+
+        ghostty_linux_frame_t frame = ghostty_surface_take_frame(surface, info);
+        if (frame) {
+            if (!valid_frame(info)) {
+                fputs("invalid Ghostty frame metadata\n", stderr);
+                ghostty_linux_frame_release(frame);
+                return NULL;
+            }
+            if (info->width == width && info->height == height) {
+                return frame;
+            }
+            ghostty_linux_frame_release(frame);
+        }
+        nanosleep(&pause, NULL);
+    }
+    fprintf(stderr, "timed out waiting for dmabuf frame at %ux%u\n", width, height);
+    return NULL;
 }
 
 static ghostty_linux_frame_t wait_for_fixture(
@@ -52,7 +79,8 @@ static ghostty_linux_frame_t wait_for_fixture(
                 ghostty_linux_frame_release(frame);
                 return NULL;
             }
-            if (info->width == width && info->height == height && fixture_ink(info).pixels > 32) {
+            if (info->kind == GHOSTTY_LINUX_FRAME_MEMORY
+                && info->width == width && info->height == height && fixture_ink(info).pixels > 32) {
                 return frame;
             }
             ghostty_linux_frame_release(frame);
@@ -66,10 +94,43 @@ static ghostty_linux_frame_t wait_for_fixture(
 static void print_frame(const char *scale, const ghostty_linux_frame_info_s *info) {
     const fixture_ink_s ink = fixture_ink(info);
     printf("%s frame %ux%u; stride=%zu; format=RGBA8 premultiplied, bottom row first; bytes=%zu; fixture pixels=%zu; fixture width=%u\n",
-           scale, info->width, info->height, info->stride, info->len, ink.pixels, ink.width);
+           scale, info->width, info->height, info->data.memory.stride, info->data.memory.len, ink.pixels, ink.width);
+}
+
+static double bench_frames(
+    ghostty_app_t app, ghostty_surface_t surface, atomic_bool *needs_tick,
+    uint32_t width, uint32_t height, ghostty_linux_frame_kind_e expected_kind, int count
+) {
+    struct timespec start, end;
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    const struct timespec pause = { .tv_nsec = 200000 };
+    for (int i = 0; i < count; ++i) {
+        char buf[32];
+        int n = snprintf(buf, sizeof(buf), "\x1b[Hframe %04d", i);
+        ghostty_surface_external_output(surface, (const uint8_t *)buf, (size_t)n);
+        ghostty_surface_draw(surface);
+        bool got = false;
+        for (int attempt = 0; attempt < 2000; ++attempt) {
+            if (atomic_exchange(needs_tick, false)) ghostty_app_tick(app);
+            ghostty_linux_frame_info_s info;
+            ghostty_linux_frame_t frame = ghostty_surface_take_frame(surface, &info);
+            if (frame) {
+                const bool match = info.kind == expected_kind && info.width == width && info.height == height;
+                ghostty_linux_frame_release(frame);
+                if (match) { got = true; break; }
+            }
+            nanosleep(&pause, NULL);
+        }
+        if (!got) return -1.0;
+    }
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    const double ms = (double)(end.tv_sec - start.tv_sec) * 1000.0
+                    + (double)(end.tv_nsec - start.tv_nsec) / 1e6;
+    return ms / (double)count;
 }
 
 int main(int argc, char **argv) {
+    const bool bench = argc == 2 && strcmp(argv[1], "--bench") == 0;
     if (!uses_built_ghostty()) {
         fprintf(stderr, "Ghostty external IO export did not load from %s\n", GHOSTTY_LIBRARY_PATH);
         return EXIT_FAILURE;
@@ -123,7 +184,7 @@ int main(int argc, char **argv) {
     surface_config.scale_factor = 2;
     surface_config.external_io = &external_io;
     ghostty_surface_t surface = ghostty_surface_new(app, &surface_config);
-    ghostty_linux_frame_t initial = NULL, resized = NULL, control = NULL;
+    ghostty_linux_frame_t dmabuf_frame = NULL, initial = NULL, resized = NULL, control = NULL;
     int result = EXIT_FAILURE;
     if (!surface) {
         fputs("ghostty_surface_new failed\n", stderr);
@@ -134,8 +195,51 @@ int main(int argc, char **argv) {
         goto cleanup;
     }
 
+    if (bench) {
+        ghostty_surface_set_size(surface, 1920, 1080);
+        ghostty_surface_external_output(surface, fixture, sizeof(fixture) - 1);
+        ghostty_linux_frame_info_s warmup_info;
+        ghostty_linux_frame_t warmup = wait_for_dmabuf(app, surface, &needs_tick, 1920, 1080, &warmup_info);
+        if (!warmup || warmup_info.kind != GHOSTTY_LINUX_FRAME_DMABUF) {
+            if (warmup) ghostty_linux_frame_release(warmup);
+            fputs("benchmark requires DMA-BUF support\n", stderr);
+            goto cleanup;
+        }
+        ghostty_linux_frame_release(warmup);
+        const double dmabuf_ms = bench_frames(app, surface, &needs_tick, 1920, 1080, GHOSTTY_LINUX_FRAME_DMABUF, 60);
+        ghostty_surface_report_presentation_health(surface, false);
+        ghostty_surface_draw(surface);
+        warmup = wait_for_fixture(app, surface, &needs_tick, 1920, 1080, &warmup_info);
+        if (!warmup) goto cleanup;
+        ghostty_linux_frame_release(warmup);
+        const double cpu_ms = bench_frames(app, surface, &needs_tick, 1920, 1080, GHOSTTY_LINUX_FRAME_MEMORY, 60);
+        printf("bench 1920x1080 (60 frames): dmabuf=%.3f ms/frame; cpu_readback=%.3f ms/frame\n",
+               dmabuf_ms, cpu_ms);
+        result = (dmabuf_ms > 0.0 && cpu_ms > 0.0) ? EXIT_SUCCESS : EXIT_FAILURE;
+        goto cleanup;
+    }
+
     ghostty_surface_set_size(surface, 640, 384);
     ghostty_surface_external_output(surface, fixture, sizeof(fixture) - 1);
+
+    ghostty_linux_frame_info_s dmabuf_info;
+    dmabuf_frame = wait_for_dmabuf(app, surface, &needs_tick, 640, 384, &dmabuf_info);
+    if (!dmabuf_frame) goto cleanup;
+    if (dmabuf_info.kind == GHOSTTY_LINUX_FRAME_DMABUF) {
+        printf("dmabuf frame %ux%u; fourcc=0x%08x; modifier=0x%016llx; planes=%u; fd0=%d; stride0=%d\n",
+               dmabuf_info.width, dmabuf_info.height,
+               dmabuf_info.data.dmabuf.fourcc,
+               (unsigned long long)dmabuf_info.data.dmabuf.modifier,
+               dmabuf_info.data.dmabuf.num_planes,
+               dmabuf_info.data.dmabuf.fds[0],
+               dmabuf_info.data.dmabuf.strides[0]);
+    } else {
+        puts("dmabuf unavailable on this renderer; fell back to memory frame");
+    }
+
+    // Exercise explicit presentation health fallback to CPU memory frames for pixel checks.
+    ghostty_surface_report_presentation_health(surface, false);
+    ghostty_surface_draw(surface);
 
     ghostty_linux_frame_info_s initial_info, resized_info, control_info;
     initial = wait_for_fixture(app, surface, &needs_tick, 640, 384, &initial_info);
@@ -153,6 +257,30 @@ int main(int argc, char **argv) {
     }
 
     ghostty_surface_set_content_scale(surface, 1, 1);
+    if (bench) {
+        ghostty_surface_set_size(surface, 1920, 1080);
+        ghostty_surface_external_output(surface, fixture, sizeof(fixture) - 1);
+        ghostty_linux_frame_info_s warmup_info;
+        ghostty_linux_frame_t warmup = wait_for_dmabuf(app, surface, &needs_tick, 1920, 1080, &warmup_info);
+        if (!warmup || warmup_info.kind != GHOSTTY_LINUX_FRAME_DMABUF) {
+            if (warmup) ghostty_linux_frame_release(warmup);
+            fputs("benchmark requires DMA-BUF support\n", stderr);
+            goto cleanup;
+        }
+        ghostty_linux_frame_release(warmup);
+        const double dmabuf_ms = bench_frames(app, surface, &needs_tick, 1920, 1080, GHOSTTY_LINUX_FRAME_DMABUF, 60);
+        ghostty_surface_report_presentation_health(surface, false);
+        ghostty_surface_draw(surface);
+        warmup = wait_for_fixture(app, surface, &needs_tick, 1920, 1080, &warmup_info);
+        if (!warmup) goto cleanup;
+        ghostty_linux_frame_release(warmup);
+        const double cpu_ms = bench_frames(app, surface, &needs_tick, 1920, 1080, GHOSTTY_LINUX_FRAME_MEMORY, 60);
+        printf("bench 1920x1080 (60 frames): dmabuf=%.3f ms/frame; cpu_readback=%.3f ms/frame\n",
+               dmabuf_ms, cpu_ms);
+        result = (dmabuf_ms > 0.0 && cpu_ms > 0.0) ? EXIT_SUCCESS : EXIT_FAILURE;
+        goto cleanup;
+    }
+
     ghostty_surface_set_size(surface, 640, 384);
     control = wait_for_fixture(app, surface, &needs_tick, 640, 384, &control_info);
     if (!control) goto cleanup;
@@ -175,6 +303,7 @@ int main(int argc, char **argv) {
     result = EXIT_SUCCESS;
 
 cleanup:
+    if (dmabuf_frame) ghostty_linux_frame_release(dmabuf_frame);
     if (control) ghostty_linux_frame_release(control);
     if (resized) ghostty_linux_frame_release(resized);
     if (initial) ghostty_linux_frame_release(initial);
