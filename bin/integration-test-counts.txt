@@ -92,6 +92,7 @@
 5 Tests/IntegrationTests/WindowWiring/ControlPaneMoveTests.swift
 7 Tests/IntegrationTests/WindowWiring/ControlPaneTests.swift
 3 Tests/IntegrationTests/WindowWiring/ControlTabMoveTests.swift
+1 Tests/IntegrationTests/WindowWiring/FileDropWiringTests.swift
 3 Tests/IntegrationTests/WindowWiring/IncomingLayoutMoveTests.swift
 2 Tests/IntegrationTests/WindowWiring/MachineSwitcherTests.swift
 3 Tests/IntegrationTests/WindowWiring/MovePickerTests.swift
