@@ -1,10 +1,12 @@
 import Foundation
+import TerminalKit
 
-struct ThemeEntry: Equatable {
+nonisolated struct ThemeEntry: Equatable, Sendable {
     enum Source: Equatable { case bundled, user }
     let name: String
     let displayName: String
-    let isDark: Bool
+    // Nil until `ThemeCatalog.readingLightness` has read the user theme's file.
+    var isDark: Bool?
     let source: Source
 }
 
@@ -98,14 +100,40 @@ enum ThemeCatalog {
                 ThemeEntry(name: entry.token, displayName: entry.displayName, isDark: entry.isDark, source: .bundled))
         }
         for token in userTokens {
-            entries.append(ThemeEntry(name: token, displayName: token, isDark: true, source: .user))
+            entries.append(ThemeEntry(name: token, displayName: token, isDark: nil, source: .user))
         }
         let own = ownThemeNames.compactMap { name in entries.first { $0.name == name } }
         return own + entries.filter { !ownThemeNames.contains($0.name) }
     }
 
+    static func readingLightness(
+        of entries: [ThemeEntry], configRoot: URL = ConfigLoader.defaultRoot
+    ) async -> [ThemeEntry] {
+        await readingLightness(of: entries, in: userThemesFolder(in: configRoot), fallback: Theme.zenInk)
+    }
+
+    // An unreadable file or an unset color draws the fallback, as in `ConfigLoader.loadAppTheme`.
+    @concurrent
+    private static func readingLightness(
+        of entries: [ThemeEntry], in folder: URL, fallback: TerminalTheme
+    ) async -> [ThemeEntry] {
+        entries.map { entry in
+            guard entry.source == .user else { return entry }
+            let text = try? String(contentsOf: folder.appendingPathComponent(entry.name), encoding: .utf8)
+            let theme = GhosttyThemeParser.parse(
+                text ?? "", fontName: fallback.fontName, fontSize: fallback.fontSize, fallback: fallback)
+            var entry = entry
+            entry.isDark = theme.background.isDark
+            return entry
+        }
+    }
+
+    private static func userThemesFolder(in configRoot: URL) -> URL {
+        configRoot.appendingPathComponent("themes")
+    }
+
     static func userThemeTokens(configRoot: URL) -> [String] {
-        let dir = configRoot.appendingPathComponent("themes")
+        let dir = userThemesFolder(in: configRoot)
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return [] }
         return names.filter { name in
             guard !name.hasPrefix(".") else { return false }

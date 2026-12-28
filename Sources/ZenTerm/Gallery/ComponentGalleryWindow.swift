@@ -151,6 +151,13 @@
                 self?.pickTheme(index)
             }
             dropdown.widthAnchor.constraint(equalToConstant: GalleryPickers.width).isActive = true
+
+            let entries = themeEntries
+            Task { [weak dropdown] in
+                let labeled = await ThemeCatalog.readingLightness(of: entries)
+                guard let dropdown else { return }
+                SettingsAppearanceSection.relabel(dropdown, with: labeled)
+            }
             return dropdown
         }
 

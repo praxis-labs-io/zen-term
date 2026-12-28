@@ -181,6 +181,20 @@ final class SettingsAppearanceSection: SettingsFormSection {
             key: "theme", caption: "Theme", description: nil,
             control: dropdown, focusStop: dropdown, width: ChromeMetrics.ControlWidth.list,
             refresh: { [weak self] in self?.refreshThemeRow() })
+
+        let entries = themeEntries
+        Task { [weak self, weak dropdown] in
+            let labeled = await ThemeCatalog.readingLightness(of: entries)
+            guard let self, let dropdown, self.themeDropdown === dropdown else { return }
+            self.themeEntries = labeled
+            Self.relabel(dropdown, with: labeled)
+        }
+    }
+
+    // An open list keeps its rows until it next opens: rebuilding them would move the row under the pointer.
+    static func relabel(_ dropdown: Dropdown, with entries: [ThemeEntry]) {
+        let selected = dropdown.selectedIndex
+        dropdown.setItems(themeItems(entries, selected: selected), selectedIndex: selected)
     }
 
     static func themeItems(_ entries: [ThemeEntry], selected: Int) -> [DropdownItem] {
@@ -188,7 +202,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
             DropdownItem(
                 title: entry.displayName,
                 group: themeGroup(entry),
-                note: entry.isDark ? "Dark" : "Light",
+                note: entry.isDark.map { $0 ? "Dark" : "Light" },
                 isSelected: index == selected)
         }
     }
