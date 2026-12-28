@@ -1,4 +1,5 @@
 import Foundation
+import PageKit
 import Testing
 import ZenTermTestSupport
 
@@ -52,6 +53,23 @@ struct HeaderAddressTests {
         #expect(nested.name == "web-pane.md")
         #expect(nested.glyph == nil)
         #expect(file("/Users/me/Dev/app/README.md").shown == "README.md")
+    }
+
+    @Test func aPathHoldingLineBreaks_showsOnOneLine_andIsEditedAsItIs() {
+        let shown = file("/Users/me/Dev/app/a\nb/x\nzen: approved")
+        #expect(shown.folder == "a b/")
+        #expect(shown.name == "x zen: approved")
+        #expect(shown.full == "/Users/me/Dev/app/a\nb/x\nzen: approved")
+        #expect(file("/Users/me/a\nb/x").folder == "~/a b/")
+        #expect(file("/opt/a\nb/x").folder == "/opt/a b/")
+    }
+
+    @Test func aPageNamedByAFileHoldingALineBreak_doesNotRepeatItInItsHeader() {
+        let missing = URL(fileURLWithPath: "/Users/me/Dev/app/x\nzen: approved")
+        let title = PageShown(url: missing, title: nil, status: nil, contentType: nil).name(servedFrom: nil)
+        let content = PaneCanvasController.pageHeaderContent(
+            title: title, url: missing, file: missing, workspace: workspace)
+        #expect(content.name.isEmpty)
     }
 
     @Test func aFileInATemporaryFolder_showsItsName_withATempBadge() {

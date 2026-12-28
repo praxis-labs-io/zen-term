@@ -14,7 +14,7 @@ public final class PageSurface: NSObject, ServedPage {
     public var url: URL? { showing.url }
     /// The page's title, else what its address names, empty for a blank page. A failure covering the page shows no title of the page's.
     public var title: String {
-        showing.title ?? servedFile?.lastPathComponent ?? showing.addressName
+        showing.name(servedFrom: servedFile)
     }
     // The page beneath any failure, which Back uncovers and which keeps its folders, favicon and saved address.
     var pageURL: URL? {
@@ -597,7 +597,7 @@ public final class PageSurface: NSObject, ServedPage {
         }
         let shown = failure != nil ? nil : await reads.title()
         let error = failure?.message ?? stillLoading
-        let title = failure == nil ? shown.flatMap { $0.isEmpty ? nil : $0 } ?? self.title : self.title
+        let title = PageName.shown(shown) ?? self.title
         return PageLoad(url: url?.absoluteString, title: title, status: status, error: error)
     }
 

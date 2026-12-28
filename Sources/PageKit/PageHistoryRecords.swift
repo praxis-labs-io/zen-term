@@ -65,7 +65,7 @@ final class PageHistoryRecords {
             ids.setObject(id, forKey: item)
             let file = file(url)
             return PageHistoryEntry(
-                id: id as UUID, offset: offset, url: url, title: item.title ?? "", file: file,
+                id: id as UUID, offset: offset, url: url, title: PageName.shown(item.title) ?? "", file: file,
                 contentType: contentTypes.object(forKey: item) as String?,
                 favicon: favicons.cached(for: PageFavicons.site(of: url, showing: file, on: tunnel?.machine)))
         }
