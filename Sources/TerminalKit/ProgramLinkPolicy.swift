@@ -78,6 +78,13 @@ enum ProgramLinkPolicy {
         return [host, label].contains { $0.caseInsensitiveCompare(machine) == .orderedSame }
     }
 
+    // A link found in the text opens unchecked, but a line number asks to read the file, so one that runs code asks first.
+    static func inspectNumbered(_ url: URL) -> Verdict? {
+        guard let file = LinkedFile.existing(url) else { return nil }
+        guard file.path != url.path, case .held(.refused(_, .runsCode)) = inspect(file) else { return .open(file) }
+        return .held(.needsConfirmation(file))
+    }
+
     // Judges what the link resolves to, so `..`, a symlink or a Finder alias with a harmless name cannot hide an app.
     static func inspect(_ url: URL) -> Verdict {
         guard let resolved = resolve(LinkedFile.existing(url) ?? url) else {

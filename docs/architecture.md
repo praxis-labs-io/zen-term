@@ -281,7 +281,8 @@ fixtures live in `ZenTermAppTestSupport`.
 - **A path link may end in `:line` or `:line:column`.** `LinkedFile` gives the paths it can name, the
   literal one first, and the first that exists opens. This Mac's disk is read off the main thread,
   and another machine's by `RemoteFileOpener`'s script. `ProgramLinkPolicy` judges the file that
-  exists here, and every name the link can open there. libghostty finds a relative path only when it
+  exists here, and every name the link can open there. A found link whose numbers were dropped asks
+  before it opens a file that runs code here, since a line number asks to read it. libghostty finds a relative path only when it
   holds a slash, so a bare `main.rs:10` is no link, and joins one to the pane's folder only when the
   literal file exists, so `TerminalLinkTarget` joins the rest.
 - **A right-click looks for its link the way ⌘ does.** `CapturedLinkPointer.link(at:restoring:)` reports the

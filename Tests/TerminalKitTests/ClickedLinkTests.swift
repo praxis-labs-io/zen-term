@@ -240,6 +240,29 @@ struct ClickedLinkTests {
         }
     }
 
+    @Test(arguments: ["deploy.command", "build.py"])
+    func aFoundLinkWithALineNumberAsksBeforeAFileThatRunsCode(_ name: String) throws {
+        try withFolder { folder in
+            let script = folder.appendingPathComponent(name)
+            let numbered = folder.appendingPathComponent(name + ":12")
+            #expect(ProgramLinkPolicy.inspectNumbered(numbered) == nil)
+
+            try Data("x".utf8).write(to: script)
+            #expect(ProgramLinkPolicy.inspectNumbered(numbered) == .held(.needsConfirmation(script)))
+
+            try Data("x".utf8).write(to: numbered)
+            #expect(ProgramLinkPolicy.inspectNumbered(numbered) == .open(numbered))
+        }
+    }
+
+    @Test func aFoundLinkWithALineNumberOpensAFileThatRunsNoCode() throws {
+        try withFolder { folder in
+            let notes = folder.appendingPathComponent("notes.md")
+            try Data("x".utf8).write(to: notes)
+            #expect(ProgramLinkPolicy.inspectNumbered(folder.appendingPathComponent("notes.md:3:7")) == .open(notes))
+        }
+    }
+
     @Test(arguments: ["/Users/drew/build.py:3", "/Users/drew/Tool.app:3:1", "/Users/drew/setup.command:9"])
     func aProgramsRemoteLinkIsRefusedWhenAnyNameItCanOpenRunsCode(_ path: String) {
         #expect(verdict(path, Self.program, machine: "air") == .held(.refused(target: path, reason: .runsCode)))
