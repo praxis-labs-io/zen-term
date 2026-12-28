@@ -36,7 +36,7 @@
 1 Tests/IntegrationTests/Page/PageSessionStateTests.swift
 2 Tests/IntegrationTests/Page/PageTextWaitTests.swift
 6 Tests/IntegrationTests/Page/PageTunnelTests.swift
-3 Tests/IntegrationTests/Page/PageViewTests.swift
+4 Tests/IntegrationTests/Page/PageViewTests.swift
 2 Tests/IntegrationTests/Page/PaneCanvasPageRestoreTests.swift
 2 Tests/IntegrationTests/Page/RemotePageTests.swift
 1 Tests/IntegrationTests/Server/BashShellIntegrationTests.swift

@@ -30,7 +30,7 @@ extension ControlResponder {
                         "page.open takes float without dir, new_tab, width or height: a float covers its tab at "
                             + "the float's size.")))
         }
-        if let refusal = Self.drawerRefusal(args) { return reply(.failure(refusal)) }
+        if let refusal = Self.drawerRefusal(args) ?? Self.viewportRefusal(args) { return reply(.failure(refusal)) }
         let sizing: (axis: SplitAxis, size: PaneExtent)?
         switch Self.pageSize(request.args) {
         case .failure(let error): return reply(.failure(error))
@@ -90,6 +90,7 @@ extension ControlResponder {
         switch opened {
         case .failure(let error): reply(.failure(error))
         case .success(let (window, tab, token)):
+            if let viewport = args.viewport { pages.locate(page: token)?.page.viewport = viewport.fixedSize }
             if request.args.float == true || request.args.focus == true {
                 window.focusPage(token, in: tab)
                 raise(window)
@@ -134,6 +135,15 @@ extension ControlResponder {
         return ControlError(
             .badRequest,
             "page.open takes drawer without dir, new_tab, float, width or height: a drawer keeps its edge's size.")
+    }
+
+    private static func viewportRefusal(_ args: ControlArgs) -> ControlError? {
+        guard args.viewport != nil,
+            args.dir != nil || args.drawer != nil || args.float == true || args.width != nil || args.height != nil
+        else { return nil }
+        return ControlError(
+            .badRequest,
+            "page.open takes viewport without dir, drawer, float, width or height: the page keeps its own size.")
     }
 
     // A page takes an idle shell's edge, and one running a program only with `force`.

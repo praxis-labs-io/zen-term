@@ -67,6 +67,7 @@ struct ControlResponder {
         case .pageEval: pages.evalPage(request, reply: reply)
         case .pageConsole: reply(pages.consolePage(request))
         case .pageWait: pages.waitPage(request, hangup: hangup, reply: reply)
+        case .pageResize: pages.resizePage(request, reply: reply)
         case .worktreeOpen: openWorktree(request, reply: reply)
         case .worktreeClose: reply(closeWorktree(request))
         case .action: reply(performAction(request))
@@ -77,7 +78,7 @@ struct ControlResponder {
     func ambiguousPageTarget(_ request: ControlRequest) -> ControlError? {
         switch request.cmd {
         case .paneFocus, .paneClose, .paneSnapshot, .paneResize, .paneMove, .paneArrange, .pageNavigate, .pageRead,
-            .pageEval, .pageConsole, .pageWait:
+            .pageEval, .pageConsole, .pageWait, .pageResize:
             guard case .name(let name)? = request.args.pane else { return nil }
             let machine = request.caller?.terminal.flatMap(TerminalAddress.machine(of:))
             let address = machine.flatMap { machine in name.contains("/") ? nil : "\(machine)/\(name)" } ?? name

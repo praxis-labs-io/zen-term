@@ -66,7 +66,7 @@ public final class PageSurface: NSObject, ServedPage {
 
     var pauseBetweenTextProbes: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 
-    private let frame = PageFrameView()
+    let frame = PageFrameView()
     private(set) var made: PageWebView?
     var webView: PageWebView { made ?? makeWebView() }
     var reads: PageScriptReads { PageScriptReads(webView: webView, races: races, tunnel: tunnel) }
@@ -141,7 +141,7 @@ public final class PageSurface: NSObject, ServedPage {
         scripts.addScriptMessageHandler(bridge, contentWorld: .page, name: PageBridgeRelay.name)
         let paint = PagePaintRelay()
         scripts.add(paint, contentWorld: .defaultClient, name: PagePaintRelay.name)
-        let webView = PageWebView(frame: frame.bounds, configuration: configuration)
+        let webView = PageWebView(frame: frame.pageFrame, configuration: configuration)
         made = webView
         relay.page = self
         bridge.page = self
@@ -190,7 +190,7 @@ public final class PageSurface: NSObject, ServedPage {
             webView.observe(\.canGoBack, changeHandler: changed),
             webView.observe(\.canGoForward, changeHandler: changed),
         ]
-        frame.fill(with: webView, below: cover.view)
+        frame.show(webView, below: cover.view)
         startDeferredNavigation(in: webView)
         return webView
     }
@@ -209,7 +209,7 @@ public final class PageSurface: NSObject, ServedPage {
         view.onFocus = { onFocusChange(true) }
         view.onResign = { onFocusChange(false) }
         made = view
-        frame.fill(with: view)
+        frame.show(view)
         awaited = view.load(URLRequest(url: document.url))
     }
 

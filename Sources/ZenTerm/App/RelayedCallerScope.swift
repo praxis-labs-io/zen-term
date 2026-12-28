@@ -4,7 +4,8 @@ import ControlProtocol
 // it opens, and the pages it opened. The relay carries any process on that machine.
 enum RelayedCallerScope {
     static let pageCommands: Set<ControlCommand> = [
-        .pageNavigate, .pageRead, .pageEval, .pageConsole, .pageWait, .paneSnapshot, .paneClose,
+        .pageNavigate, .pageRead, .pageEval, .pageConsole, .pageWait, .paneSnapshot, .pageResize,
+        .paneClose,
     ]
 
     // `targetParent` is the parent of the page `pane` names, nil when it names no page.
@@ -21,7 +22,7 @@ enum RelayedCallerScope {
             return ControlError(
                 .refused,
                 "From another machine, zen reaches only the pages its pane opened: open, navigate, read, eval, "
-                    + "console, wait, snapshot and close.")
+                    + "console, wait, snapshot, resize and close.")
         }
         guard pane != nil, targetParent == caller else {
             return ControlError(.notFound, "\(named(pane)) is not a page this pane opened.")

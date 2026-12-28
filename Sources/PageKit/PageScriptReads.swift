@@ -42,6 +42,9 @@ struct PageScriptReads {
         return [scroller.scrollWidth, scroller.clientWidth];
         """
 
+    // Read in one script, since a resize can reach a page's sizes one at a time.
+    private static let measuresInnerSize = "return [innerWidth, innerHeight];"
+
     private static let showsText = """
         const body = document.body;
         if (!body || !document.documentElement.checkVisibility()) return false;
@@ -140,6 +143,16 @@ struct PageScriptReads {
         guard let measured else { throw PageScriptError.timedOut(seconds) }
         guard measured.count == 2, measured[0] > measured[1] else { return nil }
         return PageOverflow(documentWidth: measured[0], viewportWidth: measured[1])
+    }
+
+    func innerSize(within limit: Duration) async throws -> CGSize? {
+        let sides: [Double]? = try await races.race(within: limit) { complete in
+            webView.callAsyncJavaScript(Self.measuresInnerSize, arguments: [:], in: nil, in: .defaultClient) {
+                complete($0.map { $0 as? [Double] ?? [] })
+            }
+        }
+        guard let sides, sides.count == 2 else { return nil }
+        return CGSize(width: sides[0], height: sides[1])
     }
 
     func waitForText(

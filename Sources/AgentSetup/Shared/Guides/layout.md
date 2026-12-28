@@ -15,7 +15,8 @@
   for a drawer or float (`bounds_in`). `zen pane get` adds its tab's `canvas`.
 - `zen pane resize <pane> --width 0.25` sizes a pane to a quarter of its tab's
   canvas, and `--width 440pt` to 440 points (`--height` for down), as far as
-  the panes beside it allow, and keeps focus where it is.
+  the panes beside it allow, and keeps focus where it is. For a page's own size,
+  see `zen guide pages`.
 - A terminal address is `t7` here or `air/t7` as this machine reaches it on
   `air`. Pane targets also accept a name (`tests`) or a numeric token (`31`).
   Use the token for a page or any pane without an address.
@@ -77,7 +78,8 @@ and exit 3 without it: `zen pane focus`, `resize`, `move`, `arrange`, `dock`, `d
 `zen workspace open` and `zen action`. A page
 lives only in the app, so `read`, `get` and `close` on one need it too.
 In a pane a Mac's app started on another machine, `open`, `navigate`, `eval`,
-`console` and `snapshot` use that Mac's app, so they need none on this machine.
+`console`, `snapshot` and `resize --viewport` use that Mac's app, so they need
+none on this machine.
 
 The rest run on this machine's server, with or without a window:
 `zen pane run`, `split`, `send`, `keys`, `interrupt`, `read` and `get`,

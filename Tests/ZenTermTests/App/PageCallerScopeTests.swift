@@ -7,7 +7,8 @@ import ZenTermTestSupport
 @Suite(.leakChecked)
 struct PageCallerScopeTests {
     private nonisolated static let scopedCommands: [ControlCommand] = [
-        .pageNavigate, .pageRead, .pageEval, .pageConsole, .pageWait, .paneSnapshot, .paneClose,
+        .pageNavigate, .pageRead, .pageEval, .pageConsole, .pageWait, .paneSnapshot, .pageResize,
+        .paneClose,
     ]
 
     @Test(arguments: scopedCommands)

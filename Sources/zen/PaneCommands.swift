@@ -285,8 +285,9 @@ struct PaneCommands: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Save a PNG of a pane as it shows, header and corners included, and print the file as JSON.",
             discussion: "Without --out, the file goes in ZenTerm's caches folder, which keeps the last 64. "
-                + "width divided by scale is the image's width in points. A page in a tab that is not "
-                + "showing, or any page while the screen is locked, is drawn from its page, without the header, "
+                + "width divided by scale is the image's width in points. A page with a viewport, a page in "
+                + "a tab that is not showing, or any page while the screen is locked, is drawn from its page, "
+                + "whole and without the header, "
                 + "and answers capture \"page\". A terminal in either case answers an error and writes no file.")
 
         @OptionGroup var connection: ConnectionOptions
@@ -335,11 +336,12 @@ struct PaneCommands: ParsableCommand {
         }
     }
 
-    struct Resize: ParsableCommand {
+    struct Resize: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Size a pane to a fraction of its tab's canvas or to points, and print its new bounds as JSON.",
+            abstract: "Size a pane, or the page in it, and print the new size as JSON.",
             discussion: "Moves the divider nearest the pane across (--width) or down (--height), as far as the panes "
-                + "beside it allow. Focus stays where it is.")
+                + "beside it allow. --viewport sizes the page and moves no pane: the page lays out again without a "
+                + "reload. Focus stays where it is.")
 
         @OptionGroup var connection: ConnectionOptions
 
@@ -351,16 +353,30 @@ struct PaneCommands: ParsableCommand {
         @Option(help: PaneSizeHelp.height)
         var height: PaneExtent?
 
+        @Option(help: Page.viewportHelp)
+        var viewport: PageViewport?
+
         var pane: ControlAddress.Pane? { target.pane }
 
         func validate() throws {
             _ = try target.required()
-            guard (width == nil) != (height == nil) else {
-                throw ValidationError("Pass --width or --height, not both.")
+            if viewport != nil, width != nil || height != nil {
+                throw ValidationError(
+                    "Pass --viewport on its own: it sizes the page, and --width or --height sizes its pane.")
+            }
+            if width != nil, height != nil { throw ValidationError("Pass --width or --height, not both.") }
+            if viewport == nil, width == nil, height == nil {
+                throw ValidationError("Pass one of --width, --height or --viewport.")
             }
         }
 
-        func run() throws {
+        func run() async throws {
+            if let viewport {
+                let route = try await PageRoute.pick(connection, command: "zen pane resize")
+                let args = ControlArgs(pane: pane, viewport: viewport)
+                return print(
+                    try JSONOutput.text(try await route.send(.pageResize, args, expecting: PageResizeResult.self)))
+            }
             let result = try connection.client(for: .paneResize).send(
                 .paneResize, ControlArgs(pane: pane, width: width, height: height), expecting: PaneBoundsResult.self)
             print(try JSONOutput.text(result))

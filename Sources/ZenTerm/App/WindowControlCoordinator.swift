@@ -101,7 +101,7 @@ final class WindowControlCoordinator {
                 token: pane.token, drawer: pane.drawer.map(ListResult.drawer), float: float, title: page.title,
                 cwd: nil, busy: false, agent: nil, name: pane.record.name, parent: parent,
                 parentAddress: parentAddress, kind: "page", url: page.url?.absoluteString,
-                file: page.source?.path)
+                file: page.source?.path, viewport: page.viewport.map(ListResult.Size.init))
         }
     }
 

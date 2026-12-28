@@ -34,22 +34,26 @@ struct PaneSnapshotCaptureTests {
         ])
 
     @Test func aPaneInTheShownTab_capturesTheWindow_terminalOrPage() throws {
-        #expect(try PaneSnapshot.capture(of: 1, isPage: false, isDetached: false, in: Self.window).get() == .window)
-        #expect(try PaneSnapshot.capture(of: 2, isPage: true, isDetached: false, in: Self.window).get() == .window)
+        #expect(try PaneSnapshot.capture(of: 1, isPage: false, drawsPage: false, in: Self.window).get() == .window)
+        #expect(try PaneSnapshot.capture(of: 2, isPage: true, drawsPage: false, in: Self.window).get() == .window)
     }
 
     @Test func aPageInAHiddenTab_capturesThePage_inThisWorkspaceOrAnother() throws {
-        #expect(try PaneSnapshot.capture(of: 3, isPage: true, isDetached: false, in: Self.window).get() == .page)
-        #expect(try PaneSnapshot.capture(of: 5, isPage: true, isDetached: false, in: Self.window).get() == .page)
+        #expect(try PaneSnapshot.capture(of: 3, isPage: true, drawsPage: false, in: Self.window).get() == .page)
+        #expect(try PaneSnapshot.capture(of: 5, isPage: true, drawsPage: false, in: Self.window).get() == .page)
     }
 
     @Test func inTheShownTab_aHiddenDrawersPageCapturesThePage_andItsTerminalIsLeftToTheWindow() throws {
-        #expect(try PaneSnapshot.capture(of: 2, isPage: true, isDetached: true, in: Self.window).get() == .page)
-        #expect(try PaneSnapshot.capture(of: 1, isPage: false, isDetached: true, in: Self.window).get() == .window)
+        #expect(try PaneSnapshot.capture(of: 2, isPage: true, drawsPage: true, in: Self.window).get() == .page)
+        #expect(try PaneSnapshot.capture(of: 1, isPage: false, drawsPage: true, in: Self.window).get() == .window)
+    }
+
+    @Test func aSizedPageInTheShownTab_capturesThePage_soItsPaneCannotClipIt() throws {
+        #expect(try PaneSnapshot.capture(of: 1, isPage: true, drawsPage: true, in: Self.window).get() == .page)
     }
 
     @Test func aTerminalInAHiddenTab_isRefused_namingItsTab() {
-        guard case .failure(let error) = PaneSnapshot.capture(of: 4, isPage: false, isDetached: false, in: Self.window)
+        guard case .failure(let error) = PaneSnapshot.capture(of: 4, isPage: false, drawsPage: false, in: Self.window)
         else {
             Issue.record("A terminal in a hidden tab was captured.")
             return
@@ -59,7 +63,7 @@ struct PaneSnapshotCaptureTests {
     }
 
     @Test func aPaneInNoTab_isNotShowing() {
-        guard case .failure(let error) = PaneSnapshot.capture(of: 9, isPage: true, isDetached: false, in: Self.window)
+        guard case .failure(let error) = PaneSnapshot.capture(of: 9, isPage: true, drawsPage: false, in: Self.window)
         else {
             Issue.record("A pane in no tab was captured.")
             return

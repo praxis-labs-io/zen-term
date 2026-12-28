@@ -22,6 +22,12 @@ struct RelayedCallerScopeTests {
         }
     }
 
+    @Test func aRelayedCaller_sizesItsPage_butNotThisMacsPanes() {
+        #expect(RelayedCallerScope.refusal(of: .pageResize, pane: .token(8), targetParent: 5, caller: 5) == nil)
+        #expect(
+            RelayedCallerScope.refusal(of: .paneResize, pane: .token(8), targetParent: 5, caller: 5)?.code == .refused)
+    }
+
     @Test func aRelayedCaller_isRefusedEveryCommandButThePageVerbs() {
         let others = ControlCommand.allCases.filter { $0 != .pageOpen && !RelayedCallerScope.pageCommands.contains($0) }
         #expect(others.contains(.view))

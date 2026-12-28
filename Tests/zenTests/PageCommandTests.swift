@@ -112,6 +112,36 @@ final class PageCommandTests: XCTestCase {
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", " "]))
     }
 
+    func test_openSendsItsViewport_andTakesNoOtherPlacementOrSizeWithIt() throws {
+        let words = ["pane", "open", "localhost:3000", "--viewport", "390x844"]
+        let args = try XCTUnwrap(try Zen.parseAsRoot(words) as? PaneCommands.Open).args(loading: "localhost:3000")
+        XCTAssertEqual(args.viewport, .size(width: 390, height: 844))
+        XCTAssertEqual(args.newTab, true)
+        for more in [
+            ["--split", "right"], ["--drawer", "right"], ["--float"], ["--split", "right", "--width", "0.5"],
+            ["--split", "down", "--height", "0.5"],
+        ] {
+            XCTAssertThrowsError(try Zen.parseAsRoot(words + more)) {
+                XCTAssertTrue(Zen.message(for: $0).hasPrefix("--viewport takes no --split"), "\(more)")
+            }
+        }
+        for size in ["0x844", "390", "390.5x844", "9000x100"] {
+            XCTAssertEqual(Zen.exitCode(parsing: ["pane", "open", "localhost:3000", "--viewport", size]), 2, size)
+        }
+    }
+
+    func test_resizeTakesOneOfWidthHeightOrViewport() throws {
+        let sizes = ["--width": "0.5", "--height": "440pt", "--viewport": "fill"]
+        for (option, size) in sizes {
+            XCTAssertNoThrow(try Zen.parseAsRoot(["pane", "resize", "app", option, size]), option)
+            for (other, otherSize) in sizes where other != option {
+                XCTAssertThrowsError(
+                    try Zen.parseAsRoot(["pane", "resize", "app", option, size, other, otherSize]), option + other)
+            }
+        }
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "resize", "app"]))
+    }
+
     func test_navigateTakesAnAddressOrOneHistoryMove() throws {
         let back = try XCTUnwrap(try Zen.parseAsRoot(["pane", "navigate", "app", "--back"]) as? PaneCommands.Navigate)
         XCTAssertEqual(back.navigation, .back)
@@ -174,6 +204,16 @@ final class PageCommandTests: XCTestCase {
         XCTAssertEqual(
             ListTree.text(list).split(separator: "\n").last,
             "      40  page  named spec  Page  http://localhost:3000/")
+    }
+
+    func test_aSizedPageListsItsViewportAfterItsBounds() {
+        let page = ListResult.Pane(
+            token: 40, drawer: nil, title: "Page", cwd: nil, busy: false, agent: nil, kind: Page.kind,
+            url: "http://localhost:3000/", bounds: .init(x: 0, y: 0, width: 1200, height: 800),
+            viewport: .init(width: 390, height: 844))
+
+        XCTAssertEqual(
+            ListTree.text(page), "40  page  Page  1200×800  viewport 390×844  http://localhost:3000/")
     }
 
     func test_aMissingPageResolvesAgainstItsFolderAsAFolder() {

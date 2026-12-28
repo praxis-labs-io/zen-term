@@ -1205,6 +1205,7 @@ final class TabController: NSObject {
         if let drawer = drawers[edge], let page = drawer.page, page.agentID == launch.agentID {
             token = drawer.token
             takeDrawerPage(edge, record: launch.record, folder: folder)
+            page.viewport = nil
             if let url = try? PageAddress.url(from: launch.address, folder: folder, local: page.tunnel == nil) {
                 page.load(PageAgentNavigation(url: url))
             }

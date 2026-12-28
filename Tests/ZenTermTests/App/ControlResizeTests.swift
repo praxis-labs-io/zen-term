@@ -42,6 +42,32 @@ final class ControlResizeTests: XCTestCase {
             .badRequest)
     }
 
+    func test_aPageWithAViewportOpensInATab_andTakesNoOtherPlacementOrSize() {
+        let phone = PageViewport.size(width: 390, height: 844)
+        for args in [
+            ControlArgs(dir: .right, address: "localhost", viewport: phone),
+            ControlArgs(address: "localhost", drawer: .right, viewport: phone),
+            ControlArgs(address: "localhost", float: true, viewport: phone),
+            ControlArgs(dir: .right, address: "localhost", width: .points(440), viewport: phone),
+            ControlArgs(dir: .down, address: "localhost", height: .points(440), viewport: phone),
+        ] {
+            let error = answer(args, cmd: .pageOpen)
+            XCTAssertEqual(error?.code, .badRequest, "\(args)")
+            XCTAssertEqual(
+                error?.message,
+                "page.open takes viewport without dir, drawer, float, width or height: the page keeps its own size.")
+        }
+        XCTAssertNotEqual(
+            answer(ControlArgs(address: "localhost", newTab: true, viewport: phone), cmd: .pageOpen)?.code,
+            .badRequest)
+    }
+
+    func test_aPageResizeNeedsAViewport_andAPage() {
+        XCTAssertEqual(answer(ControlArgs(pane: .token(5)), cmd: .pageResize)?.code, .badRequest)
+        XCTAssertEqual(
+            answer(ControlArgs(pane: .token(5), viewport: .fill), cmd: .pageResize)?.code, .notFound)
+    }
+
     func test_aDrawerPageTakesNoSplitTabFloatOrSize() {
         for args in [
             ControlArgs(dir: .right, address: "localhost", drawer: .right),

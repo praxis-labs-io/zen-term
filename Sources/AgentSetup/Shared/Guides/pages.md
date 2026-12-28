@@ -16,6 +16,23 @@ zen pane snapshot app --out shot.png          # a PNG of the pane as it shows, h
 zen pane close app                             # once you have what you need
 ```
 
+To check a page at a screen size, give it a viewport instead of starting a
+headless browser. The user's panes do not move:
+
+```sh
+zen pane open localhost:3000 --name app --viewport 390x844
+zen pane snapshot app --out phone.png
+zen pane resize app --viewport 1440x900        # lays out again, without a reload
+zen pane resize app --viewport fill            # back to its pane's size
+```
+
+- `--viewport` sets the size a page lays out at, whatever its pane's, up to
+  8192 a side. It sets a size only: the page keeps a desktop user agent, a fine
+  pointer and hover, so it does not emulate a phone. `--viewport fill` returns
+  it to its pane. `open --viewport` takes no `--split`, `--drawer` or `--float`.
+- `zen pane snapshot` captures the whole viewport, and `zen list` shows it as
+  `viewport`. `bounds` stays the pane's.
+
 - `open` and `navigate` answer once the page has loaded, with its `pane`,
   `url`, `title` and HTTP `status` as JSON. When the load fails they exit 1
   and still print the pane, so close it. A 404 or 500 page loads, so they
@@ -55,10 +72,10 @@ zen pane close app                             # once you have what you need
   A download the app requests saves to `~/Downloads`. A download the page
   requests needs the person to confirm it. Downloads from subframes are
   blocked. The page stays.
-- When the page is wider than its pane, `zen pane read` ends with an
-  `Overflow:` line, which zen writes outside the markers. It gives both widths
-  in CSS pixels: the page scrolls sideways, which its overlay scroll bars hide
-  until it scrolls.
+- When the page is wider than its viewport, which is its pane's size unless
+  `--viewport` set another, `zen pane read` ends with an `Overflow:` line, which
+  zen writes outside the markers. It gives both widths in CSS pixels: the page
+  scrolls sideways, which its overlay scroll bars hide until it scrolls.
 - `zen pane eval <page> '<script>'` runs the script as an async function's
   body and prints its return value. The script has 10 seconds after load.
   It runs in a tab that is not showing, but animation frames do not run there,
@@ -73,13 +90,13 @@ zen pane close app                             # once you have what you need
 - `zen pane snapshot` saves a PNG of any pane that is showing, terminal or
   page, header and corners included, and prints its `path`, `width`, `height`
   and `scale`. Read the PNG to check how a page looks. A page in a tab
-  behind the one showing is drawn from its page alone, without the header,
-  and answers `"capture":"page"`, as is any page while the Mac is locked. A
+  behind the one showing, or with a viewport, is drawn from its page alone,
+  without the header, and answers `"capture":"page"`, as is any page while the Mac is locked. A
   terminal exits 1 in both cases.
 - Pages you open on the same machine share sign-ins with your page floats.
   The person's pages and other agents' pages have separate website sessions.
-- Navigate, read, evaluate script, read the console, wait for a URL, snapshot
-  or close only pages you opened or pages opened by a descendant in your
+- Navigate, read, evaluate script, read the console, wait for a URL, snapshot,
+  set the viewport of or close only pages you opened or pages opened by a descendant in your
   agent session. Other pages return `not_found`.
 - Name every page you open. Close one you opened to read once you have its
   content, as you close a helper. Leave one you showed the user open.
