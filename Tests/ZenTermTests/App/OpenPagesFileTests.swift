@@ -19,21 +19,4 @@ struct OpenPagesFileTests {
     func aFileAPageWouldDownloadIsNot(_ path: String) {
         #expect(!PageFileKind.isShown(path))
     }
-
-    @Test func onlyAProgramsLinkToAFileThatRunsScriptsAsksFirst() {
-        for name in ["a.html", "a.HTM", "a.svg"] {
-            let file = URL(fileURLWithPath: "/work/\(name)")
-            #expect(OpenPages.asksFirst(file, isProgramLink: true))
-            #expect(!OpenPages.asksFirst(file, isProgramLink: false))
-        }
-        #expect(!OpenPages.asksFirst(URL(fileURLWithPath: "/work/a.md"), isProgramLink: true))
-    }
-
-    @Test func aPathOnAnotherMachineReadsFromThatMachinesHome() {
-        let home = URL(fileURLWithPath: "/home/drew", isDirectory: true)
-        #expect(OpenPages.file(at: "/work/a b.md", home: nil)?.path == "/work/a b.md")
-        #expect(OpenPages.file(at: "~/notes.md", home: home)?.path == "/home/drew/notes.md")
-        #expect(OpenPages.file(at: "docs/notes.md", home: home)?.path == "/home/drew/docs/notes.md")
-        #expect(OpenPages.file(at: "~/notes.md", home: nil) == nil)
-    }
 }

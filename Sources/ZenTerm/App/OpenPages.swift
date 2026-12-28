@@ -71,18 +71,22 @@ enum OpenPages {
     static func open(
         _ link: URL, on linkMachine: String?, clickedIn surface: TerminalSurface, of window: WindowController
     ) {
-        let holder = window.workspaces.first { $0.allSurfaces.contains { $0 === surface } }
-        let isWindowFloat = window.floats.allSurfaces.contains { $0 === surface }
-        guard let workspace = holder ?? (isWindowFloat ? window.activeWorkspace : nil) else { return }
+        guard let workspace = workspace(showing: surface, in: window) else { return }
         guard workspace.activeID != nil, reaches(link, on: linkMachine, from: workspace.machineID) else {
-            return open(link.absoluteString, on: linkMachine.map { machineID(named: $0, in: window) }, from: window)
+            let machine = linkMachine.map { name in
+                window.listMachines?().first { $0.name == name }?.id ?? name
+            }
+            return open(link.absoluteString, on: machine, from: window)
         }
         guard !window.offline.refuses(workspace, .openTab) else { return }
         openTab(of: link.absoluteString, in: workspace, of: window).map { window.focusPage($0.pane, in: $0.tab) }
     }
 
-    static func machineID(named name: String, in window: WindowController) -> String {
-        window.listMachines?().first { $0.name == name }?.id ?? name
+    // Nil once the surface's pane or its window has closed.
+    static func workspace(showing surface: TerminalSurface, in window: WindowController) -> WorkspaceController? {
+        guard !window.didTearDown else { return nil }
+        if let holder = window.workspaces.first(where: { $0.allSurfaces.contains { $0 === surface } }) { return holder }
+        return window.floats.allSurfaces.contains { $0 === surface } ? window.activeWorkspace : nil
     }
 
     // In a new tab of the page's workspace, so a machine's link loads from that machine.

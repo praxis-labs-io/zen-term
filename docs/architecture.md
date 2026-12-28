@@ -292,10 +292,11 @@ fixtures live in `ZenTermAppTestSupport`.
 - **A right-click opens a file link as a page.** The menu offers Open in ZenTerm by the path's extension
   (`PageFileKind.isShown`), so it opens without a disk read. That list holds only types ZenTerm Server
   names and WebKit shows, since a page downloads any other. The choice drops a line and column.
-  `TerminalLink.fileOnThisMac()` then finds and judges a file here off the main thread, and `OpenPages`
-  loads the file past its symlinks, since the server serves nothing outside the file's folder. Another
-  machine's file loads from that machine, with `~` read as its home. A program's link to an HTML or
-  SVG file asks first, since the page runs its scripts.
+  The file is then found past its symlinks, off the main thread: `TerminalLink.fileOnThisMac()` here, and
+  `RemoteFileOpener.resolve` with one `sh` script through `machine.exec` on another machine. `OpenPages`
+  judges and loads the resolved file, since the server types that file and serves nothing outside its
+  folder. A folder, a missing file, or a resolved type no page shows opens nothing and shows a toast. A
+  program's link to an HTML or SVG file asks first, since the page runs its scripts.
 - **No per-pane user variable.** `OSC 1337 SetUserVar` is unimplemented upstream. Pane
   signals ride the nav socket (`$ZEN_SOCK`, `$ZEN_PANE`).
 - **Scrolling is whole-cell.** No config or shader changes it, and momentum phase is

@@ -201,6 +201,90 @@ final class RemoteFileOpenerTests {
         #expect(toasts == [RemoteFileOpener.toast(.unreachable, link: RemoteFileLink(path: "/a", machine: "air"))])
     }
 
+    private func link(_ target: String, at name: String) throws {
+        try FileManager.default.createDirectory(at: there.appending(path: "app"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            atPath: there.appending(path: name).path, withDestinationPath: target)
+    }
+
+    private func page(
+        _ path: String, isProgramLink: Bool = true, exec: RemoteFileOpener.Exec? = nil
+    ) async -> OpenPages.LinkedPage {
+        let opener = RemoteFileOpener(exec: exec ?? execOnFakeMachine(), open: { _ in true }, root: root)
+        return await OpenPages.page(
+            for: RemoteFileLink(path: path, machine: "air"), isProgramLink: isProgramLink, through: opener)
+    }
+
+    private func resolved(_ name: String) throws -> URL {
+        let folder = try #require(realpath(there.path, nil))
+        defer { free(folder) }
+        return URL(fileURLWithPath: String(cString: folder) + "/" + name, isDirectory: false)
+    }
+
+    @Test func aPageLoadsTheFileASymlinkLeavesItsFolderFor() async throws {
+        _ = try write("shared", to: "shared/AGENTS.md")
+        try link("../shared/AGENTS.md", at: "app/AGENTS.md")
+
+        #expect(await page(there.path + "/app/AGENTS.md") == .opens(try resolved("shared/AGENTS.md")))
+    }
+
+    @Test func theFileASymlinkLeadsToDecidesTheConfirm() async throws {
+        _ = try write("<script></script>", to: "app/evil.html")
+        _ = try write("# notes", to: "app/notes.md")
+        _ = try write("log", to: "app/build.log")
+        try link("evil.html", at: "app/diagram.png")
+        try link("notes.md", at: "app/page.html")
+        try link("build.log", at: "app/log.txt")
+        let html = try resolved("app/evil.html")
+
+        #expect(await page("~/app/diagram.png") == .asksFirst(html))
+        #expect(await page("~/app/diagram.png", isProgramLink: false) == .opens(html))
+        #expect(await page("~/app/page.html") == .opens(try resolved("app/notes.md")))
+        let log = try resolved("app/build.log").path
+        #expect(await page("~/app/log.txt") == .refused(HeldLinkPrompt.refusal(of: log, because: .malformed)))
+    }
+
+    @Test(arguments: ["app/it's \"a\" $(touch hit) `x`.md", "app/-n.svg", "app/a%20b #1?.md"])
+    func aPageLoadsAFileWhateverItsNameHolds(_ name: String) async throws {
+        let path = try write("text", to: name)
+        let file = try resolved(name)
+        let expected: OpenPages.LinkedPage = name.hasSuffix("svg") ? .asksFirst(file) : .opens(file)
+
+        #expect(await page(path) == expected)
+        #expect(await page(name) == expected)
+        #expect(!FileManager.default.fileExists(atPath: there.appending(path: "hit").path))
+    }
+
+    @Test func aFolderAMissingFileOrAPipeIsNoPage() async throws {
+        _ = try write("<script></script>", to: "notes.md/index.html")
+        try link("/dev/null", at: "app/null.md")
+        try link("gone", at: "app/broken.md")
+
+        for (path, why) in [
+            ("~/notes.md", RemoteFileOpener.Refusal.folder), ("~/gone.md", .missing), ("~/app/broken.md", .missing),
+            ("~/app/null.md", .notAFile),
+        ] {
+            let toast = RemoteFileOpener.toast(why, link: RemoteFileLink(path: path, machine: "air"))
+            #expect(await page(path) == .refused(toast))
+        }
+    }
+
+    @Test(arguments: ["app/a\u{202E}b.html", "app/a\nb.html", "app/ab.html\n"])
+    func aResolvedPathWithHiddenCharactersIsNoPage(_ name: String) async throws {
+        _ = try write("x", to: name)
+        try link((name as NSString).lastPathComponent, at: "app/plain.html")
+
+        let path = TerminalLinkText.revealed(try resolved(name).path)
+        #expect(
+            await page("~/app/plain.html") == .refused(HeldLinkPrompt.refusal(of: path, because: .hiddenCharacters)))
+    }
+
+    @Test func anUnreachableMachineOpensNoPage() async {
+        let toast = RemoteFileOpener.toast(.unreachable, link: RemoteFileLink(path: "/a.md", machine: "air"))
+        #expect(
+            await page("/a.md") { _, machine, _ in throw MachineCommand.NoServer(machine: machine) } == .refused(toast))
+    }
+
     @Test func aCopyNeverLandsOutsideItsOwnFolder() throws {
         let copy = try #require(RemoteFileOpener.copyURL(for: "/a/../../../etc/passwd", machine: "air", in: root))
 
