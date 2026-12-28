@@ -1,7 +1,7 @@
 import Foundation
 
 /// A link the person asked for a menu on.
-public struct TerminalLink {
+public struct TerminalLink: Sendable {
     /// The link as the terminal holds it.
     public let text: String
     /// The added machine whose terminal showed it. Nil: this Mac. A loopback `webPage` names a port there.
@@ -29,6 +29,34 @@ public struct TerminalLink {
         switch clicked.verdict {
         case .open(let url), .inspect(let url): url.isFileURL ? url : nil
         case .openRemote, .held: nil
+        }
+    }
+
+    /// The path of the file it names on `machine`, without a line and column. Nil for any other link, and for a refused
+    /// one. On another machine it can start with `~` or be relative to the home folder, as in `RemoteFileLink`.
+    public var filePath: String? {
+        switch clicked.verdict {
+        case .open(let url), .inspect(let url): url.isFileURL ? LinkedFile.unnumbered(url.path) : nil
+        case .openRemote(let file), .held(.remoteFileNeedsConfirmation(let file)): LinkedFile.unnumbered(file.path)
+        case .held: nil
+        }
+    }
+
+    /// Whether the program may have shown other text in place of the link.
+    public var isProgramLink: Bool { clicked.isProgramLink }
+
+    /// The file on this Mac that `filePath` leads to, past symlinks, checked as a program's link is. Reads the disk, so
+    /// call it off the main thread.
+    public func fileOnThisMac() throws(HeldLink.Refusal) -> URL {
+        guard machine == nil, let filePath else { throw .malformed }
+        switch ProgramLinkPolicy.inspect(URL(fileURLWithPath: filePath)) {
+        case .held(.needsConfirmation(let file)):
+            guard (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else {
+                throw .malformed
+            }
+            return file
+        case .held(.refused(_, let reason)): throw reason
+        case .open, .openRemote, .inspect, .held: throw .malformed
         }
     }
 

@@ -40,6 +40,49 @@ struct TerminalLinkTests {
         #expect(hidden.text == text)
     }
 
+    @Test(arguments: ["docs/notes.md", "docs/notes.md:12", "docs/notes.md:12:4"])
+    func aFilesPathDropsItsLineAndColumn(_ text: String) {
+        #expect(link(text).filePath == "/work/app/docs/notes.md")
+        #expect(link(text, machine: "air").filePath == "/work/app/docs/notes.md")
+    }
+
+    @Test func aProgramsFileLinkNamesItsPathOnEitherMachine() {
+        #expect(link("file:///tmp/a%20b.html").filePath == "/tmp/a b.html")
+        let remote = link("file://air/tmp/a.html", machine: "air")
+        #expect(remote.filePath == "/tmp/a.html")
+        #expect(remote.isProgramLink)
+        #expect(!link("docs/a.html", machine: "air").isProgramLink)
+    }
+
+    @Test(arguments: [
+        "file://other/tmp/a.md", "file:///tmp/a.command", "file:///tmp/a.md?x", "https://example.com/a.md",
+    ])
+    func aRefusedLinkOrAWebLinkNamesNoFile(_ text: String) {
+        #expect(link(text, machine: "air").filePath == nil)
+    }
+
+    @Test func aFileHereIsFoundPastSymlinksAndRefusedAsTheirTargetIs() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(
+            at: folder.appending(path: "folder.md"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for name in ["real.md", "run.command"] { try Data().write(to: folder.appending(path: name)) }
+        for (name, target) in ["linked.md": "real.md", "trap.md": "run.command"] {
+            try FileManager.default.createSymbolicLink(
+                at: folder.appending(path: name), withDestinationURL: folder.appending(path: target))
+        }
+        func found(_ name: String) throws -> URL {
+            try link(folder.appending(path: name).absoluteString).fileOnThisMac()
+        }
+
+        #expect(try found("linked.md").lastPathComponent == "real.md")
+        #expect(try link(folder.path + "/real.md:12").fileOnThisMac().lastPathComponent == "real.md")
+        #expect(throws: HeldLink.Refusal.missing) { try found("gone.md") }
+        #expect(throws: HeldLink.Refusal.malformed) { try found("folder.md") }
+        #expect(throws: HeldLink.Refusal.runsCode) { try found("trap.md") }
+        #expect(throws: HeldLink.Refusal.malformed) { try link("/etc/hosts", machine: "air").fileOnThisMac() }
+    }
+
     @Test(arguments: ["zen-unknown-scheme://run", "tel:123"])
     func aLinkToAnotherAppWaitsForThePerson(_ text: String) throws {
         let held = HeldLink.needsConfirmation(try #require(URL(string: text)))

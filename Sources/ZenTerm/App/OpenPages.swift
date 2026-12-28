@@ -66,8 +66,8 @@ enum OpenPages {
     }
 
     // In a new tab of the clicked pane's workspace, as the person's own page. A float's program can run on a machine its
-    // workspace is not on, and a loopback page there has to load from the program's machine. So does any page clicked in
-    // a float over an empty machine, which has no workspace to hold it.
+    // workspace is not on, and a loopback page or a file there has to load from the program's machine. So does any page
+    // clicked in a float over an empty machine, which has no workspace to hold it.
     static func open(
         _ link: URL, on linkMachine: String?, clickedIn surface: TerminalSurface, of window: WindowController
     ) {
@@ -75,13 +75,14 @@ enum OpenPages {
         let isWindowFloat = window.floats.allSurfaces.contains { $0 === surface }
         guard let workspace = holder ?? (isWindowFloat ? window.activeWorkspace : nil) else { return }
         guard workspace.activeID != nil, reaches(link, on: linkMachine, from: workspace.machineID) else {
-            let machine = linkMachine.map { name in
-                window.listMachines?().first { $0.name == name }?.id ?? name
-            }
-            return open(link.absoluteString, on: machine, from: window)
+            return open(link.absoluteString, on: linkMachine.map { machineID(named: $0, in: window) }, from: window)
         }
         guard !window.offline.refuses(workspace, .openTab) else { return }
         openTab(of: link.absoluteString, in: workspace, of: window).map { window.focusPage($0.pane, in: $0.tab) }
+    }
+
+    static func machineID(named name: String, in window: WindowController) -> String {
+        window.listMachines?().first { $0.name == name }?.id ?? name
     }
 
     // In a new tab of the page's workspace, so a machine's link loads from that machine.
@@ -91,7 +92,8 @@ enum OpenPages {
     }
 
     static func reaches(_ link: URL, on machine: String?, from machineID: String?) -> Bool {
-        !PageAddress.isLoopback(link) || machineID.map(MachineNames.name) == machine.map(MachineNames.name)
+        !(link.isFileURL || PageAddress.isLoopback(link))
+            || machineID.map(MachineNames.name) == machine.map(MachineNames.name)
     }
 
     private static func openTab(
