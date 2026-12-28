@@ -82,7 +82,7 @@ final class ToastCountdownTests {
         pile.mouseEntered(with: try pointer(.mouseEntered))
 
         clock.advance(by: 4)
-        pointerLocation.x += 1
+        pointerLocation.x += 10
         pile.mouseMoved(
             with: try #require(
                 NSEvent.mouseEvent(
@@ -96,7 +96,7 @@ final class ToastCountdownTests {
         (toast.superview as? any HoverSuppressing)?.pointerRestDidChange()
         clock.advance(by: 5)
         #expect(toast.isDismissing, "a pointer that rests while you type is not on the toast")
-        pointerLocation.x += 1
+        pointerLocation.x += 10
         _ = PointerRest.claimPointerMove()
     }
 

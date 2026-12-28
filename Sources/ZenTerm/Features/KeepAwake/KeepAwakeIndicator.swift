@@ -82,11 +82,7 @@ final class KeepAwakeIndicator: ControlView, ThemeReapplying {
         restyle()
     }
 
-    override func mouseEntered(with event: NSEvent) {
-        super.mouseEntered(with: event)
-        guard !isHoverSuppressed else { return }
-        tooltip.show(from: self)
-    }
+    override func pointerDidArrive() { tooltip.show(from: self) }
 
     override func mouseDown(with event: NSEvent) {
         tooltip.dismiss()
