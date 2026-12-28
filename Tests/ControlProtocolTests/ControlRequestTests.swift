@@ -151,6 +151,13 @@ final class ControlRequestTests: XCTestCase {
         XCTAssertEqual(try ControlRequest.decode(ControlWire.line(request)).get(), request)
     }
 
+    func test_aSnapshotOfAnElementRoundTrips() throws {
+        let request = ControlRequest(id: 7, cmd: .paneSnapshot, args: ControlArgs(pane: 55, selector: "#guides"))
+        XCTAssertTrue(
+            String(decoding: try ControlWire.line(request), as: UTF8.self).contains(##""selector":"#guides""##))
+        XCTAssertEqual(try ControlRequest.decode(ControlWire.line(request)).get(), request)
+    }
+
     func test_aLoadThatWaitsForTextSendsWaitForInSnakeCase() throws {
         let request = ControlRequest(id: 8, cmd: .pageOpen, args: ControlArgs(address: "localhost", waitFor: "Ready"))
         XCTAssertTrue(String(decoding: try ControlWire.line(request), as: UTF8.self).contains(#""wait_for":"Ready""#))
