@@ -1,17 +1,17 @@
-# Linux client
+# Headless Linux machine layout fixes
 
-The plan for the Linux client project. ZenTerm's app runs only on a Mac; a Linux machine runs ZenTerm Server and `zen`, added from a Mac with Add Machine, as `docs/architecture.md` describes. This spec holds the work that exists because a machine runs no app. A Linux client would decide for its own machine, but a headless server still needs these fixes.
+ZenTerm's app runs only on a Mac today; a Linux machine runs ZenTerm Server and `zen`, added from a Mac with Add Machine, as [docs/architecture.md](../../architecture.md) describes. This spec holds the work that exists because a machine runs no app. A Linux client ([plan.md](plan.md)) would decide for its own machine, but a headless Linux server still needs these fixes.
 
 ## A terminal on a machine no app runs on
 
-Only the Mac a terminal runs on may decide that the tab a float or split waits for is gone (`OrphanPlacer.reopening`). That keeps two Macs from reopening one tab twice. A Linux machine runs no app, so nothing decides, and such a terminal stays unshown. It keeps running, and `zen` can still read, send to, wait on and kill it.
+Only the Mac a terminal runs on may decide that the tab a float or split waits for is gone (`OrphanPlacer.reopening`). That keeps two Macs from reopening one tab twice. A Linux machine runs no app, so nothing decides, and such a terminal stays unshown. It keeps running, and `zen` can still read, send to, wait on, and kill it.
 
 A first fix let every app decide from the machine's document and reopen the tab under one hashed key, with `LayoutMerge` keeping one tab and handing the terminals back when a late save lands. Review found it loses panes on the handback:
 
 - A late save of the original tab can drop a pane another app added to the reopened tab, because `LayoutMerge.mergedList` cannot tell a handback from a tab close.
-- A handback can close a child page: `TabController.applyLayout` closes the old float or drawer, which frees its pane token, and `WindowController.closeChildren` removes its child pages though the terminal is reattached.
+- A handback can close a child page because `TabController.applyLayout` closes the old float or drawer, which frees its pane token, and `WindowController.closeChildren` removes its child pages though the terminal is reattached.
 
-Decide first: model a pane moving between tabs as distinct from a pane closing, in the merge and in the layout apply path. Then rebuild the fix on it.
+Decide first. Model a pane moving between tabs as distinct from a pane closing, in the merge and in the layout apply path. Then rebuild the fix on it. If the Linux client plan in [plan.md](plan.md) proceeds, this move-versus-close merge model belongs in `zenterm-core`'s shared `LayoutMerge`.
 
 ## Tickets
 

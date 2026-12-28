@@ -1,0 +1,119 @@
+# Linux client plan
+
+Architectural plan for native ZenTerm clients on macOS and Linux. Written on 28 December 2026 against zen-term `39a02e703`. Nothing here describes a shipped Linux desktop app.
+
+Each claim is **verified**, **measured**, **inferred**, or **unknown**.
+
+## Direction
+
+Keep Swift and AppKit on macOS. Build the Linux desktop app natively in Rust with GTK 4 (`gtk4-rs`) and WebKitGTK (`webkit6-rs`). Migrate shared application state and rules incrementally into a shared Rust core crate (`zenterm-core`) beside `zen-server`.
+
+This replaces the 16 December 2026 proposal for a shared Swift core with Swift + GTK 4. See [research.md](research.md) for the full comparison against Swift + GTK 4 and a GPUI rewrite.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    mac["Mac app: Swift, AppKit, WKWebView, GhosttyKit Metal"] --> ffi["UniFFI or C ABI bridge"]
+    ffi --> core["zenterm-core: Rust shared state, layout merge, commands, pane tree, config, protocol"]
+    linux["Linux app: Rust, gtk4-rs, webkit6-rs"] --> core
+    mac --> ghosttyMac["GhosttyKit: macOS Metal"]
+    linux --> ghosttyLinux["Linux terminal: patched libghostty or libghostty-vt GtkGLArea"]
+    core --> server["ZenTerm Server: Rust herdr-core + libghostty-vt"]
+```
+
+| Question | Choice | Fallback |
+| --- | --- | --- |
+| Mac UI | Keep Swift, AppKit, `GhosttyKit`, and `WKWebView` | None |
+| Linux UI | Rust with `gtk4-rs` and `webkit6-rs` | None |
+| Shared core | Rust crate `zenterm-core` linked into macOS via UniFFI or C ABI and directly into Linux | Keep `zen-server` separate from UI state; never put UI state in the daemon |
+| Linux terminal widget | Embedded pinned `libghostty` with a separate Linux platform patch | Dedicated Linux-only Rust `GtkGLArea` widget over `libghostty-vt` 1.0 (`vendor/zen-server/crates/ghostty-vt`) |
+| Web panes | `WebKitGTK` (`webkit6-rs`) on native Wayland, required for beta | None chosen |
+| Control CLI (`zen`) | Keep Swift `zen` during early phases, then port to Rust over `zenterm-core` | Keep static Linux Swift SDK `zen` build |
+| Distribution | Tarball with signed updater, `.deb`, and AUR. No Flatpak at first | Add `.rpm` or Nix flake after beta |
+
+### Core boundaries
+
+- **`zenterm-core` imports no UI toolkit.** It owns pane IDs, tab IDs, workspace order, split trees, layout serialization and merge, command specs, keymap resolution, focus rules, attention state, page address and menu rules, and control protocol types. Each platform UI holds its own native views keyed by ID and renders snapshots from `zenterm-core`.
+- **`zen-server` stays a headless terminal daemon.** It keeps owning PTYs, replay, size ownership, SSH forwards, folder serving, and layout document storage. UI state stays in `zenterm-core`, never in `zen-server`, so daemon stability does not couple to UI churn (**inferred**).
+- **Web history carries an engine tag.** `WKWebView`'s `interactionState` means nothing to `WebKitGTK`. Untagged entries count as macOS data, and another engine falls back to the saved URL (**verified** in [research.md](research.md)).
+- **Linux paths follow XDG.** Config lives under `$XDG_CONFIG_HOME/zen-term`, persistent state under `$XDG_STATE_HOME/zen-term`, and runtime sockets under `$XDG_RUNTIME_DIR/zen-term`. `zen`, `zenterm-server`, and the Linux app must read the same runtime directory (**inferred**).
+
+## Migration from `39a02e703`
+
+On `39a02e703`, `Sources/` holds 113,876 lines of Swift: 84,015 in `ZenTerm`, 7,873 in `TerminalKit`, 4,146 in `PageKit`, 6,676 in `zen`, and 11,166 across the 9 portable core targets (**measured**). `vendor/zen-server` is already Rust (`herdr-core` + `ghostty-vt`, **verified**).
+
+Work proceeds in gated phases so macOS never freezes and no big-bang rewrite happens.
+
+### Phase 0: Close the remaining Linux and FFI gates
+
+The initial Ghostty embedding spike (`ZEN-1422` through `ZEN-1428` on `origin/feature/zen-1428-gate-2-verify-one-shared-shell-from-linux`, `474505185`) already passed Gates 1 and 2 with limits on 21 December 2026: embedded Ghostty rendered at 2x on Wayland and shared a live shell with macOS, but used CPU RGBA8 readback instead of DMA-BUF and synthetic encoder calls instead of physical GDK input and IME (**verified** in [ghostty-spike.md](ghostty-spike.md)).
+
+Do not fund the full Linux app until the remaining three gates pass on real hardware:
+
+1. **Close the Ghostty spike limits.** Add DMA-BUF zero-copy presentation to `linux-embedded-frame.patch` (or benchmark whether CPU readback is acceptable), verify physical GDK key dispatch, dead keys, Wayland IME, and 1.5x scaling, and rebase the 279-line patch onto a second Ghostty pin to measure upkeep cost. If DMA-BUF or patch upkeep fails, prototype the `libghostty-vt` `GtkGLArea` fallback instead.
+2. **`gtk4-rs` + `webkit6-rs` host probe.** Build a throwaway Rust GTK 4 window holding one terminal surface beside one `WebKitGTK` web pane on real Intel/AMD and NVIDIA hardware. Verify `window.zen.send` messaging, isolated data stores, hidden tabs and drawers, and 1x, 1.5x, and 2x Wayland scaling.
+3. **Rust-to-Swift core bridge check.** Stand up an empty `zenterm-core` crate in the repo workspace, generate Swift bindings with UniFFI (or a C ABI), and verify incremental Xcode/SwiftPM build times, static linking into `ZenTerm.app`, and `bin/check` passing on macOS.
+
+**Go or stop gate.** Proceeding to Phase 1 requires passing Phase 0 checks, deciding between patched `libghostty` and a `libghostty-vt` `GtkGLArea` widget, a rule for server path ownership on Linux, and a named reviewer with Linux hardware.
+
+### Phase 1: Establish `zenterm-core` with the first shared slices
+
+Move pure state and rules from Swift into `zenterm-core` slice by slice, keeping existing macOS behavior and tests passing after every slice.
+
+1. **Layout model and merge (`LayoutKit` + `LayoutMerge`).** Port layout schema types and build the move-versus-close merge model required by [headless-machine.md](headless-machine.md) (`ZEN-1201`, `ZEN-1302`) directly in `zenterm-core`.
+2. **Pane tree and tabs (`PaneKit`, `TabKit`).** Port `PaneTree`, divider floor math (`PaneFloor`), `PaneDropAreas`, `TabList`, and `WorkspaceOrder`.
+3. **Control protocol and config (`ControlProtocol`, theme tokens, keymap resolution).** Port wire types, config parsing, and command resolution so both clients speak identical protocol payloads and config semantics.
+4. **Measure cost.** Change one shared workflow (splitting a pane) and add one new workflow (restore with a remote machine) across both platforms, then record the duplicate UI effort before committing to full parity.
+
+### Phase 2: Linux terminal daily driver
+
+Build the core Linux GTK 4 shell over `zenterm-core` and `zen-server` without waiting for every secondary feature.
+
+- GTK 4 window, sidebar, tab bar, split tree, drawers, scratch float, pane headers, and drag-and-drop overlays driven by `zenterm-core`.
+- Terminal host backed by the Phase 0 choice (embedded `libghostty` or `libghostty-vt` `GtkGLArea`), attached to `zen-server` with shared size ownership, replay, and reply rules.
+- Control socket listener on `$XDG_RUNTIME_DIR/zen-term` so `zen` commands operate the Linux app identically to macOS.
+- Linux default shortcut layer (`Ctrl+Shift` or `Alt` bindings because `Super` belongs to the desktop and `Ctrl` belongs to terminal programs) with full user rebinding.
+- Agent status indicators, attention tracking, and D-Bus notifications (`org.freedesktop.Notifications`).
+
+### Phase 3: Web panes and desktop integration
+
+Reach beta readiness by matching ZenTerm's page workflows on Linux.
+
+- `webkit6-rs` implementation of `PageKit` behavior: `PageAddress`, served local folders over `zen-server`, remote loopback SSH forwards, isolated website data stores per machine and agent, `window.zen.send` bridge, Markdown and Mermaid rendering, theme CSS variable injection, downloads, context menus, and engine-tagged session history.
+- Desktop adapters: Keep Awake via `systemd-inhibit` or D-Bus idle inhibit, `xdg-open` and file-manager reveal for `ProgramLinkPolicy`, Wayland and X11 clipboard and primary selection, and pane snapshots.
+
+### Phase 4: Packaging, server ownership, and release parity
+
+- **One server install contract on Linux.** Unify the install path and upgrade rule between a Linux desktop package and a Mac's SSH `Add Machine` install so connecting from macOS never overwrites or restarts a Linux desktop's running `zenterm-server`.
+- **Distribution channels.** Ship `x86_64` and `aarch64` tarballs built against an older glibc baseline (Debian 12 or Ubuntu 22.04) with a signed EdDSA updater, plus `.deb` and AUR packages with self-update disabled. Skip Flatpak initially because sandboxing conflicts with host shells, SSH agents, and developer tools.
+- **Public rollout.** Daily builds first, then public beta once web panes pass, then stable once parity has no unexplained gaps.
+
+### Phase 5: Retire Swift `zen` on Linux (optional)
+
+Once `ControlProtocol`, `ServerKit`, `LayoutKit`, `WorktreeKit`, and `AgentSetup` live in `zenterm-core`, port the `zen` CLI (6,676 lines of Swift on `39a02e703`, **measured**) into the same Rust workspace. That retires the static Linux Swift SDK toolchain and Docker verification step in `bin/linux-zen` ([releasing.md](../../releasing.md), **verified**).
+
+## Keeping both apps in step
+
+Parity means the same user result, the same saved layout state, and the same `zen` control-socket answer. Shortcuts and native desktop presentation may differ.
+
+1. Shared behavior and its tests land in `zenterm-core` in one pull request alongside the macOS view change.
+2. Required CI checks compile both macOS and Linux, run `zenterm-core` tests on Linux, and run the same `zen` control-socket integration suite against both apps.
+3. The Linux view follows within 14 days, with at most 10 open parity items. Both numbers are judgment.
+4. A shared command parity registry lives in `zenterm-core`. Every command marks its Linux state as shipped, pending, or never with a reason. A command with no entry fails compilation. No minor release ships while either limit is exceeded.
+
+## Risks
+
+- **Two installers, one server.** A Linux desktop package and a Mac's SSH `Add Machine` install can write `zenterm-server` to different paths and trigger unexpected restarts unless they share one ownership rule (**verified** in [research.md](research.md)).
+- **Ghostty Linux patch drift.** Ghostty's maintainers declined a Linux embedding platform in March 2026, so every Ghostty pin bump may require rebasing the Linux patch (**verified**). If upkeep grows too high, switch the Linux terminal widget to `libghostty-vt` inside `GtkGLArea`.
+- **FFI friction on macOS.** Calling `zenterm-core` from Swift adds a UniFFI or C ABI boundary. Keep calls coarse-grained (commands in, state snapshots out) so the boundary stays thin and debuggable (**inferred**).
+- **Hidden tabs and drawers in GTK 4.** Unmounted or hidden GTK widgets may drop GL or WebKitGTK state if detached carelessly (**inferred**). Verify in Phase 0.
+- **NVIDIA and WebKitGTK.** Linux users on NVIDIA drivers report blank WebKitGTK views under some DMA-buf paths (**verified** in [research.md](research.md)). Test on NVIDIA hardware before beta.
+- **Shortcuts.** `Super` belongs to the compositor and `Ctrl` belongs to terminal programs, so macOS `Cmd` chords need deliberate Linux defaults (**verified**).
+
+## Open decisions
+
+- Whether to fund Phase 0 now, and which Intel, AMD, and NVIDIA hardware covers testing.
+- Whether to use UniFFI or a hand-written C ABI for the `zenterm-core` to Swift bridge.
+- Whether Drew's own Linux use justifies building the client, or outside demand must come first.
+- Who reviews Linux UI changes and on which desktop environments.
