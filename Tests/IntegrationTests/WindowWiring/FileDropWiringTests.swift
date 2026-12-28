@@ -52,12 +52,19 @@ final class FileDropWiringTests: WindowTestCase {
         XCTAssertEqual(other.pastes, [])
         XCTAssertTrue(controller.modeTarget?.surface === target)
 
+        controller.handle(.toggleScrollMode)
+        XCTAssertTrue(controller.scrollMode.isActive)
+        XCTAssertTrue(controller.window.performDragOperation(drag))
+        XCTAssertTrue(controller.scrollMode.isActive)
+        XCTAssertEqual(target.pastes.count, 2)
+        controller.scrollMode.end()
+
         let edge = target.view.convert(target.view.bounds, to: nil).maxX
         let next = other.view.convert(other.view.bounds, to: nil).minX
         let gutter = Drag(pasteboard: pasteboard, location: NSPoint(x: (edge + next) / 2, y: center.y))
         XCTAssertEqual(controller.window.draggingUpdated(gutter), [])
         XCTAssertFalse(controller.window.performDragOperation(gutter))
-        XCTAssertEqual(target.pastes.count + other.pastes.count, 1)
+        XCTAssertEqual(target.pastes.count + other.pastes.count, 2)
 
         controller.floats.toggle(
             ToolFloat(
@@ -70,7 +77,7 @@ final class FileDropWiringTests: WindowTestCase {
         XCTAssertEqual(float.pastes, [#"/tmp/My\ Shot.png /tmp/b.png"#])
         let corner = target.view.convert(NSPoint(x: 5, y: 5), to: nil)
         XCTAssertFalse(controller.window.performDragOperation(Drag(pasteboard: pasteboard, location: corner)))
-        XCTAssertEqual(target.pastes.count, 1)
+        XCTAssertEqual(target.pastes.count, 2)
     }
 }
 
