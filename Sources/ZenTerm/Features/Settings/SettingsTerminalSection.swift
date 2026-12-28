@@ -86,7 +86,7 @@ final class SettingsTerminalSection: SettingsFormSection {
             self.addSegmentedRow(
                 key: "tab-inherit-cwd", caption: "Start directory",
                 blurb: "Applies to new tabs and windows",
-                options: ["Home", "Current Pane"], read: { $0.tabInheritCWD ? 1 : 0 },
+                options: ["Workspace or Home", "Current Pane"], read: { $0.tabInheritCWD ? 1 : 0 },
                 token: { LayoutFormat.boolToken($0 == 1) })
         }
     }

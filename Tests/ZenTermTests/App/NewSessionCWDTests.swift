@@ -1,6 +1,8 @@
 import AppKit
+import TabKit
 import TerminalKit
 import Testing
+import WorktreeKit
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -24,6 +26,39 @@ final class NewSessionCWDTests {
         inheritCWD(true)
         #expect(ShellLaunch.newSessionCWD(focused: root) == root)
         #expect(ShellLaunch.newSessionCWD(focused: nil) == nil, "an unresolvable pane still means home")
+    }
+
+    private func workspace(
+        configured: Bool, origin: WorktreeOrigin? = nil, on machine: String? = nil
+    ) -> WorkspaceController {
+        WorkspaceController(
+            id: WorkspaceID(raw: 1), isConfigured: configured, name: nil, folder: root, firstTab: TabID(1),
+            origin: origin, machineID: machine)
+    }
+
+    @Test func aNewTabStartsInAConfiguredWorkspacesFolder_onAnyMachine() {
+        #expect(workspace(configured: true).newTabCWD == root)
+        #expect(workspace(configured: true, on: "air").newTabCWD == root)
+        #expect(workspace(configured: false).newTabCWD == nil, "home")
+        #expect(workspace(configured: false, on: "air").newTabCWD == nil, "that machine's home")
+    }
+
+    @Test func aNewTabInAConfiguredWorktreeStartsInIt_andInItsParentOnceRemoved() {
+        let parent = Workspace(title: "repo", path: URL(fileURLWithPath: "/repo"), tabs: [], env: [:])
+        let worktree = Worktree(path: root, branch: "one", head: "0000000", isLocked: false)
+        let workspace = workspace(configured: true, origin: WorktreeOrigin(parent: parent, worktree: worktree))
+        #expect(workspace.newTabCWD == root)
+
+        #expect(workspace.markWorktreeRemoved(among: [root.standardizedFileURL]))
+        #expect(workspace.newTabCWD == parent.path)
+    }
+
+    @Test func aNewTabInheritsTheFocusedPanesFolder_overItsWorkspacesFolder() {
+        inheritCWD(true)
+        let folder = URL(fileURLWithPath: "/repo")
+
+        #expect(ShellLaunch.newSessionCWD(focused: root, configured: folder) == root)
+        #expect(ShellLaunch.newSessionCWD(focused: nil, configured: folder) == nil, "home, as before")
     }
 
     @Test func aSplitStartsInTheFocusedPanesFolder_evenWhenNewTabsStartAtHome() throws {
