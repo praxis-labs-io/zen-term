@@ -3,7 +3,7 @@ import AppLog
 import ServerKit
 import TerminalKit
 
-// Cmd+V and Ctrl+V into a pane. A pane on another machine gets copied files and a copied image sent there first,
+// Cmd+V, Ctrl+V and a file drop into a pane. A pane on another machine gets files and a copied image sent there first,
 // since their paths here mean nothing there, and a program there reads that machine's clipboard, never this one.
 @MainActor
 final class ClipboardPaste {
@@ -39,15 +39,7 @@ final class ClipboardPaste {
         let keypress = Keypress(pasteboard: pasteboard.name, changeCount: pasteboard.changeCount)
         switch TerminalPaste(pasteboard) {
         case .files(let files):
-            guard let typed = TerminalPaste.typed(paths: files.map(\.path)) else {
-                onFailure(Self.controlCharacterToast)
-                return nil
-            }
-            guard let address = remotePane(surface.view)?.address else {
-                surface.paste(typed)
-                return nil
-            }
-            return send(files, beside: address, into: surface, onFailure: onFailure)
+            return paste(files, into: surface, onFailure: onFailure)
         case .image:
             guard let address = remotePane(surface.view)?.address else {
                 surface.press(Self.controlV)
@@ -60,6 +52,21 @@ final class ClipboardPaste {
         case nil:
             return nil
         }
+    }
+
+    @discardableResult
+    func paste(
+        _ files: [URL], into surface: TerminalSurface, onFailure: @escaping @MainActor (ToastContent) -> Void
+    ) -> Task<Void, Never>? {
+        guard let typed = TerminalPaste.typed(paths: files.map(\.path)) else {
+            onFailure(Self.controlCharacterToast)
+            return nil
+        }
+        guard let address = remotePane(surface.view)?.address else {
+            surface.paste(typed)
+            return nil
+        }
+        return send(files, beside: address, into: surface, onFailure: onFailure)
     }
 
     // A program on this Mac reads the clipboard itself, and text or nothing leaves Ctrl+V to the program.
@@ -102,7 +109,7 @@ final class ClipboardPaste {
 
     static let controlCharacterToast = ToastContent(
         variant: .warning, title: "Paths Not Pasted",
-        message: "A copied file's name has a line break or another control character, so no path was pasted.")
+        message: "A file's name has a line break or another control character, so no path was pasted.")
 
     static func toast(_ refused: [(name: String, why: Refusal)], machine: String) -> ToastContent {
         let sentences = refused.map { name, why in
@@ -224,7 +231,7 @@ final class ClipboardPaste {
                 do {
                     there.append(try await put(try Data(contentsOf: target), name, address))
                 } catch {
-                    Log.warning("a copied file did not reach \(address): \(error)", category: .surface)
+                    Log.warning("a file did not reach \(address): \(error)", category: .surface)
                     refused.append((name, .notSent))
                 }
             }

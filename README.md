@@ -30,8 +30,8 @@ ZenTerm is a native macOS terminal and multiplexer, built on libghostty.
    this Mac.
 
 Panes, tabs, drawers and floats in that workspace all run on that machine. Paste a file or an
-image into one of its panes and ZenTerm sends it over first. Click a web link there and it
-opens in a new tab on the Mac you clicked from.
+image into one of its panes, or drop a file on one, and ZenTerm sends it over first. Click a
+web link there and it opens in a new tab on the Mac you clicked from.
 
 Some Linux machines stop a user's programs at logout. Add Machine says when one does, and gives
 the command that changes it.

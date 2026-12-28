@@ -1760,6 +1760,10 @@ since macOS offers one beside every image it decodes, HEIC among them. Sends to 
 at a time, so each paste's paths land in the order of the presses. On any failure nothing is
 typed and a toast says why.
 
+Files dropped on a pane paste as copied files do, here or on another machine. `HostWindow` is the
+one drag destination, and `FileDrop` finds the terminal by a hit test, so a float or a modal over a
+pane keeps the drop from it. The drop focuses its pane. A page and a text field take their own drops.
+
 `Subprocess.run` is the app's one run-and-capture `Process()` site, blocking by design. Both
 pipes drain concurrently before it waits for exit, or a full stderr buffer deadlocks. Each drain
 gets its own thread, never the global dispatch pool, which AppKit can saturate. `GitCommand`

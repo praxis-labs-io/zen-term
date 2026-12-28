@@ -840,6 +840,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         wc.worktreeRemovals = worktreeRemovals
         wc.keepAwake = keepAwake
         wc.clipboardPaste = clipboardPaste
+        wc.window.fileDrop = FileDrop(window: wc)
         wc.remoteFileOpener = remoteFileOpener
         wc.frameMemory = windowFrames
         wc.updateFlow = updateFlow

@@ -137,6 +137,10 @@ final class HostWindow: NSWindow {
         didSet { titlebarWasLaidOut() }
     }
 
+    var fileDrop: FileDrop? {
+        didSet { if fileDrop != nil { registerForDraggedTypes([.fileURL]) } }
+    }
+
     var onPress: (() -> Void)?
     let paneFlights = PaneFlights()
     private var paneFlightInput = PaneFlightInput()
@@ -305,4 +309,10 @@ final class HostWindow: NSWindow {
                     y: height - placement.centerFromTop - buttonHeight / 2))
         }
     }
+}
+
+extension HostWindow: NSDraggingDestination {
+    func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { fileDrop?.operation(for: sender) ?? [] }
+    func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { fileDrop?.operation(for: sender) ?? [] }
+    func performDragOperation(_ sender: NSDraggingInfo) -> Bool { fileDrop?.perform(sender) ?? false }
 }
