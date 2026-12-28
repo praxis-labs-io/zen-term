@@ -110,6 +110,37 @@ final class RemoteFileOpenerTests {
         #expect(opened.allSatisfy { (try? String(contentsOf: $0, encoding: .utf8)) == "home" })
     }
 
+    @Test(arguments: [":42", ":10:5"])
+    func aPathWithALineNumberOpensTheFileWithoutIt(_ numbers: String) async throws {
+        _ = try write("code", to: "src/main.rs")
+
+        await open("~/src/main.rs" + numbers)
+        await open("src/main.rs" + numbers)
+        await open(there.path + "/src/main.rs" + numbers)
+
+        #expect(toasts.isEmpty)
+        #expect(opened.map(\.lastPathComponent) == ["main.rs", "main.rs", "main.rs"])
+    }
+
+    @Test func aFileWhoseNameEndsInDigitsOpensBeforeTheOneWithoutThem() async throws {
+        _ = try write("bare", to: "log")
+        let path = try write("numbered", to: "log:42")
+
+        await open(path)
+
+        #expect(toasts.isEmpty)
+        #expect(try opened.map { try String(contentsOf: $0, encoding: .utf8) } == ["numbered"])
+    }
+
+    @Test func aMissingFileWithALineNumberIsNamedAsClicked() async {
+        let link = RemoteFileLink(path: there.path + "/gone.rs:42", machine: "air")
+
+        await open(link.path)
+
+        #expect(opened.isEmpty)
+        #expect(toasts == [RemoteFileOpener.toast(.missing, link: link)])
+    }
+
     @Test func aFolderOpensNothingAndSaysItIsAFolderThere() async {
         await open(there.path)
 

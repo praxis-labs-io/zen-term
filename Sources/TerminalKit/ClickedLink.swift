@@ -53,9 +53,27 @@ struct ClickedLink {
         }
     }
 
+    private static func open(_ url: URL, from surface: TerminalSurface) {
+        guard url.isFileURL, LinkedFile.paths(namedBy: url.path).count > 1 else {
+            NSWorkspace.shared.open(url)
+            return
+        }
+        weak let clicked = surface
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let verdict = ProgramLinkPolicy.inspectNumbered(url) else { return }
+            DispatchQueue.main.async {
+                if case .open(let file) = verdict {
+                    NSWorkspace.shared.open(file)
+                } else if let clicked {
+                    follow(verdict, from: clicked)
+                }
+            }
+        }
+    }
+
     private static func follow(_ verdict: ProgramLinkPolicy.Verdict, from surface: TerminalSurface) {
         switch verdict {
-        case .open(let url): NSWorkspace.shared.open(url)
+        case .open(let url): open(url, from: surface)
         case .openRemote(let link): surface.delegate?.surface(surface, wantsToOpenRemoteFile: link)
         case .held(let link): surface.delegate?.surface(surface, heldLink: link)
         case .inspect(let url):

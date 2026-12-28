@@ -105,15 +105,9 @@ final class TerminalMenu {
         }
     }
 
-    // A compiler or grep prints `file:line:column`, and the terminal's link takes in the numbers.
-    nonisolated static func files(namedBy link: URL) -> [URL] {
-        let bare = link.path.replacing(#/(:\d+){1,2}$/#, with: "")
-        return bare == link.path ? [link] : [link, URL(fileURLWithPath: bare)]
-    }
-
     private func showInFinder(_ link: URL) {
         DispatchQueue.global(qos: .userInitiated).async { [weak window] in
-            let found = Self.files(namedBy: link).first { FileManager.default.fileExists(atPath: $0.path) }
+            let found = LinkedFile.existing(link)
             DispatchQueue.main.async {
                 guard let found else {
                     let path = TerminalLinkText.revealed(link.path)

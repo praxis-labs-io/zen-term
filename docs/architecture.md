@@ -269,7 +269,7 @@ fixtures live in `ZenTermAppTestSupport`.
   holds, so each look retires the pointer first. A program on SGR pixel reports (mode 1016) sees
   each look as a Shift motion.
 - **A program's link is checked before it opens.** libghostty marks an OSC 8 link `OSC8` and a
-  link it found in the text `UNKNOWN`. `ClickedLink` opens a found link as clicked. A program's
+  link it found in the text `UNKNOWN`. `ClickedLink` opens a found link unchecked. A program's
   link opens on its own only for `http` and `https` with a host and `mailto` with an address.
   `ProgramLinkPolicy` judges a file after `..`, symlinks and one Finder alias resolve, off the
   main thread. Any other scheme, and a file that runs no code, waits on a confirm naming what
@@ -278,6 +278,13 @@ fixtures live in `ZenTermAppTestSupport`.
   characters, or a link that names nothing are refused with a toast. In a pane on another
   machine, a program's file link must name that machine, its name must not launch or script,
   and the confirm hands it to `RemoteFileOpener`.
+- **A path link may end in `:line` or `:line:column`.** `LinkedFile` gives the paths it can name, the
+  literal one first, and the first that exists opens. This Mac's disk is read off the main thread,
+  and another machine's by `RemoteFileOpener`'s script. `ProgramLinkPolicy` judges the file that
+  exists here, and every name the link can open there. A found link whose numbers were dropped asks
+  before it opens a file that runs code here, since a line number asks to read it. libghostty finds a relative path only when it
+  holds a slash, so a bare `main.rs:10` is no link, and joins one to the pane's folder only when the
+  literal file exists, so `TerminalLinkTarget` joins the rest.
 - **A right-click looks for its link the way ⌘ does.** `CapturedLinkPointer.link(at:restoring:)` reports the
   pointer under ⌘, or ⌘⇧ while the mouse is captured, reads the hover, and puts the pointer back. A hover
   carries text and no `OSC8` mark, so `TerminalLink` counts a link as found in the text only when it is a
