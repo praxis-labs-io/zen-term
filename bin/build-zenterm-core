@@ -19,17 +19,20 @@ mise install --quiet rust
 
 echo "▸ building zenterm-core static library and uniffi-bindgen"
 mise exec rust -- cargo build --manifest-path "$CORE_DIR/Cargo.toml" --release -p zenterm-core --lib --features ffi
-mise exec rust -- cargo build --manifest-path "$CORE_DIR/Cargo.toml" --release -p zenterm-core-bindgen --bin uniffi-bindgen
+mise exec rust -- cargo build --manifest-path "$CORE_DIR/Cargo.toml" -p zenterm-core-bindgen --bin uniffi-bindgen
 
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/zenterm-core-build.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 
 GENERATED="$STAGE/generated"
 mkdir -p "$GENERATED"
-"$CORE_DIR/target/release/uniffi-bindgen" generate \
-    --library "$CORE_DIR/target/release/libzenterm_core.dylib" \
-    --language swift \
-    --out-dir "$GENERATED"
+(
+    cd "$CORE_DIR"
+    mise exec rust -- "$CORE_DIR/target/debug/uniffi-bindgen" generate \
+        --library "$CORE_DIR/target/release/libzenterm_core.dylib" \
+        --language swift \
+        --out-dir "$GENERATED"
+)
 
 # Static .framework packaging keeps headers inside zenterm_coreFFI.framework/Headers
 # so they never collide with GhosttyKit.xcframework's umbrella header in Products/Debug/include.
