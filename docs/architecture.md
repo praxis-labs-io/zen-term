@@ -2022,7 +2022,10 @@ reports none.
   (`scratch` for Scratch). Scratch carries its pane's token too, and a tool float carries none.
   It runs the terminal first, then starts the surface on the external backend and attaches,
   so a server that cannot run it leaves the pane to start directly, and the surface reports
-  `TerminalLinkState.direct`. The server reflows the
+  `TerminalLinkState.direct`. A plain shell whose folder is gone starts in its machine's home
+  instead, still on the server. A pane with a chosen command and a `requiresServer` launch never
+  do. The server's error for a missing folder is the one for a missing program, so
+  `TerminalServer.run` tells them apart by running the shell again at home. The server reflows the
   screen to the attach size and paints it with hard line breaks, so an attach at any other
   size splits every wider line for good. The attach waits for the surface's first laid-out
   size, at most 100 ms. Then it takes the surface's grid once its view has laid out, since a view
