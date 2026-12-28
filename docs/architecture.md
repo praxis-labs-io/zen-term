@@ -397,6 +397,11 @@ unblocked `PaneRecord.parent` agent.
 token, and the record a pane brings when it moves in. `PagePanel` builds the header and host for a page in a pane or a drawer. A drawer's page runs no
 program, so it counts as no busy or hidden running drawer, and closing it frees the edge for a shell.
 
+**A page can keep a size of its own.** `PageSurface.viewport` fixes the frame of the web view inside `PageFrameView`,
+which clips it from the top left, so no layout code reads it. It goes with the `PageSurface` when the page moves, and
+the layout does not store it. `page.resize` waits until the page reports the size, since WebKit applies a new size
+in steps and a script run between them reads the old one.
+
 **Scratch can hold a page.** `LiveFloat` holds its `PaneContent`, and the page's delegate stays the tab. Its
 `PaneHandle.location` is `.scratch`, which `zen` reads as it reads a split. An agent's page float is `.float`, which
 `PageResponder.floatRefusal` keeps unread.
@@ -562,7 +567,8 @@ Metal layer black, `WKWebView.takeSnapshot` has no header or clip, and `CGWindow
 unavailable to Swift. A pane must be in the listing's active tab and drawn in the window, because a
 tab that slid out of an occluded window stays in it until the slide's completion runs. A hidden tab
 draws nothing into the window, so a page there is drawn by `WKWebView.takeSnapshot`, which
-draws a page with no window, through `PageSurface.drawnImage`. While the screen is locked and its display sleeps, macOS
+draws a page with no window, through `PageSurface.drawnImage`. A page with a
+`viewport` is always drawn that way, since its pane can clip it. While the screen is locked and its display sleeps, macOS
 reports every window at 90% of its size and captures none, so a page is drawn the same way and a
 terminal is refused.
 

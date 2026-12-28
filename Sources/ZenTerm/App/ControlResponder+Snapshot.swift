@@ -37,7 +37,8 @@ extension ControlResponder {
             target.window.pages().contains(where: { $0.tab == target.tab && $0.page.location == .float })
         }
         let capture = PaneSnapshot.capture(
-            of: target.token, isPage: target.page != nil, isDetached: target.content.window == nil,
+            of: target.token, isPage: target.page != nil,
+            drawsPage: target.content.window == nil || target.page?.viewport != nil,
             in: target.window.listing())
         if case .failure(let error) = capture { return reply(.failure(error)) }
         if case .success(.page) = capture, let page = target.page {

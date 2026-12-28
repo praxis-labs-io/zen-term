@@ -61,4 +61,29 @@ struct PageViewTests {
             (color?.redComponent ?? 0) > 0.9 && (color?.greenComponent ?? 1) < 0.3 && (color?.blueComponent ?? 1) < 0.3,
             "\(String(describing: color))")
     }
+
+    @Test func aSizedPageInNoWindowLaysOutAgainAndDrawsItsWholeViewport() async throws {
+        let file = try Self.file(
+            "<!doctype html><style>body{color:rgb(255,0,0)}@media(min-width:700px){body{color:rgb(0,0,255)}}</style>")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let page = PageSurface()
+        defer { page.end() }
+        page.view.setFrameSize(NSSize(width: 120, height: 80))
+        page.viewport = NSSize(width: 390, height: 844)
+        page.load(file)
+        _ = await page.settled(within: 5)
+        #expect(try await page.evaluate("window.kept = 7; return [innerWidth, innerHeight]", within: 2) == "[390,844]")
+
+        page.viewport = NSSize(width: 768, height: 1024)
+        #expect(await page.laidOutAtViewport(within: 5))
+        let shown = try await page.evaluate(
+            "return [innerWidth, innerHeight, getComputedStyle(document.body).color, window.kept]", within: 2)
+        #expect(shown == #"[768,1024,"rgb(0, 0, 255)",7]"#)
+        let drawn = try #require(await page.drawnImage())
+        #expect(CGFloat(drawn.image.width) / drawn.scale == 768)
+
+        page.viewport = nil
+        #expect(await page.laidOutAtViewport(within: 5))
+        #expect(try await page.evaluate("return [innerWidth, innerHeight]", within: 2) == "[120,80]")
+    }
 }

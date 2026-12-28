@@ -38,7 +38,7 @@ persistent store for pages the person opens there. An agent has its own persiste
 machine, shared by its split, tab, drawer and float pages. A restored pane reopens its store.
 
 A local caller with a live agent in its pane or an ancestor pane can use `page.navigate`,
-`page.read`, `page.eval`, `page.console`, `page.wait`, `pane.snapshot` and `pane.close` only on
+`page.read`, `page.eval`, `page.console`, `page.wait`, `page.resize`, `pane.snapshot` and `pane.close` only on
 pages its pane or a descendant opened in that agent's session. Other pages return
 `not_found`. Local shell callers without an agent keep access to every page. These rules
 apply to the claimed caller pane, which processes of the same user can supply.
@@ -51,7 +51,7 @@ terminal's address as this Mac's server names it. Any process on that machine ca
 reaches only the pane showing that terminal. `page.open` opens beside it or in its workspace
 when the tab belongs to that terminal's machine. A remote float in a tab belonging to another
 machine has to use a tab on its own machine to open a page. `page.navigate`, `page.read`,
-`page.eval`, `page.console`, `page.wait`, `pane.snapshot` and `pane.close` reach only pages that pane opened
+`page.eval`, `page.console`, `page.wait`, `page.resize`, `pane.snapshot` and `pane.close` reach only pages that pane opened
 on its machine. `page.open` with `drawer` replaces only a page that pane opened, and is `refused` where the
 drawer holds anything else, even with `force`. Any other command is `refused`, and another pane's page is `not_found`.
 
@@ -281,6 +281,9 @@ or a server `zen` can't read, keeps the app's fields.
   `bounds_in: "window"`. In Focus Mode only the pane shown has `bounds`, the whole canvas for a
   split pane. A float pane that is hidden, a drawer that is closed, and any drawer or float pane
   of a tab that is not showing have none.
+- `viewport`: the `width` and `height` in points a page lays out at, set by `page.open` or
+  `page.resize`. Its `bounds` stay its pane's frame. Absent for a terminal, for a page that fills its pane,
+  and with no app.
 - `kind`: `page` for a page, a pane that shows a `WKWebView` instead of a terminal. Absent for a
   terminal. A page has a `token`, `title`, `name` and `parent`, `busy` false, and `url`, the
   page it shows. It has no `address`, `cwd`, `process` or `agent`, since no server terminal backs it.
@@ -441,7 +444,7 @@ exiting closes it even when the agent's pane stays open, and is not refused. An 
 `args`: `pane` (required), `path`.
 
 Writes a PNG of the pane as it shows, a terminal or a page, header and corners included, at the
-window's backing scale, and answers `capture: "window"`. A page in a tab or drawer that is not showing,
+window's backing scale, and answers `capture: "window"`. A page with a `viewport`, in a tab or drawer that is not showing,
 or whose window macOS will not capture because the screen is locked, is drawn from its page instead, at its page's size without the header, and answers `capture: "page"`;
 one showing a failed load is `failed` with the error, and so is one in a drawer that has not opened since
 the app launched, which has no size to draw at.
@@ -471,7 +474,7 @@ Focus stays where it is. Both or neither of `width` and `height`, or a size out 
 `bad_request`, and so is a drawer or a float pane. A tab in Focus Mode is `refused`, and a pane
 with no split on that axis `failed`. A hidden tab is laid out to the canvas first, as `view`
 does. `zen pane resize <pane> --width 0.25` or `--width 440pt` sends it, needs the app and
-prints the answer.
+prints the answer. With `--viewport`, `zen pane resize` sends `page.resize` instead.
 
 ```json
 {"address":"t7","pane":55,"bounds":{"x":1554,"y":0,"width":518,"height":1180}}
@@ -589,7 +592,7 @@ answer.
 ### `page.open`
 
 `args`: `address` (required), `pane`, `dir`, `new_tab`, `float`, `drawer`, `force`, `name`, `focus`, `wait_for`,
-`width`, `height`, `outlive_parent`.
+`width`, `height`, `outlive_parent`, `viewport`.
 
 Opens a page and loads `address` in it: a URL with a scheme, a file that exists, a host (a
 loopback host loads over http, any other over https), or else a web search for the text. A
@@ -603,9 +606,14 @@ answer then carries the `bounds` it reached; a size with any other `dir`, or wit
 and in a tab in Focus Mode it is `refused` before anything opens. `zen pane open <page> --split right --width
 440pt` sends it.
 
+With `viewport`, a string such as `"390x844"`, the page lays out at that width and height in points from its first
+load, whatever its pane's size, and the answer carries `viewport` as an object. `"fill"`, the default, lays it out at
+its pane's size. Each side is a whole number from 1 to 8192. It opens in a new tab only: `viewport` with `dir`, `drawer`,
+`float`, `width` or `height` is a `bad_request`. See `page.resize`.
+
 With `drawer`, either `right` or `bottom`, it opens in that drawer of the tab of `pane`, and the drawer opens
-without taking focus. An existing page in the caller's website store loads `address`, keeps its token, and takes the
-new `name`, `parent` and `outlive_parent`. A local agent can replace only a page it can reach. Another page in a drawer of the agent's own tab is
+without taking focus. An existing page in the caller's website store loads `address`, keeps its token, takes the
+new `name`, `parent` and `outlive_parent`, and fills the drawer. A local agent can replace only a page it can reach. Another page in a drawer of the agent's own tab is
 `refused`, and one in another tab's drawer is `not_found`, even with `force`. A shell caller opening a drawer with
 an agent's page replaces it with a new page in the shell caller's store. An idle shell there closes. One running a program is `refused`, naming what would end, unless `force` is
 true. The caller's own drawer is `refused` even with `force`, since the page would close with its caller. Without a caller, a drawer that
@@ -671,6 +679,28 @@ With `wait_for`, an answer to a load that settled waits until the page's visible
 
 Loads `address` in the page, read as `page.open` reads it, or moves through its history.
 Answers as `page.open` does once the load settles, and waits for `wait_for` as it does.
+The page keeps its `viewport`.
+
+### `page.resize`
+
+`args`: `pane` (required) and `viewport` (required), as `page.open` takes it.
+
+Sets the size the page lays out at, in points, without a reload. No pane moves. `"fill"` returns the page to
+its pane's size. It answers once the page reports the new size:
+
+```json
+{"pane":41,"viewport":{"width":768,"height":1024}}
+{"pane":41}
+```
+
+The second answers `"fill"`. A page that does not report the size within 2 seconds, as when a script holds it in a
+loop, answers `failed` and keeps the size. A page under a failed load answers at once, and its next load uses the size.
+A page float is `refused`, and a terminal or a page the caller cannot reach is `not_found`.
+
+The size sets width, height, viewport units and size media queries. It does not emulate a phone: the page
+keeps a desktop user agent, a fine pointer and hover. A page larger than its pane shows its top left part, clipped
+and not scaled. The size goes with the page to a drawer, a split, Scratch, another tab or window, and into Focus Mode.
+The layout does not store it, so a page fills its pane after a relaunch.
 
 ### `page.read`
 
@@ -1115,12 +1145,15 @@ else to a new file in that machine's temporary folder, and prints that file as `
 ### Page verbs
 
 `zen pane open <address> [--split right|down | --tab | --float | --drawer right|bottom [--force]] [--pane] [--name] [--focus] [--wait-for <text>]
-[--width <size> | --height <size>] [--outlive-parent]` sends `page.open`, with `new_tab: true` unless `--split` names a
+[--width <size> | --height <size>] [--viewport <size>] [--outlive-parent]` sends `page.open`, with `new_tab: true` unless `--split` names a
 direction, `--float` sends `float: true` or `--drawer` sends `drawer`, and prints the answer. `--outlive-parent` sends
 `outlive_parent: true`, so the page does not close with its parent; a drawer page still closes with its tab. `--float` takes no `--outlive-parent`. `--force` sends
 `force` and needs `--drawer`, which takes no `--split`, `--tab`, `--float`, `--width` or `--height`. `--width` needs `--split right` and
 `--height` `--split down`, and `--float` takes neither, else it is a usage error; a size is a fraction
-such as `0.3` or points such as `440pt`.
+such as `0.3` or points such as `440pt`. `--viewport` sends `viewport`, `390x844` or `fill`, and takes no `--split`,
+`--drawer`, `--float`, `--width` or `--height`.
+`zen pane resize <pane> --viewport <size>` sends `page.resize` and prints the answer. `--viewport` takes no `--width`
+or `--height`.
 `zen pane navigate [<pane>] (<address> | --back | --forward | --reload) [--wait-for <text>] [--pane <pane>]` sends
 `page.navigate`. `--wait-for` sends `wait_for`, and empty text is a usage error.
 `zen pane eval [<pane>] <script> [--pane <pane>]` sends `page.eval` and prints the answer, and a blank script is a
@@ -1152,10 +1185,10 @@ caller's children first, then any pane's:
   exits 0 on `url`, 4 on `closed` and 5 on `timeout`. Both waits wait for the app's answer 10 seconds
   past `--timeout`. `--url` takes no `--output` or `--children`, and on a terminal pane it exits 1.
 
-`zen list --pretty` prints `page`, the `url` and any `file` on a page's line.
+`zen list --pretty` prints `page`, any `viewport` as `viewport 390×844`, the `url` and any `file` on a page's line.
 
-`--socket` names the app to use. For `zen pane open`, `navigate`, `eval`, `console`, `wait`
-and `snapshot`, the local app takes precedence when it shows the calling terminal. Otherwise
+`--socket` names the app to use. For `zen pane open`, `navigate`, `eval`, `console`, `wait`,
+`snapshot` and `resize --viewport`, the local app takes precedence when it shows the calling terminal. Otherwise
 `zen` checks the terminal's `zen.started-by` label. When the label names another server,
 `zen` sends the request through `app.call` to that server. Its app receives the pane's terminal
 as `caller.terminal`. `zen pane open` there takes no `--pane`. These verbs exit 3 with why when

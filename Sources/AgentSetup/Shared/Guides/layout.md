@@ -15,7 +15,8 @@
   for a drawer or float (`bounds_in`). `zen pane get` adds its tab's `canvas`.
 - `zen pane resize <pane> --width 0.25` sizes a pane to a quarter of its tab's
   canvas, and `--width 440pt` to 440 points (`--height` for down), as far as
-  the panes beside it allow, and keeps focus where it is.
+  the panes beside it allow, and keeps focus where it is. For a page's own size,
+  see `zen guide pages`.
 - A terminal address is `t7` here or `air/t7` as this machine reaches it on
   `air`. Pane targets also accept a name (`tests`) or a numeric token (`31`).
   Use the token for a page or any pane without an address.

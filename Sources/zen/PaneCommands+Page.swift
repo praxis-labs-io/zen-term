@@ -9,7 +9,8 @@ extension PaneCommands {
             discussion: "The address is a URL, a file, a host such as localhost:3000, or else words to search for. "
                 + "A relative file is read from this folder. Without --split, --drawer or --float, the page opens in a "
                 + "tab behind this one. --width or --height sizes the split as zen pane resize does, and the answer "
-                + "then carries the bounds it reached. zen answers once the page has loaded, and exits 1 with the "
+                + "then carries the bounds it reached. --viewport lays the page out at a size of its own, whatever its "
+                + "pane's, and the answer then carries it. zen answers once the page has loaded, and exits 1 with the "
                 + "reason when it could not, or when the text --wait-for names did not show, still printing the "
                 + "pane so it can be closed.")
 
@@ -62,6 +63,9 @@ extension PaneCommands {
         @Option(help: PaneSizeHelp.height)
         var height: PaneExtent?
 
+        @Option(help: Page.viewportHelp)
+        var viewport: PageViewport?
+
         @Flag(help: "Keep the page open after this pane closes. Otherwise it closes with it.")
         var outliveParent = false
 
@@ -84,6 +88,11 @@ extension PaneCommands {
             if float, waitFor != nil {
                 throw ValidationError("A page float waits for its URL with zen wait --url.")
             }
+            if viewport != nil, split != nil || drawer != nil || float || width != nil || height != nil {
+                throw ValidationError(
+                    "--viewport takes no --split, --drawer, --float, --width or --height: the page keeps its own size, "
+                        + "whatever its pane's.")
+            }
             if width != nil, height != nil { throw ValidationError("Pass --width or --height, not both.") }
             if width != nil, split != .right {
                 throw ValidationError("--width sizes a page opened with --split right.")
@@ -102,7 +111,7 @@ extension PaneCommands {
                 focus: focus ? true : nil, force: force ? true : nil, pane: pane, dir: split, name: name,
                 address: address, newTab: split == nil && !float && drawer == nil ? true : nil, waitFor: waitFor,
                 width: width, height: height, float: float ? true : nil, drawer: drawer,
-                outliveParent: outliveParent ? true : nil)
+                outliveParent: outliveParent ? true : nil, viewport: viewport)
         }
 
         func run() async throws {
@@ -240,6 +249,10 @@ extension Page {
         "Answer once the page's visible text contains this, 15 seconds at most after it loads. "
             + "For a page that renders after it loads.", valueName: "text")
 
+    static let viewportHelp = ArgumentHelp(
+        "The size the page lays out at, such as 390x844, up to \(PageViewport.longestSide) a side, or fill for its "
+            + "pane's. It sets a size and does not emulate a phone.", valueName: "size")
+
     static func validate(waitFor: String?) throws {
         if let waitFor, waitFor.isEmpty { throw ValidationError("--wait-for needs text to wait for.") }
     }
@@ -255,3 +268,7 @@ extension Page {
 }
 
 extension PageNavigation: EnumerableFlag {}
+
+extension PageViewport: ExpressibleByArgument {
+    public init?(argument: String) { self.init(argument) }
+}

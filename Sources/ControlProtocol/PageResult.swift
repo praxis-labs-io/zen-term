@@ -52,11 +52,14 @@ public struct PageResult: ControlPayload, Equatable {
     public let overflow: Overflow?
     /// The bounds `page.open` sized the page to, as `view` gives them.
     public let bounds: ListResult.Bounds?
+    /// The size the page lays out at, absent when it fills its pane.
+    public let viewport: ListResult.Size?
 
     public init(
         pane: Int, url: String?, title: String, status: Int? = nil, error: String? = nil, text: String? = nil,
         links: [Link]? = nil,
-        downloads: [Download]? = nil, overflow: Overflow? = nil, bounds: ListResult.Bounds? = nil
+        downloads: [Download]? = nil, overflow: Overflow? = nil, bounds: ListResult.Bounds? = nil,
+        viewport: ListResult.Size? = nil
     ) {
         self.pane = pane
         self.url = url
@@ -68,5 +71,6 @@ public struct PageResult: ControlPayload, Equatable {
         self.downloads = downloads
         self.overflow = overflow
         self.bounds = bounds
+        self.viewport = viewport
     }
 }

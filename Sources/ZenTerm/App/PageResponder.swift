@@ -25,6 +25,7 @@ struct PageResponder {
         var settle = 15.0
         var text = 15.0
         var script = 10.0
+        var layout = 2.0
     }
 
     let windows: () -> [WindowController]
@@ -165,6 +166,34 @@ struct PageResponder {
             ControlError(.refused, "The page loaded another document before its text was read.")
         default:
             ControlError(.refused, "The page's text could not be read: \(error.localizedDescription)")
+        }
+    }
+
+    func resizePage(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
+        guard let viewport = request.args.viewport else {
+            return reply(.failure(ControlError(.badRequest, "page.resize needs a viewport.")))
+        }
+        guard let place = page(request.args.pane, for: request) else {
+            return reply(.failure(ControlError(.notFound, "No page answers to that address.")))
+        }
+        let token = place.pane.token
+        guard place.pane.location != .float else {
+            return reply(.failure(ControlError(.refused, "Page \(token) is a float, which keeps the float's size.")))
+        }
+        let page = place.page
+        let seconds = waits.layout
+        place.window.controller(place.tab).map(place.window.layOutUnmounted)
+        page.viewport = viewport.fixedSize
+        Task { @MainActor in
+            guard await page.laidOutAtViewport(within: seconds) else {
+                let size = viewport.fixedSize == nil ? "its pane's size" : viewport.text
+                return reply(
+                    .failure(
+                        ControlError(
+                            .failed,
+                            "The page did not lay out at \(size) within \(Int(seconds)) seconds. It keeps that size.")))
+            }
+            reply(.success(PageResizeResult(pane: token, viewport: page.viewport.map(ListResult.Size.init))))
         }
     }
 
@@ -344,7 +373,8 @@ struct PageResponder {
                     .success(
                         PageResult(
                             pane: token, url: load.url, title: load.title, status: load.status,
-                            error: load.error ?? sizeError, bounds: bounds)))
+                            error: load.error ?? sizeError, bounds: bounds,
+                            viewport: page.viewport.map(ListResult.Size.init))))
             }
             let shown = await page.waitForText(text, within: waits.text)
             let error =
@@ -354,9 +384,22 @@ struct PageResponder {
                 .success(
                     PageResult(
                         pane: token, url: page.url?.absoluteString, title: page.title, status: page.status,
-                        error: error ?? sizeError, bounds: bounds)))
+                        error: error ?? sizeError, bounds: bounds, viewport: page.viewport.map(ListResult.Size.init))))
         }
     }
+}
+
+extension PageViewport {
+    var fixedSize: CGSize? {
+        switch self {
+        case .size(let width, let height): CGSize(width: width, height: height)
+        case .fill: nil
+        }
+    }
+}
+
+extension ListResult.Size {
+    init(_ size: CGSize) { self.init(width: size.width, height: size.height) }
 }
 
 extension PageConsoleResult.Entry.Kind {
