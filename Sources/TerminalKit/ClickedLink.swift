@@ -40,16 +40,20 @@ struct ClickedLink {
         return RemoteWebLink(url: url, machine: machine)
     }
 
-    func open(from surface: TerminalSurface) {
-        if let remoteWebLink { return Self.hand(remoteWebLink, from: surface) }
-        Self.follow(verdict, from: surface)
-    }
-
-    // libghostty reports the click holding its renderer lock, and a new tab's focus change would wait on that lock.
-    private static func hand(_ link: RemoteWebLink, from surface: TerminalSurface) {
+    // libghostty reports a click holding its renderer lock, and a focus change waits on that lock, so opening a confirm
+    // or a tab inside the click would freeze the app.
+    func openOnceClickReturns(from surface: TerminalSurface) {
         DispatchQueue.main.async { [weak surface] in
             guard let surface else { return }
-            surface.delegate?.surface(surface, wantsToOpenRemotePage: link)
+            open(from: surface)
+        }
+    }
+
+    func open(from surface: TerminalSurface) {
+        if let remoteWebLink {
+            surface.delegate?.surface(surface, wantsToOpenRemotePage: remoteWebLink)
+        } else {
+            Self.follow(verdict, from: surface)
         }
     }
 

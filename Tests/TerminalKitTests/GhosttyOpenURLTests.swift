@@ -11,8 +11,10 @@ final class GhosttyOpenURLTests: SurfaceHostSuite {
     private final class LinkRecorder: TerminalSurfaceDelegate {
         private(set) var links: [RemoteFileLink] = []
         private(set) var held: [HeldLink] = []
+        private(set) var pages: [RemoteWebLink] = []
         func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) { links.append(link) }
         func surface(_ s: TerminalSurface, heldLink link: HeldLink) { held.append(link) }
+        func surface(_ s: TerminalSurface, wantsToOpenRemotePage link: RemoteWebLink) { pages.append(link) }
     }
 
     private final class QuietHost: ExternalTerminalIO {
@@ -36,7 +38,7 @@ final class GhosttyOpenURLTests: SurfaceHostSuite {
         }
     }
 
-    @Test func aFoundLinkInAPaneOnAnotherMachineGoesToTheDelegateAndAProgramsLinkIsHeld() throws {
+    @Test func aLinkInAPaneOnAnotherMachineReachesTheDelegateOnlyOnceTheClickReturns() async throws {
         let host = QuietHost()
         let recorder = LinkRecorder()
         let surface = mount(GhosttySurface())
@@ -51,7 +53,12 @@ final class GhosttyOpenURLTests: SurfaceHostSuite {
         #expect(open("/Users/drew/c.md", in: surface, kind: osc8))
         #expect(open("/Users/drew/Tool.app", in: surface, kind: osc8))
         #expect(open("x-custom://do", in: surface, kind: osc8))
+        #expect(open("https://example.com", in: surface))
+        #expect(recorder.links.isEmpty && recorder.held.isEmpty && recorder.pages.isEmpty)
 
+        await withCheckedContinuation { turn in DispatchQueue.main.async { turn.resume() } }
+        let page = try #require(URL(string: "https://example.com"))
+        #expect(recorder.pages == [RemoteWebLink(url: page, machine: "air")])
         #expect(
             recorder.links == [
                 RemoteFileLink(path: "/Users/drew/a.md", machine: "air"),

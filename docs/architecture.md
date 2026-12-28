@@ -260,7 +260,8 @@ fixtures live in `ZenTermAppTestSupport`.
   To submit, call `submit()`, which writes Return outside the paste: a `"\r"` paste lands
   inside the brackets, where zsh inserts it as text.
 - **Links open on ⌘-click only**; ⌘-hover shows `LinkPreviewView`, with control, zero-width
-  and direction-changing characters written out as `\u{XXXX}`.
+  and direction-changing characters written out as `\u{XXXX}`. libghostty reports the click holding its
+  renderer lock, which a focus change waits on, so `ClickedLink` opens the link a turn later.
 - **⌘-click reaches a web link under a captured mouse only in a pane on another machine.** While a
   program captures the mouse, libghostty looks for links only under Shift. `CapturedLinkPointer`
   adds Shift for that look alone. It keeps a press on a web link from the program, and the release
@@ -1987,8 +1988,7 @@ reports none.
   `ZenTerm/Remote Files/<machine>/` in this Mac's temp folder, and opens it. Anything else, or an
   unreachable machine, opens nothing and shows a toast.
 - **A web link in a pane on another machine opens a page in this app.** Once `ProgramLinkPolicy`
-  lets it open, `ClickedLink` hands it to the chrome as a `RemoteWebLink`, a turn later, since
-  libghostty reports the click holding its renderer lock. `OpenPages` opens it in a new tab of the
+  lets it open, `ClickedLink` hands it to the chrome as a `RemoteWebLink`. `OpenPages` opens it in a new tab of the
   clicked pane's workspace with no parent, so it is the person's page, and a loopback address rides
   that workspace's forward. A float's program can run on a machine its workspace is not on. A
   loopback link there opens in a workspace on the program's machine instead.

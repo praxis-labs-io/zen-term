@@ -736,7 +736,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
         guard let ptr = openURL.url else { return }
         let string = String(
             decoding: UnsafeRawBufferPointer(start: ptr, count: Int(openURL.len)), as: UTF8.self)
-        ClickedLink(string, kind: openURL.kind, machine: machine, folder: lastCwd).open(from: self)
+        ClickedLink(string, kind: openURL.kind, machine: machine, folder: lastCwd).openOnceClickReturns(from: self)
     }
 
     // The external backend has no pty to read, so its terminal reports what the exec backend reads from one.
