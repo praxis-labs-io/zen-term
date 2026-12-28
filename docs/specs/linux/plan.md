@@ -51,11 +51,11 @@ The initial Ghostty embedding spike (`ZEN-1422` through `ZEN-1428` on `origin/fe
 
 Do not fund the full Linux app until the remaining three gates pass on real hardware:
 
-1. **Close the Ghostty spike limits.** Passed on AMD Radeon Vega (`omakase-desk`, 28 December 2026; **verified** in [desk-handoff.md](desk-handoff.md)): zero-copy DMA-BUF (`1.237 ms/frame` versus `3.736 ms/frame` CPU readback at 1080p), `1x`/`1.5x`/`1.6x`/`2x` scaling, headless Wayland GDK + `GtkIMMulticontext` dead keys and Compose, and zero upstream Zig conflicts rebasing onto Ghostty `7141f98deb` (two months newer). Patched `libghostty` stays the recommended widget; physical keyboard + `fcitx5`/`ibus` check on visible Hyprland and NVIDIA/Intel DMA-BUF verification remain.
-2. **`gtk4-rs` + `webkit6-rs` host probe.** Passed on AMD Radeon Vega (`omakase-desk`, 28 December 2026; **verified** in [desk-handoff.md](desk-handoff.md)): `gtk4 0.11.5` + `webkit6 0.6.1` rendered Ghostty DMA-BUF beside two isolated `WebKitGTK 2.54.3` panes with `window.zen.send` round-trips and preserved GL and JS state across `GtkStack` hide and reshow at `1x`, `1.5x`, and `2x`. NVIDIA and Intel `WebKitGTK` checks remain before beta.
-3. **Rust-to-Swift core bridge check.** Pending on `omakase-air`. Stand up an empty `zenterm-core` crate in the repo workspace, generate Swift bindings with UniFFI (or a C ABI), and verify incremental Xcode/SwiftPM build times, static linking into `ZenTerm.app`, and `bin/check` passing on macOS.
+1. **Close the Ghostty spike limits.** Passed on AMD Radeon Vega (`omakase-desk`, 28 December 2026) and Intel Arc B390 (`omakase-xps`, 28 December 2026; **verified** in [desk-handoff.md](desk-handoff.md)): zero-copy DMA-BUF (`1.237 ms/frame` versus `3.736 ms/frame` CPU readback at 1080p on AMD; `fourcc=0x34324241`, `planes=1` on both AMD and Intel), `1x`/`1.5x`/`1.6x`/`2x` scaling, headless Wayland GDK + `GtkIMMulticontext` dead keys and Compose, and zero upstream Zig conflicts rebasing onto Ghostty `7141f98deb` (two months newer). Patched `libghostty` stays the recommended widget; a live physical keyboard + `fcitx5`/`ibus` check on visible Hyprland and NVIDIA verification remain before beta.
+2. **`gtk4-rs` + `webkit6-rs` host probe.** Passed on AMD Radeon Vega (`omakase-desk`, 28 December 2026; **verified** in [desk-handoff.md](desk-handoff.md)): `gtk4 0.11.5` + `webkit6 0.6.1` rendered Ghostty DMA-BUF beside two isolated `WebKitGTK 2.54.3` panes with `window.zen.send` round-trips and preserved GL and JS state across `GtkStack` hide and reshow at `1x`, `1.5x`, and `2x`. `gtk4-rs` + Ghostty DMA-BUF + `GtkStack` also passed on Intel Arc B390 (`omakase-xps`). NVIDIA `WebKitGTK` and Intel `WebKitGTK` checks remain before beta.
+3. **Rust-to-Swift core bridge check.** Passed on `omakase-air` (28 December 2026, Apple Swift `6.4`, Xcode `27.0`, Rust `1.95.0`, `uniffi 0.33`; **verified** in [desk-handoff.md](desk-handoff.md)). UniFFI's generated Swift compiled with zero warnings under Swift 6 `.treatAllWarnings(as: .error)`, statically linked into `ZenTerm` with zero dynamic `zenterm_core` dependency (`1.04 s` incremental Rust release rebuild), passed `@Suite(.leakChecked)` unit tests (`0.010 s`), passed `bin/check-warnings` (`1769` files), and passed `bin/lint`. **Packaging rule:** wrap `libzenterm_core.a` as a static `.framework` (`zenterm_coreFFI.framework`) inside `ZenTermCoreFFI.xcframework` so its headers never enter `Products/Debug/include/`, where `GhosttyKit.xcframework`'s umbrella header rejects foreign headers, and keep generated UniFFI Swift in a local SwiftPM package so `bin/lint` skips generated code while Swift 6 compiles it strictly.
 
-**Go or stop gate.** Proceeding to Phase 1 requires passing Phase 0 checks, deciding between patched `libghostty` and a `libghostty-vt` `GtkGLArea` widget, a rule for server path ownership on Linux, and a named reviewer with Linux hardware.
+**Go or stop gate.** All three technical Phase 0 gates passed (**verified**). Proceeding to Phase 1 requires Drew's sign-off on: UniFFI as the bridge, extending `zen-server`'s existing `host_app.rs` `app_managed` rule to Linux package and app-bundle installs, funding Phase 1, and naming the Linux UI reviewer.
 
 ### Phase 1: Establish `zenterm-core` with the first shared slices
 
@@ -85,7 +85,7 @@ Reach beta readiness by matching ZenTerm's page workflows on Linux.
 
 ### Phase 4: Packaging, server ownership, and release parity
 
-- **One server install contract on Linux.** Unify the install path and upgrade rule between a Linux desktop package and a Mac's SSH `Add Machine` install so connecting from macOS never overwrites or restarts a Linux desktop's running `zenterm-server`.
+- **One server install contract on Linux.** Reuse `zen-server`'s existing `host_app.rs` `app_managed` contract (**verified** in `vendor/zen-server/crates/herdr-core/src/host_app.rs`): Linux `.deb`/AUR packages install `zenterm-server` in `/usr/bin` (or `/usr/lib/zen-term/`) and tarballs install under `~/.local/share/zen-term/`, never `~/.local/bin/`. Extend `serves_from_app()` to recognize those Linux app-managed paths so Mac `Add Machine` and `Update` return `app_managed` instead of shadowing or restarting a Linux desktop's running server. Linux desktop installers clear or warn on any stale `~/.local/bin/zenterm-server`.
 - **Distribution channels.** Ship `x86_64` and `aarch64` tarballs built against an older glibc baseline (Debian 12 or Ubuntu 22.04) with a signed EdDSA updater, plus `.deb` and AUR packages with self-update disabled. Skip Flatpak initially because sandboxing conflicts with host shells, SSH agents, and developer tools.
 - **Public rollout.** Daily builds first, then public beta once web panes pass, then stable once parity has no unexplained gaps.
 
@@ -113,7 +113,6 @@ Parity means the same user result, the same saved layout state, and the same `ze
 
 ## Open decisions
 
-- Whether to fund Phase 0 now, and which Intel, AMD, and NVIDIA hardware covers testing.
-- Whether to use UniFFI or a hand-written C ABI for the `zenterm-core` to Swift bridge.
-- Whether Drew's own Linux use justifies building the client, or outside demand must come first.
-- Who reviews Linux UI changes and on which desktop environments.
+- Whether to fund Phase 1 (`zenterm-core`) now, or wait for outside Linux demand.
+- Sign-off on UniFFI (over a hand-written C ABI) and extending `host_app.rs` `app_managed` for Linux server ownership.
+- Who reviews Linux UI changes and on which desktop environments, plus sourcing an NVIDIA machine before beta.
