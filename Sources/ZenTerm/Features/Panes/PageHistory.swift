@@ -166,7 +166,11 @@ final class PageHistory {
         guard FileManager.default.fileExists(atPath: file.path) else { return [] }
         do {
             let stored = try JSONDecoder().decode([RecentPage].self, from: Data(contentsOf: file))
-            return stored.filter { !$0.isTemporary }
+            return stored.compactMap {
+                RecentPage(
+                    url: $0.address, title: PageName.singleLine($0.title), contentType: $0.contentType,
+                    machine: $0.machine)
+            }
         } catch {
             Log.warning("PageHistory: could not read \(file.path): \(error)", category: .config)
             return []

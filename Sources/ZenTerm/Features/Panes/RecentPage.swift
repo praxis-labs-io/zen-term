@@ -27,9 +27,6 @@ nonisolated struct RecentPage: Codable, Equatable, Identifiable, Sendable {
         self.contentType = contentType
     }
 
-    // A history stored before temporary files were left out still holds some.
-    var isTemporary: Bool { Self.isTemporary(address) }
-
     private static func isTemporary(_ url: URL) -> Bool { url.isFileURL && HeaderAddress.isTemporary(url) }
 
     // ZenTerm Server serves a folder under a random 32 digit hex token, which ends with that server run.
