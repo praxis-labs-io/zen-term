@@ -12,6 +12,7 @@ extension TerminalServer {
         } catch let error as ServerError
             where isShell && request.cwd != nil && request.cwd != home && namesMissingFile(error)
         {
+            guard let home else { throw error }
             var atHome = request
             atHome.cwd = home
             let terminal = try await run(atHome)

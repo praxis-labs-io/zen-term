@@ -24,13 +24,14 @@ struct TerminalServerMissingFolderTests {
         }
     }
 
-    private func run(_ server: FakeServer, cwd: String? = "/gone", isShell: Bool = true) async throws
+    private func run(_ server: FakeServer, cwd: String? = "/gone", home: String? = "/home", isShell: Bool = true)
+        async throws
         -> ServerTerminal
     {
         var request = TerminalRunRequest(argv: ["/bin/zsh", "-l"], cwd: cwd, labels: ["zen.pane": "7"], keep: true)
         request.on = "air"
         return try await TerminalServer.run(
-            request, orAt: "/home", whenShell: isShell, pane: "pane 7", via: { try server.run($0) })
+            request, orAt: home, whenShell: isShell, pane: "pane 7", via: { try server.run($0) })
     }
 
     @Test func aShellWhoseFolderIsGone_runsAgainAtHome_withTheRestOfItsRequest() async throws {
@@ -58,6 +59,13 @@ struct TerminalServerMissingFolderTests {
 
         await #expect(throws: Self.missing) { try await run(server, isShell: false) }
         #expect(server.requests.map(\.cwd) == ["/gone"])
+    }
+
+    @Test func aMachineThatDoesNotReportItsHome_getsNoSecondRun() async {
+        let server = FakeServer()
+
+        await #expect(throws: Self.missing) { try await run(server, home: nil) }
+        #expect(server.requests.count == 1)
     }
 
     @Test func aMissingShell_failsAfterOneTryAtHome_andNoneWhenItWasAtHome() async {
