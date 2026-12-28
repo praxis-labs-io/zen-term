@@ -1133,14 +1133,27 @@ A page lives only in the app. When the app answers and its `view` lists a pane w
 `kind: "page"` at the address `zen` was given, by its token, else by its name among the
 caller's children first, then any pane's:
 
-- `zen pane read` sends `page.read` and prints its `text`, the last `--lines` lines with that
-  option. `--since-task` exits 1. `--links` sends `links: true` and prints, after the text, a
-  blank line and one line per link: its text, a tab, its URL. On a terminal pane `--links`
-  exits 1.
-  When `downloads` is present it prints a blank line, `Downloads:`, and one line per download:
-  its path, a tab, `in progress`, `done` or `failed`, and for a failure a tab and its `error`.
-  When `overflow` is present it prints a blank line and `Overflow: the page is <document> px wide
-  in a <viewport> px viewport, so it scrolls sideways.`
+- `zen pane read` sends `page.read` and prints each part of the answer in a block of its own, with
+  a blank line between blocks:
+
+  ```
+  <page-data part="text" nonce="8f3a1c09d2b47e65">
+  the page's text
+  </page-data nonce="8f3a1c09d2b47e65">
+  ```
+
+  `zen` makes the nonce, a random 64-bit number in hex, after the app answers. It is new for each
+  read and the same in all its blocks. `part` is `text`, `links` or `downloads`:
+  - `text` holds the last `--lines` lines of `text` with that option, which does not count the
+    markers. Empty text prints an empty block. An answer with no `text`, which a failed load
+    gives, prints no `text` block.
+  - `links` prints when `--links`, which sends `links: true`, finds any: one line per link, its
+    text, a tab, its URL. On a terminal pane `--links` exits 1.
+  - `downloads` prints when `downloads` is present: one line per download, its path, a tab,
+    `in progress`, `done` or `failed`, and for a failure a tab and its `error`.
+
+  When `overflow` is present it prints last, outside the blocks: `Overflow: the page is <document>
+  px wide in a <viewport> px viewport, so it scrolls sideways.` `--since-task` exits 1.
 - `zen pane get` prints the pane from the `view`, with `canvas`, its tab's `size`.
 - `zen pane close` sends `pane.close` by its token, with `force`.
 - `zen pane send`, `keys` and `interrupt`, and `zen wait <pane> --output`, exit 1 and send

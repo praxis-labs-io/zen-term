@@ -601,7 +601,8 @@ struct PaneCommands: ParsableCommand {
                     + "start before the task."))
         var sinceTask = false
 
-        @Flag(help: "On a page, also print its visible links after its text, one per line: text, a tab, the URL.")
+        @Flag(
+            help: "On a page, also print its visible links in their own block, one per line: text, a tab, the URL.")
         var links = false
 
         func validate() throws {
@@ -642,10 +643,7 @@ struct PaneCommands: ParsableCommand {
         }
 
         private static func printPage(_ read: PageResult, lines: Int?) throws {
-            Swift.print(ServerWaitAnswer.lastLines(read.text ?? "", count: lines ?? Int.max))
-            if let found = read.links, !found.isEmpty { Swift.print("\n" + Page.linkLines(found)) }
-            if let saved = read.downloads, !saved.isEmpty { Swift.print("\n" + Page.downloadLines(saved)) }
-            if let overflow = read.overflow { Swift.print("\n" + Page.overflowLine(overflow)) }
+            if let output = Page.readOutput(read, lines: lines, nonce: Page.nonce()) { Swift.print(output) }
             guard let error = read.error else { return }
             Zen.printError("zen: \(error)")
             throw ZenFailure.answered(ZenFailure.appErrorCode)

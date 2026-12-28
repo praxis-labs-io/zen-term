@@ -213,7 +213,7 @@ final class PageCommandTests: XCTestCase {
         ]
         XCTAssertEqual(
             Page.downloadLines(downloads),
-            "Downloads:\n/Users/a/Downloads/ZenTerm 2.dmg\tdone\n/Users/a/Downloads/big.zip\tin progress\n"
+            "/Users/a/Downloads/ZenTerm 2.dmg\tdone\n/Users/a/Downloads/big.zip\tin progress\n"
                 + "/Users/a/Downloads/gone.zip\tfailed\tThe network connection was lost.")
     }
 

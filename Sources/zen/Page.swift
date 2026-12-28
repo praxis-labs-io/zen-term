@@ -62,7 +62,7 @@ enum Page {
 
     // A tab parts the path from its state, and a failure's reason follows its own tab.
     static func downloadLines(_ downloads: [PageResult.Download]) -> String {
-        let lines = downloads.map { download in
+        downloads.map { download in
             let state =
                 switch download.state {
                 case .inProgress: "in progress"
@@ -70,12 +70,33 @@ enum Page {
                 case .failed: "failed"
                 }
             return ([download.path, state] + (download.error.map { [$0] } ?? [])).joined(separator: "\t")
-        }
-        return (["Downloads:"] + lines).joined(separator: "\n")
+        }.joined(separator: "\n")
     }
 
     static func overflowLine(_ overflow: PageResult.Overflow) -> String {
         "Overflow: the page is \(overflow.document) px wide in a \(overflow.viewport) px viewport, so it scrolls sideways."
+    }
+
+    static func nonce() -> String { String(UInt64.random(in: .min ... .max), radix: 16) }
+
+    // One nonce marks every block of a read, made after the app answered, so the page's text cannot hold it.
+    static func readOutput(_ read: PageResult, lines: Int?, nonce: String) -> String? {
+        let text = read.text.map { ServerWaitAnswer.lastLines($0, count: lines ?? Int.max) }
+        let links = read.links.flatMap { $0.isEmpty ? nil : linkLines($0) }
+        let downloads = read.downloads.flatMap { $0.isEmpty ? nil : downloadLines($0) }
+        let parts = [
+            text.map { marked($0, part: "text", nonce: nonce) },
+            links.map { marked($0, part: "links", nonce: nonce) },
+            downloads.map { marked($0, part: "downloads", nonce: nonce) },
+            read.overflow.map(overflowLine),
+        ].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
+    }
+
+    // The tag does not start with `zen`, which `ZenEnvelope.carriesTag` refuses in a message to another pane.
+    private static func marked(_ content: String, part: String, nonce: String) -> String {
+        let body = content.isEmpty ? "" : content + "\n"
+        return "<page-data part=\"\(part)\" nonce=\"\(nonce)\">\n\(body)</page-data nonce=\"\(nonce)\">"
     }
 
     // A load settles in the app within about 15 seconds, past the client's default wait, and a wait for text takes
