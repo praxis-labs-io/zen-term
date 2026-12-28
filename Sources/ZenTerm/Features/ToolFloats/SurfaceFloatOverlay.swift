@@ -37,6 +37,7 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
         contentInset: CGFloat,
         cornerRadius: CGFloat,
         header: PaneHeader? = nil,
+        fillsContent: Bool = false,
         isolatesLightShadow: Bool = false,
         onDismiss: @escaping () -> Void
     ) {
@@ -75,7 +76,7 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
         card.addSubview(blur)
 
         ring.cornerRadius = cornerRadius
-        ring.contentView = content
+        ring.contentView = fillsContent ? nil : content
         ring.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(ring)
 
@@ -232,13 +233,13 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
 
 extension SurfaceFloatOverlay {
     convenience init(
-        card: ToolFloat, content: NSView, header: PaneHeader, isolatesLightShadow: Bool = false,
-        onDismiss: @escaping () -> Void
+        card: ToolFloat, content: NSView, header: PaneHeader, fillsContent: Bool = false,
+        isolatesLightShadow: Bool = false, onDismiss: @escaping () -> Void
     ) {
         self.init(
             content: content, widthFraction: card.widthFraction, heightFraction: card.heightFraction,
             contentInset: ChromeMetrics.Spacing.s10, cornerRadius: ChromeMetrics.Radius.surface, header: header,
-            isolatesLightShadow: isolatesLightShadow, onDismiss: onDismiss)
+            fillsContent: fillsContent, isolatesLightShadow: isolatesLightShadow, onDismiss: onDismiss)
     }
 
     convenience init(

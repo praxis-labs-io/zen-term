@@ -413,7 +413,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             })
         page.theme = PageTheme.variables()
         let overlay = SurfaceFloatOverlay(
-            card: .scratch, content: page.view, header: header, onDismiss: { [weak self] in self?.close() })
+            card: .scratch, content: page.view, header: header, fillsContent: true,
+            onDismiss: { [weak self] in self?.close() })
         overlay.onThemeChange = { [weak page] in page?.theme = PageTheme.variables() }
         return overlay
     }

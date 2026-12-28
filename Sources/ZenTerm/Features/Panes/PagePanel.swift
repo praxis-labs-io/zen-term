@@ -53,7 +53,7 @@ struct PagePanel {
             PaneMenu.groups(
                 of: header, lead: PaneMenu.page(of: page), movePane: movePane)
         }
-        let host = PanelHostView(content: page.view, header: header, onFocusRequest: onFocusRequest)
+        let host = PanelHostView(content: page.view, header: header, fillsContent: true, onFocusRequest: onFocusRequest)
         host.onThemeChange = { [weak page] in page?.theme = PageTheme.variables() }
         return host
     }
