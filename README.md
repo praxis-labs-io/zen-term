@@ -212,19 +212,21 @@ editing either one gives you the same result.
 
 ```sh
 git clone https://github.com/praxis-labs-io/zen-term.git && cd zen-term
-bin/build-ghosttykit   # inits the vendor/ghostty submodule, fetches Zig,
-                       # builds GhosttyKit.xcframework + runtime resources
+bin/build-ghosttykit     # inits the vendor/ghostty submodule, fetches Zig,
+                         # builds GhosttyKit.xcframework + runtime resources
 brew install mise
+bin/build-zenterm-core   # builds ZenTermCoreFFI.xcframework and UniFFI Swift bindings from core/
 bin/build-zenterm-server # builds ZenTerm Server.app from the vendor/zen-server submodule
 bin/run
 ```
 
 `bin/build-ghosttykit` takes a few minutes and reruns only when the ghostty pin
-or the script changes. `bin/build-zenterm-server` gets Rust and Zig from `mise.toml`
-and reruns only when the zen-server pin, the ghostty pin, `mise.toml` or the script
-changes. You need Xcode 26 or later: the package manifest declares
-`swift-tools-version: 6.2`, and the Metal compiler is not in the Command Line
-Tools alone.
+or the script changes. `bin/build-zenterm-core` gets Rust from `mise.toml` and
+reruns only when `core/`, `mise.toml`, or the script changes. `bin/build-zenterm-server`
+gets Rust and Zig from `mise.toml` and reruns only when the zen-server pin, the
+ghostty pin, `mise.toml`, or the script changes. You need Xcode 26 or later: the
+package manifest declares `swift-tools-version: 6.2`, and the Metal compiler is
+not in the Command Line Tools alone.
 
 ## Documentation
 

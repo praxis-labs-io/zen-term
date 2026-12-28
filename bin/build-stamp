@@ -36,11 +36,12 @@ fingerprint() {
             ;;
         zenterm-core)
             local inputs=(bin/build-zenterm-core mise.toml core/Cargo.toml core/Cargo.lock core/ZenTermCore/Package.swift)
-            local src
+            local src swift_digest
             while IFS= read -r src; do
                 inputs+=("$src")
             done < <(find core/crates -type f \( -name '*.rs' -o -name '*.toml' \) | LC_ALL=C sort)
-            printf 'inputs %s\n' "$(digest "${inputs[@]}")"
+            swift_digest="$(digest "$CORE_SWIFT")" || return 1
+            printf 'inputs %s\nswift %s\n' "$(digest "${inputs[@]}")" "$swift_digest"
             ;;
         zenterm-server)
             shopt -s nullglob

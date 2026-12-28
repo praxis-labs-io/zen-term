@@ -13,4 +13,4 @@ default = []
 ffi = ["dep:uniffi"]
 
 [dependencies]
-uniffi = { version = "0.33", optional = true }
+uniffi = { version = "0.33", default-features = false, features = ["macro-scaffolding"], optional = true }
