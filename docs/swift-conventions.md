@@ -84,8 +84,9 @@ it. Both call sites are balanced today, and a third has to be.
 and typing has usually hidden the pointer anyway, so a hover there either lights a row under nothing or
 fights the arrow keys for a list's selection. Every `ControlState` holds hover suppressed from a
 `keyDown` until the pointer moves (`PointerRest`, fed by `KeyInterceptor.route`, which sees every key
-before a chord or mode consumes it). The control tracking area carries `.mouseMoved`, because a pointer
-resting inside a control ends its rest without crossing an edge.
+before a chord or mode consumes it). A mouse drifts by fractions of a point on its own, so a move counts
+only past a small distance from where the pointer first rested. The control tracking area carries
+`.mouseMoved`, because a pointer resting inside a control ends its rest without crossing an edge.
 
 **AppKit drops `mouseEntered` when the pointer arrives inside the window's own resize band.** A view
 tracking the window edge therefore never arms for a pointer that came in from outside the window, which
