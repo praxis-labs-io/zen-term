@@ -645,7 +645,7 @@ struct PaneCommands: ParsableCommand {
         private static func printPage(_ read: PageResult, lines: Int?) throws {
             if let output = Page.readOutput(read, lines: lines, nonce: Page.nonce()) { Swift.print(output) }
             guard let error = read.error else { return }
-            Zen.printError("zen: \(error)")
+            Zen.printError(Page.errorLine(error))
             throw ZenFailure.answered(ZenFailure.appErrorCode)
         }
     }

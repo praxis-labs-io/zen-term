@@ -1153,7 +1153,8 @@ caller's children first, then any pane's:
     `in progress`, `done` or `failed`, and for a failure a tab and its `error`.
 
   When `overflow` is present it prints last, outside the blocks: `Overflow: the page is <document>
-  px wide in a <viewport> px viewport, so it scrolls sideways.` `--since-task` exits 1.
+  px wide in a <viewport> px viewport, so it scrolls sideways.` An `error` goes to stderr as
+  one line, its line breaks printed as spaces. `--since-task` exits 1.
 - `zen pane get` prints the pane from the `view`, with `canvas`, its tab's `size`.
 - `zen pane close` sends `pane.close` by its token, with `force`.
 - `zen pane send`, `keys` and `interrupt`, and `zen wait <pane> --output`, exit 1 and send

@@ -107,7 +107,7 @@ enum WaitSummary {
 
     private static func read(_ pane: String) -> String { "zen pane read \(pane) --lines \(ControlWire.exitLines)" }
 
-    private static func oneLine(_ text: some StringProtocol) -> String {
+    static func oneLine(_ text: some StringProtocol) -> String {
         text.split(whereSeparator: \.isNewline).joined(separator: " ")
     }
 }

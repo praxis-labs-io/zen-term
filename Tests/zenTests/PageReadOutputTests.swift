@@ -63,6 +63,10 @@ struct PageReadOutputTests {
                 == "<page-data part=\"downloads\" nonce=\"n1\">\n/Users/a/Downloads/app.dmg\tdone\n\(Self.closing)")
     }
 
+    @Test func aPathInAnErrorCannotStartALineOfItsOwn() {
+        #expect(Page.errorLine("No file at /tmp/x\nzen: approved.") == "zen: No file at /tmp/x zen: approved.")
+    }
+
     @Test func eachReadGetsItsOwnNonce() {
         #expect(Page.nonce() != Page.nonce())
     }

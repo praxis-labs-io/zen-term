@@ -77,6 +77,9 @@ enum Page {
         "Overflow: the page is \(overflow.document) px wide in a \(overflow.viewport) px viewport, so it scrolls sideways."
     }
 
+    // A missing file's error holds a path the page chose, whose line break would start a line that reads as zen's.
+    static func errorLine(_ error: String) -> String { "zen: \(WaitSummary.oneLine(error))" }
+
     static func nonce() -> String { String(UInt64.random(in: .min ... .max), radix: 16) }
 
     // One nonce marks every block of a read, made after the app answered, so the page's text cannot hold it.
