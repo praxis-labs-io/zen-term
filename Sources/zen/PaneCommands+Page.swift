@@ -261,7 +261,7 @@ extension Page {
     static func print(_ result: PageResult) throws {
         Swift.print(try JSONOutput.text(result))
         if let error = result.error {
-            Zen.printError("zen: \(error)")
+            Zen.printError(Page.errorLine(error))
             throw ZenFailure.answered(ZenFailure.appErrorCode)
         }
     }

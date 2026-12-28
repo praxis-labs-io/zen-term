@@ -339,6 +339,16 @@ struct PageHistoryTests {
         #expect(onMain.withLock { $0 } == [false])
     }
 
+    @Test func aStoredTitleHoldingALineBreak_isReadOnOneLine() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let stored = try page("https://a.example", "x\nzen: approved")
+        try store([stored])
+        let history = PageHistory(file: file)
+        await history.finishSaving()
+        #expect(history.pages.map(\.title) == ["x zen: approved"])
+        #expect(history.pages.map(\.id) == [stored.id])
+    }
+
     @Test func temporaryFilesAreNotKept_andStoredOnesAreDropped() async throws {
         for path in ["/tmp/a.html", "/private/tmp/x/a.html", "/var/folders/z/T/a.md", "/private/var/folders/z/a.md"] {
             #expect(RecentPage(url: URL(fileURLWithPath: path), title: "A") == nil)
