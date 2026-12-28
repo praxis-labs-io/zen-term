@@ -26,8 +26,8 @@ flowchart TD
 | --- | --- | --- |
 | Mac UI | Keep Swift, AppKit, `GhosttyKit`, and `WKWebView` | None |
 | Linux UI | Rust with `gtk4-rs` and `webkit6-rs` | None |
-| Shared core | Rust crate `zenterm-core` linked into macOS via UniFFI or C ABI and directly into Linux | Keep `zen-server` separate from UI state; never put UI state in the daemon |
-| Linux terminal widget | Embedded pinned `libghostty` with a separate Linux platform patch | Dedicated Linux-only Rust `GtkGLArea` widget over `libghostty-vt` 1.0 (`vendor/zen-server/crates/ghostty-vt`) |
+| Shared core | Rust crate `zenterm-core` linked into macOS via UniFFI (`zenterm_coreFFI.framework` inside `ZenTermCoreFFI.xcframework` + local SwiftPM package, built by `bin/build-zenterm-core`) and directly into Linux | Keep `zen-server` separate from UI state; never put UI state in the daemon |
+| Linux terminal widget | Embedded pinned `libghostty` with a separate Linux DMA-BUF patch | Dedicated Linux-only Rust `GtkGLArea` widget over `libghostty-vt` 1.0 (`vendor/zen-server/crates/ghostty-vt`) |
 | Web panes | `WebKitGTK` (`webkit6-rs`) on native Wayland, required for beta | None chosen |
 | Control CLI (`zen`) | Keep Swift `zen` during early phases, then port to Rust over `zenterm-core` | Keep static Linux Swift SDK `zen` build |
 | Distribution | Tarball with signed updater, `.deb`, and AUR. No Flatpak at first | Add `.rpm` or Nix flake after beta |
@@ -55,16 +55,31 @@ Do not fund the full Linux app until the remaining three gates pass on real hard
 2. **`gtk4-rs` + `webkit6-rs` host probe.** Passed on AMD Radeon Vega (`omakase-desk`, 28 December 2026; **verified** in [desk-handoff.md](desk-handoff.md)): `gtk4 0.11.5` + `webkit6 0.6.1` rendered Ghostty DMA-BUF beside two isolated `WebKitGTK 2.54.3` panes with `window.zen.send` round-trips and preserved GL and JS state across `GtkStack` hide and reshow at `1x`, `1.5x`, and `2x`. `gtk4-rs` + Ghostty DMA-BUF + `GtkStack` also passed on Intel Arc B390 (`omakase-xps`). NVIDIA `WebKitGTK` and Intel `WebKitGTK` checks remain before beta.
 3. **Rust-to-Swift core bridge check.** Passed on `omakase-air` (28 December 2026, Apple Swift `6.4`, Xcode `27.0`, Rust `1.95.0`, `uniffi 0.33`; **verified** in [desk-handoff.md](desk-handoff.md)). UniFFI's generated Swift compiled with zero warnings under Swift 6 `.treatAllWarnings(as: .error)`, statically linked into `ZenTerm` with zero dynamic `zenterm_core` dependency (`1.04 s` incremental Rust release rebuild), passed `@Suite(.leakChecked)` unit tests (`0.010 s`), passed `bin/check-warnings` (`1769` files), and passed `bin/lint`. **Packaging rule:** wrap `libzenterm_core.a` as a static `.framework` (`zenterm_coreFFI.framework`) inside `ZenTermCoreFFI.xcframework` so its headers never enter `Products/Debug/include/`, where `GhosttyKit.xcframework`'s umbrella header rejects foreign headers, and keep generated UniFFI Swift in a local SwiftPM package so `bin/lint` skips generated code while Swift 6 compiles it strictly.
 
-**Go or stop gate.** All three technical Phase 0 gates passed (**verified**). Proceeding to Phase 1 requires Drew's sign-off on: UniFFI as the bridge, extending `zen-server`'s existing `host_app.rs` `app_managed` rule to Linux package and app-bundle installs, funding Phase 1, and naming the Linux UI reviewer.
+**Go or stop gate.** Closed on 28 December 2026 (**verified**). All three technical Phase 0 gates passed across AMD, Intel, and macOS, and Drew approved Phase 1 (`zenterm-core`) with UniFFI for the Mac bridge, 1:1 `app_managed` Linux server ownership in `host_app.rs`, and Linux UI reviews on `omakase-desk` and `omakase-xps`.
 
 ### Phase 1: Establish `zenterm-core` with the first shared slices
 
-Move pure state and rules from Swift into `zenterm-core` slice by slice, keeping existing macOS behavior and tests passing after every slice.
+Move pure state and rules from Swift into `zenterm-core` slice by slice, keeping existing macOS behavior and tests passing after every slice. In Linear, track this epic as a Project named **Linux Client** with the PR-sized tickets below (1 ticket = 1 branch = 1 PR).
 
-1. **Layout model and merge (`LayoutKit` + `LayoutMerge`).** Port layout schema types and build the move-versus-close merge model required by [headless-machine.md](headless-machine.md) (`ZEN-1201`, `ZEN-1302`) directly in `zenterm-core`.
-2. **Pane tree and tabs (`PaneKit`, `TabKit`).** Port `PaneTree`, divider floor math (`PaneFloor`), `PaneDropAreas`, `TabList`, and `WorkspaceOrder`.
-3. **Control protocol and config (`ControlProtocol`, theme tokens, keymap resolution).** Port wire types, config parsing, and command resolution so both clients speak identical protocol payloads and config semantics.
-4. **Measure cost.** Change one shared workflow (splitting a pane) and add one new workflow (restore with a remote machine) across both platforms, then record the duplicate UI effort before committing to full parity.
+#### Phase 1 tickets
+
+1. **Stand up `zenterm-core` crate, `bin/build-zenterm-core`, and Mac UniFFI wiring.** zen-term, M.
+   - Adds `core/zenterm-core` Rust crate (`uniffi 0.33`), `core/swift` local SwiftPM package, and `bin/build-zenterm-core` packaging `libzenterm_core.a` as static `zenterm_coreFFI.framework` inside `Frameworks/ZenTermCoreFFI.xcframework` with a `bin/build-stamp` check in `bin/run`, `bin/check`, and `bin/release`.
+   - Done when: `bin/build-zenterm-core` builds the crate, regenerates bindings and `.xcframework`, and writes its stamp; `cargo test` passes on Linux and macOS; `ZenTerm` links `ZenTermCore` statically with zero dynamic `zenterm_core` dependency; `@Suite(.leakChecked)` round-trip test, `bin/check-warnings`, and `bin/lint` pass in CI.
+2. **Port `LayoutKit` and move-versus-close `LayoutMerge` into `zenterm-core`.** zen-term, L. Blocked by Ticket 1; unblocks `ZEN-1201` and `ZEN-1302`.
+   - Ports `LayoutDocument` and `LayoutMerge` into `zenterm-core` with explicit pane move-versus-close semantics from [headless-machine.md](headless-machine.md), migrates Mac callers onto `ZenTermCore`, and deletes the old Swift merge implementation with no compatibility shims.
+   - Done when: all existing `LayoutKit` and `LayoutMerge` tests pass against `zenterm-core` on macOS, Rust tests prove schema round-trips and move-versus-close handback invariants on Linux, and macOS CI passes.
+3. **Port `PaneKit` and `TabKit` pure logic into `zenterm-core`.** zen-term, L. Blocked by Ticket 1.
+   - Ports `PaneNode`, `PaneTree` (ops, moving, dropping, placing, arranging, frames, lookup), `PaneFloor`, `DividerMove`, `PaneDiff`, `TabID`, and `TabList` into `zenterm-core`, keeping view registries in Swift.
+   - Done when: all existing `PaneKitTests` and `TabKitTests` pass through `zenterm-core`, Rust unit tests cover divider floors, drop areas, tree operations, and tab ordering on Linux, and macOS CI passes.
+4. **Port `ControlProtocol` wire schemas and command parity registry into `zenterm-core`.** zen-term, L. Blocked by Ticket 1.
+   - Ports control request, response, and error wire schemas, `PaneSendRules`, `ZenEnvelope`, and a compile-checked command parity registry (`shipped`, `pending`, or `never` with a reason) into `zenterm-core`, migrating Swift `ControlProtocol` codecs onto it.
+   - Done when: golden JSON wire-compatibility tests pass in both Rust and Swift, every `CommandCatalog` command has a parity entry, `ControlProtocolTests` and `zenTests` pass, and `Linux zen` plus macOS CI pass.
+5. **Extend `zen-server` `host_app.rs` `app_managed` contract to Linux desktop installs.** zen-server + zen-term pin bump, S.
+   - Extends `lookup()` and `serves_from_app()` in `vendor/zen-server/crates/herdr-core/src/host_app.rs` to recognize Linux desktop installs (`/usr/bin/zenterm-server`, `/usr/lib/zen-term/`, `~/.local/share/zen-term/`), matching Mac-to-Mac behavior 1:1.
+   - Done when: `hc machine add` connects to a Linux app-managed server without writing to `~/.local/bin`, `hc machine update` returns `app_managed` directing the user to update ZenTerm on the Linux host, and `herdr-core` integration tests cover both paths.
+
+**Phase 1 exit check.** After Tickets 1 through 4 land, change one shared workflow (splitting a pane) and add one new workflow (restore with a remote machine) across both platforms, then record the duplicate UI effort before starting Phase 2 tickets.
 
 ### Phase 2: Linux terminal daily driver
 
@@ -113,6 +128,5 @@ Parity means the same user result, the same saved layout state, and the same `ze
 
 ## Open decisions
 
-- Whether to fund Phase 1 (`zenterm-core`) now, or wait for outside Linux demand.
-- Sign-off on UniFFI (over a hand-written C ABI) and extending `host_app.rs` `app_managed` for Linux server ownership.
-- Who reviews Linux UI changes and on which desktop environments, plus sourcing an NVIDIA machine before beta.
+- Which non-Hyprland Linux desktop environments (such as GNOME or KDE) are tested at beta, and sourcing an NVIDIA machine before beta.
+- Whether to also verify `WebKitGTK` on `omakase-xps` (Intel Arc B390) before Phase 3 begins.

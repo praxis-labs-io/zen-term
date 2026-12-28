@@ -1,6 +1,6 @@
 # Linux client
 
-Consolidated research, spikes, and implementation plan for native Linux support. No decision to fund the full client has been made yet, and nothing in this folder describes a shipped Linux desktop app.
+Consolidated research, spikes, and implementation plan for native Linux support. Phase 0 technical gates passed on 28 December 2026 across AMD Radeon Vega, Intel Arc B390, and macOS `arm64`, and Phase 1 (`zenterm-core`) is approved to start. Nothing in this folder describes a shipped Linux desktop app.
 
 | File | Holds |
 | --- | --- |
