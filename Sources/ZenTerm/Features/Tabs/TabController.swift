@@ -984,16 +984,24 @@ final class TabController: NSObject {
         ).header(for: page)
     }
 
-    func restoredScratchPage(_ stored: LayoutDocument.Page, in folder: URL?, record: PaneRecord) -> PaneInTransit {
+    func startScratchPage(
+        _ launch: PageLaunch, in folder: URL?, restoring stored: LayoutDocument.Page? = nil
+    ) -> PaneInTransit {
+        let page = makePage(for: launch)
+        let token = NavRegistry.shared.mintToken(restoring: stored?.token)
+        page.start(
+            loading: launch.address, in: folder, restoring: stored, token: token, on: machine(),
+            images: paneCanvas.pageImages)
+        return PaneInTransit(content: .page(page), token: token, cwd: folder, record: launch.record)
+    }
+
+    private func makePage(for launch: PageLaunch) -> PageSurface {
         let page = PageSurface(
             folders: paneCanvas.pageFolders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base,
-            favicons: paneCanvas.pageFavicons, agentID: stored.agentID)
+            fileStylesheet: PageTheme.file,
+            favicons: paneCanvas.pageFavicons, agentID: launch.agentID)
         page.delegate = self
-        let token = NavRegistry.shared.mintToken(restoring: stored.token)
-        page.start(
-            loading: stored.url, in: folder, restoring: stored, token: token, on: machine(),
-            images: paneCanvas.pageImages)
-        return PaneInTransit(content: .page(page), token: token, cwd: folder, record: record)
+        return page
     }
 
     func openFloatPage(_ page: PageLaunch, cwd: URL?) -> Int {
@@ -1202,13 +1210,10 @@ final class TabController: NSObject {
         let wasOpen = openDrawers.contains(edge)
         let folder = cwd ?? sessionCWD
         let token: Int
-        if let drawer = drawers[edge], let page = drawer.page, page.agentID == launch.agentID {
+        if let drawer = drawers[edge], let page = drawer.page, page.takes(launch) {
             token = drawer.token
             takeDrawerPage(edge, record: launch.record, folder: folder)
-            page.viewport = nil
-            if let url = try? PageAddress.url(from: launch.address, folder: folder, local: page.tunnel == nil) {
-                page.load(PageAgentNavigation(url: url))
-            }
+            page.load(launch, in: folder)
         } else {
             if drawers[edge] != nil { closeDrawer(edge, by: .agent) }
             token = startDrawerPage(edge, opening: launch, in: folder)
@@ -1224,10 +1229,7 @@ final class TabController: NSObject {
         _ edge: DrawerEdge, opening launch: PageLaunch, in folder: URL?,
         restoring stored: LayoutDocument.Page? = nil
     ) -> Int {
-        let page = PageSurface(
-            folders: paneCanvas.pageFolders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base,
-            favicons: paneCanvas.pageFavicons, agentID: launch.agentID)
-        page.delegate = self
+        let page = makePage(for: launch)
         let token = registerDrawerToken(edge, restoring: stored?.token)
         drawers[edge] = Drawer(
             content: .page(page), panel: makeDrawerPagePanel(edge: edge, page: page), token: token, pageFolder: folder,

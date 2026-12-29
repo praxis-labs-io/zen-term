@@ -39,3 +39,14 @@ struct PageLaunch {
     var record = PaneRecord()
     var agentID: String?
 }
+
+extension PageSurface {
+    // A page keeps its website store for life, so only a launch for that store loads in it.
+    func takes(_ launch: PageLaunch) -> Bool { agentID == launch.agentID }
+
+    func load(_ launch: PageLaunch, in folder: URL?) {
+        viewport = nil
+        guard let url = try? PageAddress.url(from: launch.address, folder: folder, local: tunnel == nil) else { return }
+        load(PageAgentNavigation(url: url))
+    }
+}

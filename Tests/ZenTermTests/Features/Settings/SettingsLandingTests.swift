@@ -23,7 +23,8 @@ struct SettingsLandingTests {
         let expected = Set([
             "font-family", "font-size", "font-thicken", "cursor-style", "cursor-style-blink",
             "cursor-thickness", "cursor-shader", "background-alpha", "macos-option-as-alt",
-            "scroll-multiplier", "shell", "shell-args", "tab-inherit-cwd", "theme", "accent-color",
+            "scroll-multiplier", "shell", "shell-args", "tab-inherit-cwd", "tab-workspace-cwd",
+            "theme", "accent-color",
             "window-chrome", "pane-headers", "machine-tiles", "machine-tile-titles",
             "backdrop-alpha", "pane-gap",
             "bottom-drawer-fraction", "tab-bar-position",

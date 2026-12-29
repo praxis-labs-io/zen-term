@@ -115,10 +115,26 @@ final class PaneCommandTests: XCTestCase {
         let snapshot = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "snapshot", "demo", "--out", "shots/a.png"]) as? PaneCommands.Snapshot)
         XCTAssertEqual(
-            snapshot.args(folder: "/work/app"), ControlArgs(path: "/work/app/shots/a.png", pane: .name("demo")))
+            snapshot.args(folder: "/work/app", isRelay: false),
+            ControlArgs(path: "/work/app/shots/a.png", pane: .name("demo")))
         let bare = try XCTUnwrap(try Zen.parseAsRoot(["pane", "snapshot", "--pane", "31"]) as? PaneCommands.Snapshot)
-        XCTAssertEqual(bare.args(folder: "/work"), ControlArgs(pane: 31))
+        XCTAssertEqual(bare.args(folder: "/work", isRelay: false), ControlArgs(pane: 31))
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "snapshot"]))
+    }
+
+    func test_aSnapshotsSelectorGoesToEitherApp_andItsPathOnlyToThisMachines() throws {
+        let snapshot = try XCTUnwrap(
+            try Zen.parseAsRoot(["pane", "snapshot", "demo", "--selector", "#guides", "--out", "a.png"])
+                as? PaneCommands.Snapshot)
+        XCTAssertEqual(
+            snapshot.args(folder: "/work", isRelay: false),
+            ControlArgs(path: "/work/a.png", pane: .name("demo"), selector: "#guides"))
+        XCTAssertEqual(
+            snapshot.args(folder: "/work", isRelay: true), ControlArgs(pane: .name("demo"), selector: "#guides"))
+    }
+
+    func test_aSnapshotRefusesAnEmptySelector() {
+        XCTAssertEqual(Zen.exitCode(parsing: ["pane", "snapshot", "demo", "--selector", ""]), 2)
     }
 
     func test_aRelayedSnapshotsBytesLandInTheFileAskedFor_andALocalOneIsKeptAsWritten() throws {

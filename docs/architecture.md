@@ -86,9 +86,10 @@ TerminalKit          the only source target that imports GhosttyKit
   TabKit             pure leaf used by ZenTerm: imports nothing
   AppLog             Foundation leaf used by TerminalKit and ZenTerm, writing to os.Logger where os exists
   Digests            Foundation leaf: SHA-256 with CryptoKit's output, used by ServerKit, AgentSetup and WorktreeKit
-  ControlProtocol    Foundation leaf: the control socket's wire types, used by ZenTerm and zen
+  ControlProtocol    Foundation leaf: the control socket's wire types and the one-line rule for names, used by TerminalKit,
+                     PageKit, ServerKit, LayoutKit, ZenTerm and zen
   ServerKit          Foundation + Digests: the zen-server client and the pane launch script, used by TerminalKit, ZenTerm and zen
-  LayoutKit          Foundation + AppLog leaf: the layout document's schema, used by ZenTerm and zen
+  LayoutKit          Foundation + AppLog + ControlProtocol: the layout document's schema, used by ZenTerm and zen
   AgentSetup         Foundation + Digests: the zen skills, agent integrations and their installers, used by ZenTerm and zen
   WorktreeKit        Foundation + Digests + AppLog + ServerKit: git, worktrees, carry, commands on a machine and the
                      workspaces file, used by ZenTerm and zen
@@ -299,6 +300,14 @@ fixtures live in `ZenTermAppTestSupport`.
   pointer under ⌘, or ⌘⇧ while the mouse is captured, reads the hover, and puts the pointer back. A hover
   carries text and no `OSC8` mark, so `TerminalLink` counts a link as found in the text only when it is a
   path the screen shows under the pointer (`ShownLink`). Every other link is judged as a program's.
+- **A right-click opens a file link as a page.** The menu offers Open in ZenTerm by the path's extension
+  (`PageFileKind.isShown`), so it opens without a disk read. That list holds only types ZenTerm Server
+  names and WebKit shows, since a page downloads any other. The choice drops a line and column.
+  The file is then found past its symlinks, off the main thread: `TerminalLink.fileOnThisMac()` here, and
+  `RemoteFileOpener.resolve` with one `sh` script through `machine.exec` on another machine. `OpenPages`
+  judges and loads the resolved file, since the server types that file and serves nothing outside its
+  folder. A folder, a missing file, or a resolved type no page shows opens nothing and shows a toast. A
+  program's link to an HTML or SVG file asks first, since the page runs its scripts.
 - **No per-pane user variable.** `OSC 1337 SetUserVar` is unimplemented upstream. Pane
   signals ride the nav socket (`$ZEN_SOCK`, `$ZEN_PANE`).
 - **Scrolling is whole-cell.** No config or shader changes it, and momentum phase is
@@ -407,11 +416,15 @@ token, and the record a pane brings when it moves in. `PagePanel` builds the hea
 program, so it counts as no busy or hidden running drawer, and closing it frees the edge for a shell.
 
 **A page can keep a size of its own.** `PageSurface.viewport` fixes the frame of the web view inside `PageFrameView`,
-which clips it from the top left, so no layout code reads it. It goes with the `PageSurface` when the page moves, and
-the layout does not store it. `page.resize` waits until the page reports the size, since WebKit applies a new size
-in steps and a script run between them reads the old one.
+from the top left, so no layout code reads it. A page larger than its pane shrinks to fit: the web view's parent keeps
+bounds of the viewport's size in a smaller frame, which `PageFrameView` sets again each time the pane resizes. AppKit
+converts pointer events and menu positions through those bounds, and the page's own size and `devicePixelRatio` stay
+the same. The cover and a failed load's card sit beside that parent, so they never shrink. The viewport goes with the
+`PageSurface` when the page moves, and the layout does not store it. `page.resize` waits until the page reports the
+size, since WebKit applies a new size in steps and a script run between them reads the old one.
 
-**Scratch can hold a page.** `LiveFloat` holds its `PaneContent`, and the page's delegate stays the tab. Its
+**Scratch can hold a page.** `LiveFloat` holds its `PaneContent`, and the page's delegate stays the tab. `page.open` puts one
+there or in a drawer by one set of rules, `PageReplacement`, for what it may replace. Its
 `PaneHandle.location` is `.scratch`, which `zen` reads as it reads a split. An agent's page float is `.float`, which
 `PageResponder.floatRefusal` keeps unread.
 
@@ -517,8 +530,15 @@ light. A top-level diagram may run wider than the column. Each keeps a minimum w
 `viewBox`, so a narrow pane scrolls it instead of shrinking its labels. After `PageUserScripts` applies a theme it calls `zenMarkdown.redraw()`,
 which draws again when those values changed. A block Mermaid cannot draw keeps its source, shows the
 error, and reaches `PageConsole` through the same handler. `PageSurface.settled` waits for
-`zenMarkdown.drawn()`, so a read after a load sees the diagrams, and `PageFolderReload` restores the
-scroll offset after it, since drawing changes the page's height.
+`zenMarkdown.drawn()`, so a read after a load sees the diagrams, and `PageReloadScroll` places the
+page again after it, since drawing changes the page's height.
+
+**A reload keeps the page and its panels where they are scrolled.** `PageSurface.reload` and a change in a served
+folder share `PageReloadScroll`. It reads the offsets when the reload's response arrives, just before WebKit leaves
+the old document, and places each area again as the new one grows, until 5 seconds after the load. A click, touch,
+wheel or key ends it, and an area something else moved is left there. A panel is matched by an id only it has, or by
+the tag and class of each element down to it, with like siblings told apart by how their text starts. A panel with no
+certain match is skipped. Panels in shadow roots and frames are not kept.
 
 **A served page takes the theme.** `PageTheme.variables` builds `--zen-*` CSS variables from
 `Theme.current` and the chrome's tokens, and `PageSurface.theme` holds them. A user script in the
@@ -526,7 +546,9 @@ scroll offset after it, since drawing changes the page's height.
 to a file under a served folder, or that renders Markdown, so a dev server's or a site's page gets
 none. A page that declares `<meta name="zen-theme" content="base">` also adopts
 `Resources/page/base.css`, which reads only `--zen-*` variables and sits in a cascade layer so the
-page's own rules win. A page host's `reapplyTheme`, a pane's `PanelHostView` or a float's overlay,
+page's own rules win. An image, video, sound or text file served on its own adopts
+`Resources/page/file.css` instead, by the type the server sent (`PageThemeScript.showsFile`): the theme's
+background, centered. WebKit draws a PDF itself, so its page takes none. A page host's `reapplyTheme`, a pane's `PanelHostView` or a float's overlay,
 sets `theme`, which restyles the shown page in place and replaces the user script for later loads.
 Each commit applies `theme` again, since a page Back restores from WebKit's page cache runs no user script.
 
@@ -577,7 +599,8 @@ unavailable to Swift. A pane must be in the listing's active tab and drawn in th
 tab that slid out of an occluded window stays in it until the slide's completion runs. A hidden tab
 draws nothing into the window, so a page there is drawn by `WKWebView.takeSnapshot`, which
 draws a page with no window, through `PageSurface.drawnImage`. A page with a
-`viewport` is always drawn that way, since its pane can clip it. While the screen is locked and its display sleeps, macOS
+`viewport` is always drawn that way, since its pane can shrink it, and so is one element of a page, which
+`PageElementCapture` scrolls into view, draws and scrolls back. While the screen is locked and its display sleeps, macOS
 reports every window at 90% of its size and captures none, so a page is drawn the same way and a
 terminal is refused.
 
@@ -817,7 +840,7 @@ connected and no keyboard focus or open row menu in the sidebar.
   Rename Tab's `pinnedTitle` outranks all of it.
 - **A pane's header says what runs there and where** (`PaneIdentity.header`): its process chip,
   its `zen pane run --name`, else the agent's own name, else its program, then its folder. A
-  tool float reads as its float's title with no folder; Scratch is a shell, so its folder shows.
+  tool float reads as its float's title with no folder; a shell in Scratch shows its folder.
 - **Inactive tabs and workspaces are detached but retained**, so shells keep running.
 - **Closing the last tab closes its workspace, and the last workspace closes the window.** A
   close that takes the window with it confirms first, so the window never goes unannounced.
@@ -1733,9 +1756,9 @@ The workspace `carry` key names ignored files to copy into a new worktree.
   any window refreshes when it flips. A toast says so once and offers Close Workspace, ⌘⇧⌫
   on its picker row does the same, and the mark clears if `.git` comes back. It never auto-closes, because
   an agent in its panes may still be running. A session that would inherit a folder inside it
-  (a split, drawer or float, a tab or window under `tab-inherit-cwd`, and a tab `zen` opens in
-  its caller's folder) starts at the parent workspace's folder instead
-  (`WorktreeOrigin.relocating`). A `cwd` passed to `zen tab new` or `zen pane run` is used as
+  (a split, drawer or float, a new tab in a configured workspace, a tab or window under
+  `tab-inherit-cwd`, and a tab `zen` opens in its caller's folder) starts at the parent
+  workspace's folder instead (`WorktreeOrigin.relocating`). A `cwd` passed to `zen tab new` or `zen pane run` is used as
   given, and `zen` starts a terminal whose inherited folder is gone where its worktree came from.
 
 ### Subprocess, MachineCommand and GitCommand
@@ -2031,7 +2054,10 @@ reports none.
   (`scratch` for Scratch). Scratch carries its pane's token too, and a tool float carries none.
   It runs the terminal first, then starts the surface on the external backend and attaches,
   so a server that cannot run it leaves the pane to start directly, and the surface reports
-  `TerminalLinkState.direct`. The server reflows the
+  `TerminalLinkState.direct`. A plain shell whose folder is gone starts in its machine's home
+  instead, still on the server. A pane with a chosen command and a `requiresServer` launch never
+  do. The server's error for a missing folder is the one for a missing program, so
+  `TerminalServer.run` tells them apart by running the shell again at home. The server reflows the
   screen to the attach size and paints it with hard line breaks, so an attach at any other
   size splits every wider line for good. The attach waits for the surface's first laid-out
   size, at most 100 ms. Then it takes the surface's grid once its view has laid out, since a view

@@ -21,7 +21,7 @@ public enum ControlAddress {
         case title(String)
 
         public init(_ address: String) {
-            self = address.hasPrefix("/") ? .folder(address) : .title(address)
+            self = address.hasPrefix("/") ? .folder(address) : .title(DisplayName.singleLine(address))
         }
 
         /// Whether this address names the workspace titled `title` at `folder`, comparing folders standardized.
@@ -30,12 +30,13 @@ public enum ControlAddress {
             case .folder(let path):
                 URL(fileURLWithPath: folder).standardizedFileURL.path
                     == URL(fileURLWithPath: path).standardizedFileURL.path
-            case .title(let wanted): wanted == title
+            case .title(let wanted): wanted == title.map(DisplayName.singleLine)
             }
         }
     }
 
     /// A pane by its token, or by the name `pane.run` gave it. A string of digits is a token.
+    /// A name reads on one line, as the pane stores it.
     public enum Pane: Codable, Equatable, Hashable, Sendable, ExpressibleByIntegerLiteral {
         case token(Int)
         case name(String)
@@ -44,7 +45,7 @@ public enum ControlAddress {
             if !text.isEmpty, text.allSatisfy({ $0.isASCII && $0.isNumber }), let token = Int(text) {
                 self = .token(token)
             } else {
-                self = .name(text)
+                self = .name(DisplayName.singleLine(text))
             }
         }
 
@@ -69,7 +70,8 @@ public enum ControlAddress {
 
         /// Whether `name` can name a pane: not empty, and not something that reads as a token.
         public static func isValidName(_ name: String) -> Bool {
-            !name.allSatisfy(\.isWhitespace) && Pane(name) == .name(name)
+            guard let name = DisplayName.shown(name) else { return false }
+            return Pane(name) == .name(name)
         }
     }
 }

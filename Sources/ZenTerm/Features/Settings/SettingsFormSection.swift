@@ -217,12 +217,18 @@ class SettingsFormSection: ResettableSettingsSection {
 
     func addSegmentedRow(
         key: String, caption: String, blurb: String?, options: [String],
-        read: @escaping (GeneralConfig) -> Int, token: @escaping (Int) -> String
+        read: @escaping (GeneralConfig) -> Int, token: @escaping (Int) -> String,
+        keeping: @escaping (GeneralConfig) -> [String: String] = { _ in [:] }
     ) {
         scalarKeys.append(key)
         let segmented = SegmentedControl(options: options, selectedIndex: read(GeneralConfig.current)) {
             [weak self] index in
-            self?.writeOrRemove(key, token(index), row: key)
+            let value = token(index)
+            let kept = keeping(GeneralConfig.current).mapValues { current -> ConfigWriter.ScalarEdit in
+                { $0 ?? current }
+            }
+            self?.persist(
+                { try ConfigWriter.apply(scalars: [key: value], edits: kept, configRoot: $0) }, reportKey: key)
         }
         addRow(
             key: key, caption: caption, description: blurb, control: segmented, focusStop: segmented,

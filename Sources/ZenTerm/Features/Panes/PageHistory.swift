@@ -168,7 +168,7 @@ final class PageHistory {
             let stored = try JSONDecoder().decode([RecentPage].self, from: Data(contentsOf: file))
             return stored.compactMap {
                 RecentPage(
-                    url: $0.address, title: PageName.singleLine($0.title), contentType: $0.contentType,
+                    url: $0.address, title: DisplayName.singleLine($0.title), contentType: $0.contentType,
                     machine: $0.machine)
             }
         } catch {

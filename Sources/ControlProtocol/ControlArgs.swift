@@ -66,7 +66,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var toward: PaneSide?
     /// What `pane.arrange` does.
     public var arrangement: PaneArrangement?
-    /// `pane.move` moves the pane into Scratch, of its own tab or of the one `tab` names.
+    /// `pane.move` moves the pane into Scratch, of its own tab or of the one `tab` names. `page.open` opens the page in
+    /// Scratch of the caller's tab, hidden without `focus`. With `force`, it ends what Scratch runs.
     public var scratch: Bool?
     /// `pane.move` splits this pane, on the side `side` names.
     public var beside: ControlAddress.Pane?
@@ -82,6 +83,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var outliveParent: Bool?
     /// The size `page.open` or `page.resize` lays the page out at, whatever its pane's.
     public var viewport: PageViewport?
+    /// `pane.snapshot` captures only the first element this CSS selector matches on a page.
+    public var selector: String?
 
     public init(
         workspace: String? = nil, path: String? = nil, tab: String? = nil, title: String? = nil, focus: Bool? = nil,
@@ -97,7 +100,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         outliveParent: Bool? = nil, step: Int? = nil, toward: PaneSide? = nil, arrangement: PaneArrangement? = nil,
         scratch: Bool? = nil, beside: ControlAddress.Pane? = nil, side: PaneSide? = nil,
         between: [ControlAddress.Pane]? = nil, layoutEdge: PaneSide? = nil, swap: ControlAddress.Pane? = nil,
-        viewport: PageViewport? = nil
+        viewport: PageViewport? = nil, selector: String? = nil
     ) {
         self.workspace = workspace
         self.path = path
@@ -145,6 +148,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         self.layoutEdge = layoutEdge
         self.swap = swap
         self.viewport = viewport
+        self.selector = selector
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -159,7 +163,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         case exactPath = "exact_path"
         case script, after, float, url, timeout, edge, drawer, cwd, command, step
         case toward, arrangement, scratch
-        case beside, side, between, swap, viewport
+        case beside, side, between, swap, viewport, selector
         case layoutEdge = "layout_edge"
         case outliveParent = "outlive_parent"
     }

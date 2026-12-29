@@ -13,6 +13,7 @@ zen pane eval app 'return innerWidth'          # run script in the page, print i
 zen pane navigate app localhost:3000/settings  # load another page in it
 zen pane navigate app --reload                 # or --back, --forward
 zen pane snapshot app --out shot.png          # a PNG of the pane as it shows, header included
+zen pane snapshot app --selector "#guides"      # only one element of the page, wherever it is
 zen pane close app                             # once you have what you need
 ```
 
@@ -29,7 +30,9 @@ zen pane resize app --viewport fill            # back to its pane's size
 - `--viewport` sets the size a page lays out at, whatever its pane's, up to
   8192 a side. It sets a size only: the page keeps a desktop user agent, a fine
   pointer and hover, so it does not emulate a phone. `--viewport fill` returns
-  it to its pane. `open --viewport` takes no `--split`, `--drawer` or `--float`.
+  it to its pane. A page larger than its pane is drawn smaller so all of it
+  shows, and the page still reports the size you set. `open --viewport` takes
+  no `--split`, `--drawer`, `--scratch` or `--float`.
 - `zen pane snapshot` captures the whole viewport, and `zen list` shows it as
   `viewport`. `bounds` stays the pane's.
 
@@ -44,7 +47,7 @@ zen pane resize app --viewport fill            # back to its pane's size
   `fetch` the files beside it and import their modules. Don't start an http
   server for it. `url` is the served address; the header shows the file.
   The page reloads on its own when a file it requested changes or appears,
-  keeping its scroll position. The watch covers only the files pages have
+  keeping the scroll position of the page and its panels. The watch covers only the files pages have
   requested from that folder, so other writes there don't reload it.
 - A page opens in a tab behind the one showing. Pass `--split right` or
   `--split down` when the user should watch it beside you, such as a page you
@@ -93,16 +96,27 @@ zen pane resize app --viewport fill            # back to its pane's size
   behind the one showing, or with a viewport, is drawn from its page alone,
   without the header, and answers `"capture":"page"`, as is any page while the Mac is locked. A
   terminal exits 1 in both cases.
+- `zen pane snapshot <page> --selector <css>` captures only the first element
+  the selector matches, even below the fold or in a tab behind the one showing.
+  Don't scroll and crop yourself. It scrolls an element that is out of view
+  into view and then scrolls back, so a page the user is looking at moves for
+  a moment. An element larger than the viewport is refused with the
+  `zen pane resize --viewport` that fits it. It does not look inside iframes or
+  shadow roots. Content that fades in or loads on scroll may be blank in a tab
+  that is not showing.
 - Pages you open on the same machine share sign-ins with your page floats.
   The person's pages and other agents' pages have separate website sessions.
 - Navigate, read, evaluate script, read the console, wait for a URL, snapshot,
   set the viewport of or close only pages you opened or pages opened by a descendant in your
   agent session. Other pages return `not_found`.
+- `zen pane open <page> --scratch` opens it in your tab's Scratch, hidden until the
+  user opens Scratch. It replaces and refuses what `--drawer` does: see
+  `zen guide show`.
 - Name every page you open. Close one you opened to read once you have its
   content, as you close a helper. Leave one you showed the user open.
 - A page you open closes when your pane closes. Pass `--outlive-parent` only
   when the user asks for the page to stay open after your session ends. A
-  drawer page still closes when its tab closes.
+  drawer or Scratch page still closes when its tab closes.
   `--float` does not take `--outlive-parent`.
 
 ## Hand the user a page to act on

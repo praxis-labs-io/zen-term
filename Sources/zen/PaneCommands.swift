@@ -283,12 +283,15 @@ struct PaneCommands: ParsableCommand {
 
     struct Snapshot: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Save a PNG of a pane as it shows, header and corners included, and print the file as JSON.",
-            discussion: "Without --out, the file goes in ZenTerm's caches folder, which keeps the last 64. "
+            abstract: "Save a PNG of a pane, or of one element of a page, and print the file as JSON.",
+            discussion:
+                "The PNG shows the pane as it is on screen, header and corners included. Without --out, the file goes in ZenTerm's caches folder, which keeps the last 64. "
                 + "width divided by scale is the image's width in points. A page with a viewport, a page in "
                 + "a tab that is not showing, or any page while the screen is locked, is drawn from its page, "
                 + "whole and without the header, "
-                + "and answers capture \"page\". A terminal in either case answers an error and writes no file.")
+                + "and answers capture \"page\". A terminal in either case answers an error and writes no file. "
+                + "--selector always draws from the page. It scrolls an element that is out of view into view, and "
+                + "then scrolls the page back. An element larger than the page's viewport is refused.")
 
         @OptionGroup var connection: ConnectionOptions
 
@@ -297,27 +300,38 @@ struct PaneCommands: ParsableCommand {
         @Option(help: ArgumentHelp("Write the PNG here instead.", valueName: "file"))
         var out: String?
 
+        @Option(
+            help: ArgumentHelp(
+                "Capture only the first element this CSS selector matches, on a page.", valueName: "css"))
+        var selector: String?
+
         var pane: ControlAddress.Pane? { target.pane }
 
-        func validate() throws { _ = try target.required() }
+        func validate() throws {
+            _ = try target.required()
+            if selector?.isEmpty == true { throw ValidationError("--selector must not be empty.") }
+        }
 
-        func args(folder: String = FileManager.default.currentDirectoryPath) -> ControlArgs {
-            let path = out.map {
+        func path(folder: String = FileManager.default.currentDirectoryPath) -> String? {
+            out.map {
                 URL(
                     fileURLWithPath: ($0 as NSString).expandingTildeInPath,
                     relativeTo: URL(fileURLWithPath: folder, isDirectory: true)
                 )
                 .standardizedFileURL.path
             }
-            return ControlArgs(path: path, pane: pane)
+        }
+
+        // An app on another machine cannot write a file here, so a relayed call sends no path.
+        func args(folder: String = FileManager.default.currentDirectoryPath, isRelay: Bool) -> ControlArgs {
+            ControlArgs(path: isRelay ? nil : path(folder: folder), pane: pane, selector: selector)
         }
 
         func run() async throws {
             let route = try await PageRoute.pick(connection, command: "zen pane snapshot")
-            let asked = args()
-            let sent = route.isRelay ? ControlArgs(pane: pane) : asked
-            let result = try await route.send(.paneSnapshot, sent, expecting: SnapshotResult.self)
-            print(try JSONOutput.text(try Self.kept(result, at: asked.path)))
+            let result = try await route.send(
+                .paneSnapshot, args(isRelay: route.isRelay), expecting: SnapshotResult.self)
+            print(try JSONOutput.text(try Self.kept(result, at: path())))
         }
 
         // A snapshot relayed from another machine's app carries its bytes, which land in a file here.

@@ -517,7 +517,36 @@ impl LayoutDocument {
         if let Some(problem) = doc.problem() {
             return Err(LayoutUnreadableError::Damaged { message: problem });
         }
-        Ok(doc)
+        Ok(doc.named_on_one_line())
+    }
+
+    fn named_on_one_line(self) -> Self {
+        Self {
+            workspaces: self
+                .workspaces
+                .into_iter()
+                .map(|mut ws| {
+                    ws.name = shown_name(ws.name.as_deref());
+                    ws.pinned_name = shown_name(ws.pinned_name.as_deref());
+                    ws.tabs = ws
+                        .tabs
+                        .into_iter()
+                        .map(|mut tab| {
+                            tab.name = shown_name(tab.name.as_deref());
+                            tab.map_terminals(&mut |term| {
+                                let mut copy = term.clone();
+                                if let Some(ref mut record) = copy.record {
+                                    record.name = shown_name(record.name.as_deref());
+                                }
+                                copy
+                            })
+                        })
+                        .collect();
+                    ws
+                })
+                .collect(),
+            core: self.core,
+        }
     }
 
     fn problem(&self) -> Option<String> {
@@ -714,7 +743,8 @@ impl LayoutDocument {
     }
 
     pub fn given_name(title: &str) -> Option<String> {
-        let trimmed = title.trim();
+        let single = single_line(title);
+        let trimmed = single.trim();
         (!trimmed.is_empty()).then(|| trimmed.to_string())
     }
 
@@ -764,6 +794,30 @@ impl LayoutDocument {
                 .collect(),
             core: self.core.clone(),
         })
+    }
+}
+
+fn single_line(text: &str) -> String {
+    let mut shown = String::with_capacity(text.len());
+    let mut ends_in_break = false;
+    for ch in text.chars() {
+        let is_break = ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}');
+        if !is_break {
+            shown.push(ch);
+        } else if !ends_in_break {
+            shown.push(' ');
+        }
+        ends_in_break = is_break;
+    }
+    shown
+}
+
+fn shown_name(text: Option<&str>) -> Option<String> {
+    let single = single_line(text?);
+    if single.chars().all(char::is_whitespace) {
+        None
+    } else {
+        Some(single)
     }
 }
 

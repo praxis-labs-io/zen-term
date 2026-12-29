@@ -199,18 +199,6 @@ struct PageScriptReads {
             return PageIconLink(rel: rel, url: url, sizes: link["sizes"] ?? "", type: link["type"] ?? "")
         }
     }
-
-    func scrollOffset() async throws -> CGPoint? {
-        let coordinates =
-            try await races.race(within: .milliseconds(250)) { complete in
-                webView.callAsyncJavaScript(
-                    "return [window.scrollX, window.scrollY]", arguments: [:], in: nil, in: .defaultClient
-                ) {
-                    complete($0.map { $0 as? [Double] ?? [] })
-                }
-            } ?? []
-        return coordinates.count == 2 ? CGPoint(x: coordinates[0], y: coordinates[1]) : nil
-    }
 }
 
 private enum PageEvalAnswer: Sendable {

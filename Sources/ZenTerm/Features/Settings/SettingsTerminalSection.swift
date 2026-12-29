@@ -27,6 +27,9 @@ final class SettingsTerminalSection: SettingsFormSection {
         .init(
             name: "Start directory", description: "Applies to new tabs and windows", group: "Shell",
             settingKey: "tab-inherit-cwd", focusKey: "tab-inherit-cwd"),
+        .init(
+            name: "Start in workspace folder", description: "New tabs in configured workspaces", group: "Shell",
+            settingKey: "tab-workspace-cwd", focusKey: "tab-workspace-cwd"),
     ]
     override var footerHint: String? { "Shell changes apply to new tabs" }
 
@@ -87,7 +90,11 @@ final class SettingsTerminalSection: SettingsFormSection {
                 key: "tab-inherit-cwd", caption: "Start directory",
                 blurb: "Applies to new tabs and windows",
                 options: ["Home", "Current Pane"], read: { $0.tabInheritCWD ? 1 : 0 },
-                token: { LayoutFormat.boolToken($0 == 1) })
+                token: { LayoutFormat.boolToken($0 == 1) },
+                keeping: { ["tab-workspace-cwd": LayoutFormat.boolToken($0.tabStartsInWorkspace)] })
+            self.addToggleRow(
+                key: "tab-workspace-cwd", caption: "Start in workspace folder",
+                blurb: "New tabs in configured workspaces", read: { $0.tabStartsInWorkspace })
         }
     }
 

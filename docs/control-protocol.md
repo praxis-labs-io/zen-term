@@ -35,7 +35,7 @@ logs an askpass prompt or answer.
 
 Pages the person opens on this Mac use WebKit's default store. Each other machine has a
 persistent store for pages the person opens there. An agent has its own persistent store per
-machine, shared by its split, tab, drawer and float pages. A restored pane reopens its store.
+machine, shared by its split, tab, drawer, Scratch and float pages. A restored pane reopens its store.
 
 A local caller with a live agent in its pane or an ancestor pane can use `page.navigate`,
 `page.read`, `page.eval`, `page.console`, `page.wait`, `page.resize`, `pane.snapshot` and `pane.close` only on
@@ -52,8 +52,8 @@ reaches only the pane showing that terminal. `page.open` opens beside it or in i
 when the tab belongs to that terminal's machine. A remote float in a tab belonging to another
 machine has to use a tab on its own machine to open a page. `page.navigate`, `page.read`,
 `page.eval`, `page.console`, `page.wait`, `page.resize`, `pane.snapshot` and `pane.close` reach only pages that pane opened
-on its machine. `page.open` with `drawer` replaces only a page that pane opened, and is `refused` where the
-drawer holds anything else, even with `force`. Any other command is `refused`, and another pane's page is `not_found`.
+on its machine. `page.open` with `drawer` or `scratch` replaces only a page that pane opened, and is `refused` where
+the drawer or Scratch holds anything else, even with `force`. Any other command is `refused`, and another pane's page is `not_found`.
 
 A served folder listens on `127.0.0.1` only, where any process and any browser page on the Mac
 can connect. Its URL's first path segment is a random token, and a request without it answers
@@ -165,6 +165,10 @@ Use the terminal address for a pane when it has one. Pane targets accept termina
 names and numeric tokens. A page or a pane with no terminal address uses its token.
 The terminal address survives an app relaunch when the server keeps the terminal.
 
+A tab, workspace or pane name is stored on one line: each run of line breaks and other control
+characters becomes one space. A tab or workspace name is also trimmed. An address reads the breaks in a
+pane name or workspace title as one space too, and trims nothing.
+
 | Thing  | Address                           | Notes                                         |
 | ------ | --------------------------------- | --------------------------------------------- |
 | Pane   | its terminal address, e.g. `"air/t7"`, its name, e.g. `"review"`, or its numeric token, e.g. `31` | A token is unique across the app and never reused, even by a relaunch of the same build. A pane that reattaches to its program after a relaunch keeps its token, name and parent; any other token from before is `not_found`. Drawers have tokens. A name is the one `zen pane run` gave it, unique among the open panes one parent started, and is sent as a string; a string of digits is read as a token. A name reaches `caller.pane`'s own pane of that name first, else the one open pane with it anywhere; more than one there is `ambiguous`. When `caller.pane`'s own pane of that name has exited, the name is `not_found`. A string no open pane has as its name reaches the pane showing the zen-server terminal at that address, e.g. `"t7"` or `"air/t7"`. A string that names one pane and is the terminal address of another is `ambiguous`. |
@@ -179,7 +183,7 @@ About is in front, it acts on the frontmost terminal window. A `caller.pane` tha
 pane is `not_found`.
 
 A close never falls back to the key window. Without a caller, `workspace.close`, `tab.close` and
-`pane.close` with no target, and `page.open` with a `drawer` that holds something and no `pane`,
+`pane.close` with no target, and `page.open` with a `drawer` or `scratch` that holds something and no `pane`,
 are a `bad_request` with or without `force`, and close nothing. `zen tab close` and
 `zen workspace close` refuse the same way while no app runs. An `action` such as `close_tab` takes
 no target, so it still acts on the key window, as its shortcut does.
@@ -316,7 +320,7 @@ folder or title matches, with its tabs and launch focus, in the caller's window.
 ### `workspace.rename`
 
 `args`: `workspace`, `title` (required). Names the workspace for this session; the
-workspaces file is never written. An empty `title` clears the session rename and restores the
+workspaces file is never written. The `title` is trimmed, and an empty one clears the session rename and restores the
 workspace's name according to the same rules as `zen list`.
 
 ### `workspace.move`
@@ -395,7 +399,7 @@ Without it, an empty drawer starts its configured command or a shell, and empty 
 A new pane starts hidden. `focus` shows it, focuses it and raises the window. A pane that already
 exists keeps its visibility unless `focus` is true. With no `command`, the reply gives that
 pane's address and token. With a `command`, the reply is `refused` and the existing pane stays
-as it was. A drawer holding a page is `refused` until that page closes. The app must be
+as it was. A drawer or Scratch holding a page is `refused` until that page closes. The app must be
 running and the pane must have a server terminal.
 
 ```json
@@ -441,7 +445,7 @@ exiting closes it even when the agent's pane stays open, and is not refused. An 
 
 ### `pane.snapshot`
 
-`args`: `pane` (required), `path`.
+`args`: `pane` (required), `path`, `selector`.
 
 Writes a PNG of the pane as it shows, a terminal or a page, header and corners included, at the
 window's backing scale, and answers `capture: "window"`. A page with a `viewport`, in a tab or drawer that is not showing,
@@ -458,6 +462,14 @@ float and a terminal whose window macOS will not capture because the screen is l
 ```
 
 `address` is present for a server terminal. `scale` is the pixels per point, so `width / scale` is the image's width in points.
+
+`selector` captures only the first element that CSS selector matches on a page, cropped to its drawn box, and
+always answers `capture: "page"`. An element out of view is scrolled into it, and the page and every scroller that
+moved go back to where they were, whether or not the capture succeeds. An element already in view does not scroll,
+unless the page's `scroll-padding` or the element's `scroll-margin` asks for more room. An empty or invalid selector
+is a `bad_request`. A terminal, no match, an element with no size, one larger than the page's viewport and one that
+cannot be scrolled into it are `refused`. A page that moves the element, loads another document or does not answer
+within 5 seconds during the capture is `failed`. The search does not enter iframes or shadow roots.
 
 A relayed caller can't read this Mac's file, so its answer also carries `png`, the file's bytes in
 base64, and its `path` is ignored.
@@ -591,7 +603,7 @@ answer.
 
 ### `page.open`
 
-`args`: `address` (required), `pane`, `dir`, `new_tab`, `float`, `drawer`, `force`, `name`, `focus`, `wait_for`,
+`args`: `address` (required), `pane`, `dir`, `new_tab`, `float`, `drawer`, `scratch`, `force`, `name`, `focus`, `wait_for`,
 `width`, `height`, `outlive_parent`, `viewport`.
 
 Opens a page and loads `address` in it: a URL with a scheme, a file that exists, a host (a
@@ -600,7 +612,7 @@ relative file is read against the caller's `cwd`. An address that is empty, hold
 such as a line break, or is an http or https URL with no host answers `bad_request` with the reason,
 and `page.navigate` refuses it the same way. With a `dir` it splits `pane` toward `dir`;
 with no `dir`, or with `new_tab`, it opens in a new tab behind the active one, in `pane`'s
-workspace. `pane` defaults to the caller's. A drawer or float `pane` can't be split, and answers `refused`. `name` names the pane, and the caller is its `parent`. With `outlive_parent: true`, the page does not close when its parent closes, while keeping `parent` while the parent is live. A drawer page still closes when its tab closes, including when its parent was the tab's last pane. `focus` shows
+workspace. `pane` defaults to the caller's. A drawer, Scratch or float `pane` can't be split, and answers `refused`. `name` names the pane, and the caller is its `parent`. With `outlive_parent: true`, the page does not close when its parent closes, while keeping `parent` while the parent is live. A drawer or Scratch page still closes when its tab closes, including when its parent was the tab's last pane. `focus` shows
 it. `width` with `dir` `right`, or `height` with `dir` `down`, sizes the new pane as `pane.resize` does, and the
 answer then carries the `bounds` it reached; a size with any other `dir`, or with `new_tab`, is a `bad_request`,
 and in a tab in Focus Mode it is `refused` before anything opens. `zen pane open <page> --split right --width
@@ -609,7 +621,7 @@ and in a tab in Focus Mode it is `refused` before anything opens. `zen pane open
 With `viewport`, a string such as `"390x844"`, the page lays out at that width and height in points from its first
 load, whatever its pane's size, and the answer carries `viewport` as an object. `"fill"`, the default, lays it out at
 its pane's size. Each side is a whole number from 1 to 8192. It opens in a new tab only: `viewport` with `dir`, `drawer`,
-`float`, `width` or `height` is a `bad_request`. See `page.resize`.
+`scratch`, `float`, `width` or `height` is a `bad_request`. See `page.resize`.
 
 With `drawer`, either `right` or `bottom`, it opens in that drawer of the tab of `pane`, and the drawer opens
 without taking focus. An existing page in the caller's website store loads `address`, keeps its token, takes the
@@ -620,6 +632,11 @@ true. The caller's own drawer is `refused` even with `force`, since the page wou
 holds anything needs a `pane`. In a
 tab in Focus Mode on another pane, the drawer shows once Focus Mode ends, or at once with `focus`. A drawer keeps its edge's size, so `drawer` with `dir`, `new_tab`, `float`, `width` or `height` is a
 `bad_request`.
+
+With `scratch: true`, it opens in Scratch of the tab of `pane`, by every rule above for a drawer: what it replaces, what it
+refuses, what `force` ends and what a reused page keeps. Scratch covers its tab and takes focus when it shows, so the
+page opens there hidden, and `focus` shows it. A Scratch that is already showing keeps showing, with the new page.
+`scratch` with `dir`, `new_tab`, `drawer`, `float`, `width` or `height` is a `bad_request`.
 
 With `float: true` it opens a page float over the tab of `pane` instead: a page a person acts on,
 such as a login, an OAuth consent or a config page. The float shows at once, with no `focus`, since
@@ -698,9 +715,9 @@ loop, answers `failed` and keeps the size. A page under a failed load answers at
 A page float is `refused`, and a terminal or a page the caller cannot reach is `not_found`.
 
 The size sets width, height, viewport units and size media queries. It does not emulate a phone: the page
-keeps a desktop user agent, a fine pointer and hover. A page larger than its pane shows its top left part, clipped
-and not scaled. The size goes with the page to a drawer, a split, Scratch, another tab or window, and into Focus Mode.
-The layout does not store it, so a page fills its pane after a relaunch.
+keeps a desktop user agent, a fine pointer and hover. A page larger than its pane is drawn smaller, in proportion,
+so all of it shows, and still reports its own size and `devicePixelRatio`. The size goes with the page to a drawer, a
+split, Scratch, another tab or window, and into Focus Mode. The layout does not store it, so a page fills its pane after a relaunch.
 
 ### `page.read`
 
@@ -785,7 +802,7 @@ holds until the page calls `window.zen.send(value)`, answering `message` with th
 ```
 
 Either wait answers `closed` when the page closes first, and `timeout` after `timeout` seconds,
-90 by default and 600 at most. Reopening a drawer page under a new `parent` ends any message waits
+90 by default and 600 at most. Reopening a drawer or Scratch page under a new `parent` ends any message waits
 held by the former parent with `closed`. The app holds its answer past `longestReplyWait`, up to
 605 seconds; relayed waits from another machine run in 30-second slices to stay under `app.call`'s
 120-second cap.
@@ -1137,21 +1154,21 @@ ones too.
 
 ### `zen pane snapshot`
 
-`zen pane snapshot <pane> [--out <file>]` sends `pane.snapshot`, with `--out` resolved against
-the current folder as `path`, and prints the answer. It needs the app, and exits 3 without it.
+`zen pane snapshot <pane> [--selector <css>] [--out <file>]` sends `pane.snapshot`, with `--selector` as `selector`
+and `--out` resolved against the current folder as `path`, and prints the answer. It needs the app, and exits 3 without it.
 Relayed from another machine, as Page verbs says, it writes the answer's `png` to `--out`, or
 else to a new file in that machine's temporary folder, and prints that file as `path`.
 
 ### Page verbs
 
-`zen pane open <address> [--split right|down | --tab | --float | --drawer right|bottom [--force]] [--pane] [--name] [--focus] [--wait-for <text>]
+`zen pane open <address> [--split right|down | --tab | --float | (--drawer right|bottom | --scratch) [--force]] [--pane] [--name] [--focus] [--wait-for <text>]
 [--width <size> | --height <size>] [--viewport <size>] [--outlive-parent]` sends `page.open`, with `new_tab: true` unless `--split` names a
-direction, `--float` sends `float: true` or `--drawer` sends `drawer`, and prints the answer. `--outlive-parent` sends
-`outlive_parent: true`, so the page does not close with its parent; a drawer page still closes with its tab. `--float` takes no `--outlive-parent`. `--force` sends
-`force` and needs `--drawer`, which takes no `--split`, `--tab`, `--float`, `--width` or `--height`. `--width` needs `--split right` and
+direction, `--float` sends `float: true`, `--drawer` sends `drawer` or `--scratch` sends `scratch: true`, and prints the answer. `--outlive-parent` sends
+`outlive_parent: true`, so the page does not close with its parent; a drawer or Scratch page still closes with its tab. `--float` takes no `--outlive-parent`. `--force` sends
+`force` and needs `--drawer` or `--scratch`. Neither takes `--split`, `--tab`, `--float`, `--width`, `--height` or the other. `--width` needs `--split right` and
 `--height` `--split down`, and `--float` takes neither, else it is a usage error; a size is a fraction
 such as `0.3` or points such as `440pt`. `--viewport` sends `viewport`, `390x844` or `fill`, and takes no `--split`,
-`--drawer`, `--float`, `--width` or `--height`.
+`--drawer`, `--scratch`, `--float`, `--width` or `--height`.
 `zen pane resize <pane> --viewport <size>` sends `page.resize` and prints the answer. `--viewport` takes no `--width`
 or `--height`.
 `zen pane navigate [<pane>] (<address> | --back | --forward | --reload) [--wait-for <text>] [--pane <pane>]` sends

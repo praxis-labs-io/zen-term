@@ -11,6 +11,8 @@ enum GeneralConfigParser {
         var floatLineIndex = 0
         var keybinds: [KeybindParser.Line] = []
         var diagnostics: [ConfigDiagnostic] = []
+        var choosesStartDirectory = false
+        var startsInWorkspace: Bool?
 
         for rawLine in text.split(whereSeparator: \.isNewline) {
             guard let (key, value) = ConfigText.entry(String(rawLine)) else { continue }
@@ -125,7 +127,12 @@ enum GeneralConfigParser {
                 config.shell = shell.program
                 config.shellArgs = shell.arguments
             case "tab-inherit-cwd":
-                if let b = parseBool(value, key, &diagnostics) { config.tabInheritCWD = b }
+                if let b = parseBool(value, key, &diagnostics) {
+                    config.tabInheritCWD = b
+                    choosesStartDirectory = true
+                }
+            case "tab-workspace-cwd":
+                if let b = parseBool(value, key, &diagnostics) { startsInWorkspace = b }
             case "ai":
                 if !value.isEmpty { config.ai = value }
             case "agents":
@@ -157,6 +164,8 @@ enum GeneralConfigParser {
             }
         }
 
+        config.tabStartsInWorkspace =
+            startsInWorkspace ?? (choosesStartDirectory ? false : fallback.tabStartsInWorkspace)
         let ordered = sortedByOrder(floats)
         config.floats = ordered
         let assembled = KeymapAssembler.assemble(floats: ordered, keybinds: keybinds)

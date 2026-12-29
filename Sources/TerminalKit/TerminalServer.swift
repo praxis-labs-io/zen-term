@@ -85,7 +85,8 @@ public final class TerminalServer {
     }
 
     /// Runs `config`'s command in a new terminal labeled `labels` and shows it in `surface`. Starts `config` directly
-    /// when it names no command or the server cannot run it, unless `requiresServer` is true.
+    /// when it names no command or the server cannot run it, unless `requiresServer` is true. A shell whose folder is
+    /// gone starts in its machine's home, unless `requiresServer` is true.
     /// `onStart` runs after a terminal starts. A surface terminated later ends its terminal.
     public func start(
         _ surface: TerminalSurface, _ config: TerminalSurfaceConfig, labels: [String: String],
@@ -131,7 +132,7 @@ public final class TerminalServer {
                 watchTerminals()
                 let request = runRequest(running: command, for: config, labels: labels)
                 sentRun = request
-                let terminal = try await connection.run(request)
+                let terminal = try await run(request, for: config, requiresServer: requiresServer, pane: pane)
                 launched(
                     terminal.address, size: (terminal.columns, terminal.rows), in: link, config: config,
                     isReattach: false, fresh: nil, rerun: nil, onStart: onStart)
@@ -561,12 +562,12 @@ public final class TerminalServer {
     {
         var request: TerminalRunRequest
         if let machine = config.machine {
-            let facts = listed(machine)?.facts ?? MachineFacts(home: nil, shell: nil, integration: nil)
-            request = Self.request(running: command, for: config, labels: labels, on: facts, thisMac: nil)
+            request = Self.request(
+                running: command, for: config, labels: labels, on: facts(on: machine), thisMac: nil)
             request.on = machine
         } else {
             request = Self.request(
-                running: command, for: config, labels: labels, on: .thisMac(reported: connection.facts),
+                running: command, for: config, labels: labels, on: facts(on: nil),
                 thisMac: ProcessInfo.processInfo.environment)
         }
         let parentLink = labels[ServerLabel.parent].flatMap { token in links.values.first { $0.token == token } }
@@ -577,6 +578,19 @@ public final class TerminalServer {
         request.outlivesParent = labels[ServerLabel.outlivesParent] == "true"
         request.labels[ServerLabel.startedBy] = connection.coreID
         return request
+    }
+
+    private func facts(on machine: String?) -> MachineFacts {
+        guard let machine else { return .thisMac(reported: connection.facts) }
+        return listed(machine)?.facts ?? MachineFacts(home: nil, shell: nil, integration: nil)
+    }
+
+    private func run(
+        _ request: TerminalRunRequest, for config: TerminalSurfaceConfig, requiresServer: Bool, pane: String
+    ) async throws -> ServerTerminal {
+        try await Self.run(
+            request, orAt: facts(on: config.machine).home, whenShell: !requiresServer && Self.isShell(config),
+            pane: pane, via: connection.run)
     }
 
     // Another machine's shell cannot run here, so its pane has no direct fallback and its surface can start first:
@@ -609,7 +623,7 @@ public final class TerminalServer {
                     (sized.columns, sized.rows) = (size.columns, size.rows)
                 }
                 request = sized
-                terminal = try await connection.run(sized)
+                terminal = try await run(sized, for: config, requiresServer: requiresServer, pane: link.pane)
             } catch {
                 let name = listed(machine)?.name ?? machine
                 Log.error("\(link.pane): no terminal started on \(name): \(error)", category: .surface)

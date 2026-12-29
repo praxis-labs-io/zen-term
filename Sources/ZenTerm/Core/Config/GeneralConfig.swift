@@ -92,6 +92,7 @@ struct GeneralConfig: Equatable {
     var shell: String?
     var shellArgs: [String]
     var tabInheritCWD: Bool
+    var tabStartsInWorkspace: Bool
 
     var ai: String?
     var agents: [String] = []
@@ -132,6 +133,7 @@ struct GeneralConfig: Equatable {
         shell: nil,
         shellArgs: [],
         tabInheritCWD: false,
+        tabStartsInWorkspace: true,
         ai: nil,
         floats: [],
         keymap: KeymapDefaults.map)

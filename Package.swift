@@ -48,6 +48,7 @@ let package = Package(
             dependencies: [
                 "GhosttyKit",
                 "AppLog",
+                "ControlProtocol",
                 "ServerKit",
             ],
             resources: [
@@ -101,6 +102,7 @@ let package = Package(
             name: "LayoutKit",
             dependencies: [
                 "AppLog",
+                "ControlProtocol",
                 .product(name: "ZenTermCore", package: "ZenTermCore", condition: .when(platforms: [.macOS])),
             ],
             swiftSettings: swift6

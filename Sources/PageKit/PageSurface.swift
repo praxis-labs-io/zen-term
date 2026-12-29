@@ -78,7 +78,9 @@ public final class PageSurface: NSObject, ServedPage {
     let downloadSaver: PageDownloadSaver
     private(set) lazy var cover = PageCover(over: frame)
     let records = PageHistoryRecords()
-    let folderReload = PageFolderReload()
+    let reloadScroll = PageReloadScroll()
+    private let elementCapture = PageElementCapture()
+    private let drawTurns = PageDrawTurns()
     let tunnelLoads = PageTunnelLoads()
     let servedHistory = PageServedHistory()
     let races = PageScriptRaces()
@@ -90,7 +92,7 @@ public final class PageSurface: NSObject, ServedPage {
     var isNavigating = false
     // The navigation a load, reload or history move started, so its cancel is told from one a later load replaced.
     var awaited: WKNavigation? {
-        didSet { folderReload.forget() }
+        didSet { reloadScroll.forget() }
     }
     private var loadWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var observations: [NSKeyValueObservation] = []
@@ -102,22 +104,25 @@ public final class PageSurface: NSObject, ServedPage {
     /// A page that saves its downloads in `downloadsFolder`, the user's Downloads folder unless given. `folders`
     /// serves the folder of a file the page loads; without one, a file loads as a file URL. With `markdown`, a
     /// Markdown file renders; without it, it shows as text. A served page that declares
-    /// `<meta name="zen-theme" content="base">` takes `baseStylesheet`. With `favicons`, a site's page finds its favicon.
+    /// `<meta name="zen-theme" content="base">` takes `baseStylesheet`, and a served image, video, sound or
+    /// text file takes `fileStylesheet`. With `favicons`, a site's page finds its favicon.
     public init(
         downloadsFolder: URL? = nil, folders: PageFolderServer? = nil, markdown: PageMarkdown? = nil,
-        baseStylesheet: String? = nil, favicons: PageFavicons? = nil, agentID: String? = nil
+        baseStylesheet: String? = nil, fileStylesheet: String? = nil, favicons: PageFavicons? = nil,
+        agentID: String? = nil
     ) {
         self.agentID = agentID
         self.downloadsFolder =
             downloadsFolder ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Downloads")
-        userScripts = PageUserScripts(markdown: markdown, baseStylesheet: baseStylesheet)
+        userScripts = PageUserScripts(
+            markdown: markdown, baseStylesheet: baseStylesheet, fileStylesheet: fileStylesheet)
         servedFolderSet = PageServedFolders(server: folders)
         faviconFinder = PageFaviconFinder(favicons)
         downloadSaver = PageDownloadSaver(into: self.downloadsFolder)
         super.init()
         servedFolderSet.page = self
         sessionRestore.page = self
-        folderReload.page = self
+        elementCapture.page = self
         servedHistory.page = self
         tunnelLoads.page = self
         navigationEvents.page = self
@@ -425,8 +430,14 @@ public final class PageSurface: NSObject, ServedPage {
         retryFailedLoad()
     }
 
-    /// Reloads the page when it shows a file in `folder` and restores its current scroll offset.
-    public func servedFolderChanged(_ folder: URL) { folderReload.folderChanged(folder) }
+    /// Reloads the page when it shows a file in `folder`, as `reload()` does.
+    public func servedFolderChanged(_ folder: URL) {
+        guard !hasEnded, !servedFolderSet.isServing, !tunnelLoads.isOpening, !coversCommittedPage,
+            let base = servedFolders[folder], let local = readyWebView?.url,
+            (tunnel?.remote(local) ?? local).absoluteString.hasPrefix(base.absoluteString)
+        else { return }
+        reloadShown()
+    }
 
     /// Loads the file the page shows at `folder`'s new `base`, with its history, since its URLs went with the old one.
     /// A page showing something else stays, and its history moves once Back or Forward reaches one of those URLs.
@@ -494,13 +505,14 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     /// A page on another machine asks its tunnel again first, since the forward ends with the machine's login. A site
-    /// found to have no favicon is asked again. After a failed load it retries the failed address.
+    /// found to have no favicon is asked again. After a failed load it retries the failed address. The page and its panels
+    /// stay where they are scrolled.
     public func reload() {
         guard failure?.url == nil else { return retryFailedLoad() }
-        reload(preservingScroll: nil)
+        reloadShown()
     }
 
-    func reload(preservingScroll offset: CGPoint?) {
+    private func reloadShown() {
         guard !cover.isLoading else { return }
         guard let made else {
             _ = webView
@@ -508,16 +520,17 @@ public final class PageSurface: NSObject, ServedPage {
         }
         clearFailure()
         isNavigating = true
+        let earlier = reloadScroll.pending
         awaited = nil
         faviconFinder.forgetMiss(for: faviconSite)
         if let tunnel, let url, PageAddress.isLoopback(url) {
             tunnelLoads.cancel()
-            tunnelLoads.open(URLRequest(url: url), through: tunnel, reloading: true, preservingScroll: offset)
+            tunnelLoads.open(URLRequest(url: url), through: tunnel, reloading: true, afterReload: earlier)
         } else if made.url == nil, let pendingURL {
             start(URLRequest(url: pendingURL), in: made)
         } else {
             awaited = made.reload()
-            if let awaited, let url = made.url, let offset { folderReload.keep(offset, for: awaited, at: url) }
+            if let awaited, let url = made.url { reloadScroll.expect(awaited, at: url, after: earlier) }
         }
     }
 
@@ -529,7 +542,7 @@ public final class PageSurface: NSObject, ServedPage {
 
     public func end() {
         hasEnded = true
-        folderReload.forget()
+        reloadScroll.forget()
         servedFolderSet.end()
         cover.end()
         made?.configuration.userContentController.removeAllScriptMessageHandlers()
@@ -566,8 +579,35 @@ public final class PageSurface: NSObject, ServedPage {
     /// or no size yet, WebKit cannot draw it, or the cover still shows and `beneathCover` is false. A page with no
     /// window never reports its paint, so its cover lifts only a second after its load finishes.
     public func drawnImage(beneathCover: Bool = false) async -> (image: CGImage, scale: CGFloat)? {
-        guard !hasEnded, let made, beneathCover || cover.view == nil, made.bounds.width > 0,
-            made.bounds.height > 0, let shown = try? await made.takeSnapshot(configuration: nil),
+        try? await drawTurns.take { [self] in await drawn(nil, beneathCover: beneathCover) }
+    }
+
+    /// The first element `selector` matches, drawn as `drawnImage` draws the page and nil when that is. An element out
+    /// of view is scrolled into it and the page put back after. Throws `PageElementError`, or `PageScriptError` when
+    /// the page does not answer or loads another document meanwhile.
+    public func drawnElement(
+        _ selector: String, beneathCover: Bool = false
+    ) async throws -> (image: CGImage, scale: CGFloat)? {
+        try await drawTurns.take { [elementCapture] in
+            try await elementCapture.drawn(selector, beneathCover: beneathCover)
+        }
+    }
+
+    func drawableWebView(beneathCover: Bool) -> WKWebView? {
+        guard !hasEnded, let made, beneathCover || cover.view == nil, made.bounds.width > 0, made.bounds.height > 0
+        else { return nil }
+        return made
+    }
+
+    // `rect` is in the web view's points and whole ones, nil for all of it.
+    func drawn(_ rect: CGRect?, beneathCover: Bool) async -> (image: CGImage, scale: CGFloat)? {
+        let configuration = rect.map { rect in
+            let configuration = WKSnapshotConfiguration()
+            configuration.rect = rect
+            return configuration
+        }
+        guard let webView = drawableWebView(beneathCover: beneathCover),
+            let shown = try? await webView.takeSnapshot(configuration: configuration),
             shown.size.width > 0, let image = shown.cgImage(forProposedRect: nil, context: nil, hints: nil)
         else { return nil }
         return (image, CGFloat(image.width) / shown.size.width)
@@ -597,7 +637,7 @@ public final class PageSurface: NSObject, ServedPage {
         }
         let shown = failure != nil ? nil : await reads.title()
         let error = failure?.message ?? stillLoading
-        let title = failure == nil ? PageName.shown(shown) ?? self.title : self.title
+        let title = failure == nil ? DisplayName.shown(shown) ?? self.title : self.title
         return PageLoad(url: url?.absoluteString, title: title, status: status, error: error)
     }
 
@@ -643,7 +683,7 @@ public final class PageSurface: NSObject, ServedPage {
     ) {
         guard !servedFolderSet.isServing, !tunnelLoads.isOpening else { return }
         if isNavigating, let navigation, let awaited, navigation !== awaited { return }
-        folderReload.failed(navigation)
+        reloadScroll.failed(navigation)
         let error = error as NSError
         guard !Self.becameDownload(error) else { return }
         guard error.code != NSURLErrorCancelled else { return cancelled(navigation) }

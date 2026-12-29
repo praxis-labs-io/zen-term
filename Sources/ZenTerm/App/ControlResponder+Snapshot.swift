@@ -11,6 +11,10 @@ extension ControlResponder {
         if let path = request.args.path, !path.hasPrefix("/") {
             return reply(.failure(ControlError(.badRequest, "pane.snapshot needs an absolute path, not \(path).")))
         }
+        let selector = request.args.selector
+        if selector?.isEmpty == true {
+            return reply(.failure(ControlError(.badRequest, "pane.snapshot needs a selector that is not empty.")))
+        }
         let address: String?
         let target: (token: Int, content: NSView, page: PageSurface?, window: WindowController, tab: TabID)
         if let place = pages.page(request.args.pane, for: request) {
@@ -37,7 +41,7 @@ extension ControlResponder {
             target.window.pages().contains(where: { $0.tab == target.tab && $0.page.location == .float })
         }
         let capture = PaneSnapshot.capture(
-            of: target.token, isPage: target.page != nil,
+            of: target.token, isPage: target.page != nil, isElement: selector != nil,
             drawsPage: target.content.window == nil || target.page?.viewport != nil,
             in: target.window.listing())
         if case .failure(let error) = capture { return reply(.failure(error)) }
@@ -47,7 +51,7 @@ extension ControlResponder {
                 do {
                     let relayed = request.caller?.terminal != nil
                     let result = try await PaneSnapshot.takePage(
-                        token: target.token, page: page, settle: pages.waits.settle,
+                        token: target.token, page: page, selector: selector, settle: pages.waits.settle,
                         path: relayed ? nil : request.args.path
                     ) { isUnderFloat() ? Self.underFloat(target.token) : nil }
                     reply(.success(relayed ? try await PaneSnapshot.carryingBytes(result) : result))
@@ -81,7 +85,7 @@ extension ControlResponder {
                 } catch is PaneSnapshot.ScreenLocked {
                     guard let page = target.page else { throw PaneSnapshot.screenLocked(target.token) }
                     result = try await PaneSnapshot.takePage(
-                        token: target.token, page: page, settle: pages.waits.settle, path: path
+                        token: target.token, page: page, selector: nil, settle: pages.waits.settle, path: path
                     ) { isUnderFloat() ? Self.underFloat(target.token) : nil }
                 }
                 reply(.success(relayed ? try await PaneSnapshot.carryingBytes(result) : result))

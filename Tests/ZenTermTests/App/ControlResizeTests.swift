@@ -47,6 +47,7 @@ final class ControlResizeTests: XCTestCase {
         for args in [
             ControlArgs(dir: .right, address: "localhost", viewport: phone),
             ControlArgs(address: "localhost", drawer: .right, viewport: phone),
+            ControlArgs(address: "localhost", scratch: true, viewport: phone),
             ControlArgs(address: "localhost", float: true, viewport: phone),
             ControlArgs(dir: .right, address: "localhost", width: .points(440), viewport: phone),
             ControlArgs(dir: .down, address: "localhost", height: .points(440), viewport: phone),
@@ -55,7 +56,8 @@ final class ControlResizeTests: XCTestCase {
             XCTAssertEqual(error?.code, .badRequest, "\(args)")
             XCTAssertEqual(
                 error?.message,
-                "page.open takes viewport without dir, drawer, float, width or height: the page keeps its own size.")
+                "page.open takes viewport without dir, drawer, scratch, float, width or height: the page keeps its own size."
+            )
         }
         XCTAssertNotEqual(
             answer(ControlArgs(address: "localhost", newTab: true, viewport: phone), cmd: .pageOpen)?.code,
@@ -116,5 +118,16 @@ final class ControlResizeTests: XCTestCase {
         XCTAssertEqual(
             ControlResponder.pageRecord(for: explicitFalse),
             PaneRecord(name: "spec", parent: 42, outlivesParent: false))
+    }
+
+    func test_pageRecordPutsTheNameOnOneLine_andNothingLeftIsNoName() {
+        let named = { (name: String) in
+            ControlResponder.pageRecord(
+                for: ControlRequest(id: 1, cmd: .pageOpen, args: ControlArgs(name: name, address: "localhost"))
+            ).name
+        }
+
+        XCTAssertEqual(named("sp\r\nec"), "sp ec")
+        XCTAssertNil(named("\n\u{1B}"))
     }
 }

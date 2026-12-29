@@ -107,7 +107,10 @@ extension TabPlace {
         stored.record?.apply(to: &record)
         let arrived =
             transit.take(stored)
-            ?? stored.page.map { tab.restoredScratchPage($0, in: folder, record: record) }
+            ?? stored.page.map {
+                tab.startScratchPage(
+                    PageLaunch(address: $0.url, record: record, agentID: $0.agentID), in: folder, restoring: $0)
+            }
         if let arrived {
             return window.floats.receiveScratch(
                 arrived, in: id, on: tab.machine(), size: scratchSize(in: window))

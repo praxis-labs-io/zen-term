@@ -61,7 +61,8 @@ enum PaneIdentity {
         guard start.hasPrefix("~") || start.hasPrefix("/") else { return false }
         guard start.contains(where: \.isWhitespace) else { return true }
         guard let directory else { return false }
-        return [directory.path, PathDisplay.abbreviatingHome(directory.path)].contains { $0.hasSuffix(start) }
+        return [directory.path, PathDisplay.abbreviatingHome(directory.path)]
+            .contains { DisplayName.singleLine($0).hasSuffix(start) }
     }
 
     private static func folderName(ofPath title: String) -> String {

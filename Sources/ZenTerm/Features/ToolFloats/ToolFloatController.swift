@@ -348,7 +348,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
 
     private func present(
         _ spec: ToolFloat?, _ content: PaneContent, tab: TabID?, pane: SurfaceID? = nil, docks: Bool = false,
-        transferring: Bool = false
+        transferring: Bool = false, takesKeyboard: Bool = true
     ) {
         let overlay: SurfaceFloatOverlay
         let key = ObjectIdentifier(content.view)
@@ -382,8 +382,10 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         } else {
             overlay.flyIn(from: home(of: spec, pane: pane), swapping: swapping, resuming: pose)
         }
-        yieldFocus()
-        refocus()
+        if takesKeyboard {
+            yieldFocus()
+            refocus()
+        }
         (pane ?? content.terminal.flatMap(surfaceID(of:))).map { onShown?($0) }
         onStateChanged?()
     }
@@ -512,6 +514,27 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         if live.pane?.record.parent != record.parent { live.content.page?.messages.endPending() }
         liveFloats[ToolFloat.scratchKey(tab)]?.pane?.pageFolder = folder
         updateScratchRecord(in: tab) { $0 = record }
+    }
+
+    // As a drawer's page, but hidden unless Scratch already shows: showing would cover the tab and take focus.
+    func openScratchPage(
+        _ launch: PageLaunch, in tab: TabID, of holder: TabController, cwd: URL?, size: NSSize
+    ) -> Int {
+        let folder = cwd ?? holder.sessionCWD
+        if let held = scratch(in: tab), let page = held.page, page.takes(launch) {
+            takeScratchPage(in: tab, record: launch.record, folder: folder)
+            page.load(launch, in: folder)
+            return held.token
+        }
+        let shown = showsScratch(in: tab) ? activeFloat?.overlay : nil
+        let ended = liveFloats[ToolFloat.scratchKey(tab)]
+        let opened = holder.startScratchPage(launch, in: folder)
+        receiveScratch(opened, in: tab, on: holder.machine(), size: size)
+        if let shown {
+            present(.scratch, opened.content, tab: tab, takesKeyboard: shown.holdsKeyboard)
+        }
+        ended.map { end($0, by: .agent) }
+        return opened.token
     }
 
     func startScratch(

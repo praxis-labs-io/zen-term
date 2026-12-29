@@ -1,5 +1,6 @@
 import AppKit
 import AppLog
+import ControlProtocol
 internal import GhosttyKit
 
 final class GhosttySurface: NSObject, TerminalSurface {
@@ -9,7 +10,6 @@ final class GhosttySurface: NSObject, TerminalSurface {
     private let makeSurface: MakeSurface
     let hostView = GhosttyHostView()
     var surfacePtr: ghostty_surface_t?
-    private var lastTitle = ""
     private var lastCwd: URL?
     private(set) var machine: String?
 
@@ -56,7 +56,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
     weak var delegate: TerminalSurfaceDelegate?
 
     var view: NSView { hostView }
-    var title: String { lastTitle }
+    private(set) var title = ""
     var isFocused: Bool { hostView.window?.firstResponder === hostView }
     var currentDirectory: URL? { lastCwd }
     var isStarted: Bool { surfacePtr != nil }
@@ -593,8 +593,8 @@ final class GhosttySurface: NSObject, TerminalSurface {
         switch action.tag {
         case GHOSTTY_ACTION_SET_TITLE:
             guard let cStr = action.action.set_title.title else { return false }
-            lastTitle = String(cString: cStr)
-            delegate?.surface(self, titleDidChange: lastTitle)
+            title = DisplayName.singleLine(String(cString: cStr))
+            delegate?.surface(self, titleDidChange: title)
             return true
         case GHOSTTY_ACTION_PWD:
             guard let cStr = action.action.pwd.pwd else { return false }

@@ -337,6 +337,42 @@ fn machine_address_translation_and_removal_and_rename() {
     let cleared = renamed.renaming_tab(tab_key, "   ").expect("cleared");
     assert_eq!(cleared.workspaces[0].tabs[0].name, None);
     assert!(stored.renaming_tab(Uuid::new_v4(), "x").is_none());
+
+    assert_eq!(
+        LayoutDocument::given_name("\nApi\r\nserver\n").as_deref(),
+        Some("Api server")
+    );
+    assert_eq!(
+        LayoutDocument::given_name("Api\u{2028}server").as_deref(),
+        Some("Api server")
+    );
+    assert_eq!(LayoutDocument::given_name("\n\u{1B}\u{85}"), None);
+    assert_eq!(
+        LayoutDocument::given_name(" 👩‍💻 نمی‌خواهم ").as_deref(),
+        Some("👩‍💻 نمی‌خواهم")
+    );
+
+    let key = "7B5B2E0C-8C0E-4C39-9A37-0A4C4B8E7F10";
+    let multiline = format!(
+        r#"{{"schema":2,"workspaces":[{{"key":"{key}","folder":"/a","configured":false,"name":"my\napp","pinnedName":"your\napp","tabs":[{{"key":"{key}","name":"one\ntwo","drawers":{{}},"floats":[],"panes":{{"leaf":{{"cwd":"/a","record":{{"name":"re\nview","parent":3,"outlivesParent":true}}}}}}}}]}}]}}"#
+    );
+    let cleaned = LayoutDocument::decode(multiline.as_bytes()).expect("decode multiline names");
+    assert_eq!(cleaned.workspaces[0].name.as_deref(), Some("my app"));
+    assert_eq!(
+        cleaned.workspaces[0].pinned_name.as_deref(),
+        Some("your app")
+    );
+    assert_eq!(
+        cleaned.workspaces[0].tabs[0].name.as_deref(),
+        Some("one two")
+    );
+    assert_eq!(
+        cleaned.workspaces[0].tabs[0].terminals()[0]
+            .record
+            .as_ref()
+            .and_then(|r| r.name.as_deref()),
+        Some("re view")
+    );
 }
 
 #[test]

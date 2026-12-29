@@ -1,4 +1,5 @@
 import AppLog
+import ControlProtocol
 import Foundation
 
 /// The open workspaces as zen-server's `zenterm` document holds them, in the shape of the tab list and pane tree.
@@ -34,8 +35,8 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
             self.key = key
             self.folder = folder
             self.configured = configured
-            self.name = name
-            self.pinnedName = pinnedName
+            self.name = DisplayName.shown(name)
+            self.pinnedName = DisplayName.shown(pinnedName)
             self.worktree = worktree
             self.tabs = tabs
         }
@@ -69,7 +70,7 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
             recipe: Recipe? = nil
         ) {
             self.key = key
-            self.name = name
+            self.name = DisplayName.shown(name)
             self.panes = panes
             self.drawers = drawers
             self.scratch = scratch
@@ -189,7 +190,7 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
         public let outlivesParent: Bool
 
         public init(name: String?, parent: Int?, outlivesParent: Bool) {
-            self.name = name
+            self.name = DisplayName.shown(name)
             self.parent = parent
             self.outlivesParent = outlivesParent
         }
@@ -238,7 +239,7 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        workspaces = try container.decode([Workspace].self, forKey: .workspaces)
+        workspaces = try container.decode([Workspace].self, forKey: .workspaces).map(Self.namedOnOneLine)
         core = try container.decodeIfPresent(String.self, forKey: .core)
     }
 

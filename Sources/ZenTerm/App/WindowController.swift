@@ -1010,7 +1010,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func newTab() {
         if machines.isOnEmptyMachine { return workspacesCoordinator.newWorkspace() }
-        addTab(cwd: ShellLaunch.newSessionCWD(focused: activeController?.sessionCWD))
+        addTab(cwd: activeWorkspace.newTabCWD)
     }
 
     private func addTab(cwd: URL?) {
@@ -1165,8 +1165,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     @discardableResult
     func renameWorkspace(_ id: WorkspaceID, to name: String) -> Bool {
         guard let workspace = workspaces.first(where: { $0.id == id }) else { return false }
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        workspace.pinnedName = trimmed.isEmpty ? nil : trimmed
+        workspace.pinnedName = LayoutDocument.givenName(name)
         Log.info("workspace renamed", category: .workspace)
         renderTabBar()
         onLayoutChanged?()
