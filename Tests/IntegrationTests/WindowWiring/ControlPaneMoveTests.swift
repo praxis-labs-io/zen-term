@@ -231,7 +231,12 @@ final class ControlPaneMoveTests: WindowTestCase {
     private func assertAPageOpensInScratch(of tab: TabID, in c: WindowController, besidePane pane: Int) throws {
         c.floats.toggle(.scratch)
         let shell = try XCTUnwrap(c.floats.scratch(in: tab))
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 80, height: 20))
+        c.window.contentView?.addSubview(field)
+        XCTAssertTrue(c.window.makeFirstResponder(field))
+        let typing = try XCTUnwrap(c.window.firstResponder)
         openInScratch(c, pane, named: "first")
+        XCTAssertTrue(c.window.firstResponder === typing, "a page opened without focus took the keyboard")
 
         let opened = try XCTUnwrap(c.floats.scratch(in: tab))
         let page = try XCTUnwrap(opened.page)
@@ -252,12 +257,18 @@ final class ControlPaneMoveTests: WindowTestCase {
 
         openInScratch(c, pane, named: "third", focus: true)
         XCTAssertTrue(c.floats.showsScratch(in: tab))
+        XCTAssertFalse(c.window.firstResponder === typing)
+        field.removeFromSuperview()
 
         let holder = try XCTUnwrap(c.controller(tab))
         let agents = c.floats.openScratchPage(
             PageLaunch(address: "about:blank", agentID: "server/t6"), in: tab, of: holder, cwd: nil, size: .zero)
         XCTAssertNotEqual(agents, opened.token, "an agent's page loaded in the person's website store")
         XCTAssertFalse(NavRegistry.shared.isLive(token: opened.token))
+        let next = try XCTUnwrap(c.floats.scratch(in: tab)?.page)
+        XCTAssertTrue(
+            (c.window.firstResponder as? NSView)?.isDescendant(of: next.view) == true,
+            "Scratch held the keyboard, and the page that replaced it does not")
 
         c.removeTab(tab, by: .user)
         XCTAssertFalse(NavRegistry.shared.isLive(token: agents), "the page outlived its tab")
