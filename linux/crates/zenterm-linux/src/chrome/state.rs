@@ -1,0 +1,535 @@
+use std::collections::HashMap;
+use zenterm_core::{
+    commands::CommandId as C,
+    config::GeneralConfig,
+    keymap::{KeyAction as Action, Keymap, SCRATCH_FLOAT_ID},
+    layout::{Axis, Drawers, LayoutDocument, Pane, Tab, Terminal, Workspace},
+    panes::{Direction, PaneFloor, PaneNode, PaneRect, PaneTree, SplitAxis, nearest_leaf},
+    tabs::TabList,
+    theme::{ChromeTheme, TerminalTheme},
+};
+
+pub const GAP: f64 = 6.;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Slot {
+    Left,
+    Right,
+    Scratch,
+}
+impl Slot {
+    pub const ALL: [Self; 3] = [Self::Left, Self::Right, Self::Scratch];
+}
+
+#[derive(Default)]
+struct Ids(i64);
+impl Ids {
+    fn next(&mut self) -> i64 {
+        self.0 += 1;
+        self.0
+    }
+}
+
+pub struct Page {
+    pub tab: Tab,
+    pub tree: PaneTree,
+    pub terminals: HashMap<i64, Terminal>,
+    pub panels: [Option<i64>; 3],
+    pub shown: [bool; 3],
+    pub zoom: bool,
+    pub focus: i64,
+}
+
+fn terminal(folder: &str) -> Terminal {
+    Terminal {
+        cwd: Some(folder.into()),
+        terminal: None,
+        pane: None,
+        record: None,
+        page: None,
+    }
+}
+fn new_tab(folder: &str) -> Tab {
+    Tab {
+        key: gtk4::glib::uuid_string_random().parse().unwrap(),
+        name: None,
+        panes: Pane::Leaf(Box::new(terminal(folder))),
+        drawers: Drawers::default(),
+        scratch: None,
+        floats: vec![],
+        recipe: None,
+    }
+}
+
+impl Page {
+    fn load(tab: Tab, ids: &mut Ids) -> Self {
+        fn decode(p: &Pane, ids: &mut Ids, terms: &mut HashMap<i64, Terminal>) -> PaneNode {
+            match p {
+                Pane::Leaf(t) => {
+                    let id = ids.next();
+                    terms.insert(id, *t.clone());
+                    PaneNode::Leaf(id)
+                }
+                Pane::Split { axis, ratio, a, b } => PaneNode::split(
+                    ids.next(),
+                    match axis {
+                        Axis::Vertical => SplitAxis::Vertical,
+                        Axis::Horizontal => SplitAxis::Horizontal,
+                    },
+                    *ratio,
+                    decode(a, ids, terms),
+                    decode(b, ids, terms),
+                ),
+            }
+        }
+        let mut terminals = HashMap::new();
+        let root = decode(&tab.panes, ids, &mut terminals);
+        let focus = root.first_leaf();
+        let panels = [&tab.drawers.bottom, &tab.drawers.right, &tab.scratch].map(|panel| {
+            panel.as_ref().map(|t| {
+                let id = ids.next();
+                terminals.insert(id, t.clone());
+                id
+            })
+        });
+        Self {
+            tab,
+            tree: PaneTree::new(root, focus),
+            terminals,
+            panels,
+            shown: [false; 3],
+            zoom: false,
+            focus,
+        }
+    }
+    fn snapshot(&self) -> Tab {
+        fn encode(node: &PaneNode, terms: &HashMap<i64, Terminal>) -> Pane {
+            match node {
+                PaneNode::Leaf(id) => Pane::Leaf(Box::new(terms[id].clone())),
+                PaneNode::Split {
+                    axis, ratio, a, b, ..
+                } => Pane::Split {
+                    axis: match axis {
+                        SplitAxis::Vertical => Axis::Vertical,
+                        SplitAxis::Horizontal => Axis::Horizontal,
+                    },
+                    ratio: *ratio,
+                    a: Box::new(encode(a, terms)),
+                    b: Box::new(encode(b, terms)),
+                },
+            }
+        }
+        let [bottom, right, scratch] = self
+            .panels
+            .map(|id| id.map(|id| self.terminals[&id].clone()));
+        Tab {
+            panes: encode(&self.tree.root, &self.terminals),
+            drawers: Drawers { bottom, right },
+            scratch,
+            ..self.tab.clone()
+        }
+    }
+    pub fn slot(&self, id: i64) -> Option<Slot> {
+        Slot::ALL
+            .into_iter()
+            .find(|s| self.panels[*s as usize] == Some(id))
+    }
+    pub fn visible(&self, id: i64) -> bool {
+        if self.zoom {
+            self.focus == id
+        } else {
+            self.slot(id)
+                .map_or_else(|| self.tree.contains(id), |s| self.shown[s as usize])
+        }
+    }
+    pub fn shared(&self) -> bool {
+        !self.zoom
+            && (self.shown[0] || self.shown[1] || matches!(self.tree.root, PaneNode::Split { .. }))
+    }
+    pub fn focus(&mut self, id: i64) {
+        if self.visible(id) {
+            self.focus = id;
+            if self.tree.contains(id) {
+                self.tree.focused_leaf = id;
+            }
+            if self.slot(id) != Some(Slot::Scratch) {
+                self.shown[2] = false;
+            }
+        }
+    }
+    fn toggle(&mut self, slot: Slot, ids: &mut Ids, folder: &str) {
+        let i = slot as usize;
+        let id = *self.panels[i].get_or_insert_with(|| {
+            let id = ids.next();
+            self.terminals.insert(id, terminal(folder));
+            id
+        });
+        self.zoom = false;
+        self.shown[i] = !self.shown[i];
+        if self.shown[i] {
+            self.focus(id)
+        } else if self.focus == id {
+            self.focus(self.tree.focused_leaf)
+        }
+    }
+    pub fn resize(&mut self, split: i64, delta: f64, rect: PaneRect) {
+        let Some(frames) = self.tree.root.frames(rect, GAP) else {
+            return;
+        };
+        let mut spans = HashMap::new();
+        measure(&self.tree.root, &frames, &mut spans);
+        let extent = |id| spans.get(&id).copied();
+        if let Some(shown) = self.tree.shown_split(split, GAP, extent)
+            && let Some(tree) =
+                self.tree
+                    .moving_divider(split, shown.ratio + delta / shown.extent, GAP, extent)
+        {
+            self.tree = tree;
+        }
+    }
+    fn arrange(&mut self, cmd: C, rect: PaneRect, ids: &mut Ids, folder: &str) {
+        if self.zoom || !self.tree.contains(self.focus) {
+            return;
+        }
+        let Some(frames) = self.tree.root.frames(rect, GAP) else {
+            return;
+        };
+        let leaf = self.focus;
+        let frame = frames[&leaf];
+        let tree = &self.tree;
+        let mut mint = || ids.next();
+        let next = match cmd {
+            C::SplitVertical | C::SplitHorizontal | C::SplitBestFit => {
+                let axis = match cmd {
+                    C::SplitVertical => SplitAxis::Vertical,
+                    C::SplitHorizontal => SplitAxis::Horizontal,
+                    _ => PaneFloor::best_fit_axis(frame.width, frame.height, GAP),
+                };
+                if !PaneFloor::has_room_to_split(frame.width, frame.height, axis, GAP) {
+                    return;
+                }
+                let id = mint();
+                Some(tree.splitting(leaf, axis, id, mint(), false))
+            }
+            C::EqualizeAllPanes => tree.equalizing_all_runs(&mut mint),
+            C::EqualizePanes => tree.equalizing_run(leaf, &mut mint),
+            C::FlipVertical | C::FlipHorizontal => tree.flipping_run(
+                if cmd == C::FlipVertical {
+                    SplitAxis::Vertical
+                } else {
+                    SplitAxis::Horizontal
+                },
+                leaf,
+                &mut mint,
+            ),
+            C::NextPane | C::PrevPane => {
+                let leaves = tree.leaf_ids();
+                let i = leaves.iter().position(|&id| id == leaf).unwrap();
+                self.focus(leaves[cycle(i, leaves.len(), cmd == C::NextPane)]);
+                return;
+            }
+            _ => {
+                let direction = match cmd {
+                    C::NavLeft | C::MovePaneLeft | C::ResizeLeft => Direction::Left,
+                    C::NavRight | C::MovePaneRight | C::ResizeRight => Direction::Right,
+                    C::NavUp | C::MovePaneUp | C::ResizeUp => Direction::Up,
+                    _ => Direction::Down,
+                };
+                match cmd {
+                    C::MovePaneLeft | C::MovePaneRight | C::MovePaneUp | C::MovePaneDown => {
+                        tree.moving(leaf, direction, &frames, &mut mint)
+                    }
+                    C::ResizeLeft | C::ResizeRight | C::ResizeUp | C::ResizeDown => {
+                        let positive = matches!(direction, Direction::Right | Direction::Down);
+                        let axis = if matches!(direction, Direction::Left | Direction::Right) {
+                            SplitAxis::Vertical
+                        } else {
+                            SplitAxis::Horizontal
+                        };
+                        if let Some(split) = tree.edge_split_id(leaf, axis, positive) {
+                            self.resize(split, if positive { 24. } else { -24. }, rect)
+                        }
+                        return;
+                    }
+                    _ => {
+                        if let Some(id) = nearest_leaf(leaf, &frames, direction) {
+                            self.focus(id)
+                        }
+                        return;
+                    }
+                }
+            }
+        };
+        if let Some(next) = next
+            && next.root.keeps_floors(rect.size(), GAP, &tree.root)
+        {
+            self.terminals
+                .entry(next.focused_leaf)
+                .or_insert_with(|| terminal(folder));
+            self.focus = next.focused_leaf;
+            self.tree = next;
+        }
+    }
+}
+
+fn measure(
+    node: &PaneNode,
+    frames: &std::collections::BTreeMap<i64, PaneRect>,
+    spans: &mut HashMap<i64, f64>,
+) -> PaneRect {
+    match node {
+        PaneNode::Leaf(id) => frames[id],
+        PaneNode::Split { id, axis, a, b, .. } => {
+            let rect = measure(a, frames, spans).union(measure(b, frames, spans));
+            spans.insert(
+                *id,
+                if *axis == SplitAxis::Vertical {
+                    rect.width
+                } else {
+                    rect.height
+                },
+            );
+            rect
+        }
+    }
+}
+fn cycle(index: usize, len: usize, forward: bool) -> usize {
+    (index + if forward { 1 } else { len - 1 }) % len
+}
+
+pub struct Space {
+    pub workspace: Workspace,
+    pub tabs: TabList,
+    pub pages: HashMap<i64, Page>,
+}
+impl Space {
+    fn append(&mut self, tab: Tab, ids: &mut Ids) {
+        let id = ids.next();
+        self.tabs.append(id);
+        self.pages.insert(id, Page::load(tab, ids));
+    }
+    pub fn active(&self) -> i64 {
+        self.tabs.active_id().unwrap()
+    }
+}
+
+pub struct Shell {
+    pub spaces: Vec<Space>,
+    pub selected: usize,
+    pub sidebar: bool,
+    pub config: GeneralConfig,
+    pub theme: ChromeTheme,
+    pub keymap: Keymap,
+    ids: Ids,
+    folder: String,
+    core: Option<String>,
+}
+#[derive(Debug, PartialEq)]
+pub enum Effect {
+    Render,
+    Window(C),
+    Host(Action),
+    Reload,
+}
+impl Shell {
+    pub fn load(doc: LayoutDocument, folder: String) -> Self {
+        let mut shell = Self {
+            spaces: vec![],
+            selected: 0,
+            sidebar: true,
+            config: GeneralConfig::default(),
+            theme: ChromeTheme::derive(&TerminalTheme::zen_ink(), None),
+            keymap: Keymap::linux_defaults(),
+            ids: Ids::default(),
+            folder,
+            core: doc.core,
+        };
+        for ws in doc.workspaces {
+            shell.add(ws)
+        }
+        if shell.spaces.is_empty() {
+            shell.new_workspace()
+        }
+        shell.selected = 0;
+        shell
+    }
+    fn add(&mut self, mut workspace: Workspace) {
+        let mut tabs = std::mem::take(&mut workspace.tabs).into_iter();
+        let tab = tabs.next().unwrap_or_else(|| new_tab(&workspace.folder));
+        let id = self.ids.next();
+        let mut space = Space {
+            workspace,
+            tabs: TabList::new(id),
+            pages: HashMap::from([(id, Page::load(tab, &mut self.ids))]),
+        };
+        for t in tabs {
+            space.append(t, &mut self.ids)
+        }
+        self.selected = self.spaces.len();
+        self.spaces.push(space);
+    }
+    fn new_workspace(&mut self) {
+        self.add(Workspace {
+            key: gtk4::glib::uuid_string_random().parse().unwrap(),
+            folder: self.folder.clone(),
+            configured: false,
+            name: None,
+            pinned_name: None,
+            worktree: None,
+            tabs: vec![],
+        })
+    }
+    pub fn snapshot(&self) -> LayoutDocument {
+        LayoutDocument {
+            core: self.core.clone(),
+            workspaces: self
+                .spaces
+                .iter()
+                .map(|s| Workspace {
+                    tabs: s
+                        .tabs
+                        .order()
+                        .iter()
+                        .map(|id| s.pages[id].snapshot())
+                        .collect(),
+                    ..s.workspace.clone()
+                })
+                .collect(),
+        }
+    }
+    pub fn configure(&mut self, config: GeneralConfig, theme: TerminalTheme) {
+        self.theme = ChromeTheme::derive(&theme, config.accent_color);
+        self.keymap = config.keymap(&[]).keymap;
+        self.config = config;
+    }
+    pub fn space(&self) -> &Space {
+        &self.spaces[self.selected]
+    }
+    pub fn page(&self) -> &Page {
+        &self.space().pages[&self.space().active()]
+    }
+    pub fn page_mut(&mut self) -> &mut Page {
+        let s = &mut self.spaces[self.selected];
+        s.pages.get_mut(&s.active()).unwrap()
+    }
+    pub fn rename(&mut self, workspace: bool, text: &str) {
+        let name = LayoutDocument::given_name(text);
+        if workspace {
+            self.spaces[self.selected].workspace.pinned_name = name
+        } else {
+            self.page_mut().tab.name = name
+        }
+    }
+    fn close_workspace(&mut self) {
+        self.spaces.remove(self.selected);
+        if self.spaces.is_empty() {
+            self.new_workspace()
+        }
+        self.selected = self.selected.min(self.spaces.len() - 1);
+    }
+    fn close_tab(&mut self) {
+        let space = &mut self.spaces[self.selected];
+        let id = space.active();
+        space.pages.remove(&id);
+        if !space.tabs.close(id) {
+            self.close_workspace()
+        }
+    }
+    fn close_pane(&mut self) {
+        let p = self.page_mut();
+        let id = p.focus;
+        p.zoom = false;
+        if let Some(slot) = p.slot(id) {
+            p.shown[slot as usize] = false;
+            p.panels[slot as usize] = None;
+        } else if let Some(tree) = p.tree.closing(id) {
+            p.tree = tree;
+        } else {
+            self.close_tab();
+            return;
+        }
+        p.terminals.remove(&id);
+        p.focus = p.tree.focused_leaf;
+    }
+    pub fn dispatch(&mut self, action: Action, rect: PaneRect) -> Effect {
+        let count = self.spaces.len();
+        let s = &mut self.spaces[self.selected];
+        let id = s.active();
+        let page = s.pages.get_mut(&id).unwrap();
+        let mut toggle = |slot| page.toggle(slot, &mut self.ids, &s.workspace.folder);
+        match action {
+            Action::SelectWorkspace(n) => {
+                if (1..=count).contains(&(n as usize)) {
+                    self.selected = n as usize - 1
+                }
+            }
+            Action::SelectTab(n) => {
+                if (1..=s.tabs.order().len()).contains(&(n as usize)) {
+                    s.tabs.select_index(n as i64 - 1)
+                }
+            }
+            Action::ToggleFloat(ref name) if name == SCRATCH_FLOAT_ID => toggle(Slot::Scratch),
+            Action::Command(cmd) => match cmd {
+                C::NewWorkspace => self.new_workspace(),
+                C::CloseWorkspace => self.close_workspace(),
+                C::NextWorkspace | C::PrevWorkspace => {
+                    self.selected = cycle(self.selected, count, cmd == C::NextWorkspace)
+                }
+                C::NewTab => {
+                    s.append(new_tab(&s.workspace.folder), &mut self.ids);
+                    s.tabs.select_index(s.tabs.order().len() as i64 - 1)
+                }
+                C::CloseTab => self.close_tab(),
+                C::ClosePane => self.close_pane(),
+                C::NextTab | C::PrevTab => s.tabs.select_index(cycle(
+                    s.tabs.active_index(),
+                    s.tabs.order().len(),
+                    cmd == C::NextTab,
+                ) as i64),
+                C::MoveTabLeft | C::MoveTabRight => {
+                    s.tabs
+                        .move_by(id, if cmd == C::MoveTabLeft { -1 } else { 1 });
+                }
+                C::ToggleSidebar => self.sidebar = !self.sidebar,
+                C::ToggleBottomDrawer => toggle(Slot::Left),
+                C::ToggleRightDrawer => toggle(Slot::Right),
+                C::ToggleFocusMode => {
+                    if page.slot(page.focus) != Some(Slot::Scratch) && (page.zoom || page.shared())
+                    {
+                        page.zoom = !page.zoom
+                    }
+                }
+                C::SplitVertical
+                | C::SplitHorizontal
+                | C::SplitBestFit
+                | C::NavLeft
+                | C::NavRight
+                | C::NavUp
+                | C::NavDown
+                | C::PrevPane
+                | C::NextPane
+                | C::ResizeLeft
+                | C::ResizeRight
+                | C::ResizeUp
+                | C::ResizeDown
+                | C::MovePaneLeft
+                | C::MovePaneRight
+                | C::MovePaneUp
+                | C::MovePaneDown
+                | C::EqualizePanes
+                | C::EqualizeAllPanes
+                | C::FlipHorizontal
+                | C::FlipVertical => page.arrange(cmd, rect, &mut self.ids, &s.workspace.folder),
+                C::ReloadConfig => return Effect::Reload,
+                C::NewWindow
+                | C::CloseWindow
+                | C::RenameTab
+                | C::RenameWorkspace
+                | C::FillScreen
+                | C::ToggleCommandPalette => return Effect::Window(cmd),
+                _ => return Effect::Host(action),
+            },
+            _ => return Effect::Host(action),
+        }
+        Effect::Render
+    }
+}
