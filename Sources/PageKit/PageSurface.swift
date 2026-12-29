@@ -79,6 +79,8 @@ public final class PageSurface: NSObject, ServedPage {
     private(set) lazy var cover = PageCover(over: frame)
     let records = PageHistoryRecords()
     let folderReload = PageFolderReload()
+    private let elementCapture = PageElementCapture()
+    private let drawTurns = PageDrawTurns()
     let tunnelLoads = PageTunnelLoads()
     let servedHistory = PageServedHistory()
     let races = PageScriptRaces()
@@ -118,6 +120,7 @@ public final class PageSurface: NSObject, ServedPage {
         servedFolderSet.page = self
         sessionRestore.page = self
         folderReload.page = self
+        elementCapture.page = self
         servedHistory.page = self
         tunnelLoads.page = self
         navigationEvents.page = self
@@ -566,8 +569,35 @@ public final class PageSurface: NSObject, ServedPage {
     /// or no size yet, WebKit cannot draw it, or the cover still shows and `beneathCover` is false. A page with no
     /// window never reports its paint, so its cover lifts only a second after its load finishes.
     public func drawnImage(beneathCover: Bool = false) async -> (image: CGImage, scale: CGFloat)? {
-        guard !hasEnded, let made, beneathCover || cover.view == nil, made.bounds.width > 0,
-            made.bounds.height > 0, let shown = try? await made.takeSnapshot(configuration: nil),
+        try? await drawTurns.take { [self] in await drawn(nil, beneathCover: beneathCover) }
+    }
+
+    /// The first element `selector` matches, drawn as `drawnImage` draws the page and nil when that is. An element out
+    /// of view is scrolled into it and the page put back after. Throws `PageElementError`, or `PageScriptError` when
+    /// the page does not answer or loads another document meanwhile.
+    public func drawnElement(
+        _ selector: String, beneathCover: Bool = false
+    ) async throws -> (image: CGImage, scale: CGFloat)? {
+        try await drawTurns.take { [elementCapture] in
+            try await elementCapture.drawn(selector, beneathCover: beneathCover)
+        }
+    }
+
+    func drawableWebView(beneathCover: Bool) -> WKWebView? {
+        guard !hasEnded, let made, beneathCover || cover.view == nil, made.bounds.width > 0, made.bounds.height > 0
+        else { return nil }
+        return made
+    }
+
+    // `rect` is in the web view's points and whole ones, nil for all of it.
+    func drawn(_ rect: CGRect?, beneathCover: Bool) async -> (image: CGImage, scale: CGFloat)? {
+        let configuration = rect.map { rect in
+            let configuration = WKSnapshotConfiguration()
+            configuration.rect = rect
+            return configuration
+        }
+        guard let webView = drawableWebView(beneathCover: beneathCover),
+            let shown = try? await webView.takeSnapshot(configuration: configuration),
             shown.size.width > 0, let image = shown.cgImage(forProposedRect: nil, context: nil, hints: nil)
         else { return nil }
         return (image, CGFloat(image.width) / shown.size.width)

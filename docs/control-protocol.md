@@ -445,7 +445,7 @@ exiting closes it even when the agent's pane stays open, and is not refused. An 
 
 ### `pane.snapshot`
 
-`args`: `pane` (required), `path`.
+`args`: `pane` (required), `path`, `selector`.
 
 Writes a PNG of the pane as it shows, a terminal or a page, header and corners included, at the
 window's backing scale, and answers `capture: "window"`. A page with a `viewport`, in a tab or drawer that is not showing,
@@ -462,6 +462,14 @@ float and a terminal whose window macOS will not capture because the screen is l
 ```
 
 `address` is present for a server terminal. `scale` is the pixels per point, so `width / scale` is the image's width in points.
+
+`selector` captures only the first element that CSS selector matches on a page, cropped to its drawn box, and
+always answers `capture: "page"`. An element out of view is scrolled into it, and the page and every scroller that
+moved go back to where they were, whether or not the capture succeeds. An element already in view does not scroll,
+unless the page's `scroll-padding` or the element's `scroll-margin` asks for more room. An empty or invalid selector
+is a `bad_request`. A terminal, no match, an element with no size, one larger than the page's viewport and one that
+cannot be scrolled into it are `refused`. A page that moves the element, loads another document or does not answer
+within 5 seconds during the capture is `failed`. The search does not enter iframes or shadow roots.
 
 A relayed caller can't read this Mac's file, so its answer also carries `png`, the file's bytes in
 base64, and its `path` is ignored.
@@ -1141,8 +1149,8 @@ ones too.
 
 ### `zen pane snapshot`
 
-`zen pane snapshot <pane> [--out <file>]` sends `pane.snapshot`, with `--out` resolved against
-the current folder as `path`, and prints the answer. It needs the app, and exits 3 without it.
+`zen pane snapshot <pane> [--selector <css>] [--out <file>]` sends `pane.snapshot`, with `--selector` as `selector`
+and `--out` resolved against the current folder as `path`, and prints the answer. It needs the app, and exits 3 without it.
 Relayed from another machine, as Page verbs says, it writes the answer's `png` to `--out`, or
 else to a new file in that machine's temporary folder, and prints that file as `path`.
 

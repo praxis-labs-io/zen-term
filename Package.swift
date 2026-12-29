@@ -36,6 +36,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.9.0"),
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
+        .package(path: "core/ZenTermCore"),
     ],
     targets: [
         .binaryTarget(
@@ -127,6 +128,7 @@ let package = Package(
                 "TerminalKit", "ServerKit", "PaneKit", "TabKit", "LayoutKit", "AppLog", "ControlProtocol", "AgentSetup",
                 "WorktreeKit", "PageKit",
                 .product(name: "Sparkle", package: "Sparkle"),
+                .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
             resources: [
                 .copy("Resources"),
@@ -229,6 +231,14 @@ let package = Package(
                 "ServerKit", "ServerTestSupport", "TerminalKit", "WorktreeKit", "ZenTermAppTestSupport", "ZenTermTestSupport",
             ],
             swiftSettings: warningsAsErrors
+        ),
+        .testTarget(
+            name: "ZenTermCoreTests",
+            dependencies: [
+                .product(name: "ZenTermCore", package: "ZenTermCore"),
+                "ZenTermTestSupport",
+            ],
+            swiftSettings: swift6
         ),
         .testTarget(
             name: "ZenTermTests",

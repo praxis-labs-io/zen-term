@@ -29,11 +29,13 @@ enum PaneSnapshot {
     }
 
     // A hidden tab or drawer draws nothing into the window, but WebKit draws a page with no window, so only a page
-    // captures there. `drawsPage` captures a page from itself in the shown tab too, as one its pane clips needs.
-    static func capture(of token: Int, isPage: Bool, drawsPage: Bool, in window: ViewResult.Window)
-        -> Result<SnapshotCapture, ControlError>
-    {
-        if isInShownTab(token, of: window), !(isPage && drawsPage) { return .success(.window) }
+    // captures there. `drawsPage` captures a page from itself in the shown tab too, as one its pane clips needs. An
+    // element always draws from its page, since the window shows only what is scrolled into view.
+    static func capture(
+        of token: Int, isPage: Bool, isElement: Bool, drawsPage: Bool, in window: ViewResult.Window
+    ) -> Result<SnapshotCapture, ControlError> {
+        if isElement, !isPage { return .failure(terminalHasNoElement(token)) }
+        if isInShownTab(token, of: window), !(isPage && (drawsPage || isElement)) { return .success(.window) }
         let tab = window.workspaces.lazy.flatMap(\.tabs).first { $0.panes.contains { $0.token == token } }
         guard let tab else { return .failure(notShowing(token)) }
         if isPage { return .success(.page) }
@@ -115,14 +117,15 @@ enum PaneSnapshot {
     }
 
     static func takePage(
-        token: Int, page: PageSurface, settle: Double, path: String?, isAllowed: () -> ControlError?
+        token: Int, page: PageSurface, selector: String?, settle: Double, path: String?, isAllowed: () -> ControlError?
     ) async throws -> SnapshotResult {
         await page.waitForCover()
         let load = await page.settled(within: settle)
         if let failure = page.failure {
-            throw ControlError(.failed, "Page \(token) shows a failed load: \(failure.message)")
+            throw ControlError(.failed, "Page \(token) shows a failed load: \(DisplayName.singleLine(failure.message))")
         }
-        guard let drawn = await page.drawnImage(beneathCover: load.error == nil) else {
+        guard let drawn = try await drawn(page, selector: selector, token: token, beneathCover: load.error == nil)
+        else {
             let reason = load.error.map { " \($0)" } ?? ""
             throw ControlError(
                 .failed, "Page \(token) has drawn nothing yet, so there is nothing to capture.\(reason)")

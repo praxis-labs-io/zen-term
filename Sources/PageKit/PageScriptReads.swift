@@ -45,6 +45,9 @@ struct PageScriptReads {
     // Read in one script, since a resize can reach a page's sizes one at a time.
     private static let measuresInnerSize = "return [innerWidth, innerHeight];"
 
+    // An element capture in flight has scrolled the page, and keeps the offset it will put back.
+    private static let readsScrollOffset = "return globalThis.zenElementCapture?.offset ?? [scrollX, scrollY];"
+
     private static let showsText = """
         const body = document.body;
         if (!body || !document.documentElement.checkVisibility()) return false;
@@ -204,7 +207,7 @@ struct PageScriptReads {
         let coordinates =
             try await races.race(within: .milliseconds(250)) { complete in
                 webView.callAsyncJavaScript(
-                    "return [window.scrollX, window.scrollY]", arguments: [:], in: nil, in: .defaultClient
+                    Self.readsScrollOffset, arguments: [:], in: nil, in: .defaultClient
                 ) {
                     complete($0.map { $0 as? [Double] ?? [] })
                 }

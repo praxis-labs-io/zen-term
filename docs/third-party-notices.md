@@ -1,7 +1,7 @@
 # Third-party notices
 
 `Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md` lists what ZenTerm ships. Re-probe the
-macOS app when `vendor/ghostty` changes. Re-probe Linux `zen` when its Swift toolchain or
+macOS app when `vendor/ghostty` or `core/Cargo.lock` changes. Re-probe Linux `zen` when its Swift toolchain or
 static Linux SDK changes. Recheck the bundled files when a resource lands. Update the
 notices before tagging.
 

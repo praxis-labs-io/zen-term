@@ -80,7 +80,8 @@ TerminalKit          the only source target that imports GhosttyKit
      ↑
   PaneKit            imports no AppKit; TerminalKit for the seam types
      ↑
-  ZenTerm            the chrome
+  ZenTerm            the chrome (imports ZenTermCore for shared Rust core logic)
+  ZenTermCore        local SwiftPM package (`core/ZenTermCore`) wrapping `Frameworks/ZenTermCoreFFI.xcframework` (UniFFI bindings over `core/crates/zenterm-core`)
 
   TabKit             pure leaf used by ZenTerm: imports nothing
   AppLog             Foundation leaf used by TerminalKit and ZenTerm, writing to os.Logger where os exists
@@ -119,6 +120,14 @@ directory. `bin/build-ghosttykit` stamps the xcframework with its inputs (the gh
 the patches, `bin/lib/ghostty-patches.sh`, the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
 and `bin/release` refuse one whose stamp differs, so a worktree that adds a patch rebuilds
 rather than link the main checkout's older build.
+
+**ZenTermCore is built from `core/crates/zenterm-core`** (`bin/build-zenterm-core`) into
+the gitignored `Frameworks/ZenTermCoreFFI.xcframework` (static `zenterm_coreFFI.framework`,
+keeping headers out of `Products/Debug/include/` so they do not collide with `GhosttyKit`'s
+umbrella header) and `core/ZenTermCore/Sources/ZenTermCore/zenterm_core.swift`, using Rust
+from `mise.toml`. `bin/build-stamp` stamps it with `core/` sources, `mise.toml`, and
+`bin/build-zenterm-core`, and `bin/run`, `bin/check`, and `bin/release` refuse a missing or
+stale build.
 
 **ZenTerm Server is built from the pinned `vendor/zen-server` submodule**
 (`bin/build-zenterm-server`) into the gitignored `Server/ZenTerm Server.app`, with Rust
@@ -569,7 +578,8 @@ unavailable to Swift. A pane must be in the listing's active tab and drawn in th
 tab that slid out of an occluded window stays in it until the slide's completion runs. A hidden tab
 draws nothing into the window, so a page there is drawn by `WKWebView.takeSnapshot`, which
 draws a page with no window, through `PageSurface.drawnImage`. A page with a
-`viewport` is always drawn that way, since its pane can clip it. While the screen is locked and its display sleeps, macOS
+`viewport` is always drawn that way, since its pane can clip it, and so is one element of a page, which
+`PageElementCapture` scrolls into view, draws and scrolls back. While the screen is locked and its display sleeps, macOS
 reports every window at 90% of its size and captures none, so a page is drawn the same way and a
 terminal is refused.
 

@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Records which inputs GhosttyKit and ZenTerm Server were built from, and refuses a missing or stale one.
-# Usage: bin/build-stamp write ghosttykit|zenterm-server | verify [ghosttykit]
+# Records which inputs GhosttyKit, ZenTermCore, and ZenTerm Server were built from, and refuses a missing or stale one.
+# Usage: bin/build-stamp write ghosttykit|zenterm-core|zenterm-server | verify [ghosttykit|zenterm-core]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 XCFRAMEWORK="$ROOT/Frameworks/GhosttyKit.xcframework"
 GHOSTTY_RESOURCES="$ROOT/Sources/TerminalKit/Resources/ghostty-resources"
+CORE_XCFRAMEWORK="$ROOT/Frameworks/ZenTermCoreFFI.xcframework"
+CORE_SWIFT="$ROOT/core/ZenTermCore/Sources/ZenTermCore/zenterm_core.swift"
 SERVER_DIR="$ROOT/Server"
 SERVER_APP="$SERVER_DIR/ZenTerm Server.app"
 LINUX_ARCHES=(aarch64 x86_64)
@@ -14,6 +16,7 @@ LINUX_ARCHES=(aarch64 x86_64)
 stamp_path() {
     case "$1" in
         ghosttykit) printf '%s' "$XCFRAMEWORK/zenterm-build-inputs" ;;
+        zenterm-core) printf '%s' "$CORE_XCFRAMEWORK/zenterm-build-inputs" ;;
         zenterm-server) printf '%s' "$SERVER_DIR/zenterm-build-inputs" ;;
     esac
 }
@@ -30,6 +33,15 @@ fingerprint() {
             local inputs=("bin/build-ghosttykit" bin/lib/ghostty-patches.sh patches/ghostty-*.patch)
             shopt -u nullglob
             printf 'ghostty %s\ninputs %s\n' "$(git rev-parse HEAD:vendor/ghostty)" "$(digest "${inputs[@]}")"
+            ;;
+        zenterm-core)
+            local inputs=(bin/build-zenterm-core mise.toml core/Cargo.toml core/Cargo.lock core/ZenTermCore/Package.swift)
+            local src swift_digest
+            while IFS= read -r src; do
+                inputs+=("$src")
+            done < <(find core/crates -type f \( -name '*.rs' -o -name '*.toml' \) | LC_ALL=C sort)
+            swift_digest="$(digest "$CORE_SWIFT")" || return 1
+            printf 'inputs %s\nswift %s\n' "$(digest "${inputs[@]}")" "$swift_digest"
             ;;
         zenterm-server)
             shopt -s nullglob
@@ -70,6 +82,14 @@ verify_ghosttykit() {
     verify_one ghosttykit GhosttyKit bin/build-ghosttykit "$XCFRAMEWORK" "$GHOSTTY_RESOURCES"
 }
 
+verify_zenterm_core() {
+    if [[ ! -f "$CORE_SWIFT" ]]; then
+        echo "✗ ZenTermCore generated Swift bindings are missing: build them with bin/build-zenterm-core" >&2
+        exit 1
+    fi
+    verify_one zenterm-core ZenTermCore bin/build-zenterm-core "$CORE_XCFRAMEWORK"
+}
+
 verify_zenterm_server() {
     local arch payload executable terminfo integration
     integration="$GHOSTTY_RESOURCES/ghostty/shell-integration"
@@ -88,8 +108,9 @@ verify_zenterm_server() {
 }
 
 case "${1:-} ${2:-}" in
-    "write ghosttykit" | "write zenterm-server") fingerprint "$2" > "$(stamp_path "$2")" ;;
-    "verify ") verify_ghosttykit; verify_zenterm_server ;;
+    "write ghosttykit" | "write zenterm-core" | "write zenterm-server") fingerprint "$2" > "$(stamp_path "$2")" ;;
+    "verify ") verify_ghosttykit; verify_zenterm_core; verify_zenterm_server ;;
     "verify ghosttykit") verify_ghosttykit ;;
-    *) echo "usage: bin/build-stamp write ghosttykit|zenterm-server | verify [ghosttykit]" >&2; exit 2 ;;
+    "verify zenterm-core") verify_zenterm_core ;;
+    *) echo "usage: bin/build-stamp write ghosttykit|zenterm-core|zenterm-server | verify [ghosttykit|zenterm-core]" >&2; exit 2 ;;
 esac
