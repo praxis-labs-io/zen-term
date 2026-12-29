@@ -150,11 +150,21 @@ impl HelloResult {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Drawer {
     Bottom,
     Right,
+}
+
+impl<'de> Deserialize<'de> for Drawer {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match String::deserialize(deserializer)?.as_str() {
+            "bottom" => Ok(Self::Bottom),
+            "right" => Ok(Self::Right),
+            other => Err(serde::de::Error::custom(format!("unknown drawer {other}"))),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

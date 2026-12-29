@@ -131,6 +131,13 @@ pub enum CommandId {
     NewPageRight,
     NewPageUp,
     NewPageDown,
+    OpenPage,
+    EditToolFloat,
+    SetFavorite,
+    AddMachine,
+    MachineReconnect,
+    MachineLogIn,
+    MachineUpdate,
 }
 
 impl CommandId {
@@ -241,6 +248,13 @@ impl CommandId {
         Self::NewPageRight,
         Self::NewPageUp,
         Self::NewPageDown,
+        Self::OpenPage,
+        Self::EditToolFloat,
+        Self::SetFavorite,
+        Self::AddMachine,
+        Self::MachineReconnect,
+        Self::MachineLogIn,
+        Self::MachineUpdate,
     ];
 
     /// Canonical action token (or family prefix for indexed/parameterized commands).
@@ -352,6 +366,13 @@ impl CommandId {
             Self::NewPageRight => "new_page_right",
             Self::NewPageUp => "new_page_up",
             Self::NewPageDown => "new_page_down",
+            Self::OpenPage => "open_page",
+            Self::EditToolFloat => "edit_tool_float",
+            Self::SetFavorite => "set_favorite",
+            Self::AddMachine => "add_machine",
+            Self::MachineReconnect => "machine_reconnect",
+            Self::MachineLogIn => "machine_log_in",
+            Self::MachineUpdate => "machine_update",
         }
     }
 
@@ -464,6 +485,13 @@ impl CommandId {
             Self::NewPageRight => LinuxParity::Pending,
             Self::NewPageUp => LinuxParity::Pending,
             Self::NewPageDown => LinuxParity::Pending,
+            Self::OpenPage => LinuxParity::Pending,
+            Self::EditToolFloat => LinuxParity::Pending,
+            Self::SetFavorite => LinuxParity::Pending,
+            Self::AddMachine => LinuxParity::Pending,
+            Self::MachineReconnect => LinuxParity::Pending,
+            Self::MachineLogIn => LinuxParity::Pending,
+            Self::MachineUpdate => LinuxParity::Pending,
         }
     }
 
@@ -572,6 +600,13 @@ impl CommandId {
             "new_page_right" => Some(Self::NewPageRight),
             "new_page_up" => Some(Self::NewPageUp),
             "new_page_down" => Some(Self::NewPageDown),
+            "open_page" => Some(Self::OpenPage),
+            "edit_tool_float" => Some(Self::EditToolFloat),
+            "set_favorite" => Some(Self::SetFavorite),
+            "add_machine" => Some(Self::AddMachine),
+            "machine_reconnect" => Some(Self::MachineReconnect),
+            "machine_log_in" => Some(Self::MachineLogIn),
+            "machine_update" => Some(Self::MachineUpdate),
             _ => {
                 if let Some(rest) = token.strip_prefix("select_tab_")
                     && let Ok(n) = rest.parse::<u8>()

@@ -154,14 +154,26 @@ impl ControlCommand {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PaneDirection {
     Right,
     Down,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+impl<'de> Deserialize<'de> for PaneDirection {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match String::deserialize(deserializer)?.as_str() {
+            "right" => Ok(Self::Right),
+            "down" => Ok(Self::Down),
+            other => Err(serde::de::Error::custom(format!(
+                "unknown direction {other}"
+            ))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PaneSide {
     Left,
@@ -170,7 +182,19 @@ pub enum PaneSide {
     Down,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+impl<'de> Deserialize<'de> for PaneSide {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match String::deserialize(deserializer)?.as_str() {
+            "left" => Ok(Self::Left),
+            "right" => Ok(Self::Right),
+            "up" => Ok(Self::Up),
+            "down" => Ok(Self::Down),
+            other => Err(serde::de::Error::custom(format!("unknown side {other}"))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PaneArrangement {
     FlipVertical,
@@ -179,18 +203,54 @@ pub enum PaneArrangement {
     EqualizeAll,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+impl<'de> Deserialize<'de> for PaneArrangement {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match String::deserialize(deserializer)?.as_str() {
+            "flip_vertical" => Ok(Self::FlipVertical),
+            "flip_horizontal" => Ok(Self::FlipHorizontal),
+            "equalize" => Ok(Self::Equalize),
+            "equalize_all" => Ok(Self::EqualizeAll),
+            other => Err(serde::de::Error::custom(format!(
+                "unknown arrangement {other}"
+            ))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PaneReadSince {
     Task,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+impl<'de> Deserialize<'de> for PaneReadSince {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match String::deserialize(deserializer)?.as_str() {
+            "task" => Ok(Self::Task),
+            other => Err(serde::de::Error::custom(format!("unknown since {other}"))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PageNavigation {
     Back,
     Forward,
     Reload,
+}
+
+impl<'de> Deserialize<'de> for PageNavigation {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match String::deserialize(deserializer)?.as_str() {
+            "back" => Ok(Self::Back),
+            "forward" => Ok(Self::Forward),
+            "reload" => Ok(Self::Reload),
+            other => Err(serde::de::Error::custom(format!(
+                "unknown navigation {other}"
+            ))),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -644,7 +704,7 @@ impl ControlRequest {
 
     /// Decodes one request line, with or without a trailing newline.
     pub fn decode(line: &[u8]) -> Result<Self, ControlRequestRejection> {
-        let Ok(value) = crate::control::wire::deserialize_value_unbounded(line) else {
+        let Ok(value) = crate::control::wire::deserialize_value(line) else {
             return Err(ControlRequestRejection {
                 id: None,
                 error: ControlError::new(

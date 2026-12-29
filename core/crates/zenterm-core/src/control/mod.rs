@@ -63,6 +63,27 @@ pub fn control_wire_canonical_line(json: Vec<u8>) -> Result<Vec<u8>, ControlCore
 }
 
 #[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn control_ok_response_line(
+    id: Option<i64>,
+    result_json: Vec<u8>,
+) -> Result<Vec<u8>, ControlCoreError> {
+    let result = wire::deserialize_value(&result_json)?;
+    ControlWire::line(&ControlResponse::ok(id, result))
+}
+
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn control_error_response_line(
+    id: Option<i64>,
+    error_json: Vec<u8>,
+) -> Result<Vec<u8>, ControlCoreError> {
+    let error: ControlError =
+        serde_json::from_slice(&error_json).map_err(|err| ControlCoreError::InvalidJson {
+            message: err.to_string(),
+        })?;
+    error.response_line(id)
+}
+
+#[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn control_request_decode(line: Vec<u8>) -> ControlRequestDecodeOutcome {
     match ControlRequest::decode(&line) {
         Ok(request) => match serde_json::to_vec(&request) {

@@ -40,6 +40,31 @@ struct ControlWireGoldenTests {
         #expect(try ControlRequest.decode(evalWire).get() == evalAnimate)
     }
 
+    @Test func rejectsTrailingDataTaggedEnumObjectsAndDeeplyNestedLines() {
+        let trailing = ControlRequest.decode(Data(#"{"v":1,"id":1,"cmd":"view"} trailing"#.utf8))
+        guard case .failure(let trailingRejection) = trailing else {
+            Issue.record("trailing data decoded")
+            return
+        }
+        #expect(trailingRejection.error.code == .badRequest)
+
+        let tagged = ControlRequest.decode(
+            Data(#"{"v":1,"id":12,"cmd":"pane.move","args":{"side":{"right":null}}}"#.utf8))
+        guard case .failure(let taggedRejection) = tagged else {
+            Issue.record("externally tagged enum decoded")
+            return
+        }
+        #expect(taggedRejection.id == 12)
+        #expect(taggedRejection.error.code == .badRequest)
+
+        let deep = String(repeating: "[", count: 200) + String(repeating: "]", count: 200)
+        guard case .failure(let deepRejection) = ControlRequest.decode(Data(deep.utf8)) else {
+            Issue.record("deeply nested line decoded")
+            return
+        }
+        #expect(deepRejection.error.code == .badRequest)
+    }
+
     @Test func wireDeadlinesMatchSharedRules() {
         #expect(ControlWire.setsOwnDeadline(.sshAskpass))
         #expect(ControlWire.setsOwnDeadline(.pageWait))

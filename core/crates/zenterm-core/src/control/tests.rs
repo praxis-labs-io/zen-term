@@ -228,6 +228,22 @@ fn golden_request_decode_and_rejections() {
     .unwrap_err();
     assert_eq!(bad_viewport.id, Some(7));
     assert_eq!(bad_viewport.error.code, ControlErrorCode::BadRequest);
+
+    let trailing = ControlRequest::decode(br#"{"v":1,"id":1,"cmd":"view"} trailing"#).unwrap_err();
+    assert_eq!(trailing.id, None);
+    assert_eq!(trailing.error.code, ControlErrorCode::BadRequest);
+
+    let tagged_enum = ControlRequest::decode(
+        br#"{"v":1,"id":12,"cmd":"pane.move","args":{"side":{"right":null}}}"#,
+    )
+    .unwrap_err();
+    assert_eq!(tagged_enum.id, Some(12));
+    assert_eq!(tagged_enum.error.code, ControlErrorCode::BadRequest);
+
+    let deep = format!("{}{}", "[".repeat(200), "]".repeat(200));
+    let nested = ControlRequest::decode(deep.as_bytes()).unwrap_err();
+    assert_eq!(nested.id, None);
+    assert_eq!(nested.error.code, ControlErrorCode::BadRequest);
 }
 
 #[test]

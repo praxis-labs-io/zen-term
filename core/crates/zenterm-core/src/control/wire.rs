@@ -58,7 +58,7 @@ impl ControlWire {
 
     /// Canonicalizes arbitrary JSON bytes into a sorted-key newline-terminated wire line.
     pub fn canonical_line(json: &[u8]) -> Result<Vec<u8>, ControlCoreError> {
-        let value = deserialize_value_unbounded(json)?;
+        let value = deserialize_value(json)?;
         Self::encode_value(&value)
     }
 
@@ -98,12 +98,8 @@ fn normalize_whole_floats(value: &mut serde_json::Value) {
     }
 }
 
-pub(crate) fn deserialize_value_unbounded(
-    json: &[u8],
-) -> Result<serde_json::Value, ControlCoreError> {
-    let mut de = serde_json::Deserializer::from_slice(json);
-    de.disable_recursion_limit();
-    serde::Deserialize::deserialize(&mut de).map_err(|err| ControlCoreError::InvalidJson {
+pub(crate) fn deserialize_value(json: &[u8]) -> Result<serde_json::Value, ControlCoreError> {
+    serde_json::from_slice(json).map_err(|err| ControlCoreError::InvalidJson {
         message: err.to_string(),
     })
 }
