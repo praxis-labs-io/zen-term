@@ -1,4 +1,5 @@
 use super::sidebar::MachineFilter;
+use super::workspace_order::{Listed, Refusal};
 use std::collections::HashMap;
 use zenterm_core::{
     commands::CommandId as C,
@@ -569,8 +570,10 @@ pub struct Shell {
     pub config: GeneralConfig,
     pub theme: ChromeTheme,
     pub keymap: Keymap,
+    /// The machines the server lists, in its order.
+    pub machines: Vec<Listed>,
     pub(super) ids: Ids,
-    folder: String,
+    pub(super) folder: String,
     core: Option<String>,
 }
 #[derive(Debug, PartialEq)]
@@ -579,6 +582,7 @@ pub enum Effect {
     Window(C),
     Host(Action),
     Reload,
+    Refused(Refusal),
 }
 impl Effect {
     /// True for an action Linux has no handler for yet, whose key belongs to the terminal program.
@@ -601,12 +605,13 @@ impl Shell {
             config: GeneralConfig::default(),
             theme: chrome_theme(&GeneralConfig::default(), &TerminalTheme::zen_ink()),
             keymap: Keymap::linux_defaults(),
+            machines: vec![],
             ids: Ids::default(),
             folder,
             core: doc.core,
         };
         for ws in doc.workspaces {
-            shell.add(ws)
+            shell.add(ws, None);
         }
         if shell.spaces.is_empty() {
             shell.new_workspace()
@@ -614,22 +619,20 @@ impl Shell {
         shell.selected = 0;
         shell
     }
-    fn add(&mut self, workspace: Workspace) {
+    /// Adds `workspace` after its machine's others, and answers where it went. The selection stays on its workspace.
+    pub(super) fn add(&mut self, workspace: Workspace, machine: Option<Machine>) -> usize {
         let gap = self.gap();
-        let space = Space::load(workspace, None, &mut self.ids, gap);
-        self.selected = self.spaces.len();
-        self.spaces.push(space);
+        let key = workspace.key;
+        self.spaces
+            .push(Space::load(workspace, machine, &mut self.ids, gap));
+        self.group_by_machine();
+        self.spaces
+            .iter()
+            .position(|s| s.workspace.key == key)
+            .unwrap()
     }
     fn new_workspace(&mut self) {
-        self.add(Workspace {
-            key: gtk4::glib::uuid_string_random().parse().unwrap(),
-            folder: self.folder.clone(),
-            configured: false,
-            name: None,
-            pinned_name: None,
-            worktree: None,
-            tabs: vec![],
-        })
+        self.open_workspace(None).unwrap()
     }
     pub fn snapshot(&self) -> LayoutDocument {
         LayoutDocument {
@@ -704,6 +707,7 @@ impl Shell {
         }
         let kept = selected.and_then(|key| self.spaces.iter().position(|s| s.workspace.key == key));
         self.selected = kept.unwrap_or(self.selected.min(self.spaces.len() - 1));
+        self.group_by_machine();
         self.settle_filter();
         Reconciled {
             released,
@@ -743,9 +747,7 @@ impl Shell {
         id
     }
     pub fn add_workspace(&mut self, workspace: Workspace) -> usize {
-        let selected = self.selected;
-        self.add(workspace);
-        std::mem::replace(&mut self.selected, selected)
+        self.add(workspace, None)
     }
     pub fn arrange(&mut self, space: usize, tab: i64, cmd: C, rect: PaneRect) {
         let s = &mut self.spaces[space];
@@ -870,7 +872,13 @@ impl Shell {
             }
             Action::ToggleFloat(ref name) if name == SCRATCH_FLOAT_ID => toggle(Slot::Scratch),
             Action::Command(cmd) => match cmd {
-                C::NewWorkspace => self.new_workspace(),
+                C::NewWorkspace => {
+                    if let Err(refusal) =
+                        self.open_workspace(self.new_workspace_machine().as_deref())
+                    {
+                        return Effect::Refused(refusal);
+                    }
+                }
                 C::CloseWorkspace => self.close_workspace(),
                 C::NextWorkspace | C::PrevWorkspace => {
                     if !visible.is_empty() {

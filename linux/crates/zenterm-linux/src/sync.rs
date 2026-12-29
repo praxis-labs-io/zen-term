@@ -48,6 +48,8 @@ pub struct Peer {
     pub id: String,
     pub name: String,
     pub connected: bool,
+    /// Its home folder, when its server reports one.
+    pub home: Option<String>,
 }
 
 /// What the app should now show of one machine's document, in this server's terminal addresses.
@@ -450,16 +452,30 @@ impl<D: Documents> LayoutSync<D> {
         arrived
     }
 
-    /// Takes one machine's `machine` event, and answers it when it just connected.
-    pub fn machine_changed(&mut self, id: &str, name: &str, state: &str) -> Vec<Machine> {
+    /// The machines the server lists, in its order.
+    pub fn peers(&self) -> &[Peer] {
+        &self.peers
+    }
+
+    /// Takes one machine's `machine` event, and answers it when it just connected. An event that names no home
+    /// keeps the one known.
+    pub fn machine_changed(
+        &mut self,
+        id: &str,
+        name: &str,
+        state: &str,
+        home: Option<&str>,
+    ) -> Vec<Machine> {
         let mut peers = self.peers.clone();
         peers.retain(|peer| peer.id != id);
         if state != "removed" {
             let at = self.peers.iter().position(|peer| peer.id == id);
+            let known = at.and_then(|at| self.peers[at].home.clone());
             let peer = Peer {
                 id: id.to_string(),
                 name: name.to_string(),
                 connected: state == "connected",
+                home: home.map(str::to_string).or(known),
             };
             peers.insert(at.unwrap_or(peers.len()), peer);
         }

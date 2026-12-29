@@ -3,8 +3,9 @@
 use super::{
     pane_view,
     sidebar::{self, AgentRow, MachineFilter},
-    state::Shell,
-    window::{Scope, Window, button, clear, dot, paint, scroll},
+    state::{Effect, Shell},
+    window::{Scope, Window, button, clear, dot, icon_button, paint, scroll},
+    workspace_order::Section,
 };
 use gtk4::{
     Orientation::{Horizontal, Vertical},
@@ -12,7 +13,7 @@ use gtk4::{
     prelude::*,
 };
 use std::rc::Rc;
-use zenterm_core::{commands::CommandId as C, keymap::KeyAction as Action};
+use zenterm_core::keymap::KeyAction as Action;
 
 // The width one level of helper sits in from the agent that started it.
 const HELPER_INDENT: i32 = 20;
@@ -64,64 +65,75 @@ impl Window {
             strip.set_hscrollbar_policy(gtk4::PolicyType::External);
             self.rail.append(&strip);
         }
+        let mut sections = s.sections();
+        sections.retain(|listed| s.filter.includes(listed.id()));
+        let grouped = sections.len() > 1;
         let header = gtk4::Box::new(Horizontal, 0);
         header.append(&section("Workspaces"));
-        header.append(&self.icon_command("zen-plus-symbolic", "New workspace", C::NewWorkspace));
+        if let [only] = sections.as_slice()
+            && only.opens
+        {
+            header.append(&self.add_button(only));
+        }
         self.rail.append(&header);
         let list = gtk4::Box::new(Vertical, 2);
         self.rail.append(&scroll(&list, false));
         let mut rows = self.rows.borrow_mut();
         rows.clear();
-        let grouped = tiles.len() > 2 && s.filter == MachineFilter::All;
-        let mut group = None;
-        for (at, i) in s.visible().into_iter().enumerate() {
-            let space = &s.spaces[i];
-            let machine = space.machine.as_ref().map(|m| m.name.as_str());
-            if grouped && (at == 0 || group != Some(machine)) {
-                let name = section(machine.unwrap_or("This Machine"));
-                name.add_css_class("machine");
-                list.append(&name);
-            }
-            group = Some(machine);
-            let name = space.title(i);
-            let row = button(self, "", &name, move |ui| {
-                let mut shell = ui.shell.borrow_mut();
-                shell.selected = i;
-                shell.sidebar_cursor = None;
-                drop(shell);
-                ui.refresh()
-            });
-            row.add_css_class("row");
-            let content = gtk4::Box::new(Horizontal, 8);
-            content.append(&gtk4::Image::from_icon_name("zen-folder-symbolic"));
-            content.append(&caption(&name));
-            let dot = dot();
-            content.append(&dot);
-            let count = gtk4::Label::new(Some(&space.tabs.order().len().to_string()));
-            count.add_css_class("count");
-            content.append(&count);
-            row.set_child(Some(&content));
-            dots.push((Scope::Workspace(i), dot));
-            if i == s.selected {
-                row.add_css_class("current")
-            }
-            if s.sidebar_cursor == Some(at) {
-                row.add_css_class(CURSOR)
-            }
-            let menu = gtk4::GestureClick::new();
-            menu.set_button(gdk::BUTTON_SECONDARY);
-            let weak = Rc::downgrade(self);
-            menu.connect_pressed(move |gesture, _, _, _| {
-                if let (Some(ui), Some(row)) = (
-                    weak.upgrade(),
-                    gesture.widget().and_downcast::<gtk4::Button>(),
-                ) {
-                    ui.workspace_menu(&row, i);
+        let mut at = 0;
+        for listed in &sections {
+            if grouped {
+                let heading = gtk4::Box::new(Horizontal, 0);
+                heading.add_css_class("machine");
+                heading.append(&section(listed.name()));
+                if listed.opens {
+                    heading.append(&self.add_button(listed));
                 }
-            });
-            row.add_controller(menu);
-            rows.push(row.clone());
-            list.append(&row);
+                list.append(&heading);
+            }
+            for &i in &listed.rows {
+                let space = &s.spaces[i];
+                let name = space.title(i);
+                let row = button(self, "", &name, move |ui| {
+                    let mut shell = ui.shell.borrow_mut();
+                    shell.selected = i;
+                    shell.sidebar_cursor = None;
+                    drop(shell);
+                    ui.refresh()
+                });
+                row.add_css_class("row");
+                let content = gtk4::Box::new(Horizontal, 8);
+                content.append(&gtk4::Image::from_icon_name("zen-folder-symbolic"));
+                content.append(&caption(&name));
+                let dot = dot();
+                content.append(&dot);
+                let count = gtk4::Label::new(Some(&space.tabs.order().len().to_string()));
+                count.add_css_class("count");
+                content.append(&count);
+                row.set_child(Some(&content));
+                dots.push((Scope::Workspace(i), dot));
+                if i == s.selected {
+                    row.add_css_class("current")
+                }
+                if s.sidebar_cursor == Some(at) {
+                    row.add_css_class(CURSOR)
+                }
+                let menu = gtk4::GestureClick::new();
+                menu.set_button(gdk::BUTTON_SECONDARY);
+                let weak = Rc::downgrade(self);
+                menu.connect_pressed(move |gesture, _, _, _| {
+                    if let (Some(ui), Some(row)) = (
+                        weak.upgrade(),
+                        gesture.widget().and_downcast::<gtk4::Button>(),
+                    ) {
+                        ui.workspace_menu(&row, i);
+                    }
+                });
+                row.add_controller(menu);
+                rows.push(row.clone());
+                list.append(&row);
+                at += 1;
+            }
         }
         if let Some(before) = self.agent_list.parent().and_downcast::<gtk4::Box>() {
             before.remove(&self.agent_list)
@@ -158,6 +170,14 @@ impl Window {
         if held {
             self.grab()
         }
+    }
+
+    fn add_button(self: &Rc<Self>, listed: &Section) -> gtk4::Button {
+        let machine = listed.id().map(str::to_string);
+        icon_button(self, "zen-plus-symbolic", &listed.add_label(), move |ui| {
+            let opened = ui.shell.borrow_mut().open_workspace(machine.as_deref());
+            ui.apply(opened.map_or_else(Effect::Refused, |()| Effect::Render))
+        })
     }
 
     fn draw_agents(self: &Rc<Self>, agents: Vec<AgentRow>, cursor: Option<usize>, above: usize) {

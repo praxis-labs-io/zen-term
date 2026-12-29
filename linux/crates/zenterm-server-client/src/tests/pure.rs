@@ -381,8 +381,10 @@ fn events_name_document_and_machine_changes_past_their_snapshot() {
         id: "core-air".into(),
         name: "air".into(),
         state: "connected".into(),
+        home: Some("/Users/d".into()),
     };
-    let listed = json!([{"id": "core-air", "name": "air", "state": "connected"}]);
+    let listed =
+        json!([{"id": "core-air", "name": "air", "state": "connected", "home": "/Users/d"}]);
     let snapshot = ServerEvent::Snapshot(json!({"seq": 4, "terminals": [], "machines": listed}));
     assert_eq!(
         snapshot.notices(0),
@@ -417,11 +419,12 @@ fn events_name_document_and_machine_changes_past_their_snapshot() {
             .notices(4)
             .is_empty()
     );
-    let gone = json!({"id": "core-air", "name": "air", "state": "removed"});
+    let gone = json!({"id": "core-air", "name": "air", "state": "removed", "home": ""});
     assert_eq!(
         event(6, "machine", None, gone).notices(4),
         [Notice::Machine(MachineInfo {
             state: "removed".into(),
+            home: None,
             ..air
         })]
     );

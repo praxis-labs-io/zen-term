@@ -19,10 +19,15 @@ pub enum MachineFilter {
 
 impl MachineFilter {
     pub fn shows(&self, space: &Space) -> bool {
+        self.includes(space.machine.as_ref().map(|machine| machine.id.as_str()))
+    }
+
+    /// Whether it lists the machine `id`. `None` is the server this app connects to.
+    pub fn includes(&self, id: Option<&str>) -> bool {
         match self {
             Self::All => true,
-            Self::Local => space.machine.is_none(),
-            Self::Peer(id) => space.runs_on(Some(id)),
+            Self::Local => id.is_none(),
+            Self::Peer(peer) => id == Some(peer.as_str()),
         }
     }
 }
@@ -35,30 +40,19 @@ pub struct Tile {
 }
 
 impl Shell {
-    /// All, This Machine, then each added machine in the order its workspaces first show.
+    /// All, then a tile for each machine in `machine_order`, with or without workspaces.
     pub fn tiles(&self) -> Vec<Tile> {
-        let mut tiles = vec![
-            Tile {
-                filter: MachineFilter::All,
-                name: "All".into(),
-            },
-            Tile {
-                filter: MachineFilter::Local,
-                name: "This Machine".into(),
-            },
-        ];
-        for machine in self
-            .spaces
-            .iter()
-            .filter_map(|space| space.machine.as_ref())
-        {
-            let filter = MachineFilter::Peer(machine.id.clone());
-            if tiles.iter().all(|tile| tile.filter != filter) {
-                let name = machine.name.clone();
-                tiles.push(Tile { filter, name })
-            }
-        }
-        tiles
+        let all = Tile {
+            filter: MachineFilter::All,
+            name: "All".into(),
+        };
+        let sections = self.sections().into_iter().map(|section| Tile {
+            name: section.name().to_string(),
+            filter: section
+                .id()
+                .map_or(MachineFilter::Local, |id| MachineFilter::Peer(id.into())),
+        });
+        std::iter::once(all).chain(sections).collect()
     }
 
     /// The workspaces the machine filter lists, as indexes into `spaces`.
@@ -433,9 +427,6 @@ mod tests {
         run(&mut shell, Action::SelectMachine(3));
         let notes = focus_of(&shell, 0);
         assert!(shell.reveal(notes));
-        assert_eq!(shell.filter, MachineFilter::All);
-        run(&mut shell, Action::SelectMachine(2));
-        command(&mut shell, C::NewWorkspace);
         assert_eq!(shell.filter, MachineFilter::All);
         run(&mut shell, Action::SelectMachine(2));
         shell.forget("core-desk");
