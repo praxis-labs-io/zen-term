@@ -315,7 +315,7 @@ It is reachable from config: parsing the general config assembles the keymap, wh
 `swift test` does not catch it, because TIS answers off-main in xctest. Check such changes in the
 running app, and do not trust the last log line or an empty `DiagnosticReports` as evidence.
 
-**The app target is main-actor by default.** `ZenTerm` and `ZenTermTests` set
+**The chrome is main-actor by default.** `ZenTerm`, `ZenTermMain` and `ZenTermTests` set
 `.defaultIsolation(MainActor.self)`, so a type, protocol, nested type or extension member there is
 main-actor isolated with no annotation. Code that runs off main opts out with `nonisolated`: on the
 type when all of it does (`WorktreeStore`, `GitRepo`, `LayoutDocument`), on the member when part of
