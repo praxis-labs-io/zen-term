@@ -625,13 +625,13 @@ impl Shell {
     /// Adds `workspace` after its machine's others, and answers where it went. The selection stays on its workspace.
     pub(super) fn add(&mut self, workspace: Workspace, machine: Option<Machine>) -> usize {
         let gap = self.gap();
-        let key = workspace.key;
-        self.spaces
-            .push(Space::load(workspace, machine, &mut self.ids, gap));
+        let space = Space::load(workspace, machine, &mut self.ids, gap);
+        let tab = space.active();
+        self.spaces.push(space);
         self.group_by_machine();
         self.spaces
             .iter()
-            .position(|s| s.workspace.key == key)
+            .position(|s| s.pages.contains_key(&tab))
             .unwrap()
     }
     fn new_workspace(&mut self) {

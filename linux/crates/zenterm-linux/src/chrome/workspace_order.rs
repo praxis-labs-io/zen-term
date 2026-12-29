@@ -275,6 +275,15 @@ mod tests {
     }
 
     #[test]
+    fn an_added_workspace_is_found_even_when_its_key_is_already_shown() {
+        let mut shell = shell();
+        let mut copy = workspace("copy");
+        copy.key = shell.spaces[0].workspace.key;
+        let at = shell.add_workspace(copy);
+        assert_eq!(shell.spaces[at].title(at), "copy");
+    }
+
+    #[test]
     fn a_list_that_starts_interleaved_shows_each_machine_once() {
         let mut shell = shell();
         shell.spaces.swap(1, 2);
