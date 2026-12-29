@@ -9,6 +9,7 @@ use super::{
     split_view::{self, SplitView},
     state::{Effect, Shell, Slot},
     store::{self, LayoutStore, LocalStore},
+    terminals::{self, Fact, Status, TerminalReports},
 };
 use gtk4::{
     Orientation::{Horizontal, Vertical},
@@ -57,6 +58,7 @@ pub struct Window {
     provider: gtk4::CssProvider,
     scope: String,
     pub attention: RefCell<AttentionTracker>,
+    pub terminals: RefCell<TerminalReports>,
     pub drag: Cell<Option<Payload>>,
     pub(super) bar: gtk4::Box,
     notifier: Rc<dyn NotificationSink>,
@@ -300,6 +302,7 @@ impl Window {
             provider,
             scope,
             attention: RefCell::default(),
+            terminals: RefCell::default(),
             drag: Cell::new(None),
             notifier: match &recorder {
                 Some(recorder) => recorder.clone(),
@@ -611,6 +614,7 @@ impl Window {
         if stale {
             self.end_drag()
         }
+        self.adopt_kept_statuses();
         self.see();
         Ok(())
     }
@@ -718,9 +722,18 @@ impl Window {
         })
     }
     pub fn status(self: &Rc<Self>, pane: i64, update: Update) {
+        self.take_status(pane, update, false)
+    }
+    fn take_status(self: &Rc<Self>, pane: i64, update: Update, kept: bool) {
         let active = self.window.upgrade().is_some_and(|w| w.is_active());
         let watched = active && self.shell.borrow().page().focus == pane;
-        let change = self.attention.borrow_mut().ingest(pane, update, watched);
+        let mut attention = self.attention.borrow_mut();
+        let change = if kept {
+            attention.adopt(pane, update, watched)
+        } else {
+            attention.ingest(pane, update, watched)
+        };
+        drop(attention);
         let shown = change.shown;
         self.signal(change);
         if shown {
@@ -735,10 +748,30 @@ impl Window {
             }
         }
     }
-    pub fn server_status(self: &Rc<Self>, address: &str, update: Update) {
-        let pane = self.shell.borrow().pane_at(address);
-        if let Some(pane) = pane {
-            self.status(pane, update)
+    /// Keeps what zen-server reported, and shows each status on the pane that holds its terminal, if one does.
+    pub fn server_facts(self: &Rc<Self>, facts: Vec<Fact>) {
+        let applied = self.terminals.borrow_mut().apply(facts);
+        for Status {
+            address,
+            update,
+            kept,
+        } in applied.statuses
+        {
+            let pane = self.shell.borrow().pane_at(&address);
+            if let Some(pane) = pane {
+                self.take_status(pane, update, kept)
+            }
+        }
+    }
+    // A pane that appears for a terminal that already reported, as another machine's do at launch, starts from it.
+    fn adopt_kept_statuses(self: &Rc<Self>) {
+        let kept = terminals::unshown(
+            &self.shell.borrow(),
+            &self.terminals.borrow(),
+            &self.attention.borrow(),
+        );
+        for (pane, update) in kept {
+            self.take_status(pane, update, true)
         }
     }
     pub fn reveal(self: &Rc<Self>, pane: i64) {

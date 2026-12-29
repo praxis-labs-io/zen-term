@@ -6,6 +6,7 @@ use crate::chrome::{
     pane_view::PaneHost,
     state::{Machine, Shell},
     store::{self, LayoutStore, LocalStore},
+    terminals,
 };
 use crate::control::{
     self, GtkMain, Listener, Stage,
@@ -31,8 +32,7 @@ use zenterm_core::{
 };
 use zenterm_ghostty::{Event, GhosttyWidget, SurfaceConfig};
 use zenterm_server_client::{
-    Notice, RunRequest, ServerClient, ServerError, ServerEvent, ServerLaunch, Stop,
-    resolve_executable,
+    Notice, RunRequest, ServerClient, ServerError, ServerLaunch, Stop, resolve_executable,
 };
 
 // How long the layout rests after a change before it is written.
@@ -955,13 +955,11 @@ pub fn run(options: Options) -> glib::ExitCode {
         for notice in event.notices(seen) {
             let _ = noticed.send(Job::Notice(notice));
         }
-        let updates = statuses(&event, &mut seen);
-        if !updates.is_empty() {
+        let facts = terminals::read(&event, &mut seen);
+        if !facts.is_empty() {
             on_gtk(move |inner| {
                 if let Some(ui) = inner.window() {
-                    for (address, update) in updates {
-                        ui.server_status(&address, update)
-                    }
+                    ui.server_facts(facts)
                 }
             })
         }
@@ -983,67 +981,13 @@ pub fn run(options: Options) -> glib::ExitCode {
     }
 }
 
-fn report(status: &Value) -> Option<Update> {
-    let text = |key: &str| status[key].as_str().unwrap_or_default();
-    match status["state"].as_str() {
-        Some(state) => Update::server(state, text("app"), text("msg"), text("title")),
-        None => Some(Update::Clear),
-    }
-}
-
-fn snapshot(params: &Value, seen: &mut u64) -> Vec<(String, Update)> {
-    *seen = params["seq"].as_u64().unwrap_or(0);
-    params["terminals"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|t| t["state"] == "live")
-        .filter_map(|t| Some((t["address"].as_str()?.to_string(), report(&t["status"])?)))
-        .collect()
-}
-
-fn statuses(event: &ServerEvent, seen: &mut u64) -> Vec<(String, Update)> {
-    let message = match event {
-        ServerEvent::Snapshot(params) => return snapshot(params, seen),
-        ServerEvent::Event(message) => message,
-        ServerEvent::Disconnected | ServerEvent::Stopped => return vec![],
-    };
-    let params = &message["params"];
-    match message["method"].as_str() {
-        Some("missed") => return snapshot(params, seen),
-        Some("event") => (),
-        _ => return vec![],
-    }
-    if params["seq"].as_u64().unwrap_or(u64::MAX) <= *seen {
-        return vec![];
-    }
-    let Some(address) = params["terminal"].as_str() else {
-        return vec![];
-    };
-    let data = &params["data"];
-    let update = match params["type"].as_str() {
-        Some("status" | "created" | "restarted") => report(&data["status"]),
-        Some("lost" | "finished" | "removed") => Some(Update::Clear),
-        _ => None,
-    };
-    update
-        .map(|u| (address.to_string(), u))
-        .into_iter()
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Job, Machine, Recording, ServerEvent, Shell, Shown, Update, statuses};
+    use super::{Job, Machine, Recording, Shell, Shown};
     use serde_json::json;
     use std::collections::HashMap;
     use std::sync::mpsc;
     use zenterm_core::layout::{LayoutDocument, Workspace};
-
-    fn event(seq: u64, kind: &str, data: serde_json::Value) -> ServerEvent {
-        ServerEvent::Event(json!({"jsonrpc": "2.0", "method": "event",
-            "params": {"seq": seq, "terminal": "t1", "type": kind, "data": data}}))
-    }
 
     fn peer_workspace(name: &str) -> Workspace {
         serde_json::from_value(json!({"key": "00000000-0000-0000-0000-0000000000A1", "folder": "/Users/d/web",
@@ -1196,58 +1140,5 @@ mod tests {
         let back = shown(Some(vec![peer_workspace("web")]), 0);
         assert_eq!(recording.take(&mut shell, back), Some(vec![]));
         assert_eq!(shell.spaces.len(), 2);
-    }
-
-    #[test]
-    fn server_events_become_agent_status_updates() {
-        let mut seen = 0;
-        let snapshot = ServerEvent::Snapshot(json!({"seq": 5, "terminals": [
-            {"address": "t1", "state": "live", "status": {"state": "working", "app": "claude", "msg": "m", "title": "t"}},
-            {"address": "t2", "state": "live"},
-            {"address": "t3", "state": "finished", "status": {"state": "done"}},
-            {"address": "t4", "state": "live", "status": {"state": "paused"}},
-        ]}));
-        assert_eq!(
-            statuses(&snapshot, &mut seen),
-            [
-                (
-                    "t1".into(),
-                    Update::server("working", "claude", "m", "t").unwrap()
-                ),
-                ("t2".into(), Update::Clear),
-            ]
-        );
-        let stale = event(5, "status", json!({"status": {"state": "done"}}));
-        assert!(statuses(&stale, &mut seen).is_empty());
-        let blocked = event(
-            6,
-            "status",
-            json!({"status": {"state": "blocked", "app": "codex", "msg": "Approve?"}}),
-        );
-        assert_eq!(
-            statuses(&blocked, &mut seen),
-            [(
-                "t1".into(),
-                Update::server("blocked", "codex", "Approve?", "").unwrap()
-            )]
-        );
-        let cleared = event(7, "status", json!({"status": null}));
-        assert_eq!(
-            statuses(&cleared, &mut seen),
-            [("t1".into(), Update::Clear)]
-        );
-        let gone = event(8, "finished", json!({}));
-        assert_eq!(statuses(&gone, &mut seen), [("t1".into(), Update::Clear)]);
-        assert!(statuses(&event(9, "labels", json!({})), &mut seen).is_empty());
-        let missed = ServerEvent::Event(
-            json!({"method": "missed", "params": {"seq": 20, "terminals": [
-            {"address": "t1", "state": "live", "status": {"state": "done"}}]}}),
-        );
-        assert_eq!(
-            statuses(&missed, &mut seen),
-            [("t1".into(), Update::server("done", "", "", "").unwrap())]
-        );
-        assert!(statuses(&event(20, "finished", json!({})), &mut seen).is_empty());
-        assert!(statuses(&ServerEvent::Disconnected, &mut seen).is_empty());
     }
 }

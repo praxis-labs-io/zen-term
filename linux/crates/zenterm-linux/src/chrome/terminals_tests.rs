@@ -1,0 +1,211 @@
+use super::*;
+use serde_json::json;
+
+fn event(seq: u64, kind: &str, data: Value) -> ServerEvent {
+    ServerEvent::Event(json!({"jsonrpc": "2.0", "method": "event",
+        "params": {"seq": seq, "terminal": "peer/t1", "type": kind, "data": data}}))
+}
+
+fn blocked() -> Report {
+    Report {
+        state: super::super::attention::AgentState::Blocked,
+        app: "claude".into(),
+        message: String::new(),
+        title: "Fix login".into(),
+    }
+}
+
+fn status(address: &str, report: Option<Report>, kept: bool) -> Status {
+    Status {
+        address: address.into(),
+        update: report.map_or(Update::Clear, Update::Report),
+        kept,
+    }
+}
+
+fn launch_snapshot() -> ServerEvent {
+    ServerEvent::Snapshot(json!({"seq": 5,
+    "machines": [{"id": "core-peer", "name": "peer", "state": "connected"}],
+    "terminals": [
+        {"address": "t1", "state": "live", "title": "drew@desk:~",
+         "foreground": {"name": "bash", "argv": ["/bin/bash"], "cwd": "/home/drew", "shell": true}},
+        {"address": "peer/t1", "state": "live", "title": "✳ Fix login - claude",
+         "status": {"state": "blocked", "app": "claude", "title": "Fix login"},
+         "foreground": {"name": "claude", "argv": ["claude"], "cwd": "/home/drew/web", "shell": false}},
+        {"address": "t3", "state": "finished", "status": {"state": "done"}},
+    ]}))
+}
+
+#[test]
+fn a_snapshot_keeps_every_terminals_status_title_and_folder_whether_or_not_a_pane_shows_it() {
+    let mut seen = 0;
+    let mut reports = TerminalReports::default();
+    let applied = reports.apply(read(&launch_snapshot(), &mut seen));
+    assert_eq!(seen, 5);
+    assert_eq!(applied.statuses, [status("peer/t1", Some(blocked()), true)]);
+    assert!(applied.renamed);
+    assert_eq!(reports.status("peer/t1"), Some(&blocked()));
+    let peer = reports.get("peer/t1").unwrap();
+    assert_eq!(peer.title, "✳ Fix login - claude");
+    assert_eq!(peer.foreground.as_ref().unwrap().cwd, "/home/drew/web");
+    assert_eq!(
+        reports.status("t3"),
+        None,
+        "a finished terminal has no status left"
+    );
+    assert_eq!(reports.get("t1").unwrap().title, "drew@desk:~");
+}
+
+#[test]
+fn live_events_change_one_terminal_and_a_stale_one_changes_nothing() {
+    let mut seen = 0;
+    let mut reports = TerminalReports::default();
+    reports.apply(read(&launch_snapshot(), &mut seen));
+    assert!(read(&event(5, "status", json!({"status": null})), &mut seen).is_empty());
+    let cleared = reports.apply(read(
+        &event(6, "status", json!({"status": null})),
+        &mut seen,
+    ));
+    assert_eq!(cleared.statuses, [status("peer/t1", None, false)]);
+    let titled = reports.apply(read(
+        &event(7, "title", json!({"title": "⠸ - Thinking - claude"})),
+        &mut seen,
+    ));
+    assert!(titled.renamed && titled.statuses.is_empty());
+    let peer = reports.get("peer/t1").unwrap();
+    assert_eq!(
+        peer.resting.as_deref(),
+        Some("✳ Fix login - claude"),
+        "a working title keeps the resting one"
+    );
+    let moved = json!({"name": "bash", "argv": ["bash"], "cwd": "/srv/api", "shell": true});
+    assert!(
+        reports
+            .apply(read(&event(8, "foreground", moved), &mut seen))
+            .renamed
+    );
+    assert_eq!(
+        reports
+            .get("peer/t1")
+            .unwrap()
+            .foreground
+            .as_ref()
+            .unwrap()
+            .cwd,
+        "/srv/api"
+    );
+    let again = json!({"name": "bash", "argv": ["bash"], "cwd": "/srv/api", "shell": true});
+    assert!(
+        !reports
+            .apply(read(&event(9, "foreground", again), &mut seen))
+            .renamed
+    );
+    assert!(read(&event(10, "labels", json!({})), &mut seen).is_empty());
+    assert!(read(&ServerEvent::Disconnected, &mut seen).is_empty());
+}
+
+#[test]
+fn a_finished_terminal_loses_its_status_and_a_removed_one_its_record() {
+    let mut seen = 0;
+    let mut reports = TerminalReports::default();
+    reports.apply(read(&launch_snapshot(), &mut seen));
+    let finished = reports.apply(read(&event(6, "finished", json!({})), &mut seen));
+    assert_eq!(finished.statuses, [status("peer/t1", None, false)]);
+    assert!(reports.get("peer/t1").unwrap().foreground.is_none());
+    reports.apply(read(&event(7, "removed", json!({})), &mut seen));
+    assert!(reports.get("peer/t1").is_none());
+}
+
+#[test]
+fn a_later_snapshot_drops_what_it_no_longer_lists() {
+    let mut seen = 0;
+    let mut reports = TerminalReports::default();
+    reports.apply(read(&launch_snapshot(), &mut seen));
+    let missed = ServerEvent::Event(
+        json!({"method": "missed", "params": {"seq": 20, "terminals": [
+        {"address": "t1", "state": "live", "status": {"state": "done"}}]}}),
+    );
+    let applied = reports.apply(read(&missed, &mut seen));
+    assert_eq!(seen, 20);
+    let done = Report {
+        state: super::super::attention::AgentState::Done,
+        app: String::new(),
+        message: String::new(),
+        title: String::new(),
+    };
+    assert_eq!(
+        applied.statuses,
+        [
+            status("peer/t1", None, true),
+            status("t1", Some(done), true)
+        ]
+    );
+    assert!(reports.get("peer/t1").is_none());
+    assert!(read(&event(20, "finished", json!({})), &mut seen).is_empty());
+}
+
+#[test]
+fn a_removed_machine_drops_its_terminals_and_a_renamed_one_moves_them() {
+    let machine = |name: &str, state: &str| {
+        ServerEvent::Event(
+            json!({"method": "event", "params": {"seq": 30, "type": "machine",
+            "data": {"id": "core-peer", "name": name, "state": state}}}),
+        )
+    };
+    let mut seen = 0;
+    let mut reports = TerminalReports::default();
+    reports.apply(read(&launch_snapshot(), &mut seen));
+    let renamed = reports.apply(read(&machine("build", "connected"), &mut seen));
+    assert_eq!(
+        renamed.statuses,
+        [status("build/t1", Some(blocked()), true)]
+    );
+    assert!(reports.get("peer/t1").is_none());
+    assert_eq!(reports.status("build/t1"), Some(&blocked()));
+    let removed = reports.apply(read(&machine("build", "removed"), &mut seen));
+    assert_eq!(removed.statuses, [status("build/t1", None, true)]);
+    assert!(reports.get("build/t1").is_none());
+    assert!(reports.get("t1").is_some());
+}
+
+#[test]
+fn a_status_kept_before_its_pane_appears_lists_its_agent_once_the_pane_does() {
+    use super::super::{attention::AgentState, sidebar, state::Machine};
+    use zenterm_core::layout::{LayoutDocument, Workspace};
+    let mut seen = 0;
+    let mut reports = TerminalReports::default();
+    let mut shell = Shell::load(
+        LayoutDocument {
+            workspaces: vec![],
+            core: None,
+        },
+        "/home/drew".into(),
+    );
+    let applied = reports.apply(read(&launch_snapshot(), &mut seen));
+    assert!(
+        applied
+            .statuses
+            .iter()
+            .all(|s| shell.pane_at(&s.address).is_none())
+    );
+    let peer: Workspace = serde_json::from_value(json!({"key": "00000000-0000-0000-0000-0000000000A1",
+        "folder": "/home/drew/web", "configured": false, "tabs": [{"key": "00000000-0000-0000-0000-0000000000B1",
+        "drawers": {}, "floats": [], "panes": {"leaf": {"terminal": "peer/t1"}}}]}))
+    .unwrap();
+    let machine = Machine {
+        id: "core-peer".into(),
+        name: "peer".into(),
+    };
+    shell.reconcile(Some(machine), vec![peer]);
+    let mut attention = AttentionTracker::default();
+    for (pane, update) in unshown(&shell, &reports, &attention) {
+        attention.adopt(pane, update, false);
+    }
+    let rows = sidebar::agents(&shell, &attention);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        (rows[0].state, rows[0].app.as_str()),
+        (AgentState::Blocked, "claude")
+    );
+    assert!(unshown(&shell, &reports, &attention).is_empty());
+}

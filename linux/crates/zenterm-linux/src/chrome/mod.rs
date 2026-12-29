@@ -11,6 +11,7 @@ mod smoke;
 mod split_view;
 pub mod state;
 pub mod store;
+pub mod terminals;
 #[cfg(test)]
 mod tests;
 mod window;

@@ -8,6 +8,7 @@ use super::{
     sidebar::Key,
     split_view,
     state::{Machine, Shell, Slot},
+    terminals::Fact,
 };
 use gtk4::{gdk, glib, prelude::*};
 use std::{
@@ -22,6 +23,14 @@ use zenterm_core::{
     theme::{ZEN_INK_NAME, ZEN_PAPER_NAME},
 };
 use zenterm_ghostty::GhosttyWidget;
+
+fn reported(state: &str, app: &str, message: &str, title: &str) -> Fact {
+    let report = match Update::server(state, app, message, title) {
+        Some(Update::Report(report)) => Some(report),
+        _ => None,
+    };
+    Fact::Status("smoke".into(), report)
+}
 
 fn active(ui: &Window) -> GhosttyWidget {
     let s = ui.shell.borrow();
@@ -189,8 +198,7 @@ pub fn start(
                     remote = page.focus;
                     page.terminals.get_mut(&remote).unwrap().terminal = Some("smoke".into());
                     drop(shell);
-                    let blocked = Update::server("blocked", "agent", "Approve?", "").unwrap();
-                    ui.server_status("smoke", blocked);
+                    ui.server_facts(vec![reported("blocked", "agent", "Approve?", "")]);
                     let last = recorder.0.borrow().last().cloned();
                     expect("background tab notice", last == Some(Sent::Notice(remote)))?
                 }
@@ -401,8 +409,7 @@ pub fn start(
                     expect("agent jump", there && shell.page().focus == jump)?;
                     drop(shell);
                     first.feed_output(b"\x1b]2;nvim notes.md\x07");
-                    let working = Update::server("working", "claude", "", "Index the notes");
-                    ui.server_status("smoke", working.unwrap())
+                    ui.server_facts(vec![reported("working", "claude", "", "Index the notes")])
                 }
                 24 => {
                     let views = ui.views.borrow();

@@ -130,6 +130,20 @@ pub struct AttentionTracker {
 
 impl AttentionTracker {
     pub fn ingest(&mut self, pane: i64, update: Update, watched: bool) -> Change {
+        self.take(pane, update, watched, true)
+    }
+
+    /// Takes a report the server kept from before this app saw it, as the Mac does: a turn end raises no notice
+    /// unless the pane was seen working, and a block still does.
+    pub fn adopt(&mut self, pane: i64, update: Update, watched: bool) -> Change {
+        let seen_working = self
+            .agents
+            .get(&pane)
+            .is_some_and(|agent| agent.report.state == AgentState::Working);
+        self.take(pane, update, watched, seen_working)
+    }
+
+    fn take(&mut self, pane: i64, update: Update, watched: bool, turn_ends_alert: bool) -> Change {
         let before = self.shown(pane);
         let was_unread = self.unread(pane);
         let Update::Report(report) = update else {
@@ -140,7 +154,8 @@ impl AttentionTracker {
             };
         };
         let entered = self.agents.get(&pane).map(|a| a.report.state) != Some(report.state);
-        let unread = !watched && report.state.alerts() && (entered || was_unread);
+        let alerts = report.state.alerts() && (turn_ends_alert || !report.state.ends_turn());
+        let unread = !watched && alerts && (entered || was_unread);
         let signal = if unread && entered {
             Some(Signal::Notify(notice(pane, &report)))
         } else if was_unread && !unread {
@@ -428,5 +443,23 @@ mod tests {
         assert_eq!(Update::surface(&event(State::Clear)), Some(Update::Clear));
         assert_eq!(Update::surface(&Event::Focus(true)), None);
         assert_eq!(Update::server("paused", "", "", ""), None);
+    }
+
+    #[test]
+    fn a_kept_turn_end_raises_no_notice_unless_the_pane_was_seen_working_and_a_kept_block_does() {
+        let mut tracker = AttentionTracker::default();
+        assert!(!notified(&tracker.adopt(
+            1,
+            report(AgentState::Done),
+            false
+        )));
+        assert_eq!(tracker.shown(1), AgentState::Idle);
+        assert!(notified(&tracker.adopt(
+            2,
+            report(AgentState::Blocked),
+            false
+        )));
+        tracker.ingest(3, report(AgentState::Working), false);
+        assert!(notified(&tracker.adopt(3, report(AgentState::Done), false)));
     }
 }
