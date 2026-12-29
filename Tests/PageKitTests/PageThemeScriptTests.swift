@@ -89,6 +89,35 @@ struct PageThemeScriptTests {
         #expect(adopted == ":root { --zen-a: 1; }")
     }
 
+    private func startFile(at path: String, as contentType: String) {
+        run(Self.document)
+        run("location.pathname = '\(path)'; document.contentType = '\(contentType)';")
+        run(PageThemeScript.userScript(theme: ["--zen-a": "1"], base: "BASE", file: "FILE").source)
+    }
+
+    @Test(arguments: [
+        ("/a.png", "image/png"), ("/a.svg", "image/svg+xml"), ("/a.mp4", "video/mp4"), ("/a.wav", "audio/wav"),
+        ("/a.txt", "text/plain"), ("/a.json", "application/json"),
+    ])
+    func aFileShownOnItsOwnTakesTheFileSheet_andKeepsItThroughTheLoad(_ path: String, _ contentType: String) {
+        startFile(at: path, as: contentType)
+        #expect(adopted == ":root { --zen-a: 1; }|FILE")
+
+        run("document.adoptedStyleSheets = []; listeners.load();")
+
+        #expect(adopted == ":root { --zen-a: 1; }|FILE")
+    }
+
+    @Test(arguments: [
+        ("/a.html", "text/html"), ("/a.xhtml", "application/xhtml+xml"), ("/a.xml", "text/xml"),
+        ("/a.md", "text/plain"), ("/a.pdf", "application/pdf"),
+    ])
+    func aWrittenPageOrRenderedMarkdownTakesNoFileSheet(_ path: String, _ contentType: String) {
+        startFile(at: path, as: contentType)
+
+        #expect(adopted == ":root { --zen-a: 1; }")
+    }
+
     @Test func aDocumentWithNoThemeIgnoresANewOne() {
         run(Self.document)
         run("{ const values = { '--zen-a': '2' }; \(PageThemeScript.applies) }")

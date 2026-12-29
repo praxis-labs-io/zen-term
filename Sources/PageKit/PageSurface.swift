@@ -104,15 +104,18 @@ public final class PageSurface: NSObject, ServedPage {
     /// A page that saves its downloads in `downloadsFolder`, the user's Downloads folder unless given. `folders`
     /// serves the folder of a file the page loads; without one, a file loads as a file URL. With `markdown`, a
     /// Markdown file renders; without it, it shows as text. A served page that declares
-    /// `<meta name="zen-theme" content="base">` takes `baseStylesheet`. With `favicons`, a site's page finds its favicon.
+    /// `<meta name="zen-theme" content="base">` takes `baseStylesheet`, and a served image, video, sound or
+    /// text file takes `fileStylesheet`. With `favicons`, a site's page finds its favicon.
     public init(
         downloadsFolder: URL? = nil, folders: PageFolderServer? = nil, markdown: PageMarkdown? = nil,
-        baseStylesheet: String? = nil, favicons: PageFavicons? = nil, agentID: String? = nil
+        baseStylesheet: String? = nil, fileStylesheet: String? = nil, favicons: PageFavicons? = nil,
+        agentID: String? = nil
     ) {
         self.agentID = agentID
         self.downloadsFolder =
             downloadsFolder ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Downloads")
-        userScripts = PageUserScripts(markdown: markdown, baseStylesheet: baseStylesheet)
+        userScripts = PageUserScripts(
+            markdown: markdown, baseStylesheet: baseStylesheet, fileStylesheet: fileStylesheet)
         servedFolderSet = PageServedFolders(server: folders)
         faviconFinder = PageFaviconFinder(favicons)
         downloadSaver = PageDownloadSaver(into: self.downloadsFolder)

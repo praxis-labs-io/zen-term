@@ -987,6 +987,7 @@ final class TabController: NSObject {
     func restoredScratchPage(_ stored: LayoutDocument.Page, in folder: URL?, record: PaneRecord) -> PaneInTransit {
         let page = PageSurface(
             folders: paneCanvas.pageFolders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base,
+            fileStylesheet: PageTheme.file,
             favicons: paneCanvas.pageFavicons, agentID: stored.agentID)
         page.delegate = self
         let token = NavRegistry.shared.mintToken(restoring: stored.token)
@@ -1226,6 +1227,7 @@ final class TabController: NSObject {
     ) -> Int {
         let page = PageSurface(
             folders: paneCanvas.pageFolders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base,
+            fileStylesheet: PageTheme.file,
             favicons: paneCanvas.pageFavicons, agentID: launch.agentID)
         page.delegate = self
         let token = registerDrawerToken(edge, restoring: stored?.token)

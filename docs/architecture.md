@@ -534,7 +534,9 @@ scroll offset after it, since drawing changes the page's height.
 to a file under a served folder, or that renders Markdown, so a dev server's or a site's page gets
 none. A page that declares `<meta name="zen-theme" content="base">` also adopts
 `Resources/page/base.css`, which reads only `--zen-*` variables and sits in a cascade layer so the
-page's own rules win. A page host's `reapplyTheme`, a pane's `PanelHostView` or a float's overlay,
+page's own rules win. An image, video, sound or text file served on its own adopts
+`Resources/page/file.css` instead, by the type the server sent (`PageThemeScript.showsFile`): the theme's
+background, centered. WebKit draws a PDF itself, so its page takes none. A page host's `reapplyTheme`, a pane's `PanelHostView` or a float's overlay,
 sets `theme`, which restyles the shown page in place and replaces the user script for later loads.
 Each commit applies `theme` again, since a page Back restores from WebKit's page cache runs no user script.
 
