@@ -889,3 +889,52 @@ fn a_workspace_this_server_starts_to_hold_leaves_the_machine_that_showed_it() {
     assert!(s.spaces.iter().all(|space| space.machine.is_none()));
     assert_eq!(s.workspaces_of(Some("core-air")), []);
 }
+
+#[test]
+fn chrome_icons_are_bundled_lucide_strokes_and_no_system_icon_is_named() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let manifest = fs::read_to_string(root.join("icons.gresource.xml")).unwrap();
+    let bundled: Vec<&str> = manifest
+        .split("<file preprocess=\"xml-stripblanks\">")
+        .skip(1)
+        .map(|rest| rest.split_once("</file>").unwrap().0)
+        .collect();
+    let mut on_disk: Vec<String> = fs::read_dir(root.join("icons"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    on_disk.sort();
+    assert_eq!(
+        bundled, on_disk,
+        "every icon file is bundled, and only those"
+    );
+    for name in &bundled {
+        let svg = fs::read_to_string(root.join("icons").join(name)).unwrap();
+        for attr in [
+            "viewBox=\"0 0 24 24\"",
+            "fill=\"none\"",
+            "stroke=\"currentColor\"",
+            "stroke-width=\"1.75\"",
+            "stroke-linecap=\"round\"",
+            "stroke-linejoin=\"round\"",
+        ] {
+            assert!(svg.contains(attr), "{name} lacks {attr}");
+        }
+    }
+    let quoted = concat!("-sym", "bolic\"");
+    let mut named = Vec::new();
+    for entry in fs::read_dir(root.join("src/chrome")).unwrap() {
+        let source = fs::read_to_string(entry.unwrap().path()).unwrap();
+        for (at, _) in source.match_indices(quoted) {
+            let start = source[..at].rfind('"').unwrap() + 1;
+            named.push(source[start..at + quoted.len() - 1].to_string());
+        }
+    }
+    assert!(named.len() >= bundled.len(), "{named:?}");
+    for icon in named {
+        assert!(
+            bundled.contains(&format!("{icon}.svg").as_str()),
+            "{icon} is not a bundled zen icon"
+        );
+    }
+}

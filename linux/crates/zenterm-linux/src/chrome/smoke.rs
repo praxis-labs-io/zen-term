@@ -41,6 +41,13 @@ fn capture(window: &gtk4::ApplicationWindow, path: &str) -> Result<(), String> {
         .save_to_png(path)
         .map_err(|e| e.to_string())
 }
+fn zoom_icon(ui: &Window) -> String {
+    let s = ui.shell.borrow();
+    let zoom = ui.views.borrow()[&s.space().active()].panes[&s.page().focus]
+        .zoom
+        .clone();
+    zoom.icon_name().map(String::from).unwrap_or_default()
+}
 fn role(dot: Option<gtk4::Box>) -> Option<&'static str> {
     let dot = dot.filter(|dot| dot.is_mapped())?;
     AgentState::ROLES
@@ -284,7 +291,21 @@ pub fn start(
                     ui.theme(ZEN_INK_NAME);
                     ui.toggle(Slot::Scratch)
                 }
-                15 => {
+                15 => ui.run(KeyAction::Command(C::ToggleFocusMode)),
+                16 => {
+                    expect("Focus Mode", ui.shell.borrow().page().zoom)?;
+                    expect(
+                        "collapse icon in Focus Mode",
+                        zoom_icon(&ui) == "zen-minimize-symbolic",
+                    )?;
+                    capture(&window, &path.replace(".png", "-focus.png"))?;
+                    ui.run(KeyAction::Command(C::ToggleFocusMode))
+                }
+                17 => {
+                    expect(
+                        "expand icon out of Focus Mode",
+                        zoom_icon(&ui) == "zen-maximize-symbolic",
+                    )?;
                     let canvas = ui.rect();
                     let unseen = KeyAction::Command(C::NewWorkspace);
                     ui.shell.borrow_mut().dispatch(unseen, canvas);
@@ -307,7 +328,7 @@ pub fn start(
                     entry.set_text("Renamed");
                     entry.emit_activate()
                 }
-                16 => {
+                18 => {
                     let name = ui.shell.borrow().space().workspace.pinned_name.clone();
                     expect("workspace renamed", name.as_deref() == Some("Renamed"))?;
                     expect("rename closed", ui.renaming.borrow().is_none())?;
@@ -335,10 +356,10 @@ pub fn start(
                     ui.refresh();
                     expect("peer workspace", ui.rows.borrow().len() == 3)?
                 }
-                17 => {
+                19 => {
                     capture(&window, &path)?;
                     println!(
-                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok rename=menu,inline themes=paper,ink layout=roundtrip saved={path}",
+                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok focus_icon=minimize,maximize rename=menu,inline themes=paper,ink layout=roundtrip saved={path}",
                         first.total_frames(),
                         first.presented_dmabuf(),
                         recorder
