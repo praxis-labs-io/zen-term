@@ -11,6 +11,7 @@
 3 Tests/IntegrationTests/App/MarkdownPageTests.swift
 2 Tests/IntegrationTests/App/OrphanPlacerTests.swift
 11 Tests/IntegrationTests/App/PageAddressListTests.swift
+2 Tests/IntegrationTests/App/RemoteFileOpenerShellTests.swift
 5 Tests/IntegrationTests/App/RepoPickerStatusRefreshTests.swift
 1 Tests/IntegrationTests/App/RepoPickerWorktreeChurnTests.swift
 6 Tests/IntegrationTests/App/ServedPageTests.swift
