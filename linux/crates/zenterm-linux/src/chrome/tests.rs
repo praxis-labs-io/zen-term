@@ -839,23 +839,36 @@ fn the_right_drawer_opens_to_the_configured_fraction_and_resizes_from_its_left_e
     s.page_mut().resize_right(240., 1200.);
     assert!((width(&s) - 360.).abs() < 1e-9);
     s.page_mut().resize_right(-5000., 1200.);
-    assert_eq!(s.page().right_ratio, 0.9);
+    assert_eq!(s.page().right_ratio, Some(0.9));
     assert_eq!(width(&s), 1200. - GAP - PaneFloor::WIDTH);
     s.page_mut().resize_right(5000., 1200.);
-    assert_eq!(s.page().right_ratio, 0.1);
+    assert_eq!(s.page().right_ratio, Some(0.1));
     assert_eq!(width(&s), PaneFloor::WIDTH);
     s.page_mut().resize_right(10., 0.);
-    assert_eq!(s.page().right_ratio, 0.1);
+    assert_eq!(s.page().right_ratio, Some(0.1));
 
     let mut config = s.config.clone();
     config.right_drawer_fraction = 0.5;
     s.configure(config, TerminalTheme::zen_ink());
     run(&mut s, C::ToggleRightDrawer);
     run(&mut s, C::ToggleRightDrawer);
-    assert_eq!(s.page().right_ratio, 0.1);
+    assert_eq!(s.page().right_ratio, Some(0.1));
     run(&mut s, C::NewTab);
     run(&mut s, C::ToggleRightDrawer);
-    assert_eq!(s.page().right_ratio, 0.5);
+    assert_eq!(s.page().right_ratio, Some(0.5));
+
+    let saved = s.snapshot();
+    let mut restored = Shell::load(saved, "/work".into());
+    let mut config = restored.config.clone();
+    config.right_drawer_fraction = 0.6;
+    restored.configure(config, TerminalTheme::zen_ink());
+    assert_eq!(restored.page().right_ratio, None);
+    restored.size_new_drawers();
+    let sized = restored.spaces[0]
+        .pages
+        .values()
+        .map(|page| page.right_ratio);
+    assert_eq!(sized.collect::<Vec<_>>(), [Some(0.6), Some(0.6)]);
 }
 
 #[test]

@@ -93,8 +93,7 @@ impl Shell {
 
     /// Lists every machine again when the filter hides the selected workspace.
     pub fn show_selected(&mut self) {
-        let visible = self.visible();
-        if !visible.is_empty() && !visible.contains(&self.selected) {
+        if !self.visible().contains(&self.selected) {
             self.filter = MachineFilter::All
         }
     }
@@ -157,13 +156,14 @@ fn rank(state: AgentState) -> u8 {
 pub fn agents(shell: &Shell, attention: &AttentionTracker) -> Vec<AgentRow> {
     let mut by_token = HashMap::new();
     let mut parent_token = HashMap::new();
-    for page in shell.spaces.iter().flat_map(|space| space.pages.values()) {
-        for (&pane, terminal) in &page.terminals {
+    for space in &shell.spaces {
+        let machine = space.machine.as_ref().map(|machine| machine.id.as_str());
+        for (&pane, terminal) in space.pages.values().flat_map(|page| &page.terminals) {
             if let Some(token) = terminal.pane {
-                by_token.insert(token, pane);
+                by_token.insert((machine, token), pane);
             }
             if let Some(parent) = terminal.record.as_ref().and_then(|record| record.parent) {
-                parent_token.insert(pane, parent);
+                parent_token.insert(pane, (machine, parent));
             }
         }
     }
@@ -254,6 +254,13 @@ const MAX_LEVEL: usize = 2;
 pub enum Entry {
     Workspace(usize),
     Agent(i64),
+}
+
+/// Where the cursor at `cursor` of `before` sits in `after`: on the same row when it is still listed.
+pub fn follow(cursor: usize, before: &[Entry], after: &[Entry]) -> usize {
+    let held = before.get(cursor);
+    let moved = held.and_then(|entry| after.iter().position(|next| next == entry));
+    moved.unwrap_or(cursor.min(after.len().saturating_sub(1)))
 }
 
 /// The rows the keyboard cursor moves over, top to bottom.
@@ -399,6 +406,8 @@ mod tests {
         assert_eq!(shell.filter, MachineFilter::All);
         chord(&mut shell, "alt+shift+2");
         assert_eq!(shell.filter, MachineFilter::Peer("core-desk".into()));
+        chord(&mut shell, "alt+shift+0");
+        assert_eq!(shell.filter, MachineFilter::All);
     }
 
     #[test]
@@ -492,6 +501,46 @@ mod tests {
         assert_eq!(rows.last().unwrap().state, AgentState::Idle);
         attention.ingest(site, Update::Clear, false);
         assert_eq!(agents(&shell, &attention).len(), 3);
+    }
+
+    #[test]
+    fn the_cursor_stays_on_its_agent_when_a_report_reorders_the_list() {
+        let (shell, mut attention, [lead, _, site, film]) = working_agents();
+        let before = entries(&shell, &agents(&shell, &attention));
+        let cursor = before.iter().position(|e| *e == Entry::Agent(site));
+        attention.ingest(film, report(AgentState::Blocked, "pi", ""), false);
+        let after = entries(&shell, &agents(&shell, &attention));
+        assert_eq!(after[5], Entry::Agent(film));
+        let moved = follow(cursor.unwrap(), &before, &after);
+        assert_eq!(after[moved], Entry::Agent(site));
+        attention.ingest(site, Update::Clear, false);
+        let gone = entries(&shell, &agents(&shell, &attention));
+        assert_eq!(follow(moved, &after, &gone), 7);
+        assert_eq!(follow(0, &after, &gone), 0);
+        assert_eq!(gone[6], Entry::Agent(lead));
+    }
+
+    #[test]
+    fn a_helper_never_lists_under_another_machines_agent() {
+        let (mut shell, mut attention, [_, _, _, film]) = working_agents();
+        let page = shell.spaces[3].pages.values_mut().next().unwrap();
+        page.terminals.get_mut(&film).unwrap().record = Some(Record {
+            name: None,
+            parent: Some(31),
+            outlives_parent: false,
+        });
+        attention.ingest(film, report(AgentState::Working, "pi", ""), false);
+        let rows = agents(&shell, &attention);
+        assert!(rows.iter().any(|row| row.pane == film && row.level == 0));
+    }
+
+    #[test]
+    fn closing_a_filtered_machines_last_workspace_lists_every_machine() {
+        let mut shell = shell();
+        run(&mut shell, Action::SelectMachine(2));
+        command(&mut shell, C::CloseWorkspace);
+        assert_eq!(shell.filter, MachineFilter::All);
+        assert_eq!(listed(&shell).len(), 4);
     }
 
     #[test]

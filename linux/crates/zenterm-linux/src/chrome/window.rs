@@ -355,7 +355,7 @@ impl Window {
     pub fn present(&self) {
         self.window().present()
     }
-    fn window(&self) -> gtk4::ApplicationWindow {
+    pub(super) fn window(&self) -> gtk4::ApplicationWindow {
         self.window.upgrade().unwrap()
     }
     fn reload(&self) {
@@ -608,6 +608,7 @@ impl Window {
             let tab = button(self, &name, &name, move |ui| {
                 let mut s = ui.shell.borrow_mut();
                 let index = s.selected;
+                s.sidebar_cursor = None;
                 s.spaces[index].tabs.select(id);
                 drop(s);
                 ui.refresh()
@@ -625,7 +626,10 @@ impl Window {
     }
     fn render(self: &Rc<Self>) -> Result<(), String> {
         self.cancel_rename();
-        self.shell.borrow_mut().show_selected();
+        let mut shell = self.shell.borrow_mut();
+        shell.show_selected();
+        shell.size_new_drawers();
+        drop(shell);
         let s = self.shell.borrow();
         self.nav(&s);
         let mut views = self.views.borrow_mut();
@@ -923,7 +927,8 @@ impl Window {
                 return glib::Propagation::Proceed;
             };
             let editing = RootExt::focus(&ui.window()).is_some_and(|w| w.is::<gtk4::Editable>());
-            let in_sidebar = ui.shell.borrow().sidebar_cursor.is_some() && !editing;
+            let listed = ui.rows.borrow().len() + ui.agent_rows.borrow().len() > 0;
+            let in_sidebar = ui.shell.borrow().sidebar_cursor.is_some() && listed && !editing;
             let action = lookup(keys, code, flags, &ui.shell.borrow().keymap);
             let bare = (flags & gtk4::accelerator_get_default_mod_mask()).is_empty();
             if let Some(key) =

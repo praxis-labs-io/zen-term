@@ -12,7 +12,7 @@ use zenterm_core::{
 
 // The Mac's `bottom-drawer-fraction` default and the bounds a hand resize keeps the ratio in.
 pub const BOTTOM_DRAWER_RATIO: f64 = 0.28;
-// The Mac's `right-drawer-fraction` default, for a right drawer no toggle opened.
+// The Mac's `right-drawer-fraction` default, for a right drawer the shell has not sized yet.
 pub const RIGHT_DRAWER_RATIO: f64 = 0.30;
 pub const DRAWER_RATIO_RANGE: (f64, f64) = (0.1, 0.9);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,8 +46,8 @@ pub struct Page {
     pub gap: f64,
     /// The bottom drawer's share of the tab's height.
     pub bottom_ratio: f64,
-    /// The right drawer's share of the tab's width.
-    pub right_ratio: f64,
+    /// The right drawer's share of the tab's width, once the tab has held one.
+    pub right_ratio: Option<f64>,
 }
 
 #[derive(PartialEq, Eq, Hash)]
@@ -157,7 +157,7 @@ impl Page {
             focus,
             gap,
             bottom_ratio: BOTTOM_DRAWER_RATIO,
-            right_ratio: RIGHT_DRAWER_RATIO,
+            right_ratio: None,
         }
     }
     fn pane_ids(&self) -> Vec<i64> {
@@ -270,21 +270,13 @@ impl Page {
             }
         }
     }
-    // A right drawer this opens for the first time takes `right` as its share of the tab's width.
-    fn toggle(&mut self, slot: Slot, ids: &mut Ids, folder: &str, right: f64) {
+    fn toggle(&mut self, slot: Slot, ids: &mut Ids, folder: &str) {
         let i = slot as usize;
-        let id = match self.panels[i] {
-            Some(id) => id,
-            None => {
-                let id = ids.next();
-                self.terminals.insert(id, terminal(folder));
-                self.panels[i] = Some(id);
-                if slot == Slot::Right {
-                    self.right_ratio = right
-                }
-                id
-            }
-        };
+        let id = *self.panels[i].get_or_insert_with(|| {
+            let id = ids.next();
+            self.terminals.insert(id, terminal(folder));
+            id
+        });
         self.zoom = false;
         self.shown[i] = !self.shown[i];
         if self.shown[i] {
@@ -304,7 +296,8 @@ impl Page {
     pub fn resize_right(&mut self, delta: f64, width: f64) {
         if width > 0. {
             let (low, high) = DRAWER_RATIO_RANGE;
-            self.right_ratio = (self.right_ratio - delta / width).clamp(low, high);
+            let ratio = self.right_ratio.unwrap_or(RIGHT_DRAWER_RATIO);
+            self.right_ratio = Some((ratio - delta / width).clamp(low, high));
         }
     }
     /// True when no pane sits left of the focused one in a tab whose canvas is `rect`.
@@ -854,12 +847,11 @@ impl Shell {
         let visible = self.visible();
         let shown = visible.iter().position(|&index| index == self.selected);
         let gap = self.gap();
-        let right = self.config.right_drawer_fraction;
         let s = &mut self.spaces[self.selected];
         let id = s.active();
         let page = s.pages.get_mut(&id).unwrap();
         let at_left_edge = page.at_left_edge(rect);
-        let mut toggle = |slot| page.toggle(slot, &mut self.ids, &s.workspace.folder, right);
+        let mut toggle = |slot| page.toggle(slot, &mut self.ids, &s.workspace.folder);
         match action {
             Action::SelectWorkspace(n) => {
                 if let Some(&index) = (n as usize).checked_sub(1).and_then(|n| visible.get(n)) {
@@ -959,6 +951,16 @@ impl Shell {
             _ => return Effect::Host(action),
         }
         self.show_selected();
+        self.size_new_drawers();
         Effect::Render
+    }
+    /// Gives each right drawer that has no size yet the config's `right-drawer-fraction`.
+    pub fn size_new_drawers(&mut self) {
+        let fraction = self.config.right_drawer_fraction;
+        for page in self.spaces.iter_mut().flat_map(|s| s.pages.values_mut()) {
+            if page.panels[Slot::Right as usize].is_some() {
+                page.right_ratio.get_or_insert(fraction);
+            }
+        }
     }
 }

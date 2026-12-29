@@ -140,11 +140,22 @@ impl Window {
         if *self.agents.borrow() == agents {
             return;
         }
+        let before = sidebar::entries(&shell, &self.agents.borrow());
+        let after = sidebar::entries(&shell, &agents);
         let cursor = shell.sidebar_cursor;
+        let cursor = cursor.map(|cursor| sidebar::follow(cursor, &before, &after));
         drop(shell);
+        if let Ok(mut shell) = self.shell.try_borrow_mut() {
+            shell.sidebar_cursor = cursor
+        }
+        let focused = RootExt::focus(&self.window());
+        let held = self.agent_rows.borrow().iter().any(|row| {
+            let row = row.upcast_ref::<gtk4::Widget>();
+            focused.as_ref() == Some(row)
+        });
         let above = self.rows.borrow().len();
         self.draw_agents(agents, cursor, above);
-        if cursor.is_some() {
+        if held {
             self.grab()
         }
     }

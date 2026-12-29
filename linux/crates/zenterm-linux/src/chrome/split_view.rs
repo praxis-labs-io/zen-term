@@ -1,7 +1,7 @@
 use super::{
     dnd::{self, Hover, Shape},
     pane_view::PaneView,
-    state::{Page, Slot},
+    state::{Page, RIGHT_DRAWER_RATIO, Slot},
     window::Window,
 };
 use gtk4::{gdk, prelude::*};
@@ -43,7 +43,7 @@ impl Layout {
             mark: None,
             gap: page.gap,
             bottom_ratio: page.bottom_ratio,
-            right_ratio: page.right_ratio,
+            right_ratio: page.right_ratio.unwrap_or(RIGHT_DRAWER_RATIO),
         }
     }
     fn docked(&self, slot: Slot) -> bool {
