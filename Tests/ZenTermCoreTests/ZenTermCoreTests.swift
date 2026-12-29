@@ -33,4 +33,23 @@ struct ZenTermCoreTests {
         let line = try controlWireCanonicalLine(json: Data(#"{"b":1,"a":"/x/y"}"#.utf8))
         #expect(String(decoding: line, as: UTF8.self) == "{\"a\":\"/x/y\",\"b\":1}\n")
     }
+
+    @Test func managedFileWritesAndRefusalsRoundTripAcrossUniFFI() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("zenterm-core-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let contents = Data([0x00, 0xFF, 0x0A])
+
+        let written = try writeManagedFile(
+            home: home.path, namespace: "comparisons", folders: ["one"], name: "page.html", contents: contents)
+
+        #expect(zentermHome(home: home.path).map { "\($0)/comparisons/one/page.html" } == written)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: written)) == contents)
+        #expect(throws: ManagedFileError.InvalidComponent(component: "..")) {
+            try writeManagedFile(home: home.path, namespace: "..", folders: [], name: "page.html", contents: contents)
+        }
+        #expect(throws: ManagedFileError.HomeUnavailable(home: "")) {
+            try writeManagedFile(home: "", namespace: "comparisons", folders: [], name: "page.html", contents: contents)
+        }
+    }
 }
