@@ -900,3 +900,19 @@ fn a_float_docks_once_its_server_lets_it_outlive_its_parent_and_moves_back() {
     assert!(ended["message"].as_str().unwrap().contains("has ended"));
     assert!(outlives(&rig, 31));
 }
+
+#[test]
+fn a_float_joins_its_tab_only_on_the_machine_it_runs_on() {
+    let mut rig = rig_with_a_peer();
+    let own = tabs(&rig.view())[0]["key"].clone();
+    let labels = json!({"zen.place": "float", "zen.tab": own, "zen.parent": "t1"});
+    rig.zen_terminal("air/t8", 41, labels);
+    rig.ok("pane.place", json!({"pane": "air/t8"}));
+    let floats = |rig: &Rig| {
+        let world = rig.world.lock().unwrap();
+        let pages = world.shell.spaces.iter().flat_map(|s| s.pages.values());
+        pages.map(|page| page.float_panes().count()).sum::<usize>()
+    };
+    assert_eq!(floats(&rig), 0);
+    assert_eq!(tabs(&rig.view()).len(), 2);
+}

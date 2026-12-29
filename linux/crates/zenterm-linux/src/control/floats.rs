@@ -56,20 +56,24 @@ fn binding(sc: &Scene, at: At) -> (i64, Option<String>) {
     (token.unwrap_or(at.pane), address)
 }
 
-/// Adds a hidden float pane to the tab whose key is `tab_key`, showing what `leaf` gives for its workspace's folder,
-/// or answers `None` when no open tab has that key.
+/// Adds a hidden float pane to the tab whose key is `tab_key` in a workspace on the machine named `machine`, `None`
+/// for this server, showing what `leaf` gives for its workspace's folder. Answers `None` when no such tab is open.
 pub fn place(
     sc: &mut Scene,
     tab_key: &str,
+    machine: Option<&str>,
     leaf: impl Fn(&str) -> Terminal,
     focus: bool,
 ) -> Option<At> {
     let at = sc.panes().into_iter().find(|at| {
-        sc.page(*at)
-            .tab
-            .key
-            .to_string()
-            .eq_ignore_ascii_case(tab_key)
+        let on = sc.shell.spaces[at.space].machine.as_ref();
+        on.map(|m| m.name.as_str()) == machine
+            && sc
+                .page(*at)
+                .tab
+                .key
+                .to_string()
+                .eq_ignore_ascii_case(tab_key)
     })?;
     let folder = sc.shell.spaces[at.space].workspace.folder.clone();
     let id = sc.shell.mint();

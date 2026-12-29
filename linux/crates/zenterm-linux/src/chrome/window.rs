@@ -2,6 +2,7 @@ use super::{
     attention::{AgentState, AttentionTracker, Change, Signal, Update},
     css,
     dnd::{self, Payload},
+    floats::Ending,
     notify::{DesktopNotifier, NotificationSink, Recorder},
     palette::{self, Kind, Palette},
     pane_view::{self, PaneHost, Preview},
@@ -717,8 +718,11 @@ impl Window {
         let watched = active && self.shell.borrow().page().focus == pane;
         let had_agent = self.attention.borrow().report(pane).is_some();
         let change = self.attention.borrow_mut().ingest(pane, update, watched);
-        if had_agent && self.attention.borrow().report(pane).is_none() {
-            self.close_floats_without_agents(None)
+        let ended = self.shell.borrow().token_on(pane);
+        if let Some(ended) =
+            ended.filter(|_| had_agent && self.attention.borrow().report(pane).is_none())
+        {
+            self.close_floats_without_agents(Ending::Agent(&ended))
         }
         let shown = change.shown;
         self.signal(change);

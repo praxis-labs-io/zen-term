@@ -1,5 +1,6 @@
 use super::{
     dnd::{BAR, BarDrop, Chip, Payload, REACH, Shape, Target, bar_drop},
+    floats::Ending,
     split_view,
     state::{Effect, Machine, Reconciled, Shell, Slot},
     store::{LayoutStore, LocalStore, settings},
@@ -1257,17 +1258,23 @@ fn a_docked_float_tiles_at_the_layouts_end_and_outlives_its_parent() {
 fn a_float_closes_once_no_agent_runs_at_or_above_its_parent() {
     let (mut s, agent, float) = agent_shell();
     assert!(
-        s.floats_without_agents(None, |pane| pane == agent)
+        s.floats_without_agents(Ending::Agent(&(None, 1)), |pane| pane == agent)
             .is_empty()
     );
-    assert_eq!(s.floats_without_agents(None, |_| false), [float]);
+    assert_eq!(
+        s.floats_without_agents(Ending::Agent(&(None, 1)), |_| false),
+        [float]
+    );
     let elsewhere = std::collections::HashSet::from([(None, 9)]);
     assert!(
-        s.floats_without_agents(Some(&elsewhere), |_| false)
+        s.floats_without_agents(Ending::Closed(&elsewhere), |_| false)
             .is_empty()
     );
     let parent = std::collections::HashSet::from([(None, 1)]);
-    assert_eq!(s.floats_without_agents(Some(&parent), |_| false), [float]);
+    assert_eq!(
+        s.floats_without_agents(Ending::Closed(&parent), |_| false),
+        [float]
+    );
     s.close_floats(&[float]);
     assert!(!s.page().terminals.contains_key(&float));
     assert_eq!(s.workspaces_of(None)[0].tabs[0].floats.len(), 1);

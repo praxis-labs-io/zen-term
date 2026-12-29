@@ -154,7 +154,11 @@ impl Inner {
             let (width, height) = self.unshown.get()?;
             self.widget.fit_grid_unallocated(width, height)
         };
-        let fit = self.widget.fit_grid().or_else(unshown);
+        let fit = if self.widget.is_mapped() {
+            self.widget.fit_grid().or_else(unshown)
+        } else {
+            unshown().or_else(|| self.widget.fit_grid())
+        };
         let fit = fit.map_or(Grid::default(), |fit| Grid {
             columns: fit.0,
             rows: fit.1,

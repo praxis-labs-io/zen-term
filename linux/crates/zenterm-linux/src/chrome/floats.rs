@@ -21,6 +21,15 @@ pub enum DockRefusal {
 /// A pane by the machine its workspace runs on, `None` for this server's, and its token there.
 pub type TokenOn = (Option<String>, i64);
 
+/// What took agents away from the floats under them.
+#[derive(Clone, Copy, Debug)]
+pub enum Ending<'a> {
+    /// The agent in this pane exited, and the pane stays.
+    Agent(&'a TokenOn),
+    /// These panes closed.
+    Closed(&'a HashSet<TokenOn>),
+}
+
 // A float pane's token, its parent's token and its pane id.
 type FloatAt = (i64, Option<i64>, i64);
 
@@ -112,6 +121,16 @@ impl Shell {
         page.dock(id, rect, &mut self.ids, focus)
     }
 
+    /// Pane `id`'s token, by the machine its workspace runs on.
+    pub fn token_on(&self, id: i64) -> Option<TokenOn> {
+        self.spaces.iter().find_map(|space| {
+            let machine = space.machine.as_ref().map(|m| m.id.clone());
+            let mut pages = space.pages.values();
+            let token = pages.find_map(|page| page.terminals.get(&id))?.pane?;
+            Some((machine, token))
+        })
+    }
+
     /// The tab and the space holding pane `id`.
     pub fn place_of(&self, id: i64) -> Option<(usize, i64)> {
         self.spaces.iter().enumerate().find_map(|(index, space)| {
@@ -120,12 +139,11 @@ impl Shell {
         })
     }
 
-    /// The float panes whose climb through their parents finds no agent, as pane ids. With `closing`, only the ones
-    /// whose climb reaches a closing pane, which the lineage no longer holds. `runs_agent` says whether an agent runs
-    /// in a pane.
+    /// The pane ids of the float panes `ending` leaves with no agent at or above their parent, among those whose climb
+    /// passes the panes it names. `runs_agent` says whether an agent runs in a pane.
     pub fn floats_without_agents(
         &self,
-        closing: Option<&HashSet<TokenOn>>,
+        ending: Ending,
         runs_agent: impl Fn(i64) -> bool,
     ) -> Vec<i64> {
         let mut panes: HashMap<TokenOn, Lineage> = HashMap::new();
@@ -154,9 +172,12 @@ impl Shell {
         for (machine, listed) in floats {
             let pane = |token| panes.get(&(machine.clone(), token)).copied();
             let pairs: Vec<_> = listed.iter().map(|&(t, p, _)| (t, p)).collect();
-            let tokens = match closing {
-                None => lineage::floats_outliving_agents(&pairs, pane),
-                Some(closing) => {
+            let tokens = match ending {
+                Ending::Agent((on, ended)) if *on == machine => {
+                    lineage::floats_outliving_agent(&pairs, *ended, pane)
+                }
+                Ending::Agent(_) => vec![],
+                Ending::Closed(closing) => {
                     let mine = closing.iter().filter(|(m, _)| *m == machine);
                     let closing = mine.map(|&(_, token)| token).collect();
                     lineage::floats_losing_agents(&pairs, &closing, pane)

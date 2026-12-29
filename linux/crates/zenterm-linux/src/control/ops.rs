@@ -872,7 +872,10 @@ pub fn place(
     }
     let machine = address.split_once('/').map(|(machine, _)| machine);
     let parent = labels.get("zen.parent").and_then(|parent| {
-        let named = machine.map_or(parent.clone(), |m| format!("{m}/{parent}"));
+        let named = match machine {
+            Some(m) if !parent.contains('/') => format!("{m}/{parent}"),
+            _ => parent.clone(),
+        };
         let at = sc.find_pane(&PaneAddress::Name(named), facts).ok()?;
         sc.binding(sc.page(at), at.pane).0
     });
@@ -897,7 +900,8 @@ pub fn place(
     };
     let place = labels.get("zen.place").map(String::as_str).unwrap_or("tab");
     let float_tab = labels.get("zen.tab").filter(|_| place == "float");
-    if float_tab.is_some_and(|key| super::floats::place(sc, key, leaf, focus).is_some()) {
+    let placed = |sc: &mut Scene, key: &String| super::floats::place(sc, key, machine, leaf, focus);
+    if float_tab.is_some_and(|key| placed(sc, key).is_some()) {
         sc.changes.push(Change::Render);
         return Ok(token);
     }

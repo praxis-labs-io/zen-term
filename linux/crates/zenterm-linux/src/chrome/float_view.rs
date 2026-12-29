@@ -2,13 +2,13 @@
 
 use super::{
     brand::{self, Brand},
-    floats::TokenOn,
+    floats::Ending,
     split_view::{self, SplitView},
     state::{Page, Slot},
     window::Window,
 };
 use gtk4::{Orientation::Vertical, prelude::*};
-use std::{collections::HashSet, rc::Rc};
+use std::rc::Rc;
 use zenterm_core::{commands::CommandId as C, keymap::KeyAction as Action};
 
 // The Mac's `SidebarAgentItem.unnamedProcess`, for a float whose program has set no title.
@@ -74,14 +74,13 @@ impl Window {
         self.refresh()
     }
 
-    /// Closes each float pane left with no agent at or above its parent. With `closing`, the panes that just closed
-    /// by token, only the floats whose climb reaches one of them.
-    pub fn close_floats_without_agents(self: &Rc<Self>, closing: Option<&HashSet<TokenOn>>) {
+    /// Closes each float pane `ending` leaves with no agent at or above its parent.
+    pub fn close_floats_without_agents(self: &Rc<Self>, ending: Ending) {
         let Ok(shell) = self.shell.try_borrow() else {
             return;
         };
         let attention = self.attention.borrow();
-        let gone = shell.floats_without_agents(closing, |pane| attention.report(pane).is_some());
+        let gone = shell.floats_without_agents(ending, |pane| attention.report(pane).is_some());
         drop((attention, shell));
         if gone.is_empty() {
             return;

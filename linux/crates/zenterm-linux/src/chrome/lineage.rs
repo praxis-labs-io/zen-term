@@ -26,15 +26,31 @@ pub fn agent_pane(token: i64, pane: impl Fn(i64) -> Option<Lineage>) -> Option<i
     None
 }
 
-/// The floats, each a token and its parent's, that no agent runs at or above any more.
-pub fn floats_outliving_agents(
+// Whether the climb from `token` through its parents passes pane `target`.
+fn climbs_to(token: i64, target: i64, pane: impl Fn(i64) -> Option<Lineage>) -> bool {
+    let mut seen = HashSet::new();
+    let mut next = Some(token);
+    while let Some(current) = next.filter(|current| seen.insert(*current)) {
+        if current == target {
+            return true;
+        }
+        next = pane(current).and_then(|found| found.parent);
+    }
+    false
+}
+
+/// The floats, each a token and its parent's, that the agent in pane `ended` exiting leaves with no agent at or above
+/// their parent: their climb passes `ended`.
+pub fn floats_outliving_agent(
     floats: &[(i64, Option<i64>)],
+    ended: i64,
     pane: impl Fn(i64) -> Option<Lineage>,
 ) -> Vec<i64> {
-    let orphaned = |parent: &Option<i64>| parent.is_some_and(|p| agent_pane(p, &pane).is_none());
+    let orphaned =
+        |parent: i64| agent_pane(parent, &pane).is_none() && climbs_to(parent, ended, &pane);
     floats
         .iter()
-        .filter(|(_, parent)| orphaned(parent))
+        .filter(|(_, parent)| parent.is_some_and(orphaned))
         .map(|&(token, _)| token)
         .collect()
 }
@@ -85,13 +101,18 @@ mod tests {
     }
 
     #[test]
-    fn a_float_outlives_its_agents_once_none_runs_at_or_above_its_parent() {
-        let mut open = panes(&[(1, None, true), (2, Some(1), false)]);
-        let floats = [(10, Some(2)), (11, Some(1)), (12, None)];
-        assert!(floats_outliving_agents(&floats, |t| open.get(&t).copied()).is_empty());
+    fn an_agent_exiting_closes_only_the_floats_under_it_with_no_agent_left_above() {
+        let mut open = panes(&[(1, None, true), (2, Some(1), false), (3, None, false)]);
+        let floats = [(10, Some(2)), (11, Some(1)), (12, None), (13, Some(3))];
+        let outliving = |open: &HashMap<i64, Lineage>| {
+            floats_outliving_agent(&floats, 1, |t| open.get(&t).copied())
+        };
+        assert!(outliving(&open).is_empty());
         open.get_mut(&1).unwrap().runs_agent = false;
-        let outliving = floats_outliving_agents(&floats, |t| open.get(&t).copied());
-        assert_eq!(outliving, [10, 11]);
+        assert_eq!(outliving(&open), [10, 11]);
+        let above = panes(&[(0, None, true), (1, Some(0), false), (2, Some(1), false)]);
+        let kept = floats_outliving_agent(&floats, 1, |t| above.get(&t).copied());
+        assert!(kept.is_empty());
     }
 
     #[test]

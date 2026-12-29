@@ -3,7 +3,7 @@
 use crate::chrome::{
     Window,
     attention::Update,
-    floats::TokenOn,
+    floats::{Ending, TokenOn},
     pane_view::PaneHost,
     state::{Machine, Shell},
     store::{self, LayoutStore, LocalStore},
@@ -592,12 +592,18 @@ impl PaneHost for LiveHost {
         }
         let before = self.0.tokens_on.replace(tokens_on);
         let tokens_on = self.0.tokens_on.borrow();
+        let open: HashSet<&TokenOn> = tokens_on.values().collect();
         let closed = before
             .into_iter()
             .filter(|(id, _)| !tokens_on.contains_key(id));
-        let closing: HashSet<TokenOn> = closed.map(|(_, token)| token).collect();
+        let closing: HashSet<TokenOn> = closed
+            .map(|(_, token)| token)
+            .filter(|token| !open.contains(token))
+            .collect();
         if let Some(ui) = self.0.window().filter(|_| !closing.is_empty()) {
-            glib::idle_add_local_once(move || ui.close_floats_without_agents(Some(&closing)));
+            glib::idle_add_local_once(move || {
+                ui.close_floats_without_agents(Ending::Closed(&closing))
+            });
         }
     }
 
