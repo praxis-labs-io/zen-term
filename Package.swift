@@ -119,7 +119,12 @@ let package = Package(
         ),
         .target(
             name: "WorktreeKit",
-            dependencies: ["AppLog", "Digests", "ServerKit"],
+            dependencies: [
+                "AppLog",
+                "Digests",
+                "ServerKit",
+                .product(name: "ZenTermCore", package: "ZenTermCore", condition: .when(platforms: [.macOS])),
+            ],
             swiftSettings: warningsAsErrors
         ),
         .target(
