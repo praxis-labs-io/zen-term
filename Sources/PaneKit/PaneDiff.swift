@@ -1,3 +1,5 @@
+internal import ZenTermCore
+
 public struct PaneDiff: Equatable, Sendable {
     public let created: [PaneID]
     public let removed: [PaneID]
@@ -5,11 +7,5 @@ public struct PaneDiff: Equatable, Sendable {
 }
 
 public func paneDiff(from old: [PaneID], to new: [PaneID]) -> PaneDiff {
-    let oldSet = Set(old)
-    let newSet = Set(new)
-    return PaneDiff(
-        created: new.filter { !oldSet.contains($0) },
-        removed: old.filter { !newSet.contains($0) },
-        retained: new.filter { oldSet.contains($0) }
-    )
+    ZenTermCore.paneDiff(old: old.map { Int64($0.raw) }, new: new.map { Int64($0.raw) }).paneDiffValue
 }

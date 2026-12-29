@@ -89,7 +89,11 @@ let package = Package(
         ),
         .target(
             name: "PaneKit",
-            dependencies: ["TerminalKit", "PageKit"],
+            dependencies: [
+                "TerminalKit",
+                "PageKit",
+                .product(name: "ZenTermCore", package: "ZenTermCore"),
+            ],
             swiftSettings: swift6
         ),
         .target(
@@ -99,6 +103,9 @@ let package = Package(
         ),
         .target(
             name: "TabKit",
+            dependencies: [
+                .product(name: "ZenTermCore", package: "ZenTermCore")
+            ],
             swiftSettings: swift6
         ),
         .target(

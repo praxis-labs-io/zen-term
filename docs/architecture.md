@@ -78,7 +78,7 @@ GhosttyKit (binaryTarget: Frameworks/GhosttyKit.xcframework)
      ↑
 TerminalKit          the only source target that imports GhosttyKit
      ↑
-  PaneKit            imports no AppKit; TerminalKit for the seam types
+  PaneKit            imports no AppKit; TerminalKit, PageKit, and ZenTermCore for pane tree logic
      ↑
   ZenTerm            the chrome, a library (imports ZenTermCore for shared Rust core logic)
      ↑
@@ -86,7 +86,7 @@ TerminalKit          the only source target that imports GhosttyKit
 
   ZenTermCore        local SwiftPM package (`core/ZenTermCore`) wrapping `Frameworks/ZenTermCoreFFI.xcframework` (UniFFI bindings over `core/crates/zenterm-core`)
 
-  TabKit             pure leaf used by ZenTerm: imports nothing
+  TabKit             tab order leaf used by ZenTerm, delegating tab-list operations to ZenTermCore
   AppLog             Foundation leaf used by TerminalKit and ZenTerm, writing to os.Logger where os exists
   Digests            Foundation leaf: SHA-256 with CryptoKit's output, used by ServerKit, AgentSetup and WorktreeKit
   ControlProtocol    Foundation leaf: the control socket's wire types and the one-line rule for names, used by TerminalKit,
