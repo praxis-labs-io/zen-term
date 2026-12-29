@@ -16,6 +16,22 @@ pub enum TabBarPosition {
     Top,
 }
 
+/// How a process chip paints when its program has no brand colors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IconStyle {
+    Solid,
+    Tinted,
+    Neutral,
+}
+
+/// Whether the chrome animates: `System` follows the desktop's setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReduceMotion {
+    System,
+    On,
+    Off,
+}
+
 /// The settings a config file sets, each holding its default until a valid line replaces it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GeneralConfig {
@@ -38,6 +54,12 @@ pub struct GeneralConfig {
     pub pane_headers: bool,
     /// The share of a tab's width the right drawer opens to.
     pub right_drawer_fraction: f64,
+    /// Whether the sidebar shows a tile per machine.
+    pub machine_tiles: bool,
+    /// Whether each machine tile shows its machine's name.
+    pub machine_tile_titles: bool,
+    pub icon_style: IconStyle,
+    pub reduce_motion: ReduceMotion,
     /// Every readable `keybind` line, in file order.
     pub keybinds: Vec<KeybindLine>,
 }
@@ -70,6 +92,10 @@ impl Default for GeneralConfig {
             tab_bar_position: TabBarPosition::Bottom,
             pane_headers: true,
             right_drawer_fraction: 0.30,
+            machine_tiles: true,
+            machine_tile_titles: false,
+            icon_style: IconStyle::Solid,
+            reduce_motion: ReduceMotion::System,
             keybinds: Vec::new(),
         }
     }
@@ -180,6 +206,26 @@ impl GeneralConfig {
                         config.right_drawer_fraction = report.clamp(n, DRAWER_FRACTION_RANGE);
                     }
                 }
+                "machine-tiles" => {
+                    if let Some(b) = report.boolean(value) {
+                        config.machine_tiles = b;
+                    }
+                }
+                "machine-tile-titles" => {
+                    if let Some(b) = report.boolean(value) {
+                        config.machine_tile_titles = b;
+                    }
+                }
+                "icon-style" => {
+                    if let Some(style) = report.icon_style(value) {
+                        config.icon_style = style;
+                    }
+                }
+                "reduce-motion" => {
+                    if let Some(setting) = report.reduce_motion(value) {
+                        config.reduce_motion = setting;
+                    }
+                }
                 "keybind" => match KeybindLine::parse(value) {
                     Some(line) => config.keybinds.push(line),
                     None => report.push(ConfigProblem::UnparseableKeybind {
@@ -267,6 +313,24 @@ impl Report<'_> {
             "bottom" => Some(TabBarPosition::Bottom),
             "top" => Some(TabBarPosition::Top),
             _ => self.invalid(value, "bottom or top"),
+        }
+    }
+
+    fn icon_style(&mut self, value: &str) -> Option<IconStyle> {
+        match value.to_ascii_lowercase().as_str() {
+            "solid" => Some(IconStyle::Solid),
+            "tinted" => Some(IconStyle::Tinted),
+            "neutral" => Some(IconStyle::Neutral),
+            _ => self.invalid(value, "solid, tinted, or neutral"),
+        }
+    }
+
+    fn reduce_motion(&mut self, value: &str) -> Option<ReduceMotion> {
+        match value.to_ascii_lowercase().as_str() {
+            "system" => Some(ReduceMotion::System),
+            "on" => Some(ReduceMotion::On),
+            "off" => Some(ReduceMotion::Off),
+            _ => self.invalid(value, "system, on, or off"),
         }
     }
 }
@@ -463,6 +527,46 @@ mod tests {
                 .keymap
                 .chords(&KeyAction::parse("new_tab").unwrap()),
             vec![&KeyChord::parse("ctrl+shift+y").unwrap()]
+        );
+    }
+
+    #[test]
+    fn reads_the_chip_tile_and_motion_keys() {
+        let defaults = GeneralConfig::default();
+        assert!(defaults.machine_tiles);
+        assert!(!defaults.machine_tile_titles);
+        assert_eq!(defaults.icon_style, IconStyle::Solid);
+        assert_eq!(defaults.reduce_motion, ReduceMotion::System);
+        let parsed = parse(
+            "machine-tiles = FALSE\nmachine-tile-titles = true\nicon-style = Tinted\nreduce-motion = ON\n",
+        );
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        assert!(!parsed.config.machine_tiles);
+        assert!(parsed.config.machine_tile_titles);
+        assert_eq!(parsed.config.icon_style, IconStyle::Tinted);
+        assert_eq!(parsed.config.reduce_motion, ReduceMotion::On);
+        let style = |text| parse(text).config.icon_style;
+        assert_eq!(style("icon-style = neutral"), IconStyle::Neutral);
+        assert_eq!(style("icon-style = solid"), IconStyle::Solid);
+        let motion = |text| parse(text).config.reduce_motion;
+        assert_eq!(motion("reduce-motion = off"), ReduceMotion::Off);
+        assert_eq!(motion("reduce-motion = system"), ReduceMotion::System);
+    }
+
+    #[test]
+    fn a_bad_chip_tile_or_motion_value_keeps_the_fallback() {
+        let parsed = parse(
+            "machine-tiles = yes\nmachine-tile-titles = 1\nicon-style = flat\nreduce-motion = auto\n",
+        );
+        assert_eq!(parsed.config, GeneralConfig::default());
+        assert_eq!(
+            parsed.diagnostics,
+            [
+                invalid("machine-tiles", "yes", "true or false"),
+                invalid("machine-tile-titles", "1", "true or false"),
+                invalid("icon-style", "flat", "solid, tinted, or neutral"),
+                invalid("reduce-motion", "auto", "system, on, or off"),
+            ]
         );
     }
 

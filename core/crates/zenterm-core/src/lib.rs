@@ -7,6 +7,7 @@ pub mod panes;
 pub mod storage;
 pub mod tabs;
 pub mod theme;
+pub mod tokens;
 pub mod xdg;
 
 #[cfg(feature = "ffi")]
