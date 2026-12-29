@@ -37,7 +37,10 @@ pub struct Window {
     pub base: LayoutDocument,
     pub paths: XdgPaths,
     stack: gtk4::Stack,
+    root: gtk4::Box,
     sidebar: gtk4::Box,
+    rows: RefCell<Vec<gtk4::Button>>,
+    renaming: RefCell<Option<gtk4::Entry>>,
     body: gtk4::Box,
     tools: gtk4::Box,
     provider: gtk4::CssProvider,
@@ -80,6 +83,20 @@ fn marked(button: &gtk4::Button, text: &str) -> gtk4::Box {
     button.set_child(Some(&row));
     dot
 }
+fn register_icons(display: &gdk::Display) {
+    static RESOURCE: std::sync::Once = std::sync::Once::new();
+    RESOURCE.call_once(|| {
+        let bytes = include_bytes!(concat!(env!("OUT_DIR"), "/icons.gresource"));
+        let resource = gtk4::gio::Resource::from_data(&glib::Bytes::from_static(bytes))
+            .expect("bundled icons");
+        gtk4::gio::resources_register(&resource);
+    });
+    let theme = gtk4::IconTheme::for_display(display);
+    if !theme.resource_path().iter().any(|p| p == ICONS) {
+        theme.add_resource_path(ICONS)
+    }
+}
+const ICONS: &str = "/dev/zenterm/icons";
 
 pub fn button(
     ui: &Rc<Window>,
@@ -96,6 +113,17 @@ pub fn button(
             action(&ui)
         }
     });
+    b
+}
+pub fn icon_button(
+    ui: &Rc<Window>,
+    icon: &str,
+    tip: &str,
+    action: impl Fn(&Rc<Window>) + 'static,
+) -> gtk4::Button {
+    let b = button(ui, "", tip, action);
+    b.set_icon_name(icon);
+    b.add_css_class("icon");
     b
 }
 fn clear(row: &gtk4::Box) {
@@ -175,13 +203,23 @@ impl Window {
             &provider,
             gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
+        register_icons(&display);
         let root = gtk4::Box::new(Horizontal, 0);
+        for set in [
+            gtk4::Box::set_margin_top,
+            gtk4::Box::set_margin_bottom,
+            gtk4::Box::set_margin_start,
+            gtk4::Box::set_margin_end,
+        ] {
+            set(&root, css::WINDOW_GUTTER)
+        }
         window.set_child(Some(&root));
-        let sidebar = gtk4::Box::new(Vertical, 4);
+        let sidebar = gtk4::Box::new(Vertical, 2);
         sidebar.add_css_class("rail");
-        sidebar.set_width_request(170);
+        sidebar.set_width_request(css::SIDEBAR_WIDTH);
+        sidebar.set_hexpand(false);
         root.append(&sidebar);
-        let body = gtk4::Box::new(Vertical, 4);
+        let body = gtk4::Box::new(Vertical, 0);
         root.append(&body);
         let stack = gtk4::Stack::new();
         stack.set_hhomogeneous(false);
@@ -202,7 +240,10 @@ impl Window {
             base,
             paths,
             stack,
+            root,
             sidebar,
+            rows: RefCell::default(),
+            renaming: RefCell::default(),
             bar,
             body,
             tools,
@@ -276,7 +317,10 @@ impl Window {
     fn style(&self) {
         let shell = self.shell.borrow();
         self.provider
-            .load_from_string(&css::stylesheet(&shell.theme, &self.scope));
+            .load_from_string(&css::stylesheet(&shell.theme, &shell.config, &self.scope));
+        let gap = shell.config.pane_gap as i32;
+        self.root.set_spacing(gap);
+        self.body.set_spacing(gap);
         self.body.reorder_child_after(
             &self.tools,
             if shell.config.tab_bar_position == TabBarPosition::Top {
@@ -298,24 +342,70 @@ impl Window {
     fn command(self: &Rc<Self>, label: &str, tip: &str, cmd: C) -> gtk4::Button {
         button(self, label, tip, move |ui| ui.run(Action::Command(cmd)))
     }
+    fn icon_command(self: &Rc<Self>, icon: &str, tip: &str, cmd: C) -> gtk4::Button {
+        icon_button(self, icon, tip, move |ui| ui.run(Action::Command(cmd)))
+    }
     fn toolbar(self: &Rc<Self>) {
-        self.tools
-            .append(&self.command("☰", "Toggle sidebar", C::ToggleSidebar));
+        self.tools.append(&self.icon_command(
+            "sidebar-show-symbolic",
+            "Toggle sidebar",
+            C::ToggleSidebar,
+        ));
         self.tools.append(&scroll(&self.bar, true));
         dnd::bar_target(self, &self.bar);
-        for (label, tip, cmd) in [
-            ("+", "New tab", C::NewTab),
-            ("◧", "Toggle left drawer", C::ToggleBottomDrawer),
-            ("◨", "Toggle right drawer", C::ToggleRightDrawer),
+        for (icon, tip, cmd) in [
+            ("list-add-symbolic", "New tab", C::NewTab),
+            (
+                "zen-drawer-bottom-symbolic",
+                "Toggle bottom drawer",
+                C::ToggleBottomDrawer,
+            ),
+            (
+                "sidebar-show-right-symbolic",
+                "Toggle right drawer",
+                C::ToggleRightDrawer,
+            ),
         ] {
-            self.tools.append(&self.command(label, tip, cmd));
+            self.tools.append(&self.icon_command(icon, tip, cmd));
         }
-        self.tools
-            .append(&button(self, "Scratch", "Toggle Scratch", |ui| {
-                ui.toggle(Slot::Scratch)
-            }));
-        self.tools
-            .append(&self.command("⋯", "Commands", C::ToggleCommandPalette));
+        self.tools.append(&icon_button(
+            self,
+            "zen-float-symbolic",
+            "Toggle Scratch",
+            |ui| ui.toggle(Slot::Scratch),
+        ));
+        self.tools.append(&self.icon_command(
+            "view-more-symbolic",
+            "Commands",
+            C::ToggleCommandPalette,
+        ));
+    }
+    fn workspace_menu(self: &Rc<Self>, row: &gtk4::Button, index: usize) {
+        let list = gtk4::Box::new(Vertical, 0);
+        let menu = gtk4::Popover::new();
+        menu.set_has_arrow(false);
+        menu.set_child(Some(&list));
+        menu.set_parent(row);
+        for (label, cmd) in [
+            ("Rename Workspace", C::RenameWorkspace),
+            ("Close Workspace", C::CloseWorkspace),
+        ] {
+            let weak = menu.downgrade();
+            let item = button(self, label, label, move |ui| {
+                if let Some(m) = weak.upgrade() {
+                    m.popdown()
+                }
+                ui.shell.borrow_mut().selected = index;
+                ui.run(Action::Command(cmd))
+            });
+            item.set_halign(gtk4::Align::Fill);
+            if let Some(text) = item.child().and_downcast::<gtk4::Label>() {
+                text.set_xalign(0.)
+            }
+            list.append(&item);
+        }
+        menu.connect_closed(|m| m.unparent());
+        menu.popup();
     }
     fn palette(self: &Rc<Self>) {
         let list = gtk4::Box::new(Vertical, 2);
@@ -364,8 +454,8 @@ impl Window {
         menu.popup();
     }
     fn cancel_rename(&self) {
-        if let Some(entry) = self.tools.first_child().and_downcast::<gtk4::Entry>() {
-            self.tools.remove(&entry);
+        if let Some(entry) = self.renaming.take() {
+            entry.unparent();
         }
     }
     fn rename(self: &Rc<Self>, workspace: bool) {
@@ -381,30 +471,38 @@ impl Window {
             entry.set_text(name);
             entry.select_region(0, -1)
         }
+        let row = (workspace && shell.sidebar)
+            .then(|| self.rows.borrow().get(shell.selected).cloned())
+            .flatten();
         drop(shell);
         entry.set_placeholder_text(Some(if workspace {
             "Workspace name"
         } else {
             "Tab name"
         }));
-        self.tools.prepend(&entry);
+        match row.and_then(|row| Some((row.parent().and_downcast::<gtk4::Box>()?, row))) {
+            Some((list, row)) => {
+                list.insert_child_after(&entry, Some(&row));
+                row.set_visible(false)
+            }
+            None => self.tools.prepend(&entry),
+        }
+        self.renaming.replace(Some(entry.clone()));
         entry.grab_focus();
         let weak = Rc::downgrade(self);
         entry.connect_activate(move |entry| {
             if let Some(ui) = weak.upgrade() {
                 ui.shell.borrow_mut().rename(workspace, &entry.text());
-                ui.tools.remove(entry);
                 ui.refresh()
             }
         });
         let controller = gtk4::EventControllerKey::new();
         let weak = Rc::downgrade(self);
-        controller.connect_key_pressed(move |keys, key, _, _| {
+        controller.connect_key_pressed(move |_, key, _, _| {
             if key == gdk::Key::Escape
                 && let Some(ui) = weak.upgrade()
             {
-                ui.tools.remove(&keys.widget().unwrap());
-                ui.grab();
+                ui.refresh();
                 return glib::Propagation::Stop;
             }
             glib::Propagation::Proceed
@@ -417,10 +515,18 @@ impl Window {
         clear(&self.bar);
         let mut dots = self.dots.borrow_mut();
         dots.clear();
+        let header = gtk4::Box::new(Horizontal, 0);
+        let title = gtk4::Label::new(Some("Workspaces"));
+        title.add_css_class("section");
+        title.set_hexpand(true);
+        title.set_xalign(0.);
+        header.append(&title);
+        header.append(&self.icon_command("list-add-symbolic", "New workspace", C::NewWorkspace));
+        self.sidebar.append(&header);
         let list = gtk4::Box::new(Vertical, 2);
-        self.sidebar
-            .append(&self.command("+  New Workspace", "New workspace", C::NewWorkspace));
         self.sidebar.append(&scroll(&list, false));
+        let mut rows = self.rows.borrow_mut();
+        rows.clear();
         for (i, space) in s.spaces.iter().enumerate() {
             let ws = &space.workspace;
             let name = ws
@@ -428,24 +534,43 @@ impl Window {
                 .clone()
                 .or_else(|| ws.name.clone())
                 .unwrap_or_else(|| format!("Workspace {}", i + 1));
-            let label = format!("{}   {}", name, space.tabs.order().len());
-            let row = button(self, &label, &name, move |ui| {
+            let row = button(self, "", &name, move |ui| {
                 ui.shell.borrow_mut().selected = i;
                 ui.refresh()
             });
-            dots.push((Scope::Workspace(i), marked(&row, &label)));
+            row.add_css_class("row");
+            let content = gtk4::Box::new(Horizontal, 8);
+            content.append(&gtk4::Image::from_icon_name("folder-symbolic"));
+            let label = gtk4::Label::new(Some(&name));
+            label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            label.set_hexpand(true);
+            label.set_xalign(0.);
+            content.append(&label);
+            let dot = dot();
+            content.append(&dot);
+            let count = gtk4::Label::new(Some(&space.tabs.order().len().to_string()));
+            count.add_css_class("count");
+            content.append(&count);
+            row.set_child(Some(&content));
+            dots.push((Scope::Workspace(i), dot));
             if i == s.selected {
                 row.add_css_class("current")
             }
+            let menu = gtk4::GestureClick::new();
+            menu.set_button(gdk::BUTTON_SECONDARY);
+            let weak = Rc::downgrade(self);
+            menu.connect_pressed(move |gesture, _, _, _| {
+                if let (Some(ui), Some(row)) = (
+                    weak.upgrade(),
+                    gesture.widget().and_downcast::<gtk4::Button>(),
+                ) {
+                    ui.workspace_menu(&row, i)
+                }
+            });
+            row.add_controller(menu);
+            rows.push(row.clone());
             list.append(&row);
         }
-        self.sidebar.append(&self.command(
-            "Rename Workspace",
-            "Rename workspace",
-            C::RenameWorkspace,
-        ));
-        self.sidebar
-            .append(&self.command("Close Workspace", "Close workspace", C::CloseWorkspace));
         let space = s.space();
         for (i, &id) in space.tabs.order().iter().enumerate() {
             let name = space.pages[&id]
@@ -624,6 +749,13 @@ impl Window {
     pub fn rect(&self) -> PaneRect {
         self.views.borrow()[&self.shell.borrow().space().active()].canvas()
     }
+    pub fn resize_bottom(self: &Rc<Self>, delta: f64) {
+        let tab = self.shell.borrow().space().active();
+        let height = self.views.borrow()[&tab].size().height;
+        let mut shell = self.shell.borrow_mut();
+        shell.page_mut().resize_bottom(delta, height);
+        self.views.borrow()[&tab].resize(shell.page());
+    }
     pub fn resize(self: &Rc<Self>, id: i64, delta: f64) {
         let rect = self.rect();
         let mut shell = self.shell.borrow_mut();
@@ -642,7 +774,7 @@ impl Window {
     }
     pub fn toggle(self: &Rc<Self>, slot: Slot) {
         self.run(match slot {
-            Slot::Left => Action::Command(C::ToggleBottomDrawer),
+            Slot::Bottom => Action::Command(C::ToggleBottomDrawer),
             Slot::Right => Action::Command(C::ToggleRightDrawer),
             Slot::Scratch => Action::ToggleFloat(SCRATCH_FLOAT_ID.into()),
         })

@@ -9,15 +9,17 @@ use zenterm_core::{
     theme::{ChromeTheme, TerminalTheme},
 };
 
-pub const GAP: f64 = 6.;
+// The Mac's `bottom-drawer-fraction` default and the bounds a hand resize keeps the ratio in.
+pub const BOTTOM_DRAWER_RATIO: f64 = 0.28;
+pub const DRAWER_RATIO_RANGE: (f64, f64) = (0.1, 0.9);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Slot {
-    Left,
+    Bottom,
     Right,
     Scratch,
 }
 impl Slot {
-    pub const ALL: [Self; 3] = [Self::Left, Self::Right, Self::Scratch];
+    pub const ALL: [Self; 3] = [Self::Bottom, Self::Right, Self::Scratch];
 }
 
 #[derive(Default)]
@@ -37,6 +39,10 @@ pub struct Page {
     pub shown: [bool; 3],
     pub zoom: bool,
     pub focus: i64,
+    /// Pixels between tiled panes and between the canvas and a drawer.
+    pub gap: f64,
+    /// The bottom drawer's share of the tab's height.
+    pub bottom_ratio: f64,
 }
 
 pub fn terminal(folder: &str) -> Terminal {
@@ -61,7 +67,7 @@ pub fn new_tab(folder: &str) -> Tab {
 }
 
 impl Page {
-    fn load(tab: Tab, ids: &mut Ids) -> Self {
+    fn load(tab: Tab, ids: &mut Ids, gap: f64) -> Self {
         fn decode(p: &Pane, ids: &mut Ids, terms: &mut HashMap<i64, Terminal>) -> PaneNode {
             match p {
                 Pane::Leaf(t) => {
@@ -99,6 +105,8 @@ impl Page {
             shown: [false; 3],
             zoom: false,
             focus,
+            gap,
+            bottom_ratio: BOTTOM_DRAWER_RATIO,
         }
     }
     fn snapshot(&self) -> Tab {
@@ -171,17 +179,25 @@ impl Page {
             self.focus(self.tree.focused_leaf)
         }
     }
+    /// Moves the bottom drawer's top edge by `delta` pixels of a tab `height` tall.
+    pub fn resize_bottom(&mut self, delta: f64, height: f64) {
+        if height > 0. {
+            let (low, high) = DRAWER_RATIO_RANGE;
+            self.bottom_ratio = (self.bottom_ratio - delta / height).clamp(low, high);
+        }
+    }
     pub fn resize(&mut self, split: i64, delta: f64, rect: PaneRect) {
-        let Some(frames) = self.tree.root.frames(rect, GAP) else {
+        let gap = self.gap;
+        let Some(frames) = self.tree.root.frames(rect, gap) else {
             return;
         };
         let mut spans = HashMap::new();
         measure(&self.tree.root, &frames, &mut spans);
         let extent = |id| spans.get(&id).copied();
-        if let Some(shown) = self.tree.shown_split(split, GAP, extent)
+        if let Some(shown) = self.tree.shown_split(split, gap, extent)
             && let Some(tree) =
                 self.tree
-                    .moving_divider(split, shown.ratio + delta / shown.extent, GAP, extent)
+                    .moving_divider(split, shown.ratio + delta / shown.extent, gap, extent)
         {
             self.tree = tree;
         }
@@ -190,7 +206,8 @@ impl Page {
         if self.zoom || !self.tree.contains(self.focus) {
             return;
         }
-        let Some(frames) = self.tree.root.frames(rect, GAP) else {
+        let gap = self.gap;
+        let Some(frames) = self.tree.root.frames(rect, gap) else {
             return;
         };
         let leaf = self.focus;
@@ -202,9 +219,9 @@ impl Page {
                 let axis = match cmd {
                     C::SplitVertical => SplitAxis::Vertical,
                     C::SplitHorizontal => SplitAxis::Horizontal,
-                    _ => PaneFloor::best_fit_axis(frame.width, frame.height, GAP),
+                    _ => PaneFloor::best_fit_axis(frame.width, frame.height, gap),
                 };
-                if !PaneFloor::has_room_to_split(frame.width, frame.height, axis, GAP) {
+                if !PaneFloor::has_room_to_split(frame.width, frame.height, axis, gap) {
                     return;
                 }
                 let id = mint();
@@ -260,7 +277,7 @@ impl Page {
             }
         };
         if let Some(next) = next
-            && next.root.keeps_floors(rect.size(), GAP, &tree.root)
+            && next.root.keeps_floors(rect.size(), gap, &tree.root)
         {
             self.terminals
                 .entry(next.focused_leaf)
@@ -302,10 +319,10 @@ pub struct Space {
     pub pages: HashMap<i64, Page>,
 }
 impl Space {
-    fn append(&mut self, tab: Tab, ids: &mut Ids) {
+    fn append(&mut self, tab: Tab, ids: &mut Ids, gap: f64) {
         let id = ids.next();
         self.tabs.append(id);
-        self.pages.insert(id, Page::load(tab, ids));
+        self.pages.insert(id, Page::load(tab, ids, gap));
     }
     pub fn active(&self) -> i64 {
         self.tabs.active_id().unwrap()
@@ -356,13 +373,14 @@ impl Shell {
         let mut tabs = std::mem::take(&mut workspace.tabs).into_iter();
         let tab = tabs.next().unwrap_or_else(|| new_tab(&workspace.folder));
         let id = self.ids.next();
+        let gap = self.gap();
         let mut space = Space {
             workspace,
             tabs: TabList::new(id),
-            pages: HashMap::from([(id, Page::load(tab, &mut self.ids))]),
+            pages: HashMap::from([(id, Page::load(tab, &mut self.ids, gap))]),
         };
         for t in tabs {
-            space.append(t, &mut self.ids)
+            space.append(t, &mut self.ids, gap)
         }
         self.selected = self.spaces.len();
         self.spaces.push(space);
@@ -400,15 +418,23 @@ impl Shell {
         self.theme = ChromeTheme::derive(&theme, config.accent_color);
         self.keymap = config.keymap(&[]).keymap;
         self.config = config;
+        let gap = self.gap();
+        for page in self.spaces.iter_mut().flat_map(|s| s.pages.values_mut()) {
+            page.gap = gap
+        }
+    }
+    pub fn gap(&self) -> f64 {
+        self.config.pane_gap.into()
     }
     pub fn mint(&mut self) -> i64 {
         self.ids.next()
     }
     pub fn add_tab(&mut self, space: usize, tab: Tab) -> i64 {
         let id = self.ids.next();
+        let gap = self.gap();
         let s = &mut self.spaces[space];
         s.tabs.append(id);
-        s.pages.insert(id, Page::load(tab, &mut self.ids));
+        s.pages.insert(id, Page::load(tab, &mut self.ids, gap));
         id
     }
     pub fn add_workspace(&mut self, workspace: Workspace) -> usize {
@@ -502,6 +528,7 @@ impl Shell {
     }
     pub fn dispatch(&mut self, action: Action, rect: PaneRect) -> Effect {
         let count = self.spaces.len();
+        let gap = self.gap();
         let s = &mut self.spaces[self.selected];
         let id = s.active();
         let page = s.pages.get_mut(&id).unwrap();
@@ -525,7 +552,7 @@ impl Shell {
                     self.selected = cycle(self.selected, count, cmd == C::NextWorkspace)
                 }
                 C::NewTab => {
-                    s.append(new_tab(&s.workspace.folder), &mut self.ids);
+                    s.append(new_tab(&s.workspace.folder), &mut self.ids, gap);
                     s.tabs.select_index(s.tabs.order().len() as i64 - 1)
                 }
                 C::CloseTab => self.close_tab(),
@@ -540,7 +567,7 @@ impl Shell {
                         .move_by(id, if cmd == C::MoveTabLeft { -1 } else { 1 });
                 }
                 C::ToggleSidebar => self.sidebar = !self.sidebar,
-                C::ToggleBottomDrawer => toggle(Slot::Left),
+                C::ToggleBottomDrawer => toggle(Slot::Bottom),
                 C::ToggleRightDrawer => toggle(Slot::Right),
                 C::ToggleFocusMode => {
                     if page.slot(page.focus) != Some(Slot::Scratch) && (page.zoom || page.shared())

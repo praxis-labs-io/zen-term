@@ -3,6 +3,7 @@ use super::{
     attention::{AgentState, Update},
     dnd::{BarDrop, Payload, Target},
     notify::{Recorder, Sent},
+    split_view,
     state::{Shell, Slot},
 };
 use gtk4::{glib, prelude::*};
@@ -251,7 +252,7 @@ pub fn start(
                     };
                     expect("no notice left open", !open(left) && !open(remote))?;
                     drop((sent, shell));
-                    ui.toggle(Slot::Left)
+                    ui.toggle(Slot::Bottom)
                 }
                 11 => ui.toggle(Slot::Right),
                 12 => ui.toggle(Slot::Scratch),
@@ -259,12 +260,27 @@ pub fn start(
                     if ui.shell.borrow().page().shown != [true; 3] {
                         return Err("panels missing".into());
                     }
+                    let shell = ui.shell.borrow();
+                    let page = shell.page();
+                    let views = ui.views.borrow();
+                    let view = &views[&shell.space().active()];
+                    let bottom = page.panels[Slot::Bottom as usize].ok_or("no bottom drawer")?;
+                    let want = split_view::frame(page, bottom, view.size()).ok_or("no frame")?;
+                    let card = &view.panes[&bottom].card;
+                    let got = card.compute_bounds(&view.root).ok_or("unplaced drawer")?;
+                    let near = |a: f32, b: f64| (f64::from(a) - b).abs() <= 1.;
+                    let placed = near(got.y(), want.y) && near(got.height(), want.height);
+                    let under = want.y > view.canvas().max_y() && near(got.width(), want.width);
+                    expect("bottom drawer under the canvas", placed && under)?;
+                    drop((views, shell));
+                    capture(&window, &path.replace(".png", "-panels.png"))?;
                     ui.theme(ZEN_PAPER_NAME)
                 }
                 14 => {
                     if ui.shell.borrow().theme.is_dark {
                         return Err("Paper did not apply".into());
                     }
+                    capture(&window, &path.replace(".png", "-paper.png"))?;
                     ui.theme(ZEN_INK_NAME);
                     ui.toggle(Slot::Scratch)
                 }
