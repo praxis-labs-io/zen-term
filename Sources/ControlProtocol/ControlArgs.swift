@@ -38,6 +38,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var waitFor: String?
     /// The body of the async function `page.eval` runs in the page.
     public var script: String?
+    /// `page.eval` runs the page's animations while the script runs, though nothing shows it.
+    public var animate: Bool?
     /// `page.console` answers only the entries past this sequence number.
     public var after: Int?
     /// How wide `pane.resize` makes a pane, or `page.open` the page it splits off.
@@ -100,7 +102,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         outliveParent: Bool? = nil, step: Int? = nil, toward: PaneSide? = nil, arrangement: PaneArrangement? = nil,
         scratch: Bool? = nil, beside: ControlAddress.Pane? = nil, side: PaneSide? = nil,
         between: [ControlAddress.Pane]? = nil, layoutEdge: PaneSide? = nil, swap: ControlAddress.Pane? = nil,
-        viewport: PageViewport? = nil, selector: String? = nil
+        viewport: PageViewport? = nil, selector: String? = nil, animate: Bool? = nil
     ) {
         self.workspace = workspace
         self.path = path
@@ -149,6 +151,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         self.swap = swap
         self.viewport = viewport
         self.selector = selector
+        self.animate = animate
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -161,7 +164,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         case links
         case waitFor = "wait_for"
         case exactPath = "exact_path"
-        case script, after, float, url, timeout, edge, drawer, cwd, command, step
+        case script, animate, after, float, url, timeout, edge, drawer, cwd, command, step
         case toward, arrangement, scratch
         case beside, side, between, swap, viewport, selector
         case layoutEdge = "layout_edge"

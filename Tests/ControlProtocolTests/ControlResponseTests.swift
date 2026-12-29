@@ -274,6 +274,9 @@ final class ControlResponseTests: XCTestCase {
     func test_anEvalAnswerCarriesThePaneAndItsValue() throws {
         XCTAssertEqual(
             text(try ControlWire.line(PageEvalResult(pane: 55, value: .number(0)))), "{\"pane\":55,\"value\":0}\n")
+        XCTAssertEqual(
+            text(try ControlWire.line(PageEvalResult(pane: 55, value: .null, animated: false, error: "Covered."))),
+            "{\"animated\":false,\"error\":\"Covered.\",\"pane\":55,\"value\":null}\n")
     }
 
     func test_aConsoleAnswerCarriesEachEntry_andOmitsAMissingSource() throws {

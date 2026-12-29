@@ -535,10 +535,10 @@ public final class PageSurface: NSObject, ServedPage {
         }
     }
 
-    /// Does nothing while a failure covers the page, so keys never reach a page the person cannot see.
+    /// Does nothing while the page is hidden or a failure covers it, so keys never reach a page the person cannot see.
     public func focus() {
         guard let made, failure == nil else { return }
-        made.window?.makeFirstResponder(made)
+        frame.window?.makeFirstResponder(made)
     }
 
     public func end() {

@@ -432,6 +432,12 @@ the same. The cover and a failed load's card sit beside that parent, so they nev
 `PageSurface` when the page moves, and the layout does not store it. `page.resize` waits until the page reports the
 size, since WebKit applies a new size in steps and a script run between them reads the old one.
 
+**A hidden page can animate for one `page.eval`.** WebKit gives a page animation frames only in a window macOS draws.
+`PageSurface.animating(in:_:)` puts the web view's parent in `PageAnimationHost`, at the bottom of the window's content
+view. The host is empty, clips and is clear, so the page draws nothing.
+`PageFrameView` takes the page back whenever it enters a window, and when the last call ends. The script starts after an
+animation frame, and `PageAnimationWatch` notes a window that macOS stops drawing during it.
+
 **Scratch can hold a page.** `LiveFloat` holds its `PaneContent`, and the page's delegate stays the tab. `page.open` puts one
 there or in a drawer by one set of rules, `PageReplacement`, for what it may replace. Its
 `PaneHandle.location` is `.scratch`, which `zen` reads as it reads a split. An agent's page float is `.float`, which
