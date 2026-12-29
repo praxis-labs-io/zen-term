@@ -81,7 +81,7 @@ pub struct PaneView {
     header: gtk4::Box,
     split: gtk4::Box,
     hide: gtk4::Button,
-    zoom: gtk4::Button,
+    pub zoom: gtk4::Button,
 }
 impl PaneView {
     pub fn new(ui: &Rc<Window>, page: &Page, id: i64) -> Result<Self, String> {
@@ -125,19 +125,15 @@ impl PaneView {
             C::SplitVertical,
         ));
         header.append(&split);
-        let hide = icon_button(ui, "list-remove-symbolic", "Hide", move |ui| ui.hide(id));
+        let hide = icon_button(ui, "zen-hide-symbolic", "Hide", move |ui| ui.hide(id));
         header.append(&hide);
         let zoom = command(
-            "view-fullscreen-symbolic",
+            "zen-maximize-symbolic",
             "Toggle Focus Mode",
             C::ToggleFocusMode,
         );
         header.append(&zoom);
-        header.append(&command(
-            "window-close-symbolic",
-            "Close pane",
-            C::ClosePane,
-        ));
+        header.append(&command("zen-close-symbolic", "Close pane", C::ClosePane));
         card.append(&header);
         let weak = Rc::downgrade(ui);
         let status = move |update| {
@@ -178,9 +174,9 @@ impl PaneView {
         self.zoom
             .set_visible(slot != Some(Slot::Scratch) && (page.zoom || page.shared()));
         self.zoom.set_icon_name(if page.zoom {
-            "view-restore-symbolic"
+            "zen-minimize-symbolic"
         } else {
-            "view-fullscreen-symbolic"
+            "zen-maximize-symbolic"
         });
         if page.shared() && page.focus == self.id && slot != Some(Slot::Scratch) {
             self.card.add_css_class("focused")

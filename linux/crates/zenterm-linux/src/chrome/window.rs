@@ -360,21 +360,21 @@ impl Window {
     }
     fn toolbar(self: &Rc<Self>) {
         self.tools.append(&self.icon_command(
-            "sidebar-show-symbolic",
+            "zen-sidebar-symbolic",
             "Toggle sidebar",
             C::ToggleSidebar,
         ));
         self.tools.append(&scroll(&self.bar, true));
         dnd::bar_target(self, &self.bar);
         for (icon, tip, cmd) in [
-            ("list-add-symbolic", "New tab", C::NewTab),
+            ("zen-plus-symbolic", "New tab", C::NewTab),
             (
                 "zen-drawer-bottom-symbolic",
                 "Toggle bottom drawer",
                 C::ToggleBottomDrawer,
             ),
             (
-                "sidebar-show-right-symbolic",
+                "zen-drawer-right-symbolic",
                 "Toggle right drawer",
                 C::ToggleRightDrawer,
             ),
@@ -388,7 +388,7 @@ impl Window {
             |ui| ui.toggle(Slot::Scratch),
         ));
         self.tools.append(&self.icon_command(
-            "view-more-symbolic",
+            "zen-more-symbolic",
             "Commands",
             C::ToggleCommandPalette,
         ));
@@ -540,7 +540,7 @@ impl Window {
         title.set_hexpand(true);
         title.set_xalign(0.);
         header.append(&title);
-        header.append(&self.icon_command("list-add-symbolic", "New workspace", C::NewWorkspace));
+        header.append(&self.icon_command("zen-plus-symbolic", "New workspace", C::NewWorkspace));
         self.sidebar.append(&header);
         let list = gtk4::Box::new(Vertical, 2);
         self.sidebar.append(&scroll(&list, false));
@@ -570,7 +570,7 @@ impl Window {
             });
             row.add_css_class("row");
             let content = gtk4::Box::new(Horizontal, 8);
-            content.append(&gtk4::Image::from_icon_name("folder-symbolic"));
+            content.append(&gtk4::Image::from_icon_name("zen-folder-symbolic"));
             let label = gtk4::Label::new(Some(&name));
             label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             label.set_hexpand(true);
