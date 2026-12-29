@@ -1,4 +1,6 @@
 pub mod layout;
+pub mod panes;
+pub mod tabs;
 
 #[cfg(feature = "ffi")]
 uniffi::setup_scaffolding!();
