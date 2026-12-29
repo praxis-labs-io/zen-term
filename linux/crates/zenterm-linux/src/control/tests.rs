@@ -2,7 +2,12 @@ use super::handler::{Handler, Main, Server, Tokens, pane_run};
 use super::read_line;
 use super::scene::{Binding, Change, Scene};
 use super::socket::{self, SocketChoice};
-use crate::chrome::state::{Machine, Shell};
+use crate::chrome::{
+    attention::AttentionTracker,
+    names::Names,
+    state::{Machine, Shell},
+    terminals::TerminalReports,
+};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -184,9 +189,11 @@ impl Main for FakeMain {
     ) -> Result<R, ControlError> {
         let mut world = self.0.lock().unwrap();
         let World { shell, bound, .. } = &mut *world;
+        let (reports, attention) = (TerminalReports::default(), AttentionTracker::default());
         let mut scene = Scene {
             shell,
             bound,
+            names: Names::new(&reports, &attention),
             size: (1200., 800.),
             changes: vec![],
         };

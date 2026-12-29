@@ -130,6 +130,19 @@ pub struct AttentionTracker {
 
 impl AttentionTracker {
     pub fn ingest(&mut self, pane: i64, update: Update, watched: bool) -> Change {
+        self.take(pane, update, watched, true)
+    }
+
+    /// Takes a report the server kept from before the pane `pane` appeared, as the Mac seeds a new pane: a turn end
+    /// raises no notice and a block does. A pane that already reports takes it as it takes a live report.
+    pub fn adopt(&mut self, pane: i64, update: Update, watched: bool) -> Change {
+        if self.agents.contains_key(&pane) {
+            return self.ingest(pane, update, watched);
+        }
+        self.take(pane, update, watched, false)
+    }
+
+    fn take(&mut self, pane: i64, update: Update, watched: bool, turn_ends_alert: bool) -> Change {
         let before = self.shown(pane);
         let was_unread = self.unread(pane);
         let Update::Report(report) = update else {
@@ -140,7 +153,8 @@ impl AttentionTracker {
             };
         };
         let entered = self.agents.get(&pane).map(|a| a.report.state) != Some(report.state);
-        let unread = !watched && report.state.alerts() && (entered || was_unread);
+        let alerts = report.state.alerts() && (turn_ends_alert || !report.state.ends_turn());
+        let unread = !watched && alerts && (entered || was_unread);
         let signal = if unread && entered {
             Some(Signal::Notify(notice(pane, &report)))
         } else if was_unread && !unread {
@@ -254,6 +268,9 @@ mod tests {
     }
     fn notified(change: &Change) -> bool {
         matches!(change.signal, Some(Signal::Notify(_)))
+    }
+    fn closed(change: &Change) -> bool {
+        matches!(change.signal, Some(Signal::Close(_)))
     }
 
     #[test]
@@ -428,5 +445,33 @@ mod tests {
         assert_eq!(Update::surface(&event(State::Clear)), Some(Update::Clear));
         assert_eq!(Update::surface(&Event::Focus(true)), None);
         assert_eq!(Update::server("paused", "", "", ""), None);
+    }
+
+    #[test]
+    fn a_kept_status_seeds_a_new_pane_quietly_unless_blocked_and_reaches_a_reporting_pane_as_a_live_one()
+     {
+        let mut tracker = AttentionTracker::default();
+        assert!(!notified(&tracker.adopt(
+            1,
+            report(AgentState::Done),
+            false
+        )));
+        assert_eq!(tracker.shown(1), AgentState::Idle);
+        assert!(notified(&tracker.adopt(
+            2,
+            report(AgentState::Blocked),
+            false
+        )));
+        tracker.ingest(3, report(AgentState::Working), false);
+        assert!(notified(&tracker.adopt(3, report(AgentState::Done), false)));
+        let again = Update::Report(Report {
+            state: AgentState::Done,
+            app: "claude".into(),
+            message: "Finished again".into(),
+            title: String::new(),
+        });
+        assert!(!closed(&tracker.adopt(3, again, false)));
+        assert!(tracker.unread(3));
+        assert_eq!(tracker.shown(3), AgentState::Done);
     }
 }

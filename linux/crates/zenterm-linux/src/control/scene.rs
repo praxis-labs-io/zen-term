@@ -1,7 +1,9 @@
-use crate::chrome::state::{Page, Shell, Slot};
+use crate::chrome::{
+    names::Names,
+    state::{Page, Shell, Slot},
+};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::path::Path;
 use zenterm_core::{
     control::{
         BoundsSpace, ControlAddress, ControlCaller, ControlError, ControlErrorCode as Code, Drawer,
@@ -98,19 +100,13 @@ pub struct At {
 pub struct Scene<'a> {
     pub shell: &'a mut Shell,
     pub bound: &'a HashMap<i64, Binding>,
+    pub names: Names<'a>,
     pub size: (f64, f64),
     pub changes: Vec<Change>,
 }
 
 pub fn error(code: Code, message: impl Into<String>) -> ControlError {
     ControlError::new(code, message)
-}
-
-fn folder_name(folder: &str) -> String {
-    Path::new(folder)
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| folder.to_string())
 }
 
 impl Scene<'_> {
@@ -308,31 +304,11 @@ impl Scene<'_> {
     }
 
     pub fn workspace_title(&self, space: usize) -> String {
-        let s = &self.shell.spaces[space];
-        let ws = &s.workspace;
-        ws.pinned_name
-            .clone()
-            .or_else(|| ws.name.clone())
-            .unwrap_or_else(|| {
-                let page = &s.pages[&s.active()];
-                let folder = page.terminals[&page.focus]
-                    .cwd
-                    .clone()
-                    .unwrap_or_else(|| ws.folder.clone());
-                folder_name(&folder)
-            })
+        self.names.workspace(&self.shell.spaces[space])
     }
 
-    pub fn tab_title(&self, space: usize, tab: i64, facts: &HashMap<String, Facts>) -> String {
-        let page = &self.shell.spaces[space].pages[&tab];
-        page.tab.name.clone().unwrap_or_else(|| {
-            let (_, address) = self.binding(page, page.focus);
-            address
-                .and_then(|a| facts.get(&a))
-                .and_then(|f| f.title.clone())
-                .or_else(|| page.terminals[&page.focus].cwd.as_deref().map(folder_name))
-                .unwrap_or_default()
-        })
+    pub fn tab_title(&self, space: usize, tab: i64) -> String {
+        self.names.tab(&self.shell.spaces[space].pages[&tab])
     }
 
     fn frames(&self, page: &Page) -> std::collections::BTreeMap<i64, PaneRect> {
@@ -415,7 +391,7 @@ impl Scene<'_> {
         ViewTab {
             key: page.tab.key,
             id: ControlAddress::tab(WINDOW, tab),
-            title: self.tab_title(space, tab, facts),
+            title: self.tab_title(space, tab),
             active: space == self.shell.selected && s.active() == tab,
             panes: self
                 .tab_panes(space, tab)

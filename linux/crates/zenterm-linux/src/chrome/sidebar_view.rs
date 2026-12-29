@@ -80,6 +80,8 @@ impl Window {
         self.rail.append(&scroll(&list, false));
         let mut rows = self.rows.borrow_mut();
         rows.clear();
+        let mut row_names = self.row_names.borrow_mut();
+        row_names.clear();
         let mut at = 0;
         for listed in &sections {
             if grouped {
@@ -93,7 +95,7 @@ impl Window {
             }
             for &i in &listed.rows {
                 let space = &s.spaces[i];
-                let name = space.title(i);
+                let name = self.named(|names| names.workspace(space));
                 let row = button(self, "", &name, move |ui| {
                     let mut shell = ui.shell.borrow_mut();
                     shell.selected = i;
@@ -104,7 +106,9 @@ impl Window {
                 row.add_css_class("row");
                 let content = gtk4::Box::new(Horizontal, Spacing::S8);
                 content.append(&gtk4::Image::from_icon_name("zen-folder-symbolic"));
-                content.append(&caption(&name));
+                let label = caption(&name);
+                content.append(&label);
+                row_names.push((i, row.clone(), label));
                 let dot = dot();
                 content.append(&dot);
                 let count = gtk4::Label::new(Some(&space.tabs.order().len().to_string()));
@@ -139,7 +143,7 @@ impl Window {
             before.remove(&self.agent_list)
         }
         list.append(&self.agent_list);
-        let agents = sidebar::agents(s, &self.attention.borrow());
+        let agents = self.named(|names| sidebar::agents(s, names));
         self.draw_agents(agents, s.sidebar_cursor, rows.len());
     }
 
@@ -148,7 +152,7 @@ impl Window {
         let Ok(shell) = self.shell.try_borrow() else {
             return;
         };
-        let agents = sidebar::agents(&shell, &self.attention.borrow());
+        let agents = self.named(|names| sidebar::agents(&shell, names));
         if *self.agents.borrow() == agents {
             return;
         }
