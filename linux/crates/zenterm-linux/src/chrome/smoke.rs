@@ -8,6 +8,7 @@ use super::{
     sidebar::Key,
     split_view,
     state::{Machine, Shell, Slot},
+    terminals::Fact,
 };
 use gtk4::{gdk, glib, prelude::*};
 use std::{
@@ -18,10 +19,19 @@ use std::{
 use zenterm_core::{
     commands::CommandId as C,
     keymap::KeyAction,
+    layout::Terminal,
     panes::{Direction, PaneFloor, PaneSlot},
     theme::{ZEN_INK_NAME, ZEN_PAPER_NAME},
 };
 use zenterm_ghostty::GhosttyWidget;
+
+fn reported(state: &str, app: &str, message: &str, title: &str) -> Fact {
+    let report = match Update::server(state, app, message, title) {
+        Some(Update::Report(report)) => Some(report),
+        _ => None,
+    };
+    Fact::Status("smoke".into(), report)
+}
 
 fn active(ui: &Window) -> GhosttyWidget {
     let s = ui.shell.borrow();
@@ -189,8 +199,7 @@ pub fn start(
                     remote = page.focus;
                     page.terminals.get_mut(&remote).unwrap().terminal = Some("smoke".into());
                     drop(shell);
-                    let blocked = Update::server("blocked", "agent", "Approve?", "").unwrap();
-                    ui.server_status("smoke", blocked);
+                    ui.server_facts(vec![reported("blocked", "agent", "Approve?", "")]);
                     let last = recorder.0.borrow().last().cloned();
                     expect("background tab notice", last == Some(Sent::Notice(remote)))?
                 }
@@ -364,6 +373,14 @@ pub fn start(
                     let mut theirs = mine.workspaces[0].clone();
                     theirs.key = glib::uuid_string_random().parse().unwrap();
                     theirs.pinned_name = Some("Peer Work".into());
+                    theirs.tabs = (theirs.tabs.iter())
+                        .map(|tab| {
+                            tab.map_terminals(&mut |leaf| Terminal {
+                                terminal: leaf.terminal.as_ref().map(|t| format!("peer/{t}")),
+                                ..leaf.clone()
+                            })
+                        })
+                        .collect();
                     ui.shell.borrow_mut().reconcile(Some(peer), vec![theirs]);
                     ui.refresh();
                     expect("peer workspace", ui.rows.borrow().len() == 3)?
@@ -404,8 +421,7 @@ pub fn start(
                     expect("agent jump", there && shell.page().focus == jump)?;
                     drop(shell);
                     first.feed_output(b"\x1b]2;nvim notes.md\x07");
-                    let working = Update::server("working", "claude", "", "Index the notes");
-                    ui.server_status("smoke", working.unwrap())
+                    ui.server_facts(vec![reported("working", "claude", "", "Index the notes")])
                 }
                 24 => {
                     let views = ui.views.borrow();
@@ -598,8 +614,54 @@ pub fn start(
                     page.remove_float(float);
                     drop(shell);
                     ui.refresh();
+                    let mut shell = ui.shell.borrow_mut();
+                    let helper = shell.ids.next();
+                    let page = shell.page_mut();
+                    let attention = ui.attention.borrow();
+                    let quiet = page.tree.root.leaf_ids().into_iter();
+                    let agent = quiet
+                        .into_iter()
+                        .find(|&pane| attention.report(pane).is_none())
+                        .ok_or("no pane without a status")?;
+                    drop(attention);
+                    let held = page.terminals.get_mut(&agent).ok_or("no agent pane")?;
+                    held.terminal = Some("kept-agent".into());
+                    held.pane = Some(901);
+                    let record = zenterm_core::layout::Record {
+                        name: Some("dev".into()),
+                        parent: Some(901),
+                        outlives_parent: false,
+                    };
+                    let float = Terminal {
+                        record: Some(record),
+                        pane: Some(902),
+                        ..super::state::terminal("/work")
+                    };
+                    page.add_float(helper, float);
+                    drop(shell);
+                    let event = |seq: u64, kind: &str, data: serde_json::Value| {
+                        let event = serde_json::json!({"method": "event", "params":
+                            {"seq": seq, "terminal": "kept-agent", "type": kind, "data": data}});
+                        super::terminals::read(
+                            &zenterm_server_client::ServerEvent::Event(event),
+                            &mut 0,
+                        )
+                    };
+                    let kept = zenterm_server_client::ServerEvent::Snapshot(
+                        serde_json::json!({"seq": 0, "terminals": [
+                        {"address": "kept-agent", "state": "live",
+                         "status": {"state": "working", "app": "claude"},
+                         "foreground": {"name": "claude", "shell": false}}]}),
+                    );
+                    ui.server_facts(super::terminals::read(&kept, &mut 0));
+                    ui.server_facts(event(1, "status", serde_json::json!({"status": null})));
+                    let floated = |ui: &Window| ui.shell.borrow().page().is_float(helper);
+                    expect("a kept agent keeps its float through a clear", floated(&ui))?;
+                    let back = serde_json::json!({"name": "bash", "shell": true});
+                    ui.server_facts(event(2, "foreground", back));
+                    expect("a kept agent's exit closes its float", !floated(&ui))?;
                     println!(
-                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok focus_icon=minimize,maximize rename=menu,inline themes=paper,ink layout=roundtrip machines=tile,filter agents=list,jump brands=program,agent sidebar=keys,footer,collapsed right_drawer=fraction,resize scratch_dismiss=outside dock_refusal=notice palette=commands,workspaces,agents,waiting saved={path}",
+                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok focus_icon=minimize,maximize rename=menu,inline themes=paper,ink layout=roundtrip machines=tile,filter agents=list,jump brands=program,agent sidebar=keys,footer,collapsed right_drawer=fraction,resize scratch_dismiss=outside dock_refusal=notice kept_agent_float=clear,exit palette=commands,workspaces,agents,waiting saved={path}",
                         first.total_frames(),
                         first.presented_dmabuf(),
                         recorder

@@ -5,6 +5,7 @@ mod dnd;
 mod float_view;
 pub mod floats;
 pub mod lineage;
+pub mod names;
 mod notify;
 mod palette;
 pub mod pane_view;
@@ -14,6 +15,7 @@ mod smoke;
 mod split_view;
 pub mod state;
 pub mod store;
+pub mod terminals;
 #[cfg(test)]
 mod tests;
 mod window;

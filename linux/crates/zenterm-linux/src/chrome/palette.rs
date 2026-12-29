@@ -1,7 +1,8 @@
 // The command palette, workspace picker and agent picker: one card over the window, the rows each lists, and how a query ranks them.
 
 use super::{
-    attention::{AgentState, AttentionTracker},
+    attention::AgentState,
+    names::Names,
     sidebar,
     state::Shell,
     window::{self, Window},
@@ -330,7 +331,8 @@ pub fn commands(shell: &Shell) -> Vec<Item> {
 }
 
 /// Every workspace on every machine, in the sidebar's order, with its tab count and the state its agents show.
-pub fn workspaces(shell: &Shell, attention: &AttentionTracker) -> Vec<Item> {
+pub fn workspaces(shell: &Shell, names: &Names) -> Vec<Item> {
+    let attention = names.attention;
     let peers = shell.spaces.iter().any(|space| space.machine.is_some());
     shell
         .spaces
@@ -338,7 +340,7 @@ pub fn workspaces(shell: &Shell, attention: &AttentionTracker) -> Vec<Item> {
         .enumerate()
         .map(|(index, space)| {
             let key = space.workspace.key.to_string();
-            let mut item = Item::new(space.title(index), Target::Workspace(key));
+            let mut item = Item::new(names.workspace(space), Target::Workspace(key));
             let machine = space.machine.as_ref().map(|m| m.name.clone());
             if peers {
                 item.section = machine.clone().unwrap_or_else(|| "This Machine".into())
@@ -376,12 +378,13 @@ fn state_word(state: AgentState) -> &'static str {
 
 /// Every pane an agent reports from, on every machine: blocked first, then done, then working, then idle, each in
 /// the sidebar's order.
-pub fn agents(shell: &Shell, attention: &AttentionTracker) -> Vec<Item> {
+pub fn agents(shell: &Shell, names: &Names) -> Vec<Item> {
+    let attention = names.attention;
     let mut items = vec![];
-    for (index, space) in shell.spaces.iter().enumerate() {
+    for space in &shell.spaces {
         let place = match &space.machine {
-            Some(machine) => format!("{} · {}", space.title(index), machine.name),
-            None => space.title(index),
+            Some(machine) => format!("{} · {}", names.workspace(space), machine.name),
+            None => names.workspace(space),
         };
         for tab in space.tabs.order() {
             let page = &space.pages[tab];
@@ -729,11 +732,12 @@ pub fn toggle(ui: &Rc<Window>, kind: Kind) {
     }
     let items = {
         let shell = ui.shell.borrow();
-        let attention = ui.attention.borrow();
+        let (terminals, attention) = (ui.terminals.borrow(), ui.attention.borrow());
+        let names = Names::new(&terminals, &attention);
         match kind {
             Kind::Commands => commands(&shell),
-            Kind::Workspaces => workspaces(&shell, &attention),
-            Kind::Agents => agents(&shell, &attention),
+            Kind::Workspaces => workspaces(&shell, &names),
+            Kind::Agents => agents(&shell, &names),
         }
     };
     let palette = &ui.palette;
@@ -839,8 +843,9 @@ pub fn passes(action: &KeyAction) -> bool {
 pub fn jump_to_waiting(ui: &Rc<Window>) {
     let next = {
         let shell = ui.shell.borrow();
-        let attention = ui.attention.borrow();
-        next_waiting(&agents(&shell, &attention), shell.page().focus)
+        let (terminals, attention) = (ui.terminals.borrow(), ui.attention.borrow());
+        let names = Names::new(&terminals, &attention);
+        next_waiting(&agents(&shell, &names), shell.page().focus)
     };
     if let Some(pane) = next {
         ui.reveal(pane)
@@ -851,8 +856,9 @@ pub fn jump_to_waiting(ui: &Rc<Window>) {
 mod tests {
     use super::*;
     use crate::chrome::{
-        attention::{Report, Update},
+        attention::{AttentionTracker, Report, Update},
         state::{Effect, Machine},
+        terminals::TerminalReports,
     };
     use zenterm_core::{
         commands::LinuxParity,
@@ -1051,7 +1057,7 @@ mod tests {
             .unwrap();
         let mut attention = AttentionTracker::default();
         attention.ingest(api_pane, report(AgentState::Blocked, "claude", ""), false);
-        let items = workspaces(&s, &attention);
+        let items = workspaces(&s, &Names::new(&TerminalReports::default(), &attention));
         let rows: Vec<_> = items
             .iter()
             .map(|i| {
@@ -1087,9 +1093,12 @@ mod tests {
         assert_eq!(session.detail(&items[0]), "This Machine · Current");
         assert_eq!(session.detail(&items[2]), "desk");
         assert!(
-            workspaces(&shell(), &attention)
-                .iter()
-                .all(|i| i.section.is_empty())
+            workspaces(
+                &shell(),
+                &Names::new(&TerminalReports::default(), &attention)
+            )
+            .iter()
+            .all(|i| i.section.is_empty())
         );
         assert_eq!(titles(&items, "desk"), ["Api", "Docs"]);
         assert_eq!(titles(&items, "do"), ["Docs"]);
@@ -1131,7 +1140,7 @@ mod tests {
             false,
         );
         attention.ingest(panes[2], report(AgentState::Done, "pi", "Seen"), true);
-        let items = agents(&s, &attention);
+        let items = agents(&s, &Names::new(&TerminalReports::default(), &attention));
         let rows: Vec<_> = items
             .iter()
             .map(|i| {
@@ -1147,9 +1156,9 @@ mod tests {
             rows,
             [
                 ("Approve", "Blocked", "Remote · air", Target::Pane(remote)),
-                ("claude", "Done", "Workspace 1", Target::Pane(panes[1])),
-                ("Refactor", "Working", "Workspace 1", Target::Pane(panes[0])),
-                ("Seen", "Idle", "Workspace 1", Target::Pane(panes[2])),
+                ("claude", "Done", "work", Target::Pane(panes[1])),
+                ("Refactor", "Working", "work", Target::Pane(panes[0])),
+                ("Seen", "Idle", "work", Target::Pane(panes[2])),
             ]
         );
         assert_eq!(items[0].subtitle, "claude");

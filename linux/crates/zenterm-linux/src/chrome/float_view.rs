@@ -120,7 +120,16 @@ impl Window {
         let views = self.views.borrow();
         let mut panes = views.values().filter_map(|view| view.panes.get(&pane));
         let shown = panes.next();
-        let title = shown.map(|view| view.title()).filter(|t| !t.is_empty());
+        let address = self.shell.borrow().place_of(pane).and_then(|(space, tab)| {
+            let shell = self.shell.borrow();
+            shell.spaces[space].pages[&tab].terminals[&pane]
+                .terminal
+                .clone()
+        });
+        let reported = address.and_then(|a| Some(self.terminals.borrow().get(&a)?.title.clone()));
+        let title = reported
+            .or_else(|| shown.map(|view| view.title()))
+            .filter(|t| !t.is_empty());
         let brand = shown.map_or(brand::SHELL, |view| view.brand(None));
         (brand, Some(title.unwrap_or_else(|| UNNAMED.to_string())))
     }
