@@ -10,6 +10,7 @@ struct OpenPagesFileTests {
     @Test(arguments: [
         "md", "markdown", "html", "htm", "json", "txt", "pdf", "png", "jpg", "jpeg", "gif", "webp", "svg", "avif",
         "heic", "mp4", "mov", "webm", "mp3", "wav", "m4a", "MD", "swift", "log", "yaml", "RS",
+        "csv", "tsv",
     ])
     func aFileAPageShowsIsOffered(_ ext: String) {
         #expect(PageFileKind.isShown("/work/file.\(ext)"))

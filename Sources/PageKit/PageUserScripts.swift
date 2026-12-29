@@ -10,6 +10,7 @@ final class PageUserScripts {
         var served = false
         var bridge = false
         var code = false
+        var table = false
 
         // The script expression a document must meet to take the theme, nil for a page that never takes it.
         var themeCondition: String? { served ? "true" : markdown ? PageMarkdown.rendersDocument : nil }
@@ -19,15 +20,20 @@ final class PageUserScripts {
     private let baseStylesheet: String?
     private let fileStylesheet: String?
     private let code: PageCode?
+    private let table: PageTable?
     private(set) var theme: [String: String] = [:]
     private(set) var carried = Carried()
     var carriesMarkdown: Bool { carried.markdown }
 
-    init(markdown: PageMarkdown?, baseStylesheet: String?, fileStylesheet: String? = nil, code: PageCode? = nil) {
+    init(
+        markdown: PageMarkdown?, baseStylesheet: String?, fileStylesheet: String? = nil, code: PageCode? = nil,
+        table: PageTable? = nil
+    ) {
         self.markdown = markdown
         self.baseStylesheet = baseStylesheet
         self.fileStylesheet = fileStylesheet
         self.code = code
+        self.table = table
     }
 
     func install(in scripts: WKUserContentController) {
@@ -40,6 +46,7 @@ final class PageUserScripts {
         }
         if carried.markdown, let markdown { scripts.addUserScript(markdown.userScript) }
         if carried.code, let code { scripts.addUserScript(code.userScript) }
+        if carried.table, let table { scripts.addUserScript(table.userScript) }
     }
 
     func answerRenderer(of page: PageSurface, in scripts: WKUserContentController) {
@@ -54,7 +61,8 @@ final class PageUserScripts {
             markdown: markdown != nil && url.map(PageMarkdown.names) == true,
             served: served,
             bridge: served || loopback,
-            code: code != nil && served && url.map(PageCode.mayShow) == true)
+            code: code != nil && served && url.map(PageCode.mayShow) == true,
+            table: table != nil && served && url.map(PageTable.names) == true)
         guard next != carried else { return }
         carried = next
         guard let webView else { return }

@@ -106,17 +106,18 @@ public final class PageSurface: NSObject, ServedPage {
     /// Markdown file renders; without it, it shows as text. A served page that declares
     /// `<meta name="zen-theme" content="base">` takes `baseStylesheet`, and a served image, video, sound or
     /// text file takes `fileStylesheet`. With `code`, a text file shows its line numbers and
-    /// colors. With `favicons`, a site's page finds its favicon.
+    /// colors. With `table`, a CSV or TSV file shows as a table. With `favicons`, a site's page finds its favicon.
     public init(
         downloadsFolder: URL? = nil, folders: PageFolderServer? = nil, markdown: PageMarkdown? = nil,
         baseStylesheet: String? = nil, fileStylesheet: String? = nil, code: PageCode? = nil,
-        favicons: PageFavicons? = nil, agentID: String? = nil
+        table: PageTable? = nil, favicons: PageFavicons? = nil, agentID: String? = nil
     ) {
         self.agentID = agentID
         self.downloadsFolder =
             downloadsFolder ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Downloads")
         userScripts = PageUserScripts(
-            markdown: markdown, baseStylesheet: baseStylesheet, fileStylesheet: fileStylesheet, code: code)
+            markdown: markdown, baseStylesheet: baseStylesheet, fileStylesheet: fileStylesheet, code: code,
+            table: table)
         servedFolderSet = PageServedFolders(server: folders)
         faviconFinder = PageFaviconFinder(favicons)
         downloadSaver = PageDownloadSaver(into: self.downloadsFolder)

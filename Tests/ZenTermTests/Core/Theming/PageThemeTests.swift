@@ -101,7 +101,9 @@ struct PageThemeTests {
     }
 
     @Test func eachStylesheetHoldsNoLiteralColorFontSizeOrRadius() throws {
-        let stylesheet = try #require(MarkdownPage.renderer).stylesheet + #require(PageTheme.file)
+        let stylesheet =
+            try #require(MarkdownPage.renderer).stylesheet + #require(PageTheme.file)
+            + #require(TablePage.table).stylesheet
         let unthemed = stylesheet.replacing(#/var\(--zen-[a-z0-9-]+\)/#, with: "")
 
         #expect(unthemed.firstMatch(of: #/\#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|color)\(/#) == nil, "a literal color")
@@ -116,7 +118,7 @@ struct PageThemeTests {
     @Test func theThemeCarriesEveryVariableTheStylesheetsRead() throws {
         let stylesheet =
             try #require(MarkdownPage.renderer).stylesheet + #require(PageTheme.file)
-            + #require(MarkdownPage.code).stylesheet
+            + #require(MarkdownPage.code).stylesheet + #require(TablePage.table).stylesheet
         let read = Set(stylesheet.matches(of: #/var\((--zen-[a-z0-9-]+)\)/#).map { String($0.output.1) })
         let theme = PageTheme.variables()
 

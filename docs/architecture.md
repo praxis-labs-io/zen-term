@@ -560,7 +560,9 @@ page's own rules win. An image, video, sound or text file served on its own adop
 background, centered. WebKit draws a PDF itself, so its page takes none. A served text file also takes `PageCode`, a
 user script in the `code` content world. It numbers the lines, colors them with the Markdown renderer's Prism
 when the extension names a bundled language, and marks and scrolls to the line in the address's `#L42`. Past
-500,000 characters it adds no colors, and past 2,000,000 no numbers. A page host's `reapplyTheme`, a pane's `PanelHostView` or a float's overlay,
+500,000 characters it adds no colors, and past 2,000,000 no numbers. A served `.csv` or `.tsv` file takes `PageTable`
+instead, in the `table` content world: a table whose first row is the header, cut at the row that reaches 100,000
+cells. A page host's `reapplyTheme`, a pane's `PanelHostView` or a float's overlay,
 sets `theme`, which restyles the shown page in place and replaces the user script for later loads.
 Each commit applies `theme` again, since a page Back restores from WebKit's page cache runs no user script.
 

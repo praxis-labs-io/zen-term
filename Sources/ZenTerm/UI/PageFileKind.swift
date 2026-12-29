@@ -39,7 +39,8 @@ nonisolated enum PageFileKind: Equatable {
         "png": .image, "jpg": .image, "jpeg": .image, "gif": .image, "webp": .image, "svg": .image,
         "avif": .image, "heic": .image,
         "mp4": .video, "mov": .video, "webm": .video,
-        "txt": .document, "pdf": .document, "mp3": .document, "wav": .document, "m4a": .document,
+        "txt": .document, "csv": .document, "tsv": .document,
+        "pdf": .document, "mp3": .document, "wav": .document, "m4a": .document,
     ]
 
     // ZenTerm Server sends these as plain text once it reads that they are. An older one sends them as downloads.

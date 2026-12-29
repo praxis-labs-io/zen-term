@@ -998,7 +998,7 @@ final class TabController: NSObject {
     private func makePage(for launch: PageLaunch) -> PageSurface {
         let page = PageSurface(
             folders: paneCanvas.pageFolders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base,
-            fileStylesheet: PageTheme.file, code: MarkdownPage.code,
+            fileStylesheet: PageTheme.file, code: MarkdownPage.code, table: TablePage.table,
             favicons: paneCanvas.pageFavicons, agentID: launch.agentID)
         page.delegate = self
         return page
