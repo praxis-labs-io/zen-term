@@ -25,14 +25,15 @@ digest() {
     for f in "$@"; do printf '%s\n' "$f"; cat "$f"; done | shasum -a 256 | cut -d' ' -f1
 }
 
-# The same inputs as CI's cache keys.
+# The same inputs as CI's cache keys. GhosttyKit's patch from zen-server counts by the pin, as a worktree may not have that submodule checked out.
 fingerprint() {
     case "$1" in
         ghosttykit)
             shopt -s nullglob
             local inputs=("bin/build-ghosttykit" bin/lib/ghostty-patches.sh patches/ghostty-*.patch)
             shopt -u nullglob
-            printf 'ghostty %s\ninputs %s\n' "$(git rev-parse HEAD:vendor/ghostty)" "$(digest "${inputs[@]}")"
+            printf 'ghostty %s\nzen-server %s\ninputs %s\n' "$(git rev-parse HEAD:vendor/ghostty)" \
+                "$(git rev-parse HEAD:vendor/zen-server)" "$(digest "${inputs[@]}")"
             ;;
         zenterm-core)
             local inputs=(bin/build-zenterm-core mise.toml core/Cargo.toml core/Cargo.lock core/ZenTermCore/Package.swift)

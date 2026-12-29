@@ -1,12 +1,13 @@
-# Sourced by the scripts that build a ghostty: applies patches/ghostty-*.patch to one checkout of the pin.
+# Sourced by the scripts that build a ghostty: applies patches/ghostty-*.patch, then any patch named after the checkout, to one checkout of the pin.
 
 GHOSTTY_PATCHES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 # Takes over the caller's EXIT trap, so a caller that sets its own loses the patch reversal.
 apply_ghostty_patches() {
     GHOSTTY_PATCHED_TREE="$1"
+    shift
     shopt -s nullglob
-    GHOSTTY_PATCHES=("$GHOSTTY_PATCHES_ROOT"/patches/ghostty-*.patch)
+    GHOSTTY_PATCHES=("$GHOSTTY_PATCHES_ROOT"/patches/ghostty-*.patch "$@")
     shopt -u nullglob
     trap unapply_ghostty_patches EXIT
     local patch

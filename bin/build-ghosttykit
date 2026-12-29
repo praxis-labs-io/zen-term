@@ -11,7 +11,8 @@
 #   • Xcode (full) selected: xcode-select -p → /Applications/Xcode.app/...
 #   • Metal toolchain: xcodebuild -downloadComponent MetalToolchain
 # The ghostty source is the pinned vendor/ghostty submodule (v1.4.0); Zig 0.17.0 is
-# fetched on demand. The submodule is auto-initialized below if not yet checked out.
+# fetched on demand. The submodule is auto-initialized below if not yet checked out, and
+# vendor/zen-server is checked out at its pin for the ghostty patch it owns.
 set -euo pipefail
 
 ZIG_VERSION="0.17.0"       # ghostty v1.4.0's minimum_zig_version (major.minor must match)
@@ -40,9 +41,11 @@ if [ ! -f "$GHOSTTY/build.zig" ]; then
   git -C "$ROOT" submodule update --init vendor/ghostty
 fi
 
-# 3. Apply the carried ghostty patches for the build and reverse them after; one that no longer applies stops it.
+# 3. Apply the carried ghostty patches and zen-server's for the build and reverse them after; one that no longer
+#    applies stops it. zen-server's own build applies its patch to the server's ghostty.
+git -C "$ROOT" submodule update --init vendor/zen-server
 source "$ROOT/bin/lib/ghostty-patches.sh"
-apply_ghostty_patches "$GHOSTTY"
+apply_ghostty_patches "$GHOSTTY" "$ROOT/vendor/zen-server/crates/ghostty-vt/kitty-upload.patch"
 
 # 4. Build the native (arm64-only) xcframework. app-runtime=none selects libghostty;
 #    emit-macos-app=false skips the full app (which would need xcodebuild + signing).

@@ -81,8 +81,8 @@ finding changes how ZenTerm works, the reference doc changes too.
 Terminal-native. Xcode must be installed for the toolchain, but you never open it
 (`open Package.swift` only for a debugger or Instruments session).
 
-- `bin/build-ghosttykit` once per machine, and again whenever the ghostty pin, a
-  `patches/ghostty-*.patch`, `bin/lib/ghostty-patches.sh`, or the script changes. `bin/run`, `bin/check` and
+- `bin/build-ghosttykit` once per machine, and again whenever the ghostty pin, the
+  zen-server pin, a `patches/ghostty-*.patch`, `bin/lib/ghostty-patches.sh`, or the script changes. `bin/run`, `bin/check` and
   `bin/release` refuse a GhosttyKit built from other inputs (`bin/build-stamp`).
 - `bin/build-zenterm-core` once per machine, and again whenever `core/`, `mise.toml`,
   or the script changes. Needs `mise`. It builds the shared Rust crate `core/crates/zenterm-core`
