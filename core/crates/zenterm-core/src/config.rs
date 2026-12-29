@@ -1,0 +1,413 @@
+//! The general config's `key = value` lines that the Linux app reads, ported from `GeneralConfigParser.swift`.
+
+use crate::keymap::{AssembledKeymap, KeybindLine, Keymap};
+use crate::theme::AccentSlot;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CursorStyle {
+    Block,
+    Bar,
+    Underline,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabBarPosition {
+    Bottom,
+    Top,
+}
+
+/// The settings a config file sets, each holding its default until a valid line replaces it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GeneralConfig {
+    pub theme: Option<String>,
+    pub accent_color: Option<AccentSlot>,
+    pub font_family: String,
+    pub font_size: f64,
+    pub cursor_style: CursorStyle,
+    pub cursor_blink: bool,
+    pub cursor_thickness: u8,
+    pub background_alpha: f64,
+    pub window_chrome: bool,
+    pub tab_bar_position: TabBarPosition,
+    pub pane_headers: bool,
+    /// Every readable `keybind` line, in file order.
+    pub keybinds: Vec<KeybindLine>,
+}
+
+pub const FONT_SIZE_RANGE: (f64, f64) = (6.0, 32.0);
+pub const CURSOR_THICKNESS_RANGE: (f64, f64) = (1.0, 12.0);
+pub const BACKGROUND_ALPHA_RANGE: (f64, f64) = (0.0, 1.0);
+
+impl Default for GeneralConfig {
+    fn default() -> Self {
+        Self {
+            theme: None,
+            accent_color: None,
+            font_family: "JetBrainsMono Nerd Font Mono".to_string(),
+            font_size: 14.0,
+            cursor_style: CursorStyle::Block,
+            cursor_blink: true,
+            cursor_thickness: 2,
+            background_alpha: 1.0,
+            window_chrome: true,
+            tab_bar_position: TabBarPosition::Bottom,
+            pane_headers: true,
+            keybinds: Vec::new(),
+        }
+    }
+}
+
+/// Why a line did not take effect as written. A line with a diagnostic never stops the rest of the file.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ConfigProblem {
+    InvalidValue { got: String, expected: String },
+    Clamped { value: f64, to: f64 },
+    UnparseableKeybind { line: String },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConfigDiagnostic {
+    pub key: String,
+    pub problem: ConfigProblem,
+}
+
+/// A parsed config and what it reported.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParsedConfig {
+    pub config: GeneralConfig,
+    pub diagnostics: Vec<ConfigDiagnostic>,
+}
+
+impl GeneralConfig {
+    /// Reads `text` over `fallback`'s settings but not its keybinds; an unknown key is skipped and a bad value keeps the fallback's.
+    pub fn parse(text: &str, fallback: &GeneralConfig) -> ParsedConfig {
+        let mut config = GeneralConfig {
+            keybinds: Vec::new(),
+            ..fallback.clone()
+        };
+        let mut diagnostics = Vec::new();
+        for raw in text.lines() {
+            let Some((key, value)) = entry(raw) else {
+                continue;
+            };
+            let mut report = Report {
+                key,
+                diagnostics: &mut diagnostics,
+            };
+            match key {
+                "theme" if !value.is_empty() => config.theme = Some(value.to_string()),
+                "accent-color" => {
+                    if let Some(slot) = report.accent(value) {
+                        config.accent_color = Some(slot);
+                    }
+                }
+                "font-family" if !value.is_empty() => config.font_family = value.to_string(),
+                "font-size" => {
+                    if let Some(n) = report.number(value) {
+                        config.font_size = report.clamp(n, FONT_SIZE_RANGE);
+                    }
+                }
+                "cursor-style" => {
+                    if let Some(style) = report.cursor_style(value) {
+                        config.cursor_style = style;
+                    }
+                }
+                "cursor-style-blink" => {
+                    if let Some(b) = report.boolean(value) {
+                        config.cursor_blink = b;
+                    }
+                }
+                "cursor-thickness" => {
+                    if let Some(n) = report.number(value) {
+                        config.cursor_thickness = report.clamp(n, CURSOR_THICKNESS_RANGE) as u8;
+                    }
+                }
+                "background-alpha" => {
+                    if let Some(n) = report.number(value) {
+                        config.background_alpha = report.clamp(n, BACKGROUND_ALPHA_RANGE);
+                    }
+                }
+                "window-chrome" => {
+                    if let Some(b) = report.boolean(value) {
+                        config.window_chrome = b;
+                    }
+                }
+                "tab-bar-position" => {
+                    if let Some(position) = report.tab_bar_position(value) {
+                        config.tab_bar_position = position;
+                    }
+                }
+                "pane-headers" => {
+                    if let Some(b) = report.boolean(value) {
+                        config.pane_headers = b;
+                    }
+                }
+                "keybind" => match KeybindLine::parse(value) {
+                    Some(line) => config.keybinds.push(line),
+                    None => report.push(ConfigProblem::UnparseableKeybind {
+                        line: value.to_string(),
+                    }),
+                },
+                _ => {}
+            }
+        }
+        ParsedConfig {
+            config,
+            diagnostics,
+        }
+    }
+
+    /// The Linux defaults with this config's `keybind` lines applied; `floats` names the configured floats.
+    pub fn keymap(&self, floats: &[&str]) -> AssembledKeymap {
+        Keymap::linux_defaults().assemble(&self.keybinds, floats)
+    }
+}
+
+struct Report<'a> {
+    key: &'a str,
+    diagnostics: &'a mut Vec<ConfigDiagnostic>,
+}
+
+impl Report<'_> {
+    fn push(&mut self, problem: ConfigProblem) {
+        self.diagnostics.push(ConfigDiagnostic {
+            key: self.key.to_string(),
+            problem,
+        });
+    }
+
+    fn invalid<T>(&mut self, got: &str, expected: &str) -> Option<T> {
+        self.push(ConfigProblem::InvalidValue {
+            got: got.to_string(),
+            expected: expected.to_string(),
+        });
+        None
+    }
+
+    fn boolean(&mut self, value: &str) -> Option<bool> {
+        match value.to_ascii_lowercase().as_str() {
+            "true" => Some(true),
+            "false" => Some(false),
+            _ => self.invalid(value, "true or false"),
+        }
+    }
+
+    // Rejects `nan` and `inf`, which `f64::from_str` accepts.
+    fn number(&mut self, value: &str) -> Option<f64> {
+        match value.parse::<f64>() {
+            Ok(n) if n.is_finite() => Some(n),
+            _ => self.invalid(value, "a number"),
+        }
+    }
+
+    fn clamp(&mut self, value: f64, (lower, upper): (f64, f64)) -> f64 {
+        let clamped = value.clamp(lower, upper);
+        if clamped != value {
+            self.push(ConfigProblem::Clamped { value, to: clamped });
+        }
+        clamped
+    }
+
+    fn accent(&mut self, value: &str) -> Option<AccentSlot> {
+        AccentSlot::parse(value).or_else(|| {
+            let expected: Vec<&str> = AccentSlot::ALL.iter().map(|s| s.name()).collect();
+            self.invalid(value, &expected.join(", "))
+        })
+    }
+
+    fn cursor_style(&mut self, value: &str) -> Option<CursorStyle> {
+        match value.to_ascii_lowercase().as_str() {
+            "block" => Some(CursorStyle::Block),
+            "bar" => Some(CursorStyle::Bar),
+            "underline" => Some(CursorStyle::Underline),
+            _ => self.invalid(value, "block, bar, or underline"),
+        }
+    }
+
+    fn tab_bar_position(&mut self, value: &str) -> Option<TabBarPosition> {
+        match value.to_ascii_lowercase().as_str() {
+            "bottom" => Some(TabBarPosition::Bottom),
+            "top" => Some(TabBarPosition::Top),
+            _ => self.invalid(value, "bottom or top"),
+        }
+    }
+}
+
+/// A `key = value` line's trimmed key and value with its comment cut; nil for a blank line or one with no `=`.
+pub fn entry(line: &str) -> Option<(&str, &str)> {
+    let line = strip_comment(line).trim();
+    if line.is_empty() {
+        return None;
+    }
+    let (key, value) = line.split_once('=')?;
+    Some((key.trim(), value.trim()))
+}
+
+// A `#` starts a comment only at the line's start or after a space, and never inside quotes, as `ConfigText` reads it.
+fn strip_comment(line: &str) -> &str {
+    let mut in_quotes = false;
+    let mut previous_was_space = true;
+    for (index, character) in line.char_indices() {
+        if character == '"' {
+            in_quotes = !in_quotes;
+        }
+        if character == '#' && !in_quotes && previous_was_space {
+            return &line[..index];
+        }
+        previous_was_space = character.is_whitespace();
+    }
+    line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keymap::{KeyAction, KeyChord};
+
+    fn parse(text: &str) -> ParsedConfig {
+        GeneralConfig::parse(text, &GeneralConfig::default())
+    }
+
+    fn invalid(key: &str, got: &str, expected: &str) -> ConfigDiagnostic {
+        ConfigDiagnostic {
+            key: key.to_string(),
+            problem: ConfigProblem::InvalidValue {
+                got: got.to_string(),
+                expected: expected.to_string(),
+            },
+        }
+    }
+
+    #[test]
+    fn reads_every_phase_two_key() {
+        let parsed = parse(
+            "theme = zen-paper\naccent-color = Magenta\nfont-family = Iosevka Term\nfont-size = 15.5\n\
+             cursor-style = BAR\ncursor-style-blink = false\ncursor-thickness = 3\nbackground-alpha = 0.9\n\
+             window-chrome = false\ntab-bar-position = top\npane-headers = false\n\
+             keybind = new_tab=alt+shift+t\n",
+        );
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        let config = parsed.config;
+        assert_eq!(config.theme.as_deref(), Some("zen-paper"));
+        assert_eq!(config.accent_color, Some(AccentSlot::Magenta));
+        assert_eq!(config.font_family, "Iosevka Term");
+        assert_eq!(config.font_size, 15.5);
+        assert_eq!(config.cursor_style, CursorStyle::Bar);
+        assert!(!config.cursor_blink);
+        assert_eq!(config.cursor_thickness, 3);
+        assert_eq!(config.background_alpha, 0.9);
+        assert!(!config.window_chrome);
+        assert_eq!(config.tab_bar_position, TabBarPosition::Top);
+        assert!(!config.pane_headers);
+        let keymap = config.keymap(&[]).keymap;
+        assert_eq!(
+            keymap.lookup(&KeyChord::parse("alt+shift+t").unwrap()),
+            Some(&KeyAction::parse("new_tab").unwrap())
+        );
+    }
+
+    #[test]
+    fn an_empty_file_keeps_the_defaults() {
+        let parsed = parse("");
+        assert_eq!(parsed.config, GeneralConfig::default());
+        assert!(parsed.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn out_of_range_numbers_clamp_and_say_so() {
+        let parsed = parse("font-size = 99\ncursor-thickness = 0\nbackground-alpha = -1\n");
+        assert_eq!(parsed.config.font_size, 32.0);
+        assert_eq!(parsed.config.cursor_thickness, 1);
+        assert_eq!(parsed.config.background_alpha, 0.0);
+        let clamps: Vec<(&str, f64, f64)> = parsed
+            .diagnostics
+            .iter()
+            .map(|d| match d.problem {
+                ConfigProblem::Clamped { value, to } => (d.key.as_str(), value, to),
+                _ => panic!("expected a clamp, got {d:?}"),
+            })
+            .collect();
+        assert_eq!(
+            clamps,
+            vec![
+                ("font-size", 99.0, 32.0),
+                ("cursor-thickness", 0.0, 1.0),
+                ("background-alpha", -1.0, 0.0)
+            ]
+        );
+        assert_eq!(parse("cursor-thickness = 4.9").config.cursor_thickness, 4);
+    }
+
+    #[test]
+    fn bad_values_keep_the_fallback_and_report_what_was_expected() {
+        let parsed = parse(
+            "font-size = big\nbackground-alpha = nan\ncursor-style = beam\ncursor-style-blink = yes\n\
+             tab-bar-position = left\naccent-color = teal\n",
+        );
+        assert_eq!(parsed.config, GeneralConfig::default());
+        assert_eq!(
+            parsed.diagnostics[..5],
+            [
+                invalid("font-size", "big", "a number"),
+                invalid("background-alpha", "nan", "a number"),
+                invalid("cursor-style", "beam", "block, bar, or underline"),
+                invalid("cursor-style-blink", "yes", "true or false"),
+                invalid("tab-bar-position", "left", "bottom or top"),
+            ]
+        );
+        let ConfigProblem::InvalidValue { expected, .. } = &parsed.diagnostics[5].problem else {
+            panic!("accent-color should be invalid");
+        };
+        assert!(expected.starts_with("black, red, green") && expected.ends_with("bright-white"));
+    }
+
+    #[test]
+    fn unknown_keys_comments_and_blank_lines_are_skipped() {
+        let parsed = parse(
+            "# a comment\n\nmacos-option-as-alt = true\nno equals here\nfont-size = 16 # trailing\n\
+             font-family = \"Mono #1\"\ntheme =\n",
+        );
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        assert_eq!(parsed.config.font_size, 16.0);
+        assert_eq!(parsed.config.font_family, "\"Mono #1\"");
+        assert_eq!(parsed.config.theme, None);
+        assert_eq!(entry("color = #fff"), Some(("color", "")));
+        assert_eq!(entry("color = a#b"), Some(("color", "a#b")));
+    }
+
+    #[test]
+    fn a_later_line_wins_and_keybinds_accumulate_in_order() {
+        let parsed = parse(
+            "font-size = 12\nfont-size = 18\nkeybind = new_tab=none\nkeybind = bogus=ctrl+shift+t\n\
+             keybind = new_tab=ctrl+shift+y\n",
+        );
+        assert_eq!(parsed.config.font_size, 18.0);
+        assert_eq!(parsed.config.keybinds.len(), 2);
+        assert_eq!(
+            parsed.diagnostics,
+            vec![ConfigDiagnostic {
+                key: "keybind".to_string(),
+                problem: ConfigProblem::UnparseableKeybind {
+                    line: "bogus=ctrl+shift+t".to_string()
+                },
+            }]
+        );
+        let assembled = parsed.config.keymap(&[]);
+        assert!(assembled.unbound.is_empty());
+        assert_eq!(
+            assembled
+                .keymap
+                .chords(&KeyAction::parse("new_tab").unwrap()),
+            vec![&KeyChord::parse("ctrl+shift+y").unwrap()]
+        );
+    }
+
+    #[test]
+    fn parsing_over_a_fallback_keeps_its_values() {
+        let fallback = parse("font-size = 20\ntheme = zen-paper").config;
+        let parsed = GeneralConfig::parse("cursor-style = underline", &fallback);
+        assert_eq!(parsed.config.font_size, 20.0);
+        assert_eq!(parsed.config.theme.as_deref(), Some("zen-paper"));
+        assert_eq!(parsed.config.cursor_style, CursorStyle::Underline);
+    }
+}
