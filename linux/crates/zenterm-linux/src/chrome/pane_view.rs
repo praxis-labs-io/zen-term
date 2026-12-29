@@ -1,0 +1,140 @@
+use super::{
+    state::{Page, Slot},
+    window::{Window, button},
+};
+use gtk4::{Orientation::Horizontal, Orientation::Vertical, prelude::*};
+use std::rc::Rc;
+use zenterm_core::{commands::CommandId as C, keymap::KeyAction, layout::Terminal};
+use zenterm_ghostty::{Event, GhosttyWidget};
+
+pub trait PaneHost {
+    fn mount(
+        &self,
+        id: i64,
+        terminal: &Terminal,
+        title: &gtk4::Label,
+    ) -> Result<GhosttyWidget, String>;
+    fn action(&self, id: i64, widget: &GhosttyWidget, action: KeyAction);
+}
+
+pub struct Preview;
+impl PaneHost for Preview {
+    fn mount(&self, _: i64, _: &Terminal, title: &gtk4::Label) -> Result<GhosttyWidget, String> {
+        let title = title.clone();
+        let widget = GhosttyWidget::new(move |event| {
+            if let Event::Title(text) = event {
+                title.set_text(&text)
+            }
+        })?;
+        widget.add_tick_callback(|w, _| {
+            if w.width() < 1 {
+                return gtk4::glib::ControlFlow::Continue;
+            }
+            w.feed_output(b"\x1b]2;ZenTerm\x07ZenTerm\r\n");
+            gtk4::glib::ControlFlow::Break
+        });
+        Ok(widget)
+    }
+    fn action(&self, _: i64, widget: &GhosttyWidget, action: KeyAction) {
+        match action {
+            KeyAction::CopyToClipboard => {
+                if let Some(text) = widget.read_screen_text() {
+                    widget.clipboard().set_text(&text)
+                }
+            }
+            KeyAction::PasteFromClipboard => {
+                let weak = widget.downgrade();
+                widget.clipboard().read_text_async(
+                    None::<&gtk4::gio::Cancellable>,
+                    move |result| {
+                        if let (Some(widget), Ok(Some(text))) = (weak.upgrade(), result) {
+                            widget.feed_output(text.as_bytes())
+                        }
+                    },
+                );
+            }
+            _ => eprintln!("No terminal host for {}", action.token()),
+        }
+    }
+}
+
+pub struct PaneView {
+    pub id: i64,
+    pub card: gtk4::Box,
+    pub widget: GhosttyWidget,
+    header: gtk4::Box,
+    split: gtk4::Box,
+    zoom: gtk4::Button,
+}
+impl PaneView {
+    pub fn new(ui: &Rc<Window>, page: &Page, id: i64) -> Result<Self, String> {
+        let terminal = &page.terminals[&id];
+        let slot = page.slot(id);
+        let card = gtk4::Box::new(Vertical, 2);
+        card.add_css_class("pane");
+        card.set_widget_name(&id.to_string());
+        if slot == Some(Slot::Scratch) {
+            card.add_css_class("scratch")
+        }
+        let header = gtk4::Box::new(Horizontal, 2);
+        header.add_css_class("header");
+        let title = gtk4::Label::new(Some("Terminal"));
+        title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        let subtitle = gtk4::Label::new(terminal.cwd.as_deref());
+        subtitle.set_ellipsize(gtk4::pango::EllipsizeMode::Start);
+        subtitle.set_hexpand(true);
+        subtitle.set_xalign(0.);
+        header.append(&title);
+        header.append(&subtitle);
+        let command = |label, tip, cmd| {
+            button(ui, label, tip, move |ui| {
+                ui.pane_action(id, KeyAction::Command(cmd))
+            })
+        };
+        let split = gtk4::Box::new(Horizontal, 0);
+        split.append(&command("◫", "Split vertically", C::SplitVertical));
+        split.append(&command("⬒", "Split horizontally", C::SplitHorizontal));
+        header.append(&split);
+        if let Some(slot) = slot {
+            header.append(&button(ui, "−", "Hide", move |ui| ui.toggle(slot)))
+        }
+        let zoom = command("⛶", "Toggle Focus Mode", C::ToggleFocusMode);
+        header.append(&zoom);
+        header.append(&command("×", "Close pane", C::ClosePane));
+        card.append(&header);
+        let widget = ui.host.mount(id, terminal, &title)?;
+        widget.set_vexpand(true);
+        widget.set_hexpand(true);
+        card.append(&widget);
+        let click = gtk4::GestureClick::new();
+        click.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        let weak = Rc::downgrade(ui);
+        click.connect_pressed(move |_, _, _, _| {
+            if let Some(ui) = weak.upgrade() {
+                ui.focus(id)
+            }
+        });
+        card.add_controller(click);
+        Ok(Self {
+            id,
+            card,
+            widget,
+            header,
+            split,
+            zoom,
+        })
+    }
+    pub fn update(&self, page: &Page, headers: bool) {
+        let slot = page.slot(self.id);
+        self.card.set_visible(page.visible(self.id));
+        self.header.set_visible(headers);
+        self.split.set_visible(slot.is_none() && !page.zoom);
+        self.zoom
+            .set_visible(slot != Some(Slot::Scratch) && (page.zoom || page.shared()));
+        if page.shared() && page.focus == self.id && slot != Some(Slot::Scratch) {
+            self.card.add_css_class("focused")
+        } else {
+            self.card.remove_css_class("focused")
+        }
+    }
+}

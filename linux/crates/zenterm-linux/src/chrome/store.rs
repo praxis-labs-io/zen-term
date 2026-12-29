@@ -1,0 +1,92 @@
+use std::{
+    env,
+    fs::{self, File},
+    io::{self, Write},
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
+    path::PathBuf,
+};
+use zenterm_core::{
+    config::GeneralConfig,
+    layout::{LayoutDocument, merge_layouts},
+    theme::{TerminalTheme, ZEN_INK_NAME},
+    xdg::XdgPaths,
+};
+
+pub fn paths() -> XdgPaths {
+    let home = gtk4::glib::home_dir();
+    let uid = fs::metadata("/proc/self").map_or(0, |m| m.uid());
+    XdgPaths::resolve(|k| env::var(k).ok(), &home, uid)
+}
+pub fn settings(paths: &XdgPaths) -> io::Result<(GeneralConfig, TerminalTheme)> {
+    let text = match fs::read_to_string(paths.config_file()) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+        result => result?,
+    };
+    let parsed = GeneralConfig::parse(&text, &GeneralConfig::default());
+    for diagnostic in parsed.diagnostics {
+        eprintln!("config: {diagnostic:?}");
+    }
+    let config = parsed.config;
+    let name = config.theme.as_deref().unwrap_or(ZEN_INK_NAME);
+    let theme = match TerminalTheme::embedded(name) {
+        Some(theme) => theme,
+        None => {
+            let file = paths.config.join("themes").join(name);
+            let text = match fs::read_to_string(&file) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                    fs::read_to_string(file.with_extension("ghostty"))?
+                }
+                result => result?,
+            };
+            TerminalTheme::parse(&text, &TerminalTheme::zen_ink())
+        }
+    };
+    Ok((config, theme))
+}
+
+pub trait LayoutStore {
+    fn load(&self) -> io::Result<LayoutDocument>;
+    fn save(&self, base: &LayoutDocument, mine: &LayoutDocument) -> io::Result<LayoutDocument>;
+}
+pub struct LocalStore(pub PathBuf);
+impl LayoutStore for LocalStore {
+    fn load(&self) -> io::Result<LayoutDocument> {
+        match fs::read(self.0.join("layout.json")) {
+            Ok(data) => LayoutDocument::decode(&data).map_err(io::Error::other),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(LayoutDocument {
+                core: None,
+                workspaces: vec![],
+            }),
+            Err(e) => Err(e),
+        }
+    }
+    fn save(&self, base: &LayoutDocument, mine: &LayoutDocument) -> io::Result<LayoutDocument> {
+        fs::create_dir_all(&self.0)?;
+        let lock = File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .mode(0o600)
+            .open(self.0.join("layout.lock"))?;
+        lock.lock()?;
+        let merged = merge_layouts(base, mine, &self.load()?);
+        let bytes = merged.encode().map_err(io::Error::other)?;
+        let tmp = self
+            .0
+            .join(format!(".layout-{}", gtk4::glib::uuid_string_random()));
+        let mut file = File::options()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&tmp)?;
+        let result = file
+            .write_all(&bytes)
+            .and_then(|_| file.sync_all())
+            .and_then(|_| fs::rename(&tmp, self.0.join("layout.json")));
+        if result.is_err() {
+            let _ = fs::remove_file(tmp);
+        }
+        result?;
+        Ok(merged)
+    }
+}
