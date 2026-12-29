@@ -12,9 +12,12 @@
     <file preprocess="xml-stripblanks">zen-maximize-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-minimize-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-plus-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-search-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-settings-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-sidebar-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-split-down-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-split-right-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-tab-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-terminal-symbolic.svg</file>
   </gresource>
   <gresource prefix="/dev/zenterm/Linux/brands/scalable/apps">

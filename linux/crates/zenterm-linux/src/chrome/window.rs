@@ -3,6 +3,7 @@ use super::{
     css,
     dnd::{self, Payload},
     notify::{DesktopNotifier, NotificationSink, Recorder},
+    palette::{self, Kind, Palette},
     pane_view::{self, PaneHost, Preview},
     sidebar::{self, AgentRow, Key, MachineFilter},
     split_view::{self, SplitView},
@@ -25,7 +26,7 @@ use zenterm_core::{
     keymap::{KeyAction as Action, KeyChord, Modifiers, SCRATCH_FLOAT_ID},
     layout::LayoutDocument,
     panes::PaneRect,
-    theme::{TerminalTheme, ZEN_INK_NAME, ZEN_PAPER_NAME},
+    theme::TerminalTheme,
     xdg::XdgPaths,
 };
 
@@ -61,6 +62,7 @@ pub struct Window {
     notifier: Rc<dyn NotificationSink>,
     dots: RefCell<Vec<(Scope, gtk4::Box)>>,
     seen_tab: Cell<Option<i64>>,
+    pub(super) palette: Palette,
 }
 
 /// Where a window that saves on close keeps its layout, and the layout it opened with.
@@ -242,6 +244,7 @@ impl Window {
         frame.set_child(Some(&root));
         window.set_child(Some(&frame));
         let sidebar = gtk4::Box::new(Vertical, 0);
+        let palette = Palette::new();
         sidebar.add_css_class("rail");
         sidebar.set_width_request(css::SIDEBAR_WIDTH);
         sidebar.set_hexpand(false);
@@ -258,6 +261,7 @@ impl Window {
         reopen.set_margin_start(css::WINDOW_GUTTER);
         reopen.set_margin_bottom(css::WINDOW_GUTTER);
         frame.add_overlay(&reopen);
+        frame.add_overlay(&palette.layer);
         let body = gtk4::Box::new(Vertical, 0);
         root.append(&body);
         let stack = gtk4::Stack::new();
@@ -310,6 +314,7 @@ impl Window {
             },
             dots: RefCell::default(),
             seen_tab: Cell::new(None),
+            palette,
         });
         let weak = Rc::downgrade(&ui);
         window.connect_is_active_notify(move |_| {
@@ -318,6 +323,7 @@ impl Window {
             }
         });
         ui.toolbar();
+        palette::connect(&ui);
         ui.keys(&window);
         ui.reload();
         ui.render()?;
@@ -401,9 +407,6 @@ impl Window {
         }
         self.style()
     }
-    fn command(self: &Rc<Self>, label: &str, tip: &str, cmd: C) -> gtk4::Button {
-        button(self, label, tip, move |ui| ui.run(Action::Command(cmd)))
-    }
     pub(super) fn icon_command(self: &Rc<Self>, icon: &str, tip: &str, cmd: C) -> gtk4::Button {
         icon_button(self, icon, tip, move |ui| ui.run(Action::Command(cmd)))
     }
@@ -485,53 +488,6 @@ impl Window {
         menu.connect_closed(|m| m.unparent());
         menu.popup();
         menu
-    }
-    fn palette(self: &Rc<Self>) {
-        let list = gtk4::Box::new(Vertical, 2);
-        for (label, cmd) in [
-            ("Rename Tab", C::RenameTab),
-            ("Move Tab Left", C::MoveTabLeft),
-            ("Move Tab Right", C::MoveTabRight),
-            ("Close Tab", C::CloseTab),
-            ("Split Vertically", C::SplitVertical),
-            ("Split Horizontally", C::SplitHorizontal),
-            ("Equalize Panes", C::EqualizeAllPanes),
-            ("Flip Vertically", C::FlipVertical),
-            ("Flip Horizontally", C::FlipHorizontal),
-            ("Focus Mode", C::ToggleFocusMode),
-            ("Reload Config", C::ReloadConfig),
-        ] {
-            list.append(&self.command(label, label, cmd))
-        }
-        list.append(&button(self, "Pane Headers", "Toggle pane headers", |ui| {
-            let mut s = ui.shell.borrow_mut();
-            s.config.pane_headers = !s.config.pane_headers;
-            drop(s);
-            ui.refresh()
-        }));
-        for (name, key) in [("Zen Ink", ZEN_INK_NAME), ("Zen Paper", ZEN_PAPER_NAME)] {
-            list.append(&button(self, name, name, move |ui| ui.theme(key)))
-        }
-        let menu = gtk4::Popover::new();
-        let area = scroll(&list, false);
-        area.set_min_content_height(300);
-        menu.set_child(Some(&area));
-        let anchor = self.footer.last_child().filter(|button| button.is_mapped());
-        menu.set_parent(&anchor.unwrap_or_else(|| self.reopen.clone().upcast()));
-        let mut child = list.first_child();
-        while let Some(row) = child {
-            child = row.next_sibling();
-            let weak = menu.downgrade();
-            row.downcast::<gtk4::Button>()
-                .unwrap()
-                .connect_clicked(move |_| {
-                    if let Some(m) = weak.upgrade() {
-                        m.popdown()
-                    }
-                });
-        }
-        menu.connect_closed(|m| m.unparent());
-        menu.popup();
     }
     fn cancel_rename(&self) {
         if let Some(entry) = self.renaming.take() {
@@ -801,6 +757,10 @@ impl Window {
         }
     }
     pub(super) fn grab(&self) {
+        if self.palette.kind().is_some() {
+            self.palette.entry().grab_focus();
+            return;
+        }
         let s = self.shell.borrow();
         if let Some(cursor) = s.sidebar_cursor {
             let rows = self.rows.borrow();
@@ -909,7 +869,10 @@ impl Window {
             Effect::Window(cmd) => match cmd {
                 C::CloseWindow => self.window().close(),
                 C::NewWindow => self.window().application().unwrap().activate(),
-                C::ToggleCommandPalette => self.palette(),
+                C::ToggleCommandPalette => palette::toggle(self, Kind::Commands),
+                C::ToggleWorkspacePicker => palette::toggle(self, Kind::Workspaces),
+                C::ToggleAgentPicker => palette::toggle(self, Kind::Agents),
+                C::NextWaitingAgent => palette::jump_to_waiting(self),
                 C::FillScreen => {
                     let w = self.window();
                     w.set_fullscreened(!w.is_fullscreen())
@@ -922,10 +885,13 @@ impl Window {
         let keys = gtk4::EventControllerKey::new();
         keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
         let weak = Rc::downgrade(self);
-        keys.connect_key_pressed(move |keys, _, code, flags| {
+        keys.connect_key_pressed(move |keys, key, code, flags| {
             let Some(ui) = weak.upgrade() else {
                 return glib::Propagation::Proceed;
             };
+            if palette::key(&ui, key, flags) {
+                return glib::Propagation::Stop;
+            }
             let editing = RootExt::focus(&ui.window()).is_some_and(|w| w.is::<gtk4::Editable>());
             let listed = ui.rows.borrow().len() + ui.agent_rows.borrow().len() > 0;
             let in_sidebar = ui.shell.borrow().sidebar_cursor.is_some() && listed && !editing;
@@ -940,6 +906,9 @@ impl Window {
             let Some(action) = action else {
                 return glib::Propagation::Proceed;
             };
+            if ui.palette.kind().is_some() && !palette::passes(&action) {
+                return glib::Propagation::Proceed;
+            }
             let clipboard = matches!(action, Action::CopyToClipboard | Action::PasteFromClipboard);
             if clipboard && editing {
                 return glib::Propagation::Proceed;

@@ -142,7 +142,8 @@ pub struct AgentRow {
     pub place: String,
 }
 
-fn rank(state: AgentState) -> u8 {
+/// How urgent an agent in `state` is: 0 for one that waits on a person, then done, working and idle.
+pub fn rank(state: AgentState) -> u8 {
     match state {
         AgentState::Blocked | AgentState::Error => 0,
         AgentState::Done => 1,

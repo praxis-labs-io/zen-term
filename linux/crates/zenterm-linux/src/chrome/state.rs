@@ -945,7 +945,10 @@ impl Shell {
                 | C::RenameTab
                 | C::RenameWorkspace
                 | C::FillScreen
-                | C::ToggleCommandPalette => return Effect::Window(cmd),
+                | C::ToggleCommandPalette
+                | C::ToggleWorkspacePicker
+                | C::ToggleAgentPicker
+                | C::NextWaitingAgent => return Effect::Window(cmd),
                 _ => return Effect::Host(action),
             },
             _ => return Effect::Host(action),

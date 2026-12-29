@@ -98,6 +98,15 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} button.drop {{background:{landing};box-shadow:inset 0 0 0 1px {accent};}}
 .{scope} button.insert-before {{box-shadow:inset 2px 0 0 {accent};}}
 .{scope} button.insert-after {{box-shadow:inset -2px 0 0 {accent};}}
+.{scope} .palette {{background:{raised};color:{normal};border:1px solid {line};border-radius:{surface}px;box-shadow:{shadow};padding:4px;}}
+.{scope} .palette .search {{min-height:{control}px;padding:4px 8px;margin:0 -4px 4px -4px;border-bottom:1px solid {line};color:{muted};}}
+.{scope} .palette entry {{background:none;border:none;box-shadow:none;outline:none;font-size:{body}px;min-height:{control}px;padding:0;}}
+.{scope} .palette button.item {{min-height:{control}px;padding:4px 8px;color:{normal};font-size:{body}px;}}
+.{scope} .palette button.item.selected {{background:{active};}}
+.{scope} .palette .subtitle, .{scope} .palette .detail, .{scope} .palette .note {{color:{muted};font-size:{small}px;}}
+.{scope} .palette .keycap {{background:{rest};border:1px solid {line};border-radius:{radius}px;padding:0 6px;font-size:{caption}px;}}
+.{scope} .palette .empty {{color:{muted};padding:16px;}}
+.{scope} .palette .heading {{color:{muted};font-size:{caption}px;font-weight:500;padding:8px 8px 2px 8px;}}
 "#
     )
 }

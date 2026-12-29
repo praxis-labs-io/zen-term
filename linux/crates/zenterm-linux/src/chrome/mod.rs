@@ -3,6 +3,7 @@ pub mod brand;
 mod css;
 mod dnd;
 mod notify;
+mod palette;
 pub mod pane_view;
 pub mod sidebar;
 mod sidebar_view;

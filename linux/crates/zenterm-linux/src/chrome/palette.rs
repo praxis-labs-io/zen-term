@@ -1,0 +1,1206 @@
+// The command palette, workspace picker and agent picker: one card over the window, the rows each lists, and how a query ranks them.
+
+use super::{
+    attention::{AgentState, AttentionTracker},
+    sidebar,
+    state::Shell,
+    window::{self, Window},
+};
+use gtk4::{gdk, glib, prelude::*};
+use std::{cell::RefCell, rc::Rc};
+use zenterm_core::{
+    commands::CommandId as C,
+    keymap::{KeyAction, KeyChord, Keymap, SCRATCH_FLOAT_ID},
+    theme::{ZEN_INK_NAME, ZEN_PAPER_NAME},
+};
+
+// The Mac's `ChromeMetrics.Modal.palette` and the tallest the list grows before it scrolls.
+const WIDTH: i32 = 560;
+const LIST_HEIGHT: i32 = 360;
+// The least room the card leaves on each side of a narrow window.
+const INSET: i32 = 16;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Commands,
+    Workspaces,
+    Agents,
+}
+
+impl Kind {
+    pub fn of(cmd: C) -> Option<Self> {
+        match cmd {
+            C::ToggleCommandPalette => Some(Self::Commands),
+            C::ToggleWorkspacePicker => Some(Self::Workspaces),
+            C::ToggleAgentPicker => Some(Self::Agents),
+            _ => None,
+        }
+    }
+    fn placeholder(self) -> &'static str {
+        match self {
+            Self::Commands => "Search commands",
+            Self::Workspaces => "Search workspaces",
+            Self::Agents => "Search agents",
+        }
+    }
+    fn empty(self, query: &str) -> &'static str {
+        match self {
+            Self::Commands => "No matching commands",
+            Self::Workspaces => "No matching workspaces",
+            Self::Agents if query.trim().is_empty() => "No agents running",
+            Self::Agents => "No matching agents",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Category {
+    Workspaces,
+    Tabs,
+    Panes,
+    Tools,
+    Window,
+    App,
+}
+
+impl Category {
+    fn title(self) -> &'static str {
+        match self {
+            Self::Workspaces => "Workspaces",
+            Self::Tabs => "Tabs",
+            Self::Panes => "Panes",
+            Self::Tools => "Tools",
+            Self::Window => "Window",
+            Self::App => "App",
+        }
+    }
+    fn icon(self) -> &'static str {
+        match self {
+            Self::Workspaces => "zen-folder-symbolic",
+            Self::Tabs => "zen-tab-symbolic",
+            Self::Panes => "zen-split-right-symbolic",
+            Self::Tools => "zen-float-symbolic",
+            Self::Window => "zen-maximize-symbolic",
+            Self::App => "zen-settings-symbolic",
+        }
+    }
+}
+
+/// What choosing a row does.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Target {
+    Action(KeyAction),
+    Theme(&'static str),
+    PaneHeaders,
+    /// The workspace's key, which outlasts its place in a list another machine can change.
+    Workspace(String),
+    Pane(i64),
+}
+
+/// One row: its title and the words beside it, what it marks, and what it runs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Item {
+    pub title: String,
+    pub subtitle: String,
+    /// The group an unfiltered list heads it with, and that a filtered list names beside it.
+    pub section: String,
+    pub detail: String,
+    /// A shortcut, a tab count or an agent's state word.
+    pub note: String,
+    pub keycap: bool,
+    pub icon: Option<&'static str>,
+    pub state: AgentState,
+    pub target: Target,
+    /// Text a query also matches, ranked below a title match.
+    pub also: Vec<String>,
+}
+
+impl Item {
+    fn new(title: impl Into<String>, target: Target) -> Self {
+        Self {
+            title: title.into(),
+            subtitle: String::new(),
+            section: String::new(),
+            detail: String::new(),
+            note: String::new(),
+            keycap: false,
+            icon: None,
+            state: AgentState::Idle,
+            target,
+            also: vec![],
+        }
+    }
+}
+
+// The Mac's `CommandCatalog` titles, grouped and ordered as its palette lists them.
+const CATALOG: &[(C, &str, Category)] = {
+    use Category::*;
+    &[
+        (
+            C::ToggleWorkspacePicker,
+            "Open Workspace Picker",
+            Workspaces,
+        ),
+        (C::NewWorkspace, "New Workspace", Workspaces),
+        (C::PrevWorkspace, "Previous Workspace", Workspaces),
+        (C::NextWorkspace, "Next Workspace", Workspaces),
+        (C::PrevMachine, "Previous Machine", Workspaces),
+        (C::NextMachine, "Next Machine", Workspaces),
+        (C::SelectMachine, "Select Machine", Workspaces),
+        (C::SelectWorkspace, "Select Workspace", Workspaces),
+        (C::RenameWorkspace, "Rename Workspace", Workspaces),
+        (C::NextWaitingAgent, "Jump to Waiting Agent", Workspaces),
+        (C::ToggleAgentPicker, "Open Agent Picker", Workspaces),
+        (C::CloseWorkspace, "Close Workspace", Workspaces),
+        (C::NewTab, "New Tab", Tabs),
+        (C::PrevTab, "Previous Tab", Tabs),
+        (C::NextTab, "Next Tab", Tabs),
+        (C::SelectTab, "Select Tab", Tabs),
+        (C::MoveTabLeft, "Move Tab Left", Tabs),
+        (C::MoveTabRight, "Move Tab Right", Tabs),
+        (C::RenameTab, "Rename Tab", Tabs),
+        (C::ToggleBottomDrawer, "Toggle Bottom Drawer", Tabs),
+        (C::ToggleRightDrawer, "Toggle Right Drawer", Tabs),
+        (C::CloseTab, "Close Tab", Tabs),
+        (C::SplitHorizontal, "Split Horizontally", Panes),
+        (C::SplitVertical, "Split Vertically", Panes),
+        (C::SplitBestFit, "Split Best Fit", Panes),
+        (C::NavLeft, "Focus Pane Left", Panes),
+        (C::NavDown, "Focus Pane Down", Panes),
+        (C::NavUp, "Focus Pane Up", Panes),
+        (C::NavRight, "Focus Pane Right", Panes),
+        (C::PrevPane, "Focus Previous Pane", Panes),
+        (C::NextPane, "Focus Next Pane", Panes),
+        (C::ResizeLeft, "Resize Pane Left", Panes),
+        (C::ResizeDown, "Resize Pane Down", Panes),
+        (C::ResizeUp, "Resize Pane Up", Panes),
+        (C::ResizeRight, "Resize Pane Right", Panes),
+        (C::MovePaneLeft, "Move Pane Left", Panes),
+        (C::MovePaneRight, "Move Pane Right", Panes),
+        (C::MovePaneUp, "Move Pane Up", Panes),
+        (C::MovePaneDown, "Move Pane Down", Panes),
+        (C::FlipVertical, "Flip Vertical", Panes),
+        (C::FlipHorizontal, "Flip Horizontal", Panes),
+        (C::EqualizePanes, "Equalize Panes", Panes),
+        (C::EqualizeAllPanes, "Equalize All Panes", Panes),
+        (C::ToggleFocusMode, "Focus Mode", Panes),
+        (C::ClosePane, "Close Pane", Panes),
+        (C::ToggleToolFloat, "Scratch", Tools),
+        (C::FillScreen, "Fill Screen", Window),
+        (C::ToggleSidebar, "Toggle Sidebar", Window),
+        (C::FocusSidebar, "Focus Sidebar", Window),
+        (C::CloseWindow, "Close Window", Window),
+        (C::ReloadConfig, "Reload Config", App),
+    ]
+};
+
+/// How well `query` matches `candidate` as an in-order subsequence, ignoring case: the Mac's `FuzzyMatch.score`.
+/// `None` when it does not match; an empty query matches with 0.
+pub fn score(query: &str, candidate: &str) -> Option<i32> {
+    let query: Vec<char> = query.to_lowercase().chars().collect();
+    if query.is_empty() {
+        return Some(0);
+    }
+    let candidate: Vec<char> = candidate.to_lowercase().chars().collect();
+    let boundary = |c: char| matches!(c, ' ' | '-' | '_' | '/' | '.');
+    let (mut next, mut total) = (0, 0);
+    let (mut last, mut first) = (None, None);
+    for (at, &c) in candidate.iter().enumerate() {
+        if next == query.len() || c != query[next] {
+            continue;
+        }
+        first.get_or_insert(at as i32);
+        total += 1;
+        if at > 0 && last == Some(at - 1) {
+            total += 5
+        }
+        if at == 0 || boundary(candidate[at - 1]) {
+            total += 8
+        }
+        last = Some(at);
+        next += 1;
+    }
+    (next == query.len()).then(|| total - first.unwrap_or(0))
+}
+
+/// The indexes of `items` that `query` keeps, best first: a title match above any other match, then by score, then
+/// in the items' own order.
+pub fn rank(items: &[Item], query: &str) -> Vec<usize> {
+    let query = query.trim();
+    let mut kept: Vec<(usize, bool, i32)> = items
+        .iter()
+        .enumerate()
+        .filter_map(|(index, item)| {
+            if let Some(hit) = score(query, &item.title) {
+                return Some((index, true, hit));
+            }
+            let other = item.also.iter().filter_map(|text| score(query, text));
+            other.max().map(|hit| (index, false, hit))
+        })
+        .collect();
+    if !query.is_empty() {
+        kept.sort_by_key(|&(index, title, hit)| (!title, -hit, index))
+    }
+    kept.into_iter().map(|(index, _, _)| index).collect()
+}
+
+/// A chord as the chrome names it, such as Ctrl+Shift+P or Ctrl+Page Up.
+pub fn chord_label(chord: &KeyChord) -> String {
+    let m = chord.modifiers;
+    let mut parts: Vec<String> = [
+        (m.ctrl, "Ctrl"),
+        (m.alt, "Alt"),
+        (m.shift, "Shift"),
+        (m.super_key, "Super"),
+    ]
+    .into_iter()
+    .filter(|&(held, _)| held)
+    .map(|(_, name)| name.to_string())
+    .collect();
+    let words = chord.key.split('_').map(|word| {
+        let mut chars = word.chars();
+        chars.next().map_or_else(String::new, |c| {
+            c.to_uppercase().chain(chars).collect::<String>()
+        })
+    });
+    parts.push(words.collect::<Vec<_>>().join(" "));
+    parts.join("+")
+}
+
+/// The label of the first chord `keymap` binds to `action`; empty when none is bound.
+pub fn shortcut(keymap: &Keymap, action: &KeyAction) -> String {
+    keymap
+        .chords(action)
+        .first()
+        .map_or_else(String::new, |chord| chord_label(chord))
+}
+
+fn command(keymap: &Keymap, title: String, category: Category, action: KeyAction) -> Item {
+    let mut item = Item::new(title, Target::Action(action.clone()));
+    item.note = shortcut(keymap, &action);
+    item.keycap = !item.note.is_empty();
+    item.icon = Some(category.icon());
+    item.section = category.title().into();
+    item.also = vec![category.title().into(), action.token()];
+    item
+}
+
+/// Every command Linux ships, as the palette lists them, with the shortcut `shell`'s keymap binds to each.
+pub fn commands(shell: &Shell) -> Vec<Item> {
+    let keymap = &shell.keymap;
+    let tabs = shell.space().tabs.order().len().min(9) as u8;
+    let spaces = shell.visible().len().min(9) as u8;
+    let machines = shell.tiles().len().min(10) as u8;
+    let mut items = vec![];
+    for &(cmd, title, category) in CATALOG {
+        let numbered = |count: u8, action: fn(u8) -> KeyAction| {
+            (1..=count).map(move |n| (format!("{title} {n}"), action(n)))
+        };
+        let actions: Vec<(String, KeyAction)> = match cmd {
+            C::SelectTab => numbered(tabs, KeyAction::SelectTab).collect(),
+            C::SelectWorkspace => numbered(spaces, KeyAction::SelectWorkspace).collect(),
+            C::SelectMachine => (0..machines)
+                .map(|n| match n {
+                    0 => ("Show All Machines".into(), KeyAction::SelectMachine(0)),
+                    n => (format!("{title} {n}"), KeyAction::SelectMachine(n)),
+                })
+                .collect(),
+            C::ToggleToolFloat => vec![(
+                title.into(),
+                KeyAction::ToggleFloat(SCRATCH_FLOAT_ID.into()),
+            )],
+            _ => vec![(title.into(), KeyAction::Command(cmd))],
+        };
+        for (title, action) in actions {
+            items.push(command(keymap, title, category, action))
+        }
+    }
+    for (title, target) in [
+        ("Toggle Pane Headers", Target::PaneHeaders),
+        ("Theme: Zen Ink", Target::Theme(ZEN_INK_NAME)),
+        ("Theme: Zen Paper", Target::Theme(ZEN_PAPER_NAME)),
+    ] {
+        let mut item = Item::new(title, target);
+        item.icon = Some(Category::App.icon());
+        item.section = Category::App.title().into();
+        item.also = vec![Category::App.title().into()];
+        items.push(item)
+    }
+    items
+}
+
+/// Every workspace on every machine, in the sidebar's order, with its tab count and the state its agents show.
+pub fn workspaces(shell: &Shell, attention: &AttentionTracker) -> Vec<Item> {
+    let peers = shell.spaces.iter().any(|space| space.machine.is_some());
+    shell
+        .spaces
+        .iter()
+        .enumerate()
+        .map(|(index, space)| {
+            let key = space.workspace.key.to_string();
+            let mut item = Item::new(space.title(index), Target::Workspace(key));
+            let machine = space.machine.as_ref().map(|m| m.name.clone());
+            if peers {
+                item.section = machine.clone().unwrap_or_else(|| "This Machine".into())
+            }
+            if index == shell.selected {
+                item.detail = "Current".into()
+            }
+            let tabs = space.tabs.order().len();
+            item.note = format!("{tabs} {}", if tabs == 1 { "tab" } else { "tabs" });
+            item.icon = Some(Category::Workspaces.icon());
+            let panes = space
+                .pages
+                .values()
+                .flat_map(|p| p.terminals.keys().copied());
+            item.state = attention.aggregate(panes);
+            item.also = machine.into_iter().collect();
+            item
+        })
+        .collect()
+}
+
+fn waiting(state: AgentState) -> bool {
+    sidebar::rank(state) < 2
+}
+
+fn state_word(state: AgentState) -> &'static str {
+    match state {
+        AgentState::Blocked => "Blocked",
+        AgentState::Error => "Failed",
+        AgentState::Done => "Done",
+        AgentState::Working => "Working",
+        AgentState::Idle => "Idle",
+    }
+}
+
+/// Every pane an agent reports from, on every machine: blocked first, then done, then working, then idle, each in
+/// the sidebar's order.
+pub fn agents(shell: &Shell, attention: &AttentionTracker) -> Vec<Item> {
+    let mut items = vec![];
+    for (index, space) in shell.spaces.iter().enumerate() {
+        let place = match &space.machine {
+            Some(machine) => format!("{} · {}", space.title(index), machine.name),
+            None => space.title(index),
+        };
+        for tab in space.tabs.order() {
+            let page = &space.pages[tab];
+            let mut panes: Vec<i64> = page.terminals.keys().copied().collect();
+            panes.sort();
+            for pane in panes {
+                let Some(report) = attention.report(pane) else {
+                    continue;
+                };
+                let app = (!report.app.is_empty()).then_some(report.app.as_str());
+                let title = [report.title.as_str(), app.unwrap_or_default()]
+                    .into_iter()
+                    .find(|text| !text.is_empty())
+                    .unwrap_or("Agent");
+                let state = attention.shown(pane);
+                let mut item = Item::new(title, Target::Pane(pane));
+                item.subtitle = [
+                    app.filter(|app| *app != title),
+                    Some(report.message.as_str()),
+                ]
+                .into_iter()
+                .flatten()
+                .filter(|text| !text.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+                item.detail = place.clone();
+                item.note = state_word(state).into();
+                item.state = state;
+                item.also = [
+                    app.unwrap_or_default(),
+                    report.message.as_str(),
+                    place.as_str(),
+                ]
+                .into_iter()
+                .filter(|text| !text.is_empty())
+                .map(String::from)
+                .collect();
+                items.push(item)
+            }
+        }
+    }
+    items.sort_by_key(|item| sidebar::rank(item.state));
+    items
+}
+
+/// The waiting agent after `focused` among `agents`, blocked before done, wrapping to the first; `None` when no agent
+/// waits.
+pub fn next_waiting(agents: &[Item], focused: i64) -> Option<i64> {
+    let panes: Vec<i64> = agents
+        .iter()
+        .filter(|item| waiting(item.state))
+        .filter_map(|item| match item.target {
+            Target::Pane(pane) => Some(pane),
+            _ => None,
+        })
+        .collect();
+    let at = panes.iter().position(|&pane| pane == focused);
+    let next = at.map_or(0, |at| (at + 1) % panes.len());
+    panes.get(next).copied()
+}
+
+/// An open palette's rows, the ones its query keeps and the one the keyboard is on.
+pub struct Session {
+    kind: Kind,
+    items: Vec<Item>,
+    shown: Vec<usize>,
+    selected: usize,
+    query: String,
+}
+
+impl Session {
+    pub fn new(kind: Kind, items: Vec<Item>) -> Self {
+        let mut session = Self {
+            kind,
+            items,
+            shown: vec![],
+            selected: 0,
+            query: String::new(),
+        };
+        session.filter("");
+        session
+    }
+    pub fn filter(&mut self, query: &str) {
+        self.shown = rank(&self.items, query);
+        self.query = query.into();
+        self.selected = 0
+    }
+    /// Moves the selection by `delta` rows, stopping at either end.
+    pub fn step(&mut self, delta: i32) {
+        let last = self.shown.len().saturating_sub(1) as i64;
+        self.selected = (self.selected as i64 + i64::from(delta)).clamp(0, last) as usize
+    }
+    pub fn chosen(&self) -> Option<&Item> {
+        self.items.get(*self.shown.get(self.selected)?)
+    }
+    fn filtering(&self) -> bool {
+        !self.query.trim().is_empty()
+    }
+    /// The heading above the `at`th shown row: its section where the unfiltered list's group changes.
+    pub fn heading(&self, at: usize) -> Option<&str> {
+        let section = &self.items[self.shown[at]].section;
+        let previous = at
+            .checked_sub(1)
+            .map(|before| &self.items[self.shown[before]].section);
+        (!self.filtering() && !section.is_empty() && previous != Some(section)).then_some(section)
+    }
+    /// The words beside a row's title: its section too while a query hides the headings.
+    pub fn detail(&self, item: &Item) -> String {
+        let section =
+            (self.filtering() && !item.section.is_empty()).then_some(item.section.as_str());
+        let detail = (!item.detail.is_empty()).then_some(item.detail.as_str());
+        [section, detail]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ")
+    }
+}
+
+/// The card and the layer that holds it over the window's other content.
+pub struct Palette {
+    pub layer: gtk4::Box,
+    card: gtk4::Box,
+    entry: gtk4::Entry,
+    scroller: gtk4::ScrolledWindow,
+    list: gtk4::Box,
+    empty: gtk4::Label,
+    rows: RefCell<Vec<gtk4::Button>>,
+    session: RefCell<Option<Session>>,
+}
+
+impl Palette {
+    pub fn new() -> Self {
+        let layer = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        layer.set_visible(false);
+        let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        card.add_css_class("palette");
+        card.set_halign(gtk4::Align::Center);
+        card.set_valign(gtk4::Align::Start);
+        layer.append(&card);
+        let search = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        search.add_css_class("search");
+        search.append(&gtk4::Image::from_icon_name("zen-search-symbolic"));
+        let entry = gtk4::Entry::new();
+        entry.set_hexpand(true);
+        search.append(&entry);
+        card.append(&search);
+        let list = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        let scroller = gtk4::ScrolledWindow::builder()
+            .child(&list)
+            .hscrollbar_policy(gtk4::PolicyType::Never)
+            .vscrollbar_policy(gtk4::PolicyType::External)
+            .propagate_natural_height(true)
+            .max_content_height(LIST_HEIGHT)
+            .build();
+        card.append(&scroller);
+        let empty = gtk4::Label::new(None);
+        empty.add_css_class("empty");
+        card.append(&empty);
+        Self {
+            layer,
+            card,
+            entry,
+            scroller,
+            list,
+            empty,
+            rows: RefCell::default(),
+            session: RefCell::default(),
+        }
+    }
+    pub fn kind(&self) -> Option<Kind> {
+        self.session.borrow().as_ref().map(|s| s.kind)
+    }
+    pub fn rows(&self) -> Vec<gtk4::Button> {
+        self.rows.borrow().clone()
+    }
+    pub fn entry(&self) -> &gtk4::Entry {
+        &self.entry
+    }
+    pub fn chosen(&self) -> Option<Item> {
+        self.session.borrow().as_ref()?.chosen().cloned()
+    }
+    fn render(&self, ui: &Rc<Window>) {
+        let session = self.session.borrow();
+        let Some(session) = session.as_ref() else {
+            return;
+        };
+        while let Some(child) = self.list.first_child() {
+            self.list.remove(&child)
+        }
+        let mut rows = self.rows.borrow_mut();
+        rows.clear();
+        for (at, &index) in session.shown.iter().enumerate() {
+            if let Some(heading) = session.heading(at) {
+                let label = gtk4::Label::new(Some(heading));
+                label.add_css_class("heading");
+                label.set_xalign(0.);
+                self.list.append(&label)
+            }
+            let item = &session.items[index];
+            let row = row(ui, item, &session.detail(item), at);
+            if at == session.selected {
+                row.add_css_class("selected")
+            }
+            self.list.append(&row);
+            rows.push(row)
+        }
+        self.scroller.set_visible(!rows.is_empty());
+        self.empty.set_visible(rows.is_empty());
+        self.empty.set_text(session.kind.empty(&session.query));
+        drop(rows);
+        self.reveal_selected()
+    }
+    fn select(&self, selected: usize) {
+        for (at, row) in self.rows.borrow().iter().enumerate() {
+            if at == selected {
+                row.add_css_class("selected")
+            } else {
+                row.remove_css_class("selected")
+            }
+        }
+        self.reveal_selected()
+    }
+    fn reveal_selected(&self) {
+        let selected = self.session.borrow().as_ref().map_or(0, |s| s.selected);
+        let Some(row) = self.rows.borrow().get(selected).cloned() else {
+            return;
+        };
+        let scroller = self.scroller.clone();
+        let list = self.list.clone();
+        glib::idle_add_local_once(move || {
+            let Some(bounds) = row.compute_bounds(&list) else {
+                return;
+            };
+            let adjustment = scroller.vadjustment();
+            let (top, bottom) = (
+                f64::from(bounds.y()),
+                f64::from(bounds.y() + bounds.height()),
+            );
+            let page = adjustment.page_size();
+            if top < adjustment.value() {
+                adjustment.set_value(top)
+            } else if bottom > adjustment.value() + page {
+                adjustment.set_value(bottom - page)
+            }
+        });
+    }
+}
+
+fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
+    let content = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    match item.icon {
+        Some(icon) => content.append(&gtk4::Image::from_icon_name(icon)),
+        None => {
+            let dot = window::dot();
+            window::paint(&dot, item.state);
+            dot.set_visible(true);
+            content.append(&dot)
+        }
+    }
+    let text = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    text.set_hexpand(true);
+    text.set_valign(gtk4::Align::Center);
+    let title = gtk4::Label::new(Some(&item.title));
+    title.set_xalign(0.);
+    title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    text.append(&title);
+    if !item.subtitle.is_empty() {
+        let subtitle = gtk4::Label::new(Some(&item.subtitle));
+        subtitle.add_css_class("subtitle");
+        subtitle.set_xalign(0.);
+        subtitle.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        text.append(&subtitle);
+    }
+    content.append(&text);
+    if item.icon.is_some() && item.state != AgentState::Idle {
+        let dot = window::dot();
+        window::paint(&dot, item.state);
+        content.append(&dot)
+    }
+    for (words, class) in [(detail, "detail"), (item.note.as_str(), "note")] {
+        if words.is_empty() {
+            continue;
+        }
+        let label = gtk4::Label::new(Some(words));
+        label.add_css_class(class);
+        if class == "note" && item.keycap {
+            label.add_css_class("keycap")
+        }
+        label.set_valign(gtk4::Align::Center);
+        content.append(&label);
+    }
+    let button = window::button(ui, "", &item.title, move |ui| {
+        if let Some(session) = ui.palette.session.borrow_mut().as_mut() {
+            session.selected = at
+        }
+        activate(ui)
+    });
+    button.set_child(Some(&content));
+    button.add_css_class("item");
+    button.set_focusable(false);
+    button.set_has_tooltip(false);
+    button
+}
+
+/// Wires the card's search field and backdrop to `ui`.
+pub fn connect(ui: &Rc<Window>) {
+    let weak = Rc::downgrade(ui);
+    ui.palette.entry.connect_changed(move |entry| {
+        let Some(ui) = weak.upgrade() else { return };
+        let filtered = ui
+            .palette
+            .session
+            .borrow_mut()
+            .as_mut()
+            .map(|s| s.filter(&entry.text()));
+        if filtered.is_some() {
+            ui.palette.render(&ui)
+        }
+    });
+    let click = gtk4::GestureClick::new();
+    click.set_propagation_phase(gtk4::PropagationPhase::Capture);
+    let weak = Rc::downgrade(ui);
+    click.connect_pressed(move |_, _, x, y| {
+        let Some(ui) = weak.upgrade() else { return };
+        let palette = &ui.palette;
+        let inside = palette
+            .card
+            .compute_bounds(&palette.layer)
+            .is_some_and(|b| {
+                let point = gtk4::graphene::Point::new(x as f32, y as f32);
+                b.contains_point(&point)
+            });
+        if !inside {
+            close(&ui)
+        }
+    });
+    ui.palette.layer.add_controller(click);
+}
+
+/// Opens the `kind` palette, or closes it when it is the one open. Another open palette gives way to it.
+pub fn toggle(ui: &Rc<Window>, kind: Kind) {
+    if ui.palette.kind() == Some(kind) {
+        return close(ui);
+    }
+    let items = {
+        let shell = ui.shell.borrow();
+        let attention = ui.attention.borrow();
+        match kind {
+            Kind::Commands => commands(&shell),
+            Kind::Workspaces => workspaces(&shell, &attention),
+            Kind::Agents => agents(&shell, &attention),
+        }
+    };
+    let palette = &ui.palette;
+    palette.session.replace(Some(Session::new(kind, items)));
+    palette.entry.set_placeholder_text(Some(kind.placeholder()));
+    palette.entry.set_text("");
+    let host = palette.layer.parent();
+    let (width, height) = host.map_or((WIDTH, 0), |w| (w.width(), w.height()));
+    palette
+        .card
+        .set_width_request(WIDTH.min(width - 2 * INSET).max(0));
+    palette.card.set_margin_top((height / 6).max(INSET));
+    palette.render(ui);
+    palette.layer.set_visible(true);
+    palette.entry.grab_focus();
+}
+
+pub fn close(ui: &Rc<Window>) {
+    if ui.palette.session.take().is_none() {
+        return;
+    }
+    ui.palette.layer.set_visible(false);
+    ui.grab()
+}
+
+fn activate(ui: &Rc<Window>) {
+    let Some(item) = ui.palette.chosen() else {
+        return;
+    };
+    close(ui);
+    match item.target {
+        Target::Action(action) => ui.run(action),
+        Target::Theme(name) => {
+            ui.theme(name);
+            ui.grab()
+        }
+        Target::PaneHeaders => {
+            let mut shell = ui.shell.borrow_mut();
+            shell.config.pane_headers = !shell.config.pane_headers;
+            drop(shell);
+            ui.refresh()
+        }
+        Target::Workspace(key) => {
+            let mut shell = ui.shell.borrow_mut();
+            let found = shell
+                .spaces
+                .iter()
+                .position(|space| space.workspace.key.to_string() == key);
+            if let Some(index) = found {
+                shell.selected = index;
+                drop(shell);
+                ui.refresh()
+            }
+        }
+        Target::Pane(pane) => ui.reveal(pane),
+    }
+}
+
+/// Answers a key for the open palette: Escape closes it, Up, Down, Ctrl+P and Ctrl+N move the selection, Enter
+/// runs the selected row, and Tab does nothing, so focus stays in the search field. False when no palette is open or
+/// the key is none of these.
+pub fn key(ui: &Rc<Window>, key: gdk::Key, flags: gdk::ModifierType) -> bool {
+    use gdk::{Key as K, ModifierType as M};
+    if ui.palette.kind().is_none() {
+        return false;
+    }
+    let held = flags & (M::CONTROL_MASK | M::SHIFT_MASK | M::ALT_MASK | M::SUPER_MASK);
+    let ctrl = held == M::CONTROL_MASK;
+    let delta = match key {
+        K::Escape => {
+            close(ui);
+            return true;
+        }
+        K::Return | K::KP_Enter | K::ISO_Enter => {
+            activate(ui);
+            return true;
+        }
+        K::Tab | K::ISO_Left_Tab | K::KP_Tab => return true,
+        K::Up | K::KP_Up => -1,
+        K::Down | K::KP_Down => 1,
+        _ if ctrl && key.to_lower() == K::p => -1,
+        _ if ctrl && key.to_lower() == K::n => 1,
+        _ => return false,
+    };
+    let selected = {
+        let mut session = ui.palette.session.borrow_mut();
+        let Some(session) = session.as_mut() else {
+            return false;
+        };
+        session.step(delta);
+        session.selected
+    };
+    ui.palette.select(selected);
+    true
+}
+
+/// True for an action an open palette lets through: opening, closing or switching a palette.
+pub fn passes(action: &KeyAction) -> bool {
+    matches!(action, KeyAction::Command(cmd) if Kind::of(*cmd).is_some())
+}
+
+/// Shows the waiting agent after the focused pane, blocked before done; does nothing when no agent waits.
+pub fn jump_to_waiting(ui: &Rc<Window>) {
+    let next = {
+        let shell = ui.shell.borrow();
+        let attention = ui.attention.borrow();
+        next_waiting(&agents(&shell, &attention), shell.page().focus)
+    };
+    if let Some(pane) = next {
+        ui.reveal(pane)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chrome::{
+        attention::{Report, Update},
+        state::{Effect, Machine},
+    };
+    use zenterm_core::{
+        commands::LinuxParity,
+        keymap::KeybindLine,
+        layout::{LayoutDocument, Workspace},
+        panes::PaneRect,
+    };
+
+    fn shell() -> Shell {
+        Shell::load(
+            LayoutDocument {
+                workspaces: vec![],
+                core: None,
+            },
+            "/work".into(),
+        )
+    }
+    fn rect() -> PaneRect {
+        PaneRect::new(0., 0., 1200., 900.)
+    }
+    fn item(title: &str, also: &[&str]) -> Item {
+        let mut item = Item::new(title, Target::PaneHeaders);
+        item.also = also.iter().map(|s| s.to_string()).collect();
+        item
+    }
+    fn titles(items: &[Item], query: &str) -> Vec<String> {
+        let order = rank(items, query);
+        order.into_iter().map(|i| items[i].title.clone()).collect()
+    }
+    fn report(state: AgentState, app: &str, title: &str) -> Update {
+        Update::Report(Report {
+            state,
+            app: app.into(),
+            message: String::new(),
+            title: title.into(),
+        })
+    }
+    fn workspace(name: &str) -> Workspace {
+        Workspace {
+            key: glib::uuid_string_random().parse().unwrap(),
+            folder: "/work".into(),
+            configured: false,
+            name: None,
+            pinned_name: Some(name.into()),
+            worktree: None,
+            tabs: vec![],
+        }
+    }
+
+    #[test]
+    fn a_query_ranks_word_starts_and_runs_above_scattered_letters() {
+        assert_eq!(score("", "anything"), Some(0));
+        assert_eq!(score("xyz", "Split Vertically"), None);
+        assert_eq!(score("sv", "Split Vertically"), Some(18));
+        assert!(score("split", "Split Vertically") > score("split", "Equalize Split Panes"));
+        let items = [
+            item("Close Pane", &["Panes"]),
+            item("New Tab", &["Tabs"]),
+            item("Split Vertically", &["Panes"]),
+            item("Next Tab", &["Tabs"]),
+        ];
+        assert_eq!(
+            titles(&items, "  "),
+            ["Close Pane", "New Tab", "Split Vertically", "Next Tab"]
+        );
+        assert_eq!(titles(&items, "nt"), ["New Tab", "Next Tab"]);
+        assert_eq!(titles(&items, "pane"), ["Close Pane", "Split Vertically"]);
+        assert_eq!(titles(&items, "tabs"), ["New Tab", "Next Tab"]);
+        assert_eq!(titles(&items, "zzz"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_shortcut_chip_reads_the_live_keymap() {
+        let palette = KeyAction::Command(C::ToggleCommandPalette);
+        let defaults = Keymap::linux_defaults();
+        assert_eq!(shortcut(&defaults, &palette), "Ctrl+Shift+P");
+        assert_eq!(shortcut(&defaults, &KeyAction::Command(C::RenameTab)), "F2");
+        assert_eq!(
+            shortcut(&defaults, &KeyAction::Command(C::NextTab)),
+            "Ctrl+Page Down"
+        );
+        assert_eq!(
+            shortcut(&defaults, &KeyAction::Command(C::ToggleRightDrawer)),
+            "Ctrl+Shift+\\"
+        );
+        assert_eq!(
+            shortcut(&defaults, &KeyAction::Command(C::ResizeLeft)),
+            "Ctrl+Alt+Left"
+        );
+        let lines = ["toggle_command_palette=super+alt+space", "rename_tab=none"]
+            .map(|line| KeybindLine::parse(line).unwrap());
+        let rebound = defaults.assemble(&lines, &[]).keymap;
+        assert_eq!(shortcut(&rebound, &palette), "Alt+Super+Space");
+        assert_eq!(shortcut(&rebound, &KeyAction::Command(C::RenameTab)), "");
+        let mut s = shell();
+        s.keymap = rebound;
+        let listed = commands(&s);
+        let palette_row = listed
+            .iter()
+            .find(|i| i.title == "Open Agent Picker")
+            .unwrap();
+        assert_eq!(palette_row.note, "Ctrl+Shift+O");
+        let rename = listed.iter().find(|i| i.title == "Rename Tab").unwrap();
+        assert!(rename.note.is_empty() && !rename.keycap);
+    }
+
+    #[test]
+    fn the_palette_lists_every_shipped_command_and_each_runs_in_the_chrome() {
+        let mut s = shell();
+        s.dispatch(KeyAction::Command(C::NewTab), rect());
+        s.dispatch(KeyAction::Command(C::NewWorkspace), rect());
+        let items = commands(&s);
+        let mut listed: Vec<C> = items
+            .iter()
+            .filter_map(|item| match &item.target {
+                Target::Action(action) => action.command_id(),
+                _ => None,
+            })
+            .collect();
+        listed.dedup();
+        let mut shipped: Vec<C> = C::ALL
+            .iter()
+            .copied()
+            .filter(|c| c.linux_parity() == LinuxParity::Shipped && *c != C::ToggleCommandPalette)
+            .collect();
+        shipped.push(C::ToggleToolFloat);
+        for cmd in &shipped {
+            assert!(listed.contains(cmd), "{cmd:?} is not listed");
+        }
+        for cmd in &listed {
+            assert!(shipped.contains(cmd), "{cmd:?} is not shipped");
+        }
+        let numbered: Vec<_> = items
+            .iter()
+            .filter(|i| i.title.starts_with("Select ") || i.title.starts_with("Show "))
+            .map(|i| (i.title.as_str(), i.note.as_str()))
+            .collect();
+        assert_eq!(
+            numbered,
+            [
+                ("Show All Machines", "Alt+Shift+0"),
+                ("Select Machine 1", "Alt+Shift+1"),
+                ("Select Workspace 1", "Alt+1"),
+                ("Select Workspace 2", "Alt+2"),
+                ("Select Tab 1", "Ctrl+1"),
+            ]
+        );
+        for item in &items {
+            assert!(
+                item.icon.is_some() && !item.section.is_empty(),
+                "{}",
+                item.title
+            );
+            let Target::Action(action) = &item.target else {
+                continue;
+            };
+            let effect = shell().dispatch(action.clone(), rect());
+            assert!(
+                !matches!(effect, Effect::Host(_)),
+                "{} runs nothing",
+                item.title
+            );
+        }
+        let split = &items[rank(&items, "split vert")[0]];
+        assert_eq!(
+            split.target,
+            Target::Action(KeyAction::Command(C::SplitVertical))
+        );
+        let mut run = shell();
+        let before = run.page().tree.leaf_ids().len();
+        let Target::Action(action) = split.target.clone() else {
+            unreachable!()
+        };
+        assert_eq!(run.dispatch(action, rect()), Effect::Render);
+        assert_eq!(run.page().tree.leaf_ids().len(), before + 1);
+    }
+
+    #[test]
+    fn the_workspace_picker_names_each_machine_and_its_tabs_and_agents() {
+        let mut s = shell();
+        s.rename(true, "Home");
+        s.dispatch(KeyAction::Command(C::NewTab), rect());
+        let peer = Machine {
+            id: "desk-id".into(),
+            name: "desk".into(),
+        };
+        s.reconcile(Some(peer), vec![workspace("Api"), workspace("Docs")]);
+        let api_pane = *s.spaces[1]
+            .pages
+            .values()
+            .next()
+            .unwrap()
+            .terminals
+            .keys()
+            .next()
+            .unwrap();
+        let mut attention = AttentionTracker::default();
+        attention.ingest(api_pane, report(AgentState::Blocked, "claude", ""), false);
+        let items = workspaces(&s, &attention);
+        let rows: Vec<_> = items
+            .iter()
+            .map(|i| {
+                (
+                    i.title.as_str(),
+                    i.section.as_str(),
+                    i.detail.as_str(),
+                    i.note.as_str(),
+                    i.state,
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (
+                    "Home",
+                    "This Machine",
+                    "Current",
+                    "2 tabs",
+                    AgentState::Idle
+                ),
+                ("Api", "desk", "", "1 tab", AgentState::Blocked),
+                ("Docs", "desk", "", "1 tab", AgentState::Idle),
+            ]
+        );
+        let mut session = Session::new(Kind::Workspaces, items.clone());
+        let headings: Vec<_> = (0..3).map(|at| session.heading(at)).collect();
+        assert_eq!(headings, [Some("This Machine"), Some("desk"), None]);
+        assert_eq!(session.detail(&items[0]), "Current");
+        session.filter("o");
+        assert_eq!(session.heading(0), None);
+        assert_eq!(session.detail(&items[0]), "This Machine · Current");
+        assert_eq!(session.detail(&items[2]), "desk");
+        assert!(
+            workspaces(&shell(), &attention)
+                .iter()
+                .all(|i| i.section.is_empty())
+        );
+        assert_eq!(titles(&items, "desk"), ["Api", "Docs"]);
+        assert_eq!(titles(&items, "do"), ["Docs"]);
+        let api = Target::Workspace(s.spaces[1].workspace.key.to_string());
+        assert_eq!(items[rank(&items, "api")[0]].target, api);
+    }
+
+    #[test]
+    fn the_agent_picker_ranks_blocked_then_done_then_working_and_cycles_the_waiting() {
+        let mut s = shell();
+        for _ in 0..2 {
+            s.dispatch(KeyAction::Command(C::SplitVertical), rect());
+        }
+        let peer = Machine {
+            id: "air-id".into(),
+            name: "air".into(),
+        };
+        s.reconcile(Some(peer), vec![workspace("Remote")]);
+        let panes = s.spaces[0].pages.values().next().unwrap().tree.leaf_ids();
+        let remote = *s.spaces[1]
+            .pages
+            .values()
+            .next()
+            .unwrap()
+            .terminals
+            .keys()
+            .next()
+            .unwrap();
+        let mut attention = AttentionTracker::default();
+        attention.ingest(
+            panes[0],
+            report(AgentState::Working, "codex", "Refactor"),
+            false,
+        );
+        attention.ingest(panes[1], report(AgentState::Done, "claude", ""), false);
+        attention.ingest(
+            remote,
+            report(AgentState::Blocked, "claude", "Approve"),
+            false,
+        );
+        attention.ingest(panes[2], report(AgentState::Done, "pi", "Seen"), true);
+        let items = agents(&s, &attention);
+        let rows: Vec<_> = items
+            .iter()
+            .map(|i| {
+                (
+                    i.title.as_str(),
+                    i.note.as_str(),
+                    i.detail.as_str(),
+                    i.target.clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("Approve", "Blocked", "Remote · air", Target::Pane(remote)),
+                ("claude", "Done", "Workspace 1", Target::Pane(panes[1])),
+                ("Refactor", "Working", "Workspace 1", Target::Pane(panes[0])),
+                ("Seen", "Idle", "Workspace 1", Target::Pane(panes[2])),
+            ]
+        );
+        assert_eq!(items[0].subtitle, "claude");
+        assert_eq!(titles(&items, "codex"), ["Refactor"]);
+        assert_eq!(titles(&items, "air"), ["Approve"]);
+        assert_eq!(next_waiting(&items, panes[0]), Some(remote));
+        assert_eq!(next_waiting(&items, remote), Some(panes[1]));
+        assert_eq!(next_waiting(&items, panes[1]), Some(remote));
+        assert_eq!(next_waiting(&items[2..], panes[0]), None);
+        assert_eq!(next_waiting(&[], panes[0]), None);
+        assert!(s.reveal(remote));
+        assert_eq!((s.selected, s.page().focus), (1, remote));
+    }
+
+    #[test]
+    fn the_selection_stops_at_either_end_and_a_new_query_resets_it() {
+        let items = vec![item("One", &[]), item("Two", &[]), item("Three", &[])];
+        let mut session = Session::new(Kind::Commands, items);
+        session.step(-1);
+        assert_eq!(session.selected, 0);
+        session.step(1);
+        session.step(1);
+        session.step(1);
+        assert_eq!(session.chosen().unwrap().title, "Three");
+        session.filter("t");
+        assert_eq!((session.selected, session.shown.len()), (0, 2));
+        assert_eq!(session.chosen().unwrap().title, "Two");
+        session.filter("zzz");
+        session.step(1);
+        assert!(session.chosen().is_none());
+        assert_eq!(Kind::Agents.empty(""), "No agents running");
+        assert_eq!(Kind::Agents.empty("x"), "No matching agents");
+    }
+
+    #[test]
+    fn only_the_palette_chords_reach_past_an_open_palette() {
+        for cmd in [
+            C::ToggleCommandPalette,
+            C::ToggleWorkspacePicker,
+            C::ToggleAgentPicker,
+        ] {
+            assert!(passes(&KeyAction::Command(cmd)));
+            assert!(Kind::of(cmd).is_some());
+        }
+        for action in [
+            KeyAction::Command(C::NewTab),
+            KeyAction::Command(C::NextWaitingAgent),
+            KeyAction::SelectTab(1),
+            KeyAction::CopyToClipboard,
+        ] {
+            assert!(!passes(&action));
+        }
+    }
+}
