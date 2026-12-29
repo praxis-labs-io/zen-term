@@ -33,8 +33,8 @@ pub struct Window {
     pub shell: RefCell<Shell>,
     pub views: RefCell<HashMap<i64, SplitView>>,
     pub host: Box<dyn PaneHost>,
-    pub store: std::sync::Arc<dyn LayoutStore + Send + Sync>,
-    pub base: LayoutDocument,
+    /// `None` when the host keeps the layout itself.
+    pub kept: Option<Kept>,
     pub paths: XdgPaths,
     stack: gtk4::Stack,
     sidebar: gtk4::Box,
@@ -48,6 +48,12 @@ pub struct Window {
     notifier: Rc<dyn NotificationSink>,
     dots: RefCell<Vec<(Scope, gtk4::Box)>>,
     seen_tab: Cell<Option<i64>>,
+}
+
+/// Where a window that saves on close keeps its layout, and the layout it opened with.
+pub struct Kept {
+    pub store: std::sync::Arc<dyn LayoutStore + Send + Sync>,
+    pub base: LayoutDocument,
 }
 
 #[derive(Clone, Copy)]
@@ -72,11 +78,17 @@ fn paint(dot: &gtk4::Box, state: AgentState) {
     }
     dot.set_visible(state.role().is_some())
 }
-fn marked(button: &gtk4::Button, text: &str) -> gtk4::Box {
+fn marked(button: &gtk4::Button, text: &str, caption: Option<&str>) -> gtk4::Box {
     let row = gtk4::Box::new(Horizontal, 6);
     let dot = dot();
     row.append(&dot);
     row.append(&gtk4::Label::new(Some(text)));
+    if let Some(caption) = caption {
+        let label = gtk4::Label::new(Some(caption));
+        label.add_css_class("caption");
+        label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        row.append(&label);
+    }
     button.set_child(Some(&row));
     dot
 }
@@ -128,38 +140,41 @@ impl Window {
         }
         let store = std::sync::Arc::new(LocalStore(paths.state.clone()));
         let recorder = smoke.is_some().then(|| Rc::new(Recorder::default()));
-        let ui = Self::build(app, Box::new(Preview), store, paths, recorder.clone())?;
-        if let (Some(path), Some(recorder)) = (smoke, recorder) {
-            super::smoke::start(ui.clone(), ui.window(), path, recorder, success);
-            return Ok(());
-        }
-        success.set(true);
-        ui.save_on_close();
-        Ok(())
-    }
-    /// Opens a window whose panes `host` mounts and whose layout `store` keeps.
-    pub fn open_with(
-        app: &gtk4::Application,
-        host: Box<dyn PaneHost>,
-        store: std::sync::Arc<dyn LayoutStore + Send + Sync>,
-        paths: XdgPaths,
-    ) -> Result<Rc<Self>, String> {
-        let ui = Self::build(app, host, store, paths, None)?;
-        ui.save_on_close();
-        Ok(ui)
-    }
-    fn build(
-        app: &gtk4::Application,
-        host: Box<dyn PaneHost>,
-        store: std::sync::Arc<dyn LayoutStore + Send + Sync>,
-        paths: XdgPaths,
-        recorder: Option<Rc<Recorder>>,
-    ) -> Result<Rc<Self>, String> {
         let base = store.initial(app.windows().is_empty());
         let shell = Shell::load(
             base.clone(),
             glib::home_dir().to_string_lossy().into_owned(),
         );
+        let kept = Some(Kept { store, base });
+        let ui = Self::build(app, Box::new(Preview), kept, shell, paths, recorder.clone())?;
+        if let (Some(path), Some(recorder)) = (smoke, recorder) {
+            super::smoke::start(ui.clone(), ui.window(), path, recorder, success);
+            return Ok(());
+        }
+        success.set(true);
+        ui.end_on_close();
+        Ok(())
+    }
+    /// Opens a window on `shell` whose panes `host` mounts. The host keeps the layout: it hears each change in
+    /// `rendered` and the close in `closing`.
+    pub fn open_with(
+        app: &gtk4::Application,
+        host: Box<dyn PaneHost>,
+        shell: Shell,
+        paths: XdgPaths,
+    ) -> Result<Rc<Self>, String> {
+        let ui = Self::build(app, host, None, shell, paths, None)?;
+        ui.end_on_close();
+        Ok(ui)
+    }
+    fn build(
+        app: &gtk4::Application,
+        host: Box<dyn PaneHost>,
+        kept: Option<Kept>,
+        shell: Shell,
+        paths: XdgPaths,
+        recorder: Option<Rc<Recorder>>,
+    ) -> Result<Rc<Self>, String> {
         let window = gtk4::ApplicationWindow::builder()
             .application(app)
             .title("ZenTerm")
@@ -198,8 +213,7 @@ impl Window {
             shell: RefCell::new(shell),
             views: RefCell::new(HashMap::new()),
             host,
-            store,
-            base,
+            kept,
             paths,
             stack,
             sidebar,
@@ -238,7 +252,7 @@ impl Window {
         ui.grab();
         Ok(ui)
     }
-    fn save_on_close(self: &Rc<Self>) {
+    fn end_on_close(self: &Rc<Self>) {
         let ui = self.clone();
         let display = gtk4::prelude::WidgetExt::display(&self.window());
         self.window().connect_close_request(move |_| {
@@ -246,9 +260,14 @@ impl Window {
             for pane in ui.attention.borrow_mut().retain(|_| false) {
                 ui.notifier.close(pane)
             }
+            let hold = ui.window().application().unwrap().hold();
+            ui.host.closing(&ui.shell.borrow(), hold);
+            let Some(kept) = &ui.kept else {
+                return glib::Propagation::Proceed;
+            };
             let doc = ui.shell.borrow().snapshot();
-            let base = ui.base.clone();
-            let store = ui.store.clone();
+            let base = kept.base.clone();
+            let store = kept.store.clone();
             let hold = ui.window().application().unwrap().hold();
             glib::spawn_future_local(async move {
                 let _hold = hold;
@@ -433,7 +452,8 @@ impl Window {
                 ui.shell.borrow_mut().selected = i;
                 ui.refresh()
             });
-            dots.push((Scope::Workspace(i), marked(&row, &label)));
+            let on = space.machine.as_ref().map(|m| format!("on {}", m.name));
+            dots.push((Scope::Workspace(i), marked(&row, &label, on.as_deref())));
             if i == s.selected {
                 row.add_css_class("current")
             }
@@ -464,7 +484,7 @@ impl Window {
                 tab.add_css_class("current")
             }
             tab.set_widget_name(&id.to_string());
-            dots.push((Scope::Tab(id), marked(&tab, &name)));
+            dots.push((Scope::Tab(id), marked(&tab, &name, None)));
             dnd::source(self, &tab, Payload::Tab(id));
             self.bar.append(&tab);
         }
@@ -629,6 +649,7 @@ impl Window {
         let mut shell = self.shell.borrow_mut();
         shell.page_mut().resize(id, delta, rect);
         self.views.borrow()[&shell.space().active()].resize(shell.page());
+        self.host.rendered(&shell);
     }
     pub fn focus(self: &Rc<Self>, id: i64) {
         if self.shell.borrow().page().focus != id {

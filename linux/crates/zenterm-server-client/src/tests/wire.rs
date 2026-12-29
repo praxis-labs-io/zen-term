@@ -189,16 +189,27 @@ fn calls_carry_their_params_and_decode_their_results() {
     assert_eq!(registered, Ok(()));
 
     let machines = serving(
-        || client.machines(),
+        || client.machine_list(),
         || {
             let (id, _) = fake.request("machine.list");
             fake.reply(
                 id,
-                json!({"machines": [{"name": "air", "state": "connected"}]}),
+                json!({"machines": [
+                    {"id": "core-air", "name": "air", "state": "connected", "target": "air.local"},
+                    {"id": "core-pro", "name": "pro", "state": "unreachable"},
+                    {"name": "no id", "state": "connected"},
+                ]}),
             );
         },
     );
-    assert_eq!(machines.unwrap()[0]["name"], "air");
+    let machines = machines.unwrap();
+    assert_eq!(machines.len(), 2);
+    assert_eq!(
+        (machines[0].id.as_str(), machines[0].name.as_str()),
+        ("core-air", "air")
+    );
+    assert!(machines[0].is_connected() && !machines[1].is_connected());
+    assert_eq!(client.core_id().as_deref(), Some("core"));
 
     let oversized = client.call("doc.set", json!({"value": "x".repeat(MAX_PAYLOAD)}));
     assert!(matches!(oversized, Err(ServerError::Oversized { .. })));

@@ -4,8 +4,8 @@ use crate::frame::{Frame, HEADER, Kind, hello_line};
 use crate::link::hello_result;
 use crate::state::{QUEUED_BYTES, QUEUED_FRAMES, Sender, State, Viewer};
 use crate::{
-    AttachmentGrids, FeedRefusal, GridGate, MAX_HELLO_LINE, MAX_PAYLOAD, ServerError, SizeOwner,
-    SurfaceGrid, ViewerDisplay,
+    AttachmentGrids, FeedRefusal, GridGate, MAX_HELLO_LINE, MAX_PAYLOAD, MachineInfo, Notice,
+    ServerError, ServerEvent, SizeOwner, SurfaceGrid, ViewerDisplay,
 };
 use serde_json::json;
 use std::ffi::OsString;
@@ -373,4 +373,64 @@ fn waiting_feed_is_released_by_the_surface_or_by_close() {
     gate.close();
     assert_eq!(fed.join().unwrap(), Err(FeedRefusal::Closed));
     assert_eq!(gate.begin_layout(), None);
+}
+
+#[test]
+fn events_name_document_and_machine_changes_past_their_snapshot() {
+    let air = MachineInfo {
+        id: "core-air".into(),
+        name: "air".into(),
+        state: "connected".into(),
+    };
+    let listed = json!([{"id": "core-air", "name": "air", "state": "connected"}]);
+    let snapshot = ServerEvent::Snapshot(json!({"seq": 4, "terminals": [], "machines": listed}));
+    assert_eq!(
+        snapshot.notices(0),
+        [Notice::Machines(vec![air.clone()]), Notice::Missed]
+    );
+    let bare = ServerEvent::Snapshot(json!({"seq": 4, "terminals": []}));
+    assert_eq!(bare.notices(0), [Notice::Missed]);
+    let event = |seq: u64, kind: &str, machine: Option<&str>, data: serde_json::Value| {
+        ServerEvent::Event(json!({"jsonrpc": "2.0", "method": "event",
+            "params": {"seq": seq, "type": kind, "machine": machine, "data": data}}))
+    };
+    let layout = json!({"name": "zenterm", "version": 9});
+    assert_eq!(
+        event(5, "doc", Some("air"), layout.clone()).notices(4),
+        [Notice::Document {
+            name: "zenterm".into(),
+            machine: Some("air".into()),
+            version: 9
+        }]
+    );
+    assert_eq!(
+        event(5, "doc", None, layout.clone()).notices(4),
+        [Notice::Document {
+            name: "zenterm".into(),
+            machine: None,
+            version: 9
+        }]
+    );
+    assert!(event(4, "doc", None, layout).notices(4).is_empty());
+    assert!(
+        event(5, "doc", None, json!({"name": "zenterm"}))
+            .notices(4)
+            .is_empty()
+    );
+    let gone = json!({"id": "core-air", "name": "air", "state": "removed"});
+    assert_eq!(
+        event(6, "machine", None, gone).notices(4),
+        [Notice::Machine(MachineInfo {
+            state: "removed".into(),
+            ..air
+        })]
+    );
+    assert!(event(7, "status", None, json!({})).notices(4).is_empty());
+    let missed =
+        ServerEvent::Event(json!({"method": "missed", "params": {"seq": 9, "machines": []}}));
+    assert_eq!(
+        missed.notices(4),
+        [Notice::Machines(vec![]), Notice::Missed]
+    );
+    assert!(ServerEvent::Disconnected.notices(0).is_empty());
 }

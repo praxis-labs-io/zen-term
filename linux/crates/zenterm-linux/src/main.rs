@@ -3,6 +3,7 @@ mod control;
 mod live;
 mod live_host;
 mod smoke;
+mod sync;
 mod terminal_host;
 use gtk4::{glib, prelude::*};
 use std::{cell::Cell, path::PathBuf, rc::Rc};

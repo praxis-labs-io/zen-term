@@ -42,7 +42,9 @@ impl Tokens {
     }
 }
 
-/// The request that starts a pane's terminal: its shell, or `argv`, with the variables `zen` finds the app by.
+/// The request that starts a pane's terminal: its shell, or `argv`. On this server it carries the variables `zen`
+/// finds the app by and the pane's token. On the machine `on` it carries neither: this app's socket is not there,
+/// and that machine's apps mint their own tokens.
 pub fn pane_run(
     socket: &str,
     token: i64,
@@ -50,22 +52,27 @@ pub fn pane_run(
     tab_key: &str,
     workspace_key: &str,
     argv: Vec<String>,
+    on: Option<String>,
 ) -> RunRequest {
+    let mut env = BTreeMap::new();
+    let mut labels = BTreeMap::from([
+        ("zen.tab".to_string(), tab_key.to_string()),
+        ("zen.workspace".to_string(), workspace_key.to_string()),
+    ]);
+    if on.is_none() {
+        env.insert(
+            ControlEndpoint::ENVIRONMENT_KEY.to_string(),
+            socket.to_string(),
+        );
+        env.insert("ZEN_PANE".to_string(), token.to_string());
+        labels.insert("zen.pane".to_string(), token.to_string());
+    }
     RunRequest {
         argv,
         cwd,
-        env: BTreeMap::from([
-            (
-                ControlEndpoint::ENVIRONMENT_KEY.to_string(),
-                socket.to_string(),
-            ),
-            ("ZEN_PANE".to_string(), token.to_string()),
-        ]),
-        labels: BTreeMap::from([
-            ("zen.pane".to_string(), token.to_string()),
-            ("zen.tab".to_string(), tab_key.to_string()),
-            ("zen.workspace".to_string(), workspace_key.to_string()),
-        ]),
+        env,
+        labels,
+        on,
         ..RunRequest::default()
     }
 }
@@ -246,6 +253,7 @@ impl<S: Server, M: Main> Handler<S, M> {
             &target.tab_key,
             &target.workspace_key,
             argv,
+            target.on.clone(),
         );
         let address = self
             .server
