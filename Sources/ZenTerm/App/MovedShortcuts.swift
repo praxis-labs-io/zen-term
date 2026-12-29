@@ -38,7 +38,7 @@ nonisolated enum MovedShortcuts {
                 case nil: break
                 }
             case "float":
-                if let chord = ToolFloatParser.fields(entry.value)["key"].flatMap(Chord.parse) { claimed.insert(chord) }
+                if let chord = ToolFloatConfig.fields(entry.value)["key"].flatMap(Chord.parse) { claimed.insert(chord) }
             default: break
             }
         }

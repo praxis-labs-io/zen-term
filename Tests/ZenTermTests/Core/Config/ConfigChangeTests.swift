@@ -77,7 +77,7 @@ final class ConfigChangeTests: XCTestCase {
 
     func test_remainingKinds_eachYieldTheirOwn() {
         let float = ToolFloat(
-            id: "notes", order: 0, title: "Notes", icon: ToolFloatParser.defaultIcon, command: "ls",
+            id: "notes", order: 0, title: "Notes", icon: ToolFloatConfig.defaultIcon, command: "ls",
             dir: nil, widthFraction: 0.85, heightFraction: 0.85, requiresGitRepo: false,
             persist: .ephemeral, toggle: Chord(command: true, shift: true, key: "n"))
         XCTAssertEqual(change(from: { $0.floats = [float] }), .floats)

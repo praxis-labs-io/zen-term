@@ -274,12 +274,18 @@ impl Keymap {
         self.bindings.iter()
     }
 
-    /// Applies `keybind` lines in order: a bound action drops its other chords, an unbound one drops all of them.
-    /// `floats` names the configured floats; Scratch is always known.
-    pub fn assemble(mut self, lines: &[KeybindLine], floats: &[&str]) -> AssembledKeymap {
-        let known = |id: &str| id == SCRATCH_FLOAT_ID || floats.contains(&id);
+    /// Binds each float's chord to its `toggle_float:` action, then applies `keybind` lines in order: a bound action
+    /// drops its other chords, an unbound one drops all of them. `floats` holds each configured float's id and chord;
+    /// Scratch is always known.
+    pub fn assemble(
+        mut self,
+        floats: &[(&str, &KeyChord)],
+        lines: &[KeybindLine],
+    ) -> AssembledKeymap {
+        let known =
+            |id: &str| id == SCRATCH_FLOAT_ID || floats.iter().any(|(float, _)| *float == id);
         let mut unbinds: Vec<&KeyAction> = Vec::new();
-        let mut binds: Vec<(&KeyAction, &KeyChord)> = Vec::new();
+        let mut binds: Vec<(KeyAction, &KeyChord)> = Vec::new();
         let mut ignored: Vec<KeybindLine> = Vec::new();
         for line in lines {
             match line {
@@ -289,17 +295,21 @@ impl Keymap {
                 KeybindLine::Unbind(KeyAction::ToggleFloat(id)) if id != SCRATCH_FLOAT_ID => {
                     ignored.push(line.clone())
                 }
-                KeybindLine::Bind(action, chord) => binds.push((action, chord)),
+                KeybindLine::Bind(action, chord) => binds.push((action.clone(), chord)),
                 KeybindLine::Unbind(action) => unbinds.push(action),
             }
         }
         self.bindings.retain(|_, action| {
-            !unbinds.contains(&&*action) && !binds.iter().any(|(bound, _)| *bound == action)
+            !unbinds.contains(&&*action) && !binds.iter().any(|(bound, _)| bound == action)
         });
+        let float_binds = floats
+            .iter()
+            .filter(|(id, _)| *id != SCRATCH_FLOAT_ID)
+            .map(|(id, chord)| (KeyAction::ToggleFloat(id.to_string()), *chord));
         let mut displaced: Vec<(KeyChord, KeyAction)> = Vec::new();
-        for (action, chord) in binds {
+        for (action, chord) in float_binds.chain(binds) {
             if let Some(previous) = self.bindings.insert(chord.clone(), action.clone())
-                && previous != *action
+                && previous != action
             {
                 displaced.push((chord.clone(), previous));
             }
@@ -424,7 +434,7 @@ mod tests {
     }
 
     fn defaults_with(lines: &[KeybindLine]) -> AssembledKeymap {
-        Keymap::linux_defaults().assemble(lines, &[])
+        Keymap::linux_defaults().assemble(&[], lines)
     }
 
     #[test]
@@ -747,7 +757,8 @@ mod tests {
             line("toggle_float:notes=none"),
             line("toggle_float:review=ctrl+shift+y"),
         ];
-        let assembled = Keymap::linux_defaults().assemble(&lines, &["review"]);
+        let review = chord("ctrl+alt+r");
+        let assembled = Keymap::linux_defaults().assemble(&[("review", &review)], &lines);
         assert_eq!(
             assembled.keymap.lookup(&chord("ctrl+shift+t")),
             Some(&action("new_tab"))
@@ -762,5 +773,87 @@ mod tests {
         let scratch = defaults_with(&[line("toggle_float:scratch=none")]);
         assert!(scratch.ignored.is_empty());
         assert_eq!(scratch.unbound, vec![action("toggle_float:scratch")]);
+    }
+    #[test]
+    fn a_floats_key_binds_its_toggle_and_takes_a_defaults_only_chord() {
+        let new_tab = chord("ctrl+shift+t");
+        let notes = chord("ctrl+alt+n");
+        let assembled =
+            Keymap::linux_defaults().assemble(&[("dev", &new_tab), ("notes", &notes)], &[]);
+        assert_eq!(
+            assembled.keymap.lookup(&notes),
+            Some(&KeyAction::ToggleFloat("notes".into()))
+        );
+        assert_eq!(
+            assembled.keymap.lookup(&new_tab),
+            Some(&KeyAction::ToggleFloat("dev".into()))
+        );
+        assert_eq!(
+            assembled.conflicts,
+            [KeymapConflict {
+                chord: new_tab,
+                displaced: action("new_tab"),
+                winner: action("toggle_float:dev"),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_later_float_takes_an_earlier_floats_chord() {
+        let shared = chord("ctrl+alt+x");
+        let assembled = Keymap::linux_defaults().assemble(&[("a", &shared), ("b", &shared)], &[]);
+        assert_eq!(
+            assembled.keymap.lookup(&shared),
+            Some(&action("toggle_float:b"))
+        );
+        assert_eq!(
+            assembled.conflicts,
+            [KeymapConflict {
+                chord: shared,
+                displaced: action("toggle_float:a"),
+                winner: action("toggle_float:b"),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_keybind_line_applies_after_the_floats() {
+        let review = chord("ctrl+alt+r");
+        let floats = [("review", &review)];
+        let taken = Keymap::linux_defaults().assemble(&floats, &[line("new_tab=ctrl+alt+r")]);
+        assert_eq!(taken.keymap.lookup(&review), Some(&action("new_tab")));
+        assert_eq!(
+            taken.conflicts,
+            [KeymapConflict {
+                chord: review.clone(),
+                displaced: action("toggle_float:review"),
+                winner: action("new_tab"),
+            }]
+        );
+        let second =
+            Keymap::linux_defaults().assemble(&floats, &[line("toggle_float:review=ctrl+alt+y")]);
+        assert_eq!(
+            second.keymap.chords(&action("toggle_float:review")),
+            [&review, &chord("ctrl+alt+y")],
+            "a keybind line adds a chord to the float's own"
+        );
+        let unbound =
+            Keymap::linux_defaults().assemble(&floats, &[line("toggle_float:review=none")]);
+        assert_eq!(
+            unbound.keymap.lookup(&review),
+            Some(&action("toggle_float:review"))
+        );
+        assert_eq!(unbound.ignored, [line("toggle_float:review=none")]);
+    }
+
+    #[test]
+    fn a_float_named_scratch_never_takes_a_chord() {
+        let taken = chord("ctrl+alt+s");
+        let assembled = Keymap::linux_defaults().assemble(&[(SCRATCH_FLOAT_ID, &taken)], &[]);
+        assert_eq!(assembled.keymap.lookup(&taken), None);
+        assert_eq!(
+            assembled.keymap.lookup(&chord("ctrl+shift+;")),
+            Some(&action("toggle_float:scratch"))
+        );
     }
 }

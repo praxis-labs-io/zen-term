@@ -310,11 +310,11 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
             chordChip.render(shortcut: float.toggle.displayGlyph)
         }
         commandField.setText(float.command)
-        if float.widthFraction != ToolFloatParser.defaultFraction {
-            widthField.setText(ToolFloatParser.fractionText(float.widthFraction))
+        if float.widthFraction != ToolFloatConfig.defaultFraction {
+            widthField.setText(ToolFloatConfig.fractionText(float.widthFraction))
         }
-        if float.heightFraction != ToolFloatParser.defaultFraction {
-            heightField.setText(ToolFloatParser.fractionText(float.heightFraction))
+        if float.heightFraction != ToolFloatConfig.defaultFraction {
+            heightField.setText(ToolFloatConfig.fractionText(float.heightFraction))
         }
         gitSegment.setSelection(float.requiresGitRepo ? 1 : 0)
         if let dir = float.dir { dirPicker.setText(PathDisplay.abbreviatingHome(dir.path)) }
@@ -441,7 +441,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return submitValidatedFloat(dir: nil) }
         isCheckingFolder = true
         folderValidation.check {
-            ToolFloatParser.resolveDir(text)
+            ToolFloatConfig.resolveDir(text)
         } completion: { [weak self] folder, exists in
             guard let self, !self.isDismissing, !self.isTearingDown else { return }
             self.isCheckingFolder = false
@@ -514,7 +514,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
     private func buildFloat(dir: URL?) -> ToolFloat? {
         let title = titleField.text.trimmingCharacters(in: .whitespaces)
         let command = commandField.text.trimmingCharacters(in: .whitespaces)
-        let id = ToolFloatParser.slug(forTitle: title)
+        let id = ToolFloatConfig.slug(forTitle: title)
         guard !id.isEmpty, !command.isEmpty, let chord = capturedChord else { return nil }
         return ToolFloat(
             id: id,
@@ -544,9 +544,9 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
         var titleMessage: String?
         if title.contains("\"") {
             titleMessage = "Can't contain a \" character."
-        } else if !title.isEmpty, ToolFloatParser.slug(forTitle: title).isEmpty {
+        } else if !title.isEmpty, ToolFloatConfig.slug(forTitle: title).isEmpty {
             titleMessage = "Needs at least one letter or number."
-        } else if !title.isEmpty, existingIDs.contains(ToolFloatParser.slug(forTitle: title)) {
+        } else if !title.isEmpty, existingIDs.contains(ToolFloatConfig.slug(forTitle: title)) {
             titleMessage = "A tool float with this title already exists."
         } else if submitting, title.isEmpty {
             titleMessage = "Enter a title."
@@ -586,7 +586,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
         for box in [widthField, heightField] {
             let text = box.text.trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else { continue }
-            guard let value = Double(text), ToolFloatParser.fractionRange.contains(CGFloat(value)) else {
+            guard let value = Double(text), ToolFloatConfig.fractionRange.contains(CGFloat(value)) else {
                 return box.field
             }
         }
@@ -600,8 +600,8 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
 
     private func fraction(_ box: FieldBox) -> CGFloat {
         let text = box.text.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty, let value = Double(text) else { return ToolFloatParser.defaultFraction }
-        return ToolFloatParser.clampedFraction(value)
+        guard !text.isEmpty, let value = Double(text) else { return ToolFloatConfig.defaultFraction }
+        return ToolFloatConfig.clampedFraction(value)
     }
 
     private static func hStack(_ views: [NSView], spacing: CGFloat) -> NSStackView {
