@@ -870,7 +870,12 @@ pub fn place(
         }
         return Ok(shown_token.unwrap_or(token));
     }
-    let parent = labels.get("zen.parent").and_then(|p| p.parse().ok());
+    let machine = address.split_once('/').map(|(machine, _)| machine);
+    let parent = labels.get("zen.parent").and_then(|parent| {
+        let named = machine.map_or(parent.clone(), |m| format!("{m}/{parent}"));
+        let at = sc.find_pane(&PaneAddress::Name(named), facts).ok()?;
+        sc.binding(sc.page(at), at.pane).0
+    });
     let record = parent.map(|parent| Record {
         name: labels.get("zen.name").cloned(),
         parent: Some(parent),

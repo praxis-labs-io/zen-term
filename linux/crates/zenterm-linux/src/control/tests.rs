@@ -378,7 +378,7 @@ fn a_placed_tab_and_split_show_where_their_labels_ask() {
     assert_eq!(tabs(&rig.view()).len(), 2);
 
     rig.ok("pane.can_split", json!({"pane": "t1", "dir": "right"}));
-    let started = json!({"zen.place": "right:t1", "zen.parent": "31", "zen.name": "index"});
+    let started = json!({"zen.place": "right:t1", "zen.parent": "t7", "zen.name": "index"});
     rig.zen_terminal("t8", 32, started);
     assert_eq!(
         rig.ok("pane.place", json!({"pane": "t8", "focus": true})),
@@ -811,7 +811,7 @@ fn rig_with_an_agent() -> Rig {
 fn place_float(rig: &mut Rig) {
     let key = tabs(&rig.view())[0]["key"].clone();
     let labels =
-        json!({"zen.place": "float", "zen.tab": key, "zen.parent": "1", "zen.name": "dev"});
+        json!({"zen.place": "float", "zen.tab": key, "zen.parent": "t1", "zen.name": "dev"});
     rig.zen_terminal("t7", 31, labels);
     assert_eq!(
         rig.ok("pane.place", json!({"pane": "t7"})),
