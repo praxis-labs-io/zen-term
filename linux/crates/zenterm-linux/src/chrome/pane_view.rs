@@ -7,7 +7,9 @@ use super::{
 };
 use gtk4::{Orientation::Horizontal, Orientation::Vertical, prelude::*};
 use std::rc::Rc;
-use zenterm_core::{commands::CommandId as C, keymap::KeyAction, layout::Terminal};
+use zenterm_core::{
+    commands::CommandId as C, keymap::KeyAction, layout::Terminal, tokens::Spacing,
+};
 use zenterm_ghostty::{Event, GhosttyWidget};
 
 pub trait PaneHost {
@@ -87,9 +89,6 @@ pub struct PaneView {
     pub zoom: gtk4::Button,
 }
 
-// `ChromeMetrics.Spacing.s2` on the Mac, between a pane header's actions.
-const ACTION_SPACING: i32 = 2;
-
 /// An image for a brand's mark, at the size of the text beside it.
 pub fn mark() -> gtk4::Image {
     let image = gtk4::Image::from_icon_name(&brand::SHELL.icon());
@@ -114,7 +113,7 @@ impl PaneView {
         if slot == Some(Slot::Scratch) {
             card.add_css_class("scratch")
         }
-        let header = gtk4::Box::new(Horizontal, 4);
+        let header = gtk4::Box::new(Horizontal, Spacing::S4);
         header.add_css_class("header");
         dnd::source(ui, &header, Payload::Pane(id));
         let mark = mark();
@@ -135,7 +134,7 @@ impl PaneView {
             })
         };
         header.append(&dot);
-        let actions = gtk4::Box::new(Horizontal, ACTION_SPACING);
+        let actions = gtk4::Box::new(Horizontal, Spacing::S2);
         let splits = [
             command(
                 "zen-split-down-symbolic",
