@@ -1,3 +1,4 @@
+use super::floats::ParentFailure;
 use super::handler::{Handler, Main, Server, Tokens, pane_run};
 use super::read_line;
 use super::scene::{Binding, Change, Scene};
@@ -134,6 +135,8 @@ struct FakeServer {
     terminals: Mutex<Vec<Value>>,
     runs: Mutex<Vec<RunRequest>>,
     kills: Mutex<Vec<String>>,
+    lifetimes: Mutex<Vec<(String, bool)>>,
+    refuse_lifetimes: Mutex<Option<ParentFailure>>,
 }
 
 impl FakeServer {
@@ -164,6 +167,16 @@ impl Server for Arc<FakeServer> {
     }
     fn kill(&self, address: &str) -> Result<(), String> {
         self.kills.lock().unwrap().push(address.to_string());
+        Ok(())
+    }
+    fn end_with_parent(&self, address: &str, ends: bool) -> Result<(), ParentFailure> {
+        if let Some(failure) = self.refuse_lifetimes.lock().unwrap().clone() {
+            return Err(failure);
+        }
+        self.lifetimes
+            .lock()
+            .unwrap()
+            .push((address.to_string(), ends));
         Ok(())
     }
 }
@@ -786,4 +799,104 @@ fn a_split_zen_started_on_a_peer_opens_beside_that_machines_pane() {
             .iter()
             .any(|t| t.terminal.as_deref() == Some("air/t8"))
     );
+}
+
+fn rig_with_an_agent() -> Rig {
+    let rig = Rig::new();
+    rig.server.terminals.lock().unwrap()[0]["status"] =
+        json!({"state": "working", "app": "claude"});
+    rig
+}
+
+fn place_float(rig: &mut Rig) {
+    let key = tabs(&rig.view())[0]["key"].clone();
+    let labels =
+        json!({"zen.place": "float", "zen.tab": key, "zen.parent": "1", "zen.name": "dev"});
+    rig.zen_terminal("t7", 31, labels);
+    assert_eq!(
+        rig.ok("pane.place", json!({"pane": "t7"})),
+        json!({"pane": 31})
+    );
+}
+
+fn listed(rig: &mut Rig, token: i64) -> Value {
+    let panes = tabs(&rig.view())[0]["panes"].as_array().unwrap().clone();
+    panes.into_iter().find(|p| p["token"] == token).unwrap()
+}
+
+fn outlives(rig: &Rig, token: i64) -> bool {
+    let world = rig.world.lock().unwrap();
+    let mut terminals = world.shell.page().terminals.values();
+    let held = terminals.find(|t| t.pane == Some(token)).unwrap();
+    held.record.as_ref().unwrap().outlives_parent
+}
+
+#[test]
+fn a_float_run_lands_hidden_in_its_agents_tab_and_lists_as_a_float() {
+    let mut rig = rig_with_an_agent();
+    let agent = listed(&mut rig, 1);
+    assert_eq!(agent["agent"]["state"], "working");
+    assert_eq!(agent["agent"]["name"], "claude");
+    place_float(&mut rig);
+    assert_eq!(tabs(&rig.view()).len(), 1);
+    let float = listed(&mut rig, 31);
+    assert_eq!(float["float"], true);
+    assert_eq!(float["name"], "dev");
+    assert_eq!(float["agent"], Value::Null);
+    let hidden = |rig: &Rig| rig.world.lock().unwrap().shell.page().floating.is_none();
+    assert!(hidden(&rig));
+    rig.ok("pane.focus", json!({"pane": 31}));
+    assert!(!hidden(&rig));
+    rig.ok("pane.close", json!({"pane": 31}));
+    assert_eq!(*rig.server.kills.lock().unwrap(), ["t7"]);
+    assert_eq!(tabs(&rig.view())[0]["panes"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn a_float_docks_once_its_server_lets_it_outlive_its_parent_and_moves_back() {
+    let mut rig = rig_with_an_agent();
+    place_float(&mut rig);
+    *rig.server.refuse_lifetimes.lock().unwrap() = Some(ParentFailure::Unsupported(None));
+    let old = rig.refused("pane.dock", json!({"pane": 31}));
+    assert_eq!(old["code"], "refused");
+    assert!(
+        old["message"]
+            .as_str()
+            .unwrap()
+            .contains("older than this app")
+    );
+    assert_eq!(listed(&mut rig, 31)["float"], true);
+    *rig.server.refuse_lifetimes.lock().unwrap() = None;
+    let docked = rig.ok("pane.dock", json!({"pane": 31}));
+    assert_eq!(
+        (&docked["pane"], &docked["address"]),
+        (&json!(31), &json!("t7"))
+    );
+    assert_eq!(docked["bounds"]["x"], 604);
+    assert_eq!(
+        *rig.server.lifetimes.lock().unwrap(),
+        [("t7".into(), false)]
+    );
+    assert!(outlives(&rig, 31));
+    assert_eq!(listed(&mut rig, 31)["float"], Value::Null);
+    assert_eq!(
+        rig.refused("pane.dock", json!({"pane": 31}))["code"],
+        "bad_request"
+    );
+    let alone = rig.refused("pane.move", json!({"pane": 1, "float": true}));
+    assert!(
+        alone["message"]
+            .as_str()
+            .unwrap()
+            .contains("No agent started this pane")
+    );
+    rig.ok("pane.move", json!({"pane": 31, "float": true}));
+    assert_eq!(rig.server.lifetimes.lock().unwrap()[1], ("t7".into(), true));
+    assert!(!outlives(&rig, 31));
+    assert_eq!(listed(&mut rig, 31)["float"], true);
+    rig.ok("pane.dock", json!({"pane": 31}));
+    rig.server.terminals.lock().unwrap()[0]["status"] = Value::Null;
+    let ended = rig.refused("pane.move", json!({"pane": 31, "float": true}));
+    assert!(ended["message"].as_str().unwrap().contains("has ended"));
+    assert!(outlives(&rig, 31));
 }

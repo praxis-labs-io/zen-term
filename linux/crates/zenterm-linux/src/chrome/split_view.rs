@@ -36,6 +36,7 @@ impl Layout {
                 *id = None
             }
         }
+        panels[Slot::Scratch as usize] = page.floating;
         Self {
             tree: page.tree.clone(),
             panels,
@@ -110,12 +111,10 @@ impl Layout {
         })
     }
     fn scratch(&self, w: f64, h: f64) -> PaneRect {
-        let fit = |extent: f64, share: f64, floor: f64| {
-            (extent * share).min(extent - 2. * SCRATCH_INSET).max(floor)
-        };
-        let width = fit(w, SCRATCH_SHARE.0, PaneFloor::WIDTH);
-        let height = fit(h, SCRATCH_SHARE.1, PaneFloor::HEIGHT);
-        PaneRect::new((w - width) / 2., (h - height) / 2., width, height)
+        float_card(PaneSize {
+            width: w,
+            height: h,
+        })
     }
     fn position(&self, id: i64, w: f64, h: f64) -> Option<PaneRect> {
         if self.zoom == Some(id) {
@@ -140,6 +139,21 @@ impl Layout {
             .copied()
             .or_else(|| self.tree.divider_band(id, &frames).map(|d| d.band))
     }
+}
+
+/// The card the float slot shows Scratch or a float pane on, in a tab of `size`.
+pub fn float_card(size: PaneSize) -> PaneRect {
+    let fit = |extent: f64, share: f64, floor: f64| {
+        (extent * share).min(extent - 2. * SCRATCH_INSET).max(floor)
+    };
+    let width = fit(size.width, SCRATCH_SHARE.0, PaneFloor::WIDTH);
+    let height = fit(size.height, SCRATCH_SHARE.1, PaneFloor::HEIGHT);
+    PaneRect::new(
+        (size.width - width) / 2.,
+        (size.height - height) / 2.,
+        width,
+        height,
+    )
 }
 
 pub fn canvas(page: &Page, size: PaneSize) -> PaneRect {
@@ -350,7 +364,7 @@ impl SplitView {
             .set_visible(self.layout.borrow().docked(Slot::Bottom));
         self.right_handle
             .set_visible(self.layout.borrow().docked(Slot::Right));
-        if let Some(id) = page.panels[2] {
+        if let Some(id) = page.floating {
             self.panes[&id]
                 .card
                 .insert_before(&self.root, None::<&gtk4::Widget>);

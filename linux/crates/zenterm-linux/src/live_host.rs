@@ -3,12 +3,14 @@
 use crate::chrome::{
     Window,
     attention::Update,
+    floats::TokenOn,
     pane_view::PaneHost,
     state::{Machine, Shell},
     store::{self, LayoutStore, LocalStore},
 };
 use crate::control::{
     self, GtkMain, Listener, Stage,
+    floats::ParentFailure,
     handler::{Handler, Server, Tokens, pane_run},
     ops,
     scene::{Binding, Change, Scene},
@@ -25,7 +27,7 @@ use std::rc::{Rc, Weak};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 use zenterm_core::{
-    control::ViewServer,
+    control::{ControlArgs, ControlCommand, ControlRequest, PaneAddress, ViewServer},
     keymap::KeyAction,
     layout::{DOCUMENT_NAME, LayoutDocument, Terminal, Workspace},
 };
@@ -148,6 +150,7 @@ impl Recording {
 
 struct Inner {
     client: ServerClient,
+    control: Arc<Handler<ClientServer, GtkMain>>,
     config: RefCell<SurfaceConfig>,
     socket: String,
     tokens: Arc<Tokens>,
@@ -157,6 +160,8 @@ struct Inner {
     held: RefCell<HashMap<i64, String>>,
     recording: RefCell<Recording>,
     starting: RefCell<HashSet<i64>>,
+    // Each pane's token by its machine, as the last render held it, so a pane that left still names its token.
+    tokens_on: RefCell<HashMap<i64, TokenOn>>,
 }
 
 thread_local! {
@@ -441,7 +446,10 @@ impl PaneHost for LiveHost {
             .as_ref()
             .and_then(|a| inner.labeled.get(a).copied())
             .or(terminal.pane)
-            .filter(|t| !inner.panes.borrow().values().any(|m| m.token == *t))
+            .filter(|t| {
+                let panes = inner.panes.borrow();
+                !panes.iter().any(|(&other, m)| other != id && m.token == *t)
+            })
             .unwrap_or_else(|| inner.tokens.mint());
         inner.tokens.observe(token);
         let host = TerminalHost::pending(
@@ -507,6 +515,31 @@ impl PaneHost for LiveHost {
         }
     }
 
+    fn attach_unshown(&self, id: i64, width: i32, height: i32) {
+        if let Some(mounted) = self.0.panes.borrow().get(&id) {
+            mounted.host.attach_unshown(width, height)
+        }
+    }
+
+    fn dock(&self, id: i64) -> bool {
+        let Some(token) = self.0.panes.borrow().get(&id).map(|m| m.token) else {
+            return true;
+        };
+        let args = ControlArgs {
+            pane: Some(PaneAddress::Token(token)),
+            focus: Some(true),
+            ..ControlArgs::default()
+        };
+        let request = ControlRequest::new(0, ControlCommand::PaneDock, args, None);
+        let control = self.0.control.clone();
+        std::thread::spawn(move || {
+            if let Err(e) = control.handle(&request) {
+                eprintln!("pane {token} did not dock: {}", e.message)
+            }
+        });
+        true
+    }
+
     fn rendered(&self, shell: &Shell) {
         let live: HashMap<i64, Option<String>> = shell
             .spaces
@@ -537,6 +570,26 @@ impl PaneHost for LiveHost {
         }
         drop((panes, held));
         self.0.layout_changed(shell);
+        let mut tokens_on = HashMap::new();
+        for space in &shell.spaces {
+            let machine = space.machine.as_ref().map(|m| m.id.clone());
+            for page in space.pages.values() {
+                for (&id, terminal) in &page.terminals {
+                    if let Some(token) = terminal.pane {
+                        tokens_on.insert(id, (machine.clone(), token));
+                    }
+                }
+            }
+        }
+        let before = self.0.tokens_on.replace(tokens_on);
+        let tokens_on = self.0.tokens_on.borrow();
+        let closed = before
+            .into_iter()
+            .filter(|(id, _)| !tokens_on.contains_key(id));
+        let closing: HashSet<TokenOn> = closed.map(|(_, token)| token).collect();
+        if let Some(ui) = self.0.window().filter(|_| !closing.is_empty()) {
+            glib::idle_add_local_once(move || ui.close_floats_without_agents(Some(&closing)));
+        }
     }
 
     fn closing(&self, shell: &Shell, hold: gtk4::gio::ApplicationHoldGuard) {
@@ -641,6 +694,53 @@ impl Server for ClientServer {
             .kill(address, false)
             .map(drop)
             .map_err(|e| e.to_string())
+    }
+    fn end_with_parent(&self, address: &str, ends: bool) -> Result<(), ParentFailure> {
+        let method = if ends {
+            "terminal.end_with_parent"
+        } else {
+            "terminal.outlive_parent"
+        };
+        match self
+            .0
+            .call(method, serde_json::json!({"terminal": address}))
+        {
+            Ok(_) => (),
+            Err(ServerError::Refused { kind, .. })
+                if kind == "unknown_method" || kind == "needs_update" =>
+            {
+                let machine = address.split_once('/').map(|(m, _)| m.to_string());
+                return Err(ParentFailure::Unsupported(machine));
+            }
+            Err(error) if may_have_run(&error, address) => {
+                let record = self.terminal(address).ok();
+                let ends_now = record.and_then(|r| r["die_with_parent"].as_bool());
+                if ends_now != Some(ends) {
+                    return Err(ParentFailure::Unconfirmed);
+                }
+            }
+            Err(error) => return Err(ParentFailure::Failed(error.to_string())),
+        }
+        let label = if ends { "" } else { "true" };
+        let labels = serde_json::json!({"zen.outlive-parent": label});
+        let relabel = serde_json::json!({"terminal": address, "labels": labels});
+        if let Err(e) = self.0.call("terminal.label", relabel) {
+            eprintln!("labels of {address} not set: {e}")
+        }
+        Ok(())
+    }
+}
+
+// The Mac's `ParentCall.mayHaveRun`: a lost line, a timeout or a cancel, and an added machine's `unavailable`.
+fn may_have_run(error: &ServerError, address: &str) -> bool {
+    match error {
+        ServerError::TimedOut { .. }
+        | ServerError::Disconnected
+        | ServerError::Closed
+        | ServerError::MalformedReply(_) => true,
+        ServerError::Refused { kind, .. } if kind == "cancelled" => true,
+        ServerError::Refused { kind, .. } if kind == "unavailable" => address.contains('/'),
+        _ => false,
     }
 }
 
@@ -856,7 +956,7 @@ pub fn run(options: Options) -> glib::ExitCode {
             session: options.session.clone(),
         },
     });
-    let mut accepting = Listener::start(listener, handler, uid);
+    let mut accepting = Listener::start(listener, handler.clone(), uid);
     let registered = client.clone();
     let relay = socket_path.clone();
     std::thread::spawn(move || {
@@ -900,6 +1000,7 @@ pub fn run(options: Options) -> glib::ExitCode {
         }
         let inner = Rc::new(Inner {
             client: viewed.clone(),
+            control: handler.clone(),
             config: RefCell::new(SurfaceConfig::default()),
             socket: socket_path.clone(),
             tokens: tokens.clone(),
@@ -915,6 +1016,7 @@ pub fn run(options: Options) -> glib::ExitCode {
                 waits: 0,
             }),
             starting: RefCell::default(),
+            tokens_on: RefCell::default(),
         });
         LIVE.with_borrow_mut(|live| *live = Rc::downgrade(&inner));
         let paths = store::paths();

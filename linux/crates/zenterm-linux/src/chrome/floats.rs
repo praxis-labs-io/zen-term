@@ -1,0 +1,181 @@
+// A tab's float panes: panes it owns that show in the float slot Scratch uses, one at a time, instead of the layout.
+
+use super::{
+    lineage::{self, Lineage},
+    state::{Floated, Ids, Page, Shell, Slot},
+};
+use std::collections::{HashMap, HashSet};
+use zenterm_core::{
+    layout::Terminal,
+    panes::{PaneDrop, PaneRect, PaneSlot},
+};
+
+/// Why a float pane cannot become a tiled pane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DockRefusal {
+    NotFloat,
+    FocusMode,
+    NoRoom,
+}
+
+/// A pane by the machine its workspace runs on, `None` for this server's, and its token there.
+pub type TokenOn = (Option<String>, i64);
+
+// A float pane's token, its parent's token and its pane id.
+type FloatAt = (i64, Option<i64>, i64);
+
+impl Page {
+    pub fn is_float(&self, id: i64) -> bool {
+        self.floats.contains(&Floated::Pane(id))
+    }
+    /// True for Scratch's pane and the float panes, which show in the float slot's card.
+    pub fn in_float_slot(&self, id: i64) -> bool {
+        self.slot(id) == Some(Slot::Scratch) || self.is_float(id)
+    }
+    pub fn float_panes(&self) -> impl Iterator<Item = i64> + '_ {
+        self.floats.iter().filter_map(|float| match float {
+            Floated::Pane(id) => Some(*id),
+            Floated::Page(_) => None,
+        })
+    }
+    /// Adds a hidden float pane at the end of the tab's floats.
+    pub fn add_float(&mut self, id: i64, terminal: Terminal) {
+        self.terminals.insert(id, terminal);
+        self.floats.push(Floated::Pane(id));
+    }
+    /// Takes float pane `id` out of the tab, and the float slot when it shows there.
+    pub fn remove_float(&mut self, id: i64) -> Option<Terminal> {
+        if !self.is_float(id) {
+            return None;
+        }
+        self.hide(id);
+        self.floats.retain(|float| *float != Floated::Pane(id));
+        let terminal = self.terminals.remove(&id);
+        if self.focus == id {
+            self.focus = self.tree.focused_leaf;
+        }
+        terminal
+    }
+    /// Why float pane `id` cannot dock into a canvas of `rect`, or `None` when it can.
+    pub fn dock_refusal(&self, id: i64, rect: PaneRect) -> Option<DockRefusal> {
+        if !self.is_float(id) || self.terminals[&id].page.is_some() {
+            return Some(DockRefusal::NotFloat);
+        }
+        if self.zoom {
+            return Some(DockRefusal::FocusMode);
+        }
+        let lands = self.tree.drop(id, PaneSlot::RootEnd, rect, self.gap);
+        (!matches!(lands, Some(PaneDrop::Lands { .. }))).then_some(DockRefusal::NoRoom)
+    }
+    // Focus moves to the docked pane only with `focus`.
+    pub(super) fn dock(
+        &mut self,
+        id: i64,
+        rect: PaneRect,
+        ids: &mut Ids,
+        focus: bool,
+    ) -> Result<(), DockRefusal> {
+        if let Some(refusal) = self.dock_refusal(id, rect) {
+            return Err(refusal);
+        }
+        let tree = self.tree.placing(id, PaneSlot::RootEnd, &mut || ids.next());
+        self.tree = tree.ok_or(DockRefusal::NoRoom)?;
+        self.hide(id);
+        self.floats.retain(|float| *float != Floated::Pane(id));
+        self.outlive_parent(id, true);
+        if focus {
+            self.focus(id)
+        }
+        Ok(())
+    }
+    /// Records in the layout whether pane `id`'s terminal stays open when its parent closes.
+    pub fn outlive_parent(&mut self, id: i64, outlives: bool) {
+        let record = self.terminals.get_mut(&id).and_then(|t| t.record.as_mut());
+        if let Some(record) = record {
+            record.outlives_parent = outlives
+        }
+    }
+}
+
+impl Shell {
+    /// Turns float pane `id` of the tab `tab` into a tiled pane at the end of the root run of a canvas of `rect`, one
+    /// that outlives its parent. Focus moves to it only with `focus`.
+    pub fn dock(
+        &mut self,
+        (space, tab): (usize, i64),
+        id: i64,
+        rect: PaneRect,
+        focus: bool,
+    ) -> Result<(), DockRefusal> {
+        let page = self.spaces[space].pages.get_mut(&tab);
+        let page = page.ok_or(DockRefusal::NotFloat)?;
+        page.dock(id, rect, &mut self.ids, focus)
+    }
+
+    /// The tab and the space holding pane `id`.
+    pub fn place_of(&self, id: i64) -> Option<(usize, i64)> {
+        self.spaces.iter().enumerate().find_map(|(index, space)| {
+            let mut pages = space.pages.iter();
+            pages.find_map(|(&tab, page)| page.terminals.contains_key(&id).then_some((index, tab)))
+        })
+    }
+
+    /// The float panes whose climb through their parents finds no agent, as pane ids. With `closing`, only the ones
+    /// whose climb reaches a closing pane, which the lineage no longer holds. `runs_agent` says whether an agent runs
+    /// in a pane.
+    pub fn floats_without_agents(
+        &self,
+        closing: Option<&HashSet<TokenOn>>,
+        runs_agent: impl Fn(i64) -> bool,
+    ) -> Vec<i64> {
+        let mut panes: HashMap<TokenOn, Lineage> = HashMap::new();
+        let mut floats: HashMap<Option<String>, Vec<FloatAt>> = HashMap::new();
+        for space in &self.spaces {
+            let machine = space.machine.as_ref().map(|m| m.id.clone());
+            for page in space.pages.values() {
+                let float_panes: HashSet<i64> = page.float_panes().collect();
+                for (&id, terminal) in &page.terminals {
+                    let Some(token) = terminal.pane else {
+                        continue;
+                    };
+                    let parent = terminal.record.as_ref().and_then(|r| r.parent);
+                    let runs_agent = runs_agent(id);
+                    panes.insert((machine.clone(), token), Lineage { parent, runs_agent });
+                    if float_panes.contains(&id) {
+                        floats
+                            .entry(machine.clone())
+                            .or_default()
+                            .push((token, parent, id));
+                    }
+                }
+            }
+        }
+        let mut gone = vec![];
+        for (machine, listed) in floats {
+            let pane = |token| panes.get(&(machine.clone(), token)).copied();
+            let pairs: Vec<_> = listed.iter().map(|&(t, p, _)| (t, p)).collect();
+            let tokens = match closing {
+                None => lineage::floats_outliving_agents(&pairs, pane),
+                Some(closing) => {
+                    let mine = closing.iter().filter(|(m, _)| *m == machine);
+                    let closing = mine.map(|&(_, token)| token).collect();
+                    lineage::floats_losing_agents(&pairs, &closing, pane)
+                }
+            };
+            gone.extend(listed.iter().filter(|f| tokens.contains(&f.0)).map(|f| f.2));
+        }
+        gone.sort();
+        gone
+    }
+
+    /// Takes each float pane of `ids` out of its tab, so its terminal ends.
+    pub fn close_floats(&mut self, ids: &[i64]) {
+        for &id in ids {
+            if let Some((space, tab)) = self.place_of(id)
+                && let Some(page) = self.spaces[space].pages.get_mut(&tab)
+            {
+                page.remove_float(id);
+            }
+        }
+    }
+}

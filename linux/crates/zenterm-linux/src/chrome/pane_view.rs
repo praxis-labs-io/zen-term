@@ -2,7 +2,7 @@ use super::{
     attention::Update,
     brand::{self, Brand},
     dnd::{self, Payload},
-    state::{Page, Shell, Slot},
+    state::{Page, Shell},
     window::{Window, dot, icon_button},
 };
 use gtk4::{Orientation::Horizontal, Orientation::Vertical, prelude::*};
@@ -23,6 +23,13 @@ pub trait PaneHost {
     fn rendered(&self, _shell: &Shell) {}
     /// Runs as the window closes. The app stays open while `hold` lives, for work the close has to finish.
     fn closing(&self, _shell: &Shell, _hold: gtk4::gio::ApplicationHoldGuard) {}
+    /// Gives pane `id`, which shows nowhere yet, the size in logical pixels it will show at.
+    fn attach_unshown(&self, _id: i64, _width: i32, _height: i32) {}
+    /// Docks float pane `id` through its terminal's server, which answers later. False for a host with no server,
+    /// whose window docks the float itself.
+    fn dock(&self, _id: i64) -> bool {
+        false
+    }
 }
 
 pub struct Preview;
@@ -81,11 +88,15 @@ pub struct PaneView {
     pub dot: gtk4::Box,
     pub mark: gtk4::Image,
     title: gtk4::Label,
-    header: gtk4::Box,
+    pub(super) header: gtk4::Box,
     splits: [gtk4::Button; 2],
+    dock: gtk4::Button,
     hide: gtk4::Button,
     pub zoom: gtk4::Button,
+    close: gtk4::Button,
 }
+
+const CLOSE_PANE: &str = "Close pane";
 
 // `ChromeMetrics.Spacing.s2` on the Mac, between a pane header's actions.
 const ACTION_SPACING: i32 = 2;
@@ -106,14 +117,10 @@ pub fn show_brand(image: &gtk4::Image, brand: Brand) {
 impl PaneView {
     pub fn new(ui: &Rc<Window>, page: &Page, id: i64) -> Result<Self, String> {
         let terminal = &page.terminals[&id];
-        let slot = page.slot(id);
         let card = gtk4::Box::new(Vertical, 0);
         card.add_css_class("pane");
         card.set_overflow(gtk4::Overflow::Hidden);
         card.set_widget_name(&id.to_string());
-        if slot == Some(Slot::Scratch) {
-            card.add_css_class("scratch")
-        }
         let header = gtk4::Box::new(Horizontal, 4);
         header.add_css_class("header");
         dnd::source(ui, &header, Payload::Pane(id));
@@ -148,14 +155,17 @@ impl PaneView {
                 C::SplitVertical,
             ),
         ];
+        let dock = icon_button(ui, "zen-dock-symbolic", "Dock float", move |ui| ui.dock(id));
         let hide = icon_button(ui, "zen-hide-symbolic", "Hide", move |ui| ui.hide(id));
         let zoom = command(
             "zen-maximize-symbolic",
             "Toggle Focus Mode",
             C::ToggleFocusMode,
         );
-        let close = command("zen-close-symbolic", "Close pane", C::ClosePane);
-        for action in [&splits[0], &splits[1], &hide, &zoom, &close] {
+        let close = icon_button(ui, "zen-close-symbolic", CLOSE_PANE, move |ui| {
+            ui.close_from_header(id)
+        });
+        for action in [&splits[0], &splits[1], &dock, &hide, &zoom, &close] {
             actions.append(action)
         }
         header.append(&actions);
@@ -194,9 +204,15 @@ impl PaneView {
             title,
             header,
             splits,
+            dock,
             hide,
             zoom,
+            close,
         })
+    }
+    /// The title the pane's program last set.
+    pub fn title(&self) -> String {
+        self.title.text().to_string()
     }
     /// The brand of the pane's program, or of the agent that reports as `agent` in it.
     pub fn brand(&self, agent: Option<&str>) -> Brand {
@@ -204,20 +220,32 @@ impl PaneView {
     }
     pub fn update(&self, page: &Page, headers: bool) {
         let slot = page.slot(self.id);
+        let float = page.is_float(self.id);
+        let carded = page.in_float_slot(self.id);
+        if carded {
+            self.card.add_css_class("scratch")
+        } else {
+            self.card.remove_css_class("scratch")
+        }
         self.card.set_visible(page.visible(self.id));
         self.header.set_visible(headers);
         for split in &self.splits {
-            split.set_visible(slot.is_none() && !page.zoom)
+            split.set_visible(slot.is_none() && !float && !page.zoom)
         }
-        self.hide.set_visible(slot.is_some());
+        self.dock.set_visible(float);
+        self.hide.set_visible(slot.is_some() || float);
+        self.hide
+            .set_tooltip_text(Some(if float { "Minimize" } else { "Hide" }));
+        self.close
+            .set_tooltip_text(Some(if float { "Close" } else { CLOSE_PANE }));
         self.zoom
-            .set_visible(slot != Some(Slot::Scratch) && (page.zoom || page.shared()));
+            .set_visible(!carded && (page.zoom || page.shared()));
         self.zoom.set_icon_name(if page.zoom {
             "zen-minimize-symbolic"
         } else {
             "zen-maximize-symbolic"
         });
-        if page.shared() && page.focus == self.id && slot != Some(Slot::Scratch) {
+        if page.shared() && page.focus == self.id && !carded {
             self.card.add_css_class("focused")
         } else {
             self.card.remove_css_class("focused")

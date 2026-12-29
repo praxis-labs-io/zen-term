@@ -1174,3 +1174,101 @@ fn chrome_icons_are_bundled_lucide_strokes_and_no_system_icon_is_named() {
         );
     }
 }
+
+fn agent_tab() -> Workspace {
+    workspace(
+        serde_json::json!({"key": "00000000-0000-0000-0000-0000000000C1", "folder": "/work", "configured": true,
+        "tabs": [{"key": "00000000-0000-0000-0000-0000000000D1", "drawers": {},
+            "panes": {"leaf": {"terminal": "t1", "cwd": "/work"}},
+            "floats": [{"pane": {"terminal": "t2", "cwd": "/work", "record": {"name": "dev", "parent": 1,
+                            "outlivesParent": false}}},
+                       {"pane": {"page": {"url": "file:///tmp/notes.md", "token": 8}}}]}]}),
+    )
+}
+
+fn agent_shell() -> (Shell, i64, i64) {
+    let shown = agent_tab();
+    let mut s = Shell::load(
+        LayoutDocument {
+            workspaces: vec![shown],
+            core: None,
+        },
+        "/work".into(),
+    );
+    let (agent, float) = (s.pane_at("t1").unwrap(), s.pane_at("t2").unwrap());
+    let page = s.page_mut();
+    page.terminals.get_mut(&agent).unwrap().pane = Some(1);
+    page.terminals.get_mut(&float).unwrap().pane = Some(2);
+    (s, agent, float)
+}
+
+#[test]
+fn a_float_loads_hidden_and_shares_the_float_slot_with_scratch() {
+    let (mut s, agent, float) = agent_shell();
+    let page = s.page();
+    assert!(page.is_float(float) && !page.visible(float));
+    assert_eq!(page.tree.leaf_ids(), [agent]);
+    assert_eq!(page.float_panes().collect::<Vec<_>>(), [float]);
+    let written = |tabs: &[zenterm_core::layout::Tab]| serde_json::to_value(tabs).unwrap();
+    assert_eq!(
+        written(&s.workspaces_of(None)[0].tabs),
+        written(&agent_tab().tabs)
+    );
+    s.page_mut().show(float);
+    assert_eq!((s.page().floating, s.page().focus), (Some(float), float));
+    assert!(s.page().visible(float));
+    s.dispatch(Action::ToggleFloat(SCRATCH_FLOAT_ID.into()), rect());
+    let scratch = s.page().panels[Slot::Scratch as usize].unwrap();
+    assert_eq!(s.page().floating, Some(scratch));
+    assert!(!s.page().visible(float) && s.page().terminals.contains_key(&float));
+    s.page_mut().show(float);
+    run(&mut s, C::ClosePane);
+    assert_eq!(s.page().floating, None);
+    assert!(s.page().is_float(float) && s.page().terminals.contains_key(&float));
+    let floats = |w: &Workspace| serde_json::to_value(&w.tabs[0].floats).unwrap();
+    assert_eq!(floats(&s.workspaces_of(None)[0]), floats(&agent_tab()));
+}
+
+#[test]
+fn a_docked_float_tiles_at_the_layouts_end_and_outlives_its_parent() {
+    let (mut s, agent, float) = agent_shell();
+    let place = s.place_of(float).unwrap();
+    s.page_mut().zoom = true;
+    assert_eq!(
+        s.dock(place, float, rect(), true),
+        Err(super::floats::DockRefusal::FocusMode)
+    );
+    s.page_mut().zoom = false;
+    assert_eq!(s.dock(place, float, rect(), true), Ok(()));
+    let page = s.page();
+    assert_eq!(page.tree.leaf_ids(), [agent, float]);
+    assert_eq!(page.focus, float);
+    assert!(!page.is_float(float));
+    let record = page.terminals[&float].record.as_ref().unwrap();
+    assert!(record.outlives_parent && record.parent == Some(1));
+    assert_eq!(
+        s.dock(place, float, rect(), true),
+        Err(super::floats::DockRefusal::NotFloat)
+    );
+    assert_eq!(s.workspaces_of(None)[0].tabs[0].floats.len(), 1);
+}
+
+#[test]
+fn a_float_closes_once_no_agent_runs_at_or_above_its_parent() {
+    let (mut s, agent, float) = agent_shell();
+    assert!(
+        s.floats_without_agents(None, |pane| pane == agent)
+            .is_empty()
+    );
+    assert_eq!(s.floats_without_agents(None, |_| false), [float]);
+    let elsewhere = std::collections::HashSet::from([(None, 9)]);
+    assert!(
+        s.floats_without_agents(Some(&elsewhere), |_| false)
+            .is_empty()
+    );
+    let parent = std::collections::HashSet::from([(None, 1)]);
+    assert_eq!(s.floats_without_agents(Some(&parent), |_| false), [float]);
+    s.close_floats(&[float]);
+    assert!(!s.page().terminals.contains_key(&float));
+    assert_eq!(s.workspaces_of(None)[0].tabs[0].floats.len(), 1);
+}

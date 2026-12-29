@@ -599,6 +599,7 @@ impl Window {
         let page = s.page();
         let view = self.view(&mut views, s.space().active(), page);
         view.update(self, page, s.config.pane_headers)?;
+        self.size_unshown(page, view);
         self.stack.set_visible_child(&view.root);
         drop(views);
         self.host.rendered(&s);
@@ -720,7 +721,11 @@ impl Window {
     pub fn status(self: &Rc<Self>, pane: i64, update: Update) {
         let active = self.window.upgrade().is_some_and(|w| w.is_active());
         let watched = active && self.shell.borrow().page().focus == pane;
+        let had_agent = self.attention.borrow().report(pane).is_some();
         let change = self.attention.borrow_mut().ingest(pane, update, watched);
+        if had_agent && self.attention.borrow().report(pane).is_none() {
+            self.close_floats_without_agents(None)
+        }
         let shown = change.shown;
         self.signal(change);
         if shown {
@@ -752,8 +757,9 @@ impl Window {
     }
     pub fn hide(self: &Rc<Self>, pane: i64) {
         let slot = self.shell.borrow().page().slot(pane);
-        if let Some(slot) = slot {
-            self.toggle(slot)
+        match slot {
+            Some(slot) => self.toggle(slot),
+            None => self.hide_float(pane),
         }
     }
     pub(super) fn grab(&self) {
@@ -807,7 +813,7 @@ impl Window {
         let beside = split_view::dismisses_scratch(shell.page(), x, y, size);
         drop(shell);
         if beside {
-            self.toggle(Slot::Scratch)
+            self.hide_floating()
         }
         beside
     }

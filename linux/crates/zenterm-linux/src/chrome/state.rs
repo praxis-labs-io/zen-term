@@ -4,7 +4,7 @@ use zenterm_core::{
     commands::CommandId as C,
     config::GeneralConfig,
     keymap::{KeyAction as Action, Keymap, SCRATCH_FLOAT_ID},
-    layout::{Axis, Drawers, LayoutDocument, Pane, Tab, Terminal, Workspace},
+    layout::{Axis, Drawers, Float, LayoutDocument, Pane, Tab, Terminal, Workspace},
     panes::{Direction, PaneFloor, PaneNode, PaneRect, PaneTree, SplitAxis, nearest_leaf},
     tabs::{TabList, TabListState},
     theme::{ChromeTheme, TerminalTheme},
@@ -34,12 +34,24 @@ impl Ids {
     }
 }
 
+/// One of a tab's floats: a float pane it shows, or a page float Linux keeps in the document and does not show.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Floated {
+    Pane(i64),
+    Page(Box<Terminal>),
+}
+
 pub struct Page {
     pub tab: Tab,
     pub tree: PaneTree,
     pub terminals: HashMap<i64, Terminal>,
     pub panels: [Option<i64>; 3],
-    pub shown: [bool; 3],
+    /// Whether the bottom and right drawers show.
+    pub shown: [bool; 2],
+    /// The pane the float slot shows: Scratch's or one of the float panes.
+    pub floating: Option<i64>,
+    /// The tab's floats in the order it opened them.
+    pub floats: Vec<Floated>,
     pub zoom: bool,
     pub focus: i64,
     /// Pixels between tiled panes and between the canvas and a drawer.
@@ -140,19 +152,29 @@ impl Page {
         let mut terminals = HashMap::new();
         let root = decode(&tab.panes, ids, &mut terminals, reused);
         let focus = root.first_leaf();
-        let panels = [&tab.drawers.bottom, &tab.drawers.right, &tab.scratch].map(|panel| {
-            panel.as_ref().map(|t| {
-                let id = reused.next().flatten().unwrap_or_else(|| ids.next());
-                terminals.insert(id, t.clone());
-                id
+        let mut hold = |t: &Terminal| {
+            let id = reused.next().flatten().unwrap_or_else(|| ids.next());
+            terminals.insert(id, t.clone());
+            id
+        };
+        let panels = [&tab.drawers.bottom, &tab.drawers.right, &tab.scratch]
+            .map(|panel| panel.as_ref().map(&mut hold));
+        let floats = tab
+            .floats
+            .iter()
+            .map(|float| match float.pane.page {
+                Some(_) => Floated::Page(Box::new(float.pane.clone())),
+                None => Floated::Pane(hold(&float.pane)),
             })
-        });
+            .collect();
         Self {
             tab,
             tree: PaneTree::new(root, focus),
             terminals,
             panels,
-            shown: [false; 3],
+            shown: [false; 2],
+            floating: None,
+            floats,
             zoom: false,
             focus,
             gap,
@@ -163,6 +185,7 @@ impl Page {
     fn pane_ids(&self) -> Vec<i64> {
         let mut ids = self.tree.root.leaf_ids();
         ids.extend(self.panels.iter().flatten());
+        ids.extend(self.float_panes());
         ids
     }
     // Takes another writer's version of the tab. A terminal both versions hold keeps its pane, so its view stays
@@ -185,6 +208,12 @@ impl Page {
                 .into_iter()
                 .flatten(),
         );
+        arriving.extend(
+            tab.floats
+                .iter()
+                .map(|float| &float.pane)
+                .filter(|pane| pane.page.is_none()),
+        );
         let reused: Vec<Option<i64>> = identities(arriving.into_iter())
             .iter()
             .map(|identity| kept.remove(identity))
@@ -205,6 +234,7 @@ impl Page {
         {
             *shown = *was && panel.is_some();
         }
+        next.floating = self.floating.filter(|&id| next.in_float_slot(id));
         if next.tree.contains(self.tree.focused_leaf) {
             next.tree.focused_leaf = self.tree.focused_leaf;
         }
@@ -235,10 +265,17 @@ impl Page {
         let [bottom, right, scratch] = self
             .panels
             .map(|id| id.map(|id| self.terminals[&id].clone()));
+        let floats = self.floats.iter().map(|float| Float {
+            pane: match float {
+                Floated::Pane(id) => self.terminals[id].clone(),
+                Floated::Page(page) => (**page).clone(),
+            },
+        });
         Tab {
             panes: encode(&self.tree.root, &self.terminals),
             drawers: Drawers { bottom, right },
             scratch,
+            floats: floats.collect(),
             ..self.tab.clone()
         }
     }
@@ -250,6 +287,8 @@ impl Page {
     pub fn visible(&self, id: i64) -> bool {
         if self.zoom {
             self.focus == id
+        } else if self.in_float_slot(id) {
+            self.floating == Some(id)
         } else {
             self.slot(id)
                 .map_or_else(|| self.tree.contains(id), |s| self.shown[s as usize])
@@ -265,9 +304,31 @@ impl Page {
             if self.tree.contains(id) {
                 self.tree.focused_leaf = id;
             }
-            if self.slot(id) != Some(Slot::Scratch) {
-                self.shown[2] = false;
+            if self.floating != Some(id) {
+                self.floating = None;
             }
+        }
+    }
+    /// Shows pane `id` wherever it lives: its drawer opens, and Scratch or a float takes the float slot.
+    pub fn show(&mut self, id: i64) {
+        match self.slot(id) {
+            Some(s @ (Slot::Bottom | Slot::Right)) => self.shown[s as usize] = true,
+            Some(Slot::Scratch) => self.floating = Some(id),
+            None if self.is_float(id) => self.floating = Some(id),
+            None => (),
+        }
+        self.zoom &= self.focus == id;
+        self.focus(id);
+    }
+    /// Takes pane `id` out of the drawer or float slot that shows it, giving the keyboard back to the layout.
+    pub fn hide(&mut self, id: i64) {
+        match self.slot(id) {
+            Some(s @ (Slot::Bottom | Slot::Right)) => self.shown[s as usize] = false,
+            _ if self.floating == Some(id) => self.floating = None,
+            _ => return,
+        }
+        if self.focus == id {
+            self.focus(self.tree.focused_leaf)
         }
     }
     fn toggle(&mut self, slot: Slot, ids: &mut Ids, folder: &str) {
@@ -278,11 +339,10 @@ impl Page {
             id
         });
         self.zoom = false;
-        self.shown[i] = !self.shown[i];
-        if self.shown[i] {
-            self.focus(id)
-        } else if self.focus == id {
-            self.focus(self.tree.focused_leaf)
+        if self.visible(id) {
+            self.hide(id)
+        } else {
+            self.show(id)
         }
     }
     /// Moves the bottom drawer's top edge by `delta` pixels of a tab `height` tall.
@@ -308,6 +368,7 @@ impl Page {
         match self.slot(self.focus) {
             Some(Slot::Bottom) => true,
             Some(_) => false,
+            None if self.is_float(self.focus) => false,
             None => {
                 self.tree.root.frames(rect, self.gap).is_some_and(|frames| {
                     nearest_leaf(self.focus, &frames, Direction::Left).is_none()
@@ -784,12 +845,7 @@ impl Shell {
         };
         self.selected = index;
         self.spaces[index].tabs.select(tab);
-        let page = self.page_mut();
-        if let Some(slot) = page.slot(pane) {
-            page.shown[slot as usize] = true
-        }
-        page.zoom &= page.focus == pane;
-        page.focus(pane);
+        self.page_mut().show(pane);
         self.sidebar_cursor = None;
         self.show_selected();
         true
@@ -821,8 +877,12 @@ impl Shell {
         let p = self.page_mut();
         let id = p.focus;
         p.zoom = false;
+        if p.is_float(id) {
+            p.hide(id);
+            return;
+        }
         if let Some(slot) = p.slot(id) {
-            p.shown[slot as usize] = false;
+            p.hide(id);
             p.panels[slot as usize] = None;
         } else if let Some(tree) = p.tree.closing(id) {
             p.tree = tree;
@@ -913,8 +973,7 @@ impl Shell {
                 C::ToggleBottomDrawer => toggle(Slot::Bottom),
                 C::ToggleRightDrawer => toggle(Slot::Right),
                 C::ToggleFocusMode => {
-                    if page.slot(page.focus) != Some(Slot::Scratch) && (page.zoom || page.shared())
-                    {
+                    if !page.in_float_slot(page.focus) && (page.zoom || page.shared()) {
                         page.zoom = !page.zoom
                     }
                 }

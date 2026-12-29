@@ -273,7 +273,10 @@ pub fn start(
                 11 => ui.toggle(Slot::Right),
                 12 => ui.toggle(Slot::Scratch),
                 13 => {
-                    if ui.shell.borrow().page().shown != [true; 3] {
+                    let page_shown = |p: &super::state::Page| {
+                        p.shown == [true; 2] && p.floating.is_some() && p.floating == p.panels[2]
+                    };
+                    if !page_shown(ui.shell.borrow().page()) {
                         return Err("panels missing".into());
                     }
                     let shell = ui.shell.borrow();
@@ -471,7 +474,13 @@ pub fn start(
                     ui.toggle(Slot::Scratch)
                 }
                 31 => {
-                    expect("Scratch open", ui.shell.borrow().page().shown[2])?;
+                    let page = ui.shell.borrow();
+                    let open = page
+                        .page()
+                        .floating
+                        .is_some_and(|id| page.page().slot(id) == Some(Slot::Scratch));
+                    drop(page);
+                    expect("Scratch open", open)?;
                     capture(&window, &path.replace(".png", "-scratch.png"))?;
                     ui.theme(ZEN_PAPER_NAME)
                 }
@@ -488,7 +497,10 @@ pub fn start(
                     let shell = ui.shell.borrow();
                     let page = shell.page();
                     let kept = page.panels[2].is_some_and(|id| page.terminals.contains_key(&id));
-                    expect("Scratch hidden with its shell", !page.shown[2] && kept)?;
+                    expect(
+                        "Scratch hidden with its shell",
+                        page.floating.is_none() && kept,
+                    )?;
                     drop(shell);
                     let commands = ui.footer.last_child().and_downcast::<gtk4::Button>();
                     commands.ok_or("no Commands button")?.emit_clicked();
