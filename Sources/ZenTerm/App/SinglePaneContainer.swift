@@ -6,4 +6,5 @@ struct SinglePaneContainer: Hashable {
     let drawer: DrawerEdge?
 
     var isScratch: Bool { drawer == nil }
+    var name: String { drawer.map(CloseWarning.drawerName) ?? "Scratch" }
 }
