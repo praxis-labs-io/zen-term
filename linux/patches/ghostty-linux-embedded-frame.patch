@@ -1,0 +1,425 @@
+diff --git i/include/ghostty.h w/include/ghostty.h
+index f288b2d..3926959 100644
+--- i/include/ghostty.h
++++ w/include/ghostty.h
+@@ -70,6 +70,9 @@ typedef enum {
+   GHOSTTY_PLATFORM_INVALID,
+   GHOSTTY_PLATFORM_MACOS,
+   GHOSTTY_PLATFORM_IOS,
++#ifdef __linux__
++  GHOSTTY_PLATFORM_LINUX,
++#endif
+ } ghostty_platform_e;
+
+ typedef enum {
+@@ -1278,6 +1281,53 @@ GHOSTTY_API void ghostty_surface_free(ghostty_surface_t);
+ GHOSTTY_API void ghostty_surface_external_output(ghostty_surface_t,
+                                                  const uint8_t*,
+                                                  size_t);
++#ifdef __linux__
++typedef struct ghostty_linux_frame* ghostty_linux_frame_t;
++
++typedef enum {
++  GHOSTTY_LINUX_FRAME_DMABUF = 1,
++  GHOSTTY_LINUX_FRAME_MEMORY = 2,
++} ghostty_linux_frame_kind_e;
++
++typedef enum {
++  // Premultiplied RGBA8, with the bottom row first.
++  GHOSTTY_LINUX_FRAME_RGBA8_PREMULTIPLIED = 1,
++} ghostty_linux_frame_format_e;
++
++typedef struct {
++  uint32_t fourcc;
++  uint64_t modifier;
++  bool premultiplied;
++  uint8_t num_planes;
++  int fds[4];
++  int offsets[4];
++  int strides[4];
++} ghostty_linux_frame_dmabuf_s;
++
++typedef struct {
++  const uint8_t* pixels;
++  size_t len;
++  size_t stride;
++  ghostty_linux_frame_format_e format;
++} ghostty_linux_frame_memory_s;
++
++typedef struct {
++  ghostty_linux_frame_kind_e kind;
++  uint32_t width;
++  uint32_t height;
++  union {
++    ghostty_linux_frame_dmabuf_s dmabuf;
++    ghostty_linux_frame_memory_s memory;
++  } data;
++} ghostty_linux_frame_info_s;
++
++// Call on the host thread. NULL means no frame was taken; info is left unchanged.
++// Frame resources (DMA-BUF fds or CPU pixels) stay owned until ghostty_linux_frame_release.
++GHOSTTY_API ghostty_linux_frame_t ghostty_surface_take_frame(ghostty_surface_t,
++                                                            ghostty_linux_frame_info_s*);
++GHOSTTY_API void ghostty_linux_frame_release(ghostty_linux_frame_t);
++GHOSTTY_API void ghostty_surface_report_presentation_health(ghostty_surface_t, bool);
++#endif
+ GHOSTTY_API void* ghostty_surface_userdata(ghostty_surface_t);
+ GHOSTTY_API ghostty_app_t ghostty_surface_app(ghostty_surface_t);
+ GHOSTTY_API ghostty_surface_config_s ghostty_surface_inherited_config(ghostty_surface_t, ghostty_surface_context_e);
+diff --git i/src/apprt/embedded.zig w/src/apprt/embedded.zig
+index 9894cbe..99975ee 100644
+--- i/src/apprt/embedded.zig
++++ w/src/apprt/embedded.zig
+@@ -383,6 +383,7 @@ pub const App = struct {
+ pub const Platform = union(PlatformTag) {
+     macos: MacOS,
+     ios: IOS,
++    linux: void,
+
+     // If our build target for libghostty is not darwin then we do
+     // not include macos support at all.
+@@ -425,6 +426,8 @@ pub const Platform = union(PlatformTag) {
+                     break :ios error.UIViewMustBeSet);
+                 break :ios .{ .ios = .{ .uiview = uiview } };
+             } else error.UnsupportedPlatform,
++
++            .linux => if (builtin.target.os.tag == .linux) .linux else error.UnsupportedPlatform,
+         };
+     }
+ };
+@@ -435,6 +438,7 @@ pub const PlatformTag = enum(c_int) {
+
+     macos = 1,
+     ios = 2,
++    linux = 3,
+ };
+
+ pub const EnvVar = extern struct {
+@@ -513,9 +517,12 @@ pub const Surface = struct {
+     };
+
+     pub fn init(self: *Surface, app: *App, opts: Options) !void {
++        const platform = try Platform.init(opts.platform_tag, opts.platform);
++        if (platform == .linux and opts.external_io == null) return error.ExternalIORequired;
++
+         self.* = .{
+             .app = app,
+-            .platform = try .init(opts.platform_tag, opts.platform),
++            .platform = platform,
+             .userdata = opts.userdata,
+             .core_surface = undefined,
+             .content_scale = .{
+@@ -1015,6 +1022,7 @@ pub const Surface = struct {
+     }
+
+     pub fn draw(self: *Surface) void {
++        if (self.platform == .linux) return self.refresh();
+         self.core_surface.draw() catch |err| {
+             log.err("error in draw err={}", .{err});
+             return;
+@@ -1724,6 +1732,9 @@ pub const CAPI = struct {
+         if (builtin.target.os.tag.isDarwin()) {
+             _ = Darwin;
+         }
++        if (builtin.target.os.tag == .linux) {
++            _ = Linux;
++        }
+     }
+
+     /// Create a new app.
+@@ -2717,6 +2728,112 @@ pub const CAPI = struct {
+     extern "c" fn CGSSetWindowBackgroundBlurRadius(*anyopaque, usize, c_int) i32;
+     extern "c" fn CGSDefaultConnectionForThread() *anyopaque;
+
++    const Linux = struct {
++        const ExportedFrame = renderer.OpenGL.ExportedFrame;
++
++        const FrameHandle = struct {
++            alloc: Allocator,
++            frame: ExportedFrame,
++        };
++
++        const FrameKind = enum(c_int) {
++            dmabuf = 1,
++            memory = 2,
++        };
++
++        const FrameFormat = enum(c_int) {
++            rgba8_premultiplied = 1,
++        };
++
++        const DmabufInfo = extern struct {
++            fourcc: u32,
++            modifier: u64,
++            premultiplied: bool,
++            num_planes: u8,
++            fds: [4]c_int,
++            offsets: [4]c_int,
++            strides: [4]c_int,
++        };
++
++        const MemoryInfo = extern struct {
++            pixels: [*]const u8,
++            len: usize,
++            stride: usize,
++            format: FrameFormat,
++        };
++
++        const FrameData = extern union {
++            dmabuf: DmabufInfo,
++            memory: MemoryInfo,
++        };
++
++        const FrameInfo = extern struct {
++            kind: FrameKind,
++            width: u32,
++            height: u32,
++            data: FrameData,
++        };
++
++        export fn ghostty_surface_take_frame(surface: *Surface, info: *FrameInfo) ?*FrameHandle {
++            const frame = surface.core_surface.renderer.takeFrame() orelse return null;
++            const alloc = surface.app.core_app.alloc;
++            const handle = alloc.create(FrameHandle) catch {
++                frame.deinit();
++                return null;
++            };
++            handle.* = .{
++                .alloc = alloc,
++                .frame = frame,
++            };
++            switch (frame) {
++                .dmabuf => |dmabuf| {
++                    info.* = .{
++                        .kind = .dmabuf,
++                        .width = dmabuf.width,
++                        .height = dmabuf.height,
++                        .data = .{
++                            .dmabuf = .{
++                                .fourcc = dmabuf.fourcc,
++                                .modifier = dmabuf.modifier,
++                                .premultiplied = dmabuf.premultiplied,
++                                .num_planes = dmabuf.planes.count,
++                                .fds = dmabuf.planes.fds,
++                                .offsets = dmabuf.planes.offsets,
++                                .strides = dmabuf.planes.strides,
++                            },
++                        },
++                    };
++                },
++                .memory => |memory| {
++                    info.* = .{
++                        .kind = .memory,
++                        .width = memory.width,
++                        .height = memory.height,
++                        .data = .{
++                            .memory = .{
++                                .pixels = memory.pixels.ptr,
++                                .len = memory.pixels.len,
++                                .stride = @as(usize, memory.width) * 4,
++                                .format = .rgba8_premultiplied,
++                            },
++                        },
++                    };
++                },
++            }
++            return handle;
++        }
++
++        export fn ghostty_linux_frame_release(handle: *FrameHandle) void {
++            const alloc = handle.alloc;
++            handle.frame.deinit();
++            alloc.destroy(handle);
++        }
++
++        export fn ghostty_surface_report_presentation_health(surface: *Surface, healthy: bool) void {
++            surface.core_surface.reportPresentationHealth(if (healthy) .healthy else .unhealthy);
++        }
++    };
++
+     // Darwin-only C APIs.
+     const Darwin = struct {
+         export fn ghostty_surface_set_display_id(ptr: *Surface, display_id: u32) void {
+diff --git i/src/build/SharedDeps.zig w/src/build/SharedDeps.zig
+index 8f4e239..3edc993 100644
+--- i/src/build/SharedDeps.zig
++++ w/src/build/SharedDeps.zig
+@@ -653,8 +653,9 @@ pub fn add(
+         }
+     }
+
+-    // If we're building an exe then we have additional dependencies.
+-    if (step.kind != .lib) {
++    const linux_embedded_gl = step.kind == .lib and
++        target.result.os.tag == .linux and self.config.renderer == .opengl;
++    if (step.kind != .lib or linux_embedded_gl) {
+         // We always statically compile glad
+         step.root_module.addIncludePath(b.path("vendor/glad/include/"));
+         step.root_module.addCSourceFile(.{
+@@ -662,15 +663,16 @@ pub fn add(
+             .flags = &.{},
+         });
+
+-        // Link EGL for GTK.
+-        if (self.config.app_runtime == .gtk) {
++        if (self.config.app_runtime == .gtk or linux_embedded_gl) {
+             step.root_module.addCSourceFile(.{
+                 .file = b.path("vendor/glad/src/glad_egl.c"),
+                 .flags = &.{},
+             });
+             step.root_module.linkSystemLibrary("egl", dynamic_link_opts);
+         }
++    }
+
++    if (step.kind != .lib) {
+         // When we're targeting flatpak we ALWAYS link GTK so we
+         // get access to glib for dbus.
+         if (self.config.flatpak) {
+diff --git i/src/renderer/Metal.zig w/src/renderer/Metal.zig
+index 581b0ce..6a78549 100644
+--- i/src/renderer/Metal.zig
++++ w/src/renderer/Metal.zig
+@@ -82,6 +82,7 @@ pub fn init(
+             .view = switch (opts.rt_surface.platform) {
+                 .macos => |v| v.nsview,
+                 .ios => |v| v.uiview,
++                .linux => unreachable,
+             },
+         },
+
+diff --git i/src/renderer/OpenGL.zig w/src/renderer/OpenGL.zig
+index 0abf318..ad52f78 100644
+--- i/src/renderer/OpenGL.zig
++++ w/src/renderer/OpenGL.zig
+@@ -203,6 +203,18 @@ pub fn threadEnter(self: *OpenGL, surface: *apprt.Surface) !void {
+     try self.device.display.makeCurrent(null, null, self.egl_context);
+     // Load our function pointers for this thread's threadlocal.
+     try prepareContext(&gl.egl.getProcAddress);
++    if (comptime apprt.runtime == apprt.embedded) {
++        log.info("GL vendor={s}; renderer={s}; version={s}", .{
++            contextString(gl.c.GL_VENDOR),
++            contextString(gl.c.GL_RENDERER),
++            contextString(gl.c.GL_VERSION),
++        });
++    }
++}
++
++fn contextString(name: gl.c.GLenum) []const u8 {
++    const value = gl.glad.context.GetString.?(name);
++    return if (value != null) std.mem.span(value) else "(unknown)";
+ }
+
+ /// Callback called by renderer.Thread when it exits. Called on the render
+diff --git i/src/renderer/opengl/Target.zig w/src/renderer/opengl/Target.zig
+index 70bf6b3..8c61587 100644
+--- i/src/renderer/opengl/Target.zig
++++ w/src/renderer/opengl/Target.zig
+@@ -41,12 +41,6 @@ framebuffer: gl.Framebuffer,
+ /// The sRGB color attachment texture we render to.
+ texture: gl.Texture,
+
+-/// A plain RGBA8 texture + framebuffer that we blit `texture` into for
+-/// dma-buf export. Mesa can't export sRGB textures, so we blit the
+-/// already-sRGB-encoded pixels into this non-sRGB texture and export it.
+-export_texture: gl.Texture,
+-export_framebuffer: gl.Framebuffer,
+-
+ /// Current width of this target.
+ width: usize,
+ /// Current height of this target.
+@@ -90,9 +84,26 @@ pub fn init(opts: Options) !Self {
+         }
+     }
+
+-    // --- Export texture (plain RGBA8, for dma-buf export) ---
++    return .{
++        .framebuffer = fbo,
++        .texture = texture,
++        .width = opts.width,
++        .height = opts.height,
++    };
++}
++
++pub fn deinit(self: *Self) void {
++    self.framebuffer.destroy();
++    self.texture.destroy();
++}
++
++pub fn exportDmabuf(
++    self: *const Self,
++    display: *egl.Display,
++    context: *egl.Context,
++) !Dmabuf {
+     const export_texture = try gl.Texture.create();
+-    errdefer export_texture.destroy();
++    defer export_texture.destroy();
+     {
+         const bound_tex = try export_texture.bind(.@"2d");
+         defer bound_tex.unbind();
+@@ -103,8 +114,8 @@ pub fn init(opts: Options) !Self {
+         try bound_tex.image2D(
+             0,
+             .rgba,
+-            @intCast(opts.width),
+-            @intCast(opts.height),
++            @intCast(self.width),
++            @intCast(self.height),
+             .rgba,
+             .unsigned_byte,
+             null,
+@@ -114,7 +125,7 @@ pub fn init(opts: Options) !Self {
+     }
+
+     const export_fbo = try gl.Framebuffer.create();
+-    errdefer export_fbo.destroy();
++    defer export_fbo.destroy();
+     {
+         const bound_fbo = try export_fbo.bind(.framebuffer);
+         defer bound_fbo.unbind();
+@@ -128,28 +139,6 @@ pub fn init(opts: Options) !Self {
+         }
+     }
+
+-    return .{
+-        .framebuffer = fbo,
+-        .texture = texture,
+-        .export_framebuffer = export_fbo,
+-        .export_texture = export_texture,
+-        .width = opts.width,
+-        .height = opts.height,
+-    };
+-}
+-
+-pub fn deinit(self: *Self) void {
+-    self.framebuffer.destroy();
+-    self.texture.destroy();
+-    self.export_framebuffer.destroy();
+-    self.export_texture.destroy();
+-}
+-
+-pub fn exportDmabuf(
+-    self: *const Self,
+-    display: *egl.Display,
+-    context: *egl.Context,
+-) !Dmabuf {
+     // We disable GL_FRAMEBUFFER_SRGB while doing this blit, otherwise
+     // the values may be linearized as they're copied, but even though
+     // the draw framebuffer has a linear internal format, the values in
+@@ -162,7 +151,7 @@ pub fn exportDmabuf(
+     const read_bind = try self.framebuffer.bind(.read);
+     defer read_bind.unbind();
+
+-    const draw_bind = try self.export_framebuffer.bind(.draw);
++    const draw_bind = try export_fbo.bind(.draw);
+     defer draw_bind.unbind();
+
+     try gl.blitFramebuffer(
+@@ -181,7 +170,7 @@ pub fn exportDmabuf(
+     const image: *egl.Image = try .create(
+         display,
+         context,
+-        .{ .texture_2d = self.export_texture.id },
++        .{ .texture_2d = export_texture.id },
+         &.{},
+     );
+     defer image.destroy(display) catch {};

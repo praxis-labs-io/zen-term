@@ -33,6 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.check.outputs.code }}
+      linux_app: ${{ steps.check.outputs.linux_app }}
     steps:
       - uses: actions/checkout@v4
         if: github.event_name == 'pull_request'
@@ -60,6 +61,11 @@ jobs:
           if [[ -z "$files" ]]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
+          fi
+          if grep -Eq '^(linux/|core/|vendor/ghostty$|patches/ghostty-.*\.patch$|bin/(build-linux-ghostty|lib/ghostty-patches\.sh)$|mise\.toml$|\.gitmodules$|\.github/workflows/ci\.yml$)' <<<"$files"; then
+            echo 'linux_app=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'linux_app=false' >> "$GITHUB_OUTPUT"
           fi
           code=false
           while IFS= read -r file; do
@@ -493,6 +499,36 @@ jobs:
         run: |
           node --version
           node --test bin/tests/agent-eval.mjs bin/tests/claude-context-hook.mjs bin/tests/pi-bootstrap.mjs bin/tests/release-appcast.mjs
+
+  linux-app:
+    name: Linux app
+    needs: changes
+    if: needs.changes.outputs.linux_app != 'false'
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_JOBS: 4
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: rust
+      - name: Install GTK and EGL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libegl-dev
+      - id: ghostty
+        run: echo "pin=$(git rev-parse HEAD:vendor/ghostty)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .build/linux-ghostty/ghostty-prefix/include
+            .build/linux-ghostty/ghostty-prefix/lib/*.so
+            .build/linux-ghostty/ghostty-prefix/zenterm-linux-ghostty-inputs
+          key: linux-ghostty-${{ runner.arch }}-${{ steps.ghostty.outputs.pin }}-${{ hashFiles('bin/build-linux-ghostty', 'bin/lib/ghostty-patches.sh', 'patches/ghostty-*.patch', 'linux/patches/*.patch') }}
+      - run: bin/build-linux-ghostty
+      - run: cargo test --locked --manifest-path linux/Cargo.toml
+      - run: cargo build --locked --manifest-path linux/Cargo.toml
 
   zenterm-core-linux:
     name: zenterm-core (Linux)

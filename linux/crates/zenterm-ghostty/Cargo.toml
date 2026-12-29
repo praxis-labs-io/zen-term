@@ -1,0 +1,13 @@
+[package]
+name = "zenterm-ghostty"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+links = "ghostty"
+
+[dependencies]
+gtk4.workspace = true
+libc.workspace = true
+
+[build-dependencies]
+cc.workspace = true

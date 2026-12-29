@@ -1,0 +1,15 @@
+[workspace]
+resolver = "3"
+members = ["crates/zenterm-ghostty", "crates/zenterm-linux"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[workspace.dependencies]
+gtk4 = { version = "0.11", features = ["v4_14"] }
+libc = "0.2"
+cc = "1"
+zenterm-ghostty = { path = "crates/zenterm-ghostty" }
+zenterm-core = { path = "../core/crates/zenterm-core" }
