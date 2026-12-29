@@ -1363,8 +1363,8 @@ attaches.
   when the caller is in that workspace, else in the home folder. It prints
   `{"address":"t7","pane":31,"tab":"w1.t14"}`, and with no app the tab's key as `tab`.
 - `zen workspace new` labels `zen.place` `workspace`, with new `zen.workspace` and `zen.tab` keys,
-  `--title`, trimmed, as `zen.title`, and the `zen.workspace` of the caller's pane as
-  `zen.opened-from`. The adopting app opens an unconfigured workspace, in the window holding the
+  `--title`, trimmed, as `zen.title`, and as `zen.opened-from` the key of the workspace the app
+  shows the caller's pane in, or that pane's `zen.workspace` with no app. The adopting app opens an unconfigured workspace, in the window holding the
   workspace `zen.opened-from` names or else the key window, at the terminal's folder, its argument
   or the home folder, named `--title` or as a new workspace in the app is named. It prints the
   workspace as `workspace.open` does, with no `window` while no app shows it.

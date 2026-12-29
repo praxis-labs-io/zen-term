@@ -255,6 +255,18 @@ final class PaneRunPlanTests: XCTestCase {
         return ViewResult(windows: [ViewResult.Window(id: "w1", key: true, workspaces: [space])])
     }
 
+    func test_aTabFromAPaneWhoseLabeledWorkspaceIsGone_opensInTheWorkspaceShowingThePane() throws {
+        let shown = windows(["w1": ["t9"], "w2": ["t1"]])
+        let showing = try XCTUnwrap(shown.windows.last?.workspaces.first?.key.uuidString)
+
+        let tab = try plan(options(float: false), in: panes([try agent()], shown: shown))
+        let withNoApp = try plan(options(float: false), in: panes([try agent()]))
+
+        XCTAssertNotEqual(showing, workspace)
+        XCTAssertEqual(tab.request.labels[ServerLabel.workspace], showing)
+        XCTAssertEqual(withNoApp.request.labels[ServerLabel.workspace], workspace)
+    }
+
     func test_aFloatStartsWithItsTabsWorkspaceEnvironment_underZensOwnVariables_andANewTabWithoutIt() throws {
         var withSocket = launch
         withSocket.controlSocket = "/app/control.sock"

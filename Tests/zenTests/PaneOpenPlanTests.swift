@@ -300,6 +300,21 @@ final class PaneOpenPlanTests: XCTestCase {
         XCTAssertNil(outside.request.labels["zen.opened-from"])
     }
 
+    func test_aPaneTheAppShowsInAnotherWorkspaceThanItsLabel_opensFromTheOneShowingIt() throws {
+        let moved = try ServerTerminal.fixture([
+            "address": "t1", "cwd": "/launch",
+            "labels": ["zen.pane": "1", "zen.tab": leadTab, "zen.workspace": UUID().uuidString],
+        ])
+        let pane = ListResult.Pane(token: 1, address: "t1", drawer: nil, title: "", cwd: "/", busy: false, agent: nil)
+        let all = panes([moved], shown: try shown(environment: nil, panes: [pane]))
+
+        let made = PaneOpenPlan.workspace(at: nil, title: nil, panes: all, launch: launch)
+        let split = try PaneOpenPlan.split(.right, running: nil, beside: nil, in: all, launch: launch)
+
+        XCTAssertEqual(made.request.labels["zen.opened-from"], workspace)
+        XCTAssertEqual(split.request.labels[ServerLabel.workspace], workspace)
+    }
+
     func test_aNewWorkspacesTitleIsLabeledOnOneLine() throws {
         let all = panes([try terminal("t1", token: 1)])
 

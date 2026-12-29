@@ -618,7 +618,7 @@ struct OrphanPlacementTests {
             LayoutRestore.orphans(
                 among: [LiveTerminal(address: "t9", cwd: "/repo/app", labels: titled)], configuredFolders: [:]
             ).first)
-        let made = try #require(OrphanPlacement.newWorkspace.madeWorkspace(for: orphan, among: []))
+        let made = try #require(OrphanPlacement.newWorkspace.madeWorkspace(for: orphan, inWindowHolding: []))
         #expect(made.name == "Review")
         #expect(made.folder.path == "/repo/app")
         #expect(made.key == fresh)

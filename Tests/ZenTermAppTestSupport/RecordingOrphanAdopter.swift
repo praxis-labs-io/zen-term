@@ -42,7 +42,9 @@
                 else { return false }
             case .activeWorkspace, .recoveredWorkspace: break
             case .newWorkspaceWhereAsked, .newWorkspace:
-                guard let workspace = placement.madeWorkspace(for: orphan, among: workspaces) else { return false }
+                guard let workspace = placement.madeWorkspace(for: orphan, inWindowHolding: workspaces) else {
+                    return false
+                }
                 made.append((workspace.key, orphan.machineID))
             }
             placed.append(

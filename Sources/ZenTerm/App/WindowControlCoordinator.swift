@@ -589,9 +589,8 @@ final class WindowControlCoordinator {
             found.append(tab)
             return found
         }
-        guard let made = placement.madeWorkspace(for: orphan, among: Set(owner.workspaces.map(\.key))) else {
-            return nil
-        }
+        let open = Set(owner.workspaces.map(\.key))
+        guard let made = placement.madeWorkspace(for: orphan, inWindowHolding: open) else { return nil }
         let workspace = WorkspaceController(
             id: owner.mintWorkspaceID(), isConfigured: false, name: made.name, folder: made.folder, firstTab: tab,
             machineID: orphan.machineID, key: made.key)

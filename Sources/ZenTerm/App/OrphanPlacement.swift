@@ -22,17 +22,16 @@ enum OrphanPlacement {
         (self == .itsTab && orphan.placement == .float) || workspace.machineID == orphan.machineID
     }
 
-    // Another machine's workspace needs the key `zen.workspace` gives, so every Mac makes the same one. `open` is the
-    // keys of the window's workspaces.
+    // Another machine's workspace needs the key `zen.workspace` gives, so every Mac makes the same one.
     func madeWorkspace(
-        for orphan: LayoutRestore.Orphan, among open: Set<UUID>
+        for orphan: LayoutRestore.Orphan, inWindowHolding workspaces: Set<UUID>
     ) -> (name: String?, folder: URL, key: UUID)? {
         switch self {
         case .recoveredWorkspace:
             return (WorkspaceController.recoveredName, ShellLaunch.defaultCWD, WorkspaceController.recoveredKey)
         case .newWorkspaceWhereAsked:
-            guard let asking = orphan.openedFrom, open.contains(asking) else { return nil }
-            return Self.newWorkspace.madeWorkspace(for: orphan, among: open)
+            guard let asking = orphan.openedFrom, workspaces.contains(asking) else { return nil }
+            return Self.newWorkspace.madeWorkspace(for: orphan, inWindowHolding: workspaces)
         case .newWorkspace:
             guard let key = orphan.workspace ?? (orphan.machineID == nil ? UUID() : nil) else { return nil }
             let folder = orphan.terminal.cwd.map { URL(fileURLWithPath: $0, isDirectory: true) }
