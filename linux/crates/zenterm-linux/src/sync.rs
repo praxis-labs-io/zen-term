@@ -48,6 +48,8 @@ pub struct Peer {
     pub id: String,
     pub name: String,
     pub connected: bool,
+    /// Its home folder, when its server reports one.
+    pub home: Option<String>,
 }
 
 /// What the app should now show of one machine's document, in this server's terminal addresses.
@@ -183,6 +185,8 @@ pub struct LayoutSync<D> {
     pending: HashMap<Machine, Vec<Workspace>>,
     // Machines whose last read failed.
     behind: HashSet<Machine>,
+    // Machines whose document a newer app wrote, which this app neither shows nor writes.
+    newer: HashSet<Machine>,
 }
 
 impl<D: Documents> LayoutSync<D> {
@@ -197,6 +201,7 @@ impl<D: Documents> LayoutSync<D> {
             edits: HashMap::new(),
             pending: HashMap::new(),
             behind: HashSet::new(),
+            newer: HashSet::new(),
         }
     }
 
@@ -352,6 +357,15 @@ impl<D: Documents> LayoutSync<D> {
         let slot = self.slots.get_mut(machine).unwrap();
         match slot.save(&capture, &self.docs, machine.as_deref()) {
             Ok(()) => {
+                self.newer.remove(machine);
+                self.pending.remove(machine);
+            }
+            Err(refusal @ Refusal::NewerSchema(_)) => {
+                eprintln!(
+                    "Layout of {} left as it is: {refusal:?}",
+                    self.label(machine)
+                );
+                self.newer.insert(machine.clone());
                 self.pending.remove(machine);
             }
             Err(refusal @ (Refusal::Failed(_) | Refusal::Conflict)) => {
@@ -390,6 +404,7 @@ impl<D: Documents> LayoutSync<D> {
         {
             Ok(()) => {
                 self.behind.remove(machine);
+                self.newer.remove(machine);
             }
             Err(refusal @ Refusal::Failed(_)) => {
                 eprintln!("Layout of {} not read: {refusal:?}", self.label(machine));
@@ -398,6 +413,11 @@ impl<D: Documents> LayoutSync<D> {
             Err(refusal) => {
                 eprintln!("Layout of {} not shown: {refusal:?}", self.label(machine));
                 self.behind.remove(machine);
+                if matches!(refusal, Refusal::NewerSchema(_)) {
+                    self.newer.insert(machine.clone());
+                } else {
+                    self.newer.remove(machine);
+                }
             }
         }
         self.write(machine);
@@ -441,6 +461,7 @@ impl<D: Documents> LayoutSync<D> {
         self.pending.retain(|machine, _| listed(machine));
         self.edits.retain(|machine, _| listed(machine));
         self.behind.retain(listed);
+        self.newer.retain(listed);
         for peer in &peers {
             self.slots
                 .entry(Some(peer.id.clone()))
@@ -450,16 +471,35 @@ impl<D: Documents> LayoutSync<D> {
         arrived
     }
 
-    /// Takes one machine's `machine` event, and answers it when it just connected.
-    pub fn machine_changed(&mut self, id: &str, name: &str, state: &str) -> Vec<Machine> {
+    /// The machines the server lists, in its order.
+    pub fn peers(&self) -> &[Peer] {
+        &self.peers
+    }
+
+    /// Whether a newer app wrote the document of the machine `id`, so this app writes none of its workspaces.
+    pub fn holds_newer_layout(&self, id: &str) -> bool {
+        self.newer.contains(&Some(id.to_string()))
+    }
+
+    /// Takes one machine's `machine` event, and answers it when it just connected. An event that names no home
+    /// keeps the one known.
+    pub fn machine_changed(
+        &mut self,
+        id: &str,
+        name: &str,
+        state: &str,
+        home: Option<&str>,
+    ) -> Vec<Machine> {
         let mut peers = self.peers.clone();
         peers.retain(|peer| peer.id != id);
         if state != "removed" {
             let at = self.peers.iter().position(|peer| peer.id == id);
+            let known = at.and_then(|at| self.peers[at].home.clone());
             let peer = Peer {
                 id: id.to_string(),
                 name: name.to_string(),
                 connected: state == "connected",
+                home: home.map(str::to_string).or(known),
             };
             peers.insert(at.unwrap_or(peers.len()), peer);
         }

@@ -120,6 +120,7 @@ fn peers() -> Vec<Peer> {
         id: id.into(),
         name: name.into(),
         connected: true,
+        home: None,
     };
     vec![peer(AIR, "air"), peer(DESK, "desk")]
 }
@@ -321,6 +322,7 @@ fn a_document_that_turns_newer_under_a_write_hides_and_keeps_its_content() {
     sync.edited(&air(), theirs.clone(), 1);
     assert!(fake.written().is_empty());
     assert_eq!(fake.json(Some(AIR)), newer);
+    assert!(sync.holds_newer_layout(AIR));
     let hidden = sync.settle();
     assert_eq!(shown(&hidden, &air()).workspaces, None);
     assert_eq!(keys(&of(&hidden, &desk())), [key(0xD1), key(0xA2)]);
@@ -339,6 +341,24 @@ fn an_unreadable_peer_document_is_never_shown_or_written() {
     sync.edited(&air(), vec![], 1);
     assert!(fake.written().is_empty());
     assert_eq!(fake.json(Some(AIR)), damaged);
+}
+
+#[test]
+fn a_machine_holds_a_newer_layout_until_a_reread_finds_one_this_app_reads() {
+    let fake = three_machines();
+    let mut newer = air_doc();
+    newer["schema"] = json!(6);
+    fake.put(Some(AIR), &newer);
+    let (mut sync, _) = launched(&fake);
+    assert!(sync.holds_newer_layout(AIR));
+    assert!(!sync.holds_newer_layout(DESK));
+    fake.put(Some(AIR), &air_doc());
+    let machine = sync.changed("zenterm", Some("air"), 2).unwrap();
+    sync.refresh(&machine);
+    assert!(!sync.holds_newer_layout(AIR));
+    fake.put(Some(AIR), &newer);
+    sync.refresh(&machine);
+    assert!(sync.holds_newer_layout(AIR));
 }
 
 #[test]
@@ -460,12 +480,12 @@ fn a_machine_that_leaves_is_hidden_unwritten_and_shown_again_when_it_returns() {
     sync.edited(&air(), theirs, 1);
     assert!(fake.written().is_empty());
     assert!(sync.stale().is_empty());
-    assert_eq!(sync.machine_changed(AIR, "air", "connected"), [air()]);
+    assert_eq!(sync.machine_changed(AIR, "air", "connected", None), [air()]);
     sync.refresh(&air());
     assert_eq!(fake.written(), [air()]);
     let back = sync.settle();
     assert_eq!(of(&back, &air())[0].tabs[0].name.as_deref(), Some("film"));
-    assert!(sync.machine_changed(AIR, "air", "removed").is_empty());
+    assert!(sync.machine_changed(AIR, "air", "removed", None).is_empty());
     let gone = sync.settle();
     assert_eq!(shown(&gone, &air()).workspaces, None);
     assert_eq!(fake.written(), [air()]);
@@ -475,7 +495,10 @@ fn a_machine_that_leaves_is_hidden_unwritten_and_shown_again_when_it_returns() {
 fn a_renamed_machine_shows_its_terminals_under_the_new_name() {
     let fake = three_machines();
     let (mut sync, _) = launched(&fake);
-    assert!(sync.machine_changed(AIR, "book", "connected").is_empty());
+    assert!(
+        sync.machine_changed(AIR, "book", "connected", None)
+            .is_empty()
+    );
     let shows = sync.settle();
     assert_eq!(shows[0].name.as_deref(), Some("book"));
     assert_eq!(addresses(&of(&shows, &air())[0])[0], "book/t13yn");

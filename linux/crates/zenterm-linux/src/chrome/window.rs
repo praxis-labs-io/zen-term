@@ -2,7 +2,7 @@ use super::{
     attention::{AgentState, AttentionTracker, Change, Signal, Update},
     css,
     dnd::{self, Payload},
-    notify::{DesktopNotifier, NotificationSink, Recorder},
+    notify::{DesktopNotifier, Notice, NotificationSink, Recorder},
     palette::{self, Kind, Palette},
     pane_view::{self, PaneHost, Preview},
     sidebar::{self, AgentRow, Key, MachineFilter},
@@ -846,9 +846,14 @@ impl Window {
         let effect = self.shell.borrow_mut().dispatch(action, rect);
         self.apply(effect)
     }
-    fn apply(self: &Rc<Self>, effect: Effect) {
+    pub(super) fn apply(self: &Rc<Self>, effect: Effect) {
         match effect {
             Effect::Render => self.refresh(),
+            Effect::Refused(refusal) => self.notifier.notify(&Notice {
+                pane: None,
+                summary: refusal.title,
+                body: refusal.message,
+            }),
             Effect::Reload => {
                 self.reload();
                 self.refresh()

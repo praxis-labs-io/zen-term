@@ -171,7 +171,8 @@ impl Watch {
                 Some(Item::Frame { frame, epoch }) => match Kind::of(frame.kind) {
                     Some(Kind::Data) => {
                         let (channel, bytes) = (frame.channel, frame.payload.len());
-                        if let Ok(event) = serde_json::from_slice(&frame.payload) {
+                        let events = serde_json::Deserializer::from_slice(&frame.payload);
+                        for event in events.into_iter::<Value>().map_while(Result::ok) {
                             (self.handler)(ServerEvent::Event(event));
                         }
                         let id = self.stream.id;

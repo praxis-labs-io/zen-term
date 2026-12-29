@@ -6,6 +6,7 @@ use crate::chrome::{
     pane_view::PaneHost,
     state::{Machine, Shell},
     store::{self, LayoutStore, LocalStore},
+    workspace_order::Listed,
 };
 use crate::control::{
     self, GtkMain, Listener, Stage,
@@ -293,6 +294,20 @@ impl Inner {
             self.panes.borrow_mut().remove(&id);
             self.held.borrow_mut().remove(&id);
         }
+        ui.refresh();
+    }
+
+    fn list_machines(self: &Rc<Self>, machines: Vec<Listed>) {
+        let Some(ui) = self.window() else {
+            return;
+        };
+        let Ok(mut shell) = ui.shell.try_borrow_mut() else {
+            let inner = self.clone();
+            glib::idle_add_local_once(move || inner.list_machines(machines));
+            return;
+        };
+        shell.list_machines(machines);
+        drop(shell);
         ui.refresh();
     }
 
@@ -679,6 +694,8 @@ struct Recorder {
     own: mpsc::Sender<Job>,
     reading: HashSet<sync::Machine>,
     again: HashSet<sync::Machine>,
+    // What the window was last told of the machines.
+    listed: Vec<Listed>,
 }
 
 impl Recorder {
@@ -697,6 +714,21 @@ impl Recorder {
         });
     }
 
+    fn listed(&self) -> Vec<Listed> {
+        let peers = self.sync.peers().iter();
+        peers
+            .map(|peer| Listed {
+                machine: Machine {
+                    id: peer.id.clone(),
+                    name: peer.name.clone(),
+                },
+                connected: peer.connected,
+                home: peer.home.clone(),
+                newer_layout: self.sync.holds_newer_layout(&peer.id),
+            })
+            .collect()
+    }
+
     fn noticed(&mut self, notice: Notice) -> Vec<sync::Machine> {
         match notice {
             Notice::Document {
@@ -708,14 +740,16 @@ impl Recorder {
                 changed.into_iter().collect()
             }
             Notice::Machine(machine) => {
+                let home = machine.home.as_deref();
                 self.sync
-                    .machine_changed(&machine.id, &machine.name, &machine.state)
+                    .machine_changed(&machine.id, &machine.name, &machine.state, home)
             }
             Notice::Machines(machines) => {
                 let peers = machines.iter().map(|machine| Peer {
                     id: machine.id.clone(),
                     name: machine.name.clone(),
                     connected: machine.is_connected(),
+                    home: machine.home.clone(),
                 });
                 self.sync.machines_changed(peers.collect())
             }
@@ -776,6 +810,11 @@ impl Recorder {
             }
             for machine in reread {
                 self.reread(machine)
+            }
+            let machines = self.listed();
+            if machines != self.listed {
+                self.listed = machines.clone();
+                on_gtk(move |inner| inner.list_machines(machines))
             }
             for shown in self.sync.settle() {
                 on_gtk(move |inner| inner.show(shown))
@@ -891,6 +930,7 @@ pub fn run(options: Options) -> glib::ExitCode {
         own: jobs.clone(),
         reading: HashSet::new(),
         again: HashSet::new(),
+        listed: vec![],
     };
     let recorder = RefCell::new(Some((recorder, queue)));
     let (viewed, edited) = (client.clone(), jobs.clone());
@@ -1034,11 +1074,12 @@ fn statuses(event: &ServerEvent, seen: &mut u64) -> Vec<(String, Update)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Job, Machine, Recording, ServerEvent, Shell, Shown, Update, statuses};
+    use super::{Job, Listed, Machine, Recording, ServerEvent, Shell, Shown, Update, statuses};
     use serde_json::json;
     use std::collections::HashMap;
     use std::sync::mpsc;
     use zenterm_core::layout::{LayoutDocument, Workspace};
+    use zenterm_core::{commands::CommandId, keymap::KeyAction, panes::PaneRect};
 
     fn event(seq: u64, kind: &str, data: serde_json::Value) -> ServerEvent {
         ServerEvent::Event(json!({"jsonrpc": "2.0", "method": "event",
@@ -1142,6 +1183,44 @@ mod tests {
         assert_eq!(edits.len(), 1);
         assert_eq!((edits[0].0, edits[0].1.clone()), ("edited", None));
         assert_eq!(recording.edits[&air()], 1);
+    }
+
+    #[test]
+    fn grouping_by_machine_sends_no_edit_and_a_new_workspace_reaches_only_its_machine() {
+        let layout = LayoutDocument {
+            workspaces: vec![peer_workspace("notes")],
+            core: None,
+        };
+        let mut shell = Shell::load(layout, "/work".into());
+        shell.spaces[0].workspace.key = "00000000-0000-0000-0000-0000000000C1".parse().unwrap();
+        let (mut recording, queue) = recording(&shell);
+        recording.take(&mut shell, shown(Some(vec![peer_workspace("web")]), 0));
+        sent(&queue);
+        shell.spaces.swap(0, 1);
+        let peer = Machine {
+            id: "core-air".into(),
+            name: "air".into(),
+        };
+        let home = Some("/Users/d".into());
+        shell.list_machines(vec![Listed {
+            machine: peer.clone(),
+            connected: true,
+            home,
+            newer_layout: false,
+        }]);
+        assert_eq!(shell.spaces[1].machine, Some(peer));
+        assert!(!recording.unsent(&shell));
+        shell.selected = 1;
+        shell.dispatch(
+            KeyAction::Command(CommandId::NewWorkspace),
+            PaneRect::new(0., 0., 800., 600.),
+        );
+        recording.send(&shell);
+        let edits = sent(&queue);
+        assert_eq!(edits.len(), 1);
+        assert_eq!((edits[0].0, edits[0].1.clone()), ("edited", air()));
+        assert_eq!(edits[0].2.len(), 2);
+        assert_eq!(edits[0].2[1].folder, "/Users/d");
     }
 
     #[test]

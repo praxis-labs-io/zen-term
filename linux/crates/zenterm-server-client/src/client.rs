@@ -119,6 +119,8 @@ pub struct MachineInfo {
     pub name: String,
     /// `connecting`, `connected`, `needs_login`, `needs_update`, `unreachable`, or `removed` in its last event.
     pub state: String,
+    /// Its home folder, when its server reports one.
+    pub home: Option<String>,
 }
 
 impl MachineInfo {
@@ -128,6 +130,7 @@ impl MachineInfo {
             id: text("id")?,
             name: text("name")?,
             state: text("state")?,
+            home: text("home").filter(|home| !home.is_empty()),
         })
     }
 

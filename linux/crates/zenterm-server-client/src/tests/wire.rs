@@ -551,6 +551,15 @@ fn events_follow_their_snapshot_even_when_they_arrive_before_it() {
     );
     assert_eq!(next(), ServerEvent::Event(early.clone()));
     assert_eq!(fake.frame(), Frame::credit(4, early.to_string().len()));
+    let (status, turn) = (
+        json!({"jsonrpc": "2.0", "method": "event", "params": {"seq": 6, "type": "status"}}),
+        json!({"jsonrpc": "2.0", "method": "event", "params": {"seq": 7, "type": "turn"}}),
+    );
+    let batch = format!("{status}\n{turn}\n");
+    fake.send(4, Kind::Data, batch.as_bytes());
+    assert_eq!(next(), ServerEvent::Event(status));
+    assert_eq!(next(), ServerEvent::Event(turn));
+    assert_eq!(fake.frame(), Frame::credit(4, batch.len()));
 
     fake.drop_link();
     assert_eq!(next(), ServerEvent::Disconnected);
