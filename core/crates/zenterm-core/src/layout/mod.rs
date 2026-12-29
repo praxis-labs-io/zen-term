@@ -21,9 +21,7 @@ fn parse_uuid(raw: &str) -> Result<Uuid, LayoutUnreadableError> {
 }
 
 fn parse_doc_unvalidated(json: &[u8]) -> Result<LayoutDocument, LayoutUnreadableError> {
-    serde_json::from_slice(json).map_err(|e| LayoutUnreadableError::Damaged {
-        message: e.to_string(),
-    })
+    document::deserialize_unbounded(json)
 }
 
 /// Decodes and validates a stored layout JSON document, migrating schema 1 when needed.

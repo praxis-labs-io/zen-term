@@ -8,6 +8,7 @@ pub fn merged(
     mine: &LayoutDocument,
     stored: &LayoutDocument,
 ) -> LayoutDocument {
+    let all_base_tabs: Vec<&Tab> = base.workspaces.iter().flat_map(|w| &w.tabs).collect();
     let all_mine_tabs: Vec<&Tab> = mine.workspaces.iter().flat_map(|w| &w.tabs).collect();
     let all_stored_tabs: Vec<&Tab> = stored.workspaces.iter().flat_map(|w| &w.tabs).collect();
 
@@ -16,14 +17,23 @@ pub fn merged(
         &mine.workspaces,
         &stored.workspaces,
         |w| w.key,
-        |b, m, s| Some(merged_workspace(b, m, s, &all_mine_tabs, &all_stored_tabs)),
+        |b, m, s| {
+            Some(merged_workspace(
+                b,
+                m,
+                s,
+                &all_base_tabs,
+                &all_mine_tabs,
+                &all_stored_tabs,
+            ))
+        },
         |b, changed, from_mine| {
             let elsewhere = if from_mine {
                 &all_stored_tabs
             } else {
                 &all_mine_tabs
             };
-            added_workspace(b, changed, elsewhere)
+            added_workspace(b, changed, elsewhere, &all_base_tabs)
         },
     );
 
@@ -177,6 +187,7 @@ fn merged_workspace(
     base: Option<&Workspace>,
     mine: &Workspace,
     stored: &Workspace,
+    all_base_tabs: &[&Tab],
     all_mine_tabs: &[&Tab],
     all_stored_tabs: &[&Tab],
 ) -> Workspace {
@@ -193,7 +204,7 @@ fn merged_workspace(
             } else {
                 all_mine_tabs
             };
-            tab_merge::added(b, changed, elsewhere)
+            tab_merge::added(b, changed, elsewhere, all_base_tabs)
         },
     );
     let Some(base) = base else {
@@ -216,6 +227,7 @@ fn added_workspace(
     base: &Workspace,
     workspace: &Workspace,
     elsewhere: &[&Tab],
+    all_base_tabs: &[&Tab],
 ) -> Option<Workspace> {
     let mut before: HashMap<Uuid, &Tab> = HashMap::new();
     for tab in &base.tabs {
@@ -225,7 +237,7 @@ fn added_workspace(
         .tabs
         .iter()
         .filter_map(|tab| match before.get(&tab.key) {
-            Some(base_tab) => tab_merge::added(base_tab, tab, elsewhere),
+            Some(base_tab) => tab_merge::added(base_tab, tab, elsewhere, all_base_tabs),
             None => Some(tab.clone()),
         })
         .collect();

@@ -84,14 +84,6 @@ fn changed_opt_terminal(
     }
 }
 
-fn changed_val<T: PartialEq + Clone>(base: Option<&T>, mine: &T, stored: &T) -> T {
-    if base == Some(mine) {
-        stored.clone()
-    } else {
-        mine.clone()
-    }
-}
-
 fn changed_opt_val<T: PartialEq + Clone>(
     base: Option<&T>,
     mine: Option<&T>,
@@ -549,7 +541,11 @@ pub fn merged(base: Option<&Tab>, mine: &Tab, stored: &Tab) -> Option<Tab> {
         }
     }
 
-    let name = changed_val(base.map(|b| &b.name), &mine.name, &stored.name);
+    let name = changed_opt_val(
+        base.and_then(|b| b.name.as_ref()),
+        mine.name.as_ref(),
+        stored.name.as_ref(),
+    );
     let recipe = merged_recipe(base, mine, stored, &panes);
     Some(Tab {
         key: stored.key,
@@ -585,15 +581,25 @@ fn promote_auxiliary(
 }
 
 // Preserves panes added to a tab removed on the other side, distinguishing a pane move/handback from a tab close.
-pub fn added(base: &Tab, tab: &Tab, shown_elsewhere: &[&Tab]) -> Option<Tab> {
+pub fn added(base: &Tab, tab: &Tab, shown_elsewhere: &[&Tab], base_known: &[&Tab]) -> Option<Tab> {
     let mut before: HashSet<PaneIdentity> = identified(&base.panes.terminals())
         .into_iter()
         .map(|(id, _)| id)
         .collect();
     before.extend(served(&base.terminals()));
+    let known: HashSet<PaneIdentity> = base_known
+        .iter()
+        .flat_map(|t| served(&t.terminals()))
+        .collect();
     let elsewhere_terms: Vec<&Terminal> =
         shown_elsewhere.iter().flat_map(|t| t.terminals()).collect();
-    let elsewhere = served(&elsewhere_terms);
+    let elsewhere: HashSet<PaneIdentity> = served(&elsewhere_terms)
+        .into_iter()
+        .filter(|id| match id {
+            PaneIdentity::Page(_) => known.contains(id),
+            _ => true,
+        })
+        .collect();
 
     let old: HashSet<PaneIdentity> = served(&base.terminals())
         .union(&elsewhere)

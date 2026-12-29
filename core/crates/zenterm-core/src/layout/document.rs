@@ -486,16 +486,13 @@ impl LayoutDocument {
     }
 
     pub fn decode(data: &[u8]) -> Result<Self, LayoutUnreadableError> {
-        let mut root: serde_json::Value =
-            serde_json::from_slice(data).map_err(|e| LayoutUnreadableError::Damaged {
-                message: e.to_string(),
-            })?;
-        let Some(obj) = root.as_object() else {
-            return Err(LayoutUnreadableError::Damaged {
-                message: "layout document root is not a JSON object".into(),
-            });
-        };
-        let schema_val = match obj.get("schema") {
+        #[derive(Deserialize)]
+        struct Header {
+            #[serde(default)]
+            schema: Option<serde_json::Value>,
+        }
+        let header: Header = deserialize_unbounded(data)?;
+        let schema_val = match header.schema {
             None | Some(serde_json::Value::Null) => {
                 return Err(LayoutUnreadableError::Schema { schema: None });
             }
@@ -503,16 +500,20 @@ impl LayoutDocument {
                 message: "layout document schema is not an integer".into(),
             })?,
         };
-        match schema_val {
-            PAGELESS_SCHEMA | PAGE_SCHEMA | AGENT_PAGE_SCHEMA | CURRENT_SCHEMA => {}
-            1 => root = migrate_schema_one(root)?,
+        let doc: LayoutDocument = match schema_val {
+            PAGELESS_SCHEMA | PAGE_SCHEMA | AGENT_PAGE_SCHEMA | CURRENT_SCHEMA => {
+                deserialize_unbounded(data)?
+            }
+            1 => {
+                let root: serde_json::Value = deserialize_unbounded(data)?;
+                let migrated = migrate_schema_one(root)?;
+                serde_json::from_value(migrated).map_err(|e| LayoutUnreadableError::Damaged {
+                    message: e.to_string(),
+                })?
+            }
             s if s > CURRENT_SCHEMA => return Err(LayoutUnreadableError::Newer { schema: s }),
             s => return Err(LayoutUnreadableError::Schema { schema: Some(s) }),
-        }
-        let doc: LayoutDocument =
-            serde_json::from_value(root).map_err(|e| LayoutUnreadableError::Damaged {
-                message: e.to_string(),
-            })?;
+        };
         if let Some(problem) = doc.problem() {
             return Err(LayoutUnreadableError::Damaged { message: problem });
         }
@@ -764,6 +765,20 @@ impl LayoutDocument {
             core: self.core.clone(),
         })
     }
+}
+
+pub(crate) fn deserialize_unbounded<T: for<'de> Deserialize<'de>>(
+    data: &[u8],
+) -> Result<T, LayoutUnreadableError> {
+    let mut de = serde_json::Deserializer::from_slice(data);
+    de.disable_recursion_limit();
+    let value = T::deserialize(&mut de).map_err(|e| LayoutUnreadableError::Damaged {
+        message: e.to_string(),
+    })?;
+    de.end().map_err(|e| LayoutUnreadableError::Damaged {
+        message: e.to_string(),
+    })?;
+    Ok(value)
 }
 
 fn migrate_schema_one(

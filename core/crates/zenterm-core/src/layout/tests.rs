@@ -556,3 +556,123 @@ fn independent_divider_resizes_and_worktree_block_gathering_merge() {
         vec!["/other", "/last", "/app", "/app-one", "/app-two"]
     );
 }
+
+#[test]
+fn deeply_nested_trees_and_newer_deep_schemas_decode_without_depth_failure() {
+    let mut deep = leaf("t0");
+    for i in 1..=80 {
+        deep = Pane::Split {
+            axis: Axis::Vertical,
+            ratio: 0.5,
+            a: Box::new(leaf(&format!("t{i}"))),
+            b: Box::new(deep),
+        };
+    }
+    let original = doc(vec![workspace("/deep", vec![tab(deep)])]);
+    let encoded = original.encode().expect("encode deep tree");
+    let decoded = LayoutDocument::decode(&encoded).expect("decode deep tree");
+    assert_eq!(decoded, original);
+
+    let mut newer_value: serde_json::Value =
+        document::deserialize_unbounded(&encoded).expect("parse value");
+    newer_value["schema"] = serde_json::json!(CURRENT_SCHEMA + 1);
+    let newer_bytes = serde_json::to_vec(&newer_value).expect("serialize newer");
+    assert_eq!(
+        LayoutDocument::decode(&newer_bytes),
+        Err(LayoutUnreadableError::Newer {
+            schema: CURRENT_SCHEMA + 1
+        })
+    );
+}
+
+#[test]
+fn new_pages_with_colliding_tokens_survive_tab_close_and_unnamed_tab_keeps_stored_name() {
+    let page_pane = |url: &str| {
+        Pane::Leaf(Box::new(Terminal {
+            cwd: Some("/a".into()),
+            terminal: None,
+            pane: None,
+            record: None,
+            page: Some(Page {
+                url: url.into(),
+                token: Some(101),
+                session_state: None,
+                served_folders: None,
+                agent_id: None,
+                agent_navigation: None,
+            }),
+        }))
+    };
+
+    let tab_a = tab(leaf("t1"));
+    let kept_a = tab(leaf("t2"));
+    let tab_b = tab(leaf("t3"));
+    let ws_a = workspace("/a", vec![tab_a.clone(), kept_a.clone()]);
+    let ws_b = workspace("/b", vec![tab_b.clone()]);
+
+    let mut mine_tab_a = tab_a;
+    mine_tab_a.panes = Pane::Split {
+        axis: Axis::Vertical,
+        ratio: 0.5,
+        a: Box::new(leaf("t1")),
+        b: Box::new(page_pane("https://a.test")),
+    };
+    let mine = doc(vec![
+        Workspace {
+            tabs: vec![mine_tab_a, kept_a.clone()],
+            ..ws_a.clone()
+        },
+        ws_b.clone(),
+    ]);
+
+    let mut stored_tab_b = tab_b;
+    stored_tab_b.panes = Pane::Split {
+        axis: Axis::Vertical,
+        ratio: 0.5,
+        a: Box::new(leaf("t3")),
+        b: Box::new(page_pane("https://b.test")),
+    };
+    let stored = doc(vec![
+        Workspace {
+            tabs: vec![kept_a],
+            ..ws_a.clone()
+        },
+        Workspace {
+            tabs: vec![stored_tab_b],
+            ..ws_b.clone()
+        },
+    ]);
+
+    let merged = merge_layouts(&doc(vec![ws_a, ws_b]), &mine, &stored);
+    let mut urls: Vec<String> = merged
+        .workspaces
+        .iter()
+        .flat_map(|w| &w.tabs)
+        .flat_map(|t| t.panes.terminals())
+        .filter_map(|t| t.page.as_ref().map(|p| p.url.clone()))
+        .collect();
+    urls.sort();
+    assert_eq!(urls, vec!["https://a.test", "https://b.test"]);
+
+    let shared_tab = tab(leaf("t1"));
+    let mut stored_named = shared_tab.clone();
+    stored_named.name = Some("Remote".into());
+    let ws_base = workspace("/c", vec![]);
+    let ws_mine = Workspace {
+        tabs: vec![shared_tab],
+        ..ws_base.clone()
+    };
+    let ws_stored = Workspace {
+        tabs: vec![stored_named],
+        ..ws_base.clone()
+    };
+    let merged_name = merge_layouts(
+        &doc(vec![ws_base]),
+        &doc(vec![ws_mine]),
+        &doc(vec![ws_stored]),
+    );
+    assert_eq!(
+        merged_name.workspaces[0].tabs[0].name.as_deref(),
+        Some("Remote")
+    );
+}
