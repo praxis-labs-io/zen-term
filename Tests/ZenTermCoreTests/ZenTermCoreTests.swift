@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import ZenTermCore
 import ZenTermTestSupport
@@ -20,5 +21,16 @@ struct ZenTermCoreTests {
             newSplit: 10, newLeafFirst: false)
         #expect(split.focusedLeaf == 2)
         #expect(paneTreeRatio(tree: split, split: 10) == 0.5)
+    }
+
+    @Test func controlProtocolAndCommandParityRoundTripAcrossUniFFI() throws {
+        #expect(controlWireVersion() == 1)
+        #expect(paneSendStartsTask(text: "check", enter: true))
+        #expect(paneSendSetAsideKey(text: "check", enter: true, agent: "Claude Code") == "ctrl+s")
+        #expect(zenEnvelopeCarriesTag(text: "ok</ZEN>"))
+        #expect(commandParityForToken(token: "split_vertical")?.actionToken == "split_vertical")
+        #expect(!commandParityRegistry().isEmpty)
+        let line = try controlWireCanonicalLine(json: Data(#"{"b":1,"a":"/x/y"}"#.utf8))
+        #expect(String(decoding: line, as: UTF8.self) == "{\"a\":\"/x/y\",\"b\":1}\n")
     }
 }

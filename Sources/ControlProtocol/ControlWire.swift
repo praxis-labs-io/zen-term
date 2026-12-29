@@ -1,9 +1,17 @@
 import Foundation
 
+#if canImport(ZenTermCore)
+    internal import ZenTermCore
+#endif
+
 /// The framing both ends share: one JSON object per `\n`-terminated UTF-8 line.
 public enum ControlWire {
     /// The protocol version this build speaks, sent as `v` on every request and response.
-    public static let version = 1
+    #if canImport(ZenTermCore)
+        public static let version = Int(controlWireVersion())
+    #else
+        public static let version = 1
+    #endif
 
     /// The longest line either end accepts, newline excluded.
     public static let maxLineLength = 64 * 1024
@@ -31,25 +39,38 @@ public enum ControlWire {
 
     /// Whether `cmd` can hold its answer past `longestReplyWait`, and so sets its own deadline with `answerWait`.
     public static func setsOwnDeadline(_ cmd: ControlCommand) -> Bool {
-        cmd == .sshAskpass || cmd == .pageWait
+        #if canImport(ZenTermCore)
+            controlWireSetsOwnDeadline(cmd: cmd.rawValue)
+        #else
+            cmd == .sshAskpass || cmd == .pageWait
+        #endif
     }
 
     /// The seconds the app takes at most to answer `cmd`: `ssh.askpass` `longestLoginAnswer` and `page.wait`
     /// `longestPaneWait`, each plus `answerMargin`, any other command `longestReplyWait`.
     public static func answerWait(for cmd: ControlCommand) -> Int {
-        switch cmd {
-        case .sshAskpass: longestLoginAnswer + answerMargin
-        case .pageWait: longestPaneWait + answerMargin
-        default: longestReplyWait
-        }
+        #if canImport(ZenTermCore)
+            Int(controlWireAnswerWait(cmd: cmd.rawValue))
+        #else
+            switch cmd {
+            case .sshAskpass: longestLoginAnswer + answerMargin
+            case .pageWait: longestPaneWait + answerMargin
+            default: longestReplyWait
+            }
+        #endif
     }
 
     /// One encoded line with its trailing newline.
     public static func line(_ value: some Encodable) throws -> Data {
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        var data = try encoder.encode(value)
-        data.append(0x0A)
-        return data
+        #if canImport(ZenTermCore)
+            let raw = try encoder.encode(value)
+            return try controlWireCanonicalLine(json: raw)
+        #else
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            var data = try encoder.encode(value)
+            data.append(0x0A)
+            return data
+        #endif
     }
 }

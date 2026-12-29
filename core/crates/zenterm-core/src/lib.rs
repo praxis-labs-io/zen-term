@@ -1,3 +1,5 @@
+pub mod commands;
+pub mod control;
 pub mod layout;
 pub mod panes;
 pub mod tabs;

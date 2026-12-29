@@ -124,6 +124,9 @@ let package = Package(
         ),
         .target(
             name: "ControlProtocol",
+            dependencies: [
+                .product(name: "ZenTermCore", package: "ZenTermCore", condition: .when(platforms: [.macOS]))
+            ],
             swiftSettings: swift6
         ),
         .target(
@@ -265,6 +268,7 @@ let package = Package(
             dependencies: [
                 "ZenTerm", "TabKit", "LayoutKit", "ControlProtocol", "AgentSetup", "ServerKit",
                 "WorktreeKit", "ZenTermAppTestSupport", "ZenTermTestSupport",
+                .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
             swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)]
         ),
