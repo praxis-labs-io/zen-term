@@ -17,4 +17,5 @@ pub mod store;
 #[cfg(test)]
 mod tests;
 mod window;
+pub mod workspace_order;
 pub use window::Window;

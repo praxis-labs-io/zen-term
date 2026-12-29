@@ -14,7 +14,8 @@ const SERVER_DEFAULT_EXPIRY: i32 = -1;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Notice {
-    pub pane: i64,
+    /// The pane it opens when clicked. `None` tells something and opens nothing.
+    pub pane: Option<i64>,
     pub summary: String,
     pub body: String,
 }
@@ -35,7 +36,11 @@ pub fn build_notify_params(replaces: u32, notice: &Notice, desktop_entry: &str) 
         "utilities-terminal",
         notice.summary.as_str(),
         notice.body.as_str(),
-        vec!["default", "Open"],
+        if notice.pane.is_some() {
+            vec!["default", "Open"]
+        } else {
+            vec![]
+        },
         hints,
         SERVER_DEFAULT_EXPIRY,
     )
@@ -94,6 +99,31 @@ struct Link {
     desktop_entry: String,
     ledger: RefCell<Ledger>,
     signals: RefCell<Vec<gio::SignalSubscription>>,
+}
+
+impl Link {
+    fn send(&self, params: glib::Variant, sent: impl FnOnce(Option<u32>) + 'static) {
+        self.bus.call(
+            Some(SERVICE),
+            PATH,
+            SERVICE,
+            "Notify",
+            Some(&params),
+            Some(glib::VariantTy::new("(u)").unwrap()),
+            gio::DBusCallFlags::NONE,
+            -1,
+            None::<&gio::Cancellable>,
+            move |reply| {
+                sent(match reply {
+                    Ok(reply) => reply.child_value(0).get::<u32>(),
+                    Err(error) => {
+                        eprintln!("Notification not sent: {error}");
+                        None
+                    }
+                })
+            },
+        );
+    }
 }
 
 fn close_id(bus: &gio::DBusConnection, id: u32) {
@@ -166,28 +196,15 @@ impl NotificationSink for DesktopNotifier {
         let Some(link) = &self.0 else {
             return;
         };
-        let pane = notice.pane;
+        let Some(pane) = notice.pane else {
+            return link.send(build_notify_params(0, notice, &link.desktop_entry), drop);
+        };
         let (replaces, send) = link.ledger.borrow_mut().begin(pane);
         let weak = Rc::downgrade(link);
         let bus = link.bus.clone();
-        link.bus.call(
-            Some(SERVICE),
-            PATH,
-            SERVICE,
-            "Notify",
-            Some(&build_notify_params(replaces, notice, &link.desktop_entry)),
-            Some(glib::VariantTy::new("(u)").unwrap()),
-            gio::DBusCallFlags::NONE,
-            -1,
-            None::<&gio::Cancellable>,
-            move |reply| {
-                let id = match reply {
-                    Ok(reply) => reply.child_value(0).get::<u32>(),
-                    Err(error) => {
-                        eprintln!("Notification not sent: {error}");
-                        None
-                    }
-                };
+        link.send(
+            build_notify_params(replaces, notice, &link.desktop_entry),
+            move |id| {
                 let stale = match (weak.upgrade(), id) {
                     (Some(link), Some(id)) => link.ledger.borrow_mut().sent(pane, send, id),
                     (Some(link), None) => {
@@ -218,12 +235,18 @@ pub struct Recorder(pub RefCell<Vec<Sent>>);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sent {
     Notice(i64),
+    /// A notice that names no pane, by its message.
+    Told(String),
     Close(i64),
 }
 
 impl NotificationSink for Recorder {
     fn notify(&self, notice: &Notice) {
-        self.0.borrow_mut().push(Sent::Notice(notice.pane))
+        let sent = match notice.pane {
+            Some(pane) => Sent::Notice(pane),
+            None => Sent::Told(notice.body.clone()),
+        };
+        self.0.borrow_mut().push(sent)
     }
     fn close(&self, pane: i64) {
         self.0.borrow_mut().push(Sent::Close(pane))
@@ -243,7 +266,7 @@ mod tests {
     #[test]
     fn notify_parameters_match_the_desktop_specification() {
         let notice = Notice {
-            pane: 4,
+            pane: Some(4),
             summary: "claude: Waiting".into(),
             body: "Run the tests?".into(),
         };
@@ -318,7 +341,7 @@ mod tests {
     fn recorder_keeps_the_order_sent() {
         let recorder = Recorder::default();
         recorder.notify(&Notice {
-            pane: 3,
+            pane: Some(3),
             summary: String::new(),
             body: String::new(),
         });
