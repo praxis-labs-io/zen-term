@@ -12,7 +12,7 @@ struct gtk_keyboard {
     char *commit;
 };
 
-static ghostty_input_mods_e modifiers(GdkModifierType state) {
+ghostty_input_mods_e gtk_keyboard_mods(GdkModifierType state) {
     ghostty_input_mods_e mods = GHOSTTY_MODS_NONE;
     if (state & GDK_SHIFT_MASK) mods |= GHOSTTY_MODS_SHIFT;
     if (state & GDK_CONTROL_MASK) mods |= GHOSTTY_MODS_CTRL;
@@ -125,8 +125,8 @@ static gboolean key_event(gtk_keyboard_t *kb, ghostty_input_action_e action,
     const ghostty_input_key_s input = {
         .action = action,
         .keycode = functional_keycode(keyval, keycode),
-        .mods = modifiers(state),
-        .consumed_mods = modifiers(gdk_key_event_get_consumed_modifiers(event)),
+        .mods = gtk_keyboard_mods(state),
+        .consumed_mods = gtk_keyboard_mods(gdk_key_event_get_consumed_modifiers(event)),
         .text = kb->commit ? kb->commit : (fallback[0] ? fallback : NULL),
         .unshifted_codepoint = gdk_keyval_to_unicode(unshifted),
         .composing = kb->composing,

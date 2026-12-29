@@ -7,4 +7,6 @@ publish.workspace = true
 [dependencies]
 gtk4.workspace = true
 zenterm-ghostty.workspace = true
+libc.workspace = true
 zenterm-core.workspace = true
+zenterm-server-client.workspace = true

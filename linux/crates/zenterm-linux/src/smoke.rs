@@ -38,7 +38,7 @@ impl FixtureEvents {
     }
 }
 
-fn capture(
+pub(crate) fn capture(
     window: &gtk4::ApplicationWindow,
     term: &GhosttyWidget,
     path: &str,
