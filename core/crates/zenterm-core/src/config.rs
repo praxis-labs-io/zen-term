@@ -27,6 +27,12 @@ pub struct GeneralConfig {
     pub cursor_blink: bool,
     pub cursor_thickness: u8,
     pub background_alpha: f64,
+    /// The window shell's opacity over the desktop.
+    pub backdrop_alpha: f64,
+    /// Scales precise (touchpad) scrolling.
+    pub scroll_multiplier: f64,
+    /// Pixels between tiled panes, drawers, the sidebar and the tab bar.
+    pub pane_gap: u32,
     pub window_chrome: bool,
     pub tab_bar_position: TabBarPosition,
     pub pane_headers: bool,
@@ -37,6 +43,11 @@ pub struct GeneralConfig {
 pub const FONT_SIZE_RANGE: (f64, f64) = (6.0, 32.0);
 pub const CURSOR_THICKNESS_RANGE: (f64, f64) = (1.0, 12.0);
 pub const BACKGROUND_ALPHA_RANGE: (f64, f64) = (0.0, 1.0);
+pub const BACKDROP_ALPHA_RANGE: (f64, f64) = (0.82, 1.0);
+pub const SCROLL_MULTIPLIER_RANGE: (f64, f64) = (0.1, 10.0);
+pub const PANE_GAP_RANGE: (f64, f64) = (8.0, 24.0);
+// 14pt on the Mac's 72 dpi; Ghostty sets Linux type at 96 dpi, so the same height is 10.5pt.
+pub const LINUX_FONT_SIZE: f64 = 10.5;
 
 impl Default for GeneralConfig {
     fn default() -> Self {
@@ -44,11 +55,14 @@ impl Default for GeneralConfig {
             theme: None,
             accent_color: None,
             font_family: "JetBrainsMono Nerd Font Mono".to_string(),
-            font_size: 14.0,
+            font_size: LINUX_FONT_SIZE,
             cursor_style: CursorStyle::Block,
             cursor_blink: true,
             cursor_thickness: 2,
             background_alpha: 1.0,
+            backdrop_alpha: 0.82,
+            scroll_multiplier: 1.5,
+            pane_gap: 8,
             window_chrome: true,
             tab_bar_position: TabBarPosition::Bottom,
             pane_headers: true,
@@ -125,6 +139,21 @@ impl GeneralConfig {
                 "background-alpha" => {
                     if let Some(n) = report.number(value) {
                         config.background_alpha = report.clamp(n, BACKGROUND_ALPHA_RANGE);
+                    }
+                }
+                "backdrop-alpha" => {
+                    if let Some(n) = report.number(value) {
+                        config.backdrop_alpha = report.clamp(n, BACKDROP_ALPHA_RANGE);
+                    }
+                }
+                "scroll-multiplier" => {
+                    if let Some(n) = report.number(value) {
+                        config.scroll_multiplier = report.clamp(n, SCROLL_MULTIPLIER_RANGE);
+                    }
+                }
+                "pane-gap" => {
+                    if let Some(n) = report.number(value) {
+                        config.pane_gap = report.clamp(n, PANE_GAP_RANGE).round() as u32;
                     }
                 }
                 "window-chrome" => {
@@ -283,6 +312,7 @@ mod tests {
         let parsed = parse(
             "theme = zen-paper\naccent-color = Magenta\nfont-family = Iosevka Term\nfont-size = 15.5\n\
              cursor-style = BAR\ncursor-style-blink = false\ncursor-thickness = 3\nbackground-alpha = 0.9\n\
+             backdrop-alpha = 0.9\nscroll-multiplier = 3\npane-gap = 12\n\
              window-chrome = false\ntab-bar-position = top\npane-headers = false\n\
              keybind = new_tab=alt+shift+t\n",
         );
@@ -296,6 +326,9 @@ mod tests {
         assert!(!config.cursor_blink);
         assert_eq!(config.cursor_thickness, 3);
         assert_eq!(config.background_alpha, 0.9);
+        assert_eq!(config.backdrop_alpha, 0.9);
+        assert_eq!(config.scroll_multiplier, 3.0);
+        assert_eq!(config.pane_gap, 12);
         assert!(!config.window_chrome);
         assert_eq!(config.tab_bar_position, TabBarPosition::Top);
         assert!(!config.pane_headers);
@@ -311,14 +344,26 @@ mod tests {
         let parsed = parse("");
         assert_eq!(parsed.config, GeneralConfig::default());
         assert!(parsed.diagnostics.is_empty());
+        let defaults = GeneralConfig::default();
+        assert_eq!(defaults.font_size, 10.5);
+        assert_eq!(defaults.background_alpha, 1.0);
+        assert_eq!(defaults.backdrop_alpha, 0.82);
+        assert_eq!(defaults.scroll_multiplier, 1.5);
+        assert_eq!(defaults.pane_gap, 8);
     }
 
     #[test]
     fn out_of_range_numbers_clamp_and_say_so() {
-        let parsed = parse("font-size = 99\ncursor-thickness = 0\nbackground-alpha = -1\n");
+        let parsed = parse(
+            "font-size = 99\ncursor-thickness = 0\nbackground-alpha = -1\nbackdrop-alpha = 0.5\n\
+             scroll-multiplier = 20\npane-gap = 2\n",
+        );
         assert_eq!(parsed.config.font_size, 32.0);
         assert_eq!(parsed.config.cursor_thickness, 1);
         assert_eq!(parsed.config.background_alpha, 0.0);
+        assert_eq!(parsed.config.backdrop_alpha, 0.82);
+        assert_eq!(parsed.config.scroll_multiplier, 10.0);
+        assert_eq!(parsed.config.pane_gap, 8);
         let clamps: Vec<(&str, f64, f64)> = parsed
             .diagnostics
             .iter()
@@ -332,10 +377,15 @@ mod tests {
             vec![
                 ("font-size", 99.0, 32.0),
                 ("cursor-thickness", 0.0, 1.0),
-                ("background-alpha", -1.0, 0.0)
+                ("background-alpha", -1.0, 0.0),
+                ("backdrop-alpha", 0.5, 0.82),
+                ("scroll-multiplier", 20.0, 10.0),
+                ("pane-gap", 2.0, 8.0)
             ]
         );
         assert_eq!(parse("cursor-thickness = 4.9").config.cursor_thickness, 4);
+        assert_eq!(parse("pane-gap = 9.6").config.pane_gap, 10);
+        assert_eq!(parse("scroll-multiplier = 0").config.scroll_multiplier, 0.1);
     }
 
     #[test]

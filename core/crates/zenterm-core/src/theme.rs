@@ -409,6 +409,12 @@ const INK_BOOST: f64 = 1.15;
 // L* a light window's shell sits below its panes, so a pane reads as a sheet lying on it.
 const FRAME_SHADE: f64 = 3.0;
 const LIGHT_STATE_FILL: f64 = 0.7;
+// The Mac's `FloatShadow.Tier.float` lift, darkening and alpha cap, and `ChromeThemeDeriver.inkClearance`.
+const FLOAT_LIFT: f64 = 5.0;
+const FLOAT_DARKENING: f64 = 12.0;
+const FLOAT_LIGHT_DARKENING: f64 = 13.0;
+const FLOAT_SHADOW_CAP: f64 = 0.30;
+const INK_CLEARANCE: f64 = 0.5;
 // A fixed anchor, not the catalog's median, so adding a theme doesn't re-weight the others.
 const REFERENCE_SEPARATION: f64 = 0.714;
 
@@ -462,6 +468,65 @@ impl ChromeTheme {
 
     pub fn structural(&self, fill: StructuralFill) -> Rgba {
         self.fill_alpha(fill.alpha())
+    }
+
+    /// The fill of a float card, `FloatShadow.Tier.float` on the Mac: the background lifted toward the foreground on a dark theme and toward white on a light one.
+    pub fn float_raised(&self) -> Rgb {
+        let background = self.background;
+        let toward = if self.is_dark {
+            self.foreground
+        } else {
+            Rgb::WHITE
+        };
+        let base = lightness(background);
+        let available = lightness(toward) - base;
+        if available <= 0.0 {
+            return background;
+        }
+        let ceiling = if self.is_dark {
+            available * INK_CLEARANCE
+        } else {
+            available
+        };
+        let goal = FLOAT_LIFT.min(ceiling);
+        if available <= goal {
+            return toward;
+        }
+        let (mut low, mut high) = (0.0, 1.0);
+        for _ in 0..40 {
+            let mid = (low + high) / 2.0;
+            if lightness(blend(toward, background, mid)) - base < goal {
+                low = mid;
+            } else {
+                high = mid;
+            }
+        }
+        blend(toward, background, high)
+    }
+
+    /// The black shadow's alpha under a float card, solved so it darkens the background by a fixed L* step.
+    pub fn float_shadow_alpha(&self) -> f64 {
+        let goal = if self.is_dark {
+            FLOAT_DARKENING
+        } else {
+            FLOAT_LIGHT_DARKENING
+        };
+        let base = lightness(self.background);
+        let darkening =
+            |alpha: f64| base - luminance_lightness(shaded_luminance(self.background, 1.0 - alpha));
+        if darkening(FLOAT_SHADOW_CAP) < goal {
+            return FLOAT_SHADOW_CAP;
+        }
+        let (mut low, mut high) = (0.0, FLOAT_SHADOW_CAP);
+        for _ in 0..60 {
+            let mid = (low + high) / 2.0;
+            if darkening(mid) < goal {
+                low = mid;
+            } else {
+                high = mid;
+            }
+        }
+        high
     }
 
     /// The foreground at `alpha`, scaled by the theme's separation and clamped to opaque.
@@ -554,7 +619,10 @@ pub fn blend(a: Rgb, b: Rgb, t: f64) -> Rgb {
 
 /// CIE L*, 0 to 100.
 pub fn lightness(color: Rgb) -> f64 {
-    let luminance = relative_luminance(color);
+    luminance_lightness(relative_luminance(color))
+}
+
+fn luminance_lightness(luminance: f64) -> f64 {
     let f = if luminance > 216.0 / 24389.0 {
         luminance.cbrt()
     } else {
@@ -570,13 +638,17 @@ fn perceived_luminance(color: Rgb) -> f64 {
 }
 
 fn relative_luminance(color: Rgb) -> f64 {
-    0.2126 * linear_channel(color.r)
-        + 0.7152 * linear_channel(color.g)
-        + 0.0722 * linear_channel(color.b)
+    shaded_luminance(color, 1.0)
 }
 
-fn linear_channel(value: u8) -> f64 {
-    let c = f64::from(value) / 255.0;
+// Black at `1 - transmission` laid over `color`.
+fn shaded_luminance(color: Rgb, transmission: f64) -> f64 {
+    let channel = |value: u8| linear_channel(f64::from(value) * transmission);
+    0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b)
+}
+
+fn linear_channel(value: f64) -> f64 {
+    let c = value / 255.0;
     if c <= 0.04045 {
         c / 12.92
     } else {
@@ -806,5 +878,35 @@ mod tests {
             hex("#0a0d14").with_alpha(0.5).css(),
             "rgba(10, 13, 20, 0.500)"
         );
+    }
+
+    #[test]
+    fn the_float_shadow_solve_matches_the_mac_calibration() {
+        for (background, alpha) in [
+            ("#faf4ed", 0.1505),
+            ("#8c8fa1", 0.2303),
+            ("#2e3440", 0.30),
+            ("#080808", 0.30),
+        ] {
+            let mut theme = TerminalTheme::zen_ink();
+            theme.background = hex(background);
+            let solved = ChromeTheme::derive(&theme, None).float_shadow_alpha();
+            assert!((solved - alpha).abs() < 0.0005, "{background}: {solved}");
+        }
+    }
+
+    #[test]
+    fn a_float_lifts_off_its_background_on_the_same_side_of_dark() {
+        for palette in [TerminalTheme::zen_ink(), TerminalTheme::zen_paper()] {
+            let chrome = ChromeTheme::derive(&palette, None);
+            let raised = chrome.float_raised();
+            assert_eq!(raised.is_dark(), chrome.background.is_dark());
+            let lift = lightness(raised) - lightness(chrome.background);
+            assert!(lift > 0.0 && lift < FLOAT_LIFT + 0.5, "{lift}");
+        }
+        let mut white = TerminalTheme::zen_paper();
+        white.background = Rgb::WHITE;
+        let chrome = ChromeTheme::derive(&white, None);
+        assert_eq!(chrome.float_raised(), Rgb::WHITE);
     }
 }
