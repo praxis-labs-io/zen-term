@@ -1,0 +1,10 @@
+[package]
+name = "zenterm-server-client"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+libc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
