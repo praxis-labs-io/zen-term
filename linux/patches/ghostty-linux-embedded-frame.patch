@@ -310,3 +310,116 @@ index 0abf318..ad52f78 100644
  }
 
  /// Callback called by renderer.Thread when it exits. Called on the render
+diff --git i/src/renderer/opengl/Target.zig w/src/renderer/opengl/Target.zig
+index 70bf6b3..8c61587 100644
+--- i/src/renderer/opengl/Target.zig
++++ w/src/renderer/opengl/Target.zig
+@@ -41,12 +41,6 @@ framebuffer: gl.Framebuffer,
+ /// The sRGB color attachment texture we render to.
+ texture: gl.Texture,
+
+-/// A plain RGBA8 texture + framebuffer that we blit `texture` into for
+-/// dma-buf export. Mesa can't export sRGB textures, so we blit the
+-/// already-sRGB-encoded pixels into this non-sRGB texture and export it.
+-export_texture: gl.Texture,
+-export_framebuffer: gl.Framebuffer,
+-
+ /// Current width of this target.
+ width: usize,
+ /// Current height of this target.
+@@ -90,9 +84,26 @@ pub fn init(opts: Options) !Self {
+         }
+     }
+
+-    // --- Export texture (plain RGBA8, for dma-buf export) ---
++    return .{
++        .framebuffer = fbo,
++        .texture = texture,
++        .width = opts.width,
++        .height = opts.height,
++    };
++}
++
++pub fn deinit(self: *Self) void {
++    self.framebuffer.destroy();
++    self.texture.destroy();
++}
++
++pub fn exportDmabuf(
++    self: *const Self,
++    display: *egl.Display,
++    context: *egl.Context,
++) !Dmabuf {
+     const export_texture = try gl.Texture.create();
+-    errdefer export_texture.destroy();
++    defer export_texture.destroy();
+     {
+         const bound_tex = try export_texture.bind(.@"2d");
+         defer bound_tex.unbind();
+@@ -103,8 +114,8 @@ pub fn init(opts: Options) !Self {
+         try bound_tex.image2D(
+             0,
+             .rgba,
+-            @intCast(opts.width),
+-            @intCast(opts.height),
++            @intCast(self.width),
++            @intCast(self.height),
+             .rgba,
+             .unsigned_byte,
+             null,
+@@ -114,7 +125,7 @@ pub fn init(opts: Options) !Self {
+     }
+
+     const export_fbo = try gl.Framebuffer.create();
+-    errdefer export_fbo.destroy();
++    defer export_fbo.destroy();
+     {
+         const bound_fbo = try export_fbo.bind(.framebuffer);
+         defer bound_fbo.unbind();
+@@ -128,28 +139,6 @@ pub fn init(opts: Options) !Self {
+         }
+     }
+
+-    return .{
+-        .framebuffer = fbo,
+-        .texture = texture,
+-        .export_framebuffer = export_fbo,
+-        .export_texture = export_texture,
+-        .width = opts.width,
+-        .height = opts.height,
+-    };
+-}
+-
+-pub fn deinit(self: *Self) void {
+-    self.framebuffer.destroy();
+-    self.texture.destroy();
+-    self.export_framebuffer.destroy();
+-    self.export_texture.destroy();
+-}
+-
+-pub fn exportDmabuf(
+-    self: *const Self,
+-    display: *egl.Display,
+-    context: *egl.Context,
+-) !Dmabuf {
+     // We disable GL_FRAMEBUFFER_SRGB while doing this blit, otherwise
+     // the values may be linearized as they're copied, but even though
+     // the draw framebuffer has a linear internal format, the values in
+@@ -162,7 +151,7 @@ pub fn exportDmabuf(
+     const read_bind = try self.framebuffer.bind(.read);
+     defer read_bind.unbind();
+
+-    const draw_bind = try self.export_framebuffer.bind(.draw);
++    const draw_bind = try export_fbo.bind(.draw);
+     defer draw_bind.unbind();
+
+     try gl.blitFramebuffer(
+@@ -181,7 +170,7 @@ pub fn exportDmabuf(
+     const image: *egl.Image = try .create(
+         display,
+         context,
+-        .{ .texture_2d = self.export_texture.id },
++        .{ .texture_2d = export_texture.id },
+         &.{},
+     );
+     defer image.destroy(display) catch {};
