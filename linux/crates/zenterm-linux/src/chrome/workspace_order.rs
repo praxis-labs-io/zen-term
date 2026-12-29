@@ -7,7 +7,6 @@ use zenterm_core::layout::Workspace;
 
 // The Mac's `MachineWorkspaces.unknownHome`, for a machine whose server reports no home.
 const UNKNOWN_HOME: &str = "/";
-const THIS_MACHINE: &str = "This Machine";
 
 /// A machine the server lists.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,6 +24,8 @@ pub struct Listed {
 pub struct Section {
     /// `None` is the server this app connects to.
     pub machine: Option<Machine>,
+    /// The name it shows, from `Shell::machine_title`.
+    pub title: String,
     /// False for a machine that is not connected now, or whose layout a newer app wrote: it opens no workspace.
     pub opens: bool,
     pub rows: Vec<usize>,
@@ -32,9 +33,7 @@ pub struct Section {
 
 impl Section {
     pub fn name(&self) -> &str {
-        self.machine
-            .as_ref()
-            .map_or(THIS_MACHINE, |m| m.name.as_str())
+        &self.title
     }
 
     pub fn id(&self) -> Option<&str> {
@@ -44,7 +43,7 @@ impl Section {
     /// The label of its add button.
     pub fn add_label(&self) -> String {
         match &self.machine {
-            Some(machine) => format!("New workspace on {}", machine.name),
+            Some(_) => format!("New workspace on {}", self.title),
             None => "New workspace".into(),
         }
     }
@@ -74,6 +73,13 @@ impl Refusal {
 }
 
 impl Shell {
+    /// The name `machine` shows in the sidebar and the agent picker: its display name, else its server's name.
+    /// `None` is the server this app connects to. Messages, addresses and `zen` keep the server's name.
+    pub fn machine_title(&self, machine: Option<&Machine>) -> String {
+        let id = machine.map(|m| m.id.as_str());
+        self.appearances.title(id, machine.map(|m| m.name.as_str()))
+    }
+
     /// Every machine with a section, in order: this one, the listed ones, then those only a workspace names.
     pub fn machine_order(&self) -> Vec<Option<Machine>> {
         let mut order: Vec<Option<Machine>> = vec![None];
@@ -105,6 +111,7 @@ impl Shell {
                 Section {
                     rows: rows.collect(),
                     opens: self.refusal(id).is_none(),
+                    title: self.machine_title(machine.as_ref()),
                     machine,
                 }
             })
@@ -427,5 +434,45 @@ mod tests {
         assert_eq!(air.name(), "book");
         assert_eq!(air.add_label(), "New workspace on book");
         assert_eq!(shell.spaces[2].machine.as_ref().unwrap().name, "book");
+    }
+
+    #[test]
+    fn a_display_name_shows_on_tiles_headings_and_add_buttons_and_clearing_it_brings_the_default_back()
+     {
+        let mut shell = shell();
+        shell.list_machines(vec![listed("air", true)]);
+        shell.appearances.set_name(Some("core-air"), "Air");
+        shell.appearances.set_name(None, "Desk");
+        assert_eq!(tiles(&shell), ["All", "Desk", "Air"]);
+        let sections = shell.sections();
+        assert_eq!((sections[0].name(), sections[1].name()), ("Desk", "Air"));
+        assert_eq!(sections[1].add_label(), "New workspace on Air");
+        assert_eq!(shell.spaces[2].machine.as_ref().unwrap().name, "air");
+        shell.appearances.set_name(Some("core-air"), " ");
+        shell.appearances.set_name(None, "");
+        assert_eq!(tiles(&shell), ["All", "This Machine", "air"]);
+    }
+
+    #[test]
+    fn a_display_name_survives_a_server_rename_and_shows_while_its_machine_is_offline() {
+        let mut shell = shell();
+        shell.appearances.set_name(Some("core-air"), "Air");
+        shell.appearances.set_name(Some("core-book"), "Book");
+        let mut renamed = listed("air", true);
+        renamed.machine.name = "omakase-air".into();
+        shell.list_machines(vec![renamed, listed("book", false)]);
+        assert_eq!(tiles(&shell), ["All", "This Machine", "Air", "Book"]);
+        assert_eq!(
+            shell.spaces[2].machine.as_ref().unwrap().name,
+            "omakase-air"
+        );
+        assert_eq!(run(&mut shell, Action::SelectMachine(3)), Effect::Render);
+        assert_eq!(
+            new_workspace(&mut shell),
+            Effect::Refused(Refusal {
+                title: "Workspace Not Opened".into(),
+                message: "book isn't connected.".into(),
+            })
+        );
     }
 }

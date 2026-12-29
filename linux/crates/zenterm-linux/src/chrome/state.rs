@@ -1,5 +1,6 @@
 use super::sidebar::MachineFilter;
 use super::workspace_order::{Listed, Refusal};
+use crate::machine_appearance::MachineAppearances;
 use std::collections::HashMap;
 use zenterm_core::{
     commands::CommandId as C,
@@ -574,6 +575,8 @@ pub struct Shell {
     pub keymap: Keymap,
     /// The machines the server lists, in its order.
     pub machines: Vec<Listed>,
+    /// The display names a person gave machines on this computer.
+    pub appearances: MachineAppearances,
     pub(super) ids: Ids,
     pub(super) folder: String,
     core: Option<String>,
@@ -609,6 +612,7 @@ impl Shell {
             theme: chrome_theme(&GeneralConfig::default(), &TerminalTheme::zen_ink()),
             keymap: Keymap::linux_defaults(),
             machines: vec![],
+            appearances: MachineAppearances::default(),
             ids: Ids::default(),
             folder,
             core: doc.core,

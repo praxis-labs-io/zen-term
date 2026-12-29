@@ -378,6 +378,47 @@ pub fn start(
                     expect("peer agents", ui.agent_rows.borrow().is_empty())?;
                     drop(shell);
                     capture(&window, &path.replace(".png", "-machine.png"))?;
+                    let saved = crate::machine_appearance::file(&ui.paths.state);
+                    for (typed, shown) in [("  Peer Box ", "Peer Box"), ("", "peer")] {
+                        let tile = ui.tiles.borrow()[2].clone();
+                        let filter = ui.shell.borrow().tiles()[2].filter.clone();
+                        let menu = ui
+                            .machine_menu(tile.upcast_ref(), &filter)
+                            .ok_or("no machine menu")?;
+                        let items = menu.child().and_downcast::<gtk4::Box>().ok_or("no menu")?;
+                        let items: Vec<_> =
+                            std::iter::successors(items.first_child(), |w| w.next_sibling())
+                                .filter_map(|w| w.downcast::<gtk4::Button>().ok())
+                                .collect();
+                        let edit = items.last().ok_or("no menu items")?;
+                        expect(
+                            "machine menu",
+                            edit.label().as_deref() == Some("Edit Display Name"),
+                        )?;
+                        edit.emit_clicked();
+                        let entry = ui.renaming.borrow().clone().ok_or("no name field")?;
+                        let over = entry.parent() == tile.parent() && !tile.is_visible();
+                        expect("display name field over its tile", over)?;
+                        expect(
+                            "field placeholder",
+                            entry.placeholder_text().as_deref() == Some("peer"),
+                        )?;
+                        entry.set_text(typed);
+                        entry.emit_activate();
+                        expect("field closed", ui.renaming.borrow().is_none())?;
+                        expect("tile name", ui.shell.borrow().tiles()[2].name == shown)?;
+                        let file = std::fs::read_to_string(&saved).map_err(|e| e.to_string())?;
+                        expect("saved name", file.contains("Peer Box") != typed.is_empty())?;
+                        expect(
+                            "server name kept",
+                            ui.shell
+                                .borrow()
+                                .space()
+                                .machine
+                                .as_ref()
+                                .is_some_and(|m| m.name == "peer"),
+                        )?;
+                    }
                     ui.run(KeyAction::SelectMachine(1))
                 }
                 21 => {

@@ -2,6 +2,7 @@ pub mod attention;
 pub mod brand;
 mod css;
 mod dnd;
+mod machine_menu;
 mod notify;
 mod palette;
 pub mod pane_view;

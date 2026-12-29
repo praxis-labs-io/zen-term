@@ -143,7 +143,7 @@ pub struct AgentRow {
     pub state: AgentState,
     pub app: String,
     pub title: String,
-    /// The workspace the agent runs in.
+    /// The workspace the agent runs in, and its machine's shown name once the list holds a second machine.
     pub place: String,
 }
 
@@ -155,6 +155,17 @@ pub fn rank(state: AgentState) -> u8 {
         AgentState::Working => 2,
         AgentState::Idle => 3,
     }
+}
+
+/// Where an agent in workspace `index` runs: the workspace, and with `named` its machine's shown name, as the Mac's
+/// `AgentGroups.placeTitle` does once a list holds a second machine.
+pub fn place(shell: &Shell, index: usize, named: bool) -> String {
+    let space = &shell.spaces[index];
+    if !named {
+        return space.title(index);
+    }
+    let machine = shell.machine_title(space.machine.as_ref());
+    format!("{} · {machine}", space.title(index))
 }
 
 /// The agents in the workspaces the machine filter lists: each with its helpers under it, the most urgent family
@@ -179,8 +190,15 @@ pub fn agents(shell: &Shell, attention: &AttentionTracker) -> Vec<AgentRow> {
             .and_then(|token| by_token.get(token))
     };
     let mut members = vec![];
+    let sections = shell.sections();
+    let named = sections
+        .iter()
+        .filter(|s| shell.filter.includes(s.id()))
+        .count()
+        > 1;
     for index in shell.visible() {
         let space = &shell.spaces[index];
+        let place = place(shell, index, named);
         for tab in space.tabs.order() {
             let page = &space.pages[tab];
             let mut panes = page.tree.root.leaf_ids();
@@ -195,7 +213,7 @@ pub fn agents(shell: &Shell, attention: &AttentionTracker) -> Vec<AgentRow> {
                         state: attention.shown(pane),
                         app: report.app.clone(),
                         title: title.cloned().unwrap_or_default(),
-                        place: space.title(index),
+                        place: place.clone(),
                     })
                 }
             }
@@ -483,9 +501,23 @@ mod tests {
         let rows = agents(&shell, &attention);
         assert_eq!(shape(&rows), [(lead, 0), (helper, 1), (site, 0), (film, 0)]);
         assert_eq!(rows[0].title, "Find old notes");
-        assert_eq!(rows[0].place, "notes");
-        assert_eq!(rows[3].place, "film");
+        assert_eq!(rows[0].place, "notes · This Machine");
+        assert_eq!(rows[3].place, "film · air");
         assert_eq!(rows[2].app, "codex");
+    }
+
+    #[test]
+    fn agents_name_their_machine_by_its_display_name_until_one_machine_is_picked() {
+        let (mut shell, attention, _) = working_agents();
+        shell.appearances.set_name(Some("core-air"), "Air");
+        shell.appearances.set_name(None, "Desk");
+        let rows = agents(&shell, &attention);
+        assert_eq!(
+            (rows[0].place.as_str(), rows[3].place.as_str()),
+            ("notes · Desk", "film · Air")
+        );
+        shell.filter = MachineFilter::Peer("core-air".into());
+        assert_eq!(agents(&shell, &attention)[0].place, "film");
     }
 
     #[test]
