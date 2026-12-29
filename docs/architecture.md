@@ -526,8 +526,15 @@ light. A top-level diagram may run wider than the column. Each keeps a minimum w
 `viewBox`, so a narrow pane scrolls it instead of shrinking its labels. After `PageUserScripts` applies a theme it calls `zenMarkdown.redraw()`,
 which draws again when those values changed. A block Mermaid cannot draw keeps its source, shows the
 error, and reaches `PageConsole` through the same handler. `PageSurface.settled` waits for
-`zenMarkdown.drawn()`, so a read after a load sees the diagrams, and `PageFolderReload` restores the
-scroll offset after it, since drawing changes the page's height.
+`zenMarkdown.drawn()`, so a read after a load sees the diagrams, and `PageReloadScroll` places the
+page again after it, since drawing changes the page's height.
+
+**A reload keeps the page and its panels where they are scrolled.** `PageSurface.reload` and a change in a served
+folder share `PageReloadScroll`. It reads the offsets when the reload's response arrives, just before WebKit leaves
+the old document, and places each area again as the new one grows, until 5 seconds after the load. A click, touch,
+wheel or key ends it, and an area something else moved is left there. A panel is matched by an id only it has, or by
+the tag and class of each element down to it, with like siblings told apart by how their text starts. A panel with no
+certain match is skipped. Panels in shadow roots and frames are not kept.
 
 **A served page takes the theme.** `PageTheme.variables` builds `--zen-*` CSS variables from
 `Theme.current` and the chrome's tokens, and `PageSurface.theme` holds them. A user script in the

@@ -78,7 +78,7 @@ public final class PageSurface: NSObject, ServedPage {
     let downloadSaver: PageDownloadSaver
     private(set) lazy var cover = PageCover(over: frame)
     let records = PageHistoryRecords()
-    let folderReload = PageFolderReload()
+    let reloadScroll = PageReloadScroll()
     private let elementCapture = PageElementCapture()
     private let drawTurns = PageDrawTurns()
     let tunnelLoads = PageTunnelLoads()
@@ -92,7 +92,7 @@ public final class PageSurface: NSObject, ServedPage {
     var isNavigating = false
     // The navigation a load, reload or history move started, so its cancel is told from one a later load replaced.
     var awaited: WKNavigation? {
-        didSet { folderReload.forget() }
+        didSet { reloadScroll.forget() }
     }
     private var loadWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var observations: [NSKeyValueObservation] = []
@@ -122,7 +122,6 @@ public final class PageSurface: NSObject, ServedPage {
         super.init()
         servedFolderSet.page = self
         sessionRestore.page = self
-        folderReload.page = self
         elementCapture.page = self
         servedHistory.page = self
         tunnelLoads.page = self
@@ -431,8 +430,14 @@ public final class PageSurface: NSObject, ServedPage {
         retryFailedLoad()
     }
 
-    /// Reloads the page when it shows a file in `folder` and restores its current scroll offset.
-    public func servedFolderChanged(_ folder: URL) { folderReload.folderChanged(folder) }
+    /// Reloads the page when it shows a file in `folder`, as `reload()` does.
+    public func servedFolderChanged(_ folder: URL) {
+        guard !hasEnded, !servedFolderSet.isServing, !tunnelLoads.isOpening, !coversCommittedPage,
+            let base = servedFolders[folder], let local = readyWebView?.url,
+            (tunnel?.remote(local) ?? local).absoluteString.hasPrefix(base.absoluteString)
+        else { return }
+        reloadShown()
+    }
 
     /// Loads the file the page shows at `folder`'s new `base`, with its history, since its URLs went with the old one.
     /// A page showing something else stays, and its history moves once Back or Forward reaches one of those URLs.
@@ -500,13 +505,14 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     /// A page on another machine asks its tunnel again first, since the forward ends with the machine's login. A site
-    /// found to have no favicon is asked again. After a failed load it retries the failed address.
+    /// found to have no favicon is asked again. After a failed load it retries the failed address. The page and its panels
+    /// stay where they are scrolled.
     public func reload() {
         guard failure?.url == nil else { return retryFailedLoad() }
-        reload(preservingScroll: nil)
+        reloadShown()
     }
 
-    func reload(preservingScroll offset: CGPoint?) {
+    private func reloadShown() {
         guard !cover.isLoading else { return }
         guard let made else {
             _ = webView
@@ -514,16 +520,17 @@ public final class PageSurface: NSObject, ServedPage {
         }
         clearFailure()
         isNavigating = true
+        let earlier = reloadScroll.pending
         awaited = nil
         faviconFinder.forgetMiss(for: faviconSite)
         if let tunnel, let url, PageAddress.isLoopback(url) {
             tunnelLoads.cancel()
-            tunnelLoads.open(URLRequest(url: url), through: tunnel, reloading: true, preservingScroll: offset)
+            tunnelLoads.open(URLRequest(url: url), through: tunnel, reloading: true, afterReload: earlier)
         } else if made.url == nil, let pendingURL {
             start(URLRequest(url: pendingURL), in: made)
         } else {
             awaited = made.reload()
-            if let awaited, let url = made.url, let offset { folderReload.keep(offset, for: awaited, at: url) }
+            if let awaited, let url = made.url { reloadScroll.expect(awaited, at: url, after: earlier) }
         }
     }
 
@@ -535,7 +542,7 @@ public final class PageSurface: NSObject, ServedPage {
 
     public func end() {
         hasEnded = true
-        folderReload.forget()
+        reloadScroll.forget()
         servedFolderSet.end()
         cover.end()
         made?.configuration.userContentController.removeAllScriptMessageHandlers()
@@ -676,7 +683,7 @@ public final class PageSurface: NSObject, ServedPage {
     ) {
         guard !servedFolderSet.isServing, !tunnelLoads.isOpening else { return }
         if isNavigating, let navigation, let awaited, navigation !== awaited { return }
-        folderReload.failed(navigation)
+        reloadScroll.failed(navigation)
         let error = error as NSError
         guard !Self.becameDownload(error) else { return }
         guard error.code != NSURLErrorCancelled else { return cancelled(navigation) }
