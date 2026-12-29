@@ -122,6 +122,10 @@ impl SplitView {
             .borrow()
             .canvas(self.root.width() as f64, self.root.height() as f64)
     }
+    pub fn resize(&self, page: &Page) {
+        self.layout.replace(Layout::from(page));
+        self.root.queue_allocate();
+    }
     pub fn update(&mut self, ui: &Rc<Window>, page: &Page, headers: bool) -> Result<(), String> {
         self.layout.replace(Layout::from(page));
         let (w, h) = self.layout.borrow().minimum();
@@ -181,6 +185,7 @@ fn collect(node: &PaneNode, items: &mut Vec<(i64, SplitAxis)>) {
 }
 fn divider(ui: &Rc<Window>, id: i64, axis: SplitAxis) -> gtk4::Box {
     let handle = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    handle.set_widget_name(&id.to_string());
     handle.add_css_class("divider");
     let vertical = axis == SplitAxis::Vertical;
     handle.set_cursor_from_name(Some(if vertical { "col-resize" } else { "row-resize" }));

@@ -34,17 +34,39 @@ pub fn settings(paths: &XdgPaths) -> io::Result<(GeneralConfig, TerminalTheme)> 
             let file = paths.config.join("themes").join(name);
             let text = match fs::read_to_string(&file) {
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                    fs::read_to_string(file.with_extension("ghostty"))?
+                    fs::read_to_string(file.with_extension("ghostty"))
                 }
-                result => result?,
+                result => result,
             };
-            TerminalTheme::parse(&text, &TerminalTheme::zen_ink())
+            match text {
+                Ok(text) => TerminalTheme::parse(&text, &TerminalTheme::zen_ink()),
+                Err(error) => {
+                    eprintln!("Theme {name}: {error}");
+                    TerminalTheme::zen_ink()
+                }
+            }
         }
     };
     Ok((config, theme))
 }
 
+pub fn empty() -> LayoutDocument {
+    LayoutDocument {
+        core: None,
+        workspaces: vec![],
+    }
+}
+
 pub trait LayoutStore {
+    fn initial(&self, restore: bool) -> LayoutDocument {
+        if !restore {
+            return empty();
+        }
+        self.load().unwrap_or_else(|error| {
+            eprintln!("Layout not restored: {error}");
+            empty()
+        })
+    }
     fn load(&self) -> io::Result<LayoutDocument>;
     fn save(&self, base: &LayoutDocument, mine: &LayoutDocument) -> io::Result<LayoutDocument>;
 }
@@ -53,10 +75,7 @@ impl LayoutStore for LocalStore {
     fn load(&self) -> io::Result<LayoutDocument> {
         match fs::read(self.0.join("layout.json")) {
             Ok(data) => LayoutDocument::decode(&data).map_err(io::Error::other),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(LayoutDocument {
-                core: None,
-                workspaces: vec![],
-            }),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(empty()),
             Err(e) => Err(e),
         }
     }

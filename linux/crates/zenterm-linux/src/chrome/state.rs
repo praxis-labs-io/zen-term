@@ -172,7 +172,12 @@ impl Page {
         }
     }
     pub fn resize(&mut self, split: i64, delta: f64, rect: PaneRect) {
-        let extent = |id| extent(&self.tree.root, id, rect);
+        let Some(frames) = self.tree.root.frames(rect, GAP) else {
+            return;
+        };
+        let mut spans = HashMap::new();
+        measure(&self.tree.root, &frames, &mut spans);
+        let extent = |id| spans.get(&id).copied();
         if let Some(shown) = self.tree.shown_split(split, GAP, extent)
             && let Some(tree) =
                 self.tree
@@ -203,7 +208,6 @@ impl Page {
                     return;
                 }
                 let id = mint();
-                self.terminals.insert(id, terminal(folder));
                 Some(tree.splitting(leaf, axis, id, mint(), false))
             }
             C::EqualizeAllPanes => tree.equalizing_all_runs(&mut mint),
@@ -258,31 +262,33 @@ impl Page {
         if let Some(next) = next
             && next.root.keeps_floors(rect.size(), GAP, &tree.root)
         {
+            self.terminals
+                .entry(next.focused_leaf)
+                .or_insert_with(|| terminal(folder));
             self.focus = next.focused_leaf;
             self.tree = next;
         }
     }
 }
 
-fn extent(node: &PaneNode, id: i64, rect: PaneRect) -> Option<f64> {
+fn measure(
+    node: &PaneNode,
+    frames: &std::collections::BTreeMap<i64, PaneRect>,
+    spans: &mut HashMap<i64, f64>,
+) -> PaneRect {
     match node {
-        PaneNode::Leaf(_) => None,
-        PaneNode::Split {
-            id: key,
-            axis,
-            a,
-            b,
-            ..
-        } => {
-            if *key == id {
-                Some(if *axis == SplitAxis::Vertical {
+        PaneNode::Leaf(id) => frames[id],
+        PaneNode::Split { id, axis, a, b, .. } => {
+            let rect = measure(a, frames, spans).union(measure(b, frames, spans));
+            spans.insert(
+                *id,
+                if *axis == SplitAxis::Vertical {
                     rect.width
                 } else {
                     rect.height
-                })
-            } else {
-                extent(a, id, rect).or_else(|| extent(b, id, rect))
-            }
+                },
+            );
+            rect
         }
     }
 }

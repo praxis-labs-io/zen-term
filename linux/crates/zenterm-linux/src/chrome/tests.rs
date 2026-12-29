@@ -144,6 +144,26 @@ fn divider_clamps_and_equalizes_in_both_axes() {
 }
 
 #[test]
+fn nested_drag_moves_only_the_selected_divider() {
+    let mut s = shell();
+    run(&mut s, C::SplitVertical);
+    run(&mut s, C::SplitHorizontal);
+    run(&mut s, C::SplitVertical);
+    let tree = &s.page().tree;
+    let first = tree.root.first_leaf();
+    let last = tree.focused_leaf;
+    let id = tree
+        .enclosing_split(last, zenterm_core::panes::SplitAxis::Vertical)
+        .unwrap()
+        .split;
+    let before = tree.root.frames(rect(), GAP).unwrap();
+    s.page_mut().resize(id, 20., rect());
+    let after = s.page().tree.root.frames(rect(), GAP).unwrap();
+    assert_eq!(before[&first], after[&first]);
+    assert!((after[&last].x - before[&last].x - 20.).abs() < 1e-8);
+}
+
+#[test]
 fn drawers_and_scratch_hide_without_closing_and_zoom_is_local() {
     let mut s = shell();
     let main = s.page().focus;
@@ -204,6 +224,10 @@ fn config_rebinds_base_keys_and_reloads_user_palette() {
     shortcut(&mut s, "ctrl+shift+1");
     assert_eq!(s.space().tabs.order().len(), 2);
     assert_eq!(shortcut(&mut s, "ctrl+shift+,"), Effect::Reload);
+    fs::remove_file(paths.config.join("themes/custom.ghostty")).unwrap();
+    let (cfg, theme) = settings(&paths).unwrap();
+    assert_eq!(cfg, s.config);
+    assert_eq!(theme, TerminalTheme::zen_ink());
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -254,8 +278,15 @@ fn layout_merges_independent_edits_and_refuses_to_overwrite_damage() {
     assert_eq!(tabs[0].name.as_deref(), Some("remote"));
     assert_eq!(tabs[1].name.as_deref(), Some("local"));
     assert_eq!(tabs[0].terminals().len(), 5);
+    let fresh = store.initial(false);
+    assert_eq!(fresh, empty);
+    let second = Shell::load(fresh.clone(), "/work".into());
+    let both = store.save(&fresh, &second.snapshot()).unwrap();
+    assert_eq!(both.workspaces.len(), 2);
+    assert!(both.workspaces.contains(&merged.workspaces[0]));
     let path = dir.join("layout.json");
     fs::write(&path, "bad").unwrap();
+    assert_eq!(store.initial(true), empty);
     assert!(store.save(&base, &merged).is_err());
     assert_eq!(fs::read_to_string(path).unwrap(), "bad");
     fs::remove_dir_all(dir).unwrap()

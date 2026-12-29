@@ -88,7 +88,7 @@ impl Window {
             paths.config = paths.state.join("config");
         }
         let store = LocalStore(paths.state.clone());
-        let base = store.load().map_err(|e| e.to_string())?;
+        let base = store.initial(app.windows().is_empty());
         let shell = Shell::load(
             base.clone(),
             glib::home_dir().to_string_lossy().into_owned(),
@@ -269,8 +269,25 @@ impl Window {
         menu.connect_closed(|m| m.unparent());
         menu.popup();
     }
+    fn cancel_rename(&self) {
+        if let Some(entry) = self.tools.first_child().and_downcast::<gtk4::Entry>() {
+            self.tools.remove(&entry);
+        }
+    }
     fn rename(self: &Rc<Self>, workspace: bool) {
+        self.cancel_rename();
         let entry = gtk4::Entry::new();
+        let shell = self.shell.borrow();
+        let current = if workspace {
+            shell.space().workspace.pinned_name.as_ref()
+        } else {
+            shell.page().tab.name.as_ref()
+        };
+        if let Some(name) = current {
+            entry.set_text(name);
+            entry.select_region(0, -1)
+        }
+        drop(shell);
         entry.set_placeholder_text(Some(if workspace {
             "Workspace name"
         } else {
@@ -353,6 +370,7 @@ impl Window {
         }
     }
     fn render(self: &Rc<Self>) -> Result<(), String> {
+        self.cancel_rename();
         let s = self.shell.borrow();
         self.nav(&s);
         let mut views = self.views.borrow_mut();
@@ -391,8 +409,9 @@ impl Window {
     }
     pub fn resize(self: &Rc<Self>, id: i64, delta: f64) {
         let rect = self.rect();
-        self.shell.borrow_mut().page_mut().resize(id, delta, rect);
-        self.refresh()
+        let mut shell = self.shell.borrow_mut();
+        shell.page_mut().resize(id, delta, rect);
+        self.views.borrow()[&shell.space().active()].resize(shell.page());
     }
     pub fn focus(self: &Rc<Self>, id: i64) {
         if self.shell.borrow().page().focus != id {
@@ -447,8 +466,7 @@ impl Window {
             let Some(ui) = weak.upgrade() else {
                 return glib::Propagation::Proceed;
             };
-            let action = chord(keys, code, flags)
-                .and_then(|key| ui.shell.borrow().keymap.lookup(&key).cloned());
+            let action = lookup(keys, code, flags, &ui.shell.borrow().keymap);
             if let Some(action) = action {
                 ui.run(action);
                 glib::Propagation::Stop
@@ -459,24 +477,43 @@ impl Window {
         window.add_controller(keys)
     }
 }
-fn chord(keys: &gtk4::EventControllerKey, code: u32, flags: gdk::ModifierType) -> Option<KeyChord> {
+fn lookup(
+    keys: &gtk4::EventControllerKey,
+    code: u32,
+    flags: gdk::ModifierType,
+    keymap: &zenterm_core::keymap::Keymap,
+) -> Option<Action> {
     use gdk::ModifierType as M;
     let event = keys.current_event()?.downcast::<gdk::KeyEvent>().ok()?;
-    let (base, _, _, _) =
-        keys.widget()?
-            .display()
-            .translate_key(code, M::empty(), event.layout() as i32)?;
+    let display = keys.widget()?.display();
+    let (base, _, _, _) = display.translate_key(code, M::empty(), event.layout() as i32)?;
     let key = match base.to_unicode() {
         Some(c) if !c.is_whitespace() && !c.is_control() => c.to_string(),
         _ => base.name()?.to_string(),
     };
-    KeyChord::new(
-        Modifiers {
-            ctrl: flags.contains(M::CONTROL_MASK),
-            shift: flags.contains(M::SHIFT_MASK),
-            alt: flags.contains(M::ALT_MASK),
-            super_key: flags.contains(M::SUPER_MASK),
-        },
-        &key,
-    )
+    let modifiers = Modifiers {
+        ctrl: flags.contains(M::CONTROL_MASK),
+        shift: flags.contains(M::SHIFT_MASK),
+        alt: flags.contains(M::ALT_MASK),
+        super_key: flags.contains(M::SUPER_MASK),
+    };
+    let chord = KeyChord::new(modifiers, &key)?;
+    if let Some(action) = keymap.lookup(&chord) {
+        return Some(action.clone());
+    }
+    if key.is_ascii() {
+        return None;
+    }
+    display
+        .map_keycode(code)?
+        .into_iter()
+        .find_map(|(position, value)| {
+            let c = value.to_unicode()?;
+            if position.level() != 0 || !c.is_ascii_graphic() {
+                return None;
+            }
+            keymap
+                .lookup(&KeyChord::new(modifiers, &c.to_string())?)
+                .cloned()
+        })
 }
