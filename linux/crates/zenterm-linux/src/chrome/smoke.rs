@@ -1,5 +1,8 @@
 use super::{
     Window,
+    attention::{AgentState, Update},
+    dnd::{BarDrop, Payload, Target},
+    notify::{Recorder, Sent},
     state::{Shell, Slot},
 };
 use gtk4::{glib, prelude::*};
@@ -11,6 +14,7 @@ use std::{
 use zenterm_core::{
     commands::CommandId as C,
     keymap::KeyAction,
+    panes::{Direction, PaneSlot},
     theme::{ZEN_INK_NAME, ZEN_PAPER_NAME},
 };
 use zenterm_ghostty::GhosttyWidget;
@@ -36,20 +40,41 @@ fn capture(window: &gtk4::ApplicationWindow, path: &str) -> Result<(), String> {
         .save_to_png(path)
         .map_err(|e| e.to_string())
 }
+fn role(dot: Option<gtk4::Box>) -> Option<&'static str> {
+    let dot = dot.filter(|dot| dot.is_mapped())?;
+    AgentState::ROLES
+        .into_iter()
+        .find(|role| dot.has_css_class(role))
+}
+fn pane_role(ui: &Window, pane: i64) -> Option<&'static str> {
+    let tab = ui.shell.borrow().space().active();
+    role(Some(ui.views.borrow()[&tab].panes[&pane].dot.clone()))
+}
+fn expect(what: &str, holds: bool) -> Result<(), String> {
+    if holds {
+        Ok(())
+    } else {
+        Err(format!("{what} failed"))
+    }
+}
 pub fn start(
     ui: Rc<Window>,
     window: gtk4::ApplicationWindow,
     path: String,
+    recorder: Rc<Recorder>,
     success: Rc<Cell<bool>>,
 ) {
     let start = Instant::now();
     let first = active(&ui);
     let mut stage = 0;
     let mut frames = 0;
+    let (mut left, mut right, mut home, mut away, mut remote) = (0, 0, 0, 0, 0);
+    let mut landing = None;
+    let mut blocker = "";
     glib::timeout_add_local(Duration::from_millis(100), move || {
         let mut step = || -> Result<bool, String> {
             if start.elapsed() > Duration::from_secs(15) {
-                return Err(format!("chrome smoke timed out at stage {stage}"));
+                return Err(format!("chrome smoke timed out at stage {stage}{blocker}"));
             }
             let widget = active(&ui);
             if !widget.is_mapped()
@@ -64,9 +89,12 @@ pub fn start(
             match stage {
                 0 => run(C::SplitVertical),
                 1 => {
-                    if widget == first || ui.shell.borrow().page().tree.leaf_ids().len() != 2 {
+                    let leaves = ui.shell.borrow().page().tree.leaf_ids();
+                    if widget == first || leaves.len() != 2 {
                         return Err("split missing".into());
                     }
+                    (left, right) = (leaves[0], leaves[1]);
+                    home = ui.shell.borrow().space().active();
                     frames = first.total_frames();
                     run(C::NewTab)
                 }
@@ -86,24 +114,161 @@ pub fn start(
                     {
                         return Ok(false);
                     }
+                    if !window.is_active() {
+                        blocker =
+                            ": the window is not active, so give the compositor's seat a keyboard";
+                        return Ok(false);
+                    }
+                    first.feed_output(b"\x1b]7501;state=done:app=agent\x07");
+                    widget.feed_output(b"\x1b]7501;state=working:app=agent\x07")
+                }
+                4 => {
+                    let attention = ui.attention.borrow();
+                    let shown = (attention.shown(left), attention.shown(right));
+                    if shown != (AgentState::Done, AgentState::Working) {
+                        return Ok(false);
+                    }
+                    drop(attention);
+                    expect(
+                        "unfocused done notice",
+                        *recorder.0.borrow() == [Sent::Notice(left)],
+                    )?;
+                    expect("done dot", pane_role(&ui, left) == Some("done"))?;
+                    expect("working dot", pane_role(&ui, right) == Some("working"))?;
+                    expect(
+                        "tab working",
+                        role(ui.dot_of(Some(home))) == Some("working"),
+                    )?;
+                    widget.feed_output(b"\x1b]7501;state=done:app=agent\x07");
+                    first.feed_output(b"\x1b]7501;state=blocked:kind=permission:app=agent\x07")
+                }
+                5 => {
+                    let attention = ui.attention.borrow();
+                    let shown = (attention.shown(left), attention.shown(right));
+                    if shown != (AgentState::Blocked, AgentState::Idle) {
+                        return Ok(false);
+                    }
+                    drop(attention);
+                    let sent = [Sent::Notice(left), Sent::Notice(left)];
+                    expect("focused done suppression", *recorder.0.borrow() == sent)?;
+                    expect("blocked dot", pane_role(&ui, left) == Some("blocked"))?;
+                    expect("idle dot", pane_role(&ui, right).is_none())?;
+                    expect(
+                        "tab blocked",
+                        role(ui.dot_of(Some(home))) == Some("blocked"),
+                    )?;
+                    ui.focus(left)
+                }
+                6 => {
+                    expect(
+                        "clear on focus",
+                        recorder.0.borrow().last() == Some(&Sent::Close(left)),
+                    )?;
+                    expect("read", !ui.attention.borrow().unread(left))?;
+                    let mut shell = ui.shell.borrow_mut();
+                    let space = &mut shell.spaces[0];
+                    away = *space.tabs.order().last().unwrap();
+                    let page = space.pages.get_mut(&away).unwrap();
+                    remote = page.focus;
+                    page.terminals.get_mut(&remote).unwrap().terminal = Some("smoke".into());
+                    drop(shell);
+                    let blocked = Update::server("blocked", "agent", "Approve?", "").unwrap();
+                    ui.server_status("smoke", blocked);
+                    let last = recorder.0.borrow().last().cloned();
+                    expect("background tab notice", last == Some(Sent::Notice(remote)))?
+                }
+                7 => {
+                    expect(
+                        "server tab blocked",
+                        role(ui.dot_of(Some(away))) == Some("blocked"),
+                    )?;
+                    expect(
+                        "workspace blocked",
+                        role(ui.dot_of(None)) == Some("blocked"),
+                    )?;
+                    ui.drag.set(Some(Payload::Pane(left)));
+                    let canvas = ui.rect();
+                    let hover = ui
+                        .hover(canvas.max_x() - 60., canvas.mid_y())
+                        .ok_or("no drop target")?;
+                    let side = Direction::Right;
+                    let edge = Target::Slot(PaneSlot::Edge { pane: right, side });
+                    expect("edge target", hover.target == edge && !hover.refused)?;
+                    landing = Some(hover.rect)
+                }
+                8 => {
+                    let tab = ui.shell.borrow().space().active();
+                    let drawn = ui.views.borrow()[&tab].marked().ok_or("no drop overlay")?;
+                    let want = landing.unwrap();
+                    let near = |a: f64, b: f64| (a - b).abs() <= 1.;
+                    let placed = near(drawn.x, want.x) && near(drawn.width, want.width);
+                    expect("overlay frame", placed && near(drawn.height, want.height))?;
+                    capture(&window, &path.replace(".png", "-drop.png"))?;
+                    let canvas = ui.rect();
+                    let dropped = ui.drop_pane(canvas.max_x() - 60., canvas.mid_y());
+                    let leaves = ui.shell.borrow().page().tree.leaf_ids();
+                    expect("pane drop", dropped && leaves == [right, left])?
+                }
+                9 => {
+                    let tab = ui.shell.borrow().space().active();
+                    let cleared = ui.views.borrow()[&tab].marked().is_none();
+                    expect("overlay cleanup", cleared && ui.drag.get().is_none())?;
+                    ui.drag.set(Some(Payload::Tab(home)));
+                    let gap = BarDrop::Reorder { tab: home, gap: 2 };
+                    expect("tab insertion", ui.bar_hover(Some(1e6)) == Some(gap))?;
+                    let moved = ui.bar_drop(1e6);
+                    let order = ui.shell.borrow().space().tabs.order().to_vec();
+                    expect("tab reorder", moved && order == [away, home])?;
+                    frames = first.total_frames();
+                    ui.drag.set(Some(Payload::Pane(left)));
+                    expect("pane to tab", ui.bar_drop(4.))?;
+                    first.feed_output(b"moved\r\n")
+                }
+                10 => {
+                    if !first.is_mapped()
+                        || first.total_frames() <= frames
+                        || !first
+                            .read_screen_text()
+                            .is_some_and(|s| s.contains("moved"))
+                    {
+                        return Ok(false);
+                    }
+                    let shell = ui.shell.borrow();
+                    let page = shell.page();
+                    let arrived = shell.space().active() == away && page.focus == left;
+                    expect(
+                        "pane moved",
+                        arrived && page.tree.leaf_ids() == [remote, left],
+                    )?;
+                    let sent = recorder.0.borrow();
+                    expect("clear on tab switch", sent.contains(&Sent::Close(remote)))?;
+                    let open = |pane| {
+                        let last = sent
+                            .iter()
+                            .rev()
+                            .find(|s| matches!(s, Sent::Notice(p) | Sent::Close(p) if *p == pane));
+                        matches!(last, Some(Sent::Notice(_)))
+                    };
+                    expect("no notice left open", !open(left) && !open(remote))?;
+                    drop((sent, shell));
                     ui.toggle(Slot::Left)
                 }
-                4 => ui.toggle(Slot::Right),
-                5 => ui.toggle(Slot::Scratch),
-                6 => {
+                11 => ui.toggle(Slot::Right),
+                12 => ui.toggle(Slot::Scratch),
+                13 => {
                     if ui.shell.borrow().page().shown != [true; 3] {
                         return Err("panels missing".into());
                     }
                     ui.theme(ZEN_PAPER_NAME)
                 }
-                7 => {
+                14 => {
                     if ui.shell.borrow().theme.is_dark {
                         return Err("Paper did not apply".into());
                     }
                     ui.theme(ZEN_INK_NAME);
                     ui.toggle(Slot::Scratch)
                 }
-                8 => {
+                15 => {
                     let mine = ui.shell.borrow().snapshot();
                     let saved = ui.store.save(&ui.base, &mine).map_err(|e| e.to_string())?;
                     let loaded = ui.store.load().map_err(|e| e.to_string())?;
@@ -115,9 +280,15 @@ pub fn start(
                     }
                     capture(&window, &path)?;
                     println!(
-                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} drawers=2 scratch=ok themes=paper,ink layout=roundtrip saved={path}",
+                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok themes=paper,ink layout=roundtrip saved={path}",
                         first.total_frames(),
-                        first.presented_dmabuf()
+                        first.presented_dmabuf(),
+                        recorder
+                            .0
+                            .borrow()
+                            .iter()
+                            .filter(|s| matches!(s, Sent::Notice(_)))
+                            .count()
                     );
                     return Ok(true);
                 }

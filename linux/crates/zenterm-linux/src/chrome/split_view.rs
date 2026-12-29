@@ -1,4 +1,5 @@
 use super::{
+    dnd::{self, Hover, Shape},
     pane_view::PaneView,
     state::{GAP, Page},
     window::Window,
@@ -9,12 +10,15 @@ use std::{
     collections::HashMap,
     rc::Rc,
 };
-use zenterm_core::panes::{PaneFloor, PaneNode, PaneRect, PaneTree, SplitAxis};
+use zenterm_core::panes::{PaneFloor, PaneNode, PaneRect, PaneSize, PaneTree, SplitAxis};
+
+const MARK: &str = "mark";
 
 struct Layout {
     tree: PaneTree,
     panels: [Option<i64>; 3],
     zoom: Option<i64>,
+    mark: Option<PaneRect>,
 }
 impl Layout {
     fn from(page: &Page) -> Self {
@@ -28,6 +32,7 @@ impl Layout {
             tree: page.tree.clone(),
             panels,
             zoom: page.zoom.then_some(page.focus),
+            mark: None,
         }
     }
     fn minimum(&self) -> (f64, f64) {
@@ -91,18 +96,26 @@ pub struct SplitView {
     pub panes: HashMap<i64, PaneView>,
     dividers: HashMap<i64, gtk4::Box>,
     layout: Rc<RefCell<Layout>>,
+    mark: gtk4::Label,
 }
 impl SplitView {
-    pub fn new(page: &Page) -> Self {
+    pub fn new(ui: &Rc<Window>, page: &Page) -> Self {
         let root = gtk4::Overlay::new();
         root.set_child(Some(&gtk4::Box::new(gtk4::Orientation::Vertical, 0)));
         let layout = Rc::new(RefCell::new(Layout::from(page)));
         let positions = layout.clone();
         root.connect_get_child_position(move |root, child| {
-            let id = child.widget_name().parse().ok()?;
-            let r = positions
-                .borrow()
-                .position(id, root.width() as f64, root.height() as f64)?;
+            let name = child.widget_name();
+            let layout = positions.borrow();
+            let r = if name == MARK {
+                layout.mark?
+            } else {
+                layout.position(
+                    name.parse().ok()?,
+                    root.width() as f64,
+                    root.height() as f64,
+                )?
+            };
             Some(gdk::Rectangle::new(
                 r.x.round() as i32,
                 r.y.round() as i32,
@@ -110,24 +123,84 @@ impl SplitView {
                 r.height.round() as i32,
             ))
         });
+        dnd::canvas_target(ui, &root);
+        let mark = gtk4::Label::new(None);
+        mark.set_widget_name(MARK);
+        mark.add_css_class("drop");
+        mark.set_can_target(false);
+        mark.set_visible(false);
+        root.add_overlay(&mark);
         Self {
             root,
             panes: HashMap::new(),
             dividers: HashMap::new(),
             layout,
+            mark,
         }
+    }
+    pub fn size(&self) -> PaneSize {
+        PaneSize {
+            width: self.root.width() as f64,
+            height: self.root.height() as f64,
+        }
+    }
+    pub fn mark(&self, hover: Option<&Hover>) {
+        self.layout.borrow_mut().mark = hover.map(|hover| hover.rect);
+        self.mark.set_visible(hover.is_some());
+        if let Some(hover) = hover {
+            self.mark.set_label(hover.label);
+            for (class, on) in [
+                ("line", hover.shape == Shape::Line),
+                ("refused", hover.refused),
+            ] {
+                if on {
+                    self.mark.add_css_class(class)
+                } else {
+                    self.mark.remove_css_class(class)
+                }
+            }
+            self.root.queue_allocate()
+        }
+    }
+    pub fn marked(&self) -> Option<PaneRect> {
+        let mark = &self.mark;
+        let bounds = mark
+            .compute_bounds(&self.root)
+            .filter(|_| mark.is_mapped())?;
+        Some(PaneRect::new(
+            bounds.x().into(),
+            bounds.y().into(),
+            bounds.width().into(),
+            bounds.height().into(),
+        ))
+    }
+    pub fn release(&mut self, id: i64) -> Option<PaneView> {
+        let view = self.panes.remove(&id)?;
+        self.root.remove_overlay(&view.card);
+        Some(view)
+    }
+    pub fn adopt(&mut self, view: PaneView) {
+        self.root.add_overlay(&view.card);
+        self.panes.insert(view.id, view);
     }
     pub fn canvas(&self) -> PaneRect {
         self.layout
             .borrow()
             .canvas(self.root.width() as f64, self.root.height() as f64)
     }
+    fn arrange(&self, page: &Page) {
+        let mark = self.layout.borrow().mark;
+        self.layout.replace(Layout {
+            mark,
+            ..Layout::from(page)
+        });
+    }
     pub fn resize(&self, page: &Page) {
-        self.layout.replace(Layout::from(page));
+        self.arrange(page);
         self.root.queue_allocate();
     }
     pub fn update(&mut self, ui: &Rc<Window>, page: &Page, headers: bool) -> Result<(), String> {
-        self.layout.replace(Layout::from(page));
+        self.arrange(page);
         let (w, h) = self.layout.borrow().minimum();
         self.root.set_size_request(w as i32, h as i32);
         self.panes.retain(|id, view| {
@@ -172,6 +245,7 @@ impl SplitView {
                 .card
                 .insert_before(&self.root, None::<&gtk4::Widget>);
         }
+        self.mark.insert_before(&self.root, None::<&gtk4::Widget>);
         self.root.queue_allocate();
         Ok(())
     }
