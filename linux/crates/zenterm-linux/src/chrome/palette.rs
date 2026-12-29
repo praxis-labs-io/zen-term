@@ -12,13 +12,13 @@ use zenterm_core::{
     commands::CommandId as C,
     keymap::{KeyAction, KeyChord, Keymap, SCRATCH_FLOAT_ID},
     theme::{ZEN_INK_NAME, ZEN_PAPER_NAME},
+    tokens::{Modal, Spacing},
 };
 
-// The Mac's `ChromeMetrics.Modal.palette` and the tallest the list grows before it scrolls.
-const WIDTH: i32 = 560;
+// Taller than the Mac's `PaletteOverlay.maxListHeight` of 320.
 const LIST_HEIGHT: i32 = 360;
 // The least room the card leaves on each side of a narrow window.
-const INSET: i32 = 16;
+const INSET: i32 = Spacing::S16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -522,7 +522,7 @@ impl Palette {
         card.set_halign(gtk4::Align::Center);
         card.set_valign(gtk4::Align::Start);
         layer.append(&card);
-        let search = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let search = gtk4::Box::new(gtk4::Orientation::Horizontal, Spacing::S8);
         search.add_css_class("search");
         search.append(&gtk4::Image::from_icon_name("zen-search-symbolic"));
         let entry = gtk4::Entry::new();
@@ -632,7 +632,7 @@ impl Palette {
 }
 
 fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
-    let content = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let content = gtk4::Box::new(gtk4::Orientation::Horizontal, Spacing::S8);
     match item.icon {
         Some(icon) => content.append(&gtk4::Image::from_icon_name(icon)),
         None => {
@@ -741,10 +741,10 @@ pub fn toggle(ui: &Rc<Window>, kind: Kind) {
     palette.entry.set_placeholder_text(Some(kind.placeholder()));
     palette.entry.set_text("");
     let host = palette.layer.parent();
-    let (width, height) = host.map_or((WIDTH, 0), |w| (w.width(), w.height()));
+    let (width, height) = host.map_or((Modal::PALETTE, 0), |w| (w.width(), w.height()));
     palette
         .card
-        .set_width_request(WIDTH.min(width - 2 * INSET).max(0));
+        .set_width_request(Modal::PALETTE.min(width - 2 * INSET).max(0));
     palette.card.set_margin_top((height / 6).max(INSET));
     palette.render(ui);
     palette.layer.set_visible(true);
