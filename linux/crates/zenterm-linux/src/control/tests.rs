@@ -71,6 +71,28 @@ fn a_dead_socket_is_replaced_and_a_live_one_kept() {
 }
 
 #[test]
+fn a_named_socket_leaves_its_folder_mode_alone() {
+    let dir = scratch();
+    let shared = dir.join("shared");
+    fs::create_dir_all(&shared).unwrap();
+    fs::set_permissions(&shared, fs::Permissions::from_mode(0o755)).unwrap();
+    let paths = XdgPaths {
+        config: dir.join("config"),
+        state: dir.join("state"),
+        runtime: dir.join("zen-term"),
+    };
+    let named = SocketChoice::Path(shared.join("ctl.sock"));
+    let bound = socket::listen(&named, &paths, socket::own_uid(), 1).unwrap();
+    assert_eq!(fs::metadata(&shared).unwrap().mode() & 0o777, 0o755);
+    assert_eq!(fs::metadata(&bound.path).unwrap().mode() & 0o777, 0o600);
+    let fresh = SocketChoice::Path(dir.join("new/ctl.sock"));
+    let made = socket::listen(&fresh, &paths, socket::own_uid(), 1).unwrap();
+    assert_eq!(fs::metadata(dir.join("new")).unwrap().mode() & 0o777, 0o700);
+    drop((bound, made));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn a_file_in_the_socket_place_is_not_removed() {
     let dir = scratch();
     fs::create_dir_all(&dir).unwrap();
@@ -538,6 +560,31 @@ fn a_drawer_starts_its_terminal_once() {
     let panes = tabs(&rig.view())[0]["panes"].clone();
     assert_eq!(panes[1]["drawer"], "right");
     assert_eq!(rig.server.runs.lock().unwrap().len(), 1);
+    let close = rig.refused("pane.close", json!({"pane": opened["pane"]}));
+    assert_eq!(close["code"], "bad_request");
+    assert_eq!(
+        close["message"],
+        format!(
+            "Pane {} is a drawer, which pane.close leaves open.",
+            opened["pane"]
+        )
+    );
+    assert_eq!(tabs(&rig.view())[0]["panes"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn closing_scratch_ends_its_terminal() {
+    let mut rig = Rig::new();
+    let opened = rig.ok("pane.scratch", json!({}));
+    assert_eq!(tabs(&rig.view())[0]["panes"].as_array().unwrap().len(), 2);
+    rig.ok("pane.close", json!({"pane": opened["pane"]}));
+    assert_eq!(tabs(&rig.view())[0]["panes"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        *rig.server.kills.lock().unwrap(),
+        vec![opened["address"].as_str().unwrap().to_string()]
+    );
+    let again = rig.ok("pane.scratch", json!({}));
+    assert_ne!(again["address"], opened["address"]);
 }
 
 #[test]
@@ -549,12 +596,12 @@ fn an_action_runs_like_its_shortcut() {
     )));
     let missing = rig.refused("action", json!({"name": "explode"}));
     assert_eq!(missing["code"], "not_found");
-    assert!(
-        missing["message"]
-            .as_str()
-            .unwrap()
-            .contains("split_vertical")
-    );
+    let listed = missing["message"].as_str().unwrap();
+    assert!(listed.contains("split_vertical"), "{listed}");
+    assert!(!listed.contains("open_settings"), "{listed}");
+    let pending = rig.refused("action", json!({"name": "open_settings"}));
+    assert_eq!(pending["code"], "refused");
+    assert_eq!(rig.world.lock().unwrap().changes.len(), 1);
 }
 
 #[test]

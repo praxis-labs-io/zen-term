@@ -4,7 +4,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use zenterm_core::{
-    commands::CommandId as C,
+    commands::{CommandId as C, LinuxParity},
     control::{
         ControlAddress, ControlError, ControlErrorCode as Code, ControlErrorDetails,
         ControlRequest, Drawer, PaneAddress, PaneArrangement, PaneBoundsResult, PaneDirection,
@@ -54,7 +54,7 @@ fn select(sc: &mut Scene, at: At) {
     sc.shell.spaces[at.space].tabs.select(at.tab);
 }
 
-fn shown(sc: &mut Scene, at: At, present: bool) {
+pub fn shown(sc: &mut Scene, at: At, present: bool) {
     select(sc, at);
     let page = sc.page_mut(at.space, at.tab);
     if let Some(slot) = page.slot(at.pane) {
@@ -462,19 +462,19 @@ pub fn pane_close(
             .is_some_and(|p| Some(p) == token)
     });
     let spared = if parented { vec![at.pane] } else { vec![] };
-    if let Some(slot) = sc.page(at).slot(at.pane) {
-        if req.args.dry_run != Some(true) {
-            let page = sc.page_mut(at.space, at.tab);
-            page.shown[slot as usize] = false;
-            if page.focus == at.pane {
-                page.focus = page.tree.focused_leaf;
-            }
-            sc.changes.push(Change::Render);
-        }
-        return Done::empty();
+    let slot = sc.page(at).slot(at.pane);
+    if slot.is_some_and(|s| s != Slot::Scratch) {
+        let (token, _) = sc.binding(sc.page(at), at.pane);
+        return Err(error(
+            Code::BadRequest,
+            format!(
+                "Pane {} is a drawer, which pane.close leaves open.",
+                token.unwrap_or(at.pane)
+            ),
+        ));
     }
     let page = sc.page(at);
-    if page.tree.leaf_ids().len() == 1 {
+    if slot.is_none() && page.tree.leaf_ids().len() == 1 {
         return close_tab(sc, req, facts, at.space, at.tab, &spared);
     }
     if req.args.force != Some(true)
@@ -487,7 +487,10 @@ pub fn pane_close(
     }
     let kill = release(sc, &[at]);
     let page = sc.page_mut(at.space, at.tab);
-    if let Some(tree) = page.tree.closing(at.pane) {
+    if let Some(slot) = slot {
+        page.panels[slot as usize] = None;
+        page.shown[slot as usize] = false;
+    } else if let Some(tree) = page.tree.closing(at.pane) {
         page.tree = tree;
     }
     page.terminals.remove(&at.pane);
@@ -704,7 +707,11 @@ pub fn pane_resize(
 pub fn action(sc: &mut Scene, req: &ControlRequest, _: &Terminals) -> Result<Done, ControlError> {
     let name = required(req.args.name.as_ref(), "name", "action")?;
     let Some(action) = KeyAction::parse(name) else {
-        let names: Vec<_> = C::ALL.iter().map(|c| c.action_token()).collect();
+        let names: Vec<_> = C::ALL
+            .iter()
+            .filter(|c| c.linux_parity() == LinuxParity::Shipped)
+            .map(|c| c.action_token())
+            .collect();
         return Err(error(
             Code::NotFound,
             format!(
@@ -713,6 +720,15 @@ pub fn action(sc: &mut Scene, req: &ControlRequest, _: &Terminals) -> Result<Don
             ),
         ));
     };
+    if action
+        .command_id()
+        .is_some_and(|c| c.linux_parity() != LinuxParity::Shipped)
+    {
+        return Err(error(
+            Code::Refused,
+            format!("ZenTerm for Linux does not have {name} yet."),
+        ));
+    }
     sc.changes.push(Change::Run(action));
     Done::empty()
 }

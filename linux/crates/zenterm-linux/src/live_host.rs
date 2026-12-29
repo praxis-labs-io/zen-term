@@ -52,6 +52,7 @@ struct Inner {
     labeled: HashMap<String, i64>,
     window: RefCell<Weak<Window>>,
     panes: RefCell<HashMap<i64, Mounted>>,
+    held: RefCell<HashMap<i64, String>>,
 }
 
 thread_local! {
@@ -137,10 +138,7 @@ impl Inner {
         let client = self.client.clone();
         std::thread::spawn(move || match client.run(&request) {
             Ok(started) => on_gtk(move |inner| inner.started(id, token, started.address)),
-            Err(e) => {
-                eprintln!("starting a shell: {e}");
-                on_gtk(move |inner| inner.ended(id));
-            }
+            Err(e) => eprintln!("pane {id}: its shell did not start: {e}"),
         });
     }
 
@@ -154,6 +152,7 @@ impl Inner {
     }
 
     fn ended(self: &Rc<Self>, id: i64) {
+        self.held.borrow_mut().remove(&id);
         if self.panes.borrow_mut().remove(&id).is_none() {
             return;
         }
@@ -258,27 +257,31 @@ impl PaneHost for LiveHost {
     }
 
     fn rendered(&self, shell: &Shell) {
-        let live: HashSet<i64> = shell
+        let live: HashMap<i64, Option<String>> = shell
             .spaces
             .iter()
-            .flat_map(|s| s.pages.values().flat_map(|p| p.terminals.keys().copied()))
+            .flat_map(|s| s.pages.values())
+            .flat_map(|p| p.terminals.iter().map(|(&id, t)| (id, t.terminal.clone())))
             .collect();
-        let gone: Vec<i64> = self
-            .0
-            .panes
-            .borrow()
+        let mut panes = self.0.panes.borrow_mut();
+        let mut held = self.0.held.borrow_mut();
+        let gone: HashSet<i64> = held
             .keys()
-            .filter(|id| !live.contains(id))
+            .chain(panes.keys())
+            .filter(|id| !live.contains_key(id))
             .copied()
             .collect();
         for id in gone {
-            let mounted = self.0.panes.borrow_mut().remove(&id);
-            if let Some(Mounted {
-                address: Some(address),
-                ..
-            }) = mounted
-            {
+            let mounted = panes.remove(&id).and_then(|m| m.address);
+            if let Some(address) = mounted.or(held.remove(&id)) {
                 self.0.end(address, true);
+            }
+            held.remove(&id);
+        }
+        for (id, address) in live {
+            let address = address.or_else(|| panes.get(&id).and_then(|m| m.address.clone()));
+            if let Some(address) = address {
+                held.insert(id, address);
             }
         }
     }
@@ -308,6 +311,7 @@ fn enter(ui: &Rc<Window>, inner: &Rc<Inner>, work: &mut dyn FnMut(&mut Scene)) {
         match change {
             Change::Release(id) => {
                 inner.panes.borrow_mut().remove(&id);
+                inner.held.borrow_mut().remove(&id);
             }
             Change::Render => render = true,
             Change::Present => ui.present(),
@@ -330,7 +334,6 @@ impl Stage for LiveStage {
     }
 }
 
-/// zen-server's calls for the control socket.
 struct ClientServer(ServerClient);
 impl Server for ClientServer {
     fn terminals(&self) -> Result<Vec<Value>, String> {
@@ -518,6 +521,7 @@ pub fn run(options: Options) -> glib::ExitCode {
             labeled: labeled.clone(),
             window: RefCell::default(),
             panes: RefCell::default(),
+            held: RefCell::default(),
         });
         LIVE.with_borrow_mut(|live| *live = Rc::downgrade(&inner));
         let paths = store::paths();

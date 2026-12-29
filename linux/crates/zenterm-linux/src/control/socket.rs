@@ -111,7 +111,10 @@ pub fn listen(
     match choice {
         SocketChoice::Path(path) => {
             if let Some(folder) = path.parent().filter(|f| !f.as_os_str().is_empty()) {
-                private_folder(folder, uid)?;
+                DirBuilder::new()
+                    .recursive(true)
+                    .mode(0o700)
+                    .create(folder)?;
             }
             bind(path)
         }

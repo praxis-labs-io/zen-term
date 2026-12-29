@@ -14,12 +14,14 @@ use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 use zenterm_core::control::{ControlError, ControlErrorCode, ControlWire};
 
 const IDLE: Duration = Duration::from_secs(30);
+const ACCEPT_RETRY: Duration = Duration::from_millis(100);
 
 /// What the GTK thread lends a control command: the shell as a scene, with its changes applied afterward.
 pub trait Stage {
@@ -45,9 +47,11 @@ impl Main for GtkMain {
         work: Box<dyn FnOnce(&mut Scene) -> R + Send>,
     ) -> Result<R, ControlError> {
         let (tx, rx) = mpsc::channel();
+        let abandoned = Arc::new(AtomicBool::new(false));
+        let gave_up = abandoned.clone();
         gtk4::glib::MainContext::default().invoke(move || {
             let stage = STAGE.with_borrow(Clone::clone);
-            let Some(stage) = stage else {
+            let Some(stage) = stage.filter(|_| !gave_up.load(Ordering::SeqCst)) else {
                 return;
             };
             let mut work = Some(work);
@@ -58,13 +62,17 @@ impl Main for GtkMain {
             });
         });
         rx.recv_timeout(Duration::from_secs(ControlWire::LONGEST_REPLY_WAIT as u64))
-            .map_err(|_| ControlError::new(ControlErrorCode::Failed, "The window did not answer."))
+            .map_err(|_| {
+                abandoned.store(true, Ordering::SeqCst);
+                ControlError::new(ControlErrorCode::Failed, "The window did not answer.")
+            })
     }
 }
 
 /// Answers connections on `listener` until `close`, each on a thread of its own.
 pub struct Listener {
-    fd: i32,
+    listener: Arc<UnixListener>,
+    closing: Arc<AtomicBool>,
     thread: Option<thread::JoinHandle<()>>,
 }
 
@@ -74,12 +82,25 @@ impl Listener {
         handler: Arc<Handler<S, M>>,
         uid: u32,
     ) -> Self {
-        let fd = listener.as_raw_fd();
+        let listener = Arc::new(listener);
+        let closing = Arc::new(AtomicBool::new(false));
+        let accepting = listener.clone();
+        let closed = closing.clone();
         let thread = thread::Builder::new()
             .name("zen-control".to_string())
             .spawn(move || {
-                for stream in listener.incoming() {
-                    let Ok(stream) = stream else { break };
+                for stream in accepting.incoming() {
+                    if closed.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    let stream = match stream {
+                        Ok(stream) => stream,
+                        Err(e) => {
+                            eprintln!("control socket: {e}");
+                            thread::sleep(ACCEPT_RETRY);
+                            continue;
+                        }
+                    };
                     if socket::peer_uid(&stream) != Some(uid) {
                         continue;
                     }
@@ -91,14 +112,16 @@ impl Listener {
             })
             .expect("spawn the control socket thread");
         Self {
-            fd,
+            listener,
+            closing,
             thread: Some(thread),
         }
     }
 
     /// Stops accepting and waits for the accept thread to end.
     pub fn close(&mut self) {
-        unsafe { libc::shutdown(self.fd, libc::SHUT_RDWR) };
+        self.closing.store(true, Ordering::SeqCst);
+        unsafe { libc::shutdown(self.listener.as_raw_fd(), libc::SHUT_RDWR) };
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }

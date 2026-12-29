@@ -1,5 +1,5 @@
 use super::ops::{self, Done, Terminals};
-use super::scene::{Change, Facts, Scene, error};
+use super::scene::{Facts, Scene, error};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
@@ -221,13 +221,7 @@ impl<S: Server, M: Main> Handler<S, M> {
             let (token, address) = self.main.call(Box::new(move |sc| {
                 let shown = sc.binding(sc.page(at), at.pane);
                 if focus {
-                    let page = sc.page_mut(at.space, at.tab);
-                    page.shown[target.slot as usize] = true;
-                    page.focus(at.pane);
-                    sc.shell.selected = at.space;
-                    sc.shell.spaces[at.space].tabs.select(at.tab);
-                    sc.changes.push(Change::Render);
-                    sc.changes.push(Change::Present);
+                    ops::shown(sc, at, true);
                 }
                 shown
             }))?;
