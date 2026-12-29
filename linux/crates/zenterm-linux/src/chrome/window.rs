@@ -1,5 +1,8 @@
 use super::{
+    attention::{AgentState, AttentionTracker, Change, Signal, Update},
     css,
+    dnd::{self, Payload},
+    notify::{DesktopNotifier, NotificationSink, Recorder},
     pane_view::{PaneHost, Preview},
     split_view::SplitView,
     state::{Effect, Shell, Slot},
@@ -35,11 +38,47 @@ pub struct Window {
     pub paths: XdgPaths,
     stack: gtk4::Stack,
     sidebar: gtk4::Box,
-    bar: gtk4::Box,
     body: gtk4::Box,
     tools: gtk4::Box,
     provider: gtk4::CssProvider,
     scope: String,
+    pub attention: RefCell<AttentionTracker>,
+    pub drag: Cell<Option<Payload>>,
+    pub(super) bar: gtk4::Box,
+    notifier: Rc<dyn NotificationSink>,
+    dots: RefCell<Vec<(Scope, gtk4::Box)>>,
+    seen_tab: Cell<Option<i64>>,
+}
+
+#[derive(Clone, Copy)]
+enum Scope {
+    Workspace(usize),
+    Tab(i64),
+}
+
+pub fn dot() -> gtk4::Box {
+    let dot = gtk4::Box::new(Horizontal, 0);
+    dot.add_css_class("dot");
+    dot.set_valign(gtk4::Align::Center);
+    dot.set_visible(false);
+    dot
+}
+fn paint(dot: &gtk4::Box, state: AgentState) {
+    for role in AgentState::ROLES {
+        dot.remove_css_class(role)
+    }
+    if let Some(role) = state.role() {
+        dot.add_css_class(role)
+    }
+    dot.set_visible(state.role().is_some())
+}
+fn marked(button: &gtk4::Button, text: &str) -> gtk4::Box {
+    let row = gtk4::Box::new(Horizontal, 6);
+    let dot = dot();
+    row.append(&dot);
+    row.append(&gtk4::Label::new(Some(text)));
+    button.set_child(Some(&row));
+    dot
 }
 
 pub fn button(
@@ -88,9 +127,10 @@ impl Window {
             paths.config = paths.state.join("config");
         }
         let store = std::sync::Arc::new(LocalStore(paths.state.clone()));
-        let ui = Self::build(app, Box::new(Preview), store, paths)?;
-        if let Some(path) = smoke {
-            super::smoke::start(ui.clone(), ui.window(), path, success);
+        let recorder = smoke.is_some().then(|| Rc::new(Recorder::default()));
+        let ui = Self::build(app, Box::new(Preview), store, paths, recorder.clone())?;
+        if let (Some(path), Some(recorder)) = (smoke, recorder) {
+            super::smoke::start(ui.clone(), ui.window(), path, recorder, success);
             return Ok(());
         }
         success.set(true);
@@ -104,7 +144,7 @@ impl Window {
         store: std::sync::Arc<dyn LayoutStore + Send + Sync>,
         paths: XdgPaths,
     ) -> Result<Rc<Self>, String> {
-        let ui = Self::build(app, host, store, paths)?;
+        let ui = Self::build(app, host, store, paths, None)?;
         ui.save_on_close();
         Ok(ui)
     }
@@ -113,6 +153,7 @@ impl Window {
         host: Box<dyn PaneHost>,
         store: std::sync::Arc<dyn LayoutStore + Send + Sync>,
         paths: XdgPaths,
+        recorder: Option<Rc<Recorder>>,
     ) -> Result<Rc<Self>, String> {
         let base = store.initial(app.windows().is_empty());
         let shell = Shell::load(
@@ -152,7 +193,7 @@ impl Window {
         tools.add_css_class("bar");
         body.append(&tools);
         let bar = gtk4::Box::new(Horizontal, 2);
-        let ui = Rc::new(Self {
+        let ui = Rc::new_cyclic(|weak: &std::rc::Weak<Self>| Self {
             window: window.downgrade(),
             shell: RefCell::new(shell),
             views: RefCell::new(HashMap::new()),
@@ -167,6 +208,27 @@ impl Window {
             tools,
             provider,
             scope,
+            attention: RefCell::default(),
+            drag: Cell::new(None),
+            notifier: match &recorder {
+                Some(recorder) => recorder.clone(),
+                None => {
+                    let weak = weak.clone();
+                    Rc::new(DesktopNotifier::new(app.upcast_ref(), move |pane| {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.reveal(pane)
+                        }
+                    }))
+                }
+            },
+            dots: RefCell::default(),
+            seen_tab: Cell::new(None),
+        });
+        let weak = Rc::downgrade(&ui);
+        window.connect_is_active_notify(move |_| {
+            if let Some(ui) = weak.upgrade() {
+                ui.see()
+            }
         });
         ui.toolbar();
         ui.keys(&window);
@@ -181,6 +243,9 @@ impl Window {
         let display = gtk4::prelude::WidgetExt::display(&self.window());
         self.window().connect_close_request(move |_| {
             gtk4::style_context_remove_provider_for_display(&display, &ui.provider);
+            for pane in ui.attention.borrow_mut().retain(|_| false) {
+                ui.notifier.close(pane)
+            }
             let doc = ui.shell.borrow().snapshot();
             let base = ui.base.clone();
             let store = ui.store.clone();
@@ -237,6 +302,7 @@ impl Window {
         self.tools
             .append(&self.command("☰", "Toggle sidebar", C::ToggleSidebar));
         self.tools.append(&scroll(&self.bar, true));
+        dnd::bar_target(self, &self.bar);
         for (label, tip, cmd) in [
             ("+", "New tab", C::NewTab),
             ("◧", "Toggle left drawer", C::ToggleBottomDrawer),
@@ -349,6 +415,8 @@ impl Window {
         self.sidebar.set_visible(s.sidebar);
         clear(&self.sidebar);
         clear(&self.bar);
+        let mut dots = self.dots.borrow_mut();
+        dots.clear();
         let list = gtk4::Box::new(Vertical, 2);
         self.sidebar
             .append(&self.command("+  New Workspace", "New workspace", C::NewWorkspace));
@@ -365,6 +433,7 @@ impl Window {
                 ui.shell.borrow_mut().selected = i;
                 ui.refresh()
             });
+            dots.push((Scope::Workspace(i), marked(&row, &label)));
             if i == s.selected {
                 row.add_css_class("current")
             }
@@ -394,6 +463,9 @@ impl Window {
             if id == space.active() {
                 tab.add_css_class("current")
             }
+            tab.set_widget_name(&id.to_string());
+            dots.push((Scope::Tab(id), marked(&tab, &name)));
+            dnd::source(self, &tab, Payload::Tab(id));
             self.bar.append(&tab);
         }
     }
@@ -410,16 +482,131 @@ impl Window {
             keep
         });
         let page = s.page();
-        let view = views.entry(s.space().active()).or_insert_with(|| {
-            let view = SplitView::new(page);
-            self.stack.add_child(&view.root);
-            view
-        });
+        let view = self.view(&mut views, s.space().active(), page);
         view.update(self, page, s.config.pane_headers)?;
         self.stack.set_visible_child(&view.root);
         drop(views);
         self.host.rendered(&s);
+        drop(s);
+        let stale = match self.drag.get() {
+            Some(Payload::Pane(pane)) => !self.shell.borrow().page().draggable(pane),
+            Some(Payload::Tab(_)) => true,
+            None => false,
+        };
+        if stale {
+            self.end_drag()
+        }
+        self.see();
         Ok(())
+    }
+    pub(super) fn view<'a>(
+        self: &Rc<Self>,
+        views: &'a mut HashMap<i64, SplitView>,
+        tab: i64,
+        page: &super::state::Page,
+    ) -> &'a mut SplitView {
+        views.entry(tab).or_insert_with(|| {
+            let view = SplitView::new(self, page);
+            self.stack.add_child(&view.root);
+            view
+        })
+    }
+    fn signal(&self, change: Change) {
+        match change.signal {
+            Some(Signal::Notify(notice)) => self.notifier.notify(&notice),
+            Some(Signal::Close(pane)) => self.notifier.close(pane),
+            None => (),
+        }
+    }
+    fn see(&self) {
+        let shell = self.shell.borrow();
+        let mut attention = self.attention.borrow_mut();
+        for pane in attention.retain(|pane| shell.holds(pane)) {
+            self.notifier.close(pane)
+        }
+        if self.window.upgrade().is_some_and(|w| w.is_active()) {
+            let tab = shell.space().active();
+            let page = shell.page();
+            let arrived = self.seen_tab.replace(Some(tab)) != Some(tab);
+            for &pane in page.terminals.keys() {
+                if pane == page.focus || (arrived && page.visible(pane)) {
+                    self.signal(attention.see(pane))
+                }
+            }
+        }
+        drop((attention, shell));
+        self.marks()
+    }
+    fn marks(&self) {
+        let shell = self.shell.borrow();
+        let attention = self.attention.borrow();
+        for (scope, dot) in self.dots.borrow().iter() {
+            let pages = match *scope {
+                Scope::Workspace(index) => {
+                    shell.spaces.get(index).map(|s| s.pages.values().collect())
+                }
+                Scope::Tab(tab) => shell.space().pages.get(&tab).map(|page| vec![page]),
+            };
+            let panes = pages
+                .into_iter()
+                .flatten()
+                .flat_map(|page| page.terminals.keys().copied());
+            paint(dot, attention.aggregate(panes))
+        }
+        for view in self.views.borrow().values() {
+            for pane in view.panes.values() {
+                paint(&pane.dot, attention.shown(pane.id));
+                pane.dot
+                    .set_tooltip_text(attention.caption(pane.id).as_deref())
+            }
+        }
+    }
+    pub fn dot_of(&self, tab: Option<i64>) -> Option<gtk4::Box> {
+        let selected = self.shell.borrow().selected;
+        let dots = self.dots.borrow();
+        let mut dots = dots.iter();
+        dots.find_map(|(scope, dot)| match (*scope, tab) {
+            (Scope::Tab(id), Some(tab)) if id == tab => Some(dot.clone()),
+            (Scope::Workspace(index), None) if index == selected => Some(dot.clone()),
+            _ => None,
+        })
+    }
+    pub fn status(&self, pane: i64, update: Update) {
+        let active = self.window.upgrade().is_some_and(|w| w.is_active());
+        let watched = active && self.shell.borrow().page().focus == pane;
+        let change = self.attention.borrow_mut().ingest(pane, update, watched);
+        let shown = change.shown;
+        self.signal(change);
+        if shown {
+            return self.marks();
+        }
+        let caption = self.attention.borrow().caption(pane);
+        for view in self.views.borrow().values() {
+            if let Some(view) = view.panes.get(&pane) {
+                view.dot.set_tooltip_text(caption.as_deref())
+            }
+        }
+    }
+    pub fn server_status(&self, address: &str, update: Update) {
+        let pane = self.shell.borrow().pane_at(address);
+        if let Some(pane) = pane {
+            self.status(pane, update)
+        }
+    }
+    pub fn reveal(self: &Rc<Self>, pane: i64) {
+        if !self.shell.borrow_mut().reveal(pane) {
+            return;
+        }
+        self.window().present();
+        let change = self.attention.borrow_mut().see(pane);
+        self.signal(change);
+        self.refresh()
+    }
+    pub fn hide(self: &Rc<Self>, pane: i64) {
+        let slot = self.shell.borrow().page().slot(pane);
+        if let Some(slot) = slot {
+            self.toggle(slot)
+        }
     }
     fn grab(&self) {
         let s = self.shell.borrow();

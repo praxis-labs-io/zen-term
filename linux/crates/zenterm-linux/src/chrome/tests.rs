@@ -1,4 +1,5 @@
 use super::{
+    dnd::{BAR, BarDrop, Chip, Payload, REACH, Shape, Target, bar_drop},
     state::{Effect, GAP, Shell, Slot},
     store::{LayoutStore, LocalStore, settings},
 };
@@ -8,7 +9,7 @@ use zenterm_core::{
     config::TabBarPosition,
     keymap::{KeyAction as Action, KeyChord},
     layout::LayoutDocument,
-    panes::{PaneFloor, PaneNode, PaneRect},
+    panes::{Direction, PaneFloor, PaneNode, PanePoint, PaneRect, PaneSize, PaneSlot, SplitAxis},
     theme::{TerminalTheme, ZEN_PAPER_SOURCE},
     xdg::XdgPaths,
 };
@@ -308,4 +309,308 @@ fn every_shipped_command_runs_in_the_chrome() {
             "{cmd:?}"
         );
     }
+}
+
+fn size() -> PaneSize {
+    rect().size()
+}
+fn at(x: f64, y: f64) -> PanePoint {
+    PanePoint { x, y }
+}
+fn edge(pane: i64, side: Direction) -> Target {
+    Target::Slot(PaneSlot::Edge { pane, side })
+}
+
+#[test]
+fn a_dragged_pane_resolves_and_lands_through_the_core_tree() {
+    let mut s = shell();
+    let left = s.page().focus;
+    run(&mut s, C::SplitVertical);
+    let mid = s.page().focus;
+    run(&mut s, C::SplitVertical);
+    let right = s.page().focus;
+    assert_eq!(s.page().tree.leaf_ids(), [left, mid, right]);
+    let frames = s.page().tree.root.frames(rect(), GAP).unwrap();
+    let hover = |s: &Shell, x, y| s.page().hover(right, at(x, y), size(), rect());
+
+    let onto = hover(&s, frames[&left].mid_x() - 120., 450.).unwrap();
+    assert_eq!(onto.target, edge(left, Direction::Left));
+    assert_eq!(
+        (onto.shape, onto.refused, onto.label),
+        (Shape::Area, false, "")
+    );
+    let lands = s.page().tree.drop(
+        right,
+        PaneSlot::Edge {
+            pane: left,
+            side: Direction::Left,
+        },
+        rect(),
+        GAP,
+    );
+    assert_eq!(
+        lands,
+        Some(zenterm_core::panes::PaneDrop::Lands { frame: onto.rect })
+    );
+
+    let swap = hover(&s, frames[&left].mid_x(), 450.).unwrap();
+    assert_eq!(swap.target, Target::Slot(PaneSlot::Swap { with: left }));
+    assert_eq!((swap.rect, swap.label), (frames[&left], "Swap"));
+
+    assert_eq!(hover(&s, frames[&right].mid_x(), 450.), None);
+    assert_eq!(hover(&s, -4., 450.), None);
+
+    let top = hover(&s, 600., BAR + 2.).unwrap();
+    const { assert!(BAR + 2. < REACH) }
+    assert_eq!(
+        top.target,
+        Target::Slot(PaneSlot::RootEdge {
+            side: Direction::Up
+        })
+    );
+    assert_eq!(
+        (top.shape, top.rect),
+        (Shape::Line, PaneRect::new(0., 0., 1200., GAP))
+    );
+
+    let between = hover(&s, frames[&left].max_x() + GAP / 2., 450.).unwrap();
+    let Target::Slot(PaneSlot::Divider { split }) = between.target else {
+        panic!("{between:?}")
+    };
+    assert_eq!(between.shape, Shape::Line);
+    assert_eq!(
+        between.rect,
+        s.page().tree.divider_band(split, &frames).unwrap().band
+    );
+    assert!(s.land(right, between.target, rect()));
+    assert_eq!(s.page().tree.leaf_ids(), [left, right, mid]);
+    assert_eq!(s.page().focus, right);
+
+    assert!(s.land(right, top.target, rect()));
+    let PaneNode::Split { axis, .. } = s.page().tree.root else {
+        panic!()
+    };
+    assert_eq!(axis, SplitAxis::Horizontal);
+    assert_eq!(s.page().tree.leaf_ids(), [right, left, mid]);
+    assert_eq!(s.page().tree.focused_leaf, right);
+}
+
+#[test]
+fn a_drop_with_no_room_is_refused_and_changes_nothing() {
+    let mut s = shell();
+    let left = s.page().focus;
+    run(&mut s, C::SplitVertical);
+    let right = s.page().focus;
+    let tight = PaneRect::new(
+        0.,
+        0.,
+        2. * PaneFloor::WIDTH + GAP,
+        PaneFloor::HEIGHT + 2. * REACH,
+    );
+    let frames = s.page().tree.root.frames(tight, GAP).unwrap();
+    let point = at(frames[&left].mid_x(), tight.max_y() - REACH - 2.);
+    let hover = s.page().hover(right, point, tight.size(), tight).unwrap();
+    assert_eq!(hover.target, edge(left, Direction::Down));
+    assert_eq!(
+        (hover.refused, hover.label, hover.rect),
+        (true, "No Room", frames[&left])
+    );
+    let before = s.page().tree.clone();
+    assert!(!s.land(right, hover.target, tight));
+    assert_eq!(s.page().tree, before);
+}
+
+#[test]
+fn drawers_take_swap_and_release_dragged_panes() {
+    let mut s = shell();
+    let main = s.page().focus;
+    let bar = |s: &Shell, pane, slot| {
+        let x = if slot == Slot::Left {
+            BAR / 2.
+        } else {
+            1200. - BAR / 2.
+        };
+        s.page().hover(pane, at(x, 450.), size(), rect())
+    };
+    let alone = bar(&s, main, Slot::Left).unwrap();
+    assert_eq!(
+        (alone.target, alone.refused, alone.label),
+        (Target::Drawer(Slot::Left), true, "No Room")
+    );
+    assert!(!s.land(main, alone.target, rect()));
+
+    run(&mut s, C::SplitVertical);
+    let other = s.page().focus;
+    let empty = bar(&s, other, Slot::Right).unwrap();
+    assert_eq!(
+        (empty.refused, empty.label, empty.shape),
+        (false, "", Shape::Area)
+    );
+    assert!(s.land(other, empty.target, rect()));
+    assert_eq!(s.page().tree.leaf_ids(), [main]);
+    assert_eq!(s.page().slot(other), Some(Slot::Right));
+    assert!(s.page().visible(other));
+    assert_eq!(s.page().focus, other);
+    assert_eq!(bar(&s, other, Slot::Right), None);
+
+    run(&mut s, C::ToggleBottomDrawer);
+    let drawer = s.page().focus;
+    let swap = bar(&s, drawer, Slot::Right).unwrap();
+    assert_eq!((swap.refused, swap.label), (false, "Swap"));
+    assert!(s.land(drawer, swap.target, rect()));
+    assert_eq!(s.page().panels[..2], [Some(other), Some(drawer)]);
+    assert_eq!(s.page().shown[..2], [true, true]);
+
+    let trade = bar(&s, main, Slot::Left).unwrap();
+    assert_eq!((trade.refused, trade.label), (false, "Swap"));
+    assert!(s.land(main, trade.target, rect()));
+    assert_eq!(s.page().tree.leaf_ids(), [other]);
+    assert_eq!(s.page().panels[0], Some(main));
+
+    let inset = PaneFloor::WIDTH + GAP;
+    let canvas = PaneRect::new(inset, 0., 1200. - 2. * inset, 900.);
+    let back = s
+        .page()
+        .hover(drawer, at(canvas.mid_x() + 100., 450.), size(), canvas)
+        .unwrap();
+    assert_eq!(back.target, edge(other, Direction::Right));
+    assert!(s.land(drawer, back.target, canvas));
+    assert_eq!(s.page().tree.leaf_ids(), [other, drawer]);
+    assert_eq!((s.page().panels[1], s.page().shown[1]), (None, false));
+    assert_eq!(s.page().focus, drawer);
+    assert_eq!(
+        Shell::load(s.snapshot(), String::new()).snapshot(),
+        s.snapshot()
+    );
+
+    shortcut(&mut s, "ctrl+shift+`");
+    let scratch = s.page().focus;
+    assert_eq!(
+        s.page()
+            .hover(scratch, at(canvas.mid_x(), 450.), size(), canvas),
+        None
+    );
+    assert!(!s.land(scratch, back.target, canvas));
+    shortcut(&mut s, "ctrl+shift+`");
+    run(&mut s, C::ToggleFocusMode);
+    assert!(s.page().zoom);
+    assert_eq!(
+        s.page()
+            .hover(drawer, at(canvas.mid_x(), 450.), size(), canvas),
+        None
+    );
+}
+
+#[test]
+fn a_dragged_tab_reorders_at_the_gap_under_the_pointer() {
+    let mut s = shell();
+    let a = s.space().active();
+    run(&mut s, C::NewTab);
+    let b = s.space().active();
+    run(&mut s, C::NewTab);
+    let c = s.space().active();
+    let chips = [(a, 0., 50.), (b, 52., 100.), (c, 102., 150.)].map(|(tab, start, end)| Chip {
+        tab,
+        start,
+        end,
+    });
+    let over = |payload, x| bar_drop(payload, &chips, c, x);
+    assert_eq!(over(Payload::Tab(a), 10.), None);
+    assert_eq!(over(Payload::Tab(a), 40.), None);
+    assert_eq!(
+        over(Payload::Tab(a), 120.),
+        Some(BarDrop::Reorder { tab: a, gap: 2 })
+    );
+    assert_eq!(
+        over(Payload::Tab(a), 900.),
+        Some(BarDrop::Reorder { tab: a, gap: 3 })
+    );
+    assert_eq!(
+        over(Payload::Tab(c), 60.),
+        Some(BarDrop::Reorder { tab: c, gap: 1 })
+    );
+    assert_eq!(over(Payload::Tab(99), 60.), None);
+    assert_eq!(
+        over(Payload::Pane(7), 60.),
+        Some(BarDrop::Send { pane: 7, tab: b })
+    );
+    assert_eq!(over(Payload::Pane(7), 51.), None);
+    assert_eq!(over(Payload::Pane(7), 120.), None);
+
+    assert!(s.reorder(a, 2));
+    assert_eq!(s.space().tabs.order(), [b, a, c]);
+    assert!(s.reorder(a, 3));
+    assert_eq!(s.space().tabs.order(), [b, c, a]);
+    assert!(!s.reorder(a, 3));
+    assert!(s.reorder(c, 0));
+    assert_eq!(s.space().tabs.order(), [c, b, a]);
+    assert_eq!(s.space().active(), c);
+    assert!(!s.reorder(99, 0));
+}
+
+#[test]
+fn a_pane_dropped_on_a_tab_moves_there_with_its_terminal() {
+    let mut s = shell();
+    let home = s.space().active();
+    let first = s.page().focus;
+    s.page_mut().terminals.get_mut(&first).unwrap().terminal = Some("t1".into());
+    run(&mut s, C::SplitVertical);
+    let second = s.page().focus;
+    run(&mut s, C::NewTab);
+    let away = s.space().active();
+    let guest = s.page().focus;
+    run(&mut s, C::PrevTab);
+    let floor = PaneRect::new(0., 0., PaneFloor::WIDTH, PaneFloor::HEIGHT);
+    assert!(!s.send(second, away, floor));
+    assert!(!s.send(second, home, rect()));
+    assert!(!s.send(second, 99, rect()));
+    assert_eq!(s.page().tree.leaf_ids(), [first, second]);
+
+    assert!(s.send(second, away, rect()));
+    assert_eq!(s.space().active(), away);
+    assert_eq!(s.page().tree.leaf_ids(), [guest, second]);
+    assert_eq!(s.page().focus, second);
+    assert_eq!(s.space().pages[&home].tree.leaf_ids(), [first]);
+    assert!(!s.space().pages[&home].terminals.contains_key(&second));
+    assert_eq!(s.pane_at("t1"), Some(first));
+    assert_eq!(s.pane_at("t2"), None);
+
+    run(&mut s, C::PrevTab);
+    run(&mut s, C::ToggleRightDrawer);
+    let drawer = s.page().focus;
+    assert!(!s.send(first, away, rect()));
+    assert!(s.space().pages[&home].terminals.contains_key(&drawer));
+    run(&mut s, C::ClosePane);
+    assert!(s.send(first, away, rect()));
+    assert_eq!(s.space().tabs.order(), [away]);
+    assert!(!s.space().pages.contains_key(&home));
+    assert_eq!(s.page().tree.leaf_ids(), [guest, second, first]);
+    assert_eq!(s.pane_at("t1"), Some(first));
+    assert!(s.holds(first) && !s.holds(99));
+    assert_eq!(
+        Shell::load(s.snapshot(), String::new()).snapshot(),
+        s.snapshot()
+    );
+}
+
+#[test]
+fn revealing_a_pane_selects_its_workspace_tab_and_drawer() {
+    let mut s = shell();
+    let main = s.page().focus;
+    run(&mut s, C::ToggleRightDrawer);
+    let drawer = s.page().focus;
+    run(&mut s, C::ToggleRightDrawer);
+    run(&mut s, C::SplitVertical);
+    run(&mut s, C::ToggleFocusMode);
+    let tab = s.space().active();
+    run(&mut s, C::NewTab);
+    run(&mut s, C::NewWorkspace);
+    assert!(!s.reveal(99));
+    assert_eq!(s.selected, 1);
+    assert!(s.reveal(drawer));
+    assert_eq!((s.selected, s.space().active()), (0, tab));
+    assert!(s.page().visible(drawer) && !s.page().zoom);
+    assert_eq!(s.page().focus, drawer);
+    assert!(s.reveal(main));
+    assert_eq!(s.page().focus, main);
 }
