@@ -316,7 +316,7 @@ mod tests {
     use zenterm_core::{
         commands::CommandId as C,
         keymap::{KeyAction as Action, KeyChord, SCRATCH_FLOAT_ID},
-        layout::{LayoutDocument, Record, Workspace},
+        layout::{LayoutDocument, Record, Terminal, Workspace},
         panes::PaneRect,
     };
 
@@ -580,6 +580,37 @@ mod tests {
         run(&mut shell, Action::SelectMachine(1));
         assert_eq!(agents(&shell, &attention).len(), 3);
         assert_eq!(agents(&shell, &attention)[..2].len(), [lead, helper].len());
+    }
+
+    #[test]
+    fn a_float_lists_under_its_agent_without_a_state_and_its_row_shows_and_hides_it() {
+        let (mut shell, attention, _) = working_agents();
+        let float = shell.mint();
+        let held = Terminal {
+            record: Some(Record {
+                name: Some("dev".into()),
+                parent: Some(31),
+                outlives_parent: false,
+            }),
+            ..crate::chrome::state::terminal("/work")
+        };
+        shell.page_mut().add_float(float, held);
+        let rows = agents(&shell, &attention);
+        let row = rows.iter().find(|row| row.pane == float).unwrap();
+        assert!(row.float && row.level == 1 && row.state == AgentState::Idle);
+        assert_eq!(row.title, "dev");
+        assert_eq!(rows.iter().position(|row| row.pane == float), Some(2));
+        let entries = entries(&shell, &rows);
+        let at = entries.iter().position(|e| *e == Entry::Agent(float));
+        command(&mut shell, C::FocusSidebar);
+        shell.sidebar_cursor = at;
+        shell.sidebar_key(Key::Activate, &entries);
+        assert_eq!(shell.page().floating, Some(float));
+        command(&mut shell, C::FocusSidebar);
+        shell.sidebar_cursor = at;
+        shell.sidebar_key(Key::Activate, &entries);
+        assert_eq!(shell.page().floating, None);
+        assert!(shell.page().terminals.contains_key(&float));
     }
 
     #[test]

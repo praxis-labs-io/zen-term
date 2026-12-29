@@ -356,13 +356,12 @@ impl TerminalHost {
         on_gtk_thread(self.inner.id, |host| host.layout());
     }
 
-    /// Attaches a widget that shows nowhere yet at the grid a widget `width` by `height` logical pixels fits, so its
-    /// terminal runs at the size it will show at. Its first allocation takes over.
+    /// Fits a widget that shows nowhere to `width` by `height` logical pixels and attaches it at that grid, unshown,
+    /// so the server keeps its size until it shows. Its first allocation takes over.
     pub fn attach_unshown(&self, width: i32, height: i32) {
-        if self.inner.attachment.borrow().is_some() || self.inner.unshown.get().is_some() {
+        if self.inner.unshown.replace(Some((width, height))) == Some((width, height)) {
             return;
         }
-        self.inner.unshown.set(Some((width, height)));
         on_gtk_thread(self.inner.id, |host| host.layout());
     }
 

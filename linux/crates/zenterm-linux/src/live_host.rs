@@ -222,13 +222,18 @@ impl Inner {
         mounted.address = Some(address.clone());
         mounted.host.bind(&address);
         drop(panes);
+        self.record(id, token, Some(address));
+    }
+
+    // Writes the pane's token, and the address it started at, into the layout.
+    fn record(self: &Rc<Self>, id: i64, token: i64, address: Option<String>) {
         if let Some(ui) = self.window()
             && let Ok(mut shell) = ui.shell.try_borrow_mut()
         {
             for space in &mut shell.spaces {
                 for page in space.pages.values_mut() {
                     if let Some(t) = page.terminals.get_mut(&id) {
-                        t.terminal = Some(address.clone());
+                        t.terminal = address.clone().or(t.terminal.take());
                         t.pane = Some(token);
                     }
                 }
@@ -467,6 +472,10 @@ impl PaneHost for LiveHost {
                 address: address.clone(),
             },
         );
+        if terminal.pane != Some(token) {
+            let inner = inner.clone();
+            glib::idle_add_local_once(move || inner.record(id, token, None));
+        }
         if let Some(page) = &terminal.page {
             let text = format!(
                 "{}\r\n\r\nThis pane shows a web page. ZenTerm for Linux does not draw pages yet.\r\n",

@@ -189,7 +189,14 @@ impl SplitView {
         root.set_child(Some(&gtk4::Box::new(gtk4::Orientation::Vertical, 0)));
         let layout = Rc::new(RefCell::new(Layout::from(page)));
         let positions = layout.clone();
+        let sized = std::cell::Cell::new((0, 0));
+        let resized = Rc::downgrade(ui);
         root.connect_get_child_position(move |root, child| {
+            if sized.replace((root.width(), root.height())) != (root.width(), root.height())
+                && let Some(ui) = resized.upgrade()
+            {
+                gtk4::glib::idle_add_local_once(move || ui.size_unshown_now());
+            }
             let name = child.widget_name();
             let layout = positions.borrow();
             let r = if name == MARK {

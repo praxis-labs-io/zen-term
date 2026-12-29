@@ -100,6 +100,15 @@ impl Window {
         (brand, Some(title.unwrap_or_else(|| UNNAMED.to_string())))
     }
 
+    /// Sizes the hidden float-slot panes of the tab showing to its view's size now.
+    pub(super) fn size_unshown_now(&self) {
+        let shell = self.shell.borrow();
+        let views = self.views.borrow();
+        if let Some(view) = views.get(&shell.space().active()) {
+            self.size_unshown(shell.page(), view)
+        }
+    }
+
     /// Sizes each hidden pane of the float slot to the card it will show on, so its terminal runs at that size.
     pub(super) fn size_unshown(&self, page: &Page, view: &SplitView) {
         let size = view.size();
