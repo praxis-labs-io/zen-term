@@ -1,5 +1,7 @@
 mod chrome;
 mod control;
+#[cfg(test)]
+mod icon_outline;
 mod live;
 mod live_host;
 mod smoke;

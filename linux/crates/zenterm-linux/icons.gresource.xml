@@ -1,9 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
   <gresource prefix="/dev/zenterm/icons/scalable/actions">
-    <file preprocess="xml-stripblanks">zen-split-right-symbolic.svg</file>
-    <file preprocess="xml-stripblanks">zen-split-down-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-close-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-drawer-bottom-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-drawer-right-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-float-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-folder-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-hide-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-maximize-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-minimize-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-more-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-plus-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-sidebar-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-split-down-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-split-right-symbolic.svg</file>
+  </gresource>
+  <gresource prefix="/dev/zenterm/notices">
+    <file>LUCIDE-NOTICE.md</file>
   </gresource>
 </gresources>
