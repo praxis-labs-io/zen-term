@@ -2,7 +2,7 @@ use crate::client::Shared;
 use crate::frame::Kind;
 use crate::state::{End, OnResult, Sender, Viewer, channel_of};
 use crate::stream::{Item, Stream};
-use crate::{Grid, ServerError, ViewerDisplay};
+use crate::{Grid, ServerError, Terminal, ViewerDisplay};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::thread;
@@ -268,6 +268,10 @@ impl Delivery {
                 Err(ServerError::Refused { kind, .. }) if kind == "unavailable" => self.back_off(),
                 Err(ServerError::Refused { kind, .. }) if self.bound => {
                     let record = self.shared.terminal(&self.address).ok();
+                    if record.as_ref().is_some_and(Terminal::is_live) {
+                        self.back_off();
+                        continue;
+                    }
                     let ending = record.map(|record| record.ending(&kind));
                     return Stop::Ended(ending.unwrap_or(Ending {
                         reason: kind,

@@ -492,6 +492,10 @@ fn server_close_of_a_live_terminal_reattaches() {
     let (id, _) = fake.request("terminal.attach");
     fake.refuse(id, "unavailable", "the machine is offline", false);
     let (id, _) = fake.request("terminal.attach");
+    fake.refuse(id, "internal", "try again", false);
+    let (id, _) = fake.request("terminal.get");
+    fake.reply(id, json!({"address": "t7", "state": "live"}));
+    let (id, _) = fake.request("terminal.attach");
     fake.reply(id, json!({"channel": 3}));
     assert_eq!(events.next(), AttachmentEvent::Reconnected);
 

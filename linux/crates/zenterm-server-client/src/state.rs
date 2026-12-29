@@ -166,12 +166,10 @@ impl State {
         self.fail_pending(&ServerError::Disconnected);
         self.channels.clear();
         self.early.clear();
+        self.reclaim_input(None);
         self.outbox.clear();
         for port in self.ports.values_mut() {
             port.channel = None;
-        }
-        for sender in self.senders.values_mut() {
-            sender.count_held();
         }
         for stream in self.streams.values() {
             stream.push(Item::LinkDown);
@@ -271,7 +269,24 @@ impl State {
             && let Some(port) = self.ports.get_mut(&stream.id)
         {
             port.channel = None;
-            if let Some(sender) = self.senders.get_mut(&stream.id) {
+            self.reclaim_input(Some(stream.id));
+        }
+    }
+
+    // Typed input the writer has not taken goes back to its sender, in order, to follow the next bind.
+    fn reclaim_input(&mut self, only: Option<u64>) {
+        let owned = |frame: &Outgoing| frame.owner.filter(|id| only.is_none_or(|only| only == *id));
+        for frame in self.outbox.iter().rev() {
+            if let Some(id) = owned(frame)
+                && frame.bytes[4] == Kind::Data as u8
+                && let Some(sender) = self.senders.get_mut(&id)
+            {
+                sender.held.push_front(frame.bytes[HEADER..].to_vec());
+            }
+        }
+        self.outbox.retain(|frame| owned(frame).is_none());
+        for (id, sender) in &mut self.senders {
+            if only.is_none_or(|only| only == *id) {
                 sender.count_held();
             }
         }

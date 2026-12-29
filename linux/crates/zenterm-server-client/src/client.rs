@@ -531,7 +531,8 @@ impl ServerClient {
         Ok(reply["machines"].as_array().cloned().unwrap_or_default())
     }
 
-    /// Stops the session's server, which ends every program it runs, then closes this connection.
+    /// Stops the session's server, which ends every program it runs, then closes this connection. On an error the
+    /// connection stays open, unless its link dropped while the server was stopping.
     pub fn stop_server(&self) -> Result<(), ServerError> {
         self.shared.lock().stopping = true;
         match self.call("server.stop", json!({})) {
@@ -540,7 +541,13 @@ impl ServerClient {
                 Ok(())
             }
             Err(error) => {
-                self.shared.lock().stopping = false;
+                let mut state = self.shared.lock();
+                state.stopping = false;
+                let link_dropped = state.link.is_none();
+                drop(state);
+                if link_dropped {
+                    self.close();
+                }
                 Err(error)
             }
         }

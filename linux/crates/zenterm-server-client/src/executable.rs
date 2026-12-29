@@ -30,7 +30,9 @@ pub(crate) fn resolve(
         let named = PathBuf::from(named);
         return is_executable(&named).then_some(named);
     }
-    let home = variable("HOME").map(|home| PathBuf::from(home).join(".local/bin"));
+    let home = variable("HOME").map(PathBuf::from);
+    let home = home.filter(|home| home.is_absolute());
+    let home = home.map(|home| home.join(".local/bin"));
     let path = variable("PATH").unwrap_or_default();
     beside
         .into_iter()

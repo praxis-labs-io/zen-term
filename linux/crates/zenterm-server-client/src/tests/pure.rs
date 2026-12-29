@@ -157,6 +157,11 @@ fn executable_resolves_in_order() {
         resolve(env(&[]), beside.clone(), all),
         Some("/opt/zen/bin/zenterm-server".into())
     );
+    let adrift = env(&[("HOME", "")]);
+    assert_eq!(
+        resolve(adrift, None, only(".local/bin/zenterm-server")),
+        None
+    );
     let home = env(&[("HOME", "/home/me"), ("PATH", "/a:relative:/b")]);
     assert_eq!(
         resolve(home, beside.clone(), only("/usr/bin/zenterm-server")),
@@ -239,6 +244,30 @@ fn unbound_sender_holds_typed_input_and_drops_replies() {
     assert_eq!(state.senders[&stream.id].held, [b"typed".to_vec()]);
     state.detach(stream.id);
     assert!(!state.enqueue_input(stream.id, Kind::Data, b"late"));
+}
+
+#[test]
+fn input_the_writer_has_not_taken_returns_to_its_sender_when_the_link_drops() {
+    let mut state = State::default();
+    let stream = state.open_stream();
+    let viewer = Viewer {
+        grid: grid(80, 24),
+        display: None,
+        shown: true,
+        focus: None,
+    };
+    state.senders.insert(stream.id, Sender::new(viewer.clone()));
+    state.bind_attachment(stream.id, &json!({"channel": 7}), viewer);
+    assert!(state.enqueue_input(stream.id, Kind::Data, b"first"));
+    assert!(state.enqueue_input(stream.id, Kind::AutomaticInput, b"reply"));
+    assert!(state.enqueue_input(stream.id, Kind::Data, b"second"));
+    assert_eq!(state.outbox.len(), 3);
+    state.link_down();
+    assert!(state.outbox.is_empty());
+    let sender = &state.senders[&stream.id];
+    assert_eq!(sender.held, [b"first".to_vec(), b"second".to_vec()]);
+    assert_eq!(sender.queued_frames, 2);
+    assert_eq!(sender.queued_bytes, 2 * HEADER + 11);
 }
 
 #[test]
