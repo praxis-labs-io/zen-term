@@ -541,12 +541,6 @@ impl Space {
     pub fn runs_on(&self, machine: Option<&str>) -> bool {
         self.machine.as_ref().map(|machine| machine.id.as_str()) == machine
     }
-    /// The name the sidebar shows for this workspace, the `index`th of the shell.
-    pub fn title(&self, index: usize) -> String {
-        let ws = &self.workspace;
-        let given = ws.pinned_name.clone().or_else(|| ws.name.clone());
-        given.unwrap_or_else(|| format!("Workspace {}", index + 1))
-    }
 }
 
 /// What showing one machine's workspaces changed besides them.

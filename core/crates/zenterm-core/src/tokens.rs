@@ -90,6 +90,8 @@ impl ControlWidth {
     pub const PANE_TITLE_MIN: i32 = 48;
     pub const PANE_TITLE_MAX: i32 = 160;
     pub const PANE_ADDRESS_MIN: i32 = 120;
+    /// A tab chip's widest, past which its name is cut off at the end: `TabChip.maxChipWidth` on the Mac.
+    pub const TAB_TITLE_MAX: i32 = 220;
 }
 
 /// Where a state shown in place of a pane's content wraps its message.

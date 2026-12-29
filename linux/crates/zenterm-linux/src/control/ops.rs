@@ -360,7 +360,7 @@ pub fn tab_move(
             .iter()
             .map(|&t| TabMoveEntry {
                 id: ControlAddress::tab(WINDOW, t),
-                title: sc.tab_title(landed, t, facts),
+                title: sc.tab_title(landed, t),
             })
             .collect(),
     })

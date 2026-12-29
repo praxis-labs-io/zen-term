@@ -201,7 +201,10 @@ fn a_status_kept_before_its_pane_appears_lists_its_agent_once_the_pane_does() {
     for (pane, update) in unshown(&shell, &reports, &attention) {
         attention.adopt(pane, update, false);
     }
-    let rows = sidebar::agents(&shell, &attention);
+    let rows = sidebar::agents(
+        &shell,
+        &super::super::names::Names::new(&reports, &attention),
+    );
     assert_eq!(rows.len(), 1);
     assert_eq!(
         (rows[0].state, rows[0].app.as_str()),

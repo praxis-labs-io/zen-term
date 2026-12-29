@@ -3,6 +3,7 @@
 use crate::chrome::{
     Window,
     attention::Update,
+    names::Names,
     pane_view::PaneHost,
     state::{Machine, Shell},
     store::{self, LayoutStore, LocalStore},
@@ -576,9 +577,11 @@ fn enter(ui: &Rc<Window>, inner: &Rc<Inner>, work: &mut dyn FnMut(&mut Scene)) {
     };
     let changes = {
         let mut shell = ui.shell.borrow_mut();
+        let (terminals, attention) = (ui.terminals.borrow(), ui.attention.borrow());
         let mut scene = Scene {
             shell: &mut shell,
             bound: &bound,
+            names: Names::new(&terminals, &attention),
             size,
             changes: vec![],
         };
