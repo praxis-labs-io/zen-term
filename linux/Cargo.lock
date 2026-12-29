@@ -818,8 +818,10 @@ name = "zenterm-linux"
 version = "0.1.0"
 dependencies = [
  "gtk4",
+ "libc",
  "zenterm-core",
  "zenterm-ghostty",
+ "zenterm-server-client",
 ]
 
 [[package]]

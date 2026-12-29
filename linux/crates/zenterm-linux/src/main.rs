@@ -6,6 +6,9 @@ use std::{
 };
 use zenterm_ghostty::{Event, GhosttyWidget, State, init_ghostty};
 
+mod live;
+mod terminal_host;
+
 const FIXTURE: &[u8] = b"\x1b[?25l\x1b]2;ZenTerm\x07\x1b]7501;state=working:app=fixture\x07\x1b[5n\x1b[1;36mZenTerm\x1b[0m\r\nGTK 4 + Ghostty\r\n";
 
 #[derive(Default)]
@@ -70,20 +73,72 @@ fn capture(
     Ok(true)
 }
 
+const USAGE: &str = "usage: zenterm-linux [--attach TERMINAL] [--session NAME]\n       \
+                     zenterm-linux --smoke OUT.png\n       \
+                     zenterm-linux --live-smoke OUT.png";
+
+enum Mode {
+    Fixture(String),
+    Live(live::Options),
+}
+
+fn mode(args: &[String]) -> Option<Mode> {
+    let mut live = live::Options {
+        attach: None,
+        session: None,
+        smoke: None,
+    };
+    match args {
+        [flag, path] if flag == "--smoke" => return Some(Mode::Fixture(path.clone())),
+        [flag, path] if flag == "--live-smoke" => live.smoke = Some(path.clone()),
+        _ => {
+            for pair in args.chunks(2) {
+                match pair {
+                    [flag, address] if flag == "--attach" => live.attach = Some(address.clone()),
+                    [flag, name] if flag == "--session" => live.session = Some(name.clone()),
+                    _ => return None,
+                }
+            }
+        }
+    }
+    Some(Mode::Live(live))
+}
+
+#[test]
+fn arguments_choose_one_mode() {
+    let mode = |args: &[&str]| mode(&args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>());
+    assert!(matches!(mode(&["--smoke", "a.png"]), Some(Mode::Fixture(path)) if path == "a.png"));
+    assert!(matches!(
+        mode(&["--live-smoke", "a.png"]),
+        Some(Mode::Live(live)) if live.smoke.as_deref() == Some("a.png") && live.attach.is_none()
+    ));
+    assert!(matches!(
+        mode(&[]),
+        Some(Mode::Live(live)) if live.smoke.is_none() && live.attach.is_none() && live.session.is_none()
+    ));
+    assert!(matches!(
+        mode(&["--session", "s", "--attach", "t3"]),
+        Some(Mode::Live(live)) if live.session.as_deref() == Some("s") && live.attach.as_deref() == Some("t3")
+    ));
+    assert!(mode(&["--attach"]).is_none());
+    assert!(mode(&["--smoke", "a.png", "--attach", "t3"]).is_none());
+    assert!(mode(&["--verbose", "yes"]).is_none());
+}
+
 fn main() -> glib::ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let smoke = match &args[..] {
-        [flag, path] if flag == "--smoke" => Some(path.clone()),
-        [] => None,
-        _ => {
-            eprintln!("usage: zenterm-linux [--smoke OUT.png]");
-            return glib::ExitCode::FAILURE;
-        }
+    let Some(mode) = mode(&args) else {
+        eprintln!("{USAGE}");
+        return glib::ExitCode::FAILURE;
     };
     if let Err(error) = init_ghostty() {
         eprintln!("{error}");
         return glib::ExitCode::FAILURE;
     }
+    let path = match mode {
+        Mode::Fixture(path) => path,
+        Mode::Live(options) => return live::run(options),
+    };
     let app = gtk4::Application::builder()
         .application_id("dev.zenterm.Linux")
         .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
@@ -117,10 +172,7 @@ fn main() -> glib::ExitCode {
             term.feed_output(FIXTURE);
             glib::ControlFlow::Break
         });
-        let Some(path) = smoke.clone() else {
-            result.set(true);
-            return;
-        };
+        let path = path.clone();
         let result = result.clone();
         let start = Instant::now();
         glib::timeout_add_local(Duration::from_millis(50), move || {
