@@ -2,7 +2,7 @@
 
 use gtk4::glib;
 use gtk4::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -92,6 +92,8 @@ struct Inner {
     gate: Arc<GridGate>,
     attachment: RefCell<Option<TerminalAttachment>>,
     display: RefCell<ViewerDisplay>,
+    focused: Cell<Option<bool>>,
+    restyle: RefCell<Option<SurfaceConfig>>,
     events: Box<dyn Fn(HostEvent)>,
 }
 
@@ -110,7 +112,10 @@ impl Inner {
             Event::Automatic(bytes) => self.with_attachment(|attachment| {
                 attachment.answer(&bytes);
             }),
-            Event::Focus(focused) => self.with_attachment(|attachment| attachment.focus(focused)),
+            Event::Focus(focused) => {
+                self.focused.set(Some(focused));
+                self.with_attachment(|attachment| attachment.focus(focused));
+            }
             Event::Resize { .. } => (),
             Event::Title(title) => (self.events)(HostEvent::Title(title)),
             Event::ProgramStatus {
@@ -133,6 +138,15 @@ impl Inner {
         let Some(terminal) = self.gate.begin_layout() else {
             return;
         };
+        let restyled = self.restyle.take();
+        if let Some(config) = &restyled {
+            let cell = self.display.borrow().cell;
+            self.display.replace(ViewerDisplay {
+                cell,
+                ..display(config)
+            });
+            self.widget.apply_config(config);
+        }
         let fit = self.widget.fit_grid().map_or(Grid::default(), |fit| Grid {
             columns: fit.0,
             rows: fit.1,
@@ -165,7 +179,7 @@ impl Inner {
                     if fit_changed {
                         attachment.resize(fit);
                     }
-                    if cell_changed {
+                    if cell_changed || restyled.is_some() {
                         attachment.report(self.display.borrow().clone());
                     }
                 });
@@ -222,6 +236,9 @@ impl Inner {
                 on_gtk_thread(id, move |host| (host.events)(HostEvent::Stopped(stop)));
             }
         });
+        if let Some(focused) = self.focused.get() {
+            attachment.focus(focused);
+        }
         self.attachment.replace(Some(attachment));
     }
 
@@ -285,6 +302,8 @@ impl TerminalHost {
             gate,
             attachment: RefCell::default(),
             display: RefCell::new(display(config)),
+            focused: Cell::new(None),
+            restyle: RefCell::default(),
             events: Box::new(events),
         });
         HOSTS.with_borrow_mut(|hosts| hosts.insert(id, Rc::downgrade(&inner)));
@@ -309,16 +328,13 @@ impl TerminalHost {
         &self.inner.address
     }
 
-    /// Redraws with `config` and reports the new colors and cell size to the server.
+    /// Redraws with `config` and reports the new colors and cell size to the server. The surface changes at the
+    /// next layout, between feeds, because a new font changes its grid.
     pub fn apply_config(&self, config: &SurfaceConfig) {
-        let cell = self.inner.display.borrow().cell;
-        self.inner.display.replace(ViewerDisplay {
-            cell,
-            ..display(config)
-        });
-        self.inner.widget.apply_config(config);
-        self.inner
-            .with_attachment(|attachment| attachment.report(self.inner.display.borrow().clone()));
+        self.inner.restyle.replace(Some(config.clone()));
+        if self.inner.gate.viewport_changed() {
+            on_gtk_thread(self.inner.id, |host| host.layout());
+        }
     }
 
     /// Sends typed or pasted bytes to the program. False means they were dropped.
