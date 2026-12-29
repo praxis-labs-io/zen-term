@@ -813,6 +813,9 @@ impl Window {
     pub fn run(self: &Rc<Self>, action: Action) {
         let rect = self.rect();
         let effect = self.shell.borrow_mut().dispatch(action, rect);
+        self.apply(effect)
+    }
+    fn apply(self: &Rc<Self>, effect: Effect) {
         match effect {
             Effect::Render => self.refresh(),
             Effect::Reload => {
@@ -846,13 +849,20 @@ impl Window {
             let Some(ui) = weak.upgrade() else {
                 return glib::Propagation::Proceed;
             };
-            let action = lookup(keys, code, flags, &ui.shell.borrow().keymap);
-            if let Some(action) = action {
-                ui.run(action);
-                glib::Propagation::Stop
-            } else {
-                glib::Propagation::Proceed
+            let Some(action) = lookup(keys, code, flags, &ui.shell.borrow().keymap) else {
+                return glib::Propagation::Proceed;
+            };
+            let clipboard = matches!(action, Action::CopyToClipboard | Action::PasteFromClipboard);
+            if clipboard && RootExt::focus(&ui.window()).is_some_and(|w| w.is::<gtk4::Editable>()) {
+                return glib::Propagation::Proceed;
             }
+            let rect = ui.rect();
+            let effect = ui.shell.borrow_mut().dispatch(action, rect);
+            if effect.unhandled() {
+                return glib::Propagation::Proceed;
+            }
+            ui.apply(effect);
+            glib::Propagation::Stop
         });
         window.add_controller(keys)
     }
@@ -867,33 +877,48 @@ fn lookup(
     let event = keys.current_event()?.downcast::<gdk::KeyEvent>().ok()?;
     let display = keys.widget()?.display();
     let (base, _, _, _) = display.translate_key(code, M::empty(), event.layout() as i32)?;
-    let key = match base.to_unicode() {
-        Some(c) if !c.is_whitespace() && !c.is_control() => c.to_string(),
-        _ => base.name()?.to_string(),
-    };
     let modifiers = Modifiers {
         ctrl: flags.contains(M::CONTROL_MASK),
         shift: flags.contains(M::SHIFT_MASK),
         alt: flags.contains(M::ALT_MASK),
         super_key: flags.contains(M::SUPER_MASK),
     };
-    let chord = KeyChord::new(modifiers, &key)?;
-    if let Some(action) = keymap.lookup(&chord) {
+    let level0 = || {
+        display
+            .map_keycode(code)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|(position, _)| position.level() == 0)
+            .map(|(_, value)| value)
+    };
+    resolve(keymap, modifiers, base, level0)
+}
+
+/// The action for a key whose unshifted keyval is `base`; a non-ASCII base retries with the key's other level-0
+/// keyvals, so a non-US layout still reaches the US chords.
+pub(super) fn resolve<I: IntoIterator<Item = gdk::Key>>(
+    keymap: &zenterm_core::keymap::Keymap,
+    modifiers: Modifiers,
+    base: gdk::Key,
+    level0: impl FnOnce() -> I,
+) -> Option<Action> {
+    let key = match base.to_unicode() {
+        Some(c) if !c.is_whitespace() && !c.is_control() => c.to_string(),
+        _ => base.name()?.to_string(),
+    };
+    if let Some(action) = keymap.lookup(&KeyChord::new(modifiers, &key)?) {
         return Some(action.clone());
     }
     if key.is_ascii() {
         return None;
     }
-    display
-        .map_keycode(code)?
-        .into_iter()
-        .find_map(|(position, value)| {
-            let c = value.to_unicode()?;
-            if position.level() != 0 || !c.is_ascii_graphic() {
-                return None;
-            }
-            keymap
-                .lookup(&KeyChord::new(modifiers, &c.to_string())?)
-                .cloned()
-        })
+    level0().into_iter().find_map(|value| {
+        let c = value.to_unicode()?;
+        if !c.is_ascii_graphic() {
+            return None;
+        }
+        keymap
+            .lookup(&KeyChord::new(modifiers, &c.to_string())?)
+            .cloned()
+    })
 }

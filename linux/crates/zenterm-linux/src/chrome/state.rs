@@ -540,6 +540,12 @@ pub enum Effect {
     Host(Action),
     Reload,
 }
+impl Effect {
+    /// True for an action Linux has no handler for yet, whose key belongs to the terminal program.
+    pub fn unhandled(&self) -> bool {
+        matches!(self, Self::Host(action) if !matches!(action, Action::CopyToClipboard | Action::PasteFromClipboard))
+    }
+}
 impl Shell {
     pub fn load(doc: LayoutDocument, folder: String) -> Self {
         let mut shell = Self {
