@@ -1,0 +1,213 @@
+// Draws the sidebar: the machine tiles, the workspace rows and the Agents list.
+
+use super::{
+    pane_view,
+    sidebar::{self, AgentRow, MachineFilter},
+    state::Shell,
+    window::{Scope, Window, button, clear, dot, paint, scroll},
+};
+use gtk4::{
+    Orientation::{Horizontal, Vertical},
+    gdk,
+    prelude::*,
+};
+use std::rc::Rc;
+use zenterm_core::{commands::CommandId as C, keymap::KeyAction as Action};
+
+// The width one level of helper sits in from the agent that started it.
+const HELPER_INDENT: i32 = 20;
+const CURSOR: &str = "cursor";
+
+fn section(text: &str) -> gtk4::Label {
+    let title = gtk4::Label::new(Some(text));
+    title.add_css_class("section");
+    title.set_hexpand(true);
+    title.set_xalign(0.);
+    title
+}
+fn caption(text: &str) -> gtk4::Label {
+    let label = gtk4::Label::new(Some(text));
+    label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    label.set_hexpand(true);
+    label.set_xalign(0.);
+    label
+}
+
+impl Window {
+    pub(super) fn rail(self: &Rc<Self>, s: &Shell, dots: &mut Vec<(Scope, gtk4::Box)>) {
+        clear(&self.rail);
+        let tiles = s.tiles();
+        let mut buttons = self.tiles.borrow_mut();
+        buttons.clear();
+        if tiles.len() > 2 {
+            let row = gtk4::Box::new(Horizontal, 4);
+            row.add_css_class("tiles");
+            for (n, tile) in tiles.iter().enumerate() {
+                let pick = Action::SelectMachine(n as u8);
+                let pill = button(self, "", &tile.name, move |ui| ui.run(pick.clone()));
+                pill.add_css_class("tile");
+                let content = gtk4::Box::new(Horizontal, 6);
+                content.append(&gtk4::Label::new(Some(&tile.name)));
+                if tile.filter != MachineFilter::All {
+                    let dot = dot();
+                    content.append(&dot);
+                    dots.push((Scope::Machine(tile.filter.clone()), dot));
+                }
+                pill.set_child(Some(&content));
+                if tile.filter == s.filter {
+                    pill.add_css_class("current")
+                }
+                row.append(&pill);
+                buttons.push(pill);
+            }
+            let strip = scroll(&row, true);
+            strip.set_hscrollbar_policy(gtk4::PolicyType::External);
+            self.rail.append(&strip);
+        }
+        let header = gtk4::Box::new(Horizontal, 0);
+        header.append(&section("Workspaces"));
+        header.append(&self.icon_command("zen-plus-symbolic", "New workspace", C::NewWorkspace));
+        self.rail.append(&header);
+        let list = gtk4::Box::new(Vertical, 2);
+        self.rail.append(&scroll(&list, false));
+        let mut rows = self.rows.borrow_mut();
+        rows.clear();
+        let grouped = tiles.len() > 2 && s.filter == MachineFilter::All;
+        let mut group = None;
+        for (at, i) in s.visible().into_iter().enumerate() {
+            let space = &s.spaces[i];
+            let machine = space.machine.as_ref().map(|m| m.name.as_str());
+            if grouped && (at == 0 || group != Some(machine)) {
+                let name = section(machine.unwrap_or("This Machine"));
+                name.add_css_class("machine");
+                list.append(&name);
+            }
+            group = Some(machine);
+            let name = space.title(i);
+            let row = button(self, "", &name, move |ui| {
+                let mut shell = ui.shell.borrow_mut();
+                shell.selected = i;
+                shell.sidebar_cursor = None;
+                drop(shell);
+                ui.refresh()
+            });
+            row.add_css_class("row");
+            let content = gtk4::Box::new(Horizontal, 8);
+            content.append(&gtk4::Image::from_icon_name("zen-folder-symbolic"));
+            content.append(&caption(&name));
+            let dot = dot();
+            content.append(&dot);
+            let count = gtk4::Label::new(Some(&space.tabs.order().len().to_string()));
+            count.add_css_class("count");
+            content.append(&count);
+            row.set_child(Some(&content));
+            dots.push((Scope::Workspace(i), dot));
+            if i == s.selected {
+                row.add_css_class("current")
+            }
+            if s.sidebar_cursor == Some(at) {
+                row.add_css_class(CURSOR)
+            }
+            let menu = gtk4::GestureClick::new();
+            menu.set_button(gdk::BUTTON_SECONDARY);
+            let weak = Rc::downgrade(self);
+            menu.connect_pressed(move |gesture, _, _, _| {
+                if let (Some(ui), Some(row)) = (
+                    weak.upgrade(),
+                    gesture.widget().and_downcast::<gtk4::Button>(),
+                ) {
+                    ui.workspace_menu(&row, i);
+                }
+            });
+            row.add_controller(menu);
+            rows.push(row.clone());
+            list.append(&row);
+        }
+        if let Some(before) = self.agent_list.parent().and_downcast::<gtk4::Box>() {
+            before.remove(&self.agent_list)
+        }
+        list.append(&self.agent_list);
+        let agents = sidebar::agents(s, &self.attention.borrow());
+        self.draw_agents(agents, s.sidebar_cursor, rows.len());
+    }
+
+    /// Redraws the Agents list when a report changed what it shows.
+    pub(super) fn list_agents(self: &Rc<Self>) {
+        let Ok(shell) = self.shell.try_borrow() else {
+            return;
+        };
+        let agents = sidebar::agents(&shell, &self.attention.borrow());
+        if *self.agents.borrow() == agents {
+            return;
+        }
+        let before = sidebar::entries(&shell, &self.agents.borrow());
+        let after = sidebar::entries(&shell, &agents);
+        let cursor = shell.sidebar_cursor;
+        let cursor = cursor.map(|cursor| sidebar::follow(cursor, &before, &after));
+        drop(shell);
+        if let Ok(mut shell) = self.shell.try_borrow_mut() {
+            shell.sidebar_cursor = cursor
+        }
+        let focused = RootExt::focus(&self.window());
+        let held = self.agent_rows.borrow().iter().any(|row| {
+            let row = row.upcast_ref::<gtk4::Widget>();
+            focused.as_ref() == Some(row)
+        });
+        let above = self.rows.borrow().len();
+        self.draw_agents(agents, cursor, above);
+        if held {
+            self.grab()
+        }
+    }
+
+    fn draw_agents(self: &Rc<Self>, agents: Vec<AgentRow>, cursor: Option<usize>, above: usize) {
+        clear(&self.agent_list);
+        self.agent_list.set_visible(!agents.is_empty());
+        let title = section("Agents");
+        title.add_css_class("machine");
+        self.agent_list.append(&title);
+        let mut rows = self.agent_rows.borrow_mut();
+        rows.clear();
+        let last = (above + agents.len()).saturating_sub(1);
+        for (at, agent) in agents.iter().enumerate() {
+            let pane = agent.pane;
+            let brand = self.brand_of(pane, &agent.app);
+            let name = if agent.title.is_empty() {
+                brand.name
+            } else {
+                agent.title.as_str()
+            };
+            let row = button(self, "", &format!("{}: {name}", brand.name), move |ui| {
+                ui.reveal(pane)
+            });
+            row.add_css_class("row");
+            row.add_css_class("agent");
+            let content = gtk4::Box::new(Horizontal, 8);
+            content.set_margin_start(HELPER_INDENT * agent.level as i32);
+            let mark = pane_view::mark();
+            pane_view::show_brand(&mark, brand);
+            mark.set_valign(gtk4::Align::Start);
+            content.append(&mark);
+            let text = gtk4::Box::new(Vertical, 0);
+            text.set_valign(gtk4::Align::Center);
+            text.append(&caption(name));
+            if agent.level == 0 {
+                let place = caption(&agent.place);
+                place.add_css_class("place");
+                text.append(&place);
+            }
+            content.append(&text);
+            let dot = dot();
+            paint(&dot, agent.state);
+            content.append(&dot);
+            row.set_child(Some(&content));
+            if cursor.map(|cursor| cursor.min(last)) == Some(above + at) {
+                row.add_css_class(CURSOR)
+            }
+            self.agent_list.append(&row);
+            rows.push(row);
+        }
+        drop(rows);
+        self.agents.replace(agents);
+    }
+}

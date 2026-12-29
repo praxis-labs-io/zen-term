@@ -7,11 +7,11 @@ use super::{
 use std::fs;
 use zenterm_core::{
     commands::CommandId as C,
-    config::TabBarPosition,
-    keymap::{KeyAction as Action, KeyChord},
+    config::{GeneralConfig, TabBarPosition},
+    keymap::{KeyAction as Action, KeyChord, SCRATCH_FLOAT_ID},
     layout::{LayoutDocument, Workspace},
     panes::{Direction, PaneFloor, PaneNode, PanePoint, PaneRect, PaneSize, PaneSlot, SplitAxis},
-    theme::{TerminalTheme, ZEN_PAPER_SOURCE},
+    theme::{AccentSlot, ChromeTheme, TerminalTheme, ZEN_PAPER_SOURCE},
     xdg::XdgPaths,
 };
 
@@ -335,8 +335,6 @@ fn a_chord_linux_has_no_handler_for_stays_with_the_terminal() {
         "ctrl+shift+a",
         "ctrl+shift+f",
         "ctrl+=",
-        "alt+shift+[",
-        "alt+shift+1",
     ] {
         assert!(shortcut(&mut s, key).unhandled(), "{key}");
     }
@@ -346,6 +344,8 @@ fn a_chord_linux_has_no_handler_for_stays_with_the_terminal() {
         "f2",
         "ctrl+shift+t",
         "ctrl+shift+;",
+        "alt+shift+[",
+        "alt+shift+1",
     ] {
         assert!(!shortcut(&mut s, key).unhandled(), "{key}");
     }
@@ -380,7 +380,6 @@ fn dispatch_routes_host_and_window_actions() {
         Effect::Window(C::ToggleCommandPalette)
     );
     for action in [
-        Action::SelectMachine(2),
         Action::ToggleFloat("tool".into()),
         Action::Command(C::ToggleSearch),
     ] {
@@ -432,6 +431,7 @@ fn every_shipped_command_runs_in_the_chrome() {
         let action = match cmd {
             C::SelectTab => Action::SelectTab(1),
             C::SelectWorkspace => Action::SelectWorkspace(1),
+            C::SelectMachine => Action::SelectMachine(1),
             _ => Action::Command(cmd),
         };
         let handled = !matches!(shell().dispatch(action, rect()), Effect::Host(_));
@@ -784,10 +784,11 @@ fn the_bottom_drawer_docks_under_the_canvas_beside_the_right_drawer() {
 
     run(&mut s, C::ToggleRightDrawer);
     let right = s.page().focus;
-    let width = 1200. - PaneFloor::WIDTH - GAP;
+    let drawer = 1200. * 0.30;
+    let width = 1200. - drawer - GAP;
     assert_eq!(
         split_view::frame(s.page(), right, size()),
-        Some(PaneRect::new(width + GAP, 0., PaneFloor::WIDTH, 900.))
+        Some(PaneRect::new(width + GAP, 0., drawer, 900.))
     );
     let under = split_view::frame(s.page(), bottom, size()).unwrap();
     assert!(near(
@@ -817,6 +818,115 @@ fn dragging_the_bottom_drawer_edge_resizes_it_within_the_tab() {
     assert_eq!(height(&s), PaneFloor::HEIGHT.max(90.));
     s.page_mut().resize_bottom(10., 0.);
     assert_eq!(s.page().bottom_ratio, 0.1);
+}
+
+#[test]
+fn the_right_drawer_opens_to_the_configured_fraction_and_resizes_from_its_left_edge() {
+    let mut s = shell();
+    let mut config = s.config.clone();
+    config.right_drawer_fraction = 0.4;
+    s.configure(config, TerminalTheme::zen_ink());
+    run(&mut s, C::ToggleRightDrawer);
+    let right = s.page().focus;
+    let width = |s: &Shell| split_view::frame(s.page(), right, size()).unwrap().width;
+    assert_eq!(width(&s), 480.);
+    assert_eq!(
+        split_view::canvas(s.page(), size()).width,
+        1200. - 480. - GAP
+    );
+    s.page_mut().resize_right(-120., 1200.);
+    assert!((width(&s) - 600.).abs() < 1e-9);
+    s.page_mut().resize_right(240., 1200.);
+    assert!((width(&s) - 360.).abs() < 1e-9);
+    s.page_mut().resize_right(-5000., 1200.);
+    assert_eq!(s.page().right_ratio, Some(0.9));
+    assert_eq!(width(&s), 1200. - GAP - PaneFloor::WIDTH);
+    s.page_mut().resize_right(5000., 1200.);
+    assert_eq!(s.page().right_ratio, Some(0.1));
+    assert_eq!(width(&s), PaneFloor::WIDTH);
+    s.page_mut().resize_right(10., 0.);
+    assert_eq!(s.page().right_ratio, Some(0.1));
+
+    let mut config = s.config.clone();
+    config.right_drawer_fraction = 0.5;
+    s.configure(config, TerminalTheme::zen_ink());
+    run(&mut s, C::ToggleRightDrawer);
+    run(&mut s, C::ToggleRightDrawer);
+    assert_eq!(s.page().right_ratio, Some(0.1));
+    run(&mut s, C::NewTab);
+    run(&mut s, C::ToggleRightDrawer);
+    assert_eq!(s.page().right_ratio, Some(0.5));
+
+    let saved = s.snapshot();
+    let mut restored = Shell::load(saved, "/work".into());
+    let mut config = restored.config.clone();
+    config.right_drawer_fraction = 0.6;
+    restored.configure(config, TerminalTheme::zen_ink());
+    assert_eq!(restored.page().right_ratio, None);
+    restored.size_new_drawers();
+    let sized = restored.spaces[0]
+        .pages
+        .values()
+        .map(|page| page.right_ratio);
+    assert_eq!(sized.collect::<Vec<_>>(), [Some(0.6), Some(0.6)]);
+}
+
+#[test]
+fn a_press_beside_scratch_hides_it_and_keeps_its_terminal() {
+    let mut s = shell();
+    let main = s.page().focus;
+    let inside = (600., 450.);
+    assert!(!split_view::dismisses_scratch(s.page(), 10., 10., size()));
+    s.dispatch(Action::ToggleFloat(SCRATCH_FLOAT_ID.into()), rect());
+    let scratch = s.page().focus;
+    let card = split_view::frame(s.page(), scratch, size()).unwrap();
+    assert!(card.x >= 32. && card.y >= 32.);
+    assert!(card.max_x() <= 1200. - 32. && card.max_y() <= 900. - 32.);
+    assert!(!split_view::dismisses_scratch(
+        s.page(),
+        inside.0,
+        inside.1,
+        size()
+    ));
+    for (x, y) in [(10., 10.), (card.x - 1., 450.), (600., card.max_y() + 1.)] {
+        assert!(split_view::dismisses_scratch(s.page(), x, y, size()))
+    }
+    s.dispatch(Action::ToggleFloat(SCRATCH_FLOAT_ID.into()), rect());
+    assert!(!s.page().visible(scratch));
+    assert_eq!(s.page().focus, main);
+    assert!(s.page().terminals.contains_key(&scratch));
+    assert!(!split_view::dismisses_scratch(s.page(), 10., 10., size()));
+    let small = PaneSize {
+        width: 300.,
+        height: 200.,
+    };
+    s.dispatch(Action::ToggleFloat(SCRATCH_FLOAT_ID.into()), rect());
+    let floor = split_view::frame(s.page(), scratch, small).unwrap();
+    assert_eq!(
+        (floor.width, floor.height),
+        (PaneFloor::WIDTH, PaneFloor::HEIGHT)
+    );
+}
+
+#[test]
+fn the_chrome_takes_the_themes_accent_unless_the_config_names_one() {
+    let ink = TerminalTheme::zen_ink();
+    let mint = ChromeTheme::derive(&ink, ink.accent).accent;
+    assert_eq!(mint.hex(), "#6ee6b8");
+    let mut s = shell();
+    assert_eq!(s.theme.accent, mint);
+    s.configure(GeneralConfig::default(), ink.clone());
+    assert_eq!(s.theme.accent, mint);
+    assert_eq!(s.theme.accent_slot, AccentSlot::Green);
+    let config = GeneralConfig {
+        accent_color: Some(AccentSlot::Magenta),
+        ..GeneralConfig::default()
+    };
+    s.configure(config, ink.clone());
+    assert_eq!(s.theme.accent_slot, AccentSlot::Magenta);
+    let paper = TerminalTheme::zen_paper();
+    s.configure(GeneralConfig::default(), paper.clone());
+    assert_eq!(s.theme.accent, ChromeTheme::derive(&paper, None).accent);
 }
 
 fn air() -> Machine {
