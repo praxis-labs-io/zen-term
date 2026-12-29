@@ -884,7 +884,11 @@ pub fn place(
             "down" => PaneDirection::Down,
             _ => return Err(error(Code::Refused, format!("{address} asks for {place}."))),
         };
-        let next_to = sc.find_pane(&PaneAddress::Name(beside.to_string()), facts)?;
+        let beside = match address.split_once('/') {
+            Some((machine, _)) => format!("{machine}/{beside}"),
+            None => beside.to_string(),
+        };
+        let next_to = sc.find_pane(&PaneAddress::Name(beside), facts)?;
         tiled(sc, next_to, "A split")?;
         room(sc, next_to, axis(dir))?;
         let (new_leaf, new_split) = (sc.shell.mint(), sc.shell.mint());

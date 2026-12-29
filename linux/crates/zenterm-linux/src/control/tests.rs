@@ -626,7 +626,7 @@ fn peer_workspace() -> zenterm_core::layout::Workspace {
         "configured": false, "name": "web", "tabs": [
             {"key": "00000000-0000-0000-0000-0000000000B1", "drawers": {}, "floats": [],
              "panes": {"split": {"axis": "vertical", "ratio": 0.5,
-                "a": {"leaf": {"terminal": "air/t13yn", "cwd": "/Users/d/web"}},
+                "a": {"leaf": {"terminal": "air/t1", "cwd": "/Users/d/web"}},
                 "b": {"leaf": {"page": {"url": "http://127.0.0.1:3010/", "token": 7}}}}}}]}),
     )
     .unwrap()
@@ -654,7 +654,7 @@ fn view_and_workspace_answers_name_the_machine_a_workspace_runs_on() {
     assert_eq!(workspaces[1]["machine"], "air");
     assert_eq!(workspaces[1]["folder"], "/Users/d/web");
     let panes = workspaces[1]["tabs"][0]["panes"].as_array().unwrap();
-    assert_eq!(panes[0]["address"], "air/t13yn");
+    assert_eq!(panes[0]["address"], "air/t1");
     assert_eq!(panes[1]["kind"], "page");
     assert_eq!(panes[1]["url"], "http://127.0.0.1:3010/");
     assert_eq!(panes[1].get("address"), None);
@@ -735,5 +735,40 @@ fn a_tab_stays_on_its_own_machine() {
             .unwrap()
             .len(),
         2
+    );
+}
+
+#[test]
+fn a_split_zen_started_on_a_peer_opens_beside_that_machines_pane() {
+    let mut rig = rig_with_a_peer();
+    rig.server.add(
+        json!({"address": "air/t8", "state": "live", "cwd": "/Users/d/web",
+        "labels": {"zen.place": "right:t1", "zen.tab": "00000000-0000-0000-0000-0000000000B1"}}),
+    );
+    rig.ok("pane.place", json!({"pane": "air/t8"}));
+    let view = rig.view();
+    let workspaces = view["windows"][0]["workspaces"].as_array().unwrap();
+    assert_eq!(
+        workspaces[0]["tabs"][0]["panes"].as_array().unwrap().len(),
+        1
+    );
+    let theirs: Vec<&Value> = workspaces[1]["tabs"][0]["panes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|pane| &pane["address"])
+        .collect();
+    assert_eq!(theirs, [&json!("air/t1"), &json!("air/t8"), &Value::Null]);
+    let world = rig.world.lock().unwrap();
+    assert_eq!(
+        world.shell.workspaces_of(None)[0].tabs[0].terminals().len(),
+        1
+    );
+    let stored = &world.shell.workspaces_of(Some("core-air"))[0].tabs[0];
+    assert!(
+        stored
+            .terminals()
+            .iter()
+            .any(|t| t.terminal.as_deref() == Some("air/t8"))
     );
 }
