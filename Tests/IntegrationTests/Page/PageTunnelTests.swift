@@ -131,8 +131,7 @@ struct PageTunnelTests {
         for page in pages {
             page.load(address)
             _ = await page.settled(within: 5)
-            let view = try #require(page.view.subviews.first as? WKWebView)
-            stores.append(view.configuration.websiteDataStore)
+            stores.append(page.webView.configuration.websiteDataStore)
         }
 
         let name = "slice6-\(UUID())"
@@ -157,14 +156,10 @@ struct PageTunnelTests {
         defer { restored.end() }
         restored.restore(pages[0].sessionState, else: address)
         _ = await restored.settled(within: 5)
-        if let view = restored.view.subviews.first as? WKWebView {
-            let store = view.configuration.websiteDataStore
-            #expect(store.identifier == stores[0].identifier)
-            let cookies = await store.httpCookieStore.allCookies().filter { $0.name == name }
-            #expect(cookies.map(\.value) == ["0"])
-        } else {
-            Issue.record("The restored page made no web view.")
-        }
+        let store = restored.webView.configuration.websiteDataStore
+        #expect(store.identifier == stores[0].identifier)
+        let cookies = await store.httpCookieStore.allCookies().filter { $0.name == name }
+        #expect(cookies.map(\.value) == ["0"])
 
         for store in stores {
             for cookie in await store.httpCookieStore.allCookies() where cookie.name == name {

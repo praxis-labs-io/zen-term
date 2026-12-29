@@ -423,11 +423,15 @@ token, and the record a pane brings when it moves in. `PagePanel` builds the hea
 program, so it counts as no busy or hidden running drawer, and closing it frees the edge for a shell.
 
 **A page can keep a size of its own.** `PageSurface.viewport` fixes the frame of the web view inside `PageFrameView`,
-which clips it from the top left, so no layout code reads it. It goes with the `PageSurface` when the page moves, and
-the layout does not store it. `page.resize` waits until the page reports the size, since WebKit applies a new size
-in steps and a script run between them reads the old one.
+from the top left, so no layout code reads it. A page larger than its pane shrinks to fit: the web view's parent keeps
+bounds of the viewport's size in a smaller frame, which `PageFrameView` sets again each time the pane resizes. AppKit
+converts pointer events and menu positions through those bounds, and the page's own size and `devicePixelRatio` stay
+the same. The cover and a failed load's card sit beside that parent, so they never shrink. The viewport goes with the
+`PageSurface` when the page moves, and the layout does not store it. `page.resize` waits until the page reports the
+size, since WebKit applies a new size in steps and a script run between them reads the old one.
 
-**Scratch can hold a page.** `LiveFloat` holds its `PaneContent`, and the page's delegate stays the tab. Its
+**Scratch can hold a page.** `LiveFloat` holds its `PaneContent`, and the page's delegate stays the tab. `page.open` puts one
+there or in a drawer by one set of rules, `PageReplacement`, for what it may replace. Its
 `PaneHandle.location` is `.scratch`, which `zen` reads as it reads a split. An agent's page float is `.float`, which
 `PageResponder.floatRefusal` keeps unread.
 
@@ -602,7 +606,7 @@ unavailable to Swift. A pane must be in the listing's active tab and drawn in th
 tab that slid out of an occluded window stays in it until the slide's completion runs. A hidden tab
 draws nothing into the window, so a page there is drawn by `WKWebView.takeSnapshot`, which
 draws a page with no window, through `PageSurface.drawnImage`. A page with a
-`viewport` is always drawn that way, since its pane can clip it, and so is one element of a page, which
+`viewport` is always drawn that way, since its pane can shrink it, and so is one element of a page, which
 `PageElementCapture` scrolls into view, draws and scrolls back. While the screen is locked and its display sleeps, macOS
 reports every window at 90% of its size and captures none, so a page is drawn the same way and a
 terminal is refused.
@@ -843,7 +847,7 @@ connected and no keyboard focus or open row menu in the sidebar.
   Rename Tab's `pinnedTitle` outranks all of it.
 - **A pane's header says what runs there and where** (`PaneIdentity.header`): its process chip,
   its `zen pane run --name`, else the agent's own name, else its program, then its folder. A
-  tool float reads as its float's title with no folder; Scratch is a shell, so its folder shows.
+  tool float reads as its float's title with no folder; a shell in Scratch shows its folder.
 - **Inactive tabs and workspaces are detached but retained**, so shells keep running.
 - **Closing the last tab closes its workspace, and the last workspace closes the window.** A
   close that takes the window with it confirms first, so the window never goes unannounced.

@@ -7,8 +7,8 @@ extension PaneCommands {
         static let configuration = CommandConfiguration(
             abstract: "Open a page in a new pane, out of sight, and print the pane and its page as JSON.",
             discussion: "The address is a URL, a file, a host such as localhost:3000, or else words to search for. "
-                + "A relative file is read from this folder. Without --split, --drawer or --float, the page opens in a "
-                + "tab behind this one. --width or --height sizes the split as zen pane resize does, and the answer "
+                + "A relative file is read from this folder. Without --split, --drawer, --scratch or --float, the page "
+                + "opens in a tab behind this one. --width or --height sizes the split as zen pane resize does, and the answer "
                 + "then carries the bounds it reached. --viewport lays the page out at a size of its own, whatever its "
                 + "pane's, and the answer then carries it. zen answers once the page has loaded, and exits 1 with the "
                 + "reason when it could not, or when the text --wait-for names did not show, still printing the "
@@ -39,12 +39,18 @@ extension PaneCommands {
                 valueName: "edge"))
         var drawer: ListResult.Drawer?
 
-        @Flag(help: "With --drawer, end the program the drawer runs.")
+        @Flag(
+            help: ArgumentHelp(
+                "Open it in this tab's Scratch, hidden unless --focus is passed, or in place if Scratch is showing. It "
+                    + "replaces what --drawer replaces."))
+        var scratch = false
+
+        @Flag(help: "With --drawer or --scratch, end the program running there.")
         var force = false
 
         @Option(
             help:
-                "The pane to open beside, or whose workspace gets the tab, or whose tab gets the drawer or float. This pane by default."
+                "The pane to open beside, or whose workspace gets the tab, or whose tab gets the drawer, Scratch or float. This pane by default."
         )
         var pane: ControlAddress.Pane?
 
@@ -84,14 +90,24 @@ extension PaneCommands {
                 throw ValidationError(
                     "--drawer takes no --split, --tab, --float, --width or --height: a drawer keeps its edge's size.")
             }
-            if force, drawer == nil { throw ValidationError("--force ends what a drawer runs, so it needs --drawer.") }
+            if scratch, split != nil || tab || drawer != nil || float || width != nil || height != nil {
+                throw ValidationError(
+                    "--scratch takes no --split, --tab, --drawer, --float, --width or --height: Scratch keeps its own "
+                        + "size.")
+            }
+            if force, drawer == nil, !scratch {
+                throw ValidationError(
+                    "--force ends what a drawer or Scratch runs, so it needs --drawer or --scratch.")
+            }
             if float, waitFor != nil {
                 throw ValidationError("A page float waits for its URL with zen wait --url.")
             }
-            if viewport != nil, split != nil || drawer != nil || float || width != nil || height != nil {
+            if viewport != nil,
+                split != nil || drawer != nil || scratch || float || width != nil || height != nil
+            {
                 throw ValidationError(
-                    "--viewport takes no --split, --drawer, --float, --width or --height: the page keeps its own size, "
-                        + "whatever its pane's.")
+                    "--viewport takes no --split, --drawer, --scratch, --float, --width or --height: the page keeps its own "
+                        + "size, whatever its pane's.")
             }
             if width != nil, height != nil { throw ValidationError("Pass --width or --height, not both.") }
             if width != nil, split != .right {
@@ -109,9 +125,10 @@ extension PaneCommands {
         func args(loading address: String) -> ControlArgs {
             ControlArgs(
                 focus: focus ? true : nil, force: force ? true : nil, pane: pane, dir: split, name: name,
-                address: address, newTab: split == nil && !float && drawer == nil ? true : nil, waitFor: waitFor,
+                address: address, newTab: split == nil && !float && drawer == nil && !scratch ? true : nil,
+                waitFor: waitFor,
                 width: width, height: height, float: float ? true : nil, drawer: drawer,
-                outliveParent: outliveParent ? true : nil, viewport: viewport)
+                outliveParent: outliveParent ? true : nil, scratch: scratch ? true : nil, viewport: viewport)
         }
 
         func run() async throws {
@@ -251,7 +268,8 @@ extension Page {
 
     static let viewportHelp = ArgumentHelp(
         "The size the page lays out at, such as 390x844, up to \(PageViewport.longestSide) a side, or fill for its "
-            + "pane's. It sets a size and does not emulate a phone.", valueName: "size")
+            + "pane's. A page larger than its pane is drawn smaller so all of it shows. It sets a size and does not "
+            + "emulate a phone.", valueName: "size")
 
     static func validate(waitFor: String?) throws {
         if let waitFor, waitFor.isEmpty { throw ValidationError("--wait-for needs text to wait for.") }

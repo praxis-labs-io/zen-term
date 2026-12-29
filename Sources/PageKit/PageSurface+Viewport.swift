@@ -1,7 +1,8 @@
 import AppKit
 
 extension PageSurface {
-    /// The size the page lays out at whatever its pane's, from the top left. Nil fills the pane.
+    /// The size the page lays out at whatever its pane's, from the top left. A page larger than its
+    /// pane is drawn smaller to fit, and still reports this size. Nil fills the pane.
     public var viewport: NSSize? {
         get { frame.viewport }
         set { frame.viewport = newValue }

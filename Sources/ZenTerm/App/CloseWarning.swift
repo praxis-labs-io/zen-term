@@ -182,7 +182,7 @@ enum CloseWarning {
         return title.isEmpty ? "pane \(pane.token)" : title
     }
 
-    static func drawerName(_ edge: DrawerEdge) -> String {
+    nonisolated static func drawerName(_ edge: DrawerEdge) -> String {
         switch edge {
         case .bottom: return "the bottom drawer"
         case .right: return "the right drawer"
