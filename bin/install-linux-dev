@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# Builds zenterm-linux from this checkout and installs it as the standalone ZenTerm Dev app, with its own libghostty.
+#
+#   bin/install-linux-dev [--dest DIR] [--bin-dir DIR] [--apps-dir DIR] [--session NAME] [--debug] [--no-build]
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+dest="$data_home/zen-term-dev"
+bin_dir="$HOME/.local/bin"
+apps_dir="$data_home/applications"
+session=dev-app
+profile=release
+build=1
+usage='usage: bin/install-linux-dev [--dest DIR] [--bin-dir DIR] [--apps-dir DIR] [--session NAME] [--debug] [--no-build]'
+while (($#)); do
+    case $1 in
+    --dest | --bin-dir | --apps-dir | --session)
+        [[ $# -ge 2 && -n $2 ]] || { echo "$usage" >&2; exit 2; }
+        case $1 in
+        --dest) dest=$2 ;;
+        --bin-dir) bin_dir=$2 ;;
+        --apps-dir) apps_dir=$2 ;;
+        --session) session=$2 ;;
+        esac
+        shift 2
+        ;;
+    --debug) profile=debug; shift ;;
+    --no-build) build=0; shift ;;
+    -h | --help) echo "$usage"; exit 0 ;;
+    *) echo "$usage" >&2; exit 2 ;;
+    esac
+done
+absolute() { case $1 in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$PWD" "$1" ;; esac; }
+dest="$(absolute "$dest")"
+bin_dir="$(absolute "$bin_dir")"
+apps_dir="$(absolute "$apps_dir")"
+dest="${dest%/}"
+
+# A target folder of its own, so the RUSTFLAGS below never invalidate a plain cargo build's cache.
+target_dir="$root/linux/target/dev-install"
+app="$target_dir/$profile/zenterm-linux"
+ghostty_lib="$root/.build/linux-ghostty/ghostty-prefix/lib/ghostty-internal.so"
+icon="$root/Sources/ZenTerm/Resources/Showcase/app-icon.png"
+
+if ((build)); then
+    [[ $(uname -s) == Linux ]] || { echo 'bin/install-linux-dev builds on Linux only' >&2; exit 1; }
+    "$root/bin/build-linux-ghostty"
+    cargo=(cargo)
+    if command -v mise >/dev/null 2>&1 && mise which cargo >/dev/null 2>&1; then
+        cargo=(mise exec -- cargo)
+    fi
+    cargo_profile=release
+    [[ $profile == debug ]] && cargo_profile=dev
+    CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" \
+        RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,-rpath,\$ORIGIN/lib" \
+        "${cargo[@]}" build --locked --manifest-path "$root/linux/Cargo.toml" --target-dir "$target_dir" \
+        -p zenterm-linux --profile "$cargo_profile"
+fi
+for file in "$app" "$ghostty_lib" "$icon"; do
+    [[ -f $file ]] || { echo "missing $file: run bin/install-linux-dev without --no-build" >&2; exit 1; }
+done
+
+mkdir -p "$(dirname "$dest")" "$bin_dir" "$apps_dir"
+stage="$(mktemp -d "$(dirname "$dest")/.zen-term-dev-stage.XXXXXX")"
+old="$stage.old"
+trap 'rm -rf -- "$stage" "$old"' EXIT
+mkdir "$stage/lib"
+cp "$app" "$stage/zenterm-linux"
+chmod 755 "$stage/zenterm-linux"
+cp "$ghostty_lib" "$stage/lib/ghostty-internal.so"
+# The loader looks the library up by its SONAME, libghostty.so.
+ln -s ghostty-internal.so "$stage/lib/libghostty.so"
+cp "$icon" "$stage/icon.png"
+chmod 755 "$stage"
+[[ -e $dest ]] && mv "$dest" "$old"
+mv "$stage" "$dest"
+rm -rf -- "$old"
+
+wrapper="$bin_dir/zenterm-dev"
+{
+    echo '#!/usr/bin/env bash'
+    echo "# Starts ZenTerm Dev, installed by bin/install-linux-dev, in session $session unless the arguments choose a mode."
+    printf 'app=%q\n' "$dest/zenterm-linux"
+    echo 'for arg in "$@"; do'
+    echo '    case $arg in --session | --smoke | --chrome-smoke | --live-smoke | --help | -h) exec "$app" "$@" ;; esac'
+    echo 'done'
+    printf 'exec "$app" --session %q "$@"\n' "$session"
+} >"$wrapper.tmp"
+chmod 755 "$wrapper.tmp"
+mv "$wrapper.tmp" "$wrapper"
+
+desktop_exec() {
+    case $1 in
+    *[[:space:]\"\'\\\`\$\;\&\|\<\>\(\)\*\?\#\~]*)
+        local escaped="$1"
+        escaped="${escaped//\\/\\\\}"
+        escaped="${escaped//\"/\\\"}"
+        escaped="${escaped//\`/\\\`}"
+        escaped="${escaped//\$/\\\$}"
+        printf '"%s"' "$escaped"
+        ;;
+    *) printf '%s' "$1" ;;
+    esac
+}
+desktop="$apps_dir/zenterm-dev.desktop"
+cat >"$desktop.tmp" <<EOF
+[Desktop Entry]
+Type=Application
+Name=ZenTerm Dev
+Comment=Native GPU-accelerated terminal
+Exec=$(desktop_exec "$wrapper")
+Icon=$dest/icon.png
+Terminal=false
+Categories=System;TerminalEmulator;Development;
+StartupWMClass=dev.zenterm.Linux
+EOF
+mv "$desktop.tmp" "$desktop"
+
+commit="$(git -C "$root" rev-parse --short HEAD)"
+[[ -z $(git -C "$root" status --porcelain --untracked-files=no) ]] || commit="$commit, with uncommitted changes"
+cat <<EOF
+Installed ZenTerm Dev ($profile build of $commit)
+  app      $dest/zenterm-linux
+  library  $dest/lib/libghostty.so
+  launcher $wrapper (session $session)
+  desktop  $desktop
+EOF
