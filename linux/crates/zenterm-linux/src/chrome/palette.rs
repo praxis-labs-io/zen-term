@@ -789,8 +789,9 @@ fn activate(ui: &Rc<Window>) {
     }
 }
 
-/// Answers a key for the open palette: Escape closes it, Up, Down, Ctrl+P and Ctrl+N move the selection, and Enter
-/// runs the selected row. False when no palette is open or the key is none of these.
+/// Answers a key for the open palette: Escape closes it, Up, Down, Ctrl+P and Ctrl+N move the selection, Enter
+/// runs the selected row, and Tab does nothing, so focus stays in the search field. False when no palette is open or
+/// the key is none of these.
 pub fn key(ui: &Rc<Window>, key: gdk::Key, flags: gdk::ModifierType) -> bool {
     use gdk::{Key as K, ModifierType as M};
     if ui.palette.kind().is_none() {
@@ -807,6 +808,7 @@ pub fn key(ui: &Rc<Window>, key: gdk::Key, flags: gdk::ModifierType) -> bool {
             activate(ui);
             return true;
         }
+        K::Tab | K::ISO_Left_Tab | K::KP_Tab => return true,
         K::Up | K::KP_Up => -1,
         K::Down | K::KP_Down => 1,
         _ if ctrl && key.to_lower() == K::p => -1,
