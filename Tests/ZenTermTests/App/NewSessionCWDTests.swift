@@ -14,16 +14,17 @@ final class NewSessionCWDTests {
     private let root = FileManager.default.temporaryDirectory
         .appendingPathComponent("zt-new-session-cwd-\(UUID().uuidString)", isDirectory: true)
 
-    private func inheritCWD(_ on: Bool) {
+    private func startTabs(inWorkspace: Bool, inheriting: Bool) {
         var config = GeneralConfig.builtIn
-        config.tabInheritCWD = on
+        config.tabStartsInWorkspace = inWorkspace
+        config.tabInheritCWD = inheriting
         GeneralConfig.setCurrentForTesting(config)
     }
 
     @Test func newSessionCWD_isHomeByDefault_andTheFocusedFolderWhenInherited() {
         #expect(ShellLaunch.newSessionCWD(focused: root) == nil, "home by default, whatever is focused")
 
-        inheritCWD(true)
+        startTabs(inWorkspace: true, inheriting: true)
         #expect(ShellLaunch.newSessionCWD(focused: root) == root)
         #expect(ShellLaunch.newSessionCWD(focused: nil) == nil, "an unresolvable pane still means home")
     }
@@ -53,12 +54,22 @@ final class NewSessionCWDTests {
         #expect(workspace.newTabCWD == parent.path)
     }
 
-    @Test func aNewTabInheritsTheFocusedPanesFolder_overItsWorkspacesFolder() {
-        inheritCWD(true)
+    @Test func aConfiguredWorkspacesFolderComesFirst_andTheStartDirectoryDecidesTheRest() {
         let folder = URL(fileURLWithPath: "/repo")
+        startTabs(inWorkspace: true, inheriting: true)
 
+        #expect(ShellLaunch.newSessionCWD(focused: root, configured: folder) == folder)
+        #expect(ShellLaunch.newSessionCWD(focused: root, configured: nil) == root)
+    }
+
+    @Test func withTheWorkspaceFolderOff_theStartDirectoryDecidesInAConfiguredWorkspaceToo() {
+        let folder = URL(fileURLWithPath: "/repo")
+        startTabs(inWorkspace: false, inheriting: true)
         #expect(ShellLaunch.newSessionCWD(focused: root, configured: folder) == root)
         #expect(ShellLaunch.newSessionCWD(focused: nil, configured: folder) == nil, "home, as before")
+
+        startTabs(inWorkspace: false, inheriting: false)
+        #expect(ShellLaunch.newSessionCWD(focused: root, configured: folder) == nil, "home")
     }
 
     @Test func aSplitStartsInTheFocusedPanesFolder_evenWhenNewTabsStartAtHome() throws {

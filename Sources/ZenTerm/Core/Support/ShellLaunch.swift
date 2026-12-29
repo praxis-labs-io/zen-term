@@ -11,7 +11,9 @@ enum ShellLaunch {
     static var defaultCWD: URL { FileManager.default.homeDirectoryForCurrentUser }
 
     static func newSessionCWD(focused: URL?, configured: URL? = nil) -> URL? {
-        GeneralConfig.current.tabInheritCWD ? focused : configured
+        let config = GeneralConfig.current
+        if config.tabStartsInWorkspace, let configured { return configured }
+        return config.tabInheritCWD ? focused : nil
     }
 
     static func shell(cwd: URL?, env: [String: String] = [:], on machine: ShellMachine = .thisMac)
