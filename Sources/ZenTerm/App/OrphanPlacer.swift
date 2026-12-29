@@ -95,15 +95,14 @@ final class OrphanPlacer {
     // `pane.place`: places the terminal at `address` as its appearance would, without waiting for the server's event.
     // zen asked this instance by its socket, so another instance sharing the session does not stop it, and the
     // rechecks the listings arm for other terminals stay.
-    // `preferring` takes a new workspace or the active one first: the caller's window, as the app's own verbs did.
-    func place(_ address: String, preferring window: (any OrphanAdopter)? = nil, then done: @escaping () -> Void) {
+    func place(_ address: String, then done: @escaping () -> Void) {
         guard let server = server(), mayPlaceAppeared() else { return done() }
         let folders = Dictionary(adopters().flatMap(\.configuredFolders)) { first, _ in first }
         Task { [weak self] in
             let live = (try? await self?.list(server)) ?? []
             let orphans = await Self.orphans(among: live.filter { $0.address == address }, configuredFolders: folders)
             if self?.mayPlaceAppeared() == true {
-                self?.placeEach(orphans, intoItsTabOnly: false, keepingSeen: true, preferring: window)
+                self?.placeEach(orphans, intoItsTabOnly: false, keepingSeen: true)
             }
             done()
         }
@@ -131,10 +130,7 @@ final class OrphanPlacer {
     }
 
     // A new workspace opens before the rest, so a tab `zen` opened in it before any app attached joins it.
-    private func placeEach(
-        _ found: [LayoutRestore.Orphan], intoItsTabOnly: Bool, keepingSeen: Bool = false,
-        preferring window: (any OrphanAdopter)? = nil
-    ) {
+    private func placeEach(_ found: [LayoutRestore.Orphan], intoItsTabOnly: Bool, keepingSeen: Bool = false) {
         let server = server()
         let core = server.flatMap(self.core)
         let listed = found.compactMap { Self.resolved($0, by: server) }
@@ -147,8 +143,7 @@ final class OrphanPlacer {
         guard !orphans.isEmpty else { return }
         Log.info("placing \(orphans.count) running terminals no pane shows", category: .workspace)
         for found in orphans {
-            let all = adopters()
-            let adopters = all.filter { $0 === window } + all.filter { $0 !== window }
+            let adopters = adopters()
             let recovered = adopters.first { $0.holdsRecoveredWorkspace } ?? adopters.first
             let adopt = { (orphan: LayoutRestore.Orphan, placements: [OrphanPlacement]) in
                 placements.contains { placement in adopters.contains { $0.adopt(orphan, into: placement) } }
@@ -182,7 +177,8 @@ final class OrphanPlacer {
         guard !intoItsTabOnly, orphan.machineID == nil || orphan.tab != nil, !waitsForItsTab(orphan, core: core) else {
             return inItsTab
         }
-        return inItsTab + [.itsWorkspace] + (orphan.placement == .workspace ? [.newWorkspace] : [])
+        guard orphan.placement == .workspace else { return inItsTab + [.itsWorkspace] }
+        return inItsTab + [.itsWorkspace, .newWorkspaceWhereAsked, .newWorkspace]
     }
 
     // Another app's pane carries no `zen.place`, so it waits for that app's layout write even when its tab is open here.

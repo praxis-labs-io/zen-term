@@ -12,6 +12,8 @@ public enum ServerLabel {
     public static let place = "zen.place"
     /// The name a `workspace` placement gives the workspace it makes.
     public static let title = "zen.title"
+    /// The workspace key of the pane that asked for a `workspace` placement, whose window the new workspace opens in.
+    public static let openedFrom = "zen.opened-from"
     /// The pane's `$ZEN_PANE` token, which log lines name it by.
     public static let pane = "zen.pane"
     /// The core id of the server whose app started the terminal. Each app mints its own pane tokens, so `zen.pane`

@@ -1318,8 +1318,8 @@ not the app runs, and prints `{"pane":34,"address":"t7"}`, with `first_task` whe
   `--float`, opens as a float in the caller's tab, labeled with the caller's `zen.tab` and
   `zen.workspace`, wherever that tab's workspace lives. Any other run opens in a new tab of the
   workspace in that machine's layout document whose folder holds the run's folder, the deepest
-  first, else in a new workspace at that folder (`zen.place` `workspace`), never one configured
-  for another folder. With no folder there, when the machine reports no home, it carries no
+  first, else in a new workspace at that folder (`zen.place` `workspace`, with `zen.opened-from` as
+  `zen workspace new` labels it), never one configured for another folder. With no folder there, when the machine reports no home, it carries no
   placement labels, runs unshown, answers `"unshown":true`, and prints "zen: air reports no home
   folder, so the pane runs there unshown." on standard error. With `--wait`, the answer is the
   wait's, and only standard error says so. The terminal carries no `zen.pane`, so each app that
@@ -1362,11 +1362,12 @@ attaches.
   them is `ambiguous`. Outside a pane `--workspace` is needed. It starts in `--cwd`, else in `zen`'s folder
   when the caller is in that workspace, else in the home folder. It prints
   `{"address":"t7","pane":31,"tab":"w1.t14"}`, and with no app the tab's key as `tab`.
-- `zen workspace new` labels `zen.place` `workspace`, with new `zen.workspace` and `zen.tab` keys
-  and `--title`, trimmed, as `zen.title`. The adopting app opens an unconfigured workspace, in the
-  caller's window or else the key window, at the terminal's folder, its argument or the home folder,
-  named `--title` or as a new workspace in the app is named. It prints the workspace as
-  `workspace.open` does, with no `window` while no app shows it.
+- `zen workspace new` labels `zen.place` `workspace`, with new `zen.workspace` and `zen.tab` keys,
+  `--title`, trimmed, as `zen.title`, and as `zen.opened-from` the key of the workspace the app
+  shows the caller's pane in, or that pane's `zen.workspace` with no app. The adopting app opens an unconfigured workspace, in the window holding the
+  workspace `zen.opened-from` names or else the key window, at the terminal's folder, its argument
+  or the home folder, named `--title` or as a new workspace in the app is named. It prints the
+  workspace as `workspace.open` does, with no `window` while no app shows it.
 - A split beside another machine's pane, or a tab in its workspace, starts there, as `zen pane run
   --machine` does: that machine's login shell, a split in the pane's folder there and a tab in
   `--cwd`, a folder there that starts with `/` or `~/`, or else that machine's home, with none of
