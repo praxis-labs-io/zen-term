@@ -22,6 +22,16 @@ struct SidebarAgentItemTests {
         #expect(next(items, after: 3) == SurfaceID(raw: 1))
     }
 
+    @Test func nextWaiting_cyclesThroughAsksBeforeFinishedTurns() {
+        let items = [item(1, .done), item(2, .blocked), item(3, .done), item(4, .blocked)]
+
+        #expect(next(items) == SurfaceID(raw: 2))
+        #expect(next(items, after: 2) == SurfaceID(raw: 4))
+        #expect(next(items, after: 4) == SurfaceID(raw: 1))
+        #expect(next(items, after: 1) == SurfaceID(raw: 3))
+        #expect(next(items, after: 3) == SurfaceID(raw: 2))
+    }
+
     @Test func nextWaiting_skipsAnOfflineAgentsLastState() {
         let items = [item(1, .blocked, offline: true), item(2, .blocked), item(3, .done, offline: true)]
         #expect(next(items) == SurfaceID(raw: 2))

@@ -119,8 +119,8 @@ struct AgentPickerOverlayTests {
             item(1, "On screen", state: .blocked, place: home),
             offline,
             item(3, "Working", place: home),
-            item(4, "First waiting", state: .done, place: notes),
-            item(5, "Second waiting", state: .blocked, place: notes),
+            item(4, "Finished", state: .done, place: home),
+            item(5, "Waiting for an answer", state: .blocked, place: notes),
         ]
         var focused: [SurfaceID] = []
         let picker = AgentPickerOverlay(
@@ -129,7 +129,7 @@ struct AgentPickerOverlayTests {
 
         picker.activate(index: picker.selected, modifiers: [])
 
-        #expect(focused == [SurfaceID(raw: 4)])
+        #expect(focused == [SurfaceID(raw: 5)])
     }
 
     @Test func openedFromAnAgentsFloat_skipsThatAgent_notThePaneUnderIt() {
