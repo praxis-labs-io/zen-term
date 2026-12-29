@@ -1,7 +1,7 @@
 use super::{
     dnd::{BAR, BarDrop, Chip, Payload, REACH, Shape, Target, bar_drop},
     split_view,
-    state::{Effect, Shell, Slot},
+    state::{Effect, Machine, Reconciled, Shell, Slot},
     store::{LayoutStore, LocalStore, settings},
 };
 use std::fs;
@@ -9,7 +9,7 @@ use zenterm_core::{
     commands::CommandId as C,
     config::TabBarPosition,
     keymap::{KeyAction as Action, KeyChord},
-    layout::LayoutDocument,
+    layout::{LayoutDocument, Workspace},
     panes::{Direction, PaneFloor, PaneNode, PanePoint, PaneRect, PaneSize, PaneSlot, SplitAxis},
     theme::{TerminalTheme, ZEN_PAPER_SOURCE},
     xdg::XdgPaths,
@@ -688,4 +688,204 @@ fn dragging_the_bottom_drawer_edge_resizes_it_within_the_tab() {
     assert_eq!(height(&s), PaneFloor::HEIGHT.max(90.));
     s.page_mut().resize_bottom(10., 0.);
     assert_eq!(s.page().bottom_ratio, 0.1);
+}
+
+fn air() -> Machine {
+    Machine {
+        id: "core-air".into(),
+        name: "air".into(),
+    }
+}
+
+fn mac_workspace() -> serde_json::Value {
+    serde_json::json!({"key": "00000000-0000-0000-0000-0000000000A1", "folder": "/Users/d/web", "configured": true,
+        "pinnedName": "Home Page",
+        "worktree": {"parentTitle": "web", "parentFolder": "/Users/d/web", "name": "film"},
+        "tabs": [
+            {"key": "00000000-0000-0000-0000-0000000000B1", "name": "showcase", "recipe": {"tab": 2},
+             "drawers": {"bottom": {"terminal": "air/t9", "cwd": "/Users/d"}},
+             "panes": {"split": {"axis": "vertical", "ratio": 0.5,
+                "a": {"leaf": {"terminal": "air/t1", "cwd": "/Users/d/web"}},
+                "b": {"leaf": {"page": {"url": "http://127.0.0.1:3010/", "token": 7, "sessionState": "AAEC"}}}}},
+             "floats": [{"pane": {"terminal": "air/t146z", "record": {"name": "film-dev", "outlivesParent": false}}},
+                        {"pane": {"page": {"url": "file:///tmp/notes.md", "token": 8}}}]},
+            {"key": "00000000-0000-0000-0000-0000000000B2", "drawers": {}, "floats": [],
+             "panes": {"leaf": {"terminal": "air/t2"}}}]})
+}
+
+fn workspace(value: serde_json::Value) -> Workspace {
+    serde_json::from_value(value).unwrap()
+}
+
+fn page_pane(s: &Shell, token: i64) -> i64 {
+    let mut pages = s.spaces.iter().flat_map(|space| space.pages.values());
+    pages
+        .find_map(|page| {
+            let mut terminals = page.terminals.iter();
+            terminals.find_map(|(&id, t)| {
+                (t.page.as_ref().and_then(|p| p.token) == Some(token)).then_some(id)
+            })
+        })
+        .unwrap()
+}
+
+#[test]
+fn a_machines_workspaces_show_beside_this_servers_and_come_back_whole() {
+    let mut s = shell();
+    let own = s.page().focus;
+    let shown = workspace(mac_workspace());
+    let change = s.reconcile(Some(air()), vec![shown.clone()]);
+    assert_eq!(change, Reconciled::default());
+    assert_eq!(s.spaces.len(), 2);
+    assert_eq!(s.selected, 0);
+    assert_eq!(
+        (s.spaces[0].machine.clone(), s.spaces[1].machine.clone()),
+        (None, Some(air()))
+    );
+    assert_eq!(s.workspaces_of(Some("core-air")), [shown]);
+    assert_eq!(s.workspaces_of(None).len(), 1);
+    assert_eq!(s.machine_of(s.pane_at("air/t1").unwrap()), Some(&air()));
+    assert_eq!(s.machine_of(own), None);
+    assert_eq!(s.workspaces_of(Some("core-desk")), []);
+}
+
+#[test]
+fn another_writers_change_keeps_the_pane_of_every_terminal_it_kept() {
+    let mut s = shell();
+    let own = (s.space().active(), s.page().focus);
+    s.reconcile(Some(air()), vec![workspace(mac_workspace())]);
+    let first_tab = s.spaces[1].tabs.order()[0];
+    let before = ["air/t1", "air/t9", "air/t2"].map(|address| s.pane_at(address).unwrap());
+    let page = page_pane(&s, 7);
+    s.spaces[1].pages.get_mut(&first_tab).unwrap().shown[0] = true;
+    let mut edited = mac_workspace();
+    edited["pinnedName"] = "Film".into();
+    edited["tabs"][0]["name"] = "renamed on the Mac".into();
+    edited["tabs"][0]["panes"]["split"]["a"] = serde_json::json!({"split": {"axis": "horizontal", "ratio": 0.5,
+        "a": {"leaf": {"terminal": "air/t1", "cwd": "/Users/d/web"}}, "b": {"leaf": {"terminal": "air/t3"}}}});
+    edited["tabs"][1] = serde_json::json!({"key": "00000000-0000-0000-0000-0000000000B3", "drawers": {},
+        "floats": [], "panes": {"leaf": {"terminal": "air/t4"}}});
+    let change = s.reconcile(Some(air()), vec![workspace(edited.clone())]);
+    assert_eq!(change.released, [before[2]]);
+    assert!(change.displaced.is_empty());
+    assert_eq!(s.pane_at("air/t1"), Some(before[0]));
+    assert_eq!(s.pane_at("air/t9"), Some(before[1]));
+    assert_eq!(page_pane(&s, 7), page);
+    assert_eq!(s.pane_at("air/t2"), None);
+    assert!(s.pane_at("air/t3").is_some() && s.pane_at("air/t4").is_some());
+    let theirs = &s.spaces[1];
+    assert_eq!(theirs.tabs.order()[0], first_tab);
+    assert_eq!(theirs.tabs.order().len(), 2);
+    assert!(theirs.pages[&first_tab].shown[0]);
+    assert_eq!(theirs.workspace.pinned_name.as_deref(), Some("Film"));
+    assert_eq!(
+        s.workspaces_of(Some("core-air")),
+        [workspace(edited.clone())]
+    );
+    assert_eq!((s.spaces[0].active(), s.spaces[0].pages[&own.0].focus), own);
+    assert_eq!(
+        s.reconcile(Some(air()), vec![workspace(edited)]),
+        Reconciled::default()
+    );
+    assert_eq!(s.pane_at("air/t1"), Some(before[0]));
+}
+
+#[test]
+fn a_shell_that_is_still_starting_keeps_its_pane_through_another_writers_change() {
+    let mut s = shell();
+    s.reconcile(Some(air()), vec![workspace(mac_workspace())]);
+    s.selected = 1;
+    s.spaces[1].tabs.select_index(1);
+    run(&mut s, C::SplitVertical);
+    let starting = s.page().focus;
+    assert_eq!(s.page().terminals[&starting].terminal, None);
+    let mut merged = serde_json::to_value(&s.workspaces_of(Some("core-air"))[0]).unwrap();
+    merged["tabs"][0]["name"] = "renamed on the Mac".into();
+    let change = s.reconcile(Some(air()), vec![workspace(merged)]);
+    assert_eq!(change, Reconciled::default());
+    assert!(s.page().terminals.contains_key(&starting));
+    assert_eq!(s.selected, 1);
+}
+
+#[test]
+fn a_machines_workspaces_keep_their_places_in_the_order_it_gives() {
+    let mut s = shell();
+    let mut second = mac_workspace();
+    second["key"] = "00000000-0000-0000-0000-0000000000A2".into();
+    second["tabs"] = serde_json::json!([{"key": "00000000-0000-0000-0000-0000000000B9", "drawers": {},
+        "floats": [], "panes": {"leaf": {"terminal": "air/t50"}}}]);
+    s.reconcile(Some(air()), vec![workspace(mac_workspace())]);
+    run(&mut s, C::NewWorkspace);
+    s.reconcile(
+        Some(air()),
+        vec![workspace(mac_workspace()), workspace(second.clone())],
+    );
+    let owners = |s: &Shell| -> Vec<bool> {
+        s.spaces
+            .iter()
+            .map(|space| space.machine.is_some())
+            .collect()
+    };
+    assert_eq!(owners(&s), [false, true, true, false]);
+    assert_eq!(s.selected, 3);
+    let first = s.pane_at("air/t1");
+    let change = s.reconcile(
+        Some(air()),
+        vec![workspace(second), workspace(mac_workspace())],
+    );
+    assert_eq!(change, Reconciled::default());
+    assert_eq!(owners(&s), [false, true, true, false]);
+    assert_eq!(s.spaces[1].workspace.folder, "/Users/d/web");
+    assert_eq!(
+        s.pane_at("air/t50").map(|pane| s.spaces[1]
+            .pages
+            .values()
+            .any(|p| p.terminals.contains_key(&pane))),
+        Some(true)
+    );
+    assert_eq!(s.pane_at("air/t1"), first);
+    assert_eq!(s.selected, 3);
+}
+
+#[test]
+fn a_machine_that_goes_away_takes_only_its_own_workspaces() {
+    let mut s = shell();
+    let own = s.page().focus;
+    s.reconcile(Some(air()), vec![workspace(mac_workspace())]);
+    s.selected = 1;
+    let mut theirs: Vec<i64> = s.spaces[1]
+        .pages
+        .values()
+        .flat_map(|p| p.terminals.keys().copied())
+        .collect();
+    let mut released = s.forget("core-air").released;
+    theirs.sort();
+    released.sort();
+    assert_eq!(released, theirs);
+    assert_eq!(s.spaces.len(), 1);
+    assert_eq!(s.selected, 0);
+    assert_eq!(s.page().focus, own);
+    assert_eq!(s.forget("core-air"), Reconciled::default());
+    s.reconcile(Some(air()), vec![workspace(mac_workspace())]);
+    assert_eq!(s.reconcile(None, vec![]).released, [own]);
+    assert_eq!(s.spaces.len(), 1);
+    s.forget("core-air");
+    assert_eq!(s.spaces.len(), 1);
+    assert_eq!(s.space().machine, None);
+    assert_eq!(s.space().workspace.folder, "/work");
+}
+
+#[test]
+fn a_workspace_this_server_starts_to_hold_leaves_the_machine_that_showed_it() {
+    let mut s = shell();
+    s.reconcile(Some(air()), vec![workspace(mac_workspace())]);
+    let theirs = s.pane_at("air/t1").unwrap();
+    let mut own = s.workspaces_of(None);
+    own.push(workspace(mac_workspace()));
+    let change = s.reconcile(None, own);
+    assert_eq!(change.displaced, [Some("core-air".to_string())]);
+    assert!(change.released.contains(&theirs));
+    assert_eq!(s.spaces.len(), 2);
+    assert!(s.spaces.iter().all(|space| space.machine.is_none()));
+    assert_eq!(s.workspaces_of(Some("core-air")), []);
 }

@@ -1,5 +1,5 @@
 use crate::ServerError;
-use crate::client::Shared;
+use crate::client::{MachineInfo, Shared};
 use crate::frame::Kind;
 use crate::state::OnResult;
 use crate::stream::{Item, Stream};
@@ -19,6 +19,63 @@ pub enum ServerEvent {
     Disconnected,
     /// The last event: the subscription was cancelled or the client closed.
     Stopped,
+}
+
+/// What an event says about documents and machines.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Notice {
+    /// Some writer moved document `name` to `version`. `machine` names the added machine whose document it is.
+    Document {
+        name: String,
+        machine: Option<String>,
+        version: u64,
+    },
+    /// One machine was added, changed state or name, or was removed.
+    Machine(MachineInfo),
+    /// Every machine the server has, from a snapshot that lists them.
+    Machines(Vec<MachineInfo>),
+    /// Events were lost, so every document may have changed.
+    Missed,
+}
+
+impl ServerEvent {
+    /// The document and machine changes in this event. `seen` is the `seq` of the last snapshot, which an event
+    /// at or below is already part of.
+    pub fn notices(&self, seen: u64) -> Vec<Notice> {
+        let snapshot = |params: &Value| {
+            let machines = params.get("machines").map(MachineInfo::list);
+            let mut notices: Vec<_> = machines.map(Notice::Machines).into_iter().collect();
+            notices.push(Notice::Missed);
+            notices
+        };
+        let message = match self {
+            Self::Snapshot(params) => return snapshot(params),
+            Self::Event(message) => message,
+            Self::Disconnected | Self::Stopped => return vec![],
+        };
+        let params = &message["params"];
+        match message["method"].as_str() {
+            Some("missed") => return snapshot(params),
+            Some("event") if params["seq"].as_u64().unwrap_or(u64::MAX) > seen => (),
+            _ => return vec![],
+        }
+        let data = &params["data"];
+        let notice = match params["type"].as_str() {
+            Some("doc") => {
+                data["name"]
+                    .as_str()
+                    .zip(data["version"].as_u64())
+                    .map(|(name, version)| Notice::Document {
+                        name: name.to_string(),
+                        machine: params["machine"].as_str().map(str::to_string),
+                        version,
+                    })
+            }
+            Some("machine") => MachineInfo::read(data).map(Notice::Machine),
+            _ => None,
+        };
+        notice.into_iter().collect()
+    }
 }
 
 /// A running `events.subscribe`.

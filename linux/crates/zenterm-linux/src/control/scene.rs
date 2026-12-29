@@ -271,7 +271,10 @@ impl Scene<'_> {
 
     pub fn find_workspace(&self, name: &str) -> Result<usize, ControlError> {
         let by_folder: Vec<usize> = (0..self.shell.spaces.len())
-            .filter(|&i| self.shell.spaces[i].workspace.folder == name)
+            .filter(|&i| {
+                let space = &self.shell.spaces[i];
+                space.machine.is_none() && space.workspace.folder == name
+            })
             .collect();
         let found = if by_folder.is_empty() {
             (0..self.shell.spaces.len())
@@ -381,8 +384,14 @@ impl Scene<'_> {
             parent_address: None,
             first_task: None,
             tab_named: page.tab.name.is_some().then_some(true),
-            kind: None,
-            url: None,
+            kind: page.terminals[&at.pane]
+                .page
+                .as_ref()
+                .map(|_| "page".to_string()),
+            url: page.terminals[&at.pane]
+                .page
+                .as_ref()
+                .map(|shown| shown.url.clone()),
             file: None,
             bounds,
             bounds_in: None::<BoundsSpace>,
@@ -449,7 +458,7 @@ impl Scene<'_> {
                     key: ws.key,
                     title: self.workspace_title(space),
                     folder: ws.folder.clone(),
-                    machine: None,
+                    machine: s.machine.as_ref().map(|machine| machine.name.clone()),
                     configured: ws.configured,
                     worktree: None,
                     active: space == self.shell.selected,
@@ -472,7 +481,7 @@ impl Scene<'_> {
         ListWorkspace {
             title: self.workspace_title(space),
             folder: s.workspace.folder.clone(),
-            machine: None,
+            machine: s.machine.as_ref().map(|machine| machine.name.clone()),
             configured: s.workspace.configured,
             worktree: None,
             active: Some(space == self.shell.selected),

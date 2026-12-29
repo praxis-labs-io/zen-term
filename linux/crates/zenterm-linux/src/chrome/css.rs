@@ -53,6 +53,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
         r#"
 .{scope} {{background:{shell};color:{normal};font-size:{body}px;}}
 .{scope} .rail .section {{color:{muted};font-size:{caption}px;font-weight:500;padding:0 8px;}}
+.{scope} .rail .machine {{padding-top:8px;}}
 .{scope} .rail .count {{color:{faint};font-size:{caption}px;}}
 .{scope} .bar {{min-height:{control}px;}}
 .{scope} button {{background:none; color:{subtle}; border:none; box-shadow:none; text-shadow:none; padding:0 8px; min-width:16px; min-height:24px; border-radius:{radius}px; outline-color:{subtle}; font-size:{small}px;}}

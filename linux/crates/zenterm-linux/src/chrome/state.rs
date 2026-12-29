@@ -5,7 +5,7 @@ use zenterm_core::{
     keymap::{KeyAction as Action, Keymap, SCRATCH_FLOAT_ID},
     layout::{Axis, Drawers, LayoutDocument, Pane, Tab, Terminal, Workspace},
     panes::{Direction, PaneFloor, PaneNode, PaneRect, PaneTree, SplitAxis, nearest_leaf},
-    tabs::TabList,
+    tabs::{TabList, TabListState},
     theme::{ChromeTheme, TerminalTheme},
 };
 
@@ -45,6 +45,37 @@ pub struct Page {
     pub bottom_ratio: f64,
 }
 
+#[derive(PartialEq, Eq, Hash)]
+enum Identity {
+    Terminal(String),
+    Page(i64),
+    Unserved(Option<String>, usize),
+}
+
+fn identities<'a>(terminals: impl Iterator<Item = &'a Terminal>) -> Vec<Identity> {
+    let mut unserved: HashMap<Option<String>, usize> = HashMap::new();
+    terminals
+        .map(|terminal| {
+            if let Some(address) = &terminal.terminal {
+                return Identity::Terminal(address.clone());
+            }
+            if let Some(token) = terminal.page.as_ref().and_then(|page| page.token) {
+                return Identity::Page(token);
+            }
+            let index = unserved.entry(terminal.cwd.clone()).or_default();
+            *index += 1;
+            Identity::Unserved(terminal.cwd.clone(), *index)
+        })
+        .collect()
+}
+
+fn without_tokens(tab: &Tab) -> Tab {
+    tab.map_terminals(&mut |terminal| Terminal {
+        pane: None,
+        ..terminal.clone()
+    })
+}
+
 pub fn terminal(folder: &str) -> Terminal {
     Terminal {
         cwd: Some(folder.into()),
@@ -68,10 +99,24 @@ pub fn new_tab(folder: &str) -> Tab {
 
 impl Page {
     fn load(tab: Tab, ids: &mut Ids, gap: f64) -> Self {
-        fn decode(p: &Pane, ids: &mut Ids, terms: &mut HashMap<i64, Terminal>) -> PaneNode {
+        Self::build(tab, ids, gap, &mut Vec::new().into_iter())
+    }
+    // Each terminal, tree first and then the panels, takes the next of `reused` that holds an id.
+    fn build(
+        tab: Tab,
+        ids: &mut Ids,
+        gap: f64,
+        reused: &mut dyn Iterator<Item = Option<i64>>,
+    ) -> Self {
+        fn decode(
+            p: &Pane,
+            ids: &mut Ids,
+            terms: &mut HashMap<i64, Terminal>,
+            reused: &mut dyn Iterator<Item = Option<i64>>,
+        ) -> PaneNode {
             match p {
                 Pane::Leaf(t) => {
-                    let id = ids.next();
+                    let id = reused.next().flatten().unwrap_or_else(|| ids.next());
                     terms.insert(id, *t.clone());
                     PaneNode::Leaf(id)
                 }
@@ -82,17 +127,17 @@ impl Page {
                         Axis::Horizontal => SplitAxis::Horizontal,
                     },
                     *ratio,
-                    decode(a, ids, terms),
-                    decode(b, ids, terms),
+                    decode(a, ids, terms, reused),
+                    decode(b, ids, terms, reused),
                 ),
             }
         }
         let mut terminals = HashMap::new();
-        let root = decode(&tab.panes, ids, &mut terminals);
+        let root = decode(&tab.panes, ids, &mut terminals, reused);
         let focus = root.first_leaf();
         let panels = [&tab.drawers.bottom, &tab.drawers.right, &tab.scratch].map(|panel| {
             panel.as_ref().map(|t| {
-                let id = ids.next();
+                let id = reused.next().flatten().unwrap_or_else(|| ids.next());
                 terminals.insert(id, t.clone());
                 id
             })
@@ -108,6 +153,60 @@ impl Page {
             gap,
             bottom_ratio: BOTTOM_DRAWER_RATIO,
         }
+    }
+    fn pane_ids(&self) -> Vec<i64> {
+        let mut ids = self.tree.root.leaf_ids();
+        ids.extend(self.panels.iter().flatten());
+        ids
+    }
+    // Takes another writer's version of the tab. A terminal both versions hold keeps its pane, so its view stays
+    // attached, and `released` gets the panes the new version dropped.
+    fn update(&mut self, tab: Tab, ids: &mut Ids, released: &mut Vec<i64>) {
+        if without_tokens(&self.snapshot()) == without_tokens(&tab) {
+            return;
+        }
+        let held = self.pane_ids();
+        let mut kept: HashMap<Identity, i64> = HashMap::new();
+        for (identity, id) in identities(held.iter().map(|id| &self.terminals[id]))
+            .into_iter()
+            .zip(&held)
+        {
+            kept.entry(identity).or_insert(*id);
+        }
+        let mut arriving: Vec<&Terminal> = tab.panes.terminals();
+        arriving.extend(
+            [&tab.drawers.bottom, &tab.drawers.right, &tab.scratch]
+                .into_iter()
+                .flatten(),
+        );
+        let reused: Vec<Option<i64>> = identities(arriving.into_iter())
+            .iter()
+            .map(|identity| kept.remove(identity))
+            .collect();
+        let mut next = Self::build(tab, ids, self.gap, &mut reused.into_iter());
+        next.bottom_ratio = self.bottom_ratio;
+        for (id, terminal) in &mut next.terminals {
+            if let Some(before) = self.terminals.get(id) {
+                terminal.pane = before.pane;
+            }
+        }
+        released.extend(held.iter().filter(|id| !next.terminals.contains_key(id)));
+        for (shown, (was, panel)) in next
+            .shown
+            .iter_mut()
+            .zip(self.shown.iter().zip(next.panels))
+        {
+            *shown = *was && panel.is_some();
+        }
+        if next.tree.contains(self.tree.focused_leaf) {
+            next.tree.focused_leaf = self.tree.focused_leaf;
+        }
+        next.focus = next.tree.focused_leaf;
+        if next.terminals.contains_key(&self.focus) && next.visible(self.focus) {
+            next.focus = self.focus;
+            next.zoom = self.zoom;
+        }
+        *self = next;
     }
     fn snapshot(&self) -> Tab {
         fn encode(node: &PaneNode, terms: &HashMap<i64, Terminal>) -> Pane {
@@ -313,12 +412,94 @@ fn cycle(index: usize, len: usize, forward: bool) -> usize {
     (index + if forward { 1 } else { len - 1 }) % len
 }
 
+/// The added machine a workspace runs on, by its server's permanent id and the name this server gives it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Machine {
+    pub id: String,
+    pub name: String,
+}
+
 pub struct Space {
     pub workspace: Workspace,
     pub tabs: TabList,
     pub pages: HashMap<i64, Page>,
+    /// `None` for a workspace on the server this app connects to.
+    pub machine: Option<Machine>,
 }
 impl Space {
+    fn load(mut workspace: Workspace, machine: Option<Machine>, ids: &mut Ids, gap: f64) -> Self {
+        let mut tabs = std::mem::take(&mut workspace.tabs).into_iter();
+        let tab = tabs.next().unwrap_or_else(|| new_tab(&workspace.folder));
+        let id = ids.next();
+        let mut space = Self {
+            workspace,
+            tabs: TabList::new(id),
+            pages: HashMap::from([(id, Page::load(tab, ids, gap))]),
+            machine,
+        };
+        for tab in tabs {
+            space.append(tab, ids, gap)
+        }
+        space
+    }
+    fn snapshot(&self) -> Workspace {
+        Workspace {
+            tabs: self
+                .tabs
+                .order()
+                .iter()
+                .map(|id| self.pages[id].snapshot())
+                .collect(),
+            ..self.workspace.clone()
+        }
+    }
+    fn pane_ids(&self) -> Vec<i64> {
+        let pages = self.pages.values();
+        pages
+            .flat_map(|page| page.terminals.keys().copied())
+            .collect()
+    }
+    fn update(
+        &mut self,
+        mut workspace: Workspace,
+        ids: &mut Ids,
+        gap: f64,
+        released: &mut Vec<i64>,
+    ) {
+        let tabs = std::mem::take(&mut workspace.tabs);
+        if tabs.is_empty() {
+            return;
+        }
+        self.workspace = workspace;
+        let active = self.active();
+        let mut pages = std::mem::take(&mut self.pages);
+        let held: HashMap<_, i64> = pages.iter().map(|(&id, page)| (page.tab.key, id)).collect();
+        let mut order = vec![];
+        for tab in tabs {
+            let kept = held
+                .get(&tab.key)
+                .and_then(|id| Some((*id, pages.remove(id)?)));
+            let (id, page) = match kept {
+                Some((id, mut page)) => {
+                    page.update(tab, ids, released);
+                    (id, page)
+                }
+                None => (ids.next(), Page::load(tab, ids, gap)),
+            };
+            order.push(id);
+            self.pages.insert(id, page);
+        }
+        released.extend(
+            pages
+                .values()
+                .flat_map(|page| page.terminals.keys().copied()),
+        );
+        let active_index = order.iter().position(|&id| id == active).unwrap_or(0) as u64;
+        self.tabs = TabList::from_state(TabListState {
+            order,
+            active_index,
+        });
+    }
     fn append(&mut self, tab: Tab, ids: &mut Ids, gap: f64) {
         let id = ids.next();
         self.tabs.append(id);
@@ -327,6 +508,18 @@ impl Space {
     pub fn active(&self) -> i64 {
         self.tabs.active_id().unwrap()
     }
+    pub fn runs_on(&self, machine: Option<&str>) -> bool {
+        self.machine.as_ref().map(|machine| machine.id.as_str()) == machine
+    }
+}
+
+/// What showing one machine's workspaces changed besides them.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Reconciled {
+    /// The panes that left the shell, whose terminals keep running.
+    pub released: Vec<i64>,
+    /// The machines that lost a workspace to the one shown, by id. `None` is the server this app connects to.
+    pub displaced: Vec<Option<String>>,
 }
 
 pub struct Shell {
@@ -369,19 +562,9 @@ impl Shell {
         shell.selected = 0;
         shell
     }
-    fn add(&mut self, mut workspace: Workspace) {
-        let mut tabs = std::mem::take(&mut workspace.tabs).into_iter();
-        let tab = tabs.next().unwrap_or_else(|| new_tab(&workspace.folder));
-        let id = self.ids.next();
+    fn add(&mut self, workspace: Workspace) {
         let gap = self.gap();
-        let mut space = Space {
-            workspace,
-            tabs: TabList::new(id),
-            pages: HashMap::from([(id, Page::load(tab, &mut self.ids, gap))]),
-        };
-        for t in tabs {
-            space.append(t, &mut self.ids, gap)
-        }
+        let space = Space::load(workspace, None, &mut self.ids, gap);
         self.selected = self.spaces.len();
         self.spaces.push(space);
     }
@@ -399,20 +582,89 @@ impl Shell {
     pub fn snapshot(&self) -> LayoutDocument {
         LayoutDocument {
             core: self.core.clone(),
-            workspaces: self
-                .spaces
-                .iter()
-                .map(|s| Workspace {
-                    tabs: s
-                        .tabs
-                        .order()
-                        .iter()
-                        .map(|id| s.pages[id].snapshot())
-                        .collect(),
-                    ..s.workspace.clone()
-                })
-                .collect(),
+            workspaces: self.spaces.iter().map(Space::snapshot).collect(),
         }
+    }
+    /// The workspaces of one machine as the app shows them now. `None` is the server this app connects to.
+    pub fn workspaces_of(&self, machine: Option<&str>) -> Vec<Workspace> {
+        let owned = self.spaces.iter().filter(|space| space.runs_on(machine));
+        owned.map(Space::snapshot).collect()
+    }
+    /// The machine whose workspace holds `pane`. `None` is the server this app connects to, or no workspace.
+    pub fn machine_of(&self, pane: i64) -> Option<&Machine> {
+        let mut spaces = self.spaces.iter();
+        let space = spaces.find(|s| s.pages.values().any(|p| p.terminals.contains_key(&pane)))?;
+        space.machine.as_ref()
+    }
+    /// Shows `workspaces` as all of one machine's, in their order. A terminal shown before and after keeps its
+    /// pane. Another machine's workspace changes only when one of `workspaces` has its key, which takes it over.
+    pub fn reconcile(
+        &mut self,
+        machine: Option<Machine>,
+        workspaces: Vec<Workspace>,
+    ) -> Reconciled {
+        let id = machine.as_ref().map(|machine| machine.id.clone());
+        let selected = self
+            .spaces
+            .get(self.selected)
+            .map(|space| space.workspace.key);
+        let mut released = vec![];
+        let mut displaced = vec![];
+        let arriving: Vec<_> = workspaces.iter().map(|workspace| workspace.key).collect();
+        let mut held = HashMap::new();
+        let mut rest = vec![];
+        for space in std::mem::take(&mut self.spaces) {
+            let key = space.workspace.key;
+            if space.runs_on(id.as_deref()) {
+                rest.push(None);
+                held.insert(key, space);
+            } else if arriving.contains(&key) {
+                released.extend(space.pane_ids());
+                displaced.push(space.machine.map(|machine| machine.id));
+            } else {
+                rest.push(Some(space));
+            }
+        }
+        let gap = self.gap();
+        let mut shown = workspaces
+            .into_iter()
+            .map(|workspace| match held.remove(&workspace.key) {
+                Some(mut space) => {
+                    space.update(workspace, &mut self.ids, gap, &mut released);
+                    space.machine = machine.clone();
+                    space
+                }
+                None => Space::load(workspace, machine.clone(), &mut self.ids, gap),
+            });
+        let mut spaces = vec![];
+        for place in rest {
+            spaces.extend(place.or_else(|| shown.next()));
+        }
+        let last = spaces
+            .iter()
+            .rposition(|space: &Space| space.runs_on(id.as_deref()));
+        let at = last.map_or(spaces.len(), |last| last + 1);
+        spaces.splice(at..at, shown);
+        released.extend(held.values().flat_map(Space::pane_ids));
+        self.spaces = spaces;
+        if self.spaces.is_empty() {
+            self.new_workspace()
+        }
+        let kept = selected.and_then(|key| self.spaces.iter().position(|s| s.workspace.key == key));
+        self.selected = kept.unwrap_or(self.selected.min(self.spaces.len() - 1));
+        Reconciled {
+            released,
+            displaced,
+        }
+    }
+    /// Hides every workspace of the machine `id`.
+    pub fn forget(&mut self, id: &str) -> Reconciled {
+        let name = String::new();
+        let machine = Machine {
+            id: id.to_string(),
+            name,
+        };
+        self.reconcile(Some(machine), vec![])
     }
     pub fn configure(&mut self, config: GeneralConfig, theme: TerminalTheme) {
         self.theme = ChromeTheme::derive(&theme, config.accent_color);

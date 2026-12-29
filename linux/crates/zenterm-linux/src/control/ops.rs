@@ -305,6 +305,15 @@ pub fn tab_move(
                     format!("Tab {id} is already in {}.", sc.workspace_title(into)),
                 ));
             }
+            if sc.shell.spaces[into].machine != sc.shell.spaces[space].machine {
+                return Err(error(
+                    Code::Refused,
+                    format!(
+                        "Tab {id} runs on another machine than {}.",
+                        sc.workspace_title(into)
+                    ),
+                ));
+            }
             let into_key = sc.shell.spaces[into].workspace.key;
             let page = sc.shell.spaces[space].pages.remove(&tab).unwrap();
             let target = &mut sc.shell.spaces[into];
@@ -747,6 +756,8 @@ pub struct SlotTarget {
     pub cwd: String,
     pub tab_key: String,
     pub workspace_key: String,
+    /// The added machine the tab's workspace runs on, where the slot's terminal starts.
+    pub on: Option<String>,
 }
 
 pub fn slot_of(req: &ControlRequest) -> Result<Slot, ControlError> {
@@ -791,6 +802,7 @@ pub fn slot_target(
             .unwrap_or_else(|| s.workspace.folder.clone()),
         tab_key: page.tab.key.to_string().to_uppercase(),
         workspace_key: s.workspace.key.to_string().to_uppercase(),
+        on: s.machine.as_ref().map(|machine| machine.id.clone()),
     })
 }
 
@@ -876,7 +888,11 @@ pub fn place(
             "down" => PaneDirection::Down,
             _ => return Err(error(Code::Refused, format!("{address} asks for {place}."))),
         };
-        let next_to = sc.find_pane(&PaneAddress::Name(beside.to_string()), facts)?;
+        let beside = match address.split_once('/') {
+            Some((machine, _)) => format!("{machine}/{beside}"),
+            None => beside.to_string(),
+        };
+        let next_to = sc.find_pane(&PaneAddress::Name(beside), facts)?;
         tiled(sc, next_to, "A split")?;
         room(sc, next_to, axis(dir))?;
         let (new_leaf, new_split) = (sc.shell.mint(), sc.shell.mint());

@@ -4,7 +4,7 @@ use super::{
     dnd::{BarDrop, Payload, Target},
     notify::{Recorder, Sent},
     split_view,
-    state::{Shell, Slot},
+    state::{Machine, Shell, Slot},
 };
 use gtk4::{glib, prelude::*};
 use std::{
@@ -312,14 +312,30 @@ pub fn start(
                     expect("workspace renamed", name.as_deref() == Some("Renamed"))?;
                     expect("rename closed", ui.renaming.borrow().is_none())?;
                     let mine = ui.shell.borrow().snapshot();
-                    let saved = ui.store.save(&ui.base, &mine).map_err(|e| e.to_string())?;
-                    let loaded = ui.store.load().map_err(|e| e.to_string())?;
+                    let kept = ui.kept.as_ref().ok_or("The window keeps no layout")?;
+                    let saved = kept
+                        .store
+                        .save(&kept.base, &mine)
+                        .map_err(|e| e.to_string())?;
+                    let loaded = kept.store.load().map_err(|e| e.to_string())?;
                     if saved != mine
                         || Shell::load(loaded, String::new()).snapshot() != mine
                         || !ui.shell.borrow().theme.is_dark
                     {
                         return Err("layout or Ink mismatch".into());
                     }
+                    let peer = Machine {
+                        id: "core-peer".into(),
+                        name: "peer".into(),
+                    };
+                    let mut theirs = mine.workspaces[0].clone();
+                    theirs.key = glib::uuid_string_random().parse().unwrap();
+                    theirs.pinned_name = Some("Peer Work".into());
+                    ui.shell.borrow_mut().reconcile(Some(peer), vec![theirs]);
+                    ui.refresh();
+                    expect("peer workspace", ui.rows.borrow().len() == 3)?
+                }
+                17 => {
                     capture(&window, &path)?;
                     println!(
                         "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok rename=menu,inline themes=paper,ink layout=roundtrip saved={path}",
