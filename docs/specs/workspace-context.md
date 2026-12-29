@@ -58,6 +58,8 @@ Handoff states: `pending`, `answered`, `superseded`, `withdrawn`. Requester term
 
 For the prototype, make the originating ZenTerm app the single writer for the handoff and decision. Persist a small local record keyed by the workspace's stable identity; validate that identity and its removal lifecycle first. Use the same control routes that reach that app from connected agents. No new server-side store, offline writes, or cross-client synchronization in the first slice. If the origin can't be reached, a remote writer gets an unavailable error, not a claim that its write was queued.
 
+A Page source the user keeps follows [Durable storage](../architecture.md#durable-storage), in a store separate from the decision about a particular revision. A file can describe a decision, not prove who made it. A missing or offline source does not mean it was deleted.
+
 Do not serialize live waits, verified routes, or Page tokens as if they were durable. After relaunch, resolve locators and check identities again. Keep the question and decision independently of the Page, but do not copy HTML, terminal output, or credentials into the handoff store. Pending records must be dismissible; bound completed records and define workspace deletion and cleanup before general release. Keeping a Page as a reusable tool is a later, explicit action, not a side effect of saving a decision.
 
 ## Protocol and trust

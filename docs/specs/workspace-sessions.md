@@ -64,6 +64,15 @@ rows with existing context such as active tab, machine and folder, not invented 
 | Closed session | Session key + close generation | Owning machine's private history | 30 days from close, or until resumed |
 | Linked checkout | Machine + Git common directory + worktree registration | Git | Until removed |
 
+**Kept work is not session state.** Its location and rules are in
+[Durable storage](../architecture.md#durable-storage). A durable workspace identifies a body of work
+by owning machine and an opaque, stable workspace UUID. It is not a recipe ID, session key, Git
+registration, title or path. A session can have none, and creating a terminal never creates one. Two
+sessions and a linked checkout can share one through an explicit binding, never one inferred from a
+matching folder or branch. No ticket below allocates that UUID. Closing a session, expiring history
+or removing a recipe deletes no kept work. Removing a checkout follows Git's rules and touches no
+other namespace.
+
 A session has an optional recipe ID, not a dependency on a title, folder or array index.
 A linked checkout session has a checkout identity instead. One linked checkout has at most
 one session across windows and clients. Its latest closed state lasts for the checkout's

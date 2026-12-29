@@ -4,13 +4,16 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-// WorktreeStore's path and volume answers, which read the disk and run no git; WorktreeStoreTests and WorktreeStoreGitTests hold the git ones.
-final class WorktreeStorePathTests: XCTestCase {
+// WorktreeStore's path and volume answers, with canned git where a create needs one; WorktreeStoreTests and WorktreeStoreGitTests hold the git ones.
+nonisolated final class WorktreeStorePathTests: XCTestCase {
     private var root: URL!
+    private var runner: FakeRunner!
+    // Its own name, because a remote home stays cached for the process.
+    private let machine = Machine.remote("worktree-paths-\(UUID().uuidString)")
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        _ = FakeRunner.install()
+        runner = FakeRunner.install()
         root = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("worktree-paths-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -80,6 +83,96 @@ final class WorktreeStorePathTests: XCTestCase {
         XCTAssertEqual(WorktreeStore.slug(forText: "feature/zen-452"), "feature-zen-452")
         XCTAssertEqual(WorktreeStore.slug(forText: "Fix: The Thing"), "fix-the-thing")
         XCTAssertEqual(WorktreeStore.slug(forText: "///"), "worktree")
+    }
+
+    func test_root_isTheWorktreesFolderUnderThisMacsHome() {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+
+        XCTAssertEqual(WorktreeStore.root(on: .thisMac)?.path, "\(home)/.zenterm/worktrees")
+    }
+
+    func test_root_isTheWorktreesFolderUnderTheHomeThatMachineReports() {
+        for (home, expected) in [
+            ("/home/drew", "/home/drew/.zenterm/worktrees"),
+            ("/Users/Ada Lovelace", "/Users/Ada Lovelace/.zenterm/worktrees"),
+            ("/Users/zoë", "/Users/zoë/.zenterm/worktrees"),
+            ("/", "/.zenterm/worktrees"),
+        ] {
+            runner.reply(["pwd"], home)
+
+            let answer = WorktreeStore.root(on: .remote("worktree-paths-\(UUID().uuidString)"))
+
+            XCTAssertEqual(answer?.path, expected)
+            XCTAssertEqual(answer?.hasDirectoryPath, true)
+        }
+    }
+
+    func test_root_isUnavailableWhenTheMachineDoesNotReportAnAbsoluteHome() {
+        runner.fail(["pwd"])
+        XCTAssertNil(WorktreeStore.root(on: machine))
+
+        for home in ["", "drew", "~"] {
+            runner.reply(["pwd"], home)
+            XCTAssertNil(WorktreeStore.root(on: machine), home)
+        }
+    }
+
+    func test_root_createsNothing() throws {
+        runner.reply(["pwd"], root.path)
+
+        XCTAssertEqual(WorktreeStore.root(on: machine)?.path, "\(root.path)/.zenterm/worktrees")
+
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [])
+        XCTAssertEqual(runner.ran, [Ran(machine: machine, argv: ["pwd"], folder: nil)])
+    }
+
+    @concurrent
+    func test_create_putsTheCheckoutUnderThatMachinesHome() async throws {
+        runner.reply(["pwd"], "/home/drew")
+        let repo = cannedRepo()
+        let parent = "/home/drew/.zenterm/worktrees/\(WorktreeStore.directoryName(for: repo))"
+        runner.reply(["mkdir", "-p", parent])
+        runner.reply(["mkdir", "\(parent)/feature-x"])
+        runner.reply(["git", "worktree", "add", "\(parent)/feature-x", "feature/x"])
+
+        let worktree = try WorktreeStore.create(branch: "feature/x", in: repo, on: machine)
+
+        XCTAssertEqual(worktree.path.path, "\(parent)/feature-x")
+        XCTAssertTrue(runner.ran.allSatisfy { $0.machine == machine }, "\(runner.ran)")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: parent), "a remote path is never made on this Mac")
+    }
+
+    @concurrent
+    func test_create_withNoKnownHome_makesNoFolderAndTakesTheBranchBack() async throws {
+        runner.fail(["pwd"])
+        let repo = cannedRepo()
+        runner.reply(["git", "show-ref", "--verify", "--quiet", "refs/heads/feature/x"])
+        runner.reply(["git", "rev-parse", "--verify", "refs/heads/feature/x"], originMain)
+        runner.reply(["git", "branch", "-D", "--", "feature/x"])
+
+        XCTAssertThrowsError(try WorktreeStore.create(branch: "feature/x", in: repo, on: machine)) { error in
+            XCTAssertEqual(error as? WorktreeStore.WorktreeError, .homeUnknown)
+        }
+
+        let ran = runner.ran.map(\.argv)
+        XCTAssertFalse(ran.contains { $0.first == "mkdir" }, "\(ran)")
+        XCTAssertTrue(ran.contains(["git", "branch", "-D", "--", "feature/x"]), "\(ran)")
+    }
+
+    private let originMain = "2222222222222222222222222222222222222222"
+
+    private func cannedRepo() -> URL {
+        let repo = URL(fileURLWithPath: "/home/drew/code/app", isDirectory: true)
+        runner.repo(at: repo)
+        runner.reply(
+            WorktreePorcelain.argv,
+            WorktreePorcelain.listing([WorktreePorcelain.record(repo, head: originMain, branch: "main")]))
+        runner.reply(["git", "check-ref-format", "refs/heads/feature/x"])
+        runner.reply(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], "origin/main")
+        runner.reply(["git", "rev-parse", "--verify", "--quiet", "origin/main^{commit}"], originMain)
+        runner.reply(["git", "rev-parse", "origin/main^{commit}"], originMain)
+        runner.reply(["git", "branch", "--no-track", "--", "feature/x", "origin/main"])
+        return repo
     }
 
     private func prunableListing(for path: String) -> String {

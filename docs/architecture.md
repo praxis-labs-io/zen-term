@@ -94,8 +94,8 @@ TerminalKit          the only source target that imports GhosttyKit
   ServerKit          Foundation + Digests: the zen-server client and the pane launch script, used by TerminalKit, ZenTerm and zen
   LayoutKit          Foundation + AppLog + ControlProtocol: the layout document's schema, used by ZenTerm and zen
   AgentSetup         Foundation + Digests: the zen skills, agent integrations and their installers, used by ZenTerm and zen
-  WorktreeKit        Foundation + Digests + AppLog + ServerKit: git, worktrees, carry, commands on a machine and the
-                     workspaces file, used by ZenTerm and zen
+  WorktreeKit        Foundation + Digests + AppLog + ServerKit (+ ZenTermCore on macOS): git, worktrees, carry, commands on
+                     a machine and the workspaces file, used by ZenTerm and zen
   zen                the control CLI: ControlProtocol + AgentSetup + ServerKit + LayoutKit + WorktreeKit + swift-argument-parser
 ```
 
@@ -1686,10 +1686,58 @@ key in `config` overrides it, and moves the search highlight when the theme sets
   `modal`) black alpha hits a target CIELAB darkening of the background, capped at the
   tier's `maxAlpha`.
 
+## Durable storage
+
+**`~/.zenterm` holds the work a user would keep if they uninstalled the app.** A checkout with
+uncommitted edits belongs there. A preview server, its access token and a window's scroll position
+do not. It is per user, on the machine that owns the files, and nothing copies it between machines.
+
+| Data | Where it lives |
+| --- | --- |
+| Work the user keeps | A feature's own namespace in `~/.zenterm`, or a location the user chose. Git owns checkout contents and registration. |
+| Settings and launch recipes | The config files. |
+| Live layouts, recovery journals, private decision records | The app's state, in the XDG folders on Linux (`xdg` in `zenterm-core`). |
+| Sockets, caches, search indexes | Runtime and cache folders. Losing an index loses no work. |
+| Credentials and live capabilities | Never in the store. |
+
+`worktrees` is the one namespace ZenTerm writes, and `WorktreeStore` owns it.
+
+- **`zenterm_home` in `zenterm-core` derives the path** from the owning machine's absolute home. It
+  reads no disk and no environment, so it answers for another machine's home too. A home that is
+  unknown or not absolute has no ZenTerm home: the caller reports that and writes nowhere else. The
+  Linux `zen` links no `ZenTermCore`, so `WorktreeStore.zenTermHome` repeats the rule there.
+- **`write_managed_file` in `zenterm-core` writes a file ZenTerm owns** at
+  `~/.zenterm/<namespace>/<folders>/<name>`, on this machine only. It blocks on disk, so it never
+  runs on the UI thread. No `zen` command reaches it, git's files never go through it, and the
+  Linux `zen` does not have it.
+  - Every component is one name. Traversal, a link below `~/.zenterm`, and a file or folder of the
+    wrong kind are refused. `~/.zenterm` itself may be a link, so a user can keep the store on
+    another volume.
+  - It creates missing folders as 0700 and files as 0600, and keeps the permissions of any that
+    exist. It never creates the home.
+  - It writes and syncs a temporary sibling, renames it over the file, then syncs the folder. A
+    failure before the rename removes the temporary file and leaves the previous one.
+    `NotConfirmed` says the new contents are in place but may not survive a power loss.
+  - The guarantee covers one file. The last of two writers wins, so a feature with concurrent
+    editing handles its own conflicts.
+
+A feature that keeps work there:
+
+- Names its namespace, owning machine, writer, retention and the action that deletes its files.
+  Nothing cleans the whole store. Closing a session, expiring history or removing a recipe deletes
+  no kept work, and removing a checkout touches no other namespace.
+- Looks up paths without creating anything, and creates folders when it first writes.
+- Prefers files a person can open. It versions its own structured formats, validates before it
+  replaces, leaves a newer format alone and keeps the original through an upgrade.
+- Treats what it reads as untrusted, also after a restore from backup. A file's presence runs
+  nothing, grants no permission and proves no answer. The store is not a sandbox against other
+  programs running as the user.
+
 ## Worktrees
 
 `WorktreeStore` lists, creates and removes a repo's worktrees on a given machine, through
-`MachineCommand`; its worktrees live in `~/.zenterm/worktrees` under that machine's home. Headless
+`MachineCommand`; its worktrees live in `~/.zenterm/worktrees` under that machine's home
+([Durable storage](#durable-storage)). Headless
 and blocking; callers hop off-main. The ⌘P picker folds the closed ones under each workspace and lists them by branch, or short head when detached, creates with ⌥⏎ and removes with
 ⌘⇧⌫, or from the row's actions menu. A workspace's sidebar row creates them too, with its hover ＋ or ⌥⏎, and reads the
 workspace's entry fresh for the card. A worktree's own sidebar row removes it. Both removals ask through
