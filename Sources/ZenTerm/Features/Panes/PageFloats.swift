@@ -91,7 +91,7 @@ final class PageFloats: NSObject {
     func open(_ launch: PageLaunch, cwd: URL?) -> Int {
         let page = PageSurface(
             folders: folders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base,
-            fileStylesheet: PageTheme.file, favicons: favicons,
+            fileStylesheet: PageTheme.file, code: MarkdownPage.code, favicons: favicons,
             agentID: launch.agentID)
         page.theme = PageTheme.variables()
         page.delegate = self

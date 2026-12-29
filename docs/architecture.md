@@ -308,8 +308,10 @@ test bundle after an executable's module, but not a test target other test targe
   carries text and no `OSC8` mark, so `TerminalLink` counts a link as found in the text only when it is a
   path the screen shows under the pointer (`ShownLink`). Every other link is judged as a program's.
 - **A right-click opens a file link as a page.** The menu offers Open in ZenTerm by the path's extension
-  (`PageFileKind.isShown`), so it opens without a disk read. That list holds only types ZenTerm Server
-  names and WebKit shows, since a page downloads any other. The choice drops a line and column.
+  (`PageFileKind.isShown`), so it opens without a disk read. That list holds types ZenTerm Server
+  names and WebKit shows, and the code, config and log types it sends as plain text once their first bytes
+  read as text. A name with no extension counts as text. A page downloads any other file. The path drops its
+  line and column, and the line becomes the page address's `#L42`.
   The file is then found past its symlinks, off the main thread: `TerminalLink.fileOnThisMac()` here, and
   `RemoteFileOpener.resolve` with one `sh` script through `machine.exec` on another machine. `OpenPages`
   judges and loads the resolved file, since the server types that file and serves nothing outside its
@@ -555,7 +557,10 @@ none. A page that declares `<meta name="zen-theme" content="base">` also adopts
 `Resources/page/base.css`, which reads only `--zen-*` variables and sits in a cascade layer so the
 page's own rules win. An image, video, sound or text file served on its own adopts
 `Resources/page/file.css` instead, by the type the server sent (`PageThemeScript.showsFile`): the theme's
-background, centered. WebKit draws a PDF itself, so its page takes none. A page host's `reapplyTheme`, a pane's `PanelHostView` or a float's overlay,
+background, centered. WebKit draws a PDF itself, so its page takes none. A served text file also takes `PageCode`, a
+user script in the `code` content world. It numbers the lines, colors them with the Markdown renderer's Prism
+when the extension names a bundled language, and marks and scrolls to the line in the address's `#L42`. Past
+500,000 characters it adds no colors, and past 2,000,000 no numbers. A page host's `reapplyTheme`, a pane's `PanelHostView` or a float's overlay,
 sets `theme`, which restyles the shown page in place and replaces the user script for later loads.
 Each commit applies `theme` again, since a page Back restores from WebKit's page cache runs no user script.
 

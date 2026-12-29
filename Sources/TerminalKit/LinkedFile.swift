@@ -12,6 +12,14 @@ public enum LinkedFile {
     /// `path` without the line and column a link to it can end in.
     public static func unnumbered(_ path: String) -> String { paths(namedBy: path).last ?? path }
 
+    /// The line a link to `path` ends with, nil when it names none.
+    public static func line(namedBy path: String) -> Int? {
+        guard paths(namedBy: path).count > 1, let match = path.firstMatch(of: #/:(\d+)(?::\d+)?$/#),
+            let line = Int(match.1), line > 0
+        else { return nil }
+        return line
+    }
+
     /// The first file on this Mac that `link` can open, or nil when none exists. Reads the disk, so call it off the
     /// main thread.
     public static func existing(_ link: URL) -> URL? {

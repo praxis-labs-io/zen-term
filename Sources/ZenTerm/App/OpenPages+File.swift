@@ -1,4 +1,5 @@
 import Foundation
+import PageKit
 import TerminalKit
 
 // A file link opened as a page, from the machine whose terminal showed it.
@@ -7,6 +8,14 @@ extension OpenPages {
         case opens(URL)
         case asksFirst(URL)
         case refused(ToastContent)
+
+        func atLine(_ line: Int?) -> LinkedPage {
+            guard let line else { return self }
+            return switch self {
+            case .opens(let file): .opens(PageCode.place(of: file, atLine: line))
+            case .asksFirst, .refused: self
+            }
+        }
     }
 
     static func openFile(_ link: TerminalLink, clickedIn surface: TerminalSurface, of window: WindowController) {
@@ -22,7 +31,7 @@ extension OpenPages {
                     await pageOnThisMac(for: link, at: path)
                 }
             guard let window, let surface, workspace(showing: surface, in: window) != nil else { return }
-            switch page {
+            switch page.atLine(link.fileLine) {
             case .opens(let file): open(file, on: link.machine, clickedIn: surface, of: window)
             case .refused(let toast): window.showToast(toast)
             case .asksFirst(let file):

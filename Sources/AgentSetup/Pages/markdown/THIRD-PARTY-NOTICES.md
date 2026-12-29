@@ -200,7 +200,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 **MIT**
 
-Colors fenced code in a rendered Markdown file. Version 1.30.0, from the npm package (https://registry.npmjs.org/prismjs/-/prismjs-1.30.0.tgz): `components/prism-core.min.js` and the minified components for markup, css, clike, javascript, typescript, swift, python, rust, go, bash, json and yaml, joined unmodified in that order into `Pages/markdown/prism.min.js` in `ZenTerm_AgentSetup.bundle`.
+Colors fenced code in a rendered Markdown file, and the text of an opened code file. Version 1.30.0, from the npm package (https://registry.npmjs.org/prismjs/-/prismjs-1.30.0.tgz): `components/prism-core.min.js` and the minified components for markup, css, clike, javascript, typescript, swift, python, rust, go, bash, json and yaml, joined unmodified in that order into `Pages/markdown/prism.min.js` in `ZenTerm_AgentSetup.bundle`.
 
 ```text
 MIT LICENSE

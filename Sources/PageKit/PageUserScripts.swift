@@ -9,6 +9,7 @@ final class PageUserScripts {
         var markdown = false
         var served = false
         var bridge = false
+        var code = false
 
         // The script expression a document must meet to take the theme, nil for a page that never takes it.
         var themeCondition: String? { served ? "true" : markdown ? PageMarkdown.rendersDocument : nil }
@@ -17,14 +18,16 @@ final class PageUserScripts {
     private let markdown: PageMarkdown?
     private let baseStylesheet: String?
     private let fileStylesheet: String?
+    private let code: PageCode?
     private(set) var theme: [String: String] = [:]
     private(set) var carried = Carried()
     var carriesMarkdown: Bool { carried.markdown }
 
-    init(markdown: PageMarkdown?, baseStylesheet: String?, fileStylesheet: String? = nil) {
+    init(markdown: PageMarkdown?, baseStylesheet: String?, fileStylesheet: String? = nil, code: PageCode? = nil) {
         self.markdown = markdown
         self.baseStylesheet = baseStylesheet
         self.fileStylesheet = fileStylesheet
+        self.code = code
     }
 
     func install(in scripts: WKUserContentController) {
@@ -36,6 +39,7 @@ final class PageUserScripts {
                 PageThemeScript.userScript(theme: theme, base: baseStylesheet, file: fileStylesheet, when: condition))
         }
         if carried.markdown, let markdown { scripts.addUserScript(markdown.userScript) }
+        if carried.code, let code { scripts.addUserScript(code.userScript) }
     }
 
     func answerRenderer(of page: PageSurface, in scripts: WKUserContentController) {
@@ -49,7 +53,8 @@ final class PageUserScripts {
         let next = Carried(
             markdown: markdown != nil && url.map(PageMarkdown.names) == true,
             served: served,
-            bridge: served || loopback)
+            bridge: served || loopback,
+            code: code != nil && served && url.map(PageCode.mayShow) == true)
         guard next != carried else { return }
         carried = next
         guard let webView else { return }

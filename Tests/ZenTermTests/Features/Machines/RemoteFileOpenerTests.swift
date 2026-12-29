@@ -231,17 +231,17 @@ final class RemoteFileOpenerTests {
     @Test func theFileASymlinkLeadsToDecidesTheConfirm() async throws {
         _ = try write("<script></script>", to: "app/evil.html")
         _ = try write("# notes", to: "app/notes.md")
-        _ = try write("log", to: "app/build.log")
+        _ = try write("zip", to: "app/build.zip")
         try link("evil.html", at: "app/diagram.png")
         try link("notes.md", at: "app/page.html")
-        try link("build.log", at: "app/log.txt")
+        try link("build.zip", at: "app/log.txt")
         let html = try resolved("app/evil.html")
 
         #expect(await page("~/app/diagram.png") == .asksFirst(html))
         #expect(await page("~/app/diagram.png", isProgramLink: false) == .opens(html))
         #expect(await page("~/app/page.html") == .opens(try resolved("app/notes.md")))
-        let log = try resolved("app/build.log").path
-        #expect(await page("~/app/log.txt") == .refused(HeldLinkPrompt.refusal(of: log, because: .malformed)))
+        let zip = try resolved("app/build.zip").path
+        #expect(await page("~/app/log.txt") == .refused(HeldLinkPrompt.refusal(of: zip, because: .malformed)))
     }
 
     @Test(arguments: ["app/it's \"a\" $(touch hit) `x`.md", "app/-n.svg", "app/a%20b #1?.md"])
