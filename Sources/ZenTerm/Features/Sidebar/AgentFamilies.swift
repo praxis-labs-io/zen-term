@@ -53,7 +53,7 @@ enum AgentFamilies {
         let (rankA, sinceA) = urgency(a)
         let (rankB, sinceB) = urgency(b)
         if rankA != rankB { return rankA < rankB }
-        if rankA == AttentionTone.blocked.rank, sinceA != sinceB {
+        if sinceA != sinceB {
             return (sinceA ?? .distantFuture) < (sinceB ?? .distantFuture)
         }
         return a[0].position.lexicographicallyPrecedes(b[0].position)

@@ -34,12 +34,12 @@ struct SidebarAgentItem: Equatable {
 
 // The Agents list's own ordering, and the state a row speaks since its title never names it.
 extension AttentionTone {
-    // Blocked and done share a rank, so waiting agents queue by age alone.
     var rank: Int {
         switch self {
-        case .blocked, .done: return 0
-        case .working: return 1
-        case .idle: return 2
+        case .blocked: return 0
+        case .done: return 1
+        case .working: return 2
+        case .idle: return 3
         }
     }
 
@@ -65,7 +65,7 @@ extension SidebarAgentItem {
     var isWaiting: Bool { state.isWaiting && offlineState == nil }
 
     static func nextWaiting(in items: [SidebarAgentItem], after focused: SurfaceID?) -> SidebarAgentItem? {
-        let waiting = items.filter(\.isWaiting)
+        let waiting = items.filter(\.isWaiting).sorted { $0.state.rank < $1.state.rank }
         guard !waiting.isEmpty else { return nil }
         let current = waiting.firstIndex { $0.id == focused }
         return waiting[((current ?? -1) + 1) % waiting.count]

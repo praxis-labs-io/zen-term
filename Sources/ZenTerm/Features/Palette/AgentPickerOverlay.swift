@@ -130,7 +130,9 @@ final class AgentPickerOverlay: PaletteOverlay {
         let query = currentQuery.trimmingCharacters(in: .whitespaces)
         guard query.isEmpty else { return selectable.first { matches(query, at: $0) } ?? selectable.first ?? 0 }
         let elsewhere = selectable.filter { !isLeaving(at: $0) }
-        return elsewhere.first { isWaiting(at: $0) } ?? elsewhere.first ?? selectable.first ?? 0
+        return elsewhere.first { isWaiting(at: $0, state: .blocked) }
+            ?? elsewhere.first { isWaiting(at: $0, state: .done) }
+            ?? elsewhere.first ?? selectable.first ?? 0
     }
 
     private func matches(_ query: String, at index: Int) -> Bool {
@@ -138,9 +140,9 @@ final class AgentPickerOverlay: PaletteOverlay {
         return Self.matches(query, item)
     }
 
-    private func isWaiting(at index: Int) -> Bool {
+    private func isWaiting(at index: Int, state: AttentionTone) -> Bool {
         guard case .agent(let item) = rows[index] else { return false }
-        return item.isWaiting
+        return item.isWaiting && item.state == state
     }
 
     private func isLeaving(at index: Int) -> Bool {

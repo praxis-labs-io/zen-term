@@ -948,8 +948,8 @@ connected and no keyboard focus or open row menu in the sidebar.
   command's own result lands first and tells a crash from a clean exit. A named agent
   that exits non-zero, other than by SIGINT or SIGTERM, asks; any other exit, and any
   unnamed agent's, lands as a finished command.
-  The Agents rows join it with `agentWait(of:)` and sort blocked and done together (oldest
-  first), then working, then idle, ties in sidebar order. Pi and Antigravity report OSC 7501
+  The Agents rows join it with `agentWait(of:)` and sort blocked, done, working, then idle.
+  Blocked and done each sort oldest first, with ties in sidebar order. Pi and Antigravity report OSC 7501
   themselves, so they need no screen-reading state rules. A row's title is its 7501 title,
   else, until the agent exits, the task in its pane title, else its name. Claude, Codex and Antigravity title
   their pane with their task with or without a report (`AgentRules.taskTitle`: Claude's and Antigravity's without
@@ -1013,16 +1013,16 @@ connected and no keyboard focus or open row menu in the sidebar.
   Ownership passes through any open pane, so a process under a helper whose agent left still
   lists under the agent above that helper. A helper whose agent is gone lists top-level as an agent. A family sorts by its most
   urgent member. The agent picker (⌘⇧O) shows these same items, re-read on every render while it is open, grouped
-  under each family head's place in sidebar order. It opens on the first waiting agent other than the one you were
-  on, which can be in a float that opening the picker puts away. Once a second machine exists, each place's header and search
+  under each family head's place in sidebar order. Once a second machine exists, each place's header and search
   name carry its machine, joined as `AgentGroups.placeTitle` joins the ungrouped Agents rows. ↵ is the row's jump,
   except it never hides a shown float. The Close Pane shortcut ends the selected agent through
   `requestClose(agent:over:)`, the sidebar's Close with its confirm over the picker, and the picker stays open.
   The confirm leaves when its agent does.
   An agent in a drawer or a tool float cannot close. `zen action close_pane` does nothing there
   (`ModalKind.ignoresFromZen`).
-  It opens on the first listed agent that waits (blocked or done) on a connected machine and is not on screen, else
-  the first not on screen.
+  It opens on the first blocked agent on a connected machine, then the first done agent on a connected
+  machine, then the first other row. It skips the pane you opened it from, which can be a float the picker
+  puts away, unless no other row exists.
   A query selects the first row that matches it, never a row kept only because it sits above a match.
 - **The Agents list groups families by machine, in sidebar order.** `AgentGroups` buckets each
   family by its head's machine and keeps urgency order inside a bucket. Once a second machine
@@ -1070,8 +1070,8 @@ connected and no keyboard focus or open row menu in the sidebar.
   same, with its own words.
 - Notification identity is `(windowID, tabID)`; `TabID` is per window. `AttentionCenter`
   records how many unseen asks each window holds on connected machines, and answers nothing else. Only the
-  next-waiting-agent chord's toast reads it, to say an agent waits in another window when
-  none waits in this one.
+  Next Waiting Agent toast reads it, to say an agent waits in another window when none waits in this one.
+  Next Waiting Agent cycles through blocked agents before done agents, keeping list order within each state.
 - `tearDown()` is idempotent, the single close path, and cancels pending confirms and
   keybind capture (a stranded capture swallows every key app-wide).
 
