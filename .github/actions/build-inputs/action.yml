@@ -15,8 +15,9 @@ runs:
     # The GhosttyKit binaryTarget is linked unconditionally, so `swift build`
     # needs the xcframework, and the staged runtime resources are a declared SwiftPM
     # resource. Both are gitignored and built from the pinned vendor/ghostty
-    # submodule, the same model as ghostty's own CI. The key is the ghostty pin and
-    # build inputs, so only a change to them triggers the slow Zig/Metal rebuild.
+    # submodule, the same model as ghostty's own CI. The key is the ghostty pin, the
+    # zen-server pin that names its ghostty patch, and the build inputs, so only a change
+    # to them triggers the slow Zig/Metal rebuild.
     - name: Resolve ghostty pin
       id: pin
       shell: bash
@@ -31,7 +32,7 @@ runs:
         path: |
           Frameworks/GhosttyKit.xcframework
           Sources/TerminalKit/Resources/ghostty-resources
-        key: ghosttykit-${{ runner.os }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('bin/build-ghosttykit', 'bin/lib/ghostty-patches.sh', 'patches/ghostty-*.patch') }}
+        key: ghosttykit-${{ runner.os }}-${{ steps.pin.outputs.sha }}-${{ steps.pin.outputs.server }}-${{ hashFiles('bin/build-ghosttykit', 'bin/lib/ghostty-patches.sh', 'patches/ghostty-*.patch') }}
 
     - name: Build GhosttyKit (cache miss only)
       if: steps.ghosttykit.outputs.cache-hit != 'true'

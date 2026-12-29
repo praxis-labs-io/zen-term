@@ -120,7 +120,7 @@ no backend (`SpySurface`).
 and `Sources/TerminalKit/Resources/ghostty-resources` symlinked from the main
 checkout. The ignore patterns are slashless because git does not treat a symlink as a
 directory. `bin/build-ghosttykit` stamps the xcframework with its inputs (the ghostty pin,
-the patches, `bin/lib/ghostty-patches.sh`, the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
+the zen-server pin, the patches, `bin/lib/ghostty-patches.sh`, the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
 and `bin/release` refuse one whose stamp differs, so a worktree that adds a patch rebuilds
 rather than link the main checkout's older build.
 
@@ -135,7 +135,8 @@ stale build.
 **ZenTerm Server is built from the pinned `vendor/zen-server` submodule**
 (`bin/build-zenterm-server`) into the gitignored `Server/ZenTerm Server.app`, with Rust
 and Zig from `mise.toml`. The build refuses a zen-server pin whose `vendor/ghostty` differs
-from the app's, and applies the same `patches/ghostty-*.patch` to the server's ghostty, so the
+from the app's, and applies the same `patches/ghostty-*.patch` to the server's ghostty, and
+zen-server's own build adds the `kitty-upload.patch` GhosttyKit takes from it, so the
 server's libghostty-vt and the surface's libghostty are the same patched ghostty. A terminal
 with no viewer runs at the server's headless size, so the server's own reflow decides what a
 reattach paints. The same script builds a static musl server per Linux `uname -m` into
@@ -198,6 +199,14 @@ a feed in flight leaves, never waiting on it. libghostty's surface userdata is a
 `ghostty-reflow-prompt-start.patch` keeps a wrapped prompt's start mark on its first row
 through a reflow: a wrap continuation joined onto that row leaves its mark alone, and a row
 split off mid-line is a prompt continuation, never a second start.
+
+**zen-server owns the Kitty upload patch, and both builds use its one copy.**
+`crates/ghostty-vt/kitty-upload.patch` in `vendor/zen-server` drops an unfinished image or
+frame upload once its data passes the terminal's image storage limit. zen-server's Cargo build applies it to
+its own copy of ghostty, so `bin/build-zenterm-server` does not. `bin/build-ghosttykit` checks
+out the zen-server pin and applies it after `patches/ghostty-*.patch`. The GhosttyKit stamp and
+CI's cache key hold the zen-server pin, not the file's hash, because `bin/build-stamp` runs where
+the submodule is not checked out. So every zen-server pin move rebuilds GhosttyKit.
 
 **Logging.** `Log` tees to `os.Logger` and `~/Library/Logs/ZenTerm/zen-term.log`
 (off-main; `debug` lines only with `debug = true` or `ZENTERM_LOG_VERBOSE=1`). Each build

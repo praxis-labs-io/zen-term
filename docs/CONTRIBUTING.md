@@ -12,11 +12,12 @@ bin/build-zenterm-server
 bin/run
 ```
 
-`bin/build-ghosttykit` inits the `vendor/ghostty` submodule, fetches a Zig
-toolchain, and builds `GhosttyKit.xcframework` plus libghostty's runtime
-resources. It applies the ghostty patches ZenTerm carries in `patches/` for the
-build and takes them back off after, and stops if one no longer applies to the
-pin. It takes a few minutes and reruns only when the ghostty pin, a patch,
+`bin/build-ghosttykit` inits the `vendor/ghostty` and `vendor/zen-server`
+submodules, fetches a Zig toolchain, and builds `GhosttyKit.xcframework` plus
+libghostty's runtime resources. It applies the ghostty patches ZenTerm carries in
+`patches/` and zen-server's `kitty-upload.patch` for the build and takes them back
+off after, and stops if one no longer applies to the pin. It takes a few minutes and
+reruns only when the ghostty pin, the zen-server pin, a patch,
 `bin/lib/ghostty-patches.sh`, or the script changes. `bin/run` and `bin/check` stop and tell you when one of those
 changed since your last build. Its outputs are gitignored and per-machine, so a fresh git
 worktree needs `Frameworks/GhosttyKit.xcframework` and
@@ -37,8 +38,8 @@ x86_64 in `Server/linux`, with the Rust, its musl targets and the Zig that
 `mise.toml` names. mise installs those under its own folder, and nothing installs
 globally. Run `bin/build-ghosttykit` first: the Linux payloads take ghostty's
 terminfo and shell integration from its build. The script stops when zen-server's
-ghostty pin differs from the app's, and applies the same ghostty patches to the
-server's ghostty. `bin/run` and `bin/check` stop when the server or a payload is
+ghostty pin differs from the app's, and applies the patches in `patches/` to the
+server's ghostty. zen-server's own build adds `kitty-upload.patch`. `bin/run` and `bin/check` stop when the server or a payload is
 missing or one of its inputs changed: the zen-server pin, the ghostty pin,
 `mise.toml`, a patch, `bin/lib/ghostty-patches.sh`, `bin/build-ghosttykit`, or the
 script. A fresh worktree needs

@@ -33,7 +33,7 @@ custom_rules:
   ghostty_below_seam:
     name: "GhosttyKit above the seam"
     included: "(Sources|Tests)/.*\\.swift"
-    excluded: "(Sources/TerminalKit|Tests/TerminalKitTests)/.*"
+    excluded: "(Sources/TerminalKit|Tests/TerminalKitTests|Tests/IntegrationTests/Terminal)/.*"
     regex: "\\bimport\\s+GhosttyKit\\b"
     match_kinds: [keyword, identifier]
     message: "Only TerminalKit imports GhosttyKit: the package graph does not stop another target, so this rule does."
