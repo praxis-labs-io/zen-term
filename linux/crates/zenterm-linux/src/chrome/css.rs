@@ -81,8 +81,8 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .rail .place {{color:{muted};font-size:{caption}px;}}
 .{scope} .rail .tiles {{padding-bottom:{s4}px;}}
 .{scope} .bar {{min-height:{control}px;}}
-.{scope} button {{background:none; color:{subtle}; border:none; box-shadow:none; text-shadow:none; padding:0 {s8}px; min-width:{s16}px; min-height:{sm}px; border-radius:{radius}px; outline-color:{ring}; font-size:{small}px;}}
-.{scope} button:focus-visible {{outline:{border}px solid {ring};outline-offset:0;}}
+.{scope} button {{background:none; color:{subtle}; border:none; box-shadow:none; text-shadow:none; padding:0 {s8}px; min-width:{s16}px; min-height:{sm}px; border-radius:{radius}px; font-size:{small}px;}}
+.{scope} button:focus-visible {{outline:none;box-shadow:inset 0 0 0 {border}px {ring};}}
 .{scope} .rail button.row {{min-height:{control}px;font-size:{body}px;color:{normal};}}
 .{scope} button.icon {{padding:0;min-width:{control}px;min-height:{control}px;-gtk-icon-size:{glyph}px;}}
 .{scope} .header button.icon {{min-width:{sm}px;min-height:{sm}px;-gtk-icon-size:{header_glyph}px;}}
@@ -91,7 +91,8 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} button.current, .{scope} .rail button.tile.current {{background:{active};color:{normal};}}
 .{scope} button:hover, .{scope} button:active, .{scope} .rail button.tile:hover {{background:{hover};color:{normal};}}
 .{scope} .rail button.cursor {{background:{hover};}}
-.{scope} .rail button.row:focus-visible, .{scope} .rail button.agent:focus-visible {{outline:none;}}
+.{scope} .rail button.row:focus-visible, .{scope} .rail button.agent:focus-visible {{background:{hover};box-shadow:none;}}
+.{scope} .rail button.row.current:focus-visible {{background:{focused_current};}}
 .{scope} .rail button.cursor.current {{background:{focused_current};}}
 .{scope} .mark {{-gtk-icon-size:{header_glyph}px;color:{subtle};}}
 .{scope} .rail .mark {{-gtk-icon-size:{glyph}px;margin-top:{s2}px;}}
@@ -126,7 +127,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .palette .search {{min-height:{control}px;padding:{s4}px {s8}px;margin:0 -{s4}px {s4}px -{s4}px;border-bottom:{border}px solid {line};color:{muted};}}
 .{scope} .palette entry {{background:none;border:none;box-shadow:none;outline:none;font-size:{body}px;min-height:{control}px;padding:0;}}
 .{scope} .palette button.item {{min-height:{control}px;padding:{s4}px {s8}px;color:{normal};font-size:{body}px;}}
-.{scope} .palette button.item:focus-visible {{outline:none;}}
+.{scope} .palette button.item:focus-visible {{box-shadow:none;}}
 .{scope} .palette button.item.selected {{background:{active};}}
 .{scope} .palette .subtitle, .{scope} .palette .detail, .{scope} .palette .note {{color:{muted};font-size:{small}px;}}
 .{scope} .palette .keycap {{background:{rest};border:{border}px solid {line};border-radius:{inline}px;padding:0 {s6}px;font-size:{caption}px;}}
@@ -292,9 +293,15 @@ fn a_focused_sidebar_row_takes_the_hover_fill_and_no_accent_ring() {
                 "{rule}"
             );
         }
+        assert!(css.contains(&format!(
+            ".rail button.agent:focus-visible {{background:{hover};box-shadow:none;}}"
+        )));
+        assert!(css.contains(&format!(
+            ".rail button.row.current:focus-visible {{background:{stacked};}}"
+        )));
         let ring = theme.focus_ring().css();
         assert!(css.contains(&format!(
-            "button:focus-visible {{outline:1px solid {ring};outline-offset:0;}}"
+            "button:focus-visible {{outline:none;box-shadow:inset 0 0 0 1px {ring};}}"
         )));
     }
 }
