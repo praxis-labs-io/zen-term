@@ -1,0 +1,10 @@
+[package]
+name = "zenterm-linux"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gtk4.workspace = true
+zenterm-ghostty.workspace = true
+zenterm-core.workspace = true

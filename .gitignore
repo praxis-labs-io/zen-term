@@ -25,6 +25,7 @@ DerivedData/
 
 # Shared Rust core (zenterm-core) built by bin/build-zenterm-core.
 /core/target/
+/linux/target/
 /Frameworks/ZenTermCoreFFI.xcframework
 /core/ZenTermCore/Sources/ZenTermCore/zenterm_core.swift
 
