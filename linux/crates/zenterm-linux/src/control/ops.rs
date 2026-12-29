@@ -176,8 +176,18 @@ pub fn workspace_move(
         ));
     }
     let space = sc.workspace_target(req.args.workspace.as_deref(), req.caller.as_ref(), facts)?;
-    let last = sc.shell.spaces.len() as i64 - 1;
-    let target = (space as i64 + step).clamp(0, last) as usize;
+    let machine = sc.shell.spaces[space]
+        .machine
+        .as_ref()
+        .map(|m| m.id.clone());
+    let peers = sc
+        .shell
+        .sections()
+        .into_iter()
+        .find(|s| s.id() == machine.as_deref());
+    let peers = peers.map_or_else(|| vec![space], |section| section.rows);
+    let (first, last) = (peers[0] as i64, peers[peers.len() - 1] as i64);
+    let target = (space as i64 + step).clamp(first, last) as usize;
     if target == space {
         return Err(error(
             Code::Refused,

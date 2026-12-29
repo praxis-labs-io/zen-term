@@ -1,0 +1,434 @@
+// The sidebar's order: a section per machine, this machine's first, then each machine the server lists, then any
+// machine only a workspace names.
+
+use super::sidebar::MachineFilter;
+use super::state::{Machine, Shell};
+use zenterm_core::layout::Workspace;
+
+// The Mac's `MachineWorkspaces.unknownHome`, for a machine whose server reports no home.
+const UNKNOWN_HOME: &str = "/";
+const THIS_MACHINE: &str = "This Machine";
+
+/// A machine the server lists.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listed {
+    pub machine: Machine,
+    pub connected: bool,
+    /// Its home folder, when its server reports one.
+    pub home: Option<String>,
+    /// A newer app wrote its layout document, so this app writes none of its workspaces.
+    pub newer_layout: bool,
+}
+
+/// One machine's part of the sidebar, with its workspaces as indexes into `spaces`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Section {
+    /// `None` is the server this app connects to.
+    pub machine: Option<Machine>,
+    /// False for a machine that is not connected now, or whose layout a newer app wrote: it opens no workspace.
+    pub opens: bool,
+    pub rows: Vec<usize>,
+}
+
+impl Section {
+    pub fn name(&self) -> &str {
+        self.machine
+            .as_ref()
+            .map_or(THIS_MACHINE, |m| m.name.as_str())
+    }
+
+    pub fn id(&self) -> Option<&str> {
+        self.machine.as_ref().map(|machine| machine.id.as_str())
+    }
+
+    /// The label of its add button.
+    pub fn add_label(&self) -> String {
+        match &self.machine {
+            Some(machine) => format!("New workspace on {}", machine.name),
+            None => "New workspace".into(),
+        }
+    }
+}
+
+/// Why a workspace did not open, in the Mac's words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    pub title: String,
+    pub message: String,
+}
+
+impl Refusal {
+    fn newer_layout(machine: &str) -> Self {
+        Self {
+            title: "Workspace Not Opened".into(),
+            message: format!("Update ZenTerm to open workspaces on {machine}."),
+        }
+    }
+
+    fn not_connected(machine: &str) -> Self {
+        Self {
+            title: "Workspace Not Opened".into(),
+            message: format!("{machine} isn't connected."),
+        }
+    }
+}
+
+impl Shell {
+    /// Every machine with a section, in order: this one, the listed ones, then those only a workspace names.
+    pub fn machine_order(&self) -> Vec<Option<Machine>> {
+        let mut order: Vec<Option<Machine>> = vec![None];
+        order.extend(
+            self.machines
+                .iter()
+                .map(|listed| Some(listed.machine.clone())),
+        );
+        for machine in self
+            .spaces
+            .iter()
+            .filter_map(|space| space.machine.as_ref())
+        {
+            if order.iter().flatten().all(|known| known.id != machine.id) {
+                order.push(Some(machine.clone()))
+            }
+        }
+        order
+    }
+
+    /// One section per machine in `machine_order`, each with its workspaces in the list's order.
+    pub fn sections(&self) -> Vec<Section> {
+        let order = self.machine_order();
+        order
+            .into_iter()
+            .map(|machine| {
+                let id = machine.as_ref().map(|m| m.id.as_str());
+                let rows = (0..self.spaces.len()).filter(|&i| self.spaces[i].runs_on(id));
+                Section {
+                    rows: rows.collect(),
+                    opens: self.refusal(id).is_none(),
+                    machine,
+                }
+            })
+            .collect()
+    }
+
+    /// Takes the server's machines, renames their workspaces' machines, and keeps each machine's workspaces together.
+    pub fn list_machines(&mut self, machines: Vec<Listed>) {
+        for space in &mut self.spaces {
+            let Some(machine) = &mut space.machine else {
+                continue;
+            };
+            if let Some(listed) = machines.iter().find(|l| l.machine.id == machine.id) {
+                machine.name = listed.machine.name.clone()
+            }
+        }
+        self.machines = machines;
+        self.group_by_machine();
+        self.settle_filter();
+    }
+
+    /// Puts each machine's workspaces together in `machine_order`, each machine's in the order they hold. The
+    /// selection stays on its workspace.
+    pub(super) fn group_by_machine(&mut self) {
+        let order = self.machine_order();
+        let selected = self.spaces.get(self.selected).map(|s| s.workspace.key);
+        self.spaces.sort_by_key(|space| {
+            let id = space.machine.as_ref().map(|m| m.id.as_str());
+            order
+                .iter()
+                .position(|m| m.as_ref().map(|m| m.id.as_str()) == id)
+        });
+        let kept = selected.and_then(|key| self.spaces.iter().position(|s| s.workspace.key == key));
+        if let Some(at) = kept {
+            self.selected = at
+        }
+    }
+
+    /// The machine New Workspace opens on: the picked machine's, else the active workspace's.
+    pub fn new_workspace_machine(&self) -> Option<String> {
+        match &self.filter {
+            MachineFilter::Local => None,
+            MachineFilter::Peer(id) => Some(id.clone()),
+            MachineFilter::All => self.space().machine.as_ref().map(|m| m.id.clone()),
+        }
+    }
+
+    fn refusal(&self, machine: Option<&str>) -> Option<Refusal> {
+        let id = machine?;
+        let listed = self.machines.iter().find(|l| l.machine.id == id);
+        let named = self.spaces.iter().filter_map(|s| s.machine.as_ref());
+        let name = listed
+            .map(|l| &l.machine)
+            .or_else(|| named.into_iter().find(|m| m.id == id))
+            .map_or(id, |m| m.name.as_str());
+        match listed {
+            Some(listed) if listed.newer_layout => Some(Refusal::newer_layout(name)),
+            Some(listed) if listed.connected => None,
+            _ => Some(Refusal::not_connected(name)),
+        }
+    }
+
+    /// Opens a workspace on `machine`, in its home folder, and selects it. `None` is the server this app connects
+    /// to. A machine that is not connected, or whose layout a newer app wrote, opens nothing.
+    pub fn open_workspace(&mut self, machine: Option<&str>) -> Result<(), Refusal> {
+        if let Some(refusal) = self.refusal(machine) {
+            return Err(refusal);
+        }
+        let listed = machine.and_then(|id| self.machines.iter().find(|l| l.machine.id == id));
+        let folder = match listed {
+            Some(listed) => listed.home.clone().unwrap_or_else(|| UNKNOWN_HOME.into()),
+            None => self.folder.clone(),
+        };
+        let owner = listed.map(|listed| listed.machine.clone());
+        let workspace = Workspace {
+            key: gtk4::glib::uuid_string_random().parse().unwrap(),
+            folder,
+            configured: false,
+            name: None,
+            pinned_name: None,
+            worktree: None,
+            tabs: vec![],
+        };
+        self.selected = self.add(workspace, owner);
+        self.show_selected();
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chrome::{
+        attention::AttentionTracker, names::Names, state::Effect, terminals::TerminalReports,
+    };
+    use zenterm_core::{
+        commands::CommandId as C, keymap::KeyAction as Action, layout::LayoutDocument,
+        panes::PaneRect,
+    };
+
+    fn workspace(name: &str) -> Workspace {
+        Workspace {
+            key: gtk4::glib::uuid_string_random().parse().unwrap(),
+            folder: "/work".into(),
+            configured: false,
+            name: Some(name.into()),
+            pinned_name: None,
+            worktree: None,
+            tabs: vec![],
+        }
+    }
+    fn machine(name: &str) -> Machine {
+        Machine {
+            id: format!("core-{name}"),
+            name: name.into(),
+        }
+    }
+    fn listed(name: &str, connected: bool) -> Listed {
+        Listed {
+            machine: machine(name),
+            connected,
+            home: Some(format!("/home/{name}")),
+            newer_layout: false,
+        }
+    }
+    fn shell() -> Shell {
+        let doc = LayoutDocument {
+            core: None,
+            workspaces: vec![workspace("notes"), workspace("site")],
+        };
+        let mut shell = Shell::load(doc, "/work".into());
+        let air = vec![workspace("film"), workspace("web")];
+        shell.reconcile(Some(machine("air")), air);
+        shell
+    }
+    fn run(shell: &mut Shell, action: Action) -> Effect {
+        shell.dispatch(action, PaneRect::new(0., 0., 1200., 900.))
+    }
+    fn new_workspace(shell: &mut Shell) -> Effect {
+        run(shell, Action::Command(C::NewWorkspace))
+    }
+    fn select(shell: &mut Shell, name: &str) {
+        let at = (0..shell.spaces.len()).find(|&i| title(shell, i) == name);
+        shell.selected = at.unwrap()
+    }
+    fn outline(shell: &Shell) -> Vec<(String, Vec<String>)> {
+        let sections = shell.sections().into_iter();
+        sections
+            .map(|section| {
+                let rows = section.rows.iter().map(|&i| title(shell, i));
+                (section.name().to_string(), rows.collect())
+            })
+            .collect()
+    }
+    fn title(shell: &Shell, index: usize) -> String {
+        let (reports, attention) = (TerminalReports::default(), AttentionTracker::default());
+        Names::new(&reports, &attention).workspace(&shell.spaces[index])
+    }
+    fn names(rows: &[&str]) -> Vec<String> {
+        rows.iter().map(|row| row.to_string()).collect()
+    }
+    fn tiles(shell: &Shell) -> Vec<String> {
+        shell.tiles().into_iter().map(|tile| tile.name).collect()
+    }
+
+    #[test]
+    fn a_new_workspace_here_joins_this_machines_section_with_its_one_heading() {
+        let mut shell = shell();
+        select(&mut shell, "notes");
+        assert_eq!(new_workspace(&mut shell), Effect::Render);
+        assert_eq!(
+            outline(&shell),
+            [
+                ("This Machine".into(), names(&["notes", "site", "work"])),
+                ("air".into(), names(&["film", "web"])),
+            ]
+        );
+        let flat: Vec<usize> = shell.sections().into_iter().flat_map(|s| s.rows).collect();
+        assert_eq!(flat, shell.visible());
+        assert_eq!(title(&shell, shell.selected), "work");
+        assert!(shell.space().machine.is_none());
+    }
+
+    #[test]
+    fn an_added_workspace_is_found_even_when_its_key_is_already_shown() {
+        let mut shell = shell();
+        let mut copy = workspace("copy");
+        copy.key = shell.spaces[0].workspace.key;
+        let at = shell.add_workspace(copy);
+        assert_eq!(title(&shell, at), "copy");
+    }
+
+    #[test]
+    fn a_list_that_starts_interleaved_shows_each_machine_once() {
+        let mut shell = shell();
+        shell.spaces.swap(1, 2);
+        select(&mut shell, "site");
+        shell.list_machines(vec![listed("air", true)]);
+        assert_eq!(
+            outline(&shell),
+            [
+                ("This Machine".into(), names(&["notes", "site"])),
+                ("air".into(), names(&["film", "web"])),
+            ]
+        );
+        assert_eq!(title(&shell, shell.selected), "site");
+    }
+
+    #[test]
+    fn a_new_workspace_opens_on_the_active_workspaces_machine_in_its_home() {
+        let mut shell = shell();
+        shell.list_machines(vec![listed("air", true)]);
+        select(&mut shell, "film");
+        assert_eq!(new_workspace(&mut shell), Effect::Render);
+        let space = shell.space();
+        assert_eq!(space.machine, Some(machine("air")));
+        assert_eq!(space.workspace.folder, "/home/air");
+        assert_eq!(shell.workspaces_of(Some("core-air")).len(), 3);
+        assert_eq!(shell.workspaces_of(None).len(), 2);
+    }
+
+    #[test]
+    fn a_listed_machine_with_no_workspace_has_a_tile_and_a_section_and_gets_the_first() {
+        let mut shell = shell();
+        shell.list_machines(vec![listed("air", true), listed("book", true)]);
+        assert_eq!(tiles(&shell), ["All", "This Machine", "air", "book"]);
+        assert_eq!(outline(&shell)[2], ("book".into(), vec![]));
+        select(&mut shell, "notes");
+        assert_eq!(run(&mut shell, Action::SelectMachine(3)), Effect::Render);
+        assert_eq!(shell.filter, MachineFilter::Peer("core-book".into()));
+        assert_eq!(title(&shell, shell.selected), "notes");
+        shell.show_selected();
+        assert_eq!(run(&mut shell, Action::Command(C::NewTab)), Effect::Render);
+        assert_eq!(title(&shell, shell.selected), "notes");
+        assert_eq!(shell.space().tabs.order().len(), 2);
+        assert_eq!(shell.filter, MachineFilter::Peer("core-book".into()));
+        assert_eq!(new_workspace(&mut shell), Effect::Render);
+        assert_eq!(shell.space().machine, Some(machine("book")));
+        assert_eq!(shell.space().workspace.folder, "/home/book");
+        assert_eq!(shell.filter, MachineFilter::Peer("core-book".into()));
+        assert_eq!(
+            run(&mut shell, Action::Command(C::NextMachine)),
+            Effect::Render
+        );
+        assert_eq!(shell.filter, MachineFilter::All);
+    }
+
+    #[test]
+    fn a_picked_empty_machine_gives_way_to_a_workspace_shown_elsewhere_and_selects_one_that_arrives()
+     {
+        let mut shell = shell();
+        shell.list_machines(vec![listed("air", true), listed("book", true)]);
+        select(&mut shell, "notes");
+        run(&mut shell, Action::SelectMachine(3));
+        let film = (0..shell.spaces.len()).find(|&i| title(&shell, i) == "film");
+        let film = shell.spaces[film.unwrap()].active();
+        let pane = shell
+            .spaces
+            .iter()
+            .find_map(|s| s.pages.get(&film))
+            .unwrap()
+            .focus;
+        assert!(shell.reveal(pane));
+        assert_eq!(shell.filter, MachineFilter::All);
+        run(&mut shell, Action::SelectMachine(3));
+        shell.reconcile(Some(machine("book")), vec![workspace("draft")]);
+        shell.show_selected();
+        assert_eq!(shell.filter, MachineFilter::Peer("core-book".into()));
+        assert_eq!(title(&shell, shell.selected), "draft");
+    }
+
+    #[test]
+    fn an_offline_machine_keeps_its_tile_and_heading_and_refuses_a_new_workspace() {
+        let mut shell = shell();
+        shell.list_machines(vec![listed("air", true), listed("book", false)]);
+        assert_eq!(tiles(&shell), ["All", "This Machine", "air", "book"]);
+        let book = &shell.sections()[2];
+        assert_eq!((book.name(), book.opens), ("book", false));
+        assert_eq!(run(&mut shell, Action::SelectMachine(3)), Effect::Render);
+        let before = shell.spaces.len();
+        assert_eq!(
+            new_workspace(&mut shell),
+            Effect::Refused(Refusal {
+                title: "Workspace Not Opened".into(),
+                message: "book isn't connected.".into(),
+            })
+        );
+        assert_eq!(shell.spaces.len(), before);
+        shell.list_machines(vec![listed("air", true)]);
+        assert_eq!(tiles(&shell), ["All", "This Machine", "air"]);
+        assert_eq!(shell.filter, MachineFilter::All);
+    }
+
+    #[test]
+    fn a_machine_whose_layout_is_newer_shows_no_add_button_and_refuses_a_new_workspace() {
+        let mut shell = shell();
+        let mut book = listed("book", true);
+        book.newer_layout = true;
+        shell.list_machines(vec![listed("air", true), book]);
+        let book = &shell.sections()[2];
+        assert_eq!((book.name(), book.opens), ("book", false));
+        assert_eq!(run(&mut shell, Action::SelectMachine(3)), Effect::Render);
+        let before = shell.spaces.len();
+        assert_eq!(
+            new_workspace(&mut shell),
+            Effect::Refused(Refusal {
+                title: "Workspace Not Opened".into(),
+                message: "Update ZenTerm to open workspaces on book.".into(),
+            })
+        );
+        assert_eq!(shell.spaces.len(), before);
+    }
+
+    #[test]
+    fn a_renamed_machine_shows_its_new_name_on_its_tile_heading_and_add_button() {
+        let mut shell = shell();
+        shell.list_machines(vec![listed("air", true)]);
+        let mut renamed = listed("air", true);
+        renamed.machine.name = "book".into();
+        shell.list_machines(vec![renamed]);
+        assert_eq!(tiles(&shell), ["All", "This Machine", "book"]);
+        let air = &shell.sections()[1];
+        assert_eq!(air.name(), "book");
+        assert_eq!(air.add_label(), "New workspace on book");
+        assert_eq!(shell.spaces[2].machine.as_ref().unwrap().name, "book");
+    }
+}

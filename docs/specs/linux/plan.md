@@ -115,6 +115,20 @@ Tracked under project **Linux client** (`P-ZEN-112`) in three dependency-ordered
    - Adds GTK 4 pane and tab drag-and-drop using `PaneTree::slot` and `PaneTree::drop` with accent-tinted `PaneDropOverlay` and `InsertionLine` cues, wires agent status (`working`, `done`, `blocked`) and attention state into headers, tabs, and sidebar rows, and sends `org.freedesktop.Notifications` alerts via `gtk4::gio::DBusConnection` with focused-pane suppression and click-to-focus.
    - Done when: unit tests cover drop targeting, attention transitions, and D-Bus `Notify` payloads; live Linux smoke verification confirms overlays, status roles, and notifications without leaks; CI passes.
 
+### Phase 2.5: Move the rest of the shared rules into `zenterm-core`
+
+Phase 1 moved splits, tabs, layout merge and the control protocol. The core boundaries above also give `zenterm-core` workspace order, focus rules, attention state and page rules, and no phase scheduled them. During Phase 2, Linux wrote its own copies of several, and the core's theme, config and keymap code was adopted by Linux only (**verified** on `19f498fb`).
+
+**Order.** The Linux app becomes usable day to day first, on its own copies where it needs them. This phase replaces those copies, and it comes before Phase 3, so web page rules are never written twice. This is a deliberate exception to rule 1 of "Keeping both apps in step", and it ends when this phase starts. Until then, a new Linux rule goes in `zenterm-core` when it can, and never in GTK code.
+
+**Each slice ends with both apps on the core.**
+
+1. The Mac's rules and their tests move into `zenterm-core`, ported from the Swift, not from Linux's copy.
+2. The Mac switches to them through UniFFI in the same ticket, and its Swift copy is deleted.
+3. Linux switches to them, and its own copy is deleted. Where the two apps differ, Linux follows the Mac.
+
+The tickets are in Linear under the **ZenTermCore** milestone of project **Linux client**, `ZEN-1603` to `ZEN-1633`. Each gets its own planning session. `ZEN-1613` decides how the Swift `zen` command on Linux, which links no core today, shares rules in `ServerKit` and `WorktreeKit`.
+
 ### Phase 3: Web panes and desktop integration
 
 Reach beta readiness by matching ZenTerm's page workflows on Linux.
@@ -136,7 +150,7 @@ Once `ControlProtocol`, `ServerKit`, `LayoutKit`, `WorktreeKit`, and `AgentSetup
 
 Parity means the same user result, the same saved layout state, and the same `zen` control-socket answer. Shortcuts and native desktop presentation may differ.
 
-1. Shared behavior and its tests land in `zenterm-core` in one pull request alongside the macOS view change.
+1. Shared behavior and its tests land in `zenterm-core` in one pull request alongside the macOS view change. Phase 2 has a temporary exception, described in Phase 2.5.
 2. Required CI checks compile both macOS and Linux, run `zenterm-core` tests on Linux, and run the same `zen` control-socket integration suite against both apps.
 3. The Linux view follows within 14 days, with at most 10 open parity items. Both numbers are judgment.
 4. A shared command parity registry lives in `zenterm-core`. Every command marks its Linux state as shipped, pending, or never with a reason. A command with no entry fails compilation. No minor release ships while either limit is exceeded.

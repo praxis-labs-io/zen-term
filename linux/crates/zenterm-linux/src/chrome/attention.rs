@@ -249,7 +249,7 @@ fn notice(pane: i64, report: &Report) -> Notice {
         .cloned()
         .unwrap_or_default();
     Notice {
-        pane,
+        pane: Some(pane),
         summary: format!("{}: {word}", name(report)),
         body,
     }
@@ -288,7 +288,7 @@ mod tests {
             let Some(Signal::Notify(notice)) = &change.signal else {
                 panic!("{state:?} did not notify")
             };
-            assert_eq!(notice.pane, 7);
+            assert_eq!(notice.pane, Some(7));
             assert_eq!(notice.body, "Run the tests?");
             assert!(change.shown && tracker.unread(7));
             assert_eq!(tracker.shown(7), state);

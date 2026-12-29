@@ -1044,7 +1044,7 @@ fn a_shell_that_is_still_starting_keeps_its_pane_through_another_writers_change(
 }
 
 #[test]
-fn a_machines_workspaces_keep_their_places_in_the_order_it_gives() {
+fn a_machines_workspaces_keep_their_section_in_the_order_it_gives() {
     let mut s = shell();
     let mut second = mac_workspace();
     second["key"] = "00000000-0000-0000-0000-0000000000A2".into();
@@ -1062,25 +1062,25 @@ fn a_machines_workspaces_keep_their_places_in_the_order_it_gives() {
             .map(|space| space.machine.is_some())
             .collect()
     };
-    assert_eq!(owners(&s), [false, true, true, false]);
-    assert_eq!(s.selected, 3);
+    assert_eq!(owners(&s), [false, false, true, true]);
+    assert_eq!(s.selected, 1);
     let first = s.pane_at("air/t1");
     let change = s.reconcile(
         Some(air()),
         vec![workspace(second), workspace(mac_workspace())],
     );
     assert_eq!(change, Reconciled::default());
-    assert_eq!(owners(&s), [false, true, true, false]);
-    assert_eq!(s.spaces[1].workspace.folder, "/Users/d/web");
+    assert_eq!(owners(&s), [false, false, true, true]);
+    assert_eq!(s.spaces[2].workspace.folder, "/Users/d/web");
     assert_eq!(
-        s.pane_at("air/t50").map(|pane| s.spaces[1]
+        s.pane_at("air/t50").map(|pane| s.spaces[2]
             .pages
             .values()
             .any(|p| p.terminals.contains_key(&pane))),
         Some(true)
     );
     assert_eq!(s.pane_at("air/t1"), first);
-    assert_eq!(s.selected, 3);
+    assert_eq!(s.selected, 1);
 }
 
 #[test]
