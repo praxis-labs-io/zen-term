@@ -157,9 +157,9 @@ impl GeneralConfig {
         }
     }
 
-    /// The Linux defaults with this config's `keybind` lines applied.
-    pub fn keymap(&self) -> AssembledKeymap {
-        Keymap::linux_defaults().assemble(&self.keybinds)
+    /// The Linux defaults with this config's `keybind` lines applied; `floats` names the configured floats.
+    pub fn keymap(&self, floats: &[&str]) -> AssembledKeymap {
+        Keymap::linux_defaults().assemble(&self.keybinds, floats)
     }
 }
 
@@ -299,7 +299,7 @@ mod tests {
         assert!(!config.window_chrome);
         assert_eq!(config.tab_bar_position, TabBarPosition::Top);
         assert!(!config.pane_headers);
-        let keymap = config.keymap().keymap;
+        let keymap = config.keymap(&[]).keymap;
         assert_eq!(
             keymap.lookup(&KeyChord::parse("alt+shift+t").unwrap()),
             Some(&KeyAction::parse("new_tab").unwrap())
@@ -392,7 +392,7 @@ mod tests {
                 },
             }]
         );
-        let assembled = parsed.config.keymap();
+        let assembled = parsed.config.keymap(&[]);
         assert!(assembled.unbound.is_empty());
         assert_eq!(
             assembled

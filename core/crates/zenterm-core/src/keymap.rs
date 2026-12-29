@@ -14,6 +14,7 @@ pub struct Modifiers {
 }
 
 /// A modifier set and one key: a single character, lowercased, or a named key such as `left` or `f5`.
+/// The key is the unshifted base key, as a US layout's level 0 names it: Ctrl+Shift+= is `=`, never `+`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct KeyChord {
     pub modifiers: Modifiers,
@@ -225,6 +226,8 @@ pub struct AssembledKeymap {
     pub keymap: Keymap,
     pub unbound: Vec<KeyAction>,
     pub conflicts: Vec<KeymapConflict>,
+    /// Lines that bind a float no config defines, or unbind a float other than Scratch, whose chord is its own `key:`.
+    pub ignored: Vec<KeybindLine>,
 }
 
 impl Keymap {
@@ -257,11 +260,20 @@ impl Keymap {
     }
 
     /// Applies `keybind` lines in order: a bound action drops its other chords, an unbound one drops all of them.
-    pub fn assemble(mut self, lines: &[KeybindLine]) -> AssembledKeymap {
+    /// `floats` names the configured floats; Scratch is always known.
+    pub fn assemble(mut self, lines: &[KeybindLine], floats: &[&str]) -> AssembledKeymap {
+        let known = |id: &str| id == SCRATCH_FLOAT_ID || floats.contains(&id);
         let mut unbinds: Vec<&KeyAction> = Vec::new();
         let mut binds: Vec<(&KeyAction, &KeyChord)> = Vec::new();
+        let mut ignored: Vec<KeybindLine> = Vec::new();
         for line in lines {
             match line {
+                KeybindLine::Bind(KeyAction::ToggleFloat(id), _) if !known(id) => {
+                    ignored.push(line.clone())
+                }
+                KeybindLine::Unbind(KeyAction::ToggleFloat(id)) if id != SCRATCH_FLOAT_ID => {
+                    ignored.push(line.clone())
+                }
                 KeybindLine::Bind(action, chord) => binds.push((action, chord)),
                 KeybindLine::Unbind(action) => unbinds.push(action),
             }
@@ -299,6 +311,7 @@ impl Keymap {
             keymap: self,
             unbound,
             conflicts,
+            ignored,
         }
     }
 }
@@ -371,6 +384,10 @@ mod tests {
 
     fn line(value: &str) -> KeybindLine {
         KeybindLine::parse(value).unwrap()
+    }
+
+    fn defaults_with(lines: &[KeybindLine]) -> AssembledKeymap {
+        Keymap::linux_defaults().assemble(lines, &[])
     }
 
     #[test]
@@ -545,7 +562,7 @@ mod tests {
 
     #[test]
     fn rebinding_moves_every_chord_of_the_action() {
-        let assembled = Keymap::linux_defaults().assemble(&[line("new_tab=alt+shift+t")]);
+        let assembled = defaults_with(&[line("new_tab=alt+shift+t")]);
         let keymap = &assembled.keymap;
         assert_eq!(keymap.lookup(&chord("ctrl+shift+t")), None);
         assert_eq!(
@@ -558,12 +575,10 @@ mod tests {
 
     #[test]
     fn unbinding_drops_the_action_and_is_reported() {
-        let assembled = Keymap::linux_defaults()
-            .assemble(&[line("close_pane=none"), line("close_pane=unbind")]);
+        let assembled = defaults_with(&[line("close_pane=none"), line("close_pane=unbind")]);
         assert_eq!(assembled.keymap.lookup(&chord("ctrl+shift+w")), None);
         assert_eq!(assembled.unbound, vec![action("close_pane")]);
-        let rebound = Keymap::linux_defaults()
-            .assemble(&[line("close_pane=none"), line("close_pane=ctrl+shift+x")]);
+        let rebound = defaults_with(&[line("close_pane=none"), line("close_pane=ctrl+shift+x")]);
         assert!(
             rebound.unbound.is_empty(),
             "a later bind wins over the unbind"
@@ -576,7 +591,7 @@ mod tests {
 
     #[test]
     fn taking_another_actions_only_chord_is_a_conflict() {
-        let assembled = Keymap::linux_defaults().assemble(&[line("split_vertical=ctrl+shift+t")]);
+        let assembled = defaults_with(&[line("split_vertical=ctrl+shift+t")]);
         assert_eq!(
             assembled.keymap.lookup(&chord("ctrl+shift+t")),
             Some(&action("split_vertical"))
@@ -589,7 +604,7 @@ mod tests {
                 winner: action("split_vertical"),
             }]
         );
-        let swapped = Keymap::linux_defaults().assemble(&[
+        let swapped = defaults_with(&[
             line("split_vertical=ctrl+shift+t"),
             line("new_tab=ctrl+shift+d"),
         ]);
@@ -601,7 +616,7 @@ mod tests {
 
     #[test]
     fn the_last_binding_of_a_chord_wins() {
-        let assembled = Keymap::linux_defaults().assemble(&[
+        let assembled = defaults_with(&[
             line("new_tab=ctrl+shift+y"),
             line("new_window=ctrl+shift+y"),
         ]);
@@ -612,5 +627,29 @@ mod tests {
         assert_eq!(assembled.conflicts.len(), 1);
         assert_eq!(assembled.conflicts[0].displaced, action("new_tab"));
         assert_eq!(assembled.conflicts[0].winner, action("new_window"));
+    }
+
+    #[test]
+    fn a_float_no_config_defines_keeps_its_chord_off_the_map() {
+        let lines = [
+            line("toggle_float:lazygit=ctrl+shift+t"),
+            line("toggle_float:notes=none"),
+            line("toggle_float:review=ctrl+shift+y"),
+        ];
+        let assembled = Keymap::linux_defaults().assemble(&lines, &["review"]);
+        assert_eq!(
+            assembled.keymap.lookup(&chord("ctrl+shift+t")),
+            Some(&action("new_tab"))
+        );
+        assert_eq!(
+            assembled.keymap.lookup(&chord("ctrl+shift+y")),
+            Some(&action("toggle_float:review"))
+        );
+        assert_eq!(assembled.ignored, lines[..2].to_vec());
+        assert!(assembled.conflicts.is_empty());
+        assert!(assembled.unbound.is_empty());
+        let scratch = defaults_with(&[line("toggle_float:scratch=none")]);
+        assert!(scratch.ignored.is_empty());
+        assert_eq!(scratch.unbound, vec![action("toggle_float:scratch")]);
     }
 }

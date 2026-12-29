@@ -45,6 +45,7 @@ impl XdgPaths {
 }
 
 /// `$XDG_RUNTIME_DIR/zen-term`, or `/tmp/zen-term-<uid>` when the variable is unset, empty or relative.
+/// The fallback sits in shared `/tmp`: a caller trusts a socket there only if `uid` owns it.
 pub fn runtime_dir(env: impl Fn(&str) -> Option<String>, uid: u32) -> PathBuf {
     base(&env, RUNTIME_DIR_KEY)
         .map(|dir| dir.join(APP_DIR_NAME))
