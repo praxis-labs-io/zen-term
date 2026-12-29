@@ -48,6 +48,7 @@ let package = Package(
             dependencies: [
                 "GhosttyKit",
                 "AppLog",
+                "ControlProtocol",
                 "ServerKit",
             ],
             resources: [
@@ -99,7 +100,7 @@ let package = Package(
         ),
         .target(
             name: "LayoutKit",
-            dependencies: ["AppLog"],
+            dependencies: ["AppLog", "ControlProtocol"],
             swiftSettings: swift6
         ),
         .target(

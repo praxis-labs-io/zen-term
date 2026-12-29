@@ -221,4 +221,12 @@ final class ListTreeTests: XCTestCase {
                   10  right drawer  400×1180  in window
             """)
     }
+
+    func test_aLineBreakInAFieldNeverStartsALine() {
+        let page = ListResult.Pane(
+            token: 9, drawer: nil, title: "Spec", cwd: nil, busy: false, agent: nil, kind: "page",
+            file: "/src/a\nb.md")
+
+        XCTAssertEqual(ListTree.text(page), "9  page  Spec  /src/a b.md")
+    }
 }

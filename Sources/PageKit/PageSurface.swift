@@ -630,7 +630,7 @@ public final class PageSurface: NSObject, ServedPage {
         }
         let shown = failure != nil ? nil : await reads.title()
         let error = failure?.message ?? stillLoading
-        let title = failure == nil ? PageName.shown(shown) ?? self.title : self.title
+        let title = failure == nil ? DisplayName.shown(shown) ?? self.title : self.title
         return PageLoad(url: url?.absoluteString, title: title, status: status, error: error)
     }
 

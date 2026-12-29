@@ -35,6 +35,12 @@ struct PageFailureCopyTests {
         #expect(shown(copy.message) == "report.html was moved or deleted.")
     }
 
+    @Test func aFileNameWithALineBreakStaysOnOneLine() {
+        let file = URL(fileURLWithPath: "/tmp/site/two\nlines.html")
+        let copy = PageFailureCopy(PageFailure(url: file, code: nil, message: "No file", missing: .file))
+        #expect(shown(copy.message) == "two lines.html was moved or deleted.")
+    }
+
     @Test func aMissingFolderNamesTheFolder() {
         let file = URL(fileURLWithPath: "/tmp/out/report.html")
         let copy = PageFailureCopy(PageFailure(url: file, code: nil, message: "not served", missing: .folder))

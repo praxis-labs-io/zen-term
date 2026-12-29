@@ -21,7 +21,7 @@ extension PaneSnapshot {
     }
 
     static func elementError(_ error: PageElementError, selector: String, token: Int) -> ControlError {
-        let selector = PageName.singleLine(selector)
+        let selector = DisplayName.singleLine(selector)
         let match = "The first match for \"\(selector)\""
         switch error {
         case .invalidSelector:
@@ -50,7 +50,7 @@ extension PaneSnapshot {
         case .replaced:
             ControlError(.failed, "Page \(token) loaded another document while it was captured.")
         case .threw(let reason), .unencodable(let reason):
-            ControlError(.failed, "Page \(token) could not be captured: \(PageName.singleLine(reason))")
+            ControlError(.failed, "Page \(token) could not be captured: \(DisplayName.singleLine(reason))")
         }
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import LayoutKit
 import WorktreeKit
 
 // The tabs, launch focus and name state the workspace form edits, apart from the views that draw them.
@@ -49,8 +50,7 @@ struct WorkspaceForm: Equatable {
     }
 
     mutating func renameTab(at index: Int, to name: String) {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        tabs[index].name = trimmed.isEmpty ? nil : trimmed
+        tabs[index].name = LayoutDocument.givenName(name)
         lastRemoval = nil
     }
 
@@ -124,7 +124,7 @@ struct WorkspaceForm: Equatable {
     }
 
     mutating func nameEdited(_ text: String) {
-        nameFollowsFolder = text.trimmingCharacters(in: .whitespaces).isEmpty
+        nameFollowsFolder = LayoutDocument.givenName(text) == nil
     }
 
     static func folderName(_ folderText: String) -> String {

@@ -86,9 +86,10 @@ TerminalKit          the only source target that imports GhosttyKit
   TabKit             pure leaf used by ZenTerm: imports nothing
   AppLog             Foundation leaf used by TerminalKit and ZenTerm, writing to os.Logger where os exists
   Digests            Foundation leaf: SHA-256 with CryptoKit's output, used by ServerKit, AgentSetup and WorktreeKit
-  ControlProtocol    Foundation leaf: the control socket's wire types, used by ZenTerm and zen
+  ControlProtocol    Foundation leaf: the control socket's wire types and the one-line rule for names, used by TerminalKit,
+                     PageKit, ServerKit, LayoutKit, ZenTerm and zen
   ServerKit          Foundation + Digests: the zen-server client and the pane launch script, used by TerminalKit, ZenTerm and zen
-  LayoutKit          Foundation + AppLog leaf: the layout document's schema, used by ZenTerm and zen
+  LayoutKit          Foundation + AppLog + ControlProtocol: the layout document's schema, used by ZenTerm and zen
   AgentSetup         Foundation + Digests: the zen skills, agent integrations and their installers, used by ZenTerm and zen
   WorktreeKit        Foundation + Digests + AppLog + ServerKit: git, worktrees, carry, commands on a machine and the
                      workspaces file, used by ZenTerm and zen
