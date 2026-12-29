@@ -301,6 +301,33 @@ fn feed_waits_for_the_surface_to_commit_the_announced_grid() {
 }
 
 #[test]
+fn surface_grid_nobody_asked_for_wants_the_announced_grid_again() {
+    let gate = GridGate::default();
+    gate.terminal_sized(grid(120, 40));
+    gate.begin_layout();
+    gate.finish_layout(grid(80, 24), Some(surface(120, 40)));
+    assert!(!gate.surface_resized(surface(120, 40)));
+    assert_eq!(gate.begin_feed(Duration::ZERO), Ok(()));
+    assert!(!gate.surface_resized(surface(96, 32)));
+    assert!(gate.end_feed());
+    assert_eq!(gate.begin_feed(Duration::ZERO), Err(FeedRefusal::TimedOut));
+    assert_eq!(gate.begin_layout(), Some(grid(120, 40)));
+    let rescaled = SurfaceGrid {
+        cell_width: 18,
+        ..surface(120, 40)
+    };
+    assert_eq!(
+        gate.finish_layout(grid(64, 19), Some(rescaled)),
+        (true, false)
+    );
+    assert_eq!(gate.begin_layout(), None);
+    assert!(!gate.surface_resized(surface(96, 32)));
+    assert_eq!(gate.begin_feed(Duration::ZERO), Err(FeedRefusal::TimedOut));
+    assert!(!gate.surface_resized(rescaled));
+    assert_eq!(gate.begin_feed(Duration::ZERO), Ok(()));
+}
+
+#[test]
 fn waiting_feed_is_released_by_the_surface_or_by_close() {
     let gate = Arc::new(GridGate::default());
     gate.terminal_sized(grid(100, 30));

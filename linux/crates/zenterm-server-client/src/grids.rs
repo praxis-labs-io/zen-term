@@ -81,6 +81,7 @@ struct Gate {
     feeding: bool,
     closing: bool,
     queued: bool,
+    awaiting: bool,
 }
 
 impl Gate {
@@ -90,7 +91,7 @@ impl Gate {
             && !self.feeding
             && !self.applying
             && !self.closing
-            && !self.grids.resize_pending();
+            && !self.awaiting;
         self.queued |= wanted;
         wanted
     }
@@ -140,7 +141,7 @@ impl GridGate {
     pub fn begin_layout(&self) -> Option<Grid> {
         let mut gate = self.lock();
         gate.queued = false;
-        if gate.closing || gate.feeding || gate.applying || gate.grids.resize_pending() {
+        if gate.closing || gate.feeding || gate.applying || gate.awaiting {
             return None;
         }
         gate.dirty = false;
@@ -157,6 +158,7 @@ impl GridGate {
             fit_changed = gate.grids.set_viewer_fit(fit);
             if let Some(requested) = requested {
                 gate.grids.requested = requested;
+                gate.awaiting = gate.grids.resize_pending();
             }
         }
         let layout = gate.wants_layout();
@@ -164,10 +166,17 @@ impl GridGate {
         (fit_changed, layout)
     }
 
-    /// The surface committed a grid. Safe on the surface's own thread.
+    /// The surface committed a grid. Safe on the surface's own thread. A grid nobody asked for, as a new scale or
+    /// font makes, wants a layout to ask for the announced grid again.
     pub fn surface_resized(&self, confirmed: SurfaceGrid) -> bool {
         let mut gate = self.lock();
         gate.grids.confirmed = confirmed;
+        let pending = gate.grids.resize_pending();
+        if gate.awaiting {
+            gate.awaiting = pending;
+        } else if pending {
+            gate.dirty = true;
+        }
         let layout = gate.wants_layout();
         self.changed.notify_all();
         layout
