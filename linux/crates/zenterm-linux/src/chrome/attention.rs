@@ -133,14 +133,13 @@ impl AttentionTracker {
         self.take(pane, update, watched, true)
     }
 
-    /// Takes a report the server kept from before this app saw it, as the Mac does: a turn end raises no notice
-    /// unless the pane was seen working, and a block still does.
+    /// Takes a report the server kept from before the pane `pane` appeared, as the Mac seeds a new pane: a turn end
+    /// raises no notice and a block does. A pane that already reports takes it as it takes a live report.
     pub fn adopt(&mut self, pane: i64, update: Update, watched: bool) -> Change {
-        let seen_working = self
-            .agents
-            .get(&pane)
-            .is_some_and(|agent| agent.report.state == AgentState::Working);
-        self.take(pane, update, watched, seen_working)
+        if self.agents.contains_key(&pane) {
+            return self.ingest(pane, update, watched);
+        }
+        self.take(pane, update, watched, false)
     }
 
     fn take(&mut self, pane: i64, update: Update, watched: bool, turn_ends_alert: bool) -> Change {
@@ -269,6 +268,9 @@ mod tests {
     }
     fn notified(change: &Change) -> bool {
         matches!(change.signal, Some(Signal::Notify(_)))
+    }
+    fn closed(change: &Change) -> bool {
+        matches!(change.signal, Some(Signal::Close(_)))
     }
 
     #[test]
@@ -446,7 +448,8 @@ mod tests {
     }
 
     #[test]
-    fn a_kept_turn_end_raises_no_notice_unless_the_pane_was_seen_working_and_a_kept_block_does() {
+    fn a_kept_status_seeds_a_new_pane_quietly_unless_blocked_and_reaches_a_reporting_pane_as_a_live_one()
+     {
         let mut tracker = AttentionTracker::default();
         assert!(!notified(&tracker.adopt(
             1,
@@ -461,5 +464,14 @@ mod tests {
         )));
         tracker.ingest(3, report(AgentState::Working), false);
         assert!(notified(&tracker.adopt(3, report(AgentState::Done), false)));
+        let again = Update::Report(Report {
+            state: AgentState::Done,
+            app: "claude".into(),
+            message: "Finished again".into(),
+            title: String::new(),
+        });
+        assert!(!closed(&tracker.adopt(3, again, false)));
+        assert!(tracker.unread(3));
+        assert_eq!(tracker.shown(3), AgentState::Done);
     }
 }
