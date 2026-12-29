@@ -126,7 +126,35 @@ impl Window {
                 .ok_or("Cannot create smoke folder")?;
             paths.config = paths.state.join("config");
         }
-        let store = LocalStore(paths.state.clone());
+        let store = std::sync::Arc::new(LocalStore(paths.state.clone()));
+        let recorder = smoke.is_some().then(|| Rc::new(Recorder::default()));
+        let ui = Self::build(app, Box::new(Preview), store, paths, recorder.clone())?;
+        if let (Some(path), Some(recorder)) = (smoke, recorder) {
+            super::smoke::start(ui.clone(), ui.window(), path, recorder, success);
+            return Ok(());
+        }
+        success.set(true);
+        ui.save_on_close();
+        Ok(())
+    }
+    /// Opens a window whose panes `host` mounts and whose layout `store` keeps.
+    pub fn open_with(
+        app: &gtk4::Application,
+        host: Box<dyn PaneHost>,
+        store: std::sync::Arc<dyn LayoutStore + Send + Sync>,
+        paths: XdgPaths,
+    ) -> Result<Rc<Self>, String> {
+        let ui = Self::build(app, host, store, paths, None)?;
+        ui.save_on_close();
+        Ok(ui)
+    }
+    fn build(
+        app: &gtk4::Application,
+        host: Box<dyn PaneHost>,
+        store: std::sync::Arc<dyn LayoutStore + Send + Sync>,
+        paths: XdgPaths,
+        recorder: Option<Rc<Recorder>>,
+    ) -> Result<Rc<Self>, String> {
         let base = store.initial(app.windows().is_empty());
         let shell = Shell::load(
             base.clone(),
@@ -165,13 +193,12 @@ impl Window {
         tools.add_css_class("bar");
         body.append(&tools);
         let bar = gtk4::Box::new(Horizontal, 2);
-        let recorder = smoke.is_some().then(|| Rc::new(Recorder::default()));
         let ui = Rc::new_cyclic(|weak: &std::rc::Weak<Self>| Self {
             window: window.downgrade(),
             shell: RefCell::new(shell),
             views: RefCell::new(HashMap::new()),
-            host: Box::new(Preview),
-            store: std::sync::Arc::new(store),
+            host,
+            store,
             base,
             paths,
             stack,
@@ -209,12 +236,12 @@ impl Window {
         ui.render()?;
         window.present();
         ui.grab();
-        if let (Some(path), Some(recorder)) = (smoke, recorder) {
-            super::smoke::start(ui, window, path, recorder, success);
-            return Ok(());
-        }
-        success.set(true);
-        window.connect_close_request(move |_| {
+        Ok(ui)
+    }
+    fn save_on_close(self: &Rc<Self>) {
+        let ui = self.clone();
+        let display = gtk4::prelude::WidgetExt::display(&self.window());
+        self.window().connect_close_request(move |_| {
             gtk4::style_context_remove_provider_for_display(&display, &ui.provider);
             for pane in ui.attention.borrow_mut().retain(|_| false) {
                 ui.notifier.close(pane)
@@ -232,7 +259,9 @@ impl Window {
             });
             glib::Propagation::Proceed
         });
-        Ok(())
+    }
+    pub fn present(&self) {
+        self.window().present()
     }
     fn window(&self) -> gtk4::ApplicationWindow {
         self.window.upgrade().unwrap()
@@ -456,7 +485,9 @@ impl Window {
         let view = self.view(&mut views, s.space().active(), page);
         view.update(self, page, s.config.pane_headers)?;
         self.stack.set_visible_child(&view.root);
-        drop((views, s));
+        drop(views);
+        self.host.rendered(&s);
+        drop(s);
         let stale = match self.drag.get() {
             Some(Payload::Pane(pane)) => !self.shell.borrow().page().draggable(pane),
             Some(Payload::Tab(_)) => true,
@@ -584,13 +615,13 @@ impl Window {
             p.widget.grab_focus();
         }
     }
-    pub(super) fn refresh(self: &Rc<Self>) {
+    pub fn refresh(self: &Rc<Self>) {
         match self.render() {
             Ok(()) => self.grab(),
             Err(e) => eprintln!("{e}"),
         }
     }
-    pub(super) fn rect(&self) -> PaneRect {
+    pub fn rect(&self) -> PaneRect {
         self.views.borrow()[&self.shell.borrow().space().active()].canvas()
     }
     pub fn resize(self: &Rc<Self>, id: i64, delta: f64) {

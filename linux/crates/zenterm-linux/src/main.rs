@@ -1,15 +1,19 @@
 mod chrome;
+mod control;
 mod live;
+mod live_host;
 mod smoke;
 mod terminal_host;
 use gtk4::{glib, prelude::*};
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, path::PathBuf, rc::Rc};
 
-const USAGE: &str = "usage: zenterm-linux [--smoke OUT.png | --chrome-smoke OUT.png | --live-smoke OUT.png]\n       \
-                     zenterm-linux [--live] [--attach TERMINAL] [--session NAME]";
+const USAGE: &str = "usage: zenterm-linux [--session NAME] [--socket PATH]\n       \
+                     zenterm-linux [--smoke OUT.png | --chrome-smoke OUT.png | --live-smoke OUT.png]\n       \
+                     zenterm-linux --live [--attach TERMINAL] [--session NAME]";
 
 enum Mode {
-    Chrome(Option<String>),
+    App(live_host::Options),
+    Chrome(String),
     Fixture(String),
     Live(live::Options),
 }
@@ -22,17 +26,25 @@ fn mode(args: &[String]) -> Option<Mode> {
         session: None,
         smoke: None,
     };
+    let mut socket = None;
+    let mut viewer = false;
     match args {
-        [] => return Some(Mode::Chrome(None)),
-        [flag, path] if flag == "--chrome-smoke" => return Some(Mode::Chrome(Some(path.clone()))),
+        [flag, path] if flag == "--chrome-smoke" => return Some(Mode::Chrome(path.clone())),
         [flag, path] if flag == "--smoke" => return Some(Mode::Fixture(path.clone())),
-        [flag, path] if flag == "--live-smoke" => live.smoke = Some(path.clone()),
+        [flag, path] if flag == "--live-smoke" => {
+            live.smoke = Some(path.clone());
+            return Some(Mode::Live(live));
+        }
         _ => {
             let mut rest = args;
             while let Some((flag, after)) = rest.split_first() {
                 rest = match (flag.as_str(), after.split_first()) {
-                    ("--live", _) => after,
+                    ("--live", _) => {
+                        viewer = true;
+                        after
+                    }
                     ("--attach", Some((address, after))) => {
+                        viewer = true;
                         live.attach = Some(address.clone());
                         after
                     }
@@ -40,20 +52,37 @@ fn mode(args: &[String]) -> Option<Mode> {
                         live.session = Some(name.clone());
                         after
                     }
+                    ("--socket", Some((path, after))) => {
+                        socket = Some(PathBuf::from(path));
+                        after
+                    }
                     _ => return None,
                 };
             }
         }
     }
-    Some(Mode::Live(live))
+    match (viewer, socket) {
+        (true, Some(_)) => None,
+        (true, None) => Some(Mode::Live(live)),
+        (false, socket) => Some(Mode::App(live_host::Options {
+            session: live.session,
+            socket,
+        })),
+    }
 }
 
 #[test]
 fn arguments_choose_one_mode() {
     let mode = |args: &[&str]| mode(&args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>());
-    assert!(matches!(mode(&[]), Some(Mode::Chrome(None))));
     assert!(
-        matches!(mode(&["--chrome-smoke", "a.png"]), Some(Mode::Chrome(Some(path))) if path == "a.png")
+        matches!(mode(&[]), Some(Mode::App(app)) if app.session.is_none() && app.socket.is_none())
+    );
+    assert!(matches!(
+        mode(&["--session", "s", "--socket", "/x.sock"]),
+        Some(Mode::App(app)) if app.session.as_deref() == Some("s") && app.socket == Some(PathBuf::from("/x.sock"))
+    ));
+    assert!(
+        matches!(mode(&["--chrome-smoke", "a.png"]), Some(Mode::Chrome(path)) if path == "a.png")
     );
     assert!(matches!(mode(&["--smoke", "a.png"]), Some(Mode::Fixture(path)) if path == "a.png"));
     assert!(matches!(
@@ -73,6 +102,7 @@ fn arguments_choose_one_mode() {
         Some(Mode::Live(live)) if live.session.as_deref() == Some("s") && live.attach.is_none()
     ));
     assert!(mode(&["--attach"]).is_none());
+    assert!(mode(&["--live", "--socket", "/x.sock"]).is_none());
     assert!(mode(&["--smoke", "a.png", "--attach", "t3"]).is_none());
     assert!(mode(&["--verbose"]).is_none());
 }
@@ -88,10 +118,11 @@ fn main() -> glib::ExitCode {
         return glib::ExitCode::FAILURE;
     }
     let open: OpenWindow = match mode {
+        Mode::App(options) => return live_host::run(options),
         Mode::Live(options) => return live::run(options),
         Mode::Fixture(path) => Box::new(move |app, result| smoke::start(app, path.clone(), result)),
         Mode::Chrome(path) => Box::new(move |app, result| {
-            if let Err(e) = chrome::Window::open(app, path.clone(), result) {
+            if let Err(e) = chrome::Window::open(app, Some(path.clone()), result) {
                 eprintln!("{e}");
                 app.quit()
             }

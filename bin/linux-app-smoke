@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Drives a built zenterm-linux with the real zen CLI in headless Sway, an isolated runtime folder and server session.
+#
+#   bin/linux-app-smoke    needs sway, python3, zenterm-server and zen on PATH (or $ZEN), and a built linux/target/debug/zenterm-linux
+set -u
+root="$(cd "$(dirname "$0")/.." && pwd)"
+app="$root/linux/target/debug/zenterm-linux"
+zen_bin="${ZEN:-$(command -v zen)}"
+server_bin="$(command -v zenterm-server)"
+[[ -x $app && -x $zen_bin && -x $server_bin ]] || {
+    echo "usage: bin/linux-app-smoke, after cargo build --manifest-path linux/Cargo.toml, with zen and zenterm-server on PATH" >&2
+    exit 2
+}
+work="$(mktemp -d /tmp/zt-XXXX)"
+run="$work/run"
+session="zs$$"
+sock="$run/zen-term/control.session-$session.sock"
+mkdir -m 700 -p "$run" "$work/state" "$work/config" "$work/data" "$work/cache" "$work/bin"
+ln -s "$zen_bin" "$work/bin/zen"
+echo 'output HEADLESS-1 resolution 1600x1000' >"$work/sway.conf"
+iso=(env -i HOME="$HOME" USER="$USER" PATH="$work/bin:$(dirname "$server_bin"):/usr/local/bin:/usr/bin:/bin" SHELL=/bin/bash
+    LANG=C.UTF-8 XDG_RUNTIME_DIR="$run" XDG_STATE_HOME="$work/state" XDG_CONFIG_HOME="$work/config"
+    XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache")
+failed=0
+check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; failed=1; fi; }
+found_by=(ZEN_CONTROL_SOCK="$sock")
+zen() { "${iso[@]}" HC_SESSION="$session" "${found_by[@]}" "$zen_bin" "$@"; }
+bare() { "${iso[@]}" HC_SESSION="$session" "$zen_bin" "$@"; }
+hc() { "${iso[@]}" HC_SESSION="$session" "$server_bin" "$@"; }
+field() { python3 -c "import json,sys; v=json.load(sys.stdin); print($1)"; }
+active_panes='len([t for t in v["windows"][0]["workspaces"][0]["tabs"] if t.get("active")][0]["panes"])'
+raw() {
+    python3 -c 'import json,socket,sys
+s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1])
+s.sendall((json.dumps({"v":1,"id":7,"cmd":sys.argv[2],"args":json.loads(sys.argv[3])})+"\n").encode())
+print(s.makefile().readline().strip())' "$sock" "$1" "$2"
+}
+launch() {
+    "${iso[@]}" WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland "$app" --session "$session" >>"$work/app.log" 2>&1 &
+    app_pid=$!
+}
+quit_app() {
+    zen action close_window >/dev/null 2>&1
+    for _ in $(seq 100); do kill -0 "$app_pid" 2>/dev/null || break; sleep 0.1; done
+    wait "$app_pid"
+}
+
+"${iso[@]}" WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 sway -c "$work/sway.conf" >"$work/sway.log" 2>&1 &
+sway_pid=$!
+for _ in $(seq 50); do [[ -S $run/wayland-1 ]] && break; sleep 0.1; done
+[[ -S $run/wayland-1 ]] || { echo "sway did not start"; cat "$work/sway.log"; kill "$sway_pid"; exit 1; }
+
+launch
+for _ in $(seq 100); do [[ -S $sock ]] && break; sleep 0.1; done
+check "socket bound in \$XDG_RUNTIME_DIR/zen-term" "[[ -S '$sock' ]]"
+check "runtime folder is 0700" "[[ \$(stat -c %a '$run/zen-term') == 700 ]]"
+check "socket is 0600" "[[ \$(stat -c %a '$sock') == 600 ]]"
+for _ in $(seq 100); do zen list 2>/dev/null | grep -q '"address"' && break; sleep 0.1; done
+list="$(zen list)"
+first="$(echo "$list" | field 'v["windows"][0]["workspaces"][0]["tabs"][0]["panes"][0].get("address")')"
+token="$(echo "$list" | field 'v["windows"][0]["workspaces"][0]["tabs"][0]["panes"][0].get("token")')"
+check "the first pane has an address and token" "[[ '$first' == t* && '$token' =~ ^[0-9]+$ ]]"
+check "zen list with --socket" "bare list --socket '$sock' | grep -q '\"$first\"'"
+if bare list | grep -q "\"$first\""; then
+    echo "PASS zen finds the app by scanning \$XDG_RUNTIME_DIR/zen-term, and the rest of the run finds it that way"
+    found_by=()
+else
+    echo "WARN this zen does not scan \$XDG_RUNTIME_DIR/zen-term: it was built before that discovery, so the run sets ZEN_CONTROL_SOCK"
+fi
+
+zen pane send --pane "$first" --enter 'echo "ENV:$ZEN_CONTROL_SOCK:$ZEN_PANE"' >/dev/null
+for _ in $(seq 50); do zen pane read "$first" | grep -q "ENV:$sock:$token" && break; sleep 0.1; done
+check "the shell carries ZEN_CONTROL_SOCK and ZEN_PANE" "zen pane read '$first' | grep -q 'ENV:$sock:$token'"
+zen pane send --pane "$first" --enter "zen list > $work/inpane.json; echo INPANE_DONE" >/dev/null
+for _ in $(seq 100); do zen pane read "$first" | grep -q '^INPANE_DONE' && break; sleep 0.1; done
+check "zen inside a pane finds the app" "grep -q '\"token\" : $token' '$work/inpane.json'"
+
+new_tab="$(zen tab new --workspace "$HOME")"
+tab_id="$(echo "$new_tab" | field 'v.get("tab","")')"
+tab_pane="$(echo "$new_tab" | field 'v["address"]')"
+check "tab new lands in the app" "[[ '$tab_id' == w1.t* ]]"
+zen tab rename --tab "$tab_id" "smoke tab" >/dev/null
+check "tab rename" "zen list | grep -q '\"smoke tab\"'"
+moved="$(raw tab.move "{\"tab\":\"$tab_id\",\"step\":-1}")"
+check "tab move puts it first" "[[ \$(echo '$moved' | field 'v[\"result\"][\"tabs\"][0][\"title\"]') == 'smoke tab' ]]"
+zen tab close "$tab_id" >/dev/null
+check "tab close" "! zen list | grep -q '\"smoke tab\"'"
+for _ in $(seq 30); do hc ls 2>/dev/null | grep -qw "$tab_pane" || break; sleep 0.1; done
+check "the closed tab's terminal ended" "! hc ls 2>/dev/null | grep -qw '$tab_pane'"
+
+second="$(zen pane split "$first" | field 'v["address"]')"
+check "split shows two panes" "[[ \$(zen list | field '$active_panes') == 2 ]]"
+check "resize answers bounds" "zen pane resize '$second' --width 0.25 | grep -q '\"bounds\"'"
+check "arrange equalizes" "raw pane.arrange '{\"pane\":\"$second\",\"arrangement\":\"equalize\"}' | grep -q '\"ok\":true'"
+check "move puts the split first" "[[ \$(raw pane.move '{\"pane\":\"$second\",\"toward\":\"left\"}' | field 'v[\"result\"][\"panes\"][0][\"address\"]') == '$second' ]]"
+zen pane send --pane "$second" --enter 'echo ZT_$((6*7))_ROUNDTRIP' >/dev/null
+for _ in $(seq 50); do zen pane read "$second" | grep -q ZT_42_ROUNDTRIP && break; sleep 0.1; done
+check "pane send and read round trip" "zen pane read '$second' | grep -q ZT_42_ROUNDTRIP"
+zen pane close "$second" >/dev/null
+check "pane close" "[[ \$(zen list | field '$active_panes') == 1 ]]"
+
+quit_app
+check "the app exits 0 and unlinks its socket" "[[ $? == 0 && ! -e '$sock' ]]"
+launch
+for _ in $(seq 100); do zen list 2>/dev/null | grep -q "\"$first\"" && break; sleep 0.1; done
+again="$(zen list)"
+check "a relaunch restores the layout on the same terminal and token" "[[ \"\$(echo '$again' | field '[(p[\"address\"],p[\"token\"]) for t in v[\"windows\"][0][\"workspaces\"][0][\"tabs\"] for p in t[\"panes\"]]')\" == \"[('$first', $token)]\" ]]"
+check "the reattached shell keeps its screen" "zen pane read '$first' | grep -q 'ENV:$sock:$token'"
+quit_app
+check "the relaunched app exits 0 and unlinks its socket" "[[ $? == 0 && ! -e '$sock' ]]"
+
+hc server stop >/dev/null 2>&1
+kill "$sway_pid" 2>/dev/null
+wait "$sway_pid" 2>/dev/null
+sleep 0.5
+left="$(pgrep -af "$session|$work" | grep -v pgrep || true)"
+check "no process is left" "[[ -z '$left' ]]"
+check "no socket is left" "[[ -z \"\$(find '$run' -type s)\" ]]"
+if ((failed)); then
+    echo "FAIL: logs in $work"
+    exit 1
+fi
+rm -rf "$work"
+echo "PASS"

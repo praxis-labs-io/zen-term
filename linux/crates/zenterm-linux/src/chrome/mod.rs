@@ -1,12 +1,12 @@
-mod attention;
+pub mod attention;
 mod css;
 mod dnd;
 mod notify;
-mod pane_view;
+pub mod pane_view;
 mod smoke;
 mod split_view;
-mod state;
-mod store;
+pub mod state;
+pub mod store;
 #[cfg(test)]
 mod tests;
 mod window;

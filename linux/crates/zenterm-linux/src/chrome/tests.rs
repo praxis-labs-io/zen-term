@@ -293,6 +293,24 @@ fn layout_merges_independent_edits_and_refuses_to_overwrite_damage() {
     fs::remove_dir_all(dir).unwrap()
 }
 
+#[test]
+fn every_shipped_command_runs_in_the_chrome() {
+    use zenterm_core::commands::LinuxParity;
+    for &cmd in C::ALL {
+        let action = match cmd {
+            C::SelectTab => Action::SelectTab(1),
+            C::SelectWorkspace => Action::SelectWorkspace(1),
+            _ => Action::Command(cmd),
+        };
+        let handled = !matches!(shell().dispatch(action, rect()), Effect::Host(_));
+        assert_eq!(
+            cmd.linux_parity() == LinuxParity::Shipped,
+            handled && cmd != C::NewWindow,
+            "{cmd:?}"
+        );
+    }
+}
+
 fn size() -> PaneSize {
     rect().size()
 }

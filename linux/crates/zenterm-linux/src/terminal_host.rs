@@ -88,7 +88,7 @@ struct Inner {
     id: u64,
     widget: GhosttyWidget,
     client: ServerClient,
-    address: String,
+    address: RefCell<Option<String>>,
     gate: Arc<GridGate>,
     attachment: RefCell<Option<TerminalAttachment>>,
     display: RefCell<ViewerDisplay>,
@@ -191,8 +191,11 @@ impl Inner {
     }
 
     fn attach(&self, fit: Grid) {
+        let Some(address) = self.address.borrow().clone() else {
+            return;
+        };
         let request = AttachRequest {
-            address: self.address.clone(),
+            address,
             grid: fit,
             display: Some(self.display.borrow().clone()),
             shown: self.widget.is_mapped(),
@@ -273,6 +276,16 @@ impl TerminalHost {
         config: &SurfaceConfig,
         events: impl Fn(HostEvent) + 'static,
     ) -> Result<Self, String> {
+        Self::pending(client, Some(address), config, events)
+    }
+
+    /// Hosts a terminal whose address `bind` gives later, or `address` when it is known now.
+    pub fn pending(
+        client: &ServerClient,
+        address: Option<&str>,
+        config: &SurfaceConfig,
+        events: impl Fn(HostEvent) + 'static,
+    ) -> Result<Self, String> {
         let id = NEXT_HOST.fetch_add(1, Ordering::Relaxed);
         let host = move || HOSTS.with_borrow(|hosts| hosts.get(&id).and_then(Weak::upgrade));
         let widget = GhosttyWidget::with_config(config, move |event| {
@@ -298,7 +311,7 @@ impl TerminalHost {
             id,
             widget,
             client: client.clone(),
-            address: address.to_string(),
+            address: RefCell::new(address.map(str::to_string)),
             gate,
             attachment: RefCell::default(),
             display: RefCell::new(display(config)),
@@ -324,8 +337,14 @@ impl TerminalHost {
         &self.inner.widget
     }
 
-    pub fn address(&self) -> &str {
-        &self.inner.address
+    pub fn address(&self) -> Option<String> {
+        self.inner.address.borrow().clone()
+    }
+
+    /// Gives a pending host its terminal, which it attaches at its next layout.
+    pub fn bind(&self, address: &str) {
+        self.inner.address.replace(Some(address.to_string()));
+        on_gtk_thread(self.inner.id, |host| host.layout());
     }
 
     /// Redraws with `config` and reports the new colors and cell size to the server. The surface changes at the

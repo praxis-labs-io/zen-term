@@ -1,7 +1,7 @@
 use super::{
     attention::Update,
     dnd::{self, Payload},
-    state::{Page, Slot},
+    state::{Page, Shell, Slot},
     window::{Window, button, dot},
 };
 use gtk4::{Orientation::Horizontal, Orientation::Vertical, prelude::*};
@@ -18,6 +18,8 @@ pub trait PaneHost {
         status: Box<dyn Fn(Update)>,
     ) -> Result<GhosttyWidget, String>;
     fn action(&self, id: i64, widget: &GhosttyWidget, action: KeyAction);
+    /// Runs after each render with the shell it drew, so the host can let go of panes it no longer shows.
+    fn rendered(&self, _shell: &Shell) {}
 }
 
 pub struct Preview;
