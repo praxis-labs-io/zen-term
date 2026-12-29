@@ -210,7 +210,7 @@ view-level test covers that.
   for the UI update.
 - **Comments follow the global comment rules.** Contract docs go only on `public` API
   in `TerminalKit`, `ServerKit`, `PaneKit`, `TabKit`, `LayoutKit`, `WorktreeKit`, `Digests` and `AppLog`, never in `ZenTerm`
-  (an app target) and never in tests.
+  (the app's own library) and never in tests.
 
 - **Read `docs/swift-conventions.md` before touching window sizing, event routing,
   layers, config live-apply, or interaction tests.** Add to it when a new trap bites.

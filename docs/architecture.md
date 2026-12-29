@@ -80,7 +80,10 @@ TerminalKit          the only source target that imports GhosttyKit
      ↑
   PaneKit            imports no AppKit; TerminalKit for the seam types
      ↑
-  ZenTerm            the chrome (imports ZenTermCore for shared Rust core logic)
+  ZenTerm            the chrome, a library (imports ZenTermCore for shared Rust core logic)
+     ↑
+  ZenTermMain        the app's executable, built as the product ZenTerm: calls AppLaunch.run()
+
   ZenTermCore        local SwiftPM package (`core/ZenTermCore`) wrapping `Frameworks/ZenTermCoreFFI.xcframework` (UniFFI bindings over `core/crates/zenterm-core`)
 
   TabKit             pure leaf used by ZenTerm: imports nothing
@@ -215,6 +218,10 @@ ZenTerm Server, and subprocess contracts. It is the only consumer of
 `ServerTestSupport`, which runs the real server. Unit targets exercise logic through injected
 dependencies. Shared test fixtures live in `ZenTermTestSupport`. App-specific
 fixtures live in `ZenTermAppTestSupport`.
+
+**A module that a shared test target imports is a library, never an executable.** SwiftPM orders a
+test bundle after an executable's module, but not a test target other test targets depend on.
+`ZenTermAppTestSupport` would then compile before `ZenTerm`'s module exists, or against an old one.
 
 ## The backend
 
