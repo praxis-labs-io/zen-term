@@ -1,31 +1,40 @@
+use gtk4::gdk;
 use zenterm_core::{
     config::GeneralConfig,
-    theme::{ChromeTheme, FillLevel, InkLevel, Rgb, StructuralFill},
+    theme::{ChromeTheme, FillLevel, InkLevel, Rgb, ShadowTier, StructuralFill},
+    tokens::{Border, Height, Icon, Radius, SECTION_LABEL, Spacing, TypeRole},
 };
 
-// `ChromeTheme.badgeTint` and `inkBoost` on the Mac, which zenterm-core does not export.
-const BADGE_TINT: f64 = 0.15 * 1.15;
-// The Mac's `ChromeMetrics` and `ChromeType` tokens the GTK chrome draws with.
-pub const WINDOW_GUTTER: i32 = 8;
-pub const SIDEBAR_WIDTH: i32 = 220;
-pub const HEIGHT_CONTROL: u32 = 28;
-// `ChromeMetrics.Spacing.s4`, between the footer's buttons and between the tab bar's trailing controls.
-pub const CONTROL_SPACING: i32 = 4;
-const RADIUS_CONTROL: u32 = 8;
-const RADIUS_SURFACE: u32 = 12;
-const TYPE_BODY: u32 = 13;
-const TYPE_SMALL: u32 = 12;
-const TYPE_CAPTION: u32 = 11;
+// Lucide's 24-unit box carries padding an SF Symbol lacks, so a GTK glyph box runs a step above `ChromeMetrics.Icon`.
+const GLYPH_BOX: i32 = 16;
+// The attention dot on a sidebar or header row.
+const DOT: i32 = 8;
 
-fn tint(role: Rgb) -> String {
-    role.with_alpha(BADGE_TINT).css()
+/// A window's stylesheet, installed on its display and scoped to the window's class.
+pub struct Style {
+    provider: gtk4::CssProvider,
+    scope: String,
 }
 
-// The design system's one literal color is `FloatShadow`'s black, with the Mac's float blur and drop.
-fn float_shadow(theme: &ChromeTheme) -> String {
-    let (drop, blur) = if theme.is_dark { (3, 8) } else { (8, 20) };
-    let black = Rgb::BLACK.with_alpha(theme.float_shadow_alpha()).css();
-    format!("0 {drop}px {blur}px {black}")
+impl Style {
+    pub fn install(display: &gdk::Display, scope: String) -> Self {
+        let provider = gtk4::CssProvider::new();
+        gtk4::style_context_add_provider_for_display(
+            display,
+            &provider,
+            gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+        Self { provider, scope }
+    }
+
+    pub fn apply(&self, theme: &ChromeTheme, config: &GeneralConfig) {
+        self.provider
+            .load_from_string(&stylesheet(theme, config, &self.scope));
+    }
+
+    pub fn uninstall(&self, display: &gdk::Display) {
+        gtk4::style_context_remove_provider_for_display(display, &self.provider);
+    }
 }
 
 pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> String {
@@ -35,78 +44,95 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let on_accent = theme.on_accent.hex();
     let [working, done, blocked, refusal] =
         [theme.working, theme.done, theme.blocked, theme.destructive].map(Rgb::hex);
-    let (landing, refused) = (tint(theme.accent), tint(theme.destructive));
-    let [faint, muted, subtle, normal] = [
-        InkLevel::Faint,
-        InkLevel::Muted,
-        InkLevel::Subtle,
-        InkLevel::Normal,
-    ]
-    .map(|l| theme.ink(l).css());
-    let [rest, hover, active] =
-        [FillLevel::Rest, FillLevel::Hover, FillLevel::Active].map(|l| theme.fill(l).css());
+    let [landing, refused] = [theme.accent, theme.destructive]
+        .map(|role| theme.tint(role, ChromeTheme::BADGE_TINT).css());
+    let [faint, muted, subtle, normal] = InkLevel::ALL.map(|l| theme.ink(l).css());
+    let ring = theme.focus_ring().css();
+    let [rest, hover, active] = FillLevel::ALL.map(|l| theme.fill(l).css());
+    let focused_current = theme.fill_over(FillLevel::Hover, FillLevel::Active).css();
     let edge = theme.structural(StructuralFill::Border).css();
     let line = theme.structural(StructuralFill::Hairline).css();
-    let raised = theme.float_raised().hex();
-    let shadow = float_shadow(theme);
-    let [body, small, caption] = [TYPE_BODY, TYPE_SMALL, TYPE_CAPTION];
-    let (control, radius, surface) = (HEIGHT_CONTROL, RADIUS_CONTROL, RADIUS_SURFACE);
+    let [overlay, float, modal] = ShadowTier::ALL.map(|tier| theme.raised(tier).hex());
+    let [overlay_shadow, float_shadow, modal_shadow] =
+        ShadowTier::ALL.map(|tier| theme.shadow(tier).css());
+    let [body, small, caption] =
+        [TypeRole::Body, TypeRole::Small, TypeRole::Caption].map(TypeRole::size);
+    let label = SECTION_LABEL.1.css();
+    let [s2, s4, s6, s8, s16] = [
+        Spacing::S2,
+        Spacing::S4,
+        Spacing::S6,
+        Spacing::S8,
+        Spacing::S16,
+    ];
+    let (sm, control) = (Height::SM, Height::CONTROL);
+    let (radius, surface, inline) = (Radius::CONTROL, Radius::SURFACE, Radius::INLINE);
+    let (border, focus) = (Border::WIDTH, Border::PANE_FOCUS);
+    let halo = Border::PANE_FOCUS - Border::WIDTH;
+    let (glyph, header_glyph) = (GLYPH_BOX, Icon::MD);
+    let dot = DOT;
+    let dot_radius = Radius::capsule(f64::from(DOT));
     format!(
         r#"
 .{scope} {{background:{shell};color:{normal};font-size:{body}px;}}
-.{scope} .rail .section {{color:{muted};font-size:{caption}px;font-weight:500;padding:0 8px;}}
-.{scope} .rail .machine {{padding-top:8px;}}
+.{scope} .rail .section {{color:{muted};font-size:{caption}px;font-weight:{label};padding:0 {s8}px;}}
+.{scope} .rail .machine {{padding-top:{s8}px;}}
 .{scope} .rail .count {{color:{faint};font-size:{caption}px;}}
 .{scope} .rail .place {{color:{muted};font-size:{caption}px;}}
-.{scope} .rail .tiles {{padding-bottom:4px;}}
+.{scope} .rail .tiles {{padding-bottom:{s4}px;}}
 .{scope} .bar {{min-height:{control}px;}}
-.{scope} button {{background:none; color:{subtle}; border:none; box-shadow:none; text-shadow:none; padding:0 8px; min-width:16px; min-height:24px; border-radius:{radius}px; outline-color:{subtle}; font-size:{small}px;}}
+.{scope} button {{background:none; color:{subtle}; border:none; box-shadow:none; text-shadow:none; padding:0 {s8}px; min-width:{s16}px; min-height:{sm}px; border-radius:{radius}px; font-size:{small}px;}}
+.{scope} button:focus-visible {{outline:none;box-shadow:inset 0 0 0 {border}px {ring};}}
 .{scope} .rail button.row {{min-height:{control}px;font-size:{body}px;color:{normal};}}
-.{scope} button.icon {{padding:0;min-width:{control}px;min-height:{control}px;-gtk-icon-size:16px;}}
-.{scope} .header button.icon {{min-width:24px;min-height:24px;-gtk-icon-size:14px;}}
-.{scope} .rail button.agent {{padding:4px 8px;}}
+.{scope} button.icon {{padding:0;min-width:{control}px;min-height:{control}px;-gtk-icon-size:{glyph}px;}}
+.{scope} .header button.icon {{min-width:{sm}px;min-height:{sm}px;-gtk-icon-size:{header_glyph}px;}}
+.{scope} .rail button.agent {{padding:{s4}px {s8}px;}}
 .{scope} .rail button.tile {{background:{rest};}}
 .{scope} button.current, .{scope} .rail button.tile.current {{background:{active};color:{normal};}}
 .{scope} button:hover, .{scope} button:active, .{scope} .rail button.tile:hover {{background:{hover};color:{normal};}}
-.{scope} .rail button.cursor {{background:{hover};box-shadow:inset 0 0 0 1px {accent};}}
-.{scope} .mark {{-gtk-icon-size:14px;color:{subtle};}}
-.{scope} .rail .mark {{-gtk-icon-size:16px;margin-top:2px;}}
+.{scope} .rail button.cursor {{background:{hover};}}
+.{scope} .rail button.row:focus-visible, .{scope} .rail button.agent:focus-visible {{background:{hover};box-shadow:none;}}
+.{scope} .rail button.row.current:focus-visible {{background:{focused_current};}}
+.{scope} .rail button.cursor.current {{background:{focused_current};}}
+.{scope} .mark {{-gtk-icon-size:{header_glyph}px;color:{subtle};}}
+.{scope} .rail .mark {{-gtk-icon-size:{glyph}px;margin-top:{s2}px;}}
 .{scope} button:disabled {{background:{rest};color:{faint};}}
-.{scope} popover contents {{background:{raised};color:{normal};box-shadow:{shadow};border:1px solid {line};border-radius:{radius}px;padding:4px;}}
+.{scope} popover contents {{background:{overlay};color:{normal};box-shadow:{overlay_shadow};border:{border}px solid {line};border-radius:{surface}px;padding:{s4}px;}}
 .{scope} popover button {{color:{normal};min-height:{control}px;}}
-.{scope} .pane {{background:{pane};border:1px solid {line};border-radius:{surface}px;}}
-.{scope} .pane.focused {{border-color:{accent};box-shadow:0 0 0 1px {accent};}}
-.{scope} .pane.scratch {{background:{raised};box-shadow:{shadow};}}
-.{scope} .pane.scratch .header {{min-height:24px;padding-top:2px;}}
+.{scope} .pane {{background:{pane};border:{border}px solid {line};border-radius:{surface}px;}}
+.{scope} .pane.focused {{border-color:{accent};box-shadow:0 0 0 {halo}px {accent};}}
+.{scope} .pane.scratch {{background:{float};box-shadow:{float_shadow};}}
+.{scope} .pane.scratch .header {{min-height:{sm}px;padding-top:{s2}px;}}
 .{scope} .pane.scratch .header .title {{color:{muted};}}
-.{scope} .header {{min-height:{control}px;padding:0 4px 0 8px;font-size:{small}px;}}
+.{scope} .header {{min-height:{control}px;padding:0 {s4}px 0 {s8}px;font-size:{small}px;}}
 .{scope} .header, .{scope} .header button, .{scope} .caption {{color:{muted};}}
 .{scope} .header .title {{color:{subtle};}}
 .{scope} .header button:hover {{color:{normal};}}
 .{scope} .divider:hover {{background:{hover};}}
-.{scope} entry {{background:{rest};color:{normal};caret-color:{accent};border-color:{edge};min-height:24px;}}
-.{scope} .dot {{min-width:8px;min-height:8px;border-radius:4px;}}
-.{scope} .header .dot {{margin:0 4px;}}
+.{scope} entry {{background:{rest};color:{normal};caret-color:{accent};border-color:{edge};min-height:{sm}px;}}
+.{scope} .dot {{min-width:{dot}px;min-height:{dot}px;border-radius:{dot_radius}px;}}
+.{scope} .header .dot {{margin:0 {s4}px;}}
 .{scope} .dot.working {{background:{working};}}
 .{scope} .dot.done {{background:{done};}}
 .{scope} .dot.blocked {{background:{blocked};}}
 .{scope} :drop(active) {{box-shadow:none;}}
-.{scope} .drop {{background:{landing};border:2px solid {accent};border-radius:{surface}px;color:{normal};}}
+.{scope} .drop {{background:{landing};border:{focus}px solid {accent};border-radius:{surface}px;color:{normal};}}
 .{scope} .drop.refused {{background:{refused};border-color:{refusal};}}
 .{scope} .drop.line {{background:{accent};border:none;border-radius:0;color:{on_accent};}}
 .{scope} .drop.line.refused {{background:{refusal};}}
-.{scope} button.drop {{background:{landing};box-shadow:inset 0 0 0 1px {accent};}}
-.{scope} button.insert-before {{box-shadow:inset 2px 0 0 {accent};}}
-.{scope} button.insert-after {{box-shadow:inset -2px 0 0 {accent};}}
-.{scope} .palette {{background:{raised};color:{normal};border:1px solid {line};border-radius:{surface}px;box-shadow:{shadow};padding:4px;}}
-.{scope} .palette .search {{min-height:{control}px;padding:4px 8px;margin:0 -4px 4px -4px;border-bottom:1px solid {line};color:{muted};}}
+.{scope} button.drop {{background:{landing};box-shadow:inset 0 0 0 {border}px {accent};}}
+.{scope} button.insert-before {{box-shadow:inset {focus}px 0 0 {accent};}}
+.{scope} button.insert-after {{box-shadow:inset -{focus}px 0 0 {accent};}}
+.{scope} .palette {{background:{modal};color:{normal};border:{border}px solid {line};border-radius:{surface}px;box-shadow:{modal_shadow};padding:{s4}px;}}
+.{scope} .palette .search {{min-height:{control}px;padding:{s4}px {s8}px;margin:0 -{s4}px {s4}px -{s4}px;border-bottom:{border}px solid {line};color:{muted};}}
 .{scope} .palette entry {{background:none;border:none;box-shadow:none;outline:none;font-size:{body}px;min-height:{control}px;padding:0;}}
-.{scope} .palette button.item {{min-height:{control}px;padding:4px 8px;color:{normal};font-size:{body}px;}}
+.{scope} .palette button.item {{min-height:{control}px;padding:{s4}px {s8}px;color:{normal};font-size:{body}px;}}
+.{scope} .palette button.item:focus-visible {{box-shadow:none;}}
 .{scope} .palette button.item.selected {{background:{active};}}
 .{scope} .palette .subtitle, .{scope} .palette .detail, .{scope} .palette .note {{color:{muted};font-size:{small}px;}}
-.{scope} .palette .keycap {{background:{rest};border:1px solid {line};border-radius:{radius}px;padding:0 6px;font-size:{caption}px;}}
-.{scope} .palette .empty {{color:{muted};padding:16px;}}
-.{scope} .palette .heading {{color:{muted};font-size:{caption}px;font-weight:500;padding:8px 8px 2px 8px;}}
+.{scope} .palette .keycap {{background:{rest};border:{border}px solid {line};border-radius:{inline}px;padding:0 {s6}px;font-size:{caption}px;}}
+.{scope} .palette .empty {{color:{muted};padding:{s16}px;}}
+.{scope} .palette .heading {{color:{muted};font-size:{caption}px;font-weight:{label};padding:{s8}px {s8}px {s2}px {s8}px;}}
 "#
     )
 }
@@ -179,7 +205,7 @@ fn scratch_lifts_on_its_own_side_of_dark_under_a_black_shadow() {
         let raised = Rgb::from_hex(&css[at..at + 7]).unwrap();
         assert_eq!(raised.is_dark(), theme.background.is_dark(), "{raised:?}");
         assert_ne!(raised, theme.background);
-        let black = Rgb::BLACK.with_alpha(theme.float_shadow_alpha()).css();
+        let black = Rgb::BLACK.with_alpha(theme.float_shadow_alpha).css();
         assert!(css[at..].starts_with(&format!("{};box-shadow:0 ", raised.hex())));
         assert!(css.contains(&format!("px {black};}}")));
     }
@@ -189,8 +215,8 @@ fn scratch_lifts_on_its_own_side_of_dark_under_a_black_shadow() {
 fn agent_and_drop_marks_take_their_own_roles_and_no_literal_color() {
     for (theme, css) in sheets() {
         let accent = theme.accent.hex();
-        let landing = theme.accent.with_alpha(BADGE_TINT).css();
-        let refused = theme.destructive.with_alpha(BADGE_TINT).css();
+        let landing = theme.tint(theme.accent, ChromeTheme::BADGE_TINT).css();
+        let refused = theme.tint(theme.destructive, ChromeTheme::BADGE_TINT).css();
         for rule in [
             format!(".dot.working {{background:{};}}", theme.working.hex()),
             format!(".dot.done {{background:{};}}", theme.done.hex()),
@@ -213,15 +239,19 @@ fn agent_and_drop_marks_take_their_own_roles_and_no_literal_color() {
             theme.done,
             theme.blocked,
             theme.destructive,
-            theme.float_raised(),
+            theme.overlay_raised,
+            theme.float_raised,
+            theme.modal_raised,
         ]
         .map(Rgb::hex)
         .into();
         derived.extend([
             theme.frame.with_alpha(0.82).css(),
             theme.background.with_alpha(1.0).css(),
-            Rgb::BLACK.with_alpha(theme.float_shadow_alpha()).css(),
+            theme.focus_ring().css(),
+            theme.fill_over(FillLevel::Hover, FillLevel::Active).css(),
         ]);
+        derived.extend(ShadowTier::ALL.map(|tier| theme.shadow(tier).color.css()));
         derived.extend(InkLevel::ALL.map(|level| theme.ink(level).css()));
         derived.extend(FillLevel::ALL.map(|level| theme.fill(level).css()));
         derived.extend(
@@ -244,5 +274,60 @@ fn agent_and_drop_marks_take_their_own_roles_and_no_literal_color() {
         ] {
             assert!(!css.contains(name), "{name}")
         }
+    }
+}
+
+#[test]
+fn a_focused_sidebar_row_takes_the_hover_fill_and_no_accent_ring() {
+    for (theme, css) in sheets() {
+        let hover = theme.fill(FillLevel::Hover).css();
+        let stacked = theme.fill_over(FillLevel::Hover, FillLevel::Active).css();
+        assert!(css.contains(&format!(".rail button.cursor {{background:{hover};}}")));
+        assert!(css.contains(&format!(
+            ".rail button.cursor.current {{background:{stacked};}}"
+        )));
+        let accent = theme.accent.hex();
+        for rule in css.lines().filter(|l| l.contains("button.cursor")) {
+            assert!(
+                !rule.contains(&accent) && !rule.contains("box-shadow"),
+                "{rule}"
+            );
+        }
+        assert!(css.contains(&format!(
+            ".rail button.agent:focus-visible {{background:{hover};box-shadow:none;}}"
+        )));
+        assert!(css.contains(&format!(
+            ".rail button.row.current:focus-visible {{background:{stacked};}}"
+        )));
+        let ring = theme.focus_ring().css();
+        assert!(css.contains(&format!(
+            "button:focus-visible {{outline:none;box-shadow:inset 0 0 0 1px {ring};}}"
+        )));
+    }
+}
+
+#[test]
+fn floats_take_their_mac_tier() {
+    for (theme, css) in sheets() {
+        let rule = |selector: &str| {
+            css.lines()
+                .find(|l| l.contains(&format!("{selector} {{")))
+                .unwrap()
+                .to_string()
+        };
+        for (selector, tier) in [
+            ("popover contents", ShadowTier::Overlay),
+            (".pane.scratch", ShadowTier::Float),
+            (".palette", ShadowTier::Modal),
+        ] {
+            let line = rule(selector);
+            assert!(
+                line.contains(&format!("background:{};", theme.raised(tier).hex())),
+                "{line}"
+            );
+            assert!(line.contains(&theme.shadow(tier).css()), "{line}");
+        }
+        assert!(rule(".palette .keycap").contains("border-radius:4px;"));
+        assert!(rule("popover contents").contains("border-radius:12px;"));
     }
 }

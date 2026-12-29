@@ -12,10 +12,10 @@ use gtk4::{
     prelude::*,
 };
 use std::rc::Rc;
-use zenterm_core::{commands::CommandId as C, keymap::KeyAction as Action};
+use zenterm_core::{commands::CommandId as C, keymap::KeyAction as Action, tokens::Spacing};
 
 // The width one level of helper sits in from the agent that started it.
-const HELPER_INDENT: i32 = 20;
+const HELPER_INDENT: i32 = Spacing::S20;
 const CURSOR: &str = "cursor";
 
 fn section(text: &str) -> gtk4::Label {
@@ -40,13 +40,13 @@ impl Window {
         let mut buttons = self.tiles.borrow_mut();
         buttons.clear();
         if tiles.len() > 2 {
-            let row = gtk4::Box::new(Horizontal, 4);
+            let row = gtk4::Box::new(Horizontal, Spacing::S4);
             row.add_css_class("tiles");
             for (n, tile) in tiles.iter().enumerate() {
                 let pick = Action::SelectMachine(n as u8);
                 let pill = button(self, "", &tile.name, move |ui| ui.run(pick.clone()));
                 pill.add_css_class("tile");
-                let content = gtk4::Box::new(Horizontal, 6);
+                let content = gtk4::Box::new(Horizontal, Spacing::S6);
                 content.append(&gtk4::Label::new(Some(&tile.name)));
                 if tile.filter != MachineFilter::All {
                     let dot = dot();
@@ -68,7 +68,7 @@ impl Window {
         header.append(&section("Workspaces"));
         header.append(&self.icon_command("zen-plus-symbolic", "New workspace", C::NewWorkspace));
         self.rail.append(&header);
-        let list = gtk4::Box::new(Vertical, 2);
+        let list = gtk4::Box::new(Vertical, Spacing::S2);
         self.rail.append(&scroll(&list, false));
         let mut rows = self.rows.borrow_mut();
         rows.clear();
@@ -92,7 +92,7 @@ impl Window {
                 ui.refresh()
             });
             row.add_css_class("row");
-            let content = gtk4::Box::new(Horizontal, 8);
+            let content = gtk4::Box::new(Horizontal, Spacing::S8);
             content.append(&gtk4::Image::from_icon_name("zen-folder-symbolic"));
             content.append(&caption(&name));
             let dot = dot();
@@ -186,7 +186,7 @@ impl Window {
             });
             row.add_css_class("row");
             row.add_css_class("agent");
-            let content = gtk4::Box::new(Horizontal, 8);
+            let content = gtk4::Box::new(Horizontal, Spacing::S8);
             content.set_margin_start(HELPER_INDENT * agent.level as i32);
             let mark = pane_view::mark();
             pane_view::show_brand(&mark, brand);

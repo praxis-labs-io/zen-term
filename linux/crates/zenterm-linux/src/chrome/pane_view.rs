@@ -7,7 +7,9 @@ use super::{
 };
 use gtk4::{Orientation::Horizontal, Orientation::Vertical, prelude::*};
 use std::rc::Rc;
-use zenterm_core::{commands::CommandId as C, keymap::KeyAction, layout::Terminal};
+use zenterm_core::{
+    commands::CommandId as C, keymap::KeyAction, layout::Terminal, tokens::Spacing,
+};
 use zenterm_ghostty::{Event, GhosttyWidget};
 
 pub trait PaneHost {
@@ -98,9 +100,6 @@ pub struct PaneView {
 
 const CLOSE_PANE: &str = "Close pane";
 
-// `ChromeMetrics.Spacing.s2` on the Mac, between a pane header's actions.
-const ACTION_SPACING: i32 = 2;
-
 /// An image for a brand's mark, at the size of the text beside it.
 pub fn mark() -> gtk4::Image {
     let image = gtk4::Image::from_icon_name(&brand::SHELL.icon());
@@ -121,7 +120,7 @@ impl PaneView {
         card.add_css_class("pane");
         card.set_overflow(gtk4::Overflow::Hidden);
         card.set_widget_name(&id.to_string());
-        let header = gtk4::Box::new(Horizontal, 4);
+        let header = gtk4::Box::new(Horizontal, Spacing::S4);
         header.add_css_class("header");
         dnd::source(ui, &header, Payload::Pane(id));
         let mark = mark();
@@ -142,7 +141,7 @@ impl PaneView {
             })
         };
         header.append(&dot);
-        let actions = gtk4::Box::new(Horizontal, ACTION_SPACING);
+        let actions = gtk4::Box::new(Horizontal, Spacing::S2);
         let splits = [
             command(
                 "zen-split-down-symbolic",
@@ -155,7 +154,7 @@ impl PaneView {
                 C::SplitVertical,
             ),
         ];
-        let dock = icon_button(ui, "zen-dock-symbolic", "Dock float", move |ui| ui.dock(id));
+        let dock = icon_button(ui, "zen-dock-symbolic", "Dock Float", move |ui| ui.dock(id));
         let hide = icon_button(ui, "zen-hide-symbolic", "Hide", move |ui| ui.hide(id));
         let zoom = command(
             "zen-maximize-symbolic",
