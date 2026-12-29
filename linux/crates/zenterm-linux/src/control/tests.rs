@@ -374,8 +374,8 @@ fn a_placed_tab_and_split_show_where_their_labels_ask() {
     let panes = first["panes"].as_array().unwrap();
     assert_eq!(panes.len(), 2);
     assert_eq!(panes[1]["address"], "t8");
-    assert_eq!(panes[0]["bounds"]["width"], 597);
-    assert_eq!(panes[1]["bounds"]["x"], 603);
+    assert_eq!(panes[0]["bounds"]["width"], 596);
+    assert_eq!(panes[1]["bounds"]["x"], 604);
     assert!(rig.world.lock().unwrap().changes.contains(&Change::Present));
     let token = rig.refused("pane.place", json!({"pane": 32}));
     assert_eq!(token["code"], "bad_request");
@@ -459,7 +459,7 @@ fn panes_resize_arrange_move_and_close() {
         "pane.arrange",
         json!({"pane": 32, "arrangement": "equalize"}),
     );
-    assert_eq!(equal["panes"][0]["bounds"]["width"], 597);
+    assert_eq!(equal["panes"][0]["bounds"]["width"], 596);
     assert_eq!(equal["tab"], tabs(&rig.view())[0]["id"]);
     let flipped = rig.ok(
         "pane.arrange",

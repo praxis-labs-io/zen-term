@@ -1,4 +1,4 @@
-use crate::chrome::state::{GAP, Page, Shell, Slot};
+use crate::chrome::state::{Page, Shell, Slot};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::Path;
@@ -338,7 +338,7 @@ impl Scene<'_> {
     fn frames(&self, page: &Page) -> std::collections::BTreeMap<i64, PaneRect> {
         page.tree
             .root
-            .frames(self.canvas(), GAP)
+            .frames(self.canvas(), page.gap)
             .unwrap_or_default()
     }
 
@@ -356,7 +356,7 @@ impl Scene<'_> {
         let fact = address.as_ref().and_then(|a| facts.get(a));
         let slot = page.slot(at.pane);
         let drawer = match slot {
-            Some(Slot::Left) => Some(Drawer::Bottom),
+            Some(Slot::Bottom) => Some(Drawer::Bottom),
             Some(Slot::Right) => Some(Drawer::Right),
             _ => None,
         };

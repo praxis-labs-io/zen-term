@@ -2,7 +2,7 @@
 
 use super::{
     split_view,
-    state::{GAP, Page, Shell, Slot},
+    state::{Page, Shell, Slot},
     window::Window,
 };
 use gtk4::{gdk, glib, prelude::*};
@@ -52,13 +52,13 @@ pub struct Chip {
     pub end: f64,
 }
 
-fn edge(canvas: PaneRect, side: Direction) -> PaneRect {
+fn edge(canvas: PaneRect, side: Direction, gap: f64) -> PaneRect {
     let (x, y) = (canvas.min_x(), canvas.min_y());
     match side {
-        Direction::Left => PaneRect::new(x, y, GAP, canvas.height),
-        Direction::Right => PaneRect::new(canvas.max_x() - GAP, y, GAP, canvas.height),
-        Direction::Up => PaneRect::new(x, y, canvas.width, GAP),
-        Direction::Down => PaneRect::new(x, canvas.max_y() - GAP, canvas.width, GAP),
+        Direction::Left => PaneRect::new(x, y, gap, canvas.height),
+        Direction::Right => PaneRect::new(canvas.max_x() - gap, y, gap, canvas.height),
+        Direction::Up => PaneRect::new(x, y, canvas.width, gap),
+        Direction::Down => PaneRect::new(x, canvas.max_y() - gap, canvas.width, gap),
     }
 }
 
@@ -102,8 +102,11 @@ impl Page {
             return None;
         }
         let tiled = self.tree.contains(pane);
-        for (slot, x) in [(Slot::Left, 0.), (Slot::Right, size.width - BAR)] {
-            let rect = PaneRect::new(x, 0., BAR, size.height);
+        let (w, h) = (size.width, size.height);
+        for (slot, rect) in [
+            (Slot::Bottom, PaneRect::new(0., h - BAR, w, BAR)),
+            (Slot::Right, PaneRect::new(w - BAR, 0., BAR, h)),
+        ] {
             if rect.contains(point) {
                 let held = self.panels[slot as usize];
                 if held == Some(pane) {
@@ -123,16 +126,17 @@ impl Page {
                 });
             }
         }
-        let frames = self.tree.root.frames(canvas, GAP)?;
+        let gap = self.gap;
+        let frames = self.tree.root.frames(canvas, gap)?;
         let slot = self
             .tree
             .slot(point, tiled.then_some(pane), false, &frames, canvas, REACH)?;
-        let landing = self.tree.drop(pane, slot, canvas, GAP)?;
+        let landing = self.tree.drop(pane, slot, canvas, gap)?;
         let (rect, shape) = match (slot, landing) {
             (PaneSlot::Divider { split }, _) => {
                 (self.tree.divider_band(split, &frames)?.band, Shape::Line)
             }
-            (PaneSlot::RootEdge { side }, _) => (edge(canvas, side), Shape::Line),
+            (PaneSlot::RootEdge { side }, _) => (edge(canvas, side, gap), Shape::Line),
             (PaneSlot::Swap { with }, _) => (frames[&with], Shape::Area),
             (_, PaneDrop::Lands { frame }) => (frame, Shape::Area),
             (PaneSlot::Edge { pane, .. }, PaneDrop::Refused) => (frames[&pane], Shape::Area),
@@ -166,7 +170,7 @@ impl Shell {
         match target {
             Target::Slot(slot) => {
                 let lands = matches!(
-                    page.tree.drop(pane, slot, canvas, GAP),
+                    page.tree.drop(pane, slot, canvas, page.gap),
                     Some(PaneDrop::Lands { .. })
                 );
                 let Some(tree) = page
@@ -227,7 +231,7 @@ impl Shell {
         };
         let end = PaneSlot::RootEnd;
         let lands = matches!(
-            target.tree.drop(pane, end, canvas, GAP),
+            target.tree.drop(pane, end, canvas, target.gap),
             Some(PaneDrop::Lands { .. })
         );
         let Some(placed) = target

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/dev/zenterm/icons/scalable/actions">
+    <file preprocess="xml-stripblanks">zen-split-right-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-split-down-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-drawer-bottom-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-float-symbolic.svg</file>
+  </gresource>
+</gresources>

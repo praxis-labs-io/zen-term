@@ -4,12 +4,16 @@
 
 enum { SCROLL_PRECISION = 1 };
 
+extern double zt_scroll_factor(double scale, bool precision, double multiplier);
+
 struct gtk_pointer {
     GtkWidget *widget;
     ghostty_surface_t surface;
     GtkGesture *click;
     GtkEventController *motion;
     GtkEventController *scroll;
+    gboolean gesture;
+    double multiplier;
 };
 
 static ghostty_input_mouse_button_e button_of(guint button) {
@@ -60,17 +64,39 @@ static void left(gtk_pointer_t *pointer) {
     ghostty_surface_mouse_pos(pointer->surface, -1, -1, mods_of(pointer->motion));
 }
 
+static double surface_scale(GtkWidget *widget) {
+    GtkNative *native = gtk_widget_get_native(widget);
+    GdkSurface *surface = native ? gtk_native_get_surface(native) : NULL;
+    const double scale = surface ? gdk_surface_get_scale(surface) : 0;
+    return scale > 0 ? scale : gtk_widget_get_scale_factor(widget);
+}
+
+static void scroll_began(gtk_pointer_t *pointer) {
+    pointer->gesture = TRUE;
+}
+
+static void scroll_ended(gtk_pointer_t *pointer) {
+    pointer->gesture = FALSE;
+}
+
 static gboolean scrolled(gtk_pointer_t *pointer, double dx, double dy) {
     const GdkScrollUnit unit = gtk_event_controller_scroll_get_unit(GTK_EVENT_CONTROLLER_SCROLL(pointer->scroll));
-    const ghostty_input_scroll_mods_t mods = unit == GDK_SCROLL_UNIT_SURFACE ? SCROLL_PRECISION : 0;
-    ghostty_surface_mouse_scroll(pointer->surface, -dx, -dy, mods);
+    const bool precision = pointer->gesture || unit == GDK_SCROLL_UNIT_SURFACE;
+    const double factor = zt_scroll_factor(surface_scale(pointer->widget), precision, pointer->multiplier);
+    const ghostty_input_scroll_mods_t mods = precision ? SCROLL_PRECISION : 0;
+    ghostty_surface_mouse_scroll(pointer->surface, -dx * factor, -dy * factor, mods);
     return TRUE;
+}
+
+void gtk_pointer_set_scroll_multiplier(gtk_pointer_t *pointer, double multiplier) {
+    pointer->multiplier = multiplier;
 }
 
 gtk_pointer_t *gtk_pointer_attach(GtkWidget *widget, ghostty_surface_t surface) {
     gtk_pointer_t *pointer = g_new0(gtk_pointer_t, 1);
     pointer->widget = widget;
     pointer->surface = surface;
+    pointer->multiplier = 1;
     pointer->click = gtk_gesture_click_new();
     gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(pointer->click), 0);
     g_signal_connect_swapped(pointer->click, "pressed", G_CALLBACK(pressed), pointer);
@@ -82,6 +108,8 @@ gtk_pointer_t *gtk_pointer_attach(GtkWidget *widget, ghostty_surface_t surface) 
     gtk_widget_add_controller(widget, pointer->motion);
     pointer->scroll = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES);
     g_signal_connect_swapped(pointer->scroll, "scroll", G_CALLBACK(scrolled), pointer);
+    g_signal_connect_swapped(pointer->scroll, "scroll-begin", G_CALLBACK(scroll_began), pointer);
+    g_signal_connect_swapped(pointer->scroll, "scroll-end", G_CALLBACK(scroll_ended), pointer);
     gtk_widget_add_controller(widget, pointer->scroll);
     gtk_widget_set_cursor_from_name(widget, "text");
     return pointer;

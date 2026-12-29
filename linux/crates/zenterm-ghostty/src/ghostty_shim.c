@@ -220,6 +220,10 @@ void zt_ghostty_apply_config(zt_ghostty_t *g, const char *config_text) {
     ghostty_config_free(config);
 }
 
+void zt_ghostty_set_scroll_multiplier(zt_ghostty_t *g, double multiplier) {
+    if (g && g->widget) gtk_pointer_set_scroll_multiplier(g->pointer, multiplier);
+}
+
 void zt_ghostty_tick(zt_ghostty_t *g) {
     if (g && g->app) ghostty_app_tick(g->app);
 }

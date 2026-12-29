@@ -66,6 +66,7 @@ unsafe extern "C" {
         config_text: *const libc::c_char,
     ) -> *mut ZtGhostty;
     fn zt_ghostty_apply_config(g: *mut ZtGhostty, config_text: *const libc::c_char);
+    fn zt_ghostty_set_scroll_multiplier(g: *mut ZtGhostty, multiplier: f64);
     fn zt_ghostty_tick(g: *mut ZtGhostty);
     fn zt_ghostty_set_size(g: *mut ZtGhostty, width_px: u32, height_px: u32);
     fn zt_ghostty_set_scale(g: *mut ZtGhostty, scale: f64);
@@ -114,7 +115,7 @@ mod imp {
         pub(super) surface: OnceCell<Arc<Surface>>,
         pub(super) callback: OnceCell<Callback>,
         pub(super) viewport_changed: OnceCell<Box<dyn Fn()>>,
-        pub(super) padding_points: Cell<u32>,
+        pub(super) padding: Cell<(u32, u32)>,
         pub(super) background: Cell<Option<Color>>,
         pub(super) scale_handler: RefCell<Option<(gdk::Surface, glib::SignalHandlerId)>>,
         pub frame_node: RefCell<Option<gsk::RenderNode>>,
@@ -339,7 +340,7 @@ impl GhosttyWidget {
         let widget: Self = glib::Object::new();
         let imp = widget.imp();
         imp.callback.get_or_init(|| Box::new(callback));
-        imp.padding_points.set(config.padding_points);
+        imp.padding.set((config.padding_x, config.padding_y));
         imp.background.set(config.background);
         let surface = imp.surface.get_or_init(|| Surface::new(&widget));
         let handle = unsafe {
@@ -353,6 +354,7 @@ impl GhosttyWidget {
             return Err("zt_ghostty_create failed".to_string());
         }
         surface.open(handle);
+        unsafe { zt_ghostty_set_scroll_multiplier(handle, config.scroll_multiplier) };
 
         widget.connect_realize(|w| {
             if let Some(native) = w.native()
@@ -374,9 +376,12 @@ impl GhosttyWidget {
     /// Redraws the live surface with `config`. A changed font or padding changes the cell size and the fitted grid.
     pub fn apply_config(&self, config: &SurfaceConfig) {
         let imp = self.imp();
-        imp.padding_points.set(config.padding_points);
+        imp.padding.set((config.padding_x, config.padding_y));
         imp.background.set(config.background);
-        unsafe { zt_ghostty_apply_config(imp.handle(), config_text(config).as_ptr()) };
+        unsafe {
+            zt_ghostty_apply_config(imp.handle(), config_text(config).as_ptr());
+            zt_ghostty_set_scroll_multiplier(imp.handle(), config.scroll_multiplier);
+        }
         match imp.viewport_changed.get() {
             Some(viewport_changed) => viewport_changed(),
             None => self.queue_allocate(),
@@ -423,12 +428,17 @@ impl GhosttyWidget {
             return None;
         }
         let cells = self.surface_size();
-        let padding = config::padding_px(imp.padding_points.get(), scale);
-        let fit =
-            |logical: i32, cell: u32| config::fit_cells(pixels(logical, scale), padding, cell);
+        let (x, y) = imp.padding.get();
+        let fit = |logical: i32, points: u32, cell: u32| {
+            config::fit_cells(
+                pixels(logical, scale),
+                config::padding_px(points, scale),
+                cell,
+            )
+        };
         Some((
-            fit(imp.width.get(), cells.cell_width_px),
-            fit(imp.height.get(), cells.cell_height_px),
+            fit(imp.width.get(), x, cells.cell_width_px),
+            fit(imp.height.get(), y, cells.cell_height_px),
         ))
     }
 
@@ -441,10 +451,10 @@ impl GhosttyWidget {
             return;
         }
         let cells = self.surface_size();
-        let padding = config::padding_px(imp.padding_points.get(), scale);
+        let (x, y) = imp.padding.get();
         self.set_size(
-            u32::from(columns) * cells.cell_width_px + padding,
-            u32::from(rows) * cells.cell_height_px + padding,
+            u32::from(columns) * cells.cell_width_px + config::padding_px(x, scale),
+            u32::from(rows) * cells.cell_height_px + config::padding_px(y, scale),
         );
         self.queue_draw();
     }

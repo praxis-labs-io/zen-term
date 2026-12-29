@@ -1,6 +1,7 @@
 use super::{
     dnd::{BAR, BarDrop, Chip, Payload, REACH, Shape, Target, bar_drop},
-    state::{Effect, GAP, Machine, Reconciled, Shell, Slot},
+    split_view,
+    state::{Effect, Machine, Reconciled, Shell, Slot},
     store::{LayoutStore, LocalStore, settings},
 };
 use std::fs;
@@ -13,6 +14,8 @@ use zenterm_core::{
     theme::{TerminalTheme, ZEN_PAPER_SOURCE},
     xdg::XdgPaths,
 };
+
+const GAP: f64 = 8.;
 
 fn shell() -> Shell {
     Shell::load(
@@ -173,7 +176,7 @@ fn drawers_and_scratch_hide_without_closing_and_zoom_is_local() {
     run(&mut s, C::ToggleFocusMode);
     assert!(!s.page().zoom);
     for (key, slot) in [
-        ("ctrl+shift+b", Slot::Left),
+        ("ctrl+shift+b", Slot::Bottom),
         ("ctrl+shift+\\", Slot::Right),
         ("ctrl+shift+`", Slot::Scratch),
     ] {
@@ -425,17 +428,17 @@ fn drawers_take_swap_and_release_dragged_panes() {
     let mut s = shell();
     let main = s.page().focus;
     let bar = |s: &Shell, pane, slot| {
-        let x = if slot == Slot::Left {
-            BAR / 2.
+        let point = if slot == Slot::Bottom {
+            at(600., 900. - BAR / 2.)
         } else {
-            1200. - BAR / 2.
+            at(1200. - BAR / 2., 450.)
         };
-        s.page().hover(pane, at(x, 450.), size(), rect())
+        s.page().hover(pane, point, size(), rect())
     };
-    let alone = bar(&s, main, Slot::Left).unwrap();
+    let alone = bar(&s, main, Slot::Bottom).unwrap();
     assert_eq!(
         (alone.target, alone.refused, alone.label),
-        (Target::Drawer(Slot::Left), true, "No Room")
+        (Target::Drawer(Slot::Bottom), true, "No Room")
     );
     assert!(!s.land(main, alone.target, rect()));
 
@@ -461,17 +464,21 @@ fn drawers_take_swap_and_release_dragged_panes() {
     assert_eq!(s.page().panels[..2], [Some(other), Some(drawer)]);
     assert_eq!(s.page().shown[..2], [true, true]);
 
-    let trade = bar(&s, main, Slot::Left).unwrap();
+    let trade = bar(&s, main, Slot::Bottom).unwrap();
     assert_eq!((trade.refused, trade.label), (false, "Swap"));
     assert!(s.land(main, trade.target, rect()));
     assert_eq!(s.page().tree.leaf_ids(), [other]);
     assert_eq!(s.page().panels[0], Some(main));
 
-    let inset = PaneFloor::WIDTH + GAP;
-    let canvas = PaneRect::new(inset, 0., 1200. - 2. * inset, 900.);
+    let canvas = split_view::canvas(s.page(), size());
     let back = s
         .page()
-        .hover(drawer, at(canvas.mid_x() + 100., 450.), size(), canvas)
+        .hover(
+            drawer,
+            at(canvas.mid_x() + 100., canvas.mid_y()),
+            size(),
+            canvas,
+        )
         .unwrap();
     assert_eq!(back.target, edge(other, Direction::Right));
     assert!(s.land(drawer, back.target, canvas));
@@ -613,6 +620,74 @@ fn revealing_a_pane_selects_its_workspace_tab_and_drawer() {
     assert_eq!(s.page().focus, drawer);
     assert!(s.reveal(main));
     assert_eq!(s.page().focus, main);
+}
+
+#[test]
+fn the_bottom_drawer_docks_under_the_canvas_beside_the_right_drawer() {
+    let mut s = shell();
+    let main = s.page().focus;
+    assert_eq!(s.page().gap, GAP);
+    run(&mut s, C::ToggleBottomDrawer);
+    let bottom = s.page().focus;
+    assert_eq!(s.page().slot(bottom), Some(Slot::Bottom));
+    let height = 252.;
+    let canvas = PaneRect::new(0., 0., 1200., 900. - height - GAP);
+    let near = |a: PaneRect, b: PaneRect| {
+        [
+            (a.x, b.x),
+            (a.y, b.y),
+            (a.width, b.width),
+            (a.height, b.height),
+        ]
+        .iter()
+        .all(|(p, q)| (p - q).abs() < 1e-9)
+    };
+    assert!(near(split_view::canvas(s.page(), size()), canvas));
+    let docked = split_view::frame(s.page(), bottom, size()).unwrap();
+    assert!(near(
+        docked,
+        PaneRect::new(0., canvas.max_y() + GAP, 1200., height)
+    ));
+    assert!(near(
+        split_view::frame(s.page(), main, size()).unwrap(),
+        canvas
+    ));
+
+    run(&mut s, C::ToggleRightDrawer);
+    let right = s.page().focus;
+    let width = 1200. - PaneFloor::WIDTH - GAP;
+    assert_eq!(
+        split_view::frame(s.page(), right, size()),
+        Some(PaneRect::new(width + GAP, 0., PaneFloor::WIDTH, 900.))
+    );
+    let under = split_view::frame(s.page(), bottom, size()).unwrap();
+    assert!(near(
+        under,
+        PaneRect::new(0., canvas.max_y() + GAP, width, height)
+    ));
+
+    run(&mut s, C::ToggleBottomDrawer);
+    assert_eq!(split_view::canvas(s.page(), size()).height, 900.);
+}
+
+#[test]
+fn dragging_the_bottom_drawer_edge_resizes_it_within_the_tab() {
+    let mut s = shell();
+    run(&mut s, C::ToggleBottomDrawer);
+    let bottom = s.page().focus;
+    let height = |s: &Shell| split_view::frame(s.page(), bottom, size()).unwrap().height;
+    s.page_mut().resize_bottom(-90., 900.);
+    assert!((height(&s) - (252. + 90.)).abs() < 1e-9);
+    s.page_mut().resize_bottom(180., 900.);
+    assert!((height(&s) - (342. - 180.)).abs() < 1e-9);
+    s.page_mut().resize_bottom(-5000., 900.);
+    assert_eq!(s.page().bottom_ratio, 0.9);
+    let room = 900. - GAP - PaneFloor::HEIGHT;
+    assert_eq!(height(&s), room);
+    s.page_mut().resize_bottom(5000., 900.);
+    assert_eq!(height(&s), PaneFloor::HEIGHT.max(90.));
+    s.page_mut().resize_bottom(10., 0.);
+    assert_eq!(s.page().bottom_ratio, 0.1);
 }
 
 fn air() -> Machine {

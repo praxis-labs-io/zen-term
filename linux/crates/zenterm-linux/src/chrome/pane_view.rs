@@ -2,7 +2,7 @@ use super::{
     attention::Update,
     dnd::{self, Payload},
     state::{Page, Shell, Slot},
-    window::{Window, button, dot},
+    window::{Window, dot, icon_button},
 };
 use gtk4::{Orientation::Horizontal, Orientation::Vertical, prelude::*};
 use std::rc::Rc;
@@ -87,39 +87,57 @@ impl PaneView {
     pub fn new(ui: &Rc<Window>, page: &Page, id: i64) -> Result<Self, String> {
         let terminal = &page.terminals[&id];
         let slot = page.slot(id);
-        let card = gtk4::Box::new(Vertical, 2);
+        let card = gtk4::Box::new(Vertical, 0);
         card.add_css_class("pane");
+        card.set_overflow(gtk4::Overflow::Hidden);
         card.set_widget_name(&id.to_string());
         if slot == Some(Slot::Scratch) {
             card.add_css_class("scratch")
         }
-        let header = gtk4::Box::new(Horizontal, 2);
+        let header = gtk4::Box::new(Horizontal, 4);
         header.add_css_class("header");
         dnd::source(ui, &header, Payload::Pane(id));
         let dot = dot();
         header.append(&dot);
         let title = gtk4::Label::new(Some("Terminal"));
         title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        title.add_css_class("title");
         let subtitle = gtk4::Label::new(terminal.cwd.as_deref());
         subtitle.set_ellipsize(gtk4::pango::EllipsizeMode::Start);
         subtitle.set_hexpand(true);
         subtitle.set_xalign(0.);
         header.append(&title);
         header.append(&subtitle);
-        let command = |label, tip, cmd| {
-            button(ui, label, tip, move |ui| {
+        let command = |icon, tip, cmd| {
+            icon_button(ui, icon, tip, move |ui| {
                 ui.pane_action(id, KeyAction::Command(cmd))
             })
         };
         let split = gtk4::Box::new(Horizontal, 0);
-        split.append(&command("◫", "Split vertically", C::SplitVertical));
-        split.append(&command("⬒", "Split horizontally", C::SplitHorizontal));
+        split.append(&command(
+            "zen-split-down-symbolic",
+            "Split horizontally",
+            C::SplitHorizontal,
+        ));
+        split.append(&command(
+            "zen-split-right-symbolic",
+            "Split vertically",
+            C::SplitVertical,
+        ));
         header.append(&split);
-        let hide = button(ui, "−", "Hide", move |ui| ui.hide(id));
+        let hide = icon_button(ui, "list-remove-symbolic", "Hide", move |ui| ui.hide(id));
         header.append(&hide);
-        let zoom = command("⛶", "Toggle Focus Mode", C::ToggleFocusMode);
+        let zoom = command(
+            "view-fullscreen-symbolic",
+            "Toggle Focus Mode",
+            C::ToggleFocusMode,
+        );
         header.append(&zoom);
-        header.append(&command("×", "Close pane", C::ClosePane));
+        header.append(&command(
+            "window-close-symbolic",
+            "Close pane",
+            C::ClosePane,
+        ));
         card.append(&header);
         let weak = Rc::downgrade(ui);
         let status = move |update| {
@@ -159,6 +177,11 @@ impl PaneView {
         self.hide.set_visible(slot.is_some());
         self.zoom
             .set_visible(slot != Some(Slot::Scratch) && (page.zoom || page.shared()));
+        self.zoom.set_icon_name(if page.zoom {
+            "view-restore-symbolic"
+        } else {
+            "view-fullscreen-symbolic"
+        });
         if page.shared() && page.focus == self.id && slot != Some(Slot::Scratch) {
             self.card.add_css_class("focused")
         } else {

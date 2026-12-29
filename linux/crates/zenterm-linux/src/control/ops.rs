@@ -1,5 +1,5 @@
 use super::scene::{At, Change, Facts, Scene, WINDOW, error, wire};
-use crate::chrome::state::{GAP, Slot, new_tab, terminal};
+use crate::chrome::state::{Slot, new_tab, terminal};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -428,7 +428,7 @@ fn room(sc: &Scene, at: At, split: SplitAxis) -> Result<(), ControlError> {
     let frame = sc
         .bounds(at)
         .ok_or_else(|| error(Code::Failed, "The pane has no frame."))?;
-    if !PaneFloor::has_room_to_split(frame.width, frame.height, split, GAP) {
+    if !PaneFloor::has_room_to_split(frame.width, frame.height, split, sc.page(at).gap) {
         return Err(error(Code::Failed, "The pane is too small to split."));
     }
     Ok(())
@@ -548,7 +548,11 @@ pub fn remove_ended(sc: &mut Scene, id: i64) {
 
 fn layout(sc: &Scene, space: usize, tab: i64) -> Result<Done, ControlError> {
     let page = &sc.shell.spaces[space].pages[&tab];
-    let frames = page.tree.root.frames(sc.canvas(), GAP).unwrap_or_default();
+    let frames = page
+        .tree
+        .root
+        .frames(sc.canvas(), page.gap)
+        .unwrap_or_default();
     Done::of(&PaneLayoutResult {
         tab: ControlAddress::tab(WINDOW, tab),
         size: Some(WireSize {
@@ -761,7 +765,7 @@ pub fn slot_of(req: &ControlRequest) -> Result<Slot, ControlError> {
         return Ok(Slot::Scratch);
     }
     match req.args.edge.or(req.args.drawer) {
-        Some(Drawer::Bottom) => Ok(Slot::Left),
+        Some(Drawer::Bottom) => Ok(Slot::Bottom),
         Some(Drawer::Right) => Ok(Slot::Right),
         None => Err(error(
             Code::BadRequest,
