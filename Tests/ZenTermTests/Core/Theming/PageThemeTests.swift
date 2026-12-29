@@ -114,7 +114,9 @@ struct PageThemeTests {
     }
 
     @Test func theThemeCarriesEveryVariableTheStylesheetsRead() throws {
-        let stylesheet = try #require(MarkdownPage.renderer).stylesheet + #require(PageTheme.file)
+        let stylesheet =
+            try #require(MarkdownPage.renderer).stylesheet + #require(PageTheme.file)
+            + #require(MarkdownPage.code).stylesheet
         let read = Set(stylesheet.matches(of: #/var\((--zen-[a-z0-9-]+)\)/#).map { String($0.output.1) })
         let theme = PageTheme.variables()
 

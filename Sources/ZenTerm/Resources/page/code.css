@@ -1,0 +1,30 @@
+.source {
+    counter-reset: line;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    tab-size: 4;
+}
+
+.source > div {
+    counter-increment: line;
+    min-height: 1lh;
+    padding-left: calc(var(--digits) * 1ch + var(--zen-space-16));
+    border-radius: var(--zen-radius-inline);
+}
+
+.source > div::before {
+    content: counter(line);
+    float: left;
+    width: calc(var(--digits) * 1ch);
+    margin-left: calc(var(--digits) * -1ch - var(--zen-space-16));
+    text-align: right;
+    color: var(--zen-ink-faint);
+}
+
+.source > .named {
+    background: var(--zen-selection);
+}
+
+.source > .named::before {
+    color: var(--zen-accent);
+}

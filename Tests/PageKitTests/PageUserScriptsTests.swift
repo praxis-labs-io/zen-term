@@ -25,6 +25,23 @@ struct PageUserScriptsTests {
         #expect(Carried(markdown: true, served: true).themeCondition == "true")
     }
 
+    @Test func onlyAServedFileThatCanBeTextCarriesTheCodeRenderer() throws {
+        let scripts = PageUserScripts(
+            markdown: nil, baseStylesheet: nil, code: PageCode(highlighter: "", renderer: "", stylesheet: ""))
+        func carries(_ name: String, served: Bool = true) throws -> Bool {
+            let url = try #require(URL(string: "http://127.0.0.1:4555/token/\(name)"))
+            scripts.carry(for: url, served: served, loopback: true, in: nil)
+            return scripts.carried.code
+        }
+
+        #expect(try carries("App.swift#L42"))
+        #expect(try carries("Makefile"))
+        #expect(try !carries("App.swift", served: false))
+        #expect(try !carries("index.html"))
+        #expect(try !carries("notes.md"))
+        #expect(try !carries("docs/"))
+    }
+
     @Test func aServedAddressThePageHasYetToHoldIsServed_andADevServersIsNot() throws {
         let server = Folders()
         let folders = PageServedFolders(server: server)

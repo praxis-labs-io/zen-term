@@ -8,10 +8,11 @@ nonisolated enum PageFileKind: Equatable {
         byExtension[fileExtension(of: file.path)] ?? contentType.map(of(contentType:)) ?? .document
     }
 
-    // Whether a page shows the file at `path` rather than downloading it, by its extension.
+    // Whether a page shows the file at `path` rather than downloading it, by its extension. A name with none, such as
+    // `Makefile`, is taken for text.
     static func isShown(_ path: String) -> Bool {
         let ext = fileExtension(of: path)
-        return byExtension[ext] != nil && !downloaded.contains(ext)
+        return ext.isEmpty || byExtension[ext] != nil || text.contains(ext)
     }
 
     // An SVG shown on its own runs its scripts as an HTML page does.
@@ -36,11 +37,18 @@ nonisolated enum PageFileKind: Equatable {
         "html": .html, "htm": .html,
         "json": .json,
         "png": .image, "jpg": .image, "jpeg": .image, "gif": .image, "webp": .image, "svg": .image,
-        "avif": .image,
+        "avif": .image, "heic": .image,
         "mp4": .video, "mov": .video, "webm": .video,
-        "txt": .document, "pdf": .document, "mp3": .document, "wav": .document,
+        "txt": .document, "pdf": .document, "mp3": .document, "wav": .document, "m4a": .document,
     ]
 
-    // ZenTerm Server names no type for these, so WebKit downloads them.
-    private static let downloaded: Set = ["mov"]
+    // ZenTerm Server sends these as plain text once it reads that they are. An older one sends them as downloads.
+    private static let text: Set = [
+        "bash", "bat", "c", "cc", "cfg", "cjs", "clj", "cmake", "conf", "cpp", "cs", "css", "dart", "diff", "ex", "exs",
+        "env", "fish", "go", "gradle", "graphql", "h", "hpp", "hs", "ini", "java", "js", "jsonc", "jsonl", "jsx", "kt",
+        "less", "lock", "log", "lua", "m", "mjs", "mm", "patch", "php", "pl", "plist", "properties", "proto", "ps1",
+        "py",
+        "r", "rb", "rs", "rst", "sass", "scala", "scss", "sh", "sql", "swift", "tf", "toml", "ts", "tsx", "vim", "vue",
+        "yaml", "yml", "zig", "zsh",
+    ]
 }

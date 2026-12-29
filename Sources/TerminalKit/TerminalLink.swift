@@ -34,10 +34,15 @@ public struct TerminalLink: Sendable {
 
     /// The path of the file it names on `machine`, without a line and column. Nil for any other link, and for a refused
     /// one. On another machine it can start with `~` or be relative to the home folder, as in `RemoteFileLink`.
-    public var filePath: String? {
+    public var filePath: String? { numberedPath.map(LinkedFile.unnumbered) }
+
+    /// The line of `filePath` it names, nil for none.
+    public var fileLine: Int? { numberedPath.flatMap(LinkedFile.line) }
+
+    private var numberedPath: String? {
         switch clicked.verdict {
-        case .open(let url), .inspect(let url): url.isFileURL ? LinkedFile.unnumbered(url.path) : nil
-        case .openRemote(let file), .held(.remoteFileNeedsConfirmation(let file)): LinkedFile.unnumbered(file.path)
+        case .open(let url), .inspect(let url): url.isFileURL ? url.path : nil
+        case .openRemote(let file), .held(.remoteFileNeedsConfirmation(let file)): file.path
         case .held: nil
         }
     }

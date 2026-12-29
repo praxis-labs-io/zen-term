@@ -16,6 +16,18 @@ enum MarkdownPage {
             mermaid: mermaid)
     }()
 
+    // Numbers and colors a text file, with the highlighter and token colors a Markdown file's code takes.
+    nonisolated static let code: PageCode? = {
+        guard let highlighter = read("prism.min.js"), let tokens = read("markdown.css"),
+            let renderer = PageTheme.resource("code", "js", in: "page"),
+            let stylesheet = PageTheme.resource("code", "css", in: "page")
+        else {
+            Log.warning("the text file renderer is missing from the app's resources", category: .surface)
+            return nil
+        }
+        return PageCode(highlighter: highlighter, renderer: renderer, stylesheet: tokens + "\n" + stylesheet)
+    }()
+
     // The AgentSetup bundle sits beside the app's own in a packaged app, a bin/run build and a test run.
     private nonisolated static func read(_ file: String) -> String? {
         MarkdownRendererFiles.text(file, bundleIn: ZenTermResources.bundle.bundleURL.deletingLastPathComponent())

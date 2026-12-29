@@ -14,6 +14,14 @@ struct LinkedFileTests {
         #expect(LinkedFile.paths(namedBy: path) == names)
     }
 
+    @Test(arguments: [
+        ("/w/a.swift:12:5", 12), ("/w/a.swift:12", 12), ("/w/a.swift", nil), ("/w/a:b.md", nil), (":12", nil),
+        ("/w/a.swift:0", nil), ("/w/a.swift:99999999999999999999", nil),
+    ])
+    func aPathNamesTheLineItEndsWith(path: String, line: Int?) {
+        #expect(LinkedFile.line(namedBy: path) == line)
+    }
+
     @Test func theFileAsWrittenWinsWhenItExists() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "LinkedFileTests-\(UUID())")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
