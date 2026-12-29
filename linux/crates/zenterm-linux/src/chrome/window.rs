@@ -20,6 +20,7 @@ use std::{
     collections::HashMap,
     rc::Rc,
 };
+use zenterm_core::tokens::{Height, Spacing, WindowMetrics};
 use zenterm_core::{
     commands::CommandId as C,
     config::TabBarPosition,
@@ -54,8 +55,7 @@ pub struct Window {
     pub(super) renaming: RefCell<Option<gtk4::Entry>>,
     body: gtk4::Box,
     tools: gtk4::Box,
-    provider: gtk4::CssProvider,
-    scope: String,
+    style: css::Style,
     pub attention: RefCell<AttentionTracker>,
     pub drag: Cell<Option<Payload>>,
     pub(super) bar: gtk4::Box,
@@ -95,7 +95,7 @@ pub(super) fn paint(dot: &gtk4::Box, state: AgentState) {
     dot.set_visible(state.role().is_some())
 }
 fn chip(button: &gtk4::Button, text: &str) -> (gtk4::Image, gtk4::Box) {
-    let row = gtk4::Box::new(Horizontal, 6);
+    let row = gtk4::Box::new(Horizontal, Spacing::S6);
     let mark = pane_view::mark();
     row.append(&mark);
     row.append(&gtk4::Label::new(Some(text)));
@@ -119,6 +119,8 @@ fn register_icons(display: &gdk::Display) {
         }
     }
 }
+// Narrower than the Mac's `SidebarView.width` of 240.
+const SIDEBAR_WIDTH: i32 = 220;
 const ICONS: &str = "/dev/zenterm/icons";
 const BRANDS: &str = "/dev/zenterm/Linux/brands";
 
@@ -223,13 +225,7 @@ impl Window {
             .build();
         let scope = format!("zen-{}", glib::uuid_string_random());
         window.add_css_class(&scope);
-        let provider = gtk4::CssProvider::new();
         let display = gtk4::prelude::WidgetExt::display(&window);
-        gtk4::style_context_add_provider_for_display(
-            &display,
-            &provider,
-            gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
         register_icons(&display);
         let root = gtk4::Box::new(Horizontal, 0);
         for set in [
@@ -238,7 +234,7 @@ impl Window {
             gtk4::Box::set_margin_start,
             gtk4::Box::set_margin_end,
         ] {
-            set(&root, css::WINDOW_GUTTER)
+            set(&root, WindowMetrics::WINDOW_GUTTER)
         }
         let frame = gtk4::Overlay::new();
         frame.set_child(Some(&root));
@@ -246,20 +242,20 @@ impl Window {
         let sidebar = gtk4::Box::new(Vertical, 0);
         let palette = Palette::new();
         sidebar.add_css_class("rail");
-        sidebar.set_width_request(css::SIDEBAR_WIDTH);
+        sidebar.set_width_request(SIDEBAR_WIDTH);
         sidebar.set_hexpand(false);
         root.append(&sidebar);
-        let rail = gtk4::Box::new(Vertical, 2);
+        let rail = gtk4::Box::new(Vertical, Spacing::S2);
         rail.set_vexpand(true);
         sidebar.append(&rail);
-        let footer = gtk4::Box::new(Horizontal, css::CONTROL_SPACING);
+        let footer = gtk4::Box::new(Horizontal, Spacing::S4);
         footer.add_css_class("bar");
         sidebar.append(&footer);
         let reopen = gtk4::Button::new();
         reopen.set_halign(gtk4::Align::Start);
         reopen.set_valign(gtk4::Align::End);
-        reopen.set_margin_start(css::WINDOW_GUTTER);
-        reopen.set_margin_bottom(css::WINDOW_GUTTER);
+        reopen.set_margin_start(WindowMetrics::WINDOW_GUTTER);
+        reopen.set_margin_bottom(WindowMetrics::WINDOW_GUTTER);
         frame.add_overlay(&reopen);
         frame.add_overlay(&palette.layer);
         let body = gtk4::Box::new(Vertical, 0);
@@ -270,10 +266,10 @@ impl Window {
         stack.set_hexpand(true);
         stack.set_vexpand(true);
         body.append(&stack);
-        let tools = gtk4::Box::new(Horizontal, css::CONTROL_SPACING);
+        let tools = gtk4::Box::new(Horizontal, Spacing::S4);
         tools.add_css_class("bar");
         body.append(&tools);
-        let bar = gtk4::Box::new(Horizontal, 2);
+        let bar = gtk4::Box::new(Horizontal, Spacing::S2);
         let ui = Rc::new_cyclic(|weak: &std::rc::Weak<Self>| Self {
             window: window.downgrade(),
             shell: RefCell::new(shell),
@@ -287,7 +283,7 @@ impl Window {
             rail,
             footer,
             reopen,
-            agent_list: gtk4::Box::new(Vertical, 2),
+            agent_list: gtk4::Box::new(Vertical, Spacing::S2),
             agents: RefCell::default(),
             agent_rows: RefCell::default(),
             tiles: RefCell::default(),
@@ -297,8 +293,7 @@ impl Window {
             bar,
             body,
             tools,
-            provider,
-            scope,
+            style: css::Style::install(&display, scope),
             attention: RefCell::default(),
             drag: Cell::new(None),
             notifier: match &recorder {
@@ -335,7 +330,7 @@ impl Window {
         let ui = self.clone();
         let display = gtk4::prelude::WidgetExt::display(&self.window());
         self.window().connect_close_request(move |_| {
-            gtk4::style_context_remove_provider_for_display(&display, &ui.provider);
+            ui.style.uninstall(&display);
             for pane in ui.attention.borrow_mut().retain(|_| false) {
                 ui.notifier.close(pane)
             }
@@ -373,8 +368,7 @@ impl Window {
     }
     fn style(&self) {
         let shell = self.shell.borrow();
-        self.provider
-            .load_from_string(&css::stylesheet(&shell.theme, &shell.config, &self.scope));
+        self.style.apply(&shell.theme, &shell.config);
         let gap = shell.config.pane_gap as i32;
         self.root.set_spacing(gap);
         self.body.set_spacing(gap);
@@ -393,7 +387,7 @@ impl Window {
         self.reopen.set_visible(!s.sidebar);
         let beside = !s.sidebar && s.config.tab_bar_position == TabBarPosition::Bottom;
         self.tools.set_margin_start(if beside {
-            css::HEIGHT_CONTROL as i32 + css::CONTROL_SPACING
+            Height::CONTROL + Spacing::S4
         } else {
             0
         });
