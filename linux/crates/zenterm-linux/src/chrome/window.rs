@@ -813,6 +813,9 @@ impl Window {
     pub fn run(self: &Rc<Self>, action: Action) {
         let rect = self.rect();
         let effect = self.shell.borrow_mut().dispatch(action, rect);
+        self.apply(effect)
+    }
+    fn apply(self: &Rc<Self>, effect: Effect) {
         match effect {
             Effect::Render => self.refresh(),
             Effect::Reload => {
@@ -846,13 +849,20 @@ impl Window {
             let Some(ui) = weak.upgrade() else {
                 return glib::Propagation::Proceed;
             };
-            let action = lookup(keys, code, flags, &ui.shell.borrow().keymap);
-            if let Some(action) = action {
-                ui.run(action);
-                glib::Propagation::Stop
-            } else {
-                glib::Propagation::Proceed
+            let Some(action) = lookup(keys, code, flags, &ui.shell.borrow().keymap) else {
+                return glib::Propagation::Proceed;
+            };
+            let clipboard = matches!(action, Action::CopyToClipboard | Action::PasteFromClipboard);
+            if clipboard && RootExt::focus(&ui.window()).is_some_and(|w| w.is::<gtk4::Editable>()) {
+                return glib::Propagation::Proceed;
             }
+            let rect = ui.rect();
+            let effect = ui.shell.borrow_mut().dispatch(action, rect);
+            if effect.unhandled() {
+                return glib::Propagation::Proceed;
+            }
+            ui.apply(effect);
+            glib::Propagation::Stop
         });
         window.add_controller(keys)
     }

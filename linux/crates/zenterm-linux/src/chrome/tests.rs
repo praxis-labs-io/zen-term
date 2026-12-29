@@ -326,6 +326,32 @@ fn keys_resolve_from_their_unshifted_level_zero_keyval() {
 }
 
 #[test]
+fn a_chord_linux_has_no_handler_for_stays_with_the_terminal() {
+    let mut s = shell();
+    for key in [
+        "ctrl+,",
+        "ctrl+shift+k",
+        "ctrl+shift+o",
+        "ctrl+shift+a",
+        "ctrl+shift+f",
+        "ctrl+=",
+        "alt+shift+[",
+        "alt+shift+1",
+    ] {
+        assert!(shortcut(&mut s, key).unhandled(), "{key}");
+    }
+    for key in [
+        "ctrl+shift+c",
+        "shift+insert",
+        "f2",
+        "ctrl+shift+t",
+        "ctrl+shift+;",
+    ] {
+        assert!(!shortcut(&mut s, key).unhandled(), "{key}");
+    }
+}
+
+#[test]
 fn dispatch_routes_host_and_window_actions() {
     let mut s = shell();
     assert_eq!(
