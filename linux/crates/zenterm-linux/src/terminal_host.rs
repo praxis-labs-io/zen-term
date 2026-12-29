@@ -53,6 +53,7 @@ pub fn surface_config(theme: &TerminalTheme, general: &GeneralConfig) -> Surface
         selection_background: Some(color(theme.selection_background)),
         selection_foreground: theme.selection_foreground.map(color),
         palette: theme.palette.iter().copied().map(color).collect(),
+        scroll_multiplier: general.scroll_multiplier,
         ..SurfaceConfig::default()
     }
 }

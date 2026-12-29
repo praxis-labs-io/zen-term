@@ -16,8 +16,12 @@ pub struct SurfaceConfig {
     pub selection_foreground: Option<Color>,
     /// Palette colors from index 0, at most 256.
     pub palette: Vec<Color>,
-    /// The space between the widget's edge and the grid on every side, in points.
-    pub padding_points: u32,
+    /// The space between the widget's edge and the grid on the left and right, in points.
+    pub padding_x: u32,
+    /// The space between the widget's edge and the grid on the top and bottom, in points.
+    pub padding_y: u32,
+    /// Scales precise (touchpad) scrolling on top of Ghostty's own GTK scaling.
+    pub scroll_multiplier: f64,
 }
 
 impl Default for SurfaceConfig {
@@ -31,7 +35,9 @@ impl Default for SurfaceConfig {
             selection_background: None,
             selection_foreground: None,
             palette: Vec::new(),
-            padding_points: 2,
+            padding_x: 10,
+            padding_y: 8,
+            scroll_multiplier: 1.5,
         }
     }
 }
@@ -66,16 +72,30 @@ impl SurfaceConfig {
         for (index, [r, g, b]) in self.palette.iter().take(256).enumerate() {
             let _ = writeln!(text, "palette = {index}=#{r:02x}{g:02x}{b:02x}");
         }
-        let padding = self.padding_points;
-        let _ = writeln!(text, "window-padding-x = {padding}");
-        let _ = writeln!(text, "window-padding-y = {padding}");
+        let _ = writeln!(text, "window-padding-x = {}", self.padding_x);
+        let _ = writeln!(text, "window-padding-y = {}", self.padding_y);
+        let _ = writeln!(text, "window-padding-balance = true");
         text
     }
 }
 
-// Ghostty turns padding points into pixels at 96 dpi times the content scale, on each of two sides.
+// Ghostty floors padding points into pixels at 96 dpi times the content scale, on each of two sides.
 pub(crate) fn padding_px(points: u32, scale: f64) -> u32 {
-    2 * (f64::from(points) * 96.0 * scale / 72.0).round() as u32
+    2 * (f64::from(points) * 96.0 * scale / 72.0).floor() as u32
+}
+
+// Ghostty's GTK app turns logical deltas into device pixels and multiplies a touchpad's by 10.
+pub(crate) fn scroll_factor(scale: f64, precision: bool, multiplier: f64) -> f64 {
+    if precision {
+        scale * 10.0 * multiplier
+    } else {
+        scale
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn zt_scroll_factor(scale: f64, precision: bool, multiplier: f64) -> f64 {
+    scroll_factor(scale, precision, multiplier)
 }
 
 pub(crate) fn fit_cells(pixels: u32, padding: u32, cell: u32) -> u16 {
@@ -87,7 +107,7 @@ pub(crate) fn fit_cells(pixels: u32, padding: u32, cell: u32) -> u16 {
 fn config_text_names_only_what_is_set() {
     assert_eq!(
         SurfaceConfig::default().text(),
-        "window-padding-x = 2\nwindow-padding-y = 2\n"
+        "window-padding-x = 10\nwindow-padding-y = 8\nwindow-padding-balance = true\n"
     );
     let config = SurfaceConfig {
         font_family: Some(" JetBrains \"Mono\"\nbackground = #000000 ".to_string()),
@@ -98,7 +118,9 @@ fn config_text_names_only_what_is_set() {
         selection_background: Some([4, 5, 6]),
         selection_foreground: None,
         palette: vec![[0, 0, 0], [0xf2, 0x70, 0x7a]],
-        padding_points: 0,
+        padding_x: 0,
+        padding_y: 3,
+        scroll_multiplier: 1.0,
     };
     assert_eq!(
         config.text(),
@@ -111,19 +133,30 @@ fn config_text_names_only_what_is_set() {
          palette = 0=#000000\n\
          palette = 1=#f2707a\n\
          window-padding-x = 0\n\
-         window-padding-y = 0\n"
+         window-padding-y = 3\n\
+         window-padding-balance = true\n"
     );
 }
 
 #[test]
 fn fit_leaves_room_for_padding_on_both_sides() {
-    assert_eq!(padding_px(2, 1.0), 6);
+    assert_eq!(padding_px(2, 1.0), 4);
     assert_eq!(padding_px(2, 1.5), 8);
     assert_eq!(padding_px(2, 2.0), 10);
+    assert_eq!(padding_px(10, 1.0), 26);
+    assert_eq!(padding_px(8, 2.0), 42);
     assert_eq!(padding_px(0, 2.0), 0);
     assert_eq!(fit_cells(726, 6, 9), 80);
     assert_eq!(fit_cells(725, 6, 9), 79);
     assert_eq!(fit_cells(4, 6, 9), 1);
     assert_eq!(fit_cells(1000, 6, 0), 994);
     assert_eq!(fit_cells(u32::MAX, 0, 1), u16::MAX);
+}
+
+#[test]
+fn a_touchpad_scrolls_as_ghostty_gtk_does_times_the_multiplier() {
+    assert_eq!(scroll_factor(2.0, true, 1.5), 30.0);
+    assert_eq!(scroll_factor(1.0, true, 1.0), 10.0);
+    assert_eq!(scroll_factor(2.0, false, 1.5), 2.0);
+    assert_eq!(scroll_factor(1.25, false, 3.0), 1.25);
 }
