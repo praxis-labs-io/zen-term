@@ -565,6 +565,8 @@ pub struct Shell {
     pub sidebar: bool,
     /// The machine tile that picks which workspaces and agents the sidebar lists.
     pub filter: MachineFilter,
+    /// The tab on the canvas when a machine with no workspace was picked, which keeps the pick while it shows.
+    pub(super) empty_pick: Option<i64>,
     /// The sidebar row the keyboard is on, while the sidebar has the keyboard.
     pub sidebar_cursor: Option<usize>,
     pub config: GeneralConfig,
@@ -601,6 +603,7 @@ impl Shell {
             selected: 0,
             sidebar: true,
             filter: MachineFilter::All,
+            empty_pick: None,
             sidebar_cursor: None,
             config: GeneralConfig::default(),
             theme: chrome_theme(&GeneralConfig::default(), &TerminalTheme::zen_ink()),

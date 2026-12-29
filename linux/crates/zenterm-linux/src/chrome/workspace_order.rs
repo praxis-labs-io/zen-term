@@ -313,6 +313,11 @@ mod tests {
         assert_eq!(run(&mut shell, Action::SelectMachine(3)), Effect::Render);
         assert_eq!(shell.filter, MachineFilter::Peer("core-book".into()));
         assert_eq!(shell.space().title(shell.selected), "notes");
+        shell.show_selected();
+        assert_eq!(run(&mut shell, Action::Command(C::NewTab)), Effect::Render);
+        assert_eq!(shell.space().title(shell.selected), "notes");
+        assert_eq!(shell.space().tabs.order().len(), 2);
+        assert_eq!(shell.filter, MachineFilter::Peer("core-book".into()));
         assert_eq!(new_workspace(&mut shell), Effect::Render);
         assert_eq!(shell.space().machine, Some(machine("book")));
         assert_eq!(shell.space().workspace.folder, "/home/book");
@@ -322,6 +327,30 @@ mod tests {
             Effect::Render
         );
         assert_eq!(shell.filter, MachineFilter::All);
+    }
+
+    #[test]
+    fn a_picked_empty_machine_gives_way_to_a_workspace_shown_elsewhere_and_selects_one_that_arrives()
+     {
+        let mut shell = shell();
+        shell.list_machines(vec![listed("air", true), listed("book", true)]);
+        select(&mut shell, "notes");
+        run(&mut shell, Action::SelectMachine(3));
+        let film = (0..shell.spaces.len()).find(|&i| shell.spaces[i].title(i) == "film");
+        let film = shell.spaces[film.unwrap()].active();
+        let pane = shell
+            .spaces
+            .iter()
+            .find_map(|s| s.pages.get(&film))
+            .unwrap()
+            .focus;
+        assert!(shell.reveal(pane));
+        assert_eq!(shell.filter, MachineFilter::All);
+        run(&mut shell, Action::SelectMachine(3));
+        shell.reconcile(Some(machine("book")), vec![workspace("draft")]);
+        shell.show_selected();
+        assert_eq!(shell.filter, MachineFilter::Peer("core-book".into()));
+        assert_eq!(shell.space().title(shell.selected), "draft");
     }
 
     #[test]

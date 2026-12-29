@@ -71,6 +71,7 @@ impl Shell {
         };
         self.filter = tile.filter;
         let visible = self.visible();
+        self.empty_pick = visible.is_empty().then(|| self.space().active());
         if !visible.contains(&self.selected)
             && let Some(&first) = visible.first()
         {
@@ -85,10 +86,20 @@ impl Shell {
         self.select_machine((at.unwrap_or(0) + step) % tiles.len())
     }
 
-    /// Lists every machine again when the filter hides the selected workspace.
+    /// Lists every machine again when the filter hides the selected workspace, unless it names a machine picked
+    /// with no workspace while the workspace it was picked over still shows. Once that machine has one, it is selected.
     pub fn show_selected(&mut self) {
-        if !self.visible().contains(&self.selected) {
-            self.filter = MachineFilter::All
+        let visible = self.visible();
+        if visible.contains(&self.selected) {
+            self.empty_pick = None;
+            return;
+        }
+        let held = self.empty_pick.take();
+        let held = held.filter(|tab| self.space().pages.contains_key(tab));
+        match (held, visible.first()) {
+            (Some(tab), None) => self.empty_pick = Some(tab),
+            (Some(_), Some(&first)) => self.selected = first,
+            (None, _) => self.filter = MachineFilter::All,
         }
     }
 
