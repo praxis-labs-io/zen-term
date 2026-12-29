@@ -49,6 +49,8 @@ struct PageViewTests {
         #expect(page.window === window && page.view.window == nil)
         #expect(page.webView.visibleRect.isEmpty, "a hidden page could draw or take the pointer")
         #expect(page.webView.frame.size == NSSize(width: 120, height: 80))
+        page.view.setFrameSize(NSSize(width: 200, height: 100))
+        #expect(page.webView.frame.size == NSSize(width: 200, height: 100), "a page missed its pane's resize")
 
         other.contentView?.addSubview(page.view)
         #expect(page.webView.isDescendant(of: page.view), "a page shown during a call was not where it was shown")

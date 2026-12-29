@@ -52,7 +52,7 @@ final class PageFrameView: NSView {
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        if viewport != nil { place() }
+        if viewport != nil || animationHost != nil { place() }
     }
 
     func show(_ page: NSView, below sibling: NSView? = nil) {
