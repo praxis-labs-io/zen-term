@@ -68,6 +68,16 @@ final class SocketDiscoveryTests: XCTestCase {
             "only the zen-term folder is searched")
     }
 
+    func test_aLiveSocketAnotherUserOwnsIsSkipped() throws {
+        let planted = try listen("control.101.sock")
+        let own = try listen("control.202.sock")
+
+        let path = try SocketDiscovery.resolve(
+            explicit: nil, environment: [:], directory: directory, isOwn: { $0 != planted })
+
+        XCTAssertEqual(path, own)
+    }
+
     func test_severalLiveSockets_exitThreeListingEach() throws {
         let first = try listen("control.101.sock")
         let second = try listen("control.202.sock")

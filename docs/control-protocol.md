@@ -91,7 +91,7 @@ through them. No pane or float gets `SSH_ASKPASS` or `ZEN_ASKPASS_TOKEN`.
 `zen` uses `$ZEN_CONTROL_SOCK` when something accepts a connect on it, and sends
 `$ZEN_PANE` as `caller.pane`. Otherwise it lists `control.*.sock` in the folder above,
 which on Linux is `$XDG_RUNTIME_DIR/zen-term`, or `/tmp/zen-term-<uid>` when that variable
-is unset, empty or relative, and connects to each: one that accepts is a running instance. It uses the only live
+is unset, empty or relative, skips any socket another user owns, and connects to each: one that accepts is a running instance. It uses the only live
 socket. It exits 3 when there is none, and exits 3 listing them when there are several.
 `zen --socket <path>` is used as given, with no fallback. `caller.pane` is `$ZEN_PANE` only
 on the inherited socket. On any other socket, in a pane whose `$HC_TERMINAL_ID` the app's
