@@ -1,8 +1,12 @@
 pub mod commands;
+pub mod config;
 pub mod control;
+pub mod keymap;
 pub mod layout;
 pub mod panes;
 pub mod tabs;
+pub mod theme;
+pub mod xdg;
 
 #[cfg(feature = "ffi")]
 uniffi::setup_scaffolding!();
