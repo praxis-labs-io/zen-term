@@ -165,6 +165,9 @@ Use the terminal address for a pane when it has one. Pane targets accept termina
 names and numeric tokens. A page or a pane with no terminal address uses its token.
 The terminal address survives an app relaunch when the server keeps the terminal.
 
+A tab, workspace or pane name is stored on one line: each run of line breaks and other control
+characters becomes one space. A pane name or workspace title in an address is read the same way.
+
 | Thing  | Address                           | Notes                                         |
 | ------ | --------------------------------- | --------------------------------------------- |
 | Pane   | its terminal address, e.g. `"air/t7"`, its name, e.g. `"review"`, or its numeric token, e.g. `31` | A token is unique across the app and never reused, even by a relaunch of the same build. A pane that reattaches to its program after a relaunch keeps its token, name and parent; any other token from before is `not_found`. Drawers have tokens. A name is the one `zen pane run` gave it, unique among the open panes one parent started, and is sent as a string; a string of digits is read as a token. A name reaches `caller.pane`'s own pane of that name first, else the one open pane with it anywhere; more than one there is `ambiguous`. When `caller.pane`'s own pane of that name has exited, the name is `not_found`. A string no open pane has as its name reaches the pane showing the zen-server terminal at that address, e.g. `"t7"` or `"air/t7"`. A string that names one pane and is the terminal address of another is `ambiguous`. |
@@ -316,7 +319,7 @@ folder or title matches, with its tabs and launch focus, in the caller's window.
 ### `workspace.rename`
 
 `args`: `workspace`, `title` (required). Names the workspace for this session; the
-workspaces file is never written. An empty `title` clears the session rename and restores the
+workspaces file is never written. The `title` is trimmed, and an empty one clears the session rename and restores the
 workspace's name according to the same rules as `zen list`.
 
 ### `workspace.move`

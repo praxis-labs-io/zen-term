@@ -1,3 +1,4 @@
+import ControlProtocol
 import Foundation
 import PageKit
 
@@ -52,7 +53,7 @@ struct HeaderAddress: Equatable {
         let loopback = PageAddress.isLoopback(host)
         var shownHost = loopbackHosts.contains(host) ? "localhost" : host
         if shownHost.lowercased().hasPrefix("www.") { shownHost.removeFirst(4) }
-        let name = PageName.singleLine(shownHost) + (url.port.map { ":\($0)" } ?? "")
+        let name = DisplayName.singleLine(shownHost) + (url.port.map { ":\($0)" } ?? "")
         if loopback { return HeaderAddress(full: full, name: name, detail: detail, glyph: .loopback) }
         if scheme == "https" { return HeaderAddress(full: full, name: name, detail: detail, glyph: .secure) }
         return HeaderAddress(full: full, name: name, detail: detail, badge: .notSecure)
@@ -60,18 +61,18 @@ struct HeaderAddress: Equatable {
 
     static func file(_ file: URL, workspace: URL?, home: URL) -> HeaderAddress {
         let path = file.standardizedFileURL.path
-        let name = PageName.singleLine((path as NSString).lastPathComponent)
+        let name = DisplayName.singleLine((path as NSString).lastPathComponent)
         let parent = (path as NSString).deletingLastPathComponent
         if let workspace, let inside = subfolder(parent, under: workspace.standardizedFileURL.path) {
-            return HeaderAddress(full: path, folder: PageName.singleLine(inside), name: name)
+            return HeaderAddress(full: path, folder: DisplayName.singleLine(inside), name: name)
         }
         if isTemporary(file) {
             return HeaderAddress(full: path, name: name, badge: .temporary)
         }
         if let underHome = subfolder(parent, under: home.standardizedFileURL.path) {
-            return HeaderAddress(full: path, folder: "~/" + PageName.singleLine(underHome), name: name)
+            return HeaderAddress(full: path, folder: "~/" + DisplayName.singleLine(underHome), name: name)
         }
-        return HeaderAddress(full: path, folder: parent == "/" ? "/" : PageName.singleLine(parent) + "/", name: name)
+        return HeaderAddress(full: path, folder: parent == "/" ? "/" : DisplayName.singleLine(parent) + "/", name: name)
     }
 
     nonisolated static func isTemporary(_ file: URL) -> Bool {

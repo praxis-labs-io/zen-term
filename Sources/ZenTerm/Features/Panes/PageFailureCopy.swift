@@ -1,3 +1,4 @@
+import ControlProtocol
 import Foundation
 import PageKit
 
@@ -74,7 +75,7 @@ nonisolated struct PageFailureCopy: Equatable {
 
     // A word joiner between each character keeps a name on one line, where it would break at a hyphen or a slash.
     private static func unbroken(_ name: String) -> String {
-        name.map(String.init).joined(separator: "\u{2060}")
+        DisplayName.singleLine(name).map(String.init).joined(separator: "\u{2060}")
     }
 
     private static func hostAndPort(_ url: URL) -> String {

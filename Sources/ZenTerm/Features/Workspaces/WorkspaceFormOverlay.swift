@@ -1,4 +1,5 @@
 import AppKit
+import LayoutKit
 import WorktreeKit
 
 final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
@@ -595,7 +596,7 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
 
     private var folderName: String { WorkspaceForm.folderName(folderPicker.text) }
 
-    private var typedTitle: String { titleField.text.trimmingCharacters(in: .whitespaces) }
+    private var typedTitle: String { LayoutDocument.givenName(titleField.text) ?? "" }
 
     private var effectiveTitle: String { typedTitle.isEmpty ? folderName : typedTitle }
 

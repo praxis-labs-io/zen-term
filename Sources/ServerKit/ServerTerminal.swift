@@ -1,3 +1,4 @@
+import ControlProtocol
 import Foundation
 
 /// A terminal zen-server runs, as `terminal.get` reports it.
@@ -82,17 +83,19 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         address = try c.decode(String.self, forKey: .address)
-        name = try c.decodeIfPresent(String.self, forKey: .name)
+        name = try c.decodeIfPresent(String.self, forKey: .name).map(DisplayName.singleLine)
         state = try c.decode(String.self, forKey: .state)
         pid = try c.decodeIfPresent(Int.self, forKey: .pid)
         argv = try c.decode([String].self, forKey: .argv)
         cwd = try c.decode(String.self, forKey: .cwd)
-        labels = try c.decode([String: String].self, forKey: .labels)
+        var labels = try c.decode([String: String].self, forKey: .labels)
+        for key in ServerLabel.names { labels[key] = DisplayName.shown(labels[key]) }
+        self.labels = labels
         parent = try c.decodeIfPresent(String.self, forKey: .parent)
         endsWithParent = try c.decodeIfPresent(Bool.self, forKey: .endsWithParent)
         columns = try c.decode(Int.self, forKey: .columns)
         rows = try c.decode(Int.self, forKey: .rows)
-        title = try c.decodeIfPresent(String.self, forKey: .title)
+        title = try c.decodeIfPresent(String.self, forKey: .title).map(DisplayName.singleLine)
         reason = try c.decodeIfPresent(String.self, forKey: .reason)
         exitCode = try c.decodeIfPresent(Int32.self, forKey: .exitCode)
         signal = try c.decodeIfPresent(Int32.self, forKey: .signal)

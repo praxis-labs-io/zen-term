@@ -299,6 +299,18 @@ final class PaneRunPlanTests: XCTestCase {
         XCTAssertNil(run.request.labels[ServerLabel.parent])
         XCTAssertEqual(run.request.labels[ServerLabel.pane], "1")
     }
+
+    func test_aNameWithLineBreaks_isLabeledOnOneLine_andReachesThePaneItNames() throws {
+        let all = panes([
+            try agent(), try terminal("t2", token: 2, parent: "t1", name: "re view"),
+            try terminal("t3", token: 3, parent: "t1", name: "old\nname"),
+        ])
+
+        XCTAssertEqual(try plan(options(name: "unit\r\ntests"), in: all).request.labels[ServerLabel.name], "unit tests")
+        XCTAssertEqual(try plan(options(name: "re\nview", replace: true), in: all).replacing?.address, "t2")
+        XCTAssertEqual(try all.pane(ControlAddress.Pane("re\nview")).address, "t2")
+        XCTAssertEqual(try all.pane(ControlAddress.Pane("old\nname")).address, "t3", "a name stored before the rule")
+    }
 }
 
 extension ZenFailure {

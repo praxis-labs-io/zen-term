@@ -1,5 +1,6 @@
 import ControlProtocol
 import Foundation
+import LayoutKit
 import ServerKit
 
 // What `zen pane split`, `zen tab new` and `zen workspace new` ask this machine's server to start: a shell, or a command
@@ -104,8 +105,7 @@ struct PaneOpenPlan {
         request.labels[ServerLabel.place] = "workspace"
         request.labels[ServerLabel.tab] = UUID().uuidString
         request.labels[ServerLabel.workspace] = UUID().uuidString
-        request.labels[ServerLabel.title] = title.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .flatMap { $0.isEmpty ? nil : $0 }
+        request.labels[ServerLabel.title] = title.flatMap(LayoutDocument.givenName)
         return PaneOpenPlan(
             request: finished(request, environment: nil, explicitCWD: true, in: panes, launch, token),
             besidePane: nil)
