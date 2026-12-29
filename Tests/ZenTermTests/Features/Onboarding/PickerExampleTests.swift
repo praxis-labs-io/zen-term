@@ -65,7 +65,7 @@ struct PickerExampleTests {
         sample.pressReturn()
         sample.press(#selector(NSResponder.moveUp(_:)))
         sample.pressReturn()
-        #expect(sample.reports == ["Focus Deploy to staging", "Focus Check the chart on a narrow screen"])
+        #expect(sample.reports == ["Focus Draft the release notes", "Focus Deploy to staging"])
         sample.type("zzzz")
         #expect(sample.offers().isEmpty)
         sample.pressReturn()

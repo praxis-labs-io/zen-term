@@ -75,10 +75,20 @@ struct Smoke {
     viewer: RefCell<Viewer>,
     step: Cell<Step>,
     cell_height: Cell<u32>,
+    capture_error: RefCell<Option<String>>,
     passed: Rc<Cell<bool>>,
 }
 
 impl Smoke {
+    // A widget between an invalidation and its next frame has nothing to capture yet.
+    fn captures(&self, viewer: &Viewer) -> bool {
+        let captured = crate::smoke::capture(&self.window, viewer.host.widget(), &self.path);
+        captured.unwrap_or_else(|error| {
+            self.capture_error.replace(Some(error));
+            false
+        })
+    }
+
     fn advance(&self) -> Result<bool, String> {
         let viewer = self.viewer.borrow();
         let stop = viewer.stopped.borrow().clone();
@@ -92,10 +102,7 @@ impl Smoke {
                 self.cell_height.set(cells.cell_height_px);
                 self.step.set(Step::Rendering);
             }
-            Step::Rendering
-                if viewer.shows_marker()
-                    && crate::capture(&self.window, viewer.host.widget(), &self.path)? =>
-            {
+            Step::Rendering if viewer.shows_marker() && self.captures(&viewer) => {
                 println!("live: the shell's output rendered {SMOKE_MARKER}");
                 viewer.host.apply_config(&self.config);
                 self.step.set(Step::Restyling);
@@ -116,10 +123,7 @@ impl Smoke {
                 self.viewer.replace(replay);
                 self.step.set(Step::Replaying);
             }
-            Step::Replaying
-                if viewer.shows_marker()
-                    && crate::capture(&self.window, viewer.host.widget(), &self.path)? =>
-            {
+            Step::Replaying if viewer.shows_marker() && self.captures(&viewer) => {
                 println!("live: a second attachment replayed {SMOKE_MARKER}");
                 viewer.host.detach();
                 self.step.set(Step::Leaving);
@@ -137,7 +141,11 @@ impl Smoke {
                 Ok(false) if start.elapsed() < SMOKE_PATIENCE => {
                     return glib::ControlFlow::Continue;
                 }
-                Ok(false) => eprintln!("live smoke timed out while {:?}", self.step.get()),
+                Ok(false) => eprintln!(
+                    "live smoke timed out while {:?}: {}",
+                    self.step.get(),
+                    self.capture_error.take().unwrap_or_default()
+                ),
                 Ok(true) => self.passed.set(true),
                 Err(error) => eprintln!("live smoke failed while {:?}: {error}", self.step.get()),
             }
@@ -211,6 +219,7 @@ fn smoke(
         viewer: RefCell::new(viewer),
         step: Cell::new(Step::Typing),
         cell_height: Cell::new(0),
+        capture_error: RefCell::default(),
         passed,
     });
     smoke.poll();
