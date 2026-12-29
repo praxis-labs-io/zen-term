@@ -6036,10 +6036,12 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 ```
 
-**MIT** (`bytes` 1.12.2)
+**MIT** (`bytes` 1.12.2, `memchr` 2.8.4, `zmij` 1.0.23)
 
 ```text
-Copyright (c) 2018 Carl Lerche
+Copyright (c) 2018 Carl Lerche (bytes)
+Copyright (c) 2015 Andrew Gallant (memchr)
+Copyright (c) David Tolnay (zmij)
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -6066,7 +6068,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-**Apache-2.0** (`anyhow` 1.0.105, `once_cell` 1.21.4, `static_assertions` 1.1.0, and transitive `MIT OR Apache-2.0` Rust crates linked by UniFFI, taken under Apache License 2.0; see the Apache License 2.0 in full at the end of this file).
+**Apache-2.0** (`anyhow` 1.0.105, `cfg-if` 1.0.5, `getrandom` 0.4.4, `itoa` 1.0.19, `libc` 0.2.192, `once_cell` 1.21.4, `serde` 1.0.230, `serde_core` 1.0.230, `serde_json` 1.0.157, `static_assertions` 1.1.0, `uuid` 1.30.0, and transitive `MIT OR Apache-2.0` Rust crates linked by `ZenTermCore`, taken under Apache License 2.0; see the Apache License 2.0 in full at the end of this file).
 
 ## Fonts
 

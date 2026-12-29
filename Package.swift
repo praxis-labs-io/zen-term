@@ -99,7 +99,10 @@ let package = Package(
         ),
         .target(
             name: "LayoutKit",
-            dependencies: ["AppLog"],
+            dependencies: [
+                "AppLog",
+                .product(name: "ZenTermCore", package: "ZenTermCore", condition: .when(platforms: [.macOS])),
+            ],
             swiftSettings: swift6
         ),
         .target(
