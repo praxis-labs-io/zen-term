@@ -166,7 +166,8 @@ names and numeric tokens. A page or a pane with no terminal address uses its tok
 The terminal address survives an app relaunch when the server keeps the terminal.
 
 A tab, workspace or pane name is stored on one line: each run of line breaks and other control
-characters becomes one space. A pane name or workspace title in an address is read the same way.
+characters becomes one space. A tab or workspace name is also trimmed. An address reads the breaks in a
+pane name or workspace title as one space too, and trims nothing.
 
 | Thing  | Address                           | Notes                                         |
 | ------ | --------------------------------- | --------------------------------------------- |
