@@ -67,7 +67,7 @@ extension ControlResponder {
 
     private func open(_ workspace: Workspace, origin: WorktreeOrigin, for request: ControlRequest) -> WorkspacePlace? {
         let holder = windows().first { $0.holdsWorkspace(at: origin.parent.path) }
-        guard let window = holder ?? callerWindow(request) else { return nil }
+        guard let window = holder ?? (try? caller(request).get().window) ?? keyWindow() else { return nil }
         let id = window.workspacesCoordinator.openConfiguredWorkspace(workspace, origin: origin)
         return WorkspacePlace(window: window, id: id)
     }

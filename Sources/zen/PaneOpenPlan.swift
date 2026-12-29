@@ -106,6 +106,7 @@ struct PaneOpenPlan {
         request.labels[ServerLabel.tab] = UUID().uuidString
         request.labels[ServerLabel.workspace] = UUID().uuidString
         request.labels[ServerLabel.title] = title.flatMap(LayoutDocument.givenName)
+        request.labels[ServerLabel.openedFrom] = panes.live.callerTerminal?.labels[ServerLabel.workspace]
         return PaneOpenPlan(
             request: finished(request, environment: nil, explicitCWD: true, in: panes, launch, token),
             besidePane: nil)

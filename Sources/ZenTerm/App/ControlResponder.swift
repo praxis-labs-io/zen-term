@@ -16,7 +16,7 @@ struct ControlResponder {
     var runAction: (ReservedChord) -> Void = { _ in }
     var machineLogins = MachineLogins()
     var terminalAddress: (TerminalSurface) -> String? = { _ in nil }
-    var placeTerminal: (String, WindowController?, @escaping () -> Void) -> Void = { $2() }
+    var placeTerminal: (String, @escaping () -> Void) -> Void = { $1() }
     var pageWaits = PageResponder.Waits()
 
     func respond(

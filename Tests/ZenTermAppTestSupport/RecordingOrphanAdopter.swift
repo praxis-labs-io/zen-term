@@ -41,8 +41,8 @@
                         || made.contains(where: { $0.key == key && $0.machineID == orphan.machineID })
                 else { return false }
             case .activeWorkspace, .recoveredWorkspace: break
-            case .newWorkspace:
-                guard let workspace = placement.madeWorkspace(for: orphan) else { return false }
+            case .newWorkspaceWhereAsked, .newWorkspace:
+                guard let workspace = placement.madeWorkspace(for: orphan, among: workspaces) else { return false }
                 made.append((workspace.key, orphan.machineID))
             }
             placed.append(

@@ -290,6 +290,16 @@ final class PaneOpenPlanTests: XCTestCase {
         XCTAssertEqual(plain.request.cwd, "/home")
     }
 
+    func test_aNewWorkspaceNamesTheWorkspaceItWasAskedFrom_andNoneOutsideAPane() throws {
+        let terminals = [try terminal("t1", token: 1)]
+
+        let asked = PaneOpenPlan.workspace(at: nil, title: nil, panes: panes(terminals), launch: launch)
+        let outside = PaneOpenPlan.workspace(at: nil, title: nil, panes: panes(terminals, caller: nil), launch: launch)
+
+        XCTAssertEqual(asked.request.labels["zen.opened-from"], workspace)
+        XCTAssertNil(outside.request.labels["zen.opened-from"])
+    }
+
     func test_aNewWorkspacesTitleIsLabeledOnOneLine() throws {
         let all = panes([try terminal("t1", token: 1)])
 

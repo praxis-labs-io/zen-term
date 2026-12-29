@@ -136,6 +136,7 @@ struct PaneRunPlan {
             request.labels[ServerLabel.place] = "workspace"
             request.labels[ServerLabel.tab] = UUID().uuidString
             request.labels[ServerLabel.workspace] = UUID().uuidString
+            request.labels[ServerLabel.openedFrom] = caller?.labels[ServerLabel.workspace]
         }
         request.labels[ServerLabel.name] = options.name
         if let core = panes.live.core {

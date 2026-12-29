@@ -589,7 +589,9 @@ final class WindowControlCoordinator {
             found.append(tab)
             return found
         }
-        guard let made = placement.madeWorkspace(for: orphan) else { return nil }
+        guard let made = placement.madeWorkspace(for: orphan, among: Set(owner.workspaces.map(\.key))) else {
+            return nil
+        }
         let workspace = WorkspaceController(
             id: owner.mintWorkspaceID(), isConfigured: false, name: made.name, folder: made.folder, firstTab: tab,
             machineID: orphan.machineID, key: made.key)
@@ -620,7 +622,7 @@ final class WindowControlCoordinator {
             _ = c.openFloatPane(
                 running: nil, cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, in: owner.floatPaneSize,
                 restoring: terminal.pane, terminal: terminal.terminal)
-        case .itsWorkspace, .activeWorkspace, .recoveredWorkspace, .newWorkspace:
+        case .itsWorkspace, .activeWorkspace, .recoveredWorkspace, .newWorkspaceWhereAsked, .newWorkspace:
             let id = owner.mintTabID()
             guard let workspace = tabWorkspace(for: orphan, placement, taking: id) else { return false }
             let terminal = reattachments.adopting(orphan.terminal)

@@ -20,14 +20,14 @@ struct OrphanPlacementTests {
     private let clock = ManualClock()
 
     private func placer(
-        in window: RecordingOrphanAdopter, isOnlyInstance: Bool = true,
+        in windows: RecordingOrphanAdopter..., isOnlyInstance: Bool = true,
         settling: @escaping (String?) -> LayoutSync.Settling = { _ in .unknown },
         mayPlaceAppeared: @escaping () -> Bool = { false },
         list: @escaping (TerminalServer) async throws -> [LiveTerminal] = { _ in throw CancellationError() },
         core: String? = nil
     ) -> OrphanPlacer {
         OrphanPlacer(
-            server: { [server] in server }, adopters: { [window] }, isOnlyInstance: { isOnlyInstance },
+            server: { [server] in server }, adopters: { windows }, isOnlyInstance: { isOnlyInstance },
             mayPlaceAppeared: mayPlaceAppeared, settling: settling, clock: clock, list: list, core: { _ in core })
     }
 
@@ -618,10 +618,49 @@ struct OrphanPlacementTests {
             LayoutRestore.orphans(
                 among: [LiveTerminal(address: "t9", cwd: "/repo/app", labels: titled)], configuredFolders: [:]
             ).first)
-        let made = try #require(OrphanPlacement.newWorkspace.madeWorkspace(for: orphan))
+        let made = try #require(OrphanPlacement.newWorkspace.madeWorkspace(for: orphan, among: []))
         #expect(made.name == "Review")
         #expect(made.folder.path == "/repo/app")
         #expect(made.key == fresh)
+    }
+
+    private func placeNewWorkspace(
+        openedFrom asking: UUID?, in windows: (key: RecordingOrphanAdopter, behind: RecordingOrphanAdopter),
+        byListing: Bool
+    ) async {
+        var asked = labels(place: "workspace", tab: UUID(), workspace: UUID())
+        asked["zen.opened-from"] = asking?.uuidString
+        let live = [LiveTerminal(address: "t9", cwd: "/repo", labels: asked)]
+        let placer = placer(in: windows.key, windows.behind, mayPlaceAppeared: { true }, list: { _ in live })
+        if byListing {
+            placer.place(
+                LayoutRestore(document: LayoutDocument(workspaces: []), live: live, views: [], configs: []))
+        } else {
+            await withCheckedContinuation { placed in placer.place("t9") { placed.resume() } }
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func aNewWorkspace_opensInTheWindowThatAskedForIt_whicheverPassPlacesIt(byListing: Bool) async {
+        let asking = UUID()
+        let (key, behind) = (RecordingOrphanAdopter(), RecordingOrphanAdopter())
+        behind.workspaces = [asking]
+
+        await placeNewWorkspace(openedFrom: asking, in: (key, behind), byListing: byListing)
+
+        #expect(behind.placed.map(\.address) == ["t9"])
+        #expect(key.placed.isEmpty, "the key window took a workspace another window asked for")
+    }
+
+    @Test(arguments: [nil, UUID()], [true, false])
+    func aNewWorkspaceNoOpenWindowAskedFor_opensInTheKeyWindow(asking: UUID?, byListing: Bool) async {
+        let (key, behind) = (RecordingOrphanAdopter(), RecordingOrphanAdopter())
+        behind.workspaces = [UUID()]
+
+        await placeNewWorkspace(openedFrom: asking, in: (key, behind), byListing: byListing)
+
+        #expect(key.placed.map(\.address) == ["t9"])
+        #expect(behind.placed.isEmpty)
     }
 
     @Test func aTabListedBeforeTheNewWorkspaceItsKeyNames_joinsThatWorkspace() {
