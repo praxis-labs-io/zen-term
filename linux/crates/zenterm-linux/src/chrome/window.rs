@@ -2,7 +2,7 @@ use super::{
     attention::{AgentState, AttentionTracker, Change, Signal, Update},
     css,
     dnd::{self, Payload},
-    floats::Ending,
+    lineage::LiveAgents,
     notify::{DesktopNotifier, Notice, NotificationSink, Recorder},
     palette::{self, Kind, Palette},
     pane_view::{self, PaneHost, Preview},
@@ -58,9 +58,10 @@ pub struct Window {
     tools: gtk4::Box,
     style: css::Style,
     pub attention: RefCell<AttentionTracker>,
+    pub live_agents: RefCell<LiveAgents>,
     pub drag: Cell<Option<Payload>>,
     pub(super) bar: gtk4::Box,
-    notifier: Rc<dyn NotificationSink>,
+    pub(super) notifier: Rc<dyn NotificationSink>,
     dots: RefCell<Vec<(Scope, gtk4::Box)>>,
     seen_tab: Cell<Option<i64>>,
     pub(super) palette: Palette,
@@ -296,6 +297,7 @@ impl Window {
             tools,
             style: css::Style::install(&display, scope),
             attention: RefCell::default(),
+            live_agents: RefCell::default(),
             drag: Cell::new(None),
             notifier: match &recorder {
                 Some(recorder) => recorder.clone(),
@@ -716,14 +718,10 @@ impl Window {
     pub fn status(self: &Rc<Self>, pane: i64, update: Update) {
         let active = self.window.upgrade().is_some_and(|w| w.is_active());
         let watched = active && self.shell.borrow().page().focus == pane;
-        let had_agent = self.attention.borrow().report(pane).is_some();
-        let change = self.attention.borrow_mut().ingest(pane, update, watched);
-        let ended = self.shell.borrow().token_on(pane);
-        if let Some(ended) =
-            ended.filter(|_| had_agent && self.attention.borrow().report(pane).is_none())
-        {
-            self.close_floats_without_agents(Ending::Agent(&ended))
+        if matches!(update, Update::Report(_)) {
+            self.live_agents.borrow_mut().reported(pane)
         }
+        let change = self.attention.borrow_mut().ingest(pane, update, watched);
         let shown = change.shown;
         self.signal(change);
         if shown {

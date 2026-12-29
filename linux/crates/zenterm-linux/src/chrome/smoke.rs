@@ -582,8 +582,24 @@ pub fn start(
                 }
                 42 => {
                     capture(&window, &path)?;
+                    let mut shell = ui.shell.borrow_mut();
+                    let float = shell.ids.next();
+                    let page = shell.page_mut();
+                    page.add_float(float, super::state::terminal("/work"));
+                    page.zoom = true;
+                    drop(shell);
+                    ui.dock(float);
+                    let told = recorder.0.borrow().last().cloned();
+                    let refusal = super::floats::DockRefusal::FocusMode.message();
+                    expect("dock refusal notice", told == Some(Sent::Told(refusal)))?;
+                    let mut shell = ui.shell.borrow_mut();
+                    let page = shell.page_mut();
+                    page.zoom = false;
+                    page.remove_float(float);
+                    drop(shell);
+                    ui.refresh();
                     println!(
-                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok focus_icon=minimize,maximize rename=menu,inline themes=paper,ink layout=roundtrip machines=tile,filter agents=list,jump brands=program,agent sidebar=keys,footer,collapsed right_drawer=fraction,resize scratch_dismiss=outside palette=commands,workspaces,agents,waiting saved={path}",
+                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok focus_icon=minimize,maximize rename=menu,inline themes=paper,ink layout=roundtrip machines=tile,filter agents=list,jump brands=program,agent sidebar=keys,footer,collapsed right_drawer=fraction,resize scratch_dismiss=outside dock_refusal=notice palette=commands,workspaces,agents,waiting saved={path}",
                         first.total_frames(),
                         first.presented_dmabuf(),
                         recorder

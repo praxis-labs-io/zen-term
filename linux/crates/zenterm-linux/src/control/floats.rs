@@ -12,7 +12,7 @@ use zenterm_core::{
         ControlError, ControlErrorCode as Code, ControlRequest, PaneAddress, PaneBoundsResult,
     },
     layout::Terminal,
-    panes::{PaneFloor, PaneTree},
+    panes::PaneTree,
 };
 
 /// Why the terminal's server did not change whether a terminal ends with its parent.
@@ -36,14 +36,6 @@ pub struct Lifetime {
 
 fn machine_word(machine: Option<&str>) -> &str {
     machine.unwrap_or("this machine")
-}
-
-fn no_room() -> String {
-    format!(
-        "Each pane needs {} pt of width and {} pt of height.",
-        PaneFloor::WIDTH,
-        PaneFloor::HEIGHT
-    )
 }
 
 /// The machine name an address carries, `None` for this server's.
@@ -134,14 +126,7 @@ fn dock_refusal(refusal: DockRefusal, token: i64) -> ControlError {
             Code::BadRequest,
             format!("Pane {token} is not an agent float, and pane.dock docks only those."),
         ),
-        DockRefusal::FocusMode => error(
-            Code::Refused,
-            "The tab is in Focus Mode. Exit Focus Mode, then dock the float.",
-        ),
-        DockRefusal::NoRoom => error(
-            Code::Refused,
-            format!("The tab has no room for another pane. {}", no_room()),
-        ),
+        DockRefusal::FocusMode | DockRefusal::NoRoom => error(Code::Refused, refusal.message()),
     }
 }
 

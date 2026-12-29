@@ -1279,3 +1279,20 @@ fn a_float_closes_once_no_agent_runs_at_or_above_its_parent() {
     assert!(!s.page().terminals.contains_key(&float));
     assert_eq!(s.workspaces_of(None)[0].tabs[0].floats.len(), 1);
 }
+
+#[test]
+fn a_float_keeps_an_agent_that_cleared_its_status_and_closes_once_it_exits() {
+    let (mut s, agent, float) = agent_shell();
+    let mut live = super::lineage::LiveAgents::default();
+    live.reported(agent);
+    let unrelated = std::collections::HashSet::from([(None, 9)]);
+    assert!(
+        s.floats_without_agents(Ending::Closed(&unrelated), |pane| live.runs(pane))
+            .is_empty()
+    );
+    assert!(live.exited(agent) && !live.exited(agent));
+    let gone = s.floats_without_agents(Ending::Agent(&(None, 1)), |pane| live.runs(pane));
+    assert_eq!(gone, [float]);
+    s.close_floats(&gone);
+    assert!(!s.page().terminals.contains_key(&float));
+}

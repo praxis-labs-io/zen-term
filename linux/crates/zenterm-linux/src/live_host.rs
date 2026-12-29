@@ -558,7 +558,11 @@ impl PaneHost for LiveHost {
         let control = self.0.control.clone();
         std::thread::spawn(move || {
             if let Err(e) = control.handle(&request) {
-                eprintln!("pane {token} did not dock: {}", e.message)
+                on_gtk(move |inner| {
+                    if let Some(ui) = inner.window() {
+                        ui.dock_refused(e.message)
+                    }
+                })
             }
         });
         true
@@ -1112,12 +1116,16 @@ pub fn run(options: Options) -> glib::ExitCode {
         for notice in event.notices(seen) {
             let _ = noticed.send(Job::Notice(notice));
         }
+        let exited = exits(&event, seen);
         let updates = statuses(&event, &mut seen);
-        if !updates.is_empty() {
+        if !updates.is_empty() || !exited.is_empty() {
             on_gtk(move |inner| {
                 if let Some(ui) = inner.window() {
                     for (address, update) in updates {
                         ui.server_status(&address, update)
+                    }
+                    for address in exited {
+                        ui.program_exited(&address)
                     }
                 }
             })
@@ -1159,6 +1167,37 @@ fn snapshot(params: &Value, seen: &mut u64) -> Vec<(String, Update)> {
         .collect()
 }
 
+// The terminals whose program left the front, as the Mac's `TerminalWatch` reads a foreground back at the shell, a
+// `lost` program kept for a restart, and a terminal that finished or went away.
+fn exits(event: &ServerEvent, seen: u64) -> Vec<String> {
+    let at_shell = |foreground: &Value| foreground["shell"].as_bool() == Some(true);
+    let listed = |params: &Value| -> Vec<String> {
+        let terminals = params["terminals"].as_array().into_iter().flatten();
+        let left = terminals.filter(|t| t["state"] != "live" || at_shell(&t["foreground"]));
+        left.filter_map(|t| Some(t["address"].as_str()?.to_string()))
+            .collect()
+    };
+    let message = match event {
+        ServerEvent::Snapshot(params) => return listed(params),
+        ServerEvent::Event(message) => message,
+        ServerEvent::Disconnected | ServerEvent::Stopped => return vec![],
+    };
+    let params = &message["params"];
+    if message["method"] == "missed" {
+        return listed(params);
+    }
+    if message["method"] != "event" || params["seq"].as_u64().unwrap_or(u64::MAX) <= seen {
+        return vec![];
+    }
+    let left = match params["type"].as_str() {
+        Some("foreground") => at_shell(&params["data"]),
+        Some("lost" | "finished" | "removed") => true,
+        _ => false,
+    };
+    let address = params["terminal"].as_str().filter(|_| left);
+    address.map(str::to_string).into_iter().collect()
+}
+
 fn statuses(event: &ServerEvent, seen: &mut u64) -> Vec<(String, Update)> {
     let message = match event {
         ServerEvent::Snapshot(params) => return snapshot(params, seen),
@@ -1191,7 +1230,9 @@ fn statuses(event: &ServerEvent, seen: &mut u64) -> Vec<(String, Update)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Job, Listed, Machine, Recording, ServerEvent, Shell, Shown, Update, statuses};
+    use super::{
+        Job, Listed, Machine, Recording, ServerEvent, Shell, Shown, Update, exits, statuses,
+    };
     use serde_json::json;
     use std::collections::HashMap;
     use std::sync::mpsc;
@@ -1445,5 +1486,27 @@ mod tests {
         );
         assert!(statuses(&event(20, "finished", json!({})), &mut seen).is_empty());
         assert!(statuses(&ServerEvent::Disconnected, &mut seen).is_empty());
+    }
+
+    #[test]
+    fn an_agent_leaves_when_its_program_leaves_the_front_not_when_it_clears_its_status() {
+        let cleared = event(13, "status", json!({"reported": true, "status": null}));
+        assert!(exits(&cleared, 0).is_empty());
+        let in_front = event(16, "foreground", json!({"name": "sleep", "shell": false}));
+        assert!(exits(&in_front, 0).is_empty());
+        let at_shell = event(17, "foreground", json!({"name": "bash", "shell": true}));
+        assert_eq!(exits(&at_shell, 0), ["t1"]);
+        assert!(exits(&at_shell, 17).is_empty());
+        for kind in ["lost", "finished", "removed"] {
+            assert_eq!(
+                exits(&event(18, kind, json!({"reason": "killed"})), 0),
+                ["t1"]
+            );
+        }
+        let snapshot = ServerEvent::Snapshot(json!({"seq": 4, "terminals": [
+            {"address": "t1", "state": "live", "foreground": {"shell": false}},
+            {"address": "t2", "state": "live", "foreground": {"shell": true}},
+            {"address": "t3", "state": "finished"}]}));
+        assert_eq!(exits(&snapshot, 0), ["t2", "t3"]);
     }
 }

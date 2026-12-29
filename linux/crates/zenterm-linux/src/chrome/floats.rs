@@ -7,7 +7,7 @@ use super::{
 use std::collections::{HashMap, HashSet};
 use zenterm_core::{
     layout::Terminal,
-    panes::{PaneDrop, PaneRect, PaneSlot},
+    panes::{PaneDrop, PaneFloor, PaneRect, PaneSlot},
 };
 
 /// Why a float pane cannot become a tiled pane.
@@ -16,6 +16,23 @@ pub enum DockRefusal {
     NotFloat,
     FocusMode,
     NoRoom,
+}
+
+impl DockRefusal {
+    /// What the Mac's `FloatDock.Refusal` says for this refusal.
+    pub fn message(self) -> String {
+        match self {
+            Self::NotFloat => "Open a float pane, then dock it.".into(),
+            Self::FocusMode => {
+                "The tab is in Focus Mode. Exit Focus Mode, then dock the float.".into()
+            }
+            Self::NoRoom => format!(
+                "The tab has no room for another pane. Each pane needs {} pt of width and {} pt of height.",
+                PaneFloor::WIDTH,
+                PaneFloor::HEIGHT
+            ),
+        }
+    }
 }
 
 /// A pane by the machine its workspace runs on, `None` for this server's, and its token there.

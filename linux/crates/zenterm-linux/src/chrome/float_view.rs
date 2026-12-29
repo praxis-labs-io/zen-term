@@ -3,6 +3,7 @@
 use super::{
     brand::{self, Brand},
     floats::Ending,
+    notify::Notice,
     split_view::{self, SplitView},
     state::{Page, Slot},
     window::Window,
@@ -57,11 +58,21 @@ impl Window {
         let Some(place) = shell.place_of(pane) else {
             return;
         };
-        if let Err(refusal) = shell.dock(place, pane, rect, true) {
-            eprintln!("pane {pane} did not dock: {refusal:?}")
-        }
+        let refused = shell.dock(place, pane, rect, true).err();
         drop(shell);
-        self.refresh()
+        self.refresh();
+        if let Some(refusal) = refused {
+            self.dock_refused(refusal.message())
+        }
+    }
+
+    /// Tells the user the Dock button did not dock, as the Mac's Dock Float toast does, until Linux has toasts.
+    pub fn dock_refused(&self, message: String) {
+        self.notifier.notify(&Notice {
+            pane: None,
+            summary: "Dock Float".into(),
+            body: message,
+        })
     }
 
     /// The header's close: a float pane's ends its program, and any other pane's runs Close Pane.
@@ -74,14 +85,29 @@ impl Window {
         self.refresh()
     }
 
+    /// The program at `address` left the front: when an agent ran in its pane, closes the floats it leaves with no
+    /// agent above.
+    pub fn program_exited(self: &Rc<Self>, address: &str) {
+        let pane = self.shell.borrow().pane_at(address);
+        let Some(pane) = pane.filter(|&pane| self.live_agents.borrow_mut().exited(pane)) else {
+            return;
+        };
+        let ended = self.shell.borrow().token_on(pane);
+        if let Some(ended) = ended {
+            self.close_floats_without_agents(Ending::Agent(&ended))
+        }
+    }
+
     /// Closes each float pane `ending` leaves with no agent at or above its parent.
     pub fn close_floats_without_agents(self: &Rc<Self>, ending: Ending) {
         let Ok(shell) = self.shell.try_borrow() else {
             return;
         };
         let attention = self.attention.borrow();
-        let gone = shell.floats_without_agents(ending, |pane| attention.report(pane).is_some());
-        drop((attention, shell));
+        let live = self.live_agents.borrow();
+        let runs = |pane| live.runs(pane) || attention.report(pane).is_some();
+        let gone = shell.floats_without_agents(ending, runs);
+        drop((live, attention, shell));
         if gone.is_empty() {
             return;
         }
