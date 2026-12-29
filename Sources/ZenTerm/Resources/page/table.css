@@ -1,0 +1,41 @@
+.sheet {
+    width: max-content;
+    margin: 0 auto;
+    padding: var(--zen-space-32) var(--zen-space-24);
+    font-family: var(--zen-font-text);
+    font-size: var(--zen-size-reading-table);
+    line-height: 1.5;
+}
+
+.sheet table {
+    border-spacing: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.sheet :is(th, td) {
+    max-width: calc(var(--zen-reading-column) / 2);
+    padding: var(--zen-space-6) var(--zen-space-16);
+    border-bottom: var(--zen-border-width) solid var(--zen-hairline);
+    text-align: left;
+    vertical-align: top;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.sheet th {
+    position: sticky;
+    top: 0;
+    border-bottom-color: var(--zen-divider);
+    background: var(--zen-background);
+    font-weight: var(--zen-weight-medium);
+    color: var(--zen-ink-muted);
+}
+
+.sheet .named > * {
+    background: var(--zen-selection);
+}
+
+.sheet p {
+    margin: var(--zen-space-16);
+    color: var(--zen-ink-muted);
+}

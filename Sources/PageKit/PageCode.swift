@@ -21,9 +21,10 @@ public struct PageCode: Sendable {
         return parts?.url ?? file
     }
 
-    // Whether the file at `url` may be sent as text, so a page of HTML or Markdown carries no second renderer.
+    // Whether the file at `url` may be sent as text, so a page of HTML, Markdown or a table carries no second renderer.
     static func mayShow(_ url: URL) -> Bool {
         !url.hasDirectoryPath && !["html", "htm"].contains(url.pathExtension.lowercased()) && !PageMarkdown.names(url)
+            && !PageTable.names(url)
     }
 
     static let world = WKContentWorld.world(name: "code")
