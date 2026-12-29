@@ -1,66 +1,38 @@
+<div align="center">
+
+<a href="https://zenterm.io"><img src="Sources/ZenTerm/Resources/Showcase/app-icon.png" width="96" height="96" alt="The ZenTerm icon"></a>
+
 # ZenTerm
 
 **One window for the terminals and agents on all your machines.**
 
-ZenTerm is a native macOS terminal and multiplexer, built on libghostty.
+A native macOS terminal and multiplexer, built on libghostty.
 
-[Website](https://zenterm.io) · [Install](#install) · [Docs](https://zenterm.io/docs) · [Releases](https://github.com/praxis-labs-io/zen-term/releases)
+[Download for Mac](https://zenterm.io/download) · [Docs](https://zenterm.io/docs) · [Releases](https://github.com/praxis-labs-io/zen-term/releases) · [Website](https://zenterm.io)
 
-- **Every machine in one sidebar.** Add a Mac or a Linux machine over SSH, and its
-  workspaces, panes and agents sit beside the ones on this Mac. Each pane runs on
-  its own machine, in that machine's shell, folders and git.
-- **Close the window and the work keeps running.** ZenTerm Server holds every pane in the
-  background. Quit ZenTerm, lose the network or sleep this Mac, and programs on your other
-  machines carry on. A machine that drops off reconnects on its own.
-- **See which agent needs you.** The Agents list shows each agent in the window, on any machine,
-  as waiting, done, working or idle. macOS notifies you when one stops for an answer.
+</div>
+
+![The ZenTerm window. The sidebar lists workspaces and agents on a Mac and a Linux machine, and one agent waits for an answer. Claude Code runs in the focused pane, beside a Markdown page and a shell.](docs/images/hero.png)
+
+- **Every machine in one sidebar.** Add a Mac or a Linux machine over SSH. Its workspaces,
+  panes and agents sit beside the ones on this Mac.
+- **The work keeps running.** ZenTerm Server holds every pane in the background. Quit ZenTerm,
+  lose the network or sleep this Mac, and programs on your other machines carry on.
+- **See which agent needs you.** The Agents list shows each one as waiting, done, working or
+  idle. macOS notifies you when one stops for an answer.
 - **Agents can drive it too.** With the `zen` CLI, an agent starts helpers, builds and dev
-  servers in panes you can watch, on this Mac or another machine, and waits on them.
-
-![The sidebar listing workspaces with their branch, a worktree nested under its workspace, a machine's workspaces under its header, and an Agents section with a helper and a command nested under the agent that started them](docs/images/sidebar.png)
-
-## Work across machines
-
-1. Choose **Add Machine** in the command palette or in Settings > Machines, and pick a host
-   from your SSH config.
-2. ZenTerm logs in, asks SSH's questions in the app, and offers to install ZenTerm Server
-   there. The app carries the Linux builds, for x86_64 and ARM64, so that machine downloads
-   nothing.
-3. The machine gets its own section in the sidebar. Open a workspace there as you would on
-   this Mac.
-
-Panes, tabs, drawers and floats in that workspace all run on that machine. Paste a file or an
-image into one of its panes, or drop a file on one, and ZenTerm sends it over first. Click a
-web link there and it opens in a new tab on the Mac you clicked from.
-
-Some Linux machines stop a user's programs at logout. Add Machine says when one does, and gives
-the command that changes it.
-
-`zen pane run --machine <name>` starts a command or a helper agent on another machine, and
-`zen machine ls` lists the ones you added.
-
-After a machine restarts, its panes come back in their tabs, each with a new shell in its last
-folder. An agent that reported how to resume picks up its session. Other programs do not
-start again.
+  servers in panes you can watch, and waits on them.
 
 ## Install
 
-Download `ZenTerm-<version>-arm64.dmg` from the
-[releases page](https://github.com/praxis-labs-io/zen-term/releases), open it, and drag
-**ZenTerm** onto **Applications**. The app is signed and notarized, so macOS opens
-it without an "unidentified developer" warning.
+[Download ZenTerm](https://zenterm.io/download), open the DMG, and drag **ZenTerm** onto
+**Applications**. It needs an Apple Silicon Mac on macOS 15 or later. The app is signed and
+notarized, and it updates itself.
 
-Apple Silicon, macOS 15 or later. There is no Intel build.
+**Welcome to ZenTerm** opens on first launch and covers panes, workspaces and agents. **Help >
+Welcome to ZenTerm** replays it.
 
-On first launch, **Welcome to ZenTerm** shows how to work with panes, workspaces and
-agents. Close it to resume on the next launch, or choose **Skip Setup** to go to your
-session. **Help > Welcome to ZenTerm** replays the tour without changing your progress.
-
-ZenTerm updates itself from then on. The [docs](https://zenterm.io/docs) walk
-through the first hour.
-
-The `zen` CLI ships inside the app and is on the `PATH` in every pane, so there is
-nothing to install for it there. To run it from another terminal or a script, link
+The `zen` CLI is on the `PATH` in every pane. To run it from another terminal or a script, link
 it in:
 
 ```sh
@@ -68,194 +40,186 @@ sudo mkdir -p /usr/local/bin
 sudo ln -s /Applications/ZenTerm.app/Contents/MacOS/zen /usr/local/bin/zen
 ```
 
-### Set up your agents
+## Work with agents
 
-`zen setup claude`, `zen setup pi` and `zen setup agy` teach Claude Code, Pi and Antigravity
-to start helpers and long-running commands in panes and wait on them. Antigravity support is
-in beta. The last step of the tour lets you choose which agents to connect.
-ZenTerm also offers setup when it sees one of these agents start in a pane, and
-Settings > Agents installs or removes each one. `--keep-edits` skips an integration you edited, and `--remove` uninstalls it.
+An agent hands work to a helper with `zen pane run` and waits on it with `zen wait`. The helper
+runs in a float you open from its row in the sidebar. Read along, answer its question or take over
+at the keyboard.
 
-Start Antigravity with `zen agy` to let it run `zen` commands for that session without
-prompting. Your own permission rules still apply.
+![A helper agent open in a float over the agent that started it, asking what a search box should do as the list scrolls. Its row in the sidebar has a red dot.](docs/images/agents.png)
 
+ZenTerm offers to set up Claude Code, Pi or Antigravity when it sees one start in a pane. You can
+also run the setup yourself:
+
+```sh
+zen setup claude
+zen setup pi
+zen setup agy      # Antigravity, in beta
+```
+
+Settings > Agents installs or removes each one. `--keep-edits` skips an integration you edited, and
+`--remove` uninstalls it. `zen agy` starts Antigravity with `zen` commands allowed for that session.
 For any other agent, ask it to run `zen guide harness` in a pane and follow it.
 
-The [zen CLI Guide](https://zenterm.io/docs/cli) covers the rest.
+**Keep Awake** holds the Mac awake until the working agents finish, for a set time, or until you
+turn it off. On battery it lets go below the charge you set.
 
-## What it does
+`zen` also opens workspaces, tabs and pages, reads a pane's text, and makes, opens and removes
+worktrees. The [zen CLI guide](https://zenterm.io/docs/cli) covers it all.
 
-The terminal emulation is Ghostty's own, from
-[libghostty](https://ghostty.org), built from a pinned `vendor/ghostty`
-submodule. The layout, input routing, scroll mode, theming, and chrome are
-ZenTerm's.
+## Pages in panes
 
-- **Machines.** Macs and Linux machines over SSH, each with its own section in the sidebar.
-- **Pages in panes.** Open a site, a local dev server or an HTML file beside your terminals.
-  An agent can open a page, read it and take a snapshot of it.
-- **Panes that tile.** Split right or down, and move between panes by direction
-  rather than by order.
-- **Two drawers per tab.** One along the bottom, one down the right side, each
-  running its own shell. Resize one from the keyboard or by dragging the gap beside it.
-- **Tool floats.** Any command you name in the config becomes a card over your
-  work on a chord you pick: lazygit, lazydocker, btop, a dev server. A float can
-  stay warm between opens, or shut down when you dismiss it.
-- **Workspaces.** A folder plus a layout, on any of your machines, so a project opens the way
-  you left it.
-- **A command palette over every action.** It lists actions by group with each
-  one's current shortcut, filters as you type, and runs the selection on Enter.
-  Rebind something and the palette shows the new chord.
-- **Scroll mode and Find, in vim keys.** Move through the scrollback with
-  `hjkl`, `w`/`b`/`e`, and `{`/`}`. `v` and `V` select, `y` copies.
-- **One motion across Neovim splits and ZenTerm panes.** Bind `ctrl+hjkl` to the
-  `nav_*` actions and install
-  [zen-navigator.nvim](https://github.com/praxis-labs-io/zen-navigator.nvim):
-  nvim walks its own splits and hands off to ZenTerm at the edge.
-- **67 themes**, and a bring-your-own theme file. A theme colors the whole app,
-  not the terminal text alone.
-- **Neovim recolors with the terminal.** Install
-  [zen-theme.nvim](https://github.com/praxis-labs-io/zen-theme.nvim) and switching
-  theme in ZenTerm switches your editor's colorscheme to match, live.
-- **A notification when an agent needs you.** With ZenTerm in the background and
-  an agent stopped for input, macOS posts a banner and the tab gets a dot in the
-  theme's red until you visit it.
-- **Drive it from the command line.** `zen` opens workspaces, tabs and panes
-  behind the one you're looking at, sends text to a pane and reads what it
-  printed, and makes, opens and removes worktrees. An agent can start a helper
-  agent, a build or a dev server in a pane of its own and wait on it, and you watch each
-  one from the Agents list.
-- **Keep Awake.** Hold the Mac awake until you turn it off, for a set time, or
-  until the working agents finish.
-- **No telemetry, no analytics, no account.** The only request ZenTerm makes on its
-  own is an update check, which asks GitHub for a version number and sends nothing
-  about you.
+Open a site, a local dev server or a file beside your terminals. Markdown shows formatted, and a
+local file reloads when it changes.
 
-## Shortcuts
+![Claude Code beside a release tracker it built, open as a page in the right drawer. The tracker counts the work done, in flight and waiting, and lists a question for you.](docs/images/pages.png)
 
-Defaults. Every one is rebindable in the config, and the command palette lists
-your current shortcut for each action.
+An agent can open a page, read it and take a snapshot of it. Ask for a spec, a tracker or a set of
+designs, and it builds one from a template in your theme's colors.
 
-| Action | Default |
-| --- | --- |
-| Split right | ⌘D |
-| Split down | ⌘⇧D |
-| Move focus by direction | ⌘⌥ + arrow |
-| Move a pane | ⌘⌥⇧ + arrow |
-| Toggle bottom drawer | ⌘B |
-| Toggle right drawer | ⌘\ |
-| Select tab 1 through 9 | ⌘1 – ⌘9 |
-| Workspaces | ⌘P |
-| Workspace sidebar | ⌘⌃S |
-| Peek a collapsed sidebar | ⌘S |
-| Select workspace 1 through 9 | ⌘⌃1 – ⌘⌃9 |
-| Command palette | ⌘⇧P |
-| Scroll mode | ⌘⇧S |
-| Settings | ⌘, |
+## Work across machines
 
-Tool floats have no defaults. Each one takes the chord you give it in the
-config.
+1. Choose **Add Machine** in the command palette or in Settings > Machines, and pick a host from
+   your SSH config.
+2. ZenTerm logs in, asks SSH's questions in the app, and offers to install ZenTerm Server there. The
+   app carries the Linux builds, for x86_64 and ARM64, so that machine downloads nothing.
+3. Pick the machine's tile at the top of the sidebar, and open a workspace there as you would on
+   this Mac.
 
-## A look around
+![The sidebar filtered to a Linux machine, with its workspaces and agents. Pi runs in one pane on that machine and bash in another.](docs/images/machines.png)
 
-![The command palette filtered to "awake", listing the Keep Awake commands with their group, App, beside each](docs/images/palette.png)
+Each pane runs on its own machine, in that machine's shell, folders and git. Paste a file or an
+image into one, or drop a file on it, and ZenTerm sends it over first. A web link there opens on
+the Mac you clicked from, and a `localhost` link reaches that machine's dev server.
 
-The palette filters as you type and runs the selection on Enter. Each row leads
-with its group's mark and carries the shortcut that runs it, read from your
-config, so a rebind shows up here right away.
+`zen pane run --machine <name>` starts a command or a helper on another machine, and
+`zen machine ls` lists the ones you added.
 
-![A pane's header turned into a find field searching for "deploy", counting the second of five matches, with every match highlighted in the output below](docs/images/find.png)
+After a machine restarts, its panes come back in their tabs, each with a new shell in its last
+folder. An agent that reported how to resume picks up its session. Other programs do not start
+again. Some Linux machines stop a user's programs at logout. Add Machine says when one does, and
+gives the command that changes it.
 
-⌘F turns the pane's header into a find field that searches the whole scrollback.
-Matches highlight as you type and the field counts them. Enter steps to the older
-match and shift+Enter to the newer one.
+The [Machines guide](https://zenterm.io/docs/machines) has the details.
 
-![The workspace picker listing the current workspace with its worktrees under it, an open workspace, a closed one, and the workspaces on an added machine](docs/images/workspaces.png)
+## Bring your own tools
 
-The workspaces you named, each one a folder plus a layout, then the workspaces on
-each machine you added.
-ZenTerm does not scan directories to fill this list, so it holds only what you put
-there. Several open at once in a window, each holding its own tabs, and the sidebar on ⌘⌃S lists them with
-their worktrees and the agents running in them.
+Any command can be a tool float, a card over your work on a shortcut you pick: lazygit, your editor,
+btop, a dev server. The panes under it keep their places.
 
-![An agent in the main pane handing a review to a helper, with the helper open as a float over it and both listed in the sidebar's Agents section](docs/images/agents.png)
+![lazygit open as a tool float over a Claude Code pane, showing changed files, branches, commits and a diff](docs/images/tool-float.png)
 
-An agent hands work to a helper with `zen pane run` and waits on it with `zen wait`.
-The helper runs in a float you open from its row, so you can watch it or step in.
+A float is one line in the config, or a form in Settings > Tools. `persist:dir` keeps it running
+between opens:
 
-![The Keep Awake popover from the sidebar footer, holding the Mac awake until the working agent finishes](docs/images/keep-awake.png)
+```
+float = title:Lazygit command:"lazygit" key:cmd+g git:true persist:dir icon:git
+```
 
-Keep Awake holds the Mac awake while agents work, from the cup in the sidebar
-footer or the command palette. On battery it lets go below the charge you set.
+- **Panes and drawers.** Split right or down, and move between panes by direction. Each tab has a
+  drawer along the bottom and one down the right. Drag a pane, tab or workspace to move it, and its
+  programs keep running.
+- **Scroll mode and Find.** Move through the scrollback with `hjkl`, `w`/`b`/`e` and `{`/`}`. `v`
+  and `V` select, and `y` copies. Find highlights each match in the scrollback as you type.
+- **Neovim.** With [zen-navigator.nvim](https://github.com/praxis-labs-io/zen-navigator.nvim), one
+  set of keys moves across Neovim splits and ZenTerm panes. With
+  [zen-theme.nvim](https://github.com/praxis-labs-io/zen-theme.nvim), a theme change in ZenTerm
+  changes your editor's colorscheme too.
 
-![lazygit open as a tool float over the panes, with its own numbered panes, and the work still visible around it](docs/images/tool-float.png)
+## Workspaces and commands
 
-A float is one `float =` line in the config: a title, a command, and the chord
-that toggles it. It opens over the work instead of taking a pane, so the panes
-and drawers underneath keep their places. `persist:dir` keeps one warm per
-repository. The first open is cold and every reopen is instant.
+<table>
+<tr>
+<td width="50%"><img src="docs/images/workspaces.png" alt="The workspace picker, listing workspaces and a worktree on This Mac, then the workspaces on a Linux machine"></td>
+<td width="50%"><img src="docs/images/palette.png" alt="The command palette, listing favorite commands, then workspace commands with their shortcuts"></td>
+</tr>
+<tr>
+<td valign="top"><b>Workspace picker, ⌘P.</b> A workspace is a folder plus a layout, on any of your machines. The list holds the ones you add. ZenTerm does not scan your folders to fill it.</td>
+<td valign="top"><b>Command palette, ⌘⇧P.</b> Every action, with its current shortcut. ⌘K on a row makes it a favorite or changes its shortcut.</td>
+</tr>
+</table>
 
 ## Configure it
 
-One file, `~/.config/zen-term/config`, in Ghostty's config syntax. Settings
-writes the same file, so the two never disagree.
-[`docs/config/config`](docs/config/config) is the annotated reference: every key,
-its default, and what a bad line does.
+One file, `~/.config/zen-term/config`, in Ghostty's config syntax. Settings writes the same file, so
+the two never disagree. [`docs/config/config`](docs/config/config) is the annotated reference: every
+key, its default, and what a bad line does.
 
-![Appearance in Settings with the Zen Ink theme, accent color swatches, icon styles and window controls](docs/images/settings.png)
+<p align="center"><img src="docs/images/settings.png" width="640" alt="Appearance in Settings, with the Zen Ink theme, accent color swatches, icon styles, the tab bar position and switches for window buttons and machine tiles"></p>
 
-Picking a theme here writes the `theme =` line you would have typed. It applies
-instantly, recoloring the terminal, the tabs, and the chrome while the pane is
-still open. The pane and the file hold the same keys, so
-editing either one gives you the same result.
+ZenTerm ships 67 themes and takes your own. A theme colors the whole app, not the terminal text
+alone, and applies while Settings is open.
+
+### Default shortcuts
+
+You can change every one in Settings > Shortcuts or in the config.
+
+| Action | Default |
+| --- | --- |
+| Command palette | ⌘⇧P |
+| Workspace picker | ⌘P |
+| New workspace | ⌘N |
+| Split to fit the pane | ⌘⏎ |
+| Split right, split down | ⌘D, ⌘⇧D |
+| Move focus by direction | ⌘⌥ and an arrow |
+| Move a pane | ⌘⌥⇧ and an arrow |
+| Bottom drawer, right drawer | ⌘B, ⌘\ |
+| Select tab 1 through 9 | ⌘1 to ⌘9 |
+| Select workspace 1 through 9 | ⌘⌃1 to ⌘⌃9 |
+| Show all machines | ⌘⌥1 |
+| Select a machine, in sidebar order | ⌘⌥2 to ⌘⌥0 |
+| Next waiting agent | ⌘⇧A |
+| Dock or peek the sidebar | ⌘⌃S, ⌘S |
+| Find | ⌘F |
+| Scroll mode | ⌘⇧S |
+| Settings | ⌘, |
+
+The [shortcut reference](https://zenterm.io/docs/reference/keybinds) lists them all.
+
+## Privacy
+
+No telemetry, no analytics, no account. The only request ZenTerm makes on its own is an update
+check, which asks GitHub for a version number and sends nothing about you.
 
 ## Build from source
 
+You need Xcode 26 or later. The Command Line Tools alone do not include the Metal compiler.
+
 ```sh
 git clone https://github.com/praxis-labs-io/zen-term.git && cd zen-term
-bin/build-ghosttykit     # inits the vendor/ghostty and vendor/zen-server submodules, fetches Zig,
-                         # builds GhosttyKit.xcframework + runtime resources
+xcodebuild -downloadComponent MetalToolchain
+bin/build-ghosttykit       # takes a few minutes
 brew install mise
-bin/build-zenterm-core   # builds ZenTermCoreFFI.xcframework and UniFFI Swift bindings from core/
-bin/build-zenterm-server # builds ZenTerm Server.app from the vendor/zen-server submodule
+bin/build-zenterm-core
+bin/build-zenterm-server
 bin/run
 ```
 
-`bin/build-ghosttykit` takes a few minutes and reruns only when the ghostty pin,
-the zen-server pin, or the script changes. `bin/build-zenterm-core` gets Rust from `mise.toml` and
-reruns only when `core/`, `mise.toml`, or the script changes. `bin/build-zenterm-server`
-gets Rust and Zig from `mise.toml` and reruns only when the zen-server pin, the
-ghostty pin, `mise.toml`, or the script changes. You need Xcode 26 or later: the
-package manifest declares `swift-tools-version: 6.2`, and the Metal compiler is
-not in the Command Line Tools alone.
+[`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) says what each script builds and when to run it again.
 
 ## Documentation
 
-Release notes, documentation, and guides live at
-[zenterm.io](https://zenterm.io).
-
-- [zenterm.io/docs](https://zenterm.io/docs) walks through the app for someone
-  opening it for the first time.
-- [zenterm.io/docs/cli](https://zenterm.io/docs/cli) is the guide to `zen`, and
-  [`docs/control-protocol.md`](docs/control-protocol.md) is the wire contract it
-  speaks, for writing your own client.
-- [`docs/config/config`](docs/config/config) and
-  [`docs/config/workspaces`](docs/config/workspaces) are the reference files.
+- [zenterm.io/docs](https://zenterm.io/docs) starts with the first hour in the app.
+- [`docs/config/config`](docs/config/config) and [`docs/config/workspaces`](docs/config/workspaces)
+  are the reference config files.
+- [`docs/control-protocol.md`](docs/control-protocol.md) is the wire contract `zen` speaks, for
+  writing your own client.
 - [`docs/architecture.md`](docs/architecture.md) is how the app fits together.
-- [`docs/swift-conventions.md`](docs/swift-conventions.md) collects the AppKit
-  traps that cost us a release each.
-- [`docs/releasing.md`](docs/releasing.md) is how a build gets released.
-- [`docs/release-notes/`](docs/release-notes) is every version, curated.
+- [`docs/swift-conventions.md`](docs/swift-conventions.md) collects the AppKit traps that cost us a
+  release each.
+- [`docs/releasing.md`](docs/releasing.md) is how a build gets released, and
+  [`docs/release-notes/`](docs/release-notes) holds the notes for every version.
 
 ## Contributing
 
-Read [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md). The short version: `bin/check`
-is the gate, one branch is one pull request, and `AGENTS.md` holds the rules an
-agent working in this repo follows. Report a vulnerability privately through
-the repo's Security tab; [`SECURITY.md`](SECURITY.md) says how.
+Read [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md). `bin/check` is the gate, one branch is one pull
+request, and `AGENTS.md` holds the rules an agent working in this repo follows. Report a
+vulnerability through the repo's Security tab. [`SECURITY.md`](SECURITY.md) says how.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Third-party notices ship inside the app and live in
-[`Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md`](Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md).
+MIT. See [LICENSE](LICENSE). The terminal emulation is [Ghostty](https://ghostty.org)'s own, from
+libghostty. Third-party notices ship inside the app and live in
+[`THIRD-PARTY-NOTICES.md`](Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md).
 
 Part of the [Zen family](https://github.com/praxis-labs-io) from Praxis Labs.
