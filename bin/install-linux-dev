@@ -35,6 +35,7 @@ dest="$(absolute "$dest")"
 bin_dir="$(absolute "$bin_dir")"
 apps_dir="$(absolute "$apps_dir")"
 dest="${dest%/}"
+cd "$root"
 
 # A target folder of its own, so the RUSTFLAGS below never invalidate a plain cargo build's cache.
 target_dir="$root/linux/target/dev-install"
@@ -55,6 +56,11 @@ if ((build)); then
         RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,-rpath,\$ORIGIN/lib" \
         "${cargo[@]}" build --locked --manifest-path "$root/linux/Cargo.toml" --target-dir "$target_dir" \
         -p zenterm-linux --profile "$cargo_profile"
+    runpath="$(readelf -d "$app" | sed -n 's/.*(RUNPATH).*\[\(.*\)\]/\1/p')"
+    [[ $runpath == '$ORIGIN/lib' || $runpath == '$ORIGIN/lib:'* ]] || {
+        echo "$app searches $runpath before \$ORIGIN/lib, so it would not load the installed libghostty" >&2
+        exit 1
+    }
 fi
 for file in "$app" "$ghostty_lib" "$icon"; do
     [[ -f $file ]] || { echo "missing $file: run bin/install-linux-dev without --no-build" >&2; exit 1; }
@@ -73,7 +79,10 @@ ln -s ghostty-internal.so "$stage/lib/libghostty.so"
 cp "$icon" "$stage/icon.png"
 chmod 755 "$stage"
 [[ -e $dest ]] && mv "$dest" "$old"
-mv "$stage" "$dest"
+if ! mv "$stage" "$dest"; then
+    [[ -e $old ]] && mv "$old" "$dest"
+    exit 1
+fi
 rm -rf -- "$old"
 
 wrapper="$bin_dir/zenterm-dev"
@@ -118,8 +127,10 @@ mv "$desktop.tmp" "$desktop"
 
 commit="$(git -C "$root" rev-parse --short HEAD)"
 [[ -z $(git -C "$root" status --porcelain --untracked-files=no) ]] || commit="$commit, with uncommitted changes"
+built="$profile build of $commit"
+((build)) || built="existing $profile build, checkout at $commit"
 cat <<EOF
-Installed ZenTerm Dev ($profile build of $commit)
+Installed ZenTerm Dev ($built)
   app      $dest/zenterm-linux
   library  $dest/lib/libghostty.so
   launcher $wrapper (session $session)

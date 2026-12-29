@@ -94,7 +94,7 @@ test('the desktop entry launches the wrapper with the staged icon', () => {
 
 test('the summary names the installed paths and the commit', () => {
   const commit = spawnSync('git', ['-C', dir, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
-  assert.match(installed.stdout, new RegExp(`release build of ${commit}\\)`));
+  assert.match(installed.stdout, new RegExp(`existing release build, checkout at ${commit}\\)`));
   assert.ok(installed.stdout.includes(`${dest}/zenterm-linux`));
   assert.ok(installed.stdout.includes(wrapper));
 });
