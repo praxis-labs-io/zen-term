@@ -30,7 +30,9 @@ zen pane resize app --viewport fill            # back to its pane's size
 - `--viewport` sets the size a page lays out at, whatever its pane's, up to
   8192 a side. It sets a size only: the page keeps a desktop user agent, a fine
   pointer and hover, so it does not emulate a phone. `--viewport fill` returns
-  it to its pane. `open --viewport` takes no `--split`, `--drawer` or `--float`.
+  it to its pane. A page larger than its pane is drawn smaller so all of it
+  shows, and the page still reports the size you set. `open --viewport` takes
+  no `--split`, `--drawer` or `--float`.
 - `zen pane snapshot` captures the whole viewport, and `zen list` shows it as
   `viewport`. `bounds` stays the pane's.
 

@@ -29,7 +29,7 @@ enum PaneSnapshot {
     }
 
     // A hidden tab or drawer draws nothing into the window, but WebKit draws a page with no window, so only a page
-    // captures there. `drawsPage` captures a page from itself in the shown tab too, as one its pane clips needs. An
+    // captures there. `drawsPage` captures a page from itself in the shown tab too, as one its pane shrinks needs. An
     // element always draws from its page, since the window shows only what is scrolled into view.
     static func capture(
         of token: Int, isPage: Bool, isElement: Bool, drawsPage: Bool, in window: ViewResult.Window

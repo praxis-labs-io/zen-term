@@ -416,9 +416,12 @@ token, and the record a pane brings when it moves in. `PagePanel` builds the hea
 program, so it counts as no busy or hidden running drawer, and closing it frees the edge for a shell.
 
 **A page can keep a size of its own.** `PageSurface.viewport` fixes the frame of the web view inside `PageFrameView`,
-which clips it from the top left, so no layout code reads it. It goes with the `PageSurface` when the page moves, and
-the layout does not store it. `page.resize` waits until the page reports the size, since WebKit applies a new size
-in steps and a script run between them reads the old one.
+from the top left, so no layout code reads it. A page larger than its pane shrinks to fit: the web view's parent keeps
+bounds of the viewport's size in a smaller frame, which `PageFrameView` sets again each time the pane resizes. AppKit
+converts pointer events and menu positions through those bounds, and the page's own size and `devicePixelRatio` stay
+the same. The cover and a failed load's card sit beside that parent, so they never shrink. The viewport goes with the
+`PageSurface` when the page moves, and the layout does not store it. `page.resize` waits until the page reports the
+size, since WebKit applies a new size in steps and a script run between them reads the old one.
 
 **Scratch can hold a page.** `LiveFloat` holds its `PaneContent`, and the page's delegate stays the tab. Its
 `PaneHandle.location` is `.scratch`, which `zen` reads as it reads a split. An agent's page float is `.float`, which
@@ -595,7 +598,7 @@ unavailable to Swift. A pane must be in the listing's active tab and drawn in th
 tab that slid out of an occluded window stays in it until the slide's completion runs. A hidden tab
 draws nothing into the window, so a page there is drawn by `WKWebView.takeSnapshot`, which
 draws a page with no window, through `PageSurface.drawnImage`. A page with a
-`viewport` is always drawn that way, since its pane can clip it, and so is one element of a page, which
+`viewport` is always drawn that way, since its pane can shrink it, and so is one element of a page, which
 `PageElementCapture` scrolls into view, draws and scrolls back. While the screen is locked and its display sleeps, macOS
 reports every window at 90% of its size and captures none, so a page is drawn the same way and a
 terminal is refused.
