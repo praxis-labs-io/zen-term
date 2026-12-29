@@ -33,6 +33,9 @@ let swift6: [SwiftSetting] =
 let package = Package(
     name: "ZenTerm",
     platforms: [.macOS(.v15)],
+    products: [
+        .executable(name: "ZenTerm", targets: ["ZenTermMain"])
+    ],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.9.0"),
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
@@ -122,7 +125,8 @@ let package = Package(
             resources: [.copy("Shared"), .copy("Claude"), .copy("Pi"), .copy("Agy"), .copy("Pages")],
             swiftSettings: swift6
         ),
-        .executableTarget(
+        // A library, because SwiftPM orders no shared test target after an executable's module.
+        .target(
             name: "ZenTerm",
             dependencies: [
                 "TerminalKit", "ServerKit", "PaneKit", "TabKit", "LayoutKit", "AppLog", "ControlProtocol", "AgentSetup",
@@ -135,6 +139,11 @@ let package = Package(
                 .copy("Themes"),
                 .copy("Shaders"),
             ],
+            swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)]
+        ),
+        .executableTarget(
+            name: "ZenTermMain",
+            dependencies: ["ZenTerm"],
             swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)],
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])

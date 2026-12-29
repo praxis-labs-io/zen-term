@@ -128,6 +128,7 @@ update-signing credentials, so it stops at its preflight anywhere else.
 Sources/
   TerminalKit/   the TerminalSurface seam and the libghostty backend
   ZenTerm/       the chrome: panes, tabs, drawers, floats, settings, themes
+  ZenTermMain/   the app's executable, which starts the chrome
   PaneKit/       the pane tree and spatial navigation
   TabKit/        the tab list
   LayoutKit/     the layout document's schema
