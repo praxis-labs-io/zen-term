@@ -79,17 +79,40 @@ Move pure state and rules from Swift into `zenterm-core` slice by slice, keeping
    - Extends `lookup()` and `serves_from_app()` in `vendor/zen-server/crates/herdr-core/src/host_app.rs` to recognize Linux desktop installs (`/usr/bin/zenterm-server`, `/usr/lib/zen-term/`, `~/.local/share/zen-term/`), matching Mac-to-Mac behavior 1:1.
    - Done when: `hc machine add` connects to a Linux app-managed server without writing to `~/.local/bin`, `hc machine update` returns `app_managed` directing the user to update ZenTerm on the Linux host, and `herdr-core` integration tests cover both paths.
 
-**Phase 1 exit check.** After `ZEN-1563` through `ZEN-1566` land, change one shared workflow (splitting a pane) and add one new workflow (restore with a remote machine) across both platforms, then record the duplicate UI effort before starting Phase 2 tickets.
+**Phase 1 status.** All five Phase 1 tickets (`ZEN-1563` through `ZEN-1567`) merged to `main` (`1ce5c965`) and passed a live macOS smoke check on `omakase-air` exercising `LayoutMerge`, `PaneKit`, `TabKit`, `ControlProtocol`, and `CommandId::linux_parity` through `ZenTermCore` (**verified**).
 
 ### Phase 2: Linux terminal daily driver
 
-Build the core Linux GTK 4 shell over `zenterm-core` and `zen-server` without waiting for every secondary feature.
+Build the core Linux GTK 4 shell over `zenterm-core` and `zen-server` without waiting for every secondary feature. Keep `zenterm-linux` in its own top-level Cargo workspace (`linux/Cargo.toml`) and its Linux DMA-BUF Ghostty patch under `linux/patches/` so Linux UI work never invalidates macOS `GhosttyKit` or `ZenTermCore` caches.
 
 - GTK 4 window, sidebar, tab bar, split tree, drawers, scratch float, pane headers, and drag-and-drop overlays driven by `zenterm-core`.
-- Terminal host backed by the Phase 0 choice (embedded `libghostty` or `libghostty-vt` `GtkGLArea`), attached to `zen-server` with shared size ownership, replay, and reply rules.
+- Terminal host backed by embedded pinned `libghostty` (DMA-BUF with CPU fallback), attached to `zen-server` with shared size ownership, replay, and reply rules.
 - Control socket listener on `$XDG_RUNTIME_DIR/zen-term` so `zen` commands operate the Linux app identically to macOS.
 - Linux default shortcut layer (`Ctrl+Shift` or `Alt` bindings because `Super` belongs to the desktop and `Ctrl` belongs to terminal programs) with full user rebinding.
 - Agent status indicators, attention tracking, and D-Bus notifications (`org.freedesktop.Notifications`).
+
+#### Phase 2 tickets
+
+Tracked under project **Linux client** (`P-ZEN-112`) in three dependency-ordered waves (1 ticket = 1 branch = 1 PR):
+
+1. **ZEN-1576 (Wave 1): Stand up `linux/` Rust workspace, `bin/build-linux-ghostty`, and `zenterm-ghostty` DMA-BUF widget.** zen-term, Infra, M, `Model › Pi Astra`.
+   - Adds top-level `linux/Cargo.toml` (`zenterm-ghostty`, `zenterm-linux` depending on `zenterm-core`), `linux/patches/ghostty-linux-embedded-frame.patch`, `bin/build-linux-ghostty`, `GhosttyWidget` (DMA-BUF + CPU fallback + fractional scale + GDK keyboard and `GtkIMMulticontext` IME), minimal bootable `zenterm-linux` with `--smoke`, and an Ubuntu CI check.
+   - Done when: `bin/build-linux-ghostty` builds pinned `vendor/ghostty` cleanly and skips rebuilds when its stamp matches, `cargo test --manifest-path linux/Cargo.toml` passes, `zenterm-linux --smoke` renders a DMA-BUF frame with zero warnings, macOS `bin/build-stamp` fingerprints are unchanged, and CI passes.
+2. **ZEN-1577 (Wave 1): Add Linux XDG paths, config and theme derivation, Linux keymap defaults, and `zen` socket discovery.** zen-term, Feature, M, `Model › Opus`.
+   - Adds `xdg`, `theme` (`ChromeTheme` derivation matching `ChromeThemeDeriver.swift` with embedded Zen Ink and Zen Paper defaults), `config`, and `keymap` (Linux `Ctrl+Shift` and `Alt` defaults plus user rebinding) to `zenterm-core` with zero new Cargo dependencies, and updates `Sources/ControlProtocol/ControlEndpoint.swift` under `#if os(Linux)` to resolve `$XDG_RUNTIME_DIR/zen-term`.
+   - Done when: Rust unit tests cover XDG paths, Ghostty theme parsing, `ChromeTheme` contrast, general config parsing, and Linux keymap rebinding; Swift tests verify Linux XDG socket discovery and unchanged macOS paths; `cargo test`, `bin/lint`, and CI pass.
+3. **ZEN-1578 (Wave 2): Implement `zenterm-server` attachment transport and live Ghostty terminal host in `zenterm-linux`.** zen-term, Feature, L, `Model › Fable`. Blocked by `ZEN-1576`.
+   - Adds `linux/crates/zenterm-server-client` implementing the `zen-server` binary frame protocol, channel-0 JSON-RPC calls, per-terminal streams with credit flow control, size ownership, and automatic-reply framing, and wires `GhosttyWidget` into a live `zenterm-server` shell host with off-GTK delivery, replay, mouse/selection/clipboard, and OSC 7501 callbacks.
+   - Done when: synthetic-child unit tests verify framing, credit, size ownership, disconnect, and detach; a live Linux integration test attaches `zenterm-linux` to a real `zenterm-server` shell, verifies output and replay, and detaches with zero leaks; CI passes.
+4. **ZEN-1579 (Wave 2): Build GTK 4 chrome shell over `zenterm-core` (splits, tabs, sidebar, drawers, scratch, headers, layout sync).** zen-term, Feature, L, `Model › Pi Astra`. Blocked by `ZEN-1576`, `ZEN-1577`.
+   - Builds the GTK 4 shell driven by `zenterm-core` (`PaneTree`, `PaneFloor`, `ShownSplit`, `TabList`, `LayoutDocument`, `LayoutMerge`, `ChromeTheme`, `Keymap`): theme-derived CSS with zero hardcoded colors, collapsible workspace sidebar, bottom/top tab bar over `GtkStack` preserving live `GhosttyWidget` surfaces, recursive split container with draggable dividers, drawers, Scratch float, pane headers, layout load/save, and capture-phase shortcut dispatch.
+   - Done when: controller tests verify every state transition through `zenterm-core`; a live GTK 4 smoke run exercises splits, tab switching without dropping frames, drawers, Scratch, theme switching, and layout persistence; CI passes.
+5. **ZEN-1580 (Wave 3): Wire Linux control socket listener, `zen` command handlers, app relay, and parity smoke tests.** zen-term, Feature, M, `Model › Opus`. Blocked by `ZEN-1577`, `ZEN-1578`, `ZEN-1579`.
+   - Listens on `$XDG_RUNTIME_DIR/zen-term/control.<flavor>.sock`, routes requests through `zenterm-core::control`, wires `hello`, `view`, `list`, `workspace.*`, `tab.*`, `pane.*`, `action`, and `app.register` relay, marks shipped commands in `CommandId::linux_parity`, and adds a smoke test driving `zenterm-linux` with the real `zen` CLI.
+   - Done when: `zen` discovers and drives `zenterm-linux` over `$XDG_RUNTIME_DIR/zen-term/control.*.sock`, `CommandId::linux_parity` reflects shipped Phase 2 commands, and `cargo test`, `bin/lint`, and CI pass.
+6. **ZEN-1581 (Wave 3): Add pane drag-and-drop overlays, agent status indicators, attention tracking, and D-Bus notifications.** zen-term, Feature, M, `Model › Fable`. Blocked by `ZEN-1578`, `ZEN-1579`.
+   - Adds GTK 4 pane and tab drag-and-drop using `PaneTree::slot` and `PaneTree::drop` with accent-tinted `PaneDropOverlay` and `InsertionLine` cues, wires agent status (`working`, `done`, `blocked`) and attention state into headers, tabs, and sidebar rows, and sends `org.freedesktop.Notifications` alerts via `gtk4::gio::DBusConnection` with focused-pane suppression and click-to-focus.
+   - Done when: unit tests cover drop targeting, attention transitions, and D-Bus `Notify` payloads; live Linux smoke verification confirms overlays, status roles, and notifications without leaks; CI passes.
 
 ### Phase 3: Web panes and desktop integration
 
