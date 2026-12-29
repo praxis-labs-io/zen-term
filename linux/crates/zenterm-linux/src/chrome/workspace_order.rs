@@ -16,6 +16,8 @@ pub struct Listed {
     pub connected: bool,
     /// Its home folder, when its server reports one.
     pub home: Option<String>,
+    /// A newer app wrote its layout document, so this app writes none of its workspaces.
+    pub newer_layout: bool,
 }
 
 /// One machine's part of the sidebar, with its workspaces as indexes into `spaces`.
@@ -23,7 +25,7 @@ pub struct Listed {
 pub struct Section {
     /// `None` is the server this app connects to.
     pub machine: Option<Machine>,
-    /// False for a listed machine that is not connected now, which opens no workspace.
+    /// False for a machine that is not connected now, or whose layout a newer app wrote: it opens no workspace.
     pub opens: bool,
     pub rows: Vec<usize>,
 }
@@ -56,6 +58,13 @@ pub struct Refusal {
 }
 
 impl Refusal {
+    fn newer_layout(machine: &str) -> Self {
+        Self {
+            title: "Workspace Not Opened".into(),
+            message: format!("Update ZenTerm to open workspaces on {machine}."),
+        }
+    }
+
     fn not_connected(machine: &str) -> Self {
         Self {
             title: "Workspace Not Opened".into(),
@@ -146,19 +155,20 @@ impl Shell {
     fn refusal(&self, machine: Option<&str>) -> Option<Refusal> {
         let id = machine?;
         let listed = self.machines.iter().find(|l| l.machine.id == id);
-        if listed.is_some_and(|listed| listed.connected) {
-            return None;
-        }
         let named = self.spaces.iter().filter_map(|s| s.machine.as_ref());
         let name = listed
             .map(|l| &l.machine)
             .or_else(|| named.into_iter().find(|m| m.id == id))
             .map_or(id, |m| m.name.as_str());
-        Some(Refusal::not_connected(name))
+        match listed {
+            Some(listed) if listed.newer_layout => Some(Refusal::newer_layout(name)),
+            Some(listed) if listed.connected => None,
+            _ => Some(Refusal::not_connected(name)),
+        }
     }
 
     /// Opens a workspace on `machine`, in its home folder, and selects it. `None` is the server this app connects
-    /// to. A machine that is not connected opens nothing.
+    /// to. A machine that is not connected, or whose layout a newer app wrote, opens nothing.
     pub fn open_workspace(&mut self, machine: Option<&str>) -> Result<(), Refusal> {
         if let Some(refusal) = self.refusal(machine) {
             return Err(refusal);
@@ -215,6 +225,7 @@ mod tests {
             machine: machine(name),
             connected,
             home: Some(format!("/home/{name}")),
+            newer_layout: false,
         }
     }
     fn shell() -> Shell {
@@ -382,6 +393,26 @@ mod tests {
         shell.list_machines(vec![listed("air", true)]);
         assert_eq!(tiles(&shell), ["All", "This Machine", "air"]);
         assert_eq!(shell.filter, MachineFilter::All);
+    }
+
+    #[test]
+    fn a_machine_whose_layout_is_newer_shows_no_add_button_and_refuses_a_new_workspace() {
+        let mut shell = shell();
+        let mut book = listed("book", true);
+        book.newer_layout = true;
+        shell.list_machines(vec![listed("air", true), book]);
+        let book = &shell.sections()[2];
+        assert_eq!((book.name(), book.opens), ("book", false));
+        assert_eq!(run(&mut shell, Action::SelectMachine(3)), Effect::Render);
+        let before = shell.spaces.len();
+        assert_eq!(
+            new_workspace(&mut shell),
+            Effect::Refused(Refusal {
+                title: "Workspace Not Opened".into(),
+                message: "Update ZenTerm to open workspaces on book.".into(),
+            })
+        );
+        assert_eq!(shell.spaces.len(), before);
     }
 
     #[test]

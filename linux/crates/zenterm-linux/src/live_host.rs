@@ -694,6 +694,8 @@ struct Recorder {
     own: mpsc::Sender<Job>,
     reading: HashSet<sync::Machine>,
     again: HashSet<sync::Machine>,
+    // What the window was last told of the machines.
+    listed: Vec<Listed>,
 }
 
 impl Recorder {
@@ -710,6 +712,21 @@ impl Recorder {
             let read = docs.read(machine.as_deref());
             let _ = own.send(Job::Read { machine, read });
         });
+    }
+
+    fn listed(&self) -> Vec<Listed> {
+        let peers = self.sync.peers().iter();
+        peers
+            .map(|peer| Listed {
+                machine: Machine {
+                    id: peer.id.clone(),
+                    name: peer.name.clone(),
+                },
+                connected: peer.connected,
+                home: peer.home.clone(),
+                newer_layout: self.sync.holds_newer_layout(&peer.id),
+            })
+            .collect()
     }
 
     fn noticed(&mut self, notice: Notice) -> Vec<sync::Machine> {
@@ -771,15 +788,7 @@ impl Recorder {
                     self.sync.showing(&machine, workspaces);
                     vec![]
                 }
-                Ok(Job::Notice(notice)) => {
-                    let lists = matches!(notice, Notice::Machine(_) | Notice::Machines(_));
-                    let reread = self.noticed(notice);
-                    if lists {
-                        let machines = self.sync.peers().iter().map(listed).collect();
-                        on_gtk(move |inner| inner.list_machines(machines))
-                    }
-                    reread
-                }
+                Ok(Job::Notice(notice)) => self.noticed(notice),
                 Ok(Job::Read { machine, read }) => {
                     self.reading.remove(&machine);
                     self.sync.absorb(&machine, read);
@@ -802,21 +811,15 @@ impl Recorder {
             for machine in reread {
                 self.reread(machine)
             }
+            let machines = self.listed();
+            if machines != self.listed {
+                self.listed = machines.clone();
+                on_gtk(move |inner| inner.list_machines(machines))
+            }
             for shown in self.sync.settle() {
                 on_gtk(move |inner| inner.show(shown))
             }
         }
-    }
-}
-
-fn listed(peer: &Peer) -> Listed {
-    Listed {
-        machine: Machine {
-            id: peer.id.clone(),
-            name: peer.name.clone(),
-        },
-        connected: peer.connected,
-        home: peer.home.clone(),
     }
 }
 
@@ -927,6 +930,7 @@ pub fn run(options: Options) -> glib::ExitCode {
         own: jobs.clone(),
         reading: HashSet::new(),
         again: HashSet::new(),
+        listed: vec![],
     };
     let recorder = RefCell::new(Some((recorder, queue)));
     let (viewed, edited) = (client.clone(), jobs.clone());
@@ -1202,6 +1206,7 @@ mod tests {
             machine: peer.clone(),
             connected: true,
             home,
+            newer_layout: false,
         }]);
         assert_eq!(shell.spaces[1].machine, Some(peer));
         assert!(!recording.unsent(&shell));
