@@ -183,6 +183,10 @@ impl AttentionTracker {
         self.agents.get(&pane).is_some_and(|a| a.unread)
     }
 
+    pub fn report(&self, pane: i64) -> Option<&Report> {
+        self.agents.get(&pane).map(|a| &a.report)
+    }
+
     pub fn shown(&self, pane: i64) -> AgentState {
         self.agents
             .get(&pane)

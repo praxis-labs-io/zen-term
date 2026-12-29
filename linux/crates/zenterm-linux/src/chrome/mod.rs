@@ -2,6 +2,7 @@ pub mod attention;
 mod css;
 mod dnd;
 mod notify;
+mod palette;
 pub mod pane_view;
 mod smoke;
 mod split_view;

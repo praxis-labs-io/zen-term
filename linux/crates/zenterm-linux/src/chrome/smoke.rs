@@ -3,10 +3,11 @@ use super::{
     attention::{AgentState, Update},
     dnd::{BarDrop, Payload, Target},
     notify::{Recorder, Sent},
+    palette::{self, Kind, Target as Run},
     split_view,
     state::{Machine, Shell, Slot},
 };
-use gtk4::{glib, prelude::*};
+use gtk4::{gdk, glib, prelude::*};
 use std::{
     cell::Cell,
     rc::Rc,
@@ -58,6 +59,10 @@ fn pane_role(ui: &Window, pane: i64) -> Option<&'static str> {
     let tab = ui.shell.borrow().space().active();
     role(Some(ui.views.borrow()[&tab].panes[&pane].dot.clone()))
 }
+fn focused_in(window: &gtk4::ApplicationWindow, widget: &impl IsA<gtk4::Widget>) -> bool {
+    let focus = gtk4::prelude::RootExt::focus(window);
+    focus.is_some_and(|f| &f == widget.as_ref() || f.is_ancestor(widget))
+}
 fn expect(what: &str, holds: bool) -> Result<(), String> {
     if holds {
         Ok(())
@@ -76,6 +81,7 @@ pub fn start(
     let first = active(&ui);
     let mut stage = 0;
     let mut frames = 0;
+    let mut tiles = 0;
     let (mut left, mut right, mut home, mut away, mut remote) = (0, 0, 0, 0, 0);
     let mut landing = None;
     let mut blocker = "";
@@ -354,12 +360,84 @@ pub fn start(
                     theirs.pinned_name = Some("Peer Work".into());
                     ui.shell.borrow_mut().reconcile(Some(peer), vec![theirs]);
                     ui.refresh();
-                    expect("peer workspace", ui.rows.borrow().len() == 3)?
+                    expect("peer workspace", ui.rows.borrow().len() == 3)?;
+                    palette::toggle(&ui, Kind::Commands);
+                    ui.palette.entry().set_text("split vert")
                 }
                 19 => {
+                    let rows = ui.palette.rows();
+                    let chosen = ui.palette.chosen().map(|item| item.target);
+                    let split = Run::Action(KeyAction::Command(C::SplitVertical));
+                    expect("palette filter", !rows.is_empty() && chosen == Some(split))?;
+                    expect("palette focus", focused_in(&window, ui.palette.entry()))?;
+                    capture(&window, &path.replace(".png", "-palette.png"))?;
+                    tiles = ui.shell.borrow().page().tree.leaf_ids().len();
+                    palette::key(&ui, gdk::Key::Return, gdk::ModifierType::empty());
+                }
+                20 => {
+                    let leaves = ui.shell.borrow().page().tree.leaf_ids().len();
+                    expect(
+                        "palette run",
+                        ui.palette.kind().is_none() && leaves == tiles + 1,
+                    )?;
+                    expect(
+                        "palette gives focus back",
+                        focused_in(&window, &active(&ui)),
+                    )?;
+                    ui.run(KeyAction::Command(C::ToggleWorkspacePicker));
+                    ui.palette.entry().set_text("peer")
+                }
+                21 => {
+                    let chosen = ui.palette.chosen().map(|item| (item.target, item.section));
+                    let key = ui.shell.borrow().spaces[2].workspace.key.to_string();
+                    let peer = Some((Run::Workspace(key), "peer".to_string()));
+                    expect("workspace picker", chosen == peer)?;
+                    ui.refresh();
+                    let kept = focused_in(&window, ui.palette.entry());
+                    expect("a refresh keeps the palette's focus", kept)?;
+                    capture(&window, &path.replace(".png", "-workspaces.png"))?;
+                    ui.palette.entry().set_text("");
+                    palette::key(&ui, gdk::Key::n, gdk::ModifierType::CONTROL_MASK);
+                    palette::key(&ui, gdk::Key::p, gdk::ModifierType::CONTROL_MASK);
+                    palette::key(&ui, gdk::Key::Down, gdk::ModifierType::empty());
+                    palette::key(&ui, gdk::Key::Down, gdk::ModifierType::empty());
+                    palette::key(&ui, gdk::Key::Return, gdk::ModifierType::empty());
+                }
+                22 => {
+                    expect("workspace switch", ui.shell.borrow().selected == 2)?;
+                    ui.run(KeyAction::Command(C::ToggleAgentPicker))
+                }
+                23 => {
+                    let item = ui.palette.chosen().ok_or("no agent")?;
+                    let first = matches!(item.target, Run::Pane(_)) && item.note == "Blocked";
+                    expect("agent picker", first && ui.palette.rows().len() >= 2)?;
+                    capture(&window, &path.replace(".png", "-agents.png"))?;
+                    ui.theme(ZEN_PAPER_NAME)
+                }
+                24 => {
+                    capture(&window, &path.replace(".png", "-agents-paper.png"))?;
+                    ui.run(KeyAction::Command(C::ToggleCommandPalette));
+                    expect("palette switch", ui.palette.kind() == Some(Kind::Commands))?
+                }
+                25 => {
+                    capture(&window, &path.replace(".png", "-palette-paper.png"))?;
+                    ui.run(KeyAction::Command(C::ToggleWorkspacePicker))
+                }
+                26 => {
+                    capture(&window, &path.replace(".png", "-workspaces-paper.png"))?;
+                    ui.run(KeyAction::Command(C::ToggleWorkspacePicker));
+                    expect("picker toggles closed", ui.palette.kind().is_none())?;
+                    ui.theme(ZEN_INK_NAME);
+                    ui.run(KeyAction::Command(C::NextWaitingAgent));
+                    let shell = ui.shell.borrow();
+                    let focus = shell.page().focus;
+                    let waiting = ui.attention.borrow().shown(focus) == AgentState::Blocked;
+                    expect("jump to waiting agent", waiting)?
+                }
+                27 => {
                     capture(&window, &path)?;
                     println!(
-                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok focus_icon=minimize,maximize rename=menu,inline themes=paper,ink layout=roundtrip saved={path}",
+                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok focus_icon=minimize,maximize rename=menu,inline themes=paper,ink layout=roundtrip palette=commands,workspaces,agents,waiting saved={path}",
                         first.total_frames(),
                         first.presented_dmabuf(),
                         recorder
@@ -379,7 +457,7 @@ pub fn start(
         match step() {
             Ok(false) => return glib::ControlFlow::Continue,
             Ok(true) => success.set(true),
-            Err(e) => eprintln!("{e}"),
+            Err(e) => eprintln!("STAGE {stage}: {e}"),
         }
         let _ = std::fs::remove_dir_all(&ui.paths.state);
         window.close();

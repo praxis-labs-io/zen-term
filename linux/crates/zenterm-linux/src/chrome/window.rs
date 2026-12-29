@@ -3,6 +3,7 @@ use super::{
     css,
     dnd::{self, Payload},
     notify::{DesktopNotifier, NotificationSink, Recorder},
+    palette::{self, Kind, Palette},
     pane_view::{PaneHost, Preview},
     split_view::SplitView,
     state::{Effect, Shell, Slot},
@@ -24,7 +25,7 @@ use zenterm_core::{
     keymap::{KeyAction as Action, KeyChord, Modifiers, SCRATCH_FLOAT_ID},
     layout::LayoutDocument,
     panes::PaneRect,
-    theme::{TerminalTheme, ZEN_INK_NAME, ZEN_PAPER_NAME},
+    theme::TerminalTheme,
     xdg::XdgPaths,
 };
 
@@ -51,6 +52,7 @@ pub struct Window {
     notifier: Rc<dyn NotificationSink>,
     dots: RefCell<Vec<(Scope, gtk4::Box)>>,
     seen_tab: Cell<Option<i64>>,
+    pub(super) palette: Palette,
 }
 
 /// Where a window that saves on close keeps its layout, and the layout it opened with.
@@ -72,7 +74,7 @@ pub fn dot() -> gtk4::Box {
     dot.set_visible(false);
     dot
 }
-fn paint(dot: &gtk4::Box, state: AgentState) {
+pub(super) fn paint(dot: &gtk4::Box, state: AgentState) {
     for role in AgentState::ROLES {
         dot.remove_css_class(role)
     }
@@ -222,7 +224,11 @@ impl Window {
         ] {
             set(&root, css::WINDOW_GUTTER)
         }
-        window.set_child(Some(&root));
+        let layers = gtk4::Overlay::new();
+        layers.set_child(Some(&root));
+        window.set_child(Some(&layers));
+        let palette = Palette::new();
+        layers.add_overlay(&palette.layer);
         let sidebar = gtk4::Box::new(Vertical, 2);
         sidebar.add_css_class("rail");
         sidebar.set_width_request(css::SIDEBAR_WIDTH);
@@ -272,6 +278,7 @@ impl Window {
             },
             dots: RefCell::default(),
             seen_tab: Cell::new(None),
+            palette,
         });
         let weak = Rc::downgrade(&ui);
         window.connect_is_active_notify(move |_| {
@@ -280,6 +287,7 @@ impl Window {
             }
         });
         ui.toolbar();
+        palette::connect(&ui);
         ui.keys(&window);
         ui.reload();
         ui.render()?;
@@ -352,9 +360,6 @@ impl Window {
         }
         self.style()
     }
-    fn command(self: &Rc<Self>, label: &str, tip: &str, cmd: C) -> gtk4::Button {
-        button(self, label, tip, move |ui| ui.run(Action::Command(cmd)))
-    }
     fn icon_command(self: &Rc<Self>, icon: &str, tip: &str, cmd: C) -> gtk4::Button {
         icon_button(self, icon, tip, move |ui| ui.run(Action::Command(cmd)))
     }
@@ -425,52 +430,6 @@ impl Window {
         menu.connect_closed(|m| m.unparent());
         menu.popup();
         menu
-    }
-    fn palette(self: &Rc<Self>) {
-        let list = gtk4::Box::new(Vertical, 2);
-        for (label, cmd) in [
-            ("Rename Tab", C::RenameTab),
-            ("Move Tab Left", C::MoveTabLeft),
-            ("Move Tab Right", C::MoveTabRight),
-            ("Close Tab", C::CloseTab),
-            ("Split Vertically", C::SplitVertical),
-            ("Split Horizontally", C::SplitHorizontal),
-            ("Equalize Panes", C::EqualizeAllPanes),
-            ("Flip Vertically", C::FlipVertical),
-            ("Flip Horizontally", C::FlipHorizontal),
-            ("Focus Mode", C::ToggleFocusMode),
-            ("Reload Config", C::ReloadConfig),
-        ] {
-            list.append(&self.command(label, label, cmd))
-        }
-        list.append(&button(self, "Pane Headers", "Toggle pane headers", |ui| {
-            let mut s = ui.shell.borrow_mut();
-            s.config.pane_headers = !s.config.pane_headers;
-            drop(s);
-            ui.refresh()
-        }));
-        for (name, key) in [("Zen Ink", ZEN_INK_NAME), ("Zen Paper", ZEN_PAPER_NAME)] {
-            list.append(&button(self, name, name, move |ui| ui.theme(key)))
-        }
-        let menu = gtk4::Popover::new();
-        let area = scroll(&list, false);
-        area.set_min_content_height(300);
-        menu.set_child(Some(&area));
-        menu.set_parent(&self.tools.last_child().unwrap());
-        let mut child = list.first_child();
-        while let Some(row) = child {
-            child = row.next_sibling();
-            let weak = menu.downgrade();
-            row.downcast::<gtk4::Button>()
-                .unwrap()
-                .connect_clicked(move |_| {
-                    if let Some(m) = weak.upgrade() {
-                        m.popdown()
-                    }
-                });
-        }
-        menu.connect_closed(|m| m.unparent());
-        menu.popup();
     }
     fn cancel_rename(&self) {
         if let Some(entry) = self.renaming.take() {
@@ -558,12 +517,7 @@ impl Window {
                 list.append(&caption);
             }
             section = Some(machine);
-            let ws = &space.workspace;
-            let name = ws
-                .pinned_name
-                .clone()
-                .or_else(|| ws.name.clone())
-                .unwrap_or_else(|| format!("Workspace {}", i + 1));
+            let name = space.title(i);
             let row = button(self, "", &name, move |ui| {
                 ui.shell.borrow_mut().selected = i;
                 ui.refresh()
@@ -763,7 +717,11 @@ impl Window {
             self.toggle(slot)
         }
     }
-    fn grab(&self) {
+    pub(super) fn grab(&self) {
+        if self.palette.kind().is_some() {
+            self.palette.entry().grab_focus();
+            return;
+        }
         let s = self.shell.borrow();
         let views = self.views.borrow();
         if let Some(p) = views[&s.space().active()].panes.get(&s.page().focus) {
@@ -832,7 +790,10 @@ impl Window {
             Effect::Window(cmd) => match cmd {
                 C::CloseWindow => self.window().close(),
                 C::NewWindow => self.window().application().unwrap().activate(),
-                C::ToggleCommandPalette => self.palette(),
+                C::ToggleCommandPalette => palette::toggle(self, Kind::Commands),
+                C::ToggleWorkspacePicker => palette::toggle(self, Kind::Workspaces),
+                C::ToggleAgentPicker => palette::toggle(self, Kind::Agents),
+                C::NextWaitingAgent => palette::jump_to_waiting(self),
                 C::FillScreen => {
                     let w = self.window();
                     w.set_fullscreened(!w.is_fullscreen())
@@ -845,13 +806,19 @@ impl Window {
         let keys = gtk4::EventControllerKey::new();
         keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
         let weak = Rc::downgrade(self);
-        keys.connect_key_pressed(move |keys, _, code, flags| {
+        keys.connect_key_pressed(move |keys, key, code, flags| {
             let Some(ui) = weak.upgrade() else {
                 return glib::Propagation::Proceed;
             };
+            if palette::key(&ui, key, flags) {
+                return glib::Propagation::Stop;
+            }
             let Some(action) = lookup(keys, code, flags, &ui.shell.borrow().keymap) else {
                 return glib::Propagation::Proceed;
             };
+            if ui.palette.kind().is_some() && !palette::passes(&action) {
+                return glib::Propagation::Proceed;
+            }
             let clipboard = matches!(action, Action::CopyToClipboard | Action::PasteFromClipboard);
             if clipboard && RootExt::focus(&ui.window()).is_some_and(|w| w.is::<gtk4::Editable>()) {
                 return glib::Propagation::Proceed;

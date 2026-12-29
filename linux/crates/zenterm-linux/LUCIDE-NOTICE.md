@@ -14,11 +14,14 @@ The Linux chrome's icons in `icons/` are Lucide glyphs at stroke width 1.75, out
 | `zen-minimize-symbolic` | `minimize-2` |
 | `zen-more-symbolic` | `ellipsis`, formerly `more-horizontal` |
 | `zen-plus-symbolic` | `plus` |
+| `zen-search-symbolic` | `search` |
+| `zen-settings-symbolic` | `settings` |
 | `zen-sidebar-symbolic` | `panel-left`, formerly `sidebar` |
 | `zen-split-down-symbolic` | `rows-2` |
 | `zen-split-right-symbolic` | `columns-2`, formerly `columns` |
+| `zen-tab-symbolic` | `app-window` |
 
-`x`, `minus`, `minimize-2`, `more-horizontal`, `plus`, `sidebar` and `columns` are in the Feather-derived list below, so the MIT terms apply to them as well. Only the ISC terms apply to the rest.
+`x`, `minus`, `minimize-2`, `more-horizontal`, `plus`, `search`, `sidebar` and `columns` are in the Feather-derived list below, so the MIT terms apply to them as well. Only the ISC terms apply to the rest.
 
 
 ```text

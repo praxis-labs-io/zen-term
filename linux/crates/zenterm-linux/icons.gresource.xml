@@ -11,9 +11,12 @@
     <file preprocess="xml-stripblanks">zen-minimize-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-more-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-plus-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-search-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-settings-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-sidebar-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-split-down-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-split-right-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-tab-symbolic.svg</file>
   </gresource>
   <gresource prefix="/dev/zenterm/notices">
     <file>LUCIDE-NOTICE.md</file>

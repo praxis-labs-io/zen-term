@@ -330,9 +330,6 @@ fn a_chord_linux_has_no_handler_for_stays_with_the_terminal() {
     let mut s = shell();
     for key in [
         "ctrl+,",
-        "ctrl+shift+k",
-        "ctrl+shift+o",
-        "ctrl+shift+a",
         "ctrl+shift+f",
         "ctrl+=",
         "alt+shift+[",
@@ -375,10 +372,14 @@ fn dispatch_routes_host_and_window_actions() {
         shortcut(&mut s, "shift+f2"),
         Effect::Window(C::RenameWorkspace)
     );
-    assert_eq!(
-        shortcut(&mut s, "ctrl+shift+p"),
-        Effect::Window(C::ToggleCommandPalette)
-    );
+    for (key, cmd) in [
+        ("ctrl+shift+p", C::ToggleCommandPalette),
+        ("ctrl+shift+k", C::ToggleWorkspacePicker),
+        ("ctrl+shift+o", C::ToggleAgentPicker),
+        ("ctrl+shift+a", C::NextWaitingAgent),
+    ] {
+        assert_eq!(shortcut(&mut s, key), Effect::Window(cmd), "{key}")
+    }
     for action in [
         Action::SelectMachine(2),
         Action::ToggleFloat("tool".into()),

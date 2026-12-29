@@ -508,6 +508,14 @@ impl Space {
     pub fn active(&self) -> i64 {
         self.tabs.active_id().unwrap()
     }
+    /// The name the sidebar shows for the workspace at `index`.
+    pub fn title(&self, index: usize) -> String {
+        let ws = &self.workspace;
+        ws.pinned_name
+            .clone()
+            .or_else(|| ws.name.clone())
+            .unwrap_or_else(|| format!("Workspace {}", index + 1))
+    }
     pub fn runs_on(&self, machine: Option<&str>) -> bool {
         self.machine.as_ref().map(|machine| machine.id.as_str()) == machine
     }
@@ -860,7 +868,10 @@ impl Shell {
                 | C::RenameTab
                 | C::RenameWorkspace
                 | C::FillScreen
-                | C::ToggleCommandPalette => return Effect::Window(cmd),
+                | C::ToggleCommandPalette
+                | C::ToggleWorkspacePicker
+                | C::ToggleAgentPicker
+                | C::NextWaitingAgent => return Effect::Window(cmd),
                 _ => return Effect::Host(action),
             },
             _ => return Effect::Host(action),
