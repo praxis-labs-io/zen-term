@@ -4,6 +4,7 @@ pub mod control;
 pub mod keymap;
 pub mod layout;
 pub mod panes;
+pub mod storage;
 pub mod tabs;
 pub mod theme;
 pub mod xdg;
