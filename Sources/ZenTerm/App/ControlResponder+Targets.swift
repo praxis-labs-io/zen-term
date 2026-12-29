@@ -58,10 +58,6 @@ extension ControlResponder {
         return findOpenWorkspace(address)
     }
 
-    func callerWindow(_ request: ControlRequest) -> WindowController? {
-        (try? caller(request).get().window) ?? keyWindow()
-    }
-
     func findOpenWorkspace(_ address: String) -> Result<WorkspacePlace, ControlError> {
         let matches = windows().flatMap { window in
             window.runningWorkspaces().compactMap { running -> WorkspacePlace? in

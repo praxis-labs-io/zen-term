@@ -136,6 +136,7 @@ struct PaneRunPlan {
             request.labels[ServerLabel.place] = "workspace"
             request.labels[ServerLabel.tab] = UUID().uuidString
             request.labels[ServerLabel.workspace] = UUID().uuidString
+            request.labels[ServerLabel.openedFrom] = caller.flatMap(panes.workspace(of:))
         }
         request.labels[ServerLabel.name] = options.name
         if let core = panes.live.core {
@@ -315,7 +316,7 @@ struct PaneRunPlan {
         in panes: ServerPanes
     ) throws(ZenFailure) -> [String: String] {
         var labels: [String: String] = [:]
-        labels[ServerLabel.workspace] = target?.labels[ServerLabel.workspace] ?? activeWorkspace(in: panes.shown)
+        labels[ServerLabel.workspace] = target.flatMap(panes.workspace(of:)) ?? activeWorkspace(in: panes.shown)
         switch placement {
         case .tab:
             labels[ServerLabel.place] = "tab"

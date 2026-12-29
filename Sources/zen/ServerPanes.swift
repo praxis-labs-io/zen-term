@@ -64,6 +64,13 @@ struct ServerPanes {
         return terminal.firstTask.map { pane.carrying(firstTask: FirstTask($0)) } ?? pane
     }
 
+    // A pane the app reopened elsewhere keeps the label of a workspace that is gone, so the app's view goes first.
+    func workspace(of terminal: ServerTerminal) -> String? {
+        let open = shown?.windows.flatMap(\.workspaces) ?? []
+        let holding = open.first { $0.tabs.contains { $0.panes.contains { $0.address == terminal.address } } }
+        return holding?.key.uuidString ?? terminal.labels[ServerLabel.workspace]
+    }
+
     func terminal(at address: String) -> ServerTerminal? {
         terminals.first { $0.address == address } ?? awayParent.flatMap { $0.address == address ? $0 : nil }
     }
