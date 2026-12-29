@@ -7,7 +7,7 @@ cd "$ROOT"
 XCFRAMEWORK="$ROOT/Frameworks/GhosttyKit.xcframework"
 GHOSTTY_RESOURCES="$ROOT/Sources/TerminalKit/Resources/ghostty-resources"
 CORE_XCFRAMEWORK="$ROOT/Frameworks/ZenTermCoreFFI.xcframework"
-CORE_SWIFT="$ROOT/core/ZenTermCore/Sources/ZenTermCore/zenterm_core.swift"
+CORE_SWIFT="core/ZenTermCore/Sources/ZenTermCore/zenterm_core.swift"
 SERVER_DIR="$ROOT/Server"
 SERVER_APP="$SERVER_DIR/ZenTerm Server.app"
 LINUX_ARCHES=(aarch64 x86_64)

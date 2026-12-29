@@ -37,7 +37,7 @@ jobs:
           REF: ${{ github.ref }}
         run: |
           if [[ "$REF" == 'refs/heads/main' ]]; then
-            changed=$(git diff --name-only HEAD^1 HEAD -- vendor/zen-server vendor/ghostty core bin/build-zenterm-core bin/build-zenterm-server bin/build-ghosttykit bin/lib/ghostty-patches.sh mise.toml 'patches/ghostty-*.patch' 2>/dev/null || true)
+            changed=$(git diff --name-only HEAD^1 HEAD -- vendor/zen-server vendor/ghostty core bin/build-stamp bin/build-zenterm-core bin/build-zenterm-server bin/build-ghosttykit bin/lib/ghostty-patches.sh mise.toml 'patches/ghostty-*.patch' 2>/dev/null || true)
             echo "main build-input changes: ${changed:-none}"
             echo "targeted=$([ -n "$changed" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
             exit 0
