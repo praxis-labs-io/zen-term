@@ -2396,7 +2396,9 @@ reports none.
   `zen.place` and a `zen.tab` whose `zen.started-by` names another app's server waits unplaced
   even when its tab is open here, so a float adoption never races and overwrites that app's
   split or drawer write. `workspace` makes
-  an unconfigured workspace under its `zen.workspace` key, and those place first, so a tab `zen`
+  an unconfigured workspace under its `zen.workspace` key, in the window holding the workspace its
+  `zen.opened-from` label names, else the key window. The label decides, since a server event and
+  `pane.place` can each place it first. Those place before the rest, so a tab `zen`
   opened in it before an app attached joins it. Only the Mac the
   terminal runs on decides its tab is gone (`OrphanPlacer.reopening`): its own placements failed,
   its own layout document is current and holds no change this Mac has not written

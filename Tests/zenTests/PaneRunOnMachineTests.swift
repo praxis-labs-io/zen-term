@@ -175,6 +175,7 @@ final class PaneRunOnMachineTests: XCTestCase {
         XCTAssertEqual(run.request.labels[ServerLabel.place], "workspace")
         let key = try XCTUnwrap(run.request.labels[ServerLabel.workspace].flatMap(UUID.init(uuidString:)))
         XCTAssertNotEqual(key.uuidString, callerWorkspace)
+        XCTAssertEqual(run.request.labels["zen.opened-from"], callerWorkspace)
         XCTAssertNotNil(run.request.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)))
     }
 

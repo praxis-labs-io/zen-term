@@ -588,9 +588,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             isInFront: { NSApp.isActive && $0.window.isKeyWindow }, worktreeRemovals: worktreeRemovals,
             runAction: { [weak self] in self?.route($0, in: self?.controlTarget()) },
             machineLogins: machineLogins, terminalAddress: { [weak self] in self?.terminalServer?.address(of: $0) },
-            placeTerminal: { [weak self] address, window, done in
+            placeTerminal: { [weak self] address, done in
                 guard let self else { return done() }
-                self.orphanPlacer.place(address, preferring: window, then: done)
+                self.orphanPlacer.place(address, then: done)
             })
     }
 

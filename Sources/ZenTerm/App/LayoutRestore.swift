@@ -60,6 +60,8 @@ nonisolated struct LayoutRestore {
         // Nil for this Mac's own terminal.
         var machineID: String?
         var title: String?
+        // The workspace whose window a new workspace opens in, from `zen.opened-from`.
+        var openedFrom: UUID?
         var hasParent = false
         // A helper float a `--machine` run started waits on its parent's tab in another machine's document.
         var parentElsewhere = false
@@ -241,6 +243,7 @@ nonisolated struct LayoutRestore {
                 workspace: labeled ?? (infers ? workspace(holding: terminal.cwd) : nil),
                 tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)), placement: placement,
                 title: terminal.labels[ServerLabel.title],
+                openedFrom: terminal.labels[ServerLabel.openedFrom].flatMap(UUID.init(uuidString:)),
                 hasParent: parent != nil,
                 parentElsewhere: parent?.contains("/") == true,
                 startedBy: terminal.labels[ServerLabel.startedBy])
