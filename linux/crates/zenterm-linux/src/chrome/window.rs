@@ -400,6 +400,7 @@ impl Window {
                     m.popdown()
                 }
                 ui.shell.borrow_mut().selected = index;
+                ui.refresh();
                 ui.run(Action::Command(cmd))
             });
             item.set_halign(gtk4::Align::Fill);

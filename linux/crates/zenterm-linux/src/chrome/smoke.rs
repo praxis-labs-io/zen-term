@@ -285,8 +285,13 @@ pub fn start(
                     ui.toggle(Slot::Scratch)
                 }
                 15 => {
-                    let row = ui.rows.borrow()[0].clone();
-                    let menu = ui.workspace_menu(&row, 0);
+                    let canvas = ui.rect();
+                    let unseen = KeyAction::Command(C::NewWorkspace);
+                    ui.shell.borrow_mut().dispatch(unseen, canvas);
+                    ui.shell.borrow_mut().selected = 0;
+                    ui.refresh();
+                    let row = ui.rows.borrow()[1].clone();
+                    let menu = ui.workspace_menu(&row, 1);
                     let items = menu.child().and_downcast::<gtk4::Box>().ok_or("no menu")?;
                     let labels: Vec<_> =
                         std::iter::successors(items.first_child(), |w| w.next_sibling())
@@ -295,6 +300,7 @@ pub fn start(
                     let rename = labels.first().ok_or("no menu items")?;
                     expect("workspace menu", labels.len() == 2 && menu.is_visible())?;
                     rename.emit_clicked();
+                    let row = ui.rows.borrow()[1].clone();
                     let entry = ui.renaming.borrow().clone().ok_or("no rename entry")?;
                     let in_sidebar = entry.parent() == row.parent() && !row.is_visible();
                     expect("inline rename in the sidebar", in_sidebar)?;
