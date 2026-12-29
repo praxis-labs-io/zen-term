@@ -28,7 +28,7 @@ public struct ControlResponse<Payload: ControlPayload>: Codable, Sendable {
         self.id = id
         ok = false
         result = nil
-        error = error
+        self.error = error
     }
 
     private enum CodingKeys: String, CodingKey { case v, id, ok, result, error }
