@@ -15,14 +15,16 @@ work="$(mktemp -d /tmp/zt-XXXX)"
 run="$work/run"
 session="zs$$"
 sock="$run/zen-term/control.session-$session.sock"
-mkdir -m 700 -p "$run" "$work/state" "$work/config" "$work/data" "$work/cache"
+mkdir -m 700 -p "$run" "$work/state" "$work/config" "$work/data" "$work/cache" "$work/bin"
+ln -s "$zen_bin" "$work/bin/zen"
 echo 'output HEADLESS-1 resolution 1600x1000' >"$work/sway.conf"
-iso=(env -i HOME="$HOME" USER="$USER" PATH="$(dirname "$server_bin"):/usr/local/bin:/usr/bin:/bin" SHELL=/bin/bash
+iso=(env -i HOME="$HOME" USER="$USER" PATH="$work/bin:$(dirname "$server_bin"):/usr/local/bin:/usr/bin:/bin" SHELL=/bin/bash
     LANG=C.UTF-8 XDG_RUNTIME_DIR="$run" XDG_STATE_HOME="$work/state" XDG_CONFIG_HOME="$work/config"
     XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache")
 failed=0
 check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; failed=1; fi; }
-zen() { "${iso[@]}" HC_SESSION="$session" ZEN_CONTROL_SOCK="$sock" "$zen_bin" "$@"; }
+found_by=(ZEN_CONTROL_SOCK="$sock")
+zen() { "${iso[@]}" HC_SESSION="$session" "${found_by[@]}" "$zen_bin" "$@"; }
 bare() { "${iso[@]}" HC_SESSION="$session" "$zen_bin" "$@"; }
 hc() { "${iso[@]}" HC_SESSION="$session" "$server_bin" "$@"; }
 field() { python3 -c "import json,sys; v=json.load(sys.stdin); print($1)"; }
@@ -60,9 +62,10 @@ token="$(echo "$list" | field 'v["windows"][0]["workspaces"][0]["tabs"][0]["pane
 check "the first pane has an address and token" "[[ '$first' == t* && '$token' =~ ^[0-9]+$ ]]"
 check "zen list with --socket" "bare list --socket '$sock' | grep -q '\"$first\"'"
 if bare list | grep -q "\"$first\""; then
-    echo "PASS zen finds the app by scanning \$XDG_RUNTIME_DIR/zen-term"
+    echo "PASS zen finds the app by scanning \$XDG_RUNTIME_DIR/zen-term, and the rest of the run finds it that way"
+    found_by=()
 else
-    echo "WARN this zen does not scan \$XDG_RUNTIME_DIR/zen-term: it was built before that discovery"
+    echo "WARN this zen does not scan \$XDG_RUNTIME_DIR/zen-term: it was built before that discovery, so the run sets ZEN_CONTROL_SOCK"
 fi
 
 zen pane send --pane "$first" --enter 'echo "ENV:$ZEN_CONTROL_SOCK:$ZEN_PANE"' >/dev/null
