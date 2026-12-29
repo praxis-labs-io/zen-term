@@ -55,7 +55,10 @@ extension CGSize {
 
 extension CGRect {
     var coreRect: PaneRect {
-        PaneRect(x: Double(origin.x), y: Double(origin.y), width: Double(size.width), height: Double(size.height))
+        let rect = standardized
+        return PaneRect(
+            x: Double(rect.origin.x), y: Double(rect.origin.y),
+            width: Double(rect.size.width), height: Double(rect.size.height))
     }
 }
 

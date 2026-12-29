@@ -664,3 +664,30 @@ fn flat_round_trip_and_sentinel_disjointness() {
     let decoded = PaneTree::from_flat(&result.tree).unwrap();
     assert_eq!(decoded.leaf_ids(), vec![A, B, C, NEW]);
 }
+
+#[test]
+fn signed_rect_dimensions_standardize_in_frames_and_slot() {
+    let pair = PaneTree::new(row(1, 0.5, leaf(A), leaf(B)), A);
+    let flipped = PaneRect::new(1000.0, 600.0, -1000.0, -600.0);
+    let frames = pair.root.frames(flipped, 8.0).unwrap();
+    assert_eq!(frames[&A], PaneRect::new(0.0, 0.0, 496.0, 600.0));
+    assert_eq!(frames[&B], PaneRect::new(504.0, 0.0, 496.0, 600.0));
+
+    let mut signed_frames = BTreeMap::new();
+    signed_frames.insert(A, PaneRect::new(496.0, 600.0, -496.0, -600.0));
+    signed_frames.insert(B, PaneRect::new(1000.0, 600.0, -496.0, -600.0));
+    assert_eq!(
+        pair.slot(
+            PanePoint { x: 100.0, y: 300.0 },
+            None,
+            false,
+            &signed_frames,
+            flipped,
+            20.0
+        ),
+        Some(PaneSlot::Edge {
+            pane: A,
+            side: Direction::Left
+        })
+    );
+}

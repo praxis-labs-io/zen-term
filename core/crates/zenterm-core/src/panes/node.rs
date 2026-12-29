@@ -64,6 +64,15 @@ impl PaneRect {
         }
     }
 
+    pub fn standardized(self) -> Self {
+        Self {
+            x: self.min_x(),
+            y: self.min_y(),
+            width: self.width.abs(),
+            height: self.height.abs(),
+        }
+    }
+
     pub fn contains(self, point: PanePoint) -> bool {
         point.x >= self.min_x()
             && point.x < self.max_x()
@@ -232,8 +241,15 @@ impl PaneNode {
     }
 
     pub(crate) fn replacing(&self, target: PaneRef, replacement: PaneNode) -> PaneNode {
-        if self.node_ref() == target {
-            return replacement;
+        let mut pending = Some(replacement);
+        self.replacing_once(target, &mut pending)
+    }
+
+    fn replacing_once(&self, target: PaneRef, replacement: &mut Option<PaneNode>) -> PaneNode {
+        if self.node_ref() == target
+            && let Some(node) = replacement.take()
+        {
+            return node;
         }
         match self {
             Self::Leaf(id) => Self::Leaf(*id),
@@ -243,13 +259,21 @@ impl PaneNode {
                 ratio,
                 a,
                 b,
-            } => Self::Split {
-                id: *id,
-                axis: *axis,
-                ratio: *ratio,
-                a: Box::new(a.replacing(target, replacement.clone())),
-                b: Box::new(b.replacing(target, replacement)),
-            },
+            } => {
+                let next_a = a.replacing_once(target, replacement);
+                let next_b = if replacement.is_some() {
+                    b.replacing_once(target, replacement)
+                } else {
+                    (**b).clone()
+                };
+                Self::Split {
+                    id: *id,
+                    axis: *axis,
+                    ratio: *ratio,
+                    a: Box::new(next_a),
+                    b: Box::new(next_b),
+                }
+            }
         }
     }
 
@@ -294,6 +318,7 @@ impl PaneNode {
 
     /// Computes each pane's frame inside `rect` with `gap` between neighbors, or `None` when floors do not fit.
     pub fn frames(&self, rect: PaneRect, gap: f64) -> Option<BTreeMap<i64, PaneRect>> {
+        let rect = rect.standardized();
         if self.minimum_extent(SplitAxis::Vertical, gap) > rect.width
             || self.minimum_extent(SplitAxis::Horizontal, gap) > rect.height
         {

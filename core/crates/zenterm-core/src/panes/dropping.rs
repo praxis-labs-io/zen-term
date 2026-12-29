@@ -72,7 +72,8 @@ impl PaneTree {
         {
             return Some(PaneSlot::Divider { split });
         }
-        let (&pane, &frame) = frames.iter().find(|&(_, rect)| rect.contains(point))?;
+        let (&pane, &raw_frame) = frames.iter().find(|&(_, rect)| rect.contains(point))?;
+        let frame = raw_frame.standardized();
         if dragged == Some(pane) || frame.width <= 0.0 || frame.height <= 0.0 {
             return None;
         }

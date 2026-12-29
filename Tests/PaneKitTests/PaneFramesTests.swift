@@ -31,4 +31,20 @@ struct PaneFramesTests {
         #expect(row.frames(in: CGRect(x: 0, y: 0, width: 735, height: 328), gap: 8) == nil)
         #expect(row.frames(in: CGRect(x: 0, y: 0, width: 736, height: 327), gap: 8) == nil)
     }
+
+    @Test func rectsWithNegativeStoredDimensions_standardizeForFramesAndSlots() throws {
+        let pair = Fixture.tree(Fixture.row(1, 0.5, .leaf(Fixture.a), .leaf(Fixture.b)))
+        let signed = CGRect(x: 1000, y: 600, width: -1000, height: -600)
+        let frames = try #require(pair.root.frames(in: signed, gap: 8))
+        #expect(frames[Fixture.a] == CGRect(x: 0, y: 0, width: 496, height: 600))
+        #expect(frames[Fixture.b] == CGRect(x: 504, y: 0, width: 496, height: 600))
+
+        let signedFrames: [PaneID: CGRect] = [
+            Fixture.a: CGRect(x: 496, y: 600, width: -496, height: -600),
+            Fixture.b: CGRect(x: 1000, y: 600, width: -496, height: -600),
+        ]
+        #expect(
+            pair.slot(at: CGPoint(x: 100, y: 300), dragging: nil, frames: signedFrames, in: signed, reach: 20)
+                == .edge(of: Fixture.a, .left))
+    }
 }

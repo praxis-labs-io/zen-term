@@ -31,6 +31,18 @@ extension PaneTree {
     }
 
     public func ratio(of split: SplitID) -> Double? {
-        paneTreeRatio(tree: flatTree, split: Int64(split.raw))
+        root.ratio(of: split)
+    }
+}
+
+extension PaneNode {
+    fileprivate func ratio(of id: SplitID) -> Double? {
+        switch self {
+        case .leaf:
+            return nil
+        case .split(let splitID, _, let ratio, let a, let b):
+            if splitID == id { return ratio }
+            return a.ratio(of: id) ?? b.ratio(of: id)
+        }
     }
 }
