@@ -251,35 +251,43 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
     }
 
     public func encoded() throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        return try encoder.encode(self)
+        #if canImport(ZenTermCore)
+            return try coreEncode()
+        #else
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            return try encoder.encode(self)
+        #endif
     }
 
     /// Decodes a stored document, migrating schema 1. Throws `Unreadable` for a newer, unknown or damaged one.
     public static func decode(_ data: Data) throws -> LayoutDocument {
-        struct Header: Decodable { let schema: Int? }
-        let header: Header
-        do {
-            header = try JSONDecoder().decode(Header.self, from: data)
-        } catch {
-            throw Unreadable.damaged(String(describing: error))
-        }
-        let current: Data
-        switch header.schema {
-        case pagelessSchema?, pageSchema?, agentPageSchema?, currentSchema?: current = data
-        case 1?: current = try migratingSchemaOne(data)
-        case let schema? where schema > currentSchema: throw Unreadable.newer(schema)
-        default: throw Unreadable.schema(header.schema)
-        }
-        let document: LayoutDocument
-        do {
-            document = try JSONDecoder().decode(LayoutDocument.self, from: current)
-        } catch {
-            throw Unreadable.damaged(String(describing: error))
-        }
-        if let problem = document.problem { throw Unreadable.damaged(problem) }
-        return document
+        #if canImport(ZenTermCore)
+            return try coreDecode(data)
+        #else
+            struct Header: Decodable { let schema: Int? }
+            let header: Header
+            do {
+                header = try JSONDecoder().decode(Header.self, from: data)
+            } catch {
+                throw Unreadable.damaged(String(describing: error))
+            }
+            let current: Data
+            switch header.schema {
+            case pagelessSchema?, pageSchema?, agentPageSchema?, currentSchema?: current = data
+            case 1?: current = try migratingSchemaOne(data)
+            case let schema? where schema > currentSchema: throw Unreadable.newer(schema)
+            default: throw Unreadable.schema(header.schema)
+            }
+            let document: LayoutDocument
+            do {
+                document = try JSONDecoder().decode(LayoutDocument.self, from: current)
+            } catch {
+                throw Unreadable.damaged(String(describing: error))
+            }
+            if let problem = document.problem { throw Unreadable.damaged(problem) }
+            return document
+        #endif
     }
 
     /// `decode`, logging why a document is unreadable.
@@ -301,41 +309,44 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
         return .unreadable
     }
 
-    // Schema 1 held SSH host workspaces, which machines replace, and tabs that could lack a key.
-    private static func migratingSchemaOne(_ data: Data) throws -> Data {
-        guard var root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let workspaces = root["workspaces"] as? [[String: Any]]
-        else { throw Unreadable.damaged("schema 1 document has no workspace list") }
-        let local = workspaces.filter { $0["host"] == nil || $0["host"] is NSNull }
-        if local.count < workspaces.count {
-            Log.info(
-                "layout migration drops \(workspaces.count - local.count) SSH host workspaces", category: .workspace)
-        }
-        root["schema"] = pagelessSchema
-        root["workspaces"] = local.map { workspace in
-            var workspace = workspace
-            workspace["host"] = nil
-            guard let tabs = workspace["tabs"] as? [[String: Any]] else { return workspace }
-            workspace["tabs"] = tabs.map { tab in
-                var tab = tab
-                if tab["key"] == nil || tab["key"] is NSNull { tab["key"] = UUID().uuidString }
-                return tab
+    #if !canImport(ZenTermCore)
+        // Schema 1 held SSH host workspaces, which machines replace, and tabs that could lack a key.
+        private static func migratingSchemaOne(_ data: Data) throws -> Data {
+            guard var root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let workspaces = root["workspaces"] as? [[String: Any]]
+            else { throw Unreadable.damaged("schema 1 document has no workspace list") }
+            let local = workspaces.filter { $0["host"] == nil || $0["host"] is NSNull }
+            if local.count < workspaces.count {
+                Log.info(
+                    "layout migration drops \(workspaces.count - local.count) SSH host workspaces", category: .workspace
+                )
             }
-            return workspace
+            root["schema"] = pagelessSchema
+            root["workspaces"] = local.map { workspace in
+                var workspace = workspace
+                workspace["host"] = nil
+                guard let tabs = workspace["tabs"] as? [[String: Any]] else { return workspace }
+                workspace["tabs"] = tabs.map { tab in
+                    var tab = tab
+                    if tab["key"] == nil || tab["key"] is NSNull { tab["key"] = UUID().uuidString }
+                    return tab
+                }
+                return workspace
+            }
+            return try JSONSerialization.data(withJSONObject: root)
         }
-        return try JSONSerialization.data(withJSONObject: root)
-    }
 
-    private var problem: String? {
-        for workspace in workspaces {
-            if workspace.tabs.isEmpty { return "workspace \(workspace.key) has no tabs" }
-            if workspace.tabs.contains(where: { !$0.panes.ratiosAreInRange }) {
-                return "workspace \(workspace.key) has a split ratio outside 0 to 1"
+        private var problem: String? {
+            for workspace in workspaces {
+                if workspace.tabs.isEmpty { return "workspace \(workspace.key) has no tabs" }
+                if workspace.tabs.contains(where: { !$0.panes.ratiosAreInRange }) {
+                    return "workspace \(workspace.key) has a split ratio outside 0 to 1"
+                }
             }
+            let keys = workspaces.map(\.key)
+            return Set(keys).count == keys.count ? nil : "two workspaces share a key"
         }
-        let keys = workspaces.map(\.key)
-        return Set(keys).count == keys.count ? nil : "two workspaces share a key"
-    }
+    #endif
 }
 
 extension LayoutDocument.Pane: Codable {

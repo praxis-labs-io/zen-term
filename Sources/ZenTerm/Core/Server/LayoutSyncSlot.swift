@@ -69,7 +69,8 @@ final class LayoutSyncSlot {
         defer { isSaving = false }
         if version == nil { try await reread() }
         for attempt in 0...LayoutDocument.writeRetries {
-            let document = merging(capture).limitingPageSessionStateBytes(to: Self.pageSessionStateBudget)
+            let document = await merging(capture).limitingPageSessionStateBytes(to: Self.pageSessionStateBudget)
+            guard !isRetired else { throw CancellationError() }
             do {
                 let (saved, json, written) = try await writeLayout(document)
                 version = written
@@ -132,9 +133,16 @@ final class LayoutSyncSlot {
         isRetired = true
     }
 
-    private func merging(_ capture: LayoutDocument) -> LayoutDocument {
+    private func merging(_ capture: LayoutDocument) async -> LayoutDocument {
         guard let stored, let base, stored != base else { return capture }
-        return LayoutMerge.merged(base: base, mine: capture, stored: stored)
+        return await Self.merged(base: base, mine: capture, stored: stored)
+    }
+
+    @concurrent
+    private static func merged(base: LayoutDocument, mine: LayoutDocument, stored: LayoutDocument) async
+        -> LayoutDocument
+    {
+        LayoutMerge.merged(base: base, mine: mine, stored: stored)
     }
 
     // The write already landed, so only a newer document stops the save; a failed read is retried by the next event.

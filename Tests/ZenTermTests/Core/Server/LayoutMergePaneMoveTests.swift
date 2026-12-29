@@ -372,4 +372,32 @@ struct LayoutMergePaneMoveTests {
 
         #expect(Self.merged(base: [base], mine: [mine], stored: [stored]) == [stored])
     }
+
+    @Test func aHandbackFromAReopenedTabKeepsAFloatAddedToIt_inEitherWriteOrder() {
+        let reopened = Self.tab(Self.leaf("t1"))
+        let orig = Self.tab(Self.row("t0", "t1"))
+        let base = Self.workspace("/a", [reopened])
+        let addedFloat = Self.holding(base, [Self.showing(reopened, Self.leaf("t1"), floats: [Self.float("t2")])])
+        let handedBack = Self.holding(base, [orig])
+
+        for (mine, stored) in [(addedFloat, handedBack), (handedBack, addedFloat)] {
+            let merged = Self.merged(base: [base], mine: [mine], stored: [stored])
+
+            #expect(Self.places(of: "t1", in: merged) == [orig.key])
+            #expect(Self.tiled(in: merged) == ["t0", "t1", "t2"])
+        }
+    }
+
+    @Test func aConcurrentReopenWithAFloatAndALateSaveKeepBothPanesAndHoldTheTerminalOnce() {
+        let reopened = Self.tab(Self.leaf("t1"), floats: [Self.float("t2")])
+        let orig = Self.tab(Self.row("t0", "t1"))
+        let base = Self.workspace("/a", [])
+        let mine = Self.holding(base, [reopened])
+        let stored = Self.holding(base, [orig])
+
+        let merged = Self.merged(base: [base], mine: [mine], stored: [stored])
+
+        #expect(Self.places(of: "t1", in: merged) == [orig.key])
+        #expect(Self.tiled(in: merged) == ["t0", "t1", "t2"])
+    }
 }
