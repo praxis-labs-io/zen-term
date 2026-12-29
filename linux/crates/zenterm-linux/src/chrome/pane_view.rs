@@ -1,6 +1,8 @@
 use super::{
+    attention::Update,
+    dnd::{self, Payload},
     state::{Page, Slot},
-    window::{Window, button},
+    window::{Window, button, dot},
 };
 use gtk4::{Orientation::Horizontal, Orientation::Vertical, prelude::*};
 use std::rc::Rc;
@@ -13,16 +15,25 @@ pub trait PaneHost {
         id: i64,
         terminal: &Terminal,
         title: &gtk4::Label,
+        status: Box<dyn Fn(Update)>,
     ) -> Result<GhosttyWidget, String>;
     fn action(&self, id: i64, widget: &GhosttyWidget, action: KeyAction);
 }
 
 pub struct Preview;
 impl PaneHost for Preview {
-    fn mount(&self, _: i64, _: &Terminal, title: &gtk4::Label) -> Result<GhosttyWidget, String> {
+    fn mount(
+        &self,
+        _: i64,
+        _: &Terminal,
+        title: &gtk4::Label,
+        status: Box<dyn Fn(Update)>,
+    ) -> Result<GhosttyWidget, String> {
         let title = title.clone();
         let widget = GhosttyWidget::new(move |event| {
-            if let Event::Title(text) = event {
+            if let Some(update) = Update::surface(&event) {
+                status(update)
+            } else if let Event::Title(text) = event {
                 title.set_text(&text)
             }
         })?;
@@ -62,8 +73,10 @@ pub struct PaneView {
     pub id: i64,
     pub card: gtk4::Box,
     pub widget: GhosttyWidget,
+    pub dot: gtk4::Box,
     header: gtk4::Box,
     split: gtk4::Box,
+    hide: gtk4::Button,
     zoom: gtk4::Button,
 }
 impl PaneView {
@@ -78,6 +91,9 @@ impl PaneView {
         }
         let header = gtk4::Box::new(Horizontal, 2);
         header.add_css_class("header");
+        dnd::source(ui, &header, Payload::Pane(id));
+        let dot = dot();
+        header.append(&dot);
         let title = gtk4::Label::new(Some("Terminal"));
         title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         let subtitle = gtk4::Label::new(terminal.cwd.as_deref());
@@ -95,14 +111,19 @@ impl PaneView {
         split.append(&command("◫", "Split vertically", C::SplitVertical));
         split.append(&command("⬒", "Split horizontally", C::SplitHorizontal));
         header.append(&split);
-        if let Some(slot) = slot {
-            header.append(&button(ui, "−", "Hide", move |ui| ui.toggle(slot)))
-        }
+        let hide = button(ui, "−", "Hide", move |ui| ui.hide(id));
+        header.append(&hide);
         let zoom = command("⛶", "Toggle Focus Mode", C::ToggleFocusMode);
         header.append(&zoom);
         header.append(&command("×", "Close pane", C::ClosePane));
         card.append(&header);
-        let widget = ui.host.mount(id, terminal, &title)?;
+        let weak = Rc::downgrade(ui);
+        let status = move |update| {
+            if let Some(ui) = weak.upgrade() {
+                ui.status(id, update)
+            }
+        };
+        let widget = ui.host.mount(id, terminal, &title, Box::new(status))?;
         widget.set_vexpand(true);
         widget.set_hexpand(true);
         card.append(&widget);
@@ -119,8 +140,10 @@ impl PaneView {
             id,
             card,
             widget,
+            dot,
             header,
             split,
+            hide,
             zoom,
         })
     }
@@ -129,6 +152,7 @@ impl PaneView {
         self.card.set_visible(page.visible(self.id));
         self.header.set_visible(headers);
         self.split.set_visible(slot.is_none() && !page.zoom);
+        self.hide.set_visible(slot.is_some());
         self.zoom
             .set_visible(slot != Some(Slot::Scratch) && (page.zoom || page.shared()));
         if page.shared() && page.focus == self.id && slot != Some(Slot::Scratch) {

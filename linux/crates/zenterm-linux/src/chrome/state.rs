@@ -21,9 +21,9 @@ impl Slot {
 }
 
 #[derive(Default)]
-struct Ids(i64);
+pub(super) struct Ids(i64);
 impl Ids {
-    fn next(&mut self) -> i64 {
+    pub(super) fn next(&mut self) -> i64 {
         self.0 += 1;
         self.0
     }
@@ -319,7 +319,7 @@ pub struct Shell {
     pub config: GeneralConfig,
     pub theme: ChromeTheme,
     pub keymap: Keymap,
-    ids: Ids,
+    pub(super) ids: Ids,
     folder: String,
     core: Option<String>,
 }
@@ -410,6 +410,36 @@ impl Shell {
     pub fn page_mut(&mut self) -> &mut Page {
         let s = &mut self.spaces[self.selected];
         s.pages.get_mut(&s.active()).unwrap()
+    }
+    pub fn pane_at(&self, address: &str) -> Option<i64> {
+        let mut pages = self.spaces.iter().flat_map(|space| space.pages.values());
+        pages.find_map(|page| {
+            let mut terminals = page.terminals.iter();
+            terminals.find_map(|(&id, t)| (t.terminal.as_deref() == Some(address)).then_some(id))
+        })
+    }
+    pub fn holds(&self, pane: i64) -> bool {
+        let mut pages = self.spaces.iter().flat_map(|space| space.pages.values());
+        pages.any(|page| page.terminals.contains_key(&pane))
+    }
+    pub fn reveal(&mut self, pane: i64) -> bool {
+        let found = self.spaces.iter().enumerate().find_map(|(index, space)| {
+            let mut pages = space.pages.iter();
+            pages
+                .find_map(|(&tab, page)| page.terminals.contains_key(&pane).then_some((index, tab)))
+        });
+        let Some((index, tab)) = found else {
+            return false;
+        };
+        self.selected = index;
+        self.spaces[index].tabs.select(tab);
+        let page = self.page_mut();
+        if let Some(slot) = page.slot(pane) {
+            page.shown[slot as usize] = true
+        }
+        page.zoom &= page.focus == pane;
+        page.focus(pane);
+        true
     }
     pub fn rename(&mut self, workspace: bool, text: &str) {
         let name = LayoutDocument::given_name(text);
