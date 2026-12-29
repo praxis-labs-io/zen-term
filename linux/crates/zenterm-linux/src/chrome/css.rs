@@ -1,6 +1,6 @@
 use zenterm_core::theme::{ChromeTheme, FillLevel, InkLevel, Rgb, StructuralFill, blend};
 
-// `ChromeTheme.badgeTint` and `inkBoost` on the Mac, which zenterm-core does not export yet.
+// `ChromeTheme.badgeTint` and `inkBoost` on the Mac, which zenterm-core does not export.
 const BADGE_TINT: f64 = 0.15 * 1.15;
 
 fn tint(role: Rgb) -> String {

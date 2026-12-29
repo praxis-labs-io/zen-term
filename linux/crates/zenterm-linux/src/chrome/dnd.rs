@@ -1,6 +1,7 @@
 // What a dragged pane or tab lands on, how its drop rearranges the layout, and the GTK sources and targets for both.
 
 use super::{
+    split_view,
     state::{GAP, Page, Shell, Slot},
     window::Window,
 };
@@ -237,7 +238,8 @@ impl Shell {
             return false;
         };
         let source = space.pages.get_mut(&from).unwrap();
-        if !source.draggable(pane) {
+        let alone = source.tree.contains(pane) && source.tree.closing(pane).is_none();
+        if !source.draggable(pane) || (alone && source.terminals.len() > 1) {
             return false;
         }
         let emptied = if let Some(slot) = source.slot(pane) {
@@ -358,7 +360,14 @@ impl Window {
 
     pub fn send(self: &Rc<Self>, pane: i64, tab: i64) -> bool {
         let from = self.shell.borrow().space().active();
-        let canvas = self.rect();
+        let size = match self.views.borrow().get(&from) {
+            Some(view) => view.size(),
+            None => return false,
+        };
+        let canvas = match self.shell.borrow().space().pages.get(&tab) {
+            Some(page) => split_view::canvas(page, size),
+            None => return false,
+        };
         if !self.shell.borrow_mut().send(pane, tab, canvas) {
             return false;
         }

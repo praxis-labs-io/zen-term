@@ -91,6 +91,10 @@ impl Layout {
     }
 }
 
+pub fn canvas(page: &Page, size: PaneSize) -> PaneRect {
+    Layout::from(page).canvas(size.width, size.height)
+}
+
 pub struct SplitView {
     pub root: gtk4::Overlay,
     pub panes: HashMap<i64, PaneView>,

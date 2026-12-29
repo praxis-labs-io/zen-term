@@ -558,6 +558,11 @@ fn a_pane_dropped_on_a_tab_moves_there_with_its_terminal() {
     assert_eq!(s.pane_at("t2"), None);
 
     run(&mut s, C::PrevTab);
+    run(&mut s, C::ToggleRightDrawer);
+    let drawer = s.page().focus;
+    assert!(!s.send(first, away, rect()));
+    assert!(s.space().pages[&home].terminals.contains_key(&drawer));
+    run(&mut s, C::ClosePane);
     assert!(s.send(first, away, rect()));
     assert_eq!(s.space().tabs.order(), [away]);
     assert!(!s.space().pages.contains_key(&home));

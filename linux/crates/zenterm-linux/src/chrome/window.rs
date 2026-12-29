@@ -547,7 +547,13 @@ impl Window {
         let shown = change.shown;
         self.signal(change);
         if shown {
-            self.marks()
+            return self.marks();
+        }
+        let caption = self.attention.borrow().caption(pane);
+        for view in self.views.borrow().values() {
+            if let Some(view) = view.panes.get(&pane) {
+                view.dot.set_tooltip_text(caption.as_deref())
+            }
         }
     }
     pub fn server_status(&self, address: &str, update: Update) {
