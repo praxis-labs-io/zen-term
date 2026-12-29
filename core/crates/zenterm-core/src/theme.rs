@@ -360,21 +360,151 @@ impl FillLevel {
     }
 }
 
-/// A structural fill: an edge or a rule, outside the interactive tiers.
+/// A structural fill: an edge, a rule or a quiet group surface, outside the interactive tiers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StructuralFill {
+    SettingsGroup,
     Hairline,
     Border,
     Divider,
+    /// Heavier than `Border`: it has to contain an arbitrary color, and a black slot vanishes on the list card.
+    SwatchRing,
 }
 
 impl StructuralFill {
     pub const fn alpha(self) -> f64 {
         match self {
+            Self::SettingsGroup => 0.035,
             Self::Hairline => 0.08,
             Self::Border => 0.10,
-            Self::Divider => 0.15,
+            Self::Divider | Self::SwatchRing => 0.15,
         }
+    }
+}
+
+/// A float's elevation, `FloatShadow.Tier` on the Mac.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ShadowTier {
+    Overlay,
+    Float,
+    Modal,
+}
+
+impl ShadowTier {
+    pub const ALL: [ShadowTier; 3] = [Self::Overlay, Self::Float, Self::Modal];
+
+    /// The L* step a dark theme's shadow darkens its background by.
+    pub const fn darkening(self) -> f64 {
+        match self {
+            Self::Overlay => 7.0,
+            Self::Float => 12.0,
+            Self::Modal => 18.0,
+        }
+    }
+
+    /// The L* step the tier's raised fill lifts above the window.
+    pub const fn lightening(self) -> f64 {
+        match self {
+            Self::Overlay => 7.0,
+            Self::Float => 5.0,
+            Self::Modal => 3.0,
+        }
+    }
+
+    /// The most a shadow's alpha takes: past it a dark theme shows a halo, and the 1px edge carries the depth.
+    pub const fn max_alpha(self) -> f64 {
+        match self {
+            Self::Overlay => 0.18,
+            Self::Float => 0.30,
+            Self::Modal => 0.38,
+        }
+    }
+
+    pub const fn blur(self) -> f64 {
+        match self {
+            Self::Overlay => 4.0,
+            Self::Float => 8.0,
+            Self::Modal => 12.0,
+        }
+    }
+
+    /// How far the shadow falls below its card on a dark theme.
+    pub const fn drop(self) -> f64 {
+        match self {
+            Self::Overlay => 2.0,
+            Self::Float => 3.0,
+            Self::Modal => 4.0,
+        }
+    }
+
+    /// How far a dark theme's shadow paints past its card: a blur radius describes the falloff, not the extent.
+    pub const fn reach(self) -> f64 {
+        3.0 * self.blur()
+    }
+
+    /// The L* step a light theme's shadow darkens its background by.
+    pub const fn light_darkening(self) -> f64 {
+        match self {
+            Self::Overlay => 11.0,
+            Self::Float => 13.0,
+            Self::Modal => 17.5,
+        }
+    }
+
+    pub const fn light_blur(self) -> f64 {
+        match self {
+            Self::Overlay => 10.0,
+            Self::Float => 20.0,
+            Self::Modal => 30.0,
+        }
+    }
+
+    pub const fn light_drop(self) -> f64 {
+        match self {
+            Self::Overlay => 4.0,
+            Self::Float => 8.0,
+            Self::Modal => 12.0,
+        }
+    }
+
+    const fn index(self) -> usize {
+        self as usize
+    }
+}
+
+/// A float's cast shadow on one theme: black at a solved alpha, blurred and dropped below the card.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FloatShadow {
+    pub color: Rgba,
+    pub blur: f64,
+    pub drop: f64,
+}
+
+impl FloatShadow {
+    // `CGContext` blur renders at half the `NSShadow` scale.
+    pub const CONTEXT_BLUR_SCALE: f64 = 2.0;
+
+    /// The tier's blur and drop on `background`: a light window shows a shadow whole, so it casts wide and low.
+    pub fn cast(tier: ShadowTier, background: Rgb) -> (f64, f64) {
+        if background.is_dark() {
+            (tier.blur(), tier.drop())
+        } else {
+            (tier.light_blur(), tier.light_drop())
+        }
+    }
+
+    /// The room around a card that its shadow is drawn into on `background`.
+    pub fn room(tier: ShadowTier, background: Rgb) -> f64 {
+        if background.is_dark() {
+            tier.reach()
+        } else {
+            tier.light_blur() * Self::CONTEXT_BLUR_SCALE + tier.light_drop()
+        }
+    }
+
+    /// `0 {drop}px {blur}px rgba(...)`, a CSS `box-shadow`.
+    pub fn css(self) -> String {
+        format!("0 {}px {}px {}", self.drop, self.blur, self.color.css())
     }
 }
 
@@ -399,38 +529,64 @@ pub struct ChromeTheme {
     pub is_dark: bool,
     pub fill_scale: f64,
     pub state_fill_scale: f64,
+    pub overlay_shadow_alpha: f64,
+    pub float_shadow_alpha: f64,
+    pub modal_shadow_alpha: f64,
+    pub overlay_raised: Rgb,
+    pub float_raised: Rgb,
+    pub modal_raised: Rgb,
+    /// A process chip's neutral tile, a step above the floats.
+    pub chip_raised: Rgb,
+    /// Every ANSI slot by its index, deepened for a solid chip's tile.
+    pub deepened_hues: [Rgb; 16],
+    pub deepened_warning: Rgb,
     pub faint_ink_alpha: f64,
     pub muted_ink_alpha: f64,
     pub subtle_ink_alpha: f64,
 }
 
-// Lifts fills only; above `1 / INK_BOOST` a level clamps to opaque.
-const INK_BOOST: f64 = 1.15;
 // L* a light window's shell sits below its panes, so a pane reads as a sheet lying on it.
 const FRAME_SHADE: f64 = 3.0;
 const LIGHT_STATE_FILL: f64 = 0.7;
-// The Mac's `FloatShadow.Tier.float` lift, darkening and alpha cap, and `ChromeThemeDeriver.inkClearance`.
-const FLOAT_LIFT: f64 = 5.0;
-const FLOAT_DARKENING: f64 = 12.0;
-const FLOAT_LIGHT_DARKENING: f64 = 13.0;
-const FLOAT_SHADOW_CAP: f64 = 0.30;
+// Ink is the foreground at an alpha, so a dark float lifts at most this share of the way toward it.
 const INK_CLEARANCE: f64 = 0.5;
+// A process chip with no brand stands a step above the floats, so it reads as an object on the bar.
+const CHIP_LIGHTENING: f64 = 12.0;
 // A fixed anchor, not the catalog's median, so adding a theme doesn't re-weight the others.
 const REFERENCE_SEPARATION: f64 = 0.714;
 
 impl ChromeTheme {
+    /// Lifts fills and tints only; above `1 / INK_BOOST` a level clamps to opaque.
+    pub const INK_BOOST: f64 = 1.15;
+    /// WCAG contrast with the window shell past which a fill reads as a shape with no edge drawn.
+    pub const UNEDGED_CONTRAST: f64 = 1.5;
+    /// A Markdown page's paragraph ink, a step under its headings.
+    pub const READING_INK_ALPHA: f64 = 0.85;
+    pub const BADGE_TINT: f64 = 0.15;
+    pub const CALLOUT_TINT: f64 = 0.10;
+    pub const FLASH_TINT: f64 = 0.5;
+    /// A layer opacity, not a fill: the pane's own background laid over it while a float is up.
+    pub const PANE_VEIL: f64 = 0.5;
+    /// The window background laid over each folded toast behind the front one, deepest last.
+    pub const TOAST_RECESSION: [f64; 2] = [0.25, 0.55];
+    /// Above the hover level: blended into an opaque accent, that level steps half as far as a neutral hover.
+    pub const PRIMARY_HOVER_BLEND: f64 = 0.20;
+
     /// Derives every role from `terminal`; `accent` defaults to [`AccentSlot::THEME_DEFAULT`].
     pub fn derive(terminal: &TerminalTheme, accent: Option<AccentSlot>) -> Self {
         let accent_slot = accent.unwrap_or(AccentSlot::THEME_DEFAULT);
         let accent = accent_slot.color(terminal);
+        let warning = AccentSlot::Yellow.color(terminal);
         let frame = frame(terminal);
         let is_dark = terminal.background.is_dark();
+        let shadow = |tier| shadow_alpha(terminal.background, tier);
+        let raised = |tier: ShadowTier| raised_fill(terminal, tier.lightening());
         Self {
             background: terminal.background,
             frame,
             foreground: terminal.foreground,
             info: AccentSlot::Blue.color(terminal),
-            warning: AccentSlot::Yellow.color(terminal),
+            warning,
             destructive: AccentSlot::Red.color(terminal),
             positive: AccentSlot::Green.color(terminal),
             accent,
@@ -443,6 +599,15 @@ impl ChromeTheme {
             is_dark,
             fill_scale: fill_scale(terminal),
             state_fill_scale: if is_dark { 1.0 } else { LIGHT_STATE_FILL },
+            overlay_shadow_alpha: shadow(ShadowTier::Overlay),
+            float_shadow_alpha: shadow(ShadowTier::Float),
+            modal_shadow_alpha: shadow(ShadowTier::Modal),
+            overlay_raised: raised(ShadowTier::Overlay),
+            float_raised: raised(ShadowTier::Float),
+            modal_raised: raised(ShadowTier::Modal),
+            chip_raised: raised_fill(terminal, CHIP_LIGHTENING),
+            deepened_hues: terminal.palette.map(deepened),
+            deepened_warning: deepened(warning),
             faint_ink_alpha: ink_alpha(InkLevel::Faint, terminal, frame),
             muted_ink_alpha: ink_alpha(InkLevel::Muted, terminal, frame),
             subtle_ink_alpha: ink_alpha(InkLevel::Subtle, terminal, frame),
@@ -462,78 +627,172 @@ impl ChromeTheme {
         self.foreground.with_alpha(self.ink_alpha(level))
     }
 
+    pub fn reading_ink(&self) -> Rgba {
+        self.foreground.with_alpha(Self::READING_INK_ALPHA)
+    }
+
+    /// The neutral ring a focused control or field wears.
+    pub fn focus_ring(&self) -> Rgba {
+        self.ink(InkLevel::Muted)
+    }
+
     pub fn fill(&self, level: FillLevel) -> Rgba {
         self.fill_alpha(level.alpha() * self.state_fill_scale)
+    }
+
+    /// `level` laid over `base` as one fill, as a focused current row takes hover over active.
+    pub fn fill_over(&self, level: FillLevel, base: FillLevel) -> Rgba {
+        let top = self.fill(level).alpha;
+        self.foreground
+            .with_alpha(top + self.fill(base).alpha * (1.0 - top))
     }
 
     pub fn structural(&self, fill: StructuralFill) -> Rgba {
         self.fill_alpha(fill.alpha())
     }
 
-    /// The fill of a float card, `FloatShadow.Tier.float` on the Mac: the background lifted toward the foreground on a dark theme and toward white on a light one.
-    pub fn float_raised(&self) -> Rgb {
-        let background = self.background;
-        let toward = if self.is_dark {
-            self.foreground
-        } else {
-            Rgb::WHITE
-        };
-        let base = lightness(background);
-        let available = lightness(toward) - base;
-        if available <= 0.0 {
-            return background;
-        }
-        let ceiling = if self.is_dark {
-            available * INK_CLEARANCE
-        } else {
-            available
-        };
-        let goal = FLOAT_LIFT.min(ceiling);
-        if available <= goal {
-            return toward;
-        }
-        let (mut low, mut high) = (0.0, 1.0);
-        for _ in 0..40 {
-            let mid = (low + high) / 2.0;
-            if lightness(blend(toward, background, mid)) - base < goal {
-                low = mid;
-            } else {
-                high = mid;
-            }
-        }
-        blend(toward, background, high)
-    }
-
-    /// The black shadow's alpha under a float card, solved so it darkens the background by a fixed L* step.
-    pub fn float_shadow_alpha(&self) -> f64 {
-        let goal = if self.is_dark {
-            FLOAT_DARKENING
-        } else {
-            FLOAT_LIGHT_DARKENING
-        };
-        let base = lightness(self.background);
-        let darkening =
-            |alpha: f64| base - luminance_lightness(shaded_luminance(self.background, 1.0 - alpha));
-        if darkening(FLOAT_SHADOW_CAP) < goal {
-            return FLOAT_SHADOW_CAP;
-        }
-        let (mut low, mut high) = (0.0, FLOAT_SHADOW_CAP);
-        for _ in 0..60 {
-            let mid = (low + high) / 2.0;
-            if darkening(mid) < goal {
-                low = mid;
-            } else {
-                high = mid;
-            }
-        }
-        high
-    }
-
     /// The foreground at `alpha`, scaled by the theme's separation and clamped to opaque.
     pub fn fill_alpha(&self, alpha: f64) -> Rgba {
         self.foreground
-            .with_alpha((alpha * INK_BOOST * self.fill_scale).min(1.0))
+            .with_alpha((alpha * Self::INK_BOOST * self.fill_scale).min(1.0))
     }
+
+    /// `role` at `alpha` behind text, outside the fill scale: never beside a sibling [`ChromeTheme::fill`].
+    pub fn tint(&self, role: Rgb, alpha: f64) -> Rgba {
+        role.with_alpha((alpha * Self::INK_BOOST).min(1.0))
+    }
+
+    /// `tint` laid over `base` as one color, for a surface whose own base may be see-through.
+    pub fn surface(tint: Rgba, base: Rgba) -> Rgba {
+        let (ta, ba) = (tint.alpha, base.alpha);
+        let alpha = ta + ba * (1.0 - ta);
+        if alpha <= 0.0 {
+            return Rgb::BLACK.with_alpha(0.0);
+        }
+        let channel = |t: u8, b: u8| {
+            ((f64::from(t) * ta + f64::from(b) * ba * (1.0 - ta)) / alpha).round() as u8
+        };
+        let (t, b) = (tint.color, base.color);
+        Rgb::new(channel(t.r, b.r), channel(t.g, b.g), channel(t.b, b.b)).with_alpha(alpha)
+    }
+
+    pub fn raised(&self, tier: ShadowTier) -> Rgb {
+        [self.overlay_raised, self.float_raised, self.modal_raised][tier.index()]
+    }
+
+    pub fn shadow_alpha(&self, tier: ShadowTier) -> f64 {
+        [
+            self.overlay_shadow_alpha,
+            self.float_shadow_alpha,
+            self.modal_shadow_alpha,
+        ][tier.index()]
+    }
+
+    pub fn shadow(&self, tier: ShadowTier) -> FloatShadow {
+        let (blur, drop) = FloatShadow::cast(tier, self.background);
+        FloatShadow {
+            color: Rgb::BLACK.with_alpha(self.shadow_alpha(tier)),
+            blur,
+            drop,
+        }
+    }
+
+    /// A solid chip's tile for `slot`: its hue deepened until [`WHITE_GLYPH`] holds [`SOLID_GLYPH_CONTRAST`].
+    pub fn deepened(&self, slot: AccentSlot) -> Rgb {
+        self.deepened_hues[slot.ansi_index()]
+    }
+
+    /// Whether `fill` holds [`ChromeTheme::UNEDGED_CONTRAST`] against the window shell, so it needs no edge.
+    pub fn stands_off_shell(&self, fill: Rgb) -> bool {
+        contrast_ratio(fill, self.frame) >= Self::UNEDGED_CONTRAST
+    }
+}
+
+/// The solid icon style's glyph, the same on every theme.
+pub const WHITE_GLYPH: Rgb = Rgb::WHITE;
+/// WCAG AA's floor for body text: a solid chip's white icon holds it against its tile.
+pub const SOLID_GLYPH_CONTRAST: f64 = 4.5;
+
+/// `hue` blended toward black in 1% steps until [`WHITE_GLYPH`] reaches [`SOLID_GLYPH_CONTRAST`] on it.
+pub fn deepened(hue: Rgb) -> Rgb {
+    shifted(hue, Rgb::BLACK, WHITE_GLYPH)
+}
+
+fn shifted(hue: Rgb, pole: Rgb, surface: Rgb) -> Rgb {
+    if contrast_ratio(hue, surface) >= SOLID_GLYPH_CONTRAST {
+        return hue;
+    }
+    let (mut low, mut high) = (1, 100);
+    while low < high {
+        let mid = (low + high) / 2;
+        if contrast_ratio(blend(pole, hue, f64::from(mid) / 100.0), surface) < SOLID_GLYPH_CONTRAST
+        {
+            low = mid + 1;
+        } else {
+            high = mid;
+        }
+    }
+    blend(pole, hue, f64::from(low) / 100.0)
+}
+
+fn raised_fill(terminal: &TerminalTheme, steps: f64) -> Rgb {
+    let background = terminal.background;
+    let dark = background.is_dark();
+    let toward = if dark {
+        terminal.foreground
+    } else {
+        Rgb::WHITE
+    };
+    let base = lightness(background);
+    let available = lightness(toward) - base;
+    if available <= 0.0 {
+        return background;
+    }
+    let ceiling = if dark {
+        available * INK_CLEARANCE
+    } else {
+        available
+    };
+    let goal = steps.min(ceiling);
+    if available <= goal {
+        return toward;
+    }
+    let (mut low, mut high) = (0.0, 1.0);
+    for _ in 0..40 {
+        let mid = (low + high) / 2.0;
+        if lightness(blend(toward, background, mid)) - base < goal {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    blend(toward, background, high)
+}
+
+// The black shadow's alpha under a card, solved so it darkens the background by the tier's L* step.
+fn shadow_alpha(background: Rgb, tier: ShadowTier) -> f64 {
+    let cap = tier.max_alpha();
+    let goal = if background.is_dark() {
+        tier.darkening()
+    } else {
+        tier.light_darkening()
+    };
+    let base = lightness(background);
+    let darkening =
+        |alpha: f64| base - luminance_lightness(shaded_luminance(background, 1.0 - alpha));
+    if darkening(cap) < goal {
+        return cap;
+    }
+    let (mut low, mut high) = (0.0, cap);
+    for _ in 0..60 {
+        let mid = (low + high) / 2.0;
+        if darkening(mid) < goal {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    high
 }
 
 fn frame(terminal: &TerminalTheme) -> Rgb {
@@ -853,7 +1112,7 @@ mod tests {
             assert_eq!(chrome.fill(FillLevel::Rest).color, chrome.foreground);
         }
         let ink = ChromeTheme::derive(&TerminalTheme::zen_ink(), None);
-        let expected = FillLevel::Hover.alpha() * INK_BOOST * ink.fill_scale;
+        let expected = FillLevel::Hover.alpha() * ChromeTheme::INK_BOOST * ink.fill_scale;
         assert!((ink.fill(FillLevel::Hover).alpha - expected).abs() < 1e-12);
     }
 
@@ -881,32 +1140,193 @@ mod tests {
     }
 
     #[test]
-    fn the_float_shadow_solve_matches_the_mac_calibration() {
-        for (background, alpha) in [
-            ("#faf4ed", 0.1505),
-            ("#8c8fa1", 0.2303),
-            ("#2e3440", 0.30),
-            ("#080808", 0.30),
+    fn the_shadow_solve_matches_the_mac_calibration() {
+        for (background, overlay, float, modal) in [
+            ("#faf4ed", 0.1276, 0.1505, 0.2015),
+            ("#8c8fa1", 0.18, 0.2303, 0.3074),
+            ("#2e3440", 0.18, 0.30, 0.38),
+            ("#080808", 0.18, 0.30, 0.38),
         ] {
             let mut theme = TerminalTheme::zen_ink();
             theme.background = hex(background);
-            let solved = ChromeTheme::derive(&theme, None).float_shadow_alpha();
-            assert!((solved - alpha).abs() < 0.0005, "{background}: {solved}");
+            let chrome = ChromeTheme::derive(&theme, None);
+            for (tier, alpha) in ShadowTier::ALL.into_iter().zip([overlay, float, modal]) {
+                let solved = chrome.shadow_alpha(tier);
+                assert!(
+                    (solved - alpha).abs() < 0.0005,
+                    "{background} {tier:?}: {solved}"
+                );
+            }
         }
     }
 
     #[test]
-    fn a_float_lifts_off_its_background_on_the_same_side_of_dark() {
+    fn the_raised_fills_and_shadows_match_the_mac_on_both_zen_themes() {
+        let ink = ChromeTheme::derive(&TerminalTheme::zen_ink(), None);
+        let paper = ChromeTheme::derive(&TerminalTheme::zen_paper(), None);
+        let raised = |chrome: &ChromeTheme| ShadowTier::ALL.map(|tier| chrome.raised(tier).hex());
+        assert_eq!(raised(&ink), ["#191d24", "#151920", "#11151c"]);
+        assert_eq!(raised(&paper), ["#ffffff", "#ffffff", "#fefefd"]);
+        assert_eq!(ink.chip_raised, hex("#24272f"));
+        assert_eq!(paper.chip_raised, hex("#ffffff"));
+        assert_eq!(paper.frame, hex("#edece9"));
+        let alphas = |chrome: &ChromeTheme| ShadowTier::ALL.map(|tier| chrome.shadow_alpha(tier));
+        assert_eq!(alphas(&ink), [0.18, 0.30, 0.38]);
+        for (solved, mac) in alphas(&paper)
+            .into_iter()
+            .zip([0.127587, 0.150426, 0.201393])
+        {
+            assert!((solved - mac).abs() < 1e-6, "{solved}");
+        }
+    }
+
+    #[test]
+    fn a_shadow_casts_by_the_side_of_dark_its_theme_is_on() {
+        let ink = ChromeTheme::derive(&TerminalTheme::zen_ink(), None);
+        let paper = ChromeTheme::derive(&TerminalTheme::zen_paper(), None);
+        assert_eq!(
+            ShadowTier::ALL.map(|tier| FloatShadow::cast(tier, ink.background)),
+            [(4.0, 2.0), (8.0, 3.0), (12.0, 4.0)]
+        );
+        assert_eq!(
+            ShadowTier::ALL.map(|tier| FloatShadow::cast(tier, paper.background)),
+            [(10.0, 4.0), (20.0, 8.0), (30.0, 12.0)]
+        );
+        assert_eq!(
+            ShadowTier::ALL.map(|tier| FloatShadow::room(tier, ink.background)),
+            [12.0, 24.0, 36.0]
+        );
+        assert_eq!(
+            ShadowTier::ALL.map(|tier| FloatShadow::room(tier, paper.background)),
+            [24.0, 48.0, 72.0]
+        );
+        assert_eq!(
+            ink.shadow(ShadowTier::Float).css(),
+            "0 3px 8px rgba(0, 0, 0, 0.300)"
+        );
+        assert_eq!(
+            paper.shadow(ShadowTier::Float).css(),
+            "0 8px 20px rgba(0, 0, 0, 0.150)"
+        );
+    }
+
+    #[test]
+    fn deepened_tiles_match_the_mac_and_hold_a_white_glyph() {
+        let ink = ChromeTheme::derive(&TerminalTheme::zen_ink(), None);
+        let paper = ChromeTheme::derive(&TerminalTheme::zen_paper(), None);
+        let tiles = |chrome: &ChromeTheme| AccentSlot::ALL.map(|slot| chrome.deepened(slot).hex());
+        assert_eq!(
+            tiles(&ink),
+            [
+                "#161b26", "#ba565e", "#3f8369", "#8b7248", "#5374bf", "#8466ba", "#3a7e8d",
+                "#71767e", "#4a5468", "#ad5f65", "#507f6e", "#857350", "#6075a6", "#816ca3",
+                "#4b7e89", "#747678"
+            ]
+        );
+        assert_eq!(
+            tiles(&paper),
+            [
+                "#767573", "#b5344a", "#0a7355", "#a16b00", "#2f5dd3", "#7a48c6", "#087083",
+                "#565f73", "#667083", "#d02c4a", "#04805e", "#9e6d00", "#2f64f1", "#8a4ae2",
+                "#047b8f", "#0e1422"
+            ]
+        );
+        assert_eq!(ink.deepened_warning, hex("#8b7248"));
+        assert_eq!(paper.deepened_warning, hex("#a16b00"));
+        for chrome in [&ink, &paper] {
+            for tile in chrome
+                .deepened_hues
+                .iter()
+                .chain([&chrome.deepened_warning])
+            {
+                assert!(contrast_ratio(WHITE_GLYPH, *tile) >= SOLID_GLYPH_CONTRAST);
+            }
+        }
+    }
+
+    #[test]
+    fn a_hue_that_holds_a_white_glyph_is_kept_and_a_pale_one_darkens_no_further_than_it_must() {
+        let navy = Rgb::new(20, 40, 120);
+        assert_eq!(deepened(navy), navy);
+        let pale = Rgb::new(240, 200, 120);
+        let tile = deepened(pale);
+        assert!(contrast_ratio(WHITE_GLYPH, tile) >= SOLID_GLYPH_CONTRAST);
+        let step = (0..=100)
+            .find(|&n| blend(Rgb::BLACK, pale, f64::from(n) / 100.0) == tile)
+            .unwrap();
+        let lighter = blend(Rgb::BLACK, pale, f64::from(step - 1) / 100.0);
+        assert!(contrast_ratio(WHITE_GLYPH, lighter) < SOLID_GLYPH_CONTRAST);
+    }
+
+    #[test]
+    fn on_zen_paper_a_brand_hue_stands_off_the_shell_and_a_white_tile_does_not() {
+        let paper = ChromeTheme::derive(&TerminalTheme::zen_paper(), None);
+        assert!(paper.stands_off_shell(hex("#D97757")));
+        assert!(!paper.stands_off_shell(Rgb::WHITE));
+    }
+
+    #[test]
+    fn a_raised_fill_lifts_on_the_same_side_of_dark_and_clamps_at_white() {
         for palette in [TerminalTheme::zen_ink(), TerminalTheme::zen_paper()] {
             let chrome = ChromeTheme::derive(&palette, None);
-            let raised = chrome.float_raised();
-            assert_eq!(raised.is_dark(), chrome.background.is_dark());
-            let lift = lightness(raised) - lightness(chrome.background);
-            assert!(lift > 0.0 && lift < FLOAT_LIFT + 0.5, "{lift}");
+            for tier in ShadowTier::ALL {
+                let raised = chrome.raised(tier);
+                assert_eq!(raised.is_dark(), chrome.background.is_dark());
+                let lift = lightness(raised) - lightness(chrome.background);
+                assert!(
+                    lift > 0.0 && lift < tier.lightening() + 0.5,
+                    "{tier:?} {lift}"
+                );
+            }
         }
         let mut white = TerminalTheme::zen_paper();
         white.background = Rgb::WHITE;
         let chrome = ChromeTheme::derive(&white, None);
-        assert_eq!(chrome.float_raised(), Rgb::WHITE);
+        assert_eq!(chrome.float_raised, Rgb::WHITE);
+        assert_eq!(chrome.chip_raised, Rgb::WHITE);
+    }
+
+    #[test]
+    fn focus_rings_tints_and_stacked_fills_follow_the_mac_formulas() {
+        for palette in [TerminalTheme::zen_ink(), TerminalTheme::zen_paper()] {
+            let chrome = ChromeTheme::derive(&palette, None);
+            assert_eq!(chrome.focus_ring(), chrome.ink(InkLevel::Muted));
+            let badge = chrome.tint(chrome.accent, ChromeTheme::BADGE_TINT);
+            assert_eq!(badge.color, chrome.accent);
+            assert!((badge.alpha - 0.15 * 1.15).abs() < 1e-12);
+            assert_eq!(chrome.tint(chrome.accent, 0.9).alpha, 1.0);
+            let (hover, active) = (
+                chrome.fill(FillLevel::Hover),
+                chrome.fill(FillLevel::Active),
+            );
+            let stacked = chrome.fill_over(FillLevel::Hover, FillLevel::Active);
+            assert_eq!(stacked.color, chrome.foreground);
+            let expected = hover.alpha + active.alpha * (1.0 - hover.alpha);
+            assert!((stacked.alpha - expected).abs() < 1e-12);
+            assert!(stacked.alpha > active.alpha);
+        }
+        let structural = [
+            StructuralFill::SettingsGroup,
+            StructuralFill::Hairline,
+            StructuralFill::Border,
+            StructuralFill::Divider,
+            StructuralFill::SwatchRing,
+        ]
+        .map(StructuralFill::alpha);
+        assert_eq!(structural, [0.035, 0.08, 0.10, 0.15, 0.15]);
+    }
+
+    #[test]
+    fn a_surface_lays_a_tint_over_its_base() {
+        let base = Rgb::WHITE.with_alpha(1.0);
+        let tint = Rgb::new(0, 0, 255).with_alpha(0.5);
+        assert_eq!(
+            ChromeTheme::surface(tint, base),
+            Rgb::new(128, 128, 255).with_alpha(1.0)
+        );
+        let clear = Rgb::BLACK.with_alpha(0.0);
+        assert_eq!(ChromeTheme::surface(clear, clear).alpha, 0.0);
+        let half = ChromeTheme::surface(tint, Rgb::WHITE.with_alpha(0.5));
+        assert!((half.alpha - 0.75).abs() < 1e-12);
     }
 }

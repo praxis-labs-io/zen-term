@@ -1,6 +1,8 @@
 mod chrome;
 mod control;
 #[cfg(test)]
+mod design_lint;
+#[cfg(test)]
 mod icon_outline;
 mod live;
 mod live_host;
