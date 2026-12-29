@@ -37,7 +37,7 @@ zen tab new
 zen workspace open ~/code/app
 ```
 
-Use `zen pane drawer bottom`, `zen pane drawer right`, or `zen pane scratch` to start or reuse the slot in a tab. They require the ZenTerm app and return the terminal address. Pass `--tab <id>` or `--workspace <id>` to pick the tab, and `--focus` to show the pane. Pass a command after `--` only when the slot is empty. A drawer holding a page refuses until that page closes.
+Use `zen pane drawer bottom`, `zen pane drawer right`, or `zen pane scratch` to start or reuse the slot in a tab. They require the ZenTerm app and return the terminal address. Pass `--tab <id>` or `--workspace <id>` to pick the tab, and `--focus` to show the pane. Pass a command after `--` only when the slot is empty. A drawer or Scratch holding a page refuses until that page closes.
 
 ## Close panes
 

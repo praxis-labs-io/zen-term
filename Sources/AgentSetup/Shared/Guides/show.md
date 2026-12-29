@@ -6,6 +6,7 @@ to bottom. Keep answers, short lists and status in chat.
 
 ```sh
 zen pane open ./spec.md --drawer right --name spec                      # a spec, tracker or notes, in the right drawer
+zen pane open ./fixes.md --scratch --name fixes                          # kept out of sight in Scratch
 zen pane open ./preview.html --split right --width 440pt --name preview # a live preview or review beside you
 zen pane navigate preview --reload                                      # reload a page that is not a file
 ```
@@ -77,6 +78,10 @@ zen help page new                             # the templates, one line each
     when `zen list` shows no right drawer in your tab, an idle shell there, or
     a page of yours, which the new address replaces. Never pass `--force`,
     which ends the program the drawer runs, unless the user asked for that.
+  - `--scratch` when the user asks for Scratch, or for a page kept out of sight
+    until they open it. Scratch covers the tab and holds one pane, a shell or a
+    page, by the drawer's rules for what a page replaces, refuses and what
+    `--force` ends. The page opens hidden, so say it is in Scratch.
   - `--float` for short-lived pages blocking your work, such as logins, OAuth
     consent, settings pages and brief single confirmations.
   - `--split right` (or `--split down` for wide, short views) for live
@@ -126,8 +131,8 @@ use it. Otherwise treat these as rough defaults, not rules.
 | A full web render, dense postmortem, long-form plan or page you read once | full tab | new tab (default, no flag) |
 
 - Size the page as it opens: `zen pane open preview.html --split right --width 440pt`.
-  A drawer and a float keep their own sizes, so `--drawer` and `--float` take
-  no `--width` or `--height`. `--height` sizes a `--split down` page. The
+  A drawer, Scratch and a float keep their own sizes, so `--drawer`, `--scratch`
+  and `--float` take no `--width` or `--height`. `--height` sizes a `--split down` page. The
   answer's `bounds` is the size it reached.
 - Leave your own pane about 600 pt, near 80 columns. `zen pane get` gives
   the tab's `canvas`. When the target and that don't both fit, open a preview

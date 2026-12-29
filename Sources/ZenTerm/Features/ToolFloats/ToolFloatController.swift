@@ -514,6 +514,24 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         updateScratchRecord(in: tab) { $0 = record }
     }
 
+    // As a drawer's page, but hidden unless Scratch already shows: showing would cover the tab and take focus.
+    func openScratchPage(
+        _ launch: PageLaunch, in tab: TabID, of holder: TabController, cwd: URL?, size: NSSize
+    ) -> Int {
+        let folder = cwd ?? holder.sessionCWD
+        if let held = scratch(in: tab), let page = held.page, page.takes(launch) {
+            takeScratchPage(in: tab, record: launch.record, folder: folder)
+            page.load(launch, in: folder)
+            return held.token
+        }
+        let wasShown = showsScratch(in: tab)
+        endScratch(in: tab, by: .agent)
+        let opened = holder.startScratchPage(launch, in: folder)
+        receiveScratch(opened, in: tab, on: holder.machine(), size: size)
+        if wasShown { revealScratch(in: tab) }
+        return opened.token
+    }
+
     func startScratch(
         in tab: TabID, config: TerminalSurfaceConfig, on machine: ShellMachine, size: NSSize,
         restoring token: Int? = nil, keepsOnRestore: Bool = false, record: PaneRecord = PaneRecord(),

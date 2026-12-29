@@ -214,6 +214,53 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertEqual(arrived.page.location, .tree)
         XCTAssertTrue(arrived.page.page === page)
         XCTAssertEqual(arrived.page.record, record)
+
+        try assertAPageOpensInScratch(of: other, in: c, besidePane: token)
+    }
+
+    private func openInScratch(_ c: WindowController, _ pane: Int, named name: String, focus: Bool? = nil) {
+        ControlResponder(windows: { [c] }, keyWindow: { c }).respond(
+            to: ControlRequest(
+                id: 1, cmd: .pageOpen,
+                args: ControlArgs(
+                    focus: focus, pane: .token(pane), name: name, address: "about:blank", outliveParent: true,
+                    scratch: true))
+        ) { _ in }
+    }
+
+    private func assertAPageOpensInScratch(of tab: TabID, in c: WindowController, besidePane pane: Int) throws {
+        c.floats.toggle(.scratch)
+        let shell = try XCTUnwrap(c.floats.scratch(in: tab))
+        openInScratch(c, pane, named: "first")
+
+        let opened = try XCTUnwrap(c.floats.scratch(in: tab))
+        let page = try XCTUnwrap(opened.page)
+        XCTAssertEqual((shell.surface as? RecordingSurface)?.terminated, true)
+        XCTAssertFalse(NavRegistry.shared.isLive(token: shell.token))
+        XCTAssertTrue(c.floats.showsScratch(in: tab), "a showing Scratch hid when its page opened")
+        XCTAssertNil(c.floats.shownSurface, "the ended shell still shows")
+
+        c.floats.close()
+        page.viewport = CGSize(width: 390, height: 844)
+        openInScratch(c, pane, named: "second")
+        let reused = try XCTUnwrap(c.floats.scratch(in: tab))
+        XCTAssertEqual(reused.token, opened.token)
+        XCTAssertTrue(reused.page === page)
+        XCTAssertEqual(reused.record, PaneRecord(name: "second", outlivesParent: true))
+        XCTAssertNil(page.viewport)
+        XCTAssertFalse(c.floats.isOpen, "a hidden Scratch showed without focus")
+
+        openInScratch(c, pane, named: "third", focus: true)
+        XCTAssertTrue(c.floats.showsScratch(in: tab))
+
+        let holder = try XCTUnwrap(c.controller(tab))
+        let agents = c.floats.openScratchPage(
+            PageLaunch(address: "about:blank", agentID: "server/t6"), in: tab, of: holder, cwd: nil, size: .zero)
+        XCTAssertNotEqual(agents, opened.token, "an agent's page loaded in the person's website store")
+        XCTAssertFalse(NavRegistry.shared.isLive(token: opened.token))
+
+        c.removeTab(tab, by: .user)
+        XCTAssertFalse(NavRegistry.shared.isLive(token: agents), "the page outlived its tab")
     }
 
     private func guideExample() throws -> [PaneCommands.Move] {

@@ -11,7 +11,6 @@
 {"file":"Tests/ZenTermTests/Features/Panes/PaneCanvasControllerTests.swift","text":"        let opened = controller.openPage(.init(address: \"\", record: .init()), beside: anchor, toward: side, cwd: nil)","character":33},
 {"file":"Tests/ZenTermTests/Features/Panes/PaneHeaderControlsTests.swift","text":"        run { _ = tab.openDrawerPage(.init(address: \"\", record: .init()), at: .right, cwd: nil) }","character":23},
 {"file":"Tests/ZenTermTests/Features/Panes/PaneHeaderControlsTests.swift","text":"        run { _ = tab.openPage(.init(address: \"\", record: .init()), beside: anchor, toward: .right, cwd: nil) }","character":23},
-{"file":"Tests/ZenTermTests/Features/Tabs/DrawerPageTests.swift","text":"        _ = tab.openDrawerPage(.init(address: \"\", record: .init(parent: 5)), at: .right, cwd: nil)","character":17},
 {"file":"Tests/ZenTermTests/Features/Tabs/DrawerPageTests.swift","text":"        let reused = tab.openDrawerPage(","character":26},
 {"file":"Tests/ZenTermTests/Features/Tabs/DrawerPageTests.swift","text":"        let token = tab.openDrawerPage(","character":25},
 {"file":"Tests/ZenTermTests/Features/Tabs/DrawerPageTests.swift","text":"        let token = tab.openDrawerPage(","character":25},

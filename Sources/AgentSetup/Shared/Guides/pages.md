@@ -30,7 +30,8 @@ zen pane resize app --viewport fill            # back to its pane's size
 - `--viewport` sets the size a page lays out at, whatever its pane's, up to
   8192 a side. It sets a size only: the page keeps a desktop user agent, a fine
   pointer and hover, so it does not emulate a phone. `--viewport fill` returns
-  it to its pane. `open --viewport` takes no `--split`, `--drawer` or `--float`.
+  it to its pane. `open --viewport` takes no `--split`, `--drawer`,
+  `--scratch` or `--float`.
 - `zen pane snapshot` captures the whole viewport, and `zen list` shows it as
   `viewport`. `bounds` stays the pane's.
 
@@ -107,11 +108,14 @@ zen pane resize app --viewport fill            # back to its pane's size
 - Navigate, read, evaluate script, read the console, wait for a URL, snapshot,
   set the viewport of or close only pages you opened or pages opened by a descendant in your
   agent session. Other pages return `not_found`.
+- `zen pane open <page> --scratch` opens it in your tab's Scratch, hidden until the
+  user opens Scratch. It replaces and refuses what `--drawer` does: see
+  `zen guide show`.
 - Name every page you open. Close one you opened to read once you have its
   content, as you close a helper. Leave one you showed the user open.
 - A page you open closes when your pane closes. Pass `--outlive-parent` only
   when the user asks for the page to stay open after your session ends. A
-  drawer page still closes when its tab closes.
+  drawer or Scratch page still closes when its tab closes.
   `--float` does not take `--outlive-parent`.
 
 ## Hand the user a page to act on

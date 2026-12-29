@@ -30,7 +30,9 @@ extension ControlResponder {
                         "page.open takes float without dir, new_tab, width or height: a float covers its tab at "
                             + "the float's size.")))
         }
-        if let refusal = Self.drawerRefusal(args) ?? Self.viewportRefusal(args) { return reply(.failure(refusal)) }
+        if let refusal = Self.drawerRefusal(args) ?? Self.scratchRefusal(args) ?? Self.viewportRefusal(args) {
+            return reply(.failure(refusal))
+        }
         let sizing: (axis: SplitAxis, size: PaneExtent)?
         switch Self.pageSize(request.args) {
         case .failure(let error): return reply(.failure(error))
@@ -46,8 +48,8 @@ extension ControlResponder {
             opened = openOverTab(address, cwd: folder, for: request) { _, controller, address, folder in
                 .success(controller.openFloatPage(launch(address), cwd: folder))
             }
-        } else if let drawer = args.drawer {
-            opened = openDrawerPage(address, at: DrawerEdge(drawer), cwd: folder, launch: launch, for: request)
+        } else if args.drawer != nil || args.scratch == true {
+            opened = openContainedPage(address, cwd: folder, launch: launch, for: request)
         } else if request.args.newTab == true || request.args.dir == nil {
             opened = tabAnchor(request).flatMap { context in
                 let workspace = context.window.runningWorkspaces().first { $0.id == context.workspace }
@@ -137,65 +139,56 @@ extension ControlResponder {
             "page.open takes drawer without dir, new_tab, float, width or height: a drawer keeps its edge's size.")
     }
 
-    private static func viewportRefusal(_ args: ControlArgs) -> ControlError? {
-        guard args.viewport != nil,
-            args.dir != nil || args.drawer != nil || args.float == true || args.width != nil || args.height != nil
+    private static func scratchRefusal(_ args: ControlArgs) -> ControlError? {
+        guard args.scratch == true,
+            args.dir != nil || args.newTab == true || args.drawer != nil || args.float == true || args.width != nil
+                || args.height != nil
         else { return nil }
         return ControlError(
             .badRequest,
-            "page.open takes viewport without dir, drawer, float, width or height: the page keeps its own size.")
+            "page.open takes scratch without dir, new_tab, drawer, float, width or height: Scratch keeps its own size.")
     }
 
-    // A page takes an idle shell's edge, and one running a program only with `force`.
-    private func openDrawerPage(
-        _ address: String, at edge: DrawerEdge, cwd: URL?, launch: (String) -> PageLaunch, for request: ControlRequest
+    private static func viewportRefusal(_ args: ControlArgs) -> ControlError? {
+        guard args.viewport != nil,
+            args.dir != nil || args.drawer != nil || args.scratch == true || args.float == true || args.width != nil
+                || args.height != nil
+        else { return nil }
+        return ControlError(
+            .badRequest,
+            "page.open takes viewport without dir, drawer, scratch, float, width or height: the page keeps its own size."
+        )
+    }
+
+    // A page takes the place of an idle shell, and of one running a program only with `force`.
+    private func openContainedPage(
+        _ address: String, cwd: URL?, launch: (String) -> PageLaunch, for request: ControlRequest
     ) -> Result<(WindowController, TabID, Int), ControlError> {
         openOverTab(address, cwd: cwd, for: request) { place, controller, address, folder in
-            let held = controller.drawerHandle(edge)
-            if let held, let refusal = Self.replacementRefusal(of: held, at: edge, for: request) {
-                return .failure(refusal)
-            }
+            let floats = place.window.floats
+            let container = SinglePaneContainer(tab: place.id, drawer: request.args.drawer.map { DrawerEdge($0) })
+            let held = PaneHandover.occupant(of: container, tab: place.window.controller, floats: floats)
             let isCallersTab = (try? caller(request).get()).map { $0.window === place.window && $0.tab == place.id }
             if let held,
-                let refusal = localPageScope(for: request)?.drawerRefusal(
-                    at: edge, owner: PageCallerScope.ownership(of: held), inCallersTab: isCallersTab == true)
+                let refusal = PageReplacement(
+                    held: held.token, owner: PageCallerScope.ownership(of: held), container: container, request: request
+                ).refusal(
+                    scope: localPageScope(for: request), inCallersTab: isCallersTab == true,
+                    stakes: { place.window.closeStakes(pane: held, in: place.id) })
             {
                 return .failure(refusal)
             }
-            if request.args.force != true, let held, held.page == nil,
-                let stakes = place.window.closeStakes(pane: held, in: place.id), stakes.needsForce
-            {
-                return .failure(stakes.refusal(closing: CloseWarning.drawerName(edge)))
+            if let edge = container.drawer {
+                return .success(controller.openDrawerPage(launch(address), at: edge, cwd: folder))
             }
-            return .success(controller.openDrawerPage(launch(address), at: edge, cwd: folder))
+            return .success(
+                floats.openScratchPage(
+                    launch(address), in: place.id, of: controller, cwd: folder,
+                    size: TabPlace.scratchSize(in: place.window)))
         }
     }
 
-    // Closing the caller's own pane would close the page it opened, and a relayed caller reaches only pages it opened.
-    static func replacementRefusal(
-        of held: PaneHandle, at edge: DrawerEdge, for request: ControlRequest
-    ) -> ControlError? {
-        let caller = request.caller
-        let name = CloseWarning.drawerName(edge)
-        if caller?.pane == nil, request.args.pane == nil {
-            return ControlError(
-                .badRequest,
-                "A page in \(name) would replace what it holds. Name a pane of the tab with --pane: outside a pane, "
-                    + "zen has no tab of its own.")
-        }
-        if held.page == nil, held.token == caller?.pane {
-            return ControlError(
-                .refused, "This pane is \(name), so a page there would end it. Open the page in the other drawer.")
-        }
-        if caller?.terminal != nil, held.page == nil || held.record.parent != caller?.pane {
-            return ControlError(
-                .refused,
-                "From another machine, a page replaces only a page its pane opened, and \(name) holds another pane.")
-        }
-        return nil
-    }
-
-    // A float or drawer page opens in its caller's tab, or the tab `pane` names.
+    // A float, drawer or Scratch page opens in its caller's tab, or the tab `pane` names.
     private func openOverTab(
         _ address: String, cwd: URL?, for request: ControlRequest,
         open: (TabPlace, TabController, String, URL?) -> Result<Int, ControlError>
