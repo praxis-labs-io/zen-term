@@ -706,9 +706,9 @@ loop, answers `failed` and keeps the size. A page under a failed load answers at
 A page float is `refused`, and a terminal or a page the caller cannot reach is `not_found`.
 
 The size sets width, height, viewport units and size media queries. It does not emulate a phone: the page
-keeps a desktop user agent, a fine pointer and hover. A page larger than its pane shows its top left part, clipped
-and not scaled. The size goes with the page to a drawer, a split, Scratch, another tab or window, and into Focus Mode.
-The layout does not store it, so a page fills its pane after a relaunch.
+keeps a desktop user agent, a fine pointer and hover. A page larger than its pane is drawn smaller, in proportion,
+so all of it shows, and still reports its own size and `devicePixelRatio`. The size goes with the page to a drawer, a
+split, Scratch, another tab or window, and into Focus Mode. The layout does not store it, so a page fills its pane after a relaunch.
 
 ### `page.read`
 

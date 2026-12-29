@@ -61,7 +61,7 @@ struct PaneSnapshotCaptureTests {
                 == .window)
     }
 
-    @Test func aSizedPageInTheShownTab_capturesThePage_soItsPaneCannotClipIt() throws {
+    @Test func aSizedPageInTheShownTab_capturesThePage_soItsPaneCannotShrinkIt() throws {
         #expect(
             try PaneSnapshot.capture(of: 1, isPage: true, isElement: false, drawsPage: true, in: Self.window).get()
                 == .page)
