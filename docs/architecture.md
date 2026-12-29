@@ -429,7 +429,8 @@ view. The host is empty, clips and is clear, because a page behind the canvas sh
 `PageFrameView` takes the page back whenever it enters a window, and when the last call ends. The script starts after an
 animation frame, and `PageAnimationWatch` notes a window that macOS stops drawing during it.
 
-**Scratch can hold a page.** `LiveFloat` holds its `PaneContent`, and the page's delegate stays the tab. Its
+**Scratch can hold a page.** `LiveFloat` holds its `PaneContent`, and the page's delegate stays the tab. `page.open` puts one
+there or in a drawer by one set of rules, `PageReplacement`, for what it may replace. Its
 `PaneHandle.location` is `.scratch`, which `zen` reads as it reads a split. An agent's page float is `.float`, which
 `PageResponder.floatRefusal` keeps unread.
 
@@ -845,7 +846,7 @@ connected and no keyboard focus or open row menu in the sidebar.
   Rename Tab's `pinnedTitle` outranks all of it.
 - **A pane's header says what runs there and where** (`PaneIdentity.header`): its process chip,
   its `zen pane run --name`, else the agent's own name, else its program, then its folder. A
-  tool float reads as its float's title with no folder; Scratch is a shell, so its folder shows.
+  tool float reads as its float's title with no folder; a shell in Scratch shows its folder.
 - **Inactive tabs and workspaces are detached but retained**, so shells keep running.
 - **Closing the last tab closes its workspace, and the last workspace closes the window.** A
   close that takes the window with it confirms first, so the window never goes unannounced.

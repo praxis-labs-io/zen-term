@@ -118,7 +118,8 @@ final class PageCommandTests: XCTestCase {
         XCTAssertEqual(args.viewport, .size(width: 390, height: 844))
         XCTAssertEqual(args.newTab, true)
         for more in [
-            ["--split", "right"], ["--drawer", "right"], ["--float"], ["--split", "right", "--width", "0.5"],
+            ["--split", "right"], ["--drawer", "right"], ["--scratch"], ["--float"],
+            ["--split", "right", "--width", "0.5"],
             ["--split", "down", "--height", "0.5"],
         ] {
             XCTAssertThrowsError(try Zen.parseAsRoot(words + more)) {
@@ -291,6 +292,7 @@ final class PageCommandTests: XCTestCase {
             ["--split", "right", "--outlive-parent"],
             ["--split", "down", "--outlive-parent"],
             ["--drawer", "right", "--outlive-parent"],
+            ["--scratch", "--outlive-parent"],
         ] {
             let open = try XCTUnwrap(
                 try Zen.parseAsRoot(["pane", "open", "localhost:3000"] + flags) as? PaneCommands.Open, "\(flags)")
@@ -314,6 +316,26 @@ final class PageCommandTests: XCTestCase {
         }
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--drawer", "left"]))
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--force"]))
+    }
+
+    func test_openTakesScratch_andSendsNoNewTab_andRefusesAnotherPlaceOrSize() throws {
+        let open = try XCTUnwrap(
+            try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--scratch", "--force", "--wait-for", "Ready"])
+                as? PaneCommands.Open)
+        let args = open.args(loading: "localhost:3000")
+        XCTAssertEqual(args.scratch, true)
+        XCTAssertEqual(args.force, true)
+        XCTAssertEqual(args.waitFor, "Ready")
+        XCTAssertNil(args.newTab)
+        XCTAssertNil(args.focus)
+        for extra in [
+            ["--split", "right"], ["--tab"], ["--drawer", "right"], ["--float"], ["--width", "440pt"],
+            ["--height", "0.5"],
+        ] {
+            XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--scratch"] + extra)) {
+                XCTAssertTrue(Zen.message(for: $0).contains("takes no --split, --tab"), "\(extra)")
+            }
+        }
     }
 
     func test_aLoadThatWaitsForTextOutwaitsTheSettleAndTheTextWait() {

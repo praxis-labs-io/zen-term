@@ -68,7 +68,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var toward: PaneSide?
     /// What `pane.arrange` does.
     public var arrangement: PaneArrangement?
-    /// `pane.move` moves the pane into Scratch, of its own tab or of the one `tab` names.
+    /// `pane.move` moves the pane into Scratch, of its own tab or of the one `tab` names. `page.open` opens the page in
+    /// Scratch of the caller's tab, hidden without `focus`. With `force`, it ends what Scratch runs.
     public var scratch: Bool?
     /// `pane.move` splits this pane, on the side `side` names.
     public var beside: ControlAddress.Pane?

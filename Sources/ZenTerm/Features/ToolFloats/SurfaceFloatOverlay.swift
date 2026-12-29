@@ -166,6 +166,8 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
         Motion.springScaleFade(card, appearing: true)
     }
 
+    var holdsKeyboard: Bool { (window?.firstResponder as? NSView)?.isDescendant(of: self) == true }
+
     func animateOut(completion: @escaping () -> Void) {
         guard dismiss.begin() else { return }
         let resuming = Motion.FloatFlight.springResume(on: card)
