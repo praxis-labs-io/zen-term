@@ -1,5 +1,7 @@
 #include "gtk_keyboard.h"
 
+#include <math.h>
+
 struct gtk_keyboard {
     GtkWidget *widget;
     ghostty_surface_t surface;
@@ -23,7 +25,8 @@ static ghostty_input_mods_e modifiers(GdkModifierType state) {
 static void update_cursor(gtk_keyboard_t *kb) {
     double x = 0, y = 0, w = 0, h = 0;
     ghostty_surface_ime_point(kb->surface, &x, &y, &w, &h);
-    const GdkRectangle area = { (int)x, (int)y, MAX((int)w, 1), MAX((int)h, 1) };
+    const int top = (int)floor(y - h);
+    const GdkRectangle area = { (int)floor(x), top, 1, MAX((int)ceil(y) - top, 1) };
     gtk_im_context_set_cursor_location(kb->im, &area);
 }
 
@@ -38,7 +41,12 @@ static void commit(gtk_keyboard_t *kb, const char *text) {
         ghostty_surface_preedit(kb->surface, NULL, 0);
         kb->composing = false;
     }
-    ghostty_surface_text(kb->surface, text, strlen(text));
+    const ghostty_input_key_s input = {
+        .action = GHOSTTY_ACTION_PRESS,
+        .keycode = UINT32_MAX,
+        .text = text,
+    };
+    ghostty_surface_key(kb->surface, input);
     update_cursor(kb);
 }
 
