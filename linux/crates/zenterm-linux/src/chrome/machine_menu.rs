@@ -59,7 +59,7 @@ impl Window {
         Some(self.menu(anchor, items))
     }
 
-    /// Shows the display name field over the machine's tile. Its placeholder is the name the machine shows without
+    /// Shows the display name field in place of the machine tiles. Its placeholder is the name the machine shows without
     /// one, and an empty field brings that name back.
     pub(super) fn edit_display_name(self: &Rc<Self>, filter: &MachineFilter) {
         let shell = self.shell.borrow();
@@ -80,7 +80,8 @@ impl Window {
         let at = shell.tiles().iter().position(|tile| tile.filter == *filter);
         drop(shell);
         let tile = at.and_then(|at| self.tiles.borrow().get(at).cloned());
-        self.edit_in_place(&current, &placeholder, tile, move |ui, text| {
+        let strip = tile.and_then(|tile| tile.ancestor(gtk4::ScrolledWindow::static_type()));
+        self.edit_in_place(&current, &placeholder, strip, move |ui, text| {
             let mut shell = ui.shell.borrow_mut();
             shell.appearances.set_name(id.as_deref(), text);
             let file = machine_appearance::file(&ui.paths.state);

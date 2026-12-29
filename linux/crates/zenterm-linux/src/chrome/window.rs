@@ -530,7 +530,7 @@ impl Window {
         self.edit_in_place(
             current.as_deref().unwrap_or_default(),
             placeholder,
-            row,
+            row.map(gtk4::Button::upcast),
             move |ui, text| ui.shell.borrow_mut().rename(workspace, text),
         )
     }
@@ -540,7 +540,7 @@ impl Window {
         self: &Rc<Self>,
         text: &str,
         placeholder: &str,
-        over: Option<gtk4::Button>,
+        over: Option<gtk4::Widget>,
         submit: impl Fn(&Rc<Self>, &str) + 'static,
     ) {
         self.cancel_rename();

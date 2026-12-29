@@ -65,6 +65,32 @@ fn focused_in(window: &gtk4::ApplicationWindow, widget: &impl IsA<gtk4::Widget>)
     let focus = gtk4::prelude::RootExt::focus(window);
     focus.is_some_and(|f| &f == widget.as_ref() || f.is_ancestor(widget))
 }
+fn display_name_field(ui: &Rc<Window>) -> Result<gtk4::Entry, String> {
+    let tile = ui.tiles.borrow()[2].clone();
+    let filter = ui.shell.borrow().tiles()[2].filter.clone();
+    let menu = ui
+        .machine_menu(tile.upcast_ref(), &filter)
+        .ok_or("no machine menu")?;
+    let items = menu.child().and_downcast::<gtk4::Box>().ok_or("no menu")?;
+    let items: Vec<_> = std::iter::successors(items.first_child(), |w| w.next_sibling())
+        .filter_map(|w| w.downcast::<gtk4::Button>().ok())
+        .collect();
+    let edit = items.last().ok_or("no menu items")?;
+    expect(
+        "machine menu",
+        edit.label().as_deref() == Some("Edit Display Name"),
+    )?;
+    edit.emit_clicked();
+    let entry = ui.renaming.borrow().clone().ok_or("no name field")?;
+    let strip = tile.ancestor(gtk4::ScrolledWindow::static_type());
+    let over = strip.is_some_and(|strip| entry.parent() == strip.parent() && !strip.is_visible());
+    expect("field in place of the tiles", over)?;
+    expect(
+        "field placeholder",
+        entry.placeholder_text().as_deref() == Some("peer"),
+    )?;
+    Ok(entry)
+}
 fn expect(what: &str, holds: bool) -> Result<(), String> {
     if holds {
         Ok(())
@@ -378,50 +404,35 @@ pub fn start(
                     expect("peer agents", ui.agent_rows.borrow().is_empty())?;
                     drop(shell);
                     capture(&window, &path.replace(".png", "-machine.png"))?;
+                    display_name_field(&ui)?.set_text("  Peer Box ")
+                }
+                21 => {
+                    capture(&window, &path.replace(".png", "-display-name.png"))?;
                     let saved = crate::machine_appearance::file(&ui.paths.state);
-                    for (typed, shown) in [("  Peer Box ", "Peer Box"), ("", "peer")] {
-                        let tile = ui.tiles.borrow()[2].clone();
-                        let filter = ui.shell.borrow().tiles()[2].filter.clone();
-                        let menu = ui
-                            .machine_menu(tile.upcast_ref(), &filter)
-                            .ok_or("no machine menu")?;
-                        let items = menu.child().and_downcast::<gtk4::Box>().ok_or("no menu")?;
-                        let items: Vec<_> =
-                            std::iter::successors(items.first_child(), |w| w.next_sibling())
-                                .filter_map(|w| w.downcast::<gtk4::Button>().ok())
-                                .collect();
-                        let edit = items.last().ok_or("no menu items")?;
-                        expect(
-                            "machine menu",
-                            edit.label().as_deref() == Some("Edit Display Name"),
-                        )?;
-                        edit.emit_clicked();
-                        let entry = ui.renaming.borrow().clone().ok_or("no name field")?;
-                        let over = entry.parent() == tile.parent() && !tile.is_visible();
-                        expect("display name field over its tile", over)?;
-                        expect(
-                            "field placeholder",
-                            entry.placeholder_text().as_deref() == Some("peer"),
-                        )?;
-                        entry.set_text(typed);
+                    for (typed, shown) in [(None, "Peer Box"), (Some(""), "peer")] {
+                        let entry = match typed {
+                            Some(text) => {
+                                let entry = display_name_field(&ui)?;
+                                entry.set_text(text);
+                                entry
+                            }
+                            None => ui.renaming.borrow().clone().ok_or("no name field")?,
+                        };
                         entry.emit_activate();
                         expect("field closed", ui.renaming.borrow().is_none())?;
                         expect("tile name", ui.shell.borrow().tiles()[2].name == shown)?;
                         let file = std::fs::read_to_string(&saved).map_err(|e| e.to_string())?;
-                        expect("saved name", file.contains("Peer Box") != typed.is_empty())?;
-                        expect(
-                            "server name kept",
-                            ui.shell
-                                .borrow()
-                                .space()
-                                .machine
-                                .as_ref()
-                                .is_some_and(|m| m.name == "peer"),
-                        )?;
+                        expect("saved name", file.contains("Peer Box") == typed.is_none())?;
+                        let kept = ui
+                            .shell
+                            .borrow()
+                            .space()
+                            .machine
+                            .as_ref()
+                            .map(|m| m.name.clone());
+                        expect("server name kept", kept.as_deref() == Some("peer"))?;
                     }
-                    ui.run(KeyAction::SelectMachine(1))
-                }
-                21 => {
+                    ui.run(KeyAction::SelectMachine(1));
                     let local = ui.rows.borrow().len() == 2 && ui.shell.borrow().selected == 0;
                     expect("this machine tile", local)?;
                     expect("agents listed", ui.agent_rows.borrow().len() == 3)?;
