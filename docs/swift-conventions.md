@@ -381,9 +381,9 @@ happens runs after `drainMainQueue()`, which lands what is already queued on mai
 **Wait for an async state before asserting it.** Never read it straight after the event that causes it.
 
 **WebKit reports a DOM scroll before it records the scroll in history.** A session-restore test waits for
-`PageSurface.sessionState` to change after `scrollTo()` before saving it. A file-triggered reload reads the DOM
-offset and restores it when the new DOM is ready. WebKit can apply its history offset after the DOM load event,
-so `PageSurface` checks the offset again when WebKit reports the navigation finished.
+`PageSurface.sessionState` to change after `scrollTo()` before saving it. WebKit applies its history offset between the `load`
+event and the end of the navigation, over any scroll the page made by then, unless the page set
+`history.scrollRestoration` to `manual`. So `PageReloadScroll` places the page again once the navigation finishes.
 
 **A test that runs past the limit in `bin/check-test-times` fails the gate.** The gate runs tests with
 `--no-parallel`, because a parallel Swift Testing duration includes time spent behind other tests.

@@ -416,9 +416,12 @@ token, and the record a pane brings when it moves in. `PagePanel` builds the hea
 program, so it counts as no busy or hidden running drawer, and closing it frees the edge for a shell.
 
 **A page can keep a size of its own.** `PageSurface.viewport` fixes the frame of the web view inside `PageFrameView`,
-which clips it from the top left, so no layout code reads it. It goes with the `PageSurface` when the page moves, and
-the layout does not store it. `page.resize` waits until the page reports the size, since WebKit applies a new size
-in steps and a script run between them reads the old one.
+from the top left, so no layout code reads it. A page larger than its pane shrinks to fit: the web view's parent keeps
+bounds of the viewport's size in a smaller frame, which `PageFrameView` sets again each time the pane resizes. AppKit
+converts pointer events and menu positions through those bounds, and the page's own size and `devicePixelRatio` stay
+the same. The cover and a failed load's card sit beside that parent, so they never shrink. The viewport goes with the
+`PageSurface` when the page moves, and the layout does not store it. `page.resize` waits until the page reports the
+size, since WebKit applies a new size in steps and a script run between them reads the old one.
 
 **Scratch can hold a page.** `LiveFloat` holds its `PaneContent`, and the page's delegate stays the tab. `page.open` puts one
 there or in a drawer by one set of rules, `PageReplacement`, for what it may replace. Its
@@ -527,8 +530,15 @@ light. A top-level diagram may run wider than the column. Each keeps a minimum w
 `viewBox`, so a narrow pane scrolls it instead of shrinking its labels. After `PageUserScripts` applies a theme it calls `zenMarkdown.redraw()`,
 which draws again when those values changed. A block Mermaid cannot draw keeps its source, shows the
 error, and reaches `PageConsole` through the same handler. `PageSurface.settled` waits for
-`zenMarkdown.drawn()`, so a read after a load sees the diagrams, and `PageFolderReload` restores the
-scroll offset after it, since drawing changes the page's height.
+`zenMarkdown.drawn()`, so a read after a load sees the diagrams, and `PageReloadScroll` places the
+page again after it, since drawing changes the page's height.
+
+**A reload keeps the page and its panels where they are scrolled.** `PageSurface.reload` and a change in a served
+folder share `PageReloadScroll`. It reads the offsets when the reload's response arrives, just before WebKit leaves
+the old document, and places each area again as the new one grows, until 5 seconds after the load. A click, touch,
+wheel or key ends it, and an area something else moved is left there. A panel is matched by an id only it has, or by
+the tag and class of each element down to it, with like siblings told apart by how their text starts. A panel with no
+certain match is skipped. Panels in shadow roots and frames are not kept.
 
 **A served page takes the theme.** `PageTheme.variables` builds `--zen-*` CSS variables from
 `Theme.current` and the chrome's tokens, and `PageSurface.theme` holds them. A user script in the
@@ -589,7 +599,7 @@ unavailable to Swift. A pane must be in the listing's active tab and drawn in th
 tab that slid out of an occluded window stays in it until the slide's completion runs. A hidden tab
 draws nothing into the window, so a page there is drawn by `WKWebView.takeSnapshot`, which
 draws a page with no window, through `PageSurface.drawnImage`. A page with a
-`viewport` is always drawn that way, since its pane can clip it, and so is one element of a page, which
+`viewport` is always drawn that way, since its pane can shrink it, and so is one element of a page, which
 `PageElementCapture` scrolls into view, draws and scrolls back. While the screen is locked and its display sleeps, macOS
 reports every window at 90% of its size and captures none, so a page is drawn the same way and a
 terminal is refused.
@@ -1746,9 +1756,9 @@ The workspace `carry` key names ignored files to copy into a new worktree.
   any window refreshes when it flips. A toast says so once and offers Close Workspace, ⌘⇧⌫
   on its picker row does the same, and the mark clears if `.git` comes back. It never auto-closes, because
   an agent in its panes may still be running. A session that would inherit a folder inside it
-  (a split, drawer or float, a tab or window under `tab-inherit-cwd`, and a tab `zen` opens in
-  its caller's folder) starts at the parent workspace's folder instead
-  (`WorktreeOrigin.relocating`). A `cwd` passed to `zen tab new` or `zen pane run` is used as
+  (a split, drawer or float, a new tab in a configured workspace, a tab or window under
+  `tab-inherit-cwd`, and a tab `zen` opens in its caller's folder) starts at the parent
+  workspace's folder instead (`WorktreeOrigin.relocating`). A `cwd` passed to `zen tab new` or `zen pane run` is used as
   given, and `zen` starts a terminal whose inherited folder is gone where its worktree came from.
 
 ### Subprocess, MachineCommand and GitCommand
@@ -2044,7 +2054,10 @@ reports none.
   (`scratch` for Scratch). Scratch carries its pane's token too, and a tool float carries none.
   It runs the terminal first, then starts the surface on the external backend and attaches,
   so a server that cannot run it leaves the pane to start directly, and the surface reports
-  `TerminalLinkState.direct`. The server reflows the
+  `TerminalLinkState.direct`. A plain shell whose folder is gone starts in its machine's home
+  instead, still on the server. A pane with a chosen command and a `requiresServer` launch never
+  do. The server's error for a missing folder is the one for a missing program, so
+  `TerminalServer.run` tells them apart by running the shell again at home. The server reflows the
   screen to the attach size and paints it with hard line breaks, so an attach at any other
   size splits every wider line for good. The attach waits for the surface's first laid-out
   size, at most 100 ms. Then it takes the surface's grid once its view has laid out, since a view

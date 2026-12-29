@@ -61,6 +61,7 @@ extension PageNavigationEvents: WKNavigationDelegate {
         if navigationResponse.isForMainFrame {
             page.records.received(navigationResponse.response)
             page.carryScripts(for: navigationResponse.response.url)
+            page.reloadScroll.responded(in: webView)
         }
         return page.downloadSaver.policy(for: navigationResponse)
     }
@@ -83,7 +84,7 @@ extension PageNavigationEvents: WKNavigationDelegate {
         guard let page, !page.tunnelLoads.isOpening else { return }
         if page.isNavigating, let navigation, let awaited = page.awaited, navigation !== awaited { return }
         page.contextMenu.forgetChoice()
-        page.folderReload.committed(navigation, in: webView)
+        page.reloadScroll.committed(navigation, in: webView)
         page.downloadSaver.committed(at: webView.url)
         page.clearFailure()
         page.cover.committed()
@@ -103,7 +104,7 @@ extension PageNavigationEvents: WKNavigationDelegate {
             !page.servedHistory.replaced(navigation)
         else { return }
         if page.isNavigating, let navigation, let awaited = page.awaited, navigation !== awaited { return }
-        page.folderReload.finished(navigation, in: webView)
+        page.reloadScroll.finished(navigation, in: webView)
         page.failure = page.missingServedFile
         if page.cover.view != nil, webView.window?.isVisible == true {
             page.cover.holdFinish { [weak page] in page?.uncover() }

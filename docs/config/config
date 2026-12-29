@@ -196,11 +196,17 @@
 # shell = /bin/zsh
 # shell-args = -l -i                  # whitespace-separated argv
 
-# Where a new tab (⌘T) or window (⌘⇧N) starts. Off = your home directory, so a new
-# tab is a clean slate. On = the focused pane's working directory. Panes (⌘D / ⌘⇧D),
-# drawers, tool floats and ⌘P workspace tabs inherit either way.
+# Where a new tab (⌘T) or window (⌘⇧N) starts. Off = your home directory. On = the
+# focused pane's working directory. Panes (⌘D / ⌘⇧D), drawers, tool floats and
+# ⌘P workspace tabs inherit either way.
 # In-app Settings edit: applies to the next tab or window you open.
 # tab-inherit-cwd = false             # true | false
+
+# On = a new tab in a configured workspace starts in the workspace's folder, and
+# tab-inherit-cwd decides for every other tab and window. Off = tab-inherit-cwd decides for all.
+# If you set tab-inherit-cwd and leave this out, it is off.
+# In-app Settings edit: applies to the next tab you open.
+# tab-workspace-cwd = true            # true | false
 
 # ─── Agents ──────────────────────────────────────────────────────────────────
 

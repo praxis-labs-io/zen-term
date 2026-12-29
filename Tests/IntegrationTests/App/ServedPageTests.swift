@@ -64,10 +64,16 @@ final class ServedPageTests {
         let script = try await loadTallPage(page)
         let servedFolder = try #require(page.servedFolders.keys.first)
 
-        _ = try await page.evaluate("history.scrollRestoration = 'manual'; scrollTo(0, 1200)", within: 5)
+        _ = try await page.evaluate(
+            "history.scrollRestoration = 'manual'; scrollTo(0, 1200); panel.scrollTop = 300", within: 5)
         try "document.body.append('two');".write(to: script, atomically: true, encoding: .utf8)
         page.servedFolderChanged(servedFolder)
         await expectReloadAtScrollPosition(page)
+
+        _ = try await page.evaluate("window.left = true", within: 5)
+        page.reload()
+        await expectReloadAtScrollPosition(page)
+        #expect(try await page.evaluate("return window.left === undefined", within: 5) == "true")
 
         page.end()
         await waitUntil("the folder to stop", timeout: TestServerRoot.answerTimeout) {
@@ -216,13 +222,18 @@ final class ServedPageTests {
     private func loadTallPage(_ page: PageSurface) async throws -> URL {
         page.view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
         let tall = site.appending(path: "tall.html")
-        try #"<body style="height: 5000px"><p>before</p><script src="said.js"></script></body>"#
-            .write(to: tall, atomically: true, encoding: .utf8)
+        try """
+        <!doctype html><body style="height: 5000px"><p>before</p>
+        <div id="panel" style="height: 100px; overflow: auto"></div>
+        <script>setTimeout(() => { panel.innerHTML = '<p style="height: 2000px">filled</p>' }, 100)</script>
+        <script src="said.js"></script></body>
+        """.write(to: tall, atomically: true, encoding: .utf8)
         let script = site.appending(path: "said.js")
         try "document.body.append('one');".write(to: script, atomically: true, encoding: .utf8)
         page.load(tall)
         #expect(await page.settled(within: 10).error == nil)
         #expect(await page.waitForText("one", within: 5))
+        #expect(await page.waitForText("filled", within: 5))
         return script
     }
 
@@ -234,12 +245,12 @@ final class ServedPageTests {
             !folders.watchedFolders.isEmpty
         }
 
-        let offset = try await page.evaluate("scrollTo(0, 1200); return scrollY", within: 5)
-        try #require(offset == "1200")
+        let offset = try await page.evaluate(
+            "scrollTo(0, 1200); panel.scrollTop = 300; return [scrollY, panel.scrollTop]", within: 5)
+        try #require(offset == "[1200,300]")
         let resource = try await LoopbackSite([:])
         defer { resource.stop() }
         try """
-        history.scrollRestoration = 'manual';
         const pending = document.createElement('iframe');
         pending.id = 'pending';
         pending.src = '\(resource.url("/held"))';
@@ -262,8 +273,8 @@ final class ServedPageTests {
     private func expectReloadAtScrollPosition(_ page: PageSurface) async {
         #expect(await page.waitForText("two", within: 5))
         #expect(await page.settled(within: 5).error == nil)
-        await waitUntil("the reload to keep its scroll") {
-            try await page.evaluate("return scrollY", within: 5) == "1200"
+        await waitUntil("the reload to keep the page's scroll and its panel's") {
+            try await page.evaluate("return [scrollY, panel.scrollTop]", within: 5) == "[1200,300]"
         }
     }
 }

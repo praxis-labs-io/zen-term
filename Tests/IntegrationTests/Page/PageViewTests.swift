@@ -1,7 +1,8 @@
 import AppKit
-import PageKit
 import Testing
 import ZenTermTestSupport
+
+@testable import PageKit
 
 @Suite(.leakChecked)
 @MainActor
@@ -72,7 +73,14 @@ struct PageViewTests {
         page.viewport = NSSize(width: 390, height: 844)
         page.load(file)
         _ = await page.settled(within: 5)
-        #expect(try await page.evaluate("window.kept = 7; return [innerWidth, innerHeight]", within: 2) == "[390,844]")
+        let first = try await page.evaluate(
+            """
+            window.kept = 7;
+            window.resizes = 0;
+            window.resized = new Promise((done) => addEventListener('resize', () => { resizes++; done() }));
+            return [innerWidth, innerHeight]
+            """, within: 2)
+        #expect(first == "[390,844]")
 
         page.viewport = NSSize(width: 768, height: 1024)
         #expect(await page.laidOutAtViewport(within: 5))
@@ -82,8 +90,33 @@ struct PageViewTests {
         let drawn = try #require(await page.drawnImage())
         #expect(CGFloat(drawn.image.width) / drawn.scale == 768)
 
+        #expect(try await page.evaluate("await resized; return resizes", within: 5) == "1")
+        page.view.setFrameSize(NSSize(width: 384, height: 1100))
+        #expect(page.view.convert(page.webView.bounds, from: page.webView).size == NSSize(width: 384, height: 512))
+        page.view.setFrameSize(NSSize(width: 900, height: 1100))
+        #expect(page.view.convert(page.webView.bounds, from: page.webView).size == NSSize(width: 768, height: 1024))
+        page.view.setFrameSize(.zero)
+        page.view.setFrameSize(NSSize(width: 120, height: 80))
+        #expect(page.view.convert(page.webView.bounds, from: page.webView).size == NSSize(width: 60, height: 80))
+        let kept = try await page.evaluate(
+            "await new Promise((done) => setTimeout(done, 100)); return [innerWidth, innerHeight, resizes]", within: 2)
+        #expect(kept == "[768,1024,1]", "the page saw its pane resize")
+
         page.viewport = nil
         #expect(await page.laidOutAtViewport(within: 5))
         #expect(try await page.evaluate("return [innerWidth, innerHeight]", within: 2) == "[120,80]")
+        page.view.setFrameSize(.zero)
+        page.view.setFrameSize(NSSize(width: 200, height: 100))
+        #expect(page.view.convert(page.webView.bounds, from: page.webView).size == NSSize(width: 200, height: 100))
+
+        #expect(await page.laidOutAtViewport(within: 5))
+        let settles = "await new Promise((done) => setTimeout(done, 100));"
+        _ = try await page.evaluate(
+            "\(settles) window.widths = []; addEventListener('resize', () => widths.push(innerWidth)); return null",
+            within: 2)
+        page.viewport = NSSize(width: 768, height: 1024)
+        #expect(await page.laidOutAtViewport(within: 5))
+        #expect(
+            try await page.evaluate("\(settles) return widths", within: 2) == "[768]", "the page saw its drawn size")
     }
 }

@@ -1010,7 +1010,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func newTab() {
         if machines.isOnEmptyMachine { return workspacesCoordinator.newWorkspace() }
-        addTab(cwd: ShellLaunch.newSessionCWD(focused: activeController?.sessionCWD))
+        addTab(cwd: activeWorkspace.newTabCWD)
     }
 
     private func addTab(cwd: URL?) {

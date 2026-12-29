@@ -30,8 +30,9 @@ zen pane resize app --viewport fill            # back to its pane's size
 - `--viewport` sets the size a page lays out at, whatever its pane's, up to
   8192 a side. It sets a size only: the page keeps a desktop user agent, a fine
   pointer and hover, so it does not emulate a phone. `--viewport fill` returns
-  it to its pane. `open --viewport` takes no `--split`, `--drawer`,
-  `--scratch` or `--float`.
+  it to its pane. A page larger than its pane is drawn smaller so all of it
+  shows, and the page still reports the size you set. `open --viewport` takes
+  no `--split`, `--drawer`, `--scratch` or `--float`.
 - `zen pane snapshot` captures the whole viewport, and `zen list` shows it as
   `viewport`. `bounds` stays the pane's.
 
@@ -46,7 +47,7 @@ zen pane resize app --viewport fill            # back to its pane's size
   `fetch` the files beside it and import their modules. Don't start an http
   server for it. `url` is the served address; the header shows the file.
   The page reloads on its own when a file it requested changes or appears,
-  keeping its scroll position. The watch covers only the files pages have
+  keeping the scroll position of the page and its panels. The watch covers only the files pages have
   requested from that folder, so other writes there don't reload it.
 - A page opens in a tab behind the one showing. Pass `--split right` or
   `--split down` when the user should watch it beside you, such as a page you

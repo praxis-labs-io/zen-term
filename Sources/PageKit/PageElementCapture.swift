@@ -44,7 +44,7 @@ final class PageElementCapture {
         if (x <= -1 || y <= -1 || x + width >= innerWidth + 1 || y + height >= innerHeight + 1) {
             return refuse('unreachable');
         }
-        globalThis.zenElementCapture = { box, restore, offset };
+        globalThis.zenElementCapture = { box, restore, offset, before };
         return { box: [x, y, width, height] };
         """
 

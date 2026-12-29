@@ -268,7 +268,8 @@ extension Page {
 
     static let viewportHelp = ArgumentHelp(
         "The size the page lays out at, such as 390x844, up to \(PageViewport.longestSide) a side, or fill for its "
-            + "pane's. It sets a size and does not emulate a phone.", valueName: "size")
+            + "pane's. A page larger than its pane is drawn smaller so all of it shows. It sets a size and does not "
+            + "emulate a phone.", valueName: "size")
 
     static func validate(waitFor: String?) throws {
         if let waitFor, waitFor.isEmpty { throw ValidationError("--wait-for needs text to wait for.") }
