@@ -29,6 +29,19 @@ struct ServerSnapshotTests {
         #expect(snapshot.machines?.map { "\($0.name)=\($0.state)" } == ["air=connecting", "pro=unreachable"])
     }
 
+    @Test func readsNamesAndTitlesOnOneLine_andLeavesOtherLabels() throws {
+        let json = #"""
+            {"address":"t1","name":"a\nb","state":"live","argv":[],"cwd":"/w","cols":80,"rows":24,"title":"c\u2028d",
+            "labels":{"zen.name":"re\nview","zen.title":"\u001b\n","other":"x\ny"}}
+            """#
+
+        let terminal = try JSONDecoder().decode(ServerTerminal.self, from: Data(json.utf8))
+
+        #expect(terminal.name == "a b")
+        #expect(terminal.title == "c d")
+        #expect(terminal.labels == ["zen.name": "re view", "other": "x\ny"])
+    }
+
     @Test func distinguishesEmptyMachinesFromOmittedOrNullMachines() throws {
         let empty = try ServerSnapshot.decode(from: Data(#"{"seq":1,"terminals":[],"machines":[]}"#.utf8))
         let omitted = try ServerSnapshot.decode(from: Data(#"{"seq":1,"terminals":[]}"#.utf8))

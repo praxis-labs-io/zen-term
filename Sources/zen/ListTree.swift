@@ -57,6 +57,7 @@ enum ListTree {
     }
 
     private static func line(_ depth: Int, _ fields: [String?]) -> String {
-        String(repeating: gap, count: depth) + fields.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: gap)
+        let shown = fields.compactMap { $0.map(DisplayName.singleLine) }.filter { !$0.isEmpty }
+        return String(repeating: gap, count: depth) + shown.joined(separator: gap)
     }
 }

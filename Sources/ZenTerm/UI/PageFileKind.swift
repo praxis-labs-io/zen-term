@@ -5,8 +5,19 @@ nonisolated enum PageFileKind: Equatable {
     case markdown, html, json, image, video, document
 
     static func of(_ file: URL, contentType: String?) -> PageFileKind {
-        byExtension[file.pathExtension.lowercased()] ?? contentType.map(of(contentType:)) ?? .document
+        byExtension[fileExtension(of: file.path)] ?? contentType.map(of(contentType:)) ?? .document
     }
+
+    // Whether a page shows the file at `path` rather than downloading it, by its extension.
+    static func isShown(_ path: String) -> Bool {
+        let ext = fileExtension(of: path)
+        return byExtension[ext] != nil && !downloaded.contains(ext)
+    }
+
+    // An SVG shown on its own runs its scripts as an HTML page does.
+    static func runsScripts(_ path: String) -> Bool { ["html", "htm", "svg"].contains(fileExtension(of: path)) }
+
+    private static func fileExtension(of path: String) -> String { (path as NSString).pathExtension.lowercased() }
 
     private static func of(contentType: String) -> PageFileKind {
         let type = contentType.split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
@@ -25,6 +36,11 @@ nonisolated enum PageFileKind: Equatable {
         "html": .html, "htm": .html,
         "json": .json,
         "png": .image, "jpg": .image, "jpeg": .image, "gif": .image, "webp": .image, "svg": .image,
+        "avif": .image,
         "mp4": .video, "mov": .video, "webm": .video,
+        "txt": .document, "pdf": .document, "mp3": .document, "wav": .document,
     ]
+
+    // ZenTerm Server names no type for these, so WebKit downloads them.
+    private static let downloaded: Set = ["mov"]
 }

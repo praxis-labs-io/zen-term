@@ -117,4 +117,15 @@ final class ControlResizeTests: XCTestCase {
             ControlResponder.pageRecord(for: explicitFalse),
             PaneRecord(name: "spec", parent: 42, outlivesParent: false))
     }
+
+    func test_pageRecordPutsTheNameOnOneLine_andNothingLeftIsNoName() {
+        let named = { (name: String) in
+            ControlResponder.pageRecord(
+                for: ControlRequest(id: 1, cmd: .pageOpen, args: ControlArgs(name: name, address: "localhost"))
+            ).name
+        }
+
+        XCTAssertEqual(named("sp\r\nec"), "sp ec")
+        XCTAssertNil(named("\n\u{1B}"))
+    }
 }

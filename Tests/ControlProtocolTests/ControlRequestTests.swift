@@ -215,4 +215,21 @@ final class ControlRequestTests: XCTestCase {
         XCTAssertFalse(ControlAddress.Pane.isValidName(""))
         XCTAssertFalse(ControlAddress.Pane.isValidName("  "))
     }
+
+    func test_aPaneNameWithLineBreaks_isValidAndReadsOnOneLine_unlessNothingIsLeft() throws {
+        XCTAssertTrue(ControlAddress.Pane.isValidName("re\nview"))
+        XCTAssertFalse(ControlAddress.Pane.isValidName("\u{1B}\n"))
+        XCTAssertEqual(ControlAddress.Pane("re\r\n\u{1B}view"), .name("re view"))
+        let sent = try JSONDecoder().decode(ControlAddress.Pane.self, from: Data(#""re\nview""#.utf8))
+        XCTAssertEqual(sent, .name("re view"))
+        XCTAssertEqual(ControlAddress.Pane("👩‍💻 نمی‌خواهم"), .name("👩‍💻 نمی‌خواهم"))
+    }
+
+    func test_aWorkspaceTitleWithLineBreaks_namesTheWorkspaceStoredOnOneLine() {
+        let address = ControlAddress.Workspace("my\napp")
+
+        XCTAssertTrue(address.names(title: "my app", folder: "/src"))
+        XCTAssertTrue(address.names(title: "my\napp", folder: "/src"), "a folder's own name kept its break")
+        XCTAssertFalse(address.names(title: "myapp", folder: "/src"))
+    }
 }

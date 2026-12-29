@@ -9,6 +9,9 @@ public enum LinkedFile {
         return bare == path || bare.isEmpty ? [path] : [path, bare]
     }
 
+    /// `path` without the line and column a link to it can end in.
+    public static func unnumbered(_ path: String) -> String { paths(namedBy: path).last ?? path }
+
     /// The first file on this Mac that `link` can open, or nil when none exists. Reads the disk, so call it off the
     /// main thread.
     public static func existing(_ link: URL) -> URL? {

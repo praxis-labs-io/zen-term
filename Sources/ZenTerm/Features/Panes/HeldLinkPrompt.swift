@@ -32,6 +32,13 @@ enum HeldLinkPrompt {
         }
     }
 
+    static func confirmPage(
+        at path: String, on machine: String?, in window: WindowController, open: @escaping () -> Void
+    ) {
+        guard canConfirm(in: window) else { return }
+        window.forms.presentConfirm(confirmation(forPageAt: path, on: machine), onConfirm: open)
+    }
+
     private static func canConfirm(in window: WindowController) -> Bool {
         !window.didTearDown && window.modal == nil && !window.isConfirmOpen
     }
@@ -49,6 +56,14 @@ enum HeldLinkPrompt {
             title: "Open Link",
             body: .message("Opening this link copies \(path) from \(file.machine) and opens the copy."),
             confirmLabel: "Open Copy", confirmVariant: .primary)
+    }
+
+    static func confirmation(forPageAt path: String, on machine: String?) -> ConfirmPrompt {
+        let place = TerminalLinkText.revealed(path) + (machine.map { " from \($0)" } ?? "")
+        return ConfirmPrompt(
+            title: "Open in ZenTerm",
+            body: .message("Opening this link runs the scripts in \(place)."),
+            confirmLabel: "Open Page", confirmVariant: .primary)
     }
 
     static func noApp(for url: URL) -> ToastContent {

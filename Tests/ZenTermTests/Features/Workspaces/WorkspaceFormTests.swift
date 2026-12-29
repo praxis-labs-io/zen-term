@@ -53,6 +53,14 @@ final class WorkspaceFormTests: XCTestCase {
         XCTAssertEqual(form.chipLabel(at: 0), "nvim")
     }
 
+    func test_renaming_putsTheNameOnOneLine() {
+        var form = editing([Workspace.Tab(name: "old", main: "nvim")])
+
+        form.renameTab(at: 0, to: "api\r\nserver\n")
+
+        XCTAssertEqual(form.tabs[0].name, "api server")
+    }
+
     func test_theSoleTab_cannotBeRemoved() {
         var form = editing([Workspace.Tab(main: "nvim")])
 

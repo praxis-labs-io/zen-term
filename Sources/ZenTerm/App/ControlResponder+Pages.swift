@@ -102,7 +102,8 @@ extension ControlResponder {
 
     static func pageRecord(for request: ControlRequest) -> PaneRecord {
         PaneRecord(
-            name: request.args.name, parent: request.caller?.pane, outlivesParent: request.args.outliveParent == true)
+            name: request.args.name.flatMap(DisplayName.shown), parent: request.caller?.pane,
+            outlivesParent: request.args.outliveParent == true)
     }
 
     private static func pageAddress(_ address: String, in folder: URL?, local: Bool) -> Result<String, ControlError> {

@@ -100,8 +100,8 @@ struct PageThemeTests {
         #expect(try #require(MarkdownPage.renderer).stylesheet.hasPrefix(base))
     }
 
-    @Test func theStylesheetHoldsNoLiteralColorFontSizeOrRadius() throws {
-        let stylesheet = try #require(MarkdownPage.renderer).stylesheet
+    @Test func eachStylesheetHoldsNoLiteralColorFontSizeOrRadius() throws {
+        let stylesheet = try #require(MarkdownPage.renderer).stylesheet + #require(PageTheme.file)
         let unthemed = stylesheet.replacing(#/var\(--zen-[a-z0-9-]+\)/#, with: "")
 
         #expect(unthemed.firstMatch(of: #/\#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|color)\(/#) == nil, "a literal color")
@@ -113,8 +113,8 @@ struct PageThemeTests {
         #expect(unthemed.firstMatch(of: named) == nil, "a named color")
     }
 
-    @Test func theThemeCarriesEveryVariableTheStylesheetReads() throws {
-        let stylesheet = try #require(MarkdownPage.renderer).stylesheet
+    @Test func theThemeCarriesEveryVariableTheStylesheetsRead() throws {
+        let stylesheet = try #require(MarkdownPage.renderer).stylesheet + #require(PageTheme.file)
         let read = Set(stylesheet.matches(of: #/var\((--zen-[a-z0-9-]+)\)/#).map { String($0.output.1) })
         let theme = PageTheme.variables()
 
