@@ -19,6 +19,7 @@ use std::{
 use zenterm_core::{
     commands::CommandId as C,
     keymap::KeyAction,
+    layout::Terminal,
     panes::{Direction, PaneFloor, PaneSlot},
     theme::{ZEN_INK_NAME, ZEN_PAPER_NAME},
 };
@@ -369,6 +370,14 @@ pub fn start(
                     let mut theirs = mine.workspaces[0].clone();
                     theirs.key = glib::uuid_string_random().parse().unwrap();
                     theirs.pinned_name = Some("Peer Work".into());
+                    theirs.tabs = (theirs.tabs.iter())
+                        .map(|tab| {
+                            tab.map_terminals(&mut |leaf| Terminal {
+                                terminal: leaf.terminal.as_ref().map(|t| format!("peer/{t}")),
+                                ..leaf.clone()
+                            })
+                        })
+                        .collect();
                     ui.shell.borrow_mut().reconcile(Some(peer), vec![theirs]);
                     ui.refresh();
                     expect("peer workspace", ui.rows.borrow().len() == 3)?
