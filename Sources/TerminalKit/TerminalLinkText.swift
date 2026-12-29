@@ -16,7 +16,8 @@ public enum TerminalLinkText {
         return shown
     }
 
-    static func hasHiddenCharacters(_ link: String) -> Bool {
+    /// Whether `link` holds a character that `revealed` writes out.
+    public static func hasHiddenCharacters(_ link: String) -> Bool {
         link.unicodeScalars.contains(where: isHidden)
     }
 

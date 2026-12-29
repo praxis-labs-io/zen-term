@@ -299,6 +299,14 @@ fixtures live in `ZenTermAppTestSupport`.
   pointer under ⌘, or ⌘⇧ while the mouse is captured, reads the hover, and puts the pointer back. A hover
   carries text and no `OSC8` mark, so `TerminalLink` counts a link as found in the text only when it is a
   path the screen shows under the pointer (`ShownLink`). Every other link is judged as a program's.
+- **A right-click opens a file link as a page.** The menu offers Open in ZenTerm by the path's extension
+  (`PageFileKind.isShown`), so it opens without a disk read. That list holds only types ZenTerm Server
+  names and WebKit shows, since a page downloads any other. The choice drops a line and column.
+  The file is then found past its symlinks, off the main thread: `TerminalLink.fileOnThisMac()` here, and
+  `RemoteFileOpener.resolve` with one `sh` script through `machine.exec` on another machine. `OpenPages`
+  judges and loads the resolved file, since the server types that file and serves nothing outside its
+  folder. A folder, a missing file, or a resolved type no page shows opens nothing and shows a toast. A
+  program's link to an HTML or SVG file asks first, since the page runs its scripts.
 - **No per-pane user variable.** `OSC 1337 SetUserVar` is unimplemented upstream. Pane
   signals ride the nav socket (`$ZEN_SOCK`, `$ZEN_PANE`).
 - **Scrolling is whole-cell.** No config or shader changes it, and momentum phase is

@@ -10,7 +10,7 @@ public enum HeldLink: Equatable, Sendable {
     /// Never opened. `target` is the link as `TerminalLinkText.revealed` shows it.
     case refused(target: String, reason: Refusal)
 
-    public enum Refusal: Equatable, Sendable {
+    public enum Refusal: Error, Equatable, Sendable {
         /// The target could run code: an app, a script, an installer or an executable file.
         case runsCode
         /// The text holds control, zero-width or direction-changing characters, so what shows is not what opens.
