@@ -6,11 +6,16 @@ use gtk4::gsk;
 use gtk4::prelude::*;
 use gtk4::subclass::prelude::*;
 use std::cell::{Cell, OnceCell, RefCell};
-use std::ffi::{CStr, c_void};
+use std::ffi::{CStr, CString, c_void};
+use std::sync::Arc;
 
+mod config;
 mod events;
-use events::Mailbox;
+mod surface;
+pub use config::{Color, SurfaceConfig};
 pub use events::{Event, Kind, State};
+use surface::Surface;
+pub use surface::{SurfaceCells, SurfaceFeeder};
 
 const FRAME_KIND_DMABUF: i32 = 1;
 const FRAME_KIND_MEMORY: i32 = 2;
@@ -23,6 +28,16 @@ struct ZtGhostty {
 #[repr(C)]
 struct ZtFrame {
     _private: [u8; 0],
+}
+
+#[repr(C)]
+struct ZtSurfaceSize {
+    columns: u16,
+    rows: u16,
+    width_px: u32,
+    height_px: u32,
+    cell_width_px: u32,
+    cell_height_px: u32,
 }
 
 #[repr(C)]
@@ -48,16 +63,23 @@ unsafe extern "C" {
     fn zt_ghostty_create(
         widget: *mut gtk4::ffi::GtkWidget,
         userdata: *const c_void,
+        config_text: *const libc::c_char,
     ) -> *mut ZtGhostty;
+    fn zt_ghostty_apply_config(g: *mut ZtGhostty, config_text: *const libc::c_char);
     fn zt_ghostty_tick(g: *mut ZtGhostty);
     fn zt_ghostty_set_size(g: *mut ZtGhostty, width_px: u32, height_px: u32);
     fn zt_ghostty_set_scale(g: *mut ZtGhostty, scale: f64);
     fn zt_ghostty_read_screen(g: *mut ZtGhostty) -> *mut libc::c_char;
     fn zt_ghostty_feed(g: *mut ZtGhostty, data: *const u8, len: usize);
-    fn zt_ghostty_canvas_size(g: *mut ZtGhostty, width_px: *mut u32, height_px: *mut u32);
+    fn zt_ghostty_feed_external(g: *mut ZtGhostty, data: *const u8, len: usize);
+    fn zt_ghostty_surface_size(g: *mut ZtGhostty) -> ZtSurfaceSize;
+    fn zt_ghostty_read_selection(g: *mut ZtGhostty) -> *mut libc::c_char;
+    fn zt_ghostty_binding_action(g: *mut ZtGhostty, action: *const libc::c_char) -> bool;
+    fn zt_ghostty_paste_text(g: *mut ZtGhostty, text: *const libc::c_char, len: usize);
     fn zt_ghostty_take_frame(g: *mut ZtGhostty, out: *mut ZtFrameInfo) -> *mut ZtFrame;
     fn zt_ghostty_release_frame(frame: *mut ZtFrame);
     fn zt_ghostty_report_health(g: *mut ZtGhostty, healthy: bool);
+    fn zt_ghostty_detach_widget(g: *mut ZtGhostty);
     fn zt_ghostty_destroy(g: *mut ZtGhostty);
 }
 
@@ -89,14 +111,17 @@ mod imp {
 
     #[derive(Default)]
     pub struct GhosttyWidget {
-        pub(super) handle: Cell<*mut ZtGhostty>,
-        pub(super) mail: OnceCell<Mailbox>,
+        pub(super) surface: OnceCell<Arc<Surface>>,
         pub(super) callback: OnceCell<Callback>,
+        pub(super) viewport_changed: OnceCell<Box<dyn Fn()>>,
+        pub(super) padding_points: Cell<u32>,
+        pub(super) background: Cell<Option<Color>>,
         pub(super) scale_handler: RefCell<Option<(gdk::Surface, glib::SignalHandlerId)>>,
         pub frame_node: RefCell<Option<gsk::RenderNode>>,
         pub width: Cell<i32>,
         pub height: Cell<i32>,
         pub scale: Cell<f64>,
+        pub(super) allocated_scale: Cell<f64>,
         pub presented_dmabuf: Cell<bool>,
         pub total_frames: Cell<u32>,
     }
@@ -111,9 +136,8 @@ mod imp {
     impl ObjectImpl for GhosttyWidget {
         fn dispose(&self) {
             self.frame_node.borrow_mut().take();
-            let handle = self.handle.replace(std::ptr::null_mut());
-            if !handle.is_null() {
-                unsafe { zt_ghostty_destroy(handle) };
+            if let Some(surface) = self.surface.get() {
+                surface.close();
             }
             self.disconnect_scale();
         }
@@ -128,31 +152,35 @@ mod imp {
             let scale = surface_scale(obj.upcast_ref());
             if width == self.width.get()
                 && height == self.height.get()
-                && (scale - self.scale.get()).abs() < 1e-6
+                && (scale - self.allocated_scale.get()).abs() < 1e-6
             {
                 return;
             }
             self.width.set(width);
             self.height.set(height);
-            obj.set_content_scale(scale);
-            obj.set_size(pixels(width, scale), pixels(height, scale));
+            self.allocated_scale.set(scale);
+            match self.viewport_changed.get() {
+                Some(viewport_changed) => viewport_changed(),
+                None => {
+                    obj.set_content_scale(scale);
+                    obj.set_size(pixels(width, scale), pixels(height, scale));
+                }
+            }
         }
 
         fn snapshot(&self, snapshot: &gtk4::Snapshot) {
-            let handle = self.handle.get();
+            let handle = self.handle();
             let scale = self.scale.get();
             if handle.is_null() || scale <= 0.0 {
                 return;
             }
-            let mut canvas_w = 0u32;
-            let mut canvas_h = 0u32;
-            unsafe { zt_ghostty_canvas_size(handle, &mut canvas_w, &mut canvas_h) };
+            let canvas = unsafe { zt_ghostty_surface_size(handle) };
 
             let mut info = ZtFrameInfo::default();
             let frame = unsafe { zt_ghostty_take_frame(handle, &mut info) };
             if !frame.is_null() {
-                if info.width == canvas_w
-                    && info.height == canvas_h
+                if info.width == canvas.width_px
+                    && info.height == canvas.height_px
                     && info.width > 0
                     && info.height > 0
                 {
@@ -165,13 +193,14 @@ mod imp {
                 }
             }
 
+            let bounds =
+                graphene::Rect::new(0.0, 0.0, self.width.get() as f32, self.height.get() as f32);
+            if let Some([r, g, b]) = self.background.get() {
+                let channel = |value: u8| f32::from(value) / 255.0;
+                let color = gdk::RGBA::new(channel(r), channel(g), channel(b), 1.0);
+                snapshot.append_color(&color, &bounds);
+            }
             if let Some(node) = self.frame_node.borrow().as_ref() {
-                let bounds = graphene::Rect::new(
-                    0.0,
-                    0.0,
-                    self.width.get() as f32,
-                    self.height.get() as f32,
-                );
                 snapshot.push_clip(&bounds);
                 snapshot.append_node(node);
                 snapshot.pop();
@@ -180,6 +209,11 @@ mod imp {
     }
 
     impl GhosttyWidget {
+        pub(super) fn handle(&self) -> *mut ZtGhostty {
+            let surface = self.surface.get();
+            surface.map_or(std::ptr::null_mut(), |surface| surface.handle())
+        }
+
         pub(super) fn disconnect_scale(&self) {
             if let Some((surface, id)) = self.scale_handler.take() {
                 surface.disconnect(id);
@@ -222,7 +256,7 @@ mod imp {
                         );
                         unsafe {
                             zt_ghostty_release_frame(frame);
-                            zt_ghostty_report_health(self.handle.get(), false);
+                            zt_ghostty_report_health(self.handle(), false);
                         }
                         return None;
                     }
@@ -275,24 +309,50 @@ glib::wrapper! {
         @implements gtk4::Accessible, gtk4::Buildable, gtk4::ConstraintTarget;
 }
 
+fn config_text(config: &SurfaceConfig) -> CString {
+    CString::new(config.text()).unwrap_or_default()
+}
+
+fn owned(text: *mut libc::c_char) -> Option<String> {
+    if text.is_null() {
+        return None;
+    }
+    let owned = unsafe { CStr::from_ptr(text) }
+        .to_string_lossy()
+        .into_owned();
+    unsafe { glib::ffi::g_free(text.cast()) };
+    Some(owned)
+}
+
 impl GhosttyWidget {
     /// Delivers external I/O and terminal actions on the GTK main loop.
     pub fn new(callback: impl Fn(Event) + 'static) -> Result<Self, String> {
+        Self::with_config(&SurfaceConfig::default(), callback)
+    }
+
+    /// A widget whose surface draws with `config`. Events arrive on the GTK main loop.
+    pub fn with_config(
+        config: &SurfaceConfig,
+        callback: impl Fn(Event) + 'static,
+    ) -> Result<Self, String> {
         init_ghostty()?;
         let widget: Self = glib::Object::new();
         let imp = widget.imp();
         imp.callback.get_or_init(|| Box::new(callback));
-        let mail = imp.mail.get_or_init(|| Mailbox::new(&widget));
+        imp.padding_points.set(config.padding_points);
+        imp.background.set(config.background);
+        let surface = imp.surface.get_or_init(|| Surface::new(&widget));
         let handle = unsafe {
             zt_ghostty_create(
                 widget.upcast_ref::<gtk4::Widget>().to_glib_none().0,
-                std::ptr::from_ref(mail).cast(),
+                Arc::as_ptr(surface).cast(),
+                config_text(config).as_ptr(),
             )
         };
         if handle.is_null() {
             return Err("zt_ghostty_create failed".to_string());
         }
-        imp.handle.set(handle);
+        surface.open(handle);
 
         widget.connect_realize(|w| {
             if let Some(native) = w.native()
@@ -311,32 +371,123 @@ impl GhosttyWidget {
         Ok(widget)
     }
 
+    /// Redraws the live surface with `config`. A changed font or padding changes the cell size and the fitted grid.
+    pub fn apply_config(&self, config: &SurfaceConfig) {
+        let imp = self.imp();
+        imp.padding_points.set(config.padding_points);
+        imp.background.set(config.background);
+        unsafe { zt_ghostty_apply_config(imp.handle(), config_text(config).as_ptr()) };
+        match imp.viewport_changed.get() {
+            Some(viewport_changed) => viewport_changed(),
+            None => self.queue_allocate(),
+        }
+        self.queue_draw();
+    }
+
     pub fn set_content_scale(&self, scale: f64) {
         if scale.is_finite() && scale > 0.0 && self.imp().scale.replace(scale) != scale {
-            unsafe { zt_ghostty_set_scale(self.imp().handle.get(), scale) };
+            unsafe { zt_ghostty_set_scale(self.imp().handle(), scale) };
         }
     }
 
     pub fn set_size(&self, width_px: u32, height_px: u32) {
         if width_px > 0 && height_px > 0 {
-            unsafe { zt_ghostty_set_size(self.imp().handle.get(), width_px, height_px) };
+            unsafe { zt_ghostty_set_size(self.imp().handle(), width_px, height_px) };
         }
+    }
+
+    /// The grid the surface holds now and its cell size in pixels.
+    pub fn surface_size(&self) -> SurfaceCells {
+        let size = unsafe { zt_ghostty_surface_size(self.imp().handle()) };
+        SurfaceCells {
+            columns: size.columns,
+            rows: size.rows,
+            cell_width_px: size.cell_width_px,
+            cell_height_px: size.cell_height_px,
+        }
+    }
+
+    /// Hands the surface's size to the caller: an allocation stops resizing the surface and calls `viewport_changed`
+    /// on the GTK thread, and the caller answers with `fit_grid` and `set_grid`, which adopt the allocation's scale.
+    /// It takes effect once, before the first allocation.
+    pub fn control_size_externally(&self, viewport_changed: impl Fn() + 'static) {
+        let _ = self.imp().viewport_changed.set(Box::new(viewport_changed));
+    }
+
+    /// The columns and rows the widget's allocation has room for, or None before its first allocation.
+    pub fn fit_grid(&self) -> Option<(u16, u16)> {
+        let imp = self.imp();
+        self.set_content_scale(imp.allocated_scale.get());
+        let scale = imp.scale.get();
+        if imp.width.get() < 1 || imp.height.get() < 1 || scale <= 0.0 {
+            return None;
+        }
+        let cells = self.surface_size();
+        let padding = config::padding_px(imp.padding_points.get(), scale);
+        let fit =
+            |logical: i32, cell: u32| config::fit_cells(pixels(logical, scale), padding, cell);
+        Some((
+            fit(imp.width.get(), cells.cell_width_px),
+            fit(imp.height.get(), cells.cell_height_px),
+        ))
+    }
+
+    /// Sizes the surface to exactly `columns` by `rows`, whatever the widget's allocation.
+    pub fn set_grid(&self, columns: u16, rows: u16) {
+        let imp = self.imp();
+        self.set_content_scale(imp.allocated_scale.get());
+        let scale = imp.scale.get();
+        if columns == 0 || rows == 0 || scale <= 0.0 {
+            return;
+        }
+        let cells = self.surface_size();
+        let padding = config::padding_px(imp.padding_points.get(), scale);
+        self.set_size(
+            u32::from(columns) * cells.cell_width_px + padding,
+            u32::from(rows) * cells.cell_height_px + padding,
+        );
+        self.queue_draw();
+    }
+
+    /// Calls `observer` with each grid the surface commits, on whichever thread resized or fed it and before that
+    /// call returns. The observer must not call back into the widget.
+    pub fn observe_resizes(&self, observer: impl Fn(SurfaceCells) + Send + Sync + 'static) {
+        if let Some(surface) = self.imp().surface.get() {
+            surface.observe_resizes(Arc::new(observer));
+        }
+    }
+
+    /// A handle that feeds program output from another thread and outlives the widget safely.
+    pub fn feeder(&self) -> SurfaceFeeder {
+        SurfaceFeeder(self.imp().surface.get().unwrap().clone())
     }
 
     pub fn read_screen_text(&self) -> Option<String> {
-        let ptr = unsafe { zt_ghostty_read_screen(self.imp().handle.get()) };
-        if ptr.is_null() {
-            return None;
-        }
-        let text = unsafe { CStr::from_ptr(ptr) }
-            .to_string_lossy()
-            .into_owned();
-        unsafe { glib::ffi::g_free(ptr.cast()) };
-        Some(text)
+        owned(unsafe { zt_ghostty_read_screen(self.imp().handle()) })
     }
 
+    pub fn selection_text(&self) -> Option<String> {
+        owned(unsafe { zt_ghostty_read_selection(self.imp().handle()) })
+    }
+
+    /// Copies the selection to the display's clipboard. False means there was nothing to copy.
+    pub fn copy_selection(&self) -> bool {
+        unsafe { zt_ghostty_binding_action(self.imp().handle(), c"copy_to_clipboard".as_ptr()) }
+    }
+
+    /// Pastes the display's clipboard as the terminal's paste mode asks.
+    pub fn paste_clipboard(&self) -> bool {
+        unsafe { zt_ghostty_binding_action(self.imp().handle(), c"paste_from_clipboard".as_ptr()) }
+    }
+
+    pub fn paste_text(&self, text: &str) {
+        unsafe { zt_ghostty_paste_text(self.imp().handle(), text.as_ptr().cast(), text.len()) };
+    }
+
+    /// Feeds on the GTK thread and draws. Bytes that make the terminal answer need `feeder`, which another thread
+    /// drives.
     pub fn feed_output(&self, bytes: &[u8]) {
-        let handle = self.imp().handle.get();
+        let handle = self.imp().handle();
         if !handle.is_null() {
             unsafe { zt_ghostty_feed(handle, bytes.as_ptr(), bytes.len()) };
         }

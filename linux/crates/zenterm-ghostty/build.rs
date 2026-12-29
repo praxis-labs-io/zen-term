@@ -15,6 +15,8 @@ fn main() {
         "src/ghostty_shim.c",
         "src/gtk_keyboard.c",
         "src/gtk_keyboard.h",
+        "src/gtk_pointer.c",
+        "src/gtk_pointer.h",
     ] {
         println!("cargo:rerun-if-changed={file}");
     }
@@ -33,7 +35,11 @@ fn main() {
         String::from_utf8_lossy(&flags.stderr)
     );
     cc::Build::new()
-        .files(["src/ghostty_shim.c", "src/gtk_keyboard.c"])
+        .files([
+            "src/ghostty_shim.c",
+            "src/gtk_keyboard.c",
+            "src/gtk_pointer.c",
+        ])
         .include(prefix.join("include"))
         .flags(String::from_utf8(flags.stdout).unwrap().split_whitespace())
         .std("c11")
