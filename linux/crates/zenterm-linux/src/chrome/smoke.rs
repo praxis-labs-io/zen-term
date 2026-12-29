@@ -270,8 +270,12 @@ pub fn start(
                 }
                 15 => {
                     let mine = ui.shell.borrow().snapshot();
-                    let saved = ui.store.save(&ui.base, &mine).map_err(|e| e.to_string())?;
-                    let loaded = ui.store.load().map_err(|e| e.to_string())?;
+                    let kept = ui.kept.as_ref().ok_or("The window keeps no layout")?;
+                    let saved = kept
+                        .store
+                        .save(&kept.base, &mine)
+                        .map_err(|e| e.to_string())?;
+                    let loaded = kept.store.load().map_err(|e| e.to_string())?;
                     if saved != mine
                         || Shell::load(loaded, String::new()).snapshot() != mine
                         || !ui.shell.borrow().theme.is_dark

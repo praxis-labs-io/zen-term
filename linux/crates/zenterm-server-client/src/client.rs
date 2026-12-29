@@ -110,6 +110,37 @@ pub struct Document {
     pub version: u64,
 }
 
+/// A machine this server added, as `machine.list` and `machine` events give it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MachineInfo {
+    /// Its server's permanent id, which a rename keeps. The server takes it wherever it takes the name.
+    pub id: String,
+    /// What this server calls it: `air` in `air/t7`.
+    pub name: String,
+    /// `connecting`, `connected`, `needs_login`, `needs_update`, `unreachable`, or `removed` in its last event.
+    pub state: String,
+}
+
+impl MachineInfo {
+    pub fn read(value: &Value) -> Option<Self> {
+        let text = |key: &str| value[key].as_str().map(str::to_string);
+        Some(Self {
+            id: text("id")?,
+            name: text("name")?,
+            state: text("state")?,
+        })
+    }
+
+    pub fn list(value: &Value) -> Vec<Self> {
+        let entries = value.as_array().into_iter().flatten();
+        entries.filter_map(Self::read).collect()
+    }
+
+    pub fn is_connected(&self) -> bool {
+        self.state == "connected"
+    }
+}
+
 pub(crate) struct Shared {
     launch: Box<Launch>,
     pub delays: Vec<Duration>,
@@ -420,6 +451,13 @@ impl ServerClient {
         self.shared.lock().hello.clone()
     }
 
+    /// This server's permanent id, which another machine's documents name its terminals by.
+    pub fn core_id(&self) -> Option<String> {
+        self.shared.lock().hello["core"]["id"]
+            .as_str()
+            .map(str::to_string)
+    }
+
     /// Calls `method` on channel 0 and returns its result, or the server's refusal.
     pub fn call(&self, method: &str, params: Value) -> Result<Value, ServerError> {
         self.shared.request(method, params, None)
@@ -525,10 +563,10 @@ impl ServerClient {
             .map(drop)
     }
 
-    /// The machines this server has added, each with its state and facts, as the server sent them.
-    pub fn machines(&self) -> Result<Vec<Value>, ServerError> {
+    /// The machines this server has added, each with its id, name and state.
+    pub fn machine_list(&self) -> Result<Vec<MachineInfo>, ServerError> {
         let reply = self.call("machine.list", json!({}))?;
-        Ok(reply["machines"].as_array().cloned().unwrap_or_default())
+        Ok(MachineInfo::list(&reply["machines"]))
     }
 
     /// Stops the session's server, which ends every program it runs, then closes this connection. On an error the

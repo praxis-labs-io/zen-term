@@ -4,7 +4,7 @@ use crate::chrome::{
     Window,
     attention::Update,
     pane_view::PaneHost,
-    state::Shell,
+    state::{Machine, Shell},
     store::{self, LayoutStore, LocalStore},
 };
 use crate::control::{
@@ -14,24 +14,34 @@ use crate::control::{
     scene::{Binding, Change, Scene},
     socket::{self, SocketChoice},
 };
+use crate::sync::{self, Documents, LayoutSync, Peer, Shown, Stored, WriteError};
 use crate::terminal_host::{HostEvent, TerminalHost, surface_config};
 use gtk4::{glib, prelude::*};
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
-use std::io;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 use zenterm_core::{
     control::ViewServer,
     keymap::KeyAction,
-    layout::{DOCUMENT_NAME, LayoutDocument, Terminal, WRITE_RETRIES, merge_layouts},
+    layout::{DOCUMENT_NAME, LayoutDocument, Terminal, Workspace},
 };
 use zenterm_ghostty::{Event, GhosttyWidget, SurfaceConfig};
 use zenterm_server_client::{
-    RunRequest, ServerClient, ServerError, ServerEvent, ServerLaunch, Stop, resolve_executable,
+    Notice, RunRequest, ServerClient, ServerError, ServerEvent, ServerLaunch, Stop,
+    resolve_executable,
 };
+
+// How long the layout rests after a change before it is written.
+const SETTLE: Duration = Duration::from_millis(500);
+// How many settles a write waits for a shell that is still starting, so its terminal is in the first write.
+const STARTING_WAITS: u8 = 10;
+const RETRY: Duration = Duration::from_secs(1);
+const LONGEST_RETRY: Duration = Duration::from_secs(30);
+const CLOSING_WRITE: Duration = Duration::from_secs(5);
 
 pub struct Options {
     pub session: Option<String>,
@@ -45,6 +55,96 @@ struct Mounted {
     address: Option<String>,
 }
 
+enum Job {
+    Edited {
+        machine: sync::Machine,
+        workspaces: Vec<Workspace>,
+        edit: u64,
+    },
+    Showing {
+        machine: sync::Machine,
+        workspaces: Vec<Workspace>,
+    },
+    Notice(Notice),
+    Read {
+        machine: sync::Machine,
+        read: Result<Stored, String>,
+    },
+    Finish(mpsc::Sender<()>),
+}
+
+// What the window last sent of each machine it shows, so a render that changes one becomes one edit.
+struct Recording {
+    jobs: mpsc::Sender<Job>,
+    sent: HashMap<sync::Machine, Vec<Workspace>>,
+    edits: HashMap<sync::Machine, u64>,
+    settling: bool,
+    waits: u8,
+}
+
+impl Recording {
+    fn unsent(&self, shell: &Shell) -> bool {
+        let mut sent = self.sent.iter();
+        sent.any(|(machine, sent)| shell.workspaces_of(machine.as_deref()) != *sent)
+    }
+
+    fn send(&mut self, shell: &Shell) {
+        for (machine, sent) in &mut self.sent {
+            let workspaces = shell.workspaces_of(machine.as_deref());
+            if workspaces == *sent {
+                continue;
+            }
+            let edit = self.edits.entry(machine.clone()).or_default();
+            *edit += 1;
+            *sent = workspaces.clone();
+            let _ = self.jobs.send(Job::Edited {
+                machine: machine.clone(),
+                workspaces,
+                edit: *edit,
+            });
+        }
+    }
+}
+
+impl Recording {
+    // Shows `shown` in the shell and answers the panes that left it, or `None` when an edit of the window's is
+    // newer. A machine that went away hides whatever the window has of it.
+    fn take(&mut self, shell: &mut Shell, shown: Shown) -> Option<Vec<i64>> {
+        let own_edit = self.edits.get(&shown.machine).copied().unwrap_or(0);
+        let sent = self.sent.get(&shown.machine);
+        let unsent =
+            sent.is_some_and(|sent| shell.workspaces_of(shown.machine.as_deref()) != *sent);
+        self.send(shell);
+        let Some(workspaces) = shown.workspaces else {
+            self.sent.remove(&shown.machine);
+            return Some(shell.forget(shown.machine.as_deref()?).released);
+        };
+        if unsent || shown.after_edit < own_edit {
+            return None;
+        }
+        let owner = shown.machine.clone().map(|id| Machine {
+            id,
+            name: shown.name.unwrap_or_default(),
+        });
+        self.sent.entry(shown.machine.clone()).or_default();
+        let change = shell.reconcile(owner, workspaces);
+        let mut showing = change.displaced;
+        showing.push(shown.machine);
+        for machine in showing {
+            let Some(sent) = self.sent.get_mut(&machine) else {
+                continue;
+            };
+            *sent = shell.workspaces_of(machine.as_deref());
+            let workspaces = sent.clone();
+            let _ = self.jobs.send(Job::Showing {
+                machine,
+                workspaces,
+            });
+        }
+        Some(change.released)
+    }
+}
+
 struct Inner {
     client: ServerClient,
     config: RefCell<SurfaceConfig>,
@@ -54,6 +154,8 @@ struct Inner {
     window: RefCell<Weak<Window>>,
     panes: RefCell<HashMap<i64, Mounted>>,
     held: RefCell<HashMap<i64, String>>,
+    recording: RefCell<Recording>,
+    starting: RefCell<HashSet<i64>>,
 }
 
 thread_local! {
@@ -103,7 +205,8 @@ impl Inner {
         })
     }
 
-    fn started(&self, id: i64, token: i64, address: String) {
+    fn started(self: &Rc<Self>, id: i64, token: i64, address: String) {
+        self.starting.borrow_mut().remove(&id);
         let mut panes = self.panes.borrow_mut();
         let Some(mounted) = panes.get_mut(&id) else {
             drop(panes);
@@ -124,10 +227,75 @@ impl Inner {
                     }
                 }
             }
+            self.layout_changed(&shell);
         }
     }
 
-    fn start(&self, id: i64, token: i64, cwd: Option<String>) {
+    fn layout_changed(self: &Rc<Self>, shell: &Shell) {
+        let mut recording = self.recording.borrow_mut();
+        if recording.settling || !recording.unsent(shell) {
+            return;
+        }
+        recording.settling = true;
+        let inner = Rc::downgrade(self);
+        glib::timeout_add_local_once(SETTLE, move || {
+            if let Some(inner) = inner.upgrade() {
+                inner.settled()
+            }
+        });
+    }
+
+    fn settled(self: &Rc<Self>) {
+        let Some(ui) = self.window() else {
+            return;
+        };
+        let mut recording = self.recording.borrow_mut();
+        recording.settling = false;
+        let waiting = !self.starting.borrow().is_empty() && recording.waits < STARTING_WAITS;
+        let shell = ui.shell.try_borrow();
+        match shell {
+            Ok(shell) if !waiting => {
+                recording.waits = 0;
+                recording.send(&shell)
+            }
+            Ok(shell) => {
+                recording.waits += 1;
+                drop(recording);
+                self.layout_changed(&shell)
+            }
+            Err(_) => {
+                drop(recording);
+                let inner = self.clone();
+                glib::idle_add_local_once(move || inner.settled());
+            }
+        }
+    }
+
+    // Takes what the sync worker read. An edit the worker has not merged yet is newer, so it is sent in place of
+    // showing this, and the merge that follows is shown.
+    fn show(self: &Rc<Self>, shown: Shown) {
+        let Some(ui) = self.window() else {
+            return;
+        };
+        let Ok(mut shell) = ui.shell.try_borrow_mut() else {
+            let inner = self.clone();
+            glib::idle_add_local_once(move || inner.show(shown));
+            return;
+        };
+        let released = self.recording.borrow_mut().take(&mut shell, shown);
+        drop(shell);
+        let Some(released) = released else {
+            return;
+        };
+        for id in released {
+            self.starting.borrow_mut().remove(&id);
+            self.panes.borrow_mut().remove(&id);
+            self.held.borrow_mut().remove(&id);
+        }
+        ui.refresh();
+    }
+
+    fn start(self: &Rc<Self>, id: i64, token: i64, cwd: Option<String>) {
         if !self.panes.borrow().contains_key(&id) {
             return;
         }
@@ -135,11 +303,21 @@ impl Inner {
             .window()
             .and_then(|ui| Inner::keys(&ui.shell.borrow(), id))
             .unwrap_or_default();
-        let request = pane_run(&self.socket, token, cwd, &keys.0, &keys.1, vec![]);
+        let on = self.window().and_then(|ui| {
+            let shell = ui.shell.borrow();
+            shell.machine_of(id).map(|machine| machine.id.clone())
+        });
+        let request = pane_run(&self.socket, token, cwd, &keys.0, &keys.1, vec![], on);
         let client = self.client.clone();
+        self.starting.borrow_mut().insert(id);
         std::thread::spawn(move || match client.run(&request) {
             Ok(started) => on_gtk(move |inner| inner.started(id, token, started.address)),
-            Err(e) => eprintln!("pane {id}: its shell did not start: {e}"),
+            Err(e) => {
+                eprintln!("pane {id}: its shell did not start: {e}");
+                on_gtk(move |inner| {
+                    inner.starting.borrow_mut().remove(&id);
+                })
+            }
         });
     }
 
@@ -150,6 +328,18 @@ impl Inner {
                 eprintln!("ending {address}: {e}");
             }
         });
+    }
+
+    // Another machine's layout is its own app's to correct, so a terminal this server cannot attach there stays in it.
+    fn refused(self: &Rc<Self>, id: i64, kind: &str, message: &str) {
+        let peer = self.window().and_then(|ui| {
+            let shell = ui.shell.borrow();
+            shell.machine_of(id).map(|machine| machine.name.clone())
+        });
+        match peer {
+            Some(name) => eprintln!("pane {id} on {name}: not attached ({kind}): {message}"),
+            None => self.ended(id),
+        }
     }
 
     fn ended(self: &Rc<Self>, id: i64) {
@@ -201,9 +391,14 @@ impl LiveHost {
                 }
             }
             HostEvent::DrawFailed(reason) => eprintln!("pane {id}: {reason}"),
-            HostEvent::Stopped(Stop::Ended(_) | Stop::Refused { .. }) => {
+            HostEvent::Stopped(Stop::Ended(_)) => {
                 if let Some(inner) = inner.upgrade() {
                     glib::idle_add_local_once(move || inner.ended(id));
+                }
+            }
+            HostEvent::Stopped(Stop::Refused { kind, message, .. }) => {
+                if let Some(inner) = inner.upgrade() {
+                    glib::idle_add_local_once(move || inner.refused(id, &kind, &message));
                 }
             }
             HostEvent::Stopped(Stop::Failed(error)) => eprintln!("pane {id}: {error}"),
@@ -245,7 +440,19 @@ impl PaneHost for LiveHost {
                 address: address.clone(),
             },
         );
-        if address.is_none() {
+        if let Some(page) = &terminal.page {
+            let text = format!(
+                "{}\r\n\r\nThis pane shows a web page. ZenTerm for Linux does not draw pages yet.\r\n",
+                page.url
+            );
+            widget.add_tick_callback(move |w, _| {
+                if w.width() < 1 {
+                    return glib::ControlFlow::Continue;
+                }
+                w.feed_output(text.as_bytes());
+                glib::ControlFlow::Break
+            });
+        } else if address.is_none() {
             let cwd = terminal.cwd.clone();
             let inner = Rc::downgrade(inner);
             glib::idle_add_local_once(move || {
@@ -309,6 +516,22 @@ impl PaneHost for LiveHost {
                 held.insert(id, address);
             }
         }
+        drop((panes, held));
+        self.0.layout_changed(shell);
+    }
+
+    fn closing(&self, shell: &Shell, hold: gtk4::gio::ApplicationHoldGuard) {
+        let (done, finished) = mpsc::channel();
+        let mut recording = self.0.recording.borrow_mut();
+        recording.send(shell);
+        let _ = recording.jobs.send(Job::Finish(done));
+        glib::spawn_future_local(async move {
+            let _hold = hold;
+            let wait = move || finished.recv_timeout(CLOSING_WRITE).is_ok();
+            if !matches!(gtk4::gio::spawn_blocking(wait).await, Ok(true)) {
+                eprintln!("The layout was not written before the window closed");
+            }
+        });
     }
 }
 
@@ -390,58 +613,135 @@ impl Server for ClientServer {
     }
 }
 
-/// The layout in zen-server's `zenterm` document, and in the state folder while the server can't be reached.
-pub struct ServerStore {
-    client: ServerClient,
-    local: LocalStore,
+#[derive(Clone)]
+struct ServerDocuments(ServerClient);
+
+impl Documents for ServerDocuments {
+    fn read(&self, machine: Option<&str>) -> Result<Stored, String> {
+        let document = self.0.document(DOCUMENT_NAME, machine);
+        let document = document.map_err(|e| e.to_string())?;
+        let json = document.value.map(|value| serde_json::to_vec(&value));
+        Ok(Stored {
+            json: json.transpose().map_err(|e| e.to_string())?,
+            version: document.version,
+        })
+    }
+
+    fn write(&self, machine: Option<&str>, json: &[u8], version: u64) -> Result<u64, WriteError> {
+        let value: Value =
+            serde_json::from_slice(json).map_err(|e| WriteError::Failed(e.to_string()))?;
+        let written = self
+            .0
+            .set_document(DOCUMENT_NAME, Some(&value), version, machine);
+        written.map_err(|error| match error {
+            ServerError::Refused { kind, .. } if kind == "conflict" => WriteError::Conflict,
+            other => WriteError::Failed(other.to_string()),
+        })
+    }
 }
 
-impl LayoutStore for ServerStore {
-    fn load(&self) -> io::Result<LayoutDocument> {
-        match self.client.document(DOCUMENT_NAME, None) {
-            Ok(doc) => match doc.value {
-                Some(value) => {
-                    let bytes = serde_json::to_vec(&value).map_err(io::Error::other)?;
-                    LayoutDocument::decode(&bytes).map_err(io::Error::other)
-                }
-                None => self.local.load(),
-            },
-            Err(e) => {
-                eprintln!("Layout from the state folder: {e}");
-                self.local.load()
+// Runs the sync off the GTK thread, since every read and write blocks. Another machine's document is read on a
+// thread of its own, so one that answers late holds up no write.
+struct Recorder {
+    sync: LayoutSync<ServerDocuments>,
+    docs: ServerDocuments,
+    own: mpsc::Sender<Job>,
+    reading: HashSet<sync::Machine>,
+    again: HashSet<sync::Machine>,
+}
+
+impl Recorder {
+    fn reread(&mut self, machine: sync::Machine) {
+        if machine.is_none() {
+            return self.sync.refresh(&machine);
+        }
+        if !self.reading.insert(machine.clone()) {
+            self.again.insert(machine);
+            return;
+        }
+        let (docs, own) = (self.docs.clone(), self.own.clone());
+        std::thread::spawn(move || {
+            let read = docs.read(machine.as_deref());
+            let _ = own.send(Job::Read { machine, read });
+        });
+    }
+
+    fn noticed(&mut self, notice: Notice) -> Vec<sync::Machine> {
+        match notice {
+            Notice::Document {
+                name,
+                machine,
+                version,
+            } => {
+                let changed = self.sync.changed(&name, machine.as_deref(), version);
+                changed.into_iter().collect()
             }
+            Notice::Machine(machine) => {
+                self.sync
+                    .machine_changed(&machine.id, &machine.name, &machine.state)
+            }
+            Notice::Machines(machines) => {
+                let peers = machines.iter().map(|machine| Peer {
+                    id: machine.id.clone(),
+                    name: machine.name.clone(),
+                    connected: machine.is_connected(),
+                });
+                self.sync.machines_changed(peers.collect())
+            }
+            Notice::Missed => self.sync.reachable_machines(),
         }
     }
 
-    fn save(&self, base: &LayoutDocument, mine: &LayoutDocument) -> io::Result<LayoutDocument> {
-        for _ in 0..WRITE_RETRIES {
-            let doc = match self.client.document(DOCUMENT_NAME, None) {
-                Ok(doc) => doc,
-                Err(e) => {
-                    eprintln!("Layout to the state folder: {e}");
-                    return self.local.save(base, mine);
+    fn run(mut self, jobs: mpsc::Receiver<Job>) {
+        let mut wait = RETRY;
+        loop {
+            let job = if self.sync.stale().is_empty() {
+                wait = RETRY;
+                jobs.recv().ok()
+            } else {
+                match jobs.recv_timeout(wait) {
+                    Err(mpsc::RecvTimeoutError::Timeout) => None,
+                    job => job.ok(),
                 }
             };
-            let theirs = match &doc.value {
-                Some(value) => {
-                    let bytes = serde_json::to_vec(value).map_err(io::Error::other)?;
-                    LayoutDocument::decode(&bytes).map_err(io::Error::other)?
+            let reread = match job {
+                None => {
+                    wait = (wait * 2).min(LONGEST_RETRY);
+                    self.sync.stale()
                 }
-                None => store::empty(),
+                Some(Job::Edited {
+                    machine,
+                    workspaces,
+                    edit,
+                }) => {
+                    self.sync.edited(&machine, workspaces, edit);
+                    vec![]
+                }
+                Some(Job::Showing {
+                    machine,
+                    workspaces,
+                }) => {
+                    self.sync.showing(&machine, workspaces);
+                    vec![]
+                }
+                Some(Job::Notice(notice)) => self.noticed(notice),
+                Some(Job::Read { machine, read }) => {
+                    self.reading.remove(&machine);
+                    self.sync.absorb(&machine, read);
+                    self.again.take(&machine).into_iter().collect()
+                }
+                Some(Job::Finish(done)) => {
+                    let _ = done.send(());
+                    return;
+                }
             };
-            let merged = merge_layouts(base, mine, &theirs);
-            let value: Value = serde_json::from_slice(&merged.encode().map_err(io::Error::other)?)
-                .map_err(io::Error::other)?;
-            match self
-                .client
-                .set_document(DOCUMENT_NAME, Some(&value), doc.version, None)
-            {
-                Ok(_) => return Ok(merged),
-                Err(ServerError::Refused { kind, .. }) if kind == "conflict" => continue,
-                Err(e) => return Err(io::Error::other(e.to_string())),
+            for machine in reread {
+                self.reread(machine)
+            }
+            for shown in self.sync.settle() {
+                on_gtk(move |inner| inner.show(shown))
             }
         }
-        Err(io::Error::other("the layout kept changing under the write"))
     }
 }
 
@@ -533,7 +833,28 @@ pub fn run(options: Options) -> glib::ExitCode {
         .build();
     let opened = Rc::new(Cell::new(false));
     let result = opened.clone();
-    let (viewed, store_client) = (client.clone(), client.clone());
+    let docs = ServerDocuments(client.clone());
+    let mut sync = LayoutSync::new(docs.clone(), client.core_id());
+    sync.refresh(&None);
+    let mut shown = sync.settle().into_iter();
+    let stored = shown.find_map(|shown| shown.workspaces).unwrap_or_default();
+    sync.showing(&None, stored.clone());
+    let (jobs, queue) = mpsc::channel();
+    match client.machine_list() {
+        Ok(machines) => {
+            let _ = jobs.send(Job::Notice(Notice::Machines(machines)));
+        }
+        Err(e) => eprintln!("machine.list: {e}"),
+    }
+    let recorder = Recorder {
+        sync,
+        docs,
+        own: jobs.clone(),
+        reading: HashSet::new(),
+        again: HashSet::new(),
+    };
+    let recorder = RefCell::new(Some((recorder, queue)));
+    let (viewed, edited) = (client.clone(), jobs.clone());
     app.connect_activate(move |app| {
         if result.get() {
             return;
@@ -547,26 +868,40 @@ pub fn run(options: Options) -> glib::ExitCode {
             window: RefCell::default(),
             panes: RefCell::default(),
             held: RefCell::default(),
+            recording: RefCell::new(Recording {
+                jobs: edited.clone(),
+                sent: HashMap::from([(None, stored.clone())]),
+                edits: HashMap::new(),
+                settling: false,
+                waits: 0,
+            }),
+            starting: RefCell::default(),
         });
         LIVE.with_borrow_mut(|live| *live = Rc::downgrade(&inner));
         let paths = store::paths();
         if let Ok((general, theme)) = store::settings(&paths) {
             inner.config.replace(surface_config(&theme, &general));
         }
-        let store = ServerStore {
-            client: store_client.clone(),
-            local: LocalStore(paths.state.clone()),
+        let mut workspaces = stored.clone();
+        if workspaces.is_empty() {
+            match LocalStore(paths.state.clone()).load() {
+                Ok(local) => workspaces = local.workspaces,
+                Err(e) => eprintln!("Layout in the state folder: {e}"),
+            }
+        }
+        let layout = LayoutDocument {
+            workspaces,
+            core: None,
         };
-        match Window::open_with(
-            app,
-            Box::new(LiveHost(inner.clone())),
-            Arc::new(store),
-            paths,
-        ) {
+        let shell = Shell::load(layout, glib::home_dir().to_string_lossy().into_owned());
+        match Window::open_with(app, Box::new(LiveHost(inner.clone())), shell, paths) {
             Ok(ui) => {
                 inner.window.replace(Rc::downgrade(&ui));
                 control::set_stage(Some(Rc::new(LiveStage(Rc::downgrade(&inner)))));
                 ui.refresh();
+                if let Some((recorder, queue)) = recorder.take() {
+                    std::thread::spawn(move || recorder.run(queue));
+                }
                 result.set(true);
             }
             Err(e) => {
@@ -576,7 +911,11 @@ pub fn run(options: Options) -> glib::ExitCode {
         }
     });
     let mut seen = 0;
+    let noticed = jobs.clone();
     let watch = client.subscribe_events(move |event| {
+        for notice in event.notices(seen) {
+            let _ = noticed.send(Job::Notice(notice));
+        }
         let updates = statuses(&event, &mut seen);
         if !updates.is_empty() {
             on_gtk(move |inner| {
@@ -589,6 +928,7 @@ pub fn run(options: Options) -> glib::ExitCode {
         }
     });
     let exit = app.run_with_args::<&str>(&[]);
+    let _ = jobs.send(Job::Finish(mpsc::channel().0));
     watch.cancel();
     control::set_stage(None);
     accepting.close();
@@ -655,12 +995,165 @@ fn statuses(event: &ServerEvent, seen: &mut u64) -> Vec<(String, Update)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ServerEvent, Update, statuses};
+    use super::{Job, Machine, Recording, ServerEvent, Shell, Shown, Update, statuses};
     use serde_json::json;
+    use std::collections::HashMap;
+    use std::sync::mpsc;
+    use zenterm_core::layout::{LayoutDocument, Workspace};
 
     fn event(seq: u64, kind: &str, data: serde_json::Value) -> ServerEvent {
         ServerEvent::Event(json!({"jsonrpc": "2.0", "method": "event",
             "params": {"seq": seq, "terminal": "t1", "type": kind, "data": data}}))
+    }
+
+    fn peer_workspace(name: &str) -> Workspace {
+        serde_json::from_value(json!({"key": "00000000-0000-0000-0000-0000000000A1", "folder": "/Users/d/web",
+            "configured": false, "name": name, "tabs": [{"key": "00000000-0000-0000-0000-0000000000B1",
+            "drawers": {}, "floats": [], "panes": {"leaf": {"terminal": "air/t13yn"}}}]}))
+        .unwrap()
+    }
+
+    fn air() -> Option<String> {
+        Some("core-air".into())
+    }
+
+    fn shown(workspaces: Option<Vec<Workspace>>, after_edit: u64) -> Shown {
+        Shown {
+            machine: air(),
+            name: Some("air".into()),
+            workspaces,
+            after_edit,
+        }
+    }
+
+    fn recording(shell: &Shell) -> (Recording, mpsc::Receiver<Job>) {
+        let (jobs, queue) = mpsc::channel();
+        let recording = Recording {
+            jobs,
+            sent: HashMap::from([(None, shell.workspaces_of(None))]),
+            edits: HashMap::new(),
+            settling: false,
+            waits: 0,
+        };
+        (recording, queue)
+    }
+
+    fn sent(queue: &mpsc::Receiver<Job>) -> Vec<(&'static str, Option<String>, Vec<Workspace>)> {
+        let jobs = queue.try_iter().map(|job| match job {
+            Job::Edited {
+                machine,
+                workspaces,
+                ..
+            } => ("edited", machine, workspaces),
+            Job::Showing {
+                machine,
+                workspaces,
+            } => ("showing", machine, workspaces),
+            _ => ("other", None, vec![]),
+        });
+        jobs.collect()
+    }
+
+    #[test]
+    fn a_shown_document_reaches_the_shell_and_is_never_sent_back_as_an_edit() {
+        let layout = LayoutDocument {
+            workspaces: vec![],
+            core: None,
+        };
+        let mut shell = Shell::load(layout, "/work".into());
+        let (mut recording, queue) = recording(&shell);
+        let released = recording.take(&mut shell, shown(Some(vec![peer_workspace("web")]), 0));
+        assert_eq!(released, Some(vec![]));
+        assert_eq!(
+            shell.spaces[1].machine,
+            Some(Machine {
+                id: "core-air".into(),
+                name: "air".into()
+            })
+        );
+        assert_eq!(
+            sent(&queue),
+            [("showing", air(), vec![peer_workspace("web")])]
+        );
+        assert!(!recording.unsent(&shell));
+        recording.send(&shell);
+        assert!(sent(&queue).is_empty());
+    }
+
+    #[test]
+    fn an_edit_goes_only_to_the_machine_whose_workspace_changed() {
+        let layout = LayoutDocument {
+            workspaces: vec![],
+            core: None,
+        };
+        let mut shell = Shell::load(layout, "/work".into());
+        let (mut recording, queue) = recording(&shell);
+        recording.take(&mut shell, shown(Some(vec![peer_workspace("web")]), 0));
+        sent(&queue);
+        shell.spaces[1].workspace.pinned_name = Some("renamed here".into());
+        assert!(recording.unsent(&shell));
+        recording.send(&shell);
+        let edits = sent(&queue);
+        assert_eq!(edits.len(), 1);
+        assert_eq!((edits[0].0, edits[0].1.clone()), ("edited", air()));
+        assert_eq!(edits[0].2[0].pinned_name.as_deref(), Some("renamed here"));
+        shell.spaces[0].workspace.pinned_name = Some("mine".into());
+        recording.send(&shell);
+        let edits = sent(&queue);
+        assert_eq!(edits.len(), 1);
+        assert_eq!((edits[0].0, edits[0].1.clone()), ("edited", None));
+        assert_eq!(recording.edits[&air()], 1);
+    }
+
+    #[test]
+    fn a_document_read_before_the_windows_edit_does_not_replace_it() {
+        let layout = LayoutDocument {
+            workspaces: vec![],
+            core: None,
+        };
+        let mut shell = Shell::load(layout, "/work".into());
+        let (mut recording, queue) = recording(&shell);
+        recording.take(&mut shell, shown(Some(vec![peer_workspace("web")]), 0));
+        sent(&queue);
+        shell.spaces[1].workspace.pinned_name = Some("renamed here".into());
+        let stale = shown(Some(vec![peer_workspace("renamed on the Mac")]), 0);
+        assert_eq!(recording.take(&mut shell, stale.clone()), None);
+        assert_eq!(sent(&queue).len(), 1);
+        assert_eq!(
+            shell.spaces[1].workspace.pinned_name.as_deref(),
+            Some("renamed here")
+        );
+        assert_eq!(recording.take(&mut shell, stale), None);
+        assert!(sent(&queue).is_empty());
+        let merged = shown(Some(vec![peer_workspace("renamed on the Mac")]), 1);
+        assert_eq!(recording.take(&mut shell, merged), Some(vec![]));
+        assert_eq!(
+            shell.spaces[1].workspace.name.as_deref(),
+            Some("renamed on the Mac")
+        );
+        assert_eq!(shell.spaces[1].workspace.pinned_name, None);
+    }
+
+    #[test]
+    fn a_machine_that_went_away_is_hidden_and_no_longer_captured() {
+        let layout = LayoutDocument {
+            workspaces: vec![],
+            core: None,
+        };
+        let mut shell = Shell::load(layout, "/work".into());
+        let (mut recording, queue) = recording(&shell);
+        recording.take(&mut shell, shown(Some(vec![peer_workspace("web")]), 0));
+        let pane = shell.pane_at("air/t13yn").unwrap();
+        shell.spaces[1].workspace.pinned_name = Some("renamed here".into());
+        sent(&queue);
+        assert_eq!(recording.take(&mut shell, shown(None, 0)), Some(vec![pane]));
+        assert_eq!(shell.spaces.len(), 1);
+        let edits = sent(&queue);
+        assert_eq!(edits.len(), 1);
+        assert_eq!((edits[0].0, edits[0].1.clone()), ("edited", air()));
+        assert!(!recording.unsent(&shell));
+        recording.send(&shell);
+        assert!(sent(&queue).is_empty());
     }
 
     #[test]

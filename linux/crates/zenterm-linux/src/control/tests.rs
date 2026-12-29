@@ -1,8 +1,8 @@
-use super::handler::{Handler, Main, Server, Tokens};
+use super::handler::{Handler, Main, Server, Tokens, pane_run};
 use super::read_line;
 use super::scene::{Binding, Change, Scene};
 use super::socket::{self, SocketChoice};
-use crate::chrome::state::Shell;
+use crate::chrome::state::{Machine, Shell};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -618,4 +618,122 @@ fn a_caller_is_the_target_without_one() {
     let shown = tabs(&rig.view());
     assert_eq!(shown[1]["title"], "mine");
     assert_ne!(shown[0]["title"], "mine");
+}
+
+fn peer_workspace() -> zenterm_core::layout::Workspace {
+    serde_json::from_value(
+        json!({"key": "00000000-0000-0000-0000-0000000000A1", "folder": "/Users/d/web",
+        "configured": false, "name": "web", "tabs": [
+            {"key": "00000000-0000-0000-0000-0000000000B1", "drawers": {}, "floats": [],
+             "panes": {"split": {"axis": "vertical", "ratio": 0.5,
+                "a": {"leaf": {"terminal": "air/t13yn", "cwd": "/Users/d/web"}},
+                "b": {"leaf": {"page": {"url": "http://127.0.0.1:3010/", "token": 7}}}}}}]}),
+    )
+    .unwrap()
+}
+
+fn rig_with_a_peer() -> Rig {
+    let rig = Rig::new();
+    let air = Machine {
+        id: "core-air".into(),
+        name: "air".into(),
+    };
+    let mut world = rig.world.lock().unwrap();
+    world.shell.reconcile(Some(air), vec![peer_workspace()]);
+    drop(world);
+    rig
+}
+
+#[test]
+fn view_and_workspace_answers_name_the_machine_a_workspace_runs_on() {
+    let mut rig = rig_with_a_peer();
+    let view = rig.view();
+    let workspaces = view["windows"][0]["workspaces"].as_array().unwrap();
+    assert_eq!(workspaces.len(), 2);
+    assert_eq!(workspaces[0].get("machine"), None);
+    assert_eq!(workspaces[1]["machine"], "air");
+    assert_eq!(workspaces[1]["folder"], "/Users/d/web");
+    let panes = workspaces[1]["tabs"][0]["panes"].as_array().unwrap();
+    assert_eq!(panes[0]["address"], "air/t13yn");
+    assert_eq!(panes[1]["kind"], "page");
+    assert_eq!(panes[1]["url"], "http://127.0.0.1:3010/");
+    assert_eq!(panes[1].get("address"), None);
+    let opened = rig.ok("workspace.open", json!({"workspace": "web"}));
+    assert_eq!(opened["workspace"]["machine"], "air");
+    let by_folder = rig.refused("workspace.open", json!({"workspace": "/Users/d/web"}));
+    assert_eq!(by_folder["code"], "not_found");
+}
+
+#[test]
+fn a_drawer_in_a_peer_workspace_starts_its_terminal_on_that_machine() {
+    let mut rig = rig_with_a_peer();
+    rig.ok("pane.drawer", json!({"workspace": "web", "edge": "right"}));
+    rig.ok(
+        "pane.drawer",
+        json!({"workspace": "/work", "edge": "right"}),
+    );
+    let runs = rig.server.runs.lock().unwrap();
+    assert_eq!(runs[0].on.as_deref(), Some("core-air"));
+    assert_eq!(runs[0].cwd.as_deref(), Some("/Users/d/web"));
+    assert!(runs[0].env.is_empty());
+    assert_eq!(runs[0].labels.get("zen.pane"), None);
+    assert_eq!(
+        runs[0].labels["zen.workspace"],
+        "00000000-0000-0000-0000-0000000000A1"
+    );
+    assert_eq!(runs[1].on, None);
+    assert!(runs[1].env.contains_key("ZEN_PANE"));
+    assert!(runs[1].labels.contains_key("zen.pane"));
+}
+
+#[test]
+fn a_pane_run_on_a_peer_carries_no_socket_or_token() {
+    let here = pane_run("/run/zen.sock", 7, None, "TAB", "WS", vec![], None);
+    assert_eq!(here.env["ZEN_PANE"], "7");
+    assert_eq!(here.env["ZEN_CONTROL_SOCK"], "/run/zen.sock");
+    assert_eq!(here.labels["zen.pane"], "7");
+    let there = pane_run(
+        "/run/zen.sock",
+        7,
+        None,
+        "TAB",
+        "WS",
+        vec![],
+        Some("core-air".into()),
+    );
+    assert_eq!(there.on.as_deref(), Some("core-air"));
+    assert!(there.env.is_empty());
+    assert_eq!(there.labels.len(), 2);
+    assert_eq!(
+        (
+            there.labels["zen.tab"].as_str(),
+            there.labels["zen.workspace"].as_str()
+        ),
+        ("TAB", "WS")
+    );
+}
+
+#[test]
+fn a_tab_stays_on_its_own_machine() {
+    let mut rig = rig_with_a_peer();
+    let view = rig.view();
+    let theirs = view["windows"][0]["workspaces"][1]["tabs"][0]["id"].clone();
+    let refused = rig.refused("tab.move", json!({"tab": theirs, "workspace": "/work"}));
+    assert_eq!(refused["code"], "refused");
+    assert!(
+        refused["message"]
+            .as_str()
+            .unwrap()
+            .contains("another machine")
+    );
+    let own = view["windows"][0]["workspaces"][0]["tabs"][0]["id"].clone();
+    let refused = rig.refused("tab.move", json!({"tab": own, "workspace": "web"}));
+    assert_eq!(refused["code"], "refused");
+    assert_eq!(
+        rig.view()["windows"][0]["workspaces"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
 }
