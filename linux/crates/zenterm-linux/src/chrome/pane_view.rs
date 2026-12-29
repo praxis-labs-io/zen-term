@@ -1,5 +1,5 @@
 use super::{
-    state::{Page, Slot},
+    state::{Page, Shell, Slot},
     window::{Window, button},
 };
 use gtk4::{Orientation::Horizontal, Orientation::Vertical, prelude::*};
@@ -15,6 +15,8 @@ pub trait PaneHost {
         title: &gtk4::Label,
     ) -> Result<GhosttyWidget, String>;
     fn action(&self, id: i64, widget: &GhosttyWidget, action: KeyAction);
+    /// Runs after each render with the shell it drew, so the host can let go of panes it no longer shows.
+    fn rendered(&self, _shell: &Shell) {}
 }
 
 pub struct Preview;

@@ -116,7 +116,7 @@ impl Smoke {
                 self.step.set(Step::Detaching);
             }
             Step::Detaching if detached => {
-                let address = viewer.host.address().to_string();
+                let address = viewer.host.address().unwrap_or_default();
                 drop(viewer);
                 let replay = Viewer::new(&self.client, &address, &self.config)?;
                 self.window.set_child(Some(replay.host.widget()));

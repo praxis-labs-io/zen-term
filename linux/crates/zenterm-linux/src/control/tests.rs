@@ -1,0 +1,574 @@
+use super::handler::{Handler, Main, Server, Tokens};
+use super::read_line;
+use super::scene::{Binding, Change, Scene};
+use super::socket::{self, SocketChoice};
+use crate::chrome::state::Shell;
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::fs;
+use std::io::{BufReader, ErrorKind};
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use zenterm_core::control::{ControlError, ViewServer};
+use zenterm_core::layout::LayoutDocument;
+use zenterm_core::xdg::XdgPaths;
+use zenterm_server_client::RunRequest;
+
+static NEXT: AtomicU32 = AtomicU32::new(0);
+
+fn scratch() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "zt-control-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    dir
+}
+
+#[test]
+fn a_missing_socket_folder_is_made_private() {
+    let dir = scratch();
+    let folder = dir.join("zen-term");
+    socket::private_folder(&folder, socket::own_uid()).unwrap();
+    assert_eq!(fs::metadata(&folder).unwrap().mode() & 0o777, 0o700);
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    socket::private_folder(&folder, socket::own_uid()).unwrap();
+    assert_eq!(fs::metadata(&folder).unwrap().mode() & 0o777, 0o700);
+    let refused = socket::private_folder(&folder, socket::own_uid() + 1).unwrap_err();
+    assert!(refused.to_string().contains("another user"), "{refused}");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_dead_socket_is_replaced_and_a_live_one_kept() {
+    let dir = scratch();
+    let paths = XdgPaths {
+        config: dir.join("config"),
+        state: dir.join("state"),
+        runtime: dir.join("zen-term"),
+    };
+    socket::private_folder(&paths.runtime, socket::own_uid()).unwrap();
+    let path = paths.control_socket("app");
+    drop(UnixListener::bind(&path).unwrap());
+    assert!(path.exists());
+    let flavor = SocketChoice::Flavor("app".into());
+    let bound = socket::listen(&flavor, &paths, socket::own_uid(), 4242).unwrap();
+    assert_eq!(bound.path, path);
+    assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o600);
+    let second = socket::listen(&flavor, &paths, socket::own_uid(), 4242).unwrap();
+    assert_eq!(second.path, paths.control_socket("4242"));
+    let in_use = socket::bind(&path).err().unwrap();
+    assert_eq!(in_use.kind(), ErrorKind::AddrInUse);
+    drop(second);
+    drop(bound);
+    assert!(!path.exists());
+    assert!(!paths.control_socket("4242").exists());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_file_in_the_socket_place_is_not_removed() {
+    let dir = scratch();
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("control.app.sock");
+    fs::write(&path, b"keep").unwrap();
+    assert_eq!(
+        socket::bind(&path).err().unwrap().kind(),
+        ErrorKind::AlreadyExists
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"keep");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_connection_names_its_own_user() {
+    let (a, _b) = UnixStream::pair().unwrap();
+    assert_eq!(socket::peer_uid(&a), Some(socket::own_uid()));
+}
+
+#[test]
+fn a_session_names_its_own_flavor() {
+    assert_eq!(socket::flavor(None), "app");
+    assert_eq!(socket::flavor(Some("smoke 1/x")), "session-smoke_1_x");
+}
+
+#[test]
+fn lines_split_on_newlines_and_stop_past_the_limit() {
+    let mut two = BufReader::new(&b"{\"a\":1}\n{\"b\":2}"[..]);
+    assert_eq!(read_line(&mut two).unwrap().unwrap(), b"{\"a\":1}\n");
+    assert_eq!(read_line(&mut two).unwrap().unwrap(), b"{\"b\":2}");
+    assert!(read_line(&mut two).unwrap().is_none());
+    let long = vec![b'x'; zenterm_core::control::ControlWire::MAX_LINE_LENGTH + 10];
+    let error = read_line(&mut BufReader::new(&long[..])).unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::InvalidData);
+}
+
+#[derive(Default)]
+struct FakeServer {
+    terminals: Mutex<Vec<Value>>,
+    runs: Mutex<Vec<RunRequest>>,
+    kills: Mutex<Vec<String>>,
+}
+
+impl FakeServer {
+    fn add(&self, terminal: Value) {
+        self.terminals.lock().unwrap().push(terminal);
+    }
+}
+
+impl Server for Arc<FakeServer> {
+    fn terminals(&self) -> Result<Vec<Value>, String> {
+        Ok(self.terminals.lock().unwrap().clone())
+    }
+    fn terminal(&self, address: &str) -> Result<Value, String> {
+        self.terminals
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|t| t["address"] == address)
+            .cloned()
+            .ok_or_else(|| "not_found".to_string())
+    }
+    fn run(&self, request: &RunRequest) -> Result<String, String> {
+        let mut runs = self.runs.lock().unwrap();
+        runs.push(request.clone());
+        let address = format!("t{}", 100 + runs.len());
+        self.add(json!({"address": address, "state": "live", "labels": request.labels, "cwd": request.cwd}));
+        Ok(address)
+    }
+    fn kill(&self, address: &str) -> Result<(), String> {
+        self.kills.lock().unwrap().push(address.to_string());
+        Ok(())
+    }
+}
+
+struct World {
+    shell: Shell,
+    bound: HashMap<i64, Binding>,
+    changes: Vec<Change>,
+}
+
+#[derive(Clone)]
+struct FakeMain(Arc<Mutex<World>>);
+
+impl Main for FakeMain {
+    fn call<R: Send + 'static>(
+        &self,
+        work: Box<dyn FnOnce(&mut Scene) -> R + Send>,
+    ) -> Result<R, ControlError> {
+        let mut world = self.0.lock().unwrap();
+        let World { shell, bound, .. } = &mut *world;
+        let mut scene = Scene {
+            shell,
+            bound,
+            size: (1200., 800.),
+            changes: vec![],
+        };
+        let result = work(&mut scene);
+        let changes = scene.changes;
+        world.changes.extend(changes);
+        Ok(result)
+    }
+}
+
+struct Rig {
+    server: Arc<FakeServer>,
+    world: Arc<Mutex<World>>,
+    handler: Handler<Arc<FakeServer>, FakeMain>,
+    next: i64,
+}
+
+impl Rig {
+    fn new() -> Self {
+        let shell = Shell::load(
+            LayoutDocument {
+                workspaces: vec![],
+                core: None,
+            },
+            "/work".into(),
+        );
+        let first = shell.page().focus;
+        let world = Arc::new(Mutex::new(World {
+            shell,
+            bound: HashMap::from([(
+                first,
+                Binding {
+                    token: 1,
+                    address: Some("t1".into()),
+                },
+            )]),
+            changes: vec![],
+        }));
+        let server = Arc::new(FakeServer::default());
+        server.add(
+            json!({"address": "t1", "state": "live", "title": "zsh", "labels": {"zen.pane": "1"},
+            "foreground": {"pid": 77, "name": "zsh", "shell": true, "cwd": "/work"}}),
+        );
+        let tokens = Arc::new(Tokens::default());
+        tokens.observe(1);
+        Self {
+            handler: Handler {
+                server: server.clone(),
+                main: FakeMain(world.clone()),
+                tokens,
+                socket: "/run/zen-term/control.app.sock".into(),
+                view: ViewServer {
+                    executable: "/usr/bin/zenterm-server".into(),
+                    session: Some("smoke".into()),
+                },
+            },
+            server,
+            world,
+            next: 0,
+        }
+    }
+
+    fn send(&mut self, cmd: &str, args: Value) -> Value {
+        self.next += 1;
+        let line = json!({"v": 1, "id": self.next, "cmd": cmd, "args": args}).to_string();
+        let reply: Value = serde_json::from_slice(&self.handler.respond(line.as_bytes())).unwrap();
+        assert_eq!(reply["id"], self.next);
+        reply
+    }
+
+    fn ok(&mut self, cmd: &str, args: Value) -> Value {
+        let reply = self.send(cmd, args);
+        assert_eq!(reply["ok"], true, "{cmd}: {reply}");
+        reply["result"].clone()
+    }
+
+    fn refused(&mut self, cmd: &str, args: Value) -> Value {
+        let reply = self.send(cmd, args);
+        assert_eq!(reply["ok"], false, "{cmd}: {reply}");
+        reply["error"].clone()
+    }
+
+    fn zen_terminal(&self, address: &str, token: i64, labels: Value) {
+        let mut labels = labels;
+        labels["zen.pane"] = json!(token.to_string());
+        self.server.add(
+            json!({"address": address, "state": "live", "labels": labels, "cwd": "/work/app",
+            "foreground": {"pid": 90, "name": "sh", "shell": true}}),
+        );
+    }
+
+    fn view(&mut self) -> Value {
+        self.ok("view", json!({}))
+    }
+}
+
+fn tabs(view: &Value) -> Vec<Value> {
+    view["windows"][0]["workspaces"][0]["tabs"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+#[test]
+fn requests_that_are_not_commands_get_errors() {
+    let mut rig = Rig::new();
+    let reply: Value = serde_json::from_slice(&rig.handler.respond(b"not json\n")).unwrap();
+    assert_eq!(reply["ok"], false);
+    assert_eq!(reply["id"], Value::Null);
+    assert_eq!(reply["error"]["code"], "bad_request");
+    let unknown = rig.refused("tab.explode", json!({}));
+    assert_eq!(unknown["code"], "unknown_command");
+    let page = rig.refused("page.open", json!({"url": "https://example.com"}));
+    assert_eq!(page["code"], "refused");
+    assert!(page["message"].as_str().unwrap().contains("page.open"));
+}
+
+#[test]
+fn view_shows_the_window_with_tokens_addresses_and_the_server() {
+    let mut rig = Rig::new();
+    let view = rig.view();
+    assert_eq!(
+        view["server"],
+        json!({"executable": "/usr/bin/zenterm-server", "session": "smoke"})
+    );
+    let window = &view["windows"][0];
+    assert_eq!(window["id"], "w1");
+    assert_eq!(window["key"], true);
+    let workspace = &window["workspaces"][0];
+    assert_eq!(workspace["folder"], "/work");
+    assert_eq!(workspace["active"], true);
+    let pane = &tabs(&view)[0]["panes"][0];
+    assert_eq!(pane["token"], 1);
+    assert_eq!(pane["address"], "t1");
+    assert_eq!(pane["title"], "zsh");
+    assert_eq!(pane["busy"], false);
+    assert_eq!(pane["process"], json!({"pid": 77, "program": "zsh"}));
+    assert_eq!(
+        pane["bounds"],
+        json!({"x": 0, "y": 0, "width": 1200, "height": 800})
+    );
+    let one = rig.ok("view", json!({"pane": "t1"}));
+    assert_eq!(tabs(&one)[0]["panes"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        rig.refused("view", json!({"pane": 99}))["code"],
+        "not_found"
+    );
+}
+
+#[test]
+fn a_placed_tab_and_split_show_where_their_labels_ask() {
+    let mut rig = Rig::new();
+    let key = tabs(&rig.view())[0]["key"].clone();
+    let workspace_key = rig.view()["windows"][0]["workspaces"][0]["key"].clone();
+    rig.zen_terminal(
+        "t7",
+        31,
+        json!({"zen.place": "tab", "zen.workspace": workspace_key,
+        "zen.tab": "8A5B2B66-1C1F-4E0E-9D64-3D4E5F607182"}),
+    );
+    assert_eq!(
+        rig.ok("pane.place", json!({"pane": "t7"})),
+        json!({"pane": 31})
+    );
+    let shown = tabs(&rig.view());
+    assert_eq!(shown.len(), 2);
+    assert_eq!(shown[0]["key"], key);
+    assert_eq!(shown[0]["active"], true);
+    assert_eq!(shown[1]["key"], "8A5B2B66-1C1F-4E0E-9D64-3D4E5F607182");
+    assert_eq!(shown[1]["panes"][0]["token"], 31);
+    assert_eq!(shown[1]["panes"][0]["address"], "t7");
+    assert_eq!(
+        rig.ok("pane.place", json!({"pane": "t7"})),
+        json!({"pane": 31})
+    );
+    assert_eq!(tabs(&rig.view()).len(), 2);
+
+    rig.ok("pane.can_split", json!({"pane": "t1", "dir": "right"}));
+    rig.zen_terminal("t8", 32, json!({"zen.place": "right:t1"}));
+    assert_eq!(
+        rig.ok("pane.place", json!({"pane": "t8", "focus": true})),
+        json!({"pane": 32})
+    );
+    let first = &tabs(&rig.view())[0];
+    let panes = first["panes"].as_array().unwrap();
+    assert_eq!(panes.len(), 2);
+    assert_eq!(panes[1]["address"], "t8");
+    assert_eq!(panes[0]["bounds"]["width"], 597);
+    assert_eq!(panes[1]["bounds"]["x"], 603);
+    assert!(rig.world.lock().unwrap().changes.contains(&Change::Present));
+    let token = rig.refused("pane.place", json!({"pane": 32}));
+    assert_eq!(token["code"], "bad_request");
+}
+
+#[test]
+fn tabs_rename_move_and_close_with_their_refusals() {
+    let mut rig = Rig::new();
+    let only = tabs(&rig.view())[0]["id"].clone();
+    assert_eq!(
+        rig.refused("tab.close", json!({"tab": only}))["code"],
+        "refused"
+    );
+    assert_eq!(
+        rig.refused("tab.close", json!({"tab": "w1.t999"}))["code"],
+        "not_found"
+    );
+    assert_eq!(rig.refused("tab.close", json!({}))["code"], "bad_request");
+    rig.zen_terminal("t7", 31, json!({"zen.place": "tab"}));
+    rig.ok("pane.place", json!({"pane": "t7"}));
+    let shown = tabs(&rig.view());
+    let (first, second) = (shown[0]["id"].clone(), shown[1]["id"].clone());
+    rig.ok(
+        "tab.rename",
+        json!({"tab": second, "title": "  build\nlogs "}),
+    );
+    let moved = rig.ok("tab.move", json!({"tab": second, "step": -1}));
+    assert_eq!(
+        moved["tabs"][0],
+        json!({"id": second, "title": "build logs"})
+    );
+    assert_eq!(moved["window"], "w1");
+    assert_eq!(
+        rig.refused("tab.move", json!({"tab": second, "step": -1}))["code"],
+        "refused"
+    );
+    assert_eq!(
+        rig.refused("tab.move", json!({"tab": second}))["code"],
+        "bad_request"
+    );
+    rig.server.terminals.lock().unwrap()[1]["foreground"] =
+        json!({"pid": 91, "name": "vim", "shell": false});
+    let busy = rig.refused("tab.close", json!({"tab": second}));
+    assert_eq!(busy["code"], "refused");
+    assert_eq!(busy["details"]["panes"][0]["address"], "t7");
+    rig.ok("tab.close", json!({"tab": second, "force": true}));
+    assert_eq!(*rig.server.kills.lock().unwrap(), vec!["t7".to_string()]);
+    let left = tabs(&rig.view());
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0]["id"], first);
+    assert!(
+        rig.world
+            .lock()
+            .unwrap()
+            .changes
+            .iter()
+            .any(|c| matches!(c, Change::Release(_)))
+    );
+}
+
+#[test]
+fn panes_resize_arrange_move_and_close() {
+    let mut rig = Rig::new();
+    rig.zen_terminal("t8", 32, json!({"zen.place": "right:t1"}));
+    rig.ok("pane.place", json!({"pane": "t8"}));
+    let resized = rig.ok("pane.resize", json!({"pane": "t8", "width": 0.25}));
+    assert_eq!(resized["pane"], 32);
+    assert_eq!(resized["address"], "t8");
+    assert_eq!(resized["bounds"]["width"], 300);
+    let pt = rig.ok("pane.resize", json!({"pane": 32, "width": "500pt"}));
+    assert_eq!(pt["bounds"]["width"], 500);
+    assert_eq!(
+        rig.refused("pane.resize", json!({"pane": 32, "height": 0.5}))["code"],
+        "failed"
+    );
+    assert_eq!(
+        rig.refused("pane.resize", json!({"pane": 32}))["code"],
+        "bad_request"
+    );
+    let equal = rig.ok(
+        "pane.arrange",
+        json!({"pane": 32, "arrangement": "equalize"}),
+    );
+    assert_eq!(equal["panes"][0]["bounds"]["width"], 597);
+    assert_eq!(equal["tab"], tabs(&rig.view())[0]["id"]);
+    let flipped = rig.ok(
+        "pane.arrange",
+        json!({"pane": 32, "arrangement": "flip_horizontal"}),
+    );
+    assert_eq!(flipped["panes"][0]["address"], "t8");
+    let moved = rig.ok("pane.move", json!({"pane": 32, "toward": "right"}));
+    assert_eq!(moved["panes"][1]["address"], "t8");
+    assert_eq!(
+        rig.refused("pane.move", json!({"pane": 32, "swap": 1}))["code"],
+        "refused"
+    );
+    rig.ok("pane.focus", json!({"pane": "t8"}));
+    rig.ok("pane.close", json!({"pane": 32, "dry_run": true}));
+    assert_eq!(tabs(&rig.view())[0]["panes"].as_array().unwrap().len(), 2);
+    rig.ok("pane.close", json!({"pane": 32}));
+    assert_eq!(tabs(&rig.view())[0]["panes"].as_array().unwrap().len(), 1);
+    assert_eq!(*rig.server.kills.lock().unwrap(), vec!["t8".to_string()]);
+    assert_eq!(
+        rig.refused("pane.close", json!({"pane": 1}))["code"],
+        "refused"
+    );
+}
+
+#[test]
+fn workspaces_rename_switch_move_and_close() {
+    let mut rig = Rig::new();
+    rig.zen_terminal("t9", 40, json!({"zen.place": "workspace", "zen.title": "api",
+        "zen.workspace": "11111111-2222-3333-4444-555555555555", "zen.tab": "66666666-7777-8888-9999-000000000000"}));
+    rig.ok("pane.place", json!({"pane": "t9"}));
+    let view = rig.view();
+    let spaces = view["windows"][0]["workspaces"].as_array().unwrap();
+    assert_eq!(spaces.len(), 2);
+    assert_eq!(spaces[1]["title"], "api");
+    assert_eq!(spaces[1]["folder"], "/work/app");
+    assert_eq!(spaces[1]["key"], "11111111-2222-3333-4444-555555555555");
+    assert_eq!(spaces[0]["active"], true);
+    rig.ok(
+        "workspace.rename",
+        json!({"workspace": "api", "title": "backend"}),
+    );
+    let opened = rig.ok("workspace.open", json!({"workspace": "backend"}));
+    assert_eq!(opened["window"], "w1");
+    assert_eq!(opened["workspace"]["title"], "backend");
+    rig.ok("workspace.switch", json!({"workspace": "/work/app"}));
+    assert_eq!(rig.view()["windows"][0]["workspaces"][1]["active"], true);
+    let moved = rig.ok(
+        "workspace.move",
+        json!({"workspace": "backend", "step": -1}),
+    );
+    assert_eq!(moved["workspaces"][0]["title"], "backend");
+    assert_eq!(
+        rig.refused(
+            "workspace.move",
+            json!({"workspace": "backend", "step": -1})
+        )["code"],
+        "refused"
+    );
+    assert_eq!(
+        rig.refused("workspace.open", json!({"workspace": "nowhere"}))["code"],
+        "not_found"
+    );
+    rig.ok("workspace.close", json!({"workspace": "backend"}));
+    assert_eq!(
+        rig.view()["windows"][0]["workspaces"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(*rig.server.kills.lock().unwrap(), vec!["t9".to_string()]);
+    assert_eq!(
+        rig.refused("workspace.close", json!({"workspace": "/work"}))["code"],
+        "refused"
+    );
+}
+
+#[test]
+fn a_drawer_starts_its_terminal_once() {
+    let mut rig = Rig::new();
+    let opened = rig.ok("pane.drawer", json!({"edge": "right", "command": "htop"}));
+    assert_eq!(opened["address"], "t101");
+    let run = rig.server.runs.lock().unwrap()[0].clone();
+    assert_eq!(run.argv[1..], ["-c".to_string(), "htop".to_string()]);
+    assert_eq!(
+        run.env["ZEN_CONTROL_SOCK"],
+        "/run/zen-term/control.app.sock"
+    );
+    assert_eq!(run.env["ZEN_PANE"], opened["pane"].to_string());
+    assert_eq!(run.labels["zen.pane"], opened["pane"].to_string());
+    let again = rig.ok("pane.drawer", json!({"edge": "right"}));
+    assert_eq!(again, opened);
+    assert_eq!(
+        rig.refused("pane.drawer", json!({"edge": "right", "command": "top"}))["code"],
+        "refused"
+    );
+    assert_eq!(rig.refused("pane.drawer", json!({}))["code"], "bad_request");
+    let panes = tabs(&rig.view())[0]["panes"].clone();
+    assert_eq!(panes[1]["drawer"], "right");
+    assert_eq!(rig.server.runs.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn an_action_runs_like_its_shortcut() {
+    let mut rig = Rig::new();
+    rig.ok("action", json!({"name": "toggle_sidebar"}));
+    assert!(rig.world.lock().unwrap().changes.contains(&Change::Run(
+        zenterm_core::keymap::KeyAction::parse("toggle_sidebar").unwrap()
+    )));
+    let missing = rig.refused("action", json!({"name": "explode"}));
+    assert_eq!(missing["code"], "not_found");
+    assert!(
+        missing["message"]
+            .as_str()
+            .unwrap()
+            .contains("split_vertical")
+    );
+}
+
+#[test]
+fn a_caller_is_the_target_without_one() {
+    let mut rig = Rig::new();
+    rig.zen_terminal("t7", 31, json!({"zen.place": "tab"}));
+    rig.ok("pane.place", json!({"pane": "t7"}));
+    rig.next += 1;
+    let line = json!({"v": 1, "id": rig.next, "cmd": "tab.rename", "args": {"title": "mine"},
+        "caller": {"pane": 31}});
+    let reply: Value =
+        serde_json::from_slice(&rig.handler.respond(line.to_string().as_bytes())).unwrap();
+    assert_eq!(reply["ok"], true);
+    let shown = tabs(&rig.view());
+    assert_eq!(shown[1]["title"], "mine");
+    assert_ne!(shown[0]["title"], "mine");
+}

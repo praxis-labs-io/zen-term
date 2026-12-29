@@ -39,7 +39,7 @@ pub struct Page {
     pub focus: i64,
 }
 
-fn terminal(folder: &str) -> Terminal {
+pub fn terminal(folder: &str) -> Terminal {
     Terminal {
         cwd: Some(folder.into()),
         terminal: None,
@@ -48,7 +48,7 @@ fn terminal(folder: &str) -> Terminal {
         page: None,
     }
 }
-fn new_tab(folder: &str) -> Tab {
+pub fn new_tab(folder: &str) -> Tab {
     Tab {
         key: gtk4::glib::uuid_string_random().parse().unwrap(),
         name: None,
@@ -214,9 +214,9 @@ impl Page {
             C::EqualizePanes => tree.equalizing_run(leaf, &mut mint),
             C::FlipVertical | C::FlipHorizontal => tree.flipping_run(
                 if cmd == C::FlipVertical {
-                    SplitAxis::Vertical
-                } else {
                     SplitAxis::Horizontal
+                } else {
+                    SplitAxis::Vertical
                 },
                 leaf,
                 &mut mint,
@@ -400,6 +400,26 @@ impl Shell {
         self.theme = ChromeTheme::derive(&theme, config.accent_color);
         self.keymap = config.keymap(&[]).keymap;
         self.config = config;
+    }
+    pub fn mint(&mut self) -> i64 {
+        self.ids.next()
+    }
+    pub fn add_tab(&mut self, space: usize, tab: Tab) -> i64 {
+        let id = self.ids.next();
+        let s = &mut self.spaces[space];
+        s.tabs.append(id);
+        s.pages.insert(id, Page::load(tab, &mut self.ids));
+        id
+    }
+    pub fn add_workspace(&mut self, workspace: Workspace) -> usize {
+        let selected = self.selected;
+        self.add(workspace);
+        std::mem::replace(&mut self.selected, selected)
+    }
+    pub fn arrange(&mut self, space: usize, tab: i64, cmd: C, rect: PaneRect) {
+        let s = &mut self.spaces[space];
+        let page = s.pages.get_mut(&tab).unwrap();
+        page.arrange(cmd, rect, &mut self.ids, &s.workspace.folder)
     }
     pub fn space(&self) -> &Space {
         &self.spaces[self.selected]

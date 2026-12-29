@@ -10,3 +10,5 @@ zenterm-ghostty.workspace = true
 libc.workspace = true
 zenterm-core.workspace = true
 zenterm-server-client.workspace = true
+serde.workspace = true
+serde_json.workspace = true
