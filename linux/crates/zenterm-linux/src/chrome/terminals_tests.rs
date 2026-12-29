@@ -233,7 +233,7 @@ fn a_status_in_a_state_this_app_does_not_know_leaves_the_kept_one_and_a_missing_
 }
 
 #[test]
-fn a_program_leaves_the_front_when_its_terminal_is_back_at_the_shell_ends_or_goes_but_not_when_it_clears_its_status()
+fn a_program_is_gone_when_the_server_reads_its_terminal_back_at_the_shell_finished_restarted_or_removed()
  {
     let mut reports = TerminalReports::default();
     let mut seen = 0;
@@ -242,20 +242,35 @@ fn a_program_leaves_the_front_when_its_terminal_is_back_at_the_shell_ends_or_goe
     assert!(exits(event(6, "status", json!({"status": null}))).is_empty());
     let in_front = json!({"name": "sleep", "argv": ["sleep"], "cwd": "/", "shell": false});
     assert!(exits(event(7, "foreground", in_front)).is_empty());
+    assert!(exits(event(8, "foreground", Value::Null)).is_empty());
+    assert!(exits(event(9, "lost", json!({"reason": "killed"}))).is_empty());
     let at_shell = json!({"name": "bash", "argv": ["bash"], "cwd": "/", "shell": true});
-    assert_eq!(exits(event(8, "foreground", at_shell)), ["peer/t1"]);
-    for (seq, kind) in [(9, "lost"), (10, "finished"), (11, "removed")] {
-        assert_eq!(
-            exits(event(seq, kind, json!({"reason": "killed"}))),
-            ["peer/t1"]
-        );
+    assert_eq!(exits(event(10, "foreground", at_shell)), ["peer/t1"]);
+    for (seq, kind) in [(11, "restarted"), (12, "finished"), (13, "removed")] {
+        assert_eq!(exits(event(seq, kind, json!({}))), ["peer/t1"]);
     }
     let missed = ServerEvent::Event(
         json!({"method": "missed", "params": {"seq": 20, "terminals": [
         {"address": "t1", "state": "live", "foreground": {"shell": false}},
-        {"address": "t4", "state": "lost"}]}}),
+        {"address": "t4", "state": "lost"}, {"address": "t5", "state": "finished"}]}}),
     );
-    assert_eq!(exits(missed), ["t3", "t4"]);
+    assert_eq!(exits(missed), ["t5"]);
+}
+
+#[test]
+fn a_snapshot_that_leaves_out_a_machine_not_yet_listed_ends_none_of_its_programs() {
+    let mut reports = TerminalReports::default();
+    let mut seen = 0;
+    reports.apply(read(&launch_snapshot(), &mut seen));
+    let reconnecting = ServerEvent::Snapshot(json!({"seq": 1,
+        "machines": [{"id": "core-peer", "name": "peer", "state": "connected"}],
+        "terminals": [{"address": "t1", "state": "live", "foreground": {"shell": false}}]}));
+    assert!(
+        reports
+            .apply(read(&reconnecting, &mut seen))
+            .exits
+            .is_empty()
+    );
 }
 
 #[test]

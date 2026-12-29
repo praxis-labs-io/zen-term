@@ -1296,3 +1296,26 @@ fn a_float_keeps_an_agent_that_cleared_its_status_and_closes_once_it_exits() {
     s.close_floats(&gone);
     assert!(!s.page().terminals.contains_key(&float));
 }
+
+#[test]
+fn a_tab_that_never_showed_takes_its_pane_tokens_from_their_labels_so_its_agent_exit_closes_its_float()
+ {
+    let mut s = Shell::load(
+        LayoutDocument {
+            workspaces: vec![agent_tab()],
+            core: None,
+        },
+        "/work".into(),
+    );
+    let float = s.pane_at("t2").unwrap();
+    let ended = Ending::Agent(&(None, 1));
+    assert!(s.floats_without_agents(ended, |_| false).is_empty());
+    let mut reports = super::terminals::TerminalReports::default();
+    let listed =
+        zenterm_server_client::ServerEvent::Snapshot(serde_json::json!({"seq": 1, "terminals": [
+        {"address": "t1", "state": "live", "labels": {"zen.pane": "1"}},
+        {"address": "t2", "state": "live", "labels": {"zen.pane": "2"}}]}));
+    reports.apply(super::terminals::read(&listed, &mut 0));
+    s.adopt_tokens(|address| reports.token(address));
+    assert_eq!(s.floats_without_agents(ended, |_| false), [float]);
+}

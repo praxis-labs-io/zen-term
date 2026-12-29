@@ -148,6 +148,19 @@ impl Shell {
         })
     }
 
+    /// Gives each pane with no token yet the one `token` reads for its terminal, as mounting it would.
+    pub fn adopt_tokens(&mut self, token: impl Fn(&str) -> Option<i64>) {
+        let pages = self
+            .spaces
+            .iter_mut()
+            .flat_map(|space| space.pages.values_mut());
+        for terminal in pages.flat_map(|page| page.terminals.values_mut()) {
+            if terminal.pane.is_none() {
+                terminal.pane = terminal.terminal.as_deref().and_then(&token)
+            }
+        }
+    }
+
     /// The tab and the space holding pane `id`.
     pub fn place_of(&self, id: i64) -> Option<(usize, i64)> {
         self.spaces.iter().enumerate().find_map(|(index, space)| {

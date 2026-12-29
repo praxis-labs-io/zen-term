@@ -601,6 +601,7 @@ impl Window {
         let mut shell = self.shell.borrow_mut();
         shell.show_selected();
         shell.size_new_drawers();
+        shell.adopt_tokens(|address| self.terminals.borrow().token(address));
         drop(shell);
         let s = self.shell.borrow();
         self.nav(&s);
@@ -769,6 +770,9 @@ impl Window {
     /// Keeps what zen-server reported, and shows each status on the pane that holds its terminal, if one does.
     pub fn server_facts(self: &Rc<Self>, facts: Vec<Fact>) {
         let applied = self.terminals.borrow_mut().apply(facts);
+        if let Ok(mut shell) = self.shell.try_borrow_mut() {
+            shell.adopt_tokens(|address| self.terminals.borrow().token(address))
+        }
         if applied.renamed {
             self.show_names()
         }
