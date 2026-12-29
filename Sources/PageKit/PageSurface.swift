@@ -80,6 +80,7 @@ public final class PageSurface: NSObject, ServedPage {
     let records = PageHistoryRecords()
     let folderReload = PageFolderReload()
     private let elementCapture = PageElementCapture()
+    private let drawTurns = PageDrawTurns()
     let tunnelLoads = PageTunnelLoads()
     let servedHistory = PageServedHistory()
     let races = PageScriptRaces()
@@ -568,7 +569,7 @@ public final class PageSurface: NSObject, ServedPage {
     /// or no size yet, WebKit cannot draw it, or the cover still shows and `beneathCover` is false. A page with no
     /// window never reports its paint, so its cover lifts only a second after its load finishes.
     public func drawnImage(beneathCover: Bool = false) async -> (image: CGImage, scale: CGFloat)? {
-        await drawn(nil, beneathCover: beneathCover)
+        try? await drawTurns.take { [self] in await drawn(nil, beneathCover: beneathCover) }
     }
 
     /// The first element `selector` matches, drawn as `drawnImage` draws the page and nil when that is. An element out
@@ -577,7 +578,9 @@ public final class PageSurface: NSObject, ServedPage {
     public func drawnElement(
         _ selector: String, beneathCover: Bool = false
     ) async throws -> (image: CGImage, scale: CGFloat)? {
-        try await elementCapture.drawn(selector, beneathCover: beneathCover)
+        try await drawTurns.take { [elementCapture] in
+            try await elementCapture.drawn(selector, beneathCover: beneathCover)
+        }
     }
 
     func drawableWebView(beneathCover: Bool) -> WKWebView? {

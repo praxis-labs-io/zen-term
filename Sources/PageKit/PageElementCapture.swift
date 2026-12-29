@@ -1,13 +1,13 @@
 import WebKit
 
 // Draws one element of a page: scrolls it into view when it is out of view, draws it, then puts back every scroller
-// that moved. One capture runs at a time, since a second would keep the first one's scroll positions as the page's own.
+// that moved.
 @MainActor
 final class PageElementCapture {
     weak var page: PageSurface?
-    private var last: Task<Void, Never>?
 
     private static let prepareSeconds = 5.0
+    private static let drawSeconds = 5.0
     private static let finishSeconds = 2.0
 
     // `nearest` leaves an element already in view where it is, and `center` keeps one it moved clear of a sticky header.
@@ -20,9 +20,11 @@ final class PageElementCapture {
         for (let node = element; node; node = node.assignedSlot || node.parentNode || node.host) {
             if (node instanceof Element) before.push([node, node.scrollLeft, node.scrollTop]);
         }
+        const offset = [scrollX, scrollY];
         const moved = () => before.filter(([node, left, top]) => node.scrollLeft !== left || node.scrollTop !== top);
+        let revealed = [];
         const restore = () => {
-            for (const [node, left, top] of moved()) node.scrollTo({ left, top, behavior: 'instant' });
+            for (const [node, left, top] of revealed) node.scrollTo({ left, top, behavior: 'instant' });
         };
         const box = () => {
             const { x, y, width, height } = element.getBoundingClientRect();
@@ -31,6 +33,7 @@ final class PageElementCapture {
         const reveal = (block) => element.scrollIntoView({ block, inline: 'nearest', behavior: 'instant' });
         reveal('nearest');
         if (moved().length) reveal('center');
+        revealed = moved();
         const [x, y, width, height] = box();
         const refuse = (refusal) => {
             restore();
@@ -41,7 +44,7 @@ final class PageElementCapture {
         if (x <= -1 || y <= -1 || x + width >= innerWidth + 1 || y + height >= innerHeight + 1) {
             return refuse('unreachable');
         }
-        globalThis.zenElementCapture = { box, restore };
+        globalThis.zenElementCapture = { box, restore, offset };
         return { box: [x, y, width, height] };
         """
 
@@ -56,16 +59,6 @@ final class PageElementCapture {
         """
 
     func drawn(_ selector: String, beneathCover: Bool) async throws -> (image: CGImage, scale: CGFloat)? {
-        let earlier = last
-        let capture = Task { @MainActor in
-            await earlier?.value
-            return try await draw(selector, beneathCover: beneathCover)
-        }
-        last = Task { _ = try? await capture.value }
-        return try await capture.value
-    }
-
-    private func draw(_ selector: String, beneathCover: Bool) async throws -> (image: CGImage, scale: CGFloat)? {
         guard let page, let webView = page.drawableWebView(beneathCover: beneathCover) else { return nil }
         let box: CGRect
         do {
@@ -75,15 +68,32 @@ final class PageElementCapture {
             throw error
         }
         let rect = PageElementBox.viewRect(of: box, in: webView.bounds.size)
-        let drawn = rect.isEmpty ? nil : await page.drawn(rect, beneathCover: beneathCover)
+        let outcome: Result<(image: CGImage, scale: CGFloat)?, any Error>
+        do {
+            outcome = .success(rect.isEmpty ? nil : try await draw(rect, of: page, beneathCover: beneathCover))
+        } catch {
+            outcome = .failure(error)
+        }
         guard let ended = try await finish(in: webView, races: page.races) else { throw PageScriptError.replaced }
         guard Self.isSame(box, ended) else { throw PageElementError.moved }
         guard !rect.isEmpty else { throw PageElementError.noSize }
-        guard let drawn else { return nil }
+        guard let drawn = try outcome.get() else { return nil }
         guard let crop = PageElementBox.crop(of: box, in: rect, scale: drawn.scale),
             let image = drawn.image.cropping(to: crop)
         else { throw PageElementError.noSize }
         return (image, drawn.scale)
+    }
+
+    private func draw(
+        _ rect: CGRect, of page: PageSurface, beneathCover: Bool
+    ) async throws -> (image: CGImage, scale: CGFloat)? {
+        let drawn: (image: CGImage, scale: CGFloat)?? = try await page.races.race(
+            within: .seconds(Self.drawSeconds)
+        ) { complete in
+            Task { complete(.success(await page.drawn(rect, beneathCover: beneathCover))) }
+        }
+        guard let drawn else { throw PageScriptError.timedOut(Self.drawSeconds) }
+        return drawn
     }
 
     private static func isSame(_ box: CGRect, _ other: CGRect) -> Bool {
