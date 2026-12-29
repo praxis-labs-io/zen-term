@@ -56,6 +56,18 @@ final class SocketDiscoveryTests: XCTestCase {
         XCTAssertEqual(try resolve().get(), live)
     }
 
+    func test_linuxFindsTheLiveSocketInTheRuntimeDirectorysZenTermFolder() throws {
+        let linux = ControlEndpoint.linuxDirectory(environment: ["XDG_RUNTIME_DIR": directory.path], uid: getuid())
+        try FileManager.default.createDirectory(at: linux, withIntermediateDirectories: true)
+        let live = try listen("zen-term/control.app.sock")
+        _ = try listen("control.101.sock")
+
+        XCTAssertEqual(linux.path, directory.appendingPathComponent("zen-term").path)
+        XCTAssertEqual(
+            try SocketDiscovery.resolve(explicit: nil, environment: [:], directory: linux), live,
+            "only the zen-term folder is searched")
+    }
+
     func test_severalLiveSockets_exitThreeListingEach() throws {
         let first = try listen("control.101.sock")
         let second = try listen("control.202.sock")
