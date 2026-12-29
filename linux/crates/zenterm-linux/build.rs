@@ -9,6 +9,7 @@ fn main() {
     println!("cargo:rerun-if-changed=icons.gresource.xml");
     println!("cargo:rerun-if-changed=icons");
     println!("cargo:rerun-if-changed=src/icon_outline.rs");
+    println!("cargo:rerun-if-changed=LUCIDE-NOTICE.md");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let outlined = out.join("icons");
     fs::create_dir_all(&outlined).unwrap();
@@ -23,6 +24,7 @@ fn main() {
     }
     let status = Command::new("glib-compile-resources")
         .arg(format!("--sourcedir={}", outlined.display()))
+        .arg("--sourcedir=.")
         .arg(format!(
             "--target={}",
             out.join("icons.gresource").display()

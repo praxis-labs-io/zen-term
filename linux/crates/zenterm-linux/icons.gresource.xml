@@ -15,4 +15,7 @@
     <file preprocess="xml-stripblanks">zen-split-down-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-split-right-symbolic.svg</file>
   </gresource>
+  <gresource prefix="/dev/zenterm/notices">
+    <file>LUCIDE-NOTICE.md</file>
+  </gresource>
 </gresources>
