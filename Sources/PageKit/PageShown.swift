@@ -1,3 +1,4 @@
+import ControlProtocol
 import Foundation
 
 /// What a page reports it shows: the page's address, title and response, or, while a failed load covers the
@@ -11,7 +12,7 @@ public struct PageShown: Equatable, Sendable {
 
     public init(url: URL?, title: String?, status: Int?, contentType: String?) {
         self.url = url
-        self.title = PageName.shown(title)
+        self.title = DisplayName.shown(title)
         self.status = status
         self.contentType = contentType
     }
@@ -20,12 +21,12 @@ public struct PageShown: Equatable, Sendable {
     /// `about:blank` and when only whitespace is left.
     public var addressName: String {
         guard let url, url.scheme?.lowercased() != "about" else { return "" }
-        return PageName.shown(url.host() ?? url.lastPathComponent) ?? ""
+        return DisplayName.shown(url.host() ?? url.lastPathComponent) ?? ""
     }
 
     /// The page's name: its title, else the name of `file`, the file it was served from, else what its address names.
     public func name(servedFrom file: URL?) -> String {
-        title ?? PageName.shown(file?.lastPathComponent) ?? addressName
+        title ?? DisplayName.shown(file?.lastPathComponent) ?? addressName
     }
 
     /// The page as it shows under `failure`: the failed address, else the page's own, with no title or response.

@@ -69,6 +69,8 @@ struct PaneRunPlan {
         _ options: Options, target address: ControlAddress.Pane?, in panes: ServerPanes, launch: Launch,
         workspaces: [LayoutDocument.Workspace] = [], token: (Int) -> Int = { $0 }
     ) throws(ZenFailure) -> PaneRunPlan {
+        var options = options
+        options.name = options.name.map(DisplayName.singleLine)
         if let task = options.task, ZenEnvelope.carriesTag(task) {
             throw ServerLayout.failure(
                 .badRequest, "A task cannot contain a <zen or </zen tag, which marks who sent a message.")

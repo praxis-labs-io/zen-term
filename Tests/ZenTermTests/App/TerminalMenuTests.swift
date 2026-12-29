@@ -54,6 +54,11 @@ struct TerminalMenuTests {
         #expect(titles(groups).first == ["Open Link", "Copy Link", "Show in Finder"])
     }
 
+    @Test func aFileAPageShowsOpensInZenTerm() {
+        let groups = menu(.init(hasLink: true, namesFile: true, namesPageFile: true), header(tree))
+        #expect(titles(groups).first == ["Open Link", "Open in ZenTerm", "Copy Link", "Show in Finder"])
+    }
+
     @Test func aPaneWithNoRoomOffersNoSplitAndNoPageBesideIt() {
         let narrow = header(tree)
         narrow.setEnabled(false, .splitVertical)
@@ -70,12 +75,14 @@ struct TerminalMenuTests {
     @Test func choosingAnItemRunsItsOwnAction() {
         let pane = header(tree)
         let groups = menu(
-            .init(opensPage: true, hasLink: true, namesFile: true, hasSelection: true, canPaste: true), pane)
+            .init(
+                opensPage: true, hasLink: true, namesFile: true, namesPageFile: true, hasSelection: true,
+                canPaste: true), pane)
         for item in groups.joined() { item.run() }
         #expect(
             pressed.actions == [
-                .openLink, .openLinkInNewTab, .openLinkInNewPaneRight, .copyLink, .showInFinder, .copy, .paste,
-                .findSelection, .clearScreen,
+                .openLink, .openLinkInNewTab, .openLinkInNewPaneRight, .openInZenTerm, .copyLink, .showInFinder,
+                .copy, .paste, .findSelection, .clearScreen,
             ])
         #expect(pressed.controls == [.splitVertical, .splitHorizontal, .focusMode, .close])
     }

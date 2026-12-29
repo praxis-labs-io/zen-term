@@ -215,8 +215,8 @@ struct ServerLayout {
                 return URL(fileURLWithPath: terminal.cwd).standardizedFileURL.path
                     == URL(fileURLWithPath: path).standardizedFileURL.path
             case .title(let title):
-                let given = terminal.labels[ServerLabel.title].flatMap { $0.isEmpty ? nil : $0 }
-                return title == given ?? URL(fileURLWithPath: terminal.cwd).lastPathComponent
+                let given = terminal.labels[ServerLabel.title]
+                return title == DisplayName.singleLine(given ?? URL(fileURLWithPath: terminal.cwd).lastPathComponent)
             }
         }
         let keys = Set(made.compactMap { $0.labels[ServerLabel.workspace] })

@@ -13,6 +13,7 @@ final class PaneCanvasController: NSObject {
     private lazy var registry = PaneSurfaceRegistry(makeSurface: makeSurface) { [weak self] agentID in
         PageSurface(
             folders: self?.pageFolders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base,
+            fileStylesheet: PageTheme.file,
             favicons: self?.pageFavicons, agentID: agentID)
     }
     private let makeSurface: () -> TerminalSurface

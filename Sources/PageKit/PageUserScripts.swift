@@ -16,13 +16,15 @@ final class PageUserScripts {
 
     private let markdown: PageMarkdown?
     private let baseStylesheet: String?
+    private let fileStylesheet: String?
     private(set) var theme: [String: String] = [:]
     private(set) var carried = Carried()
     var carriesMarkdown: Bool { carried.markdown }
 
-    init(markdown: PageMarkdown?, baseStylesheet: String?) {
+    init(markdown: PageMarkdown?, baseStylesheet: String?, fileStylesheet: String? = nil) {
         self.markdown = markdown
         self.baseStylesheet = baseStylesheet
+        self.fileStylesheet = fileStylesheet
     }
 
     func install(in scripts: WKUserContentController) {
@@ -30,7 +32,8 @@ final class PageUserScripts {
         scripts.addUserScript(PagePaintRelay.reportsPaint)
         if carried.bridge { scripts.addUserScript(PageBridgeRelay.installsBridge) }
         if let condition = carried.themeCondition {
-            scripts.addUserScript(PageThemeScript.userScript(theme: theme, base: baseStylesheet, when: condition))
+            scripts.addUserScript(
+                PageThemeScript.userScript(theme: theme, base: baseStylesheet, file: fileStylesheet, when: condition))
         }
         if carried.markdown, let markdown { scripts.addUserScript(markdown.userScript) }
     }

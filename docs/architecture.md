@@ -86,9 +86,10 @@ TerminalKit          the only source target that imports GhosttyKit
   TabKit             pure leaf used by ZenTerm: imports nothing
   AppLog             Foundation leaf used by TerminalKit and ZenTerm, writing to os.Logger where os exists
   Digests            Foundation leaf: SHA-256 with CryptoKit's output, used by ServerKit, AgentSetup and WorktreeKit
-  ControlProtocol    Foundation leaf: the control socket's wire types, used by ZenTerm and zen
+  ControlProtocol    Foundation leaf: the control socket's wire types and the one-line rule for names, used by TerminalKit,
+                     PageKit, ServerKit, LayoutKit, ZenTerm and zen
   ServerKit          Foundation + Digests: the zen-server client and the pane launch script, used by TerminalKit, ZenTerm and zen
-  LayoutKit          Foundation + AppLog leaf: the layout document's schema, used by ZenTerm and zen
+  LayoutKit          Foundation + AppLog + ControlProtocol: the layout document's schema, used by ZenTerm and zen
   AgentSetup         Foundation + Digests: the zen skills, agent integrations and their installers, used by ZenTerm and zen
   WorktreeKit        Foundation + Digests + AppLog + ServerKit: git, worktrees, carry, commands on a machine and the
                      workspaces file, used by ZenTerm and zen
@@ -299,6 +300,14 @@ fixtures live in `ZenTermAppTestSupport`.
   pointer under ⌘, or ⌘⇧ while the mouse is captured, reads the hover, and puts the pointer back. A hover
   carries text and no `OSC8` mark, so `TerminalLink` counts a link as found in the text only when it is a
   path the screen shows under the pointer (`ShownLink`). Every other link is judged as a program's.
+- **A right-click opens a file link as a page.** The menu offers Open in ZenTerm by the path's extension
+  (`PageFileKind.isShown`), so it opens without a disk read. That list holds only types ZenTerm Server
+  names and WebKit shows, since a page downloads any other. The choice drops a line and column.
+  The file is then found past its symlinks, off the main thread: `TerminalLink.fileOnThisMac()` here, and
+  `RemoteFileOpener.resolve` with one `sh` script through `machine.exec` on another machine. `OpenPages`
+  judges and loads the resolved file, since the server types that file and serves nothing outside its
+  folder. A folder, a missing file, or a resolved type no page shows opens nothing and shows a toast. A
+  program's link to an HTML or SVG file asks first, since the page runs its scripts.
 - **No per-pane user variable.** `OSC 1337 SetUserVar` is unimplemented upstream. Pane
   signals ride the nav socket (`$ZEN_SOCK`, `$ZEN_PANE`).
 - **Scrolling is whole-cell.** No config or shader changes it, and momentum phase is
@@ -527,7 +536,9 @@ scroll offset after it, since drawing changes the page's height.
 to a file under a served folder, or that renders Markdown, so a dev server's or a site's page gets
 none. A page that declares `<meta name="zen-theme" content="base">` also adopts
 `Resources/page/base.css`, which reads only `--zen-*` variables and sits in a cascade layer so the
-page's own rules win. A page host's `reapplyTheme`, a pane's `PanelHostView` or a float's overlay,
+page's own rules win. An image, video, sound or text file served on its own adopts
+`Resources/page/file.css` instead, by the type the server sent (`PageThemeScript.showsFile`): the theme's
+background, centered. WebKit draws a PDF itself, so its page takes none. A page host's `reapplyTheme`, a pane's `PanelHostView` or a float's overlay,
 sets `theme`, which restyles the shown page in place and replaces the user script for later loads.
 Each commit applies `theme` again, since a page Back restores from WebKit's page cache runs no user script.
 
