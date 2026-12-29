@@ -1,3 +1,4 @@
+use super::sidebar::MachineFilter;
 use std::collections::HashMap;
 use zenterm_core::{
     commands::CommandId as C,
@@ -11,6 +12,8 @@ use zenterm_core::{
 
 // The Mac's `bottom-drawer-fraction` default and the bounds a hand resize keeps the ratio in.
 pub const BOTTOM_DRAWER_RATIO: f64 = 0.28;
+// The Mac's `right-drawer-fraction` default, for a right drawer no toggle opened.
+pub const RIGHT_DRAWER_RATIO: f64 = 0.30;
 pub const DRAWER_RATIO_RANGE: (f64, f64) = (0.1, 0.9);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Slot {
@@ -43,6 +46,8 @@ pub struct Page {
     pub gap: f64,
     /// The bottom drawer's share of the tab's height.
     pub bottom_ratio: f64,
+    /// The right drawer's share of the tab's width.
+    pub right_ratio: f64,
 }
 
 #[derive(PartialEq, Eq, Hash)]
@@ -152,6 +157,7 @@ impl Page {
             focus,
             gap,
             bottom_ratio: BOTTOM_DRAWER_RATIO,
+            right_ratio: RIGHT_DRAWER_RATIO,
         }
     }
     fn pane_ids(&self) -> Vec<i64> {
@@ -185,6 +191,7 @@ impl Page {
             .collect();
         let mut next = Self::build(tab, ids, self.gap, &mut reused.into_iter());
         next.bottom_ratio = self.bottom_ratio;
+        next.right_ratio = self.right_ratio;
         for (id, terminal) in &mut next.terminals {
             if let Some(before) = self.terminals.get(id) {
                 terminal.pane = before.pane;
@@ -263,13 +270,21 @@ impl Page {
             }
         }
     }
-    fn toggle(&mut self, slot: Slot, ids: &mut Ids, folder: &str) {
+    // A right drawer this opens for the first time takes `right` as its share of the tab's width.
+    fn toggle(&mut self, slot: Slot, ids: &mut Ids, folder: &str, right: f64) {
         let i = slot as usize;
-        let id = *self.panels[i].get_or_insert_with(|| {
-            let id = ids.next();
-            self.terminals.insert(id, terminal(folder));
-            id
-        });
+        let id = match self.panels[i] {
+            Some(id) => id,
+            None => {
+                let id = ids.next();
+                self.terminals.insert(id, terminal(folder));
+                self.panels[i] = Some(id);
+                if slot == Slot::Right {
+                    self.right_ratio = right
+                }
+                id
+            }
+        };
         self.zoom = false;
         self.shown[i] = !self.shown[i];
         if self.shown[i] {
@@ -283,6 +298,28 @@ impl Page {
         if height > 0. {
             let (low, high) = DRAWER_RATIO_RANGE;
             self.bottom_ratio = (self.bottom_ratio - delta / height).clamp(low, high);
+        }
+    }
+    /// Moves the right drawer's left edge by `delta` pixels of a tab `width` wide.
+    pub fn resize_right(&mut self, delta: f64, width: f64) {
+        if width > 0. {
+            let (low, high) = DRAWER_RATIO_RANGE;
+            self.right_ratio = (self.right_ratio - delta / width).clamp(low, high);
+        }
+    }
+    /// True when no pane sits left of the focused one in a tab whose canvas is `rect`.
+    pub fn at_left_edge(&self, rect: PaneRect) -> bool {
+        if self.zoom {
+            return true;
+        }
+        match self.slot(self.focus) {
+            Some(Slot::Bottom) => true,
+            Some(_) => false,
+            None => {
+                self.tree.root.frames(rect, self.gap).is_some_and(|frames| {
+                    nearest_leaf(self.focus, &frames, Direction::Left).is_none()
+                })
+            }
         }
     }
     pub fn resize(&mut self, split: i64, delta: f64, rect: PaneRect) {
@@ -511,6 +548,12 @@ impl Space {
     pub fn runs_on(&self, machine: Option<&str>) -> bool {
         self.machine.as_ref().map(|machine| machine.id.as_str()) == machine
     }
+    /// The name the sidebar shows for this workspace, the `index`th of the shell.
+    pub fn title(&self, index: usize) -> String {
+        let ws = &self.workspace;
+        let given = ws.pinned_name.clone().or_else(|| ws.name.clone());
+        given.unwrap_or_else(|| format!("Workspace {}", index + 1))
+    }
 }
 
 /// What showing one machine's workspaces changed besides them.
@@ -526,6 +569,10 @@ pub struct Shell {
     pub spaces: Vec<Space>,
     pub selected: usize,
     pub sidebar: bool,
+    /// The machine tile that picks which workspaces and agents the sidebar lists.
+    pub filter: MachineFilter,
+    /// The sidebar row the keyboard is on, while the sidebar has the keyboard.
+    pub sidebar_cursor: Option<usize>,
     pub config: GeneralConfig,
     pub theme: ChromeTheme,
     pub keymap: Keymap,
@@ -546,14 +593,20 @@ impl Effect {
         matches!(self, Self::Host(action) if !matches!(action, Action::CopyToClipboard | Action::PasteFromClipboard))
     }
 }
+// The config's `accent-color` overrides the theme's own, and a theme that names none takes the default slot.
+fn chrome_theme(config: &GeneralConfig, theme: &TerminalTheme) -> ChromeTheme {
+    ChromeTheme::derive(theme, config.accent_color.or(theme.accent))
+}
 impl Shell {
     pub fn load(doc: LayoutDocument, folder: String) -> Self {
         let mut shell = Self {
             spaces: vec![],
             selected: 0,
             sidebar: true,
+            filter: MachineFilter::All,
+            sidebar_cursor: None,
             config: GeneralConfig::default(),
-            theme: ChromeTheme::derive(&TerminalTheme::zen_ink(), None),
+            theme: chrome_theme(&GeneralConfig::default(), &TerminalTheme::zen_ink()),
             keymap: Keymap::linux_defaults(),
             ids: Ids::default(),
             folder,
@@ -658,6 +711,7 @@ impl Shell {
         }
         let kept = selected.and_then(|key| self.spaces.iter().position(|s| s.workspace.key == key));
         self.selected = kept.unwrap_or(self.selected.min(self.spaces.len() - 1));
+        self.settle_filter();
         Reconciled {
             released,
             displaced,
@@ -673,7 +727,7 @@ impl Shell {
         self.reconcile(Some(machine), vec![])
     }
     pub fn configure(&mut self, config: GeneralConfig, theme: TerminalTheme) {
-        self.theme = ChromeTheme::derive(&theme, config.accent_color);
+        self.theme = chrome_theme(&config, &theme);
         self.keymap = config.keymap(&[]).keymap;
         self.config = config;
         let gap = self.gap();
@@ -743,6 +797,8 @@ impl Shell {
         }
         page.zoom &= page.focus == pane;
         page.focus(pane);
+        self.sidebar_cursor = None;
+        self.show_selected();
         true
     }
     pub fn rename(&mut self, workspace: bool, text: &str) {
@@ -784,18 +840,36 @@ impl Shell {
         p.terminals.remove(&id);
         p.focus = p.tree.focused_leaf;
     }
+    /// Runs `action` in a tab whose canvas is `rect`. An action the chrome runs takes the keyboard out of the sidebar,
+    /// except the ones that move it there or pick a machine.
     pub fn dispatch(&mut self, action: Action, rect: PaneRect) -> Effect {
-        let count = self.spaces.len();
+        let cursor = self.sidebar_cursor.take();
+        let effect = self.perform(action, rect, cursor);
+        if matches!(effect, Effect::Host(_) | Effect::Window(_)) {
+            self.sidebar_cursor = cursor
+        }
+        effect
+    }
+    fn perform(&mut self, action: Action, rect: PaneRect, cursor: Option<usize>) -> Effect {
+        let visible = self.visible();
+        let shown = visible.iter().position(|&index| index == self.selected);
         let gap = self.gap();
+        let right = self.config.right_drawer_fraction;
         let s = &mut self.spaces[self.selected];
         let id = s.active();
         let page = s.pages.get_mut(&id).unwrap();
-        let mut toggle = |slot| page.toggle(slot, &mut self.ids, &s.workspace.folder);
+        let at_left_edge = page.at_left_edge(rect);
+        let mut toggle = |slot| page.toggle(slot, &mut self.ids, &s.workspace.folder, right);
         match action {
             Action::SelectWorkspace(n) => {
-                if (1..=count).contains(&(n as usize)) {
-                    self.selected = n as usize - 1
+                if let Some(&index) = (n as usize).checked_sub(1).and_then(|n| visible.get(n)) {
+                    self.selected = index
                 }
+            }
+            Action::SelectMachine(n) => {
+                self.select_machine(n as usize);
+                self.sidebar_cursor = cursor;
+                return Effect::Render;
             }
             Action::SelectTab(n) => {
                 if (1..=s.tabs.order().len()).contains(&(n as usize)) {
@@ -807,8 +881,27 @@ impl Shell {
                 C::NewWorkspace => self.new_workspace(),
                 C::CloseWorkspace => self.close_workspace(),
                 C::NextWorkspace | C::PrevWorkspace => {
-                    self.selected = cycle(self.selected, count, cmd == C::NextWorkspace)
+                    if !visible.is_empty() {
+                        let next =
+                            shown.map_or(0, |at| cycle(at, visible.len(), cmd == C::NextWorkspace));
+                        self.selected = visible[next]
+                    }
                 }
+                C::NextMachine | C::PrevMachine => {
+                    self.step_machine(cmd == C::NextMachine);
+                    self.sidebar_cursor = cursor;
+                    return Effect::Render;
+                }
+                C::FocusSidebar => {
+                    if cursor.is_none() {
+                        self.sidebar = true;
+                        self.sidebar_cursor = Some(shown.unwrap_or(0))
+                    }
+                }
+                C::NavLeft if self.sidebar && cursor.is_none() && at_left_edge => {
+                    self.sidebar_cursor = Some(shown.unwrap_or(0))
+                }
+                C::NavRight if cursor.is_some() => (),
                 C::NewTab => {
                     s.append(new_tab(&s.workspace.folder), &mut self.ids, gap);
                     s.tabs.select_index(s.tabs.order().len() as i64 - 1)
@@ -865,6 +958,7 @@ impl Shell {
             },
             _ => return Effect::Host(action),
         }
+        self.show_selected();
         Effect::Render
     }
 }

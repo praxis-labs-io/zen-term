@@ -12,7 +12,7 @@ use zenterm_core::{
         WorkspaceMoveEntry, WorkspaceMoveResult, WorkspaceResult,
     },
     keymap::KeyAction,
-    layout::{LayoutDocument, Pane, Terminal, Workspace},
+    layout::{LayoutDocument, Pane, Record, Terminal, Workspace},
     panes::{PaneFloor, PaneTree, SplitAxis},
 };
 
@@ -868,9 +868,16 @@ pub fn place(
         }
         return Ok(shown_token.unwrap_or(token));
     }
+    let parent = labels.get("zen.parent").and_then(|p| p.parse().ok());
+    let record = parent.map(|parent| Record {
+        name: labels.get("zen.name").cloned(),
+        parent: Some(parent),
+        outlives_parent: labels.contains_key("zen.outlive-parent"),
+    });
     let leaf = |folder: &str| Terminal {
         terminal: Some(address.to_string()),
         pane: Some(token),
+        record: record.clone(),
         ..terminal(cwd.as_deref().unwrap_or(folder))
     };
     let tab_key = labels.get("zen.tab").and_then(|k| k.parse().ok());

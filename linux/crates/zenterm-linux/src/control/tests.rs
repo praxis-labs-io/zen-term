@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use zenterm_core::control::{ControlError, ViewServer};
-use zenterm_core::layout::LayoutDocument;
+use zenterm_core::layout::{LayoutDocument, Record};
 use zenterm_core::xdg::XdgPaths;
 use zenterm_server_client::RunRequest;
 
@@ -365,11 +365,26 @@ fn a_placed_tab_and_split_show_where_their_labels_ask() {
     assert_eq!(tabs(&rig.view()).len(), 2);
 
     rig.ok("pane.can_split", json!({"pane": "t1", "dir": "right"}));
-    rig.zen_terminal("t8", 32, json!({"zen.place": "right:t1"}));
+    let started = json!({"zen.place": "right:t1", "zen.parent": "31", "zen.name": "index"});
+    rig.zen_terminal("t8", 32, started);
     assert_eq!(
         rig.ok("pane.place", json!({"pane": "t8", "focus": true})),
         json!({"pane": 32})
     );
+    let records: Vec<_> = {
+        let world = rig.world.lock().unwrap();
+        let pages = world.shell.spaces[0].pages.values();
+        let terminals = pages.flat_map(|page| page.terminals.values());
+        terminals
+            .filter_map(|t| Some((t.pane?, t.record.clone()?)))
+            .collect()
+    };
+    let helper = Record {
+        name: Some("index".into()),
+        parent: Some(31),
+        outlives_parent: false,
+    };
+    assert_eq!(records, [(32, helper)]);
     let first = &tabs(&rig.view())[0];
     let panes = first["panes"].as_array().unwrap();
     assert_eq!(panes.len(), 2);

@@ -1,5 +1,6 @@
 use super::{
     attention::Update,
+    brand::{self, Brand},
     dnd::{self, Payload},
     state::{Page, Shell, Slot},
     window::{Window, dot, icon_button},
@@ -78,10 +79,29 @@ pub struct PaneView {
     pub card: gtk4::Box,
     pub widget: GhosttyWidget,
     pub dot: gtk4::Box,
+    pub mark: gtk4::Image,
+    title: gtk4::Label,
     header: gtk4::Box,
-    split: gtk4::Box,
+    splits: [gtk4::Button; 2],
     hide: gtk4::Button,
     pub zoom: gtk4::Button,
+}
+
+// `ChromeMetrics.Spacing.s2` on the Mac, between a pane header's actions.
+const ACTION_SPACING: i32 = 2;
+
+/// An image for a brand's mark, at the size of the text beside it.
+pub fn mark() -> gtk4::Image {
+    let image = gtk4::Image::from_icon_name(&brand::SHELL.icon());
+    image.add_css_class("mark");
+    image
+}
+pub fn show_brand(image: &gtk4::Image, brand: Brand) {
+    let icon = brand.icon();
+    if image.icon_name().as_deref() != Some(icon.as_str()) {
+        image.set_icon_name(Some(&icon));
+        image.set_tooltip_text(Some(brand.name))
+    }
 }
 impl PaneView {
     pub fn new(ui: &Rc<Window>, page: &Page, id: i64) -> Result<Self, String> {
@@ -97,8 +117,9 @@ impl PaneView {
         let header = gtk4::Box::new(Horizontal, 4);
         header.add_css_class("header");
         dnd::source(ui, &header, Payload::Pane(id));
+        let mark = mark();
+        header.append(&mark);
         let dot = dot();
-        header.append(&dot);
         let title = gtk4::Label::new(Some("Terminal"));
         title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         title.add_css_class("title");
@@ -113,27 +134,31 @@ impl PaneView {
                 ui.pane_action(id, KeyAction::Command(cmd))
             })
         };
-        let split = gtk4::Box::new(Horizontal, 0);
-        split.append(&command(
-            "zen-split-down-symbolic",
-            "Split horizontally",
-            C::SplitHorizontal,
-        ));
-        split.append(&command(
-            "zen-split-right-symbolic",
-            "Split vertically",
-            C::SplitVertical,
-        ));
-        header.append(&split);
+        header.append(&dot);
+        let actions = gtk4::Box::new(Horizontal, ACTION_SPACING);
+        let splits = [
+            command(
+                "zen-split-down-symbolic",
+                "Split horizontally",
+                C::SplitHorizontal,
+            ),
+            command(
+                "zen-split-right-symbolic",
+                "Split vertically",
+                C::SplitVertical,
+            ),
+        ];
         let hide = icon_button(ui, "zen-hide-symbolic", "Hide", move |ui| ui.hide(id));
-        header.append(&hide);
         let zoom = command(
             "zen-maximize-symbolic",
             "Toggle Focus Mode",
             C::ToggleFocusMode,
         );
-        header.append(&zoom);
-        header.append(&command("zen-close-symbolic", "Close pane", C::ClosePane));
+        let close = command("zen-close-symbolic", "Close pane", C::ClosePane);
+        for action in [&splits[0], &splits[1], &hide, &zoom, &close] {
+            actions.append(action)
+        }
+        header.append(&actions);
         card.append(&header);
         let weak = Rc::downgrade(ui);
         let status = move |update| {
@@ -154,22 +179,36 @@ impl PaneView {
             }
         });
         card.add_controller(click);
+        let weak = Rc::downgrade(ui);
+        title.connect_label_notify(move |_| {
+            if let Some(ui) = weak.upgrade() {
+                ui.brands()
+            }
+        });
         Ok(Self {
             id,
             card,
             widget,
             dot,
+            mark,
+            title,
             header,
-            split,
+            splits,
             hide,
             zoom,
         })
+    }
+    /// The brand of the pane's program, or of the agent that reports as `agent` in it.
+    pub fn brand(&self, agent: Option<&str>) -> Brand {
+        Brand::of_pane(agent, &self.title.text())
     }
     pub fn update(&self, page: &Page, headers: bool) {
         let slot = page.slot(self.id);
         self.card.set_visible(page.visible(self.id));
         self.header.set_visible(headers);
-        self.split.set_visible(slot.is_none() && !page.zoom);
+        for split in &self.splits {
+            split.set_visible(slot.is_none() && !page.zoom)
+        }
         self.hide.set_visible(slot.is_some());
         self.zoom
             .set_visible(slot != Some(Slot::Scratch) && (page.zoom || page.shared()));

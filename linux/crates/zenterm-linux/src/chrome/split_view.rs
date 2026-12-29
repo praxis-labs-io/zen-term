@@ -14,6 +14,10 @@ use zenterm_core::panes::{PaneFloor, PaneNode, PaneRect, PaneSize, PaneTree, Spl
 
 const MARK: &str = "mark";
 const DRAWER_HANDLE: &str = "bottom-drawer";
+const RIGHT_HANDLE: &str = "right-drawer";
+// The air between Scratch and the tab's edges, so it reads as a card over the panes.
+const SCRATCH_INSET: f64 = 32.;
+const SCRATCH_SHARE: (f64, f64) = (0.72, 0.68);
 
 struct Layout {
     tree: PaneTree,
@@ -22,6 +26,7 @@ struct Layout {
     mark: Option<PaneRect>,
     gap: f64,
     bottom_ratio: f64,
+    right_ratio: f64,
 }
 impl Layout {
     fn from(page: &Page) -> Self {
@@ -38,6 +43,7 @@ impl Layout {
             mark: None,
             gap: page.gap,
             bottom_ratio: page.bottom_ratio,
+            right_ratio: page.right_ratio,
         }
     }
     fn docked(&self, slot: Slot) -> bool {
@@ -72,11 +78,15 @@ impl Layout {
         let room = h - self.gap - self.tree_minimum().1;
         (h * self.bottom_ratio).min(room).max(PaneFloor::HEIGHT)
     }
+    fn right_width(&self, w: f64) -> f64 {
+        let room = w - self.gap - self.tree_minimum().0;
+        (w * self.right_ratio).min(room).max(PaneFloor::WIDTH)
+    }
     fn canvas(&self, w: f64, h: f64) -> PaneRect {
         let (min_w, min_h) = self.minimum();
         let (w, h) = (w.max(min_w), h.max(min_h));
         let right = if self.docked(Slot::Right) {
-            PaneFloor::WIDTH + self.gap
+            self.right_width(w) + self.gap
         } else {
             0.
         };
@@ -93,6 +103,20 @@ impl Layout {
             PaneRect::new(0., canvas.max_y(), canvas.width, self.gap)
         })
     }
+    fn right_handle(&self, w: f64, h: f64) -> Option<PaneRect> {
+        self.docked(Slot::Right).then(|| {
+            let canvas = self.canvas(w, h);
+            PaneRect::new(canvas.max_x(), 0., self.gap, h)
+        })
+    }
+    fn scratch(&self, w: f64, h: f64) -> PaneRect {
+        let fit = |extent: f64, share: f64, floor: f64| {
+            (extent * share).min(extent - 2. * SCRATCH_INSET).max(floor)
+        };
+        let width = fit(w, SCRATCH_SHARE.0, PaneFloor::WIDTH);
+        let height = fit(h, SCRATCH_SHARE.1, PaneFloor::HEIGHT);
+        PaneRect::new((w - width) / 2., (h - height) / 2., width, height)
+    }
     fn position(&self, id: i64, w: f64, h: f64) -> Option<PaneRect> {
         if self.zoom == Some(id) {
             return Some(PaneRect::new(0., 0., w, h));
@@ -104,22 +128,11 @@ impl Layout {
             return Some(PaneRect::new(0., y, canvas.width, h.max(y) - y));
         }
         if right == Some(id) {
-            return Some(PaneRect::new(
-                canvas.max_x() + self.gap,
-                0.,
-                PaneFloor::WIDTH,
-                h,
-            ));
+            let x = canvas.max_x() + self.gap;
+            return Some(PaneRect::new(x, 0., w.max(x) - x, h));
         }
         if scratch == Some(id) {
-            let width = (w * 0.68).max(PaneFloor::WIDTH);
-            let height = (h * 0.65).max(PaneFloor::HEIGHT);
-            return Some(PaneRect::new(
-                (w - width) / 2.,
-                (h - height) / 2.,
-                width,
-                height,
-            ));
+            return Some(self.scratch(w, h));
         }
         let frames = self.tree.root.frames(canvas, self.gap)?;
         frames
@@ -138,11 +151,21 @@ pub fn frame(page: &Page, id: i64, size: PaneSize) -> Option<PaneRect> {
     Layout::from(page).position(id, size.width, size.height)
 }
 
+/// True when a press at `x`, `y` in a tab of `size` lands beside the open Scratch, which hides it.
+pub fn dismisses_scratch(page: &Page, x: f64, y: f64, size: PaneSize) -> bool {
+    let layout = Layout::from(page);
+    let open = layout.panels[Slot::Scratch as usize].is_some() && layout.zoom.is_none();
+    let card = layout.scratch(size.width, size.height);
+    let inside = x >= card.x && x <= card.max_x() && y >= card.y && y <= card.max_y();
+    open && !inside
+}
+
 pub struct SplitView {
     pub root: gtk4::Overlay,
     pub panes: HashMap<i64, PaneView>,
     dividers: HashMap<i64, gtk4::Box>,
     drawer_handle: gtk4::Box,
+    right_handle: gtk4::Box,
     layout: Rc<RefCell<Layout>>,
     mark: gtk4::Label,
 }
@@ -159,6 +182,8 @@ impl SplitView {
                 layout.mark?
             } else if name == DRAWER_HANDLE {
                 layout.handle(root.width() as f64, root.height() as f64)?
+            } else if name == RIGHT_HANDLE {
+                layout.right_handle(root.width() as f64, root.height() as f64)?
             } else {
                 layout.position(
                     name.parse().ok()?,
@@ -189,11 +214,32 @@ impl SplitView {
             }
         });
         root.add_overlay(&drawer_handle);
+        let right_handle = handle(true, RIGHT_HANDLE, {
+            let weak = Rc::downgrade(ui);
+            move |delta| {
+                if let Some(ui) = weak.upgrade() {
+                    ui.resize_right(delta)
+                }
+            }
+        });
+        root.add_overlay(&right_handle);
+        let outside = gtk4::GestureClick::new();
+        outside.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        let weak = Rc::downgrade(ui);
+        outside.connect_pressed(move |gesture, _, x, y| {
+            if let Some(ui) = weak.upgrade()
+                && ui.dismiss_scratch(x, y)
+            {
+                gesture.set_state(gtk4::EventSequenceState::Claimed);
+            }
+        });
+        root.add_controller(outside);
         Self {
             root,
             panes: HashMap::new(),
             dividers: HashMap::new(),
             drawer_handle,
+            right_handle,
             layout,
             mark,
         }
@@ -302,6 +348,8 @@ impl SplitView {
         }
         self.drawer_handle
             .set_visible(self.layout.borrow().docked(Slot::Bottom));
+        self.right_handle
+            .set_visible(self.layout.borrow().docked(Slot::Right));
         if let Some(id) = page.panels[2] {
             self.panes[&id]
                 .card

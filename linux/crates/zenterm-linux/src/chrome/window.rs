@@ -3,8 +3,9 @@ use super::{
     css,
     dnd::{self, Payload},
     notify::{DesktopNotifier, NotificationSink, Recorder},
-    pane_view::{PaneHost, Preview},
-    split_view::SplitView,
+    pane_view::{self, PaneHost, Preview},
+    sidebar::{self, AgentRow, Key, MachineFilter},
+    split_view::{self, SplitView},
     state::{Effect, Shell, Slot},
     store::{self, LayoutStore, LocalStore},
 };
@@ -39,6 +40,15 @@ pub struct Window {
     stack: gtk4::Stack,
     root: gtk4::Box,
     sidebar: gtk4::Box,
+    pub(super) rail: gtk4::Box,
+    pub(super) footer: gtk4::Box,
+    /// The sidebar toggle that stays at the window's bottom left corner while the sidebar is collapsed.
+    pub(super) reopen: gtk4::Button,
+    pub(super) agent_list: gtk4::Box,
+    pub(super) agents: RefCell<Vec<AgentRow>>,
+    pub(super) agent_rows: RefCell<Vec<gtk4::Button>>,
+    pub(super) tiles: RefCell<Vec<gtk4::Button>>,
+    chips: RefCell<Vec<(i64, gtk4::Image)>>,
     pub(super) rows: RefCell<Vec<gtk4::Button>>,
     pub(super) renaming: RefCell<Option<gtk4::Entry>>,
     body: gtk4::Box,
@@ -59,8 +69,9 @@ pub struct Kept {
     pub base: LayoutDocument,
 }
 
-#[derive(Clone, Copy)]
-enum Scope {
+#[derive(Clone)]
+pub(super) enum Scope {
+    Machine(MachineFilter),
     Workspace(usize),
     Tab(i64),
 }
@@ -72,7 +83,7 @@ pub fn dot() -> gtk4::Box {
     dot.set_visible(false);
     dot
 }
-fn paint(dot: &gtk4::Box, state: AgentState) {
+pub(super) fn paint(dot: &gtk4::Box, state: AgentState) {
     for role in AgentState::ROLES {
         dot.remove_css_class(role)
     }
@@ -81,13 +92,15 @@ fn paint(dot: &gtk4::Box, state: AgentState) {
     }
     dot.set_visible(state.role().is_some())
 }
-fn marked(button: &gtk4::Button, text: &str) -> gtk4::Box {
+fn chip(button: &gtk4::Button, text: &str) -> (gtk4::Image, gtk4::Box) {
     let row = gtk4::Box::new(Horizontal, 6);
+    let mark = pane_view::mark();
+    row.append(&mark);
+    row.append(&gtk4::Label::new(Some(text)));
     let dot = dot();
     row.append(&dot);
-    row.append(&gtk4::Label::new(Some(text)));
     button.set_child(Some(&row));
-    dot
+    (mark, dot)
 }
 fn register_icons(display: &gdk::Display) {
     static RESOURCE: std::sync::Once = std::sync::Once::new();
@@ -98,11 +111,14 @@ fn register_icons(display: &gdk::Display) {
         gtk4::gio::resources_register(&resource);
     });
     let theme = gtk4::IconTheme::for_display(display);
-    if !theme.resource_path().iter().any(|p| p == ICONS) {
-        theme.add_resource_path(ICONS)
+    for path in [ICONS, BRANDS] {
+        if !theme.resource_path().iter().any(|p| p == path) {
+            theme.add_resource_path(path)
+        }
     }
 }
 const ICONS: &str = "/dev/zenterm/icons";
+const BRANDS: &str = "/dev/zenterm/Linux/brands";
 
 pub fn button(
     ui: &Rc<Window>,
@@ -132,12 +148,12 @@ pub fn icon_button(
     b.add_css_class("icon");
     b
 }
-fn clear(row: &gtk4::Box) {
+pub(super) fn clear(row: &gtk4::Box) {
     while let Some(child) = row.first_child() {
         row.remove(&child)
     }
 }
-fn scroll(child: &gtk4::Box, horizontal: bool) -> gtk4::ScrolledWindow {
+pub(super) fn scroll(child: &gtk4::Box, horizontal: bool) -> gtk4::ScrolledWindow {
     use gtk4::PolicyType::{Automatic, Never};
     gtk4::ScrolledWindow::builder()
         .child(child)
@@ -222,12 +238,26 @@ impl Window {
         ] {
             set(&root, css::WINDOW_GUTTER)
         }
-        window.set_child(Some(&root));
-        let sidebar = gtk4::Box::new(Vertical, 2);
+        let frame = gtk4::Overlay::new();
+        frame.set_child(Some(&root));
+        window.set_child(Some(&frame));
+        let sidebar = gtk4::Box::new(Vertical, 0);
         sidebar.add_css_class("rail");
         sidebar.set_width_request(css::SIDEBAR_WIDTH);
         sidebar.set_hexpand(false);
         root.append(&sidebar);
+        let rail = gtk4::Box::new(Vertical, 2);
+        rail.set_vexpand(true);
+        sidebar.append(&rail);
+        let footer = gtk4::Box::new(Horizontal, css::CONTROL_SPACING);
+        footer.add_css_class("bar");
+        sidebar.append(&footer);
+        let reopen = gtk4::Button::new();
+        reopen.set_halign(gtk4::Align::Start);
+        reopen.set_valign(gtk4::Align::End);
+        reopen.set_margin_start(css::WINDOW_GUTTER);
+        reopen.set_margin_bottom(css::WINDOW_GUTTER);
+        frame.add_overlay(&reopen);
         let body = gtk4::Box::new(Vertical, 0);
         root.append(&body);
         let stack = gtk4::Stack::new();
@@ -236,7 +266,7 @@ impl Window {
         stack.set_hexpand(true);
         stack.set_vexpand(true);
         body.append(&stack);
-        let tools = gtk4::Box::new(Horizontal, 2);
+        let tools = gtk4::Box::new(Horizontal, css::CONTROL_SPACING);
         tools.add_css_class("bar");
         body.append(&tools);
         let bar = gtk4::Box::new(Horizontal, 2);
@@ -250,6 +280,14 @@ impl Window {
             stack,
             root,
             sidebar,
+            rail,
+            footer,
+            reopen,
+            agent_list: gtk4::Box::new(Vertical, 2),
+            agents: RefCell::default(),
+            agent_rows: RefCell::default(),
+            tiles: RefCell::default(),
+            chips: RefCell::default(),
             rows: RefCell::default(),
             renaming: RefCell::default(),
             bar,
@@ -343,6 +381,17 @@ impl Window {
             },
         );
     }
+    // A tab bar at the bottom starts past the collapsed sidebar's toggle, which sits in its row.
+    fn collapse(&self, s: &Shell) {
+        self.sidebar.set_visible(s.sidebar);
+        self.reopen.set_visible(!s.sidebar);
+        let beside = !s.sidebar && s.config.tab_bar_position == TabBarPosition::Bottom;
+        self.tools.set_margin_start(if beside {
+            css::HEIGHT_CONTROL as i32 + css::CONTROL_SPACING
+        } else {
+            0
+        });
+    }
     pub fn theme(&self, name: &str) {
         if let Some(theme) = TerminalTheme::embedded(name) {
             let mut shell = self.shell.borrow_mut();
@@ -355,15 +404,31 @@ impl Window {
     fn command(self: &Rc<Self>, label: &str, tip: &str, cmd: C) -> gtk4::Button {
         button(self, label, tip, move |ui| ui.run(Action::Command(cmd)))
     }
-    fn icon_command(self: &Rc<Self>, icon: &str, tip: &str, cmd: C) -> gtk4::Button {
+    pub(super) fn icon_command(self: &Rc<Self>, icon: &str, tip: &str, cmd: C) -> gtk4::Button {
         icon_button(self, icon, tip, move |ui| ui.run(Action::Command(cmd)))
     }
     fn toolbar(self: &Rc<Self>) {
-        self.tools.append(&self.icon_command(
+        self.footer.append(&self.icon_command(
             "zen-sidebar-symbolic",
             "Toggle sidebar",
             C::ToggleSidebar,
         ));
+        self.footer.append(&self.icon_command(
+            "zen-command-symbolic",
+            "Commands",
+            C::ToggleCommandPalette,
+        ));
+        self.reopen.set_icon_name("zen-sidebar-symbolic");
+        self.reopen.set_tooltip_text(Some("Toggle sidebar"));
+        self.reopen.set_focus_on_click(false);
+        self.reopen.add_css_class("icon");
+        self.reopen.add_css_class("reopen");
+        let weak = Rc::downgrade(self);
+        self.reopen.connect_clicked(move |_| {
+            if let Some(ui) = weak.upgrade() {
+                ui.run(Action::Command(C::ToggleSidebar))
+            }
+        });
         self.tools.append(&scroll(&self.bar, true));
         dnd::bar_target(self, &self.bar);
         for (icon, tip, cmd) in [
@@ -386,11 +451,6 @@ impl Window {
             "zen-float-symbolic",
             "Toggle Scratch",
             |ui| ui.toggle(Slot::Scratch),
-        ));
-        self.tools.append(&self.icon_command(
-            "zen-more-symbolic",
-            "Commands",
-            C::ToggleCommandPalette,
         ));
     }
     pub(super) fn workspace_menu(
@@ -456,7 +516,8 @@ impl Window {
         let area = scroll(&list, false);
         area.set_min_content_height(300);
         menu.set_child(Some(&area));
-        menu.set_parent(&self.tools.last_child().unwrap());
+        let anchor = self.footer.last_child().filter(|button| button.is_mapped());
+        menu.set_parent(&anchor.unwrap_or_else(|| self.reopen.clone().upcast()));
         let mut child = list.first_child();
         while let Some(row) = child {
             child = row.next_sibling();
@@ -490,9 +551,10 @@ impl Window {
             entry.set_text(name);
             entry.select_region(0, -1)
         }
-        let row = (workspace && shell.sidebar)
-            .then(|| self.rows.borrow().get(shell.selected).cloned())
-            .flatten();
+        let listed = shell.visible().iter().position(|&i| i == shell.selected);
+        let row = listed
+            .filter(|_| workspace && shell.sidebar)
+            .and_then(|at| self.rows.borrow().get(at).cloned());
         drop(shell);
         entry.set_placeholder_text(Some(if workspace {
             "Workspace name"
@@ -529,78 +591,13 @@ impl Window {
         entry.add_controller(controller)
     }
     fn nav(self: &Rc<Self>, s: &Shell) {
-        self.sidebar.set_visible(s.sidebar);
-        clear(&self.sidebar);
+        self.collapse(s);
         clear(&self.bar);
         let mut dots = self.dots.borrow_mut();
         dots.clear();
-        let header = gtk4::Box::new(Horizontal, 0);
-        let title = gtk4::Label::new(Some("Workspaces"));
-        title.add_css_class("section");
-        title.set_hexpand(true);
-        title.set_xalign(0.);
-        header.append(&title);
-        header.append(&self.icon_command("zen-plus-symbolic", "New workspace", C::NewWorkspace));
-        self.sidebar.append(&header);
-        let list = gtk4::Box::new(Vertical, 2);
-        self.sidebar.append(&scroll(&list, false));
-        let mut rows = self.rows.borrow_mut();
-        rows.clear();
-        let peers = s.spaces.iter().any(|space| space.machine.is_some());
-        let mut section = None;
-        for (i, space) in s.spaces.iter().enumerate() {
-            let machine = space.machine.as_ref().map(|m| m.name.as_str());
-            if peers && (i == 0 || section != Some(machine)) {
-                let caption = gtk4::Label::new(Some(machine.unwrap_or("This Machine")));
-                caption.add_css_class("section");
-                caption.add_css_class("machine");
-                caption.set_xalign(0.);
-                list.append(&caption);
-            }
-            section = Some(machine);
-            let ws = &space.workspace;
-            let name = ws
-                .pinned_name
-                .clone()
-                .or_else(|| ws.name.clone())
-                .unwrap_or_else(|| format!("Workspace {}", i + 1));
-            let row = button(self, "", &name, move |ui| {
-                ui.shell.borrow_mut().selected = i;
-                ui.refresh()
-            });
-            row.add_css_class("row");
-            let content = gtk4::Box::new(Horizontal, 8);
-            content.append(&gtk4::Image::from_icon_name("zen-folder-symbolic"));
-            let label = gtk4::Label::new(Some(&name));
-            label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-            label.set_hexpand(true);
-            label.set_xalign(0.);
-            content.append(&label);
-            let dot = dot();
-            content.append(&dot);
-            let count = gtk4::Label::new(Some(&space.tabs.order().len().to_string()));
-            count.add_css_class("count");
-            content.append(&count);
-            row.set_child(Some(&content));
-            dots.push((Scope::Workspace(i), dot));
-            if i == s.selected {
-                row.add_css_class("current")
-            }
-            let menu = gtk4::GestureClick::new();
-            menu.set_button(gdk::BUTTON_SECONDARY);
-            let weak = Rc::downgrade(self);
-            menu.connect_pressed(move |gesture, _, _, _| {
-                if let (Some(ui), Some(row)) = (
-                    weak.upgrade(),
-                    gesture.widget().and_downcast::<gtk4::Button>(),
-                ) {
-                    ui.workspace_menu(&row, i);
-                }
-            });
-            row.add_controller(menu);
-            rows.push(row.clone());
-            list.append(&row);
-        }
+        self.rail(s, &mut dots);
+        let mut chips = self.chips.borrow_mut();
+        chips.clear();
         let space = s.space();
         for (i, &id) in space.tabs.order().iter().enumerate() {
             let name = space.pages[&id]
@@ -619,13 +616,16 @@ impl Window {
                 tab.add_css_class("current")
             }
             tab.set_widget_name(&id.to_string());
-            dots.push((Scope::Tab(id), marked(&tab, &name)));
+            let (mark, dot) = chip(&tab, &name);
+            chips.push((id, mark));
+            dots.push((Scope::Tab(id), dot));
             dnd::source(self, &tab, Payload::Tab(id));
             self.bar.append(&tab);
         }
     }
     fn render(self: &Rc<Self>) -> Result<(), String> {
         self.cancel_rename();
+        self.shell.borrow_mut().show_selected();
         let s = self.shell.borrow();
         self.nav(&s);
         let mut views = self.views.borrow_mut();
@@ -673,7 +673,7 @@ impl Window {
             None => (),
         }
     }
-    fn see(&self) {
+    fn see(self: &Rc<Self>) {
         let shell = self.shell.borrow();
         let mut attention = self.attention.borrow_mut();
         for pane in attention.retain(|pane| shell.holds(pane)) {
@@ -692,15 +692,19 @@ impl Window {
         drop((attention, shell));
         self.marks()
     }
-    fn marks(&self) {
+    fn marks(self: &Rc<Self>) {
         let shell = self.shell.borrow();
         let attention = self.attention.borrow();
         for (scope, dot) in self.dots.borrow().iter() {
-            let pages = match *scope {
-                Scope::Workspace(index) => {
-                    shell.spaces.get(index).map(|s| s.pages.values().collect())
+            let pages = match scope {
+                Scope::Machine(filter) => {
+                    let spaces = shell.spaces.iter().filter(|space| filter.shows(space));
+                    Some(spaces.flat_map(|space| space.pages.values()).collect())
                 }
-                Scope::Tab(tab) => shell.space().pages.get(&tab).map(|page| vec![page]),
+                Scope::Workspace(index) => {
+                    shell.spaces.get(*index).map(|s| s.pages.values().collect())
+                }
+                Scope::Tab(tab) => shell.space().pages.get(tab).map(|page| vec![page]),
             };
             let panes = pages
                 .into_iter()
@@ -715,18 +719,45 @@ impl Window {
                     .set_tooltip_text(attention.caption(pane.id).as_deref())
             }
         }
+        drop((attention, shell));
+        self.brands();
+        self.list_agents()
+    }
+    /// Shows each pane's brand in its header, and each tab's focused pane's in its chip.
+    pub(super) fn brands(&self) {
+        let (Ok(shell), Ok(views)) = (self.shell.try_borrow(), self.views.try_borrow()) else {
+            return;
+        };
+        let attention = self.attention.borrow();
+        let agent = |pane: i64| attention.report(pane).map(|report| report.app.as_str());
+        for pane in views.values().flat_map(|view| view.panes.values()) {
+            pane_view::show_brand(&pane.mark, pane.brand(agent(pane.id)))
+        }
+        for (tab, mark) in self.chips.borrow().iter() {
+            let focus = shell.space().pages.get(tab).map(|page| page.focus);
+            let pane = focus.and_then(|pane| views.get(tab)?.panes.get(&pane));
+            let brand = pane.map(|pane| pane.brand(agent(pane.id)));
+            pane_view::show_brand(mark, brand.unwrap_or(super::brand::SHELL))
+        }
+    }
+    /// The brand the pane `pane` shows for an agent that reports as `app`.
+    pub(super) fn brand_of(&self, pane: i64, app: &str) -> super::brand::Brand {
+        let views = self.views.borrow();
+        let mut panes = views.values().filter_map(|view| view.panes.get(&pane));
+        let shown = panes.next().map(|view| view.brand(Some(app)));
+        shown.unwrap_or_else(|| super::brand::Brand::of_agent(app))
     }
     pub fn dot_of(&self, tab: Option<i64>) -> Option<gtk4::Box> {
         let selected = self.shell.borrow().selected;
         let dots = self.dots.borrow();
         let mut dots = dots.iter();
-        dots.find_map(|(scope, dot)| match (*scope, tab) {
-            (Scope::Tab(id), Some(tab)) if id == tab => Some(dot.clone()),
-            (Scope::Workspace(index), None) if index == selected => Some(dot.clone()),
+        dots.find_map(|(scope, dot)| match (scope, tab) {
+            (Scope::Tab(id), Some(tab)) if *id == tab => Some(dot.clone()),
+            (Scope::Workspace(index), None) if *index == selected => Some(dot.clone()),
             _ => None,
         })
     }
-    pub fn status(&self, pane: i64, update: Update) {
+    pub fn status(self: &Rc<Self>, pane: i64, update: Update) {
         let active = self.window.upgrade().is_some_and(|w| w.is_active());
         let watched = active && self.shell.borrow().page().focus == pane;
         let change = self.attention.borrow_mut().ingest(pane, update, watched);
@@ -735,6 +766,8 @@ impl Window {
         if shown {
             return self.marks();
         }
+        self.brands();
+        self.list_agents();
         let caption = self.attention.borrow().caption(pane);
         for view in self.views.borrow().values() {
             if let Some(view) = view.panes.get(&pane) {
@@ -742,7 +775,7 @@ impl Window {
             }
         }
     }
-    pub fn server_status(&self, address: &str, update: Update) {
+    pub fn server_status(self: &Rc<Self>, address: &str, update: Update) {
         let pane = self.shell.borrow().pane_at(address);
         if let Some(pane) = pane {
             self.status(pane, update)
@@ -763,8 +796,17 @@ impl Window {
             self.toggle(slot)
         }
     }
-    fn grab(&self) {
+    pub(super) fn grab(&self) {
         let s = self.shell.borrow();
+        if let Some(cursor) = s.sidebar_cursor {
+            let rows = self.rows.borrow();
+            let agents = self.agent_rows.borrow();
+            let mut listed = rows.iter().chain(agents.iter());
+            if let Some(row) = listed.nth(cursor.min((rows.len() + agents.len()).max(1) - 1)) {
+                row.grab_focus();
+                return;
+            }
+        }
         let views = self.views.borrow();
         if let Some(p) = views[&s.space().active()].panes.get(&s.page().focus) {
             p.widget.grab_focus();
@@ -786,6 +828,31 @@ impl Window {
         shell.page_mut().resize_bottom(delta, height);
         self.views.borrow()[&tab].resize(shell.page());
     }
+    pub fn resize_right(self: &Rc<Self>, delta: f64) {
+        let tab = self.shell.borrow().space().active();
+        let width = self.views.borrow()[&tab].size().width;
+        let mut shell = self.shell.borrow_mut();
+        shell.page_mut().resize_right(delta, width);
+        self.views.borrow()[&tab].resize(shell.page());
+        self.host.rendered(&shell);
+    }
+    /// Hides Scratch for a press at `x`, `y` of the tab that lands beside it, and says whether it did.
+    pub fn dismiss_scratch(self: &Rc<Self>, x: f64, y: f64) -> bool {
+        let shell = self.shell.borrow();
+        let size = self.views.borrow()[&shell.space().active()].size();
+        let beside = split_view::dismisses_scratch(shell.page(), x, y, size);
+        drop(shell);
+        if beside {
+            self.toggle(Slot::Scratch)
+        }
+        beside
+    }
+    /// Moves the sidebar's keyboard cursor, or activates the row it is on.
+    pub fn sidebar_key(self: &Rc<Self>, key: Key) {
+        let entries = sidebar::entries(&self.shell.borrow(), &self.agents.borrow());
+        self.shell.borrow_mut().sidebar_key(key, &entries);
+        self.refresh()
+    }
     pub fn resize(self: &Rc<Self>, id: i64, delta: f64) {
         let rect = self.rect();
         let mut shell = self.shell.borrow_mut();
@@ -794,8 +861,14 @@ impl Window {
         self.host.rendered(&shell);
     }
     pub fn focus(self: &Rc<Self>, id: i64) {
-        if self.shell.borrow().page().focus != id {
-            self.shell.borrow_mut().page_mut().focus(id);
+        let shell = self.shell.borrow();
+        let moved = shell.page().focus != id || shell.sidebar_cursor.is_some();
+        drop(shell);
+        if moved {
+            let mut shell = self.shell.borrow_mut();
+            shell.sidebar_cursor = None;
+            shell.page_mut().focus(id);
+            drop(shell);
             self.refresh()
         }
     }
@@ -849,11 +922,21 @@ impl Window {
             let Some(ui) = weak.upgrade() else {
                 return glib::Propagation::Proceed;
             };
-            let Some(action) = lookup(keys, code, flags, &ui.shell.borrow().keymap) else {
+            let editing = RootExt::focus(&ui.window()).is_some_and(|w| w.is::<gtk4::Editable>());
+            let in_sidebar = ui.shell.borrow().sidebar_cursor.is_some() && !editing;
+            let action = lookup(keys, code, flags, &ui.shell.borrow().keymap);
+            let bare = (flags & gtk4::accelerator_get_default_mod_mask()).is_empty();
+            if let Some(key) =
+                sidebar_key(keys.current_event(), bare, action.as_ref()).filter(|_| in_sidebar)
+            {
+                ui.sidebar_key(key);
+                return glib::Propagation::Stop;
+            }
+            let Some(action) = action else {
                 return glib::Propagation::Proceed;
             };
             let clipboard = matches!(action, Action::CopyToClipboard | Action::PasteFromClipboard);
-            if clipboard && RootExt::focus(&ui.window()).is_some_and(|w| w.is::<gtk4::Editable>()) {
+            if clipboard && editing {
                 return glib::Propagation::Proceed;
             }
             let rect = ui.rect();
@@ -865,6 +948,23 @@ impl Window {
             glib::Propagation::Stop
         });
         window.add_controller(keys)
+    }
+}
+// The sidebar's own keys while it has the keyboard: bare j, k, the arrows, Enter and Escape, and the pane
+// navigation chords.
+fn sidebar_key(event: Option<gdk::Event>, bare: bool, action: Option<&Action>) -> Option<Key> {
+    match action {
+        Some(Action::Command(C::NavUp)) => return Some(Key::Up),
+        Some(Action::Command(C::NavDown)) => return Some(Key::Down),
+        _ => (),
+    }
+    let key = event?.downcast::<gdk::KeyEvent>().ok()?.keyval();
+    match key {
+        gdk::Key::j | gdk::Key::Down if bare => Some(Key::Down),
+        gdk::Key::k | gdk::Key::Up if bare => Some(Key::Up),
+        gdk::Key::Return | gdk::Key::KP_Enter if bare => Some(Key::Activate),
+        gdk::Key::Escape if bare => Some(Key::Leave),
+        _ => None,
     }
 }
 fn lookup(
