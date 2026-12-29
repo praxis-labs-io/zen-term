@@ -1,5 +1,7 @@
 //! The user's ZenTerm home, `~/.zenterm`, and the writer for the files features keep in it.
 
+mod access_rules;
+mod folder;
 mod managed_file;
 
 pub use managed_file::{ManagedFileError, write_managed_file};

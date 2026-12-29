@@ -1713,10 +1713,21 @@ do not. It is per user, on the machine that owns the files, and nothing copies i
   - Every component is one name. Traversal, a link below `~/.zenterm`, and a file or folder of the
     wrong kind are refused. `~/.zenterm` itself may be a link, so a user can keep the store on
     another volume.
-  - It creates missing folders as 0700 and files as 0600, and keeps the permissions of any that
-    exist. It never creates the home.
-  - It writes and syncs a temporary sibling, renames it over the file, then syncs the folder. A
-    failure before the rename removes the temporary file and leaves the previous one.
+  - It holds each folder open once checked and works relative to it, cleanup included. Swapping a
+    folder for a link during a write cannot send the file elsewhere. A folder moved during a write
+    takes the file with it, and the returned path is then the old one.
+  - It creates missing folders as 0700 and files as 0600, and never creates the home. A new one
+    also takes any access control list its folder passes on. An existing folder's permissions stay
+    as they are.
+  - A replaced file keeps the owner, group, mode and access control list it had when the write
+    began. On Linux that is every `system.` and `security.` attribute the file lists. They go on
+    the temporary file before the contents and are read back after. If one cannot be read, set or
+    kept, the write is refused and the previous file stays. So is a write over a file whose list
+    denies deletion. Other extended attributes, such as Finder tags, are not kept.
+  - It syncs the parent of every folder on the path, also of one that exists, because another writer
+    may have created it and not synced it yet. It then writes and syncs a temporary sibling, renames
+    it over the file, and syncs the folder. A failure before the rename removes the temporary file
+    and leaves the previous one. A crash can leave the temporary file.
     `NotConfirmed` says the new contents are in place but may not survive a power loss.
   - The guarantee covers one file. The last of two writers wins, so a feature with concurrent
     editing handles its own conflicts.
