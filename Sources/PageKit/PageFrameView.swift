@@ -42,10 +42,11 @@ final class PageFrameView: NSView {
         let size = pageFrame.size
         let scale = viewport.map { Self.scale(fitting: $0, in: bounds.size) } ?? 1
         let resizing: NSView.AutoresizingMask = viewport == nil ? [.width, .height] : []
+        page?.autoresizingMask = []
         scaler.autoresizingMask = resizing
         scaler.frame = NSRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale)
         scaler.setBoundsSize(size)
-        page?.autoresizingMask = resizing
         page?.frame = pageFrame
+        page?.autoresizingMask = resizing
     }
 }

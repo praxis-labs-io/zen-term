@@ -108,5 +108,15 @@ struct PageViewTests {
         page.view.setFrameSize(.zero)
         page.view.setFrameSize(NSSize(width: 200, height: 100))
         #expect(page.view.convert(page.webView.bounds, from: page.webView).size == NSSize(width: 200, height: 100))
+
+        #expect(await page.laidOutAtViewport(within: 5))
+        let settles = "await new Promise((done) => setTimeout(done, 100));"
+        _ = try await page.evaluate(
+            "\(settles) window.widths = []; addEventListener('resize', () => widths.push(innerWidth)); return null",
+            within: 2)
+        page.viewport = NSSize(width: 768, height: 1024)
+        #expect(await page.laidOutAtViewport(within: 5))
+        #expect(
+            try await page.evaluate("\(settles) return widths", within: 2) == "[768]", "the page saw its drawn size")
     }
 }
