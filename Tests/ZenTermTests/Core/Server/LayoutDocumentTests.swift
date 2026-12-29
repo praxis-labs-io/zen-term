@@ -55,6 +55,37 @@ final class LayoutDocumentTests: XCTestCase {
         XCTAssertEqual(LayoutDocument.read(try original.encoded()), .document(original))
     }
 
+    func test_aGivenNameIsOneLine_andNothingLeftClearsIt() throws {
+        let original = document()
+        let workspace = original.workspaces[0]
+
+        XCTAssertEqual(
+            original.renamingTab(workspace.tabs[0].key, to: "\nApi\r\nserver\n")?.workspaces[0].tabs[0].name,
+            "Api server")
+        XCTAssertEqual(
+            original.renamingWorkspace(workspace.key, to: "Api\u{2028}server")?.workspaces[0].pinnedName, "Api server")
+        XCTAssertNil(LayoutDocument.givenName("\n\u{1B}\u{85}"))
+        XCTAssertEqual(LayoutDocument.givenName(" 👩‍💻 نمی‌خواهم "), "👩‍💻 نمی‌خواهم")
+    }
+
+    func test_namesAnOlderAppStoredWithLineBreaks_readOnOneLine() throws {
+        let key = "7B5B2E0C-8C0E-4C39-9A37-0A4C4B8E7F10"
+        let stored = """
+            {"schema":2,"workspaces":[{"key":"\(key)","folder":"/a","configured":false,"name":"my\\napp",
+            "pinnedName":"your\\napp","tabs":[{"key":"\(key)","name":"one\\ntwo","drawers":{},"floats":[],
+            "panes":{"leaf":{"cwd":"/a","record":{"name":"re\\nview","parent":3,"outlivesParent":true}}}}]}]}
+            """
+
+        let workspace = try LayoutDocument.decode(json(stored)).workspaces[0]
+
+        XCTAssertEqual(workspace.name, "my app")
+        XCTAssertEqual(workspace.pinnedName, "your app")
+        XCTAssertEqual(workspace.tabs[0].name, "one two")
+        XCTAssertEqual(
+            workspace.tabs[0].terminals.map(\.record),
+            [LayoutDocument.Record(name: "re view", parent: 3, outlivesParent: true)])
+    }
+
     func test_aPaneTreeEncodesAsLeafAndSplitObjects() throws {
         let pane = LayoutDocument.Pane.split(
             axis: .vertical, ratio: 0.5, a: .leaf(terminal("/a", "t1")), b: .leaf(terminal("/b")))

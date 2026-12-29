@@ -122,7 +122,7 @@ enum PaneSnapshot {
         await page.waitForCover()
         let load = await page.settled(within: settle)
         if let failure = page.failure {
-            throw ControlError(.failed, "Page \(token) shows a failed load: \(PageName.singleLine(failure.message))")
+            throw ControlError(.failed, "Page \(token) shows a failed load: \(DisplayName.singleLine(failure.message))")
         }
         guard let drawn = try await drawn(page, selector: selector, token: token, beneathCover: load.error == nil)
         else {

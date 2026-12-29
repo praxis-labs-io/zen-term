@@ -5,7 +5,7 @@ import TerminalKit
 @MainActor
 final class TerminalMenu {
     enum Action: Equatable {
-        case openLink, openLinkInNewTab, openLinkInNewPaneRight, copyLink, showInFinder
+        case openLink, openLinkInNewTab, openLinkInNewPaneRight, openInZenTerm, copyLink, showInFinder
         case copy, paste, findSelection, clearScreen
 
         var title: String {
@@ -13,6 +13,7 @@ final class TerminalMenu {
             case .openLink: "Open Link"
             case .openLinkInNewTab: "Open Link in New Tab"
             case .openLinkInNewPaneRight: "Open Link in New Pane Right"
+            case .openInZenTerm: "Open in ZenTerm"
             case .copyLink: "Copy Link"
             case .showInFinder: "Show in Finder"
             case .copy: "Copy"
@@ -37,6 +38,7 @@ final class TerminalMenu {
         var opensPage = false
         var hasLink = false
         var namesFile = false
+        var namesPageFile = false
         var hasSelection = false
         var canPaste = false
         var showsAlternateScreen = false
@@ -54,7 +56,8 @@ final class TerminalMenu {
         LinkPreviewPresenter.shared.dismiss()
         let content = Content(
             opensPage: link?.webPage != nil, hasLink: link != nil, namesFile: link?.file != nil,
-            hasSelection: surface.selectedText != nil, canPaste: TerminalPaste.isOffered(by: .general),
+            namesPageFile: link?.filePath.map(PageFileKind.isShown) == true, hasSelection: surface.selectedText != nil,
+            canPaste: TerminalPaste.isOffered(by: .general),
             showsAlternateScreen: surface.grid?.showsAlternateScreen == true)
         let groups = Self.groups(content, header: host.header) { [weak self, weak surface] action in
             guard let self, let surface else { return }
@@ -73,8 +76,8 @@ final class TerminalMenu {
         return [
             items([
                 (.openLink, content.hasLink), (.openLinkInNewTab, content.opensPage),
-                (.openLinkInNewPaneRight, opensBeside), (.copyLink, content.hasLink),
-                (.showInFinder, content.namesFile),
+                (.openLinkInNewPaneRight, opensBeside), (.openInZenTerm, content.namesPageFile),
+                (.copyLink, content.hasLink), (.showInFinder, content.namesFile),
             ]),
             items([
                 (.copy, content.hasSelection), (.paste, content.canPaste), (.findSelection, content.hasSelection),
@@ -96,6 +99,7 @@ final class TerminalMenu {
         case .openLinkInNewPaneRight:
             guard let page = link?.webPage, !window.offline.refuses(window.activeWorkspace, .split) else { return }
             window.openPage(page.absoluteString, at: .right)
+        case .openInZenTerm: link.map { OpenPages.openFile($0, clickedIn: surface, of: window) }
         case .copyLink: link.map { PaneMenu.copy($0.text) }
         case .showInFinder: link?.file.map(showInFinder)
         case .copy: window.copy(nil)

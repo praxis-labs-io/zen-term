@@ -290,6 +290,14 @@ final class PaneOpenPlanTests: XCTestCase {
         XCTAssertEqual(plain.request.cwd, "/home")
     }
 
+    func test_aNewWorkspacesTitleIsLabeledOnOneLine() throws {
+        let all = panes([try terminal("t1", token: 1)])
+
+        let titled = PaneOpenPlan.workspace(at: "/src", title: "my\napp\n", panes: all, launch: launch)
+
+        XCTAssertEqual(titled.request.labels[ServerLabel.title], "my app")
+    }
+
     func test_theOpenTakesTheTokenItsReservationAnswers() throws {
         let all = panes([try terminal("t1", token: 1)])
 

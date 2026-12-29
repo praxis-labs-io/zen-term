@@ -49,6 +49,16 @@ struct PageAddressListRecentTests {
         #expect(sections.last?.suggestions.map(\.row.title) == ["C", "D"])
     }
 
+    @Test func aTemporaryFilesPathStaysOnOneLine() throws {
+        let file = URL(fileURLWithPath: "/tmp/two\nparts/spec.md")
+        let served = try url("http://127.0.0.1:6000/abc/spec.md")
+        let entry = PageHistoryEntry(offset: 0, url: served, title: "Spec", file: file)
+
+        let row = try #require(list([], history: [entry]).sections.first?.suggestions.first?.row)
+
+        #expect(row.subtitle == "/tmp/two parts/spec.md")
+    }
+
     private func picks(of history: [PageHistoryEntry]) throws -> [PageAddressList.Pick?] {
         let list = list([], history: history)
         return try #require(list.sections.first).suggestions.map { list.pick(of: $0) }

@@ -1,4 +1,5 @@
 import AppKit
+import ControlProtocol
 import PageKit
 import TerminalKit
 
@@ -124,7 +125,7 @@ struct PageAddressList: Equatable {
 
     private static func content(of row: Row, named name: String, at address: HeaderAddress) -> ListRow.Content {
         let title = name.isEmpty ? address.name : name
-        let place = address.badge == .temporary ? address.full : address.shown
+        let place = address.badge == .temporary ? DisplayName.singleLine(address.full) : address.shown
         return ListRow.Content(
             title: title, subtitle: place == title ? nil : place,
             subtitleTruncation: row.isFile ? .byTruncatingMiddle : .byTruncatingTail,

@@ -1,8 +1,8 @@
 import WebKit
 
 // Sets the theme's `--zen-*` variables on a page's root, and the base stylesheet once the page declares
-// `<meta name="zen-theme" content="base">`, from a content world of its own. Adopted sheets leave the page's DOM
-// as the page wrote it.
+// `<meta name="zen-theme" content="base">`, from a content world of its own. A file WebKit shows in a page it makes
+// itself takes the file stylesheet. Adopted sheets leave the page's DOM as the page wrote it.
 enum PageThemeScript {
     static let world = WKContentWorld.world(name: "theme")
 
@@ -10,9 +10,18 @@ enum PageThemeScript {
 
     static let applies = "if (globalThis.zenTheme) zenTheme.apply(values);"
 
+    // An image, a video, a sound or text, but no page an author wrote and no Markdown the renderer replaces.
+    static let showsFile = """
+        (/^(image|video|audio|text)\\//.test(document.contentType) || document.contentType === 'application/json')
+            && !['text/html', 'text/xml'].includes(document.contentType)
+            && !(\(PageMarkdown.rendersDocument))
+        """
+
     // `when` is a script expression the document must meet to take the theme, as a Markdown path must hold text.
-    static func userScript(theme: [String: String], base: String?, when condition: String = "true") -> WKUserScript {
-        let setup: [String: Any] = ["theme": theme, "base": base ?? ""]
+    static func userScript(
+        theme: [String: String], base: String?, file: String? = nil, when condition: String = "true"
+    ) -> WKUserScript {
+        let setup: [String: Any] = ["theme": theme, "base": base ?? "", "file": file ?? ""]
         let json = (try? JSONSerialization.data(withJSONObject: setup)).flatMap { String(data: $0, encoding: .utf8) }
         let source = """
             (() => {
@@ -20,6 +29,9 @@ enum PageThemeScript {
                 if (!\(marker) || !(\(condition))) return;
                 const variables = new CSSStyleSheet();
                 const base = new CSSStyleSheet();
+                const file = new CSSStyleSheet();
+                const isFile = \(marker).file && \(showsFile);
+                if (isFile) file.replaceSync(\(marker).file);
                 const adopt = (sheet) => {
                     if (!document.adoptedStyleSheets.includes(sheet))
                         document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
@@ -28,6 +40,7 @@ enum PageThemeScript {
                 const adoptAll = () => {
                     adopt(variables);
                     if (wantsBase) adopt(base);
+                    if (isFile) adopt(file);
                 };
                 globalThis.zenTheme = {
                     apply(values) {

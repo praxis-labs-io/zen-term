@@ -79,7 +79,7 @@ extension ControlResponder {
     private static func names(_ running: RunningWorkspace, _ address: String) -> Bool {
         switch ControlAddress.Workspace(address) {
         case .folder(let path): return running.sits(at: standardized(path))
-        case .title(let title): return running.name == title
+        case .title(let title): return DisplayName.singleLine(running.name) == title
         }
     }
 

@@ -65,4 +65,10 @@ final class PaneIdentityTests: XCTestCase {
         XCTAssertEqual(tab(""), "zen-term")
         XCTAssertEqual(PaneIdentity.tabTitle(title: nil, directory: nil), "shell")
     }
+
+    func test_aPathTitleNamesItsFolder_whenTheFolderHoldsALineBreak() {
+        let folder = URL(fileURLWithPath: "/tmp/two\u{2028}parts")
+
+        XCTAssertEqual(PaneIdentity.tabTitle(title: "/tmp/two parts", directory: folder), "two parts")
+    }
 }

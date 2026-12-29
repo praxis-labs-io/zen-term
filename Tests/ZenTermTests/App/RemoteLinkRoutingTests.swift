@@ -41,6 +41,14 @@ struct RemoteLinkRoutingTests {
         #expect(OpenPages.reaches(try Self.link("https://example.com/a").url, on: "air", from: machineID))
     }
 
+    @Test func aFileLoadsOnlyFromAWorkspaceOnItsOwnMachine() {
+        let file = URL(fileURLWithPath: "/work/notes.md")
+        #expect(OpenPages.reaches(file, on: "air", from: "air"))
+        #expect(!OpenPages.reaches(file, on: "air", from: nil), "this Mac's file at the path is another file")
+        #expect(!OpenPages.reaches(file, on: nil, from: "air"))
+        #expect(OpenPages.reaches(file, on: nil, from: nil))
+    }
+
     @Test func aDrawersClickReachesTheWindowOnce() throws {
         let mounted = MountedTab()
         defer { mounted.shutdown() }
