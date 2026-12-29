@@ -23,7 +23,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use zenterm_core::{
     control::ViewServer,
     keymap::KeyAction,
@@ -70,7 +70,7 @@ enum Job {
         machine: sync::Machine,
         read: Result<Stored, String>,
     },
-    Finish(mpsc::Sender<()>),
+    Finish(mpsc::Sender<bool>),
 }
 
 // What the window last sent of each machine it shows, so a render that changes one becomes one edit.
@@ -117,6 +117,7 @@ impl Recording {
         self.send(shell);
         let Some(workspaces) = shown.workspaces else {
             self.sent.remove(&shown.machine);
+            self.edits.remove(&shown.machine);
             return Some(shell.forget(shown.machine.as_deref()?).released);
         };
         if unsent || shown.after_edit < own_edit {
@@ -342,6 +343,24 @@ impl Inner {
         }
     }
 
+    // An attachment also reports an end when a machine that went away refuses it, and removing that pane would
+    // erase it from the machine's own layout. So a pane on another machine goes only once its terminal's record ends.
+    fn stopped(self: &Rc<Self>, id: i64) {
+        let peer = self
+            .window()
+            .is_some_and(|ui| ui.shell.borrow().machine_of(id).is_some());
+        let address = self.panes.borrow().get(&id).and_then(|m| m.address.clone());
+        let (true, Some(address)) = (peer, address) else {
+            return self.ended(id);
+        };
+        let client = self.client.clone();
+        std::thread::spawn(move || match client.terminal(&address) {
+            Ok(record) if !record.is_live() => on_gtk(move |inner| inner.ended(id)),
+            Ok(_) => eprintln!("pane {id}: {address} stopped answering and is still running"),
+            Err(e) => eprintln!("pane {id}: {address} stopped answering: {e}"),
+        });
+    }
+
     fn ended(self: &Rc<Self>, id: i64) {
         self.held.borrow_mut().remove(&id);
         if self.panes.borrow_mut().remove(&id).is_none() {
@@ -393,7 +412,7 @@ impl LiveHost {
             HostEvent::DrawFailed(reason) => eprintln!("pane {id}: {reason}"),
             HostEvent::Stopped(Stop::Ended(_)) => {
                 if let Some(inner) = inner.upgrade() {
-                    glib::idle_add_local_once(move || inner.ended(id));
+                    glib::idle_add_local_once(move || inner.stopped(id));
                 }
             }
             HostEvent::Stopped(Stop::Refused { kind, message, .. }) => {
@@ -525,12 +544,24 @@ impl PaneHost for LiveHost {
         let mut recording = self.0.recording.borrow_mut();
         recording.send(shell);
         let _ = recording.jobs.send(Job::Finish(done));
+        let mine = LayoutDocument {
+            workspaces: shell.workspaces_of(None),
+            core: None,
+        };
         glib::spawn_future_local(async move {
             let _hold = hold;
-            let wait = move || finished.recv_timeout(CLOSING_WRITE).is_ok();
-            if !matches!(gtk4::gio::spawn_blocking(wait).await, Ok(true)) {
-                eprintln!("The layout was not written before the window closed");
-            }
+            let write = move || {
+                if finished.recv_timeout(CLOSING_WRITE) == Ok(true) {
+                    return;
+                }
+                eprintln!(
+                    "The layout was not written before the window closed, so it goes to the state folder"
+                );
+                if let Err(e) = LocalStore(store::paths().state).save(&store::empty(), &mine) {
+                    eprintln!("Layout to the state folder: {e}");
+                }
+            };
+            let _ = gtk4::gio::spawn_blocking(write).await;
         });
     }
 }
@@ -694,22 +725,21 @@ impl Recorder {
 
     fn run(mut self, jobs: mpsc::Receiver<Job>) {
         let mut wait = RETRY;
+        let mut due: Option<Instant> = None;
         loop {
             let job = if self.sync.stale().is_empty() {
                 wait = RETRY;
-                jobs.recv().ok()
+                due = None;
+                jobs.recv()
+                    .map_err(|_| mpsc::RecvTimeoutError::Disconnected)
             } else {
-                match jobs.recv_timeout(wait) {
-                    Err(mpsc::RecvTimeoutError::Timeout) => None,
-                    job => job.ok(),
-                }
+                let at = *due.get_or_insert_with(|| Instant::now() + wait);
+                jobs.recv_timeout(at.saturating_duration_since(Instant::now()))
             };
-            let reread = match job {
-                None => {
-                    wait = (wait * 2).min(LONGEST_RETRY);
-                    self.sync.stale()
-                }
-                Some(Job::Edited {
+            let mut reread = match job {
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                Err(mpsc::RecvTimeoutError::Timeout) => vec![],
+                Ok(Job::Edited {
                     machine,
                     workspaces,
                     edit,
@@ -717,24 +747,33 @@ impl Recorder {
                     self.sync.edited(&machine, workspaces, edit);
                     vec![]
                 }
-                Some(Job::Showing {
+                Ok(Job::Showing {
                     machine,
                     workspaces,
                 }) => {
                     self.sync.showing(&machine, workspaces);
                     vec![]
                 }
-                Some(Job::Notice(notice)) => self.noticed(notice),
-                Some(Job::Read { machine, read }) => {
+                Ok(Job::Notice(notice)) => self.noticed(notice),
+                Ok(Job::Read { machine, read }) => {
                     self.reading.remove(&machine);
                     self.sync.absorb(&machine, read);
                     self.again.take(&machine).into_iter().collect()
                 }
-                Some(Job::Finish(done)) => {
-                    let _ = done.send(());
+                Ok(Job::Finish(done)) => {
+                    let _ = done.send(!self.sync.stale().contains(&None));
                     return;
                 }
             };
+            if due.is_some_and(|at| at <= Instant::now()) {
+                due = None;
+                wait = (wait * 2).min(LONGEST_RETRY);
+                for machine in self.sync.stale() {
+                    if !reread.contains(&machine) {
+                        reread.push(machine)
+                    }
+                }
+            }
             for machine in reread {
                 self.reread(machine)
             }
@@ -1154,6 +1193,9 @@ mod tests {
         assert!(!recording.unsent(&shell));
         recording.send(&shell);
         assert!(sent(&queue).is_empty());
+        let back = shown(Some(vec![peer_workspace("web")]), 0);
+        assert_eq!(recording.take(&mut shell, back), Some(vec![]));
+        assert_eq!(shell.spaces.len(), 2);
     }
 
     #[test]
