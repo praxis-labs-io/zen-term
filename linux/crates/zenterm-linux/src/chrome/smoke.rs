@@ -72,6 +72,12 @@ fn display_name_field(ui: &Rc<Window>) -> Result<gtk4::Entry, String> {
         .machine_menu(tile.upcast_ref(), &filter)
         .ok_or("no machine menu")?;
     let items = menu.child().and_downcast::<gtk4::Box>().ok_or("no menu")?;
+    let heading = items.first_child().and_downcast::<gtk4::Label>();
+    let named = ui.shell.borrow().tiles()[2].name.clone();
+    expect(
+        "menu titled with the machine",
+        heading.is_some_and(|h| h.text() == named),
+    )?;
     let items: Vec<_> = std::iter::successors(items.first_child(), |w| w.next_sibling())
         .filter_map(|w| w.downcast::<gtk4::Button>().ok())
         .collect();

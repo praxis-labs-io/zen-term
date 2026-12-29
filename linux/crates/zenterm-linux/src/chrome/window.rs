@@ -474,15 +474,23 @@ impl Window {
                 }),
             )
         });
-        self.menu(row, items.into())
+        self.menu(row, None, items.into())
     }
-    /// Pops a menu of `items` up under `anchor`. Picking one closes the menu, then runs it.
+    /// Pops a menu of `items` up under `anchor`, headed by `title` when there is one. Picking an item closes the
+    /// menu, then runs it.
     pub(super) fn menu(
         self: &Rc<Self>,
         anchor: &impl IsA<gtk4::Widget>,
+        title: Option<&str>,
         items: Vec<MenuItem>,
     ) -> gtk4::Popover {
         let list = gtk4::Box::new(Vertical, 0);
+        if let Some(title) = title {
+            let heading = gtk4::Label::new(Some(title));
+            heading.add_css_class("section");
+            heading.set_xalign(0.);
+            list.append(&heading);
+        }
         let menu = gtk4::Popover::new();
         menu.set_has_arrow(false);
         menu.set_child(Some(&list));

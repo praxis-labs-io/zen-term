@@ -5,7 +5,7 @@ use super::{
     state::Effect,
     window::{MenuItem, Window},
 };
-use crate::machine_appearance::{self, default_title};
+use crate::machine_appearance::{self, MachineAppearances, default_title};
 use gtk4::{gdk, prelude::*};
 use std::rc::Rc;
 
@@ -56,11 +56,12 @@ impl Window {
             "Edit Display Name".into(),
             Box::new(move |ui: &Rc<Self>| ui.edit_display_name(&filter)),
         ));
-        Some(self.menu(anchor, items))
+        Some(self.menu(anchor, Some(section.name()), items))
     }
 
     /// Shows the display name field in place of the machine tiles. Its placeholder is the name the machine shows without
-    /// one, and an empty field brings that name back.
+    /// one, and an empty field brings that name back. It saves over the file as it stands, so a name another window or
+    /// process saved since this one read the file stays.
     pub(super) fn edit_display_name(self: &Rc<Self>, filter: &MachineFilter) {
         let shell = self.shell.borrow();
         let id = match filter {
@@ -82,12 +83,13 @@ impl Window {
         let tile = at.and_then(|at| self.tiles.borrow().get(at).cloned());
         let strip = tile.and_then(|tile| tile.ancestor(gtk4::ScrolledWindow::static_type()));
         self.edit_in_place(&current, &placeholder, strip, move |ui, text| {
-            let mut shell = ui.shell.borrow_mut();
-            shell.appearances.set_name(id.as_deref(), text);
             let file = machine_appearance::file(&ui.paths.state);
-            if let Err(error) = shell.appearances.save(&file) {
+            let mut appearances = MachineAppearances::load(&file);
+            appearances.set_name(id.as_deref(), text);
+            if let Err(error) = appearances.save(&file) {
                 eprintln!("Machine names not saved to {}: {error}", file.display())
             }
+            ui.shell.borrow_mut().appearances = appearances;
         });
         if let Some(entry) = self.renaming.borrow().as_ref() {
             entry.update_property(&[gtk4::accessible::Property::Label("Display Name")])
