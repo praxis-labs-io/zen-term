@@ -63,6 +63,7 @@ struct GeneralConfigFieldCoverageTests {
         "shell": (.readAtUse, { $0.shell = "/bin/sh" }),
         "shellArgs": (.readAtUse, { $0.shellArgs = ["-x"] }),
         "tabInheritCWD": (.readAtUse, { $0.tabInheritCWD.toggle() }),
+        "tabStartsInWorkspace": (.readAtUse, { $0.tabStartsInWorkspace.toggle() }),
         "ai": (.readAtUse, { $0.ai = "claude" }),
         "agents": (.readAtUse, { $0.agents = ["codex"] }),
         "debug": (.relaunchOnly, { $0.debug.toggle() }),
