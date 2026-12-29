@@ -493,3 +493,24 @@ jobs:
         run: |
           node --version
           node --test bin/tests/agent-eval.mjs bin/tests/claude-context-hook.mjs bin/tests/pi-bootstrap.mjs bin/tests/release-appcast.mjs
+
+  zenterm-core-linux:
+    name: zenterm-core (Linux)
+    needs: changes
+    if: >-
+      always() && !cancelled() && needs.changes.result != 'cancelled'
+      && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+      && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust from mise.toml
+        uses: jdx/mise-action@v5
+        with:
+          install_args: rust
+
+      - name: Test zenterm-core (pure Rust and FFI feature)
+        run: |
+          cargo test --manifest-path core/Cargo.toml -p zenterm-core
+          cargo test --manifest-path core/Cargo.toml -p zenterm-core --features ffi

@@ -50,6 +50,16 @@ runs:
           Sources/TerminalKit/Resources/ghostty-resources
         key: ${{ steps.ghosttykit.outputs.cache-primary-key }}
 
+    # Shared Rust core (zenterm-core), built into a static xcframework and generated Swift bindings.
+    - name: Restore ZenTermCore
+      id: core
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          Frameworks/ZenTermCoreFFI.xcframework
+          core/ZenTermCore/Sources/ZenTermCore/zenterm_core.swift
+        key: zenterm-core-${{ runner.os }}-${{ hashFiles('bin/build-zenterm-core', 'mise.toml', 'core/Cargo.toml', 'core/Cargo.lock', 'core/ZenTermCore/Package.swift', 'core/crates/**/*.rs', 'core/crates/**/*.toml') }}
+
     # ZenTerm Server.app, built from the pinned vendor/zen-server by the same cache-miss model.
     - name: Restore ZenTerm Server
       id: server
@@ -60,10 +70,24 @@ runs:
         key: zenterm-server-${{ runner.os }}-${{ steps.pin.outputs.server }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('bin/build-zenterm-server', 'bin/build-ghosttykit', 'mise.toml', 'bin/lib/ghostty-patches.sh', 'patches/ghostty-*.patch') }}
 
     - name: Install mise (cache miss only)
-      if: inputs.server == 'true' && steps.server.outputs.cache-hit != 'true'
+      if: steps.core.outputs.cache-hit != 'true' || (inputs.server == 'true' && steps.server.outputs.cache-hit != 'true')
       uses: jdx/mise-action@v5
       with:
         install: false
+
+    - name: Build ZenTermCore (cache miss only)
+      if: steps.core.outputs.cache-hit != 'true'
+      shell: bash
+      run: bin/build-zenterm-core
+
+    - name: Save ZenTermCore
+      if: inputs.save == 'true' && steps.core.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          Frameworks/ZenTermCoreFFI.xcframework
+          core/ZenTermCore/Sources/ZenTermCore/zenterm_core.swift
+        key: ${{ steps.core.outputs.cache-primary-key }}
 
     - name: Build ZenTerm Server (cache miss only)
       if: inputs.server == 'true' && steps.server.outputs.cache-hit != 'true'
@@ -86,4 +110,5 @@ runs:
           bin/build-stamp verify
         else
           bin/build-stamp verify ghosttykit
+          bin/build-stamp verify zenterm-core
         fi

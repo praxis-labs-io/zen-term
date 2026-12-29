@@ -6,6 +6,7 @@ import ServerKit
 import TabKit
 import TerminalKit
 import WorktreeKit
+import ZenTermCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
@@ -249,7 +250,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         WorktreeServerSessions.sweepAtLaunch(recording: ServerIdentity.session(flavor: SocketFlavor.current))
 
         if GeneralConfig.current.debug { Log.isVerbose = true }
-        Log.info("ZenTerm launched v\(AppVersion.current)", category: .app)
+        Log.info("ZenTerm launched v\(AppVersion.current) (core \(coreVersion()))", category: .app)
 
         keepAwake.onRelease = { [weak self] release in
             guard let self else { return }

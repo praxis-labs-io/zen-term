@@ -80,7 +80,8 @@ TerminalKit          the only source target that imports GhosttyKit
      ↑
   PaneKit            imports no AppKit; TerminalKit for the seam types
      ↑
-  ZenTerm            the chrome
+  ZenTerm            the chrome (imports ZenTermCore for shared Rust core logic)
+  ZenTermCore        local SwiftPM package (`core/ZenTermCore`) wrapping `Frameworks/ZenTermCoreFFI.xcframework` (UniFFI bindings over `core/crates/zenterm-core`)
 
   TabKit             pure leaf used by ZenTerm: imports nothing
   AppLog             Foundation leaf used by TerminalKit and ZenTerm, writing to os.Logger where os exists
@@ -118,6 +119,14 @@ directory. `bin/build-ghosttykit` stamps the xcframework with its inputs (the gh
 the patches, `bin/lib/ghostty-patches.sh`, the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
 and `bin/release` refuse one whose stamp differs, so a worktree that adds a patch rebuilds
 rather than link the main checkout's older build.
+
+**ZenTermCore is built from `core/crates/zenterm-core`** (`bin/build-zenterm-core`) into
+the gitignored `Frameworks/ZenTermCoreFFI.xcframework` (static `zenterm_coreFFI.framework`,
+keeping headers out of `Products/Debug/include/` so they do not collide with `GhosttyKit`'s
+umbrella header) and `core/ZenTermCore/Sources/ZenTermCore/zenterm_core.swift`, using Rust
+from `mise.toml`. `bin/build-stamp` stamps it with `core/` sources, `mise.toml`, and
+`bin/build-zenterm-core`, and `bin/run`, `bin/check`, and `bin/release` refuse a missing or
+stale build.
 
 **ZenTerm Server is built from the pinned `vendor/zen-server` submodule**
 (`bin/build-zenterm-server`) into the gitignored `Server/ZenTerm Server.app`, with Rust

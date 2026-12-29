@@ -7,6 +7,7 @@ git clone https://github.com/praxis-labs-io/zen-term.git && cd zen-term
 xcodebuild -downloadComponent MetalToolchain
 bin/build-ghosttykit
 brew install mise
+bin/build-zenterm-core
 bin/build-zenterm-server
 bin/run
 ```
@@ -21,6 +22,14 @@ changed since your last build. Its outputs are gitignored and per-machine, so a 
 worktree needs `Frameworks/GhosttyKit.xcframework` and
 `Sources/TerminalKit/Resources/ghostty-resources` symlinked in from the main
 checkout or the build fails.
+
+`bin/build-zenterm-core` builds the shared Rust crate in `core/crates/zenterm-core`
+into `Frameworks/ZenTermCoreFFI.xcframework` and generates its UniFFI Swift bindings
+under `core/ZenTermCore/Sources/ZenTermCore/zenterm_core.swift`, using the Rust pinned
+in `mise.toml`. `bin/run` and `bin/check` stop when those outputs are missing or stale.
+A fresh worktree needs `Frameworks/ZenTermCoreFFI.xcframework` and
+`core/ZenTermCore/Sources/ZenTermCore/zenterm_core.swift` symlinked or copied in from
+the main checkout, or its own `bin/build-zenterm-core` run.
 
 `bin/build-zenterm-server` inits the `vendor/zen-server` submodule and builds
 `Server/ZenTerm Server.app` from it, plus a static Linux server for aarch64 and
