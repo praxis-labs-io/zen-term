@@ -39,8 +39,8 @@ pub struct Window {
     stack: gtk4::Stack,
     root: gtk4::Box,
     sidebar: gtk4::Box,
-    rows: RefCell<Vec<gtk4::Button>>,
-    renaming: RefCell<Option<gtk4::Entry>>,
+    pub(super) rows: RefCell<Vec<gtk4::Button>>,
+    pub(super) renaming: RefCell<Option<gtk4::Entry>>,
     body: gtk4::Box,
     tools: gtk4::Box,
     provider: gtk4::CssProvider,
@@ -380,7 +380,11 @@ impl Window {
             C::ToggleCommandPalette,
         ));
     }
-    fn workspace_menu(self: &Rc<Self>, row: &gtk4::Button, index: usize) {
+    pub(super) fn workspace_menu(
+        self: &Rc<Self>,
+        row: &gtk4::Button,
+        index: usize,
+    ) -> gtk4::Popover {
         let list = gtk4::Box::new(Vertical, 0);
         let menu = gtk4::Popover::new();
         menu.set_has_arrow(false);
@@ -406,6 +410,7 @@ impl Window {
         }
         menu.connect_closed(|m| m.unparent());
         menu.popup();
+        menu
     }
     fn palette(self: &Rc<Self>) {
         let list = gtk4::Box::new(Vertical, 2);
@@ -564,7 +569,7 @@ impl Window {
                     weak.upgrade(),
                     gesture.widget().and_downcast::<gtk4::Button>(),
                 ) {
-                    ui.workspace_menu(&row, i)
+                    ui.workspace_menu(&row, i);
                 }
             });
             row.add_controller(menu);

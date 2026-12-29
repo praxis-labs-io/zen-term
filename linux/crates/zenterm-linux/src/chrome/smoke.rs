@@ -285,6 +285,26 @@ pub fn start(
                     ui.toggle(Slot::Scratch)
                 }
                 15 => {
+                    let row = ui.rows.borrow()[0].clone();
+                    let menu = ui.workspace_menu(&row, 0);
+                    let items = menu.child().and_downcast::<gtk4::Box>().ok_or("no menu")?;
+                    let labels: Vec<_> =
+                        std::iter::successors(items.first_child(), |w| w.next_sibling())
+                            .filter_map(|w| w.downcast::<gtk4::Button>().ok())
+                            .collect();
+                    let rename = labels.first().ok_or("no menu items")?;
+                    expect("workspace menu", labels.len() == 2 && menu.is_visible())?;
+                    rename.emit_clicked();
+                    let entry = ui.renaming.borrow().clone().ok_or("no rename entry")?;
+                    let in_sidebar = entry.parent() == row.parent() && !row.is_visible();
+                    expect("inline rename in the sidebar", in_sidebar)?;
+                    entry.set_text("Renamed");
+                    entry.emit_activate()
+                }
+                16 => {
+                    let name = ui.shell.borrow().space().workspace.pinned_name.clone();
+                    expect("workspace renamed", name.as_deref() == Some("Renamed"))?;
+                    expect("rename closed", ui.renaming.borrow().is_none())?;
                     let mine = ui.shell.borrow().snapshot();
                     let saved = ui.store.save(&ui.base, &mine).map_err(|e| e.to_string())?;
                     let loaded = ui.store.load().map_err(|e| e.to_string())?;
@@ -296,7 +316,7 @@ pub fn start(
                     }
                     capture(&window, &path)?;
                     println!(
-                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok themes=paper,ink layout=roundtrip saved={path}",
+                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok rename=menu,inline themes=paper,ink layout=roundtrip saved={path}",
                         first.total_frames(),
                         first.presented_dmabuf(),
                         recorder
