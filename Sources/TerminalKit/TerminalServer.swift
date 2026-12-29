@@ -1394,25 +1394,37 @@ public final class TerminalServer {
         }
     }
 
-    // False when the server never answered, so the program may still run.
+    // False when no server ended it, so the program may still run.
     private func kill(_ address: String, _ closer: TerminalCloser) async -> Bool {
         var delays = Self.killRetryDelays[...]
         while true {
             do {
                 _ = try await connection.kill(address, caller: nil, byUser: closer == .user)
                 return true
-            } catch ServerError.disconnected {
-                guard let delay = delays.popFirst() else {
-                    Log.warning("server terminal \(address) not ended, its link stayed down", category: .surface)
+            } catch {
+                let course = Self.killCourse(after: error)
+                if course == .ended { return true }
+                guard course == .retry, let delay = delays.popFirst() else {
+                    Log.warning("server terminal \(address) not ended: \(error)", category: .surface)
                     return false
                 }
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            } catch ServerError.refused {
-                return true
-            } catch {
-                Log.warning("server terminal \(address) not ended: \(error)", category: .surface)
-                return false
             }
+        }
+    }
+
+    enum KillCourse {
+        case ended
+        case retry
+        case mayStillRun
+    }
+
+    // `unavailable` is a terminal the server knows and cannot reach, so its program was not told to end.
+    static func killCourse(after error: Error) -> KillCourse {
+        switch error {
+        case ServerError.disconnected, ServerError.refused(kind: "unavailable", _, _): .retry
+        case ServerError.refused: .ended
+        default: .mayStillRun
         }
     }
 }
