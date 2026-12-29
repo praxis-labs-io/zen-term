@@ -1,5 +1,4 @@
-// The display name a person gives each machine on this computer, the Mac's `MachineAppearance`, kept apart from the
-// name its server gives it, which addresses its terminals.
+// The display name each machine has on this computer, the Mac's `MachineAppearance`, apart from its server's name.
 
 use serde::{Deserialize, Serialize};
 use std::{
