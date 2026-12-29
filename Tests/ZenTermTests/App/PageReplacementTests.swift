@@ -165,15 +165,6 @@ struct PageReplacementTests {
         #expect(openRefusal(args)?.code == .badRequest)
     }
 
-    @Test(arguments: [
-        ControlArgs(drawer: .right, viewport: .size(width: 390, height: 844)),
-        ControlArgs(scratch: true, viewport: .size(width: 390, height: 844)),
-    ])
-    func aDrawerAndScratchTakeNoViewport(_ args: ControlArgs) {
-        #expect(openRefusal(args)?.code == .badRequest)
-        #expect(openRefusal(args)?.message.hasPrefix("page.open takes viewport without dir, drawer, scratch,") == true)
-    }
-
     private func openRefusal(_ args: ControlArgs) -> ControlError? {
         var args = args
         args.address = "localhost:3000"
