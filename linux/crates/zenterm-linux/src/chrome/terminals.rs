@@ -43,7 +43,7 @@ pub struct Reported {
 impl Reported {
     fn read(terminal: &Value) -> Self {
         let mut reported = Self {
-            status: status(terminal),
+            status: status(terminal).flatten(),
             foreground: Foreground::read(&terminal["foreground"]),
             ..Self::default()
         };
@@ -60,23 +60,22 @@ impl Reported {
 }
 
 // A finished terminal stays listed until the server drops it, but its program has no status left.
-fn status(terminal: &Value) -> Option<Report> {
+fn status(terminal: &Value) -> Option<Option<Report>> {
     if terminal["state"].as_str() != Some("live") {
-        return None;
+        return Some(None);
     }
     report(&terminal["status"])
 }
 
-fn report(status: &Value) -> Option<Report> {
+// None for a state this app does not know, which leaves the status as it was; Some(None) for no state.
+fn report(status: &Value) -> Option<Option<Report>> {
     let text = |key: &str| status[key].as_str().unwrap_or_default();
-    match Update::server(
-        status["state"].as_str()?,
-        text("app"),
-        text("msg"),
-        text("title"),
-    )? {
-        Update::Report(report) => Some(report),
-        Update::Clear => None,
+    let Some(state) = status["state"].as_str() else {
+        return Some(None);
+    };
+    match Update::server(state, text("app"), text("msg"), text("title"))? {
+        Update::Report(report) => Some(Some(report)),
+        Update::Clear => Some(None),
     }
 }
 
@@ -87,6 +86,8 @@ pub enum Fact {
     Snapshot {
         terminals: Vec<(String, Reported)>,
         machines: Option<Vec<(String, String)>>,
+        /// The listed terminals whose status is in a state this app does not know, which keep the status they had.
+        unknown_status: Vec<String>,
     },
     Status(String, Option<Report>),
     Title(String, String),
@@ -109,8 +110,13 @@ fn machine(value: &Value) -> Option<(String, String)> {
 fn snapshot(params: &Value, seen: &mut u64) -> Vec<Fact> {
     *seen = params["seq"].as_u64().unwrap_or(0);
     let listed = params["terminals"].as_array().into_iter().flatten();
-    let terminals = listed
+    let terminals: Vec<(String, Reported)> = listed
+        .clone()
         .filter_map(|t| Some((t["address"].as_str()?.to_string(), Reported::read(t))))
+        .collect();
+    let unknown_status = listed
+        .filter(|t| status(t).is_none())
+        .filter_map(|t| Some(t["address"].as_str()?.to_string()))
         .collect();
     let machines = params["machines"]
         .as_array()
@@ -118,6 +124,7 @@ fn snapshot(params: &Value, seen: &mut u64) -> Vec<Fact> {
     vec![Fact::Snapshot {
         terminals,
         machines,
+        unknown_status,
     }]
 }
 
@@ -153,17 +160,23 @@ pub fn read(event: &ServerEvent, seen: &mut u64) -> Vec<Fact> {
         return vec![];
     };
     match kind {
-        Some("status") => vec![Fact::Status(address, report(&data["status"]))],
+        Some("status") => report(&data["status"])
+            .map(|status| Fact::Status(address, status))
+            .into_iter()
+            .collect(),
         Some("title") => vec![Fact::Title(
             address,
             data["title"].as_str().unwrap_or_default().into(),
         )],
         Some("foreground") => vec![Fact::Foreground(address, Foreground::read(data))],
         Some("created" | "restarted") => {
-            let mut facts = vec![
-                Fact::Foreground(address.clone(), Foreground::read(&data["foreground"])),
-                Fact::Status(address.clone(), report(&data["status"])),
-            ];
+            let mut facts = vec![Fact::Foreground(
+                address.clone(),
+                Foreground::read(&data["foreground"]),
+            )];
+            if let Some(status) = report(&data["status"]) {
+                facts.push(Fact::Status(address.clone(), status))
+            }
             if let Some(title) = data["title"].as_str() {
                 facts.push(Fact::Title(address, title.into()))
             }
@@ -252,6 +265,7 @@ impl TerminalReports {
             Fact::Snapshot {
                 terminals,
                 machines,
+                unknown_status,
             } => {
                 if let Some(machines) = machines {
                     for (id, name) in &machines {
@@ -263,7 +277,10 @@ impl TerminalReports {
                     .map(|(address, _)| address.clone())
                     .collect();
                 self.drop_where(|address| !listed.contains(address), out);
-                for (address, reported) in terminals {
+                for (address, mut reported) in terminals {
+                    if unknown_status.contains(&address) {
+                        reported.status = self.status(&address).cloned();
+                    }
                     self.set_status(&address, reported.status.clone(), true, out);
                     let kept = self.terminals.entry(address).or_default();
                     out.renamed |=

@@ -212,3 +212,22 @@ fn a_status_kept_before_its_pane_appears_lists_its_agent_once_the_pane_does() {
     );
     assert!(unshown(&shell, &reports, &attention).is_empty());
 }
+
+#[test]
+fn a_status_in_a_state_this_app_does_not_know_leaves_the_kept_one_and_a_missing_state_clears_it() {
+    let mut seen = 0;
+    let mut reports = TerminalReports::default();
+    reports.apply(read(&launch_snapshot(), &mut seen));
+    let paused = json!({"status": {"state": "paused", "app": "claude"}});
+    assert_eq!(read(&event(6, "status", paused), &mut seen), []);
+    let again = ServerEvent::Snapshot(json!({"seq": 7, "terminals": [
+        {"address": "peer/t1", "state": "live", "status": {"state": "paused"}}]}));
+    let applied = reports.apply(read(&again, &mut seen));
+    assert!(applied.statuses.is_empty());
+    assert_eq!(reports.status("peer/t1"), Some(&blocked()));
+    let applied = reports.apply(read(
+        &event(8, "status", json!({"status": null})),
+        &mut seen,
+    ));
+    assert_eq!(applied.statuses, [status("peer/t1", None, false)]);
+}
