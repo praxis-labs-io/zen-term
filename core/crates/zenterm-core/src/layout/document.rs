@@ -797,7 +797,7 @@ impl LayoutDocument {
     }
 }
 
-fn single_line(text: &str) -> String {
+pub(crate) fn single_line(text: &str) -> String {
     let mut shown = String::with_capacity(text.len());
     let mut ends_in_break = false;
     for ch in text.chars() {
@@ -812,7 +812,7 @@ fn single_line(text: &str) -> String {
     shown
 }
 
-fn shown_name(text: Option<&str>) -> Option<String> {
+pub(crate) fn shown_name(text: Option<&str>) -> Option<String> {
     let single = single_line(text?);
     if single.chars().all(char::is_whitespace) {
         None
@@ -881,7 +881,7 @@ fn migrate_schema_one(
     Ok(root)
 }
 
-mod uppercase_uuid {
+pub(crate) mod uppercase_uuid {
     use serde::{Deserialize, Deserializer, Serializer};
     use uuid::Uuid;
 
@@ -897,7 +897,7 @@ mod uppercase_uuid {
     }
 }
 
-mod opt_base64 {
+pub(crate) mod opt_base64 {
     use serde::{Deserialize, Deserializer, Serializer};
 
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
