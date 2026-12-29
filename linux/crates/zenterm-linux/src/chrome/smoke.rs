@@ -1,9 +1,11 @@
 use super::{
     Window,
     attention::{AgentState, Update},
+    brand::Brand,
     dnd::{BarDrop, Payload, Target},
     notify::{Recorder, Sent},
     palette::{self, Kind, Target as Run},
+    sidebar::Key,
     split_view,
     state::{Machine, Shell, Slot},
 };
@@ -16,7 +18,7 @@ use std::{
 use zenterm_core::{
     commands::CommandId as C,
     keymap::KeyAction,
-    panes::{Direction, PaneSlot},
+    panes::{Direction, PaneFloor, PaneSlot},
     theme::{ZEN_INK_NAME, ZEN_PAPER_NAME},
 };
 use zenterm_ghostty::GhosttyWidget;
@@ -83,6 +85,7 @@ pub fn start(
     let mut frames = 0;
     let mut tiles = 0;
     let (mut left, mut right, mut home, mut away, mut remote) = (0, 0, 0, 0, 0);
+    let mut jump = 0;
     let mut landing = None;
     let mut blocker = "";
     glib::timeout_add_local(Duration::from_millis(100), move || {
@@ -360,21 +363,152 @@ pub fn start(
                     theirs.pinned_name = Some("Peer Work".into());
                     ui.shell.borrow_mut().reconcile(Some(peer), vec![theirs]);
                     ui.refresh();
-                    expect("peer workspace", ui.rows.borrow().len() == 3)?;
-                    palette::toggle(&ui, Kind::Commands);
-                    ui.palette.entry().set_text("split vert")
+                    expect("peer workspace", ui.rows.borrow().len() == 3)?
                 }
                 19 => {
+                    let tiles = ui.tiles.borrow().clone();
+                    expect("machine tiles", tiles.len() == 3)?;
+                    tiles[2].emit_clicked()
+                }
+                20 => {
+                    let shell = ui.shell.borrow();
+                    let machine = shell.space().machine.as_ref();
+                    let on_peer = machine.is_some_and(|machine| machine.name == "peer");
+                    expect("peer tile", on_peer && ui.rows.borrow().len() == 1)?;
+                    expect("peer agents", ui.agent_rows.borrow().is_empty())?;
+                    drop(shell);
+                    capture(&window, &path.replace(".png", "-machine.png"))?;
+                    ui.run(KeyAction::SelectMachine(1))
+                }
+                21 => {
+                    let local = ui.rows.borrow().len() == 2 && ui.shell.borrow().selected == 0;
+                    expect("this machine tile", local)?;
+                    expect("agents listed", ui.agent_rows.borrow().len() == 3)?;
+                    let blocked = ui.agents.borrow()[0].state == AgentState::Blocked;
+                    expect("blocked agent leads", blocked)?;
+                    ui.run(KeyAction::SelectMachine(0));
+                    ui.run(KeyAction::SelectWorkspace(2))
+                }
+                22 => {
+                    expect("workspace left", ui.shell.borrow().selected == 1)?;
+                    jump = ui.agents.borrow()[0].pane;
+                    let row = ui.agent_rows.borrow()[0].clone();
+                    row.emit_clicked()
+                }
+                23 => {
+                    let shell = ui.shell.borrow();
+                    let there = shell.selected == 0 && shell.space().active() == away;
+                    expect("agent jump", there && shell.page().focus == jump)?;
+                    drop(shell);
+                    first.feed_output(b"\x1b]2;nvim notes.md\x07");
+                    let working = Update::server("working", "claude", "", "Index the notes");
+                    ui.server_status("smoke", working.unwrap())
+                }
+                24 => {
+                    let views = ui.views.borrow();
+                    let icon = |pane: i64| {
+                        let mark = &views[&away].panes[&pane].mark;
+                        mark.icon_name().map(String::from)
+                    };
+                    if icon(left) != Brand::of_program("nvim").map(|brand| brand.icon()) {
+                        return Ok(false);
+                    }
+                    let claude = Some(Brand::of_agent("claude").icon());
+                    expect("agent brand", icon(remote) == claude)?;
+                    drop(views);
+                    ui.run(KeyAction::Command(C::FocusSidebar))
+                }
+                25 => {
+                    let row = ui.rows.borrow()[0].clone();
+                    let focused = RootExt::focus(&window).is_some_and(|w| w == row);
+                    expect("sidebar keyboard focus", focused)?;
+                    capture(&window, &path.replace(".png", "-sidebar.png"))?;
+                    ui.theme(ZEN_PAPER_NAME)
+                }
+                26 => {
+                    capture(&window, &path.replace(".png", "-sidebar-paper.png"))?;
+                    ui.theme(ZEN_INK_NAME);
+                    ui.sidebar_key(Key::Down);
+                    ui.sidebar_key(Key::Activate)
+                }
+                27 => {
+                    let shell = ui.shell.borrow();
+                    let moved = shell.selected == 1 && shell.sidebar_cursor.is_none();
+                    expect("sidebar activation", moved)?;
+                    drop(shell);
+                    let terminal = RootExt::focus(&window)
+                        .is_some_and(|w| w == widget || w.is_ancestor(&widget));
+                    expect("keyboard back in the terminal", terminal)?;
+                    ui.run(KeyAction::Command(C::ToggleSidebar))
+                }
+                28 => {
+                    let collapsed = ui.reopen.is_mapped() && !ui.footer.is_mapped();
+                    expect("collapsed sidebar toggle", collapsed)?;
+                    capture(&window, &path.replace(".png", "-collapsed.png"))?;
+                    ui.reopen.emit_clicked()
+                }
+                29 => {
+                    let open = ui.footer.is_mapped() && !ui.reopen.is_mapped();
+                    expect("sidebar footer", open)?;
+                    ui.run(KeyAction::SelectWorkspace(1))
+                }
+                30 => {
+                    let drawer = ui.shell.borrow().page().panels[Slot::Right as usize];
+                    let drawer = drawer.ok_or("no right drawer")?;
+                    let width = |ui: &Window| {
+                        let shell = ui.shell.borrow();
+                        let size = ui.views.borrow()[&shell.space().active()].size();
+                        let frame = split_view::frame(shell.page(), drawer, size);
+                        frame.map(|frame| (frame.width, size.width))
+                    };
+                    let (before, tab) = width(&ui).ok_or("right drawer hidden")?;
+                    let near = |a: f64, b: f64| (a - b).abs() <= 1.;
+                    let share = near(before, tab * 0.30) && before > PaneFloor::WIDTH;
+                    expect("right drawer fraction", share)?;
+                    ui.resize_right(-80.);
+                    let (after, _) = width(&ui).ok_or("right drawer hidden")?;
+                    expect("right drawer resize", near(after, before + 80.))?;
+                    ui.toggle(Slot::Scratch)
+                }
+                31 => {
+                    expect("Scratch open", ui.shell.borrow().page().shown[2])?;
+                    capture(&window, &path.replace(".png", "-scratch.png"))?;
+                    ui.theme(ZEN_PAPER_NAME)
+                }
+                32 => {
+                    capture(&window, &path.replace(".png", "-scratch-paper.png"))?;
+                    ui.theme(ZEN_INK_NAME);
+                    let tab = ui.shell.borrow().space().active();
+                    let size = ui.views.borrow()[&tab].size();
+                    let inside = ui.dismiss_scratch(size.width / 2., size.height / 2.);
+                    expect("a press on Scratch keeps it", !inside)?;
+                    expect("a press beside Scratch", ui.dismiss_scratch(4., 4.))?
+                }
+                33 => {
+                    let shell = ui.shell.borrow();
+                    let page = shell.page();
+                    let kept = page.panels[2].is_some_and(|id| page.terminals.contains_key(&id));
+                    expect("Scratch hidden with its shell", !page.shown[2] && kept)?;
+                    drop(shell);
+                    let commands = ui.footer.last_child().and_downcast::<gtk4::Button>();
+                    commands.ok_or("no Commands button")?.emit_clicked();
+                    expect(
+                        "footer opens the palette",
+                        ui.palette.kind() == Some(Kind::Commands),
+                    )?;
+                    ui.palette.entry().set_text("split horiz")
+                }
+                34 => {
                     let rows = ui.palette.rows();
                     let chosen = ui.palette.chosen().map(|item| item.target);
-                    let split = Run::Action(KeyAction::Command(C::SplitVertical));
+                    let split = Run::Action(KeyAction::Command(C::SplitHorizontal));
                     expect("palette filter", !rows.is_empty() && chosen == Some(split))?;
                     expect("palette focus", focused_in(&window, ui.palette.entry()))?;
                     capture(&window, &path.replace(".png", "-palette.png"))?;
                     tiles = ui.shell.borrow().page().tree.leaf_ids().len();
                     palette::key(&ui, gdk::Key::Return, gdk::ModifierType::empty());
                 }
-                20 => {
+                35 => {
                     let leaves = ui.shell.borrow().page().tree.leaf_ids().len();
                     expect(
                         "palette run",
@@ -387,7 +521,7 @@ pub fn start(
                     ui.run(KeyAction::Command(C::ToggleWorkspacePicker));
                     ui.palette.entry().set_text("peer")
                 }
-                21 => {
+                36 => {
                     let chosen = ui.palette.chosen().map(|item| (item.target, item.section));
                     let key = ui.shell.borrow().spaces[2].workspace.key.to_string();
                     let peer = Some((Run::Workspace(key), "peer".to_string()));
@@ -403,27 +537,27 @@ pub fn start(
                     palette::key(&ui, gdk::Key::Down, gdk::ModifierType::empty());
                     palette::key(&ui, gdk::Key::Return, gdk::ModifierType::empty());
                 }
-                22 => {
+                37 => {
                     expect("workspace switch", ui.shell.borrow().selected == 2)?;
                     ui.run(KeyAction::Command(C::ToggleAgentPicker))
                 }
-                23 => {
+                38 => {
                     let item = ui.palette.chosen().ok_or("no agent")?;
                     let first = matches!(item.target, Run::Pane(_)) && item.note == "Blocked";
                     expect("agent picker", first && ui.palette.rows().len() >= 2)?;
                     capture(&window, &path.replace(".png", "-agents.png"))?;
                     ui.theme(ZEN_PAPER_NAME)
                 }
-                24 => {
+                39 => {
                     capture(&window, &path.replace(".png", "-agents-paper.png"))?;
                     ui.run(KeyAction::Command(C::ToggleCommandPalette));
                     expect("palette switch", ui.palette.kind() == Some(Kind::Commands))?
                 }
-                25 => {
+                40 => {
                     capture(&window, &path.replace(".png", "-palette-paper.png"))?;
                     ui.run(KeyAction::Command(C::ToggleWorkspacePicker))
                 }
-                26 => {
+                41 => {
                     capture(&window, &path.replace(".png", "-workspaces-paper.png"))?;
                     ui.run(KeyAction::Command(C::ToggleWorkspacePicker));
                     expect("picker toggles closed", ui.palette.kind().is_none())?;
@@ -434,10 +568,10 @@ pub fn start(
                     let waiting = ui.attention.borrow().shown(focus) == AgentState::Blocked;
                     expect("jump to waiting agent", waiting)?
                 }
-                27 => {
+                42 => {
                     capture(&window, &path)?;
                     println!(
-                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok focus_icon=minimize,maximize rename=menu,inline themes=paper,ink layout=roundtrip palette=commands,workspaces,agents,waiting saved={path}",
+                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok focus_icon=minimize,maximize rename=menu,inline themes=paper,ink layout=roundtrip machines=tile,filter agents=list,jump brands=program,agent sidebar=keys,footer,collapsed right_drawer=fraction,resize scratch_dismiss=outside palette=commands,workspaces,agents,waiting saved={path}",
                         first.total_frames(),
                         first.presented_dmabuf(),
                         recorder

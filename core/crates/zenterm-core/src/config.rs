@@ -36,6 +36,8 @@ pub struct GeneralConfig {
     pub window_chrome: bool,
     pub tab_bar_position: TabBarPosition,
     pub pane_headers: bool,
+    /// The share of a tab's width the right drawer opens to.
+    pub right_drawer_fraction: f64,
     /// Every readable `keybind` line, in file order.
     pub keybinds: Vec<KeybindLine>,
 }
@@ -46,6 +48,7 @@ pub const BACKGROUND_ALPHA_RANGE: (f64, f64) = (0.0, 1.0);
 pub const BACKDROP_ALPHA_RANGE: (f64, f64) = (0.82, 1.0);
 pub const SCROLL_MULTIPLIER_RANGE: (f64, f64) = (0.1, 10.0);
 pub const PANE_GAP_RANGE: (f64, f64) = (8.0, 24.0);
+pub const DRAWER_FRACTION_RANGE: (f64, f64) = (0.1, 0.9);
 // 14pt on the Mac's 72 dpi; Ghostty sets Linux type at 96 dpi, so the same height is 10.5pt.
 pub const LINUX_FONT_SIZE: f64 = 10.5;
 
@@ -66,6 +69,7 @@ impl Default for GeneralConfig {
             window_chrome: true,
             tab_bar_position: TabBarPosition::Bottom,
             pane_headers: true,
+            right_drawer_fraction: 0.30,
             keybinds: Vec::new(),
         }
     }
@@ -169,6 +173,11 @@ impl GeneralConfig {
                 "pane-headers" => {
                     if let Some(b) = report.boolean(value) {
                         config.pane_headers = b;
+                    }
+                }
+                "right-drawer-fraction" => {
+                    if let Some(n) = report.number(value) {
+                        config.right_drawer_fraction = report.clamp(n, DRAWER_FRACTION_RANGE);
                     }
                 }
                 "keybind" => match KeybindLine::parse(value) {
@@ -314,7 +323,7 @@ mod tests {
              cursor-style = BAR\ncursor-style-blink = false\ncursor-thickness = 3\nbackground-alpha = 0.9\n\
              backdrop-alpha = 0.9\nscroll-multiplier = 3\npane-gap = 12\n\
              window-chrome = false\ntab-bar-position = top\npane-headers = false\n\
-             keybind = new_tab=alt+shift+t\n",
+             right-drawer-fraction = 0.4\nkeybind = new_tab=alt+shift+t\n",
         );
         assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
         let config = parsed.config;
@@ -332,6 +341,7 @@ mod tests {
         assert!(!config.window_chrome);
         assert_eq!(config.tab_bar_position, TabBarPosition::Top);
         assert!(!config.pane_headers);
+        assert_eq!(config.right_drawer_fraction, 0.4);
         let keymap = config.keymap(&[]).keymap;
         assert_eq!(
             keymap.lookup(&KeyChord::parse("alt+shift+t").unwrap()),
@@ -350,6 +360,7 @@ mod tests {
         assert_eq!(defaults.backdrop_alpha, 0.82);
         assert_eq!(defaults.scroll_multiplier, 1.5);
         assert_eq!(defaults.pane_gap, 8);
+        assert_eq!(defaults.right_drawer_fraction, 0.30);
     }
 
     #[test]
@@ -386,6 +397,9 @@ mod tests {
         assert_eq!(parse("cursor-thickness = 4.9").config.cursor_thickness, 4);
         assert_eq!(parse("pane-gap = 9.6").config.pane_gap, 10);
         assert_eq!(parse("scroll-multiplier = 0").config.scroll_multiplier, 0.1);
+        let fraction = |text| parse(text).config.right_drawer_fraction;
+        assert_eq!(fraction("right-drawer-fraction = 0.95"), 0.9);
+        assert_eq!(fraction("right-drawer-fraction = 0"), 0.1);
     }
 
     #[test]

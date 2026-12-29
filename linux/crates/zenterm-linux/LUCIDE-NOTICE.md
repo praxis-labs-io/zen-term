@@ -4,7 +4,9 @@ The Linux chrome's icons in `icons/` are Lucide glyphs at stroke width 1.75, out
 
 | Icon | Lucide glyph |
 | --- | --- |
+| `zen-bot-symbolic` | `bot` |
 | `zen-close-symbolic` | `x` |
+| `zen-command-symbolic` | `command` |
 | `zen-drawer-bottom-symbolic` | `panel-bottom` |
 | `zen-drawer-right-symbolic` | `panel-right` |
 | `zen-float-symbolic` | `picture-in-picture-2` |
@@ -12,7 +14,6 @@ The Linux chrome's icons in `icons/` are Lucide glyphs at stroke width 1.75, out
 | `zen-hide-symbolic` | `minus` |
 | `zen-maximize-symbolic` | `maximize-2` |
 | `zen-minimize-symbolic` | `minimize-2` |
-| `zen-more-symbolic` | `ellipsis`, formerly `more-horizontal` |
 | `zen-plus-symbolic` | `plus` |
 | `zen-search-symbolic` | `search` |
 | `zen-settings-symbolic` | `settings` |
@@ -20,8 +21,9 @@ The Linux chrome's icons in `icons/` are Lucide glyphs at stroke width 1.75, out
 | `zen-split-down-symbolic` | `rows-2` |
 | `zen-split-right-symbolic` | `columns-2`, formerly `columns` |
 | `zen-tab-symbolic` | `app-window` |
+| `zen-terminal-symbolic` | `terminal` |
 
-`x`, `minus`, `minimize-2`, `more-horizontal`, `plus`, `search`, `sidebar` and `columns` are in the Feather-derived list below, so the MIT terms apply to them as well. Only the ISC terms apply to the rest.
+`x`, `command`, `minus`, `minimize-2`, `plus`, `search`, `sidebar`, `columns` and `terminal` are in the Feather-derived list below, so the MIT terms apply to them as well. Only the ISC terms apply to the rest.
 
 
 ```text

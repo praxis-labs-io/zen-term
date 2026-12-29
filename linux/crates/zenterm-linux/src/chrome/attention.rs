@@ -179,12 +179,13 @@ impl AttentionTracker {
         unseen
     }
 
-    pub fn unread(&self, pane: i64) -> bool {
-        self.agents.get(&pane).is_some_and(|a| a.unread)
+    /// The last report of the agent in `pane`, until the pane's program clears it.
+    pub fn report(&self, pane: i64) -> Option<&Report> {
+        self.agents.get(&pane).map(|agent| &agent.report)
     }
 
-    pub fn report(&self, pane: i64) -> Option<&Report> {
-        self.agents.get(&pane).map(|a| &a.report)
+    pub fn unread(&self, pane: i64) -> bool {
+        self.agents.get(&pane).is_some_and(|a| a.unread)
     }
 
     pub fn shown(&self, pane: i64) -> AgentState {

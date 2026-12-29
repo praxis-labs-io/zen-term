@@ -2,6 +2,7 @@
 
 use super::{
     attention::{AgentState, AttentionTracker},
+    sidebar,
     state::Shell,
     window::{self, Window},
 };
@@ -143,6 +144,9 @@ const CATALOG: &[(C, &str, Category)] = {
         (C::NewWorkspace, "New Workspace", Workspaces),
         (C::PrevWorkspace, "Previous Workspace", Workspaces),
         (C::NextWorkspace, "Next Workspace", Workspaces),
+        (C::PrevMachine, "Previous Machine", Workspaces),
+        (C::NextMachine, "Next Machine", Workspaces),
+        (C::SelectMachine, "Select Machine", Workspaces),
         (C::SelectWorkspace, "Select Workspace", Workspaces),
         (C::RenameWorkspace, "Rename Workspace", Workspaces),
         (C::NextWaitingAgent, "Jump to Waiting Agent", Workspaces),
@@ -184,6 +188,7 @@ const CATALOG: &[(C, &str, Category)] = {
         (C::ToggleToolFloat, "Scratch", Tools),
         (C::FillScreen, "Fill Screen", Window),
         (C::ToggleSidebar, "Toggle Sidebar", Window),
+        (C::FocusSidebar, "Focus Sidebar", Window),
         (C::CloseWindow, "Close Window", Window),
         (C::ReloadConfig, "Reload Config", App),
     ]
@@ -284,7 +289,8 @@ fn command(keymap: &Keymap, title: String, category: Category, action: KeyAction
 pub fn commands(shell: &Shell) -> Vec<Item> {
     let keymap = &shell.keymap;
     let tabs = shell.space().tabs.order().len().min(9) as u8;
-    let spaces = shell.spaces.len().min(9) as u8;
+    let spaces = shell.visible().len().min(9) as u8;
+    let machines = shell.tiles().len().min(10) as u8;
     let mut items = vec![];
     for &(cmd, title, category) in CATALOG {
         let numbered = |count: u8, action: fn(u8) -> KeyAction| {
@@ -293,6 +299,12 @@ pub fn commands(shell: &Shell) -> Vec<Item> {
         let actions: Vec<(String, KeyAction)> = match cmd {
             C::SelectTab => numbered(tabs, KeyAction::SelectTab).collect(),
             C::SelectWorkspace => numbered(spaces, KeyAction::SelectWorkspace).collect(),
+            C::SelectMachine => (0..machines)
+                .map(|n| match n {
+                    0 => ("Show All Machines".into(), KeyAction::SelectMachine(0)),
+                    n => (format!("{title} {n}"), KeyAction::SelectMachine(n)),
+                })
+                .collect(),
             C::ToggleToolFloat => vec![(
                 title.into(),
                 KeyAction::ToggleFloat(SCRATCH_FLOAT_ID.into()),
@@ -348,17 +360,8 @@ pub fn workspaces(shell: &Shell, attention: &AttentionTracker) -> Vec<Item> {
         .collect()
 }
 
-fn urgency(state: AgentState) -> u8 {
-    match state {
-        AgentState::Blocked | AgentState::Error => 0,
-        AgentState::Done => 1,
-        AgentState::Working => 2,
-        AgentState::Idle => 3,
-    }
-}
-
 fn waiting(state: AgentState) -> bool {
-    urgency(state) < 2
+    sidebar::rank(state) < 2
 }
 
 fn state_word(state: AgentState) -> &'static str {
@@ -420,7 +423,7 @@ pub fn agents(shell: &Shell, attention: &AttentionTracker) -> Vec<Item> {
             }
         }
     }
-    items.sort_by_key(|item| urgency(item.state));
+    items.sort_by_key(|item| sidebar::rank(item.state));
     items
 }
 
@@ -984,12 +987,18 @@ mod tests {
         }
         let numbered: Vec<_> = items
             .iter()
-            .filter(|i| i.title.starts_with("Select "))
-            .map(|i| i.title.as_str())
+            .filter(|i| i.title.starts_with("Select ") || i.title.starts_with("Show "))
+            .map(|i| (i.title.as_str(), i.note.as_str()))
             .collect();
         assert_eq!(
             numbered,
-            ["Select Workspace 1", "Select Workspace 2", "Select Tab 1"]
+            [
+                ("Show All Machines", "Alt+Shift+0"),
+                ("Select Machine 1", "Alt+Shift+1"),
+                ("Select Workspace 1", "Alt+1"),
+                ("Select Workspace 2", "Alt+2"),
+                ("Select Tab 1", "Ctrl+1"),
+            ]
         );
         for item in &items {
             assert!(

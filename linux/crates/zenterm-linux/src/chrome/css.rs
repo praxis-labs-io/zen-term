@@ -8,7 +8,9 @@ const BADGE_TINT: f64 = 0.15 * 1.15;
 // The Mac's `ChromeMetrics` and `ChromeType` tokens the GTK chrome draws with.
 pub const WINDOW_GUTTER: i32 = 8;
 pub const SIDEBAR_WIDTH: i32 = 220;
-const HEIGHT_CONTROL: u32 = 28;
+pub const HEIGHT_CONTROL: u32 = 28;
+// `ChromeMetrics.Spacing.s4`, between the footer's buttons and between the tab bar's trailing controls.
+pub const CONTROL_SPACING: i32 = 4;
 const RADIUS_CONTROL: u32 = 8;
 const RADIUS_SURFACE: u32 = 12;
 const TYPE_BODY: u32 = 13;
@@ -55,19 +57,28 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .rail .section {{color:{muted};font-size:{caption}px;font-weight:500;padding:0 8px;}}
 .{scope} .rail .machine {{padding-top:8px;}}
 .{scope} .rail .count {{color:{faint};font-size:{caption}px;}}
+.{scope} .rail .place {{color:{muted};font-size:{caption}px;}}
+.{scope} .rail .tiles {{padding-bottom:4px;}}
 .{scope} .bar {{min-height:{control}px;}}
 .{scope} button {{background:none; color:{subtle}; border:none; box-shadow:none; text-shadow:none; padding:0 8px; min-width:16px; min-height:24px; border-radius:{radius}px; outline-color:{subtle}; font-size:{small}px;}}
 .{scope} .rail button.row {{min-height:{control}px;font-size:{body}px;color:{normal};}}
 .{scope} button.icon {{padding:0;min-width:{control}px;min-height:{control}px;-gtk-icon-size:16px;}}
 .{scope} .header button.icon {{min-width:24px;min-height:24px;-gtk-icon-size:14px;}}
-.{scope} button.current {{background:{active};color:{normal};}}
-.{scope} button:hover, .{scope} button:active {{background:{hover};color:{normal};}}
+.{scope} .rail button.agent {{padding:4px 8px;}}
+.{scope} .rail button.tile {{background:{rest};}}
+.{scope} button.current, .{scope} .rail button.tile.current {{background:{active};color:{normal};}}
+.{scope} button:hover, .{scope} button:active, .{scope} .rail button.tile:hover {{background:{hover};color:{normal};}}
+.{scope} .rail button.cursor {{background:{hover};box-shadow:inset 0 0 0 1px {accent};}}
+.{scope} .mark {{-gtk-icon-size:14px;color:{subtle};}}
+.{scope} .rail .mark {{-gtk-icon-size:16px;margin-top:2px;}}
 .{scope} button:disabled {{background:{rest};color:{faint};}}
 .{scope} popover contents {{background:{raised};color:{normal};box-shadow:{shadow};border:1px solid {line};border-radius:{radius}px;padding:4px;}}
 .{scope} popover button {{color:{normal};min-height:{control}px;}}
 .{scope} .pane {{background:{pane};border:1px solid {line};border-radius:{surface}px;}}
 .{scope} .pane.focused {{border-color:{accent};box-shadow:0 0 0 1px {accent};}}
 .{scope} .pane.scratch {{background:{raised};box-shadow:{shadow};}}
+.{scope} .pane.scratch .header {{min-height:24px;padding-top:2px;}}
+.{scope} .pane.scratch .header .title {{color:{muted};}}
 .{scope} .header {{min-height:{control}px;padding:0 4px 0 8px;font-size:{small}px;}}
 .{scope} .header, .{scope} .header button, .{scope} .caption {{color:{muted};}}
 .{scope} .header .title {{color:{subtle};}}

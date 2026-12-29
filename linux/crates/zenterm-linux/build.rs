@@ -3,6 +3,9 @@ mod icon_outline;
 
 use std::{env, fs, path::PathBuf, process::Command};
 
+// The Mac app's brand marks are filled paths already, so they skip the outline that `icons/` takes.
+const BRAND_MARKS: &str = "../../../Sources/ZenTerm/Resources";
+
 fn main() {
     let lib = env::var("DEP_GHOSTTY_LIB").unwrap();
     println!("cargo:rustc-link-arg=-Wl,-rpath,{lib}");
@@ -21,6 +24,16 @@ fn main() {
             icon_outline::outline(&svg),
         )
         .unwrap();
+    }
+    println!("cargo:rerun-if-changed=BRANDS-NOTICE.md");
+    let brands = outlined.join("brands");
+    fs::create_dir_all(&brands).unwrap();
+    let manifest = fs::read_to_string("icons.gresource.xml").unwrap();
+    for file in manifest.split(">brands/").skip(1) {
+        let name = file.split('<').next().unwrap();
+        let source = PathBuf::from(BRAND_MARKS).join(name);
+        println!("cargo:rerun-if-changed={}", source.display());
+        fs::copy(&source, brands.join(name)).unwrap();
     }
     let status = Command::new("glib-compile-resources")
         .arg(format!("--sourcedir={}", outlined.display()))

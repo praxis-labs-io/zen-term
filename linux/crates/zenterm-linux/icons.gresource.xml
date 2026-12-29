@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
   <gresource prefix="/dev/zenterm/icons/scalable/actions">
+    <file preprocess="xml-stripblanks">zen-bot-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-close-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-command-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-drawer-bottom-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-drawer-right-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-float-symbolic.svg</file>
@@ -9,7 +11,6 @@
     <file preprocess="xml-stripblanks">zen-hide-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-maximize-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-minimize-symbolic.svg</file>
-    <file preprocess="xml-stripblanks">zen-more-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-plus-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-search-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-settings-symbolic.svg</file>
@@ -17,8 +18,53 @@
     <file preprocess="xml-stripblanks">zen-split-down-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-split-right-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-tab-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-terminal-symbolic.svg</file>
+  </gresource>
+  <gresource prefix="/dev/zenterm/Linux/brands/scalable/apps">
+    <file alias="zen-brand-antigravity-symbolic.svg" preprocess="xml-stripblanks">brands/antigravity.svg</file>
+    <file alias="zen-brand-bun-symbolic.svg" preprocess="xml-stripblanks">brands/bun.svg</file>
+    <file alias="zen-brand-claude-symbolic.svg" preprocess="xml-stripblanks">brands/claude.svg</file>
+    <file alias="zen-brand-copilot-symbolic.svg" preprocess="xml-stripblanks">brands/copilot.svg</file>
+    <file alias="zen-brand-cursor-symbolic.svg" preprocess="xml-stripblanks">brands/cursor.svg</file>
+    <file alias="zen-brand-deno-symbolic.svg" preprocess="xml-stripblanks">brands/deno.svg</file>
+    <file alias="zen-brand-docker-symbolic.svg" preprocess="xml-stripblanks">brands/docker.svg</file>
+    <file alias="zen-brand-emacs-symbolic.svg" preprocess="xml-stripblanks">brands/emacs.svg</file>
+    <file alias="zen-brand-gemini-symbolic.svg" preprocess="xml-stripblanks">brands/gemini.svg</file>
+    <file alias="zen-brand-git-symbolic.svg" preprocess="xml-stripblanks">brands/git.svg</file>
+    <file alias="zen-brand-github-symbolic.svg" preprocess="xml-stripblanks">brands/github.svg</file>
+    <file alias="zen-brand-go-symbolic.svg" preprocess="xml-stripblanks">brands/go.svg</file>
+    <file alias="zen-brand-grok-symbolic.svg" preprocess="xml-stripblanks">brands/grok.svg</file>
+    <file alias="zen-brand-helix-symbolic.svg" preprocess="xml-stripblanks">brands/helix.svg</file>
+    <file alias="zen-brand-homebrew-symbolic.svg" preprocess="xml-stripblanks">brands/homebrew.svg</file>
+    <file alias="zen-brand-htop-symbolic.svg" preprocess="xml-stripblanks">brands/htop.svg</file>
+    <file alias="zen-brand-kubernetes-symbolic.svg" preprocess="xml-stripblanks">brands/kubernetes.svg</file>
+    <file alias="zen-brand-linear-symbolic.svg" preprocess="xml-stripblanks">brands/linear.svg</file>
+    <file alias="zen-brand-mysql-symbolic.svg" preprocess="xml-stripblanks">brands/mysql.svg</file>
+    <file alias="zen-brand-neovim-symbolic.svg" preprocess="xml-stripblanks">brands/neovim.svg</file>
+    <file alias="zen-brand-nodedotjs-symbolic.svg" preprocess="xml-stripblanks">brands/nodedotjs.svg</file>
+    <file alias="zen-brand-npm-symbolic.svg" preprocess="xml-stripblanks">brands/npm.svg</file>
+    <file alias="zen-brand-ollama-symbolic.svg" preprocess="xml-stripblanks">brands/ollama.svg</file>
+    <file alias="zen-brand-openai-symbolic.svg" preprocess="xml-stripblanks">brands/openai.svg</file>
+    <file alias="zen-brand-opencode-symbolic.svg" preprocess="xml-stripblanks">brands/opencode.svg</file>
+    <file alias="zen-brand-pi-agent-symbolic.svg" preprocess="xml-stripblanks">brands/pi-agent.svg</file>
+    <file alias="zen-brand-pnpm-symbolic.svg" preprocess="xml-stripblanks">brands/pnpm.svg</file>
+    <file alias="zen-brand-podman-symbolic.svg" preprocess="xml-stripblanks">brands/podman.svg</file>
+    <file alias="zen-brand-postgres-symbolic.svg" preprocess="xml-stripblanks">brands/postgres.svg</file>
+    <file alias="zen-brand-python-symbolic.svg" preprocess="xml-stripblanks">brands/python.svg</file>
+    <file alias="zen-brand-redis-symbolic.svg" preprocess="xml-stripblanks">brands/redis.svg</file>
+    <file alias="zen-brand-ruby-symbolic.svg" preprocess="xml-stripblanks">brands/ruby.svg</file>
+    <file alias="zen-brand-rust-symbolic.svg" preprocess="xml-stripblanks">brands/rust.svg</file>
+    <file alias="zen-brand-slack-symbolic.svg" preprocess="xml-stripblanks">brands/slack.svg</file>
+    <file alias="zen-brand-spotify-symbolic.svg" preprocess="xml-stripblanks">brands/spotify.svg</file>
+    <file alias="zen-brand-sqlite-symbolic.svg" preprocess="xml-stripblanks">brands/sqlite.svg</file>
+    <file alias="zen-brand-swift-symbolic.svg" preprocess="xml-stripblanks">brands/swift.svg</file>
+    <file alias="zen-brand-terraform-symbolic.svg" preprocess="xml-stripblanks">brands/terraform.svg</file>
+    <file alias="zen-brand-tmux-symbolic.svg" preprocess="xml-stripblanks">brands/tmux.svg</file>
+    <file alias="zen-brand-vim-symbolic.svg" preprocess="xml-stripblanks">brands/vim.svg</file>
+    <file alias="zen-brand-yarn-symbolic.svg" preprocess="xml-stripblanks">brands/yarn.svg</file>
   </gresource>
   <gresource prefix="/dev/zenterm/notices">
     <file>LUCIDE-NOTICE.md</file>
+    <file>BRANDS-NOTICE.md</file>
   </gresource>
 </gresources>
