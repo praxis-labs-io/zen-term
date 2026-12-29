@@ -392,10 +392,10 @@ pub fn start(
                     let key = ui.shell.borrow().spaces[2].workspace.key.to_string();
                     let peer = Some((Run::Workspace(key), "peer".to_string()));
                     expect("workspace picker", chosen == peer)?;
+                    capture(&window, &path.replace(".png", "-workspaces.png"))?;
                     ui.refresh();
                     let kept = focused_in(&window, ui.palette.entry());
                     expect("a refresh keeps the palette's focus", kept)?;
-                    capture(&window, &path.replace(".png", "-workspaces.png"))?;
                     ui.palette.entry().set_text("");
                     palette::key(&ui, gdk::Key::n, gdk::ModifierType::CONTROL_MASK);
                     palette::key(&ui, gdk::Key::p, gdk::ModifierType::CONTROL_MASK);
