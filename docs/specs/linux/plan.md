@@ -88,7 +88,7 @@ Build the core Linux GTK 4 shell over `zenterm-core` and `zen-server` without wa
 - GTK 4 window, sidebar, tab bar, split tree, drawers, scratch float, pane headers, and drag-and-drop overlays driven by `zenterm-core`.
 - Terminal host backed by embedded pinned `libghostty` (DMA-BUF with CPU fallback), attached to `zen-server` with shared size ownership, replay, and reply rules.
 - Control socket listener on `$XDG_RUNTIME_DIR/zen-term` so `zen` commands operate the Linux app identically to macOS.
-- Linux default shortcut layer (`Ctrl+Shift` or `Alt` bindings because `Super` belongs to the desktop and `Ctrl` belongs to terminal programs) with full user rebinding.
+- Linux default shortcut layer with full user rebinding. It follows the Mac `[`/`]`, arrows and `1`..`9` grammar: Alt moves between panes and selects workspaces, Ctrl selects tabs, Alt+Shift selects machines, and Ctrl+Shift opens and toggles. No default uses `Super`, which belongs to the desktop, or a chord that sends a terminal program a control character (Ctrl with a letter or `@ [ \ ] ^ _ ?`) or an Alt+letter.
 - Agent status indicators, attention tracking, and D-Bus notifications (`org.freedesktop.Notifications`).
 
 #### Phase 2 tickets
@@ -148,7 +148,7 @@ Parity means the same user result, the same saved layout state, and the same `ze
 - **FFI friction on macOS.** Calling `zenterm-core` from Swift adds a UniFFI or C ABI boundary. Keep calls coarse-grained (commands in, state snapshots out) so the boundary stays thin and debuggable (**inferred**).
 - **Hidden tabs and drawers in GTK 4.** Unmounted or hidden GTK widgets may drop GL or WebKitGTK state if detached carelessly (**inferred**). Verify in Phase 0.
 - **NVIDIA and WebKitGTK.** Linux users on NVIDIA drivers report blank WebKitGTK views under some DMA-buf paths (**verified** in [research.md](research.md)). Test on NVIDIA hardware before beta.
-- **Shortcuts.** `Super` belongs to the compositor and `Ctrl` belongs to terminal programs, so macOS `Cmd` chords need deliberate Linux defaults (**verified**).
+- **Shortcuts.** `Super` belongs to the compositor, and Ctrl with a letter or Alt with a letter reaches terminal programs, so macOS `Cmd` chords need deliberate Linux defaults (**verified**). `KeyChord::collides_with_terminal` holds that rule for the defaults.
 
 ## Open decisions
 

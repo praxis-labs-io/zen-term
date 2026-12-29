@@ -63,7 +63,7 @@ fn workspaces_keep_their_tabs_and_selection() {
     run(&mut s, C::NextWorkspace);
     assert_eq!(s.space().active(), other);
     s.dispatch(Action::SelectWorkspace(1), rect());
-    shortcut(&mut s, "alt+1");
+    shortcut(&mut s, "ctrl+1");
     assert_eq!(s.space().active(), first);
     run(&mut s, C::PrevTab);
     assert_eq!(s.space().active(), second);
@@ -83,7 +83,7 @@ fn splits_focus_move_and_close_without_losing_the_other_tab() {
     let left = s.page().focus;
     shortcut(&mut s, "ctrl+shift+d");
     let top = s.page().focus;
-    shortcut(&mut s, "ctrl+shift+alt+d");
+    shortcut(&mut s, "ctrl+shift+e");
     let bottom = s.page().focus;
     for (cmd, id) in [
         (C::NavUp, top),
@@ -178,7 +178,7 @@ fn drawers_and_scratch_hide_without_closing_and_zoom_is_local() {
     for (key, slot) in [
         ("ctrl+shift+b", Slot::Bottom),
         ("ctrl+shift+\\", Slot::Right),
-        ("ctrl+shift+`", Slot::Scratch),
+        ("ctrl+shift+;", Slot::Scratch),
     ] {
         shortcut(&mut s, key);
         let id = s.page().focus;
@@ -222,7 +222,7 @@ fn config_rebinds_base_keys_and_reloads_user_palette() {
     );
     assert!(
         s.keymap
-            .lookup(&KeyChord::parse("ctrl+shift+alt+w").unwrap())
+            .lookup(&KeyChord::parse("ctrl+alt+w").unwrap())
             .is_none()
     );
     shortcut(&mut s, "ctrl+shift+1");
@@ -233,6 +233,96 @@ fn config_rebinds_base_keys_and_reloads_user_palette() {
     assert_eq!(cfg, s.config);
     assert_eq!(theme, TerminalTheme::zen_ink());
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn tab_and_workspace_chords_follow_the_bracket_grammar() {
+    let mut s = shell();
+    let first = s.space().active();
+    shortcut(&mut s, "ctrl+shift+t");
+    let second = s.space().active();
+    for (key, tab) in [
+        ("ctrl+shift+[", first),
+        ("ctrl+shift+]", second),
+        ("ctrl+shift+tab", first),
+        ("ctrl+tab", second),
+        ("ctrl+page_up", first),
+        ("ctrl+page_down", second),
+        ("ctrl+1", first),
+        ("ctrl+2", second),
+    ] {
+        assert_eq!(shortcut(&mut s, key), Effect::Render, "{key}");
+        assert_eq!(s.space().active(), tab, "{key}");
+    }
+    shortcut(&mut s, "ctrl+alt+page_up");
+    assert_eq!(s.space().tabs.order(), &[second, first]);
+    shortcut(&mut s, "ctrl+alt+page_down");
+    assert_eq!(s.space().tabs.order(), &[first, second]);
+    shortcut(&mut s, "ctrl+shift+n");
+    assert_eq!((s.spaces.len(), s.selected), (2, 1));
+    for (key, selected) in [
+        ("ctrl+alt+[", 0),
+        ("ctrl+alt+]", 1),
+        ("ctrl+shift+page_up", 0),
+        ("ctrl+shift+page_down", 1),
+        ("alt+1", 0),
+        ("alt+2", 1),
+    ] {
+        assert_eq!(shortcut(&mut s, key), Effect::Render, "{key}");
+        assert_eq!(s.selected, selected, "{key}");
+    }
+    shortcut(&mut s, "ctrl+alt+w");
+    assert_eq!(s.spaces.len(), 1);
+}
+
+#[test]
+fn keys_resolve_from_their_unshifted_level_zero_keyval() {
+    use gtk4::gdk::Key;
+    use zenterm_core::keymap::{Keymap, Modifiers};
+    let keymap = Keymap::linux_defaults();
+    let held = |spec: &str| KeyChord::parse(&format!("{spec}+f1")).unwrap().modifiers;
+    let none = Vec::<Key>::new;
+    let resolve =
+        |modifiers: Modifiers, base: Key| super::window::resolve(&keymap, modifiers, base, none);
+    for (modifiers, base, token) in [
+        ("alt+shift", Key::_1, "select_machine_1"),
+        ("alt+shift", Key::_0, "select_machine_0"),
+        ("ctrl+shift", Key::Tab, "prev_tab"),
+        ("ctrl+shift", Key::ISO_Left_Tab, "prev_tab"),
+        ("ctrl", Key::Tab, "next_tab"),
+        ("ctrl", Key::Page_Down, "next_tab"),
+        ("ctrl+shift", Key::Page_Up, "prev_workspace"),
+        ("ctrl", Key::Insert, "copy_to_clipboard"),
+        ("shift", Key::Insert, "paste_from_clipboard"),
+        ("shift", Key::F2, "rename_workspace"),
+        ("ctrl+shift", Key::semicolon, "toggle_float:scratch"),
+        ("ctrl+shift", Key::bracketright, "next_tab"),
+        ("ctrl+shift", Key::backslash, "toggle_right_drawer"),
+        ("ctrl+shift", Key::Return, "toggle_focus_mode"),
+        ("ctrl+shift", Key::comma, "reload_config"),
+        ("ctrl", Key::equal, "increase_font_size"),
+        ("ctrl", Key::minus, "decrease_font_size"),
+        ("alt", Key::Left, "nav_left"),
+        ("alt", Key::equal, "equalize_panes"),
+    ] {
+        assert_eq!(
+            resolve(held(modifiers), base).map(|a| a.token()),
+            Some(token.to_string()),
+            "{modifiers}+{}",
+            base.name().unwrap()
+        );
+    }
+    assert_eq!(
+        super::window::resolve(&keymap, Modifiers::default(), Key::F2, none),
+        Some(Action::Command(C::RenameTab))
+    );
+    assert_eq!(resolve(held("alt+shift"), Key::exclam), None);
+    assert_eq!(
+        super::window::resolve(&keymap, held("ctrl+shift"), Key::Cyrillic_ve, || {
+            vec![Key::Cyrillic_ve, Key::d]
+        }),
+        Some(Action::Command(C::SplitVertical))
+    );
 }
 
 #[test]
@@ -247,8 +337,21 @@ fn dispatch_routes_host_and_window_actions() {
         Effect::Host(Action::PasteFromClipboard)
     );
     assert_eq!(
-        shortcut(&mut s, "ctrl+shift+n"),
-        Effect::Window(C::NewWindow)
+        shortcut(&mut s, "ctrl+insert"),
+        Effect::Host(Action::CopyToClipboard)
+    );
+    assert_eq!(
+        shortcut(&mut s, "shift+insert"),
+        Effect::Host(Action::PasteFromClipboard)
+    );
+    assert_eq!(shortcut(&mut s, "f2"), Effect::Window(C::RenameTab));
+    assert_eq!(
+        shortcut(&mut s, "shift+f2"),
+        Effect::Window(C::RenameWorkspace)
+    );
+    assert_eq!(
+        shortcut(&mut s, "ctrl+shift+p"),
+        Effect::Window(C::ToggleCommandPalette)
     );
     for action in [
         Action::SelectMachine(2),
@@ -268,7 +371,7 @@ fn layout_merges_independent_edits_and_refuses_to_overwrite_damage() {
     run(&mut s, C::SplitVertical);
     run(&mut s, C::ToggleBottomDrawer);
     run(&mut s, C::ToggleRightDrawer);
-    shortcut(&mut s, "ctrl+shift+`");
+    shortcut(&mut s, "ctrl+shift+;");
     run(&mut s, C::NewTab);
     let base = store.save(&empty, &s.snapshot()).unwrap();
     let mut other = Shell::load(store.load().unwrap(), "/work".into());
@@ -490,7 +593,7 @@ fn drawers_take_swap_and_release_dragged_panes() {
         s.snapshot()
     );
 
-    shortcut(&mut s, "ctrl+shift+`");
+    shortcut(&mut s, "ctrl+shift+;");
     let scratch = s.page().focus;
     assert_eq!(
         s.page()
@@ -498,7 +601,7 @@ fn drawers_take_swap_and_release_dragged_panes() {
         None
     );
     assert!(!s.land(scratch, back.target, canvas));
-    shortcut(&mut s, "ctrl+shift+`");
+    shortcut(&mut s, "ctrl+shift+;");
     run(&mut s, C::ToggleFocusMode);
     assert!(s.page().zoom);
     assert_eq!(

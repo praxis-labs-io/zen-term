@@ -47,6 +47,7 @@ const KEY_ALIASES: &[(&str, &str)] = &[
     ("return", "enter"),
     ("esc", "escape"),
     ("plus", "+"),
+    ("iso_left_tab", "tab"),
 ];
 
 impl KeyChord {
@@ -55,7 +56,7 @@ impl KeyChord {
         Some(Self { modifiers, key })
     }
 
-    /// Reads `ctrl+shift+t`; nil for no key, two keys, an unknown key or no modifier.
+    /// Reads `ctrl+shift+t` or a bare `f2`; nil for no key, two keys, an unknown key, or no modifier on a non-function key.
     pub fn parse(spec: &str) -> Option<Self> {
         let mut modifiers = Modifiers::default();
         let mut key: Option<String> = None;
@@ -76,7 +77,8 @@ impl KeyChord {
             }
         }
         let key = key?;
-        (modifiers != Modifiers::default()).then_some(Self { modifiers, key })
+        (modifiers != Modifiers::default() || is_function_key(&key))
+            .then_some(Self { modifiers, key })
     }
 
     /// The spelling `parse` reads back: modifiers in a fixed order, `+` as `plus`.
@@ -96,9 +98,20 @@ impl KeyChord {
         token
     }
 
-    /// True for a chord a terminal program or the desktop expects to receive: any Super chord, or Ctrl without Shift.
+    /// True for a chord a terminal program or the desktop expects to receive: any Super chord, Ctrl alone with a
+    /// letter or a control-character symbol (`@ [ \ ] ^ _ ?`), or Alt alone with a letter.
     pub fn collides_with_terminal(&self) -> bool {
-        self.modifiers.super_key || (self.modifiers.ctrl && !self.modifiers.shift)
+        let Modifiers {
+            ctrl,
+            shift,
+            alt,
+            super_key,
+        } = self.modifiers;
+        let letter = self.key.len() == 1 && self.key.chars().all(|c| c.is_ascii_lowercase());
+        let control_symbol = ["@", "[", "\\", "]", "^", "_", "?"].contains(&self.key.as_str());
+        let ctrl_alone = ctrl && !shift && !alt;
+        let alt_alone = alt && !ctrl && !shift;
+        super_key || (ctrl_alone && (letter || control_symbol)) || (alt_alone && letter)
     }
 }
 
@@ -108,12 +121,14 @@ fn normalize_key(token: &str) -> Option<String> {
         .iter()
         .find(|(alias, _)| *alias == lowered)
         .map_or(lowered.as_str(), |(_, key)| key);
-    let is_function = key
-        .strip_prefix('f')
-        .and_then(|n| n.parse::<u8>().ok())
-        .is_some_and(|n| (1..=24).contains(&n));
     let is_single = key.chars().count() == 1 && !key.chars().any(char::is_whitespace);
-    (is_single || is_function || NAMED_KEYS.contains(&key)).then(|| key.to_string())
+    (is_single || is_function_key(key) || NAMED_KEYS.contains(&key)).then(|| key.to_string())
+}
+
+fn is_function_key(key: &str) -> bool {
+    key.strip_prefix('f')
+        .and_then(|n| n.parse::<u8>().ok())
+        .is_some_and(|n| (1..=24).contains(&n))
 }
 
 /// What a chord runs: a ZenTerm command, a parameterized one, or a terminal clipboard action.
@@ -231,7 +246,7 @@ pub struct AssembledKeymap {
 }
 
 impl Keymap {
-    /// The Linux default layer: Ctrl+Shift or Alt chords, never Super and never Ctrl without Shift.
+    /// The Linux default layer: no Super chord, and no chord that sends a terminal program a control character or an Alt+letter.
     pub fn linux_defaults() -> Self {
         let mut bindings = BTreeMap::new();
         for (spec, action) in linux_default_bindings() {
@@ -319,54 +334,76 @@ impl Keymap {
 fn linux_default_bindings() -> Vec<(String, KeyAction)> {
     use CommandId as C;
     let mut defaults: Vec<(String, KeyAction)> = [
-        ("ctrl+shift+t", C::NewTab),
-        ("ctrl+shift+n", C::NewWindow),
-        ("ctrl+shift+w", C::ClosePane),
-        ("ctrl+shift+alt+w", C::CloseTab),
-        ("ctrl+shift+q", C::CloseWindow),
-        ("ctrl+shift+page_up", C::PrevTab),
-        ("ctrl+shift+page_down", C::NextTab),
-        ("ctrl+shift+alt+page_up", C::MoveTabLeft),
-        ("ctrl+shift+alt+page_down", C::MoveTabRight),
-        ("ctrl+shift+d", C::SplitVertical),
-        ("ctrl+shift+alt+d", C::SplitHorizontal),
-        ("ctrl+shift+enter", C::SplitBestFit),
         ("alt+left", C::NavLeft),
         ("alt+right", C::NavRight),
         ("alt+up", C::NavUp),
         ("alt+down", C::NavDown),
         ("alt+[", C::PrevPane),
         ("alt+]", C::NextPane),
-        ("alt+shift+left", C::ResizeLeft),
-        ("alt+shift+right", C::ResizeRight),
-        ("alt+shift+up", C::ResizeUp),
-        ("alt+shift+down", C::ResizeDown),
-        ("ctrl+shift+alt+left", C::MovePaneLeft),
-        ("ctrl+shift+alt+right", C::MovePaneRight),
-        ("ctrl+shift+alt+up", C::MovePaneUp),
-        ("ctrl+shift+alt+down", C::MovePaneDown),
+        ("ctrl+alt+left", C::ResizeLeft),
+        ("ctrl+alt+right", C::ResizeRight),
+        ("ctrl+alt+up", C::ResizeUp),
+        ("ctrl+alt+down", C::ResizeDown),
+        ("alt+shift+left", C::MovePaneLeft),
+        ("alt+shift+right", C::MovePaneRight),
+        ("alt+shift+up", C::MovePaneUp),
+        ("alt+shift+down", C::MovePaneDown),
         ("alt+=", C::EqualizePanes),
+        ("ctrl+shift+d", C::SplitVertical),
+        ("ctrl+shift+e", C::SplitHorizontal),
+        ("ctrl+shift+enter", C::ToggleFocusMode),
+        ("ctrl+shift+z", C::ToggleFocusMode),
+        ("ctrl+shift+w", C::ClosePane),
+        ("ctrl+alt+w", C::CloseTab),
+        ("ctrl+shift+q", C::CloseWindow),
+        ("ctrl+shift+[", C::PrevTab),
+        ("ctrl+shift+tab", C::PrevTab),
+        ("ctrl+page_up", C::PrevTab),
+        ("ctrl+shift+]", C::NextTab),
+        ("ctrl+tab", C::NextTab),
+        ("ctrl+page_down", C::NextTab),
+        ("ctrl+shift+t", C::NewTab),
+        ("f2", C::RenameTab),
+        ("ctrl+alt+page_up", C::MoveTabLeft),
+        ("ctrl+alt+page_down", C::MoveTabRight),
+        ("ctrl+alt+[", C::PrevWorkspace),
+        ("ctrl+shift+page_up", C::PrevWorkspace),
+        ("ctrl+alt+]", C::NextWorkspace),
+        ("ctrl+shift+page_down", C::NextWorkspace),
+        ("ctrl+shift+n", C::NewWorkspace),
+        ("shift+f2", C::RenameWorkspace),
+        ("ctrl+shift+k", C::ToggleWorkspacePicker),
+        ("alt+shift+[", C::PrevMachine),
+        ("alt+shift+]", C::NextMachine),
+        ("ctrl+shift+p", C::ToggleCommandPalette),
+        ("ctrl+shift+o", C::ToggleAgentPicker),
+        ("ctrl+shift+a", C::NextWaitingAgent),
         ("ctrl+shift+s", C::ToggleSidebar),
         ("ctrl+shift+b", C::ToggleBottomDrawer),
         ("ctrl+shift+\\", C::ToggleRightDrawer),
-        ("ctrl+shift+z", C::ToggleFocusMode),
         ("ctrl+shift+f", C::ToggleSearch),
-        ("ctrl+shift+p", C::ToggleCommandPalette),
+        ("ctrl+=", C::IncreaseFontSize),
+        ("ctrl+-", C::DecreaseFontSize),
+        ("ctrl+0", C::ResetFontSize),
+        ("ctrl+,", C::OpenSettings),
         ("ctrl+shift+,", C::ReloadConfig),
-        ("ctrl+shift+=", C::IncreaseFontSize),
-        ("ctrl+shift+-", C::DecreaseFontSize),
-        ("ctrl+shift+0", C::ResetFontSize),
     ]
     .into_iter()
     .map(|(spec, id)| (spec.to_string(), KeyAction::command(id)))
     .collect();
     defaults.push((
-        "ctrl+shift+`".to_string(),
+        "ctrl+shift+;".to_string(),
         KeyAction::ToggleFloat(SCRATCH_FLOAT_ID.to_string()),
     ));
-    defaults.push(("ctrl+shift+c".to_string(), KeyAction::CopyToClipboard));
-    defaults.push(("ctrl+shift+v".to_string(), KeyAction::PasteFromClipboard));
-    defaults.extend((1..=9).map(|n| (format!("alt+{n}"), KeyAction::SelectTab(n))));
+    for spec in ["ctrl+shift+c", "ctrl+insert"] {
+        defaults.push((spec.to_string(), KeyAction::CopyToClipboard));
+    }
+    for spec in ["ctrl+shift+v", "shift+insert"] {
+        defaults.push((spec.to_string(), KeyAction::PasteFromClipboard));
+    }
+    defaults.extend((1..=9).map(|n| (format!("ctrl+{n}"), KeyAction::SelectTab(n))));
+    defaults.extend((1..=9).map(|n| (format!("alt+{n}"), KeyAction::SelectWorkspace(n))));
+    defaults.extend((0..=9).map(|n| (format!("alt+shift+{n}"), KeyAction::SelectMachine(n))));
     defaults
 }
 
@@ -398,7 +435,14 @@ mod tests {
         assert_eq!(chord("ctrl+shift+plus").key, "+");
         assert_eq!(chord("ctrl+shift+plus").config_token(), "ctrl+shift+plus");
         assert!(chord("cmd+d").modifiers.super_key);
+        assert_eq!(
+            chord("F2"),
+            KeyChord::new(Modifiers::default(), "f2").unwrap()
+        );
+        assert_eq!(chord("ctrl+shift+iso_left_tab"), chord("ctrl+shift+tab"));
         for spec in [
+            "f2",
+            "shift+f2",
             "ctrl+shift+alt+page_up",
             "alt+f5",
             "ctrl+shift+\\",
@@ -408,6 +452,9 @@ mod tests {
         }
         for bad in [
             "t",
+            "tab",
+            "1",
+            "f25",
             "ctrl+",
             "ctrl++",
             "ctrl+a+b",
@@ -459,81 +506,145 @@ mod tests {
     }
 
     #[test]
-    fn defaults_cover_phase_two_and_never_take_a_terminal_chord() {
+    fn defaults_follow_the_navigation_grammar_and_never_take_a_terminal_chord() {
         let keymap = Keymap::linux_defaults();
-        for (chord, action) in keymap.bindings() {
+        for (chord, _) in keymap.bindings() {
             assert!(
                 !chord.collides_with_terminal(),
                 "{} takes a terminal chord",
                 chord.config_token()
             );
-            let alt_only = chord.modifiers.alt && !chord.modifiers.ctrl;
-            let letter = chord.key.chars().all(|c| c.is_ascii_alphabetic()) && chord.key.len() == 1;
+            let m = chord.modifiers;
             assert!(
-                !(alt_only && letter),
-                "{} shadows readline's Alt+letter",
+                !(m.ctrl && m.shift && m.alt),
+                "{} is a three-modifier chord",
                 chord.config_token()
             );
-            assert!(
-                chord.modifiers.ctrl || chord.modifiers.alt,
-                "{} has neither Ctrl+Shift nor Alt",
-                action.token()
-            );
         }
-        let phase_two = [
-            "new_tab",
-            "close_tab",
-            "prev_tab",
-            "next_tab",
-            "move_tab_left",
-            "move_tab_right",
-            "split_vertical",
-            "split_horizontal",
-            "nav_left",
-            "nav_right",
-            "nav_up",
-            "nav_down",
-            "close_pane",
-            "resize_left",
-            "resize_right",
-            "resize_up",
-            "resize_down",
-            "equalize_panes",
-            "toggle_sidebar",
-            "toggle_bottom_drawer",
-            "toggle_right_drawer",
-            "toggle_float:scratch",
-            "toggle_focus_mode",
-            "copy_to_clipboard",
-            "paste_from_clipboard",
-            "increase_font_size",
-            "decrease_font_size",
-            "reset_font_size",
-            "reload_config",
-            "toggle_command_palette",
-            "select_tab_1",
-            "select_tab_9",
-        ];
-        for token in phase_two {
-            assert!(
-                !keymap.chords(&action(token)).is_empty(),
-                "{token} has no default"
-            );
+        let mut expected: Vec<(String, String)> = [
+            ("alt+left", "nav_left"),
+            ("alt+right", "nav_right"),
+            ("alt+up", "nav_up"),
+            ("alt+down", "nav_down"),
+            ("alt+[", "prev_pane"),
+            ("alt+]", "next_pane"),
+            ("ctrl+alt+left", "resize_left"),
+            ("ctrl+alt+right", "resize_right"),
+            ("ctrl+alt+up", "resize_up"),
+            ("ctrl+alt+down", "resize_down"),
+            ("alt+shift+left", "move_pane_left"),
+            ("alt+shift+right", "move_pane_right"),
+            ("alt+shift+up", "move_pane_up"),
+            ("alt+shift+down", "move_pane_down"),
+            ("alt+=", "equalize_panes"),
+            ("ctrl+shift+d", "split_vertical"),
+            ("ctrl+shift+e", "split_horizontal"),
+            ("ctrl+shift+enter", "toggle_focus_mode"),
+            ("ctrl+shift+z", "toggle_focus_mode"),
+            ("ctrl+shift+w", "close_pane"),
+            ("ctrl+alt+w", "close_tab"),
+            ("ctrl+shift+q", "close_window"),
+            ("ctrl+shift+[", "prev_tab"),
+            ("ctrl+shift+tab", "prev_tab"),
+            ("ctrl+page_up", "prev_tab"),
+            ("ctrl+shift+]", "next_tab"),
+            ("ctrl+tab", "next_tab"),
+            ("ctrl+page_down", "next_tab"),
+            ("ctrl+shift+t", "new_tab"),
+            ("f2", "rename_tab"),
+            ("ctrl+alt+page_up", "move_tab_left"),
+            ("ctrl+alt+page_down", "move_tab_right"),
+            ("ctrl+alt+[", "prev_workspace"),
+            ("ctrl+shift+page_up", "prev_workspace"),
+            ("ctrl+alt+]", "next_workspace"),
+            ("ctrl+shift+page_down", "next_workspace"),
+            ("ctrl+shift+n", "new_workspace"),
+            ("shift+f2", "rename_workspace"),
+            ("ctrl+shift+k", "toggle_workspace_picker"),
+            ("alt+shift+[", "prev_machine"),
+            ("alt+shift+]", "next_machine"),
+            ("ctrl+shift+p", "toggle_command_palette"),
+            ("ctrl+shift+o", "toggle_agent_picker"),
+            ("ctrl+shift+a", "next_waiting_agent"),
+            ("ctrl+shift+s", "toggle_sidebar"),
+            ("ctrl+shift+b", "toggle_bottom_drawer"),
+            ("ctrl+shift+\\", "toggle_right_drawer"),
+            ("ctrl+shift+;", "toggle_float:scratch"),
+            ("ctrl+shift+c", "copy_to_clipboard"),
+            ("ctrl+insert", "copy_to_clipboard"),
+            ("ctrl+shift+v", "paste_from_clipboard"),
+            ("shift+insert", "paste_from_clipboard"),
+            ("ctrl+shift+f", "toggle_search"),
+            ("ctrl+=", "increase_font_size"),
+            ("ctrl+-", "decrease_font_size"),
+            ("ctrl+0", "reset_font_size"),
+            ("ctrl+,", "open_settings"),
+            ("ctrl+shift+,", "reload_config"),
+        ]
+        .into_iter()
+        .map(|(spec, token)| (chord(spec).config_token(), action(token).token()))
+        .collect();
+        for n in 1..=9 {
+            expected.push((format!("ctrl+{n}"), format!("select_tab_{n}")));
+            expected.push((format!("alt+{n}"), format!("select_workspace_{n}")));
         }
-        assert_eq!(
-            keymap.lookup(&chord("ctrl+shift+t")),
-            Some(&action("new_tab"))
-        );
-        assert_eq!(keymap.lookup(&chord("ctrl+t")), None);
+        for n in 0..=9 {
+            expected.push((format!("shift+alt+{n}"), format!("select_machine_{n}")));
+        }
+        expected.sort();
+        let mut bound: Vec<(String, String)> = keymap
+            .bindings()
+            .map(|(chord, action)| (chord.config_token(), action.token()))
+            .collect();
+        bound.sort();
+        assert_eq!(bound, expected);
+        assert!(keymap.chords(&action("new_window")).is_empty());
+        assert!(keymap.chords(&action("split_best_fit")).is_empty());
     }
 
     #[test]
-    fn collision_rule_flags_super_and_ctrl_without_shift() {
-        assert!(chord("super+t").collides_with_terminal());
-        assert!(chord("ctrl+c").collides_with_terminal());
-        assert!(chord("ctrl+alt+t").collides_with_terminal());
-        assert!(!chord("ctrl+shift+c").collides_with_terminal());
-        assert!(!chord("alt+1").collides_with_terminal());
+    fn collision_rule_flags_super_bare_ctrl_control_keys_and_bare_alt_letters() {
+        for spec in [
+            "super+t",
+            "super+shift+1",
+            "ctrl+c",
+            "ctrl+d",
+            "ctrl+t",
+            "ctrl+[",
+            "ctrl+\\",
+            "ctrl+]",
+            "ctrl+@",
+            "ctrl+^",
+            "ctrl+_",
+            "ctrl+?",
+            "alt+b",
+            "alt+f",
+        ] {
+            assert!(chord(spec).collides_with_terminal(), "{spec}");
+        }
+        for spec in [
+            "ctrl+shift+c",
+            "ctrl+1",
+            "ctrl+tab",
+            "ctrl+page_up",
+            "ctrl+=",
+            "ctrl+-",
+            "ctrl+0",
+            "ctrl+,",
+            "ctrl+insert",
+            "ctrl+alt+w",
+            "ctrl+alt+[",
+            "shift+insert",
+            "f2",
+            "shift+f2",
+            "alt+1",
+            "alt+left",
+            "alt+[",
+            "alt+=",
+            "alt+shift+b",
+        ] {
+            assert!(!chord(spec).collides_with_terminal(), "{spec}");
+        }
     }
 
     #[test]
