@@ -1,5 +1,4 @@
-//! How a tab and a workspace are named for display, by the Mac's rules (`PaneIdentity`, `AgentTaskTitle`,
-//! `PathDisplay`, `PaneCanvasController.title`, `WorkspaceController.name`). A name here is never a given name.
+//! How a tab and a workspace are named for display, by the Mac's `PaneIdentity` and `WorkspaceController` rules.
 
 mod agent_task;
 mod path_display;

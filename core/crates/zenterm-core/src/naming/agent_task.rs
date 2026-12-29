@@ -178,8 +178,7 @@ fn says_nothing(
         || is_path(&words.join(" "), directory, home)
 }
 
-// An agent can sign its title with a letter that spells its name: Unicode calls `π` GREEK SMALL LETTER PI. Only
-// Latin and Greek letters and digits are named here, since the crate carries no Unicode name table.
+// Names only Latin and Greek letters and digits, since the crate carries no Unicode name table: `π` spells "pi".
 fn sign_name(text: &str) -> Option<&'static str> {
     let mut chars = text.chars();
     let sign = chars.next()?;

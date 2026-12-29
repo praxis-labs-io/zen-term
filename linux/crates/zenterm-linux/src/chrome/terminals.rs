@@ -1,5 +1,4 @@
-// What zen-server last reported about each terminal, by address, whether or not a pane shows it, as the Mac's
-// `TerminalServer` keeps its program statuses and foregrounds.
+// What zen-server last reported about each terminal, whether or not a pane shows it, as the Mac's `TerminalServer` keeps.
 
 use super::attention::{AttentionTracker, Report, Update};
 use super::state::Shell;
