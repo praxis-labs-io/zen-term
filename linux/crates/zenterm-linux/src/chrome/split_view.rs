@@ -190,14 +190,20 @@ fn divider(ui: &Rc<Window>, id: i64, axis: SplitAxis) -> gtk4::Box {
     let vertical = axis == SplitAxis::Vertical;
     handle.set_cursor_from_name(Some(if vertical { "col-resize" } else { "row-resize" }));
     let drag = gtk4::GestureDrag::new();
-    let offset = Rc::new(Cell::new(0.));
-    let start = offset.clone();
-    drag.connect_drag_begin(move |_, _, _| start.set(0.));
+    let coordinate = move |drag: &gtk4::GestureDrag| {
+        let (x, y) = drag.current_event()?.position()?;
+        Some(if vertical { x } else { y })
+    };
+    let previous = Rc::new(Cell::new(None));
+    let start = previous.clone();
+    drag.connect_drag_begin(move |drag, _, _| start.set(coordinate(drag)));
     let weak = Rc::downgrade(ui);
-    drag.connect_drag_update(move |_, x, y| {
-        let now = if vertical { x } else { y };
-        if let Some(ui) = weak.upgrade() {
-            ui.resize(id, now - offset.replace(now))
+    drag.connect_drag_update(move |drag, _, _| {
+        if let Some(now) = coordinate(drag)
+            && let Some(last) = previous.replace(Some(now))
+            && let Some(ui) = weak.upgrade()
+        {
+            ui.resize(id, now - last)
         }
     });
     handle.add_controller(drag);
