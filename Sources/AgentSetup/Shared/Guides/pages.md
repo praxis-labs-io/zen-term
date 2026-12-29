@@ -13,6 +13,7 @@ zen pane eval app 'return innerWidth'          # run script in the page, print i
 zen pane navigate app localhost:3000/settings  # load another page in it
 zen pane navigate app --reload                 # or --back, --forward
 zen pane snapshot app --out shot.png          # a PNG of the pane as it shows, header included
+zen pane snapshot app --selector "#guides"      # only one element of the page, wherever it is
 zen pane close app                             # once you have what you need
 ```
 
@@ -93,6 +94,14 @@ zen pane resize app --viewport fill            # back to its pane's size
   behind the one showing, or with a viewport, is drawn from its page alone,
   without the header, and answers `"capture":"page"`, as is any page while the Mac is locked. A
   terminal exits 1 in both cases.
+- `zen pane snapshot <page> --selector <css>` captures only the first element
+  the selector matches, even below the fold or in a tab behind the one showing.
+  Don't scroll and crop yourself. It scrolls an element that is out of view
+  into view and then scrolls back, so a page the user is looking at moves for
+  a moment. An element larger than the viewport is refused with the
+  `zen pane resize --viewport` that fits it. It does not look inside iframes or
+  shadow roots. Content that fades in or loads on scroll may be blank in a tab
+  that is not showing.
 - Pages you open on the same machine share sign-ins with your page floats.
   The person's pages and other agents' pages have separate website sessions.
 - Navigate, read, evaluate script, read the console, wait for a URL, snapshot,

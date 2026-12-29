@@ -577,7 +577,8 @@ unavailable to Swift. A pane must be in the listing's active tab and drawn in th
 tab that slid out of an occluded window stays in it until the slide's completion runs. A hidden tab
 draws nothing into the window, so a page there is drawn by `WKWebView.takeSnapshot`, which
 draws a page with no window, through `PageSurface.drawnImage`. A page with a
-`viewport` is always drawn that way, since its pane can clip it. While the screen is locked and its display sleeps, macOS
+`viewport` is always drawn that way, since its pane can clip it, and so is one element of a page, which
+`PageElementCapture` scrolls into view, draws and scrolls back. While the screen is locked and its display sleeps, macOS
 reports every window at 90% of its size and captures none, so a page is drawn the same way and a
 terminal is refused.
 
