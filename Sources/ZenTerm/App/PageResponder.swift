@@ -216,21 +216,60 @@ struct PageResponder {
         let token = place.pane.token
         let page = place.page
         let waits = waits
+        let window = request.args.animate == true ? place.window.window : nil
         Task { @MainActor in
             let load = await page.settled(within: waits.settle)
             if let error = load.error { return reply(.failure(ControlError(.refused, error))) }
+            if let hidden = (page.window ?? window).flatMap(HiddenWindow.init), window != nil {
+                return reply(.failure(Self.cannotAnimate(token, hidden)))
+            }
+            let watch = window.map { _ in PageAnimationWatch(page) }
+            let outcome: Result<String, any Error>
             do {
-                let json = try await page.evaluate(script, within: waits.script)
-                let value = try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))
-                reply(.success(PageEvalResult(pane: token, value: value)))
+                if let window {
+                    outcome = .success(
+                        try await page.animating(in: window) {
+                            defer { watch?.look() }
+                            return try await page.evaluate(script, within: waits.script)
+                        })
+                } else {
+                    outcome = .success(try await page.evaluate(script, within: waits.script))
+                }
+            } catch {
+                outcome = .failure(error)
+            }
+            let stopped = watch?.end().map(Self.stoppedAnimating)
+            do {
+                let value = try JSONDecoder().decode(JSONValue.self, from: Data(outcome.get().utf8))
+                reply(
+                    .success(
+                        PageEvalResult(
+                            pane: token, value: value, animated: watch.map { _ in stopped == nil }, error: stopped)))
             } catch let error as PageScriptError {
-                reply(.failure(ControlError(.refused, Self.describe(error))))
+                let reasons = [Self.describe(error), stopped].compactMap { $0 }
+                reply(.failure(ControlError(.refused, reasons.joined(separator: " "))))
+            } catch PageAnimationError.noFrame(let seconds) {
+                reply(
+                    .failure(
+                        ControlError(
+                            .refused,
+                            "The page got no animation frame within \(Int(seconds)) seconds. The script did not run.")))
             } catch {
                 reply(
                     .failure(
                         ControlError(.refused, "The script's value could not be read: \(error.localizedDescription)")))
             }
         }
+    }
+
+    private static func cannotAnimate(_ token: Int, _ hidden: HiddenWindow) -> ControlError {
+        ControlError(
+            .refused,
+            "Page \(token) cannot animate while \(hidden.reason). The script did not run.")
+    }
+
+    private static func stoppedAnimating(_ hidden: HiddenWindow) -> String {
+        "The page stopped animating during the call, since \(hidden.reason)."
     }
 
     // A URL wait can match an earlier visit. A message wait needs a live parent and a fresh window.zen.send(value).

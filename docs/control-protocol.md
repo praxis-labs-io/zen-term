@@ -759,7 +759,7 @@ in a loop, gets an error. A reload, or closing the pane, frees it.
 
 ### `page.eval`
 
-`args`: `pane` (required), `script` (required).
+`args`: `pane` (required), `script` (required), `animate`.
 
 Waits for the load to settle as `page.read` does, then runs `script` as the body of an async
 function in the page's own world, so it reads the page's globals and can `await`. Answers with
@@ -772,6 +772,24 @@ the value it returns, as JSON, and `null` when it returns nothing:
 A thrown exception answers an error with its message. So does a value `JSON.stringify` cannot
 encode, a script not finished within 10 seconds, and a load that replaces the document first. The
 script travels in the request line, so the 64 KiB line limit caps its size.
+
+A page that no pane is showing gets no animation frames, its CSS animations stop and its timers slow
+down. With `animate: true` it animates until the script ends, and `document.visibilityState` is
+`visible`. Nothing on screen changes, and the page keeps its size, viewport and scroll position. The
+script starts once the page has its first animation frame. A page that is showing runs the script as it
+does without `animate`. The answer then carries `animated`:
+
+```json
+{"pane":41,"value":{"opacity":"1"},"animated":true}
+```
+
+It is `refused`, and the script does not run, while ZenTerm's window is covered, minimized or on another
+space, ZenTerm is hidden, the screen is locked, or the page gets no animation frame within 2 seconds. When
+the window becomes hidden during the script, the answer has `animated: false` and an `error` that says why,
+and a script that failed adds the reason to its own error. The page goes back to its pane when the script
+ends, fails or runs out of time, wherever the person has moved that pane, and at once when they show it.
+`pane.snapshot` works during the call and does not end it. A reload ends it with an error, as it does
+without `animate`.
 
 ### `page.wait`
 
@@ -1168,8 +1186,9 @@ such as `0.3` or points such as `440pt`. `--viewport` sends `viewport`, `390x844
 or `--height`.
 `zen pane navigate [<pane>] (<address> | --back | --forward | --reload) [--wait-for <text>] [--pane <pane>]` sends
 `page.navigate`. `--wait-for` sends `wait_for`, and empty text is a usage error.
-`zen pane eval [<pane>] <script> [--pane <pane>]` sends `page.eval` and prints the answer, and a blank script is a
-usage error. `zen pane console [<pane>] [--after <seq>] [--pane <pane>]` sends `page.console` and prints the answer. Each takes
+`zen pane eval [<pane>] <script> [--animate] [--pane <pane>]` sends `page.eval` and prints the answer, and a blank
+script is a usage error. `--animate` sends `animate: true`, and an answer without `animated` is an error, since that
+ZenTerm is too old to know it. `zen pane console [<pane>] [--after <seq>] [--pane <pane>]` sends `page.console` and prints the answer. Each takes
 the pane as an argument or with `--pane`, and neither or both is a usage error. Each needs the app, and exits 3 without it. An answer with `error` prints in full,
 then the error on stderr, and exits 1. Each, and `zen pane read` on a page, waits 30 seconds
 for the app's answer, and 45 with `--wait-for`.

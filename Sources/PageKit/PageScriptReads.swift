@@ -45,6 +45,14 @@ struct PageScriptReads {
     // Read in one script, since a resize can reach a page's sizes one at a time.
     private static let measuresInnerSize = "return [innerWidth, innerHeight];"
 
+    // WebKit tells the page it shows a moment after its view enters a window.
+    private static let awaitsFrame = """
+        while (document.visibilityState !== 'visible') {
+            await new Promise((shown) => document.addEventListener('visibilitychange', shown, { once: true }));
+        }
+        await new Promise((drawn) => requestAnimationFrame(drawn));
+        """
+
     private static let showsText = """
         const body = document.body;
         if (!body || !document.documentElement.checkVisibility()) return false;
@@ -153,6 +161,14 @@ struct PageScriptReads {
         }
         guard let sides, sides.count == 2 else { return nil }
         return CGSize(width: sides[0], height: sides[1])
+    }
+
+    func drewFrame(within limit: Duration) async throws -> Bool {
+        try await races.race(within: limit) { complete in
+            webView.callAsyncJavaScript(Self.awaitsFrame, arguments: [:], in: nil, in: .defaultClient) {
+                complete($0.map { _ in true })
+            }
+        } ?? false
     }
 
     func waitForText(

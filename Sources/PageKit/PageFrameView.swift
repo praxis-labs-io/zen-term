@@ -11,6 +11,8 @@ final class PageFrameView: NSView {
     private weak var page: NSView?
     // Its bounds are the page's size and its frame the size drawn, so the page never learns its scale.
     private let scaler = NSView()
+    private var animationHost: PageAnimationHost?
+    private var animatingCalls = 0
 
     override var isFlipped: Bool { true }
     // A page smaller than its pane leaves this view bare, where a press would otherwise move the window.
@@ -19,6 +21,33 @@ final class PageFrameView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window != nil { onWindow?() }
+        seat()
+    }
+
+    // Until `endAnimating`, the page is in `window` while this view is in none, and back here whenever it is in one.
+    func beginAnimating(in window: NSWindow) {
+        animatingCalls += 1
+        guard animationHost == nil, let content = window.contentView else { return }
+        let host = PageAnimationHost()
+        content.addSubview(host, positioned: .below, relativeTo: nil)
+        animationHost = host
+        seat()
+    }
+
+    func endAnimating() {
+        animatingCalls -= 1
+        guard animatingCalls == 0, let host = animationHost else { return }
+        animationHost = nil
+        seat()
+        host.removeFromSuperview()
+    }
+
+    private func seat() {
+        guard page != nil else { return }
+        let seat = window == nil ? animationHost ?? self : self
+        guard scaler.superview !== seat else { return }
+        seat.addSubview(scaler, positioned: .below, relativeTo: nil)
+        if seat === self { place() }
     }
 
     override func setFrameSize(_ newSize: NSSize) {

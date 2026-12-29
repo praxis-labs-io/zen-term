@@ -155,6 +155,8 @@ final class ControlRequestTests: XCTestCase {
         let request = ControlRequest(id: 7, cmd: .paneSnapshot, args: ControlArgs(pane: 55, selector: "#guides"))
         XCTAssertTrue(
             String(decoding: try ControlWire.line(request), as: UTF8.self).contains(##""selector":"#guides""##))
+        let eval = ControlRequest(id: 8, cmd: .pageEval, args: ControlArgs(pane: 55, script: "", animate: true))
+        XCTAssertTrue(String(decoding: try ControlWire.line(eval), as: UTF8.self).contains(#""animate":true"#))
         XCTAssertEqual(try ControlRequest.decode(ControlWire.line(request)).get(), request)
     }
 

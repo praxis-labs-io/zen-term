@@ -31,16 +31,44 @@ struct PageViewTests {
     @Test func aPageMakesItsWebViewWhenItsViewEntersAWindow() throws {
         let page = PageSurface()
         defer { page.end() }
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.borderless], backing: .buffered,
-            defer: true)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
+        let (window, other) = (Self.unshownWindow(), Self.unshownWindow())
+        defer {
+            window.close()
+            other.close()
+        }
 
         #expect(!page.hasWebView)
         window.contentView?.addSubview(page.view)
 
         #expect(page.hasWebView, "a page shown in a window made no web view")
+
+        page.view.setFrameSize(NSSize(width: 120, height: 80))
+        page.view.removeFromSuperview()
+        page.frame.beginAnimating(in: window)
+        page.frame.beginAnimating(in: window)
+        #expect(page.window === window && page.view.window == nil)
+        #expect(page.webView.visibleRect.isEmpty, "a hidden page could draw or take the pointer")
+        #expect(page.webView.frame.size == NSSize(width: 120, height: 80))
+
+        other.contentView?.addSubview(page.view)
+        #expect(page.webView.isDescendant(of: page.view), "a page shown during a call was not where it was shown")
+        #expect(page.window === other)
+        page.view.removeFromSuperview()
+        #expect(page.window === window, "a page hidden again during a call stopped animating")
+
+        page.frame.endAnimating()
+        #expect(page.window === window, "one call's end stopped another's animations")
+        page.frame.endAnimating()
+        #expect(page.webView.isDescendant(of: page.view) && page.window == nil)
+        #expect(window.contentView?.subviews.isEmpty == true)
+    }
+
+    private static func unshownWindow() -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.borderless], backing: .buffered,
+            defer: true)
+        window.isReleasedWhenClosed = false
+        return window
     }
 
     @Test func aPageInNoWindowDrawsWhatItShows() async throws {
@@ -61,6 +89,15 @@ struct PageViewTests {
         #expect(
             (color?.redComponent ?? 0) > 0.9 && (color?.greenComponent ?? 1) < 0.3 && (color?.blueComponent ?? 1) < 0.3,
             "\(String(describing: color))")
+
+        let window = Self.unshownWindow()
+        defer { window.close() }
+        var ran = false
+        await #expect(throws: PageAnimationError.noFrame(2)) {
+            try await page.animating(in: window) { ran = true }
+        }
+        #expect(!ran, "a script ran in a page that did not animate")
+        #expect(page.window == nil)
     }
 
     @Test func aSizedPageInNoWindowLaysOutAgainAndDrawsItsWholeViewport() async throws {

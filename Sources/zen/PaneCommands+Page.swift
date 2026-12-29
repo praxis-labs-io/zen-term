@@ -178,7 +178,10 @@ extension PaneCommands {
             discussion: "The script is the body of an async function in the page's own world, so it reads the "
                 + "page's globals and can await. zen prints {\"pane\":…,\"value\":…}, with null for a script that "
                 + "returns nothing, and exits 1 with the reason when the script throws, returns a value JSON cannot "
-                + "encode, or has not finished within 10 seconds.")
+                + "encode, or has not finished within 10 seconds. A page in a tab that is not showing gets no "
+                + "animation frames. --animate runs its animations for this call and still shows nothing. It needs "
+                + "ZenTerm's window to be visible, and exits 1 with the reason when the page did not animate for the "
+                + "whole call.")
 
         @OptionGroup var connection: ConnectionOptions
 
@@ -193,6 +196,9 @@ extension PaneCommands {
         @Option(name: .customLong("pane"), help: "The pane, as an option instead of an argument.")
         var paneOption: ControlAddress.Pane?
 
+        @Flag(help: "Run the page's animations during the script, though its tab is not showing.")
+        var animate = false
+
         func target() throws -> (pane: ControlAddress.Pane, script: String) {
             let (pane, script) = try PaneTarget.split(leading, trailing, option: paneOption)
             guard let script, !script.allSatisfy(\.isWhitespace) else {
@@ -206,9 +212,17 @@ extension PaneCommands {
         func run() async throws {
             let (pane, script) = try target()
             let route = try await PageRoute.pick(connection, command: "zen pane eval")
-            let args = ControlArgs(pane: pane, script: script)
+            let args = ControlArgs(pane: pane, script: script, animate: animate ? true : nil)
             let answer = try await route.send(.pageEval, args, expecting: PageEvalResult.self)
-            print(try JSONOutput.text(answer))
+            try Page.print(answer, error: Self.failure(of: answer, animate: animate))
+        }
+
+        // A ZenTerm older than --animate runs the script and leaves `animated` out.
+        static func failure(of answer: PageEvalResult, animate: Bool) -> String? {
+            if animate, answer.animated == nil {
+                return "This ZenTerm is too old for --animate, so the page did not animate. Update ZenTerm."
+            }
+            return answer.error
         }
     }
 }
@@ -259,9 +273,11 @@ extension Page {
     }
 
     // A load that failed, or whose text never showed, still prints the pane, so the agent that opened it can close it.
-    static func print(_ result: PageResult) throws {
+    static func print(_ result: PageResult) throws { try print(result, error: result.error) }
+
+    static func print(_ result: some Encodable, error: String?) throws {
         Swift.print(try JSONOutput.text(result))
-        if let error = result.error {
+        if let error {
             Zen.printError(Page.errorLine(error))
             throw ZenFailure.answered(ZenFailure.appErrorCode)
         }

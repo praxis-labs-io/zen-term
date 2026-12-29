@@ -329,6 +329,18 @@ final class PageCommandTests: XCTestCase {
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "eval", "app", " "]))
     }
 
+    func test_anAnimatedEvalFailsWhenThePageStopped_orWhenAnOlderZenTermIgnoredIt() throws {
+        let eval = try XCTUnwrap(
+            try Zen.parseAsRoot(["pane", "eval", "app", "return 1", "--animate"]) as? PaneCommands.Eval)
+        XCTAssertTrue(eval.animate)
+        let failure = PaneCommands.Eval.failure
+        XCTAssertNil(failure(PageEvalResult(pane: 40, value: .null, animated: true), true))
+        XCTAssertNil(failure(PageEvalResult(pane: 40, value: .null), false))
+        XCTAssertEqual(
+            failure(PageEvalResult(pane: 40, value: .null, animated: false, error: "Covered."), true), "Covered.")
+        XCTAssertNotNil(failure(PageEvalResult(pane: 40, value: .null), true))
+    }
+
     func test_consoleTakesAPaneAndAfter() throws {
         let console = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "console", "app", "--after", "12"]) as? PaneCommands.Console)

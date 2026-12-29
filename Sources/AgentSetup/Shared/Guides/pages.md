@@ -83,6 +83,14 @@ zen pane resize app --viewport fill            # back to its pane's size
   body and prints its return value. The script has 10 seconds after load.
   It runs in a tab that is not showing, but animation frames do not run there,
   so a script waiting for one times out.
+- `zen pane eval <page> --animate '<script>'` runs the page's animations during
+  the script, in a tab that is not showing, and the user sees nothing. Check an
+  animation with it instead of showing the tab or starting a browser:
+  `await new Promise(r => setTimeout(r, 500)); return getComputedStyle(card).opacity`.
+  It needs ZenTerm's window to be visible. It exits 1 with the reason when the
+  window is covered, minimized or on another space, or the screen is locked. If
+  that happens during the script, it prints the value with `"animated":false`
+  and exits 1, so don't trust that value.
 - `zen pane console <page>` prints the page's errors, warnings, uncaught
   exceptions and failed loads, each with a `seq`. `--after <seq>` prints only
   newer ones, so check it after each change to a page you are building.

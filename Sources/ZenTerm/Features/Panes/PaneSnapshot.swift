@@ -143,7 +143,7 @@ enum PaneSnapshot {
     }
 
     // AppKit reports no lock state, and CoreGraphics exports no constant for this key.
-    private static func isScreenLocked() -> Bool {
+    static func isScreenLocked() -> Bool {
         let session = CGSessionCopyCurrentDictionary() as? [String: Any]
         return session?["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
