@@ -172,7 +172,7 @@ pub fn show(chip: &gtk4::Image, size: IconBadgeSize, brand: Brand) {
     chip.add_css_class(&paint);
     chip.set_icon_name(Some(&icon));
     chip.set_pixel_size(glyph_side(size, &brand));
-    chip.set_tooltip_text(Some(brand.name));
+    chip.update_property(&[gtk4::accessible::Property::Label(brand.name)]);
 }
 
 /// The glyph's side in pixels: the size's glyph box at the mark's own scale.
