@@ -3,6 +3,7 @@
 
 use super::sidebar::MachineFilter;
 use super::state::{Machine, Shell};
+use crate::sync::Reach;
 use zenterm_core::layout::Workspace;
 
 // The Mac's `MachineWorkspaces.unknownHome`, for a machine whose server reports no home.
@@ -12,7 +13,7 @@ const UNKNOWN_HOME: &str = "/";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {
     pub machine: Machine,
-    pub connected: bool,
+    pub reach: Reach,
     /// Its home folder, when its server reports one.
     pub home: Option<String>,
     /// A newer app wrote its layout document, so this app writes none of its workspaces.
@@ -169,7 +170,7 @@ impl Shell {
             .map_or(id, |m| m.name.as_str());
         match listed {
             Some(listed) if listed.newer_layout => Some(Refusal::newer_layout(name)),
-            Some(listed) if listed.connected => None,
+            Some(listed) if listed.reach == Reach::Connected => None,
             _ => Some(Refusal::not_connected(name)),
         }
     }
@@ -232,7 +233,11 @@ mod tests {
     fn listed(name: &str, connected: bool) -> Listed {
         Listed {
             machine: machine(name),
-            connected,
+            reach: if connected {
+                Reach::Connected
+            } else {
+                Reach::Offline
+            },
             home: Some(format!("/home/{name}")),
             newer_layout: false,
         }

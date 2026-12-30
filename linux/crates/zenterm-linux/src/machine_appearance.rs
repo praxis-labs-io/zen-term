@@ -1,4 +1,4 @@
-// The display name each machine has on this computer, the Mac's `MachineAppearance`, apart from its server's name.
+// The display name and icon each machine has on this computer, the Mac's `MachineAppearance`, apart from its server's name.
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -15,13 +15,19 @@ pub const THIS_MACHINE: &str = "This Machine";
 const THIS_MACHINE_KEY: &str = "this-machine";
 const FILE: &str = "machines.json";
 
+// The Mac's `MachineAppearance.load` defaults, in its SF Symbol names.
+const THIS_MACHINE_ICON: &str = "laptopcomputer";
+const PEER_ICON: &str = "desktopcomputer";
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Appearance {
     #[serde(default)]
     name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    icon: Option<String>,
 }
 
-/// Each machine's display name, by machine id. `None` is the server this app connects to.
+/// Each machine's display name and icon, by machine id. `None` is the server this app connects to.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MachineAppearances {
     by_key: BTreeMap<String, Appearance>,
@@ -77,14 +83,29 @@ impl MachineAppearances {
         self.by_key.get(key(id)).map_or("", |a| a.name.as_str())
     }
 
-    /// Gives machine `id` the display name `name`, trimmed. An empty name brings the default back.
+    /// Gives machine `id` the display name `name`, trimmed, and keeps its icon. An empty name brings the default back.
     pub fn set_name(&mut self, id: Option<&str>, name: &str) {
-        let name = name.trim();
-        if name.is_empty() {
+        let entry = self.by_key.entry(key(id).into()).or_default();
+        entry.name = name.trim().into();
+        self.prune(id)
+    }
+
+    /// The icon machine `id` shows, as the Mac's SF Symbol name: the one saved for it, else the Mac's default.
+    pub fn icon(&self, id: Option<&str>) -> &str {
+        let saved = self.by_key.get(key(id)).and_then(|a| a.icon.as_deref());
+        saved.unwrap_or(if id.is_none() { THIS_MACHINE_ICON } else { PEER_ICON })
+    }
+
+    /// Saves `symbol` as machine `id`'s icon and keeps its name. `None` brings the default back.
+    pub fn set_icon(&mut self, id: Option<&str>, symbol: Option<&str>) {
+        let entry = self.by_key.entry(key(id).into()).or_default();
+        entry.icon = symbol.map(str::to_string);
+        self.prune(id)
+    }
+
+    fn prune(&mut self, id: Option<&str>) {
+        if self.by_key.get(key(id)) == Some(&Appearance::default()) {
             self.by_key.remove(key(id));
-        } else {
-            self.by_key
-                .insert(key(id).into(), Appearance { name: name.into() });
         }
     }
 
@@ -134,6 +155,20 @@ mod tests {
             "omakase-air"
         );
         assert_eq!(names.title(None, None), "This Machine");
+        assert_eq!(names, MachineAppearances::default());
+    }
+
+    #[test]
+    fn an_icon_survives_a_rename_and_a_cleared_name_and_defaults_by_machine() {
+        let mut names = MachineAppearances::default();
+        assert_eq!(names.icon(None), "laptopcomputer");
+        assert_eq!(names.icon(Some("core-air")), "desktopcomputer");
+        names.set_icon(Some("core-air"), Some("macmini"));
+        names.set_name(Some("core-air"), "Air");
+        names.set_name(Some("core-air"), "");
+        assert_eq!(names.icon(Some("core-air")), "macmini");
+        assert_eq!(names.name(Some("core-air")), "");
+        names.set_icon(Some("core-air"), None);
         assert_eq!(names, MachineAppearances::default());
     }
 
@@ -213,6 +248,20 @@ mod tests {
             "omakase-air"
         );
         assert_eq!(names.title(None, None), "Desk");
+        assert_eq!(names.icon(Some("core-air")), "laptop");
+        fs::write(&path, br#"{"core-air": {"name": "Air"}}"#).unwrap();
+        let names = MachineAppearances::load(&path);
+        assert_eq!(names.icon(Some("core-air")), "desktopcomputer");
+        let mut renamed = names.clone();
+        renamed.set_icon(Some("core-air"), Some("server.rack"));
+        renamed.save(&path).unwrap();
+        renamed.set_name(Some("core-air"), "Rack");
+        renamed.save(&path).unwrap();
+        let reread = MachineAppearances::load(&path);
+        assert_eq!(
+            (reread.name(Some("core-air")), reread.icon(Some("core-air"))),
+            ("Rack", "server.rack")
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 }

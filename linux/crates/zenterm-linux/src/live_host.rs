@@ -18,7 +18,7 @@ use crate::control::{
     scene::{Binding, Change, Scene},
     socket::{self, SocketChoice},
 };
-use crate::sync::{self, Documents, LayoutSync, Peer, Shown, Stored, WriteError};
+use crate::sync::{self, Documents, LayoutSync, Peer, Reach, Shown, Stored, WriteError};
 use crate::terminal_host::{HostEvent, TerminalHost, surface_config};
 use gtk4::{glib, prelude::*};
 use serde_json::Value;
@@ -814,7 +814,7 @@ impl Recorder {
                     id: peer.id.clone(),
                     name: peer.name.clone(),
                 },
-                connected: peer.connected,
+                reach: peer.reach,
                 home: peer.home.clone(),
                 newer_layout: self.sync.holds_newer_layout(&peer.id),
             })
@@ -840,7 +840,7 @@ impl Recorder {
                 let peers = machines.iter().map(|machine| Peer {
                     id: machine.id.clone(),
                     name: machine.name.clone(),
-                    connected: machine.is_connected(),
+                    reach: Reach::of(&machine.state),
                     home: machine.home.clone(),
                 });
                 self.sync.machines_changed(peers.collect())
@@ -1116,7 +1116,7 @@ pub fn run(options: Options) -> glib::ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{Job, Listed, Machine, Recording, Shell, Shown};
+    use super::{Job, Listed, Machine, Reach, Recording, Shell, Shown};
     use serde_json::json;
     use std::collections::HashMap;
     use std::sync::mpsc;
@@ -1241,7 +1241,7 @@ mod tests {
         let home = Some("/Users/d".into());
         shell.list_machines(vec![Listed {
             machine: peer.clone(),
-            connected: true,
+            reach: Reach::Connected,
             home,
             newer_layout: false,
         }]);
