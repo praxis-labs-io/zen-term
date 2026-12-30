@@ -40,18 +40,15 @@ nonisolated enum ConfigWriter {
         _ field: String, to value: String, ofFloat id: String, configRoot: URL
     ) throws -> Bool {
         try edit(configRoot) { lines in
-            guard let index = lines.lastIndex(where: { floatFields(of: $0).flatMap(ToolFloatParser.usableID) == id })
+            guard let index = lines.lastIndex(where: { floatValue(of: $0).flatMap(ToolFloatConfig.usableID) == id })
             else { return false }
             let line = lines[index]
             guard let equals = line.firstIndex(of: "=") else { return false }
-            let end = ConfigText.commentStart(in: line) ?? line.endIndex
-            let tokens = ToolFloatParser.tokenize(line[line.index(after: equals)..<end])
-            guard let first = tokens.first else { return false }
-            if let written = tokens.last(where: { $0.hasPrefix("\(field):") }) {
-                lines[index].replaceSubrange(written.startIndex..<written.endIndex, with: "\(field):\(value)")
-            } else {
-                lines[index].insert(contentsOf: "\(field):\(value) ", at: first.startIndex)
+            let segment = line.index(after: equals)..<(ConfigText.commentStart(in: line) ?? line.endIndex)
+            guard let edited = ToolFloatConfig.settingField(field, to: value, in: String(line[segment])) else {
+                return false
             }
+            lines[index].replaceSubrange(segment, with: edited)
             return true
         }
     }
@@ -179,17 +176,17 @@ nonisolated enum ConfigWriter {
             "order:\(float.order)", "title:\(quotedValue(float.title))",
             "key:\(float.toggle.configToken)",
         ]
-        if float.icon != ToolFloatParser.defaultIcon { tokens.append("icon:\(quotedValue(float.icon))") }
+        if float.icon != ToolFloatConfig.defaultIcon { tokens.append("icon:\(quotedValue(float.icon))") }
         tokens.append("command:\(quotedValue(float.command))")
         if let dir = float.dir { tokens.append("dir:\(quotedValue(PathDisplay.abbreviatingHome(dir.path)))") }
-        if float.widthFraction != ToolFloatParser.defaultFraction {
-            tokens.append("width:\(ToolFloatParser.fractionText(float.widthFraction))")
+        if float.widthFraction != ToolFloatConfig.defaultFraction {
+            tokens.append("width:\(ToolFloatConfig.fractionText(float.widthFraction))")
         }
-        if float.heightFraction != ToolFloatParser.defaultFraction {
-            tokens.append("height:\(ToolFloatParser.fractionText(float.heightFraction))")
+        if float.heightFraction != ToolFloatConfig.defaultFraction {
+            tokens.append("height:\(ToolFloatConfig.fractionText(float.heightFraction))")
         }
         if float.requiresGitRepo { tokens.append("git:true") }
-        if float.persist != ToolFloatParser.defaultPersist { tokens.append("persist:\(float.persist.rawValue)") }
+        if float.persist != ToolFloatConfig.defaultPersist { tokens.append("persist:\(float.persist.rawValue)") }
         if !float.showsInToolbar { tokens.append("toolbar:false") }
         return "float = " + tokens.joined(separator: " ")
     }
@@ -231,12 +228,12 @@ nonisolated enum ConfigWriter {
     }
 
     private static func floatID(of line: String) -> String? {
-        floatFields(of: line).flatMap { ToolFloatParser.identity(fields: $0) }
+        floatValue(of: line).flatMap(ToolFloatConfig.identity)
     }
 
-    private static func floatFields(of line: String) -> [String: String]? {
+    private static func floatValue(of line: String) -> String? {
         guard activeAssignmentKey(line) == "float", let equals = line.firstIndex(of: "=") else { return nil }
-        return ToolFloatParser.fields(ConfigText.stripComment(String(line[line.index(after: equals)...])))
+        return ConfigText.stripComment(String(line[line.index(after: equals)...]))
     }
 
     private static func quotedValue(_ value: String) -> String {

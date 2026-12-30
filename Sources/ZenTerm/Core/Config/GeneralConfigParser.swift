@@ -138,7 +138,7 @@ enum GeneralConfigParser {
             case "agents":
                 config.agents = parseAgents(value)
             case "float":
-                let (float, floatDiagnostics) = ToolFloatParser.parseLine(value, fallbackOrder: floatLineIndex)
+                let (float, floatDiagnostics) = ToolFloatConfig.parseLine(value, fallbackOrder: floatLineIndex)
                 if let float, ToolFloat.isBuiltIn(float.id) {
                     Log.warning(
                         "GeneralConfig: float `\(float.id)` uses a reserved name: ignored",
@@ -148,7 +148,6 @@ enum GeneralConfigParser {
                             scope: .toolFloat(label: float.title),
                             problem: .floatReservedID(float.id)))
                 } else if let float {
-                    floats.removeAll { $0.id == float.id }
                     floats.append(float)
                 }
                 diagnostics.append(contentsOf: floatDiagnostics)
@@ -166,20 +165,13 @@ enum GeneralConfigParser {
 
         config.tabStartsInWorkspace =
             startsInWorkspace ?? (choosesStartDirectory ? false : fallback.tabStartsInWorkspace)
-        let ordered = sortedByOrder(floats)
+        let ordered = ToolFloatConfig.inDisplayOrder(floats)
         config.floats = ordered
         let assembled = KeymapAssembler.assemble(floats: ordered, keybinds: keybinds)
         config.keymap = assembled.map
         config.unboundActions = assembled.unbound
         config.configDiagnostics = diagnostics + assembled.diagnostics
         return config
-    }
-
-    /// Line order breaks ties explicitly: Swift's sort isn't stable.
-    private static func sortedByOrder(_ floats: [ToolFloat]) -> [ToolFloat] {
-        floats.enumerated()
-            .sorted { ($0.element.order, $0.offset) < ($1.element.order, $1.offset) }
-            .map(\.element)
     }
 
     private static func warnUnparseableKeybind(_ value: String, _ diagnostics: inout [ConfigDiagnostic]) {

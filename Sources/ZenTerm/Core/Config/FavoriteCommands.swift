@@ -18,7 +18,7 @@ nonisolated enum FavoriteCommands {
 
     // A float's id is a slug, so any other spelling names no float.
     private static func canList(_ command: ReservedChord) -> Bool {
-        if case .toggleToolFloat(let id) = command { return ToolFloatParser.slug(forTitle: id) == id }
+        if case .toggleToolFloat(let id) = command { return ToolFloatConfig.slug(forTitle: id) == id }
         return command.surfaces.contains(.palette)
     }
 

@@ -1,7 +1,11 @@
 //! The general config's `key = value` lines that the Linux app reads, ported from `GeneralConfigParser.swift`.
 
-use crate::keymap::{AssembledKeymap, KeybindLine, Keymap};
+use crate::config_text;
+use crate::keymap::{AssembledKeymap, KeybindLine, Keymap, SCRATCH_FLOAT_ID};
 use crate::theme::AccentSlot;
+use crate::tool_float::{
+    FloatDrop, FloatFieldProblem, FloatLine, FloatPlace, KeyedFloat, display_order,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CursorStyle {
@@ -62,6 +66,8 @@ pub struct GeneralConfig {
     pub reduce_motion: ReduceMotion,
     /// Every readable `keybind` line, in file order.
     pub keybinds: Vec<KeybindLine>,
+    /// Every float the `float` lines make, in the order they show.
+    pub floats: Vec<KeyedFloat>,
 }
 
 pub const FONT_SIZE_RANGE: (f64, f64) = (6.0, 32.0);
@@ -97,6 +103,7 @@ impl Default for GeneralConfig {
             icon_style: IconStyle::Solid,
             reduce_motion: ReduceMotion::System,
             keybinds: Vec::new(),
+            floats: Vec::new(),
         }
     }
 }
@@ -104,9 +111,28 @@ impl Default for GeneralConfig {
 /// Why a line did not take effect as written. A line with a diagnostic never stops the rest of the file.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ConfigProblem {
-    InvalidValue { got: String, expected: String },
-    Clamped { value: f64, to: f64 },
-    UnparseableKeybind { line: String },
+    InvalidValue {
+        got: String,
+        expected: String,
+    },
+    Clamped {
+        value: f64,
+        to: f64,
+    },
+    UnparseableKeybind {
+        line: String,
+    },
+    FloatDropped(FloatDrop),
+    /// A float whose title makes the id of a built-in float.
+    FloatReserved {
+        id: String,
+        title: String,
+    },
+    FloatField {
+        id: String,
+        title: String,
+        problem: FloatFieldProblem,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -123,15 +149,19 @@ pub struct ParsedConfig {
 }
 
 impl GeneralConfig {
-    /// Reads `text` over `fallback`'s settings but not its keybinds; an unknown key is skipped and a bad value keeps the fallback's.
-    pub fn parse(text: &str, fallback: &GeneralConfig) -> ParsedConfig {
+    /// Reads `text` over `fallback`'s settings but not its keybinds or floats; an unknown key is skipped and a bad
+    /// value keeps the fallback's. `home` is the folder a float's `dir:~` names.
+    pub fn parse(text: &str, fallback: &GeneralConfig, home: &str) -> ParsedConfig {
         let mut config = GeneralConfig {
             keybinds: Vec::new(),
+            floats: Vec::new(),
             ..fallback.clone()
         };
         let mut diagnostics = Vec::new();
-        for raw in text.lines() {
-            let Some((key, value)) = entry(raw) else {
+        let mut floats: Vec<KeyedFloat> = Vec::new();
+        let mut float_lines: i64 = 0;
+        for raw in config_text::lines(text) {
+            let Some((key, value)) = config_text::entry(raw) else {
                 continue;
             };
             let mut report = Report {
@@ -232,18 +262,40 @@ impl GeneralConfig {
                         line: value.to_string(),
                     }),
                 },
+                "float" => {
+                    if let Some(float) = report.float(FloatLine::read(value, float_lines, home)) {
+                        floats.push(float);
+                    }
+                    float_lines += 1;
+                }
                 _ => {}
             }
         }
+        let places: Vec<FloatPlace> = floats
+            .iter()
+            .map(|keyed| FloatPlace {
+                id: keyed.float.id.clone(),
+                order: keyed.float.order,
+            })
+            .collect();
+        config.floats = display_order(&places)
+            .into_iter()
+            .map(|index| floats[index as usize].clone())
+            .collect();
         ParsedConfig {
             config,
             diagnostics,
         }
     }
 
-    /// The Linux defaults with this config's `keybind` lines applied; `floats` names the configured floats.
-    pub fn keymap(&self, floats: &[&str]) -> AssembledKeymap {
-        Keymap::linux_defaults().assemble(&self.keybinds, floats)
+    /// The Linux defaults with this config's floats and then its `keybind` lines applied.
+    pub fn keymap(&self) -> AssembledKeymap {
+        let floats: Vec<(&str, &_)> = self
+            .floats
+            .iter()
+            .map(|keyed| (keyed.float.id.as_str(), &keyed.chord))
+            .collect();
+        Keymap::linux_defaults().assemble(&floats, &self.keybinds)
     }
 }
 
@@ -325,6 +377,33 @@ impl Report<'_> {
         }
     }
 
+    // A float with a reserved name still reports its fields, after the name, as the Mac does.
+    fn float(&mut self, line: FloatLine) -> Option<KeyedFloat> {
+        let (keyed, problems) = match line.keyed() {
+            Ok(read) => read,
+            Err(drop) => {
+                self.push(ConfigProblem::FloatDropped(drop));
+                return None;
+            }
+        };
+        let (id, title) = (&keyed.float.id, &keyed.float.title);
+        let reserved = id == SCRATCH_FLOAT_ID;
+        if reserved {
+            self.push(ConfigProblem::FloatReserved {
+                id: id.clone(),
+                title: title.clone(),
+            });
+        }
+        for problem in problems {
+            self.push(ConfigProblem::FloatField {
+                id: id.clone(),
+                title: title.clone(),
+                problem,
+            });
+        }
+        (!reserved).then_some(keyed)
+    }
+
     fn reduce_motion(&mut self, value: &str) -> Option<ReduceMotion> {
         match value.to_ascii_lowercase().as_str() {
             "system" => Some(ReduceMotion::System),
@@ -335,39 +414,16 @@ impl Report<'_> {
     }
 }
 
-/// A `key = value` line's trimmed key and value with its comment cut; nil for a blank line or one with no `=`.
-pub fn entry(line: &str) -> Option<(&str, &str)> {
-    let line = strip_comment(line).trim();
-    if line.is_empty() {
-        return None;
-    }
-    let (key, value) = line.split_once('=')?;
-    Some((key.trim(), value.trim()))
-}
-
-// A `#` starts a comment only at the line's start or after a space, and never inside quotes, as `ConfigText` reads it.
-fn strip_comment(line: &str) -> &str {
-    let mut in_quotes = false;
-    let mut previous_was_space = true;
-    for (index, character) in line.char_indices() {
-        if character == '"' {
-            in_quotes = !in_quotes;
-        }
-        if character == '#' && !in_quotes && previous_was_space {
-            return &line[..index];
-        }
-        previous_was_space = character.is_whitespace();
-    }
-    line
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::keymap::{KeyAction, KeyChord};
+    use crate::tool_float::{FloatDrop, FloatFieldProblem};
+
+    const HOME: &str = "/home/u";
 
     fn parse(text: &str) -> ParsedConfig {
-        GeneralConfig::parse(text, &GeneralConfig::default())
+        GeneralConfig::parse(text, &GeneralConfig::default(), HOME)
     }
 
     fn invalid(key: &str, got: &str, expected: &str) -> ConfigDiagnostic {
@@ -406,7 +462,7 @@ mod tests {
         assert_eq!(config.tab_bar_position, TabBarPosition::Top);
         assert!(!config.pane_headers);
         assert_eq!(config.right_drawer_fraction, 0.4);
-        let keymap = config.keymap(&[]).keymap;
+        let keymap = config.keymap().keymap;
         assert_eq!(
             keymap.lookup(&KeyChord::parse("alt+shift+t").unwrap()),
             Some(&KeyAction::parse("new_tab").unwrap())
@@ -499,8 +555,8 @@ mod tests {
         assert_eq!(parsed.config.font_size, 16.0);
         assert_eq!(parsed.config.font_family, "\"Mono #1\"");
         assert_eq!(parsed.config.theme, None);
-        assert_eq!(entry("color = #fff"), Some(("color", "")));
-        assert_eq!(entry("color = a#b"), Some(("color", "a#b")));
+        assert_eq!(config_text::entry("color = #fff"), Some(("color", "")));
+        assert_eq!(config_text::entry("color = a#b"), Some(("color", "a#b")));
     }
 
     #[test]
@@ -520,7 +576,7 @@ mod tests {
                 },
             }]
         );
-        let assembled = parsed.config.keymap(&[]);
+        let assembled = parsed.config.keymap();
         assert!(assembled.unbound.is_empty());
         assert_eq!(
             assembled
@@ -570,10 +626,209 @@ mod tests {
         );
     }
 
+    fn ids(parsed: &ParsedConfig) -> Vec<&str> {
+        parsed
+            .config
+            .floats
+            .iter()
+            .map(|keyed| keyed.float.id.as_str())
+            .collect()
+    }
+
+    fn float_problem(key: &str, problem: ConfigProblem) -> ConfigDiagnostic {
+        ConfigDiagnostic {
+            key: key.to_string(),
+            problem,
+        }
+    }
+
+    #[test]
+    fn a_hash_inside_a_quoted_command_survives() {
+        let parsed = parse("float = title:x command:\"echo # hi\" key:cmd+shift+x # tail\n");
+        assert_eq!(parsed.config.floats[0].float.command, "echo # hi");
+        let unquoted = parse("float = title:x command:echo#1 key:cmd+shift+x\n");
+        assert_eq!(unquoted.config.floats[0].float.command, "echo#1");
+    }
+
+    #[test]
+    fn floats_and_keybinds_both_reach_the_keymap() {
+        let parsed = parse(
+            "float = title:gitdash command:gd key:cmd+shift+g\nkeybind = toggle_command_palette=cmd+f\n",
+        );
+        assert_eq!(ids(&parsed), ["gitdash"]);
+        let keymap = parsed.config.keymap().keymap;
+        assert_eq!(
+            keymap.lookup(&KeyChord::parse("super+f").unwrap()),
+            Some(&KeyAction::parse("toggle_command_palette").unwrap())
+        );
+        assert_eq!(
+            keymap.lookup(&KeyChord::parse("super+shift+g").unwrap()),
+            Some(&KeyAction::ToggleFloat("gitdash".into()))
+        );
+    }
+
+    #[test]
+    fn a_repeated_title_replaces_the_earlier_float_and_moves_to_the_end() {
+        let parsed = parse(
+            "float = title:x command:one key:cmd+shift+a\nfloat = title:y command:y key:cmd+shift+y\n\
+             float = title:X command:two key:cmd+shift+b\n",
+        );
+        assert_eq!(ids(&parsed), ["y", "x"]);
+        assert_eq!(parsed.config.floats[1].float.command, "two");
+        let dropped = parse(
+            "float = title:x command:one key:cmd+shift+a\nfloat = title:x command:two key:nope+\n",
+        );
+        assert_eq!(
+            dropped.config.floats[0].float.command, "one",
+            "a dropped line replaces nothing"
+        );
+    }
+
+    #[test]
+    fn floats_sort_by_order_on_one_scale_and_keep_line_order_in_a_tie() {
+        let order = |text: &str| ids(&parse(text)).join(" ");
+        assert_eq!(
+            order(
+                "float = order:3 title:c command:c key:cmd+shift+c\nfloat = order:1 title:a command:a key:cmd+shift+a\n\
+                 float = order:2 title:b command:b key:cmd+shift+b\n"
+            ),
+            "a b c"
+        );
+        assert_eq!(
+            order(
+                "float = title:c command:c key:cmd+shift+c\nfloat = title:a command:a key:cmd+shift+a\n\
+                 float = title:b command:b key:cmd+shift+b\n"
+            ),
+            "c a b"
+        );
+        assert_eq!(
+            order(
+                "float = order:1 title:a command:a key:cmd+shift+a\nfloat = order:1 title:b command:b key:cmd+shift+b\n\
+                 float = order:1 title:c command:c key:cmd+shift+c\n"
+            ),
+            "a b c"
+        );
+        assert_eq!(
+            order(
+                "float = order:5 title:a command:a key:cmd+shift+a\nfloat = title:b command:b key:cmd+shift+b\n\
+                 float = title:c command:c key:cmd+shift+c\n"
+            ),
+            "b c a"
+        );
+    }
+
+    #[test]
+    fn the_fallback_order_counts_every_float_line() {
+        let parsed = parse(
+            "float = title:a\nfloat = title:Scratch command:s key:cmd+shift+s\n\
+             float = title:b command:b key:cmd+shift+b\n",
+        );
+        assert_eq!(parsed.config.floats[0].float.order, 2);
+    }
+
+    #[test]
+    fn a_dropped_float_line_reports_why_in_line_order() {
+        let parsed = parse(
+            "font-size = 200\nfloat = title:Notes key:cmd+shift+n\nfloat = title:k command:c key:cmd+opt+banana width:2\n",
+        );
+        assert_eq!(
+            parsed.diagnostics,
+            [
+                float_problem(
+                    "font-size",
+                    ConfigProblem::Clamped {
+                        value: 200.0,
+                        to: 32.0
+                    }
+                ),
+                float_problem(
+                    "float",
+                    ConfigProblem::FloatDropped(FloatDrop::MissingCommand {
+                        id: "notes".into(),
+                        title: "Notes".into()
+                    })
+                ),
+                float_problem(
+                    "float",
+                    ConfigProblem::FloatDropped(FloatDrop::UnusableKey {
+                        id: "k".into(),
+                        title: "k".into(),
+                        key: "cmd+opt+banana".into()
+                    })
+                ),
+            ]
+        );
+        assert!(parsed.config.floats.is_empty());
+    }
+
+    #[test]
+    fn a_reserved_title_is_refused_before_its_fields_are_reported() {
+        let parsed = parse("float = title:Scratch command:s key:cmd+shift+s width:big\n");
+        assert!(parsed.config.floats.is_empty());
+        assert_eq!(
+            parsed.diagnostics,
+            [
+                float_problem(
+                    "float",
+                    ConfigProblem::FloatReserved {
+                        id: "scratch".into(),
+                        title: "Scratch".into()
+                    }
+                ),
+                float_problem(
+                    "float",
+                    ConfigProblem::FloatField {
+                        id: "scratch".into(),
+                        title: "Scratch".into(),
+                        problem: FloatFieldProblem::FractionUnreadable {
+                            field: crate::tool_float::FractionField::Width,
+                            got: "big".into()
+                        }
+                    }
+                ),
+            ]
+        );
+        assert_eq!(
+            parsed
+                .config
+                .keymap()
+                .keymap
+                .lookup(&KeyChord::parse("ctrl+shift+;").unwrap()),
+            Some(&KeyAction::ToggleFloat("scratch".into())),
+            "Scratch keeps its default"
+        );
+    }
+
+    #[test]
+    fn a_float_dir_expands_the_home_folder_passed_in() {
+        let parsed = parse("float = title:n command:vim key:ctrl+alt+n dir:~/notes\n");
+        assert_eq!(
+            parsed.config.floats[0].float.dir.as_deref(),
+            Some("/home/u/notes")
+        );
+    }
+
+    #[test]
+    fn parsing_over_a_fallback_drops_its_floats() {
+        let fallback = parse("float = title:a command:a key:ctrl+alt+a\n").config;
+        assert_eq!(fallback.floats.len(), 1);
+        let parsed = GeneralConfig::parse("font-size = 12", &fallback, HOME);
+        assert!(parsed.config.floats.is_empty());
+    }
+
+    #[test]
+    fn lines_split_and_trim_as_the_mac_reads_them() {
+        let parsed =
+            parse("font-size = 12\u{2028}theme = zen-paper\u{a0}\r\ncursor-style = bar\u{b}");
+        assert_eq!(parsed.config.font_size, 12.0);
+        assert_eq!(parsed.config.theme.as_deref(), Some("zen-paper"));
+        assert_eq!(parsed.config.cursor_style, CursorStyle::Bar);
+    }
+
     #[test]
     fn parsing_over_a_fallback_keeps_its_values() {
         let fallback = parse("font-size = 20\ntheme = zen-paper").config;
-        let parsed = GeneralConfig::parse("cursor-style = underline", &fallback);
+        let parsed = GeneralConfig::parse("cursor-style = underline", &fallback, HOME);
         assert_eq!(parsed.config.font_size, 20.0);
         assert_eq!(parsed.config.theme.as_deref(), Some("zen-paper"));
         assert_eq!(parsed.config.cursor_style, CursorStyle::Underline);

@@ -120,7 +120,7 @@ final class IconCatalogTests: XCTestCase {
 
     func test_defaults_areOnTheRoster() {
         XCTAssertTrue(IconCatalog.all.contains(IconCatalog.defaultSymbol))
-        XCTAssertTrue(IconCatalog.all.contains(ToolFloatParser.defaultIcon))
-        XCTAssertEqual(IconCatalog.defaultSymbol, ToolFloatParser.defaultIcon, "one default, not two")
+        XCTAssertTrue(IconCatalog.all.contains(ToolFloatConfig.defaultIcon))
+        XCTAssertEqual(IconCatalog.defaultSymbol, ToolFloatConfig.defaultIcon, "one default, not two")
     }
 }
