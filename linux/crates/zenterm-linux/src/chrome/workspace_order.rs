@@ -179,25 +179,26 @@ impl Shell {
         }
     }
 
-    /// The home folder of `machine`, `None` being the server this app connects to.
-    pub fn home(&self, machine: Option<&str>) -> String {
-        let listed = machine.and_then(|id| self.machines.iter().find(|l| l.machine.id == id));
-        match (machine, listed) {
-            (None, _) => self.folder.clone(),
-            (Some(_), listed) => listed
-                .and_then(|listed| listed.home.clone())
-                .unwrap_or_else(|| UNKNOWN_HOME.into()),
-        }
+    /// The home folder of `machine`, `None` being the server this app connects to. `None` for a machine that is
+    /// not listed or lists no home.
+    pub fn home(&self, machine: Option<&str>) -> Option<String> {
+        let Some(id) = machine else {
+            return Some(self.folder.clone());
+        };
+        let listed = self.machines.iter().find(|l| l.machine.id == id)?;
+        listed.home.clone()
     }
 
     /// The folder a new tab in workspace `space` starts in, as the Mac's `WorkspaceController.newTabCWD` with its
-    /// default config: a configured workspace's folder, else its machine's home.
+    /// default config: a configured workspace's folder, else its machine's home, else its folder while that home
+    /// is unknown.
     pub fn new_tab_folder(&self, space: usize) -> String {
         let space = &self.spaces[space];
         if space.workspace.configured {
             return space.workspace.folder.clone();
         }
         self.home(space.machine.as_ref().map(|machine| machine.id.as_str()))
+            .unwrap_or_else(|| space.workspace.folder.clone())
     }
 
     /// Opens a workspace on `machine`, in its home folder, and selects it. `None` is the server this app connects
@@ -206,7 +207,7 @@ impl Shell {
         if let Some(refusal) = self.refusal(machine) {
             return Err(refusal);
         }
-        let folder = self.home(machine);
+        let folder = self.home(machine).unwrap_or_else(|| UNKNOWN_HOME.into());
         let listed = machine.and_then(|id| self.machines.iter().find(|l| l.machine.id == id));
         let owner = listed.map(|listed| listed.machine.clone());
         let workspace = Workspace {
@@ -348,7 +349,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_tab_opens_in_a_configured_workspaces_folder_else_its_machines_home() {
+    fn a_new_tab_opens_in_a_configured_workspaces_folder_else_its_machines_home_else_its_folder() {
         let at = |folder: &str, configured: bool, name: &str| Workspace {
             folder: folder.into(),
             configured,
@@ -363,6 +364,7 @@ mod tests {
         };
         let mut shell = Shell::load(doc, "/work".into());
         shell.reconcile(Some(machine("air")), vec![at("/srv/film", false, "film")]);
+        shell.reconcile(Some(machine("box")), vec![at("/srv/box", false, "crate")]);
         shell.list_machines(vec![listed("air", true)]);
         let mut new_tab_in = |name: &str| {
             select(&mut shell, name);
@@ -373,6 +375,7 @@ mod tests {
         assert_eq!(new_tab_in("notes").as_deref(), Some("/work"));
         assert_eq!(new_tab_in("site").as_deref(), Some("/srv/site"));
         assert_eq!(new_tab_in("film").as_deref(), Some("/home/air"));
+        assert_eq!(new_tab_in("crate").as_deref(), Some("/srv/box"));
     }
 
     #[test]

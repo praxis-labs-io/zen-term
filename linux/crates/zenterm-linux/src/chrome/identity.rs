@@ -58,12 +58,22 @@ pub struct Header {
     pub path: Option<String>,
 }
 
-pub fn header(named: Option<&str>, running: &Running, folder: Option<&str>, home: &str) -> Header {
+pub fn header(
+    named: Option<&str>,
+    running: &Running,
+    folder: Option<&str>,
+    home: Option<&str>,
+) -> Header {
     Header {
         name: named
             .filter(|name| !name.is_empty())
             .map_or_else(|| running.name.clone(), str::to_string),
-        path: folder.map(|folder| abbreviating_home(folder, home)),
+        path: folder.map(|folder| {
+            home.map_or_else(
+                || folder.to_string(),
+                |home| abbreviating_home(folder, home),
+            )
+        }),
     }
 }
 

@@ -991,7 +991,7 @@ impl Window {
                     let named = terminal.record.as_ref().and_then(|r| r.name.as_deref());
                     pane.show(
                         &shown,
-                        &identity::header(named, &shown, terminal.cwd.as_deref(), &home),
+                        &identity::header(named, &shown, terminal.cwd.as_deref(), home.as_deref()),
                     )
                 }
             }
