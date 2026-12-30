@@ -430,6 +430,48 @@ struct LayoutSyncTests {
         }
     }
 
+    @Test(arguments: [nil, "spec"])
+    func aPageParentAnOlderAppDropped_isWrittenBackOnce_besideThatAppsChange(name: String?) async throws {
+        func workspace(_ record: PaneRecord?) -> LayoutDocument.Workspace {
+            var workspace = opened
+            let page = LayoutDocument.Page(url: "http://localhost:3000", token: 42)
+            workspace.tabs[0].drawers.right = LayoutDocument.Terminal(cwd: "/repo", record: record, page: page)
+            return workspace
+        }
+        let opened = Self.workspace("/repo", terminal: "t1")
+        let mine = workspace(PaneRecord(name: name, parentAddress: "id-mac/t1", outlivesParent: true))
+        try server.store(LayoutDocument(workspaces: [mine]), on: nil)
+        let stored = try #require(server.documents[nil])
+        let launch = LayoutSync.launch(
+            local: StoredDocument(json: stored.json, version: stored.version), copies: [], machines: nil)
+        let shown = Shown()
+        shown.workspaces[nil] = [mine]
+        let sync = sync(
+            launch, capture: shown.capture,
+            apply: { machine, document in
+                {
+                    shown.apply(machine, document)
+                    shown.workspaces[machine]?[0].tabs[0].drawers = mine.tabs[0].drawers
+                }
+            })
+        sync.layoutChanged()
+        await settle(sync)
+        let writes = server.writes.count
+
+        var older = workspace(name.map { PaneRecord(name: $0, outlivesParent: true) })
+        older.tabs[0].name = "renamed there"
+        try server.store(LayoutDocument(workspaces: [older]), on: nil)
+        await sync.documentsMissed()?.value
+        await settle(sync)
+
+        let written = try #require(server.stored(nil)?.workspaces.first?.tabs.first)
+        #expect(written.drawers == mine.tabs[0].drawers, "the page lost its parent to an older app's write")
+        #expect(written.name == "renamed there")
+        await sync.documentsMissed()?.value
+        await settle(sync)
+        #expect(server.writes.count == writes + 1)
+    }
+
     private func settle(_ sync: LayoutSync) async {
         clock.advance(by: LayoutRecorder.settleDelay)
         await sync.pendingWrite?.value

@@ -81,7 +81,7 @@ final class LayoutRecorder {
             && capture().withoutPageSessionStates == written?.withoutPageSessionStates
     }
 
-    // Runs `change`, which shows another writer's document, and returns what the app then shows, now taken as written.
+    // Runs `change`, which shows another writer's document, and returns what of the shown layout is taken as written.
     // A change of this Mac's not yet written skips it and writes instead, and that write's merge is shown in its place.
     func applying(_ stored: LayoutDocument, duringItsOwnSave: Bool = false, _ change: () -> Void) -> LayoutDocument? {
         guard !isFinished, unsaved <= (duringItsOwnSave ? 1 : 0),
@@ -91,9 +91,11 @@ final class LayoutRecorder {
             return nil
         }
         change()
-        let shown = capture().takingPageSessionStates(from: stored)
-        written = shown
-        return shown
+        let shown = capture()
+        let shownAsStored = shown.takingPageSessionStates(from: stored).leavingOutPageParents(missingFrom: stored)
+        written = shownAsStored
+        if shownAsStored.withoutPageSessionStates != shown.withoutPageSessionStates { layoutChanged() }
+        return shownAsStored
     }
 
     func finish(within timeout: TimeInterval, then completion: @escaping () -> Void) {

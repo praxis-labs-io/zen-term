@@ -121,6 +121,16 @@ struct PageParentTests {
         #expect(older.parentAddress == nil && older.parent == 5 && older.parentUnconfirmed)
     }
 
+    @Test func aPageThatOutlivesItsParentStillDoes_afterAnOlderAppWroteItWithNoRecord() {
+        let shown = PaneRecord(parentAddress: Self.parent, outlivesParent: true)
+        let written = Doc.Terminal(cwd: "/", page: Doc.Page(url: "", token: 40))
+
+        let page = handle(40, written.pageRecord(replacing: shown))
+
+        #expect(page.record.parentAddress == Self.parent)
+        #expect(WindowControlCoordinator.closingPages(ofEnded: [Self.parent], pages: [page]).isEmpty)
+    }
+
     @Test func aPagesAnswersStillGoToItsParent_whenARelaunchOnlyChangedThatParentsToken() {
         let restored = PaneRecord(parentAddress: Self.parent)
         #expect(restored.hasSameParent(as: PaneRecord(parent: 15, parentAddress: Self.parent)))

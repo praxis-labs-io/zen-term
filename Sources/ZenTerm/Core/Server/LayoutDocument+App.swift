@@ -36,6 +36,7 @@ nonisolated extension LayoutDocument.Terminal {
         if restored.parentAddress == nil, restored.parent == nil, let shown {
             restored.parentAddress = shown.parentAddress
             restored.parent = shown.parent
+            restored.outlivesParent = shown.outlivesParent
             restored.parentUnconfirmed = shown.parentUnconfirmed
         } else {
             restored.parentUnconfirmed = restored.parentAddress == nil && restored.parent != nil
@@ -84,8 +85,6 @@ nonisolated extension LayoutDocument.Tab {
             terminals.compactMap { terminal in terminal.page?.token.map { ($0, terminal) } }
         ) { first, _ in first }
     }
-
-    var pagesByToken: [Int: LayoutDocument.Page] { pageTerminalsByToken.compactMapValues(\.page) }
 }
 
 nonisolated extension LayoutDocument {
@@ -113,16 +112,34 @@ nonisolated extension LayoutDocument {
     }
 
     func takingPageSessionStates(from stored: Self) -> Self {
+        mappingPages(pairedIn: stored) { terminal, page, saved in
+            let matches = saved?.page?.matchesSession(of: page) == true
+            terminal.page?.sessionState = matches ? saved?.page?.sessionState : nil
+        }
+    }
+
+    // An older app drops a page's parent when it writes. Left out here, it reads as a change this app has yet to write.
+    func leavingOutPageParents(missingFrom stored: Self) -> Self {
+        mappingPages(pairedIn: stored) { terminal, page, saved in
+            guard page.parent != nil, let saved, saved.page?.parent == nil else { return }
+            terminal.page?.parent = nil
+            terminal.record = saved.record
+        }
+    }
+
+    private func mappingPages(
+        pairedIn stored: Self,
+        _ change: (inout LayoutDocument.Terminal, LayoutDocument.Page, LayoutDocument.Terminal?) -> Void
+    ) -> Self {
         let storedTabs = Dictionary(stored.workspaces.flatMap(\.tabs).map { ($0.key, $0) }) { first, _ in first }
         let workspaces = workspaces.map { workspace in
             var workspace = workspace
             workspace.tabs = workspace.tabs.map { tab in
-                let pages = storedTabs[tab.key]?.pagesByToken ?? [:]
+                let pages = storedTabs[tab.key]?.pageTerminalsByToken ?? [:]
                 return tab.mapTerminals { terminal in
                     guard let page = terminal.page else { return terminal }
-                    let saved = page.token.flatMap { pages[$0] }
                     var terminal = terminal
-                    terminal.page?.sessionState = saved?.matchesSession(of: page) == true ? saved?.sessionState : nil
+                    change(&terminal, page, page.token.flatMap { pages[$0] })
                     return terminal
                 }
             }
