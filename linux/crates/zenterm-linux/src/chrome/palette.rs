@@ -1322,7 +1322,7 @@ mod tests {
     #[test]
     fn the_workspace_picker_names_each_machine_and_marks_the_current_workspace() {
         let mut s = shell();
-        s.rename(true, "Home");
+        s.rename(true, "Home").unwrap();
         s.dispatch(KeyAction::Command(C::NewTab), rect());
         let peer = Machine {
             id: "desk-id".into(),
