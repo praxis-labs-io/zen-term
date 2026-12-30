@@ -887,6 +887,7 @@ impl Window {
             self.end_drag()
         }
         self.adopt_kept_statuses();
+        self.follow_folders();
         self.brands();
         self.see();
         Ok(())
@@ -1057,11 +1058,7 @@ impl Window {
     /// Keeps what zen-server reported, and shows each status on the pane that holds its terminal, if one does.
     pub fn server_facts(self: &Rc<Self>, facts: Vec<Fact>) {
         let applied = self.terminals.borrow_mut().apply(facts);
-        let moved =
-            terminals::follow_folders(&mut self.shell.borrow_mut(), &self.terminals.borrow());
-        if moved {
-            self.host.layout_changed(&self.shell.borrow())
-        }
+        self.follow_folders();
         if applied.renamed {
             self.show_names();
             self.show_tool_cards()
@@ -1113,6 +1110,14 @@ impl Window {
         drop(shell);
         self.brands();
         self.list_agents()
+    }
+    // A pane that appears for a terminal that already reported, as another machine's do at launch, takes its folder.
+    fn follow_folders(&self) {
+        let moved =
+            terminals::follow_folders(&mut self.shell.borrow_mut(), &self.terminals.borrow());
+        if moved {
+            self.host.layout_changed(&self.shell.borrow())
+        }
     }
     // A pane that appears for a terminal that already reported, as another machine's do at launch, starts from it.
     fn adopt_kept_statuses(self: &Rc<Self>) {
