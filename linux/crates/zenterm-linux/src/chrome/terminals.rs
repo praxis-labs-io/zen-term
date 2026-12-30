@@ -39,10 +39,27 @@ pub struct Reported {
     pub foreground: Option<Foreground>,
     /// The pane token its `zen.pane` label names, given by the app that started it.
     pub label: Option<i64>,
+    /// The address its `zen.parent` label names: the terminal that started it, on the same machine.
+    pub parent: Option<String>,
 }
 
 fn label(terminal: &Value) -> Option<i64> {
     terminal["labels"]["zen.pane"].as_str()?.parse().ok()
+}
+
+fn parent(terminal: &Value) -> Option<String> {
+    terminal["labels"]["zen.parent"]
+        .as_str()
+        .map(str::to_string)
+}
+
+/// The address that reaches `parent`, a `zen.parent` label, from where `child`'s address does: a bare label names a
+/// terminal on the child's own machine.
+pub fn parent_address(child: &str, parent: &str) -> String {
+    match child.split_once('/') {
+        Some((machine, _)) if !parent.contains('/') => format!("{machine}/{parent}"),
+        _ => parent.to_string(),
+    }
 }
 
 impl Reported {
@@ -51,6 +68,7 @@ impl Reported {
             status: status(terminal).flatten(),
             foreground: Foreground::read(&terminal["foreground"]),
             label: label(terminal),
+            parent: parent(terminal),
             ..Self::default()
         };
         reported.retitle(terminal["title"].as_str().unwrap_or_default());
@@ -102,6 +120,7 @@ pub enum Fact {
     Foreground(String, Option<Foreground>),
     Removed(String),
     Label(String, i64),
+    Parent(String, String),
     /// The terminal's program finished.
     Ended(String),
     Machine {
@@ -191,6 +210,9 @@ pub fn read(event: &ServerEvent, seen: &mut u64) -> Vec<Fact> {
             if let Some(label) = label(data) {
                 facts.push(Fact::Label(address.clone(), label))
             }
+            if let Some(parent) = parent(data) {
+                facts.push(Fact::Parent(address.clone(), parent))
+            }
             facts.push(Fact::Foreground(
                 address.clone(),
                 Foreground::read(&data["foreground"]),
@@ -213,10 +235,11 @@ pub fn read(event: &ServerEvent, seen: &mut u64) -> Vec<Fact> {
             Fact::Ended(address),
         ],
         Some("removed") => vec![Fact::Removed(address)],
-        Some("labels") => label(data)
-            .map(|label| Fact::Label(address, label))
-            .into_iter()
-            .collect(),
+        Some("labels") => {
+            let parent = parent(data).map(|parent| Fact::Parent(address.clone(), parent));
+            let label = label(data).map(|label| Fact::Label(address, label));
+            label.into_iter().chain(parent).collect()
+        }
         _ => vec![],
     }
 }
@@ -255,6 +278,12 @@ impl TerminalReports {
     /// The `zen.pane` label of the terminal at `address`.
     pub fn label(&self, address: &str) -> Option<i64> {
         self.get(address)?.label
+    }
+
+    /// The `zen.pane` label of the terminal that started the one at `address`, by its `zen.parent` label.
+    pub fn parent_label(&self, address: &str) -> Option<i64> {
+        let parent = self.get(address)?.parent.as_deref()?;
+        self.label(&parent_address(address, parent))
     }
 
     /// The status kept for `address`, for a pane that shows it from now on.
@@ -349,6 +378,9 @@ impl TerminalReports {
             Fact::Ended(address) => out.exits.push(address),
             Fact::Label(address, label) => {
                 self.terminals.entry(address).or_default().label = Some(label)
+            }
+            Fact::Parent(address, parent) => {
+                self.terminals.entry(address).or_default().parent = Some(parent)
             }
             Fact::Removed(address) => self.drop_where(|a| a == address, out),
             Fact::Machine { id, name, removed } => {

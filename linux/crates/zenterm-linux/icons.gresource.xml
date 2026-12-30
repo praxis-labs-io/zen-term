@@ -24,6 +24,15 @@
     <file preprocess="xml-stripblanks">zen-key-shift-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-key-tab-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-key-up-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-machine-briefcase-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-machine-desktop-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-machine-display-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-machine-house-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-machine-laptop-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-machine-mini-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-machine-network-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-machine-server-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-machines-all-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-maximize-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-plus-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-search-symbolic.svg</file>

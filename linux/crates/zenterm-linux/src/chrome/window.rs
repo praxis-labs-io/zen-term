@@ -77,6 +77,7 @@ pub struct Window {
     pub(super) bar: gtk4::Box,
     pub(super) notifier: Rc<dyn NotificationSink>,
     dots: RefCell<Vec<(Scope, gtk4::Box)>>,
+    pub(super) spin: Rc<Cell<super::spinner::Look>>,
     seen_tab: Cell<Option<i64>>,
     pub(super) palette: Palette,
     toggles: RefCell<Vec<(Toggle, gtk4::Button)>>,
@@ -206,6 +207,14 @@ fn dress_icon_button(
 ) {
     b.add_css_class("icon");
     b.add_css_class(size.class());
+    shortcut_tooltip(ui, b, shortcut);
+}
+/// Shows `b`'s tooltip text beside a keycap of the first chord bound to `shortcut`, read each time the tip opens.
+pub(super) fn shortcut_tooltip(
+    ui: &Rc<Window>,
+    b: &gtk4::Button,
+    shortcut: impl Fn(&Window) -> Option<Action> + 'static,
+) {
     let weak = Rc::downgrade(ui);
     b.connect_query_tooltip(move |b, _, _, _, tooltip| {
         let (Some(ui), Some(tip)) = (weak.upgrade(), b.tooltip_text()) else {
@@ -332,7 +341,7 @@ impl Window {
         sidebar.set_width_request(SIDEBAR_WIDTH);
         sidebar.set_hexpand(false);
         root.append(&sidebar);
-        let rail = gtk4::Box::new(Vertical, Spacing::S2);
+        let rail = gtk4::Box::new(Vertical, 0);
         rail.set_vexpand(true);
         sidebar.append(&rail);
         let footer = gtk4::Box::new(Horizontal, Spacing::S4);
@@ -404,6 +413,7 @@ impl Window {
                 }
             },
             dots: RefCell::default(),
+            spin: Rc::default(),
             seen_tab: Cell::new(None),
             palette,
             toggles: RefCell::default(),
@@ -498,6 +508,10 @@ impl Window {
     fn style(&self) {
         let shell = self.shell.borrow();
         self.style.apply(&shell.theme, &shell.config);
+        self.spin.set(super::spinner::Look {
+            dark: shell.theme.is_dark,
+            reduce_motion: shell.config.reduce_motion,
+        });
         let gap = shell.config.pane_gap as i32;
         self.root.set_spacing(gap);
         self.body.set_spacing(gap);
@@ -647,7 +661,7 @@ impl Window {
         let list = gtk4::Box::new(Vertical, 0);
         if let Some(title) = title {
             let heading = gtk4::Label::new(Some(title));
-            heading.add_css_class("section");
+            heading.add_css_class("menu-title");
             heading.set_xalign(0.);
             list.append(&heading);
         }
@@ -875,7 +889,11 @@ impl Window {
                 .into_iter()
                 .flatten()
                 .flat_map(|page| page.terminals.keys().copied());
-            paint(dot, attention.aggregate(panes))
+            match scope {
+                Scope::Machine(_) => paint(dot, attention.corner(panes)),
+                Scope::Workspace(_) => super::state_mark::show(dot, attention.aggregate(panes)),
+                Scope::Tab(_) => paint(dot, attention.aggregate(panes)),
+            }
         }
         for view in self.views.borrow().values() {
             for pane in view.panes.values() {
@@ -1066,6 +1084,10 @@ impl Window {
         if let Some(p) = views[&s.space().active()].panes.get(&s.page().focus) {
             p.widget.grab_focus();
         }
+    }
+    /// Whether a rename field is open, which a redraw would close.
+    pub fn renaming(&self) -> bool {
+        self.renaming.borrow().is_some()
     }
     pub fn refresh(self: &Rc<Self>) {
         match self.render() {

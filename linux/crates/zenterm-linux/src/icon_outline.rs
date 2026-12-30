@@ -56,7 +56,10 @@ pub fn outline(svg: &str) -> String {
         / 2.;
     let mut segments = Vec::new();
     for element in svg.split('<').skip(1) {
-        let name = element.split([' ', '/', '>']).next().unwrap_or("");
+        let name = element
+            .split(|c: char| c.is_whitespace() || c == '/' || c == '>')
+            .next()
+            .unwrap_or("");
         let number = |key| {
             attr(element, key)
                 .and_then(|v| v.parse::<f64>().ok())
@@ -100,7 +103,9 @@ pub fn outline(svg: &str) -> String {
                     cx - r
                 )))
             }
-            _ => {}
+            "svg" | "" => {}
+            comment if comment.starts_with(['!', '?']) => {}
+            other => panic!("icon outline has no shape for <{other}>"),
         }
     }
     let mut shapes: Vec<String> = segments.iter().map(|s| body(s, half)).collect();
@@ -412,6 +417,12 @@ mod tests {
              M4 12A1 1 0 1 0 6 12A1 1 0 1 0 4 12Z\
              M18 12A1 1 0 1 0 20 12A1 1 0 1 0 18 12Z\"/></svg>\n"
         );
+    }
+
+    #[test]
+    #[should_panic(expected = "no shape for <polygon>")]
+    fn a_shape_it_cannot_outline_fails_the_build() {
+        outline(&lucide("<polygon points=\"5 5 19 5 12 19\"/>"));
     }
 
     #[test]

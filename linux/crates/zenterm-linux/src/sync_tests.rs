@@ -1,4 +1,4 @@
-use super::{Documents, LayoutSync, Machine, Peer, Shown, Stored, WriteError};
+use super::{Documents, LayoutSync, Machine, Peer, Reach, Shown, Stored, WriteError};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -119,7 +119,7 @@ fn peers() -> Vec<Peer> {
     let peer = |id: &str, name: &str| Peer {
         id: id.into(),
         name: name.into(),
-        connected: true,
+        reach: Reach::Connected,
         home: None,
     };
     vec![peer(AIR, "air"), peer(DESK, "desk")]
@@ -470,7 +470,7 @@ fn a_machine_that_leaves_is_hidden_unwritten_and_shown_again_when_it_returns() {
     let fake = three_machines();
     let (mut sync, shows) = launched(&fake);
     let mut away = peers();
-    away[0].connected = false;
+    away[0].reach = Reach::Offline;
     assert!(sync.machines_changed(away).is_empty());
     let hidden = sync.settle();
     assert_eq!(shown(&hidden, &air()).workspaces, None);

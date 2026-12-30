@@ -822,6 +822,7 @@ impl Shell {
         for page in self.spaces.iter_mut().flat_map(|s| s.pages.values_mut()) {
             page.gap = gap
         }
+        self.settle_filter();
     }
     pub fn gap(&self) -> f64 {
         self.config.pane_gap.into()

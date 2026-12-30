@@ -1,7 +1,7 @@
 use super::{brand::Brand, chip};
 use gtk4::gdk;
 use zenterm_core::{
-    config::GeneralConfig,
+    config::{GeneralConfig, ReduceMotion},
     theme::{ChromeTheme, FillLevel, InkLevel, Rgb, ShadowTier, StructuralFill},
     tokens::{
         Border, Height, Icon, IconBadgeSize, Radius, SECTION_LABEL, Spacing, TypeRole, Weight,
@@ -9,8 +9,8 @@ use zenterm_core::{
     },
 };
 
-// The attention dot on a sidebar or header row.
-const DOT: i32 = 8;
+// `StateDot.diameter` on the Mac: the attention dot on a sidebar or header row.
+pub(super) const DOT: i32 = 6;
 // GTK asks the compositor for blur only under a backdrop-filter blur; the compositor's own settings decide its strength.
 const WINDOW_BLUR: i32 = 20;
 
@@ -107,7 +107,8 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let focused_current = theme.fill_over(FillLevel::Hover, FillLevel::Active).css();
     let edge = theme.structural(StructuralFill::Border).css();
     let line = theme.structural(StructuralFill::Hairline).css();
-    let [overlay, float, modal] = ShadowTier::ALL.map(|tier| theme.raised(tier).hex());
+    let [overlay, modal] =
+        [ShadowTier::Overlay, ShadowTier::Modal].map(|tier| theme.raised(tier).hex());
     let [overlay_shadow, float_shadow, modal_shadow] =
         ShadowTier::ALL.map(|tier| theme.shadow(tier).css());
     let [body, small, caption] =
@@ -116,6 +117,17 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let (title, regular) = (TypeRole::Title.size(), TypeRole::Body.weight().css());
     let (xs, lg, inset) = (Height::XS, Height::LG, Spacing::CONTROL_INSET);
     let (s12, s20) = (Spacing::S12, Spacing::S20);
+    let nav_gap = Spacing::NAV_SECTION_GAP;
+    let ease = format!(
+        "background-color {}ms {}",
+        Motion::FADE.as_millis(),
+        Motion::EASE_OUT_TIMING.css()
+    );
+    let fill_ease = if config.reduce_motion == ReduceMotion::On {
+        "none".into()
+    } else {
+        ease
+    };
     let (search_row, footer) = (
         super::palette::SEARCH_ROW_HEIGHT,
         super::palette::FOOTER_HEIGHT,
@@ -135,33 +147,47 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let (keycap_glyph, search_glyph) = (Icon::lucide_box(Icon::XS), Icon::lucide_box(Icon::MD));
     let (strip_inset, pane_padding) = (Spacing::S8, Spacing::S10);
     let (header_top, header_side) = (strip_inset - border, pane_padding.max(strip_inset) - border);
-    let (fade, ease_out) = (Motion::FADE.as_millis(), Motion::EASE_OUT_TIMING.css());
     let (rule_width, rule_height, rule) = (
         Border::WIDTH,
         Spacing::S12,
         theme.structural(StructuralFill::Divider).css(),
     );
     let icon_sizes: String = IconButtonSize::ALL.map(|size| size.rule(scope)).concat();
+    let tile_glyph = IconButtonSize::Sm.glyph_box();
     let tip_weight = Weight::Medium.css();
     let dot = DOT;
+    let xl = Height::XL;
     let dot_radius = Radius::capsule(f64::from(DOT));
     let chips = chip_rules(theme, config, scope);
     format!(
         r#"
 .{scope} {{background:{shell};{blur}color:{normal};font-size:{body}px;}}
-.{scope} .rail .section {{color:{muted};font-size:{caption}px;font-weight:{label};padding:0 {s8}px;}}
-.{scope} .rail .machine {{padding-top:{s8}px;}}
-.{scope} .rail .count {{color:{faint};font-size:{caption}px;}}
+.{scope} .rail .section {{color:{subtle};font-size:{caption}px;font-weight:{label};}}
+.{scope} .rail .heading {{min-height:{control}px;padding-left:{inset}px;}}
+.{scope} .rail .heading.machine {{padding-top:{s4}px;margin-top:{s4}px;}}
+.{scope} .rail .heading.machine.first {{padding-top:0;margin-top:0;}}
+.{scope} .rail .heading.machine .section, .{scope} .rail .heading.offline .section {{color:{faint};}}
+.{scope} .rail .heading.agents {{margin-top:{nav_gap}px;}}
+.{scope} .rail .menu-title {{color:{muted};font-size:{caption}px;font-weight:{label};padding:0 {s8}px;}}
 .{scope} .rail .place {{color:{muted};font-size:{caption}px;}}
-.{scope} .rail .tiles {{padding-bottom:{s4}px;}}
+.{scope} .rail .tiles {{margin-bottom:{s12}px;}}
 .{scope} .bar {{min-height:{control}px;}}
-.{scope} button {{background:none; color:{subtle}; border:none; box-shadow:none; text-shadow:none; padding:0 {s8}px; min-width:{s16}px; min-height:{sm}px; border-radius:{radius}px; font-size:{small}px;}}
+.{scope} button {{background:none; color:{subtle}; border:none; box-shadow:none; text-shadow:none; -gtk-icon-filter:none; transition:{fill_ease}; padding:0 {s8}px; min-width:{s16}px; min-height:{sm}px; border-radius:{radius}px; font-size:{small}px;}}
 .{scope} button:focus-visible {{outline:none;box-shadow:inset 0 0 0 {border}px {ring};}}
-.{scope} .rail button.row {{min-height:{control}px;font-size:{body}px;color:{normal};}}
 .{scope} image {{-gtk-icon-filter:none;}}
-.{scope} button.icon {{padding:0;transition:background-color {fade}ms {ease_out};}}
-{icon_sizes}.{scope} .rail button.agent {{padding:{s4}px {s8}px;}}
-.{scope} .rail button.tile {{background:{rest};}}
+.{scope} button.icon {{padding:0;transition:{fill_ease};}}
+.{scope} .rail button.row {{min-height:{control}px;padding:0 {inset}px;font-size:{body}px;color:{subtle};}}
+.{scope} .rail button.row.current {{color:{normal};}}
+.{scope} .rail button.row.offline {{color:{faint};}}
+.{scope} .rail button.agent.shown {{color:{normal};}}
+{icon_sizes}.{scope} .rail button.agent.tall {{padding:{s6}px {inset}px;}}
+.{scope} .rail button.tile {{background:{rest};color:{subtle};padding:0;min-width:0;}}
+.{scope} .rail button.tile.plain {{min-height:{lg}px;}}
+.{scope} .rail button.tile.titled {{min-height:{xl}px;}}
+.{scope} .rail button.tile image {{-gtk-icon-size:{tile_glyph}px;}}
+.{scope} .rail button.tile .title {{font-size:{small}px;}}
+.{scope} .rail button.tile.offline, .{scope} .rail button.tile:disabled {{color:{faint};}}
+.{scope} .rail .dot.corner {{margin:{s4}px;}}
 .{scope} button.current, .{scope} .rail button.tile.current {{background:{active};color:{normal};}}
 .{scope} button:hover, .{scope} button:active, .{scope} .rail button.tile:hover {{background:{hover};color:{normal};}}
 .{scope} button.icon.current {{background:{active};color:{normal};}}
@@ -169,26 +195,28 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .rail button.row:focus-visible, .{scope} .rail button.agent:focus-visible {{background:{hover};box-shadow:none;}}
 .{scope} .rail button.row.current:focus-visible {{background:{focused_current};}}
 .{scope} .rail button.cursor.current {{background:{focused_current};}}
-.{scope} button:disabled {{background:{rest};color:{faint};}}
+.{scope} button:disabled, .{scope} image:disabled {{color:{faint};-gtk-icon-filter:none;}}
+.{scope} button:disabled {{background:{rest};}}
 .{scope} button.icon:disabled {{background:none;}}
-.{scope} tooltip {{background:{overlay};color:{normal};box-shadow:{overlay_shadow};border:{border}px solid {line};border-radius:{radius}px;background-clip:border-box;padding:{s4}px;font-size:{caption}px;font-weight:{tip_weight};}}
+.{scope} tooltip {{background:{overlay};color:{normal};box-shadow:none;border:{border}px solid {line};border-radius:{radius}px;background-clip:border-box;padding:{s4}px;font-size:{caption}px;font-weight:{tip_weight};}}
 .{scope} tooltip > box > label, .{scope} tooltip label.tip {{padding:0 {s6}px;}}
 .{scope} popover contents {{background:{overlay};color:{normal};box-shadow:{overlay_shadow};border:{border}px solid {line};border-radius:{surface}px;padding:{s4}px;}}
 .{scope} popover button {{color:{normal};min-height:{control}px;}}
 .{scope} .pane {{background:{pane};border:{border}px solid {line};border-radius:{surface}px;}}
 .{scope} .pane.focused {{border-color:{accent};box-shadow:0 0 0 {halo}px {accent};}}
-.{scope} .pane.scratch {{background:{float};box-shadow:{float_shadow};}}
-.{scope} .pane.scratch .header .title {{color:{muted};}}
+.{scope} .pane.scratch {{box-shadow:{float_shadow};}}
 .{scope} .header {{min-height:{xs}px;margin:{header_top}px {header_side}px 0 {header_side}px;font-size:{small}px;}}
 .{scope} .bar .rule {{min-width:{rule_width}px;min-height:{rule_height}px;margin:0 {s4}px;background:{rule};}}
 .{scope} .header, .{scope} .header button, .{scope} .caption {{color:{muted};}}
-.{scope} .header .title {{color:{subtle};}}
 .{scope} .header button:hover {{color:{normal};}}
 .{scope} .divider:hover {{background:{hover};}}
 .{scope} entry {{background:{rest};color:{normal};caret-color:{accent};border-color:{edge};min-height:{sm}px;}}
+.{scope} entry placeholder {{color:{muted};opacity:1;font-style:normal;}}
 .{scope} .dot {{min-width:{dot}px;min-height:{dot}px;border-radius:{dot_radius}px;}}
 .{scope} .header .dot {{margin:0 {s4}px;}}
 .{scope} .dot.working {{background:{working};}}
+.{scope} .spinner {{color:{accent};}}
+.{scope} .spinner.working {{color:{working};}}
 .{scope} .dot.done {{background:{done};}}
 .{scope} .dot.blocked {{background:{blocked};}}
 .{scope} :drop(active) {{box-shadow:none;}}
@@ -200,9 +228,9 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} button.insert-before {{box-shadow:inset {focus}px 0 0 {accent};}}
 .{scope} button.insert-after {{box-shadow:inset -{focus}px 0 0 {accent};}}
 .{scope} .palette {{background:{modal};color:{normal};border-radius:{surface}px;box-shadow:{modal_shadow};outline:{border}px solid {line};outline-offset:-{border}px;}}
+.{scope} .palette .nested {{color:{subtle};}}
 .{scope} .palette .search {{min-height:{search_row}px;padding:0 {s12}px;border-bottom:{border}px solid {line};color:{muted};}}
 .{scope} .palette entry {{background:none;border:none;box-shadow:none;outline:none;font-size:{title}px;font-weight:{regular};color:{normal};min-height:0;padding:0;}}
-.{scope} .palette entry placeholder {{color:{muted};}}
 .{scope} .palette button.item {{min-height:{lg}px;padding:0 {inset}px;color:{normal};font-size:{body}px;}}
 .{scope} .palette button.item.keyed {{padding-right:{s6}px;}}
 .{scope} .palette button.item:hover {{background:none;}}
@@ -300,11 +328,36 @@ fn both_palettes_drive_the_sheet() {
 }
 
 #[test]
+fn a_tooltip_draws_no_shadow_since_gtk_clips_one_to_its_card() {
+    for (_, css) in sheets() {
+        let rule = css
+            .lines()
+            .find(|l| l.starts_with(".zen tooltip {"))
+            .unwrap();
+        assert!(rule.contains("box-shadow:none;"), "{rule}");
+    }
+}
+
+#[test]
+fn a_button_eases_its_fill_on_the_fade_tokens_and_snaps_under_reduce_motion() {
+    let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
+    let eased = stylesheet(&theme, &GeneralConfig::default(), "zen");
+    let fade = Motion::FADE.as_millis();
+    let curve = Motion::EASE_OUT_TIMING.css();
+    assert!(eased.contains(&format!("transition:background-color {fade}ms {curve};")));
+    let still = GeneralConfig {
+        reduce_motion: ReduceMotion::On,
+        ..GeneralConfig::default()
+    };
+    assert!(stylesheet(&theme, &still, "zen").contains("transition:none;"));
+}
+
+#[test]
 fn icon_buttons_take_the_macs_two_sizes_from_the_tokens_and_no_place_overrides_them() {
     for (_, css) in sheets() {
         for (size, side, glyph) in [
-            (IconButtonSize::Xs, Height::XS, 14),
-            (IconButtonSize::Sm, Height::SM, 16),
+            (IconButtonSize::Xs, Height::XS, 13),
+            (IconButtonSize::Sm, Height::SM, 15),
         ] {
             let rule = format!(
                 ".zen button.icon.{} {{min-width:{side}px;min-height:{side}px;-gtk-icon-size:{glyph}px;}}",
@@ -334,8 +387,8 @@ fn the_header_strip_divider_ease_and_glyphs_read_the_macs_tokens() {
                 ".zen button.icon {{padding:0;transition:background-color 120ms {};}}",
                 Motion::EASE_OUT_TIMING.css()
             ),
-            ".palette .keycap image {-gtk-icon-size:14px;}".into(),
-            ".zen .palette .search image {-gtk-icon-size:19px;}".into(),
+            ".palette .keycap image {-gtk-icon-size:13px;}".into(),
+            ".zen .palette .search image {-gtk-icon-size:18px;}".into(),
             ".zen image {-gtk-icon-filter:none;}".into(),
         ] {
             assert!(css.contains(&rule), "{rule}");
@@ -408,16 +461,22 @@ fn a_resting_pane_takes_a_hairline_and_only_focus_takes_the_accent() {
 }
 
 #[test]
-fn scratch_lifts_on_its_own_side_of_dark_under_a_black_shadow() {
+fn a_float_keeps_the_panes_background_and_header_ink_under_its_own_shadow() {
     for (theme, css) in sheets() {
-        let rule = ".pane.scratch {background:";
-        let at = css.find(rule).unwrap() + rule.len();
-        let raised = Rgb::from_hex(&css[at..at + 7]).unwrap();
-        assert_eq!(raised.is_dark(), theme.background.is_dark(), "{raised:?}");
-        assert_ne!(raised, theme.background);
         let black = Rgb::BLACK.with_alpha(theme.float_shadow_alpha).css();
-        assert!(css[at..].starts_with(&format!("{};box-shadow:0 ", raised.hex())));
-        assert!(css.contains(&format!("px {black};}}")));
+        let float = css
+            .lines()
+            .find(|l| l.starts_with(".zen .pane.scratch {"))
+            .unwrap();
+        assert_eq!(
+            float,
+            format!(
+                ".zen .pane.scratch {{box-shadow:{};}}",
+                theme.shadow(ShadowTier::Float).css()
+            )
+        );
+        assert!(float.ends_with(&format!("px {black};}}")));
+        assert!(!css.contains(".header .title"));
     }
 }
 
@@ -450,7 +509,6 @@ fn agent_and_drop_marks_take_their_own_roles_and_no_literal_color() {
             theme.blocked,
             theme.destructive,
             theme.overlay_raised,
-            theme.float_raised,
             theme.modal_raised,
         ]
         .map(Rgb::hex)
@@ -545,7 +603,6 @@ fn floats_take_their_mac_tier() {
         };
         for (selector, tier) in [
             ("popover contents", ShadowTier::Overlay),
-            (".pane.scratch", ShadowTier::Float),
             (".palette", ShadowTier::Modal),
         ] {
             let line = rule(selector);

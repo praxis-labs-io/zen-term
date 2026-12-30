@@ -81,7 +81,7 @@ impl Window {
         let at = shell.tiles().iter().position(|tile| tile.filter == *filter);
         drop(shell);
         let tile = at.and_then(|at| self.tiles.borrow().get(at).cloned());
-        let strip = tile.and_then(|tile| tile.ancestor(gtk4::ScrolledWindow::static_type()));
+        let strip = tile.and_then(|tile| tile.parent());
         self.edit_in_place(&current, &placeholder, strip, move |ui, text| {
             let file = machine_appearance::file(&ui.paths.state);
             let mut appearances = MachineAppearances::load(&file);

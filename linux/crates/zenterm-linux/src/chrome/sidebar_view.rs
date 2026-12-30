@@ -5,9 +5,11 @@ use super::{
     css::IconButtonSize,
     sidebar::{self, AgentRow, MachineFilter},
     state::{Effect, Shell},
-    window::{Scope, Window, button, clear, dot, icon_button, paint, scroll},
+    window::{Scope, Window, button, clear, dot, icon_button, scroll},
     workspace_order::Section,
 };
+use super::{spinner::spinner, state_mark};
+use crate::sync::Reach;
 use gtk4::{
     Orientation::{Horizontal, Vertical},
     prelude::*,
@@ -19,13 +21,22 @@ use zenterm_core::{
     tokens::{IconBadgeSize, Spacing},
 };
 
-// The width one level of helper sits in from the agent that started it.
-const HELPER_INDENT: i32 = Spacing::S20;
+// `ListRow.titleLineGap` on the Mac: a chip's gap to its title, and a nesting level's step past the chip.
+const TITLE_LINE_GAP: i32 = Spacing::S6;
+pub(super) const NEST_STEP: i32 = IconBadgeSize::Small.side() + TITLE_LINE_GAP;
 const CURSOR: &str = "cursor";
+// `SidebarMachineViews.columnLimit` on the Mac: five tiles to a row, or three when each shows its title.
+const COLUMNS: usize = 5;
+const TITLED_COLUMNS: usize = 3;
+// `IconButton` with a title on the Mac: the glyph's center sits this far above the tile's, the title's this far below.
+const TITLED_GLYPH_RISE: i32 = Spacing::S8;
+const TITLED_TITLE_DROP: i32 = Spacing::S10;
 
 fn section(text: &str) -> gtk4::Label {
     let title = gtk4::Label::new(Some(text));
     title.add_css_class("section");
+    title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    title.set_max_width_chars(1);
     title.set_hexpand(true);
     title.set_xalign(0.);
     title
@@ -44,60 +55,62 @@ impl Window {
         let tiles = s.tiles();
         let mut buttons = self.tiles.borrow_mut();
         buttons.clear();
-        if tiles.len() > 2 {
-            let row = gtk4::Box::new(Horizontal, Spacing::S4);
-            row.add_css_class("tiles");
+        if s.config.machine_tiles && tiles.len() > 2 {
+            let titled = s.config.machine_tile_titles;
+            let limit = if titled { TITLED_COLUMNS } else { COLUMNS };
+            let grid = gtk4::Grid::new();
+            grid.add_css_class("tiles");
+            grid.set_column_homogeneous(true);
+            grid.set_column_spacing(Spacing::S4 as u32);
+            grid.set_row_spacing(Spacing::S4 as u32);
             for (n, tile) in tiles.iter().enumerate() {
-                let pick = Action::SelectMachine(n as u8);
-                let pill = button(self, "", &tile.name, move |ui| ui.run(pick.clone()));
-                pill.add_css_class("tile");
-                let content = gtk4::Box::new(Horizontal, Spacing::S6);
-                content.append(&gtk4::Label::new(Some(&tile.name)));
-                if tile.filter != MachineFilter::All {
-                    let dot = dot();
-                    content.append(&dot);
-                    dots.push((Scope::Machine(tile.filter.clone()), dot));
-                }
-                pill.set_child(Some(&content));
-                if tile.filter == s.filter {
-                    pill.add_css_class("current")
-                }
-                let filter = tile.filter.clone();
-                self.on_right_click(&pill, move |ui, pill| {
-                    ui.machine_menu(pill, &filter);
-                });
-                row.append(&pill);
-                buttons.push(pill);
+                let cell = self.tile(tile, n, titled, tile.filter == s.filter, dots);
+                grid.attach(&cell, (n % limit) as i32, (n / limit) as i32, 1, 1);
+                buttons.push(cell);
             }
-            let strip = scroll(&row, true);
-            strip.set_hscrollbar_policy(gtk4::PolicyType::External);
-            self.rail.append(&strip);
+            self.rail.append(&grid);
         }
         let mut sections = s.sections();
         sections.retain(|listed| s.filter.includes(listed.id()));
         let grouped = sections.len() > 1;
+        let heading = s.workspaces_heading(&sections);
         let header = gtk4::Box::new(Horizontal, 0);
-        header.append(&section("Workspaces"));
+        header.add_css_class("heading");
+        header.append(&section(heading));
         if let [only] = sections.as_slice()
-            && only.opens
+            && only.reach != Reach::Connected
+            && only.id().is_some()
         {
-            header.append(&self.add_button(only));
+            header.add_css_class("offline")
+        }
+        if let [only] = sections.as_slice()
+            && let Some(trailing) = self.section_trailing(only)
+        {
+            header.append(&trailing);
         }
         self.rail.append(&header);
-        let list = gtk4::Box::new(Vertical, Spacing::S2);
+        let list = gtk4::Box::new(Vertical, 0);
         self.rail.append(&scroll(&list, false));
         let mut rows = self.rows.borrow_mut();
         rows.clear();
         let mut row_names = self.row_names.borrow_mut();
         row_names.clear();
         let mut at = 0;
-        for listed in &sections {
+        for (n, listed) in sections.iter().enumerate() {
+            let offline = listed.id().is_some() && listed.reach != Reach::Connected;
             if grouped {
                 let heading = gtk4::Box::new(Horizontal, 0);
+                heading.add_css_class("heading");
                 heading.add_css_class("machine");
+                if n == 0 {
+                    heading.add_css_class("first")
+                }
+                if offline {
+                    heading.add_css_class("offline")
+                }
                 heading.append(&section(listed.name()));
-                if listed.opens {
-                    heading.append(&self.add_button(listed));
+                if let Some(trailing) = self.section_trailing(listed) {
+                    heading.append(&trailing);
                 }
                 let filter = listed
                     .id()
@@ -118,18 +131,18 @@ impl Window {
                     ui.refresh()
                 });
                 row.add_css_class("row");
-                let content = gtk4::Box::new(Horizontal, Spacing::S8);
+                if offline {
+                    row.add_css_class("offline")
+                }
+                let content = gtk4::Box::new(Horizontal, TITLE_LINE_GAP);
                 let badge = chip::new(IconBadgeSize::Small);
                 chip::show(&badge, IconBadgeSize::Small, brand::WORKSPACE);
                 content.append(&badge);
                 let label = caption(&name);
                 content.append(&label);
                 row_names.push((i, row.clone(), label));
-                let dot = dot();
-                content.append(&dot);
-                let count = gtk4::Label::new(Some(&space.tabs.order().len().to_string()));
-                count.add_css_class("count");
-                content.append(&count);
+                let (slot, dot) = state_mark::state_mark(self.spin.clone());
+                content.append(&slot);
                 row.set_child(Some(&content));
                 dots.push((Scope::Workspace(i), dot));
                 if i == s.selected {
@@ -153,7 +166,7 @@ impl Window {
         }
         list.append(&self.agent_list);
         let agents = self.named(|names| sidebar::agents(s, names));
-        self.draw_agents(agents, s.sidebar_cursor, rows.len());
+        self.draw_agents(agents, s.sidebar_cursor, rows.len(), s.page().focus);
     }
 
     /// Redraws the Agents list when a report changed what it shows.
@@ -169,6 +182,7 @@ impl Window {
         let after = sidebar::entries(&shell, &agents);
         let cursor = shell.sidebar_cursor;
         let cursor = cursor.map(|cursor| sidebar::follow(cursor, &before, &after));
+        let shown = shell.page().focus;
         drop(shell);
         if let Ok(mut shell) = self.shell.try_borrow_mut() {
             shell.sidebar_cursor = cursor
@@ -179,10 +193,85 @@ impl Window {
             focused.as_ref() == Some(row)
         });
         let above = self.rows.borrow().len();
-        self.draw_agents(agents, cursor, above);
+        self.draw_agents(agents, cursor, above, shown);
         if held {
             self.grab()
         }
+    }
+
+    fn tile(
+        self: &Rc<Self>,
+        tile: &sidebar::Tile,
+        n: usize,
+        titled: bool,
+        current: bool,
+        dots: &mut Vec<(Scope, gtk4::Box)>,
+    ) -> gtk4::Button {
+        let pick = Action::SelectMachine(n as u8);
+        let button = button(self, "", &tile.tip, move |ui| ui.run(pick.clone()));
+        button.add_css_class("tile");
+        button.set_hexpand(true);
+        button.update_property(&[gtk4::accessible::Property::Label(&tile.tip)]);
+        super::window::shortcut_tooltip(self, &button, move |_| sidebar::tile_shortcut(n));
+        let mark: gtk4::Widget = if tile.reach == Reach::Connecting {
+            button.set_sensitive(false);
+            spinner(self.spin.clone()).upcast()
+        } else {
+            gtk4::Image::from_icon_name(&tile.icon).upcast()
+        };
+        mark.set_halign(gtk4::Align::Center);
+        mark.set_valign(gtk4::Align::Center);
+        let face = gtk4::Overlay::new();
+        face.set_child(Some(&mark));
+        if titled {
+            mark.set_margin_bottom(2 * TITLED_GLYPH_RISE);
+            let title = gtk4::Label::new(Some(&tile.name));
+            title.add_css_class("title");
+            title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            title.set_valign(gtk4::Align::Center);
+            title.set_margin_top(2 * TITLED_TITLE_DROP);
+            title.set_margin_start(Spacing::S4);
+            title.set_margin_end(Spacing::S4);
+            face.add_overlay(&title);
+        }
+        if tile.filter != MachineFilter::All && tile.reach == Reach::Connected {
+            let dot = dot();
+            dot.add_css_class("corner");
+            dot.set_halign(gtk4::Align::End);
+            dot.set_valign(gtk4::Align::Start);
+            face.add_overlay(&dot);
+            dots.push((Scope::Machine(tile.filter.clone()), dot));
+        }
+        button.set_child(Some(&face));
+        button.add_css_class(if titled { "titled" } else { "plain" });
+        if tile.reach == Reach::Offline {
+            button.add_css_class("offline")
+        }
+        if current {
+            button.add_css_class("current")
+        }
+        let filter = tile.filter.clone();
+        self.on_right_click(&button, move |ui, tile| {
+            ui.machine_menu(tile, &filter);
+        });
+        button
+    }
+
+    fn section_trailing(self: &Rc<Self>, listed: &Section) -> Option<gtk4::Widget> {
+        if listed.opens {
+            return Some(self.add_button(listed).upcast());
+        }
+        (listed.reach == Reach::Connecting).then(|| {
+            let slot = gtk4::Box::new(Horizontal, 0);
+            slot.set_size_request(state_mark::SLOT.0, state_mark::SLOT.1);
+            slot.set_valign(gtk4::Align::Center);
+            slot.set_margin_end(Spacing::CONTROL_INSET);
+            let spinning = spinner(self.spin.clone());
+            spinning.set_halign(gtk4::Align::Center);
+            slot.set_halign(gtk4::Align::End);
+            slot.append(&spinning);
+            slot.upcast()
+        })
     }
 
     fn add_button(self: &Rc<Self>, listed: &Section) -> gtk4::Button {
@@ -203,12 +292,21 @@ impl Window {
         )
     }
 
-    fn draw_agents(self: &Rc<Self>, agents: Vec<AgentRow>, cursor: Option<usize>, above: usize) {
+    fn draw_agents(
+        self: &Rc<Self>,
+        agents: Vec<AgentRow>,
+        cursor: Option<usize>,
+        above: usize,
+        shown: i64,
+    ) {
         clear(&self.agent_list);
         self.agent_list.set_visible(!agents.is_empty());
         let title = section("Agents");
-        title.add_css_class("machine");
-        self.agent_list.append(&title);
+        let heading = gtk4::Box::new(Horizontal, 0);
+        heading.add_css_class("heading");
+        heading.add_css_class("agents");
+        heading.append(&title);
+        self.agent_list.append(&heading);
         let mut rows = self.agent_rows.borrow_mut();
         rows.clear();
         let last = (above + agents.len()).saturating_sub(1);
@@ -229,24 +327,28 @@ impl Window {
             });
             row.add_css_class("row");
             row.add_css_class("agent");
-            let content = gtk4::Box::new(Horizontal, Spacing::S8);
-            content.set_margin_start(HELPER_INDENT * agent.level as i32);
+            if agent.pane == shown {
+                row.add_css_class("shown")
+            }
             let mark = chip::new(IconBadgeSize::Small);
             chip::show(&mark, IconBadgeSize::Small, brand);
-            mark.set_valign(gtk4::Align::Start);
-            content.append(&mark);
-            let text = gtk4::Box::new(Vertical, 0);
-            text.set_valign(gtk4::Align::Center);
-            text.append(&caption(name));
+            let line = gtk4::Box::new(Horizontal, TITLE_LINE_GAP);
+            line.append(&mark);
+            line.append(&caption(name));
+            let (slot, dot) = state_mark::state_mark(self.spin.clone());
+            line.append(&slot);
+            state_mark::show(&dot, agent.state);
+            let content = gtk4::Box::new(Vertical, Spacing::S2);
+            content.set_valign(gtk4::Align::Center);
+            content.set_margin_start(NEST_STEP * agent.level.min(sidebar::MAX_INDENT_LEVEL) as i32);
+            content.append(&line);
             if agent.level == 0 {
+                row.add_css_class("tall");
                 let place = caption(&agent.place);
                 place.add_css_class("place");
-                text.append(&place);
+                place.set_margin_start(IconBadgeSize::Small.side() + TITLE_LINE_GAP);
+                content.append(&place);
             }
-            content.append(&text);
-            let dot = dot();
-            paint(&dot, agent.state);
-            content.append(&dot);
             row.set_child(Some(&content));
             if cursor.map(|cursor| cursor.min(last)) == Some(above + at) {
                 row.add_css_class(CURSOR)

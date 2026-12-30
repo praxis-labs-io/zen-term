@@ -99,7 +99,7 @@ fn display_name_field(ui: &Rc<Window>) -> Result<gtk4::Entry, String> {
     )?;
     edit.emit_clicked();
     let entry = ui.renaming.borrow().clone().ok_or("no name field")?;
-    let strip = tile.ancestor(gtk4::ScrolledWindow::static_type());
+    let strip = tile.parent();
     let over = strip.is_some_and(|strip| entry.parent() == strip.parent() && !strip.is_visible());
     expect("field in place of the tiles", over)?;
     expect(

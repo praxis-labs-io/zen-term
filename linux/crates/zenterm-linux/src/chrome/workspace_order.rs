@@ -3,6 +3,7 @@
 
 use super::sidebar::MachineFilter;
 use super::state::{Machine, Shell};
+use crate::sync::Reach;
 use zenterm_core::layout::Workspace;
 
 // The Mac's `MachineWorkspaces.unknownHome`, for a machine whose server reports no home.
@@ -12,7 +13,7 @@ const UNKNOWN_HOME: &str = "/";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {
     pub machine: Machine,
-    pub connected: bool,
+    pub reach: Reach,
     /// Its home folder, when its server reports one.
     pub home: Option<String>,
     /// A newer app wrote its layout document, so this app writes none of its workspaces.
@@ -28,6 +29,7 @@ pub struct Section {
     pub title: String,
     /// False for a machine that is not connected now, or whose layout a newer app wrote: it opens no workspace.
     pub opens: bool,
+    pub reach: Reach,
     pub rows: Vec<usize>,
 }
 
@@ -108,9 +110,12 @@ impl Shell {
             .map(|machine| {
                 let id = machine.as_ref().map(|m| m.id.as_str());
                 let rows = (0..self.spaces.len()).filter(|&i| self.spaces[i].runs_on(id));
+                let listed = id.map(|id| self.machines.iter().find(|l| l.machine.id == id));
                 Section {
                     rows: rows.collect(),
                     opens: self.refusal(id).is_none(),
+                    reach: listed
+                        .map_or(Reach::Connected, |l| l.map_or(Reach::Offline, |l| l.reach)),
                     title: self.machine_title(machine.as_ref()),
                     machine,
                 }
@@ -169,7 +174,7 @@ impl Shell {
             .map_or(id, |m| m.name.as_str());
         match listed {
             Some(listed) if listed.newer_layout => Some(Refusal::newer_layout(name)),
-            Some(listed) if listed.connected => None,
+            Some(listed) if listed.reach == Reach::Connected => None,
             _ => Some(Refusal::not_connected(name)),
         }
     }
@@ -232,7 +237,11 @@ mod tests {
     fn listed(name: &str, connected: bool) -> Listed {
         Listed {
             machine: machine(name),
-            connected,
+            reach: if connected {
+                Reach::Connected
+            } else {
+                Reach::Offline
+            },
             home: Some(format!("/home/{name}")),
             newer_layout: false,
         }

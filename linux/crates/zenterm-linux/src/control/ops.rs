@@ -890,10 +890,7 @@ pub fn place(
     }
     let machine = address.split_once('/').map(|(machine, _)| machine);
     let parent = labels.get("zen.parent").and_then(|parent| {
-        let named = match machine {
-            Some(m) if !parent.contains('/') => format!("{m}/{parent}"),
-            _ => parent.clone(),
-        };
+        let named = crate::chrome::terminals::parent_address(address, parent);
         let at = sc.find_pane(&PaneAddress::Name(named), facts).ok()?;
         sc.lineage_token(at, facts)
     });

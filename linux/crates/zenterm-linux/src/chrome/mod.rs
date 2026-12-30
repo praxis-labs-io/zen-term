@@ -15,8 +15,10 @@ pub mod pane_view;
 pub mod sidebar;
 mod sidebar_view;
 mod smoke;
+mod spinner;
 mod split_view;
 pub mod state;
+mod state_mark;
 pub mod store;
 pub mod terminals;
 #[cfg(test)]

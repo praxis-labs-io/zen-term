@@ -42,12 +42,33 @@ pub enum Refusal {
     Failed(String),
 }
 
+/// Whether an added machine's server can be reached now, from the state the server reports.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Reach {
+    Connected,
+    Connecting,
+    /// Unreachable, waiting on a login or an update, or a state this app does not know.
+    #[default]
+    Offline,
+}
+
+impl Reach {
+    /// Reads the server's `state` word. An unknown word is offline, as the Mac reads it.
+    pub fn of(state: &str) -> Self {
+        match state {
+            "connected" => Self::Connected,
+            "connecting" => Self::Connecting,
+            _ => Self::Offline,
+        }
+    }
+}
+
 /// An added machine, as the server lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Peer {
     pub id: String,
     pub name: String,
-    pub connected: bool,
+    pub reach: Reach,
     /// Its home folder, when its server reports one.
     pub home: Option<String>,
 }
@@ -226,7 +247,10 @@ impl<D: Documents> LayoutSync<D> {
     }
 
     fn reachable(&self, machine: &Machine) -> bool {
-        machine.is_none() || self.peer(machine).is_some_and(|peer| peer.connected)
+        machine.is_none()
+            || self
+                .peer(machine)
+                .is_some_and(|peer| peer.reach == Reach::Connected)
     }
 
     fn order(&self) -> Vec<Machine> {
@@ -446,11 +470,11 @@ impl<D: Documents> LayoutSync<D> {
         }
         let was_connected = |id: &str| {
             let mut before = self.peers.iter();
-            before.any(|peer| peer.id == id && peer.connected)
+            before.any(|peer| peer.id == id && peer.reach == Reach::Connected)
         };
         let arrived: Vec<Machine> = peers
             .iter()
-            .filter(|peer| peer.connected && !was_connected(&peer.id))
+            .filter(|peer| peer.reach == Reach::Connected && !was_connected(&peer.id))
             .map(|peer| Some(peer.id.clone()))
             .collect();
         let listed = |machine: &Machine| match machine {
@@ -498,7 +522,7 @@ impl<D: Documents> LayoutSync<D> {
             let peer = Peer {
                 id: id.to_string(),
                 name: name.to_string(),
-                connected: state == "connected",
+                reach: Reach::of(state),
                 home: home.map(str::to_string).or(known),
             };
             peers.insert(at.unwrap_or(peers.len()), peer);

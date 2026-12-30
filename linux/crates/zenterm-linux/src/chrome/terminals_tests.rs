@@ -349,3 +349,23 @@ fn a_label_set_after_the_terminal_started_names_its_pane_token() {
     reports.apply(read(&labeled, &mut seen));
     assert_eq!(reports.label("peer/t1"), Some(7));
 }
+
+#[test]
+fn a_started_terminal_names_its_parent_on_its_own_machine_and_an_unlabeled_event_keeps_it() {
+    let mut seen = 0;
+    let mut reports = TerminalReports::default();
+    let parent = json!({"labels": {"zen.pane": "31"}});
+    let parent_event = ServerEvent::Event(json!({"jsonrpc": "2.0", "method": "event",
+        "params": {"seq": 1, "terminal": "peer/t0", "type": "created", "data": parent}}));
+    reports.apply(read(&parent_event, &mut seen));
+    let child = json!({"labels": {"zen.pane": "32", "zen.parent": "t0"}});
+    reports.apply(read(&event(2, "created", child), &mut seen));
+    assert_eq!(reports.parent_label("peer/t1"), Some(31));
+    reports.apply(read(
+        &event(3, "labels", json!({"labels": {"zen.name": "scout"}})),
+        &mut seen,
+    ));
+    assert_eq!(reports.parent_label("peer/t1"), Some(31));
+    assert_eq!(parent_address("t1", "t0"), "t0");
+    assert_eq!(parent_address("peer/t1", "other/t0"), "other/t0");
+}

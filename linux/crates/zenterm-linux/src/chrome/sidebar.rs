@@ -1,11 +1,14 @@
 // The sidebar's machine tiles, Agents list and keyboard cursor, as plain data the window draws.
 
+use super::workspace_order::Section;
 use super::{
     attention::AgentState,
     names::Names,
     state::{Shell, Space},
 };
+use crate::{machine_appearance::default_icon, sync::Reach};
 use std::collections::{HashMap, HashSet};
+use zenterm_core::keymap::KeyAction;
 
 /// Which machine's workspaces and agents the sidebar lists.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -37,21 +40,108 @@ impl MachineFilter {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tile {
     pub filter: MachineFilter,
+    /// The title under the icon, when tiles show titles.
     pub name: String,
+    /// The bundled icon it draws.
+    pub icon: String,
+    pub reach: Reach,
+    pub tip: String,
+}
+
+// The All tile's words on the Mac: `SidebarMachineViews` titles it All and names it All Machines in its tooltip.
+const ALL: &str = "All";
+const WORKSPACES: &str = "Workspaces";
+const ALL_MACHINES: &str = "All Machines";
+const ALL_ICON: &str = "zen-machines-all-symbolic";
+
+// The Mac's machine symbols, from its icon picker's Machines section, and the mark each draws on Linux.
+const MACHINE_MARKS: &[(&str, &str)] = &[
+    ("laptopcomputer", "zen-machine-laptop-symbolic"),
+    ("desktopcomputer", "zen-machine-desktop-symbolic"),
+    ("server.rack", "zen-machine-server-symbolic"),
+    ("macmini", "zen-machine-mini-symbolic"),
+    ("display", "zen-machine-display-symbolic"),
+    ("network", "zen-machine-network-symbolic"),
+    ("briefcase", "zen-machine-briefcase-symbolic"),
+    ("house", "zen-machine-house-symbolic"),
+    ("square.grid.2x2", ALL_ICON),
+];
+
+// `IconCatalog.brands` on the Mac, each bundled as `zen-brand-<name>-symbolic`.
+const BRANDS: &[&str] = &[
+    "git",
+    "github",
+    "linear",
+    "neovim",
+    "vim",
+    "emacs",
+    "helix",
+    "claude",
+    "openai",
+    "antigravity",
+    "gemini",
+    "copilot",
+    "opencode",
+    "ollama",
+    "docker",
+    "kubernetes",
+    "postgres",
+    "sqlite",
+    "slack",
+    "spotify",
+    "cursor",
+    "grok",
+];
+
+/// The mark a machine's saved symbol draws, or `None` for one Linux does not bundle.
+pub fn machine_mark(symbol: &str) -> Option<String> {
+    let machine = MACHINE_MARKS.iter().find(|(name, _)| *name == symbol);
+    let brand = BRANDS
+        .contains(&symbol)
+        .then(|| ["zen-brand", symbol, "symbolic"].join("-"));
+    machine.map(|(_, mark)| (*mark).to_string()).or(brand)
+}
+
+/// The action whose shortcut tile `index`'s tooltip shows as a keycap.
+pub fn tile_shortcut(index: usize) -> Option<KeyAction> {
+    u8::try_from(index).ok().map(KeyAction::SelectMachine)
 }
 
 impl Shell {
+    /// The heading over `sections`, the ones the machine filter shows: the picked machine's name while tiles show
+    /// no titles, else Workspaces.
+    pub fn workspaces_heading<'a>(&self, sections: &'a [Section]) -> &'a str {
+        let picked = self.filter != MachineFilter::All && !self.config.machine_tile_titles;
+        match sections {
+            [only] if picked => only.name(),
+            _ => WORKSPACES,
+        }
+    }
+
     /// All, then a tile for each machine in `machine_order`, with or without workspaces.
     pub fn tiles(&self) -> Vec<Tile> {
         let all = Tile {
             filter: MachineFilter::All,
-            name: "All".into(),
+            name: ALL.into(),
+            icon: ALL_ICON.into(),
+            reach: Reach::Connected,
+            tip: ALL_MACHINES.into(),
         };
-        let sections = self.sections().into_iter().map(|section| Tile {
-            name: section.name().to_string(),
-            filter: section
-                .id()
-                .map_or(MachineFilter::Local, |id| MachineFilter::Peer(id.into())),
+        let sections = self.sections().into_iter().map(|section| {
+            let (id, reach) = (section.id(), section.reach);
+            let icon = machine_mark(self.appearances.icon(id))
+                .or_else(|| machine_mark(default_icon(id)))
+                .unwrap_or_default();
+            Tile {
+                tip: match reach {
+                    Reach::Connecting => format!("Connecting to {}", section.name()),
+                    _ => section.name().to_string(),
+                },
+                name: section.name().to_string(),
+                icon,
+                reach,
+                filter: id.map_or(MachineFilter::Local, |id| MachineFilter::Peer(id.into())),
+            }
         });
         std::iter::once(all).chain(sections).collect()
     }
@@ -71,6 +161,7 @@ impl Shell {
             return;
         };
         self.filter = tile.filter;
+        self.settle_filter();
         let visible = self.visible();
         self.empty_pick = visible.is_empty().then(|| self.space().active());
         if !visible.contains(&self.selected)
@@ -106,7 +197,8 @@ impl Shell {
 
     /// Lists every machine again when the filtered one no longer shows a workspace.
     pub(super) fn settle_filter(&mut self) {
-        if self.tiles().iter().all(|tile| tile.filter != self.filter) {
+        let shown = self.config.machine_tiles;
+        if !shown || self.tiles().iter().all(|tile| tile.filter != self.filter) {
             self.filter = MachineFilter::All
         }
     }
@@ -145,6 +237,8 @@ impl Shell {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentRow {
     pub pane: i64,
+    /// The index in `spaces` of the workspace it runs in.
+    pub space: usize,
     pub level: usize,
     pub state: AgentState,
     pub app: String,
@@ -179,6 +273,25 @@ pub fn place(shell: &Shell, names: &Names, space: &Space, named: bool) -> String
 /// The agents in the workspaces the machine filter lists: each with its helpers under it, the most urgent family
 /// first, blocked before done before working.
 pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
+    let named = shell
+        .sections()
+        .iter()
+        .filter(|s| shell.filter.includes(s.id()))
+        .count()
+        > 1;
+    let mut families = agent_families(shell, names, shell.visible(), named);
+    families.sort_by_key(|rows| rows.iter().map(|row| rank(row.state)).min());
+    families.into_iter().flatten().collect()
+}
+
+/// Each agent in `spaces` with its helpers under it, a level deeper for each, in the order the spaces and their panes
+/// come. `named` puts each machine's name in an agent's place.
+pub fn agent_families(
+    shell: &Shell,
+    names: &Names,
+    spaces: impl IntoIterator<Item = usize>,
+    named: bool,
+) -> Vec<Vec<AgentRow>> {
     let attention = names.attention;
     let mut by_token = HashMap::new();
     let mut parent_token = HashMap::new();
@@ -188,7 +301,9 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
             if let Some(token) = super::floats::lineage_token(terminal, |a| names.label(a)) {
                 by_token.insert((machine, token), pane);
             }
-            if let Some(parent) = terminal.record.as_ref().and_then(|record| record.parent) {
+            let recorded = terminal.record.as_ref().and_then(|record| record.parent);
+            let labeled = || names.parent_label(terminal.terminal.as_deref()?);
+            if let Some(parent) = recorded.or_else(labeled) {
                 parent_token.insert(pane, (machine, parent));
             }
         }
@@ -199,13 +314,7 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
             .and_then(|token| by_token.get(token))
     };
     let mut members = vec![];
-    let sections = shell.sections();
-    let named = sections
-        .iter()
-        .filter(|s| shell.filter.includes(s.id()))
-        .count()
-        > 1;
-    for index in shell.visible() {
+    for index in spaces {
         let space = &shell.spaces[index];
         let place = place(shell, names, space, named);
         for tab in space.tabs.order() {
@@ -219,6 +328,7 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
                     let title = detail.into_iter().find(|text| !text.is_empty());
                     members.push(AgentRow {
                         pane,
+                        space: index,
                         level: 0,
                         state: attention.shown(pane),
                         app: report.app.clone(),
@@ -230,6 +340,7 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
                     let record = page.terminals[&pane].record.as_ref();
                     members.push(AgentRow {
                         pane,
+                        space: index,
                         level: 0,
                         state: AgentState::Idle,
                         app: String::new(),
@@ -276,7 +387,6 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
         helpers: &HashMap<i64, Vec<usize>>,
         rows: &mut Vec<AgentRow>,
     ) {
-        let level = level.min(MAX_LEVEL);
         rows.push(AgentRow {
             level,
             ..members[at].clone()
@@ -285,20 +395,19 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
             family(helper, level + 1, members, helpers, rows)
         }
     }
-    let mut families: Vec<Vec<AgentRow>> = roots
+    roots
         .into_iter()
         .map(|root| {
             let mut rows = vec![];
             family(root, 0, &members, &helpers, &mut rows);
             rows
         })
-        .collect();
-    families.sort_by_key(|rows| rows.iter().map(|row| rank(row.state)).min());
-    families.into_iter().flatten().collect()
+        .collect()
 }
 
-// A helper's own helpers indent no further than the sidebar has width for.
-const MAX_LEVEL: usize = 2;
+/// The deepest level a helper row indents to: deeper helpers keep their level and indent no further than the
+/// sidebar has width for.
+pub const MAX_INDENT_LEVEL: usize = 2;
 
 /// What one sidebar row shows when it is activated.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -333,14 +442,18 @@ pub enum Key {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chrome::palette::chord_label;
     use crate::chrome::{
         attention::{AttentionTracker, Report, Update},
         state::{Effect, Machine, Slot},
         terminals::TerminalReports,
+        workspace_order::Listed,
     };
+    use crate::machine_appearance::MachineAppearances;
+    use zenterm_core::keymap::Keymap;
     use zenterm_core::{
         commands::CommandId as C,
-        keymap::{KeyAction as Action, KeyChord, SCRATCH_FLOAT_ID},
+        keymap::{KeyAction as Action, KeyChord, KeybindLine, SCRATCH_FLOAT_ID},
         layout::{LayoutDocument, Record, Terminal, Workspace},
         panes::PaneRect,
     };
@@ -420,6 +533,102 @@ mod tests {
             "/work".into(),
         );
         assert_eq!(alone.tiles().len(), 2);
+    }
+
+    #[test]
+    fn with_tiles_off_every_machine_shows_and_no_machine_can_be_picked() {
+        let mut shell = shell();
+        run(&mut shell, Action::SelectMachine(3));
+        assert_eq!(shell.filter, MachineFilter::Peer("core-air".into()));
+        let mut config = shell.config.clone();
+        config.machine_tiles = false;
+        shell.configure(config, zenterm_core::theme::TerminalTheme::zen_ink());
+        assert_eq!(shell.filter, MachineFilter::All);
+        run(&mut shell, Action::SelectMachine(3));
+        assert_eq!(shell.filter, MachineFilter::All);
+    }
+
+    #[test]
+    fn a_saved_symbol_draws_its_mark_and_anything_else_draws_none() {
+        let mark = |symbol| machine_mark(symbol);
+        assert_eq!(
+            mark("server.rack").as_deref(),
+            Some("zen-machine-server-symbolic")
+        );
+        assert_eq!(
+            mark("square.grid.2x2").as_deref(),
+            Some("zen-machines-all-symbolic")
+        );
+        let brand = ["zen-brand", "github", "symbolic"].join("-");
+        assert_eq!(mark("github"), Some(brand));
+        assert_eq!(mark("cpu"), None);
+        assert_eq!(MACHINE_MARKS.len(), 9);
+        assert_eq!(BRANDS.len(), 22);
+    }
+
+    #[test]
+    fn tiles_draw_each_machines_icon_and_name_its_shortcut_from_the_keymap() {
+        let mut shell = shell();
+        let dir = std::env::temp_dir().join(format!("zen-tiles-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("machines.json");
+        std::fs::write(
+            &file,
+            br#"{"core-desk": {"icon": "house"}, "core-air": {"icon": "cpu"}}"#,
+        )
+        .unwrap();
+        shell.appearances = MachineAppearances::load(&file);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let tiles = shell.tiles();
+        let icons: Vec<_> = tiles.iter().map(|tile| tile.icon.as_str()).collect();
+        assert_eq!(
+            icons,
+            [
+                "zen-machines-all-symbolic",
+                "zen-machine-laptop-symbolic",
+                "zen-machine-house-symbolic",
+                "zen-machine-desktop-symbolic"
+            ]
+        );
+        assert_eq!(
+            [&tiles[0].tip, &tiles[1].tip],
+            ["All Machines", "This Machine"]
+        );
+        assert_eq!(tiles[2].reach, Reach::Offline);
+        let chord = |keymap: &Keymap, index| {
+            let action = tile_shortcut(index).unwrap();
+            keymap
+                .chords(&action)
+                .first()
+                .map(|&chord| chord_label(chord))
+        };
+        assert_eq!(chord(&shell.keymap, 0).as_deref(), Some("Alt+Shift+0"));
+        let line = KeybindLine::parse("select_machine_1=ctrl+alt+m").unwrap();
+        shell.keymap = Keymap::linux_defaults().assemble(&[], &[line]).keymap;
+        assert_eq!(chord(&shell.keymap, 1).as_deref(), Some("Ctrl+Alt+M"));
+    }
+
+    #[test]
+    fn a_connecting_machine_says_so_and_a_picked_one_heads_its_workspaces_without_titles() {
+        let mut shell = shell();
+        let desk = shell.sections()[1].machine.clone().unwrap();
+        shell.list_machines(vec![Listed {
+            machine: desk,
+            reach: Reach::Connecting,
+            home: None,
+            newer_layout: false,
+        }]);
+        assert_eq!(shell.tiles()[2].tip, "Connecting to desk");
+        let shown = |shell: &Shell| {
+            let mut sections = shell.sections();
+            sections.retain(|listed| shell.filter.includes(listed.id()));
+            shell.workspaces_heading(&sections).to_string()
+        };
+        assert_eq!(shown(&shell), "Workspaces");
+        run(&mut shell, Action::SelectMachine(3));
+        assert_eq!(shown(&shell), "air");
+        shell.config.machine_tile_titles = true;
+        assert_eq!(shown(&shell), "Workspaces");
     }
 
     #[test]
@@ -535,6 +744,39 @@ mod tests {
         assert_eq!(rows[0].place, "notes · This Machine");
         assert_eq!(rows[3].place, "film · air");
         assert_eq!(rows[2].app, "codex");
+    }
+
+    #[test]
+    fn the_agent_picker_nests_helpers_and_a_query_keeps_the_agent_above_a_match() {
+        use crate::chrome::palette::{self, Kind, Session, Target};
+        let (shell, attention, [lead, helper, site, film]) = working_agents();
+        let reports = TerminalReports::default();
+        let names = Names::new(&reports, &attention);
+        let items = palette::agents(&shell, &names, |_, app| {
+            crate::chrome::brand::Brand::of_agent(app)
+        });
+        let shape: Vec<_> = items
+            .iter()
+            .map(|item| (item.target.clone(), item.level))
+            .collect();
+        let pane = Target::Pane;
+        assert_eq!(
+            shape,
+            [
+                (pane(lead), 0),
+                (pane(helper), 1),
+                (pane(site), 0),
+                (pane(film), 0)
+            ]
+        );
+        let mut session = Session::new(Kind::Agents, items);
+        let chosen = |session: &Session| session.chosen().map(|item| item.target.clone());
+        session.filter("build the index");
+        assert_eq!(chosen(&session), Some(pane(helper)));
+        session.step(-1);
+        assert_eq!(chosen(&session), Some(pane(lead)));
+        session.step(-1);
+        assert_eq!(chosen(&session), Some(pane(lead)));
     }
 
     #[test]
@@ -681,6 +923,71 @@ mod tests {
         shell.sidebar_key(Key::Activate, &entries);
         assert_eq!(shell.page().floating, None);
         assert!(shell.page().terminals.contains_key(&float));
+    }
+
+    fn reported(label: i64, parent: Option<&str>) -> crate::chrome::terminals::Reported {
+        crate::chrome::terminals::Reported {
+            label: Some(label),
+            parent: parent.map(str::to_string),
+            ..Default::default()
+        }
+    }
+    fn served(terminals: Vec<(&str, crate::chrome::terminals::Reported)>) -> TerminalReports {
+        let mut reports = TerminalReports::default();
+        reports.apply(vec![crate::chrome::terminals::Fact::Snapshot {
+            terminals: terminals
+                .into_iter()
+                .map(|(a, r)| (a.to_string(), r))
+                .collect(),
+            machines: None,
+            unknown_status: vec![],
+            ended: vec![],
+        }]);
+        reports
+    }
+
+    #[test]
+    fn a_helper_with_no_layout_record_nests_by_its_parent_label_here_and_on_a_peer() {
+        let (mut shell, mut attention, [lead, helper, _, film]) = working_agents();
+        let page = shell.page_mut();
+        page.terminals.get_mut(&helper).unwrap().record = None;
+        page.terminals.get_mut(&lead).unwrap().terminal = Some("t1".into());
+        page.terminals.get_mut(&helper).unwrap().terminal = Some("t2".into());
+        shell.selected = 3;
+        command(&mut shell, C::SplitVertical);
+        let scout = shell.page().focus;
+        let page = shell.page_mut();
+        page.terminals.get_mut(&film).unwrap().terminal = Some("air/t1".into());
+        page.terminals.get_mut(&scout).unwrap().terminal = Some("air/t2".into());
+        attention.ingest(scout, report(AgentState::Working, "claude", "Scout"), false);
+        let rows = |reports: &TerminalReports| {
+            let names = Names::new(reports, &attention);
+            let families = agent_families(&shell, &names, 0..shell.spaces.len(), false);
+            shape(&families.concat())
+        };
+        assert!(
+            rows(&TerminalReports::default())
+                .iter()
+                .all(|&(_, level)| level == 0)
+        );
+        let reports = served(vec![
+            ("t1", reported(31, None)),
+            ("t2", reported(32, Some("t1"))),
+            ("air/t1", reported(31, None)),
+            ("air/t2", reported(33, Some("t1"))),
+        ]);
+        let shown = rows(&reports);
+        for (pane, level) in [(lead, 0), (helper, 1), (film, 0), (scout, 1)] {
+            assert!(
+                shown.contains(&(pane, level)),
+                "{pane} at {level} in {shown:?}"
+            );
+        }
+        let gone = served(vec![
+            ("t2", reported(32, Some("t1"))),
+            ("air/t2", reported(33, Some("t1"))),
+        ]);
+        assert!(rows(&gone).iter().all(|&(_, level)| level == 0));
     }
 
     #[test]

@@ -6,7 +6,9 @@ use super::{
     chip, keycap,
     names::Names,
     sidebar,
+    sidebar_view::NEST_STEP,
     state::Shell,
+    state_mark,
     window::{self, Window},
 };
 use crate::machine_appearance::default_title;
@@ -138,6 +140,8 @@ pub struct Item {
     pub shortcut: Option<KeyChord>,
     pub icon: Option<Brand>,
     pub state: AgentState,
+    /// How many agents up the helper an agent row lists is from the agent that heads its family.
+    pub level: usize,
     pub target: Target,
     /// Text a query also matches, ranked below a title match.
     pub also: Vec<String>,
@@ -166,6 +170,7 @@ impl Item {
             shortcut: None,
             icon: None,
             state: AgentState::Idle,
+            level: 0,
             target,
             also: vec![],
         }
@@ -284,19 +289,29 @@ pub fn rank(items: &[Item], query: &str) -> Vec<usize> {
     kept.into_iter().map(|(index, _, _)| index).collect()
 }
 
+// A matched helper keeps the agents above it, as `AgentPickerOverlay.matchesWithAncestors` keeps them on the Mac.
+fn with_ancestors(items: &[Item], kept: &[usize]) -> Vec<usize> {
+    let mut shown: std::collections::BTreeSet<usize> = kept.iter().copied().collect();
+    for &at in kept {
+        let mut level = items[at].level;
+        for above in (0..at).rev() {
+            if level == 0 {
+                break;
+            }
+            if items[above].level < level {
+                shown.insert(above);
+                level = items[above].level;
+            }
+        }
+    }
+    shown.into_iter().collect()
+}
+
 /// A chord as the chrome names it, such as Ctrl+Shift+P or Ctrl+Page Up.
 pub fn chord_label(chord: &KeyChord) -> String {
-    let m = chord.modifiers;
-    let mut parts: Vec<String> = [
-        (m.ctrl, "Ctrl"),
-        (m.alt, "Alt"),
-        (m.shift, "Shift"),
-        (m.super_key, "Super"),
-    ]
-    .into_iter()
-    .filter(|&(held, _)| held)
-    .map(|(_, name)| name.to_string())
-    .collect();
+    let mut parts: Vec<String> = keycap::held(chord.modifiers)
+        .map(|(word, _)| word.to_string())
+        .collect();
     parts.push(keycap::key_text(&chord.key));
     parts.join("+")
 }
@@ -382,51 +397,50 @@ fn waiting(state: AgentState) -> bool {
     sidebar::rank(state) < 2
 }
 
-/// Every pane an agent reports from, on every machine, under its place in the sidebar's order: blocked first in each,
-/// then done, then working, then idle.
+/// Every pane an agent reports from, on every machine, under its place in the sidebar's order, each agent's helpers
+/// under it: blocked first in each place, then done, then working, then idle.
 pub fn agents(shell: &Shell, names: &Names, brand: impl Fn(i64, &str) -> Brand) -> Vec<Item> {
     let attention = names.attention;
     let on_screen = shell.page().focus;
-    let mut items = vec![];
     let named = shell.sections().len() > 1;
-    for (index, space) in shell.spaces.iter().enumerate() {
-        let place = sidebar::place(shell, names, space, named);
-        for tab in space.tabs.order() {
-            let page = &space.pages[tab];
-            let mut panes: Vec<i64> = page.terminals.keys().copied().collect();
-            panes.sort();
-            for pane in panes {
-                let Some(report) = attention.report(pane) else {
-                    continue;
-                };
-                let app = (!report.app.is_empty()).then_some(report.app.as_str());
-                let title = [report.title.as_str(), app.unwrap_or_default()]
-                    .into_iter()
-                    .find(|text| !text.is_empty())
-                    .unwrap_or("Agent");
-                let state = attention.shown(pane);
-                let mut item = Item::new(title, Target::Pane(pane));
-                item.label = app.filter(|app| *app != title).unwrap_or_default().into();
-                item.current = index == shell.selected && pane == on_screen;
-                item.section = place.clone();
-                item.group = index;
-                item.state = state;
-                item.icon = Some(brand(pane, app.unwrap_or_default()));
-                item.also = [
-                    app.unwrap_or_default(),
-                    report.message.as_str(),
-                    place.as_str(),
-                ]
+    let mut families = sidebar::agent_families(shell, names, 0..shell.spaces.len(), named);
+    families.sort_by_key(|rows| {
+        let urgent = rows.iter().map(|row| sidebar::rank(row.state)).min();
+        (rows[0].space, urgent)
+    });
+    let mut items = vec![];
+    for family in families {
+        let (group, place) = (family[0].space, family[0].place.clone());
+        for row in family {
+            let Some(report) = attention.report(row.pane) else {
+                continue;
+            };
+            let app = (!report.app.is_empty()).then_some(report.app.as_str());
+            let title = [report.title.as_str(), app.unwrap_or_default()]
                 .into_iter()
-                .filter(|text| !text.is_empty())
-                .map(String::from)
-                .collect();
-                items.push((index, item))
-            }
+                .find(|text| !text.is_empty())
+                .unwrap_or("Agent");
+            let mut item = Item::new(title, Target::Pane(row.pane));
+            item.label = app.filter(|app| *app != title).unwrap_or_default().into();
+            item.current = row.space == shell.selected && row.pane == on_screen;
+            item.section = place.clone();
+            item.group = group;
+            item.level = row.level;
+            item.state = row.state;
+            item.icon = Some(brand(row.pane, app.unwrap_or_default()));
+            item.also = [
+                app.unwrap_or_default(),
+                report.message.as_str(),
+                row.place.as_str(),
+            ]
+            .into_iter()
+            .filter(|text| !text.is_empty())
+            .map(String::from)
+            .collect();
+            items.push(item)
         }
     }
-    items.sort_by_key(|(index, item)| (*index, sidebar::rank(item.state)));
-    items.into_iter().map(|(_, item)| item).collect()
+    items
 }
 
 /// The waiting agent after `focused` among `agents`, blocked before done, wrapping to the first; `None` when no agent
@@ -469,9 +483,12 @@ impl Session {
         session
     }
     pub fn filter(&mut self, query: &str) {
-        self.shown = rank(&self.items, query);
+        let matched = rank(&self.items, query);
+        self.shown = matched.clone();
         match self.kind {
-            Kind::Agents => self.shown.sort(),
+            Kind::Agents => {
+                self.shown = with_ancestors(&self.items, &matched);
+            }
             Kind::Workspaces => {
                 let items = &self.items;
                 let group_start = |at: &usize| {
@@ -483,7 +500,12 @@ impl Session {
             Kind::Commands => {}
         }
         self.query = query.into();
-        self.selected = self.first_choice()
+        self.selected = if self.filtering() {
+            let first_match = self.shown.iter().position(|at| matched.contains(at));
+            first_match.unwrap_or(0)
+        } else {
+            self.first_choice()
+        }
     }
     // An unfiltered agent picker starts on the first agent waiting elsewhere than on screen, blocked before done.
     fn first_choice(&self) -> usize {
@@ -774,8 +796,6 @@ pub fn hints(session: &Session) -> Vec<(&'static str, KeyChord)> {
 
 // `SelectableRowView`'s detail column on the Mac: it ends past this and yields to the title first.
 const DETAIL_WIDTH: i32 = 220;
-// The slot `AgentStateGlyph` centers a row's state dot in on the Mac.
-const STATE_SLOT: i32 = 14;
 
 fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
     let content = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
@@ -788,7 +808,11 @@ fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
     let line = gtk4::Box::new(gtk4::Orientation::Horizontal, Spacing::S6);
     line.set_valign(gtk4::Align::Center);
     line.set_baseline_child(0);
+    content.set_margin_start(NEST_STEP * item.level.min(sidebar::MAX_INDENT_LEVEL) as i32);
     let title = gtk4::Label::new(Some(&item.title));
+    if item.level > 0 {
+        title.add_css_class("nested")
+    }
     title.set_xalign(0.);
     title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
     title.set_valign(gtk4::Align::Center);
@@ -820,13 +844,9 @@ fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
         content.append(&cap);
     }
     if matches!(item.target, Target::Pane(_)) {
-        let slot = gtk4::CenterBox::new();
-        slot.set_width_request(STATE_SLOT);
+        let (slot, dot) = state_mark::state_mark(ui.spin.clone());
         slot.set_margin_start(Spacing::S6);
-        let dot = window::dot();
-        window::paint(&dot, item.state);
-        dot.set_valign(gtk4::Align::Center);
-        slot.set_center_widget(Some(&dot));
+        state_mark::show(&dot, item.state);
         content.append(&slot);
     }
     let button = window::button(ui, "", &item.title, move |ui| {
@@ -1089,6 +1109,26 @@ mod tests {
     fn rect() -> PaneRect {
         PaneRect::new(0., 0., 1200., 900.)
     }
+    #[test]
+    fn a_query_keeps_every_agent_above_a_helper_past_the_indent_cap() {
+        let items: Vec<Item> = ["lead", "scout", "mapper", "indexer", "other"]
+            .into_iter()
+            .zip([0, 1, 2, 3, 0])
+            .map(|(title, level)| Item {
+                level,
+                ..item(title, &[])
+            })
+            .collect();
+        let mut session = Session::new(Kind::Agents, items);
+        session.filter("indexer");
+        let mut shown = vec![];
+        for _ in 0..5 {
+            shown.push(session.chosen().unwrap().title.clone());
+            session.step(-1);
+        }
+        assert_eq!(shown, ["indexer", "mapper", "scout", "lead", "lead"]);
+    }
+
     fn item(title: &str, also: &[&str]) -> Item {
         let mut item = Item::new(title, Target::PaneHeaders);
         item.also = also.iter().map(|s| s.to_string()).collect();
@@ -1161,7 +1201,7 @@ mod tests {
         let lines = ["toggle_command_palette=super+alt+space", "rename_tab=none"]
             .map(|line| KeybindLine::parse(line).unwrap());
         let rebound = defaults.assemble(&[], &lines).keymap;
-        assert_eq!(shortcut(&rebound, &palette), "Alt+Super+Space");
+        assert_eq!(shortcut(&rebound, &palette), "Super+Alt+Space");
         assert_eq!(shortcut(&rebound, &KeyAction::Command(C::RenameTab)), "");
         let mut s = shell();
         s.keymap = rebound;
