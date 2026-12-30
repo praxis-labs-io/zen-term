@@ -8,7 +8,7 @@ pub struct Brand {
     pub name: &'static str,
     mark: Mark,
     pub look: Look,
-    /// The mark's side as a share of the chip's glyph box, in thousandths.
+    // The mark's share of the glyph box in thousandths: an f64 would stop `Brand` deriving `Eq`.
     scale: u16,
     /// A program kind's hue in the solid style, as `ProcessIcon.hue` names it.
     pub hue: Option<AccentSlot>,
@@ -16,11 +16,8 @@ pub struct Brand {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mark {
-    /// A one-color filled mark from the Mac app's resources, bundled under `/dev/zenterm/Linux/brands`.
     Brand(&'static str),
-    /// A mark whose colors are part of it, drawn as it is.
     Artwork(&'static str),
-    /// One of the Mac chips' Lucide glyphs, outlined and bundled beside the brand marks.
     Glyph(&'static str),
 }
 

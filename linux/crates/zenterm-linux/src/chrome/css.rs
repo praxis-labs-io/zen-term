@@ -157,7 +157,6 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     )
 }
 
-/// Every chip size's box and every look's paint in the configured icon style.
 // GTK's own `button:hover` brightens and `button:disabled` halves an icon through the inherited `-gtk-icon-filter`.
 fn chip_rules(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> String {
     let border = Border::WIDTH;
