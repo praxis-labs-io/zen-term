@@ -63,10 +63,9 @@ def refusal(payload):
     if not reasons or current is None:
         return None
     base = ownership.merge_base(root, os.environ.get("RULE_OWNERSHIP_BASE_REF", "origin/main"))
-    previous = ownership.base_text(root, base, relative) if base else None
-    if previous is None:
+    if base is None:
         return None
-    before, now = ownership.non_test_line_count(previous), ownership.non_test_line_count(after)
+    before, now = ownership.base_lines(root, base, relative), ownership.non_test_line_count(after)
     if now > before and now > ownership.non_test_line_count(current):
         return ownership.growth_message(relative, reasons, before, now)
     return None

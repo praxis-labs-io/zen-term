@@ -207,9 +207,12 @@ pre-commit hook runs it when `linux/`, `core/` or `Sources/` files are staged, a
   code that names a GTK, GDK, Pango or Ghostty widget item outside a `use` line. A `glib`,
   `gio` or `prelude` name does not count;
 - a Linux file a `pending` row lists, or one that mixes views and rules, with more non-test
-  lines than on its merge base with `origin/main`. Move code out first, then make the change;
-- a `moved` row whose named types or functions are still declared. A thin caller may stay
-  under another name;
+  lines than on its merge base with `origin/main`, under its old name after a rename. A file
+  new since then starts at none. Move code out first, then make the change;
+- a `moved` row whose named types or functions its file, or a file new since the merge
+  base, still declares. A thin caller may stay under another name. Each listed file names
+  at least one declaration, and a `moved` row's Linux file that stays needs UI code or
+  another entry;
 - a listed path or a `pending` row's name that no longer exists, so a rename updates the row;
 - a `zenterm-core` module with no row, and a core crate that depends on a UI library.
 

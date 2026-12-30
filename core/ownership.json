@@ -94,14 +94,15 @@
         "Sources/ZenTerm/Features/Panes/PaneCanvasController.swift": [
           "runningProgram",
           "jobName"
-        ],
-        "Sources/ZenTerm/Features/Workspaces/WorkspaceController.swift": []
+        ]
       },
       "linux": {
         "linux/crates/zenterm-linux/src/chrome/identity.rs": [
           "program_name"
         ],
-        "linux/crates/zenterm-linux/src/chrome/names.rs": []
+        "linux/crates/zenterm-linux/src/chrome/names.rs": [
+          "given_workspace"
+        ]
       }
     },
     {
@@ -154,7 +155,10 @@
         "Sources/ZenTerm/Features/Agents/AgentAsk.swift": [
           "AgentAsk"
         ],
-        "Sources/ZenTerm/Features/Agents/AgentRoster.swift": []
+        "Sources/ZenTerm/Features/Agents/AgentRoster.swift": [
+          "identify",
+          "agentName"
+        ]
       },
       "linux": {}
     },
@@ -176,16 +180,20 @@
         "Sources/ZenTerm/Features/Machines/MachineMenu.swift": [
           "MachineMenu"
         ],
-        "Sources/ZenTerm/Features/Machines/TerminalKit.Machine.State+Word.swift": [],
-        "Sources/ZenTerm/Features/Machines/MachineWorkspaces.swift": []
+        "Sources/ZenTerm/Features/Machines/MachineWorkspaces.swift": [
+          "refusal",
+          "opensWorkspaces"
+        ]
       },
       "linux": {
         "linux/crates/zenterm-linux/src/chrome/offline_gate.rs": [
           "OfflineAction",
           "OfflineNotices"
         ],
-        "linux/crates/zenterm-linux/src/chrome/machine_menu.rs": [],
-        "linux/crates/zenterm-linux/src/chrome/workspace_order.rs": [],
+        "linux/crates/zenterm-linux/src/chrome/workspace_order.rs": [
+          "new_workspace_machine",
+          "not_connected"
+        ],
         "linux/crates/zenterm-linux/src/sync.rs": [
           "Reach"
         ]
@@ -197,7 +205,10 @@
       "core": "close_stakes",
       "state": "pending",
       "mac": {
-        "Sources/ZenTerm/App/CloseWarning.swift": [],
+        "Sources/ZenTerm/App/CloseWarning.swift": [
+          "stopsOutsideServer",
+          "closeKeepingServerPanes"
+        ],
         "Sources/ZenTerm/App/FamilyStakes.swift": [
           "FamilyStakes"
         ],
@@ -241,7 +252,9 @@
         ]
       },
       "linux": {
-        "linux/crates/zenterm-linux/src/chrome/state.rs": []
+        "linux/crates/zenterm-linux/src/chrome/state.rs": [
+          "Reconciled"
+        ]
       }
     },
     {
@@ -250,9 +263,17 @@
       "core": "control",
       "state": "pending",
       "mac": {
-        "Sources/ZenTerm/App/ControlResponder.swift": [],
-        "Sources/ZenTerm/App/ControlResponder+Targets.swift": [],
-        "Sources/ZenTerm/App/ControlResponder+Panes.swift": [],
+        "Sources/ZenTerm/App/ControlResponder.swift": [
+          "locate",
+          "ambiguousPageTarget"
+        ],
+        "Sources/ZenTerm/App/ControlResponder+Targets.swift": [
+          "findOpenWorkspace",
+          "unnamedClose"
+        ],
+        "Sources/ZenTerm/App/ControlResponder+Panes.swift": [
+          "checkSplit"
+        ],
         "Sources/ZenTerm/App/PageCallerScope.swift": [
           "PageCallerScope"
         ],
@@ -280,10 +301,14 @@
         "Sources/ZenTerm/Core/Server/LayoutSyncSlot.swift": [
           "LayoutSyncSlot"
         ],
-        "Sources/ZenTerm/Core/Server/LayoutDocument+App.swift": []
+        "Sources/ZenTerm/Core/Server/LayoutDocument+App.swift": [
+          "limitingPageSessionStateBytes"
+        ]
       },
       "linux": {
-        "linux/crates/zenterm-linux/src/sync.rs": []
+        "linux/crates/zenterm-linux/src/sync.rs": [
+          "Slot"
+        ]
       }
     },
     {
@@ -313,9 +338,13 @@
       "core": "commands",
       "state": "pending",
       "mac": {
-        "Sources/ZenTerm/Core/Keyboard/ReservedChord+Family.swift": [],
-        "Sources/ZenTerm/Core/Keyboard/ReservedChord+Actions.swift": [],
-        "Sources/ZenTerm/Core/Keyboard/ReservedChord.swift": []
+        "Sources/ZenTerm/Core/Keyboard/ReservedChord+Family.swift": [
+          "Family",
+          "everyAction"
+        ],
+        "Sources/ZenTerm/Core/Keyboard/ReservedChord+Actions.swift": [
+          "actionToken"
+        ]
       },
       "linux": {}
     },
@@ -393,7 +422,11 @@
       "core": "brands",
       "state": "pending",
       "mac": {
-        "Sources/ZenTerm/UI/ProcessIcon.swift": []
+        "Sources/ZenTerm/UI/ProcessIcon.swift": [
+          "forProgram",
+          "forCommand",
+          "forAgent"
+        ]
       },
       "linux": {
         "linux/crates/zenterm-linux/src/chrome/brand.rs": [
@@ -438,15 +471,18 @@
         "Sources/ZenTerm/App/PaneMovePlan.swift": [
           "PaneMovePlan"
         ],
-        "Sources/ZenTerm/App/PaneMove.swift": [],
+        "Sources/ZenTerm/App/PaneMove.swift": [
+          "PaneMove"
+        ],
         "Sources/ZenTerm/App/PaneSlotRoute.swift": [
           "PaneSlotRoute"
         ],
         "Sources/ZenTerm/App/ControlResponder+PaneSlot.swift": [
           "focusModeRefusal"
         ],
-        "Sources/ZenTerm/App/ControlResponder+PaneMove.swift": [],
-        "Sources/ZenTerm/App/ControlResponder+Rearrange.swift": []
+        "Sources/ZenTerm/App/ControlResponder+PaneMove.swift": [
+          "paneDestination"
+        ]
       },
       "linux": {
         "linux/crates/zenterm-linux/src/control/ops.rs": [
@@ -469,7 +505,9 @@
         "Sources/ZenTerm/App/ControlResponder+Rearrange.swift": [
           "nothingToChange"
         ],
-        "Sources/ZenTerm/App/ControlResponder+Resize.swift": [],
+        "Sources/ZenTerm/App/ControlResponder+Resize.swift": [
+          "paneSize"
+        ],
         "Sources/ZenTerm/App/SplitRefusal.swift": [
           "SplitRefusal"
         ]
@@ -494,7 +532,9 @@
         "Sources/ZenTerm/Core/Server/LayoutRecorder.swift": [
           "LayoutRecorder"
         ],
-        "Sources/ZenTerm/Core/Server/LayoutCopies.swift": []
+        "Sources/ZenTerm/Core/Server/LayoutCopies.swift": [
+          "reconcile"
+        ]
       },
       "linux": {
         "linux/crates/zenterm-linux/src/sync.rs": [
@@ -539,7 +579,10 @@
         "Sources/TerminalKit/TerminalStatusRecord.swift": [
           "TerminalStatusRecord"
         ],
-        "Sources/TerminalKit/TerminalServer.swift": []
+        "Sources/TerminalKit/TerminalServer.swift": [
+          "attachRefusalEndedForGood",
+          "confirmsEnd"
+        ]
       },
       "linux": {
         "linux/crates/zenterm-linux/src/chrome/terminals.rs": [
@@ -559,7 +602,10 @@
         "Sources/ZenTerm/Features/Sidebar/AgentFamilies.swift": [
           "AgentFamilies"
         ],
-        "Sources/ZenTerm/Features/Sidebar/SidebarAgentRow.swift": []
+        "Sources/ZenTerm/Features/Sidebar/SidebarAgentRow.swift": [
+          "nextWaiting",
+          "waitingStates"
+        ]
       },
       "linux": {
         "linux/crates/zenterm-linux/src/chrome/sidebar.rs": [
@@ -576,10 +622,15 @@
       "core": "attention",
       "state": "pending",
       "mac": {
-        "Sources/ZenTerm/App/WindowAttentionCoordinator.swift": []
+        "Sources/ZenTerm/App/WindowAttentionCoordinator.swift": [
+          "landIdlePrompt",
+          "landAsk"
+        ]
       },
       "linux": {
-        "linux/crates/zenterm-linux/src/chrome/attention.rs": []
+        "linux/crates/zenterm-linux/src/chrome/attention.rs": [
+          "Signal"
+        ]
       }
     },
     {
@@ -593,8 +644,7 @@
         ],
         "Sources/ZenTerm/App/FloatDock.swift": [
           "FloatDock"
-        ],
-        "Sources/ZenTerm/App/ControlResponder+Dock.swift": []
+        ]
       },
       "linux": {
         "linux/crates/zenterm-linux/src/chrome/floats.rs": [
@@ -619,11 +669,19 @@
         "Sources/ZenTerm/Core/Server/PanePlacement.swift": [
           "PanePlacement"
         ],
-        "Sources/ZenTerm/App/OrphanPlacer.swift": [],
-        "Sources/ZenTerm/App/LayoutRestore.swift": []
+        "Sources/ZenTerm/App/OrphanPlacer.swift": [
+          "mayPlace",
+          "waitsForItsTab"
+        ],
+        "Sources/ZenTerm/App/LayoutRestore.swift": [
+          "reopeningItsGoneTab",
+          "reopenedKey"
+        ]
       },
       "linux": {
-        "linux/crates/zenterm-linux/src/control/ops.rs": []
+        "linux/crates/zenterm-linux/src/control/ops.rs": [
+          "place"
+        ]
       }
     },
     {
@@ -644,7 +702,10 @@
         "Sources/ZenTerm/Features/Sidebar/SidebarMachineScope.swift": [
           "SidebarMachineScope"
         ],
-        "Sources/ZenTerm/Features/Sidebar/SidebarController.swift": []
+        "Sources/ZenTerm/Features/Sidebar/SidebarController.swift": [
+          "offersTile",
+          "tileOrder"
+        ]
       },
       "linux": {
         "linux/crates/zenterm-linux/src/chrome/sidebar.rs": [
@@ -668,7 +729,9 @@
         "Sources/ZenTerm/Core/Config/ConfigDiagnostic.swift": [
           "ConfigDiagnostic"
         ],
-        "Sources/ZenTerm/Core/Config/FavoriteCommands.swift": [],
+        "Sources/ZenTerm/Core/Config/FavoriteCommands.swift": [
+          "parse"
+        ],
         "Sources/ServerKit/ConfigText.swift": [
           "ConfigText"
         ]
@@ -693,8 +756,7 @@
         ],
         "Sources/ZenTerm/Core/Support/FuzzyMatch.swift": [
           "FuzzyMatch"
-        ],
-        "Sources/ZenTerm/Features/Palette/CommandPaletteOverlay.swift": []
+        ]
       },
       "linux": {
         "linux/crates/zenterm-linux/src/chrome/palette.rs": [
@@ -717,7 +779,9 @@
         ]
       },
       "linux": {
-        "linux/crates/zenterm-linux/src/chrome/palette.rs": []
+        "linux/crates/zenterm-linux/src/chrome/palette.rs": [
+          "workspaces"
+        ]
       }
     },
     {
@@ -747,8 +811,14 @@
       "core": "tool_float",
       "state": "pending",
       "mac": {
-        "Sources/ZenTerm/Features/ToolFloats/ToolFloatController.swift": [],
-        "Sources/ZenTerm/Features/ToolFloats/ToolFloatLaunch.swift": []
+        "Sources/ZenTerm/Features/ToolFloats/ToolFloatController.swift": [
+          "hiddenRunningTitles",
+          "isLiveInBackground"
+        ],
+        "Sources/ZenTerm/Features/ToolFloats/ToolFloatLaunch.swift": [
+          "outcome",
+          "anchor"
+        ]
       },
       "linux": {
         "linux/crates/zenterm-linux/src/chrome/tool_floats.rs": [

@@ -48,24 +48,36 @@ def blank_comments_and_strings(text):
     return LITERAL_OR_COMMENT.sub(lambda found: re.sub(r"[^\n]", " ", found.group(0)), text)
 
 
+def test_item_end(code, start):
+    """Returns where the Rust item that starts at start ends: its `;` or `,`, the `}` closing its body, or the bracket
+    that closes what holds it."""
+    depth, angle, body = 0, 0, False
+    for index in range(start, len(code)):
+        char = code[index]
+        if not body and char == "<":
+            angle += 1
+        elif not body and char == ">" and angle and code[index - 1] not in "-=":
+            angle -= 1
+        elif char in "([{":
+            body = body or (char == "{" and depth == 0 and angle == 0)
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+            if depth < 0:
+                return index - 1
+            if depth == 0 and char == "}" and body:
+                return index
+        elif char in ";," and depth == 0 and angle == 0:
+            return index
+    return len(code) - 1
+
+
 def test_line_mask(code):
     """Marks each line of comment-free Rust code that belongs to a #[cfg(test)] item."""
     mask = [False] * (code.count("\n") + 1)
     for found in re.finditer(r"#\[cfg\(test\)\]", code):
-        depth, index = 0, found.end()
-        while index < len(code):
-            char = code[index]
-            if char == "{":
-                depth += 1
-            elif char == "}":
-                depth -= 1
-                if depth == 0:
-                    break
-            elif char == ";" and depth == 0:
-                break
-            index += 1
-        first, last = code.count("\n", 0, found.start()), code.count("\n", 0, index)
-        for line in range(first, last + 1):
+        end = test_item_end(code, found.end())
+        for line in range(code.count("\n", 0, found.start()), code.count("\n", 0, end) + 1):
             mask[line] = True
     return mask
 
@@ -185,9 +197,11 @@ def frozen_files(data):
 
 
 def listed_linux_files(data):
+    """Returns the Linux files that may hold no UI code: platform code, mixed files and files waiting on a move."""
     listed = set(data["platform"]) | set(data["mixed"])
     for row in data["rows"]:
-        listed |= set(row.get("linux", {}))
+        if row["state"] == "pending":
+            listed |= set(row.get("linux", {}))
     return listed
 
 
@@ -208,6 +222,30 @@ def merge_base(root, base_ref):
 
 def base_text(root, base, path):
     return git(root, "show", "{}:{}".format(base, path))
+
+
+def renamed_from(root, base, path):
+    for line in (git(root, "diff", "-M", "--name-status", "--diff-filter=R", base) or "").splitlines():
+        parts = line.split("\t")
+        if len(parts) == 3 and parts[2] == path:
+            return parts[1]
+    return None
+
+
+def base_lines(root, base, path):
+    """Counts a file's non-test lines on the merge base, under the name it had there: 0 for a file new since then."""
+    previous = base_text(root, base, path)
+    if previous is None:
+        old = renamed_from(root, base, path)
+        previous = base_text(root, base, old) if old else None
+    return non_test_line_count(previous) if previous is not None else 0
+
+
+def changed_since(root, base):
+    """Returns the files added or renamed since the merge base, committed or not."""
+    added = git(root, "diff", "-M", "--name-only", "--diff-filter=AR", base) or ""
+    untracked = git(root, "ls-files", "--others", "--exclude-standard") or ""
+    return set(added.splitlines()) | set(untracked.splitlines())
 
 
 def unlisted_rule_file_message(path):
@@ -299,15 +337,11 @@ SIDES = (
 
 
 class Sources:
-    """Reads each side's source files once, with comments and strings blanked."""
+    """Reads source files once, with comments, strings and Rust test items blanked."""
 
-    def __init__(self, root):
-        self.root, self.listing, self.raw, self.blanked = root, {}, {}, {}
-
-    def files(self, top, extension):
-        if top not in self.listing:
-            self.listing[top] = source_files(self.root, top, extension)
-        return self.listing[top]
+    def __init__(self, root, base):
+        self.root, self.raw, self.blanked = root, {}, {}
+        self.new = sorted(changed_since(root, base))
 
     def text(self, path):
         if path not in self.raw:
@@ -320,10 +354,13 @@ class Sources:
             self.blanked[path] = non_test_code(text)[0] if path.endswith(".rs") else blank_comments_and_strings(text)
         return self.blanked[path]
 
-    def declaring(self, name, pattern, top, extension):
+    def declaring(self, name, pattern, path, top, extension):
+        """Returns the files that declare name: path, and any file under top that is new since the merge base."""
+        candidates = [path] + [f for f in self.new if f.startswith(top + "/") and f.endswith(extension) and f != path]
         return [
-            f for f in self.files(top, extension)
-            if not is_test_file(f) and name in self.text(f) and declared(name, self.code(f), pattern)
+            f for f in candidates
+            if os.path.isfile(os.path.join(self.root, f)) and not is_test_file(f)
+            and name in self.text(f) and declared(name, self.code(f), pattern)
         ]
 
 
@@ -332,9 +369,12 @@ def check_side(sources, ticket, module, state, path, names, pattern, top, extens
     if state == "pending" and not exists:
         return ["{} lists {}, which does not exist. If it was renamed or moved, update the row in {}."
                 .format(ticket, path, OWNERSHIP)]
+    if not names:
+        return ["{} lists {} with no declaration, so its move could not be checked. Name the types and functions in it "
+                "that must be gone once the rule moves.".format(ticket, path)]
     problems = []
     for name in names:
-        holders = sources.declaring(name, pattern, top, extension)
+        holders = sources.declaring(name, pattern, path, top, extension)
         if state == "moved":
             problems += [
                 "{} is moved to zenterm-core module {}, but {} still declares {}. Delete the old copy and call the "
@@ -344,20 +384,14 @@ def check_side(sources, ticket, module, state, path, names, pattern, top, extens
         elif path not in holders:
             problems.append("{} names {} in {}, which no longer declares it. If it was renamed or moved, update the "
                             "row in {}.".format(ticket, name, path, OWNERSHIP))
-        else:
-            problems += [
-                "{} names {} in {}, but {} declares it too, so its move could not be checked. Name a declaration only "
-                "{} holds.".format(ticket, name, path, other, path)
-                for other in holders if other != path
-            ]
     return problems
 
 
-def check_rows(root, data):
+def check_rows(root, data, base):
     problems = []
     modules = core_modules(root)
     seen_modules = set()
-    sources = Sources(root)
+    sources = Sources(root, base)
     for row in data["rows"]:
         ticket, state, module = row.get("ticket") or "the unticketed row", row.get("state"), row.get("core") or ""
         if state not in STATES:
@@ -396,10 +430,7 @@ def check_linux_files(root, data, base):
     for path, reasons in sorted(frozen_files(data).items()):
         if not os.path.isfile(os.path.join(root, path)):
             continue
-        previous = base_text(root, base, path)
-        if previous is None:
-            continue
-        before, now = non_test_line_count(previous), non_test_line_count(read(root, path))
+        before, now = base_lines(root, base, path), non_test_line_count(read(root, path))
         if now > before:
             problems.append(growth_message(path, reasons, before, now))
     return problems
@@ -415,7 +446,7 @@ def check(root, base_ref):
         data = load_ownership(root)
     except OwnershipError as error:
         return [str(error)]
-    return check_rows(root, data) + check_linux_files(root, data, base) + check_core_dependencies(root)
+    return check_rows(root, data, base) + check_linux_files(root, data, base) + check_core_dependencies(root)
 
 
 def main(arguments):

@@ -181,7 +181,7 @@ test("a moved row fails while the Mac's old type is still declared, and passes o
   assertPasses(done);
 });
 
-test("a moved row fails while Linux's old copy is declared in another file", () => {
+test("a moved row fails while Linux's old copy is declared in a file new since the merge base", () => {
   const root = fixture();
   setOwnership(root, (data) => {
     data.rows[1].state = 'moved';
@@ -189,8 +189,73 @@ test("a moved row fails while Linux's old copy is declared in another file", () 
     data.rows[1].mac = {};
   });
   rmSync(join(root, `${linux}/order.rs`));
-  write(root, { [`${linux}/socket.rs`]: `pub fn bind() {}\n\n${rules}` });
-  assertFails(root, /ZEN-2 is moved .* but linux\/crates\/zenterm-linux\/src\/socket\.rs still declares order/);
+  write(root, { [`${linux}/ordering.rs`]: rules });
+  assertFails(root, /ZEN-2 is moved .* but linux\/crates\/zenterm-linux\/src\/ordering\.rs still declares order/);
+});
+
+test('a name that files older than the merge base also declare fails nothing, pending or moved', () => {
+  const root = fixture();
+  write(root, {
+    [`${linux}/socket.rs`]: 'pub fn bind() {}\n\npub fn order() {}\n',
+    'Sources/ZenTerm/Other.swift': 'func shown() {\n    let WorkspaceOrder = 1\n}\n',
+  });
+  git(root, 'add', '-A');
+  git(root, 'commit', '-q', '-m', 'callers');
+  git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  assertPasses(root);
+  setOwnership(root, (data) => {
+    data.rows[1].state = 'moved';
+    data.rows[1].core = 'naming';
+  });
+  write(root, { 'Sources/ZenTerm/WorkspaceOrder.swift': 'extension WorkspaceOrder {}\n', [`${linux}/order.rs`]: 'pub fn caller() {}\n' });
+  setOwnership(root, (data) => {
+    data.platform[`${linux}/order.rs`] = 'calls the core';
+  });
+  assertPasses(root);
+});
+
+test("a moved row's Linux file that stays with no UI code needs another row", () => {
+  const root = fixture();
+  setOwnership(root, (data) => {
+    data.rows[1].state = 'moved';
+    data.rows[1].core = 'naming';
+    data.rows[1].mac = {};
+  });
+  write(root, { [`${linux}/order.rs`]: 'pub fn caller() {}\n' });
+  assertFails(root, /order\.rs holds no UI code and is not in core\/ownership\.json/);
+});
+
+test('a listed file that names no declaration fails', () => {
+  const root = fixture();
+  setOwnership(root, (data) => {
+    data.rows[1].linux[`${linux}/order.rs`] = [];
+  });
+  assertFails(root, /ZEN-2 lists linux\/crates\/zenterm-linux\/src\/order\.rs with no declaration/);
+});
+
+test('a frozen file keeps its limit when it is renamed, and a new frozen file starts at none', () => {
+  const renamed = fixture();
+  git(renamed, 'mv', `${linux}/order.rs`, `${linux}/ordering.rs`);
+  setOwnership(renamed, (data) => {
+    data.rows[1].linux = { [`${linux}/ordering.rs`]: ['order'] };
+  });
+  assertPasses(renamed);
+  write(renamed, { [`${linux}/ordering.rs`]: `pub fn reverse() {}\n\n${rules}` });
+  assertFails(renamed, /ordering\.rs grew from 4 non-test lines on its merge base to 6/);
+
+  const added = fixture();
+  write(added, { [`${linux}/attention.rs`]: rules });
+  setOwnership(added, (data) => {
+    data.rows[1].linux[`${linux}/attention.rs`] = ['order'];
+  });
+  assertFails(added, /attention\.rs grew from 0 non-test lines on its merge base to 4/);
+});
+
+test('a test item ends at its own body, field or arm, and no later', () => {
+  const tests = edited(`${linux}/order.rs`, (text) => `${text}#[cfg(test)]\nfn bytes() -> [u8; 4] {\n    let b = [0; 4];\n    b\n}\n`);
+  assertPasses(tests);
+  const field = edited(`${linux}/order.rs`, (text) => text.replace('pub fn order', 'pub struct Probe {\n    #[cfg(test)]\n    probe: u8,\n    kept: u8,\n}\n\npub fn order'));
+  assertFails(field, /order\.rs grew from 4 non-test lines on its merge base to 8/);
 });
 
 test('a listed path that no longer exists fails, so a rename updates the row', () => {
