@@ -76,6 +76,15 @@ runs:
       with:
         install: false
 
+    # Most of a ZenTermCore build is compiling uniffi-bindgen, which a change to the core's own code leaves alone.
+    - name: Restore uniffi-bindgen (cache miss only)
+      id: bindgen
+      if: steps.core.outputs.cache-hit != 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: core/target/bindgen
+        key: uniffi-bindgen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.toml', 'core/Cargo.toml', 'core/Cargo.lock', 'core/crates/zenterm-core-bindgen/**') }}
+
     - name: Build ZenTermCore (cache miss only)
       if: steps.core.outputs.cache-hit != 'true'
       shell: bash
@@ -89,6 +98,13 @@ runs:
           Frameworks/ZenTermCoreFFI.xcframework
           core/ZenTermCore/Sources/ZenTermCore/zenterm_core.swift
         key: ${{ steps.core.outputs.cache-primary-key }}
+
+    - name: Save uniffi-bindgen
+      if: inputs.save == 'true' && steps.core.outputs.cache-hit != 'true' && steps.bindgen.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: core/target/bindgen
+        key: ${{ steps.bindgen.outputs.cache-primary-key }}
 
     - name: Build ZenTerm Server (cache miss only)
       if: inputs.server == 'true' && steps.server.outputs.cache-hit != 'true'
