@@ -7,6 +7,7 @@ use crate::chrome::{
     lineage::{self, Lineage},
     state::terminal,
 };
+use std::collections::HashMap;
 use zenterm_core::{
     control::{
         ControlError, ControlErrorCode as Code, ControlRequest, PaneAddress, PaneBoundsResult,
@@ -195,24 +196,26 @@ fn moved(token: i64, code: Code, why: &str) -> ControlError {
     error(code, format!("Pane {token} did not move. {why}"))
 }
 
-// The open pane with token `token` on the machine `machine` runs, and whether an agent runs in it.
-fn lineage_of(sc: &Scene, facts: &Terminals, machine: Option<&str>) -> Vec<(i64, Lineage, At)> {
-    let mut all = vec![];
+// Each open pane on the machine `machine` by its lineage token: its parent, whether an agent runs in it, and where it is.
+fn lineage_of(sc: &Scene, facts: &Terminals, machine: Option<&str>) -> HashMap<i64, (Lineage, At)> {
+    let mut all: HashMap<i64, (Lineage, At)> = HashMap::new();
     for at in sc.panes() {
         let space = &sc.shell.spaces[at.space];
         if space.machine.as_ref().map(|m| m.id.as_str()) != machine {
             continue;
         }
-        let (token, address) = sc.binding(sc.page(at), at.pane);
-        let Some(token) = token else {
+        let Some(token) = sc.lineage_token(at, facts) else {
             continue;
         };
+        let (_, address) = sc.binding(sc.page(at), at.pane);
         let parent = sc.page(at).terminals[&at.pane].record.as_ref();
         let runs_agent = address
             .and_then(|a| facts.get(&a))
             .is_some_and(|f| f.agent.is_some());
         let parent = parent.and_then(|r| r.parent);
-        all.push((token, Lineage { parent, runs_agent }, at));
+        let own = Lineage { parent, runs_agent };
+        let shared = all.get(&token).map(|&(other, _)| other.shared_with(own));
+        all.insert(token, (shared.unwrap_or(own), at));
     }
     all
 }
@@ -269,11 +272,11 @@ pub fn float_target(
         .as_ref()
         .map(|m| m.id.clone());
     let open = lineage_of(sc, facts, machine.as_deref());
-    let Some(&(_, _, over)) = open.iter().find(|(t, _, _)| *t == parent) else {
+    let Some(&(_, over)) = open.get(&parent) else {
         let why = "The pane that started this one is closed, so it has no float to move to.";
         return Err(moved(token, Code::Refused, why));
     };
-    let pane = |t: i64| open.iter().find(|(o, _, _)| *o == t).map(|(_, l, _)| *l);
+    let pane = |t: i64| open.get(&t).map(|&(lineage, _)| lineage);
     if lineage::agent_pane(parent, pane).is_none() {
         let why = "The agent that started this pane has ended, so it has no float to move to.";
         return Err(moved(token, Code::Refused, why));

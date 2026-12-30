@@ -277,6 +277,13 @@ impl Rig {
         reply
     }
 
+    fn send_as(&mut self, pane: i64, cmd: &str, args: Value) -> Value {
+        self.next += 1;
+        let line = json!({"v": 1, "id": self.next, "cmd": cmd, "args": args,
+            "caller": {"pane": pane, "cwd": "/work"}});
+        serde_json::from_slice(&self.handler.respond(line.to_string().as_bytes())).unwrap()
+    }
+
     fn ok(&mut self, cmd: &str, args: Value) -> Value {
         let reply = self.send(cmd, args);
         assert_eq!(reply["ok"], true, "{cmd}: {reply}");
@@ -944,12 +951,44 @@ fn a_pane_on_another_machine_whose_label_a_pane_here_holds_takes_a_new_token_so_
         let address = Some("air/t1".into());
         world.bound.insert(peer, Binding { token, address });
     }
-    rig.next += 1;
-    let line = json!({"v": 1, "id": rig.next, "cmd": "tab.rename", "args": {"title": "x"},
-        "caller": {"pane": 1, "cwd": "/work"}});
-    let renamed: Value =
-        serde_json::from_slice(&rig.handler.respond(line.to_string().as_bytes())).unwrap();
+    let renamed = rig.send_as(1, "tab.rename", json!({"title": "x"}));
     assert_eq!(renamed["ok"], true, "{renamed}");
     rig.ok("pane.focus", json!({"pane": 1}));
     assert_eq!(rig.ok("pane.dock", json!({"pane": 31}))["pane"], 31);
+}
+
+fn agent_whose_label_is_not_its_token() -> Rig {
+    let mut rig = rig_with_an_agent();
+    rig.server.terminals.lock().unwrap()[0]["labels"]["zen.pane"] = json!("5");
+    place_float(&mut rig);
+    rig
+}
+
+#[test]
+fn a_docked_helper_moves_back_to_a_float_while_its_agent_runs_when_the_agents_token_was_minted_again()
+ {
+    let mut rig = agent_whose_label_is_not_its_token();
+    rig.ok("pane.dock", json!({"pane": 31}));
+    rig.ok("pane.move", json!({"pane": 31, "float": true}));
+    assert_eq!(listed(&mut rig, 31)["float"], true);
+}
+
+#[test]
+fn an_agent_closes_its_busy_helper_without_a_refusal_when_its_token_was_minted_again() {
+    let mut rig = agent_whose_label_is_not_its_token();
+    let busy = json!({"pid": 91, "name": "vite", "shell": false});
+    rig.server
+        .terminals
+        .lock()
+        .unwrap()
+        .iter_mut()
+        .find(|t| t["address"] == "t7")
+        .unwrap()["foreground"] = busy;
+    assert_eq!(
+        rig.refused("pane.close", json!({"pane": 31}))["code"],
+        "refused"
+    );
+    let closed = rig.send_as(1, "pane.close", json!({"pane": 31}));
+    assert_eq!(closed["ok"], true, "{closed}");
+    assert_eq!(*rig.server.kills.lock().unwrap(), ["t7"]);
 }

@@ -471,10 +471,10 @@ pub fn pane_close(
     let at = sc.target(req.args.pane.as_ref(), req.caller.as_ref(), facts)?;
     let caller = sc.caller(req.caller.as_ref(), facts).ok().flatten();
     let parented = caller.is_some_and(|c| {
-        let (token, _) = sc.binding(sc.page(c), c.pane);
-        sc.list_pane(at, facts)
-            .parent
-            .is_some_and(|p| Some(p) == token)
+        let record = sc.page(at).terminals[&at.pane].record.as_ref();
+        record
+            .and_then(|r| r.parent)
+            .is_some_and(|p| Some(p) == sc.lineage_token(c, facts))
     });
     let spared = if parented { vec![at.pane] } else { vec![] };
     let slot = sc.page(at).slot(at.pane);
@@ -887,9 +887,7 @@ pub fn place(
             _ => parent.clone(),
         };
         let at = sc.find_pane(&PaneAddress::Name(named), facts).ok()?;
-        let (token, address) = sc.binding(sc.page(at), at.pane);
-        let label = address.and_then(|a| facts.get(&a)?.labels.get("zen.pane")?.parse().ok());
-        label.or(token)
+        sc.lineage_token(at, facts)
     });
     let record = parent.map(|parent| Record {
         name: labels.get("zen.name").cloned(),

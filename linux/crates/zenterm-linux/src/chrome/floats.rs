@@ -48,17 +48,54 @@ pub fn lineage_token(terminal: &Terminal, label: impl Fn(&str) -> Option<i64>) -
         .or(terminal.pane)
 }
 
-// Two panes on one key: an agent runs there while either runs one, and parents that disagree leave the climb unknown,
-// so it counts as an agent and keeps the floats below it.
-fn sharing(one: Lineage, other: Lineage) -> Lineage {
-    Lineage {
-        parent: one.parent.filter(|_| one.parent == other.parent),
-        runs_agent: one.runs_agent || other.runs_agent || one.parent != other.parent,
-    }
-}
-
 /// A pane by the machine its workspace runs on, `None` for this server's, and its token there.
 pub type TokenOn = (Option<String>, i64);
+
+/// Each pane's lineage key as last known. A pane keeps its key while its terminal's label is missing, as during a
+/// machine rename or a snapshot that leaves its terminal out, and loses it only when it leaves the shell.
+#[derive(Debug, Default)]
+pub struct LineageKeys(HashMap<i64, TokenOn>);
+
+impl LineageKeys {
+    /// Takes in the key of each pane in `shell` that has one now, and keeps the last key of a pane that has none.
+    pub fn refresh(&mut self, shell: &Shell, label: impl Fn(&str) -> Option<i64>) {
+        self.0.extend(shell.lineage_keys(label))
+    }
+
+    /// Refreshes, forgets the panes that left `shell`, and returns those panes' keys that no open pane carries.
+    pub fn settle(
+        &mut self,
+        shell: &Shell,
+        label: impl Fn(&str) -> Option<i64>,
+    ) -> HashSet<TokenOn> {
+        self.refresh(shell, label);
+        let open: HashSet<i64> = shell
+            .spaces
+            .iter()
+            .flat_map(|space| space.pages.values())
+            .flat_map(|page| page.terminals.keys().copied())
+            .collect();
+        let (kept, left) = std::mem::take(&mut self.0)
+            .into_iter()
+            .partition(|(id, _)| open.contains(id));
+        self.0 = kept;
+        let left: HashMap<i64, TokenOn> = left;
+        self.uncarried(left.into_values().collect())
+    }
+
+    /// The keys of `closing` that no pane carries.
+    pub fn uncarried(&self, closing: HashSet<TokenOn>) -> HashSet<TokenOn> {
+        closing
+            .into_iter()
+            .filter(|key| !self.0.values().any(|carried| carried == key))
+            .collect()
+    }
+
+    /// The key of pane `id`, as last known.
+    pub fn get(&self, id: i64) -> Option<&TokenOn> {
+        self.0.get(&id)
+    }
+}
 
 /// What took agents away from the floats under them.
 #[derive(Clone, Copy, Debug)]
@@ -160,18 +197,7 @@ impl Shell {
         page.dock(id, rect, &mut self.ids, focus)
     }
 
-    /// Pane `id`'s lineage key: its workspace's machine and the `zen.pane` label `label` reads for its terminal, or
-    /// its own token while its terminal has no label. A float's `parent` names this key.
-    pub fn lineage_key(&self, id: i64, label: impl Fn(&str) -> Option<i64>) -> Option<TokenOn> {
-        self.spaces.iter().find_map(|space| {
-            let mut pages = space.pages.values();
-            let terminal = pages.find_map(|page| page.terminals.get(&id))?;
-            Some((machine_of(space), lineage_token(terminal, &label)?))
-        })
-    }
-
-    /// The lineage key of every pane that has one, by pane id.
-    pub fn lineage_keys(&self, label: impl Fn(&str) -> Option<i64>) -> HashMap<i64, TokenOn> {
+    fn lineage_keys(&self, label: impl Fn(&str) -> Option<i64>) -> HashMap<i64, TokenOn> {
         let mut keys = HashMap::new();
         for space in &self.spaces {
             for (&id, terminal) in space.pages.values().flat_map(|page| &page.terminals) {
@@ -197,7 +223,7 @@ impl Shell {
         &self,
         ending: Ending,
         runs_agent: impl Fn(i64) -> bool,
-        label: impl Fn(&str) -> Option<i64>,
+        keys: &LineageKeys,
     ) -> Vec<i64> {
         let mut panes: HashMap<TokenOn, Lineage> = HashMap::new();
         let mut floats: HashMap<Option<String>, Vec<FloatAt>> = HashMap::new();
@@ -206,7 +232,7 @@ impl Shell {
             for page in space.pages.values() {
                 let float_panes: HashSet<i64> = page.float_panes().collect();
                 for (&id, terminal) in &page.terminals {
-                    let Some(token) = lineage_token(terminal, &label) else {
+                    let Some(&(_, token)) = keys.get(id) else {
                         continue;
                     };
                     let parent = terminal.record.as_ref().and_then(|r| r.parent);
@@ -217,7 +243,7 @@ impl Shell {
                     let shared = panes.get(&(machine.clone(), token)).copied();
                     panes.insert(
                         (machine.clone(), token),
-                        shared.map_or(own, |other| sharing(other, own)),
+                        shared.map_or(own, |other| other.shared_with(own)),
                     );
                     if float_panes.contains(&id) {
                         floats

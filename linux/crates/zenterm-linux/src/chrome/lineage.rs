@@ -27,6 +27,17 @@ pub struct Lineage {
     pub runs_agent: bool,
 }
 
+impl Lineage {
+    // Two panes on one key: an agent runs there while either runs one, and parents that disagree leave the climb
+    // unknown, so it counts as an agent and keeps the floats below it.
+    pub fn shared_with(self, other: Lineage) -> Lineage {
+        Lineage {
+            parent: self.parent.filter(|_| self.parent == other.parent),
+            runs_agent: self.runs_agent || other.runs_agent || self.parent != other.parent,
+        }
+    }
+}
+
 /// The first pane at or above `token` that runs an agent, climbing through every open pane.
 pub fn agent_pane(token: i64, pane: impl Fn(i64) -> Option<Lineage>) -> Option<i64> {
     let mut seen = HashSet::new();

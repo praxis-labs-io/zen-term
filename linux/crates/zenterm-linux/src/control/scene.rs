@@ -146,6 +146,14 @@ impl Scene<'_> {
         self.shell.spaces[space].pages.get_mut(&tab).unwrap()
     }
 
+    /// The number a float's recorded parent names the pane at `at` by: its terminal's `zen.pane` label, else its
+    /// token.
+    pub fn lineage_token(&self, at: At, facts: &HashMap<String, Facts>) -> Option<i64> {
+        let (token, address) = self.binding(self.page(at), at.pane);
+        let label = address.and_then(|a| facts.get(&a)?.labels.get("zen.pane")?.parse().ok());
+        label.or(token)
+    }
+
     pub fn binding(&self, page: &Page, id: i64) -> (Option<i64>, Option<String>) {
         match self.bound.get(&id) {
             Some(b) => (Some(b.token), b.address.clone()),

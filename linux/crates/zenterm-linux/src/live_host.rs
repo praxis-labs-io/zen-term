@@ -161,7 +161,6 @@ struct Inner {
     held: RefCell<HashMap<i64, String>>,
     recording: RefCell<Recording>,
     starting: RefCell<HashSet<i64>>,
-    // Each pane's token by its machine, as the last render held it, so a pane that left still names its token.
 }
 
 thread_local! {
