@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -60,27 +60,4 @@ test('a changed zenterm_core.swift fails verification', () => {
   const { status, stderr } = stamp(copy, 'verify', 'zenterm-core');
   assert.equal(status, 1);
   assert.match(stderr, /ZenTermCore does not match its build stamp/);
-});
-
-test('a rebuilt ZenTermCore file keeps its time unless its content changed', () => {
-  const dir = checkout('times');
-  const library = join(dir, coreXCFramework, 'macos-arm64/zenterm_coreFFI.framework/zenterm_coreFFI');
-  const header = join(dir, coreXCFramework, 'macos-arm64/zenterm_coreFFI.framework/Headers/zenterm_coreFFI.h');
-  const swift = join(dir, coreSwift);
-  const build = (libraryText) => {
-    rmSync(join(dir, coreXCFramework), { recursive: true, force: true });
-    for (const [path, text] of [[library, libraryText], [header, 'void core(void);\n'], [swift, 'public func core() {}\n']]) {
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, text);
-    }
-    const { status, stderr } = stamp(dir, 'write', 'zenterm-core');
-    assert.equal(status, 0, stderr);
-    return [library, header, swift].map((path) => statSync(path).mtimeMs);
-  };
-  const first = build('one');
-  const second = build('two');
-  assert.notEqual(second[0], first[0]);
-  assert.deepEqual(second.slice(1), first.slice(1));
-  const { status, stderr } = stamp(dir, 'verify', 'zenterm-core');
-  assert.equal(status, 0, stderr);
 });

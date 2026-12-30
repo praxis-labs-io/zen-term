@@ -60,33 +60,6 @@ fingerprint() {
     esac
 }
 
-# Swift rebuilds everything that imports a file with a new time, so a rebuilt file with the same content keeps its time.
-set_core_times_from_content() {
-    python3 - "$CORE_XCFRAMEWORK" "$CORE_SWIFT" <<'EOF'
-import hashlib
-import os
-import sys
-
-FIRST = 1_000_000_000
-RANGE = 500_000_000
-
-
-def set_time(path):
-    with open(path, "rb") as file:
-        digest = hashlib.sha256(file.read()).digest()
-    seconds = FIRST + int.from_bytes(digest[:8], "big") % RANGE
-    os.utime(path, (seconds, seconds))
-
-
-framework, swift = sys.argv[1:]
-set_time(swift)
-for folder, _, names in os.walk(framework, topdown=False):
-    for name in names:
-        set_time(os.path.join(folder, name))
-    os.utime(folder, (FIRST, FIRST))
-EOF
-}
-
 verify_one() {
     local kind="$1" name="$2" builder="$3"
     shift 3
@@ -136,11 +109,7 @@ verify_zenterm_server() {
 }
 
 case "${1:-} ${2:-}" in
-    "write ghosttykit" | "write zenterm-server") fingerprint "$2" > "$(stamp_path "$2")" ;;
-    "write zenterm-core")
-        fingerprint zenterm-core > "$(stamp_path zenterm-core)"
-        set_core_times_from_content
-        ;;
+    "write ghosttykit" | "write zenterm-core" | "write zenterm-server") fingerprint "$2" > "$(stamp_path "$2")" ;;
     "verify ") verify_ghosttykit; verify_zenterm_core; verify_zenterm_server ;;
     "verify ghosttykit") verify_ghosttykit ;;
     "verify zenterm-core") verify_zenterm_core ;;

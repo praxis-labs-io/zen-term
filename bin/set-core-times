@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+# Gives each ZenTermCore file the time the last Swift build in .build saw, or the current time when its content changed.
+# Swift rebuilds an importer when a file's time differs, but misses a changed header older than its last build.
+import hashlib
+import json
+import os
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+RECORD = ROOT / ".build/zenterm-core-times.json"
+FRAMEWORK = ROOT / "Frameworks/ZenTermCoreFFI.xcframework"
+BINDINGS = ROOT / "core/ZenTermCore/Sources/ZenTermCore/zenterm_core.swift"
+
+seen = json.loads(RECORD.read_text()) if RECORD.exists() else {}
+now = int(time.time())
+record = {}
+for path in [BINDINGS, *sorted(p for p in FRAMEWORK.rglob("*") if p.is_file())]:
+    name = str(path.relative_to(ROOT))
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    last = seen.get(name, {})
+    seconds = last["time"] if last.get("digest") == digest else now
+    os.utime(path, (seconds, seconds))
+    record[name] = {"digest": digest, "time": seconds}
+    print(f"{'kept' if seconds != now else 'new '} {name}")
+RECORD.parent.mkdir(exist_ok=True)
+RECORD.write_text(json.dumps(record))
