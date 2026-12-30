@@ -6,6 +6,7 @@ mod design_lint;
 mod icon_outline;
 mod live;
 mod live_host;
+mod machine_appearance;
 mod smoke;
 mod sync;
 mod terminal_host;

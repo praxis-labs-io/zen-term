@@ -815,6 +815,54 @@ fn a_split_zen_started_on_a_peer_opens_beside_that_machines_pane() {
     );
 }
 
+#[test]
+fn display_names_leave_addresses_zen_answers_and_the_layout_on_the_servers_names() {
+    let mut rig = rig_with_a_peer();
+    let mut world = rig.world.lock().unwrap();
+    world.shell.appearances.set_name(Some("core-air"), "Air");
+    world.shell.appearances.set_name(None, "Desk");
+    let tiles: Vec<String> = world.shell.tiles().into_iter().map(|t| t.name).collect();
+    assert_eq!(tiles, ["All", "Desk", "Air"]);
+    drop(world);
+    rig.server.add(
+        json!({"address": "air/t8", "state": "live", "cwd": "/Users/d/web",
+        "labels": {"zen.place": "right:t1", "zen.tab": "00000000-0000-0000-0000-0000000000B1"}}),
+    );
+    rig.ok("pane.place", json!({"pane": "air/t8"}));
+    let view = rig.view();
+    let workspaces = view["windows"][0]["workspaces"].as_array().unwrap();
+    assert_eq!(workspaces[0].get("machine"), None);
+    assert_eq!(workspaces[1]["machine"], "air");
+    let addresses: Vec<&Value> = workspaces[1]["tabs"][0]["panes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|pane| &pane["address"])
+        .collect();
+    assert_eq!(
+        addresses,
+        [&json!("air/t1"), &json!("air/t8"), &Value::Null]
+    );
+    let opened = rig.ok("workspace.open", json!({"workspace": "web"}));
+    assert_eq!(opened["workspace"]["machine"], "air");
+    let world = rig.world.lock().unwrap();
+    let layout = serde_json::to_string(&world.shell.workspaces_of(Some("core-air"))).unwrap();
+    let own = String::from_utf8(world.shell.snapshot().encode().unwrap()).unwrap();
+    assert!(layout.contains("\"air/t8\"") && layout.contains("\"air/t1\""));
+    for named in ["Air", "Desk"] {
+        assert!(!layout.contains(named) && !own.contains(named));
+        assert!(!view.to_string().contains(named));
+    }
+    assert_eq!(
+        world
+            .shell
+            .machine_of(world.shell.pane_at("air/t1").unwrap())
+            .unwrap()
+            .name,
+        "air"
+    );
+}
+
 fn rig_with_an_agent() -> Rig {
     let rig = Rig::new();
     rig.server.terminals.lock().unwrap()[0]["status"] =
