@@ -27,7 +27,7 @@ final class ToolFloatProbeTests {
 
     private static func float(_ id: String, requiresGitRepo: Bool) -> ToolFloat {
         ToolFloat(
-            id: id, order: 0, title: id, icon: ToolFloatParser.defaultIcon, command: id, dir: nil,
+            id: id, order: 0, title: id, icon: ToolFloatConfig.defaultIcon, command: id, dir: nil,
             widthFraction: 0.85, heightFraction: 0.85, requiresGitRepo: requiresGitRepo, persist: .ephemeral,
             toggle: Chord(command: true, shift: true, key: "j"))
     }

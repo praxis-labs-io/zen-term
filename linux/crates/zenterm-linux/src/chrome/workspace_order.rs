@@ -204,7 +204,9 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chrome::state::Effect;
+    use crate::chrome::{
+        attention::AttentionTracker, names::Names, state::Effect, terminals::TerminalReports,
+    };
     use zenterm_core::{
         commands::CommandId as C, keymap::KeyAction as Action, layout::LayoutDocument,
         panes::PaneRect,
@@ -252,17 +254,21 @@ mod tests {
         run(shell, Action::Command(C::NewWorkspace))
     }
     fn select(shell: &mut Shell, name: &str) {
-        let at = (0..shell.spaces.len()).find(|&i| shell.spaces[i].title(i) == name);
+        let at = (0..shell.spaces.len()).find(|&i| title(shell, i) == name);
         shell.selected = at.unwrap()
     }
     fn outline(shell: &Shell) -> Vec<(String, Vec<String>)> {
         let sections = shell.sections().into_iter();
         sections
             .map(|section| {
-                let rows = section.rows.iter().map(|&i| shell.spaces[i].title(i));
+                let rows = section.rows.iter().map(|&i| title(shell, i));
                 (section.name().to_string(), rows.collect())
             })
             .collect()
+    }
+    fn title(shell: &Shell, index: usize) -> String {
+        let (reports, attention) = (TerminalReports::default(), AttentionTracker::default());
+        Names::new(&reports, &attention).workspace(&shell.spaces[index])
     }
     fn names(rows: &[&str]) -> Vec<String> {
         rows.iter().map(|row| row.to_string()).collect()
@@ -279,16 +285,13 @@ mod tests {
         assert_eq!(
             outline(&shell),
             [
-                (
-                    "This Machine".into(),
-                    names(&["notes", "site", "Workspace 3"])
-                ),
+                ("This Machine".into(), names(&["notes", "site", "work"])),
                 ("air".into(), names(&["film", "web"])),
             ]
         );
         let flat: Vec<usize> = shell.sections().into_iter().flat_map(|s| s.rows).collect();
         assert_eq!(flat, shell.visible());
-        assert_eq!(shell.space().title(shell.selected), "Workspace 3");
+        assert_eq!(title(&shell, shell.selected), "work");
         assert!(shell.space().machine.is_none());
     }
 
@@ -298,7 +301,7 @@ mod tests {
         let mut copy = workspace("copy");
         copy.key = shell.spaces[0].workspace.key;
         let at = shell.add_workspace(copy);
-        assert_eq!(shell.spaces[at].title(at), "copy");
+        assert_eq!(title(&shell, at), "copy");
     }
 
     #[test]
@@ -314,7 +317,7 @@ mod tests {
                 ("air".into(), names(&["film", "web"])),
             ]
         );
-        assert_eq!(shell.space().title(shell.selected), "site");
+        assert_eq!(title(&shell, shell.selected), "site");
     }
 
     #[test]
@@ -339,10 +342,10 @@ mod tests {
         select(&mut shell, "notes");
         assert_eq!(run(&mut shell, Action::SelectMachine(3)), Effect::Render);
         assert_eq!(shell.filter, MachineFilter::Peer("core-book".into()));
-        assert_eq!(shell.space().title(shell.selected), "notes");
+        assert_eq!(title(&shell, shell.selected), "notes");
         shell.show_selected();
         assert_eq!(run(&mut shell, Action::Command(C::NewTab)), Effect::Render);
-        assert_eq!(shell.space().title(shell.selected), "notes");
+        assert_eq!(title(&shell, shell.selected), "notes");
         assert_eq!(shell.space().tabs.order().len(), 2);
         assert_eq!(shell.filter, MachineFilter::Peer("core-book".into()));
         assert_eq!(new_workspace(&mut shell), Effect::Render);
@@ -363,7 +366,7 @@ mod tests {
         shell.list_machines(vec![listed("air", true), listed("book", true)]);
         select(&mut shell, "notes");
         run(&mut shell, Action::SelectMachine(3));
-        let film = (0..shell.spaces.len()).find(|&i| shell.spaces[i].title(i) == "film");
+        let film = (0..shell.spaces.len()).find(|&i| title(&shell, i) == "film");
         let film = shell.spaces[film.unwrap()].active();
         let pane = shell
             .spaces
@@ -377,7 +380,7 @@ mod tests {
         shell.reconcile(Some(machine("book")), vec![workspace("draft")]);
         shell.show_selected();
         assert_eq!(shell.filter, MachineFilter::Peer("core-book".into()));
-        assert_eq!(shell.space().title(shell.selected), "draft");
+        assert_eq!(title(&shell, shell.selected), "draft");
     }
 
     #[test]

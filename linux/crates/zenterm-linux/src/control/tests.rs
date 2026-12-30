@@ -1,8 +1,14 @@
+use super::floats::ParentFailure;
 use super::handler::{Handler, Main, Server, Tokens, pane_run};
 use super::read_line;
 use super::scene::{Binding, Change, Scene};
 use super::socket::{self, SocketChoice};
-use crate::chrome::state::{Machine, Shell};
+use crate::chrome::{
+    attention::AttentionTracker,
+    names::Names,
+    state::{Machine, Shell},
+    terminals::TerminalReports,
+};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -134,6 +140,8 @@ struct FakeServer {
     terminals: Mutex<Vec<Value>>,
     runs: Mutex<Vec<RunRequest>>,
     kills: Mutex<Vec<String>>,
+    lifetimes: Mutex<Vec<(String, bool)>>,
+    refuse_lifetimes: Mutex<Option<ParentFailure>>,
 }
 
 impl FakeServer {
@@ -166,6 +174,16 @@ impl Server for Arc<FakeServer> {
         self.kills.lock().unwrap().push(address.to_string());
         Ok(())
     }
+    fn end_with_parent(&self, address: &str, ends: bool) -> Result<(), ParentFailure> {
+        if let Some(failure) = self.refuse_lifetimes.lock().unwrap().clone() {
+            return Err(failure);
+        }
+        self.lifetimes
+            .lock()
+            .unwrap()
+            .push((address.to_string(), ends));
+        Ok(())
+    }
 }
 
 struct World {
@@ -184,9 +202,11 @@ impl Main for FakeMain {
     ) -> Result<R, ControlError> {
         let mut world = self.0.lock().unwrap();
         let World { shell, bound, .. } = &mut *world;
+        let (reports, attention) = (TerminalReports::default(), AttentionTracker::default());
         let mut scene = Scene {
             shell,
             bound,
+            names: Names::new(&reports, &attention),
             size: (1200., 800.),
             changes: vec![],
         };
@@ -255,6 +275,13 @@ impl Rig {
         let reply: Value = serde_json::from_slice(&self.handler.respond(line.as_bytes())).unwrap();
         assert_eq!(reply["id"], self.next);
         reply
+    }
+
+    fn send_as(&mut self, pane: i64, cmd: &str, args: Value) -> Value {
+        self.next += 1;
+        let line = json!({"v": 1, "id": self.next, "cmd": cmd, "args": args,
+            "caller": {"pane": pane, "cwd": "/work"}});
+        serde_json::from_slice(&self.handler.respond(line.to_string().as_bytes())).unwrap()
     }
 
     fn ok(&mut self, cmd: &str, args: Value) -> Value {
@@ -365,7 +392,7 @@ fn a_placed_tab_and_split_show_where_their_labels_ask() {
     assert_eq!(tabs(&rig.view()).len(), 2);
 
     rig.ok("pane.can_split", json!({"pane": "t1", "dir": "right"}));
-    let started = json!({"zen.place": "right:t1", "zen.parent": "31", "zen.name": "index"});
+    let started = json!({"zen.place": "right:t1", "zen.parent": "t7", "zen.name": "index"});
     rig.zen_terminal("t8", 32, started);
     assert_eq!(
         rig.ok("pane.place", json!({"pane": "t8", "focus": true})),
@@ -834,4 +861,216 @@ fn display_names_leave_addresses_zen_answers_and_the_layout_on_the_servers_names
             .name,
         "air"
     );
+}
+
+fn rig_with_an_agent() -> Rig {
+    let rig = Rig::new();
+    rig.server.terminals.lock().unwrap()[0]["status"] =
+        json!({"state": "working", "app": "claude"});
+    rig
+}
+
+fn place_float(rig: &mut Rig) {
+    let key = tabs(&rig.view())[0]["key"].clone();
+    let labels =
+        json!({"zen.place": "float", "zen.tab": key, "zen.parent": "t1", "zen.name": "dev"});
+    rig.zen_terminal("t7", 31, labels);
+    assert_eq!(
+        rig.ok("pane.place", json!({"pane": "t7"})),
+        json!({"pane": 31})
+    );
+}
+
+fn listed(rig: &mut Rig, token: i64) -> Value {
+    let panes = tabs(&rig.view())[0]["panes"].as_array().unwrap().clone();
+    panes.into_iter().find(|p| p["token"] == token).unwrap()
+}
+
+fn outlives(rig: &Rig, token: i64) -> bool {
+    let world = rig.world.lock().unwrap();
+    let mut terminals = world.shell.page().terminals.values();
+    let held = terminals.find(|t| t.pane == Some(token)).unwrap();
+    held.record.as_ref().unwrap().outlives_parent
+}
+
+#[test]
+fn a_float_run_lands_hidden_in_its_agents_tab_and_lists_as_a_float() {
+    let mut rig = rig_with_an_agent();
+    let agent = listed(&mut rig, 1);
+    assert_eq!(agent["agent"]["state"], "working");
+    assert_eq!(agent["agent"]["name"], "claude");
+    place_float(&mut rig);
+    assert_eq!(tabs(&rig.view()).len(), 1);
+    let float = listed(&mut rig, 31);
+    assert_eq!(float["float"], true);
+    assert_eq!(float["name"], "dev");
+    assert_eq!(float["agent"], Value::Null);
+    let hidden = |rig: &Rig| rig.world.lock().unwrap().shell.page().floating.is_none();
+    assert!(hidden(&rig));
+    rig.ok("pane.focus", json!({"pane": 31}));
+    assert!(!hidden(&rig));
+    rig.ok("pane.close", json!({"pane": 31}));
+    assert_eq!(*rig.server.kills.lock().unwrap(), ["t7"]);
+    assert_eq!(tabs(&rig.view())[0]["panes"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn a_float_docks_once_its_server_lets_it_outlive_its_parent_and_moves_back() {
+    let mut rig = rig_with_an_agent();
+    place_float(&mut rig);
+    *rig.server.refuse_lifetimes.lock().unwrap() = Some(ParentFailure::Unsupported(None));
+    let old = rig.refused("pane.dock", json!({"pane": 31}));
+    assert_eq!(old["code"], "refused");
+    assert!(
+        old["message"]
+            .as_str()
+            .unwrap()
+            .contains("older than this app")
+    );
+    assert_eq!(listed(&mut rig, 31)["float"], true);
+    *rig.server.refuse_lifetimes.lock().unwrap() = None;
+    let docked = rig.ok("pane.dock", json!({"pane": 31}));
+    assert_eq!(
+        (&docked["pane"], &docked["address"]),
+        (&json!(31), &json!("t7"))
+    );
+    assert_eq!(docked["bounds"]["x"], 604);
+    assert_eq!(
+        *rig.server.lifetimes.lock().unwrap(),
+        [("t7".into(), false)]
+    );
+    assert!(outlives(&rig, 31));
+    assert_eq!(listed(&mut rig, 31)["float"], Value::Null);
+    assert_eq!(
+        rig.refused("pane.dock", json!({"pane": 31}))["code"],
+        "bad_request"
+    );
+    let alone = rig.refused("pane.move", json!({"pane": 1, "float": true}));
+    assert!(
+        alone["message"]
+            .as_str()
+            .unwrap()
+            .contains("No agent started this pane")
+    );
+    rig.ok("pane.move", json!({"pane": 31, "float": true}));
+    assert_eq!(rig.server.lifetimes.lock().unwrap()[1], ("t7".into(), true));
+    assert!(!outlives(&rig, 31));
+    assert_eq!(listed(&mut rig, 31)["float"], true);
+    rig.ok("pane.dock", json!({"pane": 31}));
+    rig.server.terminals.lock().unwrap()[0]["status"] = Value::Null;
+    let ended = rig.refused("pane.move", json!({"pane": 31, "float": true}));
+    assert!(ended["message"].as_str().unwrap().contains("has ended"));
+    assert!(outlives(&rig, 31));
+}
+
+#[test]
+fn a_float_joins_its_tab_only_on_the_machine_it_runs_on() {
+    let mut rig = rig_with_a_peer();
+    let own = tabs(&rig.view())[0]["key"].clone();
+    let labels = json!({"zen.place": "float", "zen.tab": own, "zen.parent": "t1"});
+    rig.zen_terminal("air/t8", 41, labels);
+    rig.ok("pane.place", json!({"pane": "air/t8"}));
+    let floats = |rig: &Rig| {
+        let world = rig.world.lock().unwrap();
+        let pages = world.shell.spaces.iter().flat_map(|s| s.pages.values());
+        pages.map(|page| page.float_panes().count()).sum::<usize>()
+    };
+    assert_eq!(floats(&rig), 0);
+    assert_eq!(tabs(&rig.view()).len(), 2);
+}
+
+#[test]
+fn a_pane_on_another_machine_whose_label_a_pane_here_holds_takes_a_new_token_so_commands_find_one_pane()
+ {
+    let mut rig = rig_with_a_peer();
+    place_float(&mut rig);
+    let tokens = Tokens::default();
+    {
+        let mut world = rig.world.lock().unwrap();
+        let held: Vec<i64> = world
+            .bound
+            .values()
+            .map(|b| b.token)
+            .chain([1, 31])
+            .collect();
+        let token = tokens.claim(Some(1), held);
+        assert_ne!(token, 1);
+        let peer = world.shell.pane_at("air/t1").unwrap();
+        let address = Some("air/t1".into());
+        world.bound.insert(peer, Binding { token, address });
+    }
+    let renamed = rig.send_as(1, "tab.rename", json!({"title": "x"}));
+    assert_eq!(renamed["ok"], true, "{renamed}");
+    rig.ok("pane.focus", json!({"pane": 1}));
+    assert_eq!(rig.ok("pane.dock", json!({"pane": 31}))["pane"], 31);
+}
+
+fn agent_whose_label_is_not_its_token() -> Rig {
+    let mut rig = rig_with_an_agent();
+    rig.server.terminals.lock().unwrap()[0]["labels"]["zen.pane"] = json!("5");
+    place_float(&mut rig);
+    rig
+}
+
+#[test]
+fn a_docked_helper_moves_back_to_a_float_while_its_agent_runs_when_the_agents_token_was_minted_again()
+ {
+    let mut rig = agent_whose_label_is_not_its_token();
+    rig.ok("pane.dock", json!({"pane": 31}));
+    rig.ok("pane.move", json!({"pane": 31, "float": true}));
+    assert_eq!(listed(&mut rig, 31)["float"], true);
+}
+
+#[test]
+fn an_agent_closes_its_busy_helper_without_a_refusal_when_its_token_was_minted_again() {
+    let mut rig = agent_whose_label_is_not_its_token();
+    let busy = json!({"pid": 91, "name": "vite", "shell": false});
+    rig.server
+        .terminals
+        .lock()
+        .unwrap()
+        .iter_mut()
+        .find(|t| t["address"] == "t7")
+        .unwrap()["foreground"] = busy;
+    assert_eq!(
+        rig.refused("pane.close", json!({"pane": 31}))["code"],
+        "refused"
+    );
+    let closed = rig.send_as(1, "pane.close", json!({"pane": 31}));
+    assert_eq!(closed["ok"], true, "{closed}");
+    assert_eq!(*rig.server.kills.lock().unwrap(), ["t7"]);
+}
+
+#[test]
+fn an_agent_here_closing_a_busy_pane_on_another_machine_whose_parent_has_its_number_is_refused() {
+    let mut rig = rig_with_a_peer();
+    rig.server.add(
+        json!({"address": "air/t1", "state": "live", "labels": {"zen.pane": "40"},
+        "foreground": {"pid": 92, "name": "vite", "shell": false}}),
+    );
+    {
+        let mut world = rig.world.lock().unwrap();
+        let peer = world.shell.pane_at("air/t1").unwrap();
+        let record = zenterm_core::layout::Record {
+            name: None,
+            parent: Some(1),
+            outlives_parent: false,
+        };
+        for page in world
+            .shell
+            .spaces
+            .iter_mut()
+            .flat_map(|space| space.pages.values_mut())
+        {
+            if let Some(terminal) = page.terminals.get_mut(&peer) {
+                terminal.record = Some(record.clone())
+            }
+        }
+        let address = Some("air/t1".into());
+        world.bound.insert(peer, Binding { token: 40, address });
+    }
+    let closed = rig.send_as(1, "pane.close", json!({"pane": 40}));
+    assert_eq!(closed["ok"], false, "{closed}");
+    assert_eq!(closed["error"]["code"], "refused");
+    assert!(rig.server.kills.lock().unwrap().is_empty());
 }

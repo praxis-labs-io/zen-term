@@ -1,7 +1,8 @@
 // The command palette, workspace picker and agent picker: one card over the window, the rows each lists, and how a query ranks them.
 
 use super::{
-    attention::{AgentState, AttentionTracker},
+    attention::AgentState,
+    names::Names,
     sidebar,
     state::Shell,
     window::{self, Window},
@@ -13,11 +14,14 @@ use zenterm_core::{
     commands::CommandId as C,
     keymap::{KeyAction, KeyChord, Keymap, SCRATCH_FLOAT_ID},
     theme::{ZEN_INK_NAME, ZEN_PAPER_NAME},
-    tokens::{Modal, Spacing},
+    tokens::{Height, Modal, Spacing},
 };
 
-// Taller than the Mac's `PaletteOverlay.maxListHeight` of 320.
-const LIST_HEIGHT: i32 = 360;
+// The Mac's `PaletteOverlay.maxListHeight` and `emptyListHeight`, from the search row's line to the card's edge.
+const MAX_LIST_HEIGHT: i32 = 320;
+const EMPTY_LIST_HEIGHT: i32 = Height::XL;
+// The search row's bottom margin and the card's padding, above and below the list.
+const LIST_INSETS: i32 = 2 * Spacing::S4;
 // The least room the card leaves on each side of a narrow window.
 const INSET: i32 = Spacing::S16;
 
@@ -331,7 +335,8 @@ pub fn commands(shell: &Shell) -> Vec<Item> {
 }
 
 /// Every workspace on every machine, in the sidebar's order, with its tab count and the state its agents show.
-pub fn workspaces(shell: &Shell, attention: &AttentionTracker) -> Vec<Item> {
+pub fn workspaces(shell: &Shell, names: &Names) -> Vec<Item> {
+    let attention = names.attention;
     let peers = shell.spaces.iter().any(|space| space.machine.is_some());
     shell
         .spaces
@@ -339,7 +344,7 @@ pub fn workspaces(shell: &Shell, attention: &AttentionTracker) -> Vec<Item> {
         .enumerate()
         .map(|(index, space)| {
             let key = space.workspace.key.to_string();
-            let mut item = Item::new(space.title(index), Target::Workspace(key));
+            let mut item = Item::new(names.workspace(space), Target::Workspace(key));
             let machine = space.machine.as_ref().map(|m| m.name.clone());
             if peers {
                 item.section = default_title(machine.as_deref()).into()
@@ -377,11 +382,12 @@ fn state_word(state: AgentState) -> &'static str {
 
 /// Every pane an agent reports from, on every machine: blocked first, then done, then working, then idle, each in
 /// the sidebar's order.
-pub fn agents(shell: &Shell, attention: &AttentionTracker) -> Vec<Item> {
+pub fn agents(shell: &Shell, names: &Names) -> Vec<Item> {
+    let attention = names.attention;
     let mut items = vec![];
     let named = shell.sections().len() > 1;
-    for (index, space) in shell.spaces.iter().enumerate() {
-        let place = sidebar::place(shell, index, named);
+    for space in &shell.spaces {
+        let place = sidebar::place(shell, names, space, named);
         for tab in space.tabs.order() {
             let page = &space.pages[tab];
             let mut panes: Vec<i64> = page.terminals.keys().copied().collect();
@@ -534,11 +540,12 @@ impl Palette {
             .hscrollbar_policy(gtk4::PolicyType::Never)
             .vscrollbar_policy(gtk4::PolicyType::External)
             .propagate_natural_height(true)
-            .max_content_height(LIST_HEIGHT)
+            .max_content_height(MAX_LIST_HEIGHT - LIST_INSETS)
             .build();
         card.append(&scroller);
         let empty = gtk4::Label::new(None);
         empty.add_css_class("empty");
+        empty.set_height_request(EMPTY_LIST_HEIGHT - LIST_INSETS);
         card.append(&empty);
         Self {
             layer,
@@ -728,11 +735,12 @@ pub fn toggle(ui: &Rc<Window>, kind: Kind) {
     }
     let items = {
         let shell = ui.shell.borrow();
-        let attention = ui.attention.borrow();
+        let (terminals, attention) = (ui.terminals.borrow(), ui.attention.borrow());
+        let names = Names::new(&terminals, &attention);
         match kind {
             Kind::Commands => commands(&shell),
-            Kind::Workspaces => workspaces(&shell, &attention),
-            Kind::Agents => agents(&shell, &attention),
+            Kind::Workspaces => workspaces(&shell, &names),
+            Kind::Agents => agents(&shell, &names),
         }
     };
     let palette = &ui.palette;
@@ -838,8 +846,9 @@ pub fn passes(action: &KeyAction) -> bool {
 pub fn jump_to_waiting(ui: &Rc<Window>) {
     let next = {
         let shell = ui.shell.borrow();
-        let attention = ui.attention.borrow();
-        next_waiting(&agents(&shell, &attention), shell.page().focus)
+        let (terminals, attention) = (ui.terminals.borrow(), ui.attention.borrow());
+        let names = Names::new(&terminals, &attention);
+        next_waiting(&agents(&shell, &names), shell.page().focus)
     };
     if let Some(pane) = next {
         ui.reveal(pane)
@@ -850,8 +859,9 @@ pub fn jump_to_waiting(ui: &Rc<Window>) {
 mod tests {
     use super::*;
     use crate::chrome::{
-        attention::{Report, Update},
+        attention::{AttentionTracker, Report, Update},
         state::{Effect, Machine, Space},
+        terminals::TerminalReports,
     };
     use zenterm_core::{
         commands::LinuxParity,
@@ -943,7 +953,7 @@ mod tests {
         );
         let lines = ["toggle_command_palette=super+alt+space", "rename_tab=none"]
             .map(|line| KeybindLine::parse(line).unwrap());
-        let rebound = defaults.assemble(&lines, &[]).keymap;
+        let rebound = defaults.assemble(&[], &lines).keymap;
         assert_eq!(shortcut(&rebound, &palette), "Alt+Super+Space");
         assert_eq!(shortcut(&rebound, &KeyAction::Command(C::RenameTab)), "");
         let mut s = shell();
@@ -1050,7 +1060,7 @@ mod tests {
             .unwrap();
         let mut attention = AttentionTracker::default();
         attention.ingest(api_pane, report(AgentState::Blocked, "claude", ""), false);
-        let items = workspaces(&s, &attention);
+        let items = workspaces(&s, &Names::new(&TerminalReports::default(), &attention));
         let rows: Vec<_> = items
             .iter()
             .map(|i| {
@@ -1086,9 +1096,12 @@ mod tests {
         assert_eq!(session.detail(&items[0]), "This Machine · Current");
         assert_eq!(session.detail(&items[2]), "desk");
         assert!(
-            workspaces(&shell(), &attention)
-                .iter()
-                .all(|i| i.section.is_empty())
+            workspaces(
+                &shell(),
+                &Names::new(&TerminalReports::default(), &attention)
+            )
+            .iter()
+            .all(|i| i.section.is_empty())
         );
         assert_eq!(titles(&items, "desk"), ["Api", "Docs"]);
         assert_eq!(titles(&items, "do"), ["Docs"]);
@@ -1125,12 +1138,12 @@ mod tests {
                 false,
             );
         }
-        let places: Vec<_> = agents(&s, &attention)
+        let places: Vec<_> = agents(&s, &Names::new(&TerminalReports::default(), &attention))
             .into_iter()
             .map(|i| i.detail)
             .collect();
-        assert_eq!(places, ["Workspace 1 · Desk", "Remote · Air"]);
-        let sections: Vec<_> = workspaces(&s, &attention)
+        assert_eq!(places, ["work · Desk", "Remote · Air"]);
+        let sections: Vec<_> = workspaces(&s, &Names::new(&TerminalReports::default(), &attention))
             .into_iter()
             .map(|i| i.section)
             .collect();
@@ -1171,7 +1184,7 @@ mod tests {
             false,
         );
         attention.ingest(panes[2], report(AgentState::Done, "pi", "Seen"), true);
-        let items = agents(&s, &attention);
+        let items = agents(&s, &Names::new(&TerminalReports::default(), &attention));
         let rows: Vec<_> = items
             .iter()
             .map(|i| {
@@ -1190,19 +1203,19 @@ mod tests {
                 (
                     "claude",
                     "Done",
-                    "Workspace 1 · This Machine",
+                    "work · This Machine",
                     Target::Pane(panes[1])
                 ),
                 (
                     "Refactor",
                     "Working",
-                    "Workspace 1 · This Machine",
+                    "work · This Machine",
                     Target::Pane(panes[0])
                 ),
                 (
                     "Seen",
                     "Idle",
-                    "Workspace 1 · This Machine",
+                    "work · This Machine",
                     Target::Pane(panes[2])
                 ),
             ]

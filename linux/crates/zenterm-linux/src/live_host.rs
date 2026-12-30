@@ -3,13 +3,16 @@
 use crate::chrome::{
     Window,
     attention::Update,
+    names::Names,
     pane_view::PaneHost,
     state::{Machine, Shell},
     store::{self, LayoutStore, LocalStore},
+    terminals,
     workspace_order::Listed,
 };
 use crate::control::{
     self, GtkMain, Listener, Stage,
+    floats::ParentFailure,
     handler::{Handler, Server, Tokens, pane_run},
     ops,
     scene::{Binding, Change, Scene},
@@ -26,14 +29,13 @@ use std::rc::{Rc, Weak};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 use zenterm_core::{
-    control::ViewServer,
+    control::{ControlArgs, ControlCommand, ControlRequest, PaneAddress, ViewServer},
     keymap::KeyAction,
     layout::{DOCUMENT_NAME, LayoutDocument, Terminal, Workspace},
 };
 use zenterm_ghostty::{Event, GhosttyWidget, SurfaceConfig};
 use zenterm_server_client::{
-    Notice, RunRequest, ServerClient, ServerError, ServerEvent, ServerLaunch, Stop,
-    resolve_executable,
+    Notice, RunRequest, ServerClient, ServerError, ServerLaunch, Stop, resolve_executable,
 };
 
 // How long the layout rests after a change before it is written.
@@ -149,6 +151,7 @@ impl Recording {
 
 struct Inner {
     client: ServerClient,
+    control: Arc<Handler<ClientServer, GtkMain>>,
     config: RefCell<SurfaceConfig>,
     socket: String,
     tokens: Arc<Tokens>,
@@ -218,13 +221,18 @@ impl Inner {
         mounted.address = Some(address.clone());
         mounted.host.bind(&address);
         drop(panes);
+        self.record(id, token, Some(address));
+    }
+
+    // Writes the pane's token, and the address it started at, into the layout.
+    fn record(self: &Rc<Self>, id: i64, token: i64, address: Option<String>) {
         if let Some(ui) = self.window()
             && let Ok(mut shell) = ui.shell.try_borrow_mut()
         {
             for space in &mut shell.spaces {
                 for page in space.pages.values_mut() {
                     if let Some(t) = page.terminals.get_mut(&id) {
-                        t.terminal = Some(address.clone());
+                        t.terminal = address.clone().or(t.terminal.take());
                         t.pane = Some(token);
                     }
                 }
@@ -452,13 +460,15 @@ impl PaneHost for LiveHost {
         let inner = &self.0;
         let config = inner.config.borrow().clone();
         let address = terminal.terminal.clone();
-        let token = address
-            .as_ref()
-            .and_then(|a| inner.labeled.get(a).copied())
-            .or(terminal.pane)
-            .filter(|t| !inner.panes.borrow().values().any(|m| m.token == *t))
-            .unwrap_or_else(|| inner.tokens.mint());
-        inner.tokens.observe(token);
+        let wanted = address.as_ref().and_then(|a| inner.labeled.get(a).copied());
+        let held: Vec<i64> = inner
+            .panes
+            .borrow()
+            .iter()
+            .filter(|(other, _)| **other != id)
+            .map(|(_, m)| m.token)
+            .collect();
+        let token = inner.tokens.claim(wanted.or(terminal.pane), held);
         let host = TerminalHost::pending(
             &inner.client,
             address.as_deref(),
@@ -474,6 +484,10 @@ impl PaneHost for LiveHost {
                 address: address.clone(),
             },
         );
+        if terminal.pane != Some(token) {
+            let inner = inner.clone();
+            glib::idle_add_local_once(move || inner.record(id, token, None));
+        }
         if let Some(page) = &terminal.page {
             let text = format!(
                 "{}\r\n\r\nThis pane shows a web page. ZenTerm for Linux does not draw pages yet.\r\n",
@@ -520,6 +534,35 @@ impl PaneHost for LiveHost {
             }
             _ => eprintln!("No terminal host for {}", action.token()),
         }
+    }
+
+    fn attach_unshown(&self, id: i64, width: i32, height: i32) {
+        if let Some(mounted) = self.0.panes.borrow().get(&id) {
+            mounted.host.attach_unshown(width, height)
+        }
+    }
+
+    fn dock(&self, id: i64) -> bool {
+        let Some(token) = self.0.panes.borrow().get(&id).map(|m| m.token) else {
+            return true;
+        };
+        let args = ControlArgs {
+            pane: Some(PaneAddress::Token(token)),
+            focus: Some(true),
+            ..ControlArgs::default()
+        };
+        let request = ControlRequest::new(0, ControlCommand::PaneDock, args, None);
+        let control = self.0.control.clone();
+        std::thread::spawn(move || {
+            if let Err(e) = control.handle(&request) {
+                on_gtk(move |inner| {
+                    if let Some(ui) = inner.window() {
+                        ui.dock_refused(e.message)
+                    }
+                })
+            }
+        });
+        true
     }
 
     fn rendered(&self, shell: &Shell) {
@@ -591,9 +634,11 @@ fn enter(ui: &Rc<Window>, inner: &Rc<Inner>, work: &mut dyn FnMut(&mut Scene)) {
     };
     let changes = {
         let mut shell = ui.shell.borrow_mut();
+        let (terminals, attention) = (ui.terminals.borrow(), ui.attention.borrow());
         let mut scene = Scene {
             shell: &mut shell,
             bound: &bound,
+            names: Names::new(&terminals, &attention),
             size,
             changes: vec![],
         };
@@ -656,6 +701,53 @@ impl Server for ClientServer {
             .kill(address, false)
             .map(drop)
             .map_err(|e| e.to_string())
+    }
+    fn end_with_parent(&self, address: &str, ends: bool) -> Result<(), ParentFailure> {
+        let method = if ends {
+            "terminal.end_with_parent"
+        } else {
+            "terminal.outlive_parent"
+        };
+        match self
+            .0
+            .call(method, serde_json::json!({"terminal": address}))
+        {
+            Ok(_) => (),
+            Err(ServerError::Refused { kind, .. })
+                if kind == "unknown_method" || kind == "needs_update" =>
+            {
+                let machine = address.split_once('/').map(|(m, _)| m.to_string());
+                return Err(ParentFailure::Unsupported(machine));
+            }
+            Err(error) if may_have_run(&error, address) => {
+                let record = self.terminal(address).ok();
+                let ends_now = record.and_then(|r| r["die_with_parent"].as_bool());
+                if ends_now != Some(ends) {
+                    return Err(ParentFailure::Unconfirmed);
+                }
+            }
+            Err(error) => return Err(ParentFailure::Failed(error.to_string())),
+        }
+        let label = if ends { "" } else { "true" };
+        let labels = serde_json::json!({"zen.outlive-parent": label});
+        let relabel = serde_json::json!({"terminal": address, "labels": labels});
+        if let Err(e) = self.0.call("terminal.label", relabel) {
+            eprintln!("labels of {address} not set: {e}")
+        }
+        Ok(())
+    }
+}
+
+// The Mac's `ParentCall.mayHaveRun`: a lost line, a timeout or a cancel, and an added machine's `unavailable`.
+fn may_have_run(error: &ServerError, address: &str) -> bool {
+    match error {
+        ServerError::TimedOut { .. }
+        | ServerError::Disconnected
+        | ServerError::Closed
+        | ServerError::MalformedReply(_) => true,
+        ServerError::Refused { kind, .. } if kind == "cancelled" => true,
+        ServerError::Refused { kind, .. } if kind == "unavailable" => address.contains('/'),
+        _ => false,
     }
 }
 
@@ -895,7 +987,7 @@ pub fn run(options: Options) -> glib::ExitCode {
             session: options.session.clone(),
         },
     });
-    let mut accepting = Listener::start(listener, handler, uid);
+    let mut accepting = Listener::start(listener, handler.clone(), uid);
     let registered = client.clone();
     let relay = socket_path.clone();
     std::thread::spawn(move || {
@@ -940,6 +1032,7 @@ pub fn run(options: Options) -> glib::ExitCode {
         }
         let inner = Rc::new(Inner {
             client: viewed.clone(),
+            control: handler.clone(),
             config: RefCell::new(SurfaceConfig::default()),
             socket: socket_path.clone(),
             tokens: tokens.clone(),
@@ -995,13 +1088,11 @@ pub fn run(options: Options) -> glib::ExitCode {
         for notice in event.notices(seen) {
             let _ = noticed.send(Job::Notice(notice));
         }
-        let updates = statuses(&event, &mut seen);
-        if !updates.is_empty() {
+        let facts = terminals::read(&event, &mut seen);
+        if !facts.is_empty() {
             on_gtk(move |inner| {
                 if let Some(ui) = inner.window() {
-                    for (address, update) in updates {
-                        ui.server_status(&address, update)
-                    }
+                    ui.server_facts(facts)
                 }
             })
         }
@@ -1023,68 +1114,14 @@ pub fn run(options: Options) -> glib::ExitCode {
     }
 }
 
-fn report(status: &Value) -> Option<Update> {
-    let text = |key: &str| status[key].as_str().unwrap_or_default();
-    match status["state"].as_str() {
-        Some(state) => Update::server(state, text("app"), text("msg"), text("title")),
-        None => Some(Update::Clear),
-    }
-}
-
-fn snapshot(params: &Value, seen: &mut u64) -> Vec<(String, Update)> {
-    *seen = params["seq"].as_u64().unwrap_or(0);
-    params["terminals"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|t| t["state"] == "live")
-        .filter_map(|t| Some((t["address"].as_str()?.to_string(), report(&t["status"])?)))
-        .collect()
-}
-
-fn statuses(event: &ServerEvent, seen: &mut u64) -> Vec<(String, Update)> {
-    let message = match event {
-        ServerEvent::Snapshot(params) => return snapshot(params, seen),
-        ServerEvent::Event(message) => message,
-        ServerEvent::Disconnected | ServerEvent::Stopped => return vec![],
-    };
-    let params = &message["params"];
-    match message["method"].as_str() {
-        Some("missed") => return snapshot(params, seen),
-        Some("event") => (),
-        _ => return vec![],
-    }
-    if params["seq"].as_u64().unwrap_or(u64::MAX) <= *seen {
-        return vec![];
-    }
-    let Some(address) = params["terminal"].as_str() else {
-        return vec![];
-    };
-    let data = &params["data"];
-    let update = match params["type"].as_str() {
-        Some("status" | "created" | "restarted") => report(&data["status"]),
-        Some("lost" | "finished" | "removed") => Some(Update::Clear),
-        _ => None,
-    };
-    update
-        .map(|u| (address.to_string(), u))
-        .into_iter()
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Job, Listed, Machine, Recording, ServerEvent, Shell, Shown, Update, statuses};
+    use super::{Job, Listed, Machine, Recording, Shell, Shown};
     use serde_json::json;
     use std::collections::HashMap;
     use std::sync::mpsc;
     use zenterm_core::layout::{LayoutDocument, Workspace};
     use zenterm_core::{commands::CommandId, keymap::KeyAction, panes::PaneRect};
-
-    fn event(seq: u64, kind: &str, data: serde_json::Value) -> ServerEvent {
-        ServerEvent::Event(json!({"jsonrpc": "2.0", "method": "event",
-            "params": {"seq": seq, "terminal": "t1", "type": kind, "data": data}}))
-    }
 
     fn peer_workspace(name: &str) -> Workspace {
         serde_json::from_value(json!({"key": "00000000-0000-0000-0000-0000000000A1", "folder": "/Users/d/web",
@@ -1275,58 +1312,5 @@ mod tests {
         let back = shown(Some(vec![peer_workspace("web")]), 0);
         assert_eq!(recording.take(&mut shell, back), Some(vec![]));
         assert_eq!(shell.spaces.len(), 2);
-    }
-
-    #[test]
-    fn server_events_become_agent_status_updates() {
-        let mut seen = 0;
-        let snapshot = ServerEvent::Snapshot(json!({"seq": 5, "terminals": [
-            {"address": "t1", "state": "live", "status": {"state": "working", "app": "claude", "msg": "m", "title": "t"}},
-            {"address": "t2", "state": "live"},
-            {"address": "t3", "state": "finished", "status": {"state": "done"}},
-            {"address": "t4", "state": "live", "status": {"state": "paused"}},
-        ]}));
-        assert_eq!(
-            statuses(&snapshot, &mut seen),
-            [
-                (
-                    "t1".into(),
-                    Update::server("working", "claude", "m", "t").unwrap()
-                ),
-                ("t2".into(), Update::Clear),
-            ]
-        );
-        let stale = event(5, "status", json!({"status": {"state": "done"}}));
-        assert!(statuses(&stale, &mut seen).is_empty());
-        let blocked = event(
-            6,
-            "status",
-            json!({"status": {"state": "blocked", "app": "codex", "msg": "Approve?"}}),
-        );
-        assert_eq!(
-            statuses(&blocked, &mut seen),
-            [(
-                "t1".into(),
-                Update::server("blocked", "codex", "Approve?", "").unwrap()
-            )]
-        );
-        let cleared = event(7, "status", json!({"status": null}));
-        assert_eq!(
-            statuses(&cleared, &mut seen),
-            [("t1".into(), Update::Clear)]
-        );
-        let gone = event(8, "finished", json!({}));
-        assert_eq!(statuses(&gone, &mut seen), [("t1".into(), Update::Clear)]);
-        assert!(statuses(&event(9, "labels", json!({})), &mut seen).is_empty());
-        let missed = ServerEvent::Event(
-            json!({"method": "missed", "params": {"seq": 20, "terminals": [
-            {"address": "t1", "state": "live", "status": {"state": "done"}}]}}),
-        );
-        assert_eq!(
-            statuses(&missed, &mut seen),
-            [("t1".into(), Update::server("done", "", "", "").unwrap())]
-        );
-        assert!(statuses(&event(20, "finished", json!({})), &mut seen).is_empty());
-        assert!(statuses(&ServerEvent::Disconnected, &mut seen).is_empty());
     }
 }

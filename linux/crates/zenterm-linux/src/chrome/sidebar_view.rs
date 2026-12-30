@@ -83,6 +83,8 @@ impl Window {
         self.rail.append(&scroll(&list, false));
         let mut rows = self.rows.borrow_mut();
         rows.clear();
+        let mut row_names = self.row_names.borrow_mut();
+        row_names.clear();
         let mut at = 0;
         for listed in &sections {
             if grouped {
@@ -102,7 +104,7 @@ impl Window {
             }
             for &i in &listed.rows {
                 let space = &s.spaces[i];
-                let name = space.title(i);
+                let name = self.named(|names| names.workspace(space));
                 let row = button(self, "", &name, move |ui| {
                     let mut shell = ui.shell.borrow_mut();
                     shell.selected = i;
@@ -113,7 +115,9 @@ impl Window {
                 row.add_css_class("row");
                 let content = gtk4::Box::new(Horizontal, Spacing::S8);
                 content.append(&gtk4::Image::from_icon_name("zen-folder-symbolic"));
-                content.append(&caption(&name));
+                let label = caption(&name);
+                content.append(&label);
+                row_names.push((i, row.clone(), label));
                 let dot = dot();
                 content.append(&dot);
                 let count = gtk4::Label::new(Some(&space.tabs.order().len().to_string()));
@@ -141,7 +145,7 @@ impl Window {
             before.remove(&self.agent_list)
         }
         list.append(&self.agent_list);
-        let agents = sidebar::agents(s, &self.attention.borrow());
+        let agents = self.named(|names| sidebar::agents(s, names));
         self.draw_agents(agents, s.sidebar_cursor, rows.len());
     }
 
@@ -150,7 +154,7 @@ impl Window {
         let Ok(shell) = self.shell.try_borrow() else {
             return;
         };
-        let agents = sidebar::agents(&shell, &self.attention.borrow());
+        let agents = self.named(|names| sidebar::agents(&shell, names));
         if *self.agents.borrow() == agents {
             return;
         }
@@ -193,14 +197,18 @@ impl Window {
         let last = (above + agents.len()).saturating_sub(1);
         for (at, agent) in agents.iter().enumerate() {
             let pane = agent.pane;
-            let brand = self.brand_of(pane, &agent.app);
-            let name = if agent.title.is_empty() {
-                brand.name
+            let (brand, titled) = if agent.float {
+                self.float_row(pane)
             } else {
-                agent.title.as_str()
+                (self.brand_of(pane, &agent.app), None)
+            };
+            let name = match &titled {
+                Some(title) if agent.title.is_empty() => title.as_str(),
+                _ if agent.title.is_empty() => brand.name,
+                _ => agent.title.as_str(),
             };
             let row = button(self, "", &format!("{}: {name}", brand.name), move |ui| {
-                ui.reveal(pane)
+                ui.toggle_row(pane)
             });
             row.add_css_class("row");
             row.add_css_class("agent");

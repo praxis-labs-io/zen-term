@@ -1,7 +1,8 @@
 // The sidebar's machine tiles, Agents list and keyboard cursor, as plain data the window draws.
 
 use super::{
-    attention::{AgentState, AttentionTracker},
+    attention::AgentState,
+    names::Names,
     state::{Shell, Space},
 };
 use std::collections::{HashMap, HashSet};
@@ -126,7 +127,12 @@ impl Shell {
                 match entries.get(cursor) {
                     Some(&Entry::Workspace(index)) => self.selected = index,
                     Some(&Entry::Agent(pane)) => {
-                        self.reveal(pane);
+                        let page = self.page_mut();
+                        if page.is_float(pane) && page.floating == Some(pane) {
+                            page.hide(pane)
+                        } else {
+                            self.reveal(pane);
+                        }
                     }
                     None => (),
                 }
@@ -145,6 +151,9 @@ pub struct AgentRow {
     pub title: String,
     /// The workspace the agent runs in, and its machine's shown name once the list holds a second machine.
     pub place: String,
+    /// A float pane no agent runs in, listed under its agent while it is open since its row is the way to show it. It
+    /// has no state.
+    pub float: bool,
 }
 
 /// How urgent an agent in `state` is: 0 for one that waits on a person, then done, working and idle.
@@ -157,26 +166,26 @@ pub fn rank(state: AgentState) -> u8 {
     }
 }
 
-/// Where an agent in workspace `index` runs: the workspace, and with `named` its machine's shown name, as the Mac's
+/// Where an agent in `space` runs: the workspace, and with `named` its machine's shown name, as the Mac's
 /// `AgentGroups.placeTitle` does once a list holds a second machine.
-pub fn place(shell: &Shell, index: usize, named: bool) -> String {
-    let space = &shell.spaces[index];
+pub fn place(shell: &Shell, names: &Names, space: &Space, named: bool) -> String {
     if !named {
-        return space.title(index);
+        return names.workspace(space);
     }
     let machine = shell.machine_title(space.machine.as_ref());
-    format!("{} · {machine}", space.title(index))
+    format!("{} · {machine}", names.workspace(space))
 }
 
 /// The agents in the workspaces the machine filter lists: each with its helpers under it, the most urgent family
 /// first, blocked before done before working.
-pub fn agents(shell: &Shell, attention: &AttentionTracker) -> Vec<AgentRow> {
+pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
+    let attention = names.attention;
     let mut by_token = HashMap::new();
     let mut parent_token = HashMap::new();
     for space in &shell.spaces {
         let machine = space.machine.as_ref().map(|machine| machine.id.as_str());
         for (&pane, terminal) in space.pages.values().flat_map(|page| &page.terminals) {
-            if let Some(token) = terminal.pane {
+            if let Some(token) = super::floats::lineage_token(terminal, |a| names.label(a)) {
                 by_token.insert((machine, token), pane);
             }
             if let Some(parent) = terminal.record.as_ref().and_then(|record| record.parent) {
@@ -198,11 +207,12 @@ pub fn agents(shell: &Shell, attention: &AttentionTracker) -> Vec<AgentRow> {
         > 1;
     for index in shell.visible() {
         let space = &shell.spaces[index];
-        let place = place(shell, index, named);
+        let place = place(shell, names, space, named);
         for tab in space.tabs.order() {
             let page = &space.pages[tab];
             let mut panes = page.tree.root.leaf_ids();
             panes.extend(page.panels.iter().flatten());
+            panes.extend(page.float_panes());
             for pane in panes {
                 if let Some(report) = attention.report(pane) {
                     let detail = [&report.title, &report.message];
@@ -214,12 +224,28 @@ pub fn agents(shell: &Shell, attention: &AttentionTracker) -> Vec<AgentRow> {
                         app: report.app.clone(),
                         title: title.cloned().unwrap_or_default(),
                         place: place.clone(),
+                        float: false,
+                    })
+                } else if page.is_float(pane) {
+                    let record = page.terminals[&pane].record.as_ref();
+                    members.push(AgentRow {
+                        pane,
+                        level: 0,
+                        state: AgentState::Idle,
+                        app: String::new(),
+                        title: record.and_then(|r| r.name.clone()).unwrap_or_default(),
+                        place: place.clone(),
+                        float: true,
                     })
                 }
             }
         }
     }
-    let listed: HashSet<i64> = members.iter().map(|member| member.pane).collect();
+    let listed: HashSet<i64> = members
+        .iter()
+        .filter(|member| !member.float)
+        .map(|member| member.pane)
+        .collect();
     let starter = |pane: i64| {
         let mut seen = HashSet::from([pane]);
         let mut next = parent(pane);
@@ -239,7 +265,8 @@ pub fn agents(shell: &Shell, attention: &AttentionTracker) -> Vec<AgentRow> {
     for (at, member) in members.iter().enumerate() {
         match starter(member.pane) {
             Some(above) => helpers.entry(above).or_default().push(at),
-            None => roots.push(at),
+            None if !member.float => roots.push(at),
+            None => (),
         }
     }
     fn family(
@@ -307,13 +334,14 @@ pub enum Key {
 mod tests {
     use super::*;
     use crate::chrome::{
-        attention::{Report, Update},
+        attention::{AttentionTracker, Report, Update},
         state::{Effect, Machine, Slot},
+        terminals::TerminalReports,
     };
     use zenterm_core::{
         commands::CommandId as C,
         keymap::{KeyAction as Action, KeyChord, SCRATCH_FLOAT_ID},
-        layout::{LayoutDocument, Record, Workspace},
+        layout::{LayoutDocument, Record, Terminal, Workspace},
         panes::PaneRect,
     };
 
@@ -356,10 +384,13 @@ mod tests {
     }
     fn listed(shell: &Shell) -> Vec<String> {
         let visible = shell.visible().into_iter();
-        visible.map(|i| shell.spaces[i].title(i)).collect()
+        let (reports, attention) = (TerminalReports::default(), AttentionTracker::default());
+        let names = Names::new(&reports, &attention);
+        visible.map(|i| names.workspace(&shell.spaces[i])).collect()
     }
     fn selected(shell: &Shell) -> String {
-        shell.space().title(shell.selected)
+        Names::new(&TerminalReports::default(), &AttentionTracker::default())
+            .workspace(shell.space())
     }
     fn report(state: AgentState, app: &str, title: &str) -> Update {
         Update::Report(Report {
@@ -498,7 +529,7 @@ mod tests {
     #[test]
     fn agents_list_in_place_order_with_each_helper_under_its_starter() {
         let (shell, attention, [lead, helper, site, film]) = working_agents();
-        let rows = agents(&shell, &attention);
+        let rows = agents(&shell, &Names::new(&TerminalReports::default(), &attention));
         assert_eq!(shape(&rows), [(lead, 0), (helper, 1), (site, 0), (film, 0)]);
         assert_eq!(rows[0].title, "Find old notes");
         assert_eq!(rows[0].place, "notes · This Machine");
@@ -511,45 +542,60 @@ mod tests {
         let (mut shell, attention, _) = working_agents();
         shell.appearances.set_name(Some("core-air"), "Air");
         shell.appearances.set_name(None, "Desk");
-        let rows = agents(&shell, &attention);
+        let rows = agents(&shell, &Names::new(&TerminalReports::default(), &attention));
         assert_eq!(
             (rows[0].place.as_str(), rows[3].place.as_str()),
             ("notes · Desk", "film · Air")
         );
         shell.filter = MachineFilter::Peer("core-air".into());
-        assert_eq!(agents(&shell, &attention)[0].place, "film");
+        assert_eq!(
+            agents(&shell, &Names::new(&TerminalReports::default(), &attention))[0].place,
+            "film"
+        );
     }
 
     #[test]
     fn the_most_urgent_family_leads_blocked_then_done_then_working() {
         let (shell, mut attention, [lead, helper, site, film]) = working_agents();
         attention.ingest(film, report(AgentState::Done, "pi", ""), false);
-        let rows = agents(&shell, &attention);
+        let rows = agents(&shell, &Names::new(&TerminalReports::default(), &attention));
         assert_eq!(rows[0].pane, film);
         assert_eq!(rows[0].state, AgentState::Done);
         attention.ingest(helper, report(AgentState::Blocked, "claude", ""), false);
-        let rows = agents(&shell, &attention);
+        let rows = agents(&shell, &Names::new(&TerminalReports::default(), &attention));
         assert_eq!(shape(&rows), [(lead, 0), (helper, 1), (film, 0), (site, 0)]);
         attention.see(film);
-        let rows = agents(&shell, &attention);
+        let rows = agents(&shell, &Names::new(&TerminalReports::default(), &attention));
         assert_eq!(rows.last().unwrap().pane, film);
         assert_eq!(rows.last().unwrap().state, AgentState::Idle);
         attention.ingest(site, Update::Clear, false);
-        assert_eq!(agents(&shell, &attention).len(), 3);
+        assert_eq!(
+            agents(&shell, &Names::new(&TerminalReports::default(), &attention)).len(),
+            3
+        );
     }
 
     #[test]
     fn the_cursor_stays_on_its_agent_when_a_report_reorders_the_list() {
         let (shell, mut attention, [lead, _, site, film]) = working_agents();
-        let before = entries(&shell, &agents(&shell, &attention));
+        let before = entries(
+            &shell,
+            &agents(&shell, &Names::new(&TerminalReports::default(), &attention)),
+        );
         let cursor = before.iter().position(|e| *e == Entry::Agent(site));
         attention.ingest(film, report(AgentState::Blocked, "pi", ""), false);
-        let after = entries(&shell, &agents(&shell, &attention));
+        let after = entries(
+            &shell,
+            &agents(&shell, &Names::new(&TerminalReports::default(), &attention)),
+        );
         assert_eq!(after[5], Entry::Agent(film));
         let moved = follow(cursor.unwrap(), &before, &after);
         assert_eq!(after[moved], Entry::Agent(site));
         attention.ingest(site, Update::Clear, false);
-        let gone = entries(&shell, &agents(&shell, &attention));
+        let gone = entries(
+            &shell,
+            &agents(&shell, &Names::new(&TerminalReports::default(), &attention)),
+        );
         assert_eq!(follow(moved, &after, &gone), 7);
         assert_eq!(follow(0, &after, &gone), 0);
         assert_eq!(gone[6], Entry::Agent(lead));
@@ -565,7 +611,7 @@ mod tests {
             outlives_parent: false,
         });
         attention.ingest(film, report(AgentState::Working, "pi", ""), false);
-        let rows = agents(&shell, &attention);
+        let rows = agents(&shell, &Names::new(&TerminalReports::default(), &attention));
         assert!(rows.iter().any(|row| row.pane == film && row.level == 0));
     }
 
@@ -582,12 +628,59 @@ mod tests {
     fn the_agents_list_follows_the_machine_filter() {
         let (mut shell, attention, [lead, helper, _, film]) = working_agents();
         run(&mut shell, Action::SelectMachine(3));
-        assert_eq!(shape(&agents(&shell, &attention)), [(film, 0)]);
+        assert_eq!(
+            shape(&agents(
+                &shell,
+                &Names::new(&TerminalReports::default(), &attention)
+            )),
+            [(film, 0)]
+        );
         run(&mut shell, Action::SelectMachine(2));
-        assert!(agents(&shell, &attention).is_empty());
+        assert!(agents(&shell, &Names::new(&TerminalReports::default(), &attention)).is_empty());
         run(&mut shell, Action::SelectMachine(1));
-        assert_eq!(agents(&shell, &attention).len(), 3);
-        assert_eq!(agents(&shell, &attention)[..2].len(), [lead, helper].len());
+        assert_eq!(
+            agents(&shell, &Names::new(&TerminalReports::default(), &attention)).len(),
+            3
+        );
+        assert_eq!(
+            agents(&shell, &Names::new(&TerminalReports::default(), &attention))[..2].len(),
+            [lead, helper].len()
+        );
+    }
+
+    #[test]
+    fn a_float_lists_under_its_agent_without_a_state_and_its_row_shows_and_hides_it() {
+        let (mut shell, attention, _) = working_agents();
+        let float = shell.mint();
+        let held = Terminal {
+            record: Some(Record {
+                name: Some("dev".into()),
+                parent: Some(31),
+                outlives_parent: false,
+            }),
+            ..crate::chrome::state::terminal("/work")
+        };
+        shell.page_mut().add_float(float, held);
+        let reports = TerminalReports::default();
+        let names = Names::new(&reports, &attention);
+        let rows = agents(&shell, &names);
+        let row = rows.iter().find(|row| row.pane == float).unwrap();
+        assert!(row.float && row.level == 1 && row.state == AgentState::Idle);
+        assert_eq!(row.title, "dev");
+        assert_eq!(row.place, rows[0].place);
+        assert_eq!(row.place, "notes · This Machine");
+        assert_eq!(rows.iter().position(|row| row.pane == float), Some(2));
+        let entries = entries(&shell, &rows);
+        let at = entries.iter().position(|e| *e == Entry::Agent(float));
+        command(&mut shell, C::FocusSidebar);
+        shell.sidebar_cursor = at;
+        shell.sidebar_key(Key::Activate, &entries);
+        assert_eq!(shell.page().floating, Some(float));
+        command(&mut shell, C::FocusSidebar);
+        shell.sidebar_cursor = at;
+        shell.sidebar_key(Key::Activate, &entries);
+        assert_eq!(shell.page().floating, None);
+        assert!(shell.page().terminals.contains_key(&float));
     }
 
     #[test]
@@ -603,10 +696,10 @@ mod tests {
             outlives_parent: false,
         });
         attention.ingest(nested, report(AgentState::Working, "claude", ""), false);
-        let rows = agents(&shell, &attention);
+        let rows = agents(&shell, &Names::new(&TerminalReports::default(), &attention));
         assert_eq!(shape(&rows)[..3], [(lead, 0), (helper, 1), (nested, 2)]);
         attention.ingest(helper, Update::Clear, false);
-        let rows = agents(&shell, &attention);
+        let rows = agents(&shell, &Names::new(&TerminalReports::default(), &attention));
         assert_eq!(shape(&rows)[..2], [(lead, 0), (nested, 1)]);
         let page = shell.page_mut();
         page.terminals.get_mut(&lead).unwrap().record = Some(Record {
@@ -614,7 +707,7 @@ mod tests {
             parent: Some(32),
             outlives_parent: false,
         });
-        let rows = agents(&shell, &attention);
+        let rows = agents(&shell, &Names::new(&TerminalReports::default(), &attention));
         assert_eq!(rows.len(), 4);
         assert!(rows.iter().any(|row| row.pane == lead && row.level == 0));
     }
@@ -673,7 +766,7 @@ mod tests {
     #[test]
     fn the_cursor_moves_over_workspaces_then_agents_and_activating_jumps_there() {
         let (mut shell, attention, [lead, helper, site, film]) = working_agents();
-        let rows = agents(&shell, &attention);
+        let rows = agents(&shell, &Names::new(&TerminalReports::default(), &attention));
         let entries = entries(&shell, &rows);
         assert_eq!(entries.len(), 9);
         assert_eq!(entries[4], Entry::Workspace(4));
@@ -715,7 +808,7 @@ mod tests {
         command(&mut shell, C::NewTab);
         run(&mut shell, Action::SelectWorkspace(2));
         attention.ingest(scratch, report(AgentState::Blocked, "claude", ""), false);
-        let rows = agents(&shell, &attention);
+        let rows = agents(&shell, &Names::new(&TerminalReports::default(), &attention));
         assert_eq!(rows[0].pane, scratch);
         let entries = entries(&shell, &rows);
         command(&mut shell, C::FocusSidebar);
@@ -725,6 +818,9 @@ mod tests {
         shell.sidebar_key(Key::Activate, &entries);
         assert_eq!(selected(&shell), "notes");
         assert_eq!(shell.page().focus, scratch);
-        assert!(shell.page().shown[Slot::Scratch as usize]);
+        assert_eq!(
+            shell.page().floating,
+            shell.page().panels[Slot::Scratch as usize]
+        );
     }
 }

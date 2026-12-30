@@ -4,6 +4,7 @@
     <file preprocess="xml-stripblanks">zen-bot-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-close-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-command-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-dock-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-drawer-bottom-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-drawer-right-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-float-symbolic.svg</file>

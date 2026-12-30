@@ -1,3 +1,4 @@
+use super::floats::{self, ParentFailure};
 use super::ops::{self, Done, Terminals};
 use super::scene::{Facts, Scene, error};
 use serde_json::Value;
@@ -17,6 +18,9 @@ pub trait Server: Send + Sync {
     /// Starts a terminal and answers its address.
     fn run(&self, request: &RunRequest) -> Result<String, String>;
     fn kill(&self, address: &str) -> Result<(), String>;
+    /// Asks the terminal's server that the terminal at `address` end when its parent's program ends, or outlive it,
+    /// and labels it to match. A lost answer counts only when the terminal's record shows the change.
+    fn end_with_parent(&self, address: &str, ends: bool) -> Result<(), ParentFailure>;
 }
 
 type Work<R> = Box<dyn FnOnce(&mut Scene) -> R + Send>;
@@ -39,6 +43,19 @@ impl Tokens {
     pub fn observe(&self, token: i64) {
         let mut last = self.0.lock().unwrap();
         *last = (*last).max(token);
+    }
+    /// The token a pane that mounts takes: `wanted` unless a pane in `held` already has it, on any machine, as
+    /// commands look a token up across the whole app. Otherwise a new one.
+    pub fn claim(&self, wanted: Option<i64>, held: impl IntoIterator<Item = i64>) -> i64 {
+        let held: Vec<i64> = held.into_iter().collect();
+        for &token in &held {
+            self.observe(token)
+        }
+        let token = wanted
+            .filter(|token| !held.contains(token))
+            .unwrap_or_else(|| self.mint());
+        self.observe(token);
+        token
     }
 }
 
@@ -163,7 +180,9 @@ impl<S: Server, M: Main> Handler<S, M> {
             Cmd::PaneFocus => self.apply(req, facts, ops::pane_focus),
             Cmd::PaneClose => self.apply(req, facts, ops::pane_close),
             Cmd::PaneResize => self.apply(req, facts, ops::pane_resize),
+            Cmd::PaneMove if req.args.float == Some(true) => self.float_back(req, facts),
             Cmd::PaneMove => self.apply(req, facts, ops::pane_move),
+            Cmd::PaneDock => self.dock(req, facts),
             Cmd::PaneArrange => self.apply(req, facts, ops::pane_arrange),
             Cmd::Action => self.apply(req, facts, ops::action),
             Cmd::PanePlace => self.place(req, facts),
@@ -209,6 +228,79 @@ impl<S: Server, M: Main> Handler<S, M> {
             ops::place(sc, &address, &labels, cwd, token, focus, &facts)
         }))??;
         serde_json::to_value(PaneResult { pane }).map_err(|e| error(Code::Failed, e.to_string()))
+    }
+
+    // The server call runs before the float changes, so a refusal leaves it as it was. A float refused after it is set
+    // back to end with its parent, and one whose set-back failed is recorded as outliving it.
+    fn dock(&self, req: &ControlRequest, facts: Terminals) -> Result<Value, ControlError> {
+        let (asked, known) = (req.clone(), facts.clone());
+        let target = self
+            .main
+            .call(Box::new(move |sc| floats::dock_target(sc, &asked, &known)))??;
+        self.server
+            .end_with_parent(&target.address, false)
+            .map_err(floats::dock_failure)?;
+        let focus = req.args.focus == Some(true);
+        let docking = target.clone();
+        let late = match self
+            .main
+            .call(Box::new(move |sc| floats::dock(sc, &docking, focus)))?
+        {
+            Ok(done) => return Ok(done.value),
+            Err(late) => late,
+        };
+        if target.outlived {
+            return Err(late);
+        }
+        match self.server.end_with_parent(&target.address, true) {
+            Ok(()) => Err(late),
+            Err(failure) => {
+                let token = target.token;
+                self.main
+                    .call(Box::new(move |sc| floats::record_outlives(sc, token, true)))?;
+                if failure == ParentFailure::Unconfirmed {
+                    return Err(floats::dock_failure(failure));
+                }
+                let message = format!("{} The float now outlives its parent.", late.message);
+                Err(error(late.code, message))
+            }
+        }
+    }
+
+    // As dock, the other way: the pane ends with its parent before it moves, and a move refused after that call sets
+    // it back to outlive its parent when it did before.
+    fn float_back(&self, req: &ControlRequest, facts: Terminals) -> Result<Value, ControlError> {
+        let (asked, known) = (req.clone(), facts.clone());
+        let (target, _, _) = self
+            .main
+            .call(Box::new(move |sc| floats::float_target(sc, &asked, &known)))??;
+        let token = target.token;
+        self.server
+            .end_with_parent(&target.address, true)
+            .map_err(|failure| floats::float_failure(failure, token))?;
+        let (asked, known) = (req.clone(), facts);
+        let late = match self
+            .main
+            .call(Box::new(move |sc| floats::float_back(sc, &asked, &known)))?
+        {
+            Ok(done) => return Ok(done.value),
+            Err(late) => late,
+        };
+        if !target.outlived {
+            return Err(late);
+        }
+        let outlives = self.server.end_with_parent(&target.address, false);
+        let set_back = outlives.is_ok() || outlives == Err(ParentFailure::Unconfirmed);
+        self.main.call(Box::new(move |sc| {
+            floats::record_outlives(sc, token, set_back)
+        }))?;
+        match outlives {
+            Ok(()) | Err(ParentFailure::Unconfirmed) => Err(late),
+            Err(_) => {
+                let message = format!("{} The pane now ends with its parent.", late.message);
+                Err(error(late.code, message))
+            }
+        }
     }
 
     fn slot(&self, req: &ControlRequest, facts: Terminals) -> Result<Value, ControlError> {

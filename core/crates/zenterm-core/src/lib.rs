@@ -1,13 +1,16 @@
 pub mod commands;
 pub mod config;
+mod config_text;
 pub mod control;
 pub mod keymap;
 pub mod layout;
+pub mod naming;
 pub mod panes;
 pub mod storage;
 pub mod tabs;
 pub mod theme;
 pub mod tokens;
+pub mod tool_float;
 pub mod xdg;
 
 #[cfg(feature = "ffi")]

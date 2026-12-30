@@ -2,6 +2,9 @@ use super::{
     attention::{AgentState, AttentionTracker, Change, Signal, Update},
     css,
     dnd::{self, Payload},
+    floats::LineageKeys,
+    lineage::LiveAgents,
+    names::Names,
     notify::{DesktopNotifier, Notice, NotificationSink, Recorder},
     palette::{self, Kind, Palette},
     pane_view::{self, PaneHost, Preview},
@@ -9,6 +12,7 @@ use super::{
     split_view::{self, SplitView},
     state::{Effect, Shell, Slot},
     store::{self, LayoutStore, LocalStore},
+    terminals::{self, Fact, Status, TerminalReports},
 };
 use crate::machine_appearance::{self, MachineAppearances};
 use gtk4::{
@@ -21,7 +25,7 @@ use std::{
     collections::HashMap,
     rc::Rc,
 };
-use zenterm_core::tokens::{Height, Spacing, WindowMetrics};
+use zenterm_core::tokens::{ControlWidth, Height, Spacing, WindowMetrics};
 use zenterm_core::{
     commands::CommandId as C,
     config::TabBarPosition,
@@ -55,15 +59,20 @@ pub struct Window {
     pub(super) agent_rows: RefCell<Vec<gtk4::Button>>,
     pub(super) tiles: RefCell<Vec<gtk4::Button>>,
     chips: RefCell<Vec<(i64, gtk4::Image)>>,
+    tab_names: RefCell<Vec<(i64, gtk4::Button, gtk4::Label)>>,
+    pub(super) row_names: RefCell<Vec<(usize, gtk4::Button, gtk4::Label)>>,
     pub(super) rows: RefCell<Vec<gtk4::Button>>,
     pub(super) renaming: RefCell<Option<gtk4::Entry>>,
     body: gtk4::Box,
     tools: gtk4::Box,
     style: css::Style,
     pub attention: RefCell<AttentionTracker>,
+    pub live_agents: RefCell<LiveAgents>,
+    pub(super) lineage_keys: RefCell<LineageKeys>,
+    pub terminals: RefCell<TerminalReports>,
     pub drag: Cell<Option<Payload>>,
     pub(super) bar: gtk4::Box,
-    notifier: Rc<dyn NotificationSink>,
+    pub(super) notifier: Rc<dyn NotificationSink>,
     dots: RefCell<Vec<(Scope, gtk4::Box)>>,
     seen_tab: Cell<Option<i64>>,
     pub(super) palette: Palette,
@@ -98,15 +107,28 @@ pub(super) fn paint(dot: &gtk4::Box, state: AgentState) {
     }
     dot.set_visible(state.role().is_some())
 }
-fn chip(button: &gtk4::Button, text: &str) -> (gtk4::Image, gtk4::Box) {
+fn chip(button: &gtk4::Button, text: &str) -> (gtk4::Image, gtk4::Label, gtk4::Box) {
     let row = gtk4::Box::new(Horizontal, Spacing::S6);
     let mark = pane_view::mark();
     row.append(&mark);
-    row.append(&gtk4::Label::new(Some(text)));
+    let label = gtk4::Label::new(Some(text));
+    label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    label.connect_realize(|label| {
+        let around = label
+            .ancestor(gtk4::Button::static_type())
+            .map(|chip| chip.measure(Horizontal, -1).1 - label.measure(Horizontal, -1).1);
+        let room = ControlWidth::TAB_TITLE_MAX - around.unwrap_or_default();
+        let metrics = label.pango_context().metrics(None, None);
+        let char_width = metrics
+            .approximate_char_width()
+            .max(metrics.approximate_digit_width());
+        label.set_max_width_chars(room * gtk4::pango::SCALE / char_width.max(1))
+    });
+    row.append(&label);
     let dot = dot();
     row.append(&dot);
     button.set_child(Some(&row));
-    (mark, dot)
+    (mark, label, dot)
 }
 fn register_icons(display: &gdk::Display) {
     static RESOURCE: std::sync::Once = std::sync::Once::new();
@@ -123,8 +145,8 @@ fn register_icons(display: &gdk::Display) {
         }
     }
 }
-// Narrower than the Mac's `SidebarView.width` of 240.
-const SIDEBAR_WIDTH: i32 = 220;
+// The Mac's `SidebarView.width` of 240 counts its padding on both sides, which the window gutter and pane gap give here.
+const SIDEBAR_WIDTH: i32 = 240 - 2 * Spacing::S8;
 const ICONS: &str = "/dev/zenterm/icons";
 const BRANDS: &str = "/dev/zenterm/Linux/brands";
 
@@ -293,6 +315,8 @@ impl Window {
             agent_rows: RefCell::default(),
             tiles: RefCell::default(),
             chips: RefCell::default(),
+            tab_names: RefCell::default(),
+            row_names: RefCell::default(),
             rows: RefCell::default(),
             renaming: RefCell::default(),
             bar,
@@ -300,6 +324,9 @@ impl Window {
             tools,
             style: css::Style::install(&display, scope),
             attention: RefCell::default(),
+            live_agents: RefCell::default(),
+            lineage_keys: RefCell::default(),
+            terminals: RefCell::default(),
             drag: Cell::new(None),
             notifier: match &recorder {
                 Some(recorder) => recorder.clone(),
@@ -520,24 +547,24 @@ impl Window {
     }
     fn rename(self: &Rc<Self>, workspace: bool) {
         let shell = self.shell.borrow();
-        let current = if workspace {
-            shell.space().workspace.pinned_name.clone()
-        } else {
-            shell.page().tab.name.clone()
-        };
+        let (shown, live) = self.named(|names| {
+            if workspace {
+                (
+                    names.workspace(shell.space()),
+                    names.given_workspace(shell.space()),
+                )
+            } else {
+                (names.tab(shell.page()), names.live_tab(shell.page()))
+            }
+        });
         let listed = shell.visible().iter().position(|&i| i == shell.selected);
         let row = listed
             .filter(|_| workspace && shell.sidebar)
             .and_then(|at| self.rows.borrow().get(at).cloned());
         drop(shell);
-        let placeholder = if workspace {
-            "Workspace name"
-        } else {
-            "Tab name"
-        };
         self.edit_in_place(
-            current.as_deref().unwrap_or_default(),
-            placeholder,
+            &shown,
+            &live,
             row.map(gtk4::Button::upcast),
             move |ui, text| ui.shell.borrow_mut().rename(workspace, text),
         )
@@ -595,13 +622,11 @@ impl Window {
         self.rail(s, &mut dots);
         let mut chips = self.chips.borrow_mut();
         chips.clear();
+        let mut tab_names = self.tab_names.borrow_mut();
+        tab_names.clear();
         let space = s.space();
-        for (i, &id) in space.tabs.order().iter().enumerate() {
-            let name = space.pages[&id]
-                .tab
-                .name
-                .clone()
-                .unwrap_or_else(|| format!("Tab {}", i + 1));
+        for &id in space.tabs.order() {
+            let name = self.named(|names| names.tab(&space.pages[&id]));
             let tab = button(self, &name, &name, move |ui| {
                 let mut s = ui.shell.borrow_mut();
                 let index = s.selected;
@@ -614,8 +639,9 @@ impl Window {
                 tab.add_css_class("current")
             }
             tab.set_widget_name(&id.to_string());
-            let (mark, dot) = chip(&tab, &name);
+            let (mark, label, dot) = chip(&tab, &name);
             chips.push((id, mark));
+            tab_names.push((id, tab.clone(), label));
             dots.push((Scope::Tab(id), dot));
             dnd::source(self, &tab, Payload::Tab(id));
             self.bar.append(&tab);
@@ -640,10 +666,12 @@ impl Window {
         let page = s.page();
         let view = self.view(&mut views, s.space().active(), page);
         view.update(self, page, s.config.pane_headers)?;
+        self.size_unshown(page, view);
         self.stack.set_visible_child(&view.root);
         drop(views);
         self.host.rendered(&s);
         drop(s);
+        self.close_floats_under_closed_panes();
         let stale = match self.drag.get() {
             Some(Payload::Pane(pane)) => !self.shell.borrow().page().draggable(pane),
             Some(Payload::Tab(_)) => true,
@@ -652,6 +680,7 @@ impl Window {
         if stale {
             self.end_drag()
         }
+        self.adopt_kept_statuses();
         self.see();
         Ok(())
     }
@@ -759,9 +788,22 @@ impl Window {
         })
     }
     pub fn status(self: &Rc<Self>, pane: i64, update: Update) {
+        self.take_status(pane, update, false)
+    }
+    fn take_status(self: &Rc<Self>, pane: i64, update: Update, kept: bool) {
         let active = self.window.upgrade().is_some_and(|w| w.is_active());
         let watched = active && self.shell.borrow().page().focus == pane;
-        let change = self.attention.borrow_mut().ingest(pane, update, watched);
+        if matches!(update, Update::Report(_)) {
+            self.live_agents.borrow_mut().reported(pane)
+        }
+        let mut attention = self.attention.borrow_mut();
+        let change = if kept {
+            attention.adopt(pane, update, watched)
+        } else {
+            attention.ingest(pane, update, watched)
+        };
+        drop(attention);
+        self.show_names();
         let shown = change.shown;
         self.signal(change);
         if shown {
@@ -776,10 +818,68 @@ impl Window {
             }
         }
     }
-    pub fn server_status(self: &Rc<Self>, address: &str, update: Update) {
-        let pane = self.shell.borrow().pane_at(address);
-        if let Some(pane) = pane {
-            self.status(pane, update)
+    /// Keeps what zen-server reported, and shows each status on the pane that holds its terminal, if one does.
+    pub fn server_facts(self: &Rc<Self>, facts: Vec<Fact>) {
+        let applied = self.terminals.borrow_mut().apply(facts);
+        if applied.renamed {
+            self.show_names()
+        }
+        for Status {
+            address,
+            update,
+            kept,
+        } in applied.statuses
+        {
+            let pane = self.shell.borrow().pane_at(&address);
+            if let Some(pane) = pane {
+                self.take_status(pane, update, kept)
+            }
+        }
+        for address in applied.exits {
+            self.program_exited(&address)
+        }
+    }
+    /// Runs `read` with the names of what each terminal reports now.
+    pub(super) fn named<R>(&self, read: impl FnOnce(&Names) -> R) -> R {
+        let (terminals, attention) = (self.terminals.borrow(), self.attention.borrow());
+        read(&Names::new(&terminals, &attention))
+    }
+    // A title can change many times a second, so each label changes in place and nothing is rebuilt.
+    fn show_names(self: &Rc<Self>) {
+        let Ok(shell) = self.shell.try_borrow() else {
+            return;
+        };
+        let space = shell.space();
+        let named = |button: &gtk4::Button, label: &gtk4::Label, name: String| {
+            if label.text() != name {
+                label.set_text(&name);
+                button.set_tooltip_text(Some(&name))
+            }
+        };
+        self.named(|names| {
+            for (tab, button, label) in self.tab_names.borrow().iter() {
+                if let Some(page) = space.pages.get(tab) {
+                    named(button, label, names.tab(page))
+                }
+            }
+            for (index, button, label) in self.row_names.borrow().iter() {
+                if let Some(space) = shell.spaces.get(*index) {
+                    named(button, label, names.workspace(space))
+                }
+            }
+        });
+        drop(shell);
+        self.list_agents()
+    }
+    // A pane that appears for a terminal that already reported, as another machine's do at launch, starts from it.
+    fn adopt_kept_statuses(self: &Rc<Self>) {
+        let kept = terminals::unshown(
+            &self.shell.borrow(),
+            &self.terminals.borrow(),
+            &self.attention.borrow(),
+        );
+        for (pane, update) in kept {
+            self.take_status(pane, update, true)
         }
     }
     pub fn reveal(self: &Rc<Self>, pane: i64) {
@@ -793,8 +893,9 @@ impl Window {
     }
     pub fn hide(self: &Rc<Self>, pane: i64) {
         let slot = self.shell.borrow().page().slot(pane);
-        if let Some(slot) = slot {
-            self.toggle(slot)
+        match slot {
+            Some(slot) => self.toggle(slot),
+            None => self.hide_float(pane),
         }
     }
     pub(super) fn grab(&self) {
@@ -848,7 +949,7 @@ impl Window {
         let beside = split_view::dismisses_scratch(shell.page(), x, y, size);
         drop(shell);
         if beside {
-            self.toggle(Slot::Scratch)
+            self.hide_floating()
         }
         beside
     }

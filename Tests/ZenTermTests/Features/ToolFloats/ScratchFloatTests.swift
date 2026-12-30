@@ -23,7 +23,7 @@ final class ScratchFloatTests: XCTestCase {
     }
 
     func test_aConfiguredFloat_cannotReachTabScope() {
-        let float = ToolFloatParser.parse("title:x command:c key:cmd+shift+j scope:tab persist:tab")
+        let float = ToolFloatConfig.parse("title:x command:c key:cmd+shift+j scope:tab persist:tab")
         XCTAssertEqual(float?.scope, .window)
     }
 

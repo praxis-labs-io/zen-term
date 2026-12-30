@@ -198,12 +198,12 @@ final class ConfigWriterTests: XCTestCase {
     }
 
     private func float(
-        title: String, order: Int = 1, icon: String = ToolFloatParser.defaultIcon,
+        title: String, order: Int = 1, icon: String = ToolFloatConfig.defaultIcon,
         command: String, dir: URL? = nil, width: CGFloat = 0.85, height: CGFloat = 0.85,
         git: Bool = false, persist: ToolFloat.Persistence = .ephemeral, toggle: Chord
     ) -> ToolFloat {
         ToolFloat(
-            id: ToolFloatParser.slug(forTitle: title), order: order, title: title, icon: icon,
+            id: ToolFloatConfig.slug(forTitle: title), order: order, title: title, icon: icon,
             command: command, dir: dir, widthFraction: width, heightFraction: height,
             requiresGitRepo: git, persist: persist, toggle: toggle)
     }
@@ -214,7 +214,7 @@ final class ConfigWriterTests: XCTestCase {
             width: 0.9, height: 0.8, git: true, toggle: Chord(command: true, shift: true, key: "g"))
         let line = ConfigWriter.serializeFloat(original)
         let value = String(line.dropFirst("float = ".count))
-        XCTAssertEqual(ToolFloatParser.parse(value), original)
+        XCTAssertEqual(ToolFloatConfig.parse(value), original)
     }
 
     func test_float_serialize_omitsDefaultFields() throws {
@@ -228,7 +228,7 @@ final class ConfigWriterTests: XCTestCase {
         hidden.showsInToolbar = false
         let line = ConfigWriter.serializeFloat(hidden)
         XCTAssertEqual(line, "float = order:1 title:dev key:cmd+shift+d command:vim toolbar:false")
-        XCTAssertEqual(ToolFloatParser.parse(String(line.dropFirst("float = ".count))), hidden)
+        XCTAssertEqual(ToolFloatConfig.parse(String(line.dropFirst("float = ".count))), hidden)
     }
 
     func test_float_upsert_appendsWhenAbsent() throws {
@@ -405,7 +405,7 @@ final class ConfigWriterTests: XCTestCase {
         let line = ConfigWriter.serializeFloat(original)
         XCTAssertTrue(line.contains("command:\"echo #1\""), line)
         let stripped = ConfigText.stripComment(line)
-        XCTAssertEqual(ToolFloatParser.parse(String(stripped.dropFirst("float = ".count))), original)
+        XCTAssertEqual(ToolFloatConfig.parse(String(stripped.dropFirst("float = ".count))), original)
     }
 
     func test_serializeFloat_omitsDefaultPersist_andEmitsNonDefault() {
@@ -426,7 +426,7 @@ final class ConfigWriterTests: XCTestCase {
             title: "Open Lazygit", icon: "git", command: "lazygit", height: 0.78, git: true,
             persist: .directory, toggle: Chord(command: true, key: "g"))
         let line = ConfigWriter.serializeFloat(original)
-        XCTAssertEqual(ToolFloatParser.parse(String(line.dropFirst("float = ".count))), original)
+        XCTAssertEqual(ToolFloatConfig.parse(String(line.dropFirst("float = ".count))), original)
     }
 
     func test_serializeFloat_dirUnderHome_abbreviatesToTilde_andRoundTrips() throws {
@@ -439,7 +439,7 @@ final class ConfigWriterTests: XCTestCase {
         XCTAssertTrue(line.contains("dir:~/notes"), line)
 
         let value = String(line.dropFirst("float = ".count))
-        XCTAssertEqual(ToolFloatParser.parse(value), original)
+        XCTAssertEqual(ToolFloatConfig.parse(value), original)
     }
 
     func test_serializeFloat_dirOutsideHome_roundTripsUnchanged() throws {
@@ -451,7 +451,7 @@ final class ConfigWriterTests: XCTestCase {
         XCTAssertTrue(line.contains("dir:/tmp/x"), line)
 
         let value = String(line.dropFirst("float = ".count))
-        XCTAssertEqual(ToolFloatParser.parse(value), original)
+        XCTAssertEqual(ToolFloatConfig.parse(value), original)
     }
 
     func test_keybind_narrowingMultiChordAction_persistsAndRoundTrips() throws {
