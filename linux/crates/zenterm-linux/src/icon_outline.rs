@@ -48,6 +48,7 @@ impl Segment {
 
 /// Returns `svg`, a stroked 24 by 24 icon built from `path`, `rect` and `circle` elements, as one filled `currentColor` path that covers the same pixels with round caps and joins.
 /// Panics on a path command other than M, L, H, V, A and Z, or on an icon with no `stroke-width`.
+/// Draws `path`, `rect`, `circle`, `line` and `polyline` elements.
 pub fn outline(svg: &str) -> String {
     let half = attr(svg_root(svg), "stroke-width")
         .and_then(|w| w.parse::<f64>().ok())
@@ -69,6 +70,17 @@ pub fn outline(svg: &str) -> String {
                 number("width"),
                 number("height"),
                 number("rx"),
+            ))),
+            "line" => segments.extend(path_segments(&format!(
+                "M{} {}L{} {}",
+                number("x1"),
+                number("y1"),
+                number("x2"),
+                number("y2")
+            ))),
+            "polyline" => segments.extend(path_segments(&format!(
+                "M{}",
+                attr(element, "points").expect("polyline has points")
             ))),
             "circle" => {
                 let (cx, cy, r) = (number("cx"), number("cy"), number("r"));
@@ -394,6 +406,18 @@ mod tests {
         assert_eq!(segments.len(), 8);
         assert_eq!(segments.first().unwrap().ends()[0], Point::new(5., 3.));
         assert_eq!(segments.last().unwrap().ends()[1], Point::new(5., 3.));
+    }
+
+    #[test]
+    fn a_line_and_a_polyline_outline_as_the_paths_they_draw() {
+        assert_eq!(
+            outline(&lucide("<line x1=\"12\" x2=\"20\" y1=\"19\" y2=\"19\" />")),
+            outline(&lucide("<path d=\"M12 19L20 19\"/>"))
+        );
+        assert_eq!(
+            outline(&lucide("<polyline points=\"4 17 10 11 4 5\" />")),
+            outline(&lucide("<path d=\"M4 17L10 11L4 5\"/>"))
+        );
     }
 
     #[test]
