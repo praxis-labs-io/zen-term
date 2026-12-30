@@ -301,7 +301,9 @@ pub fn agent_families(
             if let Some(token) = super::floats::lineage_token(terminal, |a| names.label(a)) {
                 by_token.insert((machine, token), pane);
             }
-            if let Some(parent) = terminal.record.as_ref().and_then(|record| record.parent) {
+            let recorded = terminal.record.as_ref().and_then(|record| record.parent);
+            let labeled = || names.parent_label(terminal.terminal.as_deref()?);
+            if let Some(parent) = recorded.or_else(labeled) {
                 parent_token.insert(pane, (machine, parent));
             }
         }
@@ -921,6 +923,71 @@ mod tests {
         shell.sidebar_key(Key::Activate, &entries);
         assert_eq!(shell.page().floating, None);
         assert!(shell.page().terminals.contains_key(&float));
+    }
+
+    fn reported(label: i64, parent: Option<&str>) -> crate::chrome::terminals::Reported {
+        crate::chrome::terminals::Reported {
+            label: Some(label),
+            parent: parent.map(str::to_string),
+            ..Default::default()
+        }
+    }
+    fn served(terminals: Vec<(&str, crate::chrome::terminals::Reported)>) -> TerminalReports {
+        let mut reports = TerminalReports::default();
+        reports.apply(vec![crate::chrome::terminals::Fact::Snapshot {
+            terminals: terminals
+                .into_iter()
+                .map(|(a, r)| (a.to_string(), r))
+                .collect(),
+            machines: None,
+            unknown_status: vec![],
+            ended: vec![],
+        }]);
+        reports
+    }
+
+    #[test]
+    fn a_helper_with_no_layout_record_nests_by_its_parent_label_here_and_on_a_peer() {
+        let (mut shell, mut attention, [lead, helper, _, film]) = working_agents();
+        let page = shell.page_mut();
+        page.terminals.get_mut(&helper).unwrap().record = None;
+        page.terminals.get_mut(&lead).unwrap().terminal = Some("t1".into());
+        page.terminals.get_mut(&helper).unwrap().terminal = Some("t2".into());
+        shell.selected = 3;
+        command(&mut shell, C::SplitVertical);
+        let scout = shell.page().focus;
+        let page = shell.page_mut();
+        page.terminals.get_mut(&film).unwrap().terminal = Some("air/t1".into());
+        page.terminals.get_mut(&scout).unwrap().terminal = Some("air/t2".into());
+        attention.ingest(scout, report(AgentState::Working, "claude", "Scout"), false);
+        let rows = |reports: &TerminalReports| {
+            let names = Names::new(reports, &attention);
+            let families = agent_families(&shell, &names, 0..shell.spaces.len(), false);
+            shape(&families.concat())
+        };
+        assert!(
+            rows(&TerminalReports::default())
+                .iter()
+                .all(|&(_, level)| level == 0)
+        );
+        let reports = served(vec![
+            ("t1", reported(31, None)),
+            ("t2", reported(32, Some("t1"))),
+            ("air/t1", reported(31, None)),
+            ("air/t2", reported(33, Some("t1"))),
+        ]);
+        let shown = rows(&reports);
+        for (pane, level) in [(lead, 0), (helper, 1), (film, 0), (scout, 1)] {
+            assert!(
+                shown.contains(&(pane, level)),
+                "{pane} at {level} in {shown:?}"
+            );
+        }
+        let gone = served(vec![
+            ("t2", reported(32, Some("t1"))),
+            ("air/t2", reported(33, Some("t1"))),
+        ]);
+        assert!(rows(&gone).iter().all(|&(_, level)| level == 0));
     }
 
     #[test]
