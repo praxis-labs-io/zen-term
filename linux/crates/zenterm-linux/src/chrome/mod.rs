@@ -1,6 +1,7 @@
 pub mod attention;
 pub mod brand;
 mod chip;
+mod config_problems;
 mod css;
 mod dnd;
 mod float_view;
@@ -20,9 +21,12 @@ mod split_view;
 pub mod state;
 mod state_mark;
 pub mod store;
+mod symbols;
 pub mod terminals;
 #[cfg(test)]
 mod tests;
+mod tool_float_view;
+pub mod tool_floats;
 mod window;
 pub mod workspace_order;
 pub use window::Window;

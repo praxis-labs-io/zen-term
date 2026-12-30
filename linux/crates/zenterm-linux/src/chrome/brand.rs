@@ -19,6 +19,8 @@ enum Mark {
     Brand(&'static str),
     Artwork(&'static str),
     Glyph(&'static str),
+    /// A bundled icon by its theme name: a symbol a tool float's `icon:` picks.
+    Symbol(&'static str),
 }
 
 /// How a chip paints, as `ProcessIcon.Look` names it.
@@ -356,6 +358,7 @@ impl Brand {
             Mark::Brand(mark) => ["zen-brand", mark, "symbolic"].join("-"),
             Mark::Artwork(mark) => ["zen-brand", mark].join("-"),
             Mark::Glyph(mark) => ["zen-chip", mark, "symbolic"].join("-"),
+            Mark::Symbol(icon) => icon.into(),
         }
     }
 
@@ -393,7 +396,9 @@ impl Brand {
 
     fn mark_name(&self) -> &'static str {
         match self.mark {
-            Mark::Brand(mark) | Mark::Artwork(mark) | Mark::Glyph(mark) => mark,
+            Mark::Brand(mark) | Mark::Artwork(mark) | Mark::Glyph(mark) | Mark::Symbol(mark) => {
+                mark
+            }
         }
     }
 
@@ -451,6 +456,26 @@ impl Brand {
             table.find_map(|(names, brand)| names.contains(&wanted).then_some(*brand))
         };
         named(&name).or_else(|| named(unversioned))
+    }
+
+    /// The chip a tool float's `icon:` draws, as `ProcessIcon.toolFloat`: a picked brand mark in its brand's colors,
+    /// else a symbol Linux bundles on the neutral chip. `None` for any other name.
+    pub fn of_tool_icon(icon: &str) -> Option<Brand> {
+        if super::symbols::BRANDS.contains(&icon) {
+            let mark = if icon == "gemini" {
+                "gemini-color"
+            } else {
+                icon
+            };
+            let mut table = AGENTS.iter().chain(PROGRAMS).map(|(_, brand)| *brand);
+            return table
+                .find(|brand| brand.mark_name() == mark && !matches!(brand.mark, Mark::Glyph(_)));
+        }
+        let icon = super::symbols::symbol(icon)?;
+        Some(Brand {
+            mark: Mark::Symbol(icon),
+            ..glyph("Tool", "hammer", Look::Neutral)
+        })
     }
 
     /// The brand of an agent that reports itself as `app`, in words such as `Claude Code`.
@@ -539,7 +564,7 @@ mod tests {
     }
 
     #[test]
-    fn every_mark_is_bundled_from_the_mac_resources() {
+    fn every_mark_and_every_picker_brand_is_bundled_from_the_mac_resources() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let manifest = fs::read_to_string(root.join("icons.gresource.xml")).unwrap();
         let marks = root.join("../../../Sources/ZenTerm/Resources");
@@ -559,6 +584,14 @@ mod tests {
             let svg = fs::read_to_string(marks.join(&file)).unwrap();
             let stroked = svg.contains("stroke=");
             assert_eq!(stroked, folder == "chips", "{file}");
+            entries.insert(entry);
+        }
+        for picked in super::super::symbols::BRANDS {
+            let entry = format!(
+                "<file alias=\"zen-brand-{picked}-symbolic.svg\" preprocess=\"xml-stripblanks\">brands/{picked}.svg</file>"
+            );
+            assert!(manifest.contains(&entry), "{entry}");
+            assert!(marks.join(format!("{picked}.svg")).exists(), "{picked}");
             entries.insert(entry);
         }
         let listed = manifest.matches(">brands/").count() + manifest.matches(">chips/").count();
@@ -664,6 +697,22 @@ mod tests {
         assert_eq!(gemini.icon(), "zen-brand-gemini-color");
         assert_eq!(Brand::of_program("make").unwrap().paint(), "kind-yellow");
         assert_eq!(colors("redis-cli").0, "#ff4438");
+    }
+
+    #[test]
+    fn a_tool_floats_icon_draws_a_bundled_brand_in_its_colors_else_a_mapped_symbol_on_the_neutral_chip()
+     {
+        for name in crate::chrome::symbols::BRANDS {
+            let brand = Brand::of_tool_icon(name).unwrap_or_else(|| panic!("{name} has no chip"));
+            assert!(
+                !matches!(brand.mark, Mark::Glyph(_) | Mark::Symbol(_)),
+                "{name}"
+            );
+        }
+        let cpu = Brand::of_tool_icon("cpu").unwrap();
+        assert_eq!(cpu.mark, Mark::Symbol("zen-symbol-cpu-symbolic"));
+        assert_eq!(cpu.look, TOOL.look);
+        assert_eq!(Brand::of_tool_icon("filemenu.and.selection"), None);
     }
 
     #[test]

@@ -664,6 +664,8 @@ pub struct Shell {
     pub(super) ids: Ids,
     pub(super) folder: String,
     core: Option<String>,
+    /// The window's tool floats, which no layout document holds.
+    pub tools: super::tool_floats::ToolFloats,
 }
 #[derive(Debug, PartialEq)]
 pub enum Effect {
@@ -672,6 +674,8 @@ pub enum Effect {
     Host(Action),
     Reload,
     Refused(Refusal),
+    /// Shows or hides the config's tool float with this id, which needs what the window knows of the pane in focus.
+    ToolFloat(String),
 }
 impl Effect {
     /// True for an action Linux has no handler for yet, whose key belongs to the terminal program.
@@ -700,6 +704,7 @@ impl Shell {
             ids: Ids::default(),
             folder,
             core: doc.core,
+            tools: Default::default(),
         };
         for ws in doc.workspaces {
             shell.add(ws, None);
@@ -815,6 +820,12 @@ impl Shell {
         self.reconcile(Some(machine), vec![])
     }
     pub fn configure(&mut self, config: GeneralConfig, theme: TerminalTheme) {
+        let ids: Vec<&str> = config
+            .floats
+            .iter()
+            .map(|keyed| keyed.float.id.as_str())
+            .collect();
+        self.tools.prune(&ids);
         self.theme = chrome_theme(&config, &theme);
         self.keymap = config.keymap().keymap;
         self.config = config;
@@ -962,7 +973,31 @@ impl Shell {
                 }
             }
             Action::ToggleFloat(ref name) if name == SCRATCH_FLOAT_ID => toggle(Slot::Scratch),
+            Action::ToggleFloat(name) => return Effect::ToolFloat(name),
             Action::Command(cmd) => match cmd {
+                C::ToggleFocusMode
+                | C::SplitVertical
+                | C::SplitHorizontal
+                | C::SplitBestFit
+                | C::NavLeft
+                | C::NavRight
+                | C::NavUp
+                | C::NavDown
+                | C::PrevPane
+                | C::NextPane
+                | C::ResizeLeft
+                | C::ResizeRight
+                | C::ResizeUp
+                | C::ResizeDown
+                | C::MovePaneLeft
+                | C::MovePaneRight
+                | C::MovePaneUp
+                | C::MovePaneDown
+                | C::EqualizePanes
+                | C::EqualizeAllPanes
+                | C::FlipHorizontal
+                | C::FlipVertical
+                    if self.tools.shown().is_some() => {}
                 C::NewWorkspace => {
                     if let Err(refusal) =
                         self.open_workspace(self.new_workspace_machine().as_deref())
@@ -998,6 +1033,9 @@ impl Shell {
                     s.tabs.select_index(s.tabs.order().len() as i64 - 1)
                 }
                 C::CloseTab => self.close_tab(),
+                C::ClosePane if self.tools.shown().is_some() => {
+                    self.tools.hide();
+                }
                 C::ClosePane => self.close_pane(),
                 C::NextTab | C::PrevTab => s.tabs.select_index(cycle(
                     s.tabs.active_index(),
@@ -1053,6 +1091,7 @@ impl Shell {
         }
         self.show_selected();
         self.size_new_drawers();
+        self.settle_tool_float();
         Effect::Render
     }
     /// Gives each right drawer that has no size yet the config's `right-drawer-fraction`.

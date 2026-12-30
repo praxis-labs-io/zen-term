@@ -29,12 +29,29 @@ pub fn state_mark(look: Rc<Cell<Look>>) -> (gtk4::Box, gtk4::Box) {
     (slot, dot)
 }
 
+/// Shows an agent's `state` in the slot `dot` sits in, as an Agents row does: `show`'s marks, and a muted dot while
+/// idle, as the Mac's `AttentionTone.idle` draws.
+pub fn show_agent(dot: &gtk4::Box, state: AgentState) {
+    show(dot, state);
+    let idle = state == AgentState::Idle;
+    if idle {
+        dot.add_css_class(IDLE)
+    } else {
+        dot.remove_css_class(IDLE)
+    }
+    if idle {
+        dot.set_visible(true)
+    }
+}
+
+const IDLE: &str = "idle";
+
 /// Shows `state` in the slot `dot` sits in: a spinner while working, else the dot in its role.
 pub fn show(dot: &gtk4::Box, state: AgentState) {
     paint(dot, state);
     let working = state == AgentState::Working;
     if let Some(spinning) = dot.next_sibling() {
         spinning.set_visible(working);
-        dot.set_visible(dot.is_visible() && !working)
+        dot.set_visible(state.role().is_some() && !working)
     }
 }

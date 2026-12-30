@@ -5,6 +5,7 @@ use super::{
     css::IconButtonSize,
     dnd::{self, Payload},
     state::{Page, Shell, Slot},
+    tool_floats::{Launch, Ran},
     window::{Window, dot, icon_button, set_current},
 };
 use gtk4::{Orientation::Horizontal, Orientation::Vertical, prelude::*};
@@ -16,6 +17,9 @@ use zenterm_core::{
     tokens::{IconBadgeSize, Spacing},
 };
 use zenterm_ghostty::{Event, GhosttyWidget};
+
+/// What a probe hands back, or `None` when it could not run.
+pub type ProbeDone = Box<dyn FnOnce(Option<Ran>)>;
 
 pub trait PaneHost {
     fn mount(
@@ -36,6 +40,19 @@ pub trait PaneHost {
     /// whose window docks the float itself.
     fn dock(&self, _id: i64) -> bool {
         false
+    }
+    /// Starts tool float `pane`'s terminal from `launch` and mounts it. Its end reaches the window's `tool_ended`.
+    fn mount_tool(&self, pane: i64, launch: &Launch) -> Result<GhosttyWidget, String>;
+    /// Runs `argv` with no terminal in `cwd` on `machine`, `None` being this server's, then hands `done` its exit code
+    /// and output. `done` gets `None` when it could not run, as from a host with no server.
+    fn probe(
+        &self,
+        _argv: Vec<String>,
+        _cwd: Option<String>,
+        _machine: Option<String>,
+        done: ProbeDone,
+    ) {
+        done(None)
     }
 }
 
@@ -64,6 +81,10 @@ impl PaneHost for Preview {
             gtk4::glib::ControlFlow::Break
         });
         Ok(widget)
+    }
+    fn mount_tool(&self, _: i64, _: &Launch) -> Result<GhosttyWidget, String> {
+        let title = gtk4::Label::new(None);
+        self.mount(0, &super::state::terminal(""), &title, Box::new(|_| ()))
     }
     fn action(&self, _: i64, widget: &GhosttyWidget, action: KeyAction) {
         match action {

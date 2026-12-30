@@ -47,7 +47,7 @@ impl Segment {
 }
 
 /// Returns `svg`, a stroked 24 by 24 icon, as one filled `currentColor` path that covers the same pixels with round caps and joins.
-/// Panics on a path command other than M, L, H, V, A and Z, a rotated arc, or an icon with no `stroke-width`.
+/// Panics on a path command other than M, L, H, V, A, C, S, Q, T and Z, a rotated arc, or an icon with no `stroke-width`.
 /// Draws `path`, `rect`, `circle`, `ellipse`, `line` and `polyline` elements.
 pub fn outline(svg: &str) -> String {
     let half = attr(svg_root(svg), "stroke-width")
@@ -213,10 +213,12 @@ fn path_segments(d: &str) -> Vec<Segment> {
     let mut tokens = Tokens { rest: d };
     let mut segments = Vec::new();
     let (mut at, mut start) = (Point::new(0., 0.), Point::new(0., 0.));
+    let mut handle: Option<(bool, Point)> = None;
     let mut command = tokens.command().expect("a path starts with a command");
     loop {
         let relative = command.is_ascii_lowercase();
         let origin = if relative { at } else { Point::new(0., 0.) };
+        let previous = handle.take();
         match command.to_ascii_uppercase() {
             'M' => {
                 at = origin.add(Point::new(tokens.number(), tokens.number()));
@@ -251,6 +253,29 @@ fn path_segments(d: &str) -> Vec<Segment> {
                 } else {
                     segments.extend(elliptical_arc(at, to, rx, ry, large, sweep))
                 }
+                at = to
+            }
+            kind @ ('C' | 'S' | 'Q' | 'T') => {
+                let quadratic = matches!(kind, 'Q' | 'T');
+                let reflected = previous
+                    .filter(|&(was_quadratic, _)| was_quadratic == quadratic)
+                    .map_or(at, |(_, h)| at.add(at.sub(h)));
+                let mut point = || origin.add(Point::new(tokens.number(), tokens.number()));
+                let first = if matches!(kind, 'C' | 'Q') {
+                    point()
+                } else {
+                    reflected
+                };
+                let second = if quadratic { first } else { point() };
+                let to = point();
+                let controls = if quadratic {
+                    let lift = |end: Point| end.add(first.sub(end).scale(2. / 3.));
+                    [lift(at), lift(to)]
+                } else {
+                    [first, second]
+                };
+                segments.extend(cubic([at, controls[0], controls[1], to]));
+                handle = Some((quadratic, second));
                 at = to
             }
             'Z' => {
@@ -288,6 +313,27 @@ fn arc(from: Point, to: Point, radius: f64, large: bool, sweep: bool) -> Segment
         large,
         sweep,
     }
+}
+
+// An offset curve is no curve, so a cubic, and a quadratic raised to one, draws as short chords, each joined by a round disc, as an elliptical arc does.
+const CUBIC_CHORDS: usize = 16;
+
+fn cubic([p0, p1, p2, p3]: [Point; 4]) -> Vec<Segment> {
+    let at = |i: usize| match i {
+        0 => p0,
+        CUBIC_CHORDS => p3,
+        i => {
+            let t = i as f64 / CUBIC_CHORDS as f64;
+            let u = 1. - t;
+            p0.scale(u * u * u)
+                .add(p1.scale(3. * u * u * t))
+                .add(p2.scale(3. * u * t * t))
+                .add(p3.scale(t * t * t))
+        }
+    };
+    (0..CUBIC_CHORDS)
+        .map(|i| Segment::Line(at(i), at(i + 1)))
+        .collect()
 }
 
 // An offset ellipse is no ellipse, so an elliptical arc draws as short chords, each joined by a round disc.
@@ -506,8 +552,29 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "path command C is not supported")]
-    fn a_curve_fails_the_build_instead_of_vanishing() {
-        outline(&lucide("<path d=\"M0 0C1 1 2 2 3 3\"/>"));
+    fn a_quadratic_runs_as_the_cubic_it_raises_to() {
+        assert_eq!(
+            path_segments("M0 0Q3 3 6 0T12 0"),
+            path_segments("M0 0C2 2 4 2 6 0C8 -2 10 -2 12 0")
+        );
+    }
+
+    #[test]
+    fn a_cubic_runs_from_its_start_to_its_end_through_its_midpoint() {
+        let segments = path_segments("M4 16c-1.1 0-2-.9-2-2");
+        let points: Vec<Point> = segments.iter().flat_map(Segment::ends).collect();
+        assert_eq!(points.first(), Some(&Point::new(4., 16.)));
+        assert!(points.last().unwrap().sub(Point::new(2., 14.)).len() < 1e-9);
+        let mid = segments[CUBIC_CHORDS / 2 - 1].ends()[1];
+        assert!(mid.sub(Point::new(2.5875, 15.4125)).len() < 1e-9, "{mid:?}");
+        assert_eq!(segments.len(), CUBIC_CHORDS);
+    }
+
+    #[test]
+    fn a_smooth_cubic_reflects_the_last_handle_through_its_start() {
+        assert_eq!(
+            path_segments("M0 0C0 1 1 2 2 2S4 3 4 4"),
+            path_segments("M0 0C0 1 1 2 2 2C3 2 4 3 4 4")
+        );
     }
 }

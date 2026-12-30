@@ -40,6 +40,56 @@
     <file preprocess="xml-stripblanks">zen-sidebar-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-split-down-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-split-right-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-activity-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-archive-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-atom-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-audio-waveform-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-box-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-braces-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-brain-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-bug-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-chart-column-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-chart-line-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-clipboard-list-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-cloud-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-code-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-columns-3-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-copy-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-cpu-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-database-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-diff-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-file-text-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-flag-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-flame-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-flask-conical-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-folder-cog-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-gauge-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-git-branch-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-git-pull-request-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-hammer-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-key-round-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-lock-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-logs-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-mail-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-memory-stick-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-messages-square-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-notebook-text-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-notepad-text-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-package-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-puzzle-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-radio-tower-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-scroll-text-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-send-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-shield-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-sliders-horizontal-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-sparkles-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-square-play-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-table-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-timer-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-toggle-right-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-workflow-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-wrench-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">zen-symbol-zap-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-tab-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-terminal-symbolic.svg</file>
   </gresource>
@@ -53,6 +103,7 @@
     <file alias="zen-brand-docker-symbolic.svg" preprocess="xml-stripblanks">brands/docker.svg</file>
     <file alias="zen-brand-emacs-symbolic.svg" preprocess="xml-stripblanks">brands/emacs.svg</file>
     <file alias="zen-brand-gemini-color.svg" preprocess="xml-stripblanks">brands/gemini-color.svg</file>
+    <file alias="zen-brand-gemini-symbolic.svg" preprocess="xml-stripblanks">brands/gemini.svg</file>
     <file alias="zen-brand-git-symbolic.svg" preprocess="xml-stripblanks">brands/git.svg</file>
     <file alias="zen-brand-github-symbolic.svg" preprocess="xml-stripblanks">brands/github.svg</file>
     <file alias="zen-brand-go-symbolic.svg" preprocess="xml-stripblanks">brands/go.svg</file>

@@ -15,9 +15,8 @@ use zenterm_core::panes::{PaneFloor, PaneNode, PaneRect, PaneSize, PaneTree, Spl
 const MARK: &str = "mark";
 const DRAWER_HANDLE: &str = "bottom-drawer";
 const RIGHT_HANDLE: &str = "right-drawer";
-// The air between Scratch and the tab's edges, so it reads as a card over the panes.
-const SCRATCH_INSET: f64 = 32.;
-const SCRATCH_SHARE: (f64, f64) = (0.72, 0.68);
+// The Mac's Scratch card, `ToolFloat.scratch`'s fractions, which a float pane shows on too.
+pub const PANE_FLOAT_SHARE: (f64, f64) = (0.7, 0.6);
 
 struct Layout {
     tree: PaneTree,
@@ -111,10 +110,11 @@ impl Layout {
         })
     }
     fn scratch(&self, w: f64, h: f64) -> PaneRect {
-        float_card(PaneSize {
+        let size = PaneSize {
             width: w,
             height: h,
-        })
+        };
+        float_card(size, PANE_FLOAT_SHARE)
     }
     fn position(&self, id: i64, w: f64, h: f64) -> Option<PaneRect> {
         if self.zoom == Some(id) {
@@ -141,13 +141,12 @@ impl Layout {
     }
 }
 
-/// The card the float slot shows Scratch or a float pane on, in a tab of `size`.
-pub fn float_card(size: PaneSize) -> PaneRect {
-    let fit = |extent: f64, share: f64, floor: f64| {
-        (extent * share).min(extent - 2. * SCRATCH_INSET).max(floor)
-    };
-    let width = fit(size.width, SCRATCH_SHARE.0, PaneFloor::WIDTH);
-    let height = fit(size.height, SCRATCH_SHARE.1, PaneFloor::HEIGHT);
+/// A float's card in a tab of `size`, centered at `share` of its width and height, as the Mac's `SurfaceFloatOverlay`
+/// sizes one, and never under a pane's floor while the tab has room for one.
+pub fn float_card(size: PaneSize, share: (f64, f64)) -> PaneRect {
+    let fit = |extent: f64, share: f64, floor: f64| (extent * share).max(floor.min(extent));
+    let width = fit(size.width, share.0, PaneFloor::WIDTH);
+    let height = fit(size.height, share.1, PaneFloor::HEIGHT);
     PaneRect::new(
         (size.width - width) / 2.,
         (size.height - height) / 2.,

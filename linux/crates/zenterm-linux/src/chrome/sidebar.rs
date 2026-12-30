@@ -5,6 +5,7 @@ use super::{
     attention::AgentState,
     names::Names,
     state::{Shell, Space},
+    symbols,
 };
 use crate::{machine_appearance::default_icon, sync::Reach};
 use std::collections::{HashMap, HashSet};
@@ -54,54 +55,6 @@ const WORKSPACES: &str = "Workspaces";
 const ALL_MACHINES: &str = "All Machines";
 const ALL_ICON: &str = "zen-machines-all-symbolic";
 
-// The Mac's machine symbols, from its icon picker's Machines section, and the mark each draws on Linux.
-const MACHINE_MARKS: &[(&str, &str)] = &[
-    ("laptopcomputer", "zen-machine-laptop-symbolic"),
-    ("desktopcomputer", "zen-machine-desktop-symbolic"),
-    ("server.rack", "zen-machine-server-symbolic"),
-    ("macmini", "zen-machine-mini-symbolic"),
-    ("display", "zen-machine-display-symbolic"),
-    ("network", "zen-machine-network-symbolic"),
-    ("briefcase", "zen-machine-briefcase-symbolic"),
-    ("house", "zen-machine-house-symbolic"),
-    ("square.grid.2x2", ALL_ICON),
-];
-
-// `IconCatalog.brands` on the Mac, each bundled as `zen-brand-<name>-symbolic`.
-const BRANDS: &[&str] = &[
-    "git",
-    "github",
-    "linear",
-    "neovim",
-    "vim",
-    "emacs",
-    "helix",
-    "claude",
-    "openai",
-    "antigravity",
-    "gemini",
-    "copilot",
-    "opencode",
-    "ollama",
-    "docker",
-    "kubernetes",
-    "postgres",
-    "sqlite",
-    "slack",
-    "spotify",
-    "cursor",
-    "grok",
-];
-
-/// The mark a machine's saved symbol draws, or `None` for one Linux does not bundle.
-pub fn machine_mark(symbol: &str) -> Option<String> {
-    let machine = MACHINE_MARKS.iter().find(|(name, _)| *name == symbol);
-    let brand = BRANDS
-        .contains(&symbol)
-        .then(|| ["zen-brand", symbol, "symbolic"].join("-"));
-    machine.map(|(_, mark)| (*mark).to_string()).or(brand)
-}
-
 /// The action whose shortcut tile `index`'s tooltip shows as a keycap.
 pub fn tile_shortcut(index: usize) -> Option<KeyAction> {
     u8::try_from(index).ok().map(KeyAction::SelectMachine)
@@ -129,8 +82,8 @@ impl Shell {
         };
         let sections = self.sections().into_iter().map(|section| {
             let (id, reach) = (section.id(), section.reach);
-            let icon = machine_mark(self.appearances.icon(id))
-                .or_else(|| machine_mark(default_icon(id)))
+            let icon = symbols::mark(self.appearances.icon(id))
+                .or_else(|| symbols::mark(default_icon(id)))
                 .unwrap_or_default();
             Tile {
                 tip: match reach {
@@ -301,9 +254,8 @@ pub fn agent_families(
             if let Some(token) = super::floats::lineage_token(terminal, |a| names.label(a)) {
                 by_token.insert((machine, token), pane);
             }
-            let recorded = terminal.record.as_ref().and_then(|record| record.parent);
-            let labeled = || names.parent_label(terminal.terminal.as_deref()?);
-            if let Some(parent) = recorded.or_else(labeled) {
+            let parent = super::floats::lineage_parent(terminal, None, |a| names.parent_label(a));
+            if let Some(parent) = parent {
                 parent_token.insert(pane, (machine, parent));
             }
         }
@@ -549,8 +501,8 @@ mod tests {
     }
 
     #[test]
-    fn a_saved_symbol_draws_its_mark_and_anything_else_draws_none() {
-        let mark = |symbol| machine_mark(symbol);
+    fn a_saved_symbol_draws_its_mark_from_the_shared_map_and_anything_else_draws_none() {
+        let mark = |symbol| symbols::mark(symbol);
         assert_eq!(
             mark("server.rack").as_deref(),
             Some("zen-machine-server-symbolic")
@@ -561,9 +513,8 @@ mod tests {
         );
         let brand = ["zen-brand", "github", "symbolic"].join("-");
         assert_eq!(mark("github"), Some(brand));
-        assert_eq!(mark("cpu"), None);
-        assert_eq!(MACHINE_MARKS.len(), 9);
-        assert_eq!(BRANDS.len(), 22);
+        assert_eq!(mark("cpu").as_deref(), Some("zen-symbol-cpu-symbolic"));
+        assert_eq!(mark("pc.mainframe"), None);
     }
 
     #[test]
@@ -574,7 +525,7 @@ mod tests {
         let file = dir.join("machines.json");
         std::fs::write(
             &file,
-            br#"{"core-desk": {"icon": "house"}, "core-air": {"icon": "cpu"}}"#,
+            br#"{"core-desk": {"icon": "house"}, "core-air": {"icon": "pc.mainframe"}}"#,
         )
         .unwrap();
         shell.appearances = MachineAppearances::load(&file);

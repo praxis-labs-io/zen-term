@@ -135,8 +135,10 @@ impl Window {
         let attention = self.attention.borrow();
         let live = self.live_agents.borrow();
         let runs = |pane| live.runs(pane) || attention.report(pane).is_some();
-        let gone = shell.floats_without_agents(ending, runs, &keys);
-        drop((live, attention, keys, shell));
+        let terminals = self.terminals.borrow();
+        let parents = |a: &str| terminals.parent_label(a);
+        let gone = shell.floats_without_agents(ending, runs, &keys, parents);
+        drop((terminals, live, attention, keys, shell));
         if gone.is_empty() {
             return;
         }
@@ -178,7 +180,7 @@ impl Window {
         if size.width < 1. || size.height < 1. {
             return;
         }
-        let card = split_view::float_card(size);
+        let card = split_view::float_card(size, split_view::PANE_FLOAT_SHARE);
         let scratch = page.panels[Slot::Scratch as usize];
         for id in page.float_panes().chain(scratch) {
             let Some(pane) = view.panes.get(&id).filter(|_| !page.visible(id)) else {

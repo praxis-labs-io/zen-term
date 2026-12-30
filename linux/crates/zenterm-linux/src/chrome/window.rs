@@ -29,7 +29,7 @@ use std::{
 use zenterm_core::tokens::{ControlWidth, Height, IconBadgeSize, Spacing, WindowMetrics};
 use zenterm_core::{
     commands::CommandId as C,
-    config::{GeneralConfig, TabBarPosition},
+    config::{ConfigDiagnostic, GeneralConfig, TabBarPosition},
     keymap::{KeyAction as Action, KeyChord, Modifiers},
     layout::LayoutDocument,
     panes::PaneRect,
@@ -49,6 +49,14 @@ pub struct Window {
     pub kept: Option<Kept>,
     pub paths: XdgPaths,
     stack: gtk4::Stack,
+    pub(super) layer: gtk4::Overlay,
+    pub(super) backdrop: gtk4::Box,
+    pub(super) tool_cards: RefCell<HashMap<i64, super::tool_float_view::ToolCard>>,
+    pub(super) tool_rule: gtk4::Box,
+    pub(super) tool_bar: gtk4::Box,
+    pub(super) tool_buttons: RefCell<Vec<super::tool_float_view::ToolButton>>,
+    pub(super) built_floats: RefCell<Vec<zenterm_core::tool_float::ConfigFloat>>,
+    pub(super) scratch_dot: gtk4::Box,
     root: gtk4::Box,
     sidebar: gtk4::Box,
     pub(super) rail: gtk4::Box,
@@ -62,6 +70,7 @@ pub struct Window {
     chips: RefCell<Vec<(i64, gtk4::Image)>>,
     config_watch: RefCell<Option<gtk4::gio::FileMonitor>>,
     saved: RefCell<Option<(GeneralConfig, TerminalTheme)>>,
+    announced: RefCell<Vec<ConfigDiagnostic>>,
     tab_names: RefCell<Vec<(i64, gtk4::Button, gtk4::Label)>>,
     pub(super) row_names: RefCell<Vec<(usize, gtk4::Button, gtk4::Label)>>,
     pub(super) rows: RefCell<Vec<gtk4::Button>>,
@@ -118,7 +127,11 @@ pub(super) fn paint(dot: &gtk4::Box, state: AgentState) {
     }
     dot.set_visible(state.role().is_some())
 }
-fn chip(button: &gtk4::Button, text: &str) -> (gtk4::Image, gtk4::Label, gtk4::Box) {
+fn chip(
+    button: &gtk4::Button,
+    text: &str,
+    look: Rc<Cell<super::spinner::Look>>,
+) -> (gtk4::Image, gtk4::Label, gtk4::Box) {
     let row = gtk4::Box::new(Horizontal, Spacing::S4);
     let mark = super::chip::new(IconBadgeSize::Small);
     row.append(&mark);
@@ -131,8 +144,9 @@ fn chip(button: &gtk4::Button, text: &str) -> (gtk4::Image, gtk4::Label, gtk4::B
         ControlWidth::TAB_TITLE_MAX - around.unwrap_or_default()
     });
     row.append(&label);
-    let dot = dot();
-    row.append(&dot);
+    let (slot, dot) = super::state_mark::state_mark(look);
+    slot.set_hexpand(false);
+    row.append(&slot);
     button.set_child(Some(&row));
     (mark, label, dot)
 }
@@ -362,7 +376,9 @@ impl Window {
         stack.set_vhomogeneous(false);
         stack.set_hexpand(true);
         stack.set_vexpand(true);
-        body.append(&stack);
+        let layer = gtk4::Overlay::new();
+        layer.set_child(Some(&stack));
+        body.append(&layer);
         palette.mount(&frame, &stack);
         let tools = gtk4::Box::new(Horizontal, Spacing::S4);
         tools.add_css_class("bar");
@@ -376,6 +392,14 @@ impl Window {
             kept,
             paths,
             stack,
+            layer,
+            backdrop: gtk4::Box::new(Horizontal, 0),
+            tool_cards: RefCell::default(),
+            tool_rule: gtk4::Box::new(Horizontal, 0),
+            tool_bar: gtk4::Box::new(Horizontal, Spacing::S4),
+            tool_buttons: RefCell::default(),
+            built_floats: RefCell::default(),
+            scratch_dot: dot(),
             root,
             sidebar,
             rail,
@@ -388,6 +412,7 @@ impl Window {
             chips: RefCell::default(),
             config_watch: RefCell::default(),
             saved: RefCell::default(),
+            announced: RefCell::default(),
             tab_names: RefCell::default(),
             row_names: RefCell::default(),
             rows: RefCell::default(),
@@ -424,6 +449,7 @@ impl Window {
                 ui.see()
             }
         });
+        super::tool_float_view::layer(&ui);
         ui.toolbar();
         palette::connect(&ui);
         ui.keys(&window);
@@ -489,13 +515,20 @@ impl Window {
     }
     // Like the Mac's `AppConfig.reload(force:)`, a save that leaves the file's settings as they were applies nothing.
     fn reload(&self, force: bool) -> bool {
-        let settings = match store::settings(&self.paths) {
+        let (config, theme, problems) = match store::settings(&self.paths) {
             Ok(settings) => settings,
             Err(e) => {
                 eprintln!("Config: {e}");
                 return false;
             }
         };
+        if super::config_problems::changed(&problems, &self.announced.borrow()) {
+            if let Some(notice) = super::config_problems::notice(&problems) {
+                self.notifier.notify(&notice)
+            }
+            self.announced.replace(problems);
+        }
+        let settings = (config, theme);
         if !force && self.saved.borrow().as_ref() == Some(&settings) {
             return false;
         }
@@ -520,7 +553,7 @@ impl Window {
             if shell.config.tab_bar_position == TabBarPosition::Top {
                 None
             } else {
-                Some(&self.stack)
+                Some(&self.layer)
             },
         );
     }
@@ -611,11 +644,21 @@ impl Window {
                 move |_| Some(slot.toggle_action()),
                 move |ui| ui.toggle(slot),
             );
-            self.tools.append(&toggle);
+            if slot == Slot::Scratch {
+                let holder = super::tool_float_view::with_live_dot(&toggle, &self.scratch_dot);
+                self.tools.append(&holder);
+            } else {
+                self.tools.append(&toggle);
+            }
             self.toggles.borrow_mut().push((Toggle::Slot(slot), toggle));
         }
+        self.tool_rule.add_css_class("rule");
+        self.tool_rule.set_valign(gtk4::Align::Center);
+        self.tools.append(&self.tool_rule);
+        self.tools.append(&self.tool_bar);
     }
     fn show_toggles(&self) {
+        self.show_tool_buttons();
         let shell = self.shell.borrow();
         let page = shell.page();
         let palette_open = self.palette.kind() == Some(Kind::Commands);
@@ -787,7 +830,7 @@ impl Window {
             }
             tab.set_widget_name(&id.to_string());
             tab.add_css_class("tab");
-            let (mark, label, dot) = chip(&tab, &name);
+            let (mark, label, dot) = chip(&tab, &name, self.spin.clone());
             chips.push((id, mark));
             tab_names.push((id, tab.clone(), label));
             dots.push((Scope::Tab(id), dot));
@@ -800,6 +843,7 @@ impl Window {
         let mut shell = self.shell.borrow_mut();
         shell.show_selected();
         shell.size_new_drawers();
+        shell.settle_tool_float();
         drop(shell);
         let s = self.shell.borrow();
         self.nav(&s);
@@ -819,6 +863,8 @@ impl Window {
         drop(views);
         self.host.rendered(&s);
         drop(s);
+        self.show_tool_cards();
+        self.build_tool_buttons();
         self.show_toggles();
         self.close_floats_under_closed_panes();
         let stale = match self.drag.get() {
@@ -891,8 +937,14 @@ impl Window {
                 .flat_map(|page| page.terminals.keys().copied());
             match scope {
                 Scope::Machine(_) => paint(dot, attention.corner(panes)),
-                Scope::Workspace(_) => super::state_mark::show(dot, attention.aggregate(panes)),
-                Scope::Tab(_) => paint(dot, attention.aggregate(panes)),
+                Scope::Workspace(_) => super::state_mark::show(dot, attention.corner(panes)),
+                Scope::Tab(_) => {
+                    let state = attention.tab(panes);
+                    super::state_mark::show(dot, state);
+                    if let Some(slot) = dot.parent() {
+                        slot.set_visible(state != AgentState::Idle)
+                    }
+                }
             }
         }
         for view in self.views.borrow().values() {
@@ -988,7 +1040,8 @@ impl Window {
     pub fn server_facts(self: &Rc<Self>, facts: Vec<Fact>) {
         let applied = self.terminals.borrow_mut().apply(facts);
         if applied.renamed {
-            self.show_names()
+            self.show_names();
+            self.show_tool_cards()
         }
         for Status {
             address,
@@ -1068,6 +1121,10 @@ impl Window {
     pub(super) fn grab(&self) {
         if self.palette.kind().is_some() {
             self.palette.entry().grab_focus();
+            return;
+        }
+        if let Some((_, widget)) = self.shown_tool() {
+            widget.grab_focus();
             return;
         }
         let s = self.shell.borrow();
@@ -1176,6 +1233,12 @@ impl Window {
             Effect::Reload => {
                 self.reload(true);
                 self.refresh()
+            }
+            Effect::ToolFloat(id) => self.toggle_tool(&id),
+            Effect::Host(action) if self.shown_tool().is_some() => {
+                if let Some((pane, widget)) = self.shown_tool() {
+                    self.host.action(pane, &widget, action)
+                }
             }
             Effect::Host(action) => {
                 let s = self.shell.borrow();

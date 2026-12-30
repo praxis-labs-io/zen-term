@@ -3,9 +3,10 @@
 use super::ops::{Done, Terminals, layout, remove_tab, shown};
 use super::scene::{At, Change, Scene, error};
 use crate::chrome::{
-    floats::DockRefusal,
+    floats::{DockRefusal, lineage_parent},
     lineage::{self, Lineage},
     state::terminal,
+    terminals::parent_address,
 };
 use std::collections::HashMap;
 use zenterm_core::{
@@ -196,6 +197,13 @@ fn moved(token: i64, code: Code, why: &str) -> ControlError {
     error(code, format!("Pane {token} did not move. {why}"))
 }
 
+// The `zen.pane` label of the terminal that the `zen.parent` label of the terminal at `address` names.
+fn parent_label(facts: &Terminals, address: &str) -> Option<i64> {
+    let parent = facts.get(address)?.labels.get("zen.parent")?;
+    let named = parent_address(address, parent);
+    facts.get(&named)?.labels.get("zen.pane")?.parse().ok()
+}
+
 // Each open pane on the machine `machine` by its lineage token: its parent, whether an agent runs in it, and where it is.
 fn lineage_of(sc: &Scene, facts: &Terminals, machine: Option<&str>) -> HashMap<i64, (Lineage, At)> {
     let mut all: HashMap<i64, (Lineage, At)> = HashMap::new();
@@ -208,11 +216,11 @@ fn lineage_of(sc: &Scene, facts: &Terminals, machine: Option<&str>) -> HashMap<i
             continue;
         };
         let (_, address) = sc.binding(sc.page(at), at.pane);
-        let parent = sc.page(at).terminals[&at.pane].record.as_ref();
+        let held = &sc.page(at).terminals[&at.pane];
+        let parent = lineage_parent(held, address.as_deref(), |a| parent_label(facts, a));
         let runs_agent = address
             .and_then(|a| facts.get(&a))
             .is_some_and(|f| f.agent.is_some());
-        let parent = parent.and_then(|r| r.parent);
         let own = Lineage { parent, runs_agent };
         let shared = all.get(&token).map(|&(other, _)| other.shared_with(own));
         all.insert(token, (shared.unwrap_or(own), at));
@@ -263,7 +271,8 @@ pub fn float_target(
         ));
     }
     let outlived = outlives(held);
-    let Some(parent) = held.record.as_ref().and_then(|r| r.parent) else {
+    let parent = lineage_parent(held, address.as_deref(), |a| parent_label(facts, a));
+    let Some(parent) = parent else {
         let why = "No agent started this pane, so it has no float to move to.";
         return Err(moved(token, Code::Refused, why));
     };

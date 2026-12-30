@@ -4,10 +4,11 @@ use crate::chrome::{
     Window,
     attention::Update,
     names::Names,
-    pane_view::PaneHost,
+    pane_view::{PaneHost, ProbeDone},
     state::{Machine, Shell},
     store::{self, LayoutStore, LocalStore},
     terminals,
+    tool_floats::{Launch, Ran},
     workspace_order::Listed,
 };
 use crate::control::{
@@ -23,14 +24,14 @@ use crate::terminal_host::{HostEvent, TerminalHost, surface_config};
 use gtk4::{glib, prelude::*};
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 use zenterm_core::{
     control::{ControlArgs, ControlCommand, ControlRequest, PaneAddress, ViewServer},
-    keymap::KeyAction,
+    keymap::{KeyAction, SCRATCH_FLOAT_ID},
     layout::{DOCUMENT_NAME, LayoutDocument, Terminal, Workspace},
 };
 use zenterm_ghostty::{Event, GhosttyWidget, SurfaceConfig};
@@ -45,6 +46,8 @@ const STARTING_WAITS: u8 = 10;
 const RETRY: Duration = Duration::from_secs(1);
 const LONGEST_RETRY: Duration = Duration::from_secs(30);
 const CLOSING_WRITE: Duration = Duration::from_secs(5);
+// How long the Mac's `ToolFloatLaunch` lets a tool float's lookup run.
+const PROBE_TIMEOUT: u64 = 30;
 
 pub struct Options {
     pub session: Option<String>,
@@ -158,6 +161,7 @@ struct Inner {
     labeled: HashMap<String, i64>,
     window: RefCell<Weak<Window>>,
     panes: RefCell<HashMap<i64, Mounted>>,
+    tools: RefCell<HashMap<i64, Mounted>>,
     held: RefCell<HashMap<i64, String>>,
     recording: RefCell<Recording>,
     starting: RefCell<HashSet<i64>>,
@@ -386,6 +390,27 @@ impl Inner {
         });
     }
 
+    fn tool_started(self: &Rc<Self>, pane: i64, address: String) {
+        let mut tools = self.tools.borrow_mut();
+        let Some(mounted) = tools.get_mut(&pane) else {
+            drop(tools);
+            return self.end(address, true);
+        };
+        mounted.address = Some(address.clone());
+        mounted.host.bind(&address);
+        drop(tools);
+        if let Some(ui) = self.window() {
+            ui.tool_started(pane, address)
+        }
+    }
+
+    fn tool_stopped(self: &Rc<Self>, pane: i64, exit: Option<i32>) {
+        self.tools.borrow_mut().remove(&pane);
+        if let Some(ui) = self.window() {
+            ui.tool_ended(pane, exit)
+        }
+    }
+
     fn ended(self: &Rc<Self>, id: i64) {
         self.held.borrow_mut().remove(&id);
         if self.panes.borrow_mut().remove(&id).is_none() {
@@ -451,7 +476,145 @@ impl LiveHost {
     }
 }
 
+impl LiveHost {
+    fn tool_events(&self, pane: i64) -> impl Fn(HostEvent) + 'static {
+        let inner = Rc::downgrade(&self.0);
+        move |event| match event {
+            HostEvent::Stopped(stop) => {
+                if let Stop::Failed(error) = &stop {
+                    eprintln!("tool float {pane}: {error}");
+                }
+                let exit = match &stop {
+                    Stop::Ended(ending) => ending.exit_code,
+                    _ => None,
+                };
+                if let Some(inner) = inner.upgrade() {
+                    glib::idle_add_local_once(move || inner.tool_stopped(pane, exit));
+                }
+            }
+            HostEvent::DrawFailed(reason) => eprintln!("tool float {pane}: {reason}"),
+            _ => (),
+        }
+    }
+}
+
+// What `machine.exec` answered: its exit code and its standard output, which the server sends in base64.
+fn executed(reply: Result<Value, ServerError>) -> Option<Ran> {
+    let reply = reply.map_err(|e| eprintln!("tool float check: {e}")).ok()?;
+    let text = |key: &str| {
+        let bytes = glib::base64_decode(reply[key].as_str().unwrap_or_default());
+        String::from_utf8_lossy(&bytes).into_owned()
+    };
+    Some(Ran {
+        code: reply["code"].as_i64()? as i32,
+        stdout: text("stdout"),
+        stderr: text("stderr"),
+    })
+}
+
+/// A shared hold on this flavor's instance file for the app's life, as the Mac's `FlavorInstances` keeps one.
+struct InstanceLock(std::fs::File);
+
+impl InstanceLock {
+    fn hold(path: &std::path::Path) -> std::io::Result<Self> {
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(path)?;
+        file.lock_shared()?;
+        Ok(Self(file))
+    }
+    // Back to shared after either answer, since flock drops the held lock before it tries a conversion.
+    fn alone(&self) -> bool {
+        let granted = self.0.try_lock().is_ok();
+        if let Err(e) = self.0.lock_shared() {
+            eprintln!("instance lock: {e}");
+        }
+        granted
+    }
+}
+
+// A tool float ends with the app that started it, so one this server still runs from an earlier run is a stray.
+fn end_stray_tool_floats(client: &ServerClient) {
+    let Some(core) = client.core_id() else {
+        return;
+    };
+    let terminals = client
+        .terminals(&Default::default(), false)
+        .unwrap_or_default();
+    for terminal in terminals {
+        let tool = terminal.labels.get("zen.tool");
+        let mine = terminal.labels.get("zen.started-by") == Some(&core);
+        if mine
+            && tool.is_some_and(|id| id != SCRATCH_FLOAT_ID)
+            && let Err(e) = client.kill(&terminal.address, false)
+        {
+            eprintln!("ending stray tool float {}: {e}", terminal.address);
+        }
+    }
+}
+
 impl PaneHost for LiveHost {
+    fn mount_tool(&self, pane: i64, launch: &Launch) -> Result<GhosttyWidget, String> {
+        let inner = &self.0;
+        let config = inner.config.borrow().clone();
+        let host = TerminalHost::pending(&inner.client, None, &config, self.tool_events(pane))?;
+        let widget = host.widget().clone();
+        let mounted = Mounted {
+            host,
+            token: 0,
+            address: None,
+        };
+        inner.tools.borrow_mut().insert(pane, mounted);
+        let mut labels = BTreeMap::from([("zen.tool".to_string(), launch.id.clone())]);
+        if let Some(core) = inner.client.core_id() {
+            labels.insert("zen.started-by".into(), core);
+        }
+        let request = RunRequest {
+            argv: launch.argv.clone(),
+            cwd: launch.cwd.clone(),
+            labels,
+            on: launch.machine.clone(),
+            ..RunRequest::default()
+        };
+        let client = inner.client.clone();
+        std::thread::spawn(move || match client.run(&request) {
+            Ok(started) => on_gtk(move |inner| inner.tool_started(pane, started.address)),
+            Err(e) => {
+                eprintln!("tool float {pane}: its terminal did not start: {e}");
+                on_gtk(move |inner| {
+                    if let Some(ui) = inner.window() {
+                        ui.tool_failed(pane)
+                    }
+                })
+            }
+        });
+        Ok(widget)
+    }
+
+    fn probe(
+        &self,
+        argv: Vec<String>,
+        cwd: Option<String>,
+        machine: Option<String>,
+        done: ProbeDone,
+    ) {
+        let client = self.0.client.clone();
+        let mut params = serde_json::json!({"argv": argv, "timeout": PROBE_TIMEOUT});
+        if let Some(cwd) = cwd {
+            params["cwd"] = cwd.into();
+        }
+        if let Some(machine) = machine {
+            params["on"] = machine.into();
+        }
+        glib::spawn_future_local(async move {
+            let reply =
+                gtk4::gio::spawn_blocking(move || client.call("machine.exec", params)).await;
+            done(reply.ok().and_then(executed))
+        });
+    }
+
     fn mount(
         &self,
         id: i64,
@@ -526,10 +689,11 @@ impl PaneHost for LiveHost {
                 widget.clipboard().read_text_async(
                     None::<&gtk4::gio::Cancellable>,
                     move |result| {
-                        if let (Some(inner), Ok(Some(text))) = (inner.upgrade(), result)
-                            && let Some(mounted) = inner.panes.borrow().get(&id)
-                        {
-                            mounted.host.write(text.as_bytes());
+                        if let (Some(inner), Ok(Some(text))) = (inner.upgrade(), result) {
+                            let (panes, tools) = (inner.panes.borrow(), inner.tools.borrow());
+                            if let Some(mounted) = panes.get(&id).or_else(|| tools.get(&id)) {
+                                mounted.host.write(text.as_bytes());
+                            }
                         }
                     },
                 );
@@ -596,6 +760,19 @@ impl PaneHost for LiveHost {
             }
         }
         drop((panes, held));
+        let running: HashSet<i64> = shell.tools.all().iter().map(|live| live.pane).collect();
+        let mut tools = self.0.tools.borrow_mut();
+        let gone: Vec<i64> = tools
+            .keys()
+            .filter(|pane| !running.contains(pane))
+            .copied()
+            .collect();
+        for pane in gone {
+            if let Some(address) = tools.remove(&pane).and_then(|m| m.address) {
+                self.0.end(address, true);
+            }
+        }
+        drop(tools);
         self.0.layout_changed(shell);
     }
 
@@ -608,9 +785,22 @@ impl PaneHost for LiveHost {
             workspaces: shell.workspaces_of(None),
             core: None,
         };
+        let tools: Vec<String> = self
+            .0
+            .tools
+            .borrow_mut()
+            .drain()
+            .filter_map(|(_, mounted)| mounted.address)
+            .collect();
+        let client = self.0.client.clone();
         glib::spawn_future_local(async move {
             let _hold = hold;
             let write = move || {
+                for address in tools {
+                    if let Err(e) = client.kill(&address, false) {
+                        eprintln!("ending tool float {address}: {e}");
+                    }
+                }
                 if finished.recv_timeout(CLOSING_WRITE) == Ok(true) {
                     return;
                 }
@@ -967,6 +1157,17 @@ pub fn run(options: Options) -> glib::ExitCode {
     };
     let socket_path = bound.path.to_string_lossy().into_owned();
     let labeled = labeled_tokens(&client);
+    let flavor = socket::flavor(options.session.as_deref());
+    let instance = socket::private_folder(&paths.runtime, uid)
+        .and_then(|()| InstanceLock::hold(&paths.runtime.join(format!("instances.{flavor}.lock"))));
+    match &instance {
+        Ok(lock) if lock.alone() => {
+            let sweeper = client.clone();
+            std::thread::spawn(move || end_stray_tool_floats(&sweeper));
+        }
+        Ok(_) => (),
+        Err(e) => eprintln!("instance lock: {e}"),
+    }
     let tokens = Arc::new(Tokens::default());
     for &token in labeled.values() {
         tokens.observe(token);
@@ -1041,6 +1242,7 @@ pub fn run(options: Options) -> glib::ExitCode {
             labeled: labeled.clone(),
             window: RefCell::default(),
             panes: RefCell::default(),
+            tools: RefCell::default(),
             held: RefCell::default(),
             recording: RefCell::new(Recording {
                 jobs: edited.clone(),
@@ -1053,7 +1255,7 @@ pub fn run(options: Options) -> glib::ExitCode {
         });
         LIVE.with_borrow_mut(|live| *live = Rc::downgrade(&inner));
         let paths = store::paths();
-        if let Ok((general, theme)) = store::settings(&paths) {
+        if let Ok((general, theme, _)) = store::settings(&paths) {
             inner.config.replace(surface_config(&theme, &general));
         }
         let mut workspaces = stored.clone();
@@ -1118,7 +1320,7 @@ pub fn run(options: Options) -> glib::ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{Job, Listed, Machine, Reach, Recording, Shell, Shown};
+    use super::{InstanceLock, Job, Listed, Machine, Reach, Recording, Shell, Shown};
     use serde_json::json;
     use std::collections::HashMap;
     use std::sync::mpsc;
@@ -1314,5 +1516,22 @@ mod tests {
         let back = shown(Some(vec![peer_workspace("web")]), 0);
         assert_eq!(recording.take(&mut shell, back), Some(vec![]));
         assert_eq!(shell.spaces.len(), 2);
+    }
+
+    #[test]
+    fn an_instance_sweeps_strays_only_while_no_other_holds_its_flavor() {
+        let dir = gtk4::glib::mkdtemp(std::env::temp_dir().join("zen-instances-XXXXXX")).unwrap();
+        let path = dir.join("instances.app.lock");
+        let first = InstanceLock::hold(&path).unwrap();
+        assert!(first.alone());
+        let second = InstanceLock::hold(&path).unwrap();
+        assert!(
+            !first.alone(),
+            "a second instance keeps the first from sweeping"
+        );
+        assert!(!second.alone());
+        drop(second);
+        assert!(first.alone());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
