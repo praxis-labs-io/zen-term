@@ -1,0 +1,54 @@
+/* An iPhone 17 Pro's own sizes. The colors are the phone's and the page's, so they don't follow the theme. */
+body { margin: 0; padding: 0; overflow: hidden; background: var(--zen-background); }
+.phone {
+  --move: .42s cubic-bezier(.22, 1.12, .36, 1);
+  position: absolute; top: 50%; left: 50%; box-sizing: border-box; width: 438px; height: 910px; padding: 18px;
+  border-radius: 80px; background: #000; translate: -50% -50%;
+  scale: min(1, calc((100dvh - 32px) / 910px), calc((100vw - 32px) / 446px));
+  box-shadow: inset 0 0 0 1.5px #1b1c1f, inset 0 0 0 5px #6d7078, inset 0 0 0 6px #2b2c30, 0 30px 70px rgb(0 0 0 / .4);
+  font-family: -apple-system, system-ui, sans-serif;
+}
+.key { position: absolute; z-index: -1; width: 6px; border-radius: 2px; background: linear-gradient(90deg, #4c4e54, #85888f); }
+.action { top: 160px; left: -3px; height: 34px; }
+.louder { top: 221px; left: -3px; height: 64px; }
+.quieter { top: 300px; left: -3px; height: 64px; }
+.power { top: 262px; right: -3px; height: 101px; }
+
+.screen { --ink: #000; position: relative; width: 402px; height: 874px; overflow: hidden; border-radius: 62px; background: var(--page); color: var(--ink); }
+.dark .screen { --ink: #fff; }
+.screen button:not(.glass) { all: unset; cursor: default; }
+.screen button.glass { appearance: none; border: 0; padding: 0; color: inherit; cursor: default; }
+.screen button:focus-visible { outline: 2px solid var(--zen-accent); outline-offset: 2px; border-radius: 8px; }
+.status { position: relative; height: 62px; }
+.time { position: absolute; top: 21px; left: 52px; font-size: 17px; font-weight: 600; line-height: 22px; }
+.island { position: absolute; top: 14px; left: 50%; width: 125px; height: 37px; margin-left: -62.5px; border-radius: 19px; background: #000; }
+.signals { position: absolute; top: 25px; right: 32px; width: 78px; height: 14px; fill: currentColor; }
+iframe { display: block; width: 402px; height: 812px; border: 0; }
+.apart iframe { height: 714px; }
+
+.bar { position: absolute; right: 32px; bottom: 32px; left: 32px; display: flex; height: 48px; align-items: center; justify-content: center; gap: 8px; }
+.glass {
+  box-sizing: border-box; border-radius: 24px; background: rgb(255 255 255 / .62);
+  box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .08), inset 0 1px 1px rgb(255 255 255 / .9), 0 6px 24px rgb(0 0 0 / .14);
+  backdrop-filter: blur(14px) saturate(1.7);
+  transition: width var(--move), height var(--move), translate var(--move), scale var(--move), opacity .2s;
+}
+.dark .glass {
+  background: rgb(38 40 46 / .55);
+  box-shadow: inset 0 0 0 .5px rgb(255 255 255 / .18), inset 0 1px 1px rgb(255 255 255 / .22), 0 6px 24px rgb(0 0 0 / .32);
+}
+.glass svg { display: block; width: 20px; height: 20px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: opacity .2s; }
+.glass .dots { fill: currentColor; stroke: none; }
+.screen .round { display: grid; width: 48px; height: 48px; flex-shrink: 0; border-radius: 24px; place-items: center; }
+.address { display: flex; width: 226px; height: 48px; flex-shrink: 0; align-items: center; justify-content: space-between; padding: 0 14px; }
+.screen button.domain { overflow: hidden; max-width: 150px; font-size: 16px; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; transition: scale var(--move); }
+
+.shrunk .round { opacity: 0; pointer-events: none; }
+.shrunk .round:first-child { translate: 60px 28px; scale: .6; }
+.shrunk .round:last-child { translate: -60px 28px; scale: .6; }
+.shrunk .address { width: 126px; height: 30px; translate: 0 20px; }
+.shrunk .address svg { opacity: 0; }
+.shrunk .address > :not(.domain) { position: absolute; pointer-events: none; }
+.shrunk .domain { max-width: 110px; margin: 0 auto; scale: .82; }
+.home { position: absolute; bottom: 8px; left: 50%; width: 144px; height: 5px; margin-left: -72px; border-radius: 3px; background: var(--ink); opacity: .85; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .phone { --move: 0s; } }

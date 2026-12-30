@@ -2,7 +2,7 @@ import Foundation
 
 /// A page `zen page new` copies for an agent to fill in and open in a pane.
 public enum PageTemplate: String, CaseIterable, Sendable {
-    case tracker, spec, designs, blank
+    case tracker, spec, designs, phone, blank
 
     static let resourceFolder = "Pages"
     static let kitFolder = "kit"
@@ -14,6 +14,7 @@ public enum PageTemplate: String, CaseIterable, Sendable {
         case .tracker: "Work in groups with one state per row, and counts that add themselves up."
         case .spec: "One Markdown document with contents, callouts, diagrams and code."
         case .designs: "Finished designs, all at a glance and one at a time with notes."
+        case .phone: "One screen or site in Safari on an iPhone, with the bar that moves as it scrolls."
         case .blank: "An empty page in the theme with the shared parts, for a page none of these fits."
         }
     }

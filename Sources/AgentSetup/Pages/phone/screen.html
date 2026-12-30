@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Example screen</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f4f1ea; color: #24231f; font: 17px/1.5 -apple-system, system-ui, sans-serif; }
+  .opening { display: flex; min-height: 100svh; flex-direction: column; justify-content: flex-end; padding: 24px; }
+  h1 { margin: 0; font-size: 40px; line-height: 1.05; letter-spacing: -.03em; }
+  .opening p { margin: 16px 0 24px; color: #6a675e; }
+  .opening a { padding: 15px; border-radius: 14px; background: #24231f; color: #f4f1ea; font-weight: 600; text-align: center; text-decoration: none; }
+  section { padding: 24px; }
+  section div { height: 180px; margin-bottom: 16px; border-radius: 20px; background: #e4dfd3; }
+</style>
+</head>
+<body>
+<div class="opening">
+  <h1>Your screen goes here.</h1>
+  <p>This opening is 100svh tall, so it ends just above the address bar.</p>
+  <a href="#more">Scroll down</a>
+</div>
+<section id="more"><div></div><div></div><div></div><div></div></section>
+</body>
+</html>
