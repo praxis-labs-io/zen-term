@@ -116,6 +116,12 @@ const fn kind(name: &'static str, mark: &'static str, hue: AccentSlot) -> Brand 
 
 pub const SHELL: Brand = glyph("Shell", "terminal", Look::Neutral);
 pub const UNKNOWN_AGENT: Brand = kind("Agent", "bot", AccentSlot::Magenta);
+pub const WORKSPACE: Brand = glyph("Workspace", "folder", Look::Purpose(Purpose::Workspace));
+pub const TAB: Brand = glyph("Tab", "panel-top", Look::Purpose(Purpose::Tab));
+pub const PANE: Brand = glyph("Pane", "columns-2", Look::Purpose(Purpose::Pane));
+pub const WINDOW: Brand = glyph("Window", "app-window", Look::Purpose(Purpose::Window));
+pub const TOOL: Brand = glyph("Tool", "hammer", Look::Neutral);
+pub const APP: Brand = glyph("App", "settings", Look::Neutral);
 // The one place the chrome names a color: a brand's fill and glyph belong to the brand, never the theme.
 const fn brand(name: &'static str, mark: &'static str, fill: u32, glyph: u32) -> Brand {
     scaled(name, mark, fill, glyph, 1000)
@@ -416,7 +422,18 @@ impl Brand {
     #[cfg(test)]
     fn all() -> impl Iterator<Item = Brand> {
         let listed = AGENTS.iter().chain(PROGRAMS).map(|(_, brand)| *brand);
-        [SHELL, UNKNOWN_AGENT].into_iter().chain(listed)
+        [
+            SHELL,
+            UNKNOWN_AGENT,
+            WORKSPACE,
+            TAB,
+            PANE,
+            WINDOW,
+            TOOL,
+            APP,
+        ]
+        .into_iter()
+        .chain(listed)
     }
 
     /// The brand of the program named `program`: a path's last part, lowercased, with or without its version.

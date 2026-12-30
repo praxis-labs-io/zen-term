@@ -104,8 +104,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .rail button.row:focus-visible, .{scope} .rail button.agent:focus-visible {{background:{hover};box-shadow:none;}}
 .{scope} .rail button.row.current:focus-visible {{background:{focused_current};}}
 .{scope} .rail button.cursor.current {{background:{focused_current};}}
-.{scope} .mark {{-gtk-icon-size:{header_glyph}px;color:{subtle};}}
-.{scope} .rail .mark {{-gtk-icon-size:{glyph}px;margin-top:{s2}px;}}
+.{scope} .rail button.agent .chip {{margin-top:{s2}px;}}
 .{scope} button:disabled {{background:{rest};color:{faint};}}
 .{scope} popover contents {{background:{overlay};color:{normal};box-shadow:{overlay_shadow};border:{border}px solid {line};border-radius:{surface}px;padding:{s4}px;}}
 .{scope} popover button {{color:{normal};min-height:{control}px;}}

@@ -40,7 +40,7 @@ The Linux chrome's icons in `icons/` are Lucide glyphs at stroke width 1.75, out
 
 `x`, `command`, `minus`, `minimize-2`, `plus`, `search`, `sidebar`, `columns`, `terminal`, `chevron-up`, `corner-down-left`, `arrow-up`, `arrow-down`, `arrow-left`, `arrow-right`, `arrow-up-left`, `arrow-down-right`, `chevrons-up` and `chevrons-down` are in the Feather-derived list below, so the MIT terms apply to them as well. Only the ISC terms apply to the rest.
 
-The process chips draw the Mac app's Lucide glyphs from `Sources/ZenTerm/Resources` at their own stroke width 2, outlined the same way, as `zen-chip-<glyph>-symbolic`: `bot`, `columns-2`, `file-text`, `flask-conical`, `folder`, `gauge`, `hammer`, `hourglass`, `key-round`, `package`, `scroll-text`, `search`, `send`, `server`, `terminal` and `text-cursor-input`. Of these, `search`, `server` and `terminal` are Feather-derived.
+The process chips draw the Mac app's Lucide glyphs from `Sources/ZenTerm/Resources` at their own stroke width 2, outlined the same way, as `zen-chip-<glyph>-symbolic`: `app-window`, `bot`, `columns-2`, `file-text`, `flask-conical`, `folder`, `gauge`, `hammer`, `hourglass`, `key-round`, `package`, `panel-top`, `scroll-text`, `search`, `send`, `server`, `settings`, `terminal` and `text-cursor-input`. Of these, `search`, `server` and `terminal` are Feather-derived.
 
 
 ```text

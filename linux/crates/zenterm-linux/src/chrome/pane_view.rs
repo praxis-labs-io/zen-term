@@ -1,6 +1,6 @@
 use super::{
     attention::Update,
-    brand::{self, Brand},
+    brand::Brand,
     chip,
     dnd::{self, Payload},
     state::{Page, Shell},
@@ -104,19 +104,6 @@ pub struct PaneView {
 
 const CLOSE_PANE: &str = "Close pane";
 
-/// An image for a brand's mark, at the size of the text beside it.
-pub fn mark() -> gtk4::Image {
-    let image = gtk4::Image::from_icon_name(&brand::SHELL.icon());
-    image.add_css_class("mark");
-    image
-}
-pub fn show_brand(image: &gtk4::Image, brand: Brand) {
-    let icon = brand.icon();
-    if image.icon_name().as_deref() != Some(icon.as_str()) {
-        image.set_icon_name(Some(&icon));
-        image.set_tooltip_text(Some(brand.name))
-    }
-}
 impl PaneView {
     pub fn new(ui: &Rc<Window>, page: &Page, id: i64) -> Result<Self, String> {
         let terminal = &page.terminals[&id];

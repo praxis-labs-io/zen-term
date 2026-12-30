@@ -77,6 +77,9 @@
     <file alias="zen-brand-tmux-symbolic.svg" preprocess="xml-stripblanks">brands/tmux.svg</file>
     <file alias="zen-brand-vim-symbolic.svg" preprocess="xml-stripblanks">brands/vim.svg</file>
     <file alias="zen-brand-yarn-symbolic.svg" preprocess="xml-stripblanks">brands/yarn.svg</file>
+    <file alias="zen-chip-app-window-symbolic.svg" preprocess="xml-stripblanks">chips/app-window.svg</file>
+    <file alias="zen-chip-panel-top-symbolic.svg" preprocess="xml-stripblanks">chips/panel-top.svg</file>
+    <file alias="zen-chip-settings-symbolic.svg" preprocess="xml-stripblanks">chips/settings.svg</file>
     <file alias="zen-chip-bot-symbolic.svg" preprocess="xml-stripblanks">chips/bot.svg</file>
     <file alias="zen-chip-columns-2-symbolic.svg" preprocess="xml-stripblanks">chips/columns-2.svg</file>
     <file alias="zen-chip-file-text-symbolic.svg" preprocess="xml-stripblanks">chips/file-text.svg</file>
