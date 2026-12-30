@@ -7,6 +7,7 @@ use super::{
     state::Shell,
     window::{self, Window},
 };
+use crate::machine_appearance::default_title;
 use gtk4::{gdk, glib, prelude::*};
 use std::{cell::RefCell, rc::Rc};
 use zenterm_core::{
@@ -346,7 +347,7 @@ pub fn workspaces(shell: &Shell, names: &Names) -> Vec<Item> {
             let mut item = Item::new(names.workspace(space), Target::Workspace(key));
             let machine = space.machine.as_ref().map(|m| m.name.clone());
             if peers {
-                item.section = machine.clone().unwrap_or_else(|| "This Machine".into())
+                item.section = default_title(machine.as_deref()).into()
             }
             if index == shell.selected {
                 item.detail = "Current".into()
@@ -384,11 +385,9 @@ fn state_word(state: AgentState) -> &'static str {
 pub fn agents(shell: &Shell, names: &Names) -> Vec<Item> {
     let attention = names.attention;
     let mut items = vec![];
+    let named = shell.sections().len() > 1;
     for space in &shell.spaces {
-        let place = match &space.machine {
-            Some(machine) => format!("{} · {}", names.workspace(space), machine.name),
-            None => names.workspace(space),
-        };
+        let place = sidebar::place(shell, names, space, named);
         for tab in space.tabs.order() {
             let page = &space.pages[tab];
             let mut panes: Vec<i64> = page.terminals.keys().copied().collect();
@@ -861,7 +860,7 @@ mod tests {
     use super::*;
     use crate::chrome::{
         attention::{AttentionTracker, Report, Update},
-        state::{Effect, Machine},
+        state::{Effect, Machine, Space},
         terminals::TerminalReports,
     };
     use zenterm_core::{
@@ -1111,6 +1110,47 @@ mod tests {
     }
 
     #[test]
+    fn the_agent_picker_shows_display_names_and_the_workspace_picker_the_servers_names() {
+        let mut s = shell();
+        let peer = Machine {
+            id: "air-id".into(),
+            name: "air".into(),
+        };
+        s.reconcile(Some(peer), vec![workspace("Remote")]);
+        s.appearances.set_name(Some("air-id"), "Air");
+        s.appearances.set_name(None, "Desk");
+        let pane = |space: &Space| {
+            *space
+                .pages
+                .values()
+                .next()
+                .unwrap()
+                .terminals
+                .keys()
+                .next()
+                .unwrap()
+        };
+        let mut attention = AttentionTracker::default();
+        for space in &s.spaces {
+            attention.ingest(
+                pane(space),
+                report(AgentState::Working, "claude", "Go"),
+                false,
+            );
+        }
+        let places: Vec<_> = agents(&s, &Names::new(&TerminalReports::default(), &attention))
+            .into_iter()
+            .map(|i| i.detail)
+            .collect();
+        assert_eq!(places, ["work · Desk", "Remote · Air"]);
+        let sections: Vec<_> = workspaces(&s, &Names::new(&TerminalReports::default(), &attention))
+            .into_iter()
+            .map(|i| i.section)
+            .collect();
+        assert_eq!(sections, ["This Machine", "air"]);
+    }
+
+    #[test]
     fn the_agent_picker_ranks_blocked_then_done_then_working_and_cycles_the_waiting() {
         let mut s = shell();
         for _ in 0..2 {
@@ -1160,9 +1200,24 @@ mod tests {
             rows,
             [
                 ("Approve", "Blocked", "Remote · air", Target::Pane(remote)),
-                ("claude", "Done", "work", Target::Pane(panes[1])),
-                ("Refactor", "Working", "work", Target::Pane(panes[0])),
-                ("Seen", "Idle", "work", Target::Pane(panes[2])),
+                (
+                    "claude",
+                    "Done",
+                    "work · This Machine",
+                    Target::Pane(panes[1])
+                ),
+                (
+                    "Refactor",
+                    "Working",
+                    "work · This Machine",
+                    Target::Pane(panes[0])
+                ),
+                (
+                    "Seen",
+                    "Idle",
+                    "work · This Machine",
+                    Target::Pane(panes[2])
+                ),
             ]
         );
         assert_eq!(items[0].subtitle, "claude");

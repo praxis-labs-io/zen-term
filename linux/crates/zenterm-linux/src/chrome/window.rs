@@ -14,6 +14,7 @@ use super::{
     store::{self, LayoutStore, LocalStore},
     terminals::{self, Fact, Status, TerminalReports},
 };
+use crate::machine_appearance::{self, MachineAppearances};
 use gtk4::{
     Orientation::{Horizontal, Vertical},
     gdk, glib,
@@ -34,6 +35,9 @@ use zenterm_core::{
     theme::TerminalTheme,
     xdg::XdgPaths,
 };
+
+/// A menu item's label and what picking it runs.
+pub(super) type MenuItem = (String, Box<dyn Fn(&Rc<Window>)>);
 
 pub struct Window {
     window: glib::WeakRef<gtk4::ApplicationWindow>,
@@ -235,10 +239,11 @@ impl Window {
         app: &gtk4::Application,
         host: Box<dyn PaneHost>,
         kept: Option<Kept>,
-        shell: Shell,
+        mut shell: Shell,
         paths: XdgPaths,
         recorder: Option<Rc<Recorder>>,
     ) -> Result<Rc<Self>, String> {
+        shell.appearances = MachineAppearances::load(&machine_appearance::file(&paths.state));
         let window = gtk4::ApplicationWindow::builder()
             .application(app)
             .title("ZenTerm")
@@ -482,23 +487,48 @@ impl Window {
         row: &gtk4::Button,
         index: usize,
     ) -> gtk4::Popover {
+        let items = [
+            ("Rename Workspace", C::RenameWorkspace),
+            ("Close Workspace", C::CloseWorkspace),
+        ]
+        .map(|(label, cmd)| -> MenuItem {
+            (
+                label.into(),
+                Box::new(move |ui: &Rc<Self>| {
+                    ui.shell.borrow_mut().selected = index;
+                    ui.refresh();
+                    ui.run(Action::Command(cmd))
+                }),
+            )
+        });
+        self.menu(row, None, items.into())
+    }
+    /// Pops a menu of `items` up under `anchor`, headed by `title` when there is one. Picking an item closes the
+    /// menu, then runs it.
+    pub(super) fn menu(
+        self: &Rc<Self>,
+        anchor: &impl IsA<gtk4::Widget>,
+        title: Option<&str>,
+        items: Vec<MenuItem>,
+    ) -> gtk4::Popover {
         let list = gtk4::Box::new(Vertical, 0);
+        if let Some(title) = title {
+            let heading = gtk4::Label::new(Some(title));
+            heading.add_css_class("section");
+            heading.set_xalign(0.);
+            list.append(&heading);
+        }
         let menu = gtk4::Popover::new();
         menu.set_has_arrow(false);
         menu.set_child(Some(&list));
-        menu.set_parent(row);
-        for (label, cmd) in [
-            ("Rename Workspace", C::RenameWorkspace),
-            ("Close Workspace", C::CloseWorkspace),
-        ] {
+        menu.set_parent(anchor);
+        for (label, run) in items {
             let weak = menu.downgrade();
-            let item = button(self, label, label, move |ui| {
+            let item = button(self, &label, &label, move |ui| {
                 if let Some(m) = weak.upgrade() {
                     m.popdown()
                 }
-                ui.shell.borrow_mut().selected = index;
-                ui.refresh();
-                ui.run(Action::Command(cmd))
+                run(ui)
             });
             item.set_halign(gtk4::Align::Fill);
             if let Some(text) = item.child().and_downcast::<gtk4::Label>() {
@@ -516,8 +546,6 @@ impl Window {
         }
     }
     fn rename(self: &Rc<Self>, workspace: bool) {
-        self.cancel_rename();
-        let entry = gtk4::Entry::new();
         let shell = self.shell.borrow();
         let (shown, live) = self.named(|names| {
             if workspace {
@@ -529,15 +557,35 @@ impl Window {
                 (names.tab(shell.page()), names.live_tab(shell.page()))
             }
         });
-        entry.set_text(&shown);
-        entry.select_region(0, -1);
         let listed = shell.visible().iter().position(|&i| i == shell.selected);
         let row = listed
             .filter(|_| workspace && shell.sidebar)
             .and_then(|at| self.rows.borrow().get(at).cloned());
         drop(shell);
-        entry.set_placeholder_text(Some(&live));
-        match row.and_then(|row| Some((row.parent().and_downcast::<gtk4::Box>()?, row))) {
+        self.edit_in_place(
+            &shown,
+            &live,
+            row.map(gtk4::Button::upcast),
+            move |ui, text| ui.shell.borrow_mut().rename(workspace, text),
+        )
+    }
+    /// Shows a field holding `text` in place of `over`, or in the toolbar without one. Enter hands its text to
+    /// `submit` and redraws; Escape redraws, which drops the field.
+    pub(super) fn edit_in_place(
+        self: &Rc<Self>,
+        text: &str,
+        placeholder: &str,
+        over: Option<gtk4::Widget>,
+        submit: impl Fn(&Rc<Self>, &str) + 'static,
+    ) {
+        self.cancel_rename();
+        let entry = gtk4::Entry::new();
+        if !text.is_empty() {
+            entry.set_text(text);
+            entry.select_region(0, -1)
+        }
+        entry.set_placeholder_text(Some(placeholder));
+        match over.and_then(|row| Some((row.parent().and_downcast::<gtk4::Box>()?, row))) {
             Some((list, row)) => {
                 list.insert_child_after(&entry, Some(&row));
                 row.set_visible(false)
@@ -549,7 +597,7 @@ impl Window {
         let weak = Rc::downgrade(self);
         entry.connect_activate(move |entry| {
             if let Some(ui) = weak.upgrade() {
-                ui.shell.borrow_mut().rename(workspace, &entry.text());
+                submit(&ui, &entry.text());
                 ui.refresh()
             }
         });

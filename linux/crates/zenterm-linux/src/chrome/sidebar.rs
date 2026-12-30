@@ -149,7 +149,7 @@ pub struct AgentRow {
     pub state: AgentState,
     pub app: String,
     pub title: String,
-    /// The workspace the agent runs in.
+    /// The workspace the agent runs in, and its machine's shown name once the list holds a second machine.
     pub place: String,
     /// A float pane no agent runs in, listed under its agent while it is open since its row is the way to show it. It
     /// has no state.
@@ -164,6 +164,16 @@ pub fn rank(state: AgentState) -> u8 {
         AgentState::Working => 2,
         AgentState::Idle => 3,
     }
+}
+
+/// Where an agent in `space` runs: the workspace, and with `named` its machine's shown name, as the Mac's
+/// `AgentGroups.placeTitle` does once a list holds a second machine.
+pub fn place(shell: &Shell, names: &Names, space: &Space, named: bool) -> String {
+    if !named {
+        return names.workspace(space);
+    }
+    let machine = shell.machine_title(space.machine.as_ref());
+    format!("{} · {machine}", names.workspace(space))
 }
 
 /// The agents in the workspaces the machine filter lists: each with its helpers under it, the most urgent family
@@ -189,8 +199,15 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
             .and_then(|token| by_token.get(token))
     };
     let mut members = vec![];
+    let sections = shell.sections();
+    let named = sections
+        .iter()
+        .filter(|s| shell.filter.includes(s.id()))
+        .count()
+        > 1;
     for index in shell.visible() {
         let space = &shell.spaces[index];
+        let place = place(shell, names, space, named);
         for tab in space.tabs.order() {
             let page = &space.pages[tab];
             let mut panes = page.tree.root.leaf_ids();
@@ -206,7 +223,7 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
                         state: attention.shown(pane),
                         app: report.app.clone(),
                         title: title.cloned().unwrap_or_default(),
-                        place: names.workspace(space),
+                        place: place.clone(),
                         float: false,
                     })
                 } else if page.is_float(pane) {
@@ -217,7 +234,7 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
                         state: AgentState::Idle,
                         app: String::new(),
                         title: record.and_then(|r| r.name.clone()).unwrap_or_default(),
-                        place: names.workspace(space),
+                        place: place.clone(),
                         float: true,
                     })
                 }
@@ -515,9 +532,26 @@ mod tests {
         let rows = agents(&shell, &Names::new(&TerminalReports::default(), &attention));
         assert_eq!(shape(&rows), [(lead, 0), (helper, 1), (site, 0), (film, 0)]);
         assert_eq!(rows[0].title, "Find old notes");
-        assert_eq!(rows[0].place, "notes");
-        assert_eq!(rows[3].place, "film");
+        assert_eq!(rows[0].place, "notes · This Machine");
+        assert_eq!(rows[3].place, "film · air");
         assert_eq!(rows[2].app, "codex");
+    }
+
+    #[test]
+    fn agents_name_their_machine_by_its_display_name_until_one_machine_is_picked() {
+        let (mut shell, attention, _) = working_agents();
+        shell.appearances.set_name(Some("core-air"), "Air");
+        shell.appearances.set_name(None, "Desk");
+        let rows = agents(&shell, &Names::new(&TerminalReports::default(), &attention));
+        assert_eq!(
+            (rows[0].place.as_str(), rows[3].place.as_str()),
+            ("notes · Desk", "film · Air")
+        );
+        shell.filter = MachineFilter::Peer("core-air".into());
+        assert_eq!(
+            agents(&shell, &Names::new(&TerminalReports::default(), &attention))[0].place,
+            "film"
+        );
     }
 
     #[test]
@@ -633,7 +667,8 @@ mod tests {
         let row = rows.iter().find(|row| row.pane == float).unwrap();
         assert!(row.float && row.level == 1 && row.state == AgentState::Idle);
         assert_eq!(row.title, "dev");
-        assert_eq!(row.place, names.workspace(shell.space()));
+        assert_eq!(row.place, rows[0].place);
+        assert_eq!(row.place, "notes · This Machine");
         assert_eq!(rows.iter().position(|row| row.pane == float), Some(2));
         let entries = entries(&shell, &rows);
         let at = entries.iter().position(|e| *e == Entry::Agent(float));

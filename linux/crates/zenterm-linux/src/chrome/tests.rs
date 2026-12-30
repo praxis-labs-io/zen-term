@@ -1541,3 +1541,25 @@ fn a_snapshot_that_leaves_out_a_machines_terminals_while_its_panes_show_closes_n
         [float]
     );
 }
+
+#[test]
+fn a_display_name_set_or_cleared_on_a_floats_machine_closes_no_float_and_an_exit_still_finds_it() {
+    let (mut s, reports, _, mut keys) = peer_agent_never_shown();
+    let (agent, float) = (s.pane_at("air/t1").unwrap(), s.pane_at("air/t2").unwrap());
+    let before = (keys.get(agent).cloned(), keys.get(float).cloned());
+    for name in ["Air", ""] {
+        s.appearances.set_name(Some("core-air"), name);
+        s.appearances.set_name(None, name);
+        assert!(keys.settle(&s, |a| reports.label(a)).is_empty());
+        assert_eq!((keys.get(agent).cloned(), keys.get(float).cloned()), before);
+        let pages = s.spaces.iter().flat_map(|space| space.pages.values());
+        assert!(pages.filter(|page| page.is_float(float)).count() == 1);
+    }
+    s.appearances.set_name(Some("core-air"), "Air");
+    let ended = keys.get(agent).cloned().unwrap();
+    assert_eq!(ended, (Some("core-air".into()), 1));
+    assert_eq!(
+        s.floats_without_agents(Ending::Agent(&ended), |_| false, &keys),
+        [float]
+    );
+}

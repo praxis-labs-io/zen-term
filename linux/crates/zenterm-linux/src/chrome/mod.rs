@@ -5,6 +5,7 @@ mod dnd;
 mod float_view;
 pub mod floats;
 pub mod lineage;
+mod machine_menu;
 pub mod names;
 mod notify;
 mod palette;
