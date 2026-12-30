@@ -97,7 +97,7 @@ TerminalKit          the only source target that imports GhosttyKit
   AgentSetup         Foundation + Digests: the zen skills, agent integrations and their installers, used by ZenTerm and zen
   WorktreeKit        Foundation + Digests + AppLog + ServerKit + ZenTermCore: git, worktrees, carry, commands on
                      a machine and the workspaces file, used by ZenTerm and zen
-  zen                the control CLI: ControlProtocol + AgentSetup + ServerKit + LayoutKit + WorktreeKit + swift-argument-parser
+  zen                the control CLI: ControlProtocol + AgentSetup + ServerKit + LayoutKit + WorktreeKit + ZenTermCore + swift-argument-parser
 ```
 
 **`zen` and every target it imports build for Linux too,** with the static Linux SDK, so a Linux
