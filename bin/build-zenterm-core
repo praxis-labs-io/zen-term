@@ -61,7 +61,7 @@ rm -rf "$XCFRAMEWORK"
 xcodebuild -create-xcframework \
     -framework "$FW" \
     -output "$XCFRAMEWORK" >/dev/null
-core_install_swift "$GENERATED/zenterm_core.swift"
+core_install "$GENERATED/zenterm_core.swift" "$CORE_SWIFT"
 
 "$ROOT/bin/build-stamp" write zenterm-core
 

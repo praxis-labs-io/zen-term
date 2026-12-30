@@ -10,11 +10,15 @@ CORE_BINDGEN="$CORE_TARGET_DIR/bindgen/$(
     } | shasum -a 256 | cut -d' ' -f1
 )/uniffi-bindgen"
 
-core_toolchain() {
+core_need_mise() {
     command -v mise >/dev/null 2>&1 || {
         echo "✗ mise not found: install it from https://mise.jdx.dev" >&2
         exit 1
     }
+}
+
+core_toolchain() {
+    core_need_mise
     export MISE_TRUSTED_CONFIG_PATHS="$ROOT/mise.toml"
     echo "▸ installing Rust from mise.toml"
     mise install --quiet rust
@@ -45,9 +49,11 @@ core_generate() {
     )
 }
 
-# Writes `generated`'s zenterm_core.swift over the ZenTermCore package's only when its bytes differ.
-core_install_swift() {
-    local generated="$1"
-    mkdir -p "$(dirname "$CORE_SWIFT")"
-    cmp -s "$generated" "$CORE_SWIFT" || cp "$generated" "$CORE_SWIFT"
+# Writes `generated` to `destination` only when its bytes differ, replacing a symlink to another checkout's copy.
+core_install() {
+    local generated="$1" destination="$2"
+    mkdir -p "$(dirname "$destination")"
+    cmp -s "$generated" "$destination" && return
+    rm -f "$destination"
+    cp "$generated" "$destination"
 }
