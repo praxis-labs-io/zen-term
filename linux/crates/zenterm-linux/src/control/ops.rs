@@ -56,12 +56,7 @@ fn select(sc: &mut Scene, at: At) {
 
 pub fn shown(sc: &mut Scene, at: At, present: bool) {
     select(sc, at);
-    let page = sc.page_mut(at.space, at.tab);
-    if let Some(slot) = page.slot(at.pane) {
-        page.shown[slot as usize] = true;
-    }
-    page.zoom = page.zoom && page.focus == at.pane;
-    page.focus(at.pane);
+    sc.page_mut(at.space, at.tab).show(at.pane);
     sc.changes.push(Change::Render);
     if present {
         sc.changes.push(Change::Present);
@@ -112,7 +107,7 @@ fn all_tabs(sc: &Scene) -> usize {
     sc.shell.spaces.iter().map(|s| s.tabs.order().len()).sum()
 }
 
-fn remove_tab(sc: &mut Scene, space: usize, tab: i64) {
+pub(super) fn remove_tab(sc: &mut Scene, space: usize, tab: i64) {
     let s = &mut sc.shell.spaces[space];
     s.pages.remove(&tab);
     if !s.tabs.close(tab) {
@@ -415,10 +410,11 @@ pub fn tab_close(
 }
 
 fn tiled(sc: &Scene, at: At, cmd: &str) -> Result<(), ControlError> {
-    if sc.page(at).slot(at.pane).is_some() {
+    let page = sc.page(at);
+    if page.slot(at.pane).is_some() || page.is_float(at.pane) {
         return Err(error(
             Code::BadRequest,
-            format!("{cmd} takes a pane of the layout, not a drawer or Scratch."),
+            format!("{cmd} takes a pane of the layout, not a drawer, Scratch or a float."),
         ));
     }
     Ok(())
@@ -474,12 +470,20 @@ pub fn pane_close(
     no_fallback(req, req.args.pane.is_some())?;
     let at = sc.target(req.args.pane.as_ref(), req.caller.as_ref(), facts)?;
     let caller = sc.caller(req.caller.as_ref(), facts).ok().flatten();
-    let parented = caller.is_some_and(|c| {
-        let (token, _) = sc.binding(sc.page(c), c.pane);
-        sc.list_pane(at, facts)
-            .parent
-            .is_some_and(|p| Some(p) == token)
-    });
+    let machine = |at: At| {
+        sc.shell.spaces[at.space]
+            .machine
+            .as_ref()
+            .map(|m| m.id.as_str())
+    };
+    let parented = caller
+        .filter(|&c| machine(c) == machine(at))
+        .is_some_and(|c| {
+            let record = sc.page(at).terminals[&at.pane].record.as_ref();
+            record
+                .and_then(|r| r.parent)
+                .is_some_and(|p| Some(p) == sc.lineage_token(c, facts))
+        });
     let spared = if parented { vec![at.pane] } else { vec![] };
     let slot = sc.page(at).slot(at.pane);
     if slot.is_some_and(|s| s != Slot::Scratch) {
@@ -493,7 +497,8 @@ pub fn pane_close(
         ));
     }
     let page = sc.page(at);
-    if slot.is_none() && page.tree.leaf_ids().len() == 1 {
+    let float = page.is_float(at.pane);
+    if slot.is_none() && !float && page.tree.leaf_ids().len() == 1 {
         return close_tab(sc, req, facts, at.space, at.tab, &spared);
     }
     if req.args.force != Some(true)
@@ -506,9 +511,11 @@ pub fn pane_close(
     }
     let kill = release(sc, &[at]);
     let page = sc.page_mut(at.space, at.tab);
-    if let Some(slot) = slot {
+    if float {
+        page.remove_float(at.pane);
+    } else if let Some(slot) = slot {
+        page.hide(at.pane);
         page.panels[slot as usize] = None;
-        page.shown[slot as usize] = false;
     } else if let Some(tree) = page.tree.closing(at.pane) {
         page.tree = tree;
     }
@@ -535,9 +542,12 @@ pub fn remove_ended(sc: &mut Scene, id: i64) {
     let fresh = sc.shell.mint();
     let page = sc.page_mut(at.space, at.tab);
     let cwd = page.terminals[&id].cwd.clone().unwrap_or(folder);
-    if let Some(slot) = page.slot(id) {
+    if page.is_float(id) {
+        page.remove_float(id);
+        return;
+    } else if let Some(slot) = page.slot(id) {
+        page.hide(id);
         page.panels[slot as usize] = None;
-        page.shown[slot as usize] = false;
     } else if page.tree.leaf_ids().len() > 1 {
         if let Some(tree) = page.tree.closing(id) {
             page.tree = tree;
@@ -556,7 +566,7 @@ pub fn remove_ended(sc: &mut Scene, id: i64) {
     }
 }
 
-fn layout(sc: &Scene, space: usize, tab: i64) -> Result<Done, ControlError> {
+pub(super) fn layout(sc: &Scene, space: usize, tab: i64) -> Result<Done, ControlError> {
     let page = &sc.shell.spaces[space].pages[&tab];
     let frames = page
         .tree
@@ -650,7 +660,7 @@ pub fn pane_move(
     let Some(toward) = a.toward.filter(|_| !others.contains(&true)) else {
         return Err(error(
             Code::Refused,
-            "ZenTerm for Linux moves a pane with toward only.",
+            "ZenTerm for Linux moves a pane with toward or float only.",
         ));
     };
     let at = sc.target(a.pane.as_ref(), req.caller.as_ref(), facts)?;
@@ -878,7 +888,15 @@ pub fn place(
         }
         return Ok(shown_token.unwrap_or(token));
     }
-    let parent = labels.get("zen.parent").and_then(|p| p.parse().ok());
+    let machine = address.split_once('/').map(|(machine, _)| machine);
+    let parent = labels.get("zen.parent").and_then(|parent| {
+        let named = match machine {
+            Some(m) if !parent.contains('/') => format!("{m}/{parent}"),
+            _ => parent.clone(),
+        };
+        let at = sc.find_pane(&PaneAddress::Name(named), facts).ok()?;
+        sc.lineage_token(at, facts)
+    });
     let record = parent.map(|parent| Record {
         name: labels.get("zen.name").cloned(),
         parent: Some(parent),
@@ -899,6 +917,12 @@ pub fn place(
             .position(|s| s.workspace.key.to_string().eq_ignore_ascii_case(key))
     };
     let place = labels.get("zen.place").map(String::as_str).unwrap_or("tab");
+    let float_tab = labels.get("zen.tab").filter(|_| place == "float");
+    let placed = |sc: &mut Scene, key: &String| super::floats::place(sc, key, machine, leaf, focus);
+    if float_tab.is_some_and(|key| placed(sc, key).is_some()) {
+        sc.changes.push(Change::Render);
+        return Ok(token);
+    }
     let at = if let Some((dir, beside)) = place.split_once(':') {
         let dir = match dir {
             "right" => PaneDirection::Right,

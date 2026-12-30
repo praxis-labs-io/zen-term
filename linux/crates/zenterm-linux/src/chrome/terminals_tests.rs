@@ -231,3 +231,121 @@ fn a_status_in_a_state_this_app_does_not_know_leaves_the_kept_one_and_a_missing_
     ));
     assert_eq!(applied.statuses, [status("peer/t1", None, false)]);
 }
+
+#[test]
+fn a_program_is_gone_when_the_server_reads_its_terminal_back_at_the_shell_or_finished() {
+    let mut reports = TerminalReports::default();
+    let mut seen = 0;
+    let mut exits = |event: ServerEvent| reports.apply(read(&event, &mut seen)).exits;
+    assert_eq!(exits(launch_snapshot()), ["t3", "t1"]);
+    assert!(exits(event(6, "status", json!({"status": null}))).is_empty());
+    let in_front = json!({"name": "sleep", "argv": ["sleep"], "cwd": "/", "shell": false});
+    assert!(exits(event(7, "foreground", in_front)).is_empty());
+    assert!(exits(event(8, "foreground", Value::Null)).is_empty());
+    assert!(exits(event(9, "lost", json!({"reason": "killed"}))).is_empty());
+    let at_shell = json!({"name": "bash", "argv": ["bash"], "cwd": "/", "shell": true});
+    assert_eq!(exits(event(10, "foreground", at_shell)), ["peer/t1"]);
+    assert!(
+        exits(event(
+            11,
+            "restarted",
+            json!({"foreground": in_front_again()})
+        ))
+        .is_empty()
+    );
+    assert!(exits(event(12, "removed", json!({}))).is_empty());
+    let shell_back =
+        json!({"foreground": {"name": "bash", "argv": ["bash"], "cwd": "/", "shell": true}});
+    assert_eq!(exits(event(13, "restarted", shell_back)), ["peer/t1"]);
+    assert_eq!(exits(event(14, "finished", json!({}))), ["peer/t1"]);
+    let missed = ServerEvent::Event(
+        json!({"method": "missed", "params": {"seq": 20, "terminals": [
+        {"address": "t1", "state": "live", "foreground": {"shell": false}},
+        {"address": "t4", "state": "lost"}, {"address": "t5", "state": "finished"}]}}),
+    );
+    assert_eq!(exits(missed), ["t5"]);
+}
+
+#[test]
+fn a_snapshot_that_leaves_out_a_machine_not_yet_listed_ends_none_of_its_programs() {
+    let mut reports = TerminalReports::default();
+    let mut seen = 0;
+    reports.apply(read(&launch_snapshot(), &mut seen));
+    let reconnecting = ServerEvent::Snapshot(json!({"seq": 1,
+        "machines": [{"id": "core-peer", "name": "peer", "state": "connected"}],
+        "terminals": [{"address": "t1", "state": "live", "foreground": {"shell": false}}]}));
+    assert!(
+        reports
+            .apply(read(&reconnecting, &mut seen))
+            .exits
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_machine_renamed_or_removed_ends_no_program() {
+    let mut reports = TerminalReports::default();
+    let mut seen = 0;
+    reports.apply(read(&launch_snapshot(), &mut seen));
+    let machine = |seq: u64, name: &str, state: &str| {
+        ServerEvent::Event(
+            json!({"method": "event", "params": {"seq": seq, "type": "machine",
+            "data": {"id": "core-peer", "name": name, "state": state}}}),
+        )
+    };
+    let renamed = reports.apply(read(&machine(6, "air", "connected"), &mut seen));
+    assert!(renamed.exits.is_empty() && reports.get("air/t1").is_some());
+    let removed = reports.apply(read(&machine(7, "air", "removed"), &mut seen));
+    assert!(removed.exits.is_empty() && reports.get("air/t1").is_none());
+}
+
+fn in_front_again() -> Value {
+    json!({"name": "claude", "argv": ["claude"], "cwd": "/", "shell": false})
+}
+
+#[test]
+fn a_machine_renamed_in_the_servers_order_ends_no_program_and_keeps_its_agent_for_a_real_exit() {
+    let mut reports = TerminalReports::default();
+    let mut seen = 0;
+    reports.apply(read(&launch_snapshot(), &mut seen));
+    let renamed = json!({"address": "book/t1", "state": "live", "labels": {"zen.pane": "1"},
+        "status": {"state": "blocked", "app": "claude", "title": "Fix login"}, "foreground": in_front_again()});
+    let machine = ServerEvent::Event(
+        json!({"method": "event", "params": {"seq": 8, "type": "machine",
+        "data": {"id": "core-peer", "name": "book", "state": "connected"}}}),
+    );
+    let mut on = |event: ServerEvent| reports.apply(read(&event, &mut seen));
+    assert!(on(event(6, "removed", json!({}))).exits.is_empty());
+    let created = ServerEvent::Event(
+        json!({"method": "event", "params": {"seq": 7, "type": "created",
+        "terminal": "book/t1", "data": renamed}}),
+    );
+    let arrived = on(created);
+    assert!(arrived.exits.is_empty());
+    assert_eq!(
+        arrived.statuses,
+        [status("book/t1", Some(blocked()), false)]
+    );
+    assert!(on(machine).exits.is_empty());
+    let back = ServerEvent::Event(
+        json!({"method": "event", "params": {"seq": 9, "type": "foreground",
+        "terminal": "book/t1", "data": {"name": "bash", "argv": ["bash"], "cwd": "/", "shell": true}}}),
+    );
+    assert_eq!(on(back).exits, ["book/t1"]);
+    assert_eq!(reports.label("book/t1"), Some(1));
+}
+
+#[test]
+fn a_label_set_after_the_terminal_started_names_its_pane_token() {
+    let mut reports = TerminalReports::default();
+    let mut seen = 0;
+    reports.apply(read(&launch_snapshot(), &mut seen));
+    assert_eq!(reports.label("peer/t1"), None);
+    let labeled = event(
+        6,
+        "labels",
+        json!({"labels": {"zen.pane": "7", "probe": "x"}}),
+    );
+    reports.apply(read(&labeled, &mut seen));
+    assert_eq!(reports.label("peer/t1"), Some(7));
+}

@@ -47,6 +47,7 @@ fn reported(title: &str, cwd: &str) -> Fact {
         )],
         machines: None,
         unknown_status: vec![],
+        ended: vec![],
     }
 }
 

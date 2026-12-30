@@ -282,7 +282,10 @@ pub fn start(
                 11 => ui.toggle(Slot::Right),
                 12 => ui.toggle(Slot::Scratch),
                 13 => {
-                    if ui.shell.borrow().page().shown != [true; 3] {
+                    let page_shown = |p: &super::state::Page| {
+                        p.shown == [true; 2] && p.floating.is_some() && p.floating == p.panels[2]
+                    };
+                    if !page_shown(ui.shell.borrow().page()) {
                         return Err("panels missing".into());
                     }
                     let shell = ui.shell.borrow();
@@ -487,7 +490,13 @@ pub fn start(
                     ui.toggle(Slot::Scratch)
                 }
                 31 => {
-                    expect("Scratch open", ui.shell.borrow().page().shown[2])?;
+                    let page = ui.shell.borrow();
+                    let open = page
+                        .page()
+                        .floating
+                        .is_some_and(|id| page.page().slot(id) == Some(Slot::Scratch));
+                    drop(page);
+                    expect("Scratch open", open)?;
                     capture(&window, &path.replace(".png", "-scratch.png"))?;
                     ui.theme(ZEN_PAPER_NAME)
                 }
@@ -504,7 +513,10 @@ pub fn start(
                     let shell = ui.shell.borrow();
                     let page = shell.page();
                     let kept = page.panels[2].is_some_and(|id| page.terminals.contains_key(&id));
-                    expect("Scratch hidden with its shell", !page.shown[2] && kept)?;
+                    expect(
+                        "Scratch hidden with its shell",
+                        page.floating.is_none() && kept,
+                    )?;
                     drop(shell);
                     let commands = ui.footer.last_child().and_downcast::<gtk4::Button>();
                     commands.ok_or("no Commands button")?.emit_clicked();
@@ -586,8 +598,70 @@ pub fn start(
                 }
                 42 => {
                     capture(&window, &path)?;
+                    let mut shell = ui.shell.borrow_mut();
+                    let float = shell.ids.next();
+                    let page = shell.page_mut();
+                    page.add_float(float, super::state::terminal("/work"));
+                    page.zoom = true;
+                    drop(shell);
+                    ui.dock(float);
+                    let told = recorder.0.borrow().last().cloned();
+                    let refusal = super::floats::DockRefusal::FocusMode.message();
+                    expect("dock refusal notice", told == Some(Sent::Told(refusal)))?;
+                    let mut shell = ui.shell.borrow_mut();
+                    let page = shell.page_mut();
+                    page.zoom = false;
+                    page.remove_float(float);
+                    drop(shell);
+                    ui.refresh();
+                    let mut shell = ui.shell.borrow_mut();
+                    let helper = shell.ids.next();
+                    let page = shell.page_mut();
+                    let attention = ui.attention.borrow();
+                    let quiet = page.tree.root.leaf_ids().into_iter();
+                    let agent = quiet
+                        .into_iter()
+                        .find(|&pane| attention.report(pane).is_none())
+                        .ok_or("no pane without a status")?;
+                    drop(attention);
+                    let held = page.terminals.get_mut(&agent).ok_or("no agent pane")?;
+                    held.terminal = Some("kept-agent".into());
+                    held.pane = Some(901);
+                    let record = zenterm_core::layout::Record {
+                        name: Some("dev".into()),
+                        parent: Some(901),
+                        outlives_parent: false,
+                    };
+                    let float = Terminal {
+                        record: Some(record),
+                        pane: Some(902),
+                        ..super::state::terminal("/work")
+                    };
+                    page.add_float(helper, float);
+                    drop(shell);
+                    let event = |seq: u64, kind: &str, data: serde_json::Value| {
+                        let event = serde_json::json!({"method": "event", "params":
+                            {"seq": seq, "terminal": "kept-agent", "type": kind, "data": data}});
+                        super::terminals::read(
+                            &zenterm_server_client::ServerEvent::Event(event),
+                            &mut 0,
+                        )
+                    };
+                    let kept = zenterm_server_client::ServerEvent::Snapshot(
+                        serde_json::json!({"seq": 0, "terminals": [
+                        {"address": "kept-agent", "state": "live",
+                         "status": {"state": "working", "app": "claude"},
+                         "foreground": {"name": "claude", "shell": false}}]}),
+                    );
+                    ui.server_facts(super::terminals::read(&kept, &mut 0));
+                    ui.server_facts(event(1, "status", serde_json::json!({"status": null})));
+                    let floated = |ui: &Window| ui.shell.borrow().page().is_float(helper);
+                    expect("a kept agent keeps its float through a clear", floated(&ui))?;
+                    let back = serde_json::json!({"name": "bash", "shell": true});
+                    ui.server_facts(event(2, "foreground", back));
+                    expect("a kept agent's exit closes its float", !floated(&ui))?;
                     println!(
-                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok focus_icon=minimize,maximize rename=menu,inline themes=paper,ink layout=roundtrip machines=tile,filter agents=list,jump brands=program,agent sidebar=keys,footer,collapsed right_drawer=fraction,resize scratch_dismiss=outside palette=commands,workspaces,agents,waiting saved={path}",
+                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok focus_icon=minimize,maximize rename=menu,inline themes=paper,ink layout=roundtrip machines=tile,filter agents=list,jump brands=program,agent sidebar=keys,footer,collapsed right_drawer=fraction,resize scratch_dismiss=outside dock_refusal=notice kept_agent_float=clear,exit palette=commands,workspaces,agents,waiting saved={path}",
                         first.total_frames(),
                         first.presented_dmabuf(),
                         recorder

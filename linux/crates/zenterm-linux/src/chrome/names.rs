@@ -25,6 +25,11 @@ impl<'a> Names<'a> {
         Self { reports, attention }
     }
 
+    /// The `zen.pane` label zen-server reports for the terminal at `address`.
+    pub fn label(&self, address: &str) -> Option<i64> {
+        self.reports.label(address)
+    }
+
     // A focused drawer or float never names the tab, as on the Mac, whose canvas keeps its focused leaf.
     fn focused<'p>(&'p self, page: &'p Page) -> FocusedPane<'p> {
         let pane = page.tree.focused_leaf;

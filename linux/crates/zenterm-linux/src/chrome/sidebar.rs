@@ -127,7 +127,12 @@ impl Shell {
                 match entries.get(cursor) {
                     Some(&Entry::Workspace(index)) => self.selected = index,
                     Some(&Entry::Agent(pane)) => {
-                        self.reveal(pane);
+                        let page = self.page_mut();
+                        if page.is_float(pane) && page.floating == Some(pane) {
+                            page.hide(pane)
+                        } else {
+                            self.reveal(pane);
+                        }
                     }
                     None => (),
                 }
@@ -146,6 +151,9 @@ pub struct AgentRow {
     pub title: String,
     /// The workspace the agent runs in.
     pub place: String,
+    /// A float pane no agent runs in, listed under its agent while it is open since its row is the way to show it. It
+    /// has no state.
+    pub float: bool,
 }
 
 /// How urgent an agent in `state` is: 0 for one that waits on a person, then done, working and idle.
@@ -167,7 +175,7 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
     for space in &shell.spaces {
         let machine = space.machine.as_ref().map(|machine| machine.id.as_str());
         for (&pane, terminal) in space.pages.values().flat_map(|page| &page.terminals) {
-            if let Some(token) = terminal.pane {
+            if let Some(token) = super::floats::lineage_token(terminal, |a| names.label(a)) {
                 by_token.insert((machine, token), pane);
             }
             if let Some(parent) = terminal.record.as_ref().and_then(|record| record.parent) {
@@ -187,6 +195,7 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
             let page = &space.pages[tab];
             let mut panes = page.tree.root.leaf_ids();
             panes.extend(page.panels.iter().flatten());
+            panes.extend(page.float_panes());
             for pane in panes {
                 if let Some(report) = attention.report(pane) {
                     let detail = [&report.title, &report.message];
@@ -198,12 +207,28 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
                         app: report.app.clone(),
                         title: title.cloned().unwrap_or_default(),
                         place: names.workspace(space),
+                        float: false,
+                    })
+                } else if page.is_float(pane) {
+                    let record = page.terminals[&pane].record.as_ref();
+                    members.push(AgentRow {
+                        pane,
+                        level: 0,
+                        state: AgentState::Idle,
+                        app: String::new(),
+                        title: record.and_then(|r| r.name.clone()).unwrap_or_default(),
+                        place: names.workspace(space),
+                        float: true,
                     })
                 }
             }
         }
     }
-    let listed: HashSet<i64> = members.iter().map(|member| member.pane).collect();
+    let listed: HashSet<i64> = members
+        .iter()
+        .filter(|member| !member.float)
+        .map(|member| member.pane)
+        .collect();
     let starter = |pane: i64| {
         let mut seen = HashSet::from([pane]);
         let mut next = parent(pane);
@@ -223,7 +248,8 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
     for (at, member) in members.iter().enumerate() {
         match starter(member.pane) {
             Some(above) => helpers.entry(above).or_default().push(at),
-            None => roots.push(at),
+            None if !member.float => roots.push(at),
+            None => (),
         }
     }
     fn family(
@@ -298,7 +324,7 @@ mod tests {
     use zenterm_core::{
         commands::CommandId as C,
         keymap::{KeyAction as Action, KeyChord, SCRATCH_FLOAT_ID},
-        layout::{LayoutDocument, Record, Workspace},
+        layout::{LayoutDocument, Record, Terminal, Workspace},
         panes::PaneRect,
     };
 
@@ -589,6 +615,40 @@ mod tests {
     }
 
     #[test]
+    fn a_float_lists_under_its_agent_without_a_state_and_its_row_shows_and_hides_it() {
+        let (mut shell, attention, _) = working_agents();
+        let float = shell.mint();
+        let held = Terminal {
+            record: Some(Record {
+                name: Some("dev".into()),
+                parent: Some(31),
+                outlives_parent: false,
+            }),
+            ..crate::chrome::state::terminal("/work")
+        };
+        shell.page_mut().add_float(float, held);
+        let reports = TerminalReports::default();
+        let names = Names::new(&reports, &attention);
+        let rows = agents(&shell, &names);
+        let row = rows.iter().find(|row| row.pane == float).unwrap();
+        assert!(row.float && row.level == 1 && row.state == AgentState::Idle);
+        assert_eq!(row.title, "dev");
+        assert_eq!(row.place, names.workspace(shell.space()));
+        assert_eq!(rows.iter().position(|row| row.pane == float), Some(2));
+        let entries = entries(&shell, &rows);
+        let at = entries.iter().position(|e| *e == Entry::Agent(float));
+        command(&mut shell, C::FocusSidebar);
+        shell.sidebar_cursor = at;
+        shell.sidebar_key(Key::Activate, &entries);
+        assert_eq!(shell.page().floating, Some(float));
+        command(&mut shell, C::FocusSidebar);
+        shell.sidebar_cursor = at;
+        shell.sidebar_key(Key::Activate, &entries);
+        assert_eq!(shell.page().floating, None);
+        assert!(shell.page().terminals.contains_key(&float));
+    }
+
+    #[test]
     fn a_helper_whose_starter_is_no_agent_lists_under_the_agent_above_it() {
         let (mut shell, mut attention, [lead, helper, ..]) = working_agents();
         command(&mut shell, C::SplitHorizontal);
@@ -723,6 +783,9 @@ mod tests {
         shell.sidebar_key(Key::Activate, &entries);
         assert_eq!(selected(&shell), "notes");
         assert_eq!(shell.page().focus, scratch);
-        assert!(shell.page().shown[Slot::Scratch as usize]);
+        assert_eq!(
+            shell.page().floating,
+            shell.page().panels[Slot::Scratch as usize]
+        );
     }
 }

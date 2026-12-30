@@ -423,8 +423,20 @@ impl GhosttyWidget {
     pub fn fit_grid(&self) -> Option<(u16, u16)> {
         let imp = self.imp();
         self.set_content_scale(imp.allocated_scale.get());
+        self.fit(imp.width.get(), imp.height.get())
+    }
+
+    /// The columns and rows a widget `width` by `height` logical pixels has room for at its window's scale, for a
+    /// widget that has no allocation of its own because it is not shown.
+    pub fn fit_grid_unallocated(&self, width: i32, height: i32) -> Option<(u16, u16)> {
+        self.set_content_scale(surface_scale(self.upcast_ref()));
+        self.fit(width, height)
+    }
+
+    fn fit(&self, width: i32, height: i32) -> Option<(u16, u16)> {
+        let imp = self.imp();
         let scale = imp.scale.get();
-        if imp.width.get() < 1 || imp.height.get() < 1 || scale <= 0.0 {
+        if width < 1 || height < 1 || scale <= 0.0 {
             return None;
         }
         let cells = self.surface_size();
@@ -437,8 +449,8 @@ impl GhosttyWidget {
             )
         };
         Some((
-            fit(imp.width.get(), x, cells.cell_width_px),
-            fit(imp.height.get(), y, cells.cell_height_px),
+            fit(width, x, cells.cell_width_px),
+            fit(height, y, cells.cell_height_px),
         ))
     }
 

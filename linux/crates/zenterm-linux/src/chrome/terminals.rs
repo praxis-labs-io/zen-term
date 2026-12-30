@@ -37,6 +37,12 @@ pub struct Reported {
     /// The last title with no spinner of its own, whose task a working title repeats.
     pub resting: Option<String>,
     pub foreground: Option<Foreground>,
+    /// The pane token its `zen.pane` label names, given by the app that started it.
+    pub label: Option<i64>,
+}
+
+fn label(terminal: &Value) -> Option<i64> {
+    terminal["labels"]["zen.pane"].as_str()?.parse().ok()
 }
 
 impl Reported {
@@ -44,6 +50,7 @@ impl Reported {
         let mut reported = Self {
             status: status(terminal).flatten(),
             foreground: Foreground::read(&terminal["foreground"]),
+            label: label(terminal),
             ..Self::default()
         };
         reported.retitle(terminal["title"].as_str().unwrap_or_default());
@@ -87,11 +94,16 @@ pub enum Fact {
         machines: Option<Vec<(String, String)>>,
         /// The listed terminals whose status is in a state this app does not know, which keep the status they had.
         unknown_status: Vec<String>,
+        /// The listed terminals whose program finished.
+        ended: Vec<String>,
     },
     Status(String, Option<Report>),
     Title(String, String),
     Foreground(String, Option<Foreground>),
     Removed(String),
+    Label(String, i64),
+    /// The terminal's program finished.
+    Ended(String),
     Machine {
         id: String,
         name: String,
@@ -113,6 +125,11 @@ fn snapshot(params: &Value, seen: &mut u64) -> Vec<Fact> {
         .clone()
         .filter_map(|t| Some((t["address"].as_str()?.to_string(), Reported::read(t))))
         .collect();
+    let ended = listed
+        .clone()
+        .filter(|t| t["state"].as_str() == Some("finished"))
+        .filter_map(|t| Some(t["address"].as_str()?.to_string()))
+        .collect();
     let unknown_status = listed
         .filter(|t| status(t).is_none())
         .filter_map(|t| Some(t["address"].as_str()?.to_string()))
@@ -124,6 +141,7 @@ fn snapshot(params: &Value, seen: &mut u64) -> Vec<Fact> {
         terminals,
         machines,
         unknown_status,
+        ended,
     }]
 }
 
@@ -169,10 +187,14 @@ pub fn read(event: &ServerEvent, seen: &mut u64) -> Vec<Fact> {
         )],
         Some("foreground") => vec![Fact::Foreground(address, Foreground::read(data))],
         Some("created" | "restarted") => {
-            let mut facts = vec![Fact::Foreground(
+            let mut facts = vec![];
+            if let Some(label) = label(data) {
+                facts.push(Fact::Label(address.clone(), label))
+            }
+            facts.push(Fact::Foreground(
                 address.clone(),
                 Foreground::read(&data["foreground"]),
-            )];
+            ));
             if let Some(status) = report(&data["status"]) {
                 facts.push(Fact::Status(address.clone(), status))
             }
@@ -181,11 +203,20 @@ pub fn read(event: &ServerEvent, seen: &mut u64) -> Vec<Fact> {
             }
             facts
         }
-        Some("lost" | "finished") => vec![
+        Some("lost") => vec![
             Fact::Foreground(address.clone(), None),
             Fact::Status(address, None),
         ],
+        Some("finished") => vec![
+            Fact::Foreground(address.clone(), None),
+            Fact::Status(address.clone(), None),
+            Fact::Ended(address),
+        ],
         Some("removed") => vec![Fact::Removed(address)],
+        Some("labels") => label(data)
+            .map(|label| Fact::Label(address, label))
+            .into_iter()
+            .collect(),
         _ => vec![],
     }
 }
@@ -196,6 +227,10 @@ pub struct Applied {
     /// By address. `kept` marks a status from before this app saw it: a snapshot's, not a live event's.
     pub statuses: Vec<Status>,
     pub renamed: bool,
+    /// The terminals whose program is gone: a foreground the server reads back at the shell, and a program that
+    /// finished. A terminal a snapshot leaves out or the server removes, a `lost` or restarted program and a machine
+    /// renamed or removed are not, since the Mac ends an agent only from its own pane's terminal.
+    pub exits: Vec<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -215,6 +250,11 @@ pub struct TerminalReports {
 impl TerminalReports {
     pub fn get(&self, address: &str) -> Option<&Reported> {
         self.terminals.get(address)
+    }
+
+    /// The `zen.pane` label of the terminal at `address`.
+    pub fn label(&self, address: &str) -> Option<i64> {
+        self.get(address)?.label
     }
 
     /// The status kept for `address`, for a pane that shows it from now on.
@@ -265,6 +305,7 @@ impl TerminalReports {
                 terminals,
                 machines,
                 unknown_status,
+                ended,
             } => {
                 if let Some(machines) = machines {
                     for (id, name) in &machines {
@@ -276,7 +317,11 @@ impl TerminalReports {
                     .map(|(address, _)| address.clone())
                     .collect();
                 self.drop_where(|address| !listed.contains(address), out);
+                out.exits.extend(ended);
                 for (address, mut reported) in terminals {
+                    if reported.foreground.as_ref().is_some_and(|f| f.shell) {
+                        out.exits.push(address.clone())
+                    }
                     if unknown_status.contains(&address) {
                         reported.status = self.status(&address).cloned();
                     }
@@ -294,9 +339,16 @@ impl TerminalReports {
             Fact::Status(address, status) => self.set_status(&address, status, false, out),
             Fact::Title(address, title) => out.renamed |= self.set_title(&address, &title),
             Fact::Foreground(address, foreground) => {
+                if foreground.as_ref().is_some_and(|f| f.shell) {
+                    out.exits.push(address.clone())
+                }
                 let reported = self.terminals.entry(address).or_default();
                 out.renamed |= reported.foreground != foreground;
                 reported.foreground = foreground;
+            }
+            Fact::Ended(address) => out.exits.push(address),
+            Fact::Label(address, label) => {
+                self.terminals.entry(address).or_default().label = Some(label)
             }
             Fact::Removed(address) => self.drop_where(|a| a == address, out),
             Fact::Machine { id, name, removed } => {
