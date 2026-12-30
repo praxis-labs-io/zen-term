@@ -284,6 +284,13 @@ impl Rig {
         serde_json::from_slice(&self.handler.respond(line.to_string().as_bytes())).unwrap()
     }
 
+    fn send_relayed(&mut self, terminal: &str, cmd: &str, args: Value) -> Value {
+        self.next += 1;
+        let line = json!({"v": 1, "id": self.next, "cmd": cmd, "args": args,
+            "caller": {"terminal": terminal}});
+        serde_json::from_slice(&self.handler.respond(line.to_string().as_bytes())).unwrap()
+    }
+
     fn ok(&mut self, cmd: &str, args: Value) -> Value {
         let reply = self.send(cmd, args);
         assert_eq!(reply["ok"], true, "{cmd}: {reply}");
@@ -494,6 +501,48 @@ fn tabs_rename_move_and_close_with_their_refusals() {
             .iter()
             .any(|c| matches!(c, Change::Release(_)))
     );
+}
+
+#[test]
+fn a_relayed_request_acts_on_no_pane_here_and_a_local_close_still_closes() {
+    let mut rig = Rig::new();
+    rig.zen_terminal("t8", 32, json!({"zen.place": "right:t1"}));
+    rig.ok("pane.place", json!({"pane": "t8"}));
+    let not_found = [
+        ("pane.close", json!({"pane": "t8"}), "Pane t8"),
+        ("pane.close", json!({"pane": 32}), "Pane 32"),
+        ("page.read", json!({"pane": "t8"}), "Pane t8"),
+        ("page.wait", json!({"pane": "t8", "timeout": 1}), "Pane t8"),
+        ("page.read", json!({}), "This pane"),
+    ];
+    for (cmd, args, named) in not_found {
+        let reply = rig.send_relayed("pro/t2", cmd, args);
+        assert_eq!(reply["error"]["code"], "not_found", "{cmd}: {reply}");
+        assert_eq!(
+            reply["error"]["message"],
+            format!("{named} is not a page this pane opened.")
+        );
+    }
+    for (cmd, args) in [
+        ("pane.focus", json!({"pane": "t8"})),
+        ("pane.resize", json!({"pane": "t8", "width": 0.25})),
+        ("tab.close", json!({})),
+        ("action", json!({"name": "close_pane"})),
+    ] {
+        let reply = rig.send_relayed("pro/t2", cmd, args);
+        assert_eq!(reply["error"]["code"], "refused", "{cmd}: {reply}");
+    }
+    let open = rig.send_relayed("pro/t2", "page.open", json!({"address": "https://a.test"}));
+    assert_eq!(
+        open["error"]["message"],
+        "ZenTerm for Linux does not have page.open yet."
+    );
+    assert_eq!(tabs(&rig.view()).len(), 1);
+    assert_eq!(tabs(&rig.view())[0]["panes"].as_array().unwrap().len(), 2);
+    assert!(rig.server.kills.lock().unwrap().is_empty());
+    rig.ok("pane.close", json!({"pane": "t8"}));
+    assert_eq!(tabs(&rig.view())[0]["panes"].as_array().unwrap().len(), 1);
+    assert_eq!(*rig.server.kills.lock().unwrap(), vec!["t8".to_string()]);
 }
 
 #[test]

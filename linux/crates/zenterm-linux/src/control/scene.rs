@@ -223,12 +223,6 @@ impl Scene<'_> {
         let Some(caller) = caller else {
             return Ok(None);
         };
-        if let Some(terminal) = &caller.terminal {
-            return self
-                .find_pane(&PaneAddress::Name(terminal.clone()), facts)
-                .map(Some)
-                .map_err(|_| error(Code::NotShown, format!("No pane shows {terminal}.")));
-        }
         match caller.pane {
             Some(token) => self.find_pane(&PaneAddress::Token(token), facts).map(Some),
             None => Ok(None),

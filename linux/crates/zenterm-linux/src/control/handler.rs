@@ -111,6 +111,35 @@ fn not_on_linux(cmd: Cmd) -> ControlError {
     )
 }
 
+// The Mac's `RelayedCallerScope` for an app with no pages, so a relayed request never acts on a pane here.
+fn relayed_refusal(req: &ControlRequest) -> Option<ControlError> {
+    req.caller.as_ref()?.terminal.as_ref()?;
+    match req.cmd {
+        Cmd::PaneClose | Cmd::PageRead | Cmd::PageWait => {
+            let named = match &req.args.pane {
+                Some(PaneAddress::Token(token)) => format!("Pane {token}"),
+                Some(PaneAddress::Name(name)) => format!("Pane {name}"),
+                None => "This pane".to_string(),
+            };
+            Some(error(
+                Code::NotFound,
+                format!("{named} is not a page this pane opened."),
+            ))
+        }
+        Cmd::PageOpen
+        | Cmd::PageNavigate
+        | Cmd::PageEval
+        | Cmd::PageConsole
+        | Cmd::PaneSnapshot
+        | Cmd::PageResize => Some(not_on_linux(req.cmd)),
+        _ => Some(error(
+            Code::Refused,
+            "From another machine, zen reaches only the pages its pane opened: open, navigate, read, eval, console, \
+             wait, snapshot, resize and close.",
+        )),
+    }
+}
+
 impl<S: Server, M: Main> Handler<S, M> {
     /// One response line for one request line.
     pub fn respond(&self, line: &[u8]) -> Vec<u8> {
@@ -155,6 +184,9 @@ impl<S: Server, M: Main> Handler<S, M> {
     }
 
     pub fn handle(&self, req: &ControlRequest) -> Result<Value, ControlError> {
+        if let Some(refusal) = relayed_refusal(req) {
+            return Err(refusal);
+        }
         let facts = self.facts();
         match req.cmd {
             Cmd::View => {
