@@ -1,8 +1,8 @@
 # Third-party notices
 
 `Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md` lists what ZenTerm ships. Re-probe the
-macOS app when `vendor/ghostty` or `core/Cargo.lock` changes. Re-probe Linux `zen` when its Swift toolchain or
-static Linux SDK changes. Recheck the bundled files when a resource lands. Update the
+macOS app when `vendor/ghostty` or `core/Cargo.lock` changes. Re-probe Linux `zen` when its Swift toolchain,
+static Linux SDK or `core/Cargo.lock` changes. Recheck the bundled files when a resource lands. Update the
 notices before tagging.
 
 Three rules learned the hard way:
@@ -169,6 +169,7 @@ over the result catches these, and they should read as the plain character.
 ## 6. Linux zen: probe both release links and their embedded data
 
 Use the swift.org toolchain version and installed static SDK pinned by the Linux build.
+Run `bin/linux-zen compile` first, which builds `libzenterm_core.a` for each arch and its bindings.
 Release binaries are stripped. Keep the release link flags and ask the linker to write
 a map, which lists the input sections and symbols that survived the link.
 
@@ -179,7 +180,8 @@ audit=$(mktemp -d)
 for arch in aarch64 x86_64; do
     build=("$swiftly" run swift build "+$version" -c release --product zen
         --swift-sdk "$arch-swift-linux-musl" --scratch-path "$audit/build"
-        -Xlinker --strip-all -Xlinker "-Map=$audit/$arch.map")
+        -Xlinker --strip-all -Xlinker "-Map=$audit/$arch.map"
+        -Xlinker -L"$PWD/core/target/$arch-unknown-linux-musl/release")
     "${build[@]}" --jobs "${SWIFT_BUILD_JOBS:-4}" || break
     zen="$("${build[@]}" --show-bin-path)/zen"
     file "$zen"
@@ -191,7 +193,8 @@ for arch in aarch64 x86_64; do
 done
 ```
 
-Check each `.members` list and link map against the notices. Check archive members for
+Check each `.members` list and link map against the notices, including the Rust crates in
+`libzenterm_core.a`. Check archive members for
 bundled libraries such as `mimalloc.o` inside `libc.a`, and check the map for SwiftPM
 dependency objects and C runtime startup objects. Check the section sizes for new
 embedded data. The ICU resource names come from the stripped executable's data. The

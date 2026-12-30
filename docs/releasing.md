@@ -38,8 +38,8 @@ identifies earlier copies by path.
 edited, newer, or current integrations.
 
 **A static Linux `zen` ships for each Linux CPU.** `bin/package-app` runs `bin/linux-zen build`
-for a dev and a release package. That builds `zen` with the swift.org toolchain and its static
-Linux SDK, and puts `zen.gz` and `ZenTerm_AgentSetup.bundle` in `Server/linux/<arch>/` beside
+for a dev and a release package. That builds `zenterm-core` for each arch's musl target with the
+Rust in `mise.toml`, links it into `zen` with the swift.org toolchain and its static Linux SDK, and puts `zen.gz` and `ZenTerm_AgentSetup.bundle` in `Server/linux/<arch>/` beside
 that arch's server. `bin/package-app` copies those folders into `Contents/Resources/linux`,
 then removes both from `Server/linux`, where a `bin/run` build would install them.
 After packaging, `bin/release` runs `bin/linux-zen check`, which expands each `zen.gz` on the
@@ -225,7 +225,7 @@ xcrun notarytool store-credentials zenterm-notary --apple-id <id> --team-id <tea
 with an app-specific password, plus `gh auth login` with push access to this repo.
 
 The Linux `zen` needs the swift.org toolchain and static Linux SDK pinned in
-`bin/lib/linux-swift.sh`. The Linux zen CI job and `bin/release` use those same pins.
+`bin/lib/linux-swift.sh`, and `mise` for the Rust that builds `zenterm-core`. The Linux zen CI job and `bin/release` use those same pins.
 Install the toolchain through swiftly. The release check also needs a running Docker.
 `bin/linux-zen preflight` prints the install commands for any missing Swift inputs.
 

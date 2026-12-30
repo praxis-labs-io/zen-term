@@ -4,55 +4,27 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-CORE_DIR="$ROOT/core"
-TARGET_DIR="$CORE_DIR/target"
+source bin/lib/zenterm-core.sh
 XCFRAMEWORK="$ROOT/Frameworks/ZenTermCoreFFI.xcframework"
-SWIFT_OUT_DIR="$CORE_DIR/ZenTermCore/Sources/ZenTermCore"
-# Named by its inputs, so CI caches it on its own and a stale one is never run.
-BINDGEN="$TARGET_DIR/bindgen/$(
-    { cat mise.toml core/Cargo.toml core/Cargo.lock
-      find core/crates/zenterm-core-bindgen -type f | LC_ALL=C sort | while IFS= read -r f; do cat "$f"; done
-    } | shasum -a 256 | cut -d' ' -f1
-)/uniffi-bindgen"
 
-command -v mise >/dev/null 2>&1 || {
-    echo "✗ mise not found: install it with: brew install mise" >&2
-    exit 1
-}
-
-export MISE_TRUSTED_CONFIG_PATHS="$ROOT/mise.toml"
-echo "▸ installing Rust from mise.toml"
-mise install --quiet rust
+core_toolchain
 
 echo "▸ building zenterm-core static library"
-CARGO_TARGET_DIR="$TARGET_DIR" mise exec rust -- cargo build --manifest-path "$CORE_DIR/Cargo.toml" --target-dir "$TARGET_DIR" --release -p zenterm-core --lib --features ffi
-if [[ ! -x "$BINDGEN" ]]; then
-    echo "▸ building uniffi-bindgen"
-    CARGO_TARGET_DIR="$TARGET_DIR" mise exec rust -- cargo build --manifest-path "$CORE_DIR/Cargo.toml" --target-dir "$TARGET_DIR" -p zenterm-core-bindgen --bin uniffi-bindgen
-    rm -rf "$TARGET_DIR/bindgen"
-    mkdir -p "$(dirname "$BINDGEN")"
-    cp "$TARGET_DIR/debug/uniffi-bindgen" "$BINDGEN.partial"
-    mv "$BINDGEN.partial" "$BINDGEN"
-fi
+core_cargo build --release -p zenterm-core --lib --features ffi
+core_bindgen
 
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/zenterm-core-build.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 
 GENERATED="$STAGE/generated"
 mkdir -p "$GENERATED"
-(
-    cd "$CORE_DIR"
-    CARGO_TARGET_DIR="$TARGET_DIR" mise exec rust -- "$BINDGEN" generate \
-        --library "$TARGET_DIR/release/libzenterm_core.dylib" \
-        --language swift \
-        --out-dir "$GENERATED"
-)
+core_generate "$CORE_TARGET_DIR/release/libzenterm_core.dylib" "$GENERATED"
 
 # Static .framework packaging keeps headers inside zenterm_coreFFI.framework/Headers
 # so they never collide with GhosttyKit.xcframework's umbrella header in Products/Debug/include.
 FW="$STAGE/zenterm_coreFFI.framework"
 mkdir -p "$FW/Headers" "$FW/Modules"
-cp "$TARGET_DIR/release/libzenterm_core.a" "$FW/zenterm_coreFFI"
+cp "$CORE_TARGET_DIR/release/libzenterm_core.a" "$FW/zenterm_coreFFI"
 cp "$GENERATED/zenterm_coreFFI.h" "$FW/Headers/"
 cat > "$FW/Modules/module.modulemap" <<'EOF'
 framework module zenterm_coreFFI {
@@ -84,14 +56,13 @@ cat > "$FW/Info.plist" <<'EOF'
 EOF
 
 echo "▸ staging Frameworks/ZenTermCoreFFI.xcframework and generated Swift bindings"
-mkdir -p "$ROOT/Frameworks" "$SWIFT_OUT_DIR"
+mkdir -p "$ROOT/Frameworks"
 rm -rf "$XCFRAMEWORK"
 xcodebuild -create-xcframework \
     -framework "$FW" \
     -output "$XCFRAMEWORK" >/dev/null
-rm -f "$SWIFT_OUT_DIR/zenterm_core.swift"
-cp "$GENERATED/zenterm_core.swift" "$SWIFT_OUT_DIR/zenterm_core.swift"
+core_install_swift "$GENERATED/zenterm_core.swift"
 
 "$ROOT/bin/build-stamp" write zenterm-core
 
-echo "✓ done: $XCFRAMEWORK and $SWIFT_OUT_DIR/zenterm_core.swift"
+echo "✓ done: $XCFRAMEWORK and $CORE_SWIFT"

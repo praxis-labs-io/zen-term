@@ -1,8 +1,6 @@
 import Foundation
 
-#if canImport(ZenTermCore)
-    internal import ZenTermCore
-#endif
+internal import ZenTermCore
 
 /// The result a command answers with.
 public protocol ControlPayload: Codable, Sendable {}
@@ -51,23 +49,15 @@ public struct NoPayload: ControlPayload, Equatable {
 extension ControlPayload {
     /// This payload as the encoded `ok` response line to request `id`.
     public func responseLine(id: Int?) throws -> Data {
-        #if canImport(ZenTermCore)
-            let resultJSON = try JSONEncoder().encode(self)
-            return try controlOkResponseLine(id: id.map(Int64.init), resultJson: resultJSON)
-        #else
-            try ControlWire.line(ControlResponse(id: id, result: self))
-        #endif
+        let resultJSON = try JSONEncoder().encode(self)
+        return try controlOkResponseLine(id: id.map(Int64.init), resultJson: resultJSON)
     }
 }
 
 extension ControlError {
     /// This error as the encoded response line to request `id`.
     public func responseLine(id: Int?) throws -> Data {
-        #if canImport(ZenTermCore)
-            let errorJSON = try JSONEncoder().encode(self)
-            return try controlErrorResponseLine(id: id.map(Int64.init), errorJson: errorJSON)
-        #else
-            try ControlWire.line(ControlResponse<NoPayload>(id: id, error: self))
-        #endif
+        let errorJSON = try JSONEncoder().encode(self)
+        return try controlErrorResponseLine(id: id.map(Int64.init), errorJson: errorJSON)
     }
 }

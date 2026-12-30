@@ -1,8 +1,6 @@
 import Foundation
 
-#if canImport(ZenTermCore)
-    import ZenTermCore
-#endif
+import ZenTermCore
 
 // A machine's document holds its own terminals bare and another machine's by that machine's server id, as `zen.parent`
 // labels do, since each Mac names a machine its own way. This Mac names the Air's `t7` as `air/t7`.
@@ -19,36 +17,18 @@ extension LayoutDocument {
 
         /// The server id of `machine`, this Mac's own for nil. Nil when this Mac does not know it.
         public func id(of machine: String?) -> String? { machine.map { byName[$0] } ?? core }
-
-        func name(ofServer id: String) -> String? { byName.first { $0.value == id }?.key }
     }
 
     /// `address`, as `owner`'s document stores it, as this Mac's server names it. A nil `owner` is this Mac's own
     /// document. A server id `ids` lacks stays as it is, so writing the document back keeps it.
     public static func seen(_ address: String, from owner: String?, ids: ServerIDs) -> String {
-        #if canImport(ZenTermCore)
-            return layoutSeenAddress(address: address, owner: owner, core: ids.core, byName: ids.byName)
-        #else
-            guard let slash = address.firstIndex(of: "/") else { return owner.map { "\($0)/\(address)" } ?? address }
-            let (id, terminal) = (String(address[..<slash]), address[address.index(after: slash)...])
-            if id == ids.core { return String(terminal) }
-            return ids.name(ofServer: id).map { "\($0)/\(terminal)" } ?? address
-        #endif
+        layoutSeenAddress(address: address, owner: owner, core: ids.core, byName: ids.byName)
     }
 
     /// `address`, as this Mac's server names it, as `owner`'s document stores it. A machine `ids` lacks stays as it
     /// is. Nil for this Mac's own terminal while its server id is unknown.
     public static func stored(_ address: String, on owner: String?, ids: ServerIDs) -> String? {
-        #if canImport(ZenTermCore)
-            return layoutStoredAddress(address: address, owner: owner, core: ids.core, byName: ids.byName)
-        #else
-            let slash = address.firstIndex(of: "/")
-            let machine = slash.map { String(address[..<$0]) }
-            let terminal = slash.map { String(address[address.index(after: $0)...]) } ?? address
-            if machine == owner { return terminal }
-            guard let id = ids.id(of: machine) else { return machine == nil ? nil : address }
-            return "\(id)/\(terminal)"
-        #endif
+        layoutStoredAddress(address: address, owner: owner, core: ids.core, byName: ids.byName)
     }
 
     /// The document `owner` stores as this Mac sees it, with no core when `owner` is another machine.

@@ -84,17 +84,18 @@ TerminalKit          the only source target that imports GhosttyKit
      ↑
   ZenTermMain        the app's executable, built as the product ZenTerm: calls AppLaunch.run()
 
-  ZenTermCore        local SwiftPM package (`core/ZenTermCore`) wrapping `Frameworks/ZenTermCoreFFI.xcframework` (UniFFI bindings over `core/crates/zenterm-core`)
+  ZenTermCore        local SwiftPM package (`core/ZenTermCore`): UniFFI bindings over `core/crates/zenterm-core`, linking
+                     `Frameworks/ZenTermCoreFFI.xcframework` on macOS and a musl `libzenterm_core.a` on Linux
 
   TabKit             tab order leaf used by ZenTerm, delegating tab-list operations to ZenTermCore
   AppLog             Foundation leaf used by TerminalKit and ZenTerm, writing to os.Logger where os exists
   Digests            Foundation leaf: SHA-256 with CryptoKit's output, used by ServerKit, AgentSetup and WorktreeKit
-  ControlProtocol    Foundation leaf (+ ZenTermCore on macOS): the control socket's wire types and the one-line rule for names, used by TerminalKit,
+  ControlProtocol    Foundation + ZenTermCore: the control socket's wire types and the one-line rule for names, used by TerminalKit,
                      PageKit, ServerKit, LayoutKit, ZenTerm and zen
   ServerKit          Foundation + Digests: the zen-server client and the pane launch script, used by TerminalKit, ZenTerm and zen
-  LayoutKit          Foundation + AppLog + ControlProtocol: the layout document's schema, used by ZenTerm and zen
+  LayoutKit          Foundation + AppLog + ControlProtocol + ZenTermCore: the layout document's schema, used by ZenTerm and zen
   AgentSetup         Foundation + Digests: the zen skills, agent integrations and their installers, used by ZenTerm and zen
-  WorktreeKit        Foundation + Digests + AppLog + ServerKit (+ ZenTermCore on macOS): git, worktrees, carry, commands on
+  WorktreeKit        Foundation + Digests + AppLog + ServerKit + ZenTermCore: git, worktrees, carry, commands on
                      a machine and the workspaces file, used by ZenTerm and zen
   zen                the control CLI: ControlProtocol + AgentSetup + ServerKit + LayoutKit + WorktreeKit + swift-argument-parser
 ```
@@ -102,7 +103,10 @@ TerminalKit          the only source target that imports GhosttyKit
 **`zen` and every target it imports build for Linux too,** with the static Linux SDK, so a Linux
 machine runs the same `zen`. They import no Apple-only module without a `#if canImport` guard:
 `Digests` stands in for CryptoKit and `Mutex` for `OSAllocatedUnfairLock`. Only `bin/linux-zen`
-compiles the Linux side, so a Mac build does not catch a break there.
+compiles the Linux side, so a Mac build does not catch a break there. It builds `zenterm-core` as a
+static library for each arch's musl target, generates the bindings from it, and links it into `zen`
+through `core/ZenTermCore`'s `zenterm_coreFFI` system library, since an `.xcframework` links only on
+Apple platforms. A shared rule has one implementation, in the core, on both systems.
 The app bundles each Linux CLI as `Contents/Resources/linux/<arch>/zen.gz`, beside its
 server and `ZenTerm_AgentSetup.bundle`. ZenTerm Server expands `zen.gz` on the Mac and
 installs the executable beside `zenterm-server` on Linux.
@@ -128,9 +132,10 @@ rather than link the main checkout's older build.
 the gitignored `Frameworks/ZenTermCoreFFI.xcframework` (static `zenterm_coreFFI.framework`,
 keeping headers out of `Products/Debug/include/` so they do not collide with `GhosttyKit`'s
 umbrella header) and `core/ZenTermCore/Sources/ZenTermCore/zenterm_core.swift`, using Rust
-from `mise.toml`. `bin/build-stamp` stamps it with `core/` sources, `mise.toml`, and
-`bin/build-zenterm-core`, and `bin/run`, `bin/check`, and `bin/release` refuse a missing or
-stale build.
+from `mise.toml`. `bin/build-stamp` stamps it with `core/` sources, `mise.toml`,
+`bin/build-zenterm-core` and `bin/lib/zenterm-core.sh`, and `bin/run`, `bin/check`, and `bin/release` refuse a missing or
+stale build. Both `bin/build-zenterm-core` and `bin/linux-zen` generate the bindings
+unformatted through `bin/lib/zenterm-core.sh`, so either writes the same `zenterm_core.swift`.
 
 **ZenTerm Server is built from the pinned `vendor/zen-server` submodule**
 (`bin/build-zenterm-server`) into the gitignored `Server/ZenTerm Server.app`, with Rust
@@ -1724,8 +1729,7 @@ do not. It is per user, on the machine that owns the files, and nothing copies i
 
 - **`zenterm_home` in `zenterm-core` derives the path** from the owning machine's absolute home. It
   reads no disk and no environment, so it answers for another machine's home too. A home that is
-  unknown or not absolute has no ZenTerm home: the caller reports that and writes nowhere else. The
-  Linux `zen` links no `ZenTermCore`, so `WorktreeStore.zenTermHome` repeats the rule there.
+  unknown or not absolute has no ZenTerm home: the caller reports that and writes nowhere else.
 - **`write_managed_file` in `zenterm-core` writes a file ZenTerm owns** at
   `~/.zenterm/<namespace>/<folders>/<name>`, on this machine only. It blocks on disk, so it never
   runs on the UI thread. No `zen` command reaches it, git's files never go through it, and the

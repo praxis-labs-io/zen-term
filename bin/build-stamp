@@ -36,7 +36,7 @@ fingerprint() {
                 "$(git rev-parse HEAD:vendor/zen-server)" "$(digest "${inputs[@]}")"
             ;;
         zenterm-core)
-            local inputs=(bin/build-zenterm-core mise.toml core/Cargo.toml core/Cargo.lock core/ZenTermCore/Package.swift)
+            local inputs=(bin/build-zenterm-core bin/lib/zenterm-core.sh mise.toml core/Cargo.toml core/Cargo.lock core/ZenTermCore/Package.swift)
             local src swift_digest
             while IFS= read -r src; do
                 inputs+=("$src")

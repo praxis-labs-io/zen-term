@@ -5658,7 +5658,7 @@ ZenTerm Server, at `Contents/Library/LoginItems/ZenTerm Server.app`, runs the pr
 
 **MPL-2.0** (`uniffi` 0.33.0, `uniffi_core` 0.33.0, `uniffi_pipeline` 0.33.0)
 
-ZenTerm statically links Mozilla's UniFFI runtime through `ZenTermCore` (`Frameworks/ZenTermCoreFFI.xcframework`). Unmodified source code for UniFFI is available at [github.com/mozilla/uniffi-rs](https://github.com/mozilla/uniffi-rs) (tag `v0.33.0`).
+ZenTerm statically links Mozilla's UniFFI runtime through `ZenTermCore`: the macOS app through `Frameworks/ZenTermCoreFFI.xcframework`, and both Linux builds of `zen` through `libzenterm_core.a`. Unmodified source code for UniFFI is available at [github.com/mozilla/uniffi-rs](https://github.com/mozilla/uniffi-rs) (tag `v0.33.0`).
 
 ```text
 Mozilla Public License Version 2.0

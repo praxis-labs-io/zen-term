@@ -1,9 +1,7 @@
 import Digests
 import Foundation
 
-#if canImport(ZenTermCore)
-    internal import ZenTermCore
-#endif
+internal import ZenTermCore
 
 public nonisolated struct Worktree: Equatable, Sendable {
     public let path: URL
@@ -149,11 +147,7 @@ public nonisolated enum WorktreeStore {
     }
 
     private static func zenTermHome(under home: URL) -> URL? {
-        #if canImport(ZenTermCore)
-            zentermHome(home: home.path).map { URL(fileURLWithPath: $0, isDirectory: true) }
-        #else
-            home.path.hasPrefix("/") ? home.appendingPathComponent(".zenterm", isDirectory: true) : nil
-        #endif
+        zentermHome(home: home.path).map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 
     // A git failure throws its own error, so a timeout or an unreachable machine never reads as no repository.

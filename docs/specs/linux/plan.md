@@ -131,7 +131,7 @@ The tickets are in Linear under the **ZenTermCore** milestone of project **Linux
 
 **The order, decided on 30 December 2026.**
 
-1. **Link `zenterm-core` into the Swift `zen` on Linux** (`ZEN-1613`). `zen` on Linux links no core on `dc703847`, so a rule it shares with the Mac app keeps a second Swift copy behind `#if canImport(ZenTermCore)` (**verified**). Linking it comes first so that later tickets can delete the Swift copy. That the static build can link the core is **unknown** until this ticket tries it.
+1. **Link `zenterm-core` into the Swift `zen` on Linux** (`ZEN-1613`). `bin/linux-zen` builds the core as a static library for each musl target and links it into the static `zen` for `aarch64` and `x86_64` (**verified** on x86_64). `ControlProtocol`, `LayoutKit` and `WorktreeKit` import `ZenTermCore` on both systems, and their Swift copies behind `#if canImport(ZenTermCore)` are deleted. A later ticket deletes a Swift copy by calling the core from it, with no Linux condition.
 2. **Switch the Mac to rules the core already has and Linux already uses:** naming (`ZEN-1603`), command identities (`ZEN-1612`), shortcuts (`ZEN-1618`), config (`ZEN-1630`), theme (`ZEN-1611`). The Mac's tests decide whether the core's version is right.
 3. **Replace the rules Linux wrote for itself,** in full or in part, with the Mac's:
    - Agents: `ZEN-1623`, `ZEN-1605`, `ZEN-1616`, `ZEN-1617`, `ZEN-1615`, `ZEN-1624`, `ZEN-1607`, `ZEN-1625`. Linux has no agent detection of its own, and `ZEN-1605` moves the Mac's.

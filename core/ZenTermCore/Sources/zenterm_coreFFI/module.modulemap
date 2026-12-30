@@ -1,0 +1,5 @@
+module zenterm_coreFFI {
+    header "zenterm_coreFFI.h"
+    link "zenterm_core"
+    export *
+}

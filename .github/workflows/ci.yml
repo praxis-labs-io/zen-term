@@ -402,6 +402,20 @@ jobs:
           save: false
           server: 'false'
 
+      # bin/linux-zen builds zenterm-core for each musl target and generates its bindings with uniffi-bindgen.
+      - name: Install Rust from mise.toml
+        if: steps.inputs.outputs.build == 'true'
+        uses: jdx/mise-action@v5
+        with:
+          install_args: rust
+
+      - name: Restore uniffi-bindgen
+        if: steps.inputs.outputs.build == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: core/target/bindgen
+          key: uniffi-bindgen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.toml', 'core/Cargo.toml', 'core/Cargo.lock', 'core/crates/zenterm-core-bindgen/**') }}
+
       - name: Resolve Swift and SDK pins
         if: steps.inputs.outputs.build == 'true'
         id: swift
