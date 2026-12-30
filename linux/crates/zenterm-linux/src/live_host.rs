@@ -8,7 +8,7 @@ use crate::chrome::{
     state::{Machine, Shell},
     store::{self, LayoutStore, LocalStore},
     terminals,
-    tool_floats::Launch,
+    tool_floats::{Launch, Ran},
     workspace_order::Listed,
 };
 use crate::control::{
@@ -499,11 +499,17 @@ impl LiveHost {
 }
 
 // What `machine.exec` answered: its exit code and its standard output, which the server sends in base64.
-fn executed(reply: Result<Value, ServerError>) -> Option<(i32, String)> {
+fn executed(reply: Result<Value, ServerError>) -> Option<Ran> {
     let reply = reply.map_err(|e| eprintln!("tool float check: {e}")).ok()?;
-    let code = reply["code"].as_i64()? as i32;
-    let stdout = glib::base64_decode(reply["stdout"].as_str().unwrap_or_default());
-    Some((code, String::from_utf8_lossy(&stdout).into_owned()))
+    let text = |key: &str| {
+        let bytes = glib::base64_decode(reply[key].as_str().unwrap_or_default());
+        String::from_utf8_lossy(&bytes).into_owned()
+    };
+    Some(Ran {
+        code: reply["code"].as_i64()? as i32,
+        stdout: text("stdout"),
+        stderr: text("stderr"),
+    })
 }
 
 /// A shared hold on this flavor's instance file for the app's life, as the Mac's `FlavorInstances` keeps one.

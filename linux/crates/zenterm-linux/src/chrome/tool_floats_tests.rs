@@ -1,5 +1,33 @@
 use super::*;
 
+#[test]
+fn only_gits_own_words_put_a_folder_outside_a_repository_as_on_the_mac() {
+    let ran = |code, stdout: &str, stderr: &str| Ran {
+        code,
+        stdout: stdout.into(),
+        stderr: stderr.into(),
+    };
+    let root = ran(0, "/work/app\n", "");
+    assert_eq!(repo(Some(&root)), Repo::Root("/work/app".into()));
+    let outside = "fatal: not a git repository (or any of the parent directories): .git\n";
+    assert_eq!(repo(Some(&ran(128, "", outside))), Repo::Outside);
+    let gone = "fatal: cannot change to '/gone': No such file or directory\n";
+    assert_eq!(repo(Some(&ran(128, "", gone))), Repo::Outside);
+    let dubious = "fatal: detected dubious ownership in repository at '/work/app'\n";
+    assert_eq!(
+        repo(Some(&ran(128, "", dubious))),
+        Repo::Unknown,
+        "another refusal opens the float"
+    );
+    let no_git = "env: 'git': No such file or directory\n";
+    assert_eq!(repo(Some(&ran(127, "", no_git))), Repo::Unknown);
+    assert_eq!(repo(None), Repo::Unknown);
+    assert_eq!(
+        repo_probe("/work/app")[..4],
+        ["env", "LC_ALL=C", "git", "-C"].map(String::from)
+    );
+}
+
 fn float(id: &str, command: &str, persist: FloatPersistence) -> ConfigFloat {
     ConfigFloat {
         id: id.into(),
@@ -355,9 +383,14 @@ fn a_float_here_that_exits_not_found_looks_its_program_up_and_names_it_only_when
         "another exit never looks it up"
     );
     assert_eq!(exit_lookup(&live, None), None);
-    assert!(says_missing(Some(&(1, String::new()))));
+    let ran = |code, stdout: &str| Ran {
+        code,
+        stdout: stdout.into(),
+        ..Ran::default()
+    };
+    assert!(says_missing(Some(&ran(1, ""))));
     assert!(
-        !says_missing(Some(&(0, "/usr/bin/npm\n".into()))),
+        !says_missing(Some(&ran(0, "/usr/bin/npm\n"))),
         "a program that is there was not what failed"
     );
     assert!(
@@ -497,6 +530,17 @@ mod in_the_shell {
     }
 
     #[test]
+    fn a_float_whose_checks_answer_after_a_tab_change_opens_over_the_tab_in_front() {
+        let mut s = shell("float = title:Git command:lazygit key:ctrl+alt+g git:true");
+        s.dispatch(KeyAction::Command(C::NewTab), rect());
+        let probe = probed(s.toggle_tool("git", Some("/work".into())).unwrap());
+        s.dispatch(KeyAction::Command(C::PrevTab), rect());
+        let shown = settled(s.settle_tool(probe.generation, Repo::Root("/work".into()), None));
+        assert_eq!(s.settle_tool_float(), None, "it stays shown");
+        assert_eq!(s.tools.shown().map(|shown| shown.pane), Some(shown.pane));
+    }
+
+    #[test]
     fn close_pane_hides_the_tool_float_and_leaves_the_panes() {
         let mut s = top();
         s.dispatch(KeyAction::Command(C::SplitVertical), rect());
@@ -519,17 +563,6 @@ mod in_the_shell {
         assert_eq!(s.page().terminals.len(), panes);
         assert!(!s.page().zoom);
         assert!(s.tools.shown().is_some());
-    }
-
-    #[test]
-    fn a_float_whose_checks_answer_after_a_tab_change_opens_over_the_tab_in_front() {
-        let mut s = shell("float = title:Git command:lazygit key:ctrl+alt+g git:true");
-        s.dispatch(KeyAction::Command(C::NewTab), rect());
-        let probe = probed(s.toggle_tool("git", Some("/work".into())).unwrap());
-        s.dispatch(KeyAction::Command(C::PrevTab), rect());
-        let shown = settled(s.settle_tool(probe.generation, Repo::Root("/work".into()), None));
-        assert_eq!(s.settle_tool_float(), None, "it stays shown");
-        assert_eq!(s.tools.shown().map(|shown| shown.pane), Some(shown.pane));
     }
 
     #[test]

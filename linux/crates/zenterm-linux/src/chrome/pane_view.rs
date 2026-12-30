@@ -5,7 +5,7 @@ use super::{
     css::IconButtonSize,
     dnd::{self, Payload},
     state::{Page, Shell, Slot},
-    tool_floats::Launch,
+    tool_floats::{Launch, Ran},
     window::{Window, dot, icon_button, set_current},
 };
 use gtk4::{Orientation::Horizontal, Orientation::Vertical, prelude::*};
@@ -18,8 +18,8 @@ use zenterm_core::{
 };
 use zenterm_ghostty::{Event, GhosttyWidget};
 
-/// What a probe hands back: the exit code and standard output, or `None` when it could not run.
-pub type ProbeDone = Box<dyn FnOnce(Option<(i32, String)>)>;
+/// What a probe hands back, or `None` when it could not run.
+pub type ProbeDone = Box<dyn FnOnce(Option<Ran>)>;
 
 pub trait PaneHost {
     fn mount(

@@ -252,21 +252,17 @@ impl Window {
                 if !probe.git {
                     return self.look_up(generation, Repo::Unknown, cwd, machine);
                 }
-                let argv = ["git", "rev-parse", "--show-toplevel"]
-                    .map(String::from)
-                    .to_vec();
+                let Some(argv) = cwd.as_deref().map(tool_floats::repo_probe) else {
+                    return self.look_up(generation, Repo::Outside, cwd, machine);
+                };
                 let weak = Rc::downgrade(self);
                 let (folder, on) = (cwd.clone(), machine.clone());
                 self.host.probe(
                     argv,
-                    cwd,
+                    None,
                     machine,
                     Box::new(move |answer| {
-                        let repo = match answer {
-                            Some((0, root)) => Repo::Root(root.trim().to_string()),
-                            Some((128, _)) => Repo::Outside,
-                            _ => Repo::Unknown,
-                        };
+                        let repo = tool_floats::repo(answer.as_ref());
                         if let Some(ui) = weak.upgrade() {
                             ui.look_up(generation, repo, folder, on)
                         }
@@ -294,7 +290,7 @@ impl Window {
             machine,
             Box::new(move |answer| {
                 if let Some(ui) = weak.upgrade() {
-                    ui.settle_tool(generation, repo, answer.map(|(code, _)| code == 0))
+                    ui.settle_tool(generation, repo, answer.map(|ran| ran.code == 0))
                 }
             }),
         );

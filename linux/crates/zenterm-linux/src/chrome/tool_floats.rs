@@ -92,6 +92,49 @@ pub enum Repo {
     Unknown,
 }
 
+/// What a command run with no terminal answered.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Ran {
+    pub code: i32,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+/// The argv that asks Git for `folder`'s repository, in the C locale so its refusal reads the same everywhere.
+pub fn repo_probe(folder: &str) -> Vec<String> {
+    [
+        "env",
+        "LC_ALL=C",
+        "git",
+        "-C",
+        folder,
+        "rev-parse",
+        "--show-toplevel",
+    ]
+    .map(String::from)
+    .to_vec()
+}
+
+/// What `repo_probe`'s answer says, as the Mac's `GitRepo.probe` reads Git: outside only when Git says the folder is
+/// not in a repository or is missing, and unknown for any other failure.
+pub fn repo(answer: Option<&Ran>) -> Repo {
+    let Some(ran) = answer else {
+        return Repo::Unknown;
+    };
+    let root = ran.stdout.trim();
+    if ran.code == 0 && root.starts_with('/') {
+        return Repo::Root(root.to_string());
+    }
+    let stderr = &ran.stderr;
+    let missing =
+        stderr.contains("cannot change to") && stderr.contains("No such file or directory");
+    if stderr.contains("not a git repository") || missing {
+        Repo::Outside
+    } else {
+        Repo::Unknown
+    }
+}
+
 /// What a toggle's checks settled.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Settled {
@@ -464,8 +507,8 @@ pub fn exit_lookup(live: &Live, exit: Option<i32>) -> Option<Vec<String>> {
 }
 
 /// Whether a lookup's answer says the program is missing; one that could not run says nothing.
-pub fn says_missing(answer: Option<&(i32, String)>) -> bool {
-    answer.is_some_and(|(code, _)| *code != 0)
+pub fn says_missing(answer: Option<&Ran>) -> bool {
+    answer.is_some_and(|ran| ran.code != 0)
 }
 
 /// The login shell argv that finds a command's program on its machine, as the float's own shell would.
