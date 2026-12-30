@@ -2,6 +2,7 @@ use super::{
     attention::{AgentState, AttentionTracker, Change, Signal, Update},
     css,
     dnd::{self, Payload},
+    floats::TokenOn,
     lineage::LiveAgents,
     names::Names,
     notify::{DesktopNotifier, Notice, NotificationSink, Recorder},
@@ -63,6 +64,7 @@ pub struct Window {
     style: css::Style,
     pub attention: RefCell<AttentionTracker>,
     pub live_agents: RefCell<LiveAgents>,
+    pub(super) lineage_keys: RefCell<HashMap<i64, TokenOn>>,
     pub terminals: RefCell<TerminalReports>,
     pub drag: Cell<Option<Payload>>,
     pub(super) bar: gtk4::Box,
@@ -318,6 +320,7 @@ impl Window {
             style: css::Style::install(&display, scope),
             attention: RefCell::default(),
             live_agents: RefCell::default(),
+            lineage_keys: RefCell::default(),
             terminals: RefCell::default(),
             drag: Cell::new(None),
             notifier: match &recorder {
@@ -601,7 +604,6 @@ impl Window {
         let mut shell = self.shell.borrow_mut();
         shell.show_selected();
         shell.size_new_drawers();
-        shell.adopt_tokens(|address| self.terminals.borrow().token(address));
         drop(shell);
         let s = self.shell.borrow();
         self.nav(&s);
@@ -621,6 +623,7 @@ impl Window {
         drop(views);
         self.host.rendered(&s);
         drop(s);
+        self.close_floats_under_closed_panes();
         let stale = match self.drag.get() {
             Some(Payload::Pane(pane)) => !self.shell.borrow().page().draggable(pane),
             Some(Payload::Tab(_)) => true,
@@ -770,9 +773,6 @@ impl Window {
     /// Keeps what zen-server reported, and shows each status on the pane that holds its terminal, if one does.
     pub fn server_facts(self: &Rc<Self>, facts: Vec<Fact>) {
         let applied = self.terminals.borrow_mut().apply(facts);
-        if let Ok(mut shell) = self.shell.try_borrow_mut() {
-            shell.adopt_tokens(|address| self.terminals.borrow().token(address))
-        }
         if applied.renamed {
             self.show_names()
         }

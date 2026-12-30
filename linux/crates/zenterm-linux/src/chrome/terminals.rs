@@ -37,11 +37,11 @@ pub struct Reported {
     /// The last title with no spinner of its own, whose task a working title repeats.
     pub resting: Option<String>,
     pub foreground: Option<Foreground>,
-    /// The pane token its `zen.pane` label names.
-    pub token: Option<i64>,
+    /// The pane token its `zen.pane` label names, given by the app that started it.
+    pub label: Option<i64>,
 }
 
-fn token(terminal: &Value) -> Option<i64> {
+fn label(terminal: &Value) -> Option<i64> {
     terminal["labels"]["zen.pane"].as_str()?.parse().ok()
 }
 
@@ -50,7 +50,7 @@ impl Reported {
         let mut reported = Self {
             status: status(terminal).flatten(),
             foreground: Foreground::read(&terminal["foreground"]),
-            token: token(terminal),
+            label: label(terminal),
             ..Self::default()
         };
         reported.retitle(terminal["title"].as_str().unwrap_or_default());
@@ -101,7 +101,7 @@ pub enum Fact {
     Title(String, String),
     Foreground(String, Option<Foreground>),
     Removed(String),
-    Token(String, i64),
+    Label(String, i64),
     /// The terminal's program finished.
     Ended(String),
     Machine {
@@ -188,8 +188,8 @@ pub fn read(event: &ServerEvent, seen: &mut u64) -> Vec<Fact> {
         Some("foreground") => vec![Fact::Foreground(address, Foreground::read(data))],
         Some("created" | "restarted") => {
             let mut facts = vec![];
-            if let Some(token) = token(data) {
-                facts.push(Fact::Token(address.clone(), token))
+            if let Some(label) = label(data) {
+                facts.push(Fact::Label(address.clone(), label))
             }
             facts.push(Fact::Foreground(
                 address.clone(),
@@ -213,6 +213,10 @@ pub fn read(event: &ServerEvent, seen: &mut u64) -> Vec<Fact> {
             Fact::Ended(address),
         ],
         Some("removed") => vec![Fact::Removed(address)],
+        Some("labels") => label(data)
+            .map(|label| Fact::Label(address, label))
+            .into_iter()
+            .collect(),
         _ => vec![],
     }
 }
@@ -248,9 +252,9 @@ impl TerminalReports {
         self.terminals.get(address)
     }
 
-    /// The pane token the terminal at `address` is labeled with.
-    pub fn token(&self, address: &str) -> Option<i64> {
-        self.get(address)?.token
+    /// The `zen.pane` label of the terminal at `address`.
+    pub fn label(&self, address: &str) -> Option<i64> {
+        self.get(address)?.label
     }
 
     /// The status kept for `address`, for a pane that shows it from now on.
@@ -343,8 +347,8 @@ impl TerminalReports {
                 reported.foreground = foreground;
             }
             Fact::Ended(address) => out.exits.push(address),
-            Fact::Token(address, token) => {
-                self.terminals.entry(address).or_default().token = Some(token)
+            Fact::Label(address, label) => {
+                self.terminals.entry(address).or_default().label = Some(label)
             }
             Fact::Removed(address) => self.drop_where(|a| a == address, out),
             Fact::Machine { id, name, removed } => {

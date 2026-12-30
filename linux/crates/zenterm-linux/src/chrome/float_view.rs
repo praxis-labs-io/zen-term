@@ -2,14 +2,14 @@
 
 use super::{
     brand::{self, Brand},
-    floats::Ending,
+    floats::{Ending, TokenOn},
     notify::Notice,
     split_view::{self, SplitView},
     state::{Page, Slot},
     window::Window,
 };
 use gtk4::{Orientation::Vertical, prelude::*};
-use std::rc::Rc;
+use std::{collections::HashSet, rc::Rc};
 use zenterm_core::{commands::CommandId as C, keymap::KeyAction as Action};
 
 // The Mac's `SidebarAgentItem.unnamedProcess`, for a float whose program has set no title.
@@ -92,9 +92,34 @@ impl Window {
         let Some(pane) = pane.filter(|&pane| self.live_agents.borrow_mut().exited(pane)) else {
             return;
         };
-        let ended = self.shell.borrow().token_on(pane);
+        let ended = self.shell.borrow().lineage_key(pane, |a| self.label(a));
         if let Some(ended) = ended {
             self.close_floats_without_agents(Ending::Agent(&ended))
+        }
+    }
+
+    /// The `zen.pane` label zen-server reports for the terminal at `address`.
+    pub(super) fn label(&self, address: &str) -> Option<i64> {
+        self.terminals.borrow().label(address)
+    }
+
+    /// Closes the floats under the lineage keys that left with the last render: a key closes once no pane carries it.
+    pub(super) fn close_floats_under_closed_panes(self: &Rc<Self>) {
+        let keys = self.shell.borrow().lineage_keys(|a| self.label(a));
+        let before = self.lineage_keys.replace(keys);
+        let keys = self.lineage_keys.borrow();
+        let open: HashSet<&TokenOn> = keys.values().collect();
+        let closed = before.into_iter().filter(|(id, _)| !keys.contains_key(id));
+        let closing: HashSet<TokenOn> = closed
+            .map(|(_, key)| key)
+            .filter(|key| !open.contains(key))
+            .collect();
+        drop(keys);
+        if !closing.is_empty() {
+            let ui = self.clone();
+            gtk4::glib::idle_add_local_once(move || {
+                ui.close_floats_without_agents(Ending::Closed(&closing))
+            });
         }
     }
 
@@ -106,7 +131,7 @@ impl Window {
         let attention = self.attention.borrow();
         let live = self.live_agents.borrow();
         let runs = |pane| live.runs(pane) || attention.report(pane).is_some();
-        let gone = shell.floats_without_agents(ending, runs);
+        let gone = shell.floats_without_agents(ending, runs, |a| self.label(a));
         drop((live, attention, shell));
         if gone.is_empty() {
             return;

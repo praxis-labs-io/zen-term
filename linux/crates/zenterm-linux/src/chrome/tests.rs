@@ -1258,21 +1258,21 @@ fn a_docked_float_tiles_at_the_layouts_end_and_outlives_its_parent() {
 fn a_float_closes_once_no_agent_runs_at_or_above_its_parent() {
     let (mut s, agent, float) = agent_shell();
     assert!(
-        s.floats_without_agents(Ending::Agent(&(None, 1)), |pane| pane == agent)
+        s.floats_without_agents(Ending::Agent(&(None, 1)), |pane| pane == agent, |_| None)
             .is_empty()
     );
     assert_eq!(
-        s.floats_without_agents(Ending::Agent(&(None, 1)), |_| false),
+        s.floats_without_agents(Ending::Agent(&(None, 1)), |_| false, |_| None),
         [float]
     );
     let elsewhere = std::collections::HashSet::from([(None, 9)]);
     assert!(
-        s.floats_without_agents(Ending::Closed(&elsewhere), |_| false)
+        s.floats_without_agents(Ending::Closed(&elsewhere), |_| false, |_| None)
             .is_empty()
     );
     let parent = std::collections::HashSet::from([(None, 1)]);
     assert_eq!(
-        s.floats_without_agents(Ending::Closed(&parent), |_| false),
+        s.floats_without_agents(Ending::Closed(&parent), |_| false, |_| None),
         [float]
     );
     s.close_floats(&[float]);
@@ -1287,37 +1287,42 @@ fn a_float_keeps_an_agent_that_cleared_its_status_and_closes_once_it_exits() {
     live.reported(agent);
     let unrelated = std::collections::HashSet::from([(None, 9)]);
     assert!(
-        s.floats_without_agents(Ending::Closed(&unrelated), |pane| live.runs(pane))
+        s.floats_without_agents(Ending::Closed(&unrelated), |pane| live.runs(pane), |_| None)
             .is_empty()
     );
     assert!(live.exited(agent) && !live.exited(agent));
-    let gone = s.floats_without_agents(Ending::Agent(&(None, 1)), |pane| live.runs(pane));
+    let gone = s.floats_without_agents(Ending::Agent(&(None, 1)), |pane| live.runs(pane), |_| None);
     assert_eq!(gone, [float]);
     s.close_floats(&gone);
     assert!(!s.page().terminals.contains_key(&float));
 }
 
 #[test]
-fn a_tab_that_never_showed_takes_its_pane_tokens_from_their_labels_so_its_agent_exit_closes_its_float()
- {
-    let mut s = Shell::load(
+fn a_tab_that_never_showed_finds_its_floats_parent_by_the_labels_of_their_terminals() {
+    let s = Shell::load(
         LayoutDocument {
             workspaces: vec![agent_tab()],
             core: None,
         },
         "/work".into(),
     );
-    let float = s.pane_at("t2").unwrap();
+    let (agent, float) = (s.pane_at("t1").unwrap(), s.pane_at("t2").unwrap());
     let ended = Ending::Agent(&(None, 1));
-    assert!(s.floats_without_agents(ended, |_| false).is_empty());
-    let mut reports = super::terminals::TerminalReports::default();
-    let listed =
-        zenterm_server_client::ServerEvent::Snapshot(serde_json::json!({"seq": 1, "terminals": [
-        {"address": "t1", "state": "live", "labels": {"zen.pane": "1"}},
-        {"address": "t2", "state": "live", "labels": {"zen.pane": "2"}}]}));
-    reports.apply(super::terminals::read(&listed, &mut 0));
-    s.adopt_tokens(|address| reports.token(address));
-    assert_eq!(s.floats_without_agents(ended, |_| false), [float]);
+    assert!(
+        s.floats_without_agents(ended, |_| false, |_| None)
+            .is_empty()
+    );
+    let labels = labeled(&[("t1", 1), ("t2", 2)]);
+    assert_eq!(s.lineage_key(agent, &labels), Some((None, 1)));
+    assert_eq!(s.floats_without_agents(ended, |_| false, &labels), [float]);
+}
+
+fn labeled(pairs: &[(&str, i64)]) -> impl Fn(&str) -> Option<i64> {
+    let labels: std::collections::HashMap<String, i64> = pairs
+        .iter()
+        .map(|(address, label)| (address.to_string(), *label))
+        .collect();
+    move |address| labels.get(address).copied()
 }
 
 fn shared_label_shell() -> (Shell, i64, i64, i64) {
@@ -1341,41 +1346,62 @@ fn shared_label_shell() -> (Shell, i64, i64, i64) {
     (s, agent, float, mac)
 }
 
-#[test]
-fn a_label_two_panes_on_one_machine_carry_is_taken_by_neither_so_one_agents_exit_keeps_the_others_float()
- {
-    let (mut s, agent, float, mac) = shared_label_shell();
-    let labels = std::collections::HashMap::from([("t1", 1), ("t2", 2), ("t9", 1)]);
-    s.adopt_tokens(|address| labels.get(address).copied());
-    assert_eq!((s.token_on(agent), s.token_on(mac)), (None, None));
-    assert_eq!(s.token_on(float), Some((None, 2)));
-    s.page_mut().terminals.get_mut(&agent).unwrap().pane = Some(1);
-    s.adopt_tokens(|address| labels.get(address).copied());
-    assert_eq!(s.token_on(mac), None);
+fn set_token(s: &mut Shell, pane: i64, token: i64) {
+    let pages = s
+        .spaces
+        .iter_mut()
+        .flat_map(|space| space.pages.values_mut());
+    for page in pages {
+        if let Some(terminal) = page.terminals.get_mut(&pane) {
+            terminal.pane = Some(token)
+        }
+    }
 }
 
 #[test]
-fn a_float_stays_while_either_pane_on_its_parents_token_runs_an_agent() {
+fn after_a_restart_a_mac_pane_mounting_first_on_the_same_label_never_closes_the_float_of_the_agent_still_running()
+ {
     let (mut s, agent, float, mac) = shared_label_shell();
-    for (pane, token) in [(agent, 1), (float, 2), (mac, 1)] {
-        let space = s.spaces.iter_mut().find(|space| {
-            space
-                .pages
-                .values()
-                .any(|p| p.terminals.contains_key(&pane))
-        });
-        let page = space
-            .unwrap()
-            .pages
-            .values_mut()
-            .find(|p| p.terminals.contains_key(&pane))
-            .unwrap();
-        page.terminals.get_mut(&pane).unwrap().pane = Some(token);
-    }
+    let labels = labeled(&[("t1", 1), ("t2", 2), ("t9", 1)]);
+    set_token(&mut s, mac, 1);
+    set_token(&mut s, agent, 5);
+    assert_eq!(s.lineage_key(agent, &labels), s.lineage_key(mac, &labels));
     let ended = Ending::Agent(&(None, 1));
     assert!(
-        s.floats_without_agents(ended, |pane| pane == agent)
+        s.floats_without_agents(ended, |pane| pane == agent, &labels)
             .is_empty()
     );
-    assert_eq!(s.floats_without_agents(ended, |_| false), [float]);
+    let mut keys = s.lineage_keys(&labels);
+    keys.remove(&mac);
+    assert!(keys.values().any(|key| *key == (None, 1)));
+    assert_eq!(s.floats_without_agents(ended, |_| false, &labels), [float]);
+}
+
+#[test]
+fn a_float_stays_while_either_pane_on_its_parents_key_runs_an_agent_and_while_their_parents_disagree()
+ {
+    let (mut s, agent, float, mac) = shared_label_shell();
+    let nested = s.ids.next();
+    let record = zenterm_core::layout::Record {
+        name: None,
+        parent: Some(2),
+        outlives_parent: false,
+    };
+    let helper = zenterm_core::layout::Terminal {
+        record: Some(record),
+        pane: Some(3),
+        ..super::state::terminal("/work")
+    };
+    s.page_mut().add_float(nested, helper);
+    let shared = labeled(&[("t1", 1), ("t2", 2), ("t9", 1)]);
+    let ended = Ending::Agent(&(None, 1));
+    assert!(
+        s.floats_without_agents(ended, |pane| pane == mac, &shared)
+            .is_empty()
+    );
+    assert_eq!(s.floats_without_agents(ended, |_| false, &shared).len(), 2);
+    let disagreeing = labeled(&[("t1", 1), ("t2", 2), ("t9", 2)]);
+    let below = Ending::Agent(&(None, 2));
+    let gone = s.floats_without_agents(below, |pane| pane == agent, &disagreeing);
+    assert!(gone.is_empty(), "{gone:?} under {float}");
 }

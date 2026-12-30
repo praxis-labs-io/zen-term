@@ -44,6 +44,19 @@ impl Tokens {
         let mut last = self.0.lock().unwrap();
         *last = (*last).max(token);
     }
+    /// The token a pane that mounts takes: `wanted` unless a pane in `held` already has it, on any machine, as
+    /// commands look a token up across the whole app. Otherwise a new one.
+    pub fn claim(&self, wanted: Option<i64>, held: impl IntoIterator<Item = i64>) -> i64 {
+        let held: Vec<i64> = held.into_iter().collect();
+        for &token in &held {
+            self.observe(token)
+        }
+        let token = wanted
+            .filter(|token| !held.contains(token))
+            .unwrap_or_else(|| self.mint());
+        self.observe(token);
+        token
+    }
 }
 
 /// The request that starts a pane's terminal: its shell, or `argv`. On this server it carries the variables `zen`

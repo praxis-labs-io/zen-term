@@ -175,7 +175,7 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
     for space in &shell.spaces {
         let machine = space.machine.as_ref().map(|machine| machine.id.as_str());
         for (&pane, terminal) in space.pages.values().flat_map(|page| &page.terminals) {
-            if let Some(token) = terminal.pane {
+            if let Some(token) = super::floats::lineage_token(terminal, |a| names.label(a)) {
                 by_token.insert((machine, token), pane);
             }
             if let Some(parent) = terminal.record.as_ref().and_then(|record| record.parent) {

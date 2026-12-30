@@ -3,7 +3,6 @@
 use crate::chrome::{
     Window,
     attention::Update,
-    floats::{Ending, TokenOn},
     names::Names,
     pane_view::PaneHost,
     state::{Machine, Shell},
@@ -163,7 +162,6 @@ struct Inner {
     recording: RefCell<Recording>,
     starting: RefCell<HashSet<i64>>,
     // Each pane's token by its machine, as the last render held it, so a pane that left still names its token.
-    tokens_on: RefCell<HashMap<i64, TokenOn>>,
 }
 
 thread_local! {
@@ -463,26 +461,15 @@ impl PaneHost for LiveHost {
         let inner = &self.0;
         let config = inner.config.borrow().clone();
         let address = terminal.terminal.clone();
-        let token = address
-            .as_ref()
-            .and_then(|a| inner.labeled.get(a).copied())
-            .or(terminal.pane)
-            .filter(|t| {
-                let machine = |address: &Option<String>| {
-                    let address = address.as_deref().unwrap_or_default();
-                    address
-                        .split_once('/')
-                        .map(|(machine, _)| machine.to_string())
-                };
-                let here = machine(&address);
-                let panes = inner.panes.borrow();
-                let held = |(&other, m): (&i64, &Mounted)| {
-                    other != id && m.token == *t && machine(&m.address) == here
-                };
-                !panes.iter().any(held)
-            })
-            .unwrap_or_else(|| inner.tokens.mint());
-        inner.tokens.observe(token);
+        let wanted = address.as_ref().and_then(|a| inner.labeled.get(a).copied());
+        let held: Vec<i64> = inner
+            .panes
+            .borrow()
+            .iter()
+            .filter(|(other, _)| **other != id)
+            .map(|(_, m)| m.token)
+            .collect();
+        let token = inner.tokens.claim(wanted.or(terminal.pane), held);
         let host = TerminalHost::pending(
             &inner.client,
             address.as_deref(),
@@ -609,32 +596,6 @@ impl PaneHost for LiveHost {
         }
         drop((panes, held));
         self.0.layout_changed(shell);
-        let mut tokens_on = HashMap::new();
-        for space in &shell.spaces {
-            let machine = space.machine.as_ref().map(|m| m.id.clone());
-            for page in space.pages.values() {
-                for (&id, terminal) in &page.terminals {
-                    if let Some(token) = terminal.pane {
-                        tokens_on.insert(id, (machine.clone(), token));
-                    }
-                }
-            }
-        }
-        let before = self.0.tokens_on.replace(tokens_on);
-        let tokens_on = self.0.tokens_on.borrow();
-        let open: HashSet<&TokenOn> = tokens_on.values().collect();
-        let closed = before
-            .into_iter()
-            .filter(|(id, _)| !tokens_on.contains_key(id));
-        let closing: HashSet<TokenOn> = closed
-            .map(|(_, token)| token)
-            .filter(|token| !open.contains(token))
-            .collect();
-        if let Some(ui) = self.0.window().filter(|_| !closing.is_empty()) {
-            glib::idle_add_local_once(move || {
-                ui.close_floats_without_agents(Ending::Closed(&closing))
-            });
-        }
     }
 
     fn closing(&self, shell: &Shell, hold: gtk4::gio::ApplicationHoldGuard) {
@@ -1088,7 +1049,6 @@ pub fn run(options: Options) -> glib::ExitCode {
                 waits: 0,
             }),
             starting: RefCell::default(),
-            tokens_on: RefCell::default(),
         });
         LIVE.with_borrow_mut(|live| *live = Rc::downgrade(&inner));
         let paths = store::paths();

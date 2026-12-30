@@ -887,7 +887,9 @@ pub fn place(
             _ => parent.clone(),
         };
         let at = sc.find_pane(&PaneAddress::Name(named), facts).ok()?;
-        sc.binding(sc.page(at), at.pane).0
+        let (token, address) = sc.binding(sc.page(at), at.pane);
+        let label = address.and_then(|a| facts.get(&a)?.labels.get("zen.pane")?.parse().ok());
+        label.or(token)
     });
     let record = parent.map(|parent| Record {
         name: labels.get("zen.name").cloned(),

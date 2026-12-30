@@ -923,3 +923,33 @@ fn a_float_joins_its_tab_only_on_the_machine_it_runs_on() {
     assert_eq!(floats(&rig), 0);
     assert_eq!(tabs(&rig.view()).len(), 2);
 }
+
+#[test]
+fn a_pane_on_another_machine_whose_label_a_pane_here_holds_takes_a_new_token_so_commands_find_one_pane()
+ {
+    let mut rig = rig_with_a_peer();
+    place_float(&mut rig);
+    let tokens = Tokens::default();
+    {
+        let mut world = rig.world.lock().unwrap();
+        let held: Vec<i64> = world
+            .bound
+            .values()
+            .map(|b| b.token)
+            .chain([1, 31])
+            .collect();
+        let token = tokens.claim(Some(1), held);
+        assert_ne!(token, 1);
+        let peer = world.shell.pane_at("air/t1").unwrap();
+        let address = Some("air/t1".into());
+        world.bound.insert(peer, Binding { token, address });
+    }
+    rig.next += 1;
+    let line = json!({"v": 1, "id": rig.next, "cmd": "tab.rename", "args": {"title": "x"},
+        "caller": {"pane": 1, "cwd": "/work"}});
+    let renamed: Value =
+        serde_json::from_slice(&rig.handler.respond(line.to_string().as_bytes())).unwrap();
+    assert_eq!(renamed["ok"], true, "{renamed}");
+    rig.ok("pane.focus", json!({"pane": 1}));
+    assert_eq!(rig.ok("pane.dock", json!({"pane": 31}))["pane"], 31);
+}

@@ -35,6 +35,28 @@ impl DockRefusal {
     }
 }
 
+fn machine_of(space: &super::state::Space) -> Option<String> {
+    space.machine.as_ref().map(|m| m.id.clone())
+}
+
+/// The number a float's `parent` names `terminal` by: its `zen.pane` label as `label` reads it, else its own token.
+pub fn lineage_token(terminal: &Terminal, label: impl Fn(&str) -> Option<i64>) -> Option<i64> {
+    terminal
+        .terminal
+        .as_deref()
+        .and_then(label)
+        .or(terminal.pane)
+}
+
+// Two panes on one key: an agent runs there while either runs one, and parents that disagree leave the climb unknown,
+// so it counts as an agent and keeps the floats below it.
+fn sharing(one: Lineage, other: Lineage) -> Lineage {
+    Lineage {
+        parent: one.parent.filter(|_| one.parent == other.parent),
+        runs_agent: one.runs_agent || other.runs_agent || one.parent != other.parent,
+    }
+}
+
 /// A pane by the machine its workspace runs on, `None` for this server's, and its token there.
 pub type TokenOn = (Option<String>, i64);
 
@@ -138,54 +160,27 @@ impl Shell {
         page.dock(id, rect, &mut self.ids, focus)
     }
 
-    /// Pane `id`'s token, by the machine its workspace runs on.
-    pub fn token_on(&self, id: i64) -> Option<TokenOn> {
+    /// Pane `id`'s lineage key: its workspace's machine and the `zen.pane` label `label` reads for its terminal, or
+    /// its own token while its terminal has no label. A float's `parent` names this key.
+    pub fn lineage_key(&self, id: i64, label: impl Fn(&str) -> Option<i64>) -> Option<TokenOn> {
         self.spaces.iter().find_map(|space| {
-            let machine = space.machine.as_ref().map(|m| m.id.clone());
             let mut pages = space.pages.values();
-            let token = pages.find_map(|page| page.terminals.get(&id))?.pane?;
-            Some((machine, token))
+            let terminal = pages.find_map(|page| page.terminals.get(&id))?;
+            Some((machine_of(space), lineage_token(terminal, &label)?))
         })
     }
 
-    /// Gives each pane with no token yet the one `token` reads for its terminal, as mounting it would.
-    /// A label a pane on the same machine holds, or that two of its panes carry, stays untaken.
-    pub fn adopt_tokens(&mut self, token: impl Fn(&str) -> Option<i64>) {
-        let mut held: HashMap<Option<String>, HashSet<i64>> = HashMap::new();
-        let mut labels: HashMap<(Option<String>, i64), usize> = HashMap::new();
+    /// The lineage key of every pane that has one, by pane id.
+    pub fn lineage_keys(&self, label: impl Fn(&str) -> Option<i64>) -> HashMap<i64, TokenOn> {
+        let mut keys = HashMap::new();
         for space in &self.spaces {
-            let machine = space.machine.as_ref().map(|m| m.id.clone());
-            for terminal in space
-                .pages
-                .values()
-                .flat_map(|page| page.terminals.values())
-            {
-                match terminal.pane {
-                    Some(own) => _ = held.entry(machine.clone()).or_default().insert(own),
-                    None => {
-                        let label = terminal.terminal.as_deref().and_then(&token);
-                        if let Some(label) = label {
-                            *labels.entry((machine.clone(), label)).or_default() += 1
-                        }
-                    }
+            for (&id, terminal) in space.pages.values().flat_map(|page| &page.terminals) {
+                if let Some(own) = lineage_token(terminal, &label) {
+                    keys.insert(id, (machine_of(space), own));
                 }
             }
         }
-        for space in &mut self.spaces {
-            let machine = space.machine.as_ref().map(|m| m.id.clone());
-            let taken = held.get(&machine);
-            let pages = space.pages.values_mut();
-            for terminal in pages.flat_map(|page| page.terminals.values_mut()) {
-                let label = terminal.terminal.as_deref().and_then(&token);
-                let free = label.filter(|label| {
-                    !taken.is_some_and(|taken| taken.contains(label))
-                        && labels.get(&(machine.clone(), *label)) == Some(&1)
-                });
-                if terminal.pane.is_none() {
-                    terminal.pane = free
-                }
-            }
-        }
+        keys
     }
 
     /// The tab and the space holding pane `id`.
@@ -202,6 +197,7 @@ impl Shell {
         &self,
         ending: Ending,
         runs_agent: impl Fn(i64) -> bool,
+        label: impl Fn(&str) -> Option<i64>,
     ) -> Vec<i64> {
         let mut panes: HashMap<TokenOn, Lineage> = HashMap::new();
         let mut floats: HashMap<Option<String>, Vec<FloatAt>> = HashMap::new();
@@ -210,20 +206,19 @@ impl Shell {
             for page in space.pages.values() {
                 let float_panes: HashSet<i64> = page.float_panes().collect();
                 for (&id, terminal) in &page.terminals {
-                    let Some(token) = terminal.pane else {
+                    let Some(token) = lineage_token(terminal, &label) else {
                         continue;
                     };
                     let parent = terminal.record.as_ref().and_then(|r| r.parent);
-                    let runs_agent = runs_agent(id);
-                    let shared = panes.get(&(machine.clone(), token)).copied();
-                    let lineage = match shared {
-                        Some(other) => Lineage {
-                            parent: other.parent.filter(|_| other.parent == parent),
-                            runs_agent: other.runs_agent || runs_agent,
-                        },
-                        None => Lineage { parent, runs_agent },
+                    let own = Lineage {
+                        parent,
+                        runs_agent: runs_agent(id),
                     };
-                    panes.insert((machine.clone(), token), lineage);
+                    let shared = panes.get(&(machine.clone(), token)).copied();
+                    panes.insert(
+                        (machine.clone(), token),
+                        shared.map_or(own, |other| sharing(other, own)),
+                    );
                     if float_panes.contains(&id) {
                         floats
                             .entry(machine.clone())

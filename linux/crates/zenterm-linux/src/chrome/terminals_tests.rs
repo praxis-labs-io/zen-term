@@ -332,5 +332,20 @@ fn a_machine_renamed_in_the_servers_order_ends_no_program_and_keeps_its_agent_fo
         "terminal": "book/t1", "data": {"name": "bash", "argv": ["bash"], "cwd": "/", "shell": true}}}),
     );
     assert_eq!(on(back).exits, ["book/t1"]);
-    assert_eq!(reports.token("book/t1"), Some(1));
+    assert_eq!(reports.label("book/t1"), Some(1));
+}
+
+#[test]
+fn a_label_set_after_the_terminal_started_names_its_pane_token() {
+    let mut reports = TerminalReports::default();
+    let mut seen = 0;
+    reports.apply(read(&launch_snapshot(), &mut seen));
+    assert_eq!(reports.label("peer/t1"), None);
+    let labeled = event(
+        6,
+        "labels",
+        json!({"labels": {"zen.pane": "7", "probe": "x"}}),
+    );
+    reports.apply(read(&labeled, &mut seen));
+    assert_eq!(reports.label("peer/t1"), Some(7));
 }
