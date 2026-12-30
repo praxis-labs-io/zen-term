@@ -127,7 +127,11 @@ pub(super) fn paint(dot: &gtk4::Box, state: AgentState) {
     }
     dot.set_visible(state.role().is_some())
 }
-fn chip(button: &gtk4::Button, text: &str) -> (gtk4::Image, gtk4::Label, gtk4::Box) {
+fn chip(
+    button: &gtk4::Button,
+    text: &str,
+    look: Rc<Cell<super::spinner::Look>>,
+) -> (gtk4::Image, gtk4::Label, gtk4::Box) {
     let row = gtk4::Box::new(Horizontal, Spacing::S4);
     let mark = super::chip::new(IconBadgeSize::Small);
     row.append(&mark);
@@ -140,8 +144,9 @@ fn chip(button: &gtk4::Button, text: &str) -> (gtk4::Image, gtk4::Label, gtk4::B
         ControlWidth::TAB_TITLE_MAX - around.unwrap_or_default()
     });
     row.append(&label);
-    let dot = dot();
-    row.append(&dot);
+    let (slot, dot) = super::state_mark::state_mark(look);
+    slot.set_hexpand(false);
+    row.append(&slot);
     button.set_child(Some(&row));
     (mark, label, dot)
 }
@@ -825,7 +830,7 @@ impl Window {
             }
             tab.set_widget_name(&id.to_string());
             tab.add_css_class("tab");
-            let (mark, label, dot) = chip(&tab, &name);
+            let (mark, label, dot) = chip(&tab, &name, self.spin.clone());
             chips.push((id, mark));
             tab_names.push((id, tab.clone(), label));
             dots.push((Scope::Tab(id), dot));
@@ -932,8 +937,14 @@ impl Window {
                 .flat_map(|page| page.terminals.keys().copied());
             match scope {
                 Scope::Machine(_) => paint(dot, attention.corner(panes)),
-                Scope::Workspace(_) => super::state_mark::show(dot, attention.aggregate(panes)),
-                Scope::Tab(_) => paint(dot, attention.aggregate(panes)),
+                Scope::Workspace(_) => super::state_mark::show(dot, attention.corner(panes)),
+                Scope::Tab(_) => {
+                    let state = attention.tab(panes);
+                    super::state_mark::show(dot, state);
+                    if let Some(slot) = dot.parent() {
+                        slot.set_visible(state != AgentState::Idle)
+                    }
+                }
             }
         }
         for view in self.views.borrow().values() {

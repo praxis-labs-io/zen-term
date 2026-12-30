@@ -225,6 +225,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .dot.done {{background:{done};}}
 .{scope} .dot.blocked {{background:{blocked};}}
 .{scope} .dot.live {{background:{accent};}}
+.{scope} .dot.idle {{background:{muted};}}
 .{scope} :drop(active) {{box-shadow:none;}}
 .{scope} .drop {{background:{landing};border:{focus}px solid {accent};border-radius:{surface}px;color:{normal};}}
 .{scope} .drop.refused {{background:{refused};border-color:{refusal};}}

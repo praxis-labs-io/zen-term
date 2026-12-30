@@ -222,12 +222,15 @@ impl AttentionTracker {
         }
     }
 
-    pub fn aggregate(&self, panes: impl IntoIterator<Item = i64>) -> AgentState {
-        panes
-            .into_iter()
-            .map(|pane| self.shown(pane))
-            .max()
-            .unwrap_or_default()
+    /// The state a tab shows for `panes`, as the Mac's `TabChip.Indicator`: blocked over done over working.
+    pub fn tab(&self, panes: impl IntoIterator<Item = i64>) -> AgentState {
+        let panes: Vec<i64> = panes.into_iter().collect();
+        match self.corner(panes.iter().copied()) {
+            AgentState::Idle if panes.iter().any(|&p| self.shown(p) == AgentState::Working) => {
+                AgentState::Working
+            }
+            waiting => waiting,
+        }
     }
 
     pub fn caption(&self, pane: i64) -> Option<String> {
@@ -413,24 +416,23 @@ mod tests {
         );
         assert_eq!(tracker.ingest(2, Update::Clear, false), Change::default());
         assert_eq!(tracker.retain(|pane| pane != 3), [3]);
-        assert_eq!(tracker.aggregate([1, 2, 3]), AgentState::Idle);
+        assert_eq!(tracker.tab([1, 2, 3]), AgentState::Idle);
     }
 
     #[test]
-    fn a_tab_shows_its_most_pressing_pane() {
+    fn a_tab_shows_blocked_over_done_over_working_as_the_macs_tab_chip() {
         let mut tracker = AttentionTracker::default();
-        assert_eq!(tracker.aggregate([]), AgentState::Idle);
+        assert_eq!(tracker.tab([]), AgentState::Idle);
         tracker.ingest(1, report(AgentState::Idle), false);
-        assert_eq!(tracker.aggregate([1, 2]), AgentState::Idle);
-        tracker.ingest(2, report(AgentState::Done), false);
-        assert_eq!(tracker.aggregate([1, 2]), AgentState::Done);
+        assert_eq!(tracker.tab([1, 2]), AgentState::Idle);
         tracker.ingest(3, report(AgentState::Working), false);
-        assert_eq!(tracker.aggregate([1, 2, 3]), AgentState::Working);
+        assert_eq!(tracker.tab([1, 3]), AgentState::Working);
+        tracker.ingest(2, report(AgentState::Done), false);
+        assert_eq!(tracker.tab([1, 2, 3]), AgentState::Done);
         tracker.ingest(4, report(AgentState::Blocked), false);
-        assert_eq!(tracker.aggregate([1, 2, 3, 4]), AgentState::Blocked);
-        assert_eq!(tracker.aggregate([1, 2, 3]), AgentState::Working);
+        assert_eq!(tracker.tab([1, 2, 3, 4]), AgentState::Blocked);
         tracker.ingest(5, report(AgentState::Error), false);
-        assert_eq!(tracker.aggregate([3, 5]), AgentState::Error);
+        assert_eq!(tracker.tab([3, 5]), AgentState::Blocked);
         assert_eq!(tracker.corner([3, 5]), AgentState::Blocked);
         assert_eq!(tracker.corner([3]), AgentState::Idle);
         assert_eq!(tracker.corner([1, 2, 3]), AgentState::Done);

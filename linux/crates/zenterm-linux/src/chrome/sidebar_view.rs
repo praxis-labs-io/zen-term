@@ -337,7 +337,7 @@ impl Window {
             line.append(&caption(name));
             let (slot, dot) = state_mark::state_mark(self.spin.clone());
             line.append(&slot);
-            state_mark::show(&dot, agent.state);
+            state_mark::show_agent(&dot, agent.state);
             let content = gtk4::Box::new(Vertical, Spacing::S2);
             content.set_valign(gtk4::Align::Center);
             content.set_margin_start(NEST_STEP * agent.level.min(sidebar::MAX_INDENT_LEVEL) as i32);

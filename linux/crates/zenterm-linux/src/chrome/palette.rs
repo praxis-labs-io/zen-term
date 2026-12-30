@@ -855,7 +855,7 @@ fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
     if matches!(item.target, Target::Pane(_)) {
         let (slot, dot) = state_mark::state_mark(ui.spin.clone());
         slot.set_margin_start(Spacing::S6);
-        state_mark::show(&dot, item.state);
+        state_mark::show_agent(&dot, item.state);
         content.append(&slot);
     }
     let button = window::button(ui, "", &item.title, move |ui| {
