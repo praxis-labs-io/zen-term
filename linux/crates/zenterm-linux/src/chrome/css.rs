@@ -150,7 +150,6 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .palette .hint {{color:{muted};font-size:{caption}px;font-weight:{label};}}
 .{scope} .palette undershoot.top {{background:linear-gradient(to bottom, {modal}, alpha({modal}, 0)) no-repeat top / 100% {s16}px;}}
 .{scope} .palette undershoot.bottom {{background:linear-gradient(to top, {modal}, alpha({modal}, 0)) no-repeat bottom / 100% {s16}px;}}
-.{scope} .header .chip {{margin-right:{s4}px;}}
 .{scope} .bar button.tab {{padding-left:{s4}px;}}
 .{scope} .bar button.tab .dot {{margin-left:{s2}px;}}
 {chips}"#
@@ -449,6 +448,5 @@ fn a_small_chip_takes_the_macs_side_and_corner() {
     assert!(css.contains(
         ".zen .chip.small {min-width:16px;min-height:16px;padding:0;border-radius:3.6px;}"
     ));
-    assert!(css.contains(".zen .header .chip {margin-right:4px;}"));
     assert!(css.contains(".zen .chip {-gtk-icon-filter:none;-gtk-icon-shadow:none;}"));
 }
