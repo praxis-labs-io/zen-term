@@ -301,9 +301,8 @@ pub fn agent_families(
             if let Some(token) = super::floats::lineage_token(terminal, |a| names.label(a)) {
                 by_token.insert((machine, token), pane);
             }
-            let recorded = terminal.record.as_ref().and_then(|record| record.parent);
-            let labeled = || names.parent_label(terminal.terminal.as_deref()?);
-            if let Some(parent) = recorded.or_else(labeled) {
+            let parent = super::floats::lineage_parent(terminal, None, |a| names.parent_label(a));
+            if let Some(parent) = parent {
                 parent_token.insert(pane, (machine, parent));
             }
         }

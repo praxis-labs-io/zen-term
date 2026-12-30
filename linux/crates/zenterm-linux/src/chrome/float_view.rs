@@ -135,8 +135,10 @@ impl Window {
         let attention = self.attention.borrow();
         let live = self.live_agents.borrow();
         let runs = |pane| live.runs(pane) || attention.report(pane).is_some();
-        let gone = shell.floats_without_agents(ending, runs, &keys);
-        drop((live, attention, keys, shell));
+        let terminals = self.terminals.borrow();
+        let parents = |a: &str| terminals.parent_label(a);
+        let gone = shell.floats_without_agents(ending, runs, &keys, parents);
+        drop((terminals, live, attention, keys, shell));
         if gone.is_empty() {
             return;
         }

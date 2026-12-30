@@ -48,6 +48,21 @@ pub fn lineage_token(terminal: &Terminal, label: impl Fn(&str) -> Option<i64>) -
         .or(terminal.pane)
 }
 
+/// The lineage token of the pane that started `terminal`, whose terminal is at `address`: its record's parent, else
+/// the `zen.pane` label of the terminal its `zen.parent` label names, as `parent_label` reads it for an address.
+pub fn lineage_parent(
+    terminal: &Terminal,
+    address: Option<&str>,
+    parent_label: impl Fn(&str) -> Option<i64>,
+) -> Option<i64> {
+    let recorded = terminal.record.as_ref().and_then(|record| record.parent);
+    recorded.or_else(|| {
+        address
+            .or(terminal.terminal.as_deref())
+            .and_then(parent_label)
+    })
+}
+
 /// A pane by the machine its workspace runs on, `None` for this server's, and its token there.
 pub type TokenOn = (Option<String>, i64);
 
@@ -218,12 +233,14 @@ impl Shell {
     }
 
     /// The pane ids of the float panes `ending` leaves with no agent at or above their parent, among those whose climb
-    /// passes the panes it names. `runs_agent` says whether an agent runs in a pane.
+    /// passes the panes it names. `runs_agent` says whether an agent runs in a pane, and `parent_label` reads a
+    /// terminal's parent as `lineage_parent` does.
     pub fn floats_without_agents(
         &self,
         ending: Ending,
         runs_agent: impl Fn(i64) -> bool,
         keys: &LineageKeys,
+        parent_label: impl Fn(&str) -> Option<i64>,
     ) -> Vec<i64> {
         let mut panes: HashMap<TokenOn, Lineage> = HashMap::new();
         let mut floats: HashMap<Option<String>, Vec<FloatAt>> = HashMap::new();
@@ -235,7 +252,7 @@ impl Shell {
                     let Some(&(_, token)) = keys.get(id) else {
                         continue;
                     };
-                    let parent = terminal.record.as_ref().and_then(|r| r.parent);
+                    let parent = lineage_parent(terminal, None, &parent_label);
                     let own = Lineage {
                         parent,
                         runs_agent: runs_agent(id),

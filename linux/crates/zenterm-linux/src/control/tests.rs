@@ -1074,3 +1074,47 @@ fn an_agent_here_closing_a_busy_pane_on_another_machine_whose_parent_has_its_num
     assert_eq!(closed["error"]["code"], "refused");
     assert!(rig.server.kills.lock().unwrap().is_empty());
 }
+
+fn rig_whose_helper_leaf_has_no_record() -> Rig {
+    let rig = rig_with_an_agent();
+    rig.zen_terminal("t7", 31, json!({"zen.parent": "t1", "zen.name": "dev"}));
+    let mut world = rig.world.lock().unwrap();
+    let mut written = serde_json::to_value(world.shell.workspaces_of(None)).unwrap();
+    written[0]["tabs"][0]["panes"] = json!({"split": {"axis": "vertical", "ratio": 0.5,
+        "a": {"leaf": {"terminal": "t1", "cwd": "/work"}},
+        "b": {"leaf": {"terminal": "t7", "cwd": "/work/app"}}}});
+    world
+        .shell
+        .reconcile(None, serde_json::from_value(written).unwrap());
+    let mounted: HashMap<i64, Binding> = [("t1", 1), ("t7", 31)]
+        .into_iter()
+        .map(|(address, token)| {
+            let pane = world.shell.pane_at(address).unwrap();
+            let address = Some(address.into());
+            (pane, Binding { token, address })
+        })
+        .collect();
+    world.bound = mounted;
+    drop(world);
+    rig
+}
+
+#[test]
+fn a_helper_whose_leaf_has_no_record_moves_to_its_agents_float_by_its_servers_parent_label() {
+    let mut rig = rig_whose_helper_leaf_has_no_record();
+    let held = |rig: &Rig| {
+        let world = rig.world.lock().unwrap();
+        let at = world.shell.pane_at("t7").unwrap();
+        world.shell.page().terminals[&at].record.clone()
+    };
+    assert_eq!(held(&rig), None);
+    rig.ok("pane.move", json!({"pane": 31, "float": true}));
+    assert_eq!(listed(&mut rig, 31)["float"], true);
+    rig.ok("pane.dock", json!({"pane": 31}));
+    rig.ok("pane.move", json!({"pane": 31, "float": true}));
+    assert_eq!(listed(&mut rig, 31)["float"], true);
+    rig.server.terminals.lock().unwrap()[0]["status"] = Value::Null;
+    rig.ok("pane.dock", json!({"pane": 31}));
+    let ended = rig.refused("pane.move", json!({"pane": 31, "float": true}));
+    assert!(ended["message"].as_str().unwrap().contains("has ended"));
+}

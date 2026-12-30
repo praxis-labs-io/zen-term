@@ -1319,22 +1319,38 @@ fn a_float_closes_once_no_agent_runs_at_or_above_its_parent() {
         s.floats_without_agents(
             Ending::Agent(&(None, 1)),
             |pane| pane == agent,
-            &keyed(&s, |_| None)
+            &keyed(&s, |_| None),
+            |_| None
         )
         .is_empty()
     );
     assert_eq!(
-        s.floats_without_agents(Ending::Agent(&(None, 1)), |_| false, &keyed(&s, |_| None)),
+        s.floats_without_agents(
+            Ending::Agent(&(None, 1)),
+            |_| false,
+            &keyed(&s, |_| None),
+            |_| None
+        ),
         [float]
     );
     let elsewhere = std::collections::HashSet::from([(None, 9)]);
     assert!(
-        s.floats_without_agents(Ending::Closed(&elsewhere), |_| false, &keyed(&s, |_| None))
-            .is_empty()
+        s.floats_without_agents(
+            Ending::Closed(&elsewhere),
+            |_| false,
+            &keyed(&s, |_| None),
+            |_| None
+        )
+        .is_empty()
     );
     let parent = std::collections::HashSet::from([(None, 1)]);
     assert_eq!(
-        s.floats_without_agents(Ending::Closed(&parent), |_| false, &keyed(&s, |_| None)),
+        s.floats_without_agents(
+            Ending::Closed(&parent),
+            |_| false,
+            &keyed(&s, |_| None),
+            |_| None
+        ),
         [float]
     );
     s.close_floats(&[float]);
@@ -1352,7 +1368,8 @@ fn a_float_keeps_an_agent_that_cleared_its_status_and_closes_once_it_exits() {
         s.floats_without_agents(
             Ending::Closed(&unrelated),
             |pane| live.runs(pane),
-            &keyed(&s, |_| None)
+            &keyed(&s, |_| None),
+            |_| None
         )
         .is_empty()
     );
@@ -1361,6 +1378,7 @@ fn a_float_keeps_an_agent_that_cleared_its_status_and_closes_once_it_exits() {
         Ending::Agent(&(None, 1)),
         |pane| live.runs(pane),
         &keyed(&s, |_| None),
+        |_| None,
     );
     assert_eq!(gone, [float]);
     s.close_floats(&gone);
@@ -1379,13 +1397,13 @@ fn a_tab_that_never_showed_finds_its_floats_parent_by_the_labels_of_their_termin
     let (agent, float) = (s.pane_at("t1").unwrap(), s.pane_at("t2").unwrap());
     let ended = Ending::Agent(&(None, 1));
     assert!(
-        s.floats_without_agents(ended, |_| false, &keyed(&s, |_| None))
+        s.floats_without_agents(ended, |_| false, &keyed(&s, |_| None), |_| None)
             .is_empty()
     );
     let labels = labeled(&[("t1", 1), ("t2", 2)]);
     assert_eq!(keyed(&s, &labels).get(agent), Some(&(None, 1)));
     assert_eq!(
-        s.floats_without_agents(ended, |_| false, &keyed(&s, &labels)),
+        s.floats_without_agents(ended, |_| false, &keyed(&s, &labels), |_| None),
         [float]
     );
 }
@@ -1448,14 +1466,14 @@ fn after_a_restart_a_mac_pane_mounting_first_on_the_same_label_never_closes_the_
     assert_eq!(keys.get(agent), keys.get(mac));
     let ended = Ending::Agent(&(None, 1));
     assert!(
-        s.floats_without_agents(ended, |pane| pane == agent, &keyed(&s, &labels))
+        s.floats_without_agents(ended, |pane| pane == agent, &keyed(&s, &labels), |_| None)
             .is_empty()
     );
     let mut keys = keys;
     s.spaces.retain(|space| space.workspace.folder != "/mac");
     assert!(keys.settle(&s, &labels).is_empty());
     assert_eq!(
-        s.floats_without_agents(ended, |_| false, &keyed(&s, &labels)),
+        s.floats_without_agents(ended, |_| false, &keyed(&s, &labels), |_| None),
         [float]
     );
 }
@@ -1479,17 +1497,22 @@ fn a_float_stays_while_either_pane_on_its_parents_key_runs_an_agent_and_while_th
     let shared = labeled(&[("t1", 1), ("t2", 2), ("t9", 1)]);
     let ended = Ending::Agent(&(None, 1));
     assert!(
-        s.floats_without_agents(ended, |pane| pane == mac, &keyed(&s, &shared))
+        s.floats_without_agents(ended, |pane| pane == mac, &keyed(&s, &shared), |_| None)
             .is_empty()
     );
     assert_eq!(
-        s.floats_without_agents(ended, |_| false, &keyed(&s, &shared))
+        s.floats_without_agents(ended, |_| false, &keyed(&s, &shared), |_| None)
             .len(),
         2
     );
     let disagreeing = labeled(&[("t1", 1), ("t2", 2), ("t9", 2)]);
     let below = Ending::Agent(&(None, 2));
-    let gone = s.floats_without_agents(below, |pane| pane == agent, &keyed(&s, &disagreeing));
+    let gone = s.floats_without_agents(
+        below,
+        |pane| pane == agent,
+        &keyed(&s, &disagreeing),
+        |_| None,
+    );
     assert!(gone.is_empty(), "{gone:?} under {float}");
 }
 
@@ -1559,7 +1582,10 @@ fn a_machine_renamed_while_its_agents_tab_never_showed_closes_no_float_across_th
     assert!(keys.uncarried(closing).is_empty());
     let float = s.pane_at("book/t2").unwrap();
     let ended = Ending::Agent(&(Some("core-air".into()), 1));
-    assert_eq!(s.floats_without_agents(ended, |_| false, &keys), [float]);
+    assert_eq!(
+        s.floats_without_agents(ended, |_| false, &keys, |_| None),
+        [float]
+    );
 }
 
 #[test]
@@ -1595,7 +1621,7 @@ fn a_snapshot_that_leaves_out_a_machines_terminals_while_its_panes_show_closes_n
     let ended = keys.get(agent).cloned().unwrap();
     assert_eq!(ended, (Some("core-air".into()), 1));
     assert_eq!(
-        s.floats_without_agents(Ending::Agent(&ended), |_| false, &keys),
+        s.floats_without_agents(Ending::Agent(&ended), |_| false, &keys, |_| None),
         [float]
     );
 }
@@ -1617,7 +1643,7 @@ fn a_display_name_set_or_cleared_on_a_floats_machine_closes_no_float_and_an_exit
     let ended = keys.get(agent).cloned().unwrap();
     assert_eq!(ended, (Some("core-air".into()), 1));
     assert_eq!(
-        s.floats_without_agents(Ending::Agent(&ended), |_| false, &keys),
+        s.floats_without_agents(Ending::Agent(&ended), |_| false, &keys, |_| None),
         [float]
     );
 }
@@ -1665,4 +1691,66 @@ fn a_saved_icon_style_reaches_the_shell() {
         zenterm_core::config::IconStyle::Neutral
     );
     fs::remove_dir_all(&dir).unwrap();
+}
+
+fn unrecorded_float() -> (Shell, super::terminals::TerminalReports, u64, i64) {
+    let s = Shell::load(
+        LayoutDocument {
+            workspaces: vec![workspace(
+                serde_json::json!({"key": "00000000-0000-0000-0000-0000000000C1", "folder": "/work",
+                "configured": true, "tabs": [{"key": "00000000-0000-0000-0000-0000000000D1", "drawers": {},
+                    "panes": {"leaf": {"terminal": "t1", "cwd": "/work"}},
+                    "floats": [{"pane": {"terminal": "t2", "cwd": "/work"}}]}]}),
+            )],
+            core: None,
+        },
+        "/work".into(),
+    );
+    let mut reports = super::terminals::TerminalReports::default();
+    let mut seen = 0;
+    server_says(
+        &mut reports,
+        &mut seen,
+        serde_json::json!({"seq": 1, "terminals": [
+        {"address": "t1", "state": "live", "labels": {"zen.pane": "13594"}},
+        {"address": "t2", "state": "live", "labels": {"zen.pane": "13695", "zen.parent": "t1"}}]}),
+    );
+    let float = s.pane_at("t2").unwrap();
+    (s, reports, seen, float)
+}
+
+#[test]
+fn a_float_whose_layout_has_no_record_closes_when_the_agent_its_parent_label_names_ends() {
+    let (s, reports, _, float) = unrecorded_float();
+    assert_eq!(s.page().terminals[&float].record, None);
+    let keys = keyed(&s, |a| reports.label(a));
+    let ended = Ending::Agent(&(None, 13594));
+    let parents = |a: &str| reports.parent_label(a);
+    assert_eq!(
+        s.floats_without_agents(ended, |_| false, &keys, parents),
+        [float]
+    );
+    let closed = std::collections::HashSet::from([(None, 13594)]);
+    assert_eq!(
+        s.floats_without_agents(Ending::Closed(&closed), |_| false, &keys, parents),
+        [float]
+    );
+}
+
+#[test]
+fn a_float_whose_parent_label_goes_missing_in_a_snapshot_stays_open() {
+    let (s, mut reports, mut seen, _) = unrecorded_float();
+    let mut keys = keyed(&s, |a| reports.label(a));
+    server_says(
+        &mut reports,
+        &mut seen,
+        serde_json::json!({"seq": 2, "terminals": []}),
+    );
+    assert!(keys.settle(&s, |a| reports.label(a)).is_empty());
+    let parents = |a: &str| reports.parent_label(a);
+    let ended = Ending::Agent(&(None, 13594));
+    assert!(
+        s.floats_without_agents(ended, |_| false, &keys, parents)
+            .is_empty()
+    );
 }
