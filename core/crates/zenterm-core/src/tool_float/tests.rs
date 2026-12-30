@@ -666,7 +666,7 @@ fn the_defaults_and_the_clamp_are_the_macs() {
 #[test]
 fn an_account_home_comes_from_the_user_database() {
     let root = system_account_home("root").expect("every system has a root account");
-    assert!(root.starts_with('/'), "{root}");
+    assert!(root.starts_with('/'));
     assert_eq!(system_account_home("no-such-account-zen-1626"), None);
     assert_eq!(system_account_home("a\0b"), None);
 }
