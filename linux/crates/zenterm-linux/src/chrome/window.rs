@@ -86,6 +86,7 @@ pub struct Window {
     pub drag: Cell<Option<Payload>>,
     pub(super) bar: gtk4::Box,
     pub(super) notifier: Rc<dyn NotificationSink>,
+    offline_notices: RefCell<super::offline_gate::OfflineNotices>,
     dots: RefCell<Vec<(Scope, gtk4::Box)>>,
     pub(super) spin: Rc<Cell<super::spinner::Look>>,
     seen_tab: Cell<Option<i64>>,
@@ -437,6 +438,7 @@ impl Window {
             lineage_keys: RefCell::default(),
             terminals: RefCell::default(),
             drag: Cell::new(None),
+            offline_notices: RefCell::default(),
             notifier: match &recorder {
                 Some(recorder) => recorder.clone(),
                 None => {
@@ -767,7 +769,12 @@ impl Window {
             &shown,
             &live,
             row.map(gtk4::Button::upcast),
-            move |ui, text| ui.shell.borrow_mut().rename(workspace, text),
+            move |ui, text| {
+                let renamed = ui.shell.borrow_mut().rename(workspace, text);
+                if let Err(refusal) = renamed {
+                    ui.apply(Effect::Refused(refusal))
+                }
+            },
         )
     }
     /// Shows a field holding `text` in place of `over`, or in the toolbar without one. Enter hands its text to
@@ -1253,11 +1260,16 @@ impl Window {
     pub(super) fn apply(self: &Rc<Self>, effect: Effect) {
         match effect {
             Effect::Render => self.refresh(),
-            Effect::Refused(refusal) => self.notifier.notify(&Notice {
-                pane: None,
-                summary: refusal.title,
-                body: refusal.message,
-            }),
+            Effect::Refused(refusal) => {
+                let now = std::time::Instant::now();
+                if self.offline_notices.borrow_mut().allows(&refusal, now) {
+                    self.notifier.notify(&Notice {
+                        pane: None,
+                        summary: refusal.title,
+                        body: refusal.message,
+                    })
+                }
+            }
             Effect::Reload => {
                 self.reload(true);
                 self.refresh()

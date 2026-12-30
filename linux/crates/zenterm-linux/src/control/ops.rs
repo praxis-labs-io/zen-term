@@ -171,6 +171,7 @@ pub fn workspace_move(
         ));
     }
     let space = sc.workspace_target(req.args.workspace.as_deref(), req.caller.as_ref(), facts)?;
+    sc.refuse_offline(space)?;
     let machine = sc.shell.spaces[space]
         .machine
         .as_ref()
@@ -291,6 +292,7 @@ pub fn tab_move(
     facts: &Terminals,
 ) -> Result<Done, ControlError> {
     let (space, tab) = sc.tab_target(req.args.tab.as_deref(), req.caller.as_ref(), facts)?;
+    sc.refuse_offline(space)?;
     let id = ControlAddress::tab(WINDOW, tab);
     let landed = match (req.args.step, req.args.workspace.as_deref()) {
         (Some(step), None) if step != 0 => {
@@ -596,6 +598,7 @@ pub(super) fn layout(sc: &Scene, space: usize, tab: i64) -> Result<Done, Control
 }
 
 fn rearrange(sc: &mut Scene, at: At, cmd: C, focus: bool) -> Result<Done, ControlError> {
+    sc.refuse_offline(at.space)?;
     tiled(sc, at, "This command")?;
     if sc.page(at).zoom {
         return Err(error(Code::Refused, "Its tab is in Focus Mode."));
@@ -808,13 +811,17 @@ pub fn slot_target(
         }
         (None, None) => sc.tab_target(None, req.caller.as_ref(), facts)?,
     };
+    let existing = sc.shell.spaces[space].pages[&tab].panels[slot as usize];
+    if existing.is_none() {
+        sc.refuse_offline(space)?;
+    }
     let s = &sc.shell.spaces[space];
     let page = &s.pages[&tab];
     Ok(SlotTarget {
         space,
         tab,
         slot,
-        existing: page.panels[slot as usize].map(|pane| At { space, tab, pane }),
+        existing: existing.map(|pane| At { space, tab, pane }),
         cwd: req.args.cwd.clone().unwrap_or_else(|| {
             let folder = page.session_folder();
             folder.unwrap_or(&s.workspace.folder).to_string()

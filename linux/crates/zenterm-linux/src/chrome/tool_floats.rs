@@ -463,6 +463,7 @@ pub fn git_refusal(title: &str, pinned: Option<&str>) -> Refusal {
     Refusal {
         title: title.into(),
         message,
+        offline: None,
     }
 }
 
@@ -492,6 +493,7 @@ pub fn missing_refusal(command: &str, machine: &str) -> Option<Refusal> {
     Some(Refusal {
         title: format!("{name} Isn't on {machine}"),
         message: format!("Install it on {machine} to use it in this workspace."),
+        offline: None,
     })
 }
 

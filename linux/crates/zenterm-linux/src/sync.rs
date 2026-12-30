@@ -78,7 +78,7 @@ pub struct Peer {
 pub struct Shown {
     pub machine: Machine,
     pub name: Option<String>,
-    /// `None` hides the machine's workspaces: it is away, removed, or holds a document this app cannot read.
+    /// `None` hides the machine's workspaces: it is removed, or holds a document this app cannot read.
     pub workspaces: Option<Vec<Workspace>>,
     /// The last edit of this machine's workspaces already merged in. The app drops a `Shown` older than its own.
     pub after_edit: u64,
@@ -272,7 +272,8 @@ impl<D: Documents> LayoutSync<D> {
         )
     }
 
-    // A workspace two documents hold shows once: this server's wins, then each machine in the server's order.
+    // A workspace two documents hold shows once: this server's wins, then each machine in the server's order. A
+    // machine that went away keeps what it showed, as the Mac keeps an offline machine's workspaces.
     fn visible(&self) -> HashMap<Machine, Vec<Workspace>> {
         let ids = self.ids();
         let mut taken = HashSet::new();
@@ -285,6 +286,10 @@ impl<D: Documents> LayoutSync<D> {
                 continue;
             }
             if !self.reachable(&machine) {
+                if let Some(kept) = self.shown.get(&machine) {
+                    let kept = kept.iter().filter(|workspace| taken.insert(workspace.key));
+                    visible.insert(machine, kept.cloned().collect());
+                }
                 continue;
             }
             let seen = slot.stored.as_ref().map(|document| {
@@ -548,4 +553,4 @@ impl<D: Documents> LayoutSync<D> {
 
 #[cfg(test)]
 #[path = "sync_tests.rs"]
-mod tests;
+pub(crate) mod tests;

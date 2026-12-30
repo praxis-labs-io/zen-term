@@ -1,6 +1,7 @@
 // The sidebar's order: a section per machine, this machine's first, then each machine the server lists, then any
 // machine only a workspace names.
 
+use super::offline_gate::OfflineAction;
 use super::sidebar::MachineFilter;
 use super::state::{Machine, Shell};
 use crate::sync::Reach;
@@ -56,6 +57,8 @@ impl Section {
 pub struct Refusal {
     pub title: String,
     pub message: String,
+    /// The offline machine's id and the change, when the offline gate refused it, which throttle its notice.
+    pub offline: Option<(String, OfflineAction)>,
 }
 
 impl Refusal {
@@ -63,6 +66,7 @@ impl Refusal {
         Self {
             title: "Workspace Not Opened".into(),
             message: format!("Update ZenTerm to open workspaces on {machine}."),
+            offline: None,
         }
     }
 
@@ -70,6 +74,7 @@ impl Refusal {
         Self {
             title: "Workspace Not Opened".into(),
             message: format!("{machine} isn't connected."),
+            offline: None,
         }
     }
 }
@@ -455,6 +460,7 @@ mod tests {
             Effect::Refused(Refusal {
                 title: "Workspace Not Opened".into(),
                 message: "book isn't connected.".into(),
+                offline: None,
             })
         );
         assert_eq!(shell.spaces.len(), before);
@@ -478,6 +484,7 @@ mod tests {
             Effect::Refused(Refusal {
                 title: "Workspace Not Opened".into(),
                 message: "Update ZenTerm to open workspaces on book.".into(),
+                offline: None,
             })
         );
         assert_eq!(shell.spaces.len(), before);
@@ -533,6 +540,7 @@ mod tests {
             Effect::Refused(Refusal {
                 title: "Workspace Not Opened".into(),
                 message: "book isn't connected.".into(),
+                offline: None,
             })
         );
     }

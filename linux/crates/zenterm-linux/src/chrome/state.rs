@@ -910,13 +910,19 @@ impl Shell {
         self.show_selected();
         true
     }
-    pub fn rename(&mut self, workspace: bool, text: &str) {
+    /// Names the selected workspace, or its tab, `text`, unless its machine went offline while the name was typed.
+    pub fn rename(&mut self, workspace: bool, text: &str) -> Result<(), Refusal> {
+        let gated = super::offline_gate::OfflineAction::Rename;
+        if let Some(refusal) = self.offline_refusal(self.selected, gated) {
+            return Err(refusal);
+        }
         let name = LayoutDocument::given_name(text);
         if workspace {
             self.spaces[self.selected].workspace.pinned_name = name
         } else {
             self.page_mut().tab.name = name
         }
+        Ok(())
     }
     fn close_workspace(&mut self) {
         self.spaces.remove(self.selected);
@@ -964,6 +970,10 @@ impl Shell {
         effect
     }
     fn perform(&mut self, action: Action, rect: PaneRect, cursor: Option<usize>) -> Effect {
+        let gated = self.gated(&action);
+        if let Some(refusal) = gated.and_then(|gated| self.offline_refusal(self.selected, gated)) {
+            return Effect::Refused(refusal);
+        }
         let visible = self.visible();
         let shown = visible.iter().position(|&index| index == self.selected);
         let gap = self.gap();

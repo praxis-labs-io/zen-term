@@ -114,7 +114,7 @@ impl Recording {
 
 impl Recording {
     // Shows `shown` in the shell and answers the panes that left it, or `None` when an edit of the window's is
-    // newer. A machine that went away hides whatever the window has of it.
+    // newer. A machine removed, or with an unreadable document, hides what the window has of it.
     fn take(&mut self, shell: &mut Shell, shown: Shown) -> Option<Vec<i64>> {
         let own_edit = self.edits.get(&shown.machine).copied().unwrap_or(0);
         let sent = self.sent.get(&shown.machine);
@@ -360,32 +360,46 @@ impl Inner {
         });
     }
 
-    // Another machine's layout is its own app's to correct, so a terminal this server cannot attach there stays in it.
-    fn refused(self: &Rc<Self>, id: i64, kind: &str, message: &str) {
+    // Another machine's layout is its own app's to correct, so a peer pane leaves it only once its terminal ended
+    // for good. A kept terminal lost to a restart comes back at its address, and its pane reattaches.
+    fn refused(self: &Rc<Self>, id: i64, kind: &str, message: &str, removed: bool) {
         let peer = self.window().and_then(|ui| {
             let shell = ui.shell.borrow();
             shell.machine_of(id).map(|machine| machine.name.clone())
         });
-        match peer {
-            Some(name) => eprintln!("pane {id} on {name}: not attached ({kind}): {message}"),
-            None => self.ended(id),
+        let Some(name) = peer else {
+            return self.ended(id);
+        };
+        match refusal_ended_for_good(kind, removed) {
+            Some(true) => self.ended(id),
+            Some(false) => eprintln!("pane {id} on {name}: not attached ({kind}): {message}"),
+            None => self.ended_if_gone(id),
         }
     }
 
     // An attachment also reports an end when a machine that went away refuses it, and removing that pane would
-    // erase it from the machine's own layout. So a pane on another machine goes only once its terminal's record ends.
+    // erase it from the machine's own layout. So a pane on another machine goes only once its terminal ended for good.
     fn stopped(self: &Rc<Self>, id: i64) {
         let peer = self
             .window()
             .is_some_and(|ui| ui.shell.borrow().machine_of(id).is_some());
-        let address = self.panes.borrow().get(&id).and_then(|m| m.address.clone());
-        let (true, Some(address)) = (peer, address) else {
+        if !peer {
+            return self.ended(id);
+        }
+        self.ended_if_gone(id)
+    }
+
+    fn ended_if_gone(self: &Rc<Self>, id: i64) {
+        let Some(address) = self.panes.borrow().get(&id).and_then(|m| m.address.clone()) else {
             return self.ended(id);
         };
         let client = self.client.clone();
         std::thread::spawn(move || match client.terminal(&address) {
-            Ok(record) if !record.is_live() => on_gtk(move |inner| inner.ended(id)),
-            Ok(_) => eprintln!("pane {id}: {address} stopped answering and is still running"),
+            Ok(record) if ended_for_good(&record) => on_gtk(move |inner| inner.ended(id)),
+            Ok(record) => eprintln!(
+                "pane {id}: {address} stopped answering and may return ({})",
+                record.reason.as_deref().unwrap_or("live")
+            ),
             Err(e) => eprintln!("pane {id}: {address} stopped answering: {e}"),
         });
     }
@@ -420,6 +434,21 @@ impl Inner {
             enter(&ui, self, &mut |sc| ops::remove_ended(sc, id));
         }
     }
+}
+
+// The Mac's `TerminalServer.attachRefusalEndedForGood`. A finished terminal's record says whether it ended for good.
+fn refusal_ended_for_good(kind: &str, removed: bool) -> Option<bool> {
+    match kind {
+        "not_found" => Some(removed),
+        "finished" => None,
+        _ => Some(false),
+    }
+}
+
+// The Mac's `ServerTerminal.endedForGood`: only a program that exited or was killed is gone. A kept one the server
+// lost to a restart, a stop or a shutdown restarts there.
+fn ended_for_good(record: &zenterm_server_client::Terminal) -> bool {
+    !record.is_live() && matches!(record.reason.as_deref(), Some("exited" | "killed"))
 }
 
 /// Mounts every pane of the chrome on a zenterm-server terminal, starting a shell for one that has none.
@@ -460,9 +489,13 @@ impl LiveHost {
                     glib::idle_add_local_once(move || inner.stopped(id));
                 }
             }
-            HostEvent::Stopped(Stop::Refused { kind, message, .. }) => {
+            HostEvent::Stopped(Stop::Refused {
+                kind,
+                message,
+                removed,
+            }) => {
                 if let Some(inner) = inner.upgrade() {
-                    glib::idle_add_local_once(move || inner.refused(id, &kind, &message));
+                    glib::idle_add_local_once(move || inner.refused(id, &kind, &message, removed));
                 }
             }
             HostEvent::Stopped(Stop::Failed(error)) => eprintln!("pane {id}: {error}"),
@@ -550,6 +583,21 @@ fn end_stray_tool_floats(client: &ServerClient) {
     }
 }
 
+// A tool float is not kept, as the Mac's `ToolFloatLaunch` starts one, so a lost terminal does not come back unshown.
+fn tool_run(launch: &Launch, core: Option<String>) -> RunRequest {
+    let mut labels = BTreeMap::from([("zen.tool".to_string(), launch.id.clone())]);
+    if let Some(core) = core {
+        labels.insert("zen.started-by".into(), core);
+    }
+    RunRequest {
+        argv: launch.argv.clone(),
+        cwd: launch.cwd.clone(),
+        labels,
+        on: launch.machine.clone(),
+        ..RunRequest::default()
+    }
+}
+
 impl PaneHost for LiveHost {
     fn mount_tool(&self, pane: i64, launch: &Launch) -> Result<GhosttyWidget, String> {
         let inner = &self.0;
@@ -562,17 +610,7 @@ impl PaneHost for LiveHost {
             address: None,
         };
         inner.tools.borrow_mut().insert(pane, mounted);
-        let mut labels = BTreeMap::from([("zen.tool".to_string(), launch.id.clone())]);
-        if let Some(core) = inner.client.core_id() {
-            labels.insert("zen.started-by".into(), core);
-        }
-        let request = RunRequest {
-            argv: launch.argv.clone(),
-            cwd: launch.cwd.clone(),
-            labels,
-            on: launch.machine.clone(),
-            ..RunRequest::default()
-        };
+        let request = tool_run(launch, inner.client.core_id());
         let client = inner.client.clone();
         std::thread::spawn(move || match client.run(&request) {
             Ok(started) => on_gtk(move |inner| inner.tool_started(pane, started.address)),
@@ -1319,7 +1357,11 @@ pub fn run(options: Options) -> glib::ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{InstanceLock, Job, Listed, Machine, Reach, Recording, Shell, Shown};
+    use super::tool_run;
+    use super::{
+        InstanceLock, Job, Listed, Machine, Reach, Recording, Shell, Shown, ended_for_good,
+        refusal_ended_for_good,
+    };
     use serde_json::json;
     use std::collections::HashMap;
     use std::sync::mpsc;
@@ -1493,7 +1535,7 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_that_went_away_is_hidden_and_no_longer_captured() {
+    fn a_removed_machine_is_hidden_and_no_longer_captured() {
         let layout = LayoutDocument {
             workspaces: vec![],
             core: None,
@@ -1515,6 +1557,191 @@ mod tests {
         let back = shown(Some(vec![peer_workspace("web")]), 0);
         assert_eq!(recording.take(&mut shell, back), Some(vec![]));
         assert_eq!(shell.spaces.len(), 2);
+    }
+
+    fn tab(key: u8, panes: serde_json::Value) -> serde_json::Value {
+        json!({"key": format!("00000000-0000-0000-0000-0000000000{key:02X}"), "drawers": {}, "floats": [],
+            "panes": panes})
+    }
+
+    fn workspace(key: u8, tabs: Vec<serde_json::Value>) -> serde_json::Value {
+        json!({"key": format!("00000000-0000-0000-0000-0000000000{key:02X}"), "folder": "/w", "configured": false,
+            "tabs": tabs})
+    }
+
+    fn leaf(terminal: &str) -> serde_json::Value {
+        json!({"leaf": {"terminal": terminal, "cwd": "/w"}})
+    }
+
+    fn air_reaching(reach: Reach) -> Vec<crate::sync::Peer> {
+        vec![crate::sync::Peer {
+            id: "core-air".into(),
+            name: "air".into(),
+            reach,
+            home: None,
+        }]
+    }
+
+    fn settled<D: crate::sync::Documents>(
+        sync: &mut crate::sync::LayoutSync<D>,
+        recording: &mut Recording,
+        shell: &mut Shell,
+    ) -> Vec<i64> {
+        let shows = sync.settle();
+        let released = shows
+            .into_iter()
+            .map(|shown| recording.take(shell, shown).unwrap());
+        released.flatten().collect()
+    }
+
+    fn selection(shell: &Shell) -> (String, i64, i64) {
+        let space = shell.space();
+        (
+            space.workspace.key.to_string(),
+            space.active(),
+            shell.page().focus,
+        )
+    }
+
+    fn peer_panes(shell: &Shell) -> Vec<i64> {
+        let spaces = shell.spaces.iter().filter(|space| space.machine.is_some());
+        let pages = spaces.flat_map(|space| space.pages.values());
+        let mut panes: Vec<i64> = pages
+            .flat_map(|page| page.terminals.keys().copied())
+            .collect();
+        panes.sort();
+        panes
+    }
+
+    #[test]
+    fn a_machine_that_drops_and_returns_keeps_its_panes_the_selection_and_the_notices_it_raised() {
+        use crate::chrome::attention::{AgentState, AttentionTracker, Report, Signal, Update};
+        use crate::chrome::terminals::{TerminalReports, read, unshown};
+        let fake = std::rc::Rc::new(crate::sync::tests::Fake::default());
+        fake.put(
+            None,
+            &json!({"schema": 2, "core": "core-linux",
+            "workspaces": [workspace(0x01, vec![tab(0x11, leaf("t1"))])]}),
+        );
+        let split =
+            json!({"split": {"axis": "vertical", "ratio": 0.5, "a": leaf("t2"), "b": leaf("t3")}});
+        fake.put(
+            Some("core-air"),
+            &json!({"schema": 2, "core": "core-air", "workspaces": [
+            workspace(0xA1, vec![tab(0xB1, leaf("t1"))]),
+            workspace(0xA2, vec![tab(0xB2, leaf("t4")), tab(0xB3, split)])]}),
+        );
+        let mut sync = crate::sync::LayoutSync::new(fake.clone(), Some("core-linux".into()));
+        let empty = LayoutDocument {
+            workspaces: vec![],
+            core: None,
+        };
+        let mut shell = Shell::load(empty, "/w".into());
+        let (mut recording, _queue) = recording(&shell);
+        sync.refresh(&None);
+        settled(&mut sync, &mut recording, &mut shell);
+        for machine in sync.machines_changed(air_reaching(Reach::Connected)) {
+            sync.refresh(&machine)
+        }
+        settled(&mut sync, &mut recording, &mut shell);
+        assert!(shell.reveal(shell.pane_at("air/t3").unwrap()));
+        let chosen = selection(&shell);
+        let panes = peer_panes(&shell);
+        let mut reports = TerminalReports::default();
+        let snapshot = zenterm_server_client::ServerEvent::Snapshot(json!({"seq": 1,
+            "machines": [{"id": "core-air", "name": "air", "state": "connected"}],
+            "terminals": [{"address": "air/t2", "state": "live", "status": {"state": "blocked", "app": "claude"}}]}));
+        reports.apply(read(&snapshot, &mut 0));
+        let mut attention = AttentionTracker::default();
+        let notified = |change: crate::chrome::attention::Change| {
+            matches!(change.signal, Some(Signal::Notify(_)))
+        };
+        let kept = unshown(&shell, &reports, &attention);
+        assert_eq!(kept.len(), 1);
+        for (pane, update) in kept {
+            assert!(notified(attention.adopt(pane, update, false)));
+        }
+        sync.machines_changed(air_reaching(Reach::Offline));
+        assert_eq!(
+            settled(&mut sync, &mut recording, &mut shell),
+            Vec::<i64>::new()
+        );
+        assert_eq!(
+            (selection(&shell), peer_panes(&shell)),
+            (chosen.clone(), panes.clone())
+        );
+        for machine in sync.machines_changed(air_reaching(Reach::Connected)) {
+            sync.refresh(&machine)
+        }
+        assert_eq!(
+            settled(&mut sync, &mut recording, &mut shell),
+            Vec::<i64>::new()
+        );
+        assert_eq!(
+            (selection(&shell), peer_panes(&shell)),
+            (chosen, panes.clone())
+        );
+        assert!(unshown(&shell, &reports, &attention).is_empty());
+        let blocked = shell.pane_at("air/t2").unwrap();
+        let report = |state| {
+            Update::Report(Report {
+                state,
+                app: "claude".into(),
+                message: String::new(),
+                title: String::new(),
+            })
+        };
+        assert!(!notified(attention.adopt(
+            blocked,
+            report(AgentState::Blocked),
+            false
+        )));
+        attention.ingest(blocked, report(AgentState::Working), false);
+        assert!(notified(attention.ingest(
+            blocked,
+            report(AgentState::Blocked),
+            false
+        )));
+        sync.machines_changed(vec![]);
+        let mut released = settled(&mut sync, &mut recording, &mut shell);
+        released.sort();
+        assert_eq!(released, panes);
+        assert!(peer_panes(&shell).is_empty());
+    }
+
+    #[test]
+    fn a_peer_terminal_lost_to_a_stop_or_a_shutdown_keeps_its_pane_and_one_that_exited_or_was_killed_ends_it()
+     {
+        let record = |state: &str, reason: Option<&str>| -> zenterm_server_client::Terminal {
+            serde_json::from_value(json!({"address": "air/t2", "state": state, "reason": reason}))
+                .unwrap()
+        };
+        assert!(ended_for_good(&record("finished", Some("exited"))));
+        assert!(ended_for_good(&record("finished", Some("killed"))));
+        for reason in ["server_stop", "host_shutdown", "holder_lost", "signaled"] {
+            assert!(
+                !ended_for_good(&record("finished", Some(reason))),
+                "{reason}"
+            );
+        }
+        assert!(!ended_for_good(&record("live", Some("server_stop"))));
+        assert_eq!(refusal_ended_for_good("not_found", true), Some(true));
+        assert_eq!(refusal_ended_for_good("not_found", false), Some(false));
+        assert_eq!(refusal_ended_for_good("finished", false), None);
+        assert_eq!(refusal_ended_for_good("unavailable", false), Some(false));
+    }
+
+    #[test]
+    fn a_tool_floats_terminal_is_not_kept() {
+        let launch = crate::chrome::tool_floats::Launch {
+            id: "lazygit".into(),
+            argv: vec!["lazygit".into()],
+            cwd: None,
+            machine: Some("air".into()),
+        };
+        let run = tool_run(&launch, Some("core".into()));
+        assert!(!run.keep);
+        assert_eq!(run.labels["zen.started-by"], "core");
     }
 
     #[test]

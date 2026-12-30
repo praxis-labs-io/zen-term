@@ -1,8 +1,9 @@
 // What a dragged pane or tab lands on, how its drop rearranges the layout, and the GTK sources and targets for both.
 
 use super::{
+    offline_gate::OfflineAction,
     split_view,
-    state::{Page, Shell, Slot},
+    state::{Effect, Page, Shell, Slot},
     window::Window,
 };
 use gtk4::{gdk, glib, prelude::*};
@@ -307,6 +308,9 @@ impl Window {
     }
 
     pub fn drop_pane(self: &Rc<Self>, x: f64, y: f64) -> bool {
+        if self.move_refused() {
+            return false;
+        }
         let hover = self.pane_hover(x, y).filter(|hover| !hover.refused);
         let landed = match (self.drag.get(), hover) {
             (Some(Payload::Pane(pane)), Some(hover)) => {
@@ -384,6 +388,9 @@ impl Window {
     }
 
     pub fn bar_drop(self: &Rc<Self>, x: f64) -> bool {
+        if self.move_refused() {
+            return false;
+        }
         let moved = match self.bar_hover(Some(x)) {
             Some(BarDrop::Reorder { tab, gap }) => self.shell.borrow_mut().reorder(tab, gap),
             Some(BarDrop::Send { pane, tab }) => self.send(pane, tab),
@@ -394,6 +401,19 @@ impl Window {
             self.refresh()
         }
         moved
+    }
+
+    // A drop onto an offline machine's workspace moves nothing, as the Mac's pane and tab drops refuse it.
+    fn move_refused(self: &Rc<Self>) -> bool {
+        let shell = self.shell.borrow();
+        let refused = shell.offline_refusal(shell.selected, OfflineAction::Move);
+        drop(shell);
+        let Some(refusal) = refused else {
+            return false;
+        };
+        self.end_drag();
+        self.apply(Effect::Refused(refusal));
+        true
     }
 
     pub fn end_drag(&self) {

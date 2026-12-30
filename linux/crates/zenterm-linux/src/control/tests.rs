@@ -633,6 +633,7 @@ fn a_drawer_starts_its_terminal_once() {
     let opened = rig.ok("pane.drawer", json!({"edge": "right", "command": "htop"}));
     assert_eq!(opened["address"], "t101");
     let run = rig.server.runs.lock().unwrap()[0].clone();
+    assert!(run.keep);
     assert_eq!(run.argv[1..], ["-c".to_string(), "htop".to_string()]);
     assert_eq!(
         run.env["ZEN_CONTROL_SOCK"],
@@ -764,6 +765,7 @@ fn a_drawer_in_a_peer_workspace_starts_its_terminal_on_that_machine() {
     );
     let runs = rig.server.runs.lock().unwrap();
     assert_eq!(runs[0].on.as_deref(), Some("core-air"));
+    assert!(runs[0].keep);
     assert_eq!(runs[0].cwd.as_deref(), Some("/Users/d/web"));
     assert!(runs[0].env.is_empty());
     assert_eq!(runs[0].labels.get("zen.pane"), None);
@@ -779,6 +781,7 @@ fn a_drawer_in_a_peer_workspace_starts_its_terminal_on_that_machine() {
 #[test]
 fn a_pane_run_on_a_peer_carries_no_socket_or_token() {
     let here = pane_run("/run/zen.sock", 7, None, "TAB", "WS", vec![], None);
+    assert!(here.keep);
     assert_eq!(here.env["ZEN_PANE"], "7");
     assert_eq!(here.env["ZEN_CONTROL_SOCK"], "/run/zen.sock");
     assert_eq!(here.labels["zen.pane"], "7");
@@ -792,6 +795,7 @@ fn a_pane_run_on_a_peer_carries_no_socket_or_token() {
         Some("core-air".into()),
     );
     assert_eq!(there.on.as_deref(), Some("core-air"));
+    assert!(there.keep);
     assert!(there.env.is_empty());
     assert_eq!(there.labels.len(), 2);
     assert_eq!(
@@ -801,6 +805,54 @@ fn a_pane_run_on_a_peer_carries_no_socket_or_token() {
         ),
         ("TAB", "WS")
     );
+}
+
+fn reaching_air(rig: &Rig, reach: crate::sync::Reach) {
+    let air = Machine {
+        id: "core-air".into(),
+        name: "air".into(),
+    };
+    let listed = crate::chrome::workspace_order::Listed {
+        machine: air,
+        reach,
+        home: None,
+        newer_layout: false,
+    };
+    rig.world.lock().unwrap().shell.list_machines(vec![listed]);
+}
+
+#[test]
+fn the_verbs_that_change_an_offline_machines_workspace_refuse_in_the_macs_words_and_an_open_drawer_still_answers()
+ {
+    let mut rig = rig_with_a_peer();
+    let view = rig.view();
+    let theirs = view["windows"][0]["workspaces"][1]["tabs"][0]["id"].clone();
+    reaching_air(&rig, crate::sync::Reach::Offline);
+    let gated = [
+        ("workspace.move", json!({"workspace": "web", "step": -1})),
+        ("tab.move", json!({"tab": theirs, "step": 1})),
+        (
+            "pane.arrange",
+            json!({"pane": "air/t1", "arrangement": "flip_vertical"}),
+        ),
+        ("pane.move", json!({"pane": "air/t1", "toward": "right"})),
+        ("pane.drawer", json!({"workspace": "web", "edge": "right"})),
+        ("pane.scratch", json!({"workspace": "web"})),
+    ];
+    for (cmd, args) in &gated {
+        let refused = rig.refused(cmd, args.clone());
+        assert_eq!(refused["code"], "refused", "{cmd}");
+        let message = "air is not connected, so its workspaces can't change.";
+        assert_eq!(refused["message"], message, "{cmd}");
+    }
+    assert!(rig.server.runs.lock().unwrap().is_empty());
+    reaching_air(&rig, crate::sync::Reach::Connecting);
+    let opened = rig.ok("pane.drawer", json!({"workspace": "web", "edge": "right"}));
+    assert_eq!(rig.server.runs.lock().unwrap().len(), 1);
+    reaching_air(&rig, crate::sync::Reach::Offline);
+    let again = rig.ok("pane.drawer", json!({"workspace": "web", "edge": "right"}));
+    assert_eq!(again["pane"], opened["pane"]);
+    assert_eq!(rig.server.runs.lock().unwrap().len(), 1);
 }
 
 #[test]

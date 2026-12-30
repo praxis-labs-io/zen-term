@@ -12,6 +12,7 @@ pub mod lineage;
 mod machine_menu;
 pub mod names;
 mod notify;
+pub mod offline_gate;
 mod palette;
 pub mod pane_view;
 pub mod sidebar;

@@ -50,8 +50,8 @@ fn workspaces_keep_their_tabs_and_selection() {
     let first = s.space().active();
     run(&mut s, C::NewTab);
     let second = s.space().active();
-    s.rename(false, "  build ");
-    s.rename(true, "  core ");
+    s.rename(false, "  build ").unwrap();
+    s.rename(true, "  core ").unwrap();
     run(&mut s, C::MoveTabLeft);
     assert_eq!(s.space().tabs.order(), &[second, first]);
     assert_eq!(s.space().active(), second);
@@ -434,9 +434,9 @@ fn layout_merges_independent_edits_and_refuses_to_overwrite_damage() {
     let base = store.save(&empty, &s.snapshot()).unwrap();
     let mut other = Shell::load(store.load().unwrap(), "/work".into());
     assert_eq!(other.snapshot(), s.snapshot());
-    other.rename(false, "remote");
+    other.rename(false, "remote").unwrap();
     store.save(&base, &other.snapshot()).unwrap();
-    s.rename(false, "local");
+    s.rename(false, "local").unwrap();
     let merged = store.save(&base, &s.snapshot()).unwrap();
     assert_eq!(store.load().unwrap(), merged);
     let tabs = &merged.workspaces[0].tabs;
