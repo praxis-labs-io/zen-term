@@ -79,7 +79,15 @@ pub fn outline(svg: &str) -> String {
                     cx - r
                 )))
             }
-            _ => {}
+            "line" => segments.extend(path_segments(&format!(
+                "M{} {}L{} {}",
+                number("x1"),
+                number("y1"),
+                number("x2"),
+                number("y2")
+            ))),
+            "svg" | "" => {}
+            other => panic!("icon outline has no shape for <{other}>"),
         }
     }
     let mut shapes: Vec<String> = segments.iter().map(|s| body(s, half)).collect();
@@ -347,6 +355,19 @@ mod tests {
              M4 12A1 1 0 1 0 6 12A1 1 0 1 0 4 12Z\
              M18 12A1 1 0 1 0 20 12A1 1 0 1 0 18 12Z\"/></svg>\n"
         );
+    }
+
+    #[test]
+    fn a_line_element_outlines_as_its_path_does() {
+        let as_path = outline(&lucide("<path d=\"M5 12L19 12\"/>"));
+        let as_line = outline(&lucide("<line x1=\"5\" x2=\"19\" y1=\"12\" y2=\"12\"/>"));
+        assert_eq!(as_line, as_path);
+    }
+
+    #[test]
+    #[should_panic(expected = "no shape for <polyline>")]
+    fn a_shape_it_cannot_outline_fails_the_build() {
+        outline(&lucide("<polyline points=\"5 12 19 12\"/>"));
     }
 
     #[test]
