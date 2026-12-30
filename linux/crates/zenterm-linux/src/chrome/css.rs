@@ -107,7 +107,8 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let focused_current = theme.fill_over(FillLevel::Hover, FillLevel::Active).css();
     let edge = theme.structural(StructuralFill::Border).css();
     let line = theme.structural(StructuralFill::Hairline).css();
-    let [overlay, float, modal] = ShadowTier::ALL.map(|tier| theme.raised(tier).hex());
+    let [overlay, modal] =
+        [ShadowTier::Overlay, ShadowTier::Modal].map(|tier| theme.raised(tier).hex());
     let [overlay_shadow, float_shadow, modal_shadow] =
         ShadowTier::ALL.map(|tier| theme.shadow(tier).css());
     let [body, small, caption] =
@@ -203,12 +204,10 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} popover button {{color:{normal};min-height:{control}px;}}
 .{scope} .pane {{background:{pane};border:{border}px solid {line};border-radius:{surface}px;}}
 .{scope} .pane.focused {{border-color:{accent};box-shadow:0 0 0 {halo}px {accent};}}
-.{scope} .pane.scratch {{background:{float};box-shadow:{float_shadow};}}
-.{scope} .pane.scratch .header .title {{color:{muted};}}
+.{scope} .pane.scratch {{box-shadow:{float_shadow};}}
 .{scope} .header {{min-height:{xs}px;margin:{header_top}px {header_side}px 0 {header_side}px;font-size:{small}px;}}
 .{scope} .bar .rule {{min-width:{rule_width}px;min-height:{rule_height}px;margin:0 {s4}px;background:{rule};}}
 .{scope} .header, .{scope} .header button, .{scope} .caption {{color:{muted};}}
-.{scope} .header .title {{color:{subtle};}}
 .{scope} .header button:hover {{color:{normal};}}
 .{scope} .divider:hover {{background:{hover};}}
 .{scope} entry {{background:{rest};color:{normal};caret-color:{accent};border-color:{edge};min-height:{sm}px;}}
@@ -331,7 +330,10 @@ fn both_palettes_drive_the_sheet() {
 #[test]
 fn a_tooltip_draws_no_shadow_since_gtk_clips_one_to_its_card() {
     for (_, css) in sheets() {
-        let rule = css.lines().find(|l| l.starts_with(".zen tooltip {")).unwrap();
+        let rule = css
+            .lines()
+            .find(|l| l.starts_with(".zen tooltip {"))
+            .unwrap();
         assert!(rule.contains("box-shadow:none;"), "{rule}");
     }
 }
@@ -459,16 +461,22 @@ fn a_resting_pane_takes_a_hairline_and_only_focus_takes_the_accent() {
 }
 
 #[test]
-fn scratch_lifts_on_its_own_side_of_dark_under_a_black_shadow() {
+fn a_float_keeps_the_panes_background_and_header_ink_under_its_own_shadow() {
     for (theme, css) in sheets() {
-        let rule = ".pane.scratch {background:";
-        let at = css.find(rule).unwrap() + rule.len();
-        let raised = Rgb::from_hex(&css[at..at + 7]).unwrap();
-        assert_eq!(raised.is_dark(), theme.background.is_dark(), "{raised:?}");
-        assert_ne!(raised, theme.background);
         let black = Rgb::BLACK.with_alpha(theme.float_shadow_alpha).css();
-        assert!(css[at..].starts_with(&format!("{};box-shadow:0 ", raised.hex())));
-        assert!(css.contains(&format!("px {black};}}")));
+        let float = css
+            .lines()
+            .find(|l| l.starts_with(".zen .pane.scratch {"))
+            .unwrap();
+        assert_eq!(
+            float,
+            format!(
+                ".zen .pane.scratch {{box-shadow:{};}}",
+                theme.shadow(ShadowTier::Float).css()
+            )
+        );
+        assert!(float.ends_with(&format!("px {black};}}")));
+        assert!(!css.contains(".header .title"));
     }
 }
 
@@ -501,7 +509,6 @@ fn agent_and_drop_marks_take_their_own_roles_and_no_literal_color() {
             theme.blocked,
             theme.destructive,
             theme.overlay_raised,
-            theme.float_raised,
             theme.modal_raised,
         ]
         .map(Rgb::hex)
@@ -596,7 +603,6 @@ fn floats_take_their_mac_tier() {
         };
         for (selector, tier) in [
             ("popover contents", ShadowTier::Overlay),
-            (".pane.scratch", ShadowTier::Float),
             (".palette", ShadowTier::Modal),
         ] {
             let line = rule(selector);
