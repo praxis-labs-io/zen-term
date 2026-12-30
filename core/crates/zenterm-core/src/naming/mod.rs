@@ -96,7 +96,7 @@ pub fn page_title(title: &str) -> String {
 pub fn tab_title(title: Option<&str>, directory: Option<&str>, home: &str) -> String {
     let raw = title.unwrap_or_default();
     if is_path(raw, directory, home) {
-        return folder_name_of_path(raw, home);
+        return folder_name_of_path(raw, directory, home);
     }
     let shown = without_status(raw);
     if !shown.is_empty() {
@@ -159,10 +159,10 @@ fn path_start(title: &str) -> &str {
     })
 }
 
-/// Whether `title` is a path: a shell titles its prompt with the folder, and a job with its command line, which can
-/// start with a path too.
+/// Whether `title` is a path: a shell titles its prompt with the folder, bare or as `user@host:folder`, and a job
+/// with its command line, which can start with a path too.
 pub fn is_path(title: &str, directory: Option<&str>, home: &str) -> bool {
-    let start = path_start(title).trim();
+    let start = path_start(prompt_folder(title.trim()).1).trim();
     if !(start.starts_with('~') || start.starts_with('/')) {
         return false;
     }
@@ -177,15 +177,34 @@ pub fn is_path(title: &str, directory: Option<&str>, home: &str) -> bool {
         .any(|path| single_line(path).ends_with(start))
 }
 
-fn folder_name_of_path(title: &str, home: &str) -> String {
-    let path = path_start(title).trim();
+fn prompt_folder(title: &str) -> (Option<&str>, &str) {
+    let login = |part: &str| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|c| c.is_alphanumeric() || "._-".contains(c))
+    };
+    match title.split_once(':') {
+        Some((account, folder)) => match account.split_once('@') {
+            Some((user, host)) if login(user) && login(host) => (Some(user), folder.trim_start()),
+            _ => (None, title),
+        },
+        None => (None, title),
+    }
+}
+
+// `~` in a `user@host` prompt on another machine is that user's home there, which is named for the user.
+fn folder_name_of_path(title: &str, directory: Option<&str>, home: &str) -> String {
+    let (user, folder) = prompt_folder(title.trim());
+    let path = path_start(folder).trim();
     let last = path
         .rsplit('/')
         .find(|part| !part.is_empty())
         .unwrap_or(path);
-    if last.is_empty() || last == "~" {
-        folder_name_from_title("~", home)
-    } else {
-        last.to_string()
+    let at_home = directory.is_some_and(|directory| abbreviating_home(directory, home) == "~");
+    match user {
+        Some(user) if last == "~" && !at_home => user.to_string(),
+        _ if last.is_empty() || last == "~" => folder_name_from_title("~", home),
+        _ => last.to_string(),
     }
 }

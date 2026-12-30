@@ -27,7 +27,67 @@ fn argv(words: &[&str]) -> Vec<String> {
 #[test]
 fn a_tab_reads_the_title_its_pane_reports() {
     assert_eq!(tab("cargo build"), "cargo build");
-    assert_eq!(tab("drew@devbox: ~/src"), "drew@devbox: ~/src");
+}
+
+#[test]
+fn a_user_at_host_prompt_reads_its_folder() {
+    assert_eq!(tab("drew@devbox:~"), "drew");
+    assert_eq!(tab("drew@devbox:/tmp"), "tmp");
+    assert_eq!(tab("drew@devbox: ~/Dev"), "Dev");
+    assert_eq!(tab("drew@devbox:~/dev/zen-term/"), "zen-term");
+    assert_eq!(tab("drew@devbox:/"), "/");
+}
+
+#[test]
+fn a_user_at_host_prompt_on_another_machine_reads_that_machines_home() {
+    assert_eq!(tab("drucial@omakase-xps:~/.config/zen-term"), "zen-term");
+    assert_eq!(tab("root@server:~"), "root");
+    assert_eq!(
+        tab_title(Some("ada@xps:~"), Some("/home/ada"), "/Users/drew"),
+        "ada"
+    );
+}
+
+#[test]
+fn a_user_at_host_prompt_at_this_machines_home_reads_its_folder() {
+    let home = "/home/drew.white";
+    assert_eq!(
+        tab_title(Some("drew@desk:~"), Some(home), home),
+        "drew.white"
+    );
+}
+
+#[test]
+fn a_user_at_host_prompt_in_a_folder_with_a_space_reads_its_folder() {
+    let spaced = "/home/drew/My Projects/app";
+    assert_eq!(
+        tab_title(Some("drew@devbox:~/My Projects/app"), Some(spaced), HOME),
+        "app"
+    );
+    assert_eq!(
+        tab("drew@devbox:~/bin/deploy staging"),
+        "drew@devbox:~/bin/deploy staging"
+    );
+}
+
+#[test]
+fn a_title_with_an_at_or_a_colon_that_names_no_path_stays_whole() {
+    for title in [
+        "ssh drew@devbox",
+        "Fix: login",
+        "git@github.com:org/repo",
+        "https://example.com/docs",
+        "https://drew@example.com:8080/x",
+        "devbox:8080",
+        "scp notes.txt drew@devbox:/tmp",
+        "drew@devbox",
+        "@devbox:~",
+        "drew@:~",
+        "[drew@devbox:~]",
+        "(drew@devbox:~/src)",
+    ] {
+        assert_eq!(tab(title), title, "{title}");
+    }
 }
 
 #[test]
@@ -466,4 +526,21 @@ fn a_tab_takes_its_agents_task_before_its_title() {
     let idle = terminal("✳ claude", Some(agent));
     assert_eq!(live_tab_name(&idle, HOME), "claude");
     assert_eq!(live_tab_name(&terminal("", None), HOME), "zen-term");
+}
+
+#[test]
+fn an_agents_task_wins_over_a_user_at_host_prompt() {
+    let agent = Agent {
+        name: "claude",
+        app: "claude",
+        resting: None,
+    };
+    let reported = terminal("✳ Fix login | drew@devbox:~/dev/zen-term", Some(agent));
+    assert_eq!(live_tab_name(&reported, HOME), "Fix login");
+    let idle = terminal("drew@devbox:~/dev/zen-term", Some(agent));
+    assert_eq!(live_tab_name(&idle, HOME), "zen-term");
+    assert_eq!(
+        task("drew@devbox:~/dev/zen-term - claude", &["claude"]),
+        None
+    );
 }
