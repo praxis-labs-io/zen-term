@@ -470,12 +470,20 @@ pub fn pane_close(
     no_fallback(req, req.args.pane.is_some())?;
     let at = sc.target(req.args.pane.as_ref(), req.caller.as_ref(), facts)?;
     let caller = sc.caller(req.caller.as_ref(), facts).ok().flatten();
-    let parented = caller.is_some_and(|c| {
-        let record = sc.page(at).terminals[&at.pane].record.as_ref();
-        record
-            .and_then(|r| r.parent)
-            .is_some_and(|p| Some(p) == sc.lineage_token(c, facts))
-    });
+    let machine = |at: At| {
+        sc.shell.spaces[at.space]
+            .machine
+            .as_ref()
+            .map(|m| m.id.as_str())
+    };
+    let parented = caller
+        .filter(|&c| machine(c) == machine(at))
+        .is_some_and(|c| {
+            let record = sc.page(at).terminals[&at.pane].record.as_ref();
+            record
+                .and_then(|r| r.parent)
+                .is_some_and(|p| Some(p) == sc.lineage_token(c, facts))
+        });
     let spared = if parented { vec![at.pane] } else { vec![] };
     let slot = sc.page(at).slot(at.pane);
     if slot.is_some_and(|s| s != Slot::Scratch) {

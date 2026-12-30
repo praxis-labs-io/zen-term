@@ -992,3 +992,37 @@ fn an_agent_closes_its_busy_helper_without_a_refusal_when_its_token_was_minted_a
     assert_eq!(closed["ok"], true, "{closed}");
     assert_eq!(*rig.server.kills.lock().unwrap(), ["t7"]);
 }
+
+#[test]
+fn an_agent_here_closing_a_busy_pane_on_another_machine_whose_parent_has_its_number_is_refused() {
+    let mut rig = rig_with_a_peer();
+    rig.server.add(
+        json!({"address": "air/t1", "state": "live", "labels": {"zen.pane": "40"},
+        "foreground": {"pid": 92, "name": "vite", "shell": false}}),
+    );
+    {
+        let mut world = rig.world.lock().unwrap();
+        let peer = world.shell.pane_at("air/t1").unwrap();
+        let record = zenterm_core::layout::Record {
+            name: None,
+            parent: Some(1),
+            outlives_parent: false,
+        };
+        for page in world
+            .shell
+            .spaces
+            .iter_mut()
+            .flat_map(|space| space.pages.values_mut())
+        {
+            if let Some(terminal) = page.terminals.get_mut(&peer) {
+                terminal.record = Some(record.clone())
+            }
+        }
+        let address = Some("air/t1".into());
+        world.bound.insert(peer, Binding { token: 40, address });
+    }
+    let closed = rig.send_as(1, "pane.close", json!({"pane": 40}));
+    assert_eq!(closed["ok"], false, "{closed}");
+    assert_eq!(closed["error"]["code"], "refused");
+    assert!(rig.server.kills.lock().unwrap().is_empty());
+}
