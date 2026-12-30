@@ -139,7 +139,7 @@ impl PaneView {
         card.add_css_class("pane");
         card.set_overflow(gtk4::Overflow::Hidden);
         card.set_widget_name(&id.to_string());
-        let header = gtk4::Box::new(Horizontal, Spacing::S4);
+        let header = gtk4::Box::new(Horizontal, Spacing::S8);
         header.add_css_class("header");
         dnd::source(ui, &header, Payload::Pane(id));
         let mark = mark();

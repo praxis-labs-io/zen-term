@@ -544,6 +544,10 @@ impl Window {
         dnd::bar_target(self, &self.bar);
         self.tools
             .append(&self.icon_command("zen-plus-symbolic", "New tab", C::NewTab));
+        let rule = gtk4::Box::new(Horizontal, 0);
+        rule.add_css_class("rule");
+        rule.set_valign(gtk4::Align::Center);
+        self.tools.append(&rule);
         for (tip, slot) in [
             ("Toggle bottom drawer", Slot::Bottom),
             ("Toggle right drawer", Slot::Right),
