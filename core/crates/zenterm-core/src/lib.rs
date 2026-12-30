@@ -1,3 +1,4 @@
+mod characters;
 pub mod commands;
 pub mod config;
 mod config_text;

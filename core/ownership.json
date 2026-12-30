@@ -75,6 +75,14 @@
     },
     {
       "ticket": "ZEN-1603",
+      "rule": "Reading text by Character, as Swift does",
+      "core": "characters",
+      "state": "moved",
+      "mac": {},
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1603",
       "rule": "Tab, workspace and program naming",
       "core": "naming",
       "state": "pending",
