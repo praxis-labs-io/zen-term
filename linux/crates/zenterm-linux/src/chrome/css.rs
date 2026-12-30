@@ -256,9 +256,15 @@ fn chip_rules(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> Strin
         )
     });
     let unfiltered = format!(".{scope} .chip {{-gtk-icon-filter:none;-gtk-icon-shadow:none;}}\n");
+    let scales: std::collections::BTreeMap<_, _> =
+        Brand::all().map(|b| (b.scale_class(), b.scale())).collect();
+    let scales = scales.into_iter().map(|(class, scale)| {
+        format!(".{scope} .chip.{class} {{-gtk-icon-transform:scale({scale});}}\n")
+    });
     std::iter::once(unfiltered)
         .chain(sizes)
         .chain(paints)
+        .chain(scales)
         .collect()
 }
 
@@ -598,4 +604,13 @@ fn a_small_chip_takes_the_macs_side_and_corner() {
         ".zen .chip.small {min-width:16px;min-height:16px;padding:0;border-radius:3.6px;}"
     ));
     assert!(css.contains(".zen .chip {-gtk-icon-filter:none;-gtk-icon-shadow:none;}"));
+    for brand in Brand::all() {
+        let rule = format!(
+            ".zen .chip.{} {{-gtk-icon-transform:scale({});}}",
+            brand.scale_class(),
+            brand.scale()
+        );
+        assert!(css.contains(&rule), "{rule}");
+    }
+    assert!(css.contains(".zen .chip.scale-1050 {-gtk-icon-transform:scale(1.05);}"));
 }

@@ -337,6 +337,10 @@ const PROGRAMS: &[(&[&str], Brand)] = &[
         kind("Secrets", "key-round", AccentSlot::Magenta),
     ),
     (
+        &["usql", "duckdb"],
+        kind("Database", "database", AccentSlot::Cyan),
+    ),
+    (
         &["nano", "micro", "kak", "pico"],
         kind("Editor", "text-cursor-input", AccentSlot::Green),
     ),
@@ -358,6 +362,11 @@ impl Brand {
     /// The mark's side as a share of the chip's glyph box.
     pub fn scale(&self) -> f64 {
         f64::from(self.scale) / 1000.
+    }
+
+    /// The stylesheet class that scales the mark inside the chip's glyph box.
+    pub fn scale_class(&self) -> String {
+        format!("scale-{}", self.scale)
     }
 
     /// The hue a solid chip takes beside `accent`: a kind steps aside when the accent shares its family.
@@ -416,8 +425,8 @@ impl Brand {
         paints
     }
 
-    #[cfg(test)]
-    fn all() -> impl Iterator<Item = Brand> {
+    /// Every brand a chip can show: each listed program and agent, and each fixed chip.
+    pub fn all() -> impl Iterator<Item = Brand> {
         let listed = AGENTS.iter().chain(PROGRAMS).map(|(_, brand)| *brand);
         [
             SHELL,
@@ -590,6 +599,50 @@ mod tests {
         assert_eq!(hues(White), [None, Some(Cyan), Some(Yellow), Some(Blue)]);
         assert_eq!(hues(BrightBlack)[0], None);
         assert_eq!(Look::Accent.hue(Red), Some(Red));
+    }
+
+    #[test]
+    fn every_program_and_agent_the_mac_names_takes_its_chip() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let swift =
+            fs::read_to_string(root.join("../../../Sources/ZenTerm/UI/ProcessIcon.swift")).unwrap();
+        let table = |name: &str| {
+            let start = swift.find(&format!("static let {name}:")).unwrap();
+            let body = &swift[start..];
+            body[..body.find("\n    ]").unwrap()].to_owned()
+        };
+        let rows = |text: String| -> Vec<(Vec<String>, String)> {
+            text.lines()
+                .filter_map(|line| {
+                    let names = line.split_once("([")?.1.split_once("],")?;
+                    let label = names.1.split_once("(\"")?.1.split_once('"')?.0;
+                    let names = names
+                        .0
+                        .split(',')
+                        .map(|n| n.trim().trim_matches('"').to_owned());
+                    Some((names.collect(), label.to_owned()))
+                })
+                .collect()
+        };
+        let (agents, programs) = (rows(table("agents")), rows(table("programs")));
+        assert!(
+            agents.len() >= 10 && programs.len() >= 30,
+            "the Mac tables did not parse"
+        );
+        for (names, label) in programs {
+            for name in names {
+                assert_eq!(
+                    Brand::of_program(&name).map(|b| b.name),
+                    Some(label.as_str()),
+                    "{name}"
+                );
+            }
+        }
+        for (names, label) in agents {
+            for name in names {
+                assert_eq!(Brand::of_agent(&name).name, label, "{name}");
+            }
+        }
     }
 
     #[test]
