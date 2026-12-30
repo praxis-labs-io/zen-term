@@ -285,17 +285,9 @@ pub fn rank(items: &[Item], query: &str) -> Vec<usize> {
 
 /// A chord as the chrome names it, such as Ctrl+Shift+P or Ctrl+Page Up.
 pub fn chord_label(chord: &KeyChord) -> String {
-    let m = chord.modifiers;
-    let mut parts: Vec<String> = [
-        (m.ctrl, "Ctrl"),
-        (m.alt, "Alt"),
-        (m.shift, "Shift"),
-        (m.super_key, "Super"),
-    ]
-    .into_iter()
-    .filter(|&(held, _)| held)
-    .map(|(_, name)| name.to_string())
-    .collect();
+    let mut parts: Vec<String> = keycap::held(chord.modifiers)
+        .map(|(word, _)| word.to_string())
+        .collect();
     parts.push(keycap::key_text(&chord.key));
     parts.join("+")
 }
@@ -1157,7 +1149,7 @@ mod tests {
         let lines = ["toggle_command_palette=super+alt+space", "rename_tab=none"]
             .map(|line| KeybindLine::parse(line).unwrap());
         let rebound = defaults.assemble(&[], &lines).keymap;
-        assert_eq!(shortcut(&rebound, &palette), "Alt+Super+Space");
+        assert_eq!(shortcut(&rebound, &palette), "Super+Alt+Space");
         assert_eq!(shortcut(&rebound, &KeyAction::Command(C::RenameTab)), "");
         let mut s = shell();
         s.keymap = rebound;
