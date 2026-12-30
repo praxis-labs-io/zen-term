@@ -177,9 +177,14 @@ docs and the release notes, and it does not update itself. **Start this as soon 
 passes.** Installed apps already offer the version, and until the site deploys, View
 Release Notes opens the releases page at the top with no entry for it.
 
-In `~/Dev/zen-term-website`, on a branch off `main`:
+In `~/Dev/zen-term-web`, on a branch off `main`:
 
     pnpm sync-docs
+
+**For a major or minor release, update the banner** in `components/layout/release-banner.tsx`.
+The sync does not touch it, so without this step it keeps announcing the previous version.
+Follow "After a ZenTerm release" in that repo's `AGENTS.md`, which also covers the README
+images, and get Drew's approval on the summary.
 
 Then commit the new `content/release-notes/vX.Y.Z.md` (plus any changed doc it
 pulled), open a PR, and merge. Render deploys from `main`.

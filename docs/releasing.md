@@ -104,7 +104,7 @@ now serves a hand-off appcast pointing here. **Never delete that repo** (the old
 
 ## The website reads the repo
 
-`zen-term-website`'s `scripts/sync-docs.mjs` pulls the config references and the
+`zen-term-web`'s `scripts/sync-docs.mjs` pulls the config references and the
 shipped third-party notices from `praxis-labs-io/zen-term`, and the release notes from
 this repo's Releases API. Run
 `pnpm sync-docs` on a branch there after a release, then commit and merge.
