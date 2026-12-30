@@ -42,6 +42,10 @@ impl ServerLaunch {
     }
 }
 
+/// The label naming the core whose app started a terminal. Another app leaves that terminal for its starter's layout
+/// to place.
+pub const STARTED_BY: &str = "zen.started-by";
+
 /// A program for zen-server to start in a new terminal.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RunRequest {
@@ -466,12 +470,18 @@ impl ServerClient {
         self.shared.request(method, params, None)
     }
 
-    /// Runs the request's program in a new terminal.
+    /// Runs the request's program in a new terminal, labeled `zen.started-by` with this server's core id as the Mac
+    /// labels each terminal it starts. While the id is unknown the terminal carries no starter.
     pub fn run(&self, request: &RunRequest) -> Result<Terminal, ServerError> {
+        let mut labels = request.labels.clone();
+        match self.core_id() {
+            Some(core) => labels.insert(STARTED_BY.to_string(), core),
+            None => labels.remove(STARTED_BY),
+        };
         let mut params = Map::new();
         params.insert("argv".to_string(), json!(request.argv));
         params.insert("env".to_string(), json!(request.env));
-        params.insert("labels".to_string(), json!(request.labels));
+        params.insert("labels".to_string(), json!(labels));
         params.insert("keep".to_string(), json!(request.keep));
         for (key, value) in [
             ("cwd", &request.cwd),
