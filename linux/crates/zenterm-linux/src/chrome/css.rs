@@ -104,7 +104,8 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .rail button.cursor.current {{background:{focused_current};}}
 .{scope} .mark {{-gtk-icon-size:{header_glyph}px;color:{subtle};}}
 .{scope} .rail .mark {{-gtk-icon-size:{glyph}px;margin-top:{s2}px;}}
-.{scope} button:disabled {{background:{rest};color:{faint};}}
+.{scope} button:disabled, .{scope} image:disabled {{color:{faint};-gtk-icon-filter:none;}}
+.{scope} button:disabled {{background:{rest};}}
 .{scope} popover contents {{background:{overlay};color:{normal};box-shadow:{overlay_shadow};border:{border}px solid {line};border-radius:{surface}px;padding:{s4}px;}}
 .{scope} popover button {{color:{normal};min-height:{control}px;}}
 .{scope} .pane {{background:{pane};border:{border}px solid {line};border-radius:{surface}px;}}
@@ -118,6 +119,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .header button:hover {{color:{normal};}}
 .{scope} .divider:hover {{background:{hover};}}
 .{scope} entry {{background:{rest};color:{normal};caret-color:{accent};border-color:{edge};min-height:{sm}px;}}
+.{scope} entry placeholder {{color:{muted};opacity:1;font-style:normal;}}
 .{scope} .dot {{min-width:{dot}px;min-height:{dot}px;border-radius:{dot_radius}px;}}
 .{scope} .header .dot {{margin:0 {s4}px;}}
 .{scope} .dot.working {{background:{working};}}
@@ -134,7 +136,6 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .palette {{background:{modal};color:{normal};border-radius:{surface}px;box-shadow:{modal_shadow};outline:{border}px solid {line};outline-offset:-{border}px;}}
 .{scope} .palette .search {{min-height:{search_row}px;padding:0 {s12}px;border-bottom:{border}px solid {line};color:{muted};}}
 .{scope} .palette entry {{background:none;border:none;box-shadow:none;outline:none;font-size:{title}px;font-weight:{regular};color:{normal};min-height:0;padding:0;}}
-.{scope} .palette entry placeholder {{color:{muted};}}
 .{scope} .palette button.item {{min-height:{lg}px;padding:0 {inset}px;color:{normal};font-size:{body}px;}}
 .{scope} .palette button.item.keyed {{padding-right:{s6}px;}}
 .{scope} .palette button.item:hover {{background:none;}}
