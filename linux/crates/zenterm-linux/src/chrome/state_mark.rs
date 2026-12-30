@@ -52,6 +52,6 @@ pub fn show(dot: &gtk4::Box, state: AgentState) {
     let working = state == AgentState::Working;
     if let Some(spinning) = dot.next_sibling() {
         spinning.set_visible(working);
-        dot.set_visible(dot.is_visible() && !working)
+        dot.set_visible(state.role().is_some() && !working)
     }
 }

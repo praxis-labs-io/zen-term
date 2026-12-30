@@ -196,8 +196,8 @@ pub fn start(
                     expect("done dot", pane_role(&ui, left) == Some("done"))?;
                     expect("working dot", pane_role(&ui, right) == Some("working"))?;
                     expect(
-                        "tab working",
-                        role(ui.dot_of(Some(home))) == Some("working"),
+                        "tab done over working",
+                        role(ui.dot_of(Some(home))) == Some("done"),
                     )?;
                     widget.feed_output(b"\x1b]7501;state=done:app=agent\x07");
                     first.feed_output(b"\x1b]7501;state=blocked:kind=permission:app=agent\x07")
