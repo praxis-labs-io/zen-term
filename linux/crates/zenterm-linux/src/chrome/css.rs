@@ -131,7 +131,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} button.drop {{background:{landing};box-shadow:inset 0 0 0 {border}px {accent};}}
 .{scope} button.insert-before {{box-shadow:inset {focus}px 0 0 {accent};}}
 .{scope} button.insert-after {{box-shadow:inset -{focus}px 0 0 {accent};}}
-.{scope} .palette {{background:{modal};color:{normal};border-radius:{surface}px;box-shadow:inset 0 0 0 {border}px {line}, {modal_shadow};}}
+.{scope} .palette {{background:{modal};color:{normal};border-radius:{surface}px;box-shadow:{modal_shadow};outline:{border}px solid {line};outline-offset:-{border}px;}}
 .{scope} .palette .search {{min-height:{search_row}px;padding:0 {s12}px;border-bottom:{border}px solid {line};color:{muted};}}
 .{scope} .palette entry {{background:none;border:none;box-shadow:none;outline:none;font-size:{title}px;font-weight:{regular};color:{normal};min-height:0;padding:0;}}
 .{scope} .palette entry placeholder {{color:{muted};}}
@@ -142,6 +142,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .palette button.item.selected {{background:{active};}}
 .{scope} .palette .suffix, .{scope} .palette .detail {{color:{muted};font-size:{caption}px;}}
 .{scope} .palette .keycap {{background:{rest};color:{subtle};border-radius:{inline}px;padding:0 {s6}px;min-height:{xs}px;font-size:{caption}px;font-weight:{label};font-family:monospace;}}
+.{scope} .palette .keycap image {{-gtk-icon-size:{header_glyph}px;}}
 .{scope} .palette .empty {{color:{muted};font-size:{small}px;padding:{s20}px {s12}px 0 {s12}px;}}
 .{scope} .palette .heading {{color:{muted};font-size:{caption}px;font-weight:{label};min-height:{heading}px;padding:0 {inset}px {s4}px {inset}px;}}
 .{scope} .palette .heading.later {{margin-top:{s8}px;}}

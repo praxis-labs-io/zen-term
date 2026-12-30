@@ -2,6 +2,7 @@
 
 use super::{
     attention::AgentState,
+    keycap,
     names::Names,
     sidebar,
     state::Shell,
@@ -129,9 +130,8 @@ pub struct Item {
     pub section: String,
     /// The workspace an agent's group is, so two places with one name head apart.
     pub group: usize,
-    /// A command's shortcut.
-    pub note: String,
-    pub keycap: bool,
+    /// A command's shortcut, drawn as a keycap.
+    pub shortcut: Option<KeyChord>,
     pub icon: Option<&'static str>,
     pub state: AgentState,
     pub target: Target,
@@ -159,8 +159,7 @@ impl Item {
             current: false,
             group: 0,
             section: String::new(),
-            note: String::new(),
-            keycap: false,
+            shortcut: None,
             icon: None,
             state: AgentState::Idle,
             target,
@@ -294,28 +293,13 @@ pub fn chord_label(chord: &KeyChord) -> String {
     .filter(|&(held, _)| held)
     .map(|(_, name)| name.to_string())
     .collect();
-    let words = chord.key.split('_').map(|word| {
-        let mut chars = word.chars();
-        chars.next().map_or_else(String::new, |c| {
-            c.to_uppercase().chain(chars).collect::<String>()
-        })
-    });
-    parts.push(words.collect::<Vec<_>>().join(" "));
+    parts.push(keycap::key_text(&chord.key));
     parts.join("+")
-}
-
-/// The label of the first chord `keymap` binds to `action`; empty when none is bound.
-pub fn shortcut(keymap: &Keymap, action: &KeyAction) -> String {
-    keymap
-        .chords(action)
-        .first()
-        .map_or_else(String::new, |chord| chord_label(chord))
 }
 
 fn command(keymap: &Keymap, title: String, category: Category, action: KeyAction) -> Item {
     let mut item = Item::new(title, Target::Action(action.clone()));
-    item.note = shortcut(keymap, &action);
-    item.keycap = !item.note.is_empty();
+    item.shortcut = keymap.chords(&action).first().map(|&chord| chord.clone());
     item.icon = Some(category.icon());
     item.section = category.title().into();
     item.also = vec![category.title().into(), action.token()];
@@ -366,7 +350,7 @@ pub fn commands(shell: &Shell) -> Vec<Item> {
     items
 }
 
-/// Every workspace on every machine, in the sidebar's order, with its tab count and the state its agents show.
+/// Every workspace on every machine, in the sidebar's order, under its machine, with the current one marked.
 pub fn workspaces(shell: &Shell, names: &Names) -> Vec<Item> {
     let peers = shell.spaces.iter().any(|space| space.machine.is_some());
     shell
@@ -735,10 +719,7 @@ impl Palette {
             words.add_css_class("hint");
             words.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             pair.append(&words);
-            let cap = gtk4::Label::new(Some(&keys));
-            cap.add_css_class("keycap");
-            cap.set_valign(gtk4::Align::Center);
-            pair.append(&cap);
+            pair.append(&keycap::keycap(&keys));
             self.footer.append(&pair)
         }
     }
@@ -768,12 +749,12 @@ impl Palette {
 }
 
 /// The footer's hints for `session`'s selected row, as label and keys; none when no row is selected.
-pub fn hints(session: &Session) -> Vec<(&'static str, String)> {
-    let enter = KeyChord::new(Modifiers::default(), "enter")
-        .map_or_else(String::new, |chord| chord_label(&chord));
+pub fn hints(session: &Session) -> Vec<(&'static str, KeyChord)> {
+    let enter = KeyChord::new(Modifiers::default(), "enter");
     session
         .chosen()
-        .map(|_| vec![(session.kind.return_action(), enter)])
+        .and(enter)
+        .map(|enter| vec![(session.kind.return_action(), enter)])
         .unwrap_or_default()
 }
 
@@ -789,20 +770,23 @@ fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
         glyph.set_margin_end(Spacing::S6);
         content.append(&glyph)
     }
+    let line = gtk4::Box::new(gtk4::Orientation::Horizontal, Spacing::S6);
+    line.set_valign(gtk4::Align::Center);
+    line.set_baseline_child(0);
     let title = gtk4::Label::new(Some(&item.title));
     title.set_xalign(0.);
     title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-    content.append(&title);
+    title.set_valign(gtk4::Align::Center);
+    line.append(&title);
     let suffix = item.suffix();
     if !suffix.is_empty() {
         let label = gtk4::Label::new(Some(&suffix));
         label.add_css_class("suffix");
         label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-        label.set_margin_start(Spacing::S6);
         label.set_valign(gtk4::Align::Baseline);
-        content.append(&label);
+        line.append(&label);
     }
-    title.set_valign(gtk4::Align::Baseline);
+    content.append(&line);
     let spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
     spacer.set_hexpand(true);
     content.append(&spacer);
@@ -815,11 +799,9 @@ fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
         window::fit_width(&label, |_| DETAIL_WIDTH);
         content.append(&label);
     }
-    if item.keycap {
-        let cap = gtk4::Label::new(Some(&item.note));
-        cap.add_css_class("keycap");
+    if let Some(chord) = &item.shortcut {
+        let cap = keycap::keycap(chord);
         cap.set_margin_start(Spacing::S6);
-        cap.set_valign(gtk4::Align::Center);
         content.append(&cap);
     }
     if item.icon.is_none() {
@@ -840,7 +822,7 @@ fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
     });
     button.set_child(Some(&content));
     button.add_css_class("item");
-    if item.keycap {
+    if item.shortcut.is_some() {
         button.add_css_class("keyed")
     }
     button.set_focusable(false);
@@ -1056,6 +1038,17 @@ pub fn jump_to_waiting(ui: &Rc<Window>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn keys(item: &Item) -> String {
+        item.shortcut.as_ref().map_or_else(String::new, chord_label)
+    }
+
+    fn shortcut(keymap: &Keymap, action: &KeyAction) -> String {
+        keymap
+            .chords(action)
+            .first()
+            .map_or_else(String::new, |chord| chord_label(chord))
+    }
     use crate::chrome::{
         attention::{AttentionTracker, Report, Update},
         state::{Effect, Machine},
@@ -1161,9 +1154,9 @@ mod tests {
             .iter()
             .find(|i| i.title == "Open Agent Picker")
             .unwrap();
-        assert_eq!(palette_row.note, "Ctrl+Shift+O");
+        assert_eq!(keys(palette_row), "Ctrl+Shift+O");
         let rename = listed.iter().find(|i| i.title == "Rename Tab").unwrap();
-        assert!(rename.note.is_empty() && !rename.keycap);
+        assert_eq!(rename.shortcut, None);
     }
 
     #[test]
@@ -1195,16 +1188,16 @@ mod tests {
         let numbered: Vec<_> = items
             .iter()
             .filter(|i| i.title.starts_with("Select ") || i.title.starts_with("Show "))
-            .map(|i| (i.title.as_str(), i.note.as_str()))
+            .map(|i| format!("{}: {}", i.title, keys(i)))
             .collect();
         assert_eq!(
             numbered,
             [
-                ("Show All Machines", "Alt+Shift+0"),
-                ("Select Machine 1", "Alt+Shift+1"),
-                ("Select Workspace 1", "Alt+1"),
-                ("Select Workspace 2", "Alt+2"),
-                ("Select Tab 1", "Ctrl+1"),
+                "Show All Machines: Alt+Shift+0",
+                "Select Machine 1: Alt+Shift+1",
+                "Select Workspace 1: Alt+1",
+                "Select Workspace 2: Alt+2",
+                "Select Tab 1: Ctrl+1",
             ]
         );
         for item in &items {
@@ -1409,6 +1402,9 @@ mod tests {
             let mut session = Session::new(kind, items.clone());
             session.filter(query);
             hints(&session)
+                .into_iter()
+                .map(|(label, chord)| (label, chord_label(&chord)))
+                .collect::<Vec<_>>()
         };
         assert_eq!(
             hints_for(Kind::Commands, ""),

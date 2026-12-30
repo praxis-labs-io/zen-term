@@ -4,6 +4,7 @@ mod css;
 mod dnd;
 mod float_view;
 pub mod floats;
+pub mod keycap;
 pub mod lineage;
 pub mod names;
 mod notify;
