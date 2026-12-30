@@ -1,6 +1,6 @@
 # Workspace recipes, sessions and worktrees
 
-**A saved workspace is a recipe. A session is the work. A worktree is a Git checkout.**
+Part of the [shared workspace plan](workspaces.md). A workspace groups related work. A recipe starts a fresh session. A session holds the running arrangement. A worktree isolates files. The current Save Workspace label below describes saving a recipe, not creating a durable workspace.
 
 Start with a shell. Arrange the tools. Save once if the arrangement is worth repeating.
 Closing and recovering work never require a save.
@@ -68,8 +68,9 @@ rows with existing context such as active tab, machine and folder, not invented 
 [Durable storage](../architecture.md#durable-storage). A durable workspace identifies a body of work
 by owning machine and an opaque, stable workspace UUID. It is not a recipe ID, session key, Git
 registration, title or path. A session can have none, and creating a terminal never creates one. Two
-sessions and a linked checkout can share one through an explicit binding, never one inferred from a
-matching folder or branch. No ticket below allocates that UUID. Closing a session, expiring history
+sessions and a linked checkout can share one. Resolve a new session through the [shared plan's
+root rules](workspaces.md#resolve-a-new-session-once), then keep its binding across moves and resume.
+The shared plan's first milestone owns allocation and binding. Closing a session, expiring history
 or removing a recipe deletes no kept work. Removing a checkout follows Git's rules and touches no
 other namespace.
 
@@ -156,7 +157,7 @@ newer-schema refusal for every writer, including headless `zen`. Do not use `Lay
 
 Use a versioned, machine-owned history store through the server document seam, with a local
 private fallback for direct mode. Keep a lightweight index and bounded per-session payloads.
-Store the session reference, close time, recipe or checkout link, tab/pane tree, titles, last
+Store the session reference, optional durable workspace binding, close time, recipe or checkout link, tab/pane tree, titles, last
 folders, drawer and float state, active tab and focus, restorable page references and supported
 agent resume descriptors. Keep private payloads out of config, logs, CLI listings and other
 machines' persistent caches. Expire index entries and unreferenced payloads together.
@@ -197,7 +198,7 @@ main checkout, then a saved entry. If only a linked session is open, expose sibl
 its repo without fabricating a parent. Include checkouts made by Git, Claude or other tools
 wherever they live. With no open or saved entry, open the folder. No global scan.
 
-**New Worktree** asks for a branch name. Use the existing default-base resolution. Create
+**Alternative location, deferred.** Keep the current `~/.zenterm/worktrees` root unless the shared plan adopts the following proposal. **New Worktree** asks for a branch name. Use the existing default-base resolution. Create
 under `<main>/.worktrees/<safe-branch-slug>` even from another worktree. Use a repo-local
 Git exclusion, not an unsolicited tracked `.gitignore` edit. Check for tracked conflicts,
 links, path escapes and slug collisions before checkout. Keep atomic claims, rollback and
@@ -230,7 +231,7 @@ that find a workspace start another one. These are proposed wire additions, not 
 
 | Contract | Behavior |
 | --- | --- |
-| `zen list` and workspace results | Add `session` (workspace UUID) and optional `recipe` ID. Keep existing fields. |
+| `zen list` and workspace results | Add `session` (live layout key), optional `recipe` ID and a distinct optional durable workspace ID. Keep existing fields. |
 | Existing live selectors | Accept exact `session` as an alternative to title/path. Scope to machine. Multiple matches are `ambiguous`, never first match. Keep caller and no-fallback close rules. |
 | `workspace.open` | Preserve find-or-open for existing callers. Add `new: true` for explicit recipe launch (`zen workspace open --new`). Saved uses that launch path. |
 | `workspace.rename`, switch, move, close | Target one session, never the recipe. Close uses the same recovery path for app and headless writers. |
@@ -273,7 +274,7 @@ architecture and config references with the implementing PR.
 9. **Git-first discovery and targeting** (2). Remove configured-parent gates in WorktreeKit,
    CLI, picker and sidebar. Done when an unsaved repo lists external worktrees once, closing
    the parent leaves no placeholder and duplicate open main sessions do not duplicate children.
-10. **Repository-local creation** (9). Simplify the form and share destination logic with
+10. **Checkout creation** (9). Keep the current root. Simplify the form and share destination logic with
     `zen`. Done when creation from a linked checkout makes a sibling, rollback preserves
     existing branches/files, old locations still open and no parent tools launch.
 11. **Repository copy rules** (10). Implement `.worktreeinclude` resolution and shared copy

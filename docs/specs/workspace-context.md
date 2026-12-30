@@ -1,6 +1,6 @@
 # Workspace context and handoffs
 
-Exploratory spec. This proposes a direction and a first vertical slice, not an approved epic or a shipped contract.
+Exploratory detail for the [shared workspace plan](workspaces.md). This proposes a direction and a first vertical slice, not an approved epic or a shipped contract.
 
 ## Proposition
 
