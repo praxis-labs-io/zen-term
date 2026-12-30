@@ -9,7 +9,6 @@ use super::{
 };
 use gtk4::{
     Orientation::{Horizontal, Vertical},
-    gdk,
     prelude::*,
 };
 use std::rc::Rc;
@@ -58,6 +57,10 @@ impl Window {
                 if tile.filter == s.filter {
                     pill.add_css_class("current")
                 }
+                let filter = tile.filter.clone();
+                self.on_right_click(&pill, move |ui, pill| {
+                    ui.machine_menu(pill, &filter);
+                });
                 row.append(&pill);
                 buttons.push(pill);
             }
@@ -91,6 +94,12 @@ impl Window {
                 if listed.opens {
                     heading.append(&self.add_button(listed));
                 }
+                let filter = listed
+                    .id()
+                    .map_or(MachineFilter::Local, |id| MachineFilter::Peer(id.into()));
+                self.on_right_click(&heading, move |ui, heading| {
+                    ui.machine_menu(heading, &filter);
+                });
                 list.append(&heading);
             }
             for &i in &listed.rows {
@@ -122,18 +131,11 @@ impl Window {
                 if s.sidebar_cursor == Some(at) {
                     row.add_css_class(CURSOR)
                 }
-                let menu = gtk4::GestureClick::new();
-                menu.set_button(gdk::BUTTON_SECONDARY);
-                let weak = Rc::downgrade(self);
-                menu.connect_pressed(move |gesture, _, _, _| {
-                    if let (Some(ui), Some(row)) = (
-                        weak.upgrade(),
-                        gesture.widget().and_downcast::<gtk4::Button>(),
-                    ) {
-                        ui.workspace_menu(&row, i);
+                self.on_right_click(&row, move |ui, row| {
+                    if let Some(row) = row.downcast_ref::<gtk4::Button>() {
+                        ui.workspace_menu(row, i);
                     }
                 });
-                row.add_controller(menu);
                 rows.push(row.clone());
                 list.append(&row);
                 at += 1;

@@ -6,6 +6,7 @@ mod float_view;
 pub mod floats;
 pub mod keycap;
 pub mod lineage;
+mod machine_menu;
 pub mod names;
 mod notify;
 mod palette;

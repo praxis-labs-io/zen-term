@@ -8,6 +8,7 @@ use super::{
     state::Shell,
     window::{self, Window},
 };
+use crate::machine_appearance::default_title;
 use gtk4::{gdk, glib, prelude::*};
 use std::{cell::RefCell, rc::Rc};
 use zenterm_core::{
@@ -32,6 +33,8 @@ const RUN: &str = "Run";
 const SWITCH: &str = "Switch";
 const FOCUS: &str = "Focus";
 const CURRENT: &str = "Current";
+// The workspace picker's one heading while only this machine lists workspaces: `SidebarSectionItem.workspacesTitle`.
+const WORKSPACES: &str = "Workspaces";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -361,9 +364,11 @@ pub fn workspaces(shell: &Shell, names: &Names) -> Vec<Item> {
             let key = space.workspace.key.to_string();
             let mut item = Item::new(names.workspace(space), Target::Workspace(key));
             let machine = space.machine.as_ref().map(|m| m.name.clone());
-            if peers {
-                item.section = machine.clone().unwrap_or_else(|| "This Machine".into())
-            }
+            item.section = if peers {
+                default_title(machine.as_deref()).into()
+            } else {
+                WORKSPACES.into()
+            };
             item.current = index == shell.selected;
             item.icon = Some(Category::Workspaces.icon());
             item.also = machine.into_iter().collect();
@@ -382,11 +387,9 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<Item> {
     let attention = names.attention;
     let on_screen = shell.page().focus;
     let mut items = vec![];
+    let named = shell.sections().len() > 1;
     for (index, space) in shell.spaces.iter().enumerate() {
-        let place = match &space.machine {
-            Some(machine) => format!("{} · {}", names.workspace(space), machine.name),
-            None => names.workspace(space),
-        };
+        let place = sidebar::place(shell, names, space, named);
         for tab in space.tabs.order() {
             let page = &space.pages[tab];
             let mut panes: Vec<i64> = page.terminals.keys().copied().collect();
@@ -465,8 +468,17 @@ impl Session {
     }
     pub fn filter(&mut self, query: &str) {
         self.shown = rank(&self.items, query);
-        if self.kind == Kind::Agents {
-            self.shown.sort()
+        match self.kind {
+            Kind::Agents => self.shown.sort(),
+            Kind::Workspaces => {
+                let items = &self.items;
+                let group_start = |at: &usize| {
+                    let item = &items[*at];
+                    items.iter().position(|other| other.section == item.section)
+                };
+                self.shown.sort_by_key(group_start)
+            }
+            Kind::Commands => {}
         }
         self.query = query.into();
         self.selected = self.first_choice()
@@ -498,19 +510,19 @@ impl Session {
     fn filtering(&self) -> bool {
         !self.query.trim().is_empty()
     }
-    /// The heading above the `at`th shown row: its section where the unfiltered list's group changes.
+    /// The heading above the `at`th shown row: its section where the group changes. A query hides a command's.
     pub fn heading(&self, at: usize) -> Option<&str> {
         let item = &self.items[self.shown[at]];
         let previous = at
             .checked_sub(1)
             .map(|before| &self.items[self.shown[before]]);
         let starts = previous.is_none_or(|p| (&p.section, p.group) != (&item.section, item.group));
-        let grouped = !self.filtering() || self.kind == Kind::Agents;
+        let grouped = !self.filtering() || self.kind != Kind::Commands;
         (grouped && !item.section.is_empty() && starts).then_some(item.section.as_str())
     }
-    /// The words in a row's detail column: its section while a query hides the headings.
+    /// The words in a row's detail column: a command's section while a query hides its heading.
     pub fn detail<'a>(&self, item: &'a Item) -> &'a str {
-        let named = self.filtering() && self.kind != Kind::Agents;
+        let named = self.filtering() && self.kind == Kind::Commands;
         if named { &item.section } else { "" }
     }
 }
@@ -1051,7 +1063,7 @@ mod tests {
     }
     use crate::chrome::{
         attention::{AttentionTracker, Report, Update},
-        state::{Effect, Machine},
+        state::{Effect, Machine, Space},
         terminals::TerminalReports,
     };
     use zenterm_core::{
@@ -1269,21 +1281,67 @@ mod tests {
         assert_eq!(headings, [Some("This Machine"), Some("desk"), None]);
         assert_eq!(session.detail(&items[0]), "");
         session.filter("o");
-        assert_eq!(session.heading(0), None);
-        assert_eq!(session.detail(&items[0]), "This Machine");
-        assert_eq!(session.detail(&items[2]), "desk");
+        let shown: Vec<_> = (0..session.shown.len())
+            .map(|at| (session.heading(at), items[session.shown[at]].title.as_str()))
+            .collect();
+        assert_eq!(
+            shown,
+            [(Some("This Machine"), "Home"), (Some("desk"), "Docs")]
+        );
+        assert_eq!(session.detail(&items[0]), "");
         assert!(
             workspaces(
                 &shell(),
                 &Names::new(&TerminalReports::default(), &attention)
             )
             .iter()
-            .all(|i| i.section.is_empty())
+            .all(|i| i.section == "Workspaces")
         );
         assert_eq!(titles(&items, "desk"), ["Api", "Docs"]);
         assert_eq!(titles(&items, "do"), ["Docs"]);
         let api = Target::Workspace(s.spaces[1].workspace.key.to_string());
         assert_eq!(items[rank(&items, "api")[0]].target, api);
+    }
+
+    #[test]
+    fn the_agent_picker_shows_display_names_and_the_workspace_picker_the_servers_names() {
+        let mut s = shell();
+        let peer = Machine {
+            id: "air-id".into(),
+            name: "air".into(),
+        };
+        s.reconcile(Some(peer), vec![workspace("Remote")]);
+        s.appearances.set_name(Some("air-id"), "Air");
+        s.appearances.set_name(None, "Desk");
+        let pane = |space: &Space| {
+            *space
+                .pages
+                .values()
+                .next()
+                .unwrap()
+                .terminals
+                .keys()
+                .next()
+                .unwrap()
+        };
+        let mut attention = AttentionTracker::default();
+        for space in &s.spaces {
+            attention.ingest(
+                pane(space),
+                report(AgentState::Working, "claude", "Go"),
+                false,
+            );
+        }
+        let places: Vec<_> = agents(&s, &Names::new(&TerminalReports::default(), &attention))
+            .into_iter()
+            .map(|i| i.section)
+            .collect();
+        assert_eq!(places, ["work · Desk", "Remote · Air"]);
+        let sections: Vec<_> = workspaces(&s, &Names::new(&TerminalReports::default(), &attention))
+            .into_iter()
+            .map(|i| i.section)
+            .collect();
+        assert_eq!(sections, ["This Machine", "air"]);
     }
 
     #[test]
@@ -1335,9 +1393,14 @@ mod tests {
         assert_eq!(
             rows,
             [
-                ("claude", "", "work", Target::Pane(panes[1])),
-                ("Refactor", "codex", "work", Target::Pane(panes[0])),
-                ("Seen", "pi", "work", Target::Pane(panes[2])),
+                ("claude", "", "work · This Machine", Target::Pane(panes[1])),
+                (
+                    "Refactor",
+                    "codex",
+                    "work · This Machine",
+                    Target::Pane(panes[0])
+                ),
+                ("Seen", "pi", "work · This Machine", Target::Pane(panes[2])),
                 ("Approve", "claude", "Remote · air", Target::Pane(remote)),
             ]
         );
@@ -1350,10 +1413,10 @@ mod tests {
             session.chosen().map(|i| &i.target),
             Some(&Target::Pane(remote))
         );
-        assert_eq!(session.heading(0), Some("work"));
+        assert_eq!(session.heading(0), Some("work · This Machine"));
         assert_eq!(session.heading(3), Some("Remote · air"));
         session.filter("e");
-        assert_eq!(session.heading(0), Some("work"));
+        assert_eq!(session.heading(0), Some("work · This Machine"));
         assert_eq!(session.detail(&items[0]), "");
         assert_eq!(titles(&items, "codex"), ["Refactor"]);
         assert_eq!(titles(&items, "air"), ["Approve"]);
