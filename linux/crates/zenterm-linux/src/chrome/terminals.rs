@@ -102,7 +102,7 @@ pub enum Fact {
     Foreground(String, Option<Foreground>),
     Removed(String),
     Token(String, i64),
-    /// The terminal's program is gone: it finished, or a new one restarted in its place.
+    /// The terminal's program finished.
     Ended(String),
     Machine {
         id: String,
@@ -186,9 +186,8 @@ pub fn read(event: &ServerEvent, seen: &mut u64) -> Vec<Fact> {
             data["title"].as_str().unwrap_or_default().into(),
         )],
         Some("foreground") => vec![Fact::Foreground(address, Foreground::read(data))],
-        Some(kind @ ("created" | "restarted")) => {
-            let ended = (kind == "restarted").then(|| Fact::Ended(address.clone()));
-            let mut facts: Vec<Fact> = ended.into_iter().collect();
+        Some("created" | "restarted") => {
+            let mut facts = vec![];
             if let Some(token) = token(data) {
                 facts.push(Fact::Token(address.clone(), token))
             }
@@ -224,8 +223,8 @@ pub struct Applied {
     /// By address. `kept` marks a status from before this app saw it: a snapshot's, not a live event's.
     pub statuses: Vec<Status>,
     pub renamed: bool,
-    /// The terminals whose program is gone: a foreground the server reads back at the shell, a program that finished
-    /// or restarted in place, and a terminal removed. A terminal a snapshot leaves out, a `lost` program and a machine
+    /// The terminals whose program is gone: a foreground the server reads back at the shell, and a program that
+    /// finished. A terminal a snapshot leaves out or the server removes, a `lost` or restarted program and a machine
     /// renamed or removed are not, since the Mac ends an agent only from its own pane's terminal.
     pub exits: Vec<String>,
 }
@@ -347,10 +346,7 @@ impl TerminalReports {
             Fact::Token(address, token) => {
                 self.terminals.entry(address).or_default().token = Some(token)
             }
-            Fact::Removed(address) => {
-                self.drop_where(|a| a == address, out);
-                out.exits.push(address)
-            }
+            Fact::Removed(address) => self.drop_where(|a| a == address, out),
             Fact::Machine { id, name, removed } => {
                 if removed {
                     let prefix = format!("{name}/");

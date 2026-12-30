@@ -1319,3 +1319,63 @@ fn a_tab_that_never_showed_takes_its_pane_tokens_from_their_labels_so_its_agent_
     s.adopt_tokens(|address| reports.token(address));
     assert_eq!(s.floats_without_agents(ended, |_| false), [float]);
 }
+
+fn shared_label_shell() -> (Shell, i64, i64, i64) {
+    let mac = workspace(
+        serde_json::json!({"key": "00000000-0000-0000-0000-0000000000C2", "folder": "/mac",
+        "configured": false, "tabs": [{"key": "00000000-0000-0000-0000-0000000000D2", "drawers": {}, "floats": [],
+            "panes": {"leaf": {"terminal": "t9", "cwd": "/mac"}}}]}),
+    );
+    let s = Shell::load(
+        LayoutDocument {
+            workspaces: vec![agent_tab(), mac],
+            core: None,
+        },
+        "/work".into(),
+    );
+    let (agent, float, mac) = (
+        s.pane_at("t1").unwrap(),
+        s.pane_at("t2").unwrap(),
+        s.pane_at("t9").unwrap(),
+    );
+    (s, agent, float, mac)
+}
+
+#[test]
+fn a_label_two_panes_on_one_machine_carry_is_taken_by_neither_so_one_agents_exit_keeps_the_others_float()
+ {
+    let (mut s, agent, float, mac) = shared_label_shell();
+    let labels = std::collections::HashMap::from([("t1", 1), ("t2", 2), ("t9", 1)]);
+    s.adopt_tokens(|address| labels.get(address).copied());
+    assert_eq!((s.token_on(agent), s.token_on(mac)), (None, None));
+    assert_eq!(s.token_on(float), Some((None, 2)));
+    s.page_mut().terminals.get_mut(&agent).unwrap().pane = Some(1);
+    s.adopt_tokens(|address| labels.get(address).copied());
+    assert_eq!(s.token_on(mac), None);
+}
+
+#[test]
+fn a_float_stays_while_either_pane_on_its_parents_token_runs_an_agent() {
+    let (mut s, agent, float, mac) = shared_label_shell();
+    for (pane, token) in [(agent, 1), (float, 2), (mac, 1)] {
+        let space = s.spaces.iter_mut().find(|space| {
+            space
+                .pages
+                .values()
+                .any(|p| p.terminals.contains_key(&pane))
+        });
+        let page = space
+            .unwrap()
+            .pages
+            .values_mut()
+            .find(|p| p.terminals.contains_key(&pane))
+            .unwrap();
+        page.terminals.get_mut(&pane).unwrap().pane = Some(token);
+    }
+    let ended = Ending::Agent(&(None, 1));
+    assert!(
+        s.floats_without_agents(ended, |pane| pane == agent)
+            .is_empty()
+    );
+    assert_eq!(s.floats_without_agents(ended, |_| false), [float]);
+}

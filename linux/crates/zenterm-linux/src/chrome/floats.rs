@@ -149,14 +149,41 @@ impl Shell {
     }
 
     /// Gives each pane with no token yet the one `token` reads for its terminal, as mounting it would.
+    /// A label a pane on the same machine holds, or that two of its panes carry, stays untaken.
     pub fn adopt_tokens(&mut self, token: impl Fn(&str) -> Option<i64>) {
-        let pages = self
-            .spaces
-            .iter_mut()
-            .flat_map(|space| space.pages.values_mut());
-        for terminal in pages.flat_map(|page| page.terminals.values_mut()) {
-            if terminal.pane.is_none() {
-                terminal.pane = terminal.terminal.as_deref().and_then(&token)
+        let mut held: HashMap<Option<String>, HashSet<i64>> = HashMap::new();
+        let mut labels: HashMap<(Option<String>, i64), usize> = HashMap::new();
+        for space in &self.spaces {
+            let machine = space.machine.as_ref().map(|m| m.id.clone());
+            for terminal in space
+                .pages
+                .values()
+                .flat_map(|page| page.terminals.values())
+            {
+                match terminal.pane {
+                    Some(own) => _ = held.entry(machine.clone()).or_default().insert(own),
+                    None => {
+                        let label = terminal.terminal.as_deref().and_then(&token);
+                        if let Some(label) = label {
+                            *labels.entry((machine.clone(), label)).or_default() += 1
+                        }
+                    }
+                }
+            }
+        }
+        for space in &mut self.spaces {
+            let machine = space.machine.as_ref().map(|m| m.id.clone());
+            let taken = held.get(&machine);
+            let pages = space.pages.values_mut();
+            for terminal in pages.flat_map(|page| page.terminals.values_mut()) {
+                let label = terminal.terminal.as_deref().and_then(&token);
+                let free = label.filter(|label| {
+                    !taken.is_some_and(|taken| taken.contains(label))
+                        && labels.get(&(machine.clone(), *label)) == Some(&1)
+                });
+                if terminal.pane.is_none() {
+                    terminal.pane = free
+                }
             }
         }
     }
@@ -188,7 +215,15 @@ impl Shell {
                     };
                     let parent = terminal.record.as_ref().and_then(|r| r.parent);
                     let runs_agent = runs_agent(id);
-                    panes.insert((machine.clone(), token), Lineage { parent, runs_agent });
+                    let shared = panes.get(&(machine.clone(), token)).copied();
+                    let lineage = match shared {
+                        Some(other) => Lineage {
+                            parent: other.parent.filter(|_| other.parent == parent),
+                            runs_agent: other.runs_agent || runs_agent,
+                        },
+                        None => Lineage { parent, runs_agent },
+                    };
+                    panes.insert((machine.clone(), token), lineage);
                     if float_panes.contains(&id) {
                         floats
                             .entry(machine.clone())

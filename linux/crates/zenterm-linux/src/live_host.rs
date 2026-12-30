@@ -468,8 +468,18 @@ impl PaneHost for LiveHost {
             .and_then(|a| inner.labeled.get(a).copied())
             .or(terminal.pane)
             .filter(|t| {
+                let machine = |address: &Option<String>| {
+                    let address = address.as_deref().unwrap_or_default();
+                    address
+                        .split_once('/')
+                        .map(|(machine, _)| machine.to_string())
+                };
+                let here = machine(&address);
                 let panes = inner.panes.borrow();
-                !panes.iter().any(|(&other, m)| other != id && m.token == *t)
+                let held = |(&other, m): (&i64, &Mounted)| {
+                    other != id && m.token == *t && machine(&m.address) == here
+                };
+                !panes.iter().any(held)
             })
             .unwrap_or_else(|| inner.tokens.mint());
         inner.tokens.observe(token);
