@@ -7,6 +7,7 @@ The Linux chrome's icons in `icons/` are Lucide glyphs at stroke width 1.75, out
 | `zen-bot-symbolic` | `bot` |
 | `zen-close-symbolic` | `x` |
 | `zen-command-symbolic` | `command` |
+| `zen-dock-symbolic` | `picture-in-picture` |
 | `zen-drawer-bottom-symbolic` | `panel-bottom` |
 | `zen-drawer-right-symbolic` | `panel-right` |
 | `zen-float-symbolic` | `picture-in-picture-2` |

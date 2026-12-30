@@ -88,7 +88,7 @@ pub fn bar_drop(payload: Payload, chips: &[Chip], active: i64, x: f64) -> Option
 
 impl Page {
     pub fn draggable(&self, pane: i64) -> bool {
-        !self.zoom && self.visible(pane) && self.slot(pane) != Some(Slot::Scratch)
+        !self.zoom && self.visible(pane) && !self.in_float_slot(pane)
     }
 
     pub fn hover(

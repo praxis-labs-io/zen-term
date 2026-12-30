@@ -195,14 +195,18 @@ impl Window {
         let last = (above + agents.len()).saturating_sub(1);
         for (at, agent) in agents.iter().enumerate() {
             let pane = agent.pane;
-            let brand = self.brand_of(pane, &agent.app);
-            let name = if agent.title.is_empty() {
-                brand.name
+            let (brand, titled) = if agent.float {
+                self.float_row(pane)
             } else {
-                agent.title.as_str()
+                (self.brand_of(pane, &agent.app), None)
+            };
+            let name = match &titled {
+                Some(title) if agent.title.is_empty() => title.as_str(),
+                _ if agent.title.is_empty() => brand.name,
+                _ => agent.title.as_str(),
             };
             let row = button(self, "", &format!("{}: {name}", brand.name), move |ui| {
-                ui.reveal(pane)
+                ui.toggle_row(pane)
             });
             row.add_css_class("row");
             row.add_css_class("agent");

@@ -2,6 +2,8 @@ use super::{
     attention::{AgentState, AttentionTracker, Change, Signal, Update},
     css,
     dnd::{self, Payload},
+    floats::LineageKeys,
+    lineage::LiveAgents,
     names::Names,
     notify::{DesktopNotifier, Notice, NotificationSink, Recorder},
     palette::{self, Kind, Palette},
@@ -61,10 +63,12 @@ pub struct Window {
     tools: gtk4::Box,
     style: css::Style,
     pub attention: RefCell<AttentionTracker>,
+    pub live_agents: RefCell<LiveAgents>,
+    pub(super) lineage_keys: RefCell<LineageKeys>,
     pub terminals: RefCell<TerminalReports>,
     pub drag: Cell<Option<Payload>>,
     pub(super) bar: gtk4::Box,
-    notifier: Rc<dyn NotificationSink>,
+    pub(super) notifier: Rc<dyn NotificationSink>,
     dots: RefCell<Vec<(Scope, gtk4::Box)>>,
     seen_tab: Cell<Option<i64>>,
     pub(super) palette: Palette,
@@ -320,6 +324,8 @@ impl Window {
             tools,
             style: css::Style::install(&display, scope),
             attention: RefCell::default(),
+            live_agents: RefCell::default(),
+            lineage_keys: RefCell::default(),
             terminals: RefCell::default(),
             drag: Cell::new(None),
             notifier: match &recorder {
@@ -617,10 +623,12 @@ impl Window {
         let page = s.page();
         let view = self.view(&mut views, s.space().active(), page);
         view.update(self, page, s.config.pane_headers)?;
+        self.size_unshown(page, view);
         self.stack.set_visible_child(&view.root);
         drop(views);
         self.host.rendered(&s);
         drop(s);
+        self.close_floats_under_closed_panes();
         let stale = match self.drag.get() {
             Some(Payload::Pane(pane)) => !self.shell.borrow().page().draggable(pane),
             Some(Payload::Tab(_)) => true,
@@ -742,6 +750,9 @@ impl Window {
     fn take_status(self: &Rc<Self>, pane: i64, update: Update, kept: bool) {
         let active = self.window.upgrade().is_some_and(|w| w.is_active());
         let watched = active && self.shell.borrow().page().focus == pane;
+        if matches!(update, Update::Report(_)) {
+            self.live_agents.borrow_mut().reported(pane)
+        }
         let mut attention = self.attention.borrow_mut();
         let change = if kept {
             attention.adopt(pane, update, watched)
@@ -780,6 +791,9 @@ impl Window {
             if let Some(pane) = pane {
                 self.take_status(pane, update, kept)
             }
+        }
+        for address in applied.exits {
+            self.program_exited(&address)
         }
     }
     /// Runs `read` with the names of what each terminal reports now.
@@ -836,8 +850,9 @@ impl Window {
     }
     pub fn hide(self: &Rc<Self>, pane: i64) {
         let slot = self.shell.borrow().page().slot(pane);
-        if let Some(slot) = slot {
-            self.toggle(slot)
+        match slot {
+            Some(slot) => self.toggle(slot),
+            None => self.hide_float(pane),
         }
     }
     pub(super) fn grab(&self) {
@@ -891,7 +906,7 @@ impl Window {
         let beside = split_view::dismisses_scratch(shell.page(), x, y, size);
         drop(shell);
         if beside {
-            self.toggle(Slot::Scratch)
+            self.hide_floating()
         }
         beside
     }

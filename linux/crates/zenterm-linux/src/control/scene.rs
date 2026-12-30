@@ -6,9 +6,10 @@ use serde_json::Value;
 use std::collections::HashMap;
 use zenterm_core::{
     control::{
-        BoundsSpace, ControlAddress, ControlCaller, ControlError, ControlErrorCode as Code, Drawer,
-        ListPane, ListProcess, ListTab, ListWorkspace, PaneAddress, ViewResult, ViewServer,
-        ViewTab, ViewWindow, ViewWorkspace, WireBounds, WireSize,
+        AgentKey, AgentNeed, AgentState, AgentStatus, BoundsSpace, ControlAddress, ControlCaller,
+        ControlError, ControlErrorCode as Code, Drawer, ListAgent, ListPane, ListProcess, ListTab,
+        ListWorkspace, PaneAddress, ViewResult, ViewServer, ViewTab, ViewWindow, ViewWorkspace,
+        WireBounds, WireSize,
     },
     keymap::KeyAction,
     panes::PaneRect,
@@ -32,6 +33,28 @@ pub struct Facts {
     pub name: Option<String>,
     pub process: Option<ListProcess>,
     pub labels: HashMap<String, String>,
+    /// The agent the terminal's OSC 7501 status reports, as `zen` lists one.
+    pub agent: Option<ListAgent>,
+}
+
+// The Mac's `PaneListing.agent`: a status the server holds for a live terminal.
+fn agent(status: &Value) -> Option<ListAgent> {
+    let word = |key: &str| status[key].as_str().filter(|s| !s.is_empty());
+    let state = word("state")?;
+    let status: Option<AgentStatus> = serde_json::from_value(Value::from(state)).ok();
+    let kind = word("kind").and_then(|k| serde_json::from_value(Value::from(k)).ok());
+    Some(ListAgent {
+        name: word("app").map(AgentKey::listed),
+        state: match status {
+            Some(AgentStatus::Working) => AgentState::Working,
+            Some(AgentStatus::Blocked | AgentStatus::Done) => AgentState::Waiting,
+            _ => AgentState::Idle,
+        },
+        status,
+        kind: kind.filter(|_: &AgentNeed| status == Some(AgentStatus::Blocked)),
+        msg: word("msg").map(str::to_string),
+        title: word("title").map(str::to_string),
+    })
 }
 
 impl Facts {
@@ -63,6 +86,7 @@ impl Facts {
             })
             .unwrap_or_default();
         let facts = Self {
+            agent: agent(&terminal["status"]).filter(|_| live),
             busy: live && front["shell"].as_bool() == Some(false),
             title: text("title"),
             cwd: front["cwd"]
@@ -120,6 +144,14 @@ impl Scene<'_> {
 
     pub fn page_mut(&mut self, space: usize, tab: i64) -> &mut Page {
         self.shell.spaces[space].pages.get_mut(&tab).unwrap()
+    }
+
+    /// The number a float's recorded parent names the pane at `at` by: its terminal's `zen.pane` label, else its
+    /// token.
+    pub fn lineage_token(&self, at: At, facts: &HashMap<String, Facts>) -> Option<i64> {
+        let (token, address) = self.binding(self.page(at), at.pane);
+        let label = address.and_then(|a| facts.get(&a)?.labels.get("zen.pane")?.parse().ok());
+        label.or(token)
     }
 
     pub fn binding(&self, page: &Page, id: i64) -> (Option<i64>, Option<String>) {
@@ -347,14 +379,14 @@ impl Scene<'_> {
             token,
             address,
             drawer,
-            float: (slot == Some(Slot::Scratch)).then_some(true),
+            float: page.in_float_slot(at.pane).then_some(true),
             title: fact.and_then(|f| f.title.clone()).unwrap_or_default(),
             cwd: fact
                 .and_then(|f| f.cwd.clone())
                 .or_else(|| page.terminals[&at.pane].cwd.clone()),
             busy: fact.is_some_and(|f| f.busy),
             process: fact.and_then(|f| f.process.clone()),
-            agent: None,
+            agent: fact.and_then(|f| f.agent.clone()),
             name: fact.and_then(|f| f.labels.get("zen.name").cloned()),
             parent,
             parent_address: None,
@@ -380,6 +412,7 @@ impl Scene<'_> {
         let page = &self.shell.spaces[space].pages[&tab];
         let mut ids = page.tree.leaf_ids();
         ids.extend(page.panels.iter().flatten());
+        ids.extend(page.float_panes());
         ids.into_iter()
             .map(|pane| At { space, tab, pane })
             .collect()

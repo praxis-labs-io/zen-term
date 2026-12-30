@@ -1,5 +1,6 @@
 use super::{
     dnd::{BAR, BarDrop, Chip, Payload, REACH, Shape, Target, bar_drop},
+    floats::{Ending, LineageKeys},
     split_view,
     state::{Effect, Machine, Reconciled, Shell, Slot},
     store::{LayoutStore, LocalStore, settings},
@@ -1173,4 +1174,370 @@ fn chrome_icons_are_bundled_lucide_strokes_and_no_system_icon_is_named() {
             "{icon} is not a bundled zen icon"
         );
     }
+}
+
+fn agent_tab() -> Workspace {
+    workspace(
+        serde_json::json!({"key": "00000000-0000-0000-0000-0000000000C1", "folder": "/work", "configured": true,
+        "tabs": [{"key": "00000000-0000-0000-0000-0000000000D1", "drawers": {},
+            "panes": {"leaf": {"terminal": "t1", "cwd": "/work"}},
+            "floats": [{"pane": {"terminal": "t2", "cwd": "/work", "record": {"name": "dev", "parent": 1,
+                            "outlivesParent": false}}},
+                       {"pane": {"page": {"url": "file:///tmp/notes.md", "token": 8}}}]}]}),
+    )
+}
+
+fn agent_shell() -> (Shell, i64, i64) {
+    let shown = agent_tab();
+    let mut s = Shell::load(
+        LayoutDocument {
+            workspaces: vec![shown],
+            core: None,
+        },
+        "/work".into(),
+    );
+    let (agent, float) = (s.pane_at("t1").unwrap(), s.pane_at("t2").unwrap());
+    let page = s.page_mut();
+    page.terminals.get_mut(&agent).unwrap().pane = Some(1);
+    page.terminals.get_mut(&float).unwrap().pane = Some(2);
+    (s, agent, float)
+}
+
+#[test]
+fn a_float_loads_hidden_and_shares_the_float_slot_with_scratch() {
+    let (mut s, agent, float) = agent_shell();
+    let page = s.page();
+    assert!(page.is_float(float) && !page.visible(float));
+    assert_eq!(page.tree.leaf_ids(), [agent]);
+    assert_eq!(page.float_panes().collect::<Vec<_>>(), [float]);
+    let written = |tabs: &[zenterm_core::layout::Tab]| serde_json::to_value(tabs).unwrap();
+    assert_eq!(
+        written(&s.workspaces_of(None)[0].tabs),
+        written(&agent_tab().tabs)
+    );
+    s.page_mut().show(float);
+    assert_eq!((s.page().floating, s.page().focus), (Some(float), float));
+    assert!(s.page().visible(float));
+    s.dispatch(Action::ToggleFloat(SCRATCH_FLOAT_ID.into()), rect());
+    let scratch = s.page().panels[Slot::Scratch as usize].unwrap();
+    assert_eq!(s.page().floating, Some(scratch));
+    assert!(!s.page().visible(float) && s.page().terminals.contains_key(&float));
+    s.page_mut().show(float);
+    run(&mut s, C::ClosePane);
+    assert_eq!(s.page().floating, None);
+    assert!(s.page().is_float(float) && s.page().terminals.contains_key(&float));
+    let floats = |w: &Workspace| serde_json::to_value(&w.tabs[0].floats).unwrap();
+    assert_eq!(floats(&s.workspaces_of(None)[0]), floats(&agent_tab()));
+}
+
+#[test]
+fn a_docked_float_tiles_at_the_layouts_end_and_outlives_its_parent() {
+    let (mut s, agent, float) = agent_shell();
+    let place = s.place_of(float).unwrap();
+    s.page_mut().zoom = true;
+    assert_eq!(
+        s.dock(place, float, rect(), true),
+        Err(super::floats::DockRefusal::FocusMode)
+    );
+    s.page_mut().zoom = false;
+    assert_eq!(s.dock(place, float, rect(), true), Ok(()));
+    let page = s.page();
+    assert_eq!(page.tree.leaf_ids(), [agent, float]);
+    assert_eq!(page.focus, float);
+    assert!(!page.is_float(float));
+    let record = page.terminals[&float].record.as_ref().unwrap();
+    assert!(record.outlives_parent && record.parent == Some(1));
+    assert_eq!(
+        s.dock(place, float, rect(), true),
+        Err(super::floats::DockRefusal::NotFloat)
+    );
+    assert_eq!(s.workspaces_of(None)[0].tabs[0].floats.len(), 1);
+}
+
+#[test]
+fn a_float_closes_once_no_agent_runs_at_or_above_its_parent() {
+    let (mut s, agent, float) = agent_shell();
+    assert!(
+        s.floats_without_agents(
+            Ending::Agent(&(None, 1)),
+            |pane| pane == agent,
+            &keyed(&s, |_| None)
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        s.floats_without_agents(Ending::Agent(&(None, 1)), |_| false, &keyed(&s, |_| None)),
+        [float]
+    );
+    let elsewhere = std::collections::HashSet::from([(None, 9)]);
+    assert!(
+        s.floats_without_agents(Ending::Closed(&elsewhere), |_| false, &keyed(&s, |_| None))
+            .is_empty()
+    );
+    let parent = std::collections::HashSet::from([(None, 1)]);
+    assert_eq!(
+        s.floats_without_agents(Ending::Closed(&parent), |_| false, &keyed(&s, |_| None)),
+        [float]
+    );
+    s.close_floats(&[float]);
+    assert!(!s.page().terminals.contains_key(&float));
+    assert_eq!(s.workspaces_of(None)[0].tabs[0].floats.len(), 1);
+}
+
+#[test]
+fn a_float_keeps_an_agent_that_cleared_its_status_and_closes_once_it_exits() {
+    let (mut s, agent, float) = agent_shell();
+    let mut live = super::lineage::LiveAgents::default();
+    live.reported(agent);
+    let unrelated = std::collections::HashSet::from([(None, 9)]);
+    assert!(
+        s.floats_without_agents(
+            Ending::Closed(&unrelated),
+            |pane| live.runs(pane),
+            &keyed(&s, |_| None)
+        )
+        .is_empty()
+    );
+    assert!(live.exited(agent) && !live.exited(agent));
+    let gone = s.floats_without_agents(
+        Ending::Agent(&(None, 1)),
+        |pane| live.runs(pane),
+        &keyed(&s, |_| None),
+    );
+    assert_eq!(gone, [float]);
+    s.close_floats(&gone);
+    assert!(!s.page().terminals.contains_key(&float));
+}
+
+#[test]
+fn a_tab_that_never_showed_finds_its_floats_parent_by_the_labels_of_their_terminals() {
+    let s = Shell::load(
+        LayoutDocument {
+            workspaces: vec![agent_tab()],
+            core: None,
+        },
+        "/work".into(),
+    );
+    let (agent, float) = (s.pane_at("t1").unwrap(), s.pane_at("t2").unwrap());
+    let ended = Ending::Agent(&(None, 1));
+    assert!(
+        s.floats_without_agents(ended, |_| false, &keyed(&s, |_| None))
+            .is_empty()
+    );
+    let labels = labeled(&[("t1", 1), ("t2", 2)]);
+    assert_eq!(keyed(&s, &labels).get(agent), Some(&(None, 1)));
+    assert_eq!(
+        s.floats_without_agents(ended, |_| false, &keyed(&s, &labels)),
+        [float]
+    );
+}
+
+fn keyed(s: &Shell, label: impl Fn(&str) -> Option<i64>) -> LineageKeys {
+    let mut keys = LineageKeys::default();
+    keys.refresh(s, label);
+    keys
+}
+
+fn labeled(pairs: &[(&str, i64)]) -> impl Fn(&str) -> Option<i64> {
+    let labels: std::collections::HashMap<String, i64> = pairs
+        .iter()
+        .map(|(address, label)| (address.to_string(), *label))
+        .collect();
+    move |address| labels.get(address).copied()
+}
+
+fn shared_label_shell() -> (Shell, i64, i64, i64) {
+    let mac = workspace(
+        serde_json::json!({"key": "00000000-0000-0000-0000-0000000000C2", "folder": "/mac",
+        "configured": false, "tabs": [{"key": "00000000-0000-0000-0000-0000000000D2", "drawers": {}, "floats": [],
+            "panes": {"leaf": {"terminal": "t9", "cwd": "/mac"}}}]}),
+    );
+    let s = Shell::load(
+        LayoutDocument {
+            workspaces: vec![agent_tab(), mac],
+            core: None,
+        },
+        "/work".into(),
+    );
+    let (agent, float, mac) = (
+        s.pane_at("t1").unwrap(),
+        s.pane_at("t2").unwrap(),
+        s.pane_at("t9").unwrap(),
+    );
+    (s, agent, float, mac)
+}
+
+fn set_token(s: &mut Shell, pane: i64, token: i64) {
+    let pages = s
+        .spaces
+        .iter_mut()
+        .flat_map(|space| space.pages.values_mut());
+    for page in pages {
+        if let Some(terminal) = page.terminals.get_mut(&pane) {
+            terminal.pane = Some(token)
+        }
+    }
+}
+
+#[test]
+fn after_a_restart_a_mac_pane_mounting_first_on_the_same_label_never_closes_the_float_of_the_agent_still_running()
+ {
+    let (mut s, agent, float, mac) = shared_label_shell();
+    let labels = labeled(&[("t1", 1), ("t2", 2), ("t9", 1)]);
+    set_token(&mut s, mac, 1);
+    set_token(&mut s, agent, 5);
+    let keys = keyed(&s, &labels);
+    assert_eq!(keys.get(agent), keys.get(mac));
+    let ended = Ending::Agent(&(None, 1));
+    assert!(
+        s.floats_without_agents(ended, |pane| pane == agent, &keyed(&s, &labels))
+            .is_empty()
+    );
+    let mut keys = keys;
+    s.spaces.retain(|space| space.workspace.folder != "/mac");
+    assert!(keys.settle(&s, &labels).is_empty());
+    assert_eq!(
+        s.floats_without_agents(ended, |_| false, &keyed(&s, &labels)),
+        [float]
+    );
+}
+
+#[test]
+fn a_float_stays_while_either_pane_on_its_parents_key_runs_an_agent_and_while_their_parents_disagree()
+ {
+    let (mut s, agent, float, mac) = shared_label_shell();
+    let nested = s.ids.next();
+    let record = zenterm_core::layout::Record {
+        name: None,
+        parent: Some(2),
+        outlives_parent: false,
+    };
+    let helper = zenterm_core::layout::Terminal {
+        record: Some(record),
+        pane: Some(3),
+        ..super::state::terminal("/work")
+    };
+    s.page_mut().add_float(nested, helper);
+    let shared = labeled(&[("t1", 1), ("t2", 2), ("t9", 1)]);
+    let ended = Ending::Agent(&(None, 1));
+    assert!(
+        s.floats_without_agents(ended, |pane| pane == mac, &keyed(&s, &shared))
+            .is_empty()
+    );
+    assert_eq!(
+        s.floats_without_agents(ended, |_| false, &keyed(&s, &shared))
+            .len(),
+        2
+    );
+    let disagreeing = labeled(&[("t1", 1), ("t2", 2), ("t9", 2)]);
+    let below = Ending::Agent(&(None, 2));
+    let gone = s.floats_without_agents(below, |pane| pane == agent, &keyed(&s, &disagreeing));
+    assert!(gone.is_empty(), "{gone:?} under {float}");
+}
+
+fn peer_tab(machine: &str) -> Workspace {
+    workspace(
+        serde_json::json!({"key": "00000000-0000-0000-0000-0000000000E1", "folder": "/peer",
+        "configured": true, "tabs": [{"key": "00000000-0000-0000-0000-0000000000F1", "drawers": {},
+            "panes": {"leaf": {"terminal": format!("{machine}/t1"), "cwd": "/peer"}},
+            "floats": [{"pane": {"terminal": format!("{machine}/t2"), "cwd": "/peer",
+                "record": {"name": "dev", "parent": 1, "outlivesParent": false}}}]}]}),
+    )
+}
+
+fn server_says(
+    reports: &mut super::terminals::TerminalReports,
+    seen: &mut u64,
+    event: serde_json::Value,
+) {
+    let event = match event.get("terminals") {
+        Some(_) => zenterm_server_client::ServerEvent::Snapshot(event),
+        None => zenterm_server_client::ServerEvent::Event(serde_json::json!({"jsonrpc": "2.0",
+            "method": "event", "params": event})),
+    };
+    reports.apply(super::terminals::read(&event, seen));
+}
+
+fn peer_agent_never_shown() -> (Shell, super::terminals::TerminalReports, u64, LineageKeys) {
+    let mut s = shell();
+    s.reconcile(Some(air()), vec![peer_tab("air")]);
+    let mut reports = super::terminals::TerminalReports::default();
+    let mut seen = 0;
+    server_says(
+        &mut reports,
+        &mut seen,
+        serde_json::json!({"seq": 1, "terminals": [
+        {"address": "air/t1", "state": "live", "labels": {"zen.pane": "1"}},
+        {"address": "air/t2", "state": "live", "labels": {"zen.pane": "2"}}]}),
+    );
+    let mut keys = LineageKeys::default();
+    assert!(keys.settle(&s, |a| reports.label(a)).is_empty());
+    (s, reports, seen, keys)
+}
+
+#[test]
+fn a_machine_renamed_while_its_agents_tab_never_showed_closes_no_float_across_the_render_before_its_new_layout()
+ {
+    let (mut s, mut reports, mut seen, mut keys) = peer_agent_never_shown();
+    for (seq, address) in [(2, "air/t1"), (3, "air/t2")] {
+        let removed =
+            serde_json::json!({"seq": seq, "terminal": address, "type": "removed", "data": {}});
+        server_says(&mut reports, &mut seen, removed);
+    }
+    let closing = keys.settle(&s, |a| reports.label(a));
+    assert!(closing.is_empty(), "{closing:?}");
+    for (seq, address, label) in [(4, "book/t1", "1"), (5, "book/t2", "2")] {
+        let created = serde_json::json!({"seq": seq, "terminal": address, "type": "created",
+            "data": {"labels": {"zen.pane": label}}});
+        server_says(&mut reports, &mut seen, created);
+    }
+    let book = Machine {
+        id: "core-air".into(),
+        name: "book".into(),
+    };
+    s.reconcile(Some(book), vec![peer_tab("book")]);
+    let closing = keys.settle(&s, |a| reports.label(a));
+    keys.refresh(&s, |a| reports.label(a));
+    assert!(keys.uncarried(closing).is_empty());
+    let float = s.pane_at("book/t2").unwrap();
+    let ended = Ending::Agent(&(Some("core-air".into()), 1));
+    assert_eq!(s.floats_without_agents(ended, |_| false, &keys), [float]);
+}
+
+#[test]
+fn a_closing_key_a_pane_carries_again_by_the_time_the_close_runs_closes_nothing() {
+    let (mut s, mut reports, mut seen, mut keys) = peer_agent_never_shown();
+    s.reconcile(Some(air()), vec![]);
+    let closing = keys.settle(&s, |a| reports.label(a));
+    assert!(closing.contains(&(Some("core-air".into()), 1)));
+    s.reconcile(Some(air()), vec![peer_tab("book")]);
+    let created = serde_json::json!({"seq": 9, "terminal": "book/t1", "type": "created",
+        "data": {"labels": {"zen.pane": "1"}}});
+    server_says(&mut reports, &mut seen, created);
+    keys.refresh(&s, |a| reports.label(a));
+    assert!(
+        !keys
+            .uncarried(closing)
+            .contains(&(Some("core-air".into()), 1))
+    );
+}
+
+#[test]
+fn a_snapshot_that_leaves_out_a_machines_terminals_while_its_panes_show_closes_no_float_and_an_exit_then_finds_it()
+ {
+    let (s, mut reports, mut seen, mut keys) = peer_agent_never_shown();
+    server_says(
+        &mut reports,
+        &mut seen,
+        serde_json::json!({"seq": 7, "terminals": []}),
+    );
+    assert_eq!(reports.label("air/t1"), None);
+    assert!(keys.settle(&s, |a| reports.label(a)).is_empty());
+    let (agent, float) = (s.pane_at("air/t1").unwrap(), s.pane_at("air/t2").unwrap());
+    let ended = keys.get(agent).cloned().unwrap();
+    assert_eq!(ended, (Some("core-air".into()), 1));
+    assert_eq!(
+        s.floats_without_agents(Ending::Agent(&ended), |_| false, &keys),
+        [float]
+    );
 }

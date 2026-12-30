@@ -1,0 +1,197 @@
+// What the window does with the float slot: hiding, docking and closing float panes, and their lifetime.
+
+use super::{
+    brand::{self, Brand},
+    floats::Ending,
+    notify::Notice,
+    split_view::{self, SplitView},
+    state::{Page, Slot},
+    window::Window,
+};
+use gtk4::{Orientation::Vertical, prelude::*};
+use std::rc::Rc;
+use zenterm_core::{commands::CommandId as C, keymap::KeyAction as Action};
+
+// The Mac's `SidebarAgentItem.unnamedProcess`, for a float whose program has set no title.
+const UNNAMED: &str = "process";
+
+impl Window {
+    /// Hides pane `pane` when the float slot of the tab showing holds it.
+    pub fn hide_float(self: &Rc<Self>, pane: i64) {
+        let mut shell = self.shell.borrow_mut();
+        let page = shell.page_mut();
+        if page.floating != Some(pane) {
+            return;
+        }
+        page.hide(pane);
+        drop(shell);
+        self.refresh()
+    }
+
+    /// Hides whatever the float slot of the tab showing holds.
+    pub fn hide_floating(self: &Rc<Self>) {
+        let floating = self.shell.borrow().page().floating;
+        if let Some(pane) = floating {
+            self.hide_float(pane)
+        }
+    }
+
+    /// An Agents row's click: hides the float it shows, else jumps to its pane.
+    pub fn toggle_row(self: &Rc<Self>, pane: i64) {
+        let shell = self.shell.borrow();
+        let shown = shell.page().is_float(pane) && shell.page().floating == Some(pane);
+        drop(shell);
+        if shown {
+            self.hide_float(pane)
+        } else {
+            self.reveal(pane)
+        }
+    }
+
+    /// The Dock button: turns float pane `pane` into a tiled pane of its tab.
+    pub fn dock(self: &Rc<Self>, pane: i64) {
+        if self.host.dock(pane) {
+            return;
+        }
+        let rect = self.rect();
+        let mut shell = self.shell.borrow_mut();
+        let Some(place) = shell.place_of(pane) else {
+            return;
+        };
+        let refused = shell.dock(place, pane, rect, true).err();
+        drop(shell);
+        self.refresh();
+        if let Some(refusal) = refused {
+            self.dock_refused(refusal.message())
+        }
+    }
+
+    /// Tells the user the Dock button did not dock, as the Mac's Dock Float toast does, until Linux has toasts.
+    pub fn dock_refused(&self, message: String) {
+        self.notifier.notify(&Notice {
+            pane: None,
+            summary: "Dock Float".into(),
+            body: message,
+        })
+    }
+
+    /// The header's close: a float pane's ends its program, and any other pane's runs Close Pane.
+    pub(super) fn close_from_header(self: &Rc<Self>, pane: i64) {
+        let float = self.shell.borrow().page().is_float(pane);
+        if !float {
+            return self.pane_action(pane, Action::Command(C::ClosePane));
+        }
+        self.shell.borrow_mut().close_floats(&[pane]);
+        self.refresh()
+    }
+
+    /// The program at `address` left the front: when an agent ran in its pane, closes the floats it leaves with no
+    /// agent above.
+    pub fn program_exited(self: &Rc<Self>, address: &str) {
+        let pane = self.shell.borrow().pane_at(address);
+        let Some(pane) = pane.filter(|&pane| self.live_agents.borrow_mut().exited(pane)) else {
+            return;
+        };
+        self.lineage_keys
+            .borrow_mut()
+            .refresh(&self.shell.borrow(), |a| self.label(a));
+        let ended = self.lineage_keys.borrow().get(pane).cloned();
+        if let Some(ended) = ended {
+            self.close_floats_without_agents(Ending::Agent(&ended))
+        }
+    }
+
+    /// The `zen.pane` label zen-server reports for the terminal at `address`.
+    pub(super) fn label(&self, address: &str) -> Option<i64> {
+        self.terminals.borrow().label(address)
+    }
+
+    /// Closes the floats under the panes that left the shell with the last render, once no open pane carries their key.
+    pub(super) fn close_floats_under_closed_panes(self: &Rc<Self>) {
+        let closing = self
+            .lineage_keys
+            .borrow_mut()
+            .settle(&self.shell.borrow(), |a| self.label(a));
+        if !closing.is_empty() {
+            let ui = self.clone();
+            gtk4::glib::idle_add_local_once(move || {
+                ui.close_floats_without_agents(Ending::Closed(&closing))
+            });
+        }
+    }
+
+    /// Closes each float pane `ending` leaves with no agent at or above its parent.
+    pub fn close_floats_without_agents(self: &Rc<Self>, ending: Ending) {
+        let Ok(shell) = self.shell.try_borrow() else {
+            return;
+        };
+        let mut keys = self.lineage_keys.borrow_mut();
+        keys.refresh(&shell, |a| self.label(a));
+        let still_closed = match ending {
+            Ending::Closed(closing) => Some(keys.uncarried(closing.clone())),
+            Ending::Agent(_) => None,
+        };
+        let ending = still_closed.as_ref().map_or(ending, Ending::Closed);
+        let attention = self.attention.borrow();
+        let live = self.live_agents.borrow();
+        let runs = |pane| live.runs(pane) || attention.report(pane).is_some();
+        let gone = shell.floats_without_agents(ending, runs, &keys);
+        drop((live, attention, keys, shell));
+        if gone.is_empty() {
+            return;
+        }
+        self.shell.borrow_mut().close_floats(&gone);
+        self.refresh()
+    }
+
+    /// The brand and title a float pane's Agents row shows: its program's, as its header reads them.
+    pub(super) fn float_row(&self, pane: i64) -> (Brand, Option<String>) {
+        let views = self.views.borrow();
+        let mut panes = views.values().filter_map(|view| view.panes.get(&pane));
+        let shown = panes.next();
+        let address = self.shell.borrow().place_of(pane).and_then(|(space, tab)| {
+            let shell = self.shell.borrow();
+            shell.spaces[space].pages[&tab].terminals[&pane]
+                .terminal
+                .clone()
+        });
+        let reported = address.and_then(|a| Some(self.terminals.borrow().get(&a)?.title.clone()));
+        let title = reported
+            .or_else(|| shown.map(|view| view.title()))
+            .filter(|t| !t.is_empty());
+        let brand = shown.map_or(brand::SHELL, |view| view.brand(None));
+        (brand, Some(title.unwrap_or_else(|| UNNAMED.to_string())))
+    }
+
+    /// Sizes the hidden float-slot panes of the tab showing to its view's size now.
+    pub(super) fn size_unshown_now(&self) {
+        let shell = self.shell.borrow();
+        let views = self.views.borrow();
+        if let Some(view) = views.get(&shell.space().active()) {
+            self.size_unshown(shell.page(), view)
+        }
+    }
+
+    /// Sizes each hidden pane of the float slot to the card it will show on, so its terminal runs at that size.
+    pub(super) fn size_unshown(&self, page: &Page, view: &SplitView) {
+        let size = view.size();
+        if size.width < 1. || size.height < 1. {
+            return;
+        }
+        let card = split_view::float_card(size);
+        let scratch = page.panels[Slot::Scratch as usize];
+        for id in page.float_panes().chain(scratch) {
+            let Some(pane) = view.panes.get(&id).filter(|_| !page.visible(id)) else {
+                continue;
+            };
+            let width = card.width.round() as i32;
+            let header = if pane.header.is_visible() {
+                pane.header.measure(Vertical, width).1
+            } else {
+                0
+            };
+            let height = card.height.round() as i32 - header;
+            self.host.attach_unshown(id, width, height)
+        }
+    }
+}

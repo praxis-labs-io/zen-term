@@ -95,6 +95,8 @@ struct Inner {
     display: RefCell<ViewerDisplay>,
     focused: Cell<Option<bool>>,
     restyle: RefCell<Option<SurfaceConfig>>,
+    // The logical size the widget will show at, while it has no allocation of its own.
+    unshown: Cell<Option<(i32, i32)>>,
     events: Box<dyn Fn(HostEvent)>,
 }
 
@@ -148,7 +150,16 @@ impl Inner {
             });
             self.widget.apply_config(config);
         }
-        let fit = self.widget.fit_grid().map_or(Grid::default(), |fit| Grid {
+        let unshown = || {
+            let (width, height) = self.unshown.get()?;
+            self.widget.fit_grid_unallocated(width, height)
+        };
+        let fit = if self.widget.is_mapped() {
+            self.widget.fit_grid().or_else(unshown)
+        } else {
+            unshown().or_else(|| self.widget.fit_grid())
+        };
+        let fit = fit.map_or(Grid::default(), |fit| Grid {
             columns: fit.0,
             rows: fit.1,
         });
@@ -318,6 +329,7 @@ impl TerminalHost {
             display: RefCell::new(display(config)),
             focused: Cell::new(None),
             restyle: RefCell::default(),
+            unshown: Cell::new(None),
             events: Box::new(events),
         });
         HOSTS.with_borrow_mut(|hosts| hosts.insert(id, Rc::downgrade(&inner)));
@@ -345,6 +357,15 @@ impl TerminalHost {
     /// Gives a pending host its terminal, which it attaches at its next layout.
     pub fn bind(&self, address: &str) {
         self.inner.address.replace(Some(address.to_string()));
+        on_gtk_thread(self.inner.id, |host| host.layout());
+    }
+
+    /// Fits a widget that shows nowhere to `width` by `height` logical pixels and attaches it at that grid, unshown,
+    /// so the server keeps its size until it shows. Its first allocation takes over.
+    pub fn attach_unshown(&self, width: i32, height: i32) {
+        if self.inner.unshown.replace(Some((width, height))) == Some((width, height)) {
+            return;
+        }
         on_gtk_thread(self.inner.id, |host| host.layout());
     }
 
