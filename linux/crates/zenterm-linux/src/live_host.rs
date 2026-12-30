@@ -316,7 +316,9 @@ impl Inner {
         };
         shell.list_machines(machines);
         drop(shell);
-        ui.refresh();
+        if !ui.renaming() {
+            ui.refresh();
+        }
     }
 
     fn start(self: &Rc<Self>, id: i64, token: i64, cwd: Option<String>) {

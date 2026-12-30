@@ -933,6 +933,10 @@ impl Window {
             p.widget.grab_focus();
         }
     }
+    /// Whether a rename field is open, which a redraw would close.
+    pub fn renaming(&self) -> bool {
+        self.renaming.borrow().is_some()
+    }
     pub fn refresh(self: &Rc<Self>) {
         match self.render() {
             Ok(()) => self.grab(),
