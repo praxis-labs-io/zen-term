@@ -197,7 +197,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} button:disabled, .{scope} image:disabled {{color:{faint};-gtk-icon-filter:none;}}
 .{scope} button:disabled {{background:{rest};}}
 .{scope} button.icon:disabled {{background:none;}}
-.{scope} tooltip {{background:{overlay};color:{normal};box-shadow:{overlay_shadow};border:{border}px solid {line};border-radius:{radius}px;background-clip:border-box;padding:{s4}px;font-size:{caption}px;font-weight:{tip_weight};}}
+.{scope} tooltip {{background:{overlay};color:{normal};box-shadow:none;border:{border}px solid {line};border-radius:{radius}px;background-clip:border-box;padding:{s4}px;font-size:{caption}px;font-weight:{tip_weight};}}
 .{scope} tooltip > box > label, .{scope} tooltip label.tip {{padding:0 {s6}px;}}
 .{scope} popover contents {{background:{overlay};color:{normal};box-shadow:{overlay_shadow};border:{border}px solid {line};border-radius:{surface}px;padding:{s4}px;}}
 .{scope} popover button {{color:{normal};min-height:{control}px;}}
@@ -325,6 +325,14 @@ fn both_palettes_drive_the_sheet() {
         ] {
             assert!(css.contains(&color), "{color}")
         }
+    }
+}
+
+#[test]
+fn a_tooltip_draws_no_shadow_since_gtk_clips_one_to_its_card() {
+    for (_, css) in sheets() {
+        let rule = css.lines().find(|l| l.starts_with(".zen tooltip {")).unwrap();
+        assert!(rule.contains("box-shadow:none;"), "{rule}");
     }
 }
 
