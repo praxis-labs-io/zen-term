@@ -950,7 +950,7 @@ mod tests {
         );
         let lines = ["toggle_command_palette=super+alt+space", "rename_tab=none"]
             .map(|line| KeybindLine::parse(line).unwrap());
-        let rebound = defaults.assemble(&lines, &[]).keymap;
+        let rebound = defaults.assemble(&[], &lines).keymap;
         assert_eq!(shortcut(&rebound, &palette), "Alt+Super+Space");
         assert_eq!(shortcut(&rebound, &KeyAction::Command(C::RenameTab)), "");
         let mut s = shell();

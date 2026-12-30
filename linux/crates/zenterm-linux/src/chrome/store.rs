@@ -22,7 +22,8 @@ pub fn settings(paths: &XdgPaths) -> io::Result<(GeneralConfig, TerminalTheme)> 
         Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
         result => result?,
     };
-    let parsed = GeneralConfig::parse(&text, &GeneralConfig::default());
+    let home = gtk4::glib::home_dir();
+    let parsed = GeneralConfig::parse(&text, &GeneralConfig::default(), &home.to_string_lossy());
     for diagnostic in parsed.diagnostics {
         eprintln!("config: {diagnostic:?}");
     }

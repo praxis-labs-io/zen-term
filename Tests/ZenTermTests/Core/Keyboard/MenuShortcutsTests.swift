@@ -135,7 +135,7 @@ final class MenuShortcutsTests: XCTestCase {
 
     func test_aFloatKeyOnAMenuChordIsDroppedAndReportedAgainstTheFloat() {
         let float = ToolFloat(
-            id: "notes", order: 0, title: "Notes", icon: ToolFloatParser.defaultIcon, command: "ls",
+            id: "notes", order: 0, title: "Notes", icon: ToolFloatConfig.defaultIcon, command: "ls",
             dir: nil, widthFraction: 0.85, heightFraction: 0.85, requiresGitRepo: false,
             persist: .ephemeral, toggle: Chord(command: true, key: "q"))
 
@@ -157,7 +157,7 @@ final class MenuShortcutsTests: XCTestCase {
 
     func test_aRefusedFloatKeyReadsAsASentence() throws {
         let float = ToolFloat(
-            id: "notes", order: 0, title: "Notes", icon: ToolFloatParser.defaultIcon, command: "ls",
+            id: "notes", order: 0, title: "Notes", icon: ToolFloatConfig.defaultIcon, command: "ls",
             dir: nil, widthFraction: 0.85, heightFraction: 0.85, requiresGitRepo: false,
             persist: .ephemeral, toggle: Chord(command: true, key: "q"))
 
@@ -173,7 +173,7 @@ final class MenuShortcutsTests: XCTestCase {
 
     func test_aFloatWithARefusedKeyIsStillConfigured() {
         let float = ToolFloat(
-            id: "notes", order: 0, title: "Notes", icon: ToolFloatParser.defaultIcon, command: "ls",
+            id: "notes", order: 0, title: "Notes", icon: ToolFloatConfig.defaultIcon, command: "ls",
             dir: nil, widthFraction: 0.85, heightFraction: 0.85, requiresGitRepo: false,
             persist: .ephemeral, toggle: Chord(command: true, key: "q"))
 

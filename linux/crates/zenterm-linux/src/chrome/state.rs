@@ -722,7 +722,7 @@ impl Shell {
     }
     pub fn configure(&mut self, config: GeneralConfig, theme: TerminalTheme) {
         self.theme = chrome_theme(&config, &theme);
-        self.keymap = config.keymap(&[]).keymap;
+        self.keymap = config.keymap().keymap;
         self.config = config;
         let gap = self.gap();
         for page in self.spaces.iter_mut().flat_map(|s| s.pages.values_mut()) {
