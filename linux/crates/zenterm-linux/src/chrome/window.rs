@@ -1275,17 +1275,22 @@ impl Window {
                 self.refresh()
             }
             Effect::ToolFloat(id) => self.toggle_tool(&id),
-            Effect::Host(action) if self.shown_tool().is_some() => {
-                if let Some((pane, widget)) = self.shown_tool() {
-                    self.host.action(pane, &widget, action)
-                }
-            }
             Effect::Host(action) => {
-                let s = self.shell.borrow();
-                let id = s.page().focus;
-                let views = self.views.borrow();
-                self.host
-                    .action(id, &views[&s.space().active()].panes[&id].widget, action)
+                let widget = self
+                    .shown_tool()
+                    .map(|(_, widget)| widget)
+                    .unwrap_or_else(|| {
+                        let s = self.shell.borrow();
+                        let id = s.page().focus;
+                        self.views.borrow()[&s.space().active()].panes[&id]
+                            .widget
+                            .clone()
+                    });
+                match action {
+                    Action::CopyToClipboard => _ = widget.copy_selection(),
+                    Action::PasteFromClipboard => _ = widget.paste_clipboard(),
+                    _ => eprintln!("No terminal host for {}", action.token()),
+                }
             }
             Effect::Window(cmd) => match cmd {
                 C::CloseWindow => self.window().close(),
@@ -1313,7 +1318,8 @@ impl Window {
             if palette::key(&ui, key, flags) {
                 return glib::Propagation::Stop;
             }
-            let editing = RootExt::focus(&ui.window()).is_some_and(|w| w.is::<gtk4::Editable>());
+            let field = RootExt::focus(&ui.window()).filter(|w| w.is::<gtk4::Editable>());
+            let editing = field.is_some();
             let listed = ui.rows.borrow().len() + ui.agent_rows.borrow().len() > 0;
             let in_sidebar = ui.shell.borrow().sidebar_cursor.is_some() && listed && !editing;
             let action = lookup(keys, code, flags, &ui.shell.borrow().keymap);
@@ -1327,11 +1333,16 @@ impl Window {
             let Some(action) = action else {
                 return glib::Propagation::Proceed;
             };
-            if ui.palette.kind().is_some() && !palette::passes(&action) {
-                return glib::Propagation::Proceed;
+            let field_action = match action {
+                Action::CopyToClipboard => Some("clipboard.copy"),
+                Action::PasteFromClipboard => Some("clipboard.paste"),
+                _ => None,
+            };
+            if let (Some(field), Some(name)) = (&field, field_action) {
+                _ = field.activate_action(name, None);
+                return glib::Propagation::Stop;
             }
-            let clipboard = matches!(action, Action::CopyToClipboard | Action::PasteFromClipboard);
-            if clipboard && editing {
+            if ui.palette.kind().is_some() && !palette::passes(&action) {
                 return glib::Propagation::Proceed;
             }
             let rect = ui.rect();

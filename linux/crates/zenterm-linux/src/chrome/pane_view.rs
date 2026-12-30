@@ -30,7 +30,6 @@ pub trait PaneHost {
         title: Box<dyn Fn(&str)>,
         status: Box<dyn Fn(Update)>,
     ) -> Result<GhosttyWidget, String>;
-    fn action(&self, id: i64, widget: &GhosttyWidget, action: KeyAction);
     /// Runs after each render with the shell it drew, so the host can let go of panes it no longer shows.
     fn rendered(&self, _shell: &Shell) {}
     /// Runs when the shell's layout changed with nothing to draw, as when a pane's folder follows its terminal.
@@ -92,27 +91,6 @@ impl PaneHost for Preview {
             Box::new(ignored),
             Box::new(|_| ()),
         )
-    }
-    fn action(&self, _: i64, widget: &GhosttyWidget, action: KeyAction) {
-        match action {
-            KeyAction::CopyToClipboard => {
-                if let Some(text) = widget.read_screen_text() {
-                    widget.clipboard().set_text(&text)
-                }
-            }
-            KeyAction::PasteFromClipboard => {
-                let weak = widget.downgrade();
-                widget.clipboard().read_text_async(
-                    None::<&gtk4::gio::Cancellable>,
-                    move |result| {
-                        if let (Some(widget), Ok(Some(text))) = (weak.upgrade(), result) {
-                            widget.feed_output(text.as_bytes())
-                        }
-                    },
-                );
-            }
-            _ => eprintln!("No terminal host for {}", action.token()),
-        }
     }
 }
 
