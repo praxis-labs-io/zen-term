@@ -49,9 +49,10 @@ impl<'a> Names<'a> {
             .as_deref()
             .and_then(|address| self.reports.get(address));
         let foreground = reported.and_then(|r| r.foreground.as_ref());
-        let live_cwd = foreground
-            .map(|f| f.cwd.as_str())
-            .filter(|cwd| !cwd.is_empty());
+        let live_cwd = terminal
+            .terminal
+            .as_deref()
+            .and_then(|address| self.reports.folder(address));
         let agent = self.attention.report(pane).map(|report| Agent {
             name: &report.app,
             app: &report.app,

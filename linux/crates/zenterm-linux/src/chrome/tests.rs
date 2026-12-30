@@ -5,6 +5,7 @@ use super::{
     split_view,
     state::{Effect, Machine, Reconciled, Shell, Slot},
     store::{LayoutStore, LocalStore, settings},
+    terminals::{self, TerminalReports},
 };
 use std::fs;
 use zenterm_core::{
@@ -49,8 +50,8 @@ fn workspaces_keep_their_tabs_and_selection() {
     let first = s.space().active();
     run(&mut s, C::NewTab);
     let second = s.space().active();
-    s.rename(false, "  build ");
-    s.rename(true, "  core ");
+    s.rename(false, "  build ").unwrap();
+    s.rename(true, "  core ").unwrap();
     run(&mut s, C::MoveTabLeft);
     assert_eq!(s.space().tabs.order(), &[second, first]);
     assert_eq!(s.space().active(), second);
@@ -202,6 +203,41 @@ fn drawers_and_scratch_hide_without_closing_and_zoom_is_local() {
         assert!(!s.page().terminals.contains_key(&id));
         assert_eq!(s.page().focus, main)
     }
+}
+
+fn moved_to(s: &mut Shell, address: &str, folder: &str) {
+    let pane = s.page().focus;
+    s.page_mut().terminals.get_mut(&pane).unwrap().terminal = Some(address.into());
+    let event = zenterm_server_client::ServerEvent::Event(serde_json::json!({"jsonrpc": "2.0",
+        "method": "event", "params": {"seq": 1, "terminal": address, "type": "foreground",
+        "data": {"name": "zsh", "argv": ["-zsh"], "cwd": folder, "shell": true}}}));
+    let mut reports = TerminalReports::default();
+    reports.apply(terminals::read(&event, &mut 0));
+    assert!(terminals::follow_folders(s, &reports));
+}
+fn focused_folder(s: &Shell) -> Option<&str> {
+    s.page().terminals[&s.page().focus].cwd.as_deref()
+}
+
+#[test]
+fn a_split_drawer_and_scratch_open_in_the_folder_the_focused_pane_moved_to() {
+    let mut s = shell();
+    moved_to(&mut s, "t1", "/work/api");
+    run(&mut s, C::SplitVertical);
+    assert_eq!(focused_folder(&s), Some("/work/api"));
+    shortcut(&mut s, "ctrl+shift+b");
+    assert_eq!(s.page().slot(s.page().focus), Some(Slot::Bottom));
+    assert_eq!(focused_folder(&s), Some("/work/api"));
+    moved_to(&mut s, "t2", "/tmp/logs");
+    shortcut(&mut s, "ctrl+shift+\\");
+    assert_eq!(
+        focused_folder(&s),
+        Some("/tmp/logs"),
+        "a focused drawer leads"
+    );
+    shortcut(&mut s, "ctrl+shift+;");
+    assert_eq!(s.page().slot(s.page().focus), Some(Slot::Scratch));
+    assert_eq!(focused_folder(&s), Some("/tmp/logs"));
 }
 
 #[test]
@@ -398,9 +434,9 @@ fn layout_merges_independent_edits_and_refuses_to_overwrite_damage() {
     let base = store.save(&empty, &s.snapshot()).unwrap();
     let mut other = Shell::load(store.load().unwrap(), "/work".into());
     assert_eq!(other.snapshot(), s.snapshot());
-    other.rename(false, "remote");
+    other.rename(false, "remote").unwrap();
     store.save(&base, &other.snapshot()).unwrap();
-    s.rename(false, "local");
+    s.rename(false, "local").unwrap();
     let merged = store.save(&base, &s.snapshot()).unwrap();
     assert_eq!(store.load().unwrap(), merged);
     let tabs = &merged.workspaces[0].tabs;

@@ -112,14 +112,14 @@ fn a_given_name_stays_and_clearing_it_brings_the_live_name_back_without_writing_
     let mut reports = TerminalReports::default();
     reports.apply(vec![reported("cargo build", "/srv/web")]);
     shell.selected = 1;
-    shell.rename(false, "build");
-    shell.rename(true, "site");
+    shell.rename(false, "build").unwrap();
+    shell.rename(true, "site").unwrap();
     assert_eq!(
         names_of(&shell, &reports, &attention),
         ("build".into(), "site".into())
     );
-    shell.rename(false, "  ");
-    shell.rename(true, "");
+    shell.rename(false, "  ").unwrap();
+    shell.rename(true, "").unwrap();
     assert_eq!(
         names_of(&shell, &reports, &attention),
         ("cargo build".into(), "web".into())

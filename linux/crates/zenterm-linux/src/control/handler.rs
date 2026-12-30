@@ -59,9 +59,9 @@ impl Tokens {
     }
 }
 
-/// The request that starts a pane's terminal: its shell, or `argv`. On this server it carries the variables `zen`
-/// finds the app by and the pane's token. On the machine `on` it carries neither: this app's socket is not there,
-/// and that machine's apps mint their own tokens.
+/// The request that starts a pane's terminal: its shell, or `argv`. It is kept, as the Mac keeps a pane it opens, so
+/// the server restarts the machine's shell there when the terminal is lost. On this server it carries the variables
+/// `zen` finds the app by and the pane's token. On the machine `on` it carries neither.
 pub fn pane_run(
     socket: &str,
     token: i64,
@@ -90,6 +90,7 @@ pub fn pane_run(
         env,
         labels,
         on,
+        keep: true,
         ..RunRequest::default()
     }
 }

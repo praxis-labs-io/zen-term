@@ -1,6 +1,7 @@
 // The sidebar's order: a section per machine, this machine's first, then each machine the server lists, then any
 // machine only a workspace names.
 
+use super::offline_gate::OfflineAction;
 use super::sidebar::MachineFilter;
 use super::state::{Machine, Shell};
 use crate::sync::Reach;
@@ -56,6 +57,8 @@ impl Section {
 pub struct Refusal {
     pub title: String,
     pub message: String,
+    /// The offline machine's id and the change, when the offline gate refused it, which throttle its notice.
+    pub offline: Option<(String, OfflineAction)>,
 }
 
 impl Refusal {
@@ -63,6 +66,7 @@ impl Refusal {
         Self {
             title: "Workspace Not Opened".into(),
             message: format!("Update ZenTerm to open workspaces on {machine}."),
+            offline: None,
         }
     }
 
@@ -70,6 +74,7 @@ impl Refusal {
         Self {
             title: "Workspace Not Opened".into(),
             message: format!("{machine} isn't connected."),
+            offline: None,
         }
     }
 }
@@ -179,17 +184,36 @@ impl Shell {
         }
     }
 
+    /// The home folder of `machine`, `None` being the server this app connects to. `None` for a machine that is
+    /// not listed or lists no home.
+    pub fn home(&self, machine: Option<&str>) -> Option<String> {
+        let Some(id) = machine else {
+            return Some(self.folder.clone());
+        };
+        let listed = self.machines.iter().find(|l| l.machine.id == id)?;
+        listed.home.clone()
+    }
+
+    /// The folder a new tab in workspace `space` starts in, as the Mac's `WorkspaceController.newTabCWD` with its
+    /// default config: a configured workspace's folder, else its machine's home, else its folder while that home
+    /// is unknown.
+    pub fn new_tab_folder(&self, space: usize) -> String {
+        let space = &self.spaces[space];
+        if space.workspace.configured {
+            return space.workspace.folder.clone();
+        }
+        self.home(space.machine.as_ref().map(|machine| machine.id.as_str()))
+            .unwrap_or_else(|| space.workspace.folder.clone())
+    }
+
     /// Opens a workspace on `machine`, in its home folder, and selects it. `None` is the server this app connects
     /// to. A machine that is not connected, or whose layout a newer app wrote, opens nothing.
     pub fn open_workspace(&mut self, machine: Option<&str>) -> Result<(), Refusal> {
         if let Some(refusal) = self.refusal(machine) {
             return Err(refusal);
         }
+        let folder = self.home(machine).unwrap_or_else(|| UNKNOWN_HOME.into());
         let listed = machine.and_then(|id| self.machines.iter().find(|l| l.machine.id == id));
-        let folder = match listed {
-            Some(listed) => listed.home.clone().unwrap_or_else(|| UNKNOWN_HOME.into()),
-            None => self.folder.clone(),
-        };
         let owner = listed.map(|listed| listed.machine.clone());
         let workspace = Workspace {
             key: gtk4::glib::uuid_string_random().parse().unwrap(),
@@ -330,6 +354,36 @@ mod tests {
     }
 
     #[test]
+    fn a_new_tab_opens_in_a_configured_workspaces_folder_else_its_machines_home_else_its_folder() {
+        let at = |folder: &str, configured: bool, name: &str| Workspace {
+            folder: folder.into(),
+            configured,
+            ..workspace(name)
+        };
+        let doc = LayoutDocument {
+            core: None,
+            workspaces: vec![
+                at("/srv/notes", false, "notes"),
+                at("/srv/site", true, "site"),
+            ],
+        };
+        let mut shell = Shell::load(doc, "/work".into());
+        shell.reconcile(Some(machine("air")), vec![at("/srv/film", false, "film")]);
+        shell.reconcile(Some(machine("box")), vec![at("/srv/box", false, "crate")]);
+        shell.list_machines(vec![listed("air", true)]);
+        let mut new_tab_in = |name: &str| {
+            select(&mut shell, name);
+            assert_eq!(run(&mut shell, Action::Command(C::NewTab)), Effect::Render);
+            let page = shell.page();
+            page.terminals[&page.focus].cwd.clone()
+        };
+        assert_eq!(new_tab_in("notes").as_deref(), Some("/work"));
+        assert_eq!(new_tab_in("site").as_deref(), Some("/srv/site"));
+        assert_eq!(new_tab_in("film").as_deref(), Some("/home/air"));
+        assert_eq!(new_tab_in("crate").as_deref(), Some("/srv/box"));
+    }
+
+    #[test]
     fn a_new_workspace_opens_on_the_active_workspaces_machine_in_its_home() {
         let mut shell = shell();
         shell.list_machines(vec![listed("air", true)]);
@@ -406,6 +460,7 @@ mod tests {
             Effect::Refused(Refusal {
                 title: "Workspace Not Opened".into(),
                 message: "book isn't connected.".into(),
+                offline: None,
             })
         );
         assert_eq!(shell.spaces.len(), before);
@@ -429,6 +484,7 @@ mod tests {
             Effect::Refused(Refusal {
                 title: "Workspace Not Opened".into(),
                 message: "Update ZenTerm to open workspaces on book.".into(),
+                offline: None,
             })
         );
         assert_eq!(shell.spaces.len(), before);
@@ -484,6 +540,7 @@ mod tests {
             Effect::Refused(Refusal {
                 title: "Workspace Not Opened".into(),
                 message: "book isn't connected.".into(),
+                offline: None,
             })
         );
     }

@@ -1,5 +1,6 @@
 use crate::chrome::{
     names::Names,
+    offline_gate::OfflineAction,
     state::{Page, Shell, Slot},
 };
 use serde_json::Value;
@@ -242,6 +243,14 @@ impl Scene<'_> {
             space,
             tab,
             pane: self.shell.spaces[space].pages[&tab].focus,
+        }
+    }
+
+    /// Refuses a change to the workspace at `space` while its machine is offline, as the Mac's control verbs do.
+    pub fn refuse_offline(&self, space: usize) -> Result<(), ControlError> {
+        match self.shell.offline_refusal(space, OfflineAction::Move) {
+            Some(refusal) => Err(error(Code::Refused, refusal.message)),
+            None => Ok(()),
         }
     }
 

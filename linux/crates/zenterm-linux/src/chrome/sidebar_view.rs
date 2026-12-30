@@ -320,7 +320,7 @@ impl Window {
             let (brand, titled) = if agent.float {
                 self.float_row(pane)
             } else {
-                (self.brand_of(pane, &agent.app), None)
+                (self.brand_of(pane, Some(&agent.app)), None)
             };
             let name = match &titled {
                 Some(title) if agent.title.is_empty() => title.as_str(),

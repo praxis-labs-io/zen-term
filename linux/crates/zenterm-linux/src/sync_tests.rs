@@ -15,7 +15,7 @@ const ABSENT: Stored = Stored {
 };
 
 #[derive(Default)]
-struct Fake {
+pub(crate) struct Fake {
     held: RefCell<HashMap<Machine, Stored>>,
     writes: RefCell<Vec<Machine>>,
     reads: RefCell<Vec<Machine>>,
@@ -24,7 +24,7 @@ struct Fake {
 }
 
 impl Fake {
-    fn put(&self, machine: Option<&str>, value: &Value) {
+    pub(crate) fn put(&self, machine: Option<&str>, value: &Value) {
         let mut held = self.held.borrow_mut();
         let stored = held.entry(machine.map(str::to_string)).or_insert(ABSENT);
         stored.json = Some(serde_json::to_vec(value).unwrap());
@@ -466,29 +466,57 @@ fn an_edit_whose_write_fails_is_not_replaced_by_a_reread_and_is_written_later() 
 }
 
 #[test]
-fn a_machine_that_leaves_is_hidden_unwritten_and_shown_again_when_it_returns() {
+fn a_machine_that_leaves_keeps_its_workspaces_unwritten_until_it_returns_and_a_removed_one_hides_them()
+ {
     let fake = three_machines();
     let (mut sync, shows) = launched(&fake);
     let mut away = peers();
     away[0].reach = Reach::Offline;
     assert!(sync.machines_changed(away).is_empty());
-    let hidden = sync.settle();
-    assert_eq!(shown(&hidden, &air()).workspaces, None);
-    assert_eq!(keys(&of(&hidden, &desk())), [key(0xD1), key(0xA2)]);
+    assert_eq!(sync.settle(), []);
     let mut theirs = of(&shows, &air());
     theirs[0].tabs[0].name = Some("film".into());
-    sync.edited(&air(), theirs, 1);
+    sync.edited(&air(), theirs.clone(), 1);
+    assert_eq!(sync.settle(), []);
     assert!(fake.written().is_empty());
     assert!(sync.stale().is_empty());
+    let mut meanwhile = air_doc();
+    let added = single(0xA3, "/Users/d/new", "t200");
+    meanwhile["workspaces"].as_array_mut().unwrap().push(added);
+    fake.put(Some(AIR), &meanwhile);
     assert_eq!(sync.machine_changed(AIR, "air", "connected", None), [air()]);
     sync.refresh(&air());
     assert_eq!(fake.written(), [air()]);
-    let back = sync.settle();
-    assert_eq!(of(&back, &air())[0].tabs[0].name.as_deref(), Some("film"));
+    let all = [key(0xA1), key(0xA2), key(0xA3)];
+    assert_eq!(keys(&fake.layout(Some(AIR)).workspaces), all);
+    assert_eq!(keys(&of(&sync.settle(), &air())), all);
+    assert_eq!(
+        fake.layout(Some(AIR)).workspaces[0].tabs[0].name.as_deref(),
+        Some("film")
+    );
     assert!(sync.machine_changed(AIR, "air", "removed", None).is_empty());
     let gone = sync.settle();
     assert_eq!(shown(&gone, &air()).workspaces, None);
+    assert_eq!(keys(&of(&gone, &desk())), [key(0xD1), key(0xA2)]);
     assert_eq!(fake.written(), [air()]);
+}
+
+#[test]
+fn a_machine_away_before_its_first_read_shows_nothing_until_it_returns() {
+    let fake = three_machines();
+    let mut sync = LayoutSync::new(fake.clone(), Some(LINUX.into()));
+    sync.refresh(&None);
+    sync.settle();
+    let mut away = peers();
+    away[0].reach = Reach::Offline;
+    sync.machines_changed(away);
+    sync.refresh(&desk());
+    let first = sync.settle();
+    assert!(first.iter().all(|shown| shown.machine != air()));
+    assert_eq!(keys(&of(&first, &desk())), [key(0xD1), key(0xA2)]);
+    assert_eq!(sync.machine_changed(AIR, "air", "connected", None), [air()]);
+    sync.refresh(&air());
+    assert_eq!(keys(&of(&sync.settle(), &air())), [key(0xA1), key(0xA2)]);
 }
 
 #[test]

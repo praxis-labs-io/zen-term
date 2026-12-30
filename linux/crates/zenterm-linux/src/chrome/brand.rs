@@ -1,6 +1,9 @@
 // The chip a pane's program or agent shows, and a group's in the palette, with its brand colors: ported from `ProcessIcon.swift`.
 
-use zenterm_core::theme::{AccentSlot, Rgb};
+use zenterm_core::{
+    naming,
+    theme::{AccentSlot, Rgb},
+};
 
 /// A program's name, the bundled icon that stands for it, and how its chip paints.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -348,9 +351,6 @@ const PROGRAMS: &[(&[&str], Brand)] = &[
     ),
 ];
 
-// An agent name this short is also an ordinary word, so only the program position of a title may match it.
-const DISTINCT_NAME: usize = 5;
-
 impl Brand {
     /// The icon theme name of the mark.
     pub fn icon(&self) -> String {
@@ -450,12 +450,7 @@ impl Brand {
     /// The brand of the program named `program`: a path's last part, lowercased, with or without its version.
     pub fn of_program(program: &str) -> Option<Brand> {
         let name = program.rsplit('/').next()?.to_lowercase();
-        let unversioned = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
-        let named = |wanted: &str| {
-            let mut table = AGENTS.iter().chain(PROGRAMS);
-            table.find_map(|(names, brand)| names.contains(&wanted).then_some(*brand))
-        };
-        named(&name).or_else(|| named(unversioned))
+        named(&name).or_else(|| named(&naming::without_version(&name)))
     }
 
     /// The chip a tool float's `icon:` draws, as `ProcessIcon.toolFloat`: a picked brand mark in its brand's colors,
@@ -489,30 +484,23 @@ impl Brand {
         known.unwrap_or(UNKNOWN_AGENT)
     }
 
-    /// The brand a pane shows: its agent's when one reports, else the program its title starts with or the agent
-    /// its title names, else the shell's. A title that starts with a path names a folder, not a program, and one
-    /// that starts with a capital is prose, not a command.
-    pub fn of_pane(agent: Option<&str>, title: &str) -> Brand {
-        let lower = title.to_lowercase();
-        let typed = |token: &&str| !token.contains('/') && token.to_lowercase() == *token;
-        let command = title.split_whitespace().next().filter(typed);
-        let program = command.and_then(Self::of_program);
-        let titled = || {
-            let mut words = lower.split(|c: char| !c.is_alphabetic());
-            words.find_map(|word| {
-                let mut agents = AGENTS.iter();
-                agents.find_map(|(names, brand)| {
-                    let distinct = word.len() >= DISTINCT_NAME && names.contains(&word);
-                    distinct.then_some(*brand)
-                })
-            })
+    /// The brand of the program `argv` starts, as the Mac's `ProcessIcon.forCommand`: the script an interpreter runs
+    /// when it has one, else the program, else the shell's.
+    pub fn of_command(argv: &[String]) -> Brand {
+        let Some(program) = argv.first().and_then(|first| naming::program_name(first)) else {
+            return SHELL;
         };
-        match agent {
-            Some(app) if Self::of_agent(app) != UNKNOWN_AGENT => Self::of_agent(app),
-            Some(_) => program.or_else(titled).unwrap_or(UNKNOWN_AGENT),
-            None => program.or_else(titled).unwrap_or(SHELL),
-        }
+        let script = naming::command_name(argv).filter(|name| *name != program);
+        let scripted = script.and_then(|script| named(&script.to_lowercase()));
+        scripted
+            .or_else(|| Self::of_program(&program))
+            .unwrap_or(SHELL)
     }
+}
+
+fn named(wanted: &str) -> Option<Brand> {
+    let mut table = AGENTS.iter().chain(PROGRAMS);
+    table.find_map(|(names, brand)| names.contains(&wanted).then_some(*brand))
 }
 
 #[cfg(test)]
@@ -544,23 +532,17 @@ mod tests {
     }
 
     #[test]
-    fn a_pane_takes_its_agents_brand_then_its_titles_and_else_the_shell() {
-        assert_eq!(Brand::of_pane(Some("claude"), "zsh").name, "Claude Code");
-        assert_eq!(Brand::of_pane(Some("agent"), "codex fix it").name, "Codex");
-        assert_eq!(Brand::of_pane(Some("agent"), "~/work"), UNKNOWN_AGENT);
-        assert_eq!(Brand::of_pane(None, "nvim src/main.rs").name, "Neovim");
-        assert_eq!(Brand::of_pane(None, "✳ Claude Code").name, "Claude Code");
-        assert_eq!(Brand::of_pane(None, "pi notes.md").name, "Pi");
-        assert_eq!(Brand::of_pane(None, "notes on pi"), SHELL);
-        assert_eq!(Brand::of_pane(None, "~/Dev/go"), SHELL);
-        assert_eq!(Brand::of_pane(None, "make test").name, "Build");
-        assert_eq!(Brand::of_pane(None, "Make the tests pass"), SHELL);
-        assert_eq!(
-            Brand::of_pane(Some("agent"), "Watch the logs"),
-            UNKNOWN_AGENT
-        );
-        assert_eq!(Brand::of_pane(None, "drucial@desk:~"), SHELL);
-        assert_eq!(Brand::of_pane(None, ""), SHELL);
+    fn a_command_takes_its_scripts_brand_then_its_programs_and_else_the_shell() {
+        let of = |argv: &[&str]| {
+            Brand::of_command(&argv.iter().map(|a| a.to_string()).collect::<Vec<_>>())
+        };
+        assert_eq!(of(&["nvim", "src/main.rs"]).name, "Neovim");
+        assert_eq!(of(&["/usr/bin/python3.12", "manage.py"]).name, "Python");
+        assert_eq!(of(&["node", "/opt/bin/claude"]).name, "Claude Code");
+        assert_eq!(of(&["-zsh"]), SHELL);
+        assert_eq!(of(&["zsh", "/tmp/claude-1000/run.sh"]), SHELL);
+        assert_eq!(of(&["make", "test"]).name, "Build");
+        assert_eq!(of(&[]), SHELL);
     }
 
     #[test]

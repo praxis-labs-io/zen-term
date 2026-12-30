@@ -240,8 +240,7 @@ impl Window {
 
     /// Shows or hides the config's tool float `id` over the tab in front.
     pub(super) fn toggle_tool(self: &Rc<Self>, id: &str) {
-        let cwd = self.focused_cwd();
-        let step = self.shell.borrow_mut().toggle_tool(id, cwd);
+        let step = self.shell.borrow_mut().toggle_tool(id);
         match step {
             None | Some(Step::Cancelled | Step::Hid(_)) => self.refresh(),
             Some(Step::Opened(opened)) => self.opened(*opened),
@@ -436,14 +435,5 @@ impl Window {
         let pane = self.shell.borrow().tools.shown()?.pane;
         let cards = self.tool_cards.borrow();
         Some((pane, cards.get(&pane)?.widget.clone()))
-    }
-
-    fn focused_cwd(&self) -> Option<String> {
-        let shell = self.shell.borrow();
-        let page = shell.page();
-        let address = page.terminals.get(&page.focus)?.terminal.clone()?;
-        let reports = self.terminals.borrow();
-        let foreground = reports.get(&address)?.foreground.as_ref()?;
-        Some(foreground.cwd.clone()).filter(|cwd| !cwd.is_empty())
     }
 }

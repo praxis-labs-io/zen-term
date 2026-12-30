@@ -1,11 +1,11 @@
 // What the window does with the float slot: hiding, docking and closing float panes, and their lifetime.
 
 use super::{
-    brand::{self, Brand},
+    brand::Brand,
     floats::Ending,
     notify::Notice,
     split_view::{self, SplitView},
-    state::{Page, Slot},
+    state::{Effect, Page, Slot},
     window::Window,
 };
 use gtk4::{Orientation::Vertical, prelude::*};
@@ -80,6 +80,12 @@ impl Window {
         let float = self.shell.borrow().page().is_float(pane);
         if !float {
             return self.pane_action(pane, Action::Command(C::ClosePane));
+        }
+        let space = self.shell.borrow().place_of(pane).map(|(space, _)| space);
+        let gated = super::offline_gate::OfflineAction::CloseFloat;
+        let refused = space.and_then(|space| self.shell.borrow().offline_refusal(space, gated));
+        if let Some(refusal) = refused {
+            return self.apply(Effect::Refused(refusal));
         }
         self.shell.borrow_mut().close_floats(&[pane]);
         self.refresh()
@@ -161,7 +167,8 @@ impl Window {
         let title = reported
             .or_else(|| shown.map(|view| view.title()))
             .filter(|t| !t.is_empty());
-        let brand = shown.map_or(brand::SHELL, |view| view.brand(None));
+        let agent = self.attention.borrow().report(pane).map(|r| r.app.clone());
+        let brand = self.brand_of(pane, agent.as_deref());
         (brand, Some(title.unwrap_or_else(|| UNNAMED.to_string())))
     }
 

@@ -255,6 +255,7 @@ pub fn float_target(
         ));
     }
     let at = sc.target(a.pane.as_ref(), req.caller.as_ref(), facts)?;
+    sc.refuse_offline(at.space)?;
     let (token, address) = binding(sc, at);
     let page = sc.page(at);
     let held = &page.terminals[&at.pane];

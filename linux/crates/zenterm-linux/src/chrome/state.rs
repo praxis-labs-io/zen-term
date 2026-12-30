@@ -298,6 +298,17 @@ impl Page {
             ..self.tab.clone()
         }
     }
+    /// The folder a pane this tab opens starts in, as the Mac's `TabController.sessionCWD`: a focused drawer's, else
+    /// the focused tiled pane's. `None` before either has one.
+    pub fn session_folder(&self) -> Option<&str> {
+        let drawer = matches!(self.slot(self.focus), Some(Slot::Bottom | Slot::Right));
+        let pane = if drawer {
+            self.focus
+        } else {
+            self.tree.focused_leaf
+        };
+        self.terminals.get(&pane)?.cwd.as_deref()
+    }
     pub fn slot(&self, id: i64) -> Option<Slot> {
         Slot::ALL
             .into_iter()
@@ -364,11 +375,16 @@ impl Page {
     }
     fn toggle(&mut self, slot: Slot, ids: &mut Ids, folder: &str) {
         let i = slot as usize;
-        let id = *self.panels[i].get_or_insert_with(|| {
-            let id = ids.next();
-            self.terminals.insert(id, terminal(folder));
-            id
-        });
+        let id = match self.panels[i] {
+            Some(id) => id,
+            None => {
+                let id = ids.next();
+                let opened = terminal(self.session_folder().unwrap_or(folder));
+                self.terminals.insert(id, opened);
+                self.panels[i] = Some(id);
+                id
+            }
+        };
         self.zoom = false;
         if self.visible(id) {
             self.hide(id)
@@ -500,9 +516,9 @@ impl Page {
         if let Some(next) = next
             && next.root.keeps_floors(rect.size(), gap, &tree.root)
         {
-            self.terminals
-                .entry(next.focused_leaf)
-                .or_insert_with(|| terminal(folder));
+            let folder = self.terminals[&leaf].cwd.as_deref().unwrap_or(folder);
+            let opened = terminal(folder);
+            self.terminals.entry(next.focused_leaf).or_insert(opened);
             self.focus = next.focused_leaf;
             self.tree = next;
         }
@@ -894,13 +910,19 @@ impl Shell {
         self.show_selected();
         true
     }
-    pub fn rename(&mut self, workspace: bool, text: &str) {
+    /// Names the selected workspace, or its tab, `text`, unless its machine went offline while the name was typed.
+    pub fn rename(&mut self, workspace: bool, text: &str) -> Result<(), Refusal> {
+        let gated = super::offline_gate::OfflineAction::Rename;
+        if let Some(refusal) = self.offline_refusal(self.selected, gated) {
+            return Err(refusal);
+        }
         let name = LayoutDocument::given_name(text);
         if workspace {
             self.spaces[self.selected].workspace.pinned_name = name
         } else {
             self.page_mut().tab.name = name
         }
+        Ok(())
     }
     fn close_workspace(&mut self) {
         self.spaces.remove(self.selected);
@@ -948,9 +970,14 @@ impl Shell {
         effect
     }
     fn perform(&mut self, action: Action, rect: PaneRect, cursor: Option<usize>) -> Effect {
+        let gated = self.gated(&action);
+        if let Some(refusal) = gated.and_then(|gated| self.offline_refusal(self.selected, gated)) {
+            return Effect::Refused(refusal);
+        }
         let visible = self.visible();
         let shown = visible.iter().position(|&index| index == self.selected);
         let gap = self.gap();
+        let tab_folder = self.new_tab_folder(self.selected);
         let s = &mut self.spaces[self.selected];
         let id = s.active();
         let page = s.pages.get_mut(&id).unwrap();
@@ -1029,7 +1056,7 @@ impl Shell {
                 }
                 C::NavRight if cursor.is_some() => (),
                 C::NewTab => {
-                    s.append(new_tab(&s.workspace.folder), &mut self.ids, gap);
+                    s.append(new_tab(&tab_folder), &mut self.ids, gap);
                     s.tabs.select_index(s.tabs.order().len() as i64 - 1)
                 }
                 C::CloseTab => self.close_tab(),
