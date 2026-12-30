@@ -117,16 +117,16 @@ fn a_float_that_persists_for_its_folder_is_kept_there_and_starts_anew_elsewhere(
         None,
         "this machine's float is left to its shell"
     );
-    let first = settled(floats.settle(probe.generation, root.clone(), None, &mut mint));
+    let first = settled(floats.settle(probe.generation, root.clone(), None, 1, &mut mint));
     assert!(first.launch.is_some());
     floats.hide();
     let probe = probed(floats.toggle(&lazygit, here("/work/app"), 1, &mut mint));
-    let back = settled(floats.settle(probe.generation, root, None, &mut mint));
+    let back = settled(floats.settle(probe.generation, root, None, 1, &mut mint));
     assert_eq!((back.pane, back.launch), (first.pane, None));
     floats.hide();
     let probe = probed(floats.toggle(&lazygit, here("/work/web"), 1, &mut mint));
     let other = Repo::Root("/work/web".into());
-    let fresh = settled(floats.settle(probe.generation, other, None, &mut mint));
+    let fresh = settled(floats.settle(probe.generation, other, None, 1, &mut mint));
     assert_ne!(fresh.pane, first.pane);
     assert_eq!(fresh.launch.unwrap().cwd.as_deref(), Some("/work/web"));
     assert_eq!(fresh.replaced.map(|live| live.pane), Some(first.pane));
@@ -138,7 +138,7 @@ fn a_folder_outside_a_repository_anchors_a_folder_float_on_the_folder_itself() {
     let (mut floats, mut mint) = (ToolFloats::default(), counter());
     let notes = float("notes", "vim", FloatPersistence::Directory);
     let probe = probed(floats.toggle(&notes, here("/tmp/notes/./a/.."), 1, &mut mint));
-    let shown = settled(floats.settle(probe.generation, Repo::Outside, None, &mut mint));
+    let shown = settled(floats.settle(probe.generation, Repo::Outside, None, 1, &mut mint));
     assert_eq!(
         floats.live(shown.pane).unwrap().anchor.as_deref(),
         Some("/tmp/notes")
@@ -164,7 +164,7 @@ fn the_command_runs_in_its_dir_here_and_in_the_panes_folder_on_another_machine()
         floats.lookup(probe.generation, &Repo::Unknown),
         lookup("btop")
     );
-    let launch = settled(floats.settle(probe.generation, Repo::Unknown, Some(true), &mut mint))
+    let launch = settled(floats.settle(probe.generation, Repo::Unknown, Some(true), 1, &mut mint))
         .launch
         .unwrap();
     assert_eq!(launch.cwd.as_deref(), Some("/Users/d/web"));
@@ -177,7 +177,7 @@ fn a_git_float_outside_a_repository_refuses_in_the_macs_words() {
     let mut lazygit = float("lazygit", "lazygit", FloatPersistence::Ephemeral);
     lazygit.requires_git_repo = true;
     let probe = probed(floats.toggle(&lazygit, here("/tmp"), 1, &mut mint));
-    let refused = floats.settle(probe.generation, Repo::Outside, Some(true), &mut mint);
+    let refused = floats.settle(probe.generation, Repo::Outside, Some(true), 1, &mut mint);
     assert_eq!(
         refused,
         Settled::Refused(Refusal {
@@ -191,7 +191,7 @@ fn a_git_float_outside_a_repository_refuses_in_the_macs_words() {
     lazygit.dir = Some("/srv/plain".into());
     let probe = probed(floats.toggle(&lazygit, here("/tmp"), 1, &mut mint));
     let Settled::Refused(pinned) =
-        floats.settle(probe.generation, Repo::Outside, Some(true), &mut mint)
+        floats.settle(probe.generation, Repo::Outside, Some(true), 1, &mut mint)
     else {
         panic!("a pinned folder outside a repository refuses")
     };
@@ -200,7 +200,7 @@ fn a_git_float_outside_a_repository_refuses_in_the_macs_words() {
         "This tool float is pinned to /srv/plain, which isn't a Git repository."
     );
     let probe = probed(floats.toggle(&lazygit, here("/tmp"), 1, &mut mint));
-    let unknown = floats.settle(probe.generation, Repo::Unknown, Some(true), &mut mint);
+    let unknown = floats.settle(probe.generation, Repo::Unknown, Some(true), 1, &mut mint);
     assert!(
         matches!(unknown, Settled::Opened(_)),
         "a probe that could not run opens the float"
@@ -217,7 +217,7 @@ fn a_missing_program_is_named_by_its_file_before_any_repository_refusal() {
     );
     lazygit.requires_git_repo = true;
     let probe = probed(floats.toggle(&lazygit, air("/Users/d"), 1, &mut mint));
-    let refused = floats.settle(probe.generation, Repo::Outside, Some(false), &mut mint);
+    let refused = floats.settle(probe.generation, Repo::Outside, Some(false), 1, &mut mint);
     assert_eq!(
         refused,
         Settled::Refused(Refusal {
@@ -234,7 +234,7 @@ fn only_another_machines_float_checks_its_program_and_a_kept_one_needs_no_check(
     let probe = probed(floats.toggle(&lazygit, air("/Users/d/web"), 1, &mut mint));
     let root = Repo::Root("/Users/d/web".into());
     assert_eq!(floats.lookup(probe.generation, &root), lookup("lazygit"));
-    settled(floats.settle(probe.generation, root.clone(), Some(true), &mut mint));
+    settled(floats.settle(probe.generation, root.clone(), Some(true), 1, &mut mint));
     floats.hide();
     let probe = probed(floats.toggle(&lazygit, air("/Users/d/web/src"), 1, &mut mint));
     assert_eq!(floats.lookup(probe.generation, &root), None);
@@ -259,6 +259,7 @@ fn the_same_shortcut_takes_back_a_toggle_whose_checks_still_run() {
         probe.generation,
         Repo::Root("/work".into()),
         Some(true),
+        1,
         &mut mint,
     );
     assert_eq!(late, Settled::Stale);
@@ -518,6 +519,17 @@ mod in_the_shell {
         assert_eq!(s.page().terminals.len(), panes);
         assert!(!s.page().zoom);
         assert!(s.tools.shown().is_some());
+    }
+
+    #[test]
+    fn a_float_whose_checks_answer_after_a_tab_change_opens_over_the_tab_in_front() {
+        let mut s = shell("float = title:Git command:lazygit key:ctrl+alt+g git:true");
+        s.dispatch(KeyAction::Command(C::NewTab), rect());
+        let probe = probed(s.toggle_tool("git", Some("/work".into())).unwrap());
+        s.dispatch(KeyAction::Command(C::PrevTab), rect());
+        let shown = settled(s.settle_tool(probe.generation, Repo::Root("/work".into()), None));
+        assert_eq!(s.settle_tool_float(), None, "it stays shown");
+        assert_eq!(s.tools.shown().map(|shown| shown.pane), Some(shown.pane));
     }
 
     #[test]

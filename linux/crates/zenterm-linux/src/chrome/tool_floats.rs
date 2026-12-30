@@ -106,7 +106,6 @@ struct Pending {
     float: ConfigFloat,
     place: Place,
     cwd: Option<String>,
-    tab: i64,
     generation: u64,
 }
 
@@ -197,7 +196,6 @@ impl ToolFloats {
             float: float.clone(),
             place: place.clone(),
             cwd: cwd.clone(),
-            tab,
             generation: self.generation,
         });
         Step::Probe(Probe {
@@ -228,24 +226,22 @@ impl ToolFloats {
         lookup(&pending.float.command)
     }
 
-    /// Settles the toggle `generation` once its checks answer: `installed` is `None` when the lookup could not run or
-    /// none ran. A missing program comes before a folder that is not a Git repository, as `ToolFloatLaunch.outcome`.
+    /// Settles the toggle `generation` once its checks answer, opening it over `tab`, the tab in front by then:
+    /// `installed` is `None` when the lookup could not run or none ran. A missing program comes before a folder that
+    /// is not a Git repository, as `ToolFloatLaunch.outcome`.
     pub fn settle(
         &mut self,
         generation: u64,
         repo: Repo,
         installed: Option<bool>,
+        tab: i64,
         mint: &mut dyn FnMut() -> i64,
     ) -> Settled {
         let Some(pending) = self.pending.take_if(|p| p.generation == generation) else {
             return Settled::Stale;
         };
         let Pending {
-            float,
-            place,
-            cwd,
-            tab,
-            ..
+            float, place, cwd, ..
         } = pending;
         if installed == Some(false)
             && let Some(refusal) = missing_refusal(&float.command, &place.machine_name)
@@ -537,11 +533,13 @@ impl Shell {
         Some(step)
     }
 
-    /// Settles the toggle `generation` once its checks answer, as `ToolFloats::settle`.
+    /// Settles the toggle `generation` once its checks answer over the tab in front, as the Mac shows it over the
+    /// tab in front when its probe answers.
     pub fn settle_tool(&mut self, generation: u64, repo: Repo, installed: Option<bool>) -> Settled {
+        let tab = self.space().active();
         let settled = self
             .tools
-            .settle(generation, repo, installed, &mut || self.ids.next());
+            .settle(generation, repo, installed, tab, &mut || self.ids.next());
         if matches!(settled, Settled::Opened(_)) {
             self.hide_page_float()
         }
