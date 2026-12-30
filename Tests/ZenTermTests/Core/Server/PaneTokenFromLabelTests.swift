@@ -49,7 +49,7 @@ struct PaneTokenFromLabelTests {
 
         let restore = LayoutRestore(
             document: Doc(workspaces: []),
-            elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "air", name: "air", workspaces: [added])],
+            elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "air", workspaces: [added])],
             live: [], liveElsewhere: live + [LiveTerminal(address: "air/t11", cwd: "/", labels: [:])], views: [],
             configs: [])
 

@@ -34,7 +34,8 @@ struct LayoutRestoreCopiesTests {
                 copies.keep(written)
                 return nil
             },
-            terminals: { RelaunchTerminals(live: []) }, removed: { _ in [] }, views: .keyed([]), copies: copies)
+            terminals: { RelaunchTerminals(live: []) }, removed: { _ in [] }, ended: { _ in [] }, views: .keyed([]),
+            copies: copies)
 
         guard case .loaded(_, let restored) = outcome else {
             Issue.record("the restore failed")

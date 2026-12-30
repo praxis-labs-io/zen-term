@@ -19,7 +19,6 @@ nonisolated struct LayoutRestore {
     // Another machine's workspaces, addressed as this Mac's server names them.
     struct MachineWorkspaces: Equatable, Sendable {
         let machineID: String
-        let name: String?
         let workspaces: [LayoutDocument.Workspace]
     }
 
@@ -111,11 +110,10 @@ nonisolated struct LayoutRestore {
     // Repo roots run git, which blocks, so this queue holds it instead of main or a cooperative pool thread.
     static let queue = DispatchQueue(label: "com.zenterm.layout-restore", qos: .userInitiated)
 
-    // Nil `live` is a listing of this Mac's terminals that failed.
     static func resolved(
-        document: LayoutDocument, elsewhere: [MachineWorkspaces], live: [LiveTerminal]?,
-        liveElsewhere: [LiveTerminal] = [], endedForGood: Set<String>, removed: Set<String>, core: String?,
-        views: [LayoutViewMemory.Window], configRoot: URL
+        document: LayoutDocument, elsewhere: [MachineWorkspaces], live: [LiveTerminal],
+        liveElsewhere: [LiveTerminal] = [], endedForGood: Set<String>, removed: Set<String>,
+        endedParents: Set<String>, core: String?, views: [LayoutViewMemory.Window], configRoot: URL
     ) async -> LayoutRestore {
         await withCheckedContinuation { answered in
             queue.async {
@@ -123,22 +121,19 @@ nonisolated struct LayoutRestore {
                     returning: LayoutRestore(
                         document: document, elsewhere: elsewhere, live: live, liveElsewhere: liveElsewhere,
                         endedForGood: endedForGood,
-                        removed: removed, core: core,
+                        removed: removed, endedParents: endedParents, core: core,
                         views: views, configs: WorkspacesParser.load(from: configRoot)))
             }
         }
     }
 
     init(
-        document: LayoutDocument, elsewhere: [MachineWorkspaces] = [], live: [LiveTerminal]?,
+        document: LayoutDocument, elsewhere: [MachineWorkspaces] = [], live: [LiveTerminal],
         liveElsewhere: [LiveTerminal] = [], endedForGood: Set<String> = [], removed: Set<String> = [],
-        core: String? = nil, views: [LayoutViewMemory.Window], configs: [Workspace],
+        endedParents: Set<String> = [], core: String? = nil, views: [LayoutViewMemory.Window], configs: [Workspace],
         repoRoot: (URL) -> URL? = { GitRepo.repoRoot(for: $0, on: .thisMac) }
     ) {
         var document = document
-        let listedMachines = Self.machines(of: liveElsewhere.map(\.address) + endedForGood)
-        let listsThisMac = live != nil
-        let live = live ?? []
         var endedForGood = endedForGood.union(removed)
         if document.isFromAnotherStore(than: core) {
             Log.info(
@@ -147,22 +142,13 @@ nonisolated struct LayoutRestore {
             endedForGood = []
         }
         let machineByKey = Dictionary(
-            elsewhere.flatMap { machine in machine.workspaces.map { ($0.key, machine) } }
+            elsewhere.flatMap { machine in machine.workspaces.map { ($0.key, machine.machineID) } }
         ) { first, _ in first }
         document = LayoutDocument(
             workspaces: document.workspaces + elsewhere.flatMap(\.workspaces), core: document.core)
         let liveByAddress = Dictionary(live.map { ($0.address, $0) }) { first, _ in first }
         let tokenSources = liveByAddress.merging(liveElsewhere.map { ($0.address, $0) }) { first, _ in first }
-        let liveTokens = Set(tokenSources.values.compactMap(Self.token(of:)))
-        func listsParents(in workspace: LayoutDocument.Workspace) -> Bool {
-            guard let machine = machineByKey[workspace.key] else { return listsThisMac }
-            guard let name = machine.name else { return false }
-            return Self.machines(of: workspace.tabs.flatMap(\.terminals).compactMap(\.terminal))
-                .union([name]).isSubset(of: listedMachines)
-        }
-        let open = document.workspaces.map {
-            Self.closingEnded($0, endedForGood, liveTokens: listsParents(in: $0) ? liveTokens : nil)
-        }
+        let open = document.workspaces.map { Self.closingEnded($0, endedForGood, parents: endedParents) }
         let closed = open.reduce(0) { $0 + $1.closedPanes }
         if closed > 0 {
             Log.info("layout restore closes \(closed) panes whose program exited or was killed", category: .workspace)
@@ -177,7 +163,7 @@ nonisolated struct LayoutRestore {
                 ? Self.config(of: layout, configs: configs, repoRoot: repoRoot) : (nil, Self.origin(of: layout))
             let survivors = survivorsByKey[layout.key]
             return RestoredWorkspace(
-                layout: layout, machineID: machineByKey[layout.key]?.machineID, config: config, origin: origin,
+                layout: layout, machineID: machineByKey[layout.key], config: config, origin: origin,
                 view: view.flatMap { survivors?.view(of: $0) },
                 focusedPanes: view.flatMap { survivors?.focusedPanes(in: $0) } ?? [:])
         }
@@ -236,6 +222,18 @@ nonisolated struct LayoutRestore {
             .filter { TerminalAddress.machine(of: $0) == nil }
             .subtracting(listed.live.map(\.address))
             .subtracting(listed.endedForGood)
+    }
+
+    // The page parents on this Mac's server that the listing does not show running, by persistent address.
+    static func pageParentsMissing(
+        from listed: RelaunchTerminals, in workspaces: [LayoutDocument.Workspace]
+    ) -> Set<String> {
+        let ids = LayoutDocument.ServerIDs(core: listed.core)
+        let live = Set(listed.live.map(\.address))
+        return Set(workspaces.flatMap(\.tabs).flatMap(\.terminals).compactMap(\.page?.parent)).filter {
+            let address = LayoutDocument.seen($0, from: nil, ids: ids)
+            return TerminalAddress.machine(of: address) == nil && !live.contains(address)
+        }
     }
 
     // Neither Scratch nor a tool float is a pane, so neither is an orphan. Resolves symlinks, so it runs off main.
@@ -307,15 +305,13 @@ nonisolated struct LayoutRestore {
     }
 
     // A running app closes a pane when its program exits, and a page with its parent, so a relaunch does too.
-    // Nil `liveTokens` closes no page: the listing lacks the workspace's machine, and a close is written to every Mac.
+    // A close is written to every Mac, so a page closes only on its parent's own server saying that terminal ended.
     private static func closingEnded(
-        _ workspace: LayoutDocument.Workspace, _ ended: Set<String>, liveTokens: Set<Int>?
+        _ workspace: LayoutDocument.Workspace, _ ended: Set<String>, parents: Set<String>
     ) -> Survivors {
         func isEnded(_ terminal: LayoutDocument.Terminal) -> Bool {
             guard terminal.page != nil else { return terminal.terminal.map(ended.contains) ?? false }
-            guard let liveTokens, let record = terminal.record else { return false }
-            return PaneRecord(name: record.name, parent: record.parent, outlivesParent: record.outlivesParent)
-                .closes { !liveTokens.contains($0) }
+            return terminal.pageRecord().closes(whenEnded: parents)
         }
         var survivors = Survivors(workspace: workspace)
         survivors.workspace.tabs = []
@@ -361,10 +357,6 @@ nonisolated struct LayoutRestore {
             survivors.panesLeft[tab.key] = left
         }
         return survivors
-    }
-
-    private static func machines(of addresses: [String]) -> Set<String> {
-        Set(addresses.compactMap(TerminalAddress.machine(of:)))
     }
 
     private static func token(of terminal: LiveTerminal) -> Int? {

@@ -38,7 +38,8 @@ extension ControlResponder {
         case .failure(let error): return reply(.failure(error))
         case .success(let size): sizing = size
         }
-        let record = Self.pageRecord(for: request)
+        let record = Self.pageRecord(
+            for: request, parentAddress: request.caller?.pane.flatMap(persistentAddress(ofPane:)))
         let agentID = request.caller?.pane.flatMap(pageAgent)
         func launch(_ address: String) -> PageLaunch {
             PageLaunch(address: address, record: record, agentID: agentID)
@@ -102,10 +103,10 @@ extension ControlResponder {
         }
     }
 
-    static func pageRecord(for request: ControlRequest) -> PaneRecord {
+    static func pageRecord(for request: ControlRequest, parentAddress: String? = nil) -> PaneRecord {
         PaneRecord(
             name: request.args.name.flatMap(DisplayName.shown), parent: request.caller?.pane,
-            outlivesParent: request.args.outliveParent == true)
+            parentAddress: parentAddress, outlivesParent: request.args.outliveParent == true)
     }
 
     private static func pageAddress(_ address: String, in folder: URL?, local: Bool) -> Result<String, ControlError> {
@@ -168,7 +169,8 @@ extension ControlResponder {
         openOverTab(address, cwd: cwd, for: request) { place, controller, address, folder in
             let floats = place.window.floats
             let container = SinglePaneContainer(tab: place.id, drawer: request.args.drawer.map { DrawerEdge($0) })
-            let held = PaneHandover.occupant(of: container, tab: place.window.controller, floats: floats)
+            let occupant = PaneHandover.occupant(of: container, tab: place.window.controller, floats: floats)
+            let held = occupant.map { place.window.page(token: $0.token)?.page ?? $0 }
             let isCallersTab = (try? caller(request).get()).map { $0.window === place.window && $0.tab == place.id }
             if let held,
                 let refusal = PageReplacement(

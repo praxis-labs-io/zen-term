@@ -4,17 +4,37 @@ import ServerKit
 nonisolated struct PaneRecord: Equatable {
     var name: String?
     var parent: Int?
+    // A page's parent terminal as `<server id>/t7`, which outlives the token of the pane showing it.
+    var parentAddress: String?
     var outlivesParent = false
     // Read from a layout an older app wrote, and not yet seen on the pane's terminal as labels.
     var labelsPending = false
+    // A stored page that names its parent by token alone. Another launch or Mac minted that token, so it closes no page.
+    var parentUnconfirmed = false
     // Whether the terminal's last loaded labels said its agent ended a turn nobody saw.
     var turnUnseen = false
 
-    func closes(with closing: Set<Int>) -> Bool { closes { closing.contains($0) } }
+    func closes(with closing: Set<Int>) -> Bool {
+        guard let parent, !outlivesParent, !parentUnconfirmed else { return false }
+        return closing.contains(parent)
+    }
 
-    func closes(whenGone isGone: (Int) -> Bool) -> Bool {
-        guard let parent, !outlivesParent else { return false }
-        return isGone(parent)
+    func closes(whenEnded terminals: Set<String>) -> Bool {
+        guard let parentAddress, !outlivesParent else { return false }
+        return terminals.contains(parentAddress)
+    }
+
+    func hasSameParent(as other: PaneRecord) -> Bool {
+        guard parentAddress == nil, other.parentAddress == nil else { return parentAddress == other.parentAddress }
+        return parent == other.parent
+    }
+
+    // A relaunch can give the parent's pane a new token, so a page reads the token of the pane that shows it now.
+    func followingParent(_ tokenShowing: (String) -> Int?) -> PaneRecord {
+        guard let parentAddress else { return self }
+        var record = self
+        record.parent = tokenShowing(parentAddress)
+        return record
     }
 
     // Name, parent and outlive-parent live on the pane's server terminal, so every Mac that shows it reads the same.

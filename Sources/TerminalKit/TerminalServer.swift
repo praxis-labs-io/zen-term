@@ -40,6 +40,10 @@ public final class TerminalServer {
     /// Runs when a surface's terminal address appears or goes away.
     public var onAddressesChanged: (() -> Void)?
 
+    /// Runs with the persistent address of a terminal that ended: its server said so, or this app ended it with its
+    /// surface, whether or not its machine answers. A detached surface ends nothing.
+    public var onTerminalEnded: ((_ persistentAddress: String) -> Void)?
+
     /// Every terminal's program status by address, on this machine and every added one, whether or not a surface shows
     /// it. An offline machine's keep their last status. Filled once the connection starts watching, at the first
     /// terminal started, reattached or listed.
@@ -416,6 +420,45 @@ public final class TerminalServer {
         }
     }
 
+    /// Which of the terminals `persistentAddresses` name have ended for any reason, asked of each one's own server.
+    /// One whose machine is not connected here, or whose server does not know it, is left out.
+    public func endedTerminals(among persistentAddresses: Set<String>) async -> Set<String> {
+        let connection = connection
+        let asked = persistentAddresses.compactMap { persistent in reachableAddress(persistent).map { (persistent, $0) }
+        }
+        return await withTaskGroup(of: String?.self) { group in
+            for (persistent, address) in asked {
+                group.addTask {
+                    do {
+                        return Self.confirmsEnd(.success(try await connection.terminal(address))) ? persistent : nil
+                    } catch {
+                        if Self.confirmsEnd(.failure(error)) { return persistent }
+                        Log.info("server terminal \(address) not known to have ended: \(error)", category: .surface)
+                        return nil
+                    }
+                }
+            }
+            return await group.reduce(into: []) { ended, persistent in
+                if let persistent { ended.insert(persistent) }
+            }
+        }
+    }
+
+    // The server takes a machine's id in place of its name, and dials one that is not connected before it answers.
+    func reachableAddress(_ persistentAddress: String) -> String? {
+        guard let id = TerminalAddress.machine(of: persistentAddress) else { return nil }
+        if id == connection.coreID { return address(labeled: persistentAddress, besideTerminalAt: persistentAddress) }
+        return machines.first { $0.id == id }?.state == .connected ? persistentAddress : nil
+    }
+
+    nonisolated static func confirmsEnd(_ lookup: Result<ServerTerminal, Error>) -> Bool {
+        switch lookup {
+        case .success(let terminal): terminal.isFinished
+        case .failure(ServerError.refused(kind: "not_found", _, removed: true)): true
+        case .failure: false
+        }
+    }
+
     /// The id of the server's state store, once connected.
     public var coreID: String? {
         connection.coreID
@@ -444,10 +487,21 @@ public final class TerminalServer {
 
     /// Identifies a served terminal by its server's persistent ID and terminal address.
     public func persistentAddress(of surface: TerminalSurface) -> String? {
-        guard let address = address(of: surface), let server = serverID(of: TerminalAddress.machine(of: address)),
+        address(of: surface).flatMap(persistentAddress(ofTerminalAt:))
+    }
+
+    private func persistentAddress(ofTerminalAt address: String) -> String? {
+        guard let server = serverID(of: TerminalAddress.machine(of: address)),
             let terminal = address.split(separator: "/", maxSplits: 1).last
         else { return nil }
         return "\(server)/\(terminal)"
+    }
+
+    /// The `zen.pane` token of the surface showing, or starting to show, the terminal `persistentAddress` names. Nil
+    /// when none does.
+    public func paneToken(showing persistentAddress: String) -> Int? {
+        guard let address = address(labeled: persistentAddress, besideTerminalAt: persistentAddress) else { return nil }
+        return links.values.first { $0.address == address }?.token.flatMap(Int.init)
     }
 
     /// Waits for a surface's pending server launch, then returns its address if the terminal started.
@@ -1090,7 +1144,14 @@ public final class TerminalServer {
         let attachment = link.end()
         attachment?.detach()
         forget(link)
-        if !isDetaching, !link.isDetached, let address = link.address { end(address, by: closer) }
+        guard !isDetaching, !link.isDetached, let address = link.address else { return }
+        end(address, by: closer)
+        terminalEnded(address)
+    }
+
+    func terminalEnded(_ address: String) {
+        guard let persistent = persistentAddress(ofTerminalAt: address) else { return }
+        onTerminalEnded?(persistent)
     }
 
     func ended(_ link: ServerTerminalLink, _ ending: TerminalEnding) {
@@ -1121,6 +1182,9 @@ public final class TerminalServer {
                 },
                 onAwake: { [weak self] address, held in
                     DispatchQueue.main.async { MainActor.assumeIsolated { self?.awakeChanged(address, held) } }
+                },
+                onFinished: { [weak self] address in
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.terminalEnded(address) } }
                 },
                 onAppearance: { [weak self] in
                     DispatchQueue.main.async { MainActor.assumeIsolated { self?.onTerminalsAppeared?() } }

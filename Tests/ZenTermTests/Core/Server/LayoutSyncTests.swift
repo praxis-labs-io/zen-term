@@ -438,7 +438,7 @@ struct LayoutSyncTests {
     @Test func aLaunchBeforeAnotherMachineIsListed_leavesItsPagesInItsDocument() async throws {
         var air = Self.workspace("/air", terminal: "t1")
         let page = LayoutDocument.Terminal(
-            cwd: "/air", record: LayoutDocument.Record(name: "preview", parent: 3, outlivesParent: false),
+            cwd: "/air", record: PaneRecord(name: "preview", parentAddress: "id-air/t9"),
             page: LayoutDocument.Page(url: "http://localhost:3000", token: 40))
         air.tabs[0].panes = .split(axis: .vertical, ratio: 0.5, a: air.tabs[0].panes, b: .leaf(page))
         try server.store(LayoutDocument(workspaces: [air]), on: "id-air")

@@ -60,6 +60,9 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
 
     public var isLive: Bool { state == "live" }
 
+    /// Whether its program ended for any reason. One the server lost and is to restart in place stays live.
+    public var isFinished: Bool { state == "finished" }
+
     /// Whether the program exited or was killed. False while it runs, and for one the server lost and never kept.
     public var endedForGood: Bool { !isLive && (reason == "exited" || reason == "killed") }
 

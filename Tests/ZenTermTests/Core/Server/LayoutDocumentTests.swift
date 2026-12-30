@@ -243,6 +243,36 @@ final class LayoutDocumentTests: XCTestCase {
         XCTAssertNil(legacy.agentID)
     }
 
+    func test_aPagesParentAddressRoundTrips_withoutItsToken_andLeavesTheSchemaAnOlderAppReads() throws {
+        func document(_ record: PaneRecord) -> LayoutDocument {
+            let page = LayoutDocument.Terminal(
+                cwd: "/repo", record: record, page: LayoutDocument.Page(url: "https://example.com", token: 18))
+            let tab = LayoutDocument.Tab(key: UUID(), name: nil, panes: .leaf(page), drawers: .init(), floats: [])
+            return LayoutDocument(workspaces: [
+                LayoutDocument.Workspace(
+                    key: UUID(), folder: "/repo", configured: false, name: nil, pinnedName: nil, worktree: nil,
+                    tabs: [tab])
+            ])
+        }
+        func stored(_ record: PaneRecord) throws -> LayoutDocument.Terminal {
+            let decoded = try LayoutDocument.decode(try document(record).encoded())
+            return try XCTUnwrap(decoded.workspaces.first?.tabs.first?.terminals.first)
+        }
+
+        let addressed = PaneRecord(name: "spec", parent: 14, parentAddress: "id-air/t9")
+        XCTAssertEqual(try stored(addressed).page?.parent, "id-air/t9")
+        XCTAssertNil(try stored(addressed).record?.parent, "an older app closes a page on a token it cannot find")
+        XCTAssertEqual(document(addressed).schema, document(PaneRecord(parent: 14)).schema)
+
+        let unnamed = try stored(PaneRecord(parent: 14, parentAddress: "id-air/t9", outlivesParent: true)).pageRecord()
+        XCTAssertEqual(unnamed.parentAddress, "id-air/t9")
+        XCTAssertTrue(unnamed.outlivesParent, "a page with no name lost that it outlives its parent")
+
+        let tokenOnly = try stored(PaneRecord(name: "spec", parent: 14))
+        XCTAssertNil(tokenOnly.page?.parent)
+        XCTAssertEqual(tokenOnly.record?.parent, 14)
+    }
+
     func test_anAgentsNavigationRoundTrips_andLeavesTheSchemaAnOlderAppReads() throws {
         let url = try XCTUnwrap(URL(string: "http://localhost:3000/b"))
         let navigation = LayoutDocument.AgentNavigation(id: UUID(), url: url)

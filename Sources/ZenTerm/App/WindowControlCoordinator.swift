@@ -123,7 +123,11 @@ final class WindowControlCoordinator {
     }
 
     private func pages(in id: TabID, of tab: TabController) -> [PaneHandle] {
-        tab.pageHandles + [owner.floats.scratch(in: id)].compactMap(\.self).filter { $0.page != nil }
+        (tab.pageHandles + [owner.floats.scratch(in: id)].compactMap(\.self).filter { $0.page != nil }).map { page in
+            var page = page
+            page.record = page.record.followingParent { owner.terminalServer?.paneToken(showing: $0) }
+            return page
+        }
     }
 
     func panes(childOf parent: Int) -> [(tab: TabID, pane: PaneHandle)] {
@@ -408,12 +412,32 @@ final class WindowControlCoordinator {
         of releasedParents: Set<Int>, isLive: (Int) -> Bool, panes: [PaneHandle]
     ) -> [Int] {
         let ended = releasedParents.filter { !isLive($0) }
-        return panes.filter { $0.closes(with: ended) }.map(\.token)
+        return panes.filter { $0.record.parentAddress == nil && $0.closes(with: ended) }.map(\.token)
+    }
+
+    static func closingPages(ofEnded parents: Set<String>, pages: [PaneHandle]) -> [Int] {
+        pages.filter { $0.record.closes(whenEnded: parents) }.map(\.token)
+    }
+
+    // The terminals whose ending closes a page here, by persistent address.
+    var pageParents: Set<String> {
+        Set(pages().filter { !$0.page.record.outlivesParent }.compactMap(\.page.record.parentAddress))
+    }
+
+    // Async: an ending can land mid-rebuild of the canvas its pane left, which may hold the page too.
+    func closePages(ofEnded parents: Set<String>) {
+        DispatchQueue.main.async { [weak owner] in
+            guard let owner, !owner.didTearDown else { return }
+            let control = owner.controlCoordinator
+            for token in Self.closingPages(ofEnded: parents, pages: control.pages().map(\.page)) {
+                control.closeChild(token)
+            }
+        }
     }
 
     // Async: a release lands mid-rebuild of the canvas it came from, which may hold a child too.
     // A parent another window built again by then is live under its old token.
-    // A page lives only in this app, so the app closes it with its parent even where the server closes terminals.
+    // Only a page opened here by a pane with no server terminal closes by token: a released token can be a detach.
     private func closeChildren(of parents: [Int], terminals: Bool) {
         guard !owner.didTearDown else { return }
         let parents = Set(parents)
@@ -428,11 +452,13 @@ final class WindowControlCoordinator {
             let ended = parents.filter { !NavRegistry.shared.isLive(token: $0) }
             let losingAgents = AgentLineage.floatsLosingAgents(
                 floats: floats, closing: ended, pane: control.lineagePane(token:))
-            for token in pages + panes + losingAgents {
-                guard let tab = control.pane(token: token)?.tab ?? control.page(token: token)?.tab else { continue }
-                control.removePane(token, in: tab, by: .agent)
-            }
+            for token in pages + panes + losingAgents { control.closeChild(token) }
         }
+    }
+
+    private func closeChild(_ token: Int) {
+        guard let tab = pane(token: token)?.tab ?? page(token: token)?.tab else { return }
+        removePane(token, in: tab, by: .agent)
     }
 
     func removePane(_ token: Int, in tab: TabID, by closer: TerminalCloser) {

@@ -57,7 +57,7 @@ final class MachineRecipesTests {
             tabs: tabs)
         let restore = LayoutRestore(
             document: Doc(workspaces: []),
-            elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "1", name: "air", workspaces: [layout])], live: [],
+            elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "1", workspaces: [layout])], live: [],
             views: [], configs: [], repoRoot: { _ in nil })
         let restored = try #require(restore.windows.first?.workspaces.first)
         let ids = tabs.indices.map { TabID($0 + 1) }
@@ -155,7 +155,7 @@ final class MachineRecipesTests {
         let resolved = try #require(
             LayoutRestore(
                 document: Doc(workspaces: []),
-                elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "1", name: "air", workspaces: [unconfigured])],
+                elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "1", workspaces: [unconfigured])],
                 live: [], views: [], configs: [], repoRoot: { _ in nil }
             ).windows.first?.workspaces.first)
         let dropped = MachineRecipes.recipe(of: added, in: workspace, restored: resolved)

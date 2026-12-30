@@ -161,7 +161,8 @@ final class DrawerPageTests {
         restored.settle()
         #expect(
             restored.tab.drawerHandle(.right)?.record
-                == PaneRecord(name: "spec", parent: 5, outlivesParent: true, labelsPending: true))
+                == PaneRecord(
+                    name: "spec", parent: 5, outlivesParent: true, labelsPending: true, parentUnconfirmed: true))
     }
 
     @Test func aPageCountsAsNoRunningDrawer_whereAProgramDoes() throws {

@@ -16,7 +16,7 @@
 1 Tests/IntegrationTests/App/RepoPickerWorktreeChurnTests.swift
 6 Tests/IntegrationTests/App/ServedPageTests.swift
 1 Tests/IntegrationTests/App/ServedPageThemeTests.swift
-1 Tests/IntegrationTests/App/ServerTerminalWindowTests.swift
+2 Tests/IntegrationTests/App/ServerTerminalWindowTests.swift
 1 Tests/IntegrationTests/App/WorktreeCarryGitTests.swift
 1 Tests/IntegrationTests/App/WorktreeCreationTests.swift
 2 Tests/IntegrationTests/App/WorktreeGoneQuitTests.swift

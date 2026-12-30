@@ -18,20 +18,40 @@ extension LayoutDocument {
     }
 }
 
-extension LayoutDocument.Terminal {
+nonisolated extension LayoutDocument.Terminal {
     init(cwd: String?, terminal: String? = nil, pane: Int? = nil, record: PaneRecord?, page: LayoutDocument.Page? = nil)
     {
+        var page = page
+        page?.parent = record?.parentAddress
         self.init(
             cwd: cwd, terminal: terminal, pane: pane,
             record: record.flatMap { LayoutDocument.Record($0, onServer: terminal != nil) }, page: page)
     }
+
+    // An older app drops the parent address when it writes, so a page showing here keeps the parent it has.
+    func pageRecord(replacing shown: PaneRecord? = nil) -> PaneRecord {
+        var restored = PaneRecord()
+        record?.apply(to: &restored)
+        restored.parentAddress = page?.parent
+        if restored.parentAddress == nil, restored.parent == nil, let shown {
+            restored.parentAddress = shown.parentAddress
+            restored.parent = shown.parent
+            restored.parentUnconfirmed = shown.parentUnconfirmed
+        } else {
+            restored.parentUnconfirmed = restored.parentAddress == nil && restored.parent != nil
+        }
+        return restored
+    }
 }
 
-extension LayoutDocument.Record {
+nonisolated extension LayoutDocument.Record {
     // Kept until the pane's terminal carries these as labels, so a Mac that stops first loses nothing.
+    // A page with a parent address leaves its token out, since an older app closes a page on a token it cannot find.
     init?(_ record: PaneRecord, onServer: Bool = true) {
-        guard record.labelsPending || !onServer, record.name != nil || record.parent != nil else { return nil }
-        self.init(name: record.name, parent: record.parent, outlivesParent: record.outlivesParent)
+        let parent = record.parentAddress == nil ? record.parent : nil
+        guard record.labelsPending || !onServer, record.name != nil || parent != nil || record.parentAddress != nil
+        else { return nil }
+        self.init(name: record.name, parent: parent, outlivesParent: record.outlivesParent)
     }
 
     func apply(to record: inout PaneRecord) {

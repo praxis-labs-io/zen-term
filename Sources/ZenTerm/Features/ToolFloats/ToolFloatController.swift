@@ -511,7 +511,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
 
     func takeScratchPage(in tab: TabID, record: PaneRecord, folder: URL?) {
         guard let live = liveFloats[ToolFloat.scratchKey(tab)] else { return }
-        if live.pane?.record.parent != record.parent { live.content.page?.messages.endPending() }
+        if live.pane?.record.hasSameParent(as: record) == false { live.content.page?.messages.endPending() }
         liveFloats[ToolFloat.scratchKey(tab)]?.pane?.pageFolder = folder
         updateScratchRecord(in: tab) { $0 = record }
     }

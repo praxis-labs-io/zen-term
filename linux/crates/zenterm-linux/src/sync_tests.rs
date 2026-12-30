@@ -101,7 +101,7 @@ fn air_doc() -> Value {
             "panes": {"split": {"axis": "vertical", "ratio": 0.5,
                 "a": {"leaf": {"terminal": "t13yn", "cwd": "/Users/d/web"}},
                 "b": {"leaf": {"page": {"url": "http://127.0.0.1:3010/", "token": 7, "agentID": "claude",
-                    "sessionState": "AAEC"}}}}},
+                    "parent": "core-desk/t1r", "sessionState": "AAEC"}}}}},
             "floats": [
                 {"pane": {"terminal": "t146z", "record": {"name": "film-dev", "outlivesParent": false}}},
                 {"pane": {"terminal": "core-desk/t1r"}},

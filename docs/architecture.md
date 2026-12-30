@@ -419,7 +419,7 @@ for `retryStart`.
 search. `PaneSurfaceRegistry` holds each leaf's `PaneContent`, a terminal surface or a page, made
 from what the leaf opens as (`PaneContent.Opening`), so each call site that reads a leaf says what a
 page means there. `PaneHandle` carries the same content to the control socket. A page has a nav token and a
-`PaneRecord`, closes with its parent, and lists as `kind: page`. Its header holds back and
+`PaneRecord`, closes when its parent's terminal ends, and lists as `kind: page`. Its header holds back and
 reload, and clicking its read-only address pill opens the pane-width address picker. The control socket reaches it through
 `page.open`, `page.navigate`, `page.read`, `page.eval`, `page.console` and `page.wait`, which
 `PageResponder` answers, as it answers `pane.focus` and `pane.close` addressed to a page.
@@ -635,17 +635,33 @@ terminal is refused.
 
 **A page survives a relaunch.** Its layout leaf stores `page`, its last URL and its token,
 beside its record, since a page has no terminal to label. Restore loads the URL in the same slot
-and mints the stored token when it is free. A page whose parent has no live terminal closes at
-restore, as it would have when its parent closed. A page in another machine's workspace closes that
-way only when the listing covers that machine and any other its terminals run on. The server's
-snapshot holds nothing for a machine it has not reached since it started, and closing a page there
-would write it out of that machine's document. Another writer's tree matches a page leaf by
+and mints the stored token when it is free. Another writer's tree matches a page leaf by
 its token, so the page keeps its history and the URL shown here until an agent navigates it. A drawer's page is stored in its
 edge and restores there, open or closed as it was. A page in another machine's
 workspace loads its URL on the Mac that shows it. A document with a page in Scratch uses schema 5,
 since an older app would drop the page on its next write. One with an agent-owned page elsewhere uses schema
 4 so older clients cannot reopen the page in the person's website store or remove its ownership.
 A document with other pages uses schema 3. A document without pages uses schema 2.
+
+**A page closes only once its parent's terminal is known to have ended.** The leaf's `page.parent`
+stores the parent as `<server id>/<terminal>`, since a relaunch can give the parent's pane a new
+token and a machine can be renamed. The terminal ended when its own server reports it `finished` for
+any reason or answers `not_found` with `removed`, or when this app ended it with its surface, which a
+person can do while its machine is out of reach. A terminal missing from a listing, a machine that
+does not answer and a `removed` event are not endings: the server's snapshot holds nothing for a
+machine it has not reached since it started, and closing a page there would write it out of that
+machine's document. `TerminalServer.onTerminalEnded` closes the pages in every window as an ending
+arrives. `PageParentCheck` asks `endedTerminals` about the open pages' parents after a launch, a
+machine change, missed events and another writer's layout, and skips a machine that is not connected.
+A restore first asks this Mac's server about the parents its listing does not show running. An
+incoming layout closes no page by itself. A fresh terminal in the parent's own pane closes the page and
+leaves the pane.
+
+The parent token that listings and page access use is read from the pane showing that terminal, so a
+restored page has none until that pane reattaches. A parent with no server terminal is stored by token
+in the leaf's record. Its page closes on that token only in the app that opened it, and stays open
+after a relaunch. An app that does not know `page.parent` drops it on its next write. An app showing
+the page keeps the address and writes it back.
 
 **A page follows an agent's navigation on every Mac, and a person's on none.** Both change the leaf's
 `url`, so `url` moves no other Mac's page. `page.navigate` with an address, back or forward, and `page.open` over a
@@ -837,6 +853,7 @@ connected and no keyboard focus or open row menu in the sidebar.
   which hands it to every window (`appWindows`), since a child sits wherever its `pane` put it.
   Each closes that token's children on the next main-queue turn, since the release lands
   mid-rebuild of a canvas that may hold a child. A child's own release cascades the same way.
+  A page that stores its parent's address is left out, since a release can be a detach.
   Close stakes and confirmations count the children in every window first (`FamilyStakes`),
   including whether closing them empties the window or another one, whose window floats then
   count too. A worktree removal closes every window's

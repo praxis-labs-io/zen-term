@@ -201,6 +201,9 @@ pub struct Page {
     pub served_folders: Option<BTreeMap<String, String>>,
     #[serde(rename = "agentID", default, skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<String>,
+    /// The terminal that opened it, as its server's id and its address there, such as `<server id>/t7`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
     #[serde(
         rename = "agentNavigation",
         default,
