@@ -550,6 +550,21 @@ fn end_stray_tool_floats(client: &ServerClient) {
     }
 }
 
+// A tool float is not kept, as the Mac's `ToolFloatLaunch` starts one, so a lost terminal does not come back unshown.
+fn tool_run(launch: &Launch, core: Option<String>) -> RunRequest {
+    let mut labels = BTreeMap::from([("zen.tool".to_string(), launch.id.clone())]);
+    if let Some(core) = core {
+        labels.insert("zen.started-by".into(), core);
+    }
+    RunRequest {
+        argv: launch.argv.clone(),
+        cwd: launch.cwd.clone(),
+        labels,
+        on: launch.machine.clone(),
+        ..RunRequest::default()
+    }
+}
+
 impl PaneHost for LiveHost {
     fn mount_tool(&self, pane: i64, launch: &Launch) -> Result<GhosttyWidget, String> {
         let inner = &self.0;
@@ -562,17 +577,7 @@ impl PaneHost for LiveHost {
             address: None,
         };
         inner.tools.borrow_mut().insert(pane, mounted);
-        let mut labels = BTreeMap::from([("zen.tool".to_string(), launch.id.clone())]);
-        if let Some(core) = inner.client.core_id() {
-            labels.insert("zen.started-by".into(), core);
-        }
-        let request = RunRequest {
-            argv: launch.argv.clone(),
-            cwd: launch.cwd.clone(),
-            labels,
-            on: launch.machine.clone(),
-            ..RunRequest::default()
-        };
+        let request = tool_run(launch, inner.client.core_id());
         let client = inner.client.clone();
         std::thread::spawn(move || match client.run(&request) {
             Ok(started) => on_gtk(move |inner| inner.tool_started(pane, started.address)),
@@ -1319,6 +1324,7 @@ pub fn run(options: Options) -> glib::ExitCode {
 
 #[cfg(test)]
 mod tests {
+    use super::tool_run;
     use super::{InstanceLock, Job, Listed, Machine, Reach, Recording, Shell, Shown};
     use serde_json::json;
     use std::collections::HashMap;
@@ -1515,6 +1521,19 @@ mod tests {
         let back = shown(Some(vec![peer_workspace("web")]), 0);
         assert_eq!(recording.take(&mut shell, back), Some(vec![]));
         assert_eq!(shell.spaces.len(), 2);
+    }
+
+    #[test]
+    fn a_tool_floats_terminal_is_not_kept() {
+        let launch = crate::chrome::tool_floats::Launch {
+            id: "lazygit".into(),
+            argv: vec!["lazygit".into()],
+            cwd: None,
+            machine: Some("air".into()),
+        };
+        let run = tool_run(&launch, Some("core".into()));
+        assert!(!run.keep);
+        assert_eq!(run.labels["zen.started-by"], "core");
     }
 
     #[test]

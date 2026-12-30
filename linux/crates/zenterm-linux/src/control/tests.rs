@@ -633,6 +633,7 @@ fn a_drawer_starts_its_terminal_once() {
     let opened = rig.ok("pane.drawer", json!({"edge": "right", "command": "htop"}));
     assert_eq!(opened["address"], "t101");
     let run = rig.server.runs.lock().unwrap()[0].clone();
+    assert!(run.keep);
     assert_eq!(run.argv[1..], ["-c".to_string(), "htop".to_string()]);
     assert_eq!(
         run.env["ZEN_CONTROL_SOCK"],
@@ -764,6 +765,7 @@ fn a_drawer_in_a_peer_workspace_starts_its_terminal_on_that_machine() {
     );
     let runs = rig.server.runs.lock().unwrap();
     assert_eq!(runs[0].on.as_deref(), Some("core-air"));
+    assert!(runs[0].keep);
     assert_eq!(runs[0].cwd.as_deref(), Some("/Users/d/web"));
     assert!(runs[0].env.is_empty());
     assert_eq!(runs[0].labels.get("zen.pane"), None);
@@ -779,6 +781,7 @@ fn a_drawer_in_a_peer_workspace_starts_its_terminal_on_that_machine() {
 #[test]
 fn a_pane_run_on_a_peer_carries_no_socket_or_token() {
     let here = pane_run("/run/zen.sock", 7, None, "TAB", "WS", vec![], None);
+    assert!(here.keep);
     assert_eq!(here.env["ZEN_PANE"], "7");
     assert_eq!(here.env["ZEN_CONTROL_SOCK"], "/run/zen.sock");
     assert_eq!(here.labels["zen.pane"], "7");
@@ -792,6 +795,7 @@ fn a_pane_run_on_a_peer_carries_no_socket_or_token() {
         Some("core-air".into()),
     );
     assert_eq!(there.on.as_deref(), Some("core-air"));
+    assert!(there.keep);
     assert!(there.env.is_empty());
     assert_eq!(there.labels.len(), 2);
     assert_eq!(
