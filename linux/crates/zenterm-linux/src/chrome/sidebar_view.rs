@@ -23,6 +23,9 @@ use zenterm_core::{
 
 // `ListRow.titleLineGap` on the Mac: a chip's gap to its title, and a nesting level's step past the chip.
 const TITLE_LINE_GAP: i32 = Spacing::S6;
+// The Mac's `SidebarView.trailingColumnInset` inside the rail's padding: a heading's control centers on the agent rows'
+// state marks, which sit `CONTROL_INSET` in from a row's edge, so the right edge reads as one column.
+const TRAILING_COLUMN: i32 = Spacing::CONTROL_INSET + state_mark::SLOT.0 / 2;
 pub(super) const NEST_STEP: i32 = IconBadgeSize::Small.side() + TITLE_LINE_GAP;
 const CURSOR: &str = "cursor";
 // `SidebarMachineViews.columnLimit` on the Mac: five tiles to a row, or three when each shows its title.
@@ -259,13 +262,15 @@ impl Window {
 
     fn section_trailing(self: &Rc<Self>, listed: &Section) -> Option<gtk4::Widget> {
         if listed.opens {
-            return Some(self.add_button(listed).upcast());
+            let add = self.add_button(listed);
+            add.set_margin_end(TRAILING_COLUMN - IconButtonSize::Sm.side() / 2);
+            return Some(add.upcast());
         }
         (listed.reach == Reach::Connecting).then(|| {
             let slot = gtk4::Box::new(Horizontal, 0);
             slot.set_size_request(state_mark::SLOT.0, state_mark::SLOT.1);
             slot.set_valign(gtk4::Align::Center);
-            slot.set_margin_end(Spacing::CONTROL_INSET);
+            slot.set_margin_end(TRAILING_COLUMN - state_mark::SLOT.0 / 2);
             let spinning = spinner(self.spin.clone());
             spinning.set_halign(gtk4::Align::Center);
             slot.set_halign(gtk4::Align::End);
