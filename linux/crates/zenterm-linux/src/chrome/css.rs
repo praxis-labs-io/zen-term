@@ -159,6 +159,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 }
 
 /// Every chip size's box and every look's paint in the configured icon style.
+// GTK's own `button:hover` brightens and `button:disabled` halves an icon through the inherited `-gtk-icon-filter`.
 fn chip_rules(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> String {
     let border = Border::WIDTH;
     let sizes = IconBadgeSize::ALL.map(|size| {
@@ -188,7 +189,11 @@ fn chip_rules(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> Strin
             paint.alpha,
         )
     });
-    sizes.into_iter().chain(paints).collect()
+    let unfiltered = format!(".{scope} .chip {{-gtk-icon-filter:none;-gtk-icon-shadow:none;}}\n");
+    std::iter::once(unfiltered)
+        .chain(sizes)
+        .chain(paints)
+        .collect()
 }
 
 #[cfg(test)]
@@ -447,4 +452,5 @@ fn a_small_chip_takes_the_macs_side_and_corner() {
         ".zen .chip.small {min-width:16px;min-height:16px;padding:0;border-radius:3.6px;}"
     ));
     assert!(css.contains(".zen .header .chip {margin-right:4px;}"));
+    assert!(css.contains(".zen .chip {-gtk-icon-filter:none;-gtk-icon-shadow:none;}"));
 }
