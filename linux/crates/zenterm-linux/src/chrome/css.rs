@@ -2,13 +2,12 @@ use gtk4::gdk;
 use zenterm_core::{
     config::GeneralConfig,
     theme::{ChromeTheme, FillLevel, InkLevel, Rgb, ShadowTier, StructuralFill},
-    tokens::{Border, Height, Icon, Radius, SECTION_LABEL, Spacing, TypeRole},
+    tokens::{Border, Height, Icon, Radius, SECTION_LABEL, Spacing, TypeRole, motion::Motion},
 };
 
 // Lucide's 24-unit box carries padding an SF Symbol lacks, so a GTK glyph box runs a step above `ChromeMetrics.Icon`.
 const GLYPH_BOX: i32 = 16;
-// The attention dot on a sidebar or header row.
-// `StateDot.diameter` on the Mac.
+// `StateDot.diameter` on the Mac: the attention dot on a sidebar or header row.
 pub(super) const DOT: i32 = 6;
 
 /// A window's stylesheet, installed on its display and scoped to the window's class.
@@ -63,6 +62,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let (xs, lg, inset) = (Height::XS, Height::LG, Spacing::CONTROL_INSET);
     let (s12, s20) = (Spacing::S12, Spacing::S20);
     let nav_gap = Spacing::NAV_SECTION_GAP;
+    let (fade, ease_out) = (Motion::FADE.as_millis(), Motion::EASE_OUT_TIMING.css());
     let (search_row, footer) = (
         super::palette::SEARCH_ROW_HEIGHT,
         super::palette::FOOTER_HEIGHT,
@@ -95,7 +95,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .rail .place {{color:{muted};font-size:{caption}px;}}
 .{scope} .rail .tiles {{margin-bottom:{s12}px;}}
 .{scope} .bar {{min-height:{control}px;}}
-.{scope} button {{background:none; color:{subtle}; border:none; box-shadow:none; text-shadow:none; padding:0 {s8}px; min-width:{s16}px; min-height:{sm}px; border-radius:{radius}px; font-size:{small}px;}}
+.{scope} button {{background:none; color:{subtle}; border:none; box-shadow:none; text-shadow:none; -gtk-icon-filter:none; transition:background-color {fade}ms {ease_out}; padding:0 {s8}px; min-width:{s16}px; min-height:{sm}px; border-radius:{radius}px; font-size:{small}px;}}
 .{scope} button:focus-visible {{outline:none;box-shadow:inset 0 0 0 {border}px {ring};}}
 .{scope} .rail button.row {{min-height:{control}px;padding:0 {inset}px;font-size:{body}px;color:{subtle};}}
 .{scope} .rail button.row.offline {{color:{faint};}}
