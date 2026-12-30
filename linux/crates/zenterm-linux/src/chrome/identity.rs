@@ -16,7 +16,7 @@ pub struct Running {
 /// What runs where `front` is in front, as the Mac's `AgentPanes.running`: a reporting agent by its own name, since
 /// some run under a runtime, else the program by its arguments.
 pub fn running(agent: Option<&str>, front: Option<&Foreground>) -> Running {
-    if let Some(app) = agent {
+    if let Some(app) = agent.filter(|app| !app.is_empty()) {
         return Running {
             brand: Brand::of_agent(app),
             name: app.to_string(),

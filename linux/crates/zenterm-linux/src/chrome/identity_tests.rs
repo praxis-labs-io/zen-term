@@ -39,6 +39,11 @@ fn a_program_shows_by_its_arguments_and_an_agent_by_the_name_it_reports() {
         ("Claude Code", "claude")
     );
     assert_eq!(running(Some("helper"), None).brand, UNKNOWN_AGENT);
+    let unnamed = running(Some(""), Some(&editor));
+    assert_eq!(
+        (unnamed.brand.name, unnamed.name.as_str()),
+        ("Neovim", "nvim")
+    );
 }
 
 #[test]
