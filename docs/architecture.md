@@ -636,7 +636,10 @@ terminal is refused.
 **A page survives a relaunch.** Its layout leaf stores `page`, its last URL and its token,
 beside its record, since a page has no terminal to label. Restore loads the URL in the same slot
 and mints the stored token when it is free. A page whose parent has no live terminal closes at
-restore, as it would have when its parent closed. Another writer's tree matches a page leaf by
+restore, as it would have when its parent closed. A page in another machine's workspace closes that
+way only when the listing covers that machine and any other its terminals run on. The server's
+snapshot holds nothing for a machine it has not reached since it started, and closing a page there
+would write it out of that machine's document. Another writer's tree matches a page leaf by
 its token, so the page keeps its history and the URL shown here until an agent navigates it. A drawer's page is stored in its
 edge and restores there, open or closed as it was. A page in another machine's
 workspace loads its URL on the Mac that shows it. A document with a page in Scratch uses schema 5,

@@ -1190,11 +1190,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         var restore: LayoutRestore?
         if !(added + gaining).isEmpty {
-            let live = machine == nil ? (try? await server.relaunchTerminals().live) ?? [] : []
+            let live = machine == nil ? (try? await server.relaunchTerminals().live) : []
             restore = await LayoutRestore.resolved(
                 document: LayoutDocument(workspaces: machine == nil ? added + gaining : [], core: document.core),
-                elsewhere: machine.map { [LayoutRestore.MachineWorkspaces(machineID: $0, workspaces: added + gaining)] }
-                    ?? [],
+                elsewhere: machine.map { id in
+                    let name = server.machines.first { $0.id == id }?.name
+                    return [LayoutRestore.MachineWorkspaces(machineID: id, name: name, workspaces: added + gaining)]
+                } ?? [],
                 live: live, liveElsewhere: everywhere, endedForGood: [], removed: [], core: server.coreID, views: [],
                 configRoot: ConfigLoader.defaultRoot)
         }
