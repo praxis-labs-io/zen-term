@@ -435,6 +435,27 @@ struct LayoutSyncTests {
         await sync.pendingWrite?.value
     }
 
+    @Test func aLaunchBeforeAnotherMachineIsListed_leavesItsPagesInItsDocument() async throws {
+        var air = Self.workspace("/air", terminal: "t1")
+        let page = LayoutDocument.Terminal(
+            cwd: "/air", record: LayoutDocument.Record(name: "preview", parent: 3, outlivesParent: false),
+            page: LayoutDocument.Page(url: "http://localhost:3000", token: 40))
+        air.tabs[0].panes = .split(axis: .vertical, ratio: 0.5, a: air.tabs[0].panes, b: .leaf(page))
+        try server.store(LayoutDocument(workspaces: [air]), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
+        let restore = LayoutRestore(
+            document: launch.local, elsewhere: launch.elsewhere, live: [], views: [], configs: [])
+        let shown = Shown()
+        shown.workspaces["id-air"] = restore.windows.flatMap(\.workspaces).map(\.layout)
+        let sync = sync(launch, capture: shown.capture)
+
+        await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
+        await settle(sync)
+
+        #expect(server.stored("id-air")?.workspaces == [air], "the launch wrote the page out of the other Mac's layout")
+        #expect(server.writes.isEmpty)
+    }
+
     @Test func anotherMachinesCopyShowsAtLaunch_withItsAddressesAsThisMacsServerNamesThem() throws {
         let air = Self.workspace("/air", terminal: "t7")
         try server.store(LayoutDocument(workspaces: [air], core: "air-core"), on: "id-air")
