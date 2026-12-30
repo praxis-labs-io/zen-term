@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Waits on the required CI checks of a pull request's head, once that head is the commit named, or the local HEAD when
-# no pull request is named. Only the head's newest CI run counts. Exits 0 when they pass or the PR merged, 1 when one
-# fails, no run starts or the PR is a draft, which runs none, 2 when GitHub reports a conflict, which starts no CI.
+# no pull request is named. Only the head's newest CI run counts. A required check its run skipped, such as Linux app on
+# a change with no Linux input, counts as passed, as GitHub counts it. Exits 0 when they pass or the PR merged, 1 when
+# one fails, no run starts or the PR is a draft, which runs none, 2 when GitHub reports a conflict, which starts no CI.
 # Usage: bin/wait-ci [pr [sha]]
 set -euo pipefail
 pr=${1:-}
@@ -9,7 +10,7 @@ expected=${2:-}
 [[ -n $pr ]] || expected=$(git rev-parse HEAD)
 stale_reads=0
 empty_reads=0
-required='["Unit Tests","Integration Tests","Lint","Linux zen"]'
+required='["Unit Tests","Integration Tests","Lint","Linux zen","Linux app","zenterm-core (Linux)"]'
 required_count=$(jq length <<<"$required")
 
 # The newest CI run's required checks. A push to a draft starts a run that skips every job, and marking the pull request

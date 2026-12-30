@@ -127,7 +127,7 @@ Phase 1 moved splits, tabs, layout merge and the control protocol. The core boun
 2. The Mac switches to them through UniFFI in the same ticket, and its Swift copy is deleted.
 3. Linux switches to them, and its own copy is deleted. Where the two apps differ, Linux follows the Mac.
 
-The tickets are in Linear under the **ZenTermCore** milestone of project **Linux client**, `ZEN-1603` to `ZEN-1633` without `ZEN-1626`. Each gets its own planning session.
+The tickets are in Linear under the **ZenTermCore** milestone of project **Linux client**, `ZEN-1603` to `ZEN-1633` without `ZEN-1626`, plus `ZEN-1647` and `ZEN-1648`. Each gets its own planning session.
 
 **The order, decided on 30 December 2026.**
 
@@ -135,13 +135,14 @@ The tickets are in Linear under the **ZenTermCore** milestone of project **Linux
 2. **Switch the Mac to rules the core already has and Linux already uses:** naming (`ZEN-1603`), command identities (`ZEN-1612`), shortcuts (`ZEN-1618`), config (`ZEN-1630`), theme (`ZEN-1611`). The Mac's tests decide whether the core's version is right.
 3. **Replace the rules Linux wrote for itself,** in full or in part, with the Mac's:
    - Agents: `ZEN-1623`, `ZEN-1605`, `ZEN-1616`, `ZEN-1617`, `ZEN-1615`, `ZEN-1624`, `ZEN-1607`, `ZEN-1625`. Linux has no agent detection of its own, and `ZEN-1605` moves the Mac's.
-   - Workspaces, machines and the sidebar: `ZEN-1604`, `ZEN-1606`, `ZEN-1629`.
+   - Workspaces, machines and the sidebar: `ZEN-1604`, `ZEN-1606`, `ZEN-1629`, `ZEN-1648`.
    - Palette and pickers: `ZEN-1631`, `ZEN-1632`.
    - `zen` commands: `ZEN-1609`, `ZEN-1620`, `ZEN-1619`, `ZEN-1627`.
+   - Tool floats: `ZEN-1647`.
    - Layout, last because a mistake there can lose tabs and panes: `ZEN-1608`, `ZEN-1610`, `ZEN-1628`, `ZEN-1622`, `ZEN-1621`.
 4. **Move the page rules** (`ZEN-1614`, `ZEN-1633`), then start Phase 3.
 
-**Until this phase ends, Linux gets no new rules of its own.** A new rule goes in `zenterm-core`. A rule the Mac already has is ported from the Mac's Swift.
+**Until this phase ends, Linux gets no new rules of its own.** A new rule goes in `zenterm-core`. A rule the Mac already has is ported from the Mac's Swift. `core/ownership.json` names each rule's ticket, core module and old copies, and `bin/check-rule-ownership` holds it: each ticket sets its row to `moved` when its copies are gone.
 
 **The server client is a duplicate with no ticket.** `ServerKit` in Swift and `zenterm-server-client` in Rust speak the same protocol (**verified**). Decide on it after step 3, because every terminal depends on it.
 

@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
-# Lints the staged Swift files under Sources and Tests, as they stand in the working tree.
+# Checks rule ownership when Linux, core or Swift sources are staged, then lints the staged Swift files under Sources
+# and Tests, as they stand in the working tree.
 set -euo pipefail
+
+if [[ -n $(git diff --cached --name-only --diff-filter=ACMRD -- 'linux/*' 'core/*' 'Sources/*') ]]; then
+    bin/check-rule-ownership
+fi
 
 files=()
 while IFS= read -r -d '' file; do
