@@ -2,6 +2,7 @@
 
 use super::{
     attention::AgentState,
+    keycap,
     names::Names,
     sidebar,
     state::Shell,
@@ -12,18 +13,28 @@ use gtk4::{gdk, glib, prelude::*};
 use std::{cell::RefCell, rc::Rc};
 use zenterm_core::{
     commands::CommandId as C,
-    keymap::{KeyAction, KeyChord, Keymap, SCRATCH_FLOAT_ID},
+    keymap::{KeyAction, KeyChord, Keymap, Modifiers, SCRATCH_FLOAT_ID},
     theme::{ZEN_INK_NAME, ZEN_PAPER_NAME},
-    tokens::{Height, Modal, Spacing},
+    tokens::{Border, Height, Modal, Spacing, WindowMetrics},
 };
 
-// The Mac's `PaletteOverlay.maxListHeight` and `emptyListHeight`, from the search row's line to the card's edge.
+// `PaletteOverlay`'s list height on the Mac: its rows and insets fit up to this, and it is this tall when empty.
 const MAX_LIST_HEIGHT: i32 = 320;
 const EMPTY_LIST_HEIGHT: i32 = Height::XL;
-// The search row's bottom margin and the card's padding, above and below the list.
-const LIST_INSETS: i32 = 2 * Spacing::S4;
-// The least room the card leaves on each side of a narrow window.
-const INSET: i32 = Spacing::S16;
+const LIST_INSET: i32 = Spacing::S8;
+pub(super) const SEARCH_ROW_HEIGHT: i32 = Height::XL;
+pub(super) const FOOTER_HEIGHT: i32 = Height::LG;
+// The card's height with a full list, which places its top: `PaletteOverlay.fullHeight` on the Mac.
+const FULL_HEIGHT: i32 =
+    SEARCH_ROW_HEIGHT + Border::WIDTH + MAX_LIST_HEIGHT + Border::WIDTH + FOOTER_HEIGHT;
+// The most of its area a card fills: `ModalShell.fillFraction` on the Mac.
+const FILL_FRACTION: f64 = 0.92;
+const RUN: &str = "Run";
+const SWITCH: &str = "Switch";
+const FOCUS: &str = "Focus";
+const CURRENT: &str = "Current";
+// The workspace picker's one heading while only this machine lists workspaces: `SidebarSectionItem.workspacesTitle`.
+const WORKSPACES: &str = "Workspaces";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -46,6 +57,14 @@ impl Kind {
             Self::Commands => "Search commands",
             Self::Workspaces => "Search workspaces",
             Self::Agents => "Search agents",
+        }
+    }
+    /// What Enter does to the selected row, as the footer names it.
+    pub fn return_action(self) -> &'static str {
+        match self {
+            Self::Commands => RUN,
+            Self::Workspaces => SWITCH,
+            Self::Agents => FOCUS,
         }
     }
     fn empty(self, query: &str) -> &'static str {
@@ -106,13 +125,16 @@ pub enum Target {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
     pub title: String,
-    pub subtitle: String,
+    /// The agent's name beside a title it differs from.
+    pub label: String,
+    /// The row on screen: the current workspace, or the agent in the focused pane.
+    pub current: bool,
     /// The group an unfiltered list heads it with, and that a filtered list names beside it.
     pub section: String,
-    pub detail: String,
-    /// A shortcut, a tab count or an agent's state word.
-    pub note: String,
-    pub keycap: bool,
+    /// The workspace an agent's group is, so two places with one name head apart.
+    pub group: usize,
+    /// A command's shortcut, drawn as a keycap.
+    pub shortcut: Option<KeyChord>,
     pub icon: Option<&'static str>,
     pub state: AgentState,
     pub target: Target,
@@ -121,14 +143,26 @@ pub struct Item {
 }
 
 impl Item {
+    /// The words after the title: the agent's name, then Current.
+    pub fn suffix(&self) -> String {
+        let current = self.current.then_some(CURRENT);
+        [
+            (!self.label.is_empty()).then_some(self.label.as_str()),
+            current,
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ")
+    }
     fn new(title: impl Into<String>, target: Target) -> Self {
         Self {
             title: title.into(),
-            subtitle: String::new(),
+            label: String::new(),
+            current: false,
+            group: 0,
             section: String::new(),
-            detail: String::new(),
-            note: String::new(),
-            keycap: false,
+            shortcut: None,
             icon: None,
             state: AgentState::Idle,
             target,
@@ -262,28 +296,13 @@ pub fn chord_label(chord: &KeyChord) -> String {
     .filter(|&(held, _)| held)
     .map(|(_, name)| name.to_string())
     .collect();
-    let words = chord.key.split('_').map(|word| {
-        let mut chars = word.chars();
-        chars.next().map_or_else(String::new, |c| {
-            c.to_uppercase().chain(chars).collect::<String>()
-        })
-    });
-    parts.push(words.collect::<Vec<_>>().join(" "));
+    parts.push(keycap::key_text(&chord.key));
     parts.join("+")
-}
-
-/// The label of the first chord `keymap` binds to `action`; empty when none is bound.
-pub fn shortcut(keymap: &Keymap, action: &KeyAction) -> String {
-    keymap
-        .chords(action)
-        .first()
-        .map_or_else(String::new, |chord| chord_label(chord))
 }
 
 fn command(keymap: &Keymap, title: String, category: Category, action: KeyAction) -> Item {
     let mut item = Item::new(title, Target::Action(action.clone()));
-    item.note = shortcut(keymap, &action);
-    item.keycap = !item.note.is_empty();
+    item.shortcut = keymap.chords(&action).first().map(|&chord| chord.clone());
     item.icon = Some(category.icon());
     item.section = category.title().into();
     item.also = vec![category.title().into(), action.token()];
@@ -334,9 +353,8 @@ pub fn commands(shell: &Shell) -> Vec<Item> {
     items
 }
 
-/// Every workspace on every machine, in the sidebar's order, with its tab count and the state its agents show.
+/// Every workspace on every machine, in the sidebar's order, under its machine, with the current one marked.
 pub fn workspaces(shell: &Shell, names: &Names) -> Vec<Item> {
-    let attention = names.attention;
     let peers = shell.spaces.iter().any(|space| space.machine.is_some());
     shell
         .spaces
@@ -346,20 +364,13 @@ pub fn workspaces(shell: &Shell, names: &Names) -> Vec<Item> {
             let key = space.workspace.key.to_string();
             let mut item = Item::new(names.workspace(space), Target::Workspace(key));
             let machine = space.machine.as_ref().map(|m| m.name.clone());
-            if peers {
-                item.section = default_title(machine.as_deref()).into()
-            }
-            if index == shell.selected {
-                item.detail = "Current".into()
-            }
-            let tabs = space.tabs.order().len();
-            item.note = format!("{tabs} {}", if tabs == 1 { "tab" } else { "tabs" });
+            item.section = if peers {
+                default_title(machine.as_deref()).into()
+            } else {
+                WORKSPACES.into()
+            };
+            item.current = index == shell.selected;
             item.icon = Some(Category::Workspaces.icon());
-            let panes = space
-                .pages
-                .values()
-                .flat_map(|p| p.terminals.keys().copied());
-            item.state = attention.aggregate(panes);
             item.also = machine.into_iter().collect();
             item
         })
@@ -370,23 +381,14 @@ fn waiting(state: AgentState) -> bool {
     sidebar::rank(state) < 2
 }
 
-fn state_word(state: AgentState) -> &'static str {
-    match state {
-        AgentState::Blocked => "Blocked",
-        AgentState::Error => "Failed",
-        AgentState::Done => "Done",
-        AgentState::Working => "Working",
-        AgentState::Idle => "Idle",
-    }
-}
-
-/// Every pane an agent reports from, on every machine: blocked first, then done, then working, then idle, each in
-/// the sidebar's order.
+/// Every pane an agent reports from, on every machine, under its place in the sidebar's order: blocked first in each,
+/// then done, then working, then idle.
 pub fn agents(shell: &Shell, names: &Names) -> Vec<Item> {
     let attention = names.attention;
+    let on_screen = shell.page().focus;
     let mut items = vec![];
     let named = shell.sections().len() > 1;
-    for space in &shell.spaces {
+    for (index, space) in shell.spaces.iter().enumerate() {
         let place = sidebar::place(shell, names, space, named);
         for tab in space.tabs.order() {
             let page = &space.pages[tab];
@@ -403,17 +405,10 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<Item> {
                     .unwrap_or("Agent");
                 let state = attention.shown(pane);
                 let mut item = Item::new(title, Target::Pane(pane));
-                item.subtitle = [
-                    app.filter(|app| *app != title),
-                    Some(report.message.as_str()),
-                ]
-                .into_iter()
-                .flatten()
-                .filter(|text| !text.is_empty())
-                .collect::<Vec<_>>()
-                .join(" · ");
-                item.detail = place.clone();
-                item.note = state_word(state).into();
+                item.label = app.filter(|app| *app != title).unwrap_or_default().into();
+                item.current = index == shell.selected && pane == on_screen;
+                item.section = place.clone();
+                item.group = index;
                 item.state = state;
                 item.also = [
                     app.unwrap_or_default(),
@@ -424,19 +419,21 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<Item> {
                 .filter(|text| !text.is_empty())
                 .map(String::from)
                 .collect();
-                items.push(item)
+                items.push((index, item))
             }
         }
     }
-    items.sort_by_key(|item| sidebar::rank(item.state));
-    items
+    items.sort_by_key(|(index, item)| (*index, sidebar::rank(item.state)));
+    items.into_iter().map(|(_, item)| item).collect()
 }
 
 /// The waiting agent after `focused` among `agents`, blocked before done, wrapping to the first; `None` when no agent
 /// waits.
 pub fn next_waiting(agents: &[Item], focused: i64) -> Option<i64> {
-    let panes: Vec<i64> = agents
-        .iter()
+    let mut waiting_first: Vec<&Item> = agents.iter().collect();
+    waiting_first.sort_by_key(|item| sidebar::rank(item.state));
+    let panes: Vec<i64> = waiting_first
+        .into_iter()
         .filter(|item| waiting(item.state))
         .filter_map(|item| match item.target {
             Target::Pane(pane) => Some(pane),
@@ -471,8 +468,36 @@ impl Session {
     }
     pub fn filter(&mut self, query: &str) {
         self.shown = rank(&self.items, query);
+        match self.kind {
+            Kind::Agents => self.shown.sort(),
+            Kind::Workspaces => {
+                let items = &self.items;
+                let group_start = |at: &usize| {
+                    let item = &items[*at];
+                    items.iter().position(|other| other.section == item.section)
+                };
+                self.shown.sort_by_key(group_start)
+            }
+            Kind::Commands => {}
+        }
         self.query = query.into();
-        self.selected = 0
+        self.selected = self.first_choice()
+    }
+    // An unfiltered agent picker starts on the first agent waiting elsewhere than on screen, blocked before done.
+    fn first_choice(&self) -> usize {
+        if self.kind != Kind::Agents || self.filtering() {
+            return 0;
+        }
+        let elsewhere = |at: &usize| !self.items[self.shown[*at]].current;
+        let waiting_at = |rank: u8| {
+            (0..self.shown.len())
+                .filter(elsewhere)
+                .find(|&at| sidebar::rank(self.items[self.shown[at]].state) == rank)
+        };
+        waiting_at(0)
+            .or_else(|| waiting_at(1))
+            .or_else(|| (0..self.shown.len()).find(elsewhere))
+            .unwrap_or(0)
     }
     /// Moves the selection by `delta` rows, stopping at either end.
     pub fn step(&mut self, delta: i32) {
@@ -485,24 +510,20 @@ impl Session {
     fn filtering(&self) -> bool {
         !self.query.trim().is_empty()
     }
-    /// The heading above the `at`th shown row: its section where the unfiltered list's group changes.
+    /// The heading above the `at`th shown row: its section where the group changes. A query hides a command's.
     pub fn heading(&self, at: usize) -> Option<&str> {
-        let section = &self.items[self.shown[at]].section;
+        let item = &self.items[self.shown[at]];
         let previous = at
             .checked_sub(1)
-            .map(|before| &self.items[self.shown[before]].section);
-        (!self.filtering() && !section.is_empty() && previous != Some(section)).then_some(section)
+            .map(|before| &self.items[self.shown[before]]);
+        let starts = previous.is_none_or(|p| (&p.section, p.group) != (&item.section, item.group));
+        let grouped = !self.filtering() || self.kind != Kind::Commands;
+        (grouped && !item.section.is_empty() && starts).then_some(item.section.as_str())
     }
-    /// The words beside a row's title: its section too while a query hides the headings.
-    pub fn detail(&self, item: &Item) -> String {
-        let section =
-            (self.filtering() && !item.section.is_empty()).then_some(item.section.as_str());
-        let detail = (!item.detail.is_empty()).then_some(item.detail.as_str());
-        [section, detail]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" · ")
+    /// The words in a row's detail column: a command's section while a query hides its heading.
+    pub fn detail<'a>(&self, item: &'a Item) -> &'a str {
+        let named = self.filtering() && self.kind == Kind::Commands;
+        if named { &item.section } else { "" }
     }
 }
 
@@ -514,8 +535,36 @@ pub struct Palette {
     scroller: gtk4::ScrolledWindow,
     list: gtk4::Box,
     empty: gtk4::Label,
+    footer: gtk4::Box,
     rows: RefCell<Vec<gtk4::Button>>,
     session: RefCell<Option<Session>>,
+    pointer: std::cell::Cell<Option<(f64, f64)>>,
+    rest: std::cell::Cell<Rest>,
+}
+
+// Where the pointer must move off before it selects a row again: `PointerRest` on the Mac, set by each key and open.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Rest {
+    #[default]
+    Free,
+    Unplaced,
+    At(f64, f64),
+}
+
+/// The card's frame in an area `width` by `height`, as `(x, y, width, tallest)`: centered across at the palette's
+/// width or the fill fraction, its top where a full card would center, and its bottom no nearer the area's edge than
+/// its top's least margin, as `ModalShell` pins a palette on the Mac.
+pub fn frame(width: i32, height: i32) -> (i32, i32, i32, i32) {
+    let card = Modal::PALETTE.min((f64::from(width) * FILL_FRACTION) as i32);
+    let margin = f64::from(height) * (1. - FILL_FRACTION) / 2.;
+    let top = (f64::from(height - FULL_HEIGHT) / 2.).max(margin);
+    let tallest = f64::from(height) - margin - top;
+    (
+        (width - card) / 2,
+        top.round() as i32,
+        card,
+        tallest.round() as i32,
+    )
 }
 
 impl Palette {
@@ -524,9 +573,7 @@ impl Palette {
         layer.set_visible(false);
         let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         card.add_css_class("palette");
-        card.set_halign(gtk4::Align::Center);
-        card.set_valign(gtk4::Align::Start);
-        layer.append(&card);
+        card.set_visible(false);
         let search = gtk4::Box::new(gtk4::Orientation::Horizontal, Spacing::S8);
         search.add_css_class("search");
         search.append(&gtk4::Image::from_icon_name("zen-search-symbolic"));
@@ -535,18 +582,36 @@ impl Palette {
         search.append(&entry);
         card.append(&search);
         let list = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        for set in [
+            gtk4::Box::set_margin_top,
+            gtk4::Box::set_margin_bottom,
+            gtk4::Box::set_margin_start,
+            gtk4::Box::set_margin_end,
+        ] {
+            set(&list, LIST_INSET)
+        }
         let scroller = gtk4::ScrolledWindow::builder()
             .child(&list)
             .hscrollbar_policy(gtk4::PolicyType::Never)
-            .vscrollbar_policy(gtk4::PolicyType::External)
             .propagate_natural_height(true)
-            .max_content_height(MAX_LIST_HEIGHT - LIST_INSETS)
+            .max_content_height(MAX_LIST_HEIGHT)
             .build();
         card.append(&scroller);
         let empty = gtk4::Label::new(None);
         empty.add_css_class("empty");
-        empty.set_height_request(EMPTY_LIST_HEIGHT - LIST_INSETS);
+        empty.set_height_request(EMPTY_LIST_HEIGHT);
+        empty.set_yalign(0.);
+        empty.set_wrap(true);
+        empty.set_justify(gtk4::Justification::Center);
         card.append(&empty);
+        let footer = gtk4::Box::new(gtk4::Orientation::Horizontal, Spacing::S16);
+        footer.add_css_class("hints");
+        footer.set_halign(gtk4::Align::End);
+        let bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+        bar.add_css_class("footer");
+        bar.append(&footer);
+        footer.set_hexpand(true);
+        card.append(&bar);
         Self {
             layer,
             card,
@@ -554,9 +619,45 @@ impl Palette {
             scroller,
             list,
             empty,
+            footer,
             rows: RefCell::default(),
             session: RefCell::default(),
+            pointer: std::cell::Cell::default(),
+            rest: std::cell::Cell::default(),
         }
+    }
+    /// Puts the backdrop over `frame`'s float area, the window's width inside its gutters by `canvas`'s height, and
+    /// the card in it, placed again at each allocation.
+    // The backdrop covers the whole window, wider than the Mac's float area, so a click on the tab bar closes the palette instead of changing the tab under it.
+    pub fn mount(&self, frame: &gtk4::Overlay, canvas: &gtk4::Stack) {
+        frame.add_overlay(&self.layer);
+        frame.add_overlay(&self.card);
+        let (layer, card, canvas) = (
+            self.layer.downgrade(),
+            self.card.downgrade(),
+            canvas.downgrade(),
+        );
+        frame.connect_get_child_position(move |frame, child| {
+            let is = |weak: &glib::WeakRef<gtk4::Box>| weak.upgrade().is_some_and(|w| w == *child);
+            if !is(&layer) && !is(&card) {
+                return None;
+            }
+            let bounds = canvas.upgrade()?.compute_bounds(frame)?;
+            let gutter = WindowMetrics::WINDOW_GUTTER;
+            let (top, height) = (bounds.y() as i32, bounds.height() as i32);
+            let width = frame.width() - 2 * gutter;
+            if is(&layer) {
+                return Some(gdk::Rectangle::new(0, 0, frame.width(), frame.height()));
+            }
+            let (x, y, card, tallest) = super::palette::frame(width, height);
+            let natural = child.measure(gtk4::Orientation::Vertical, card).1;
+            Some(gdk::Rectangle::new(
+                gutter + x,
+                top + y,
+                card,
+                natural.min(tallest),
+            ))
+        });
     }
     pub fn kind(&self) -> Option<Kind> {
         self.session.borrow().as_ref().map(|s| s.kind)
@@ -584,11 +685,16 @@ impl Palette {
             if let Some(heading) = session.heading(at) {
                 let label = gtk4::Label::new(Some(heading));
                 label.add_css_class("heading");
+                label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+                if at > 0 {
+                    label.add_css_class("later")
+                }
                 label.set_xalign(0.);
+                label.set_yalign(1.);
                 self.list.append(&label)
             }
             let item = &session.items[index];
-            let row = row(ui, item, &session.detail(item), at);
+            let row = row(ui, item, session.detail(item), at);
             if at == session.selected {
                 row.add_css_class("selected")
             }
@@ -599,9 +705,10 @@ impl Palette {
         self.empty.set_visible(rows.is_empty());
         self.empty.set_text(session.kind.empty(&session.query));
         drop(rows);
+        self.show_hints(session);
         self.reveal_selected()
     }
-    fn select(&self, selected: usize) {
+    fn select(&self, selected: usize, reveal: bool) {
         for (at, row) in self.rows.borrow().iter().enumerate() {
             if at == selected {
                 row.add_css_class("selected")
@@ -609,7 +716,24 @@ impl Palette {
                 row.remove_css_class("selected")
             }
         }
-        self.reveal_selected()
+        if let Some(session) = self.session.borrow().as_ref() {
+            self.show_hints(session)
+        }
+        if reveal {
+            self.reveal_selected()
+        }
+    }
+    fn show_hints(&self, session: &Session) {
+        window::clear(&self.footer);
+        for (label, keys) in hints(session) {
+            let pair = gtk4::Box::new(gtk4::Orientation::Horizontal, Spacing::S6);
+            let words = gtk4::Label::new(Some(label));
+            words.add_css_class("hint");
+            words.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            pair.append(&words);
+            pair.append(&keycap::keycap(&keys));
+            self.footer.append(&pair)
+        }
     }
     fn reveal_selected(&self) {
         let selected = self.session.borrow().as_ref().map_or(0, |s| s.selected);
@@ -618,67 +742,89 @@ impl Palette {
         };
         let scroller = self.scroller.clone();
         let list = self.list.clone();
-        glib::idle_add_local_once(move || {
-            let Some(bounds) = row.compute_bounds(&list) else {
-                return;
+        row.add_tick_callback(move |row, _| {
+            let Some(bounds) = row.compute_bounds(&list).filter(|b| b.height() > 0.) else {
+                return glib::ControlFlow::Continue;
             };
             let adjustment = scroller.vadjustment();
-            let (top, bottom) = (
-                f64::from(bounds.y()),
-                f64::from(bounds.y() + bounds.height()),
-            );
+            let top = f64::from(bounds.y());
+            let bottom = f64::from(bounds.y() + bounds.height()) + f64::from(2 * LIST_INSET);
             let page = adjustment.page_size();
             if top < adjustment.value() {
                 adjustment.set_value(top)
             } else if bottom > adjustment.value() + page {
                 adjustment.set_value(bottom - page)
             }
+            glib::ControlFlow::Break
         });
     }
 }
 
+/// The footer's hints for `session`'s selected row, as label and keys; none when no row is selected.
+pub fn hints(session: &Session) -> Vec<(&'static str, KeyChord)> {
+    let enter = KeyChord::new(Modifiers::default(), "enter");
+    session
+        .chosen()
+        .and(enter)
+        .map(|enter| vec![(session.kind.return_action(), enter)])
+        .unwrap_or_default()
+}
+
+// `SelectableRowView`'s detail column on the Mac: it ends past this and yields to the title first.
+const DETAIL_WIDTH: i32 = 220;
+// The slot `AgentStateGlyph` centers a row's state dot in on the Mac.
+const STATE_SLOT: i32 = 14;
+
 fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
-    let content = gtk4::Box::new(gtk4::Orientation::Horizontal, Spacing::S8);
-    match item.icon {
-        Some(icon) => content.append(&gtk4::Image::from_icon_name(icon)),
-        None => {
-            let dot = window::dot();
-            window::paint(&dot, item.state);
-            dot.set_visible(true);
-            content.append(&dot)
-        }
+    let content = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    if let Some(icon) = item.icon {
+        let glyph = gtk4::Image::from_icon_name(icon);
+        glyph.set_margin_end(Spacing::S6);
+        content.append(&glyph)
     }
-    let text = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-    text.set_hexpand(true);
-    text.set_valign(gtk4::Align::Center);
+    let line = gtk4::Box::new(gtk4::Orientation::Horizontal, Spacing::S6);
+    line.set_valign(gtk4::Align::Center);
+    line.set_baseline_child(0);
     let title = gtk4::Label::new(Some(&item.title));
     title.set_xalign(0.);
     title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-    text.append(&title);
-    if !item.subtitle.is_empty() {
-        let subtitle = gtk4::Label::new(Some(&item.subtitle));
-        subtitle.add_css_class("subtitle");
-        subtitle.set_xalign(0.);
-        subtitle.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-        text.append(&subtitle);
+    title.set_valign(gtk4::Align::Center);
+    line.append(&title);
+    let suffix = item.suffix();
+    if !suffix.is_empty() {
+        let label = gtk4::Label::new(Some(&suffix));
+        label.add_css_class("suffix");
+        label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        label.set_valign(gtk4::Align::Baseline);
+        line.append(&label);
     }
-    content.append(&text);
-    if item.icon.is_some() && item.state != AgentState::Idle {
+    content.append(&line);
+    let spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    spacer.set_hexpand(true);
+    content.append(&spacer);
+    if !detail.is_empty() {
+        let label = gtk4::Label::new(Some(detail));
+        label.add_css_class("detail");
+        label.set_xalign(1.);
+        label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        label.set_margin_start(Spacing::S8);
+        window::fit_width(&label, |_| DETAIL_WIDTH);
+        content.append(&label);
+    }
+    if let Some(chord) = &item.shortcut {
+        let cap = keycap::keycap(chord);
+        cap.set_margin_start(Spacing::S6);
+        content.append(&cap);
+    }
+    if item.icon.is_none() {
+        let slot = gtk4::CenterBox::new();
+        slot.set_width_request(STATE_SLOT);
+        slot.set_margin_start(Spacing::S6);
         let dot = window::dot();
         window::paint(&dot, item.state);
-        content.append(&dot)
-    }
-    for (words, class) in [(detail, "detail"), (item.note.as_str(), "note")] {
-        if words.is_empty() {
-            continue;
-        }
-        let label = gtk4::Label::new(Some(words));
-        label.add_css_class(class);
-        if class == "note" && item.keycap {
-            label.add_css_class("keycap")
-        }
-        label.set_valign(gtk4::Align::Center);
-        content.append(&label);
+        dot.set_valign(gtk4::Align::Center);
+        slot.set_center_widget(Some(&dot));
+        content.append(&slot);
     }
     let button = window::button(ui, "", &item.title, move |ui| {
         if let Some(session) = ui.palette.session.borrow_mut().as_mut() {
@@ -688,6 +834,9 @@ fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
     });
     button.set_child(Some(&content));
     button.add_css_class("item");
+    if item.shortcut.is_some() {
+        button.add_css_class("keyed")
+    }
     button.set_focusable(false);
     button.set_has_tooltip(false);
     button
@@ -705,27 +854,71 @@ pub fn connect(ui: &Rc<Window>) {
             .as_mut()
             .map(|s| s.filter(&entry.text()));
         if filtered.is_some() {
+            ui.palette.rest_pointer();
             ui.palette.render(&ui)
         }
     });
     let click = gtk4::GestureClick::new();
-    click.set_propagation_phase(gtk4::PropagationPhase::Capture);
     let weak = Rc::downgrade(ui);
-    click.connect_pressed(move |_, _, x, y| {
-        let Some(ui) = weak.upgrade() else { return };
-        let palette = &ui.palette;
-        let inside = palette
-            .card
-            .compute_bounds(&palette.layer)
-            .is_some_and(|b| {
-                let point = gtk4::graphene::Point::new(x as f32, y as f32);
-                b.contains_point(&point)
-            });
-        if !inside {
+    click.connect_pressed(move |_, _, _, _| {
+        if let Some(ui) = weak.upgrade() {
             close(&ui)
         }
     });
     ui.palette.layer.add_controller(click);
+    let motion = gtk4::EventControllerMotion::new();
+    let weak = Rc::downgrade(ui);
+    motion.connect_motion(move |_, x, y| {
+        if let Some(ui) = weak.upgrade() {
+            point(&ui, x, y)
+        }
+    });
+    ui.palette.card.add_controller(motion);
+}
+
+const POINTER_REST: f64 = Spacing::S4 as f64;
+
+impl Palette {
+    fn rest_pointer(&self) {
+        let rest = self
+            .pointer
+            .get()
+            .map_or(Rest::Unplaced, |(x, y)| Rest::At(x, y));
+        self.rest.set(rest)
+    }
+}
+
+fn point(ui: &Rc<Window>, x: f64, y: f64) {
+    let palette = &ui.palette;
+    palette.pointer.set(Some((x, y)));
+    match palette.rest.get() {
+        Rest::Unplaced => return palette.rest.set(Rest::At(x, y)),
+        Rest::At(rx, ry) if (x - rx).hypot(y - ry) <= POINTER_REST => return,
+        Rest::At(..) => palette.rest.set(Rest::Free),
+        Rest::Free => {}
+    }
+    let Some(hit) = palette.card.pick(x, y, gtk4::PickFlags::DEFAULT) else {
+        return;
+    };
+    let rows = palette.rows.borrow().clone();
+    let Some(at) = rows
+        .iter()
+        .position(|row| hit == *row || hit.is_ancestor(row))
+    else {
+        return;
+    };
+    let moved = {
+        let mut session = palette.session.borrow_mut();
+        let Some(session) = session.as_mut() else {
+            return;
+        };
+        let moved = session.selected != at;
+        session.selected = at;
+        moved
+    };
+    if moved {
+        palette.select(at, false)
+    }
 }
 
 /// Opens the `kind` palette, or closes it when it is the one open. Another open palette gives way to it.
@@ -747,14 +940,11 @@ pub fn toggle(ui: &Rc<Window>, kind: Kind) {
     palette.session.replace(Some(Session::new(kind, items)));
     palette.entry.set_placeholder_text(Some(kind.placeholder()));
     palette.entry.set_text("");
-    let host = palette.layer.parent();
-    let (width, height) = host.map_or((Modal::PALETTE, 0), |w| (w.width(), w.height()));
-    palette
-        .card
-        .set_width_request(Modal::PALETTE.min(width - 2 * INSET).max(0));
-    palette.card.set_margin_top((height / 6).max(INSET));
+    palette.pointer.set(None);
+    palette.rest.set(Rest::Unplaced);
     palette.render(ui);
     palette.layer.set_visible(true);
+    palette.card.set_visible(true);
     palette.entry.grab_focus();
 }
 
@@ -763,6 +953,7 @@ pub fn close(ui: &Rc<Window>) {
         return;
     }
     ui.palette.layer.set_visible(false);
+    ui.palette.card.set_visible(false);
     ui.grab()
 }
 
@@ -807,6 +998,7 @@ pub fn key(ui: &Rc<Window>, key: gdk::Key, flags: gdk::ModifierType) -> bool {
     if ui.palette.kind().is_none() {
         return false;
     }
+    ui.palette.rest_pointer();
     let held = flags & (M::CONTROL_MASK | M::SHIFT_MASK | M::ALT_MASK | M::SUPER_MASK);
     let ctrl = held == M::CONTROL_MASK;
     let delta = match key {
@@ -833,7 +1025,7 @@ pub fn key(ui: &Rc<Window>, key: gdk::Key, flags: gdk::ModifierType) -> bool {
         session.step(delta);
         session.selected
     };
-    ui.palette.select(selected);
+    ui.palette.select(selected, true);
     true
 }
 
@@ -858,6 +1050,17 @@ pub fn jump_to_waiting(ui: &Rc<Window>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn keys(item: &Item) -> String {
+        item.shortcut.as_ref().map_or_else(String::new, chord_label)
+    }
+
+    fn shortcut(keymap: &Keymap, action: &KeyAction) -> String {
+        keymap
+            .chords(action)
+            .first()
+            .map_or_else(String::new, |chord| chord_label(chord))
+    }
     use crate::chrome::{
         attention::{AttentionTracker, Report, Update},
         state::{Effect, Machine, Space},
@@ -963,9 +1166,9 @@ mod tests {
             .iter()
             .find(|i| i.title == "Open Agent Picker")
             .unwrap();
-        assert_eq!(palette_row.note, "Ctrl+Shift+O");
+        assert_eq!(keys(palette_row), "Ctrl+Shift+O");
         let rename = listed.iter().find(|i| i.title == "Rename Tab").unwrap();
-        assert!(rename.note.is_empty() && !rename.keycap);
+        assert_eq!(rename.shortcut, None);
     }
 
     #[test]
@@ -997,16 +1200,16 @@ mod tests {
         let numbered: Vec<_> = items
             .iter()
             .filter(|i| i.title.starts_with("Select ") || i.title.starts_with("Show "))
-            .map(|i| (i.title.as_str(), i.note.as_str()))
+            .map(|i| format!("{}: {}", i.title, keys(i)))
             .collect();
         assert_eq!(
             numbered,
             [
-                ("Show All Machines", "Alt+Shift+0"),
-                ("Select Machine 1", "Alt+Shift+1"),
-                ("Select Workspace 1", "Alt+1"),
-                ("Select Workspace 2", "Alt+2"),
-                ("Select Tab 1", "Ctrl+1"),
+                "Show All Machines: Alt+Shift+0",
+                "Select Machine 1: Alt+Shift+1",
+                "Select Workspace 1: Alt+1",
+                "Select Workspace 2: Alt+2",
+                "Select Tab 1: Ctrl+1",
             ]
         );
         for item in &items {
@@ -1040,7 +1243,7 @@ mod tests {
     }
 
     #[test]
-    fn the_workspace_picker_names_each_machine_and_its_tabs_and_agents() {
+    fn the_workspace_picker_names_each_machine_and_marks_the_current_workspace() {
         let mut s = shell();
         s.rename(true, "Home");
         s.dispatch(KeyAction::Command(C::NewTab), rect());
@@ -1063,45 +1266,36 @@ mod tests {
         let items = workspaces(&s, &Names::new(&TerminalReports::default(), &attention));
         let rows: Vec<_> = items
             .iter()
-            .map(|i| {
-                (
-                    i.title.as_str(),
-                    i.section.as_str(),
-                    i.detail.as_str(),
-                    i.note.as_str(),
-                    i.state,
-                )
-            })
+            .map(|i| (i.title.as_str(), i.section.as_str(), i.suffix()))
             .collect();
         assert_eq!(
             rows,
             [
-                (
-                    "Home",
-                    "This Machine",
-                    "Current",
-                    "2 tabs",
-                    AgentState::Idle
-                ),
-                ("Api", "desk", "", "1 tab", AgentState::Blocked),
-                ("Docs", "desk", "", "1 tab", AgentState::Idle),
+                ("Home", "This Machine", "Current".to_string()),
+                ("Api", "desk", String::new()),
+                ("Docs", "desk", String::new()),
             ]
         );
         let mut session = Session::new(Kind::Workspaces, items.clone());
         let headings: Vec<_> = (0..3).map(|at| session.heading(at)).collect();
         assert_eq!(headings, [Some("This Machine"), Some("desk"), None]);
-        assert_eq!(session.detail(&items[0]), "Current");
+        assert_eq!(session.detail(&items[0]), "");
         session.filter("o");
-        assert_eq!(session.heading(0), None);
-        assert_eq!(session.detail(&items[0]), "This Machine · Current");
-        assert_eq!(session.detail(&items[2]), "desk");
+        let shown: Vec<_> = (0..session.shown.len())
+            .map(|at| (session.heading(at), items[session.shown[at]].title.as_str()))
+            .collect();
+        assert_eq!(
+            shown,
+            [(Some("This Machine"), "Home"), (Some("desk"), "Docs")]
+        );
+        assert_eq!(session.detail(&items[0]), "");
         assert!(
             workspaces(
                 &shell(),
                 &Names::new(&TerminalReports::default(), &attention)
             )
             .iter()
-            .all(|i| i.section.is_empty())
+            .all(|i| i.section == "Workspaces")
         );
         assert_eq!(titles(&items, "desk"), ["Api", "Docs"]);
         assert_eq!(titles(&items, "do"), ["Docs"]);
@@ -1140,7 +1334,7 @@ mod tests {
         }
         let places: Vec<_> = agents(&s, &Names::new(&TerminalReports::default(), &attention))
             .into_iter()
-            .map(|i| i.detail)
+            .map(|i| i.section)
             .collect();
         assert_eq!(places, ["work · Desk", "Remote · Air"]);
         let sections: Vec<_> = workspaces(&s, &Names::new(&TerminalReports::default(), &attention))
@@ -1151,7 +1345,7 @@ mod tests {
     }
 
     #[test]
-    fn the_agent_picker_ranks_blocked_then_done_then_working_and_cycles_the_waiting() {
+    fn the_agent_picker_groups_by_place_starts_on_the_waiting_and_cycles_it() {
         let mut s = shell();
         for _ in 0..2 {
             s.dispatch(KeyAction::Command(C::SplitVertical), rect());
@@ -1190,8 +1384,8 @@ mod tests {
             .map(|i| {
                 (
                     i.title.as_str(),
-                    i.note.as_str(),
-                    i.detail.as_str(),
+                    i.label.as_str(),
+                    i.section.as_str(),
                     i.target.clone(),
                 )
             })
@@ -1199,37 +1393,95 @@ mod tests {
         assert_eq!(
             rows,
             [
-                ("Approve", "Blocked", "Remote · air", Target::Pane(remote)),
-                (
-                    "claude",
-                    "Done",
-                    "work · This Machine",
-                    Target::Pane(panes[1])
-                ),
+                ("claude", "", "work · This Machine", Target::Pane(panes[1])),
                 (
                     "Refactor",
-                    "Working",
+                    "codex",
                     "work · This Machine",
                     Target::Pane(panes[0])
                 ),
-                (
-                    "Seen",
-                    "Idle",
-                    "work · This Machine",
-                    Target::Pane(panes[2])
-                ),
+                ("Seen", "pi", "work · This Machine", Target::Pane(panes[2])),
+                ("Approve", "claude", "Remote · air", Target::Pane(remote)),
             ]
         );
-        assert_eq!(items[0].subtitle, "claude");
+        let on_screen: Vec<_> = items.iter().filter(|i| i.current).collect();
+        assert_eq!(on_screen.len(), 1);
+        assert_eq!(on_screen[0].target, Target::Pane(s.page().focus));
+        assert!(on_screen[0].suffix().ends_with("Current"));
+        let mut session = Session::new(Kind::Agents, items.clone());
+        assert_eq!(
+            session.chosen().map(|i| &i.target),
+            Some(&Target::Pane(remote))
+        );
+        assert_eq!(session.heading(0), Some("work · This Machine"));
+        assert_eq!(session.heading(3), Some("Remote · air"));
+        session.filter("e");
+        assert_eq!(session.heading(0), Some("work · This Machine"));
+        assert_eq!(session.detail(&items[0]), "");
         assert_eq!(titles(&items, "codex"), ["Refactor"]);
         assert_eq!(titles(&items, "air"), ["Approve"]);
         assert_eq!(next_waiting(&items, panes[0]), Some(remote));
         assert_eq!(next_waiting(&items, remote), Some(panes[1]));
         assert_eq!(next_waiting(&items, panes[1]), Some(remote));
-        assert_eq!(next_waiting(&items[2..], panes[0]), None);
+        assert_eq!(next_waiting(&items[1..3], panes[0]), None);
         assert_eq!(next_waiting(&[], panes[0]), None);
         assert!(s.reveal(remote));
         assert_eq!((s.selected, s.page().focus), (1, remote));
+    }
+
+    #[test]
+    fn an_agent_picker_heads_each_workspace_and_starts_on_a_failed_agent_like_a_blocked_one() {
+        let agent = |title: &str, group: usize, state: AgentState| {
+            let mut item = item(title, &[]);
+            item.section = "api".into();
+            item.group = group;
+            item.state = state;
+            item
+        };
+        let items = vec![
+            agent("Done", 0, AgentState::Done),
+            agent("Failed", 1, AgentState::Error),
+        ];
+        let session = Session::new(Kind::Agents, items);
+        assert_eq!(session.chosen().map(|i| i.title.as_str()), Some("Failed"));
+        assert_eq!(
+            (session.heading(0), session.heading(1)),
+            (Some("api"), Some("api"))
+        );
+    }
+
+    #[test]
+    fn the_card_sits_where_the_mac_pins_a_palette() {
+        assert_eq!(frame(1584, 952), (512, 275, 560, 639));
+        assert_eq!(frame(784, 552), (112, 75, 560, 455));
+        assert_eq!(frame(1000, 402), (220, 16, 560, 370));
+        assert_eq!(frame(600, 900), (24, 249, 552, 615));
+    }
+
+    #[test]
+    fn the_footer_names_what_enter_does_to_the_selected_row() {
+        let items = vec![item("Split", &[])];
+        let hints_for = |kind: Kind, query: &str| {
+            let mut session = Session::new(kind, items.clone());
+            session.filter(query);
+            hints(&session)
+                .into_iter()
+                .map(|(label, chord)| (label, chord_label(&chord)))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            hints_for(Kind::Commands, ""),
+            [("Run", "Enter".to_string())]
+        );
+        assert_eq!(
+            hints_for(Kind::Workspaces, ""),
+            [("Switch", "Enter".to_string())]
+        );
+        assert_eq!(
+            hints_for(Kind::Agents, ""),
+            [("Focus", "Enter".to_string())]
+        );
+        assert!(hints_for(Kind::Commands, "zzqxv").is_empty());
     }
 
     #[test]
