@@ -1,5 +1,6 @@
 import AgentSetup
 import AppKit
+import ControlProtocol
 import LayoutKit
 import ServerKit
 import ServerTestSupport
@@ -33,6 +34,7 @@ final class ServerTerminalWindowTests {
     private var delegates: [AppDelegate] = []
     private let originalReduceMotion = Motion.isReduceMotionEnabled
     private let originalClock = WindowController.clock
+    private let originalNotice = UserDefaults.standard.object(forKey: LastWindowNotice.shownKey)
     private let agentFolders = FileManager.default.temporaryDirectory
         .appendingPathComponent("zenterm-server-agents-\(UUID().uuidString)")
 
@@ -48,6 +50,7 @@ final class ServerTerminalWindowTests {
         TerminalSurfaceFactory.makeOverride = { GhosttySurface() }
         Motion.isReduceMotionEnabled = { true }
         WindowController.clock = ManualClock()
+        UserDefaults.standard.set(true, forKey: LastWindowNotice.shownKey)
         GitRepoStatus.resetForTesting()
         _ = FakeRunner.install()
         WorktreeStore.isRemovedOverrideForTesting = { _ in false }
@@ -74,6 +77,7 @@ final class ServerTerminalWindowTests {
         }
         Motion.isReduceMotionEnabled = originalReduceMotion
         WindowController.clock = originalClock
+        UserDefaults.standard.set(originalNotice, forKey: LastWindowNotice.shownKey)
         GitRepoStatus.resetForTesting()
         MachineCommand.runOverrideForTesting = nil
         WorktreeStore.isRemovedOverrideForTesting = nil
@@ -150,12 +154,6 @@ final class ServerTerminalWindowTests {
     }
 
     @Test func closingTheLastWindowWithAProgramRunning_asksNothing_andReopeningReattachesItsTerminal() async throws {
-        let defaults = UserDefaults.standard
-        let noticeKey = LastWindowNotice.shownKey
-        let originalNotice = defaults.object(forKey: noticeKey)
-        defaults.set(true, forKey: noticeKey)
-        defer { defaults.set(originalNotice, forKey: noticeKey) }
-
         try await probe.connect()
         let delegate = launch(server)
         let c = try await firstWindow(of: delegate, "the launch window")
@@ -192,5 +190,74 @@ final class ServerTerminalWindowTests {
         }
         let shown = try await liveTerminals(of: reopened).map(\.address)
         #expect(shown == started, "the close ended the terminal, so the reopen started a fresh one")
+    }
+    private func send(
+        _ command: ControlCommand, _ args: ControlArgs, from pane: Int, in c: WindowController
+    ) async -> ControlReply {
+        await withCheckedContinuation { answer in
+            ControlResponder(
+                windows: { [c] }, keyWindow: { c }, terminalAddress: { [server] in server.address(of: $0) }
+            ).respond(
+                to: ControlRequest(
+                    id: 1, cmd: command, args: args, caller: ControlCaller(pane: pane, cwd: root.scratch.path))
+            ) { answer.resume(returning: $0) }
+        }
+    }
+
+    private func listedPages(_ c: WindowController) -> [String: ListResult.Pane] {
+        let panes = c.listing().workspaces.flatMap(\.tabs).flatMap(\.panes).filter { $0.kind == "page" }
+        return Dictionary(panes.map { ($0.name ?? "", $0) }) { first, _ in first }
+    }
+
+    @Test func anAgentKeepsItsPagesThroughARelaunch_andTheyCloseWhenItsTerminalEnds() async throws {
+        try await probe.connect()
+        let delegate = launch(server)
+        let c = try await firstWindow(of: delegate, "the launch window")
+        await awaitAddresses(c)
+        let surface = try #require(c.anyTerminalSurface)
+        let agent = try #require(c.activeController?.paneHandles.first?.token)
+        surface.paste(#"sh -c 'printf "\033]7501;state=working:app=claude-code\033\\\\"; sleep 300'"#)
+        surface.submit()
+        await waitUntil("the agent's report", timeout: Self.serverTimeout) { c.agentPane(atOrAbove: agent) == agent }
+        let address = try #require(server.address(of: surface))
+        let persistent = try #require(server.persistentAddress(of: surface))
+        let file = root.scratch.appendingPathComponent("page.html")
+        try Data("<p>ready</p>".utf8).write(to: file)
+        for args in [
+            ControlArgs(dir: .right, name: "spec", address: file.path),
+            ControlArgs(name: "draft", address: file.path, drawer: .bottom),
+            ControlArgs(dir: .down, name: "notes", address: file.path, outliveParent: true),
+        ] {
+            _ = try await send(.pageOpen, args, from: agent, in: c).get()
+        }
+        await waitUntil("the stored layout to name every page's parent", timeout: Self.serverTimeout) {
+            let terminals = try await self.storedLayout()?.workspaces.flatMap(\.tabs).flatMap(\.terminals)
+            return terminals?.compactMap(\.page?.parent) == [persistent, persistent, persistent]
+        }
+
+        c.window.performClose(nil)
+        #expect(!delegate.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false))
+        let relaunched = try await firstWindow(of: delegate, "the relaunched window")
+        await waitUntil("the agent's pane to reattach", timeout: Self.serverTimeout) {
+            relaunched.agentPane(atOrAbove: agent) == agent
+        }
+
+        let listed = listedPages(relaunched)
+        #expect(Set(listed.keys) == ["spec", "draft", "notes"], "the relaunch lost a page")
+        #expect(listed.values.allSatisfy { $0.parent == agent && $0.parentAddress == address })
+        let spec = try #require(listed["spec"]?.token)
+        let draft = try #require(listed["draft"]?.token)
+        _ = try await send(.pageRead, ControlArgs(pane: .token(spec)), from: agent, in: relaunched).get()
+        let reopen = ControlArgs(name: "draft", address: file.path, drawer: .bottom)
+        _ = try await send(.pageOpen, reopen, from: agent, in: relaunched).get()
+        #expect(listedPages(relaunched)["draft"]?.token == draft, "the agent's own drawer page was replaced")
+        _ = try await send(.paneClose, ControlArgs(pane: .token(draft)), from: agent, in: relaunched).get()
+        #expect(Set(listedPages(relaunched).keys) == ["spec", "notes"])
+
+        _ = try await probe.kill(address, caller: nil, byUser: false)
+
+        await waitUntil("the page to close with its parent", timeout: Self.serverTimeout) {
+            Set(self.listedPages(relaunched).keys) == ["notes"]
+        }
     }
 }

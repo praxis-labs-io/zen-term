@@ -60,13 +60,16 @@ extension ControlResponder {
     private static let directAgentNamespace = UUID()
 
     func pageAgent(atOrAbove token: Int) -> String? {
-        guard let root = locate(pane: token)?.window.agentPane(atOrAbove: token),
-            let agent = locate(pane: root)
+        guard let root = locate(pane: token)?.window.agentPane(atOrAbove: token), locate(pane: root) != nil
         else { return nil }
-        if let address = agent.pane.surface.flatMap({ agent.window.terminalServer?.persistentAddress(of: $0) }) {
-            return "server:\(address)"
-        }
+        if let address = persistentAddress(ofPane: root) { return "server:\(address)" }
         return "app:\(Self.directAgentNamespace):\(root)"
+    }
+
+    // Nil for a pane whose program runs in the app, with no server terminal.
+    func persistentAddress(ofPane token: Int) -> String? {
+        guard let place = locate(pane: token) else { return nil }
+        return place.pane.surface.flatMap { place.window.terminalServer?.persistentAddress(of: $0) }
     }
 
     func localPageScope(for request: ControlRequest) -> PageCallerScope? {

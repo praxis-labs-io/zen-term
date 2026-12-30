@@ -60,9 +60,9 @@ final class LayoutRestorePlanTests: XCTestCase {
             worktree: Doc.Worktree(parentTitle: "App", parentFolder: app.path, name: "feature"), tabs: [tab(leaf(sub))])
 
         let restore = await LayoutRestore.resolved(
-            document: Doc(workspaces: [saved]), elsewhere: [], live: [], endedForGood: [], removed: [], core: nil,
-            views: [],
-            configRoot: try folder("config"))
+            document: Doc(workspaces: [saved]), elsewhere: [], live: [], endedForGood: [], removed: [],
+            endedParents: [],
+            core: nil, views: [], configRoot: try folder("config"))
 
         let restored = try XCTUnwrap(restore.windows.first?.workspaces.first)
         XCTAssertEqual(restored.origin?.path, checkout, "the checkout is not the repo root of its folder")
@@ -304,10 +304,11 @@ final class LayoutRestorePlanTests: XCTestCase {
         XCTAssertEqual(restored.layout.tabs.map(restored.focusedPane(of:)), [1], "focus left the pane that reruns")
     }
 
-    private func page(_ name: String, parent: Int?, outlivesParent: Bool = false) -> Doc.Terminal {
-        Doc.Terminal(
-            cwd: "/", record: Doc.Record(name: name, parent: parent, outlivesParent: outlivesParent),
-            page: Doc.Page(url: "http://localhost:3000/\(name)", token: 40))
+    private func page(_ name: String, token: Int, parent: Int?, outlivesParent: Bool = false) -> Doc.Terminal {
+        let record = PaneRecord(
+            name: name, parentAddress: parent.map { "id-mac/t\($0)" }, outlivesParent: outlivesParent)
+        return Doc.Terminal(
+            cwd: "/", record: record, page: Doc.Page(url: "http://localhost:3000/\(name)", token: token))
     }
 
     func test_aPageWhoseParentEndedCloses_andEveryOtherKeepsItsURLAndRecord() throws {
@@ -316,23 +317,24 @@ final class LayoutRestorePlanTests: XCTestCase {
             .split(
                 axis: .vertical, ratio: 0.5, a: .leaf(at("t1")),
                 b: .split(
-                    axis: .horizontal, ratio: 0.5, a: .leaf(page("orphan", parent: 9)),
+                    axis: .horizontal, ratio: 0.5, a: .leaf(page("orphan", token: 40, parent: 9)),
                     b: .split(
-                        axis: .horizontal, ratio: 0.5, a: .leaf(page("child", parent: 3)),
+                        axis: .horizontal, ratio: 0.5, a: .leaf(page("child", token: 41, parent: 3)),
                         b: .split(
-                            axis: .horizontal, ratio: 0.5, a: .leaf(page("free", parent: nil)),
-                            b: .leaf(page("outlives", parent: 9, outlivesParent: true)))))))
+                            axis: .horizontal, ratio: 0.5, a: .leaf(page("free", token: 42, parent: nil)),
+                            b: .leaf(page("outlives", token: 43, parent: 9, outlivesParent: true)))))))
         pages.recipe = Doc.Recipe(tab: 0, mainPane: 4)
-        let alone = tab(.leaf(page("alone", parent: 9)))
-        let survivingTab = tab(.leaf(page("kept-tab", parent: 9, outlivesParent: true)))
+        let alone = tab(.leaf(page("alone", token: 44, parent: 9)))
+        let survivingTab = tab(.leaf(page("kept-tab", token: 45, parent: 9, outlivesParent: true)))
         var withDrawers = tab(.leaf(at("t1")))
         withDrawers.drawers = Doc.Drawers(
-            bottom: page("closed-drawer", parent: 9),
-            right: page("kept-drawer", parent: 9, outlivesParent: true))
+            bottom: page("closed-drawer", token: 46, parent: 9),
+            right: page("kept-drawer", token: 47, parent: 9, outlivesParent: true))
         let saved = workspace(app, tabs: [pages, alone, survivingTab, withDrawers])
         let live = [LiveTerminal(address: "t1", cwd: "/", labels: [ServerLabel.pane: "3"])]
 
-        let restore = LayoutRestore(document: Doc(workspaces: [saved]), live: live, views: [], configs: [])
+        let restore = LayoutRestore(
+            document: Doc(workspaces: [saved]), live: live, endedParents: ["id-mac/t9"], views: [], configs: [])
 
         let tabs = try XCTUnwrap(restore.windows.first?.workspaces.first?.layout.tabs)
         XCTAssertEqual(
@@ -345,7 +347,7 @@ final class LayoutRestorePlanTests: XCTestCase {
         XCTAssertEqual(
             restored.panes.terminals.compactMap(\.page?.url),
             ["child", "free", "outlives"].map { "http://localhost:3000/\($0)" })
-        XCTAssertEqual(restored.panes.terminals.compactMap(\.page?.token), [40, 40, 40])
+        XCTAssertEqual(restored.panes.terminals.compactMap(\.page?.token), [41, 42, 43])
         XCTAssertEqual(restored.recipe, Doc.Recipe(tab: 0, mainPane: 3), "the main pane's position was not remapped")
         let keptTab = try XCTUnwrap(tabs.first { $0.key == survivingTab.key })
         XCTAssertEqual(keptTab.panes.terminals.first?.record?.outlivesParent, true)

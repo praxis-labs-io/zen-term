@@ -142,7 +142,7 @@ final class LayoutSyncSlot {
     private static func merged(base: LayoutDocument, mine: LayoutDocument, stored: LayoutDocument) async
         -> LayoutDocument
     {
-        LayoutMerge.merged(base: base, mine: mine, stored: stored)
+        LayoutMerge.merged(base: base, mine: mine, stored: stored.keepingPageParents(from: mine))
     }
 
     // The write already landed, so only a newer document stops the save; a failed read is retried by the next event.

@@ -111,6 +111,9 @@ final class ControlResizeTests: XCTestCase {
         XCTAssertEqual(
             ControlResponder.pageRecord(for: plain),
             PaneRecord(name: "spec", parent: 42, outlivesParent: false))
+        XCTAssertEqual(
+            ControlResponder.pageRecord(for: plain, parentAddress: "id-air/t7"),
+            PaneRecord(name: "spec", parent: 42, parentAddress: "id-air/t7"))
 
         let explicitFalse = ControlRequest(
             id: 3, cmd: .pageOpen, args: ControlArgs(name: "spec", address: "localhost", outliveParent: false),

@@ -723,7 +723,7 @@ final class PaneCanvasController: NSObject {
             if let page = terminal.page {
                 registry.open(id, as: .page(address: page.url, agentID: page.agentID))
                 storedPagesByLeaf[id] = page
-                terminal.record.map { $0.apply(to: &recordByLeaf[id, default: PaneRecord()]) }
+                recordByLeaf[id] = terminal.pageRecord()
             }
             return .leaf(id)
         case .split(let axis, let ratio, let a, let b):

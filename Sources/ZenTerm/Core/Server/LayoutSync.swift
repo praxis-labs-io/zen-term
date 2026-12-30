@@ -123,8 +123,7 @@ final class LayoutSync {
                 let visible = LayoutDocument(
                     workspaces: read.workspaces.filter { kept.contains($0.key) }, core: read.core)
                 launch.elsewhere.append(
-                    LayoutRestore.MachineWorkspaces(
-                        machineID: copy.machineID, name: copy.machine, workspaces: workspaces))
+                    LayoutRestore.MachineWorkspaces(machineID: copy.machineID, workspaces: workspaces))
                 launch.restored[copy.machineID] = Restored(
                     storedSchema: read.schema,
                     seed: LayoutSyncSlot.Seed(document: read, version: copy.version, shown: visible),

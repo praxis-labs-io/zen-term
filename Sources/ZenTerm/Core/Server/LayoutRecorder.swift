@@ -92,7 +92,9 @@ final class LayoutRecorder {
         }
         change()
         let shown = capture().takingPageSessionStates(from: stored)
-        written = shown
+        let lacksParents = stored.keepingPageParents(from: shown) != stored
+        written = lacksParents ? nil : shown
+        if lacksParents { layoutChanged() }
         return shown
     }
 

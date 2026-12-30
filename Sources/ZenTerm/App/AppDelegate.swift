@@ -62,6 +62,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var controlSocket: ControlServer?
     private var quitConfirmPending = false
     private var machineRedial: MachineRedial?
+    private lazy var pageParentCheck = PageParentCheck(
+        parents: { [weak self] in
+            (self?.windows ?? []).reduce(into: []) { $0.formUnion($1.controlCoordinator.pageParents) }
+        },
+        ended: { [weak self] in await self?.terminalServer?.endedTerminals(among: $0) ?? [] },
+        close: { [weak self] in self?.closePages(ofEnded: $0) })
     private var inFlightAdds: InFlightAdds?
     lazy var clipboardPaste = ClipboardPaste(
         remotePane: { [weak self] in self?.terminalServer?.remotePane(at: $0) },
@@ -83,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 self?.landWindowlessFocus()
             }
             terminalServer?.onTerminalsAppeared = { [weak self] in self?.orphanPlacer.placeAppeared() }
+            terminalServer?.onTerminalEnded = { [weak self] in self?.closePages(ofEnded: [$0]) }
             terminalServer?.onAwakeHoldsChanged = { [weak self] in
                 guard let self, let server = self.terminalServer else { return }
                 self.keepAwake.paneHoldsChanged(server.awakeHolds)
@@ -128,9 +135,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     names: Dictionary(server.machines.map { ($0.id, $0.name) }) { first, _ in first })
                 self.layoutSync?.machinesChanged(server.machines)
                 self.machinesChanged()
+                self.pageParentCheck.run()
             }
             terminalServer?.onDocumentChanged = { [weak self] in self?.layoutSync?.documentChanged($0) }
-            terminalServer?.onDocumentsMissed = { [weak self] in self?.layoutSync?.documentsMissed() }
+            terminalServer?.onDocumentsMissed = { [weak self] in
+                self?.layoutSync?.documentsMissed()
+                self?.pageParentCheck.run()
+            }
             MachineCommand.useRemoteTransport(terminalServer.map(MachineCommand.remoteTransport(through:)))
             PageForwards.use(terminalServer)
             machineRedial = terminalServer.map(MachineRedial.init(server:))
@@ -628,6 +639,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             load: { try await server.loadDocument(named: LayoutDocument.name) },
             terminals: { try await server.relaunchTerminals() },
             removed: { await server.removedTerminals(among: $0) },
+            ended: { await server.endedTerminals(among: $0) },
             budget: Self.layoutLoadSeconds)
     }
 
@@ -639,6 +651,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func restoreLayout(
         load: @escaping () async throws -> StoredDocument?, terminals: @escaping () async throws -> RelaunchTerminals,
         removed: @escaping @Sendable (Set<String>) async -> Set<String>,
+        ended: @escaping @Sendable (Set<String>) async -> Set<String>,
         budget: TimeInterval, retryDelays: [TimeInterval] = AppDelegate.layoutLoadRetryDelays,
         then restored: @escaping () -> Void = {}
     ) {
@@ -659,7 +672,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             var restored: [String?: LayoutSync.Restored] = [:]
             while true {
                 let outcome = await Self.layoutRestore(
-                    load: load, terminals: terminals, removed: removed, views: views, copies: copies)
+                    load: load, terminals: terminals, removed: removed, ended: ended, views: views, copies: copies)
                 let elapsed = Int(Date().timeIntervalSince(started) * 1000)
                 Log.info("layout document load took \(elapsed) ms", category: .workspace)
                 guard let self, !self.isQuitting else { return }
@@ -746,7 +759,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     static func layoutRestore(
         load: @escaping () async throws -> StoredDocument?, terminals: @escaping () async throws -> RelaunchTerminals,
-        removed: @escaping @Sendable (Set<String>) async -> Set<String>, views: LayoutViewMemory.Saved,
+        removed: @escaping @Sendable (Set<String>) async -> Set<String>,
+        ended: @escaping @Sendable (Set<String>) async -> Set<String>, views: LayoutViewMemory.Saved,
         copies: LayoutCopies
     ) async -> LayoutLoad {
         let data: StoredDocument?
@@ -760,7 +774,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return .failed
         }
         let (restore, restored) = await restore(
-            from: data, copies: copies.all, listed: listed, removed: removed, views: views,
+            from: data, copies: copies.all, listed: listed, removed: removed, ended: ended, views: views,
             configRoot: ConfigLoader.defaultRoot)
         return .loaded(restore, restored: restored)
     }
@@ -768,14 +782,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @concurrent
     private static func restore(
         from data: StoredDocument?, copies: [LayoutCopies.Copy], listed: RelaunchTerminals,
-        removed: @escaping @Sendable (Set<String>) async -> Set<String>, views: LayoutViewMemory.Saved, configRoot: URL
+        removed: @escaping @Sendable (Set<String>) async -> Set<String>,
+        ended: @escaping @Sendable (Set<String>) async -> Set<String>, views: LayoutViewMemory.Saved, configRoot: URL
     ) async -> (LayoutRestore, [String?: LayoutSync.Restored]) {
         let launch = LayoutSync.launch(local: data, copies: copies, machines: listed.machines, core: listed.core)
-        let gone = await removed(LayoutRestore.addressesMissing(from: listed, in: launch.local))
+        async let gone = removed(LayoutRestore.addressesMissing(from: listed, in: launch.local))
+        async let endedParents = ended(
+            LayoutRestore.pageParentsMissing(
+                from: listed, in: launch.local.workspaces + launch.elsewhere.flatMap(\.workspaces)))
         let restore = await LayoutRestore.resolved(
             document: launch.local, elsewhere: launch.elsewhere, live: listed.live, liveElsewhere: listed.elsewhere,
             endedForGood: listed.endedForGood,
-            removed: gone, core: listed.core, views: views.windows(in: launch.local), configRoot: configRoot)
+            removed: gone, endedParents: endedParents, core: listed.core, views: views.windows(in: launch.local),
+            configRoot: configRoot)
         return (restore, launch.restored)
     }
 
@@ -787,6 +806,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         for window in windows { window.machinesChanged() }
     }
 
+    private func closePages(ofEnded parents: Set<String>) {
+        for window in windows { window.controlCoordinator.closePages(ofEnded: parents) }
+    }
+
     private func startRecordingLayout(restored: [String?: LayoutSync.Restored]) {
         isRestoringLayout = false
         guard let terminalServer, layoutSync == nil else { return }
@@ -794,10 +817,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let sync = makeLayoutSync(terminalServer, restored: restored)
         layoutSync = sync
         sync.onNewerLayoutsChanged = { [weak self] in self?.machinesChanged() }
-        sync.onShown = { [weak self] in self?.orphanPlacer.placeAppeared() }
+        sync.onShown = { [weak self] in
+            self?.orphanPlacer.placeAppeared()
+            self?.pageParentCheck.run()
+        }
         if !sync.newerLayouts.isEmpty { machinesChanged() }
         if terminalServer.hasListedMachines { sync.machinesChanged(terminalServer.machines) }
         sync.layoutChanged()
+        pageParentCheck.run()
         orphanPlacer.placeAppeared()
     }
 
@@ -1105,6 +1132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             },
             terminals: { try await server.relaunchTerminals() },
             removed: { await server.removedTerminals(among: $0) },
+            ended: { await server.endedTerminals(among: $0) },
             budget: Self.layoutLoadSeconds, then: reopened)
     }
 
@@ -1190,15 +1218,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         var restore: LayoutRestore?
         if !(added + gaining).isEmpty {
-            let live = machine == nil ? (try? await server.relaunchTerminals().live) : []
+            let live = machine == nil ? (try? await server.relaunchTerminals().live) ?? [] : []
             restore = await LayoutRestore.resolved(
                 document: LayoutDocument(workspaces: machine == nil ? added + gaining : [], core: document.core),
-                elsewhere: machine.map { id in
-                    let name = server.machines.first { $0.id == id }?.name
-                    return [LayoutRestore.MachineWorkspaces(machineID: id, name: name, workspaces: added + gaining)]
-                } ?? [],
-                live: live, liveElsewhere: everywhere, endedForGood: [], removed: [], core: server.coreID, views: [],
-                configRoot: ConfigLoader.defaultRoot)
+                elsewhere: machine.map { [LayoutRestore.MachineWorkspaces(machineID: $0, workspaces: added + gaining)] }
+                    ?? [],
+                live: live, liveElsewhere: everywhere, endedForGood: [], removed: [], endedParents: [],
+                core: server.coreID, views: [], configRoot: ConfigLoader.defaultRoot)
         }
         return { [weak self] in
             guard let self else { return }
@@ -1374,7 +1400,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             restoreLayout(
                 load: { try await load().map { StoredDocument(json: $0, version: 0) } },
                 terminals: { RelaunchTerminals(live: try await live()) }, removed: { _ in [] },
-                budget: budget, retryDelays: retryDelays, then: restored)
+                ended: { _ in [] }, budget: budget, retryDelays: retryDelays, then: restored)
         }
 
         var isRecordingLayoutForTesting: Bool { layoutSync != nil }

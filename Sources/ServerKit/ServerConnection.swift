@@ -571,6 +571,8 @@ public final class ServerConnection: @unchecked Sendable {
         public var onStatus: @Sendable (_ address: String, _ status: ServerProgramStatus?) -> Void
         /// Whether a terminal holds its machine awake (`zen awake on`), whenever that changes. False once it is gone.
         public var onAwake: @Sendable (_ address: String, _ held: Bool) -> Void
+        /// A terminal's program ended for any reason. Its server never restarts it at that address.
+        public var onFinished: @Sendable (_ address: String) -> Void
         /// A terminal started, restarted or changed labels, or a connection started.
         public var onAppearance: @Sendable () -> Void
         /// A document on this server or an added machine moved to a new version.
@@ -586,6 +588,7 @@ public final class ServerConnection: @unchecked Sendable {
             onForeground: @escaping @Sendable (String, TerminalForeground?) -> Void = { _, _ in },
             onStatus: @escaping @Sendable (String, ServerProgramStatus?) -> Void = { _, _ in },
             onAwake: @escaping @Sendable (String, Bool) -> Void = { _, _ in },
+            onFinished: @escaping @Sendable (String) -> Void = { _ in },
             onAppearance: @escaping @Sendable () -> Void = {},
             onDocument: @escaping @Sendable (ServerDocumentChange) -> Void = { _ in },
             onMissed: @escaping @Sendable () -> Void = {},
@@ -594,6 +597,7 @@ public final class ServerConnection: @unchecked Sendable {
             self.onForeground = onForeground
             self.onStatus = onStatus
             self.onAwake = onAwake
+            self.onFinished = onFinished
             self.onAppearance = onAppearance
             self.onDocument = onDocument
             self.onMissed = onMissed

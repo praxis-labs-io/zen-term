@@ -112,6 +112,7 @@ fn document_round_trips_all_schemas_and_wire_formats() {
         session_state: Some(vec![0, 1, 255]),
         served_folders: Some(served),
         agent_id: Some("server/t9".into()),
+        parent: Some("server/t9".into()),
         agent_navigation: Some(AgentNavigation {
             id: nav_id,
             url: "http://localhost:3000/b".into(),
@@ -209,6 +210,7 @@ fn document_round_trips_all_schemas_and_wire_formats() {
             session_state: None,
             served_folders: None,
             agent_id: None,
+            parent: None,
             agent_navigation: None,
         }),
     });
@@ -635,6 +637,7 @@ fn new_pages_with_colliding_tokens_survive_tab_close_and_unnamed_tab_keeps_store
                 session_state: None,
                 served_folders: None,
                 agent_id: None,
+                parent: None,
                 agent_navigation: None,
             }),
         }))
@@ -710,5 +713,58 @@ fn new_pages_with_colliding_tokens_survive_tab_close_and_unnamed_tab_keeps_store
     assert_eq!(
         merged_name.workspaces[0].tabs[0].name.as_deref(),
         Some("Remote")
+    );
+}
+
+#[test]
+fn a_pages_parent_survives_a_merge_and_leaves_the_schema_an_older_app_reads() {
+    let page_pane = |parent: Option<&str>| {
+        let mut terminal = term(Some("/a"), None);
+        terminal.page = Some(Page {
+            url: "http://localhost:3000".into(),
+            token: Some(7),
+            session_state: None,
+            served_folders: None,
+            agent_id: None,
+            parent: parent.map(Into::into),
+            agent_navigation: None,
+        });
+        Pane::Leaf(Box::new(terminal))
+    };
+    let with_page = |page: Pane| Pane::Split {
+        axis: Axis::Vertical,
+        ratio: 0.5,
+        a: Box::new(leaf("t1")),
+        b: Box::new(page),
+    };
+    let parents = |document: &LayoutDocument| {
+        document.workspaces[0].tabs[0]
+            .panes
+            .terminals()
+            .iter()
+            .filter_map(|t| t.page.as_ref())
+            .map(|p| p.parent.clone())
+            .collect::<Vec<_>>()
+    };
+    let base = doc(vec![workspace("/a", vec![tab(leaf("t1"))])]);
+    let mut held = base.clone();
+    held.workspaces[0].tabs[0].panes = with_page(page_pane(Some("air-server/t7")));
+    let mut dropped = base.clone();
+    dropped.workspaces[0].tabs[0].panes = with_page(page_pane(None));
+
+    let written = LayoutDocument::decode(&held.encode().unwrap()).unwrap();
+    assert_eq!(written, held);
+    assert_eq!(held.schema(), dropped.schema());
+    assert_eq!(
+        parents(&merge_layouts(&base, &held, &base)),
+        [Some("air-server/t7".to_string())]
+    );
+    assert_eq!(
+        parents(&merge_layouts(&base, &base, &held)),
+        [Some("air-server/t7".to_string())]
+    );
+    assert_eq!(
+        parents(&merge_layouts(&dropped, &held, &dropped)),
+        [Some("air-server/t7".to_string())]
     );
 }

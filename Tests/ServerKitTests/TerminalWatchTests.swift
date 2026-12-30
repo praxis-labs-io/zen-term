@@ -62,4 +62,23 @@ final class TerminalWatchTests: XCTestCase {
         drain(watch)
         XCTAssertEqual(appearances.all.count, 5, "a snapshot after missed events")
     }
+
+    func test_onlyAFinishedEventReportsAnEnding_notALossARemovalOrASnapshotWithoutTheTerminal() {
+        let finished = Changes()
+        let watch = TerminalWatch(.init(onFinished: { finished.append($0) }))
+        func event(_ seq: Int, _ type: String, _ terminal: String) -> Data {
+            line(#"{"method":"event","params":{"seq":\#(seq),"type":"\#(type)","terminal":"\#(terminal)","data":{}}}"#)
+        }
+
+        watch.subscribed(Data(#"{"seq":1,"terminals":[{"address":"t1"},{"address":"air/t2"}]}"#.utf8), at: 0)
+        watch.receive(event(2, "lost", "t1"), at: 0) {}
+        watch.receive(event(3, "removed", "air/t2"), at: 0) {}
+        watch.receive(line(#"{"method":"missed","params":{"seq":4,"terminals":[]}}"#), at: 0) {}
+        drain(watch)
+        XCTAssertEqual(finished.all, [])
+
+        watch.receive(event(5, "finished", "air/t3"), at: 0) {}
+        drain(watch)
+        XCTAssertEqual(finished.all, ["air/t3"])
+    }
 }

@@ -18,6 +18,7 @@ final class TerminalWatch: Sendable {
         case foreground(String, TerminalForeground?)
         case status(String, ServerProgramStatus?)
         case awake(String, Bool)
+        case finished(String)
         case appearance
         case document(ServerDocumentChange)
         case missed
@@ -81,6 +82,7 @@ final class TerminalWatch: Sendable {
             case .foreground(let address, let foreground): handlers.onForeground(address, foreground)
             case .status(let address, let status): handlers.onStatus(address, status)
             case .awake(let address, let held): handlers.onAwake(address, held)
+            case .finished(let address): handlers.onFinished(address)
             case .appearance: handlers.onAppearance()
             case .document(let change): handlers.onDocument(change)
             case .missed: handlers.onMissed()
@@ -188,6 +190,7 @@ final class TerminalWatch: Sendable {
         return [.awake(address, held)]
     }
 
+    // A removed machine and a renamed one send `removed` for terminals that still run, so only `finished` is an ending.
     private static func apply(event params: [String: Any], to stream: inout Stream) -> [Delivery] {
         guard ((params["seq"] as? NSNumber)?.uint64Value ?? .max) > stream.snapshotSeq else { return [] }
         switch params["type"] as? String {
@@ -223,10 +226,10 @@ final class TerminalWatch: Sendable {
             return [.log("server terminal \(address) lost its program (\(reason)), kept for a restart")]
                 + change(address, nil as TerminalForeground?, in: &stream)
                 + change(address, nil as ServerProgramStatus?, in: &stream)
-        case "finished", "removed":
+        case let type? where type == "finished" || type == "removed":
             return change(address, nil as TerminalForeground?, in: &stream)
                 + change(address, nil as ServerProgramStatus?, in: &stream)
-                + change(address, held: false, in: &stream)
+                + change(address, held: false, in: &stream) + (type == "finished" ? [.finished(address)] : [])
         default: return []
         }
     }

@@ -103,18 +103,19 @@ extension TabPlace {
     ) {
         guard let tab = window.controller(id) else { return }
         let folder = stored.cwd.map { URL(fileURLWithPath: $0) }
-        var record = PaneRecord()
-        stored.record?.apply(to: &record)
         let arrived =
             transit.take(stored)
             ?? stored.page.map {
                 tab.startScratchPage(
-                    PageLaunch(address: $0.url, record: record, agentID: $0.agentID), in: folder, restoring: $0)
+                    PageLaunch(address: $0.url, record: stored.pageRecord(), agentID: $0.agentID), in: folder,
+                    restoring: $0)
             }
         if let arrived {
             return window.floats.receiveScratch(
                 arrived, in: id, on: tab.machine(), size: scratchSize(in: window))
         }
+        var record = PaneRecord()
+        stored.record?.apply(to: &record)
         startScratch(
             in: tab, of: id, in: window, command: nil, cwd: folder, on: tab.machine(), restoring: stored.pane,
             record: record)
@@ -141,10 +142,8 @@ extension TabPlace {
             return
         case .followPage(let stored):
             guard let navigated = stored.page, own?.page?.follow(navigated) == true else { return }
-            var record = PaneRecord()
-            stored.record?.apply(to: &record)
             let folder = stored.cwd.map { URL(fileURLWithPath: $0) }
-            floats.takeScratchPage(in: id, record: record, folder: folder)
+            floats.takeScratchPage(in: id, record: stored.pageRecord(replacing: own?.record), folder: folder)
         case .replace(let endsCurrent, let arrival, let reveals):
             if endsCurrent {
                 own?.surface.map { layout.detach([$0]) }

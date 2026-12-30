@@ -570,13 +570,13 @@ final class TabController: NSObject {
         guard let stored, let navigated = stored.page, let page = drawers[edge]?.page, page.follow(navigated) else {
             return
         }
-        var record = PaneRecord()
-        stored.record?.apply(to: &record)
-        takeDrawerPage(edge, record: record, folder: stored.cwd.map { URL(fileURLWithPath: $0) })
+        takeDrawerPage(
+            edge, record: stored.pageRecord(replacing: drawers[edge]?.record),
+            folder: stored.cwd.map { URL(fileURLWithPath: $0) })
     }
 
     private func takeDrawerPage(_ edge: DrawerEdge, record: PaneRecord, folder: URL?) {
-        if drawers[edge]?.record.parent != record.parent { drawers[edge]?.page?.messages.endPending() }
+        if drawers[edge]?.record.hasSameParent(as: record) == false { drawers[edge]?.page?.messages.endPending() }
         drawers[edge]?.pageFolder = folder
         drawers[edge]?.record = record
     }
@@ -1137,10 +1137,8 @@ final class TabController: NSObject {
     private func restoreDrawer(_ edge: DrawerEdge, _ stored: LayoutDocument.Terminal?, open: Bool) {
         guard let stored else { return }
         if let page = stored.page {
-            var record = PaneRecord()
-            stored.record?.apply(to: &record)
             startDrawerPage(
-                edge, opening: PageLaunch(address: page.url, record: record, agentID: page.agentID),
+                edge, opening: PageLaunch(address: page.url, record: stored.pageRecord(), agentID: page.agentID),
                 in: stored.cwd.map { URL(fileURLWithPath: $0) }, restoring: page)
         } else {
             startDrawerShell(edge, restoring: stored)
