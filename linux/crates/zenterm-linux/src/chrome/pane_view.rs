@@ -1,9 +1,10 @@
 use super::{
     attention::Update,
     brand::{self, Brand},
+    css::IconButtonSize,
     dnd::{self, Payload},
-    state::{Page, Shell},
-    window::{Window, dot, icon_button},
+    state::{Page, Shell, Slot},
+    window::{Window, dot, icon_button, set_current},
 };
 use gtk4::{Orientation::Horizontal, Orientation::Vertical, prelude::*};
 use std::rc::Rc;
@@ -98,7 +99,26 @@ pub struct PaneView {
     close: gtk4::Button,
 }
 
-const CLOSE_PANE: &str = "Close pane";
+/// A header button's tooltip and the action whose shortcut it names.
+type Tip = (&'static str, Option<KeyAction>);
+
+/// The hide button's tooltip for pane `id`, in the Mac's words: a float minimizes, Scratch and a drawer hide.
+pub fn hide_tip(page: &Page, id: i64) -> Tip {
+    match page.slot(id) {
+        _ if page.is_float(id) => ("Minimize", Some(KeyAction::Command(C::ClosePane))),
+        Some(Slot::Scratch) => ("Hide Scratch", Some(Slot::Scratch.toggle_action())),
+        Some(slot) => ("Hide Drawer", Some(slot.toggle_action())),
+        None => ("", None),
+    }
+}
+/// The close button's tooltip for pane `id`, in the Mac's words: a float or Scratch ends with no shortcut.
+pub fn close_tip(page: &Page, id: i64) -> Tip {
+    if page.is_float(id) || page.slot(id) == Some(Slot::Scratch) {
+        ("Close", None)
+    } else {
+        ("Close Pane", Some(KeyAction::Command(C::ClosePane)))
+    }
+}
 
 /// An image for a brand's mark, at the size of the text beside it.
 pub fn mark() -> gtk4::Image {
@@ -136,32 +156,50 @@ impl PaneView {
         header.append(&title);
         header.append(&subtitle);
         let command = |icon, tip, cmd| {
-            icon_button(ui, icon, tip, move |ui| {
-                ui.pane_action(id, KeyAction::Command(cmd))
-            })
+            icon_button(
+                ui,
+                IconButtonSize::Xs,
+                icon,
+                tip,
+                move |_| Some(KeyAction::Command(cmd)),
+                move |ui| ui.pane_action(id, KeyAction::Command(cmd)),
+            )
+        };
+        let tipped = |icon, tip: fn(&Page, i64) -> Tip, action: fn(&Rc<Window>, i64)| {
+            icon_button(
+                ui,
+                IconButtonSize::Xs,
+                icon,
+                "",
+                move |ui| tip(ui.shell.borrow().page(), id).1,
+                move |ui| action(ui, id),
+            )
         };
         header.append(&dot);
         let actions = gtk4::Box::new(Horizontal, Spacing::S2);
         let splits = [
             command(
                 "zen-split-down-symbolic",
-                "Split horizontally",
+                "Split Horizontally",
                 C::SplitHorizontal,
             ),
             command(
                 "zen-split-right-symbolic",
-                "Split vertically",
+                "Split Vertically",
                 C::SplitVertical,
             ),
         ];
-        let dock = icon_button(ui, "zen-dock-symbolic", "Dock Float", move |ui| ui.dock(id));
-        let hide = icon_button(ui, "zen-hide-symbolic", "Hide", move |ui| ui.hide(id));
-        let zoom = command(
-            "zen-maximize-symbolic",
-            "Toggle Focus Mode",
-            C::ToggleFocusMode,
+        let dock = icon_button(
+            ui,
+            IconButtonSize::Xs,
+            "zen-dock-symbolic",
+            "Dock Float",
+            |_| Some(KeyAction::Command(C::DockFloat)),
+            move |ui| ui.dock(id),
         );
-        let close = icon_button(ui, "zen-close-symbolic", CLOSE_PANE, move |ui| {
+        let hide = tipped("zen-hide-symbolic", hide_tip, |ui, id| ui.hide(id));
+        let zoom = command("zen-maximize-symbolic", "Focus Mode", C::ToggleFocusMode);
+        let close = tipped("zen-close-symbolic", close_tip, |ui, id| {
             ui.close_from_header(id)
         });
         for action in [&splits[0], &splits[1], &dock, &hide, &zoom, &close] {
@@ -233,17 +271,16 @@ impl PaneView {
         }
         self.dock.set_visible(float);
         self.hide.set_visible(slot.is_some() || float);
-        self.hide
-            .set_tooltip_text(Some(if float { "Minimize" } else { "Hide" }));
+        self.hide.set_tooltip_text(Some(hide_tip(page, self.id).0));
+        self.hide.set_icon_name(match slot {
+            Some(slot) if !float => slot.icon(),
+            _ => "zen-hide-symbolic",
+        });
         self.close
-            .set_tooltip_text(Some(if float { "Close" } else { CLOSE_PANE }));
+            .set_tooltip_text(Some(close_tip(page, self.id).0));
         self.zoom
             .set_visible(!carded && (page.zoom || page.shared()));
-        self.zoom.set_icon_name(if page.zoom {
-            "zen-minimize-symbolic"
-        } else {
-            "zen-maximize-symbolic"
-        });
+        set_current(&self.zoom, page.zoom);
         if page.shared() && page.focus == self.id && !carded {
             self.card.add_css_class("focused")
         } else {

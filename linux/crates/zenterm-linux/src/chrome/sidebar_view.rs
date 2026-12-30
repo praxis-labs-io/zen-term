@@ -1,6 +1,7 @@
 // Draws the sidebar: the machine tiles, the workspace rows and the Agents list.
 
 use super::{
+    css::IconButtonSize,
     pane_view,
     sidebar::{self, AgentRow, MachineFilter},
     state::{Effect, Shell},
@@ -12,7 +13,7 @@ use gtk4::{
     prelude::*,
 };
 use std::rc::Rc;
-use zenterm_core::{keymap::KeyAction as Action, tokens::Spacing};
+use zenterm_core::{commands::CommandId as C, keymap::KeyAction as Action, tokens::Spacing};
 
 // The width one level of helper sits in from the agent that started it.
 const HELPER_INDENT: i32 = Spacing::S20;
@@ -180,10 +181,20 @@ impl Window {
 
     fn add_button(self: &Rc<Self>, listed: &Section) -> gtk4::Button {
         let machine = listed.id().map(str::to_string);
-        icon_button(self, "zen-plus-symbolic", &listed.add_label(), move |ui| {
-            let opened = ui.shell.borrow_mut().open_workspace(machine.as_deref());
-            ui.apply(opened.map_or_else(Effect::Refused, |()| Effect::Render))
-        })
+        let shortcut = machine
+            .is_none()
+            .then_some(Action::Command(C::NewWorkspace));
+        icon_button(
+            self,
+            IconButtonSize::Sm,
+            "zen-plus-symbolic",
+            &listed.add_label(),
+            move |_| shortcut.clone(),
+            move |ui| {
+                let opened = ui.shell.borrow_mut().open_workspace(machine.as_deref());
+                ui.apply(opened.map_or_else(Effect::Refused, |()| Effect::Render))
+            },
+        )
     }
 
     fn draw_agents(self: &Rc<Self>, agents: Vec<AgentRow>, cursor: Option<usize>, above: usize) {

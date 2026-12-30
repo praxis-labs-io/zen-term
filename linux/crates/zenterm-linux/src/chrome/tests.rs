@@ -1,6 +1,7 @@
 use super::{
     dnd::{BAR, BarDrop, Chip, Payload, REACH, Shape, Target, bar_drop},
     floats::{Ending, LineageKeys},
+    pane_view::{close_tip, hide_tip},
     split_view,
     state::{Effect, Machine, Reconciled, Shell, Slot},
     store::{LayoutStore, LocalStore, settings},
@@ -1201,6 +1202,63 @@ fn agent_shell() -> (Shell, i64, i64) {
     page.terminals.get_mut(&agent).unwrap().pane = Some(1);
     page.terminals.get_mut(&float).unwrap().pane = Some(2);
     (s, agent, float)
+}
+
+#[test]
+fn the_toolbar_toggles_take_the_active_fill_as_the_macs_dock_decides() {
+    let (mut s, agent, float) = agent_shell();
+    let lit = |s: &Shell| Slot::ALL.map(|slot| s.page().toggled(slot));
+    assert_eq!(lit(&s), [false, false, false]);
+    for slot in [Slot::Bottom, Slot::Right] {
+        s.dispatch(slot.toggle_action(), rect());
+    }
+    assert_eq!(lit(&s), [true, true, false]);
+    run(&mut s, C::ToggleFocusMode);
+    assert_eq!(lit(&s), [false, true, false]);
+    run(&mut s, C::ToggleFocusMode);
+    s.page_mut().focus(agent);
+    run(&mut s, C::ToggleFocusMode);
+    assert_eq!(lit(&s), [false, false, false]);
+    run(&mut s, C::ToggleFocusMode);
+    s.dispatch(Slot::Scratch.toggle_action(), rect());
+    assert_eq!(lit(&s), [false, false, true]);
+    s.page_mut().show(float);
+    assert_eq!(lit(&s), [false, false, false]);
+    run(&mut s, C::ClosePane);
+    assert_eq!(lit(&s), [true, true, false]);
+}
+
+#[test]
+fn header_tooltips_use_the_macs_words_and_name_the_shortcut_that_does_the_same() {
+    let (mut s, agent, float) = agent_shell();
+    for slot in Slot::ALL {
+        s.dispatch(slot.toggle_action(), rect());
+    }
+    let page = s.page();
+    let [bottom, right, scratch] = Slot::ALL.map(|slot| page.panels[slot as usize].unwrap());
+    let tips = |id| (hide_tip(page, id), close_tip(page, id));
+    let close_pane = Some(Action::Command(C::ClosePane));
+    for (id, slot) in [(bottom, Slot::Bottom), (right, Slot::Right)] {
+        assert_eq!(
+            tips(id),
+            (
+                ("Hide Drawer", Some(slot.toggle_action())),
+                ("Close Pane", close_pane.clone())
+            )
+        );
+    }
+    assert_eq!(
+        tips(scratch),
+        (
+            ("Hide Scratch", Some(Slot::Scratch.toggle_action())),
+            ("Close", None)
+        )
+    );
+    assert_eq!(
+        tips(float),
+        (("Minimize", close_pane.clone()), ("Close", None))
+    );
+    assert_eq!(close_tip(page, agent), ("Close Pane", close_pane));
 }
 
 #[test]

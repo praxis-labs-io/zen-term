@@ -11,7 +11,6 @@
     <file preprocess="xml-stripblanks">zen-folder-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-hide-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-maximize-symbolic.svg</file>
-    <file preprocess="xml-stripblanks">zen-minimize-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-plus-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-search-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-settings-symbolic.svg</file>

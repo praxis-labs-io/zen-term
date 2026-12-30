@@ -2,13 +2,63 @@ use gtk4::gdk;
 use zenterm_core::{
     config::GeneralConfig,
     theme::{ChromeTheme, FillLevel, InkLevel, Rgb, ShadowTier, StructuralFill},
-    tokens::{Border, Height, Icon, Radius, SECTION_LABEL, Spacing, TypeRole},
+    tokens::{Border, Height, Icon, Radius, SECTION_LABEL, Spacing, TypeRole, Weight},
 };
 
 // Lucide's 24-unit box carries padding an SF Symbol lacks, so a GTK glyph box runs a step above `ChromeMetrics.Icon`.
 const GLYPH_BOX: i32 = 16;
 // The attention dot on a sidebar or header row.
 const DOT: i32 = 8;
+// An SF Symbol `plus` at medium weight draws 0.885 of its point size and Lucide's covers 15.75 of its 24 units, so a Lucide box this many times the Mac's point size draws the Mac's mark.
+const LUCIDE_BOX_PER_POINT: f64 = 1.35;
+
+/// An icon button's hit area and glyph, as the Mac's `IconButton` callers size them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IconButtonSize {
+    /// A pane header's controls: `Height.xs` around an `Icon.xs` glyph.
+    Xs,
+    /// The toolbar, the sidebar footer and the sidebar's add buttons: `Height.sm` around an `Icon.sm` glyph.
+    Sm,
+}
+
+impl IconButtonSize {
+    pub const ALL: [IconButtonSize; 2] = [Self::Xs, Self::Sm];
+
+    pub const fn class(self) -> &'static str {
+        match self {
+            Self::Xs => "xs",
+            Self::Sm => "sm",
+        }
+    }
+
+    /// The square hit area's side.
+    pub const fn side(self) -> i32 {
+        match self {
+            Self::Xs => Height::XS,
+            Self::Sm => Height::SM,
+        }
+    }
+
+    /// The Mac glyph's point size.
+    pub const fn point(self) -> i32 {
+        match self {
+            Self::Xs => Icon::XS,
+            Self::Sm => Icon::SM,
+        }
+    }
+
+    /// The side of the Lucide box that draws the Mac glyph's mark.
+    pub fn glyph_box(self) -> i32 {
+        (f64::from(self.point()) * LUCIDE_BOX_PER_POINT).round() as i32
+    }
+
+    fn rule(self, scope: &str) -> String {
+        let (class, side, glyph) = (self.class(), self.side(), self.glyph_box());
+        format!(
+            ".{scope} button.icon.{class} {{min-width:{side}px;min-height:{side}px;-gtk-icon-size:{glyph}px;}}\n"
+        )
+    }
+}
 
 /// A window's stylesheet, installed on its display and scoped to the window's class.
 pub struct Style {
@@ -70,6 +120,8 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let (border, focus) = (Border::WIDTH, Border::PANE_FOCUS);
     let halo = Border::PANE_FOCUS - Border::WIDTH;
     let (glyph, header_glyph) = (GLYPH_BOX, Icon::MD);
+    let icon_sizes: String = IconButtonSize::ALL.map(|size| size.rule(scope)).concat();
+    let tip_weight = Weight::Medium.css();
     let dot = DOT;
     let dot_radius = Radius::capsule(f64::from(DOT));
     format!(
@@ -84,12 +136,12 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} button {{background:none; color:{subtle}; border:none; box-shadow:none; text-shadow:none; padding:0 {s8}px; min-width:{s16}px; min-height:{sm}px; border-radius:{radius}px; font-size:{small}px;}}
 .{scope} button:focus-visible {{outline:none;box-shadow:inset 0 0 0 {border}px {ring};}}
 .{scope} .rail button.row {{min-height:{control}px;font-size:{body}px;color:{normal};}}
-.{scope} button.icon {{padding:0;min-width:{control}px;min-height:{control}px;-gtk-icon-size:{glyph}px;}}
-.{scope} .header button.icon {{min-width:{sm}px;min-height:{sm}px;-gtk-icon-size:{header_glyph}px;}}
-.{scope} .rail button.agent {{padding:{s4}px {s8}px;}}
+.{scope} button.icon {{padding:0;}}
+{icon_sizes}.{scope} .rail button.agent {{padding:{s4}px {s8}px;}}
 .{scope} .rail button.tile {{background:{rest};}}
 .{scope} button.current, .{scope} .rail button.tile.current {{background:{active};color:{normal};}}
 .{scope} button:hover, .{scope} button:active, .{scope} .rail button.tile:hover {{background:{hover};color:{normal};}}
+.{scope} button.icon.current {{background:{active};color:{normal};}}
 .{scope} .rail button.cursor {{background:{hover};}}
 .{scope} .rail button.row:focus-visible, .{scope} .rail button.agent:focus-visible {{background:{hover};box-shadow:none;}}
 .{scope} .rail button.row.current:focus-visible {{background:{focused_current};}}
@@ -97,6 +149,9 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .mark {{-gtk-icon-size:{header_glyph}px;color:{subtle};}}
 .{scope} .rail .mark {{-gtk-icon-size:{glyph}px;margin-top:{s2}px;}}
 .{scope} button:disabled {{background:{rest};color:{faint};}}
+.{scope} button.icon:disabled {{background:none;}}
+.{scope} tooltip {{background:{overlay};color:{normal};box-shadow:{overlay_shadow};border:{border}px solid {line};border-radius:{radius}px;padding:{s4}px;font-size:{caption}px;font-weight:{tip_weight};}}
+.{scope} tooltip label {{padding:0 {s6}px;}}
 .{scope} popover contents {{background:{overlay};color:{normal};box-shadow:{overlay_shadow};border:{border}px solid {line};border-radius:{surface}px;padding:{s4}px;}}
 .{scope} popover button {{color:{normal};min-height:{control}px;}}
 .{scope} .pane {{background:{pane};border:{border}px solid {line};border-radius:{surface}px;}}
@@ -130,7 +185,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .palette button.item:focus-visible {{box-shadow:none;}}
 .{scope} .palette button.item.selected {{background:{active};}}
 .{scope} .palette .subtitle, .{scope} .palette .detail, .{scope} .palette .note {{color:{muted};font-size:{small}px;}}
-.{scope} .palette .keycap {{background:{rest};border:{border}px solid {line};border-radius:{inline}px;padding:0 {s6}px;font-size:{caption}px;}}
+.{scope} tooltip .keycap, .{scope} .palette .keycap {{background:{rest};border:{border}px solid {line};border-radius:{inline}px;padding:0 {s6}px;font-size:{caption}px;}}
 .{scope} .palette .empty {{color:{muted};padding:0 {s16}px;}}
 .{scope} .palette .heading {{color:{muted};font-size:{caption}px;font-weight:{label};padding:{s8}px {s8}px {s2}px {s8}px;}}
 "#
@@ -162,6 +217,39 @@ fn both_palettes_drive_the_sheet() {
         ] {
             assert!(css.contains(&color), "{color}")
         }
+    }
+}
+
+#[test]
+fn icon_buttons_take_the_macs_two_sizes_from_the_tokens_and_no_place_overrides_them() {
+    for (_, css) in sheets() {
+        for (size, side, glyph) in [
+            (IconButtonSize::Xs, Height::XS, 14),
+            (IconButtonSize::Sm, Height::SM, 16),
+        ] {
+            let rule = format!(
+                ".zen button.icon.{} {{min-width:{side}px;min-height:{side}px;-gtk-icon-size:{glyph}px;}}",
+                size.class()
+            );
+            assert!(css.contains(&rule), "{rule}");
+        }
+        let sized: Vec<&str> = css
+            .lines()
+            .filter(|l| l.contains("button.icon") && l.contains("min-"))
+            .collect();
+        assert_eq!(sized.len(), IconButtonSize::ALL.len(), "{sized:?}");
+    }
+}
+
+#[test]
+fn an_icon_button_shows_active_over_hover_and_disabled_with_no_fill() {
+    for (theme, css) in sheets() {
+        let at = |rule: &str| css.find(rule).unwrap_or_else(|| panic!("{rule}"));
+        let active = theme.fill(FillLevel::Active).css();
+        let normal = theme.ink(InkLevel::Normal).css();
+        let current = format!(".zen button.icon.current {{background:{active};color:{normal};}}");
+        assert!(at(&current) > at(".zen button:hover"));
+        assert!(at(".zen button.icon:disabled {background:none;}") > at(".zen button:disabled"));
     }
 }
 
