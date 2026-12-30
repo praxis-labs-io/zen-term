@@ -8,6 +8,12 @@ CORE_DIR="$ROOT/core"
 TARGET_DIR="$CORE_DIR/target"
 XCFRAMEWORK="$ROOT/Frameworks/ZenTermCoreFFI.xcframework"
 SWIFT_OUT_DIR="$CORE_DIR/ZenTermCore/Sources/ZenTermCore"
+# Named by its inputs, so CI caches it on its own and a stale one is never run.
+BINDGEN="$TARGET_DIR/bindgen/$(
+    { cat mise.toml core/Cargo.toml core/Cargo.lock
+      find core/crates/zenterm-core-bindgen -type f | LC_ALL=C sort | while IFS= read -r f; do cat "$f"; done
+    } | shasum -a 256 | cut -d' ' -f1
+)/uniffi-bindgen"
 
 command -v mise >/dev/null 2>&1 || {
     echo "✗ mise not found: install it with: brew install mise" >&2
@@ -18,9 +24,16 @@ export MISE_TRUSTED_CONFIG_PATHS="$ROOT/mise.toml"
 echo "▸ installing Rust from mise.toml"
 mise install --quiet rust
 
-echo "▸ building zenterm-core static library and uniffi-bindgen"
+echo "▸ building zenterm-core static library"
 CARGO_TARGET_DIR="$TARGET_DIR" mise exec rust -- cargo build --manifest-path "$CORE_DIR/Cargo.toml" --target-dir "$TARGET_DIR" --release -p zenterm-core --lib --features ffi
-CARGO_TARGET_DIR="$TARGET_DIR" mise exec rust -- cargo build --manifest-path "$CORE_DIR/Cargo.toml" --target-dir "$TARGET_DIR" -p zenterm-core-bindgen --bin uniffi-bindgen
+if [[ ! -x "$BINDGEN" ]]; then
+    echo "▸ building uniffi-bindgen"
+    CARGO_TARGET_DIR="$TARGET_DIR" mise exec rust -- cargo build --manifest-path "$CORE_DIR/Cargo.toml" --target-dir "$TARGET_DIR" -p zenterm-core-bindgen --bin uniffi-bindgen
+    rm -rf "$TARGET_DIR/bindgen"
+    mkdir -p "$(dirname "$BINDGEN")"
+    cp "$TARGET_DIR/debug/uniffi-bindgen" "$BINDGEN.partial"
+    mv "$BINDGEN.partial" "$BINDGEN"
+fi
 
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/zenterm-core-build.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
@@ -29,7 +42,7 @@ GENERATED="$STAGE/generated"
 mkdir -p "$GENERATED"
 (
     cd "$CORE_DIR"
-    CARGO_TARGET_DIR="$TARGET_DIR" mise exec rust -- "$TARGET_DIR/debug/uniffi-bindgen" generate \
+    CARGO_TARGET_DIR="$TARGET_DIR" mise exec rust -- "$BINDGEN" generate \
         --library "$TARGET_DIR/release/libzenterm_core.dylib" \
         --language swift \
         --out-dir "$GENERATED"
