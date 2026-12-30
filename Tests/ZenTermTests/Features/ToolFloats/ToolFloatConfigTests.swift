@@ -281,6 +281,12 @@ final class ToolFloatConfigTests: XCTestCase {
         XCTAssertEqual(float?.dir?.path, NSString(string: "~/notes").expandingTildeInPath)
     }
 
+    func test_dir_expandsAnotherAccountsHome() {
+        let float = ToolFloatConfig.parse("title:x command:c key:cmd+shift+j dir:~root/notes")
+        XCTAssertEqual(float?.dir?.path, NSString(string: "~root/notes").expandingTildeInPath)
+        XCTAssertEqual(ToolFloatConfig.resolveDir("~root")?.path, NSString(string: "~root").expandingTildeInPath)
+    }
+
     func test_dir_quotedPathWithSpaces() {
         let float = ToolFloatConfig.parse("title:x command:c key:cmd+shift+j dir:\"/tmp/my notes\"")
         XCTAssertEqual(float?.dir?.path, "/tmp/my notes")

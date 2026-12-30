@@ -214,7 +214,7 @@ impl FloatLine {
                 order,
                 icon: field("icon").unwrap_or(DEFAULT_ICON).to_string(),
                 command: command.to_string(),
-                dir: field("dir").and_then(|dir| resolved_dir(dir, home)),
+                dir: field("dir").and_then(|dir| resolved_dir(dir, home, system_account_home)),
                 width_fraction,
                 height_fraction,
                 requires_git_repo: field("git").is_some_and(|git| lowercased(git) == "true"),
@@ -312,18 +312,51 @@ pub fn clamped_fraction(value: f64) -> f64 {
     value.max(FRACTION_RANGE.0).min(FRACTION_RANGE.1)
 }
 
-/// A `dir:` value with `~` as `home`, standardized; nil when it is blank. `~user` is not expanded.
-pub fn resolved_dir(text: &str, home: &str) -> Option<String> {
+/// A `dir:` value with `~` as `home` and `~name` as `account_home(name)`, standardized; nil when it is blank.
+/// A `~name` with no account stays as written.
+pub fn resolved_dir(
+    text: &str,
+    home: &str,
+    account_home: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
     let trimmed = config_text::trim_inline_space(text);
     if trimmed.is_empty() {
         return None;
     }
-    let expanded = match trimmed.strip_prefix('~') {
-        Some("") => home.to_string(),
-        Some(rest) if rest.starts_with('/') => format!("{home}{rest}"),
-        _ => trimmed.to_string(),
+    let expanded = trimmed.strip_prefix('~').and_then(|rest| {
+        let (name, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+        let folder = if name.is_empty() {
+            Some(home.to_string())
+        } else {
+            account_home(name)
+        };
+        folder.map(|folder| format!("{folder}{path}"))
+    });
+    Some(standardized(expanded.as_deref().unwrap_or(trimmed)))
+}
+
+/// The home folder of the account `name`, from the system's user database.
+pub fn system_account_home(name: &str) -> Option<String> {
+    let name = std::ffi::CString::new(name).ok()?;
+    let mut buffer = vec![0 as libc::c_char; 16 * 1024];
+    let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut found: *mut libc::passwd = std::ptr::null_mut();
+    let status = unsafe {
+        libc::getpwnam_r(
+            name.as_ptr(),
+            &mut entry,
+            buffer.as_mut_ptr(),
+            buffer.len(),
+            &mut found,
+        )
     };
-    Some(standardized(&expanded))
+    if status != 0 || found.is_null() || entry.pw_dir.is_null() {
+        return None;
+    }
+    unsafe { std::ffi::CStr::from_ptr(entry.pw_dir) }
+        .to_str()
+        .ok()
+        .map(str::to_string)
 }
 
 fn standardized(path: &str) -> String {
@@ -412,7 +445,7 @@ pub fn config_float_slug(title: String) -> String {
 /// A `dir:` value as the float reads it.
 #[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn config_float_dir(text: String, home: String) -> Option<String> {
-    resolved_dir(&text, &home)
+    resolved_dir(&text, &home, system_account_home)
 }
 
 /// `value` clamped to the range a float's width and height take.

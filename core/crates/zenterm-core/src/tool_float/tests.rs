@@ -386,6 +386,10 @@ fn dir_expands_home_and_keeps_quoted_spaces() {
     assert_eq!(pinned.dir.as_deref(), Some("/tmp"));
 }
 
+fn accounts(name: &str) -> Option<String> {
+    (name == "bob").then(|| "/home/bob".to_string())
+}
+
 #[test]
 fn dir_resolves_dots_and_trims_space_separators() {
     for (raw, expected) in [
@@ -398,16 +402,23 @@ fn dir_resolves_dots_and_trims_space_separators() {
         ("rel/../x", Some("x")),
         ("../x", Some("../x")),
         (".", Some(".")),
-        ("~bob/x", Some("~bob/x")),
+        ("~bob/x", Some("/home/bob/x")),
+        ("~bob", Some("/home/bob")),
+        ("~bob/../x", Some("/home/x")),
+        ("~nobody/x", Some("~nobody/x")),
         ("a~/x", Some("a~/x")),
         ("\u{a0}/tmp\t", Some("/tmp")),
         (" ", None),
         ("\u{3000}", None),
     ] {
-        assert_eq!(resolved_dir(raw, HOME).as_deref(), expected, "{raw:?}");
+        assert_eq!(
+            resolved_dir(raw, HOME, accounts).as_deref(),
+            expected,
+            "{raw:?}"
+        );
     }
     assert_eq!(
-        resolved_dir("~/x", "/home/u/").as_deref(),
+        resolved_dir("~/x", "/home/u/", accounts).as_deref(),
         Some("/home/u/x")
     );
     assert_eq!(
@@ -650,4 +661,12 @@ fn the_defaults_and_the_clamp_are_the_macs() {
     assert_eq!(clamped_fraction(0.1), 0.2);
     assert_eq!(clamped_fraction(1.5), 1.0);
     assert_eq!(clamped_fraction(0.5), 0.5);
+}
+
+#[test]
+fn an_account_home_comes_from_the_user_database() {
+    let root = system_account_home("root").expect("every system has a root account");
+    assert!(root.starts_with('/'), "{root}");
+    assert_eq!(system_account_home("no-such-account-zen-1626"), None);
+    assert_eq!(system_account_home("a\0b"), None);
 }
