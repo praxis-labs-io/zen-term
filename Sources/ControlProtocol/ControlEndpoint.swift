@@ -1,8 +1,6 @@
 import Foundation
 
-#if canImport(ZenTermCore)
-    internal import ZenTermCore
-#endif
+internal import ZenTermCore
 
 /// Where a ZenTerm instance listens for control connections, and how a pane learns it.
 public enum ControlEndpoint {
@@ -36,11 +34,6 @@ public enum ControlEndpoint {
 
     /// True for `control.<anything>.sock`.
     public static func isSocketFileName(_ name: String) -> Bool {
-        #if canImport(ZenTermCore)
-            controlEndpointIsSocketFileName(name: name)
-        #else
-            name.hasPrefix(fileNamePrefix) && name.hasSuffix(fileNameSuffix)
-                && name.count > fileNamePrefix.count + fileNameSuffix.count
-        #endif
+        controlEndpointIsSocketFileName(name: name)
     }
 }

@@ -21,6 +21,7 @@ paths = {
     "bin/lib/app-build.sh",
     "bin/lib/ghostty-patches.sh",
     "bin/lib/linux-swift.sh",
+    "bin/lib/zenterm-core.sh",
     "bin/linux-zen",
     "core/",
     "mise.toml",

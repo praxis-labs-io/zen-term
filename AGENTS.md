@@ -84,7 +84,7 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
 - `bin/build-ghosttykit` once per machine, and again whenever the ghostty pin, the
   zen-server pin, a `patches/ghostty-*.patch`, `bin/lib/ghostty-patches.sh`, or the script changes. `bin/run`, `bin/check` and
   `bin/release` refuse a GhosttyKit built from other inputs (`bin/build-stamp`).
-- `bin/build-zenterm-core` once per machine, and again whenever `core/`, `mise.toml`,
+- `bin/build-zenterm-core` once per machine, and again whenever `core/`, `mise.toml`, `bin/lib/zenterm-core.sh`,
   or the script changes. Needs `mise`. It builds the shared Rust crate `core/crates/zenterm-core`
   into `Frameworks/ZenTermCoreFFI.xcframework` and generates UniFFI Swift bindings under
   `core/ZenTermCore/Sources/ZenTermCore/zenterm_core.swift`. The same three scripts refuse a

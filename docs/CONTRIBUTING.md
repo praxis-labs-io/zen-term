@@ -81,8 +81,9 @@ incremental build does not print again. Both enforce the test limits below.
 The Linux zen CI job compiles static aarch64 and x86_64 binaries on pushes to main
 and on ready pull requests that change the package, the Linux build inputs or a
 target that `zen` depends on. It reads the target dependencies from `Package.swift`.
-With the pinned swift.org toolchain and static Linux SDK installed, run
-`bin/linux-zen compile` to run the same build locally.
+With the pinned swift.org toolchain, the static Linux SDK and `mise` installed, run
+`bin/linux-zen compile` to run the same build locally. It builds `zenterm-core` for both
+musl targets and links it into each `zen`.
 
 | Command | Does |
 | --- | --- |

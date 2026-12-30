@@ -113,7 +113,7 @@ let package = Package(
             dependencies: [
                 "AppLog",
                 "ControlProtocol",
-                .product(name: "ZenTermCore", package: "ZenTermCore", condition: .when(platforms: [.macOS])),
+                .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
             swiftSettings: swift6
         ),
@@ -123,14 +123,14 @@ let package = Package(
                 "AppLog",
                 "Digests",
                 "ServerKit",
-                .product(name: "ZenTermCore", package: "ZenTermCore", condition: .when(platforms: [.macOS])),
+                .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
             swiftSettings: warningsAsErrors
         ),
         .target(
             name: "ControlProtocol",
             dependencies: [
-                .product(name: "ZenTermCore", package: "ZenTermCore", condition: .when(platforms: [.macOS]))
+                .product(name: "ZenTermCore", package: "ZenTermCore")
             ],
             swiftSettings: swift6
         ),

@@ -10,6 +10,7 @@ cd "$ROOT"
 source bin/lib/app-build.sh
 
 source bin/lib/linux-swift.sh
+source bin/lib/zenterm-core.sh
 ARCHES=(aarch64 x86_64)
 RESOURCES="ZenTerm_AgentSetup.bundle"
 CHECK_IMAGE="debian:stable-slim"
@@ -37,18 +38,39 @@ need_toolchain() {
     }
 }
 
+# libzenterm_core.a for each arch's musl target, and the bindings the static zen compiles against.
+build_core() {
+    local arch
+    core_toolchain
+    for arch in "${ARCHES[@]}"; do
+        echo "▸ Building zenterm-core for Linux $arch"
+        core_cargo rustc --release -p zenterm-core --lib --features ffi --target "$arch-unknown-linux-musl" \
+            --crate-type staticlib
+    done
+    core_bindgen
+    local generated
+    generated="$(mktemp -d "${TMPDIR:-/tmp}/zenterm-core-linux.XXXXXX")"
+    core_generate "$CORE_TARGET_DIR/x86_64-unknown-linux-musl/release/libzenterm_core.a" "$generated"
+    core_install "$generated/zenterm_coreFFI.h" "$CORE_DIR/ZenTermCore/Sources/zenterm_coreFFI/zenterm_coreFFI.h"
+    core_install "$generated/zenterm_core.swift" "$CORE_SWIFT"
+    rm -rf "$generated"
+}
+
+# Deletes each zen before building it, since SwiftPM does not see a changed libzenterm_core.a behind -L and would not relink.
 build() {
     local out="$1" arch
     need_toolchain
+    build_core
     local build_number
     build_number="$(app_build_number)"
     for arch in "${ARCHES[@]}"; do
         local build=("$SWIFTLY" run swift build "+$SWIFT_VERSION" -c release --product zen --swift-sdk "$arch-swift-linux-musl"
-            --scratch-path .build/linux -Xlinker --strip-all)
+            --scratch-path .build/linux -Xlinker --strip-all
+            -Xlinker -L"$CORE_TARGET_DIR/$arch-unknown-linux-musl/release")
         local products
         products="$("${build[@]}" --show-bin-path)"
         echo "▸ Building zen for Linux $arch"
-        rm -rf "${products:?}/$RESOURCES"
+        rm -rf "${products:?}/$RESOURCES" "${products:?}/zen"
         "${build[@]}" --jobs "${SWIFT_BUILD_JOBS:-4}"
         [[ -x "$products/zen" && -d "$products/$RESOURCES" ]] || {
             echo "✗ the Linux $arch build left no $products/zen with $RESOURCES beside it" >&2
@@ -146,7 +168,7 @@ SMOKE
 )
 
 case "${1:-} $#" in
-    "preflight 1") need_toolchain && need_docker ;;
+    "preflight 1") need_toolchain && core_need_mise && need_docker ;;
     "compile 1") build "" ;;
     "build 1") build "$ROOT/Server/linux" ;;
     "check 3") check "$2" "$3" ;;

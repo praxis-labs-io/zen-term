@@ -59,7 +59,7 @@ runs:
         path: |
           Frameworks/ZenTermCoreFFI.xcframework
           core/ZenTermCore/Sources/ZenTermCore/zenterm_core.swift
-        key: zenterm-core-${{ runner.os }}-${{ hashFiles('bin/build-stamp', 'bin/build-zenterm-core', 'mise.toml', 'core/Cargo.toml', 'core/Cargo.lock', 'core/ZenTermCore/Package.swift', 'core/crates/**/*.rs', 'core/crates/**/*.toml') }}
+        key: zenterm-core-${{ runner.os }}-${{ hashFiles('bin/build-stamp', 'bin/build-zenterm-core', 'bin/lib/zenterm-core.sh', 'mise.toml', 'core/Cargo.toml', 'core/Cargo.lock', 'core/ZenTermCore/Package.swift', 'core/crates/**/*.rs', 'core/crates/**/*.toml') }}
 
     # ZenTerm Server.app, built from the pinned vendor/zen-server by the same cache-miss model.
     - name: Restore ZenTerm Server
