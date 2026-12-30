@@ -28,7 +28,7 @@ use std::{
 use zenterm_core::tokens::{ControlWidth, Height, IconBadgeSize, Spacing, WindowMetrics};
 use zenterm_core::{
     commands::CommandId as C,
-    config::TabBarPosition,
+    config::{GeneralConfig, TabBarPosition},
     keymap::{KeyAction as Action, KeyChord, Modifiers, SCRATCH_FLOAT_ID},
     layout::LayoutDocument,
     panes::PaneRect,
@@ -60,6 +60,7 @@ pub struct Window {
     pub(super) tiles: RefCell<Vec<gtk4::Button>>,
     chips: RefCell<Vec<(i64, gtk4::Image)>>,
     config_watch: RefCell<Option<gtk4::gio::FileMonitor>>,
+    saved: RefCell<Option<(GeneralConfig, TerminalTheme)>>,
     tab_names: RefCell<Vec<(i64, gtk4::Button, gtk4::Label)>>,
     pub(super) row_names: RefCell<Vec<(usize, gtk4::Button, gtk4::Label)>>,
     pub(super) rows: RefCell<Vec<gtk4::Button>>,
@@ -322,6 +323,7 @@ impl Window {
             tiles: RefCell::default(),
             chips: RefCell::default(),
             config_watch: RefCell::default(),
+            saved: RefCell::default(),
             tab_names: RefCell::default(),
             row_names: RefCell::default(),
             rows: RefCell::default(),
@@ -360,7 +362,7 @@ impl Window {
         palette::connect(&ui);
         ui.keys(&window);
         ui.watch_config();
-        ui.reload();
+        ui.reload(true);
         ui.render()?;
         window.present();
         ui.grab();
@@ -413,19 +415,29 @@ impl Window {
             let Some(ui) = weak.upgrade() else { return };
             let (file, other) = (file.path(), other.and_then(|o| o.path()));
             let Some(file) = file else { return };
-            if store::saves_config(&ui.paths, event, &file, other.as_deref()) {
-                ui.reload();
+            if store::saves_config(&ui.paths, event, &file, other.as_deref()) && ui.reload(false) {
                 ui.refresh()
             }
         });
         self.config_watch.replace(Some(monitor));
     }
-    fn reload(&self) {
-        match store::settings(&self.paths) {
-            Ok((config, theme)) => self.shell.borrow_mut().configure(config, theme),
-            Err(e) => eprintln!("Config: {e}"),
+    // Like the Mac's `AppConfig.reload(force:)`, a save that leaves the file's settings as they were applies nothing.
+    fn reload(&self, force: bool) -> bool {
+        let settings = match store::settings(&self.paths) {
+            Ok(settings) => settings,
+            Err(e) => {
+                eprintln!("Config: {e}");
+                return false;
+            }
         };
-        self.style()
+        if !force && self.saved.borrow().as_ref() == Some(&settings) {
+            return false;
+        }
+        self.saved.replace(Some(settings.clone()));
+        let (config, theme) = settings;
+        self.shell.borrow_mut().configure(config, theme);
+        self.style();
+        true
     }
     fn style(&self) {
         let shell = self.shell.borrow();
@@ -1047,7 +1059,7 @@ impl Window {
                 body: refusal.message,
             }),
             Effect::Reload => {
-                self.reload();
+                self.reload(true);
                 self.refresh()
             }
             Effect::Host(action) => {

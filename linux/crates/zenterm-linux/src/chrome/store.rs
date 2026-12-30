@@ -17,7 +17,8 @@ pub fn paths() -> XdgPaths {
     let uid = fs::metadata("/proc/self").map_or(0, |m| m.uid());
     XdgPaths::resolve(|k| env::var(k).ok(), &home, uid)
 }
-/// Whether a change the config folder's monitor reports rewrote the config file: a write, or an editor's rename over it.
+/// Whether a change the config folder's monitor reports leaves a new config file in place: a finished write, or an
+/// editor's move or rename over it. A creation, deletion or move away leaves the file missing or still empty.
 pub fn saves_config(
     paths: &XdgPaths,
     event: gtk4::gio::FileMonitorEvent,
@@ -28,10 +29,8 @@ pub fn saves_config(
     let config = paths.config_file();
     let names = |path: Option<&Path>| path == Some(config.as_path());
     match event {
-        E::ChangesDoneHint | E::Created | E::Deleted | E::MovedIn | E::MovedOut => {
-            names(Some(file))
-        }
-        E::Renamed => names(Some(file)) || names(other),
+        E::ChangesDoneHint | E::MovedIn => names(Some(file)),
+        E::Renamed => names(other),
         _ => false,
     }
 }

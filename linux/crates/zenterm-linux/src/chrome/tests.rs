@@ -1574,9 +1574,16 @@ fn a_write_or_an_editors_rename_over_the_config_saves_it() {
         super::store::saves_config(&paths, event, file, other)
     };
     assert!(saves(E::ChangesDoneHint, &config, None));
-    assert!(saves(E::Created, &config, None));
     assert!(saves(E::MovedIn, &config, None));
     assert!(saves(E::Renamed, &swap, Some(&config)));
+    assert!(!saves(E::Created, &config, None));
+    assert!(!saves(E::Deleted, &config, None));
+    assert!(!saves(E::MovedOut, &config, None));
+    assert!(!saves(
+        E::Renamed,
+        &config,
+        Some(&config.with_extension("bak"))
+    ));
     assert!(!saves(E::Changed, &config, None));
     assert!(!saves(E::ChangesDoneHint, &swap, None));
     assert!(!saves(
