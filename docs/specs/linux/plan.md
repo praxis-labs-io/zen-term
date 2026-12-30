@@ -141,7 +141,7 @@ The tickets are in Linear under the **ZenTermCore** milestone of project **Linux
    - Layout, last because a mistake there can lose tabs and panes: `ZEN-1608`, `ZEN-1610`, `ZEN-1628`, `ZEN-1622`, `ZEN-1621`.
 4. **Move the page rules** (`ZEN-1614`, `ZEN-1633`), then start Phase 3.
 
-**Until this phase ends, Linux gets no new rules of its own.** A new rule goes in `zenterm-core`. A rule the Mac already has is ported from the Mac's Swift.
+**Until this phase ends, Linux gets no new rules of its own.** A new rule goes in `zenterm-core`. A rule the Mac already has is ported from the Mac's Swift. `core/ownership.json` names each rule's ticket, core module and old copies, and `bin/check-rule-ownership` holds it: each ticket sets its row to `moved` when its copies are gone.
 
 **The server client is a duplicate with no ticket.** `ServerKit` in Swift and `zenterm-server-client` in Rust speak the same protocol (**verified**). Decide on it after step 3, because every terminal depends on it.
 
