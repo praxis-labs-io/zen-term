@@ -539,7 +539,7 @@ mod tests {
     }
 
     #[test]
-    fn every_mark_is_bundled_from_the_mac_resources() {
+    fn every_mark_and_every_picker_brand_is_bundled_from_the_mac_resources() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let manifest = fs::read_to_string(root.join("icons.gresource.xml")).unwrap();
         let marks = root.join("../../../Sources/ZenTerm/Resources");
@@ -559,6 +559,14 @@ mod tests {
             let svg = fs::read_to_string(marks.join(&file)).unwrap();
             let stroked = svg.contains("stroke=");
             assert_eq!(stroked, folder == "chips", "{file}");
+            entries.insert(entry);
+        }
+        for picked in super::super::symbols::BRANDS {
+            let entry = format!(
+                "<file alias=\"zen-brand-{picked}-symbolic.svg\" preprocess=\"xml-stripblanks\">brands/{picked}.svg</file>"
+            );
+            assert!(manifest.contains(&entry), "{entry}");
+            assert!(marks.join(format!("{picked}.svg")).exists(), "{picked}");
             entries.insert(entry);
         }
         let listed = manifest.matches(">brands/").count() + manifest.matches(">chips/").count();

@@ -20,6 +20,7 @@ mod split_view;
 pub mod state;
 mod state_mark;
 pub mod store;
+mod symbols;
 pub mod terminals;
 #[cfg(test)]
 mod tests;

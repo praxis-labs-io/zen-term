@@ -43,10 +43,62 @@ The Linux chrome's icons in `icons/` are Lucide glyphs at stroke width 1.75, out
 | `zen-sidebar-symbolic` | `panel-left`, formerly `sidebar` |
 | `zen-split-down-symbolic` | `rows-2` |
 | `zen-split-right-symbolic` | `columns-2`, formerly `columns` |
+| `zen-symbol-activity-symbolic` | `activity` |
+| `zen-symbol-archive-symbolic` | `archive` |
+| `zen-symbol-atom-symbolic` | `atom` |
+| `zen-symbol-audio-waveform-symbolic` | `audio-waveform` |
+| `zen-symbol-box-symbolic` | `box` |
+| `zen-symbol-braces-symbolic` | `braces` |
+| `zen-symbol-brain-symbolic` | `brain` |
+| `zen-symbol-bug-symbolic` | `bug` |
+| `zen-symbol-chart-column-symbolic` | `chart-column` |
+| `zen-symbol-chart-line-symbolic` | `chart-line` |
+| `zen-symbol-clipboard-list-symbolic` | `clipboard-list` |
+| `zen-symbol-cloud-symbolic` | `cloud` |
+| `zen-symbol-code-symbolic` | `code` |
+| `zen-symbol-columns-3-symbolic` | `columns-3` |
+| `zen-symbol-copy-symbolic` | `copy` |
+| `zen-symbol-cpu-symbolic` | `cpu` |
+| `zen-symbol-database-symbolic` | `database` |
+| `zen-symbol-diff-symbolic` | `diff` |
+| `zen-symbol-file-text-symbolic` | `file-text` |
+| `zen-symbol-flag-symbolic` | `flag` |
+| `zen-symbol-flame-symbolic` | `flame` |
+| `zen-symbol-flask-conical-symbolic` | `flask-conical` |
+| `zen-symbol-folder-cog-symbolic` | `folder-cog` |
+| `zen-symbol-gauge-symbolic` | `gauge` |
+| `zen-symbol-git-branch-symbolic` | `git-branch` |
+| `zen-symbol-git-pull-request-symbolic` | `git-pull-request` |
+| `zen-symbol-hammer-symbolic` | `hammer` |
+| `zen-symbol-key-round-symbolic` | `key-round` |
+| `zen-symbol-lock-symbolic` | `lock` |
+| `zen-symbol-logs-symbolic` | `logs` |
+| `zen-symbol-mail-symbolic` | `mail` |
+| `zen-symbol-memory-stick-symbolic` | `memory-stick` |
+| `zen-symbol-messages-square-symbolic` | `messages-square` |
+| `zen-symbol-notebook-text-symbolic` | `notebook-text` |
+| `zen-symbol-notepad-text-symbolic` | `notepad-text` |
+| `zen-symbol-package-symbolic` | `package` |
+| `zen-symbol-puzzle-symbolic` | `puzzle` |
+| `zen-symbol-radio-tower-symbolic` | `radio-tower` |
+| `zen-symbol-scroll-text-symbolic` | `scroll-text` |
+| `zen-symbol-send-symbolic` | `send` |
+| `zen-symbol-shield-symbolic` | `shield` |
+| `zen-symbol-sliders-horizontal-symbolic` | `sliders-horizontal` |
+| `zen-symbol-sparkles-symbolic` | `sparkles` |
+| `zen-symbol-square-play-symbolic` | `square-play` |
+| `zen-symbol-table-symbolic` | `table` |
+| `zen-symbol-timer-symbolic` | `timer` |
+| `zen-symbol-toggle-right-symbolic` | `toggle-right` |
+| `zen-symbol-workflow-symbolic` | `workflow` |
+| `zen-symbol-wrench-symbolic` | `wrench` |
+| `zen-symbol-zap-symbolic` | `zap` |
 | `zen-tab-symbolic` | `app-window` |
 | `zen-terminal-symbolic` | `terminal` |
 
 `x`, `command`, `minus`, `plus`, `search`, `sidebar`, `columns`, `terminal`, `chevron-up`, `corner-down-left`, `arrow-up`, `arrow-down`, `arrow-left`, `arrow-right`, `arrow-up-left`, `arrow-down-right`, `chevrons-up`, `chevrons-down`, `monitor` and `server` are in the Feather-derived list below, so the MIT terms apply to them as well. Only the ISC terms apply to the rest.
+
+The `zen-symbol-<glyph>-symbolic` icons are the glyphs a tool float's `icon:` names by SF Symbol, generated from Lucide 1.8.0 at the same stroke width 1.75. Of these, `code`, `database` and `lock` are Feather-derived.
 
 The process chips draw the Mac app's Lucide glyphs from `Sources/ZenTerm/Resources` at their own stroke width 2, outlined the same way, as `zen-chip-<glyph>-symbolic`: `app-window`, `bot`, `columns-2`, `database`, `file-text`, `flask-conical`, `folder`, `gauge`, `hammer`, `hourglass`, `key-round`, `package`, `panel-top`, `scroll-text`, `search`, `send`, `server`, `settings`, `terminal` and `text-cursor-input`. Of these, `database`, `search`, `server` and `terminal` are Feather-derived.
 
