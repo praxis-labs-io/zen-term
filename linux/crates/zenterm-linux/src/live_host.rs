@@ -776,6 +776,10 @@ impl PaneHost for LiveHost {
         self.0.layout_changed(shell);
     }
 
+    fn layout_changed(&self, shell: &Shell) {
+        self.0.layout_changed(shell)
+    }
+
     fn closing(&self, shell: &Shell, hold: gtk4::gio::ApplicationHoldGuard) {
         let (done, finished) = mpsc::channel();
         let mut recording = self.0.recording.borrow_mut();

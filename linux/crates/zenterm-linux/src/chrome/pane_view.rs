@@ -32,6 +32,8 @@ pub trait PaneHost {
     fn action(&self, id: i64, widget: &GhosttyWidget, action: KeyAction);
     /// Runs after each render with the shell it drew, so the host can let go of panes it no longer shows.
     fn rendered(&self, _shell: &Shell) {}
+    /// Runs when the shell's layout changed with nothing to draw, as when a pane's folder follows its terminal.
+    fn layout_changed(&self, _shell: &Shell) {}
     /// Runs as the window closes. The app stays open while `hold` lives, for work the close has to finish.
     fn closing(&self, _shell: &Shell, _hold: gtk4::gio::ApplicationHoldGuard) {}
     /// Gives pane `id`, which shows nowhere yet, the size in logical pixels it will show at.

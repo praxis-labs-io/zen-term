@@ -369,3 +369,73 @@ fn a_started_terminal_names_its_parent_on_its_own_machine_and_an_unlabeled_event
     assert_eq!(parent_address("t1", "t0"), "t0");
     assert_eq!(parent_address("peer/t1", "other/t0"), "other/t0");
 }
+
+fn bound_shell() -> Shell {
+    let local: zenterm_core::layout::Workspace = serde_json::from_value(json!({
+        "key": "00000000-0000-0000-0000-0000000000A1", "folder": "/home/drew", "configured": false,
+        "tabs": [{"key": "00000000-0000-0000-0000-0000000000B1", "drawers": {}, "floats": [],
+                  "panes": {"leaf": {"terminal": "t1", "cwd": "/home/drew"}}}]}))
+    .unwrap();
+    let peer: zenterm_core::layout::Workspace = serde_json::from_value(json!({
+        "key": "00000000-0000-0000-0000-0000000000A2", "folder": "/srv", "configured": false,
+        "tabs": [{"key": "00000000-0000-0000-0000-0000000000B2", "drawers": {}, "floats": [],
+                  "panes": {"leaf": {"terminal": "peer/t1", "cwd": "/srv"}}}]}))
+    .unwrap();
+    let doc = zenterm_core::layout::LayoutDocument {
+        workspaces: vec![local],
+        core: None,
+    };
+    let mut shell = Shell::load(doc, "/home/drew".into());
+    let machine = super::super::state::Machine {
+        id: "core-peer".into(),
+        name: "peer".into(),
+    };
+    shell.reconcile(Some(machine), vec![peer]);
+    shell
+}
+
+fn folders(shell: &Shell) -> Vec<Option<String>> {
+    let saved = shell.snapshot().workspaces;
+    let tabs = saved.into_iter().flat_map(|workspace| workspace.tabs);
+    tabs.map(|tab| match tab.panes {
+        zenterm_core::layout::Pane::Leaf(leaf) => leaf.cwd,
+        _ => None,
+    })
+    .collect()
+}
+
+#[test]
+fn a_pane_saves_the_folder_its_terminal_reports_and_keeps_it_while_none_is_reported() {
+    let mut shell = bound_shell();
+    let mut reports = TerminalReports::default();
+    let mut seen = 0;
+    reports.apply(read(&launch_snapshot(), &mut seen));
+    assert!(follow_folders(&mut shell, &reports));
+    let followed = [
+        Some("/home/drew".to_string()),
+        Some("/home/drew/web".into()),
+    ];
+    assert_eq!(folders(&shell), followed[..]);
+    reports.apply(read(
+        &event(6, "foreground", json!({"name": "zsh", "cwd": "/srv/api"})),
+        &mut seen,
+    ));
+    assert!(follow_folders(&mut shell, &reports));
+    assert_eq!(folders(&shell)[1].as_deref(), Some("/srv/api"));
+    let quiet = [
+        event(7, "foreground", json!({"name": "zsh", "cwd": ""})),
+        event(8, "lost", json!({})),
+        ServerEvent::Event(
+            json!({"jsonrpc": "2.0", "method": "event", "params": {"seq": 9,
+            "type": "machine", "data": {"id": "core-peer", "name": "peer", "state": "removed"}}}),
+        ),
+        ServerEvent::Snapshot(json!({"seq": 10, "terminals": []})),
+    ];
+    for event in quiet {
+        reports.apply(read(&event, &mut seen));
+        assert!(!follow_folders(&mut shell, &reports), "{event:?}");
+    }
+    assert_eq!(folders(&shell)[1].as_deref(), Some("/srv/api"));
+    let restored = Shell::load(shell.snapshot(), "/home/drew".into());
+    assert_eq!(folders(&restored)[1].as_deref(), Some("/srv/api"));
+}

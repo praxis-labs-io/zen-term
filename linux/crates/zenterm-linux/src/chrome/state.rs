@@ -298,6 +298,17 @@ impl Page {
             ..self.tab.clone()
         }
     }
+    /// The folder a pane this tab opens starts in, as the Mac's `TabController.sessionCWD`: a focused drawer's, else
+    /// the focused tiled pane's. `None` before either has one.
+    pub fn session_folder(&self) -> Option<&str> {
+        let drawer = matches!(self.slot(self.focus), Some(Slot::Bottom | Slot::Right));
+        let pane = if drawer {
+            self.focus
+        } else {
+            self.tree.focused_leaf
+        };
+        self.terminals.get(&pane)?.cwd.as_deref()
+    }
     pub fn slot(&self, id: i64) -> Option<Slot> {
         Slot::ALL
             .into_iter()
@@ -364,11 +375,16 @@ impl Page {
     }
     fn toggle(&mut self, slot: Slot, ids: &mut Ids, folder: &str) {
         let i = slot as usize;
-        let id = *self.panels[i].get_or_insert_with(|| {
-            let id = ids.next();
-            self.terminals.insert(id, terminal(folder));
-            id
-        });
+        let id = match self.panels[i] {
+            Some(id) => id,
+            None => {
+                let id = ids.next();
+                let opened = terminal(self.session_folder().unwrap_or(folder));
+                self.terminals.insert(id, opened);
+                self.panels[i] = Some(id);
+                id
+            }
+        };
         self.zoom = false;
         if self.visible(id) {
             self.hide(id)
@@ -500,9 +516,9 @@ impl Page {
         if let Some(next) = next
             && next.root.keeps_floors(rect.size(), gap, &tree.root)
         {
-            self.terminals
-                .entry(next.focused_leaf)
-                .or_insert_with(|| terminal(folder));
+            let folder = self.terminals[&leaf].cwd.as_deref().unwrap_or(folder);
+            let opened = terminal(folder);
+            self.terminals.entry(next.focused_leaf).or_insert(opened);
             self.focus = next.focused_leaf;
             self.tree = next;
         }

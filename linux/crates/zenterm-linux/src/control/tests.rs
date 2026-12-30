@@ -7,7 +7,7 @@ use crate::chrome::{
     attention::AttentionTracker,
     names::Names,
     state::{Machine, Shell},
-    terminals::TerminalReports,
+    terminals::{self, Fact, Foreground, TerminalReports},
 };
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -577,6 +577,36 @@ fn workspaces_rename_switch_move_and_close() {
         rig.refused("workspace.close", json!({"workspace": "/work"}))["code"],
         "refused"
     );
+}
+
+#[test]
+fn a_drawer_zen_starts_opens_in_the_folder_the_focused_pane_moved_to() {
+    let mut rig = Rig::new();
+    let mut world = rig.world.lock().unwrap();
+    let first = world.shell.page().focus;
+    world
+        .shell
+        .page_mut()
+        .terminals
+        .get_mut(&first)
+        .unwrap()
+        .terminal = Some("t1".into());
+    let mut reports = TerminalReports::default();
+    reports.apply(vec![Fact::Foreground(
+        "t1".into(),
+        Some(Foreground {
+            cwd: "/work/api".into(),
+            shell: true,
+            ..Foreground::default()
+        }),
+    )]);
+    terminals::follow_folders(&mut world.shell, &reports);
+    drop(world);
+    rig.ok("pane.drawer", json!({"edge": "bottom"}));
+    rig.ok("pane.scratch", json!({}));
+    let runs = rig.server.runs.lock().unwrap();
+    let folders: Vec<_> = runs.iter().map(|run| run.cwd.as_deref()).collect();
+    assert_eq!(folders, [Some("/work/api"), Some("/work/api")]);
 }
 
 #[test]

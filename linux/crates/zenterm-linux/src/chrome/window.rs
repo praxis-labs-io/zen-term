@@ -1039,6 +1039,11 @@ impl Window {
     /// Keeps what zen-server reported, and shows each status on the pane that holds its terminal, if one does.
     pub fn server_facts(self: &Rc<Self>, facts: Vec<Fact>) {
         let applied = self.terminals.borrow_mut().apply(facts);
+        let moved =
+            terminals::follow_folders(&mut self.shell.borrow_mut(), &self.terminals.borrow());
+        if moved {
+            self.host.layout_changed(&self.shell.borrow())
+        }
         if applied.renamed {
             self.show_names();
             self.show_tool_cards()

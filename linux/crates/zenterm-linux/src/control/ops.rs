@@ -815,11 +815,10 @@ pub fn slot_target(
         tab,
         slot,
         existing: page.panels[slot as usize].map(|pane| At { space, tab, pane }),
-        cwd: req
-            .args
-            .cwd
-            .clone()
-            .unwrap_or_else(|| s.workspace.folder.clone()),
+        cwd: req.args.cwd.clone().unwrap_or_else(|| {
+            let folder = page.session_folder();
+            folder.unwrap_or(&s.workspace.folder).to_string()
+        }),
         tab_key: page.tab.key.to_string().to_uppercase(),
         workspace_key: s.workspace.key.to_string().to_uppercase(),
         on: s.machine.as_ref().map(|machine| machine.id.clone()),
