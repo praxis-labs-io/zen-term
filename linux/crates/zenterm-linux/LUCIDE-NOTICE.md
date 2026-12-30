@@ -13,6 +13,20 @@ The Linux chrome's icons in `icons/` are Lucide glyphs at stroke width 1.75, out
 | `zen-float-symbolic` | `picture-in-picture-2` |
 | `zen-folder-symbolic` | `folder` |
 | `zen-hide-symbolic` | `minus` |
+| `zen-key-alt-symbolic` | `option` |
+| `zen-key-ctrl-symbolic` | `chevron-up` |
+| `zen-key-down-symbolic` | `arrow-down` |
+| `zen-key-end-symbolic` | `arrow-down-right` |
+| `zen-key-enter-symbolic` | `corner-down-left` |
+| `zen-key-escape-symbolic` | `circle-arrow-out-up-left` |
+| `zen-key-home-symbolic` | `arrow-up-left` |
+| `zen-key-left-symbolic` | `arrow-left` |
+| `zen-key-page-down-symbolic` | `chevrons-down` |
+| `zen-key-page-up-symbolic` | `chevrons-up` |
+| `zen-key-right-symbolic` | `arrow-right` |
+| `zen-key-shift-symbolic` | `arrow-big-up` |
+| `zen-key-tab-symbolic` | `arrow-right-to-line` |
+| `zen-key-up-symbolic` | `arrow-up` |
 | `zen-machine-briefcase-symbolic` | `briefcase` |
 | `zen-machine-desktop-symbolic` | `monitor` |
 | `zen-machine-display-symbolic` | `tv-minimal` |
@@ -33,7 +47,7 @@ The Linux chrome's icons in `icons/` are Lucide glyphs at stroke width 1.75, out
 | `zen-tab-symbolic` | `app-window` |
 | `zen-terminal-symbolic` | `terminal` |
 
-`x`, `command`, `minus`, `minimize-2`, `plus`, `search`, `sidebar`, `columns`, `terminal`, `monitor` and `server` are in the Feather-derived list below, so the MIT terms apply to them as well. Only the ISC terms apply to the rest.
+`x`, `command`, `minus`, `minimize-2`, `plus`, `search`, `sidebar`, `columns`, `terminal`, `chevron-up`, `corner-down-left`, `arrow-up`, `arrow-down`, `arrow-left`, `arrow-right`, `arrow-up-left`, `arrow-down-right`, `chevrons-up`, `chevrons-down`, `monitor` and `server` are in the Feather-derived list below, so the MIT terms apply to them as well. Only the ISC terms apply to the rest.
 
 
 ```text
