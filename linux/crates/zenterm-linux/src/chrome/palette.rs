@@ -481,10 +481,11 @@ impl Session {
         session
     }
     pub fn filter(&mut self, query: &str) {
-        self.shown = rank(&self.items, query);
+        let matched = rank(&self.items, query);
+        self.shown = matched.clone();
         match self.kind {
             Kind::Agents => {
-                self.shown = with_ancestors(&self.items, &self.shown);
+                self.shown = with_ancestors(&self.items, &matched);
             }
             Kind::Workspaces => {
                 let items = &self.items;
@@ -497,7 +498,12 @@ impl Session {
             Kind::Commands => {}
         }
         self.query = query.into();
-        self.selected = self.first_choice()
+        self.selected = if self.filtering() {
+            let first_match = self.shown.iter().position(|at| matched.contains(at));
+            first_match.unwrap_or(0)
+        } else {
+            self.first_choice()
+        }
     }
     // An unfiltered agent picker starts on the first agent waiting elsewhere than on screen, blocked before done.
     fn first_choice(&self) -> usize {
@@ -799,7 +805,7 @@ fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
     let line = gtk4::Box::new(gtk4::Orientation::Horizontal, Spacing::S6);
     line.set_valign(gtk4::Align::Center);
     line.set_baseline_child(0);
-    content.set_margin_start(NEST_STEP * item.level as i32);
+    content.set_margin_start(NEST_STEP * item.level.min(sidebar::MAX_INDENT_LEVEL) as i32);
     let title = gtk4::Label::new(Some(&item.title));
     if item.level > 0 {
         title.add_css_class("nested")
@@ -1099,6 +1105,26 @@ mod tests {
     fn rect() -> PaneRect {
         PaneRect::new(0., 0., 1200., 900.)
     }
+    #[test]
+    fn a_query_keeps_every_agent_above_a_helper_past_the_indent_cap() {
+        let items: Vec<Item> = ["lead", "scout", "mapper", "indexer", "other"]
+            .into_iter()
+            .zip([0, 1, 2, 3, 0])
+            .map(|(title, level)| Item {
+                level,
+                ..item(title, &[])
+            })
+            .collect();
+        let mut session = Session::new(Kind::Agents, items);
+        session.filter("indexer");
+        let mut shown = vec![];
+        for _ in 0..5 {
+            shown.push(session.chosen().unwrap().title.clone());
+            session.step(-1);
+        }
+        assert_eq!(shown, ["indexer", "mapper", "scout", "lead", "lead"]);
+    }
+
     fn item(title: &str, also: &[&str]) -> Item {
         let mut item = Item::new(title, Target::PaneHeaders);
         item.also = also.iter().map(|s| s.to_string()).collect();

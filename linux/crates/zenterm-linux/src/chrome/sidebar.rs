@@ -393,7 +393,6 @@ pub fn agent_families(
         helpers: &HashMap<i64, Vec<usize>>,
         rows: &mut Vec<AgentRow>,
     ) {
-        let level = level.min(MAX_LEVEL);
         rows.push(AgentRow {
             level,
             ..members[at].clone()
@@ -412,8 +411,9 @@ pub fn agent_families(
         .collect()
 }
 
-// A helper's own helpers indent no further than the sidebar has width for.
-const MAX_LEVEL: usize = 2;
+/// The deepest level a helper row indents to: deeper helpers keep their level and indent no further than the
+/// sidebar has width for.
+pub const MAX_INDENT_LEVEL: usize = 2;
 
 /// What one sidebar row shows when it is activated.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -747,21 +747,13 @@ mod tests {
             ]
         );
         let mut session = Session::new(Kind::Agents, items);
+        let chosen = |session: &Session| session.chosen().map(|item| item.target.clone());
         session.filter("build the index");
-        assert_eq!(
-            session.chosen().map(|item| item.target.clone()),
-            Some(pane(lead))
-        );
-        session.step(1);
-        assert_eq!(
-            session.chosen().map(|item| item.target.clone()),
-            Some(pane(helper))
-        );
-        session.step(1);
-        assert_eq!(
-            session.chosen().map(|item| item.target.clone()),
-            Some(pane(helper))
-        );
+        assert_eq!(chosen(&session), Some(pane(helper)));
+        session.step(-1);
+        assert_eq!(chosen(&session), Some(pane(lead)));
+        session.step(-1);
+        assert_eq!(chosen(&session), Some(pane(lead)));
     }
 
     #[test]

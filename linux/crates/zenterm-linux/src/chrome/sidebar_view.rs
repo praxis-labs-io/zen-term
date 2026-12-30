@@ -325,7 +325,7 @@ impl Window {
             state_mark::show(&dot, agent.state);
             let content = gtk4::Box::new(Vertical, Spacing::S2);
             content.set_valign(gtk4::Align::Center);
-            content.set_margin_start(NEST_STEP * agent.level as i32);
+            content.set_margin_start(NEST_STEP * agent.level.min(sidebar::MAX_INDENT_LEVEL) as i32);
             content.append(&line);
             if agent.level == 0 {
                 row.add_css_class("tall");
