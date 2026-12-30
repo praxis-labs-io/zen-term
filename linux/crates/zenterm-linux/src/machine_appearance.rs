@@ -23,8 +23,18 @@ const PEER_ICON: &str = "desktopcomputer";
 struct Appearance {
     #[serde(default)]
     name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "symbol",
+        skip_serializing_if = "Option::is_none"
+    )]
     icon: Option<String>,
+}
+
+// The Mac reads the icon with `as? String`, so a value of another type reads as no icon and keeps the file's names.
+fn symbol<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<String>, D::Error> {
+    let value = serde_json::Value::deserialize(value)?;
+    Ok(value.as_str().map(str::to_string))
 }
 
 /// Each machine's display name and icon, by machine id. `None` is the server this app connects to.
@@ -158,6 +168,23 @@ mod tests {
         );
         assert_eq!(names.title(None, None), "This Machine");
         assert_eq!(names, MachineAppearances::default());
+    }
+
+    #[test]
+    fn an_icon_of_another_type_reads_as_none_and_keeps_every_name() {
+        let dir = folder();
+        let path = file(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            &path,
+            br#"{"core-air": {"name": "Air", "icon": 5}, "this-machine": {"name": "Desk"}}"#,
+        )
+        .unwrap();
+        let names = MachineAppearances::load(&path);
+        assert_eq!(names.name(Some("core-air")), "Air");
+        assert_eq!(names.name(None), "Desk");
+        assert_eq!(names.icon(Some("core-air")), "desktopcomputer");
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

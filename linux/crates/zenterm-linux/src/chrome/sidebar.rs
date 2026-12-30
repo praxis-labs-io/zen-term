@@ -171,6 +171,7 @@ impl Shell {
             return;
         };
         self.filter = tile.filter;
+        self.settle_filter();
         let visible = self.visible();
         self.empty_pick = visible.is_empty().then(|| self.space().active());
         if !visible.contains(&self.selected)
@@ -206,7 +207,8 @@ impl Shell {
 
     /// Lists every machine again when the filtered one no longer shows a workspace.
     pub(super) fn settle_filter(&mut self) {
-        if self.tiles().iter().all(|tile| tile.filter != self.filter) {
+        let shown = self.config.machine_tiles;
+        if !shown || self.tiles().iter().all(|tile| tile.filter != self.filter) {
             self.filter = MachineFilter::All
         }
     }
@@ -537,6 +539,19 @@ mod tests {
             "/work".into(),
         );
         assert_eq!(alone.tiles().len(), 2);
+    }
+
+    #[test]
+    fn with_tiles_off_every_machine_shows_and_no_machine_can_be_picked() {
+        let mut shell = shell();
+        run(&mut shell, Action::SelectMachine(3));
+        assert_eq!(shell.filter, MachineFilter::Peer("core-air".into()));
+        let mut config = shell.config.clone();
+        config.machine_tiles = false;
+        shell.configure(config, zenterm_core::theme::TerminalTheme::zen_ink());
+        assert_eq!(shell.filter, MachineFilter::All);
+        run(&mut shell, Action::SelectMachine(3));
+        assert_eq!(shell.filter, MachineFilter::All);
     }
 
     #[test]

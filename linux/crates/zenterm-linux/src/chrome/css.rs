@@ -1,6 +1,6 @@
 use gtk4::gdk;
 use zenterm_core::{
-    config::GeneralConfig,
+    config::{GeneralConfig, ReduceMotion},
     theme::{ChromeTheme, FillLevel, InkLevel, Rgb, ShadowTier, StructuralFill},
     tokens::{Border, Height, Icon, Radius, SECTION_LABEL, Spacing, TypeRole, motion::Motion},
 };
@@ -69,7 +69,16 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let (xs, lg, inset) = (Height::XS, Height::LG, Spacing::CONTROL_INSET);
     let (s12, s20) = (Spacing::S12, Spacing::S20);
     let nav_gap = Spacing::NAV_SECTION_GAP;
-    let (fade, ease_out) = (Motion::FADE.as_millis(), Motion::EASE_OUT_TIMING.css());
+    let ease = format!(
+        "background-color {}ms {}",
+        Motion::FADE.as_millis(),
+        Motion::EASE_OUT_TIMING.css()
+    );
+    let fill_ease = if config.reduce_motion == ReduceMotion::On {
+        "none".into()
+    } else {
+        ease
+    };
     let (search_row, footer) = (
         super::palette::SEARCH_ROW_HEIGHT,
         super::palette::FOOTER_HEIGHT,
@@ -99,10 +108,11 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .rail .heading.machine.first {{padding-top:0;margin-top:0;}}
 .{scope} .rail .heading.machine .section, .{scope} .rail .heading.offline .section {{color:{faint};}}
 .{scope} .rail .heading.agents {{margin-top:{nav_gap}px;}}
+.{scope} .rail .menu-title {{color:{muted};font-size:{caption}px;font-weight:{label};padding:0 {s8}px;}}
 .{scope} .rail .place {{color:{muted};font-size:{caption}px;}}
 .{scope} .rail .tiles {{margin-bottom:{s12}px;}}
 .{scope} .bar {{min-height:{control}px;}}
-.{scope} button {{background:none; color:{subtle}; border:none; box-shadow:none; text-shadow:none; -gtk-icon-filter:none; transition:background-color {fade}ms {ease_out}; padding:0 {s8}px; min-width:{s16}px; min-height:{sm}px; border-radius:{radius}px; font-size:{small}px;}}
+.{scope} button {{background:none; color:{subtle}; border:none; box-shadow:none; text-shadow:none; -gtk-icon-filter:none; transition:{fill_ease}; padding:0 {s8}px; min-width:{s16}px; min-height:{sm}px; border-radius:{radius}px; font-size:{small}px;}}
 .{scope} button:focus-visible {{outline:none;box-shadow:inset 0 0 0 {border}px {ring};}}
 .{scope} .rail button.row {{min-height:{control}px;padding:0 {inset}px;font-size:{body}px;color:{subtle};}}
 .{scope} .rail button.row.current {{color:{normal};}}
@@ -206,6 +216,20 @@ fn both_palettes_drive_the_sheet() {
             assert!(css.contains(&color), "{color}")
         }
     }
+}
+
+#[test]
+fn a_button_eases_its_fill_on_the_fade_tokens_and_snaps_under_reduce_motion() {
+    let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
+    let eased = stylesheet(&theme, &GeneralConfig::default(), "zen");
+    let fade = Motion::FADE.as_millis();
+    let curve = Motion::EASE_OUT_TIMING.css();
+    assert!(eased.contains(&format!("transition:background-color {fade}ms {curve};")));
+    let still = GeneralConfig {
+        reduce_motion: ReduceMotion::On,
+        ..GeneralConfig::default()
+    };
+    assert!(stylesheet(&theme, &still, "zen").contains("transition:none;"));
 }
 
 #[test]

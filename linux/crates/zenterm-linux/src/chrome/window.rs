@@ -74,7 +74,7 @@ pub struct Window {
     pub(super) bar: gtk4::Box,
     pub(super) notifier: Rc<dyn NotificationSink>,
     dots: RefCell<Vec<(Scope, gtk4::Box)>>,
-    pub(super) dark: Rc<Cell<bool>>,
+    pub(super) spin: Rc<Cell<super::spinner::Look>>,
     seen_tab: Cell<Option<i64>>,
     pub(super) palette: Palette,
 }
@@ -346,7 +346,7 @@ impl Window {
                 }
             },
             dots: RefCell::default(),
-            dark: Rc::default(),
+            spin: Rc::default(),
             seen_tab: Cell::new(None),
             palette,
         });
@@ -408,7 +408,10 @@ impl Window {
     fn style(&self) {
         let shell = self.shell.borrow();
         self.style.apply(&shell.theme, &shell.config);
-        self.dark.set(shell.theme.is_dark);
+        self.spin.set(super::spinner::Look {
+            dark: shell.theme.is_dark,
+            reduce_motion: shell.config.reduce_motion,
+        });
         let gap = shell.config.pane_gap as i32;
         self.root.set_spacing(gap);
         self.body.set_spacing(gap);
@@ -522,7 +525,7 @@ impl Window {
         let list = gtk4::Box::new(Vertical, 0);
         if let Some(title) = title {
             let heading = gtk4::Label::new(Some(title));
-            heading.add_css_class("section");
+            heading.add_css_class("menu-title");
             heading.set_xalign(0.);
             list.append(&heading);
         }

@@ -841,7 +841,7 @@ fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
         content.append(&cap);
     }
     if item.icon.is_none() {
-        let (slot, dot) = state_mark::state_mark(ui.dark.clone());
+        let (slot, dot) = state_mark::state_mark(ui.spin.clone());
         slot.set_margin_start(Spacing::S6);
         state_mark::show(&dot, item.state);
         content.append(&slot);

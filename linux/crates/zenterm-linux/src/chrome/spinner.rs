@@ -2,13 +2,28 @@
 
 use gtk4::{cairo, glib, prelude::*};
 use std::{cell::Cell, f64::consts::PI, rc::Rc};
-use zenterm_core::tokens::motion::Spinner as Ring;
+use zenterm_core::{config::ReduceMotion, tokens::motion::Spinner as Ring};
 
 use super::css::DOT;
 
-/// A spinner drawn in its CSS color. It steps on the frame clock while it is mapped and animations are on, and
-/// reads `dark` for the theme its tail fades against.
-pub fn spinner(dark: Rc<Cell<bool>>) -> gtk4::DrawingArea {
+/// What a spinner reads from the window: whether the theme is dark, for its tail, and the `reduce-motion` setting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Look {
+    pub dark: bool,
+    pub reduce_motion: ReduceMotion,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self {
+            dark: true,
+            reduce_motion: ReduceMotion::System,
+        }
+    }
+}
+
+/// A spinner drawn in its CSS color. It steps on the frame clock while it is mapped and `look` lets it animate.
+pub fn spinner(look: Rc<Cell<Look>>) -> gtk4::DrawingArea {
     let area = gtk4::DrawingArea::new();
     area.add_css_class("spinner");
     let side = Ring::SIZE.ceil() as i32;
@@ -18,21 +33,23 @@ pub fn spinner(dark: Rc<Cell<bool>>) -> gtk4::DrawingArea {
     area.set_valign(gtk4::Align::Center);
     let step = Rc::new(Cell::new(0));
     let shown = step.clone();
+    let drawn = look.clone();
     area.set_draw_func(move |area, cairo, width, height| {
-        let still = !animates(area);
+        let look = drawn.get();
+        let still = !animates(area, look.reduce_motion);
         draw(
             cairo,
             area.color(),
             (width, height),
             shown.get(),
-            dark.get(),
+            look.dark,
             still,
         );
     });
     let ticking = Rc::new(Cell::new(None::<gtk4::TickCallbackId>));
     let held = ticking.clone();
     area.connect_map(move |area| {
-        if !animates(area) {
+        if !animates(area, look.get().reduce_motion) {
             return;
         }
         let step = step.clone();
@@ -56,8 +73,12 @@ pub fn spinner(dark: Rc<Cell<bool>>) -> gtk4::DrawingArea {
     area
 }
 
-fn animates(area: &gtk4::DrawingArea) -> bool {
-    area.settings().is_gtk_enable_animations()
+fn animates(area: &gtk4::DrawingArea, reduce_motion: ReduceMotion) -> bool {
+    match reduce_motion {
+        ReduceMotion::On => false,
+        ReduceMotion::Off => true,
+        ReduceMotion::System => area.settings().is_gtk_enable_animations(),
+    }
 }
 
 fn draw(

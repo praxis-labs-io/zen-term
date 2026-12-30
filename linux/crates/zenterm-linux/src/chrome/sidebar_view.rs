@@ -137,7 +137,7 @@ impl Window {
                 let label = caption(&name);
                 content.append(&label);
                 row_names.push((i, row.clone(), label));
-                let (slot, dot) = state_mark::state_mark(self.dark.clone());
+                let (slot, dot) = state_mark::state_mark(self.spin.clone());
                 content.append(&slot);
                 row.set_child(Some(&content));
                 dots.push((Scope::Workspace(i), dot));
@@ -210,7 +210,7 @@ impl Window {
         button.update_property(&[gtk4::accessible::Property::Label(&tile.tip)]);
         let mark: gtk4::Widget = if tile.reach == Reach::Connecting {
             button.set_sensitive(false);
-            spinner(self.dark.clone()).upcast()
+            spinner(self.spin.clone()).upcast()
         } else {
             gtk4::Image::from_icon_name(&tile.icon).upcast()
         };
@@ -261,7 +261,7 @@ impl Window {
             slot.set_size_request(state_mark::SLOT.0, state_mark::SLOT.1);
             slot.set_valign(gtk4::Align::Center);
             slot.set_margin_end(Spacing::CONTROL_INSET);
-            let spinning = spinner(self.dark.clone());
+            let spinning = spinner(self.spin.clone());
             spinning.set_halign(gtk4::Align::Center);
             slot.set_halign(gtk4::Align::End);
             slot.append(&spinning);
@@ -320,7 +320,7 @@ impl Window {
             let line = gtk4::Box::new(Horizontal, TITLE_LINE_GAP);
             line.append(&mark);
             line.append(&caption(name));
-            let (slot, dot) = state_mark::state_mark(self.dark.clone());
+            let (slot, dot) = state_mark::state_mark(self.spin.clone());
             line.append(&slot);
             state_mark::show(&dot, agent.state);
             let content = gtk4::Box::new(Vertical, Spacing::S2);
