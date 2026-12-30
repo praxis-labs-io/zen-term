@@ -8,7 +8,8 @@ use zenterm_core::{
 // Lucide's 24-unit box carries padding an SF Symbol lacks, so a GTK glyph box runs a step above `ChromeMetrics.Icon`.
 const GLYPH_BOX: i32 = 16;
 // The attention dot on a sidebar or header row.
-const DOT: i32 = 8;
+// `StateDot.diameter` on the Mac.
+pub(super) const DOT: i32 = 6;
 
 /// A window's stylesheet, installed on its display and scoped to the window's class.
 pub struct Style {
@@ -61,6 +62,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let (title, regular) = (TypeRole::Title.size(), TypeRole::Body.weight().css());
     let (xs, lg, inset) = (Height::XS, Height::LG, Spacing::CONTROL_INSET);
     let (s12, s20) = (Spacing::S12, Spacing::S20);
+    let nav_gap = Spacing::NAV_SECTION_GAP;
     let (search_row, footer) = (
         super::palette::SEARCH_ROW_HEIGHT,
         super::palette::FOOTER_HEIGHT,
@@ -79,23 +81,34 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let halo = Border::PANE_FOCUS - Border::WIDTH;
     let (glyph, header_glyph) = (GLYPH_BOX, Icon::MD);
     let dot = DOT;
+    let xl = Height::XL;
     let dot_radius = Radius::capsule(f64::from(DOT));
     format!(
         r#"
 .{scope} {{background:{shell};color:{normal};font-size:{body}px;}}
-.{scope} .rail .section {{color:{muted};font-size:{caption}px;font-weight:{label};padding:0 {s8}px;}}
-.{scope} .rail .machine {{padding-top:{s8}px;}}
-.{scope} .rail .count {{color:{faint};font-size:{caption}px;}}
+.{scope} .rail .section {{color:{subtle};font-size:{caption}px;font-weight:{label};}}
+.{scope} .rail .heading {{min-height:{control}px;padding-left:{inset}px;}}
+.{scope} .rail .heading.machine {{padding-top:{s4}px;margin-top:{s4}px;}}
+.{scope} .rail .heading.machine.first {{padding-top:0;margin-top:0;}}
+.{scope} .rail .heading.machine .section, .{scope} .rail .heading.offline .section {{color:{faint};}}
+.{scope} .rail .heading.agents {{margin-top:{nav_gap}px;}}
 .{scope} .rail .place {{color:{muted};font-size:{caption}px;}}
-.{scope} .rail .tiles {{padding-bottom:{s4}px;}}
+.{scope} .rail .tiles {{margin-bottom:{s12}px;}}
 .{scope} .bar {{min-height:{control}px;}}
 .{scope} button {{background:none; color:{subtle}; border:none; box-shadow:none; text-shadow:none; padding:0 {s8}px; min-width:{s16}px; min-height:{sm}px; border-radius:{radius}px; font-size:{small}px;}}
 .{scope} button:focus-visible {{outline:none;box-shadow:inset 0 0 0 {border}px {ring};}}
-.{scope} .rail button.row {{min-height:{control}px;font-size:{body}px;color:{normal};}}
+.{scope} .rail button.row {{min-height:{control}px;padding:0 {inset}px;font-size:{body}px;color:{subtle};}}
+.{scope} .rail button.row.offline {{color:{faint};}}
 .{scope} button.icon {{padding:0;min-width:{control}px;min-height:{control}px;-gtk-icon-size:{glyph}px;}}
 .{scope} .header button.icon {{min-width:{sm}px;min-height:{sm}px;-gtk-icon-size:{header_glyph}px;}}
-.{scope} .rail button.agent {{padding:{s4}px {s8}px;}}
-.{scope} .rail button.tile {{background:{rest};}}
+.{scope} .rail button.agent.tall {{padding:{s6}px {inset}px;}}
+.{scope} .rail button.tile {{background:{rest};color:{subtle};padding:0;min-width:0;}}
+.{scope} .rail button.tile.plain {{min-height:{lg}px;}}
+.{scope} .rail button.tile.titled {{min-height:{xl}px;}}
+.{scope} .rail button.tile image {{-gtk-icon-size:{glyph}px;}}
+.{scope} .rail button.tile .title {{font-size:{small}px;margin:0 {s4}px;}}
+.{scope} .rail button.tile.offline, .{scope} .rail button.tile:disabled {{color:{faint};}}
+.{scope} .rail .dot.corner {{margin:{s4}px;}}
 .{scope} button.current, .{scope} .rail button.tile.current {{background:{active};color:{normal};}}
 .{scope} button:hover, .{scope} button:active, .{scope} .rail button.tile:hover {{background:{hover};color:{normal};}}
 .{scope} .rail button.cursor {{background:{hover};}}
@@ -103,7 +116,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .rail button.row.current:focus-visible {{background:{focused_current};}}
 .{scope} .rail button.cursor.current {{background:{focused_current};}}
 .{scope} .mark {{-gtk-icon-size:{header_glyph}px;color:{subtle};}}
-.{scope} .rail .mark {{-gtk-icon-size:{glyph}px;margin-top:{s2}px;}}
+.{scope} .rail .mark {{-gtk-icon-size:{glyph}px;}}
 .{scope} button:disabled, .{scope} image:disabled {{color:{faint};-gtk-icon-filter:none;}}
 .{scope} button:disabled {{background:{rest};}}
 .{scope} popover contents {{background:{overlay};color:{normal};box-shadow:{overlay_shadow};border:{border}px solid {line};border-radius:{surface}px;padding:{s4}px;}}
@@ -123,6 +136,8 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .dot {{min-width:{dot}px;min-height:{dot}px;border-radius:{dot_radius}px;}}
 .{scope} .header .dot {{margin:0 {s4}px;}}
 .{scope} .dot.working {{background:{working};}}
+.{scope} .spinner {{color:{accent};}}
+.{scope} .spinner.working {{color:{working};}}
 .{scope} .dot.done {{background:{done};}}
 .{scope} .dot.blocked {{background:{blocked};}}
 .{scope} :drop(active) {{box-shadow:none;}}

@@ -14,6 +14,7 @@ pub mod pane_view;
 pub mod sidebar;
 mod sidebar_view;
 mod smoke;
+mod spinner;
 mod split_view;
 pub mod state;
 pub mod store;

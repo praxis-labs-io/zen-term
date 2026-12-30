@@ -43,6 +43,15 @@ pub fn file(state: &Path) -> PathBuf {
     state.join(FILE)
 }
 
+/// The icon machine `id` shows until one is saved, as the Mac's SF Symbol name.
+pub fn default_icon(id: Option<&str>) -> &'static str {
+    if id.is_none() {
+        THIS_MACHINE_ICON
+    } else {
+        PEER_ICON
+    }
+}
+
 fn key(id: Option<&str>) -> &str {
     id.unwrap_or(THIS_MACHINE_KEY)
 }
@@ -93,14 +102,7 @@ impl MachineAppearances {
     /// The icon machine `id` shows, as the Mac's SF Symbol name: the one saved for it, else the Mac's default.
     pub fn icon(&self, id: Option<&str>) -> &str {
         let saved = self.by_key.get(key(id)).and_then(|a| a.icon.as_deref());
-        saved.unwrap_or(if id.is_none() { THIS_MACHINE_ICON } else { PEER_ICON })
-    }
-
-    /// Saves `symbol` as machine `id`'s icon and keeps its name. `None` brings the default back.
-    pub fn set_icon(&mut self, id: Option<&str>, symbol: Option<&str>) {
-        let entry = self.by_key.entry(key(id).into()).or_default();
-        entry.icon = symbol.map(str::to_string);
-        self.prune(id)
+        saved.unwrap_or(default_icon(id))
     }
 
     fn prune(&mut self, id: Option<&str>) {
@@ -160,16 +162,26 @@ mod tests {
 
     #[test]
     fn an_icon_survives_a_rename_and_a_cleared_name_and_defaults_by_machine() {
-        let mut names = MachineAppearances::default();
-        assert_eq!(names.icon(None), "laptopcomputer");
-        assert_eq!(names.icon(Some("core-air")), "desktopcomputer");
-        names.set_icon(Some("core-air"), Some("macmini"));
+        let dir = folder();
+        let path = file(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        assert_eq!(MachineAppearances::default().icon(None), "laptopcomputer");
+        assert_eq!(
+            MachineAppearances::default().icon(Some("core-air")),
+            "desktopcomputer"
+        );
+        fs::write(&path, br#"{"core-air": {"name": "", "icon": "macmini"}}"#).unwrap();
+        let mut names = MachineAppearances::load(&path);
         names.set_name(Some("core-air"), "Air");
         names.set_name(Some("core-air"), "");
         assert_eq!(names.icon(Some("core-air")), "macmini");
         assert_eq!(names.name(Some("core-air")), "");
-        names.set_icon(Some("core-air"), None);
-        assert_eq!(names, MachineAppearances::default());
+        names.save(&path).unwrap();
+        assert_eq!(
+            MachineAppearances::load(&path).icon(Some("core-air")),
+            "macmini"
+        );
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -252,9 +264,12 @@ mod tests {
         fs::write(&path, br#"{"core-air": {"name": "Air"}}"#).unwrap();
         let names = MachineAppearances::load(&path);
         assert_eq!(names.icon(Some("core-air")), "desktopcomputer");
-        let mut renamed = names.clone();
-        renamed.set_icon(Some("core-air"), Some("server.rack"));
-        renamed.save(&path).unwrap();
+        fs::write(
+            &path,
+            br#"{"core-air": {"name": "Air", "icon": "server.rack"}}"#,
+        )
+        .unwrap();
+        let mut renamed = MachineAppearances::load(&path);
         renamed.set_name(Some("core-air"), "Rack");
         renamed.save(&path).unwrap();
         let reread = MachineAppearances::load(&path);

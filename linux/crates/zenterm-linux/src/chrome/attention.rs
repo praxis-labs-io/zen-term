@@ -208,6 +208,15 @@ impl AttentionTracker {
             .map_or(AgentState::Idle, Agent::shown)
     }
 
+    /// The state a machine tile's dot shows for `panes`: blocked over done, and nothing for any other state.
+    pub fn corner(&self, panes: impl IntoIterator<Item = i64>) -> AgentState {
+        let states: Vec<_> = panes.into_iter().map(|pane| self.shown(pane)).collect();
+        [AgentState::Blocked, AgentState::Done]
+            .into_iter()
+            .find(|state| states.contains(state))
+            .unwrap_or_default()
+    }
+
     pub fn aggregate(&self, panes: impl IntoIterator<Item = i64>) -> AgentState {
         panes
             .into_iter()
@@ -417,6 +426,9 @@ mod tests {
         assert_eq!(tracker.aggregate([1, 2, 3]), AgentState::Working);
         tracker.ingest(5, report(AgentState::Error), false);
         assert_eq!(tracker.aggregate([3, 5]), AgentState::Error);
+        assert_eq!(tracker.corner([3, 5]), AgentState::Idle);
+        assert_eq!(tracker.corner([1, 2, 3]), AgentState::Done);
+        assert_eq!(tracker.corner([1, 2, 3, 4]), AgentState::Blocked);
         assert_eq!(AgentState::Error.role(), AgentState::Blocked.role());
         assert_eq!(AgentState::Idle.role(), None);
     }

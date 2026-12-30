@@ -29,6 +29,7 @@ pub struct Section {
     pub title: String,
     /// False for a machine that is not connected now, or whose layout a newer app wrote: it opens no workspace.
     pub opens: bool,
+    pub reach: Reach,
     pub rows: Vec<usize>,
 }
 
@@ -109,9 +110,12 @@ impl Shell {
             .map(|machine| {
                 let id = machine.as_ref().map(|m| m.id.as_str());
                 let rows = (0..self.spaces.len()).filter(|&i| self.spaces[i].runs_on(id));
+                let listed = id.map(|id| self.machines.iter().find(|l| l.machine.id == id));
                 Section {
                     rows: rows.collect(),
                     opens: self.refusal(id).is_none(),
+                    reach: listed
+                        .map_or(Reach::Connected, |l| l.map_or(Reach::Offline, |l| l.reach)),
                     title: self.machine_title(machine.as_ref()),
                     machine,
                 }

@@ -1,11 +1,15 @@
 // The sidebar's machine tiles, Agents list and keyboard cursor, as plain data the window draws.
 
+use super::workspace_order::Section;
 use super::{
     attention::AgentState,
     names::Names,
+    palette::chord_label,
     state::{Shell, Space},
 };
+use crate::{machine_appearance::default_icon, sync::Reach};
 use std::collections::{HashMap, HashSet};
+use zenterm_core::keymap::{KeyAction, Keymap};
 
 /// Which machine's workspaces and agents the sidebar lists.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -37,22 +41,118 @@ impl MachineFilter {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tile {
     pub filter: MachineFilter,
+    /// The title under the icon, when tiles show titles.
     pub name: String,
+    /// The bundled icon it draws.
+    pub icon: String,
+    pub reach: Reach,
+    pub tip: String,
+}
+
+// The All tile's words on the Mac: `SidebarMachineViews` titles it All and names it All Machines in its tooltip.
+const ALL: &str = "All";
+const WORKSPACES: &str = "Workspaces";
+const ALL_MACHINES: &str = "All Machines";
+const ALL_ICON: &str = "zen-machines-all-symbolic";
+
+// The Mac's machine symbols, from its icon picker's Machines section, and the mark each draws on Linux.
+const MACHINE_MARKS: &[(&str, &str)] = &[
+    ("laptopcomputer", "zen-machine-laptop-symbolic"),
+    ("desktopcomputer", "zen-machine-desktop-symbolic"),
+    ("server.rack", "zen-machine-server-symbolic"),
+    ("macmini", "zen-machine-mini-symbolic"),
+    ("display", "zen-machine-display-symbolic"),
+    ("network", "zen-machine-network-symbolic"),
+    ("briefcase", "zen-machine-briefcase-symbolic"),
+    ("house", "zen-machine-house-symbolic"),
+    ("square.grid.2x2", ALL_ICON),
+];
+
+// `IconCatalog.brands` on the Mac, each bundled as `zen-brand-<name>-symbolic`.
+const BRANDS: &[&str] = &[
+    "git",
+    "github",
+    "linear",
+    "neovim",
+    "vim",
+    "emacs",
+    "helix",
+    "claude",
+    "openai",
+    "antigravity",
+    "gemini",
+    "copilot",
+    "opencode",
+    "ollama",
+    "docker",
+    "kubernetes",
+    "postgres",
+    "sqlite",
+    "slack",
+    "spotify",
+    "cursor",
+    "grok",
+];
+
+/// The mark a machine's saved symbol draws, or `None` for one Linux does not bundle.
+pub fn machine_mark(symbol: &str) -> Option<String> {
+    let machine = MACHINE_MARKS.iter().find(|(name, _)| *name == symbol);
+    let brand = BRANDS
+        .contains(&symbol)
+        .then(|| ["zen-brand", symbol, "symbolic"].join("-"));
+    machine.map(|(_, mark)| (*mark).to_string()).or(brand)
+}
+
+/// The tooltip a tile shows: its name, then the shortcut `keymap` binds to selecting tile `index`, if any.
+pub fn tile_tip(name: &str, keymap: &Keymap, index: usize) -> String {
+    let action = u8::try_from(index).ok().map(KeyAction::SelectMachine);
+    let chord = action.and_then(|action| keymap.chords(&action).first().cloned());
+    match chord {
+        Some(chord) => format!("{name} ({})", chord_label(chord)),
+        None => name.to_string(),
+    }
 }
 
 impl Shell {
+    /// The heading over `sections`, the ones the machine filter shows: the picked machine's name while tiles show
+    /// no titles, else Workspaces.
+    pub fn workspaces_heading<'a>(&self, sections: &'a [Section]) -> &'a str {
+        let picked = self.filter != MachineFilter::All && !self.config.machine_tile_titles;
+        match sections {
+            [only] if picked => only.name(),
+            _ => WORKSPACES,
+        }
+    }
+
     /// All, then a tile for each machine in `machine_order`, with or without workspaces.
     pub fn tiles(&self) -> Vec<Tile> {
         let all = Tile {
             filter: MachineFilter::All,
-            name: "All".into(),
+            name: ALL.into(),
+            icon: ALL_ICON.into(),
+            reach: Reach::Connected,
+            tip: tile_tip(ALL_MACHINES, &self.keymap, 0),
         };
-        let sections = self.sections().into_iter().map(|section| Tile {
-            name: section.name().to_string(),
-            filter: section
-                .id()
-                .map_or(MachineFilter::Local, |id| MachineFilter::Peer(id.into())),
-        });
+        let sections = self
+            .sections()
+            .into_iter()
+            .enumerate()
+            .map(|(at, section)| {
+                let (id, reach) = (section.id(), section.reach);
+                let icon = machine_mark(self.appearances.icon(id))
+                    .or_else(|| machine_mark(default_icon(id)))
+                    .unwrap_or_default();
+                Tile {
+                    tip: match reach {
+                        Reach::Connecting => format!("Connecting to {}", section.name()),
+                        _ => tile_tip(section.name(), &self.keymap, at + 1),
+                    },
+                    name: section.name().to_string(),
+                    icon,
+                    reach,
+                    filter: id.map_or(MachineFilter::Local, |id| MachineFilter::Peer(id.into())),
+                }
+            });
         std::iter::once(all).chain(sections).collect()
     }
 
@@ -337,10 +437,12 @@ mod tests {
         attention::{AttentionTracker, Report, Update},
         state::{Effect, Machine, Slot},
         terminals::TerminalReports,
+        workspace_order::Listed,
     };
+    use crate::machine_appearance::MachineAppearances;
     use zenterm_core::{
         commands::CommandId as C,
-        keymap::{KeyAction as Action, KeyChord, SCRATCH_FLOAT_ID},
+        keymap::{KeyAction as Action, KeyChord, KeybindLine, SCRATCH_FLOAT_ID},
         layout::{LayoutDocument, Record, Terminal, Workspace},
         panes::PaneRect,
     };
@@ -420,6 +522,79 @@ mod tests {
             "/work".into(),
         );
         assert_eq!(alone.tiles().len(), 2);
+    }
+
+    #[test]
+    fn a_saved_symbol_draws_its_mark_and_anything_else_draws_none() {
+        let mark = |symbol| machine_mark(symbol);
+        assert_eq!(
+            mark("server.rack").as_deref(),
+            Some("zen-machine-server-symbolic")
+        );
+        assert_eq!(
+            mark("square.grid.2x2").as_deref(),
+            Some("zen-machines-all-symbolic")
+        );
+        let brand = ["zen-brand", "github", "symbolic"].join("-");
+        assert_eq!(mark("github"), Some(brand));
+        assert_eq!(mark("cpu"), None);
+        assert_eq!(MACHINE_MARKS.len(), 9);
+        assert_eq!(BRANDS.len(), 22);
+    }
+
+    #[test]
+    fn tiles_draw_each_machines_icon_and_name_its_shortcut_from_the_keymap() {
+        let mut shell = shell();
+        let dir = std::env::temp_dir().join(format!("zen-tiles-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("machines.json");
+        std::fs::write(
+            &file,
+            br#"{"core-desk": {"icon": "house"}, "core-air": {"icon": "cpu"}}"#,
+        )
+        .unwrap();
+        shell.appearances = MachineAppearances::load(&file);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let tiles = shell.tiles();
+        let icons: Vec<_> = tiles.iter().map(|tile| tile.icon.as_str()).collect();
+        assert_eq!(
+            icons,
+            [
+                "zen-machines-all-symbolic",
+                "zen-machine-laptop-symbolic",
+                "zen-machine-house-symbolic",
+                "zen-machine-desktop-symbolic"
+            ]
+        );
+        assert_eq!(tiles[0].tip, "All Machines (Alt+Shift+0)");
+        assert_eq!(tiles[1].tip, "This Machine (Alt+Shift+1)");
+        assert_eq!(tiles[2].reach, Reach::Offline);
+        let line = KeybindLine::parse("select_machine_1=ctrl+alt+m").unwrap();
+        shell.keymap = Keymap::linux_defaults().assemble(&[], &[line]).keymap;
+        assert_eq!(shell.tiles()[1].tip, "This Machine (Ctrl+Alt+M)");
+    }
+
+    #[test]
+    fn a_connecting_machine_says_so_and_a_picked_one_heads_its_workspaces_without_titles() {
+        let mut shell = shell();
+        let desk = shell.sections()[1].machine.clone().unwrap();
+        shell.list_machines(vec![Listed {
+            machine: desk,
+            reach: Reach::Connecting,
+            home: None,
+            newer_layout: false,
+        }]);
+        assert_eq!(shell.tiles()[2].tip, "Connecting to desk");
+        let shown = |shell: &Shell| {
+            let mut sections = shell.sections();
+            sections.retain(|listed| shell.filter.includes(listed.id()));
+            shell.workspaces_heading(&sections).to_string()
+        };
+        assert_eq!(shown(&shell), "Workspaces");
+        run(&mut shell, Action::SelectMachine(3));
+        assert_eq!(shown(&shell), "air");
+        shell.config.machine_tile_titles = true;
+        assert_eq!(shown(&shell), "Workspaces");
     }
 
     #[test]

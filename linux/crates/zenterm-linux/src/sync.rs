@@ -247,7 +247,10 @@ impl<D: Documents> LayoutSync<D> {
     }
 
     fn reachable(&self, machine: &Machine) -> bool {
-        machine.is_none() || self.peer(machine).is_some_and(|peer| peer.reach == Reach::Connected)
+        machine.is_none()
+            || self
+                .peer(machine)
+                .is_some_and(|peer| peer.reach == Reach::Connected)
     }
 
     fn order(&self) -> Vec<Machine> {

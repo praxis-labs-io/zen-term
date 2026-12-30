@@ -74,6 +74,7 @@ pub struct Window {
     pub(super) bar: gtk4::Box,
     pub(super) notifier: Rc<dyn NotificationSink>,
     dots: RefCell<Vec<(Scope, gtk4::Box)>>,
+    pub(super) dark: Rc<Cell<bool>>,
     seen_tab: Cell<Option<i64>>,
     pub(super) palette: Palette,
 }
@@ -277,7 +278,7 @@ impl Window {
         sidebar.set_width_request(SIDEBAR_WIDTH);
         sidebar.set_hexpand(false);
         root.append(&sidebar);
-        let rail = gtk4::Box::new(Vertical, Spacing::S2);
+        let rail = gtk4::Box::new(Vertical, 0);
         rail.set_vexpand(true);
         sidebar.append(&rail);
         let footer = gtk4::Box::new(Horizontal, Spacing::S4);
@@ -345,6 +346,7 @@ impl Window {
                 }
             },
             dots: RefCell::default(),
+            dark: Rc::default(),
             seen_tab: Cell::new(None),
             palette,
         });
@@ -406,6 +408,7 @@ impl Window {
     fn style(&self) {
         let shell = self.shell.borrow();
         self.style.apply(&shell.theme, &shell.config);
+        self.dark.set(shell.theme.is_dark);
         let gap = shell.config.pane_gap as i32;
         self.root.set_spacing(gap);
         self.body.set_spacing(gap);
@@ -745,7 +748,13 @@ impl Window {
                 .into_iter()
                 .flatten()
                 .flat_map(|page| page.terminals.keys().copied());
-            paint(dot, attention.aggregate(panes))
+            match scope {
+                Scope::Machine(_) => paint(dot, attention.corner(panes)),
+                Scope::Workspace(_) => {
+                    super::sidebar_view::show_state(dot, attention.aggregate(panes))
+                }
+                Scope::Tab(_) => paint(dot, attention.aggregate(panes)),
+            }
         }
         for view in self.views.borrow().values() {
             for pane in view.panes.values() {
