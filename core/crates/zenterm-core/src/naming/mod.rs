@@ -78,8 +78,7 @@ pub fn live_tab_name(focused: &FocusedPane, home: &str) -> String {
         FocusedPane::Page { title } => return page_title(title),
         FocusedPane::Terminal { facts } => facts,
     };
-    reported_task(facts, home)
-        .unwrap_or_else(|| tab_title(facts.title.as_deref(), facts.directory.as_deref(), home))
+    reported_task(facts, home).unwrap_or_else(|| tab_title(facts, home))
 }
 
 /// A tab's name: the one the user gave, unless it is blank, else `live`.
@@ -174,10 +173,11 @@ pub fn running_program(foreground: &ForegroundFacts) -> Option<String> {
     (!name.is_empty() && !is_interactive_shell(std::slice::from_ref(name))).then(|| name.clone())
 }
 
-fn tab_title(title: Option<&str>, directory: Option<&str>, home: &str) -> String {
-    let raw = title.unwrap_or_default();
+fn tab_title(facts: &TerminalFacts, home: &str) -> String {
+    let raw = facts.title.as_deref().unwrap_or_default();
+    let directory = facts.directory.as_deref();
     if is_path(raw, directory, home) {
-        return folder_name_of_path(raw, directory, home);
+        return folder_name_of_path(raw, facts, home);
     }
     let shown = without_status(raw);
     if !shown.is_empty() {
@@ -266,14 +266,22 @@ fn prompt_folder(title: &str) -> (Option<&str>, &str) {
     }
 }
 
-// `~` in a `user@host` prompt on another machine is that user's home there, which is named for the user.
-fn folder_name_of_path(title: &str, directory: Option<&str>, home: &str) -> String {
+// `~` in a `user@host` prompt on another machine is that user's home there, which is named for the user. A pane keeps
+// its last folder behind `ssh`, so a prompt is this machine's only while a shell is in front.
+fn folder_name_of_path(title: &str, facts: &TerminalFacts, home: &str) -> String {
     let (user, folder) = prompt_folder(trimmed(title));
     let path = trimmed(path_start(folder));
     let last = pieces(path, |cluster| cluster == "/")
         .last()
         .unwrap_or(path);
-    let at_home = directory.is_some_and(|directory| abbreviating_home(directory, home) == "~");
+    let at_prompt = facts
+        .foreground
+        .as_ref()
+        .and_then(running_program)
+        .is_none();
+    let directory = facts.directory.as_deref();
+    let at_home =
+        at_prompt && directory.is_some_and(|directory| abbreviating_home(directory, home) == "~");
     match user {
         Some(user) if last == "~" && !at_home => user.to_string(),
         _ if last.is_empty() || last == "~" => last_component(home).to_string(),

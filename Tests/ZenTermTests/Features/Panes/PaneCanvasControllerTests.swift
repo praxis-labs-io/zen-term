@@ -781,6 +781,15 @@ final class PaneCanvasControllerTests {
         #expect(controller.title == "api")
     }
 
+    @Test func anSSHPromptAtHome_readsAsItsUsersHome_notThisMacs() throws {
+        let surface = try focusedSurface()
+        surface.currentDirectory = URL(fileURLWithPath: HomeFolder.path, isDirectory: true)
+        surface.foreground = .job("ssh", "deploy@box")
+        surface.title = "deploy@box: ~"
+
+        #expect(controller.title == "deploy")
+    }
+
     @Test func aTab_readsWhatThePaneReports_andLeavesAPaneRunNameToTheHeader() throws {
         let token = try #require(controller.focusedPaneToken)
         let surface = try focusedSurface()

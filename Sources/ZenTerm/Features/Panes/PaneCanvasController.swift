@@ -160,16 +160,14 @@ final class PaneCanvasController: NSObject {
 
     var title: String { liveTabName(focused: focusedPane, home: HomeFolder.path) }
 
-    // Only an agent's task reads the program in front, and reading a local terminal's asks the system.
     private var focusedPane: FocusedPane {
         let leaf = tree.focusedLeaf
         if let page = registry.page(for: leaf) { return .page(title: page.title) }
         let surface = registry.surface(for: leaf)
-        let agent = surface == nil ? nil : surfaceIDByLeaf[leaf].flatMap(reportedAgent)
         return .terminal(
             facts: TerminalFacts(
                 title: surface?.title, directory: surface?.currentDirectory ?? cwdByLeaf[leaf],
-                foreground: agent == nil ? nil : surface?.foreground, agent: agent))
+                foreground: surface?.foreground, agent: surfaceIDByLeaf[leaf].flatMap(reportedAgent)))
     }
 
     init(

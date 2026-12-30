@@ -89,6 +89,26 @@ fn a_user_at_host_prompt_at_this_machines_home_reads_its_folder() {
 }
 
 #[test]
+fn a_prompt_behind_a_program_is_another_machines_whatever_folder_the_pane_left() {
+    let home = "/home/drew.white";
+    let behind = |front: Option<ForegroundFacts>| {
+        let facts = TerminalFacts {
+            title: text("deploy@box: ~"),
+            directory: text(home),
+            foreground: front,
+            agent: None,
+        };
+        live_tab_name(&FocusedPane::Terminal { facts }, home)
+    };
+    let ssh = front("ssh", &["ssh", "deploy@box"], false);
+    assert_eq!(behind(Some(ssh)), "deploy");
+    assert_eq!(behind(Some(front("zsh", &["-zsh"], true))), "drew.white");
+    let nested = front("bash", &["bash"], false);
+    assert_eq!(behind(Some(nested)), "drew.white");
+    assert_eq!(behind(None), "drew.white");
+}
+
+#[test]
 fn a_user_at_host_prompt_in_a_folder_with_a_space_reads_its_folder() {
     let spaced = "/home/drew/My Projects/app";
     assert_eq!(tab_in("drew@devbox:~/My Projects/app", spaced, HOME), "app");
