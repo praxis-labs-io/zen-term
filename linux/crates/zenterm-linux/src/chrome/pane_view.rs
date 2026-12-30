@@ -1,15 +1,15 @@
 use super::{
     attention::Update,
-    brand::Brand,
     chip,
     css::IconButtonSize,
     dnd::{self, Payload},
+    identity::{Header, Running},
     state::{Page, Shell, Slot},
     tool_floats::{Launch, Ran},
     window::{Window, dot, icon_button, set_current},
 };
 use gtk4::{Orientation::Horizontal, Orientation::Vertical, prelude::*};
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 use zenterm_core::{
     commands::CommandId as C,
     keymap::KeyAction,
@@ -22,11 +22,12 @@ use zenterm_ghostty::{Event, GhosttyWidget};
 pub type ProbeDone = Box<dyn FnOnce(Option<Ran>)>;
 
 pub trait PaneHost {
+    /// Mounts pane `id` on `terminal`. `title` gets each title its program sets, `status` each status it reports.
     fn mount(
         &self,
         id: i64,
         terminal: &Terminal,
-        title: &gtk4::Label,
+        title: Box<dyn Fn(&str)>,
         status: Box<dyn Fn(Update)>,
     ) -> Result<GhosttyWidget, String>;
     fn action(&self, id: i64, widget: &GhosttyWidget, action: KeyAction);
@@ -64,15 +65,14 @@ impl PaneHost for Preview {
         &self,
         _: i64,
         _: &Terminal,
-        title: &gtk4::Label,
+        title: Box<dyn Fn(&str)>,
         status: Box<dyn Fn(Update)>,
     ) -> Result<GhosttyWidget, String> {
-        let title = title.clone();
         let widget = GhosttyWidget::new(move |event| {
             if let Some(update) = Update::surface(&event) {
                 status(update)
             } else if let Event::Title(text) = event {
-                title.set_text(&text)
+                title(&text)
             }
         })?;
         widget.add_tick_callback(|w, _| {
@@ -85,8 +85,13 @@ impl PaneHost for Preview {
         Ok(widget)
     }
     fn mount_tool(&self, _: i64, _: &Launch) -> Result<GhosttyWidget, String> {
-        let title = gtk4::Label::new(None);
-        self.mount(0, &super::state::terminal(""), &title, Box::new(|_| ()))
+        let ignored = |_: &str| ();
+        self.mount(
+            0,
+            &super::state::terminal(""),
+            Box::new(ignored),
+            Box::new(|_| ()),
+        )
     }
     fn action(&self, _: i64, widget: &GhosttyWidget, action: KeyAction) {
         match action {
@@ -117,7 +122,9 @@ pub struct PaneView {
     pub widget: GhosttyWidget,
     pub dot: gtk4::Box,
     pub mark: gtk4::Image,
-    title: gtk4::Label,
+    title: Rc<RefCell<String>>,
+    pub(super) name: gtk4::Label,
+    pub(super) path: gtk4::Label,
     pub(super) header: gtk4::Box,
     splits: [gtk4::Button; 2],
     dock: gtk4::Button,
@@ -159,15 +166,15 @@ impl PaneView {
         let mark = chip::new(IconBadgeSize::Small);
         header.append(&mark);
         let dot = dot();
-        let title = gtk4::Label::new(Some("Terminal"));
-        title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-        title.add_css_class("title");
-        let subtitle = gtk4::Label::new(terminal.cwd.as_deref());
-        subtitle.set_ellipsize(gtk4::pango::EllipsizeMode::Start);
-        subtitle.set_hexpand(true);
-        subtitle.set_xalign(0.);
-        header.append(&title);
-        header.append(&subtitle);
+        let name = gtk4::Label::new(None);
+        name.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        name.add_css_class("name");
+        let path = gtk4::Label::new(None);
+        path.set_ellipsize(gtk4::pango::EllipsizeMode::Start);
+        path.set_hexpand(true);
+        path.set_xalign(0.);
+        header.append(&name);
+        header.append(&path);
         let command = |icon, tip, cmd| {
             icon_button(
                 ui,
@@ -226,7 +233,16 @@ impl PaneView {
                 ui.status(id, update)
             }
         };
-        let widget = ui.host.mount(id, terminal, &title, Box::new(status))?;
+        let title = Rc::new(RefCell::new(String::new()));
+        let titled = Rc::downgrade(&title);
+        let retitle = move |text: &str| {
+            if let Some(title) = titled.upgrade() {
+                text.clone_into(&mut title.borrow_mut())
+            }
+        };
+        let widget = ui
+            .host
+            .mount(id, terminal, Box::new(retitle), Box::new(status))?;
         widget.set_vexpand(true);
         widget.set_hexpand(true);
         card.append(&widget);
@@ -239,12 +255,6 @@ impl PaneView {
             }
         });
         card.add_controller(click);
-        let weak = Rc::downgrade(ui);
-        title.connect_label_notify(move |_| {
-            if let Some(ui) = weak.upgrade() {
-                ui.brands()
-            }
-        });
         Ok(Self {
             id,
             card,
@@ -252,6 +262,8 @@ impl PaneView {
             dot,
             mark,
             title,
+            name,
+            path,
             header,
             splits,
             dock,
@@ -262,11 +274,18 @@ impl PaneView {
     }
     /// The title the pane's program last set.
     pub fn title(&self) -> String {
-        self.title.text().to_string()
+        self.title.borrow().clone()
     }
-    /// The brand of the pane's program, or of the agent that reports as `agent` in it.
-    pub fn brand(&self, agent: Option<&str>) -> Brand {
-        Brand::of_pane(agent, &self.title.text())
+    /// Shows what runs in the pane and where, as the Mac's `PaneHeader` does.
+    pub fn show(&self, running: &Running, header: &Header) {
+        chip::show(&self.mark, IconBadgeSize::Small, running.brand);
+        if self.name.text() != header.name {
+            self.name.set_text(&header.name)
+        }
+        let path = header.path.as_deref().unwrap_or_default();
+        if self.path.text() != path {
+            self.path.set_text(path)
+        }
     }
     pub fn update(&self, page: &Page, headers: bool) {
         let slot = page.slot(self.id);

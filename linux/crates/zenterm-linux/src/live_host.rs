@@ -430,10 +430,9 @@ impl LiveHost {
     fn events(
         &self,
         id: i64,
-        title: &gtk4::Label,
+        retitle: Box<dyn Fn(&str)>,
         status: Box<dyn Fn(Update)>,
     ) -> impl Fn(HostEvent) + 'static {
-        let title = title.downgrade();
         let inner = Rc::downgrade(&self.0);
         move |event| match event {
             HostEvent::Program {
@@ -454,11 +453,7 @@ impl LiveHost {
                     status(update)
                 }
             }
-            HostEvent::Title(text) => {
-                if let Some(title) = title.upgrade() {
-                    title.set_text(&text)
-                }
-            }
+            HostEvent::Title(text) => retitle(&text),
             HostEvent::DrawFailed(reason) => eprintln!("pane {id}: {reason}"),
             HostEvent::Stopped(Stop::Ended(_)) => {
                 if let Some(inner) = inner.upgrade() {
@@ -619,7 +614,7 @@ impl PaneHost for LiveHost {
         &self,
         id: i64,
         terminal: &Terminal,
-        title: &gtk4::Label,
+        title: Box<dyn Fn(&str)>,
         status: Box<dyn Fn(Update)>,
     ) -> Result<GhosttyWidget, String> {
         let inner = &self.0;
