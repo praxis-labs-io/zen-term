@@ -19,6 +19,7 @@ nonisolated struct LayoutRestore {
     // Another machine's workspaces, addressed as this Mac's server names them.
     struct MachineWorkspaces: Equatable, Sendable {
         let machineID: String
+        let name: String?
         let workspaces: [LayoutDocument.Workspace]
     }
 
@@ -146,7 +147,7 @@ nonisolated struct LayoutRestore {
             endedForGood = []
         }
         let machineByKey = Dictionary(
-            elsewhere.flatMap { machine in machine.workspaces.map { ($0.key, machine.machineID) } }
+            elsewhere.flatMap { machine in machine.workspaces.map { ($0.key, machine) } }
         ) { first, _ in first }
         document = LayoutDocument(
             workspaces: document.workspaces + elsewhere.flatMap(\.workspaces), core: document.core)
@@ -154,9 +155,10 @@ nonisolated struct LayoutRestore {
         let tokenSources = liveByAddress.merging(liveElsewhere.map { ($0.address, $0) }) { first, _ in first }
         let liveTokens = Set(tokenSources.values.compactMap(Self.token(of:)))
         func listsParents(in workspace: LayoutDocument.Workspace) -> Bool {
-            guard machineByKey[workspace.key] != nil else { return listsThisMac }
-            let machines = Self.machines(of: workspace.tabs.flatMap(\.terminals).compactMap(\.terminal))
-            return !machines.isEmpty && machines.isSubset(of: listedMachines)
+            guard let machine = machineByKey[workspace.key] else { return listsThisMac }
+            guard let name = machine.name else { return false }
+            return Self.machines(of: workspace.tabs.flatMap(\.terminals).compactMap(\.terminal))
+                .union([name]).isSubset(of: listedMachines)
         }
         let open = document.workspaces.map {
             Self.closingEnded($0, endedForGood, liveTokens: listsParents(in: $0) ? liveTokens : nil)
@@ -175,7 +177,7 @@ nonisolated struct LayoutRestore {
                 ? Self.config(of: layout, configs: configs, repoRoot: repoRoot) : (nil, Self.origin(of: layout))
             let survivors = survivorsByKey[layout.key]
             return RestoredWorkspace(
-                layout: layout, machineID: machineByKey[layout.key], config: config, origin: origin,
+                layout: layout, machineID: machineByKey[layout.key]?.machineID, config: config, origin: origin,
                 view: view.flatMap { survivors?.view(of: $0) },
                 focusedPanes: view.flatMap { survivors?.focusedPanes(in: $0) } ?? [:])
         }

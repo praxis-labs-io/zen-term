@@ -19,7 +19,7 @@ struct LayoutRestorePageTests {
             page: Doc.Page(url: "http://localhost:3000/\(name)", token: token))
     }
 
-    private func workspace(beside terminal: String) -> Doc.Workspace {
+    private func workspace(beside terminal: String?) -> Doc.Workspace {
         var tab = Doc.Tab(
             key: UUID(), name: nil,
             panes: .split(
@@ -42,12 +42,13 @@ struct LayoutRestorePageTests {
     }
 
     private func restoreOfTheAir(
-        liveElsewhere: [LiveTerminal], endedForGood: Set<String> = []
+        beside address: String? = "air/t1", liveElsewhere: [LiveTerminal], endedForGood: Set<String> = []
     ) -> LayoutRestore {
         LayoutRestore(
             document: Doc(workspaces: []),
             elsewhere: [
-                LayoutRestore.MachineWorkspaces(machineID: "id-air", workspaces: [workspace(beside: "air/t1")])
+                LayoutRestore.MachineWorkspaces(
+                    machineID: "id-air", name: "air", workspaces: [workspace(beside: address)])
             ],
             live: [terminal("t1", pane: 8)], liveElsewhere: liveElsewhere, endedForGood: endedForGood, views: [],
             configs: [])
@@ -64,11 +65,23 @@ struct LayoutRestorePageTests {
         #expect(pages(restoreOfTheAir(liveElsewhere: [terminal("air/t2", pane: 3)])) == Self.everywhere)
     }
 
+    @Test func aWorkspaceHoldingOnlyPages_isJudgedByItsOwnMachinesListing() {
+        #expect(pages(restoreOfTheAir(beside: nil, liveElsewhere: [terminal("air/t2", pane: 9)])).isEmpty)
+        #expect(
+            pages(restoreOfTheAir(beside: nil, liveElsewhere: [terminal("desk/t1", pane: 9)])) == Self.everywhere)
+    }
+
+    @Test func aWorkspaceRunningATerminalOnAnUnlistedMachine_keepsItsPages() {
+        let listed = [terminal("air/t2", pane: 9)]
+        #expect(pages(restoreOfTheAir(beside: "desk/t1", liveElsewhere: listed)) == Self.everywhere)
+    }
+
     @Test func aPageOnThisMacWhoseParentEndedCloses_whileAnotherMachineIsNotListed() {
         let restore = LayoutRestore(
             document: Doc(workspaces: [workspace(beside: "t1")]),
             elsewhere: [
-                LayoutRestore.MachineWorkspaces(machineID: "id-air", workspaces: [workspace(beside: "air/t1")])
+                LayoutRestore.MachineWorkspaces(
+                    machineID: "id-air", name: "air", workspaces: [workspace(beside: "air/t1")])
             ],
             live: [terminal("t1", pane: 8)], views: [], configs: [])
 

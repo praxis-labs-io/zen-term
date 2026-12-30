@@ -82,8 +82,8 @@ struct LayoutRestoreStoreTests {
 
         let restore = LayoutRestore(
             document: document(core: "old"),
-            elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "id-air", workspaces: [air])], live: running("t1"),
-            core: "new", views: [], configs: [], repoRoot: { _ in nil })
+            elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "id-air", name: "air", workspaces: [air])],
+            live: running("t1"), core: "new", views: [], configs: [], repoRoot: { _ in nil })
 
         let workspaces = try #require(restore.windows.first?.workspaces)
         #expect(workspaces.map(\.machineID) == [nil, "id-air"])
@@ -101,7 +101,7 @@ struct LayoutRestoreStoreTests {
 
         let restore = LayoutRestore(
             document: Doc(workspaces: []),
-            elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "id-air", workspaces: [air])],
+            elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "id-air", name: "air", workspaces: [air])],
             live: [LiveTerminal(address: "t1", cwd: folder, labels: [:])], views: [], configs: [],
             repoRoot: { _ in nil })
 
@@ -117,8 +117,8 @@ struct LayoutRestoreStoreTests {
 
         let restore = LayoutRestore(
             document: Doc(workspaces: []),
-            elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "id-air", workspaces: [air])], live: [], views: [],
-            configs: [local], repoRoot: { _ in URL(fileURLWithPath: "/elsewhere") })
+            elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "id-air", name: "air", workspaces: [air])],
+            live: [], views: [], configs: [local], repoRoot: { _ in URL(fileURLWithPath: "/elsewhere") })
 
         let restored = try #require(restore.windows.first?.workspaces.first)
         #expect(restored.isConfigured)

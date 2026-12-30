@@ -637,7 +637,7 @@ terminal is refused.
 beside its record, since a page has no terminal to label. Restore loads the URL in the same slot
 and mints the stored token when it is free. A page whose parent has no live terminal closes at
 restore, as it would have when its parent closed. A page in another machine's workspace closes that
-way only when the listing covers the machines that workspace's terminals run on. The server's
+way only when the listing covers that machine and any other its terminals run on. The server's
 snapshot holds nothing for a machine it has not reached since it started, and closing a page there
 would write it out of that machine's document. Another writer's tree matches a page leaf by
 its token, so the page keeps its history and the URL shown here until an agent navigates it. A drawer's page is stored in its
