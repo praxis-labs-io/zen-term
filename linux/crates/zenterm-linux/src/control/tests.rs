@@ -364,6 +364,24 @@ fn view_shows_the_window_with_tokens_addresses_and_the_server() {
 }
 
 #[test]
+fn a_named_pane_with_no_parent_keeps_its_name() {
+    let mut rig = Rig::new();
+    let started = json!({"zen.place": "right:t1", "zen.name": "builder"});
+    rig.zen_terminal("t8", 32, started);
+    rig.ok("pane.place", json!({"pane": "t8"}));
+    let world = rig.world.lock().unwrap();
+    let pages = world.shell.spaces[0].pages.values();
+    let mut terminals = pages.flat_map(|page| page.terminals.values());
+    let placed = terminals.find(|t| t.pane == Some(32)).unwrap();
+    let named = Record {
+        name: Some("builder".into()),
+        parent: None,
+        outlives_parent: false,
+    };
+    assert_eq!(placed.record, Some(named));
+}
+
+#[test]
 fn a_placed_tab_and_split_show_where_their_labels_ask() {
     let mut rig = Rig::new();
     let key = tabs(&rig.view())[0]["key"].clone();
