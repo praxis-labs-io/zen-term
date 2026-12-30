@@ -159,25 +159,21 @@ pub fn new(size: IconBadgeSize) -> gtk4::Image {
 
 /// Shows `brand` on `chip`, whose stylesheet class paints it in the configured style.
 pub fn show(chip: &gtk4::Image, size: IconBadgeSize, brand: Brand) {
-    let paint = format!("paint-{}", brand.paint());
+    let (paint, scale) = (format!("paint-{}", brand.paint()), brand.scale_class());
     let icon = brand.icon();
     if chip.icon_name().as_deref() == Some(icon.as_str()) && chip.has_css_class(&paint) {
         return;
     }
     for class in chip.css_classes() {
-        if class.starts_with("paint-") {
+        if class.starts_with("paint-") || class.starts_with("scale-") {
             chip.remove_css_class(&class)
         }
     }
     chip.add_css_class(&paint);
+    chip.add_css_class(&scale);
     chip.set_icon_name(Some(&icon));
-    chip.set_pixel_size(glyph_side(size, &brand));
+    chip.set_pixel_size(size.image_side());
     chip.update_property(&[gtk4::accessible::Property::Label(brand.name)]);
-}
-
-/// The glyph's side in pixels: the size's glyph box at the mark's own scale.
-pub fn glyph_side(size: IconBadgeSize, brand: &Brand) -> i32 {
-    (f64::from(size.image_side()) * brand.scale()).round() as i32
 }
 
 #[cfg(test)]

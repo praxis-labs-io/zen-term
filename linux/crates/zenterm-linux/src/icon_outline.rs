@@ -46,9 +46,9 @@ impl Segment {
     }
 }
 
-/// Returns `svg`, a stroked 24 by 24 icon built from `path`, `rect` and `circle` elements, as one filled `currentColor` path that covers the same pixels with round caps and joins.
-/// Panics on a path command other than M, L, H, V, A and Z, or on an icon with no `stroke-width`.
-/// Draws `path`, `rect`, `circle`, `line` and `polyline` elements.
+/// Returns `svg`, a stroked 24 by 24 icon, as one filled `currentColor` path that covers the same pixels with round caps and joins.
+/// Panics on a path command other than M, L, H, V, A and Z, a rotated arc, or an icon with no `stroke-width`.
+/// Draws `path`, `rect`, `circle`, `ellipse`, `line` and `polyline` elements.
 pub fn outline(svg: &str) -> String {
     let half = attr(svg_root(svg), "stroke-width")
         .and_then(|w| w.parse::<f64>().ok())
@@ -82,6 +82,15 @@ pub fn outline(svg: &str) -> String {
                 "M{}",
                 attr(element, "points").expect("polyline has points")
             ))),
+            "ellipse" => {
+                let (cx, cy, rx, ry) = (number("cx"), number("cy"), number("rx"), number("ry"));
+                segments.extend(path_segments(&format!(
+                    "M{} {cy}A{rx} {ry} 0 0 1 {} {cy}A{rx} {ry} 0 0 1 {} {cy}",
+                    cx - rx,
+                    cx + rx,
+                    cx - rx
+                )))
+            }
             "circle" => {
                 let (cx, cy, r) = (number("cx"), number("cy"), number("r"));
                 segments.extend(path_segments(&format!(
@@ -228,14 +237,15 @@ fn path_segments(d: &str) -> Vec<Segment> {
             }
             'A' => {
                 let (rx, ry) = (tokens.number(), tokens.number());
-                assert!(
-                    (rx - ry).abs() < 1e-9,
-                    "a circular arc in a path, not {rx} by {ry}"
-                );
-                tokens.number();
+                let rotation = tokens.number();
+                assert!(rotation == 0., "an arc rotated {rotation} degrees");
                 let (large, sweep) = (tokens.flag(), tokens.flag());
                 let to = origin.add(Point::new(tokens.number(), tokens.number()));
-                segments.push(arc(at, to, rx, large, sweep));
+                if (rx - ry).abs() < 1e-9 {
+                    segments.push(arc(at, to, rx, large, sweep))
+                } else {
+                    segments.extend(elliptical_arc(at, to, rx, ry, large, sweep))
+                }
                 at = to
             }
             'Z' => {
@@ -273,6 +283,49 @@ fn arc(from: Point, to: Point, radius: f64, large: bool, sweep: bool) -> Segment
         large,
         sweep,
     }
+}
+
+// An offset ellipse is no ellipse, so an elliptical arc draws as short chords, each joined by a round disc.
+const ELLIPSE_CHORDS_PER_HALF_TURN: f64 = 32.;
+
+fn elliptical_arc(
+    from: Point,
+    to: Point,
+    rx: f64,
+    ry: f64,
+    large: bool,
+    sweep: bool,
+) -> Vec<Segment> {
+    let mid = from.sub(to).scale(0.5);
+    let reach = (mid.x * mid.x / (rx * rx) + mid.y * mid.y / (ry * ry))
+        .sqrt()
+        .max(1.);
+    let (rx, ry) = (rx * reach, ry * reach);
+    let (xx, yy) = (rx * rx * mid.y * mid.y, ry * ry * mid.x * mid.x);
+    let sign = if large == sweep { -1. } else { 1. };
+    let k = sign * ((rx * rx * ry * ry - xx - yy).max(0.) / (xx + yy)).sqrt();
+    let offset = Point::new(k * rx * mid.y / ry, -k * ry * mid.x / rx);
+    let center = offset.add(from.add(to).scale(0.5));
+    let angle = |p: Point| ((p.y - center.y) / ry).atan2((p.x - center.x) / rx);
+    let start = angle(from);
+    let mut turn = angle(to) - start;
+    if sweep && turn < 0. {
+        turn += std::f64::consts::TAU
+    } else if !sweep && turn > 0. {
+        turn -= std::f64::consts::TAU
+    }
+    let chords = (turn.abs() / std::f64::consts::PI * ELLIPSE_CHORDS_PER_HALF_TURN).ceil() as usize;
+    let at = |i: usize| match i {
+        0 => from,
+        i if i == chords => to,
+        i => {
+            let t = start + turn * i as f64 / chords as f64;
+            Point::new(center.x + rx * t.cos(), center.y + ry * t.sin())
+        }
+    };
+    (0..chords)
+        .map(|i| Segment::Line(at(i), at(i + 1)))
+        .collect()
 }
 
 fn num(v: f64) -> String {
@@ -417,6 +470,27 @@ mod tests {
         assert_eq!(
             outline(&lucide("<polyline points=\"4 17 10 11 4 5\" />")),
             outline(&lucide("<path d=\"M4 17L10 11L4 5\"/>"))
+        );
+    }
+
+    #[test]
+    fn an_elliptical_arc_runs_along_its_ellipse_through_the_side_its_flags_pick() {
+        let segments = path_segments("M3 19A9 3 0 0 0 21 19");
+        let points: Vec<Point> = segments.iter().flat_map(Segment::ends).collect();
+        for p in &points {
+            let on = ((p.x - 12.) / 9.).powi(2) + ((p.y - 19.) / 3.).powi(2);
+            assert!((on - 1.).abs() < 1e-9, "{p:?} is off the ellipse");
+        }
+        let lowest = points.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+        assert!((lowest - 22.).abs() < 1e-9);
+        assert_eq!(segments.len(), 32);
+    }
+
+    #[test]
+    fn an_ellipse_outlines_as_the_two_arcs_it_draws() {
+        assert_eq!(
+            outline(&lucide("<ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\" />")),
+            outline(&lucide("<path d=\"M3 5A9 3 0 0 1 21 5A9 3 0 0 1 3 5\"/>"))
         );
     }
 

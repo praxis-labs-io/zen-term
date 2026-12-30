@@ -25,7 +25,6 @@
     <file preprocess="xml-stripblanks">zen-key-tab-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-key-up-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-maximize-symbolic.svg</file>
-    <file preprocess="xml-stripblanks">zen-minimize-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-plus-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-search-symbolic.svg</file>
     <file preprocess="xml-stripblanks">zen-settings-symbolic.svg</file>
@@ -88,6 +87,7 @@
     <file alias="zen-chip-gauge-symbolic.svg" preprocess="xml-stripblanks">chips/gauge.svg</file>
     <file alias="zen-chip-hammer-symbolic.svg" preprocess="xml-stripblanks">chips/hammer.svg</file>
     <file alias="zen-chip-hourglass-symbolic.svg" preprocess="xml-stripblanks">chips/hourglass.svg</file>
+    <file alias="zen-chip-database-symbolic.svg" preprocess="xml-stripblanks">chips/database.svg</file>
     <file alias="zen-chip-key-round-symbolic.svg" preprocess="xml-stripblanks">chips/key-round.svg</file>
     <file alias="zen-chip-package-symbolic.svg" preprocess="xml-stripblanks">chips/package.svg</file>
     <file alias="zen-chip-scroll-text-symbolic.svg" preprocess="xml-stripblanks">chips/scroll-text.svg</file>
