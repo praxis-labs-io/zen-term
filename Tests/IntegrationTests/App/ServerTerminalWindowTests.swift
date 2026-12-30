@@ -216,7 +216,7 @@ final class ServerTerminalWindowTests {
         await awaitAddresses(c)
         let surface = try #require(c.anyTerminalSurface)
         let agent = try #require(c.activeController?.paneHandles.first?.token)
-        surface.paste(#"printf '\033]7501;state=working:app=claude-code\033\\'; sleep 300"#)
+        surface.paste(#"sh -c 'printf "\033]7501;state=working:app=claude-code\033\\\\"; sleep 300'"#)
         surface.submit()
         await waitUntil("the agent's report", timeout: Self.serverTimeout) { c.agentPane(atOrAbove: agent) == agent }
         let address = try #require(server.address(of: surface))
