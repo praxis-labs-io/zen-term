@@ -95,6 +95,11 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
         String::new()
     };
     let pane = theme.background.with_alpha(config.background_alpha).css();
+    let float_fill = if config.background_alpha < 1.0 {
+        format!("background:{};", theme.background.with_alpha(1.0).css())
+    } else {
+        String::new()
+    };
     let accent = theme.accent.hex();
     let on_accent = theme.on_accent.hex();
     let [working, done, blocked, refusal] =
@@ -204,7 +209,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} popover button {{color:{normal};min-height:{control}px;}}
 .{scope} .pane {{background:{pane};border:{border}px solid {line};border-radius:{surface}px;}}
 .{scope} .pane.focused {{border-color:{accent};box-shadow:0 0 0 {halo}px {accent};}}
-.{scope} .pane.scratch {{box-shadow:{float_shadow};}}
+.{scope} .pane.scratch {{{float_fill}box-shadow:{float_shadow};}}
 .{scope} .header {{min-height:{xs}px;margin:{header_top}px {header_side}px 0 {header_side}px;font-size:{small}px;}}
 .{scope} .bar .rule {{min-width:{rule_width}px;min-height:{rule_height}px;margin:0 {s4}px;background:{rule};}}
 .{scope} .header, .{scope} .header button, .{scope} .caption {{color:{muted};}}
@@ -421,6 +426,18 @@ fn the_shell_takes_the_backdrop_alpha_and_panes_the_background_alpha() {
     let pane = theme.background.with_alpha(0.5).css();
     assert!(css.contains(&format!(".zen {{background:{shell};")));
     assert!(css.contains(&format!(".pane {{background:{pane};")));
+}
+
+#[test]
+fn a_float_card_fills_at_full_alpha_since_gtk_cannot_blur_the_panes_under_it() {
+    let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_paper(), None);
+    let config = GeneralConfig {
+        background_alpha: 0.6,
+        ..GeneralConfig::default()
+    };
+    let css = stylesheet(&theme, &config, "zen");
+    let opaque = theme.background.with_alpha(1.0).css();
+    assert!(css.contains(&format!(".pane.scratch {{background:{opaque};")));
 }
 
 #[test]
