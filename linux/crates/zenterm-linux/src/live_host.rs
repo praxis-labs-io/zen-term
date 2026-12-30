@@ -477,15 +477,9 @@ impl LiveHost {
 }
 
 impl LiveHost {
-    fn tool_events(&self, pane: i64, title: &gtk4::Label) -> impl Fn(HostEvent) + 'static {
-        let title = title.downgrade();
+    fn tool_events(&self, pane: i64) -> impl Fn(HostEvent) + 'static {
         let inner = Rc::downgrade(&self.0);
         move |event| match event {
-            HostEvent::Title(text) => {
-                if let Some(title) = title.upgrade() {
-                    title.set_text(&text)
-                }
-            }
             HostEvent::Stopped(stop) => {
                 if let Stop::Failed(error) = &stop {
                     eprintln!("tool float {pane}: {error}");
@@ -533,16 +527,10 @@ fn end_stray_tool_floats(client: &ServerClient) {
 }
 
 impl PaneHost for LiveHost {
-    fn mount_tool(
-        &self,
-        pane: i64,
-        launch: &Launch,
-        title: &gtk4::Label,
-    ) -> Result<GhosttyWidget, String> {
+    fn mount_tool(&self, pane: i64, launch: &Launch) -> Result<GhosttyWidget, String> {
         let inner = &self.0;
         let config = inner.config.borrow().clone();
-        let host =
-            TerminalHost::pending(&inner.client, None, &config, self.tool_events(pane, title))?;
+        let host = TerminalHost::pending(&inner.client, None, &config, self.tool_events(pane))?;
         let widget = host.widget().clone();
         let mounted = Mounted {
             host,

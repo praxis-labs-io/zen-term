@@ -41,14 +41,8 @@ pub trait PaneHost {
     fn dock(&self, _id: i64) -> bool {
         false
     }
-    /// Starts tool float `pane`'s terminal from `launch` and mounts it, its program's titles going to `title`. Its
-    /// end reaches the window's `tool_ended`.
-    fn mount_tool(
-        &self,
-        pane: i64,
-        launch: &Launch,
-        title: &gtk4::Label,
-    ) -> Result<GhosttyWidget, String>;
+    /// Starts tool float `pane`'s terminal from `launch` and mounts it. Its end reaches the window's `tool_ended`.
+    fn mount_tool(&self, pane: i64, launch: &Launch) -> Result<GhosttyWidget, String>;
     /// Runs `argv` with no terminal in `cwd` on `machine`, `None` being this server's, then hands `done` its exit code
     /// and output. `done` gets `None` when it could not run, as from a host with no server.
     fn probe(
@@ -88,8 +82,9 @@ impl PaneHost for Preview {
         });
         Ok(widget)
     }
-    fn mount_tool(&self, _: i64, _: &Launch, title: &gtk4::Label) -> Result<GhosttyWidget, String> {
-        self.mount(0, &super::state::terminal(""), title, Box::new(|_| ()))
+    fn mount_tool(&self, _: i64, _: &Launch) -> Result<GhosttyWidget, String> {
+        let title = gtk4::Label::new(None);
+        self.mount(0, &super::state::terminal(""), &title, Box::new(|_| ()))
     }
     fn action(&self, _: i64, widget: &GhosttyWidget, action: KeyAction) {
         match action {

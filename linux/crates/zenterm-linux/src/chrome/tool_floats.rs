@@ -1,8 +1,11 @@
 // Which tool float shows over the window and which keep running hidden, how one starts, and why one refuses: ported from
 // `ToolFloatController.swift`, `ToolFloatLaunch.swift`, `ToolFloat.swift` and `PaneLaunchScript.swift`.
 
-use super::{state::Shell, workspace_order::Refusal};
-use zenterm_core::tool_float::{ConfigFloat, FloatPersistence};
+use super::{state::Shell, terminals::Foreground, workspace_order::Refusal};
+use zenterm_core::{
+    naming::{command_name, is_interactive_shell},
+    tool_float::{ConfigFloat, FloatPersistence},
+};
 
 /// Where a toggle runs: the added machine of the workspace in front (`None` is this server's), the name the app
 /// shows for that machine, and the folder of the pane in focus.
@@ -366,11 +369,7 @@ impl ToolFloats {
             address: None,
         });
         self.shown = Some(Shown { pane, tab });
-        let argv = if float.command.is_empty() {
-            vec![]
-        } else {
-            login_argv(&|_| float.command.clone())
-        };
+        let argv = login_argv(&|_| float.command.clone());
         Opened {
             pane,
             launch: Some(Launch {
@@ -434,6 +433,16 @@ pub fn program(command: &str) -> Option<&str> {
     let word = command.split_whitespace().next()?;
     let plain = |c: char| c.is_ascii_alphanumeric() || "-_./+@%:,".contains(c);
     (word.chars().all(plain) && !word.starts_with('-')).then_some(word)
+}
+
+/// The programs a tool float's chip may draw, in the Mac's `ToolFloat.header` order: the one in `front` unless it is
+/// a prompt, then the one its command starts, unless a prompt is in front because the command is done.
+pub fn chip_programs(front: Option<&Foreground>, command: &str) -> [Option<String>; 2] {
+    let argv = front.map_or(&[][..], |front| front.argv.as_slice());
+    let prompt = is_interactive_shell(argv);
+    let running = (!prompt).then(|| command_name(argv)).flatten();
+    let launching = (!prompt).then(|| program(command)).flatten();
+    [running, launching.map(str::to_string)]
 }
 
 /// The Mac's `ToolFloatLaunch` notice for a command whose program `machine` does not have, `None` for a command whose

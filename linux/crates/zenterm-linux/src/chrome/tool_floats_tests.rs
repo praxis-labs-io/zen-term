@@ -136,17 +136,12 @@ fn a_float_that_persists_for_its_folder_is_kept_there_and_starts_anew_elsewhere(
 #[test]
 fn a_folder_outside_a_repository_anchors_a_folder_float_on_the_folder_itself() {
     let (mut floats, mut mint) = (ToolFloats::default(), counter());
-    let notes = float("notes", "", FloatPersistence::Directory);
+    let notes = float("notes", "vim", FloatPersistence::Directory);
     let probe = probed(floats.toggle(&notes, here("/tmp/notes/./a/.."), 1, &mut mint));
     let shown = settled(floats.settle(probe.generation, Repo::Outside, None, &mut mint));
     assert_eq!(
         floats.live(shown.pane).unwrap().anchor.as_deref(),
         Some("/tmp/notes")
-    );
-    assert_eq!(
-        shown.launch.unwrap().argv,
-        Vec::<String>::new(),
-        "no command runs the shell"
     );
 }
 
@@ -383,6 +378,39 @@ fn a_float_here_that_exits_not_found_looks_its_program_up_and_names_it_only_when
         exit_lookup(&remote, Some(127)),
         None,
         "another machine's float was checked before it opened"
+    );
+}
+
+fn front(argv: &[&str], cwd: &str) -> Foreground {
+    Foreground {
+        name: argv[0].rsplit('/').next().unwrap().into(),
+        argv: argv.iter().map(|arg| arg.to_string()).collect(),
+        cwd: cwd.into(),
+        shell: false,
+    }
+}
+
+#[test]
+fn a_tool_floats_chip_reads_the_program_in_front_then_its_command_never_its_title() {
+    let lazygit = front(&["lazygit"], "/home/d/claude");
+    assert_eq!(
+        chip_programs(Some(&lazygit), "lazygit"),
+        [Some("lazygit".into()), Some("lazygit".into())]
+    );
+    let launching = front(&["/bin/sh", "-c", "case ..."], "/home/d");
+    assert_eq!(
+        chip_programs(Some(&launching), "btop --tree")[1].as_deref(),
+        Some("btop")
+    );
+    let prompt = front(&["bash"], "/home/d");
+    assert_eq!(
+        chip_programs(Some(&prompt), "lazygit"),
+        [None, None],
+        "a prompt in front means the command is done"
+    );
+    assert_eq!(
+        chip_programs(None, "lazygit"),
+        [None, Some("lazygit".into())]
     );
 }
 

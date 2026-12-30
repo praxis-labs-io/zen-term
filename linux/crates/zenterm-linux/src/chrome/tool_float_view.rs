@@ -7,6 +7,7 @@ use super::{
     css::IconButtonSize,
     notify::Notice,
     split_view,
+    terminals::Foreground,
     tool_floats::{self, Live, Opened, Repo, Settled, Step},
     window::{Window, icon_button, set_current},
 };
@@ -29,7 +30,6 @@ pub struct ToolCard {
     pub widget: GhosttyWidget,
     mark: gtk4::Image,
     title: gtk4::Label,
-    program: gtk4::Label,
     minimize: gtk4::Button,
 }
 
@@ -49,15 +49,8 @@ impl ToolCard {
         title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         title.add_css_class("title");
         header.append(&title);
-        let folder = launch
-            .cwd
-            .as_deref()
-            .filter(|_| live.float.command.is_empty());
-        let subtitle = gtk4::Label::new(folder);
-        subtitle.set_ellipsize(gtk4::pango::EllipsizeMode::Start);
-        subtitle.set_hexpand(true);
-        subtitle.set_xalign(0.);
-        header.append(&subtitle);
+        title.set_hexpand(true);
+        title.set_xalign(0.);
         let actions = gtk4::Box::new(Horizontal, Spacing::S2);
         let minimize = icon_button(
             ui,
@@ -79,36 +72,29 @@ impl ToolCard {
         actions.append(&close);
         header.append(&actions);
         card.append(&header);
-        let program = gtk4::Label::new(None);
-        let widget = ui.host.mount_tool(pane, launch, &program)?;
+        let widget = ui.host.mount_tool(pane, launch)?;
         widget.set_vexpand(true);
         widget.set_hexpand(true);
         card.append(&widget);
-        let weak = Rc::downgrade(ui);
-        program.connect_label_notify(move |_| {
-            if let Some(ui) = weak.upgrade() {
-                ui.show_tool_cards()
-            }
-        });
         Ok(Self {
             pane,
             card,
             widget,
             mark,
             title,
-            program,
             minimize,
         })
     }
 
     // Named by the float, its chip the program in front, else the program its command starts, else its own icon.
-    fn update(&self, live: &Live, headers: bool) {
-        let running = Brand::of_pane(None, &self.program.text());
-        let launching = tool_floats::program(&live.float.command).and_then(Brand::of_program);
-        let shown = [Some(running).filter(|b| *b != brand::SHELL), launching]
-            .into_iter()
+    fn update(&self, live: &Live, headers: bool, front: Option<&Foreground>) {
+        let command = &live.float.command;
+        let programs = tool_floats::chip_programs(front, command);
+        let shown = programs
+            .iter()
             .flatten()
-            .next()
+            .filter_map(|program| Brand::of_program(program))
+            .find(|brand| *brand != brand::SHELL)
             .or_else(|| Brand::of_tool_icon(&live.float.icon))
             .unwrap_or(brand::TOOL);
         chip::show(&self.mark, IconBadgeSize::Small, shown);
@@ -421,9 +407,11 @@ impl Window {
     /// Shows the shown tool float's card with the backdrop under it, keeps each hidden one's card off the screen,
     /// and drops the card of each float that ended.
     pub(super) fn show_tool_cards(&self) {
-        let (Ok(shell), Ok(mut cards)) =
-            (self.shell.try_borrow(), self.tool_cards.try_borrow_mut())
-        else {
+        let (Ok(shell), Ok(mut cards), Ok(reports)) = (
+            self.shell.try_borrow(),
+            self.tool_cards.try_borrow_mut(),
+            self.terminals.try_borrow(),
+        ) else {
             return;
         };
         let shown = shell.tools.shown().map(|shown| shown.pane);
@@ -432,7 +420,11 @@ impl Window {
                 self.layer.remove_overlay(&card.card);
                 return false;
             };
-            card.update(live, shell.config.pane_headers);
+            let address = live.address.as_deref();
+            let front = address
+                .and_then(|a| reports.get(a))
+                .and_then(|r| r.foreground.as_ref());
+            card.update(live, shell.config.pane_headers, front);
             card.card.set_visible(shown == Some(pane));
             true
         });

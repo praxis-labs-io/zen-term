@@ -1040,7 +1040,8 @@ impl Window {
     pub fn server_facts(self: &Rc<Self>, facts: Vec<Fact>) {
         let applied = self.terminals.borrow_mut().apply(facts);
         if applied.renamed {
-            self.show_names()
+            self.show_names();
+            self.show_tool_cards()
         }
         for Status {
             address,
