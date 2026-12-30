@@ -13,11 +13,14 @@ use zenterm_core::{
     commands::CommandId as C,
     keymap::{KeyAction, KeyChord, Keymap, SCRATCH_FLOAT_ID},
     theme::{ZEN_INK_NAME, ZEN_PAPER_NAME},
-    tokens::{Modal, Spacing},
+    tokens::{Height, Modal, Spacing},
 };
 
-// Taller than the Mac's `PaletteOverlay.maxListHeight` of 320.
-const LIST_HEIGHT: i32 = 360;
+// The Mac's `PaletteOverlay.maxListHeight` and `emptyListHeight`, from the search row's line to the card's edge.
+const MAX_LIST_HEIGHT: i32 = 320;
+const EMPTY_LIST_HEIGHT: i32 = Height::XL;
+// The search row's bottom margin and the card's padding, above and below the list.
+const LIST_INSETS: i32 = 2 * Spacing::S4;
 // The least room the card leaves on each side of a narrow window.
 const INSET: i32 = Spacing::S16;
 
@@ -538,11 +541,12 @@ impl Palette {
             .hscrollbar_policy(gtk4::PolicyType::Never)
             .vscrollbar_policy(gtk4::PolicyType::External)
             .propagate_natural_height(true)
-            .max_content_height(LIST_HEIGHT)
+            .max_content_height(MAX_LIST_HEIGHT - LIST_INSETS)
             .build();
         card.append(&scroller);
         let empty = gtk4::Label::new(None);
         empty.add_css_class("empty");
+        empty.set_height_request(EMPTY_LIST_HEIGHT - LIST_INSETS);
         card.append(&empty);
         Self {
             layer,

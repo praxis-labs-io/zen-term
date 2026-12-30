@@ -137,8 +137,8 @@ fn register_icons(display: &gdk::Display) {
         }
     }
 }
-// Narrower than the Mac's `SidebarView.width` of 240.
-const SIDEBAR_WIDTH: i32 = 220;
+// The Mac's `SidebarView.width` of 240 counts its padding on both sides, which the window gutter and pane gap give here.
+const SIDEBAR_WIDTH: i32 = 240 - 2 * Spacing::S8;
 const ICONS: &str = "/dev/zenterm/icons";
 const BRANDS: &str = "/dev/zenterm/Linux/brands";
 
