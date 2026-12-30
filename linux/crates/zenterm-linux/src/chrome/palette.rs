@@ -127,6 +127,8 @@ pub struct Item {
     pub current: bool,
     /// The group an unfiltered list heads it with, and that a filtered list names beside it.
     pub section: String,
+    /// The workspace an agent's group is, so two places with one name head apart.
+    pub group: usize,
     /// A command's shortcut.
     pub note: String,
     pub keycap: bool,
@@ -155,6 +157,7 @@ impl Item {
             title: title.into(),
             label: String::new(),
             current: false,
+            group: 0,
             section: String::new(),
             note: String::new(),
             keycap: false,
@@ -418,6 +421,7 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<Item> {
                 item.label = app.filter(|app| *app != title).unwrap_or_default().into();
                 item.current = index == shell.selected && pane == on_screen;
                 item.section = place.clone();
+                item.group = index;
                 item.state = state;
                 item.also = [
                     app.unwrap_or_default(),
@@ -489,13 +493,13 @@ impl Session {
             return 0;
         }
         let elsewhere = |at: &usize| !self.items[self.shown[*at]].current;
-        let waiting_in = |state: AgentState| {
+        let waiting_at = |rank: u8| {
             (0..self.shown.len())
                 .filter(elsewhere)
-                .find(|&at| self.items[self.shown[at]].state == state)
+                .find(|&at| sidebar::rank(self.items[self.shown[at]].state) == rank)
         };
-        waiting_in(AgentState::Blocked)
-            .or_else(|| waiting_in(AgentState::Done))
+        waiting_at(0)
+            .or_else(|| waiting_at(1))
             .or_else(|| (0..self.shown.len()).find(elsewhere))
             .unwrap_or(0)
     }
@@ -512,12 +516,13 @@ impl Session {
     }
     /// The heading above the `at`th shown row: its section where the unfiltered list's group changes.
     pub fn heading(&self, at: usize) -> Option<&str> {
-        let section = &self.items[self.shown[at]].section;
+        let item = &self.items[self.shown[at]];
         let previous = at
             .checked_sub(1)
-            .map(|before| &self.items[self.shown[before]].section);
+            .map(|before| &self.items[self.shown[before]]);
+        let starts = previous.is_none_or(|p| (&p.section, p.group) != (&item.section, item.group));
         let grouped = !self.filtering() || self.kind == Kind::Agents;
-        (grouped && !section.is_empty() && previous != Some(section)).then_some(section)
+        (grouped && !item.section.is_empty() && starts).then_some(item.section.as_str())
     }
     /// The words in a row's detail column: its section while a query hides the headings.
     pub fn detail<'a>(&self, item: &'a Item) -> &'a str {
@@ -538,7 +543,16 @@ pub struct Palette {
     rows: RefCell<Vec<gtk4::Button>>,
     session: RefCell<Option<Session>>,
     pointer: std::cell::Cell<Option<(f64, f64)>>,
-    rest: std::cell::Cell<Option<(f64, f64)>>,
+    rest: std::cell::Cell<Rest>,
+}
+
+// Where the pointer must move off before it selects a row again: `PointerRest` on the Mac, set by each key and open.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Rest {
+    #[default]
+    Free,
+    Unplaced,
+    At(f64, f64),
 }
 
 /// The card's frame in an area `width` by `height`, as `(x, y, width, tallest)`: centered across at the palette's
@@ -618,6 +632,7 @@ impl Palette {
     }
     /// Puts the backdrop over `frame`'s float area, the window's width inside its gutters by `canvas`'s height, and
     /// the card in it, placed again at each allocation.
+    // The backdrop covers the whole window, wider than the Mac's float area, so a click on the tab bar closes the palette instead of changing the tab under it.
     pub fn mount(&self, frame: &gtk4::Overlay, canvas: &gtk4::Stack) {
         frame.add_overlay(&self.layer);
         frame.add_overlay(&self.card);
@@ -636,7 +651,7 @@ impl Palette {
             let (top, height) = (bounds.y() as i32, bounds.height() as i32);
             let width = frame.width() - 2 * gutter;
             if is(&layer) {
-                return Some(gdk::Rectangle::new(gutter, top, width, height));
+                return Some(gdk::Rectangle::new(0, 0, frame.width(), frame.height()));
             }
             let (x, y, card, tallest) = super::palette::frame(width, height);
             let natural = child.measure(gtk4::Orientation::Vertical, card).1;
@@ -674,6 +689,7 @@ impl Palette {
             if let Some(heading) = session.heading(at) {
                 let label = gtk4::Label::new(Some(heading));
                 label.add_css_class("heading");
+                label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
                 if at > 0 {
                     label.add_css_class("later")
                 }
@@ -733,21 +749,20 @@ impl Palette {
         };
         let scroller = self.scroller.clone();
         let list = self.list.clone();
-        glib::idle_add_local_once(move || {
-            let Some(bounds) = row.compute_bounds(&list) else {
-                return;
+        row.add_tick_callback(move |row, _| {
+            let Some(bounds) = row.compute_bounds(&list).filter(|b| b.height() > 0.) else {
+                return glib::ControlFlow::Continue;
             };
             let adjustment = scroller.vadjustment();
-            let (top, bottom) = (
-                f64::from(bounds.y()),
-                f64::from(bounds.y() + bounds.height()),
-            );
+            let top = f64::from(bounds.y());
+            let bottom = f64::from(bounds.y() + bounds.height()) + f64::from(2 * LIST_INSET);
             let page = adjustment.page_size();
             if top < adjustment.value() {
                 adjustment.set_value(top)
             } else if bottom > adjustment.value() + page {
                 adjustment.set_value(bottom - page)
             }
+            glib::ControlFlow::Break
         });
     }
 }
@@ -782,6 +797,7 @@ fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
     if !suffix.is_empty() {
         let label = gtk4::Label::new(Some(&suffix));
         label.add_css_class("suffix");
+        label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         label.set_margin_start(Spacing::S6);
         label.set_valign(gtk4::Align::Baseline);
         content.append(&label);
@@ -844,6 +860,7 @@ pub fn connect(ui: &Rc<Window>) {
             .as_mut()
             .map(|s| s.filter(&entry.text()));
         if filtered.is_some() {
+            ui.palette.rest_pointer();
             ui.palette.render(&ui)
         }
     });
@@ -865,17 +882,26 @@ pub fn connect(ui: &Rc<Window>) {
     ui.palette.card.add_controller(motion);
 }
 
-// The pointer must move off where a keyboard move left it before it selects again: `PointerRest` on the Mac.
 const POINTER_REST: f64 = Spacing::S4 as f64;
+
+impl Palette {
+    fn rest_pointer(&self) {
+        let rest = self
+            .pointer
+            .get()
+            .map_or(Rest::Unplaced, |(x, y)| Rest::At(x, y));
+        self.rest.set(rest)
+    }
+}
 
 fn point(ui: &Rc<Window>, x: f64, y: f64) {
     let palette = &ui.palette;
     palette.pointer.set(Some((x, y)));
-    if let Some((rx, ry)) = palette.rest.get() {
-        if (x - rx).hypot(y - ry) <= POINTER_REST {
-            return;
-        }
-        palette.rest.set(None)
+    match palette.rest.get() {
+        Rest::Unplaced => return palette.rest.set(Rest::At(x, y)),
+        Rest::At(rx, ry) if (x - rx).hypot(y - ry) <= POINTER_REST => return,
+        Rest::At(..) => palette.rest.set(Rest::Free),
+        Rest::Free => {}
     }
     let Some(hit) = palette.card.pick(x, y, gtk4::PickFlags::DEFAULT) else {
         return;
@@ -920,6 +946,8 @@ pub fn toggle(ui: &Rc<Window>, kind: Kind) {
     palette.session.replace(Some(Session::new(kind, items)));
     palette.entry.set_placeholder_text(Some(kind.placeholder()));
     palette.entry.set_text("");
+    palette.pointer.set(None);
+    palette.rest.set(Rest::Unplaced);
     palette.render(ui);
     palette.layer.set_visible(true);
     palette.card.set_visible(true);
@@ -976,6 +1004,7 @@ pub fn key(ui: &Rc<Window>, key: gdk::Key, flags: gdk::ModifierType) -> bool {
     if ui.palette.kind().is_none() {
         return false;
     }
+    ui.palette.rest_pointer();
     let held = flags & (M::CONTROL_MASK | M::SHIFT_MASK | M::ALT_MASK | M::SUPER_MASK);
     let ctrl = held == M::CONTROL_MASK;
     let delta = match key {
@@ -1002,7 +1031,6 @@ pub fn key(ui: &Rc<Window>, key: gdk::Key, flags: gdk::ModifierType) -> bool {
         session.step(delta);
         session.selected
     };
-    ui.palette.rest.set(ui.palette.pointer.get());
     ui.palette.select(selected, true);
     true
 }
@@ -1343,6 +1371,27 @@ mod tests {
         assert_eq!(next_waiting(&[], panes[0]), None);
         assert!(s.reveal(remote));
         assert_eq!((s.selected, s.page().focus), (1, remote));
+    }
+
+    #[test]
+    fn an_agent_picker_heads_each_workspace_and_starts_on_a_failed_agent_like_a_blocked_one() {
+        let agent = |title: &str, group: usize, state: AgentState| {
+            let mut item = item(title, &[]);
+            item.section = "api".into();
+            item.group = group;
+            item.state = state;
+            item
+        };
+        let items = vec![
+            agent("Done", 0, AgentState::Done),
+            agent("Failed", 1, AgentState::Error),
+        ];
+        let session = Session::new(Kind::Agents, items);
+        assert_eq!(session.chosen().map(|i| i.title.as_str()), Some("Failed"));
+        assert_eq!(
+            (session.heading(0), session.heading(1)),
+            (Some("api"), Some("api"))
+        );
     }
 
     #[test]
