@@ -113,7 +113,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .rail button.tile.plain {{min-height:{lg}px;}}
 .{scope} .rail button.tile.titled {{min-height:{xl}px;}}
 .{scope} .rail button.tile image {{-gtk-icon-size:{glyph}px;}}
-.{scope} .rail button.tile .title {{font-size:{small}px;margin:0 {s4}px;}}
+.{scope} .rail button.tile .title {{font-size:{small}px;}}
 .{scope} .rail button.tile.offline, .{scope} .rail button.tile:disabled {{color:{faint};}}
 .{scope} .rail .dot.corner {{margin:{s4}px;}}
 .{scope} button.current, .{scope} .rail button.tile.current {{background:{active};color:{normal};}}

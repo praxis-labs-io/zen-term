@@ -26,6 +26,9 @@ const CURSOR: &str = "cursor";
 // `SidebarMachineViews.columnLimit` on the Mac: five tiles to a row, or three when each shows its title.
 const COLUMNS: usize = 5;
 const TITLED_COLUMNS: usize = 3;
+// `IconButton` with a title on the Mac: the glyph's center sits this far above the tile's, the title's this far below.
+const TITLED_GLYPH_RISE: i32 = Spacing::S8;
+const TITLED_TITLE_DROP: i32 = Spacing::S10;
 
 fn section(text: &str) -> gtk4::Label {
     let title = gtk4::Label::new(Some(text));
@@ -204,27 +207,27 @@ impl Window {
         button.add_css_class("tile");
         button.set_hexpand(true);
         button.update_property(&[gtk4::accessible::Property::Label(&tile.tip)]);
-        let content = gtk4::Box::new(Vertical, Spacing::S2);
-        content.set_valign(gtk4::Align::Center);
-        content.set_halign(gtk4::Align::Fill);
-        if tile.reach == Reach::Connecting {
-            content.append(&spinner(self.dark.clone()));
+        let mark: gtk4::Widget = if tile.reach == Reach::Connecting {
             button.set_sensitive(false);
+            spinner(self.dark.clone()).upcast()
         } else {
-            let mark = gtk4::Image::from_icon_name(&tile.icon);
-            mark.set_halign(gtk4::Align::Center);
-            content.append(&mark);
-        }
+            gtk4::Image::from_icon_name(&tile.icon).upcast()
+        };
+        mark.set_halign(gtk4::Align::Center);
+        mark.set_valign(gtk4::Align::Center);
+        let face = gtk4::Overlay::new();
+        face.set_child(Some(&mark));
         if titled {
+            mark.set_margin_bottom(2 * TITLED_GLYPH_RISE);
             let title = gtk4::Label::new(Some(&tile.name));
             title.add_css_class("title");
             title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-            title.set_max_width_chars(1);
-            title.set_hexpand(true);
-            content.append(&title);
+            title.set_valign(gtk4::Align::Center);
+            title.set_margin_top(2 * TITLED_TITLE_DROP);
+            title.set_margin_start(Spacing::S4);
+            title.set_margin_end(Spacing::S4);
+            face.add_overlay(&title);
         }
-        let face = gtk4::Overlay::new();
-        face.set_child(Some(&content));
         if tile.filter != MachineFilter::All && tile.reach == Reach::Connected {
             let dot = dot();
             dot.add_css_class("corner");
