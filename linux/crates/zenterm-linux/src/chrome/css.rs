@@ -131,7 +131,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .palette button.item.selected {{background:{active};}}
 .{scope} .palette .subtitle, .{scope} .palette .detail, .{scope} .palette .note {{color:{muted};font-size:{small}px;}}
 .{scope} .palette .keycap {{background:{rest};border:{border}px solid {line};border-radius:{inline}px;padding:0 {s6}px;font-size:{caption}px;}}
-.{scope} .palette .empty {{color:{muted};padding:{s16}px;}}
+.{scope} .palette .empty {{color:{muted};padding:0 {s16}px;}}
 .{scope} .palette .heading {{color:{muted};font-size:{caption}px;font-weight:{label};padding:{s8}px {s8}px {s2}px {s8}px;}}
 "#
     )
