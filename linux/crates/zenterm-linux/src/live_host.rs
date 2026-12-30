@@ -506,6 +506,29 @@ fn executed(reply: Result<Value, ServerError>) -> Option<(i32, String)> {
     Some((code, String::from_utf8_lossy(&stdout).into_owned()))
 }
 
+/// A shared hold on this flavor's instance file for the app's life, as the Mac's `FlavorInstances` keeps one.
+struct InstanceLock(std::fs::File);
+
+impl InstanceLock {
+    fn hold(path: &std::path::Path) -> std::io::Result<Self> {
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(path)?;
+        file.lock_shared()?;
+        Ok(Self(file))
+    }
+    // Back to shared after either answer, since flock drops the held lock before it tries a conversion.
+    fn alone(&self) -> bool {
+        let granted = self.0.try_lock().is_ok();
+        if let Err(e) = self.0.lock_shared() {
+            eprintln!("instance lock: {e}");
+        }
+        granted
+    }
+}
+
 // A tool float ends with the app that started it, so one this server still runs from an earlier run is a stray.
 fn end_stray_tool_floats(client: &ServerClient) {
     let Some(core) = client.core_id() else {
@@ -1128,8 +1151,17 @@ pub fn run(options: Options) -> glib::ExitCode {
     };
     let socket_path = bound.path.to_string_lossy().into_owned();
     let labeled = labeled_tokens(&client);
-    let sweeper = client.clone();
-    std::thread::spawn(move || end_stray_tool_floats(&sweeper));
+    let flavor = socket::flavor(options.session.as_deref());
+    let instance = socket::private_folder(&paths.runtime, uid)
+        .and_then(|()| InstanceLock::hold(&paths.runtime.join(format!("instances.{flavor}.lock"))));
+    match &instance {
+        Ok(lock) if lock.alone() => {
+            let sweeper = client.clone();
+            std::thread::spawn(move || end_stray_tool_floats(&sweeper));
+        }
+        Ok(_) => (),
+        Err(e) => eprintln!("instance lock: {e}"),
+    }
     let tokens = Arc::new(Tokens::default());
     for &token in labeled.values() {
         tokens.observe(token);
@@ -1282,7 +1314,7 @@ pub fn run(options: Options) -> glib::ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{Job, Listed, Machine, Reach, Recording, Shell, Shown};
+    use super::{InstanceLock, Job, Listed, Machine, Reach, Recording, Shell, Shown};
     use serde_json::json;
     use std::collections::HashMap;
     use std::sync::mpsc;
@@ -1478,5 +1510,22 @@ mod tests {
         let back = shown(Some(vec![peer_workspace("web")]), 0);
         assert_eq!(recording.take(&mut shell, back), Some(vec![]));
         assert_eq!(shell.spaces.len(), 2);
+    }
+
+    #[test]
+    fn an_instance_sweeps_strays_only_while_no_other_holds_its_flavor() {
+        let dir = gtk4::glib::mkdtemp(std::env::temp_dir().join("zen-instances-XXXXXX")).unwrap();
+        let path = dir.join("instances.app.lock");
+        let first = InstanceLock::hold(&path).unwrap();
+        assert!(first.alone());
+        let second = InstanceLock::hold(&path).unwrap();
+        assert!(
+            !first.alone(),
+            "a second instance keeps the first from sweeping"
+        );
+        assert!(!second.alone());
+        drop(second);
+        assert!(first.alone());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
