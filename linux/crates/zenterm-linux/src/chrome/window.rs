@@ -29,7 +29,7 @@ use std::{
 use zenterm_core::tokens::{ControlWidth, Height, IconBadgeSize, Spacing, WindowMetrics};
 use zenterm_core::{
     commands::CommandId as C,
-    config::{GeneralConfig, TabBarPosition},
+    config::{ConfigDiagnostic, GeneralConfig, TabBarPosition},
     keymap::{KeyAction as Action, KeyChord, Modifiers},
     layout::LayoutDocument,
     panes::PaneRect,
@@ -62,6 +62,7 @@ pub struct Window {
     chips: RefCell<Vec<(i64, gtk4::Image)>>,
     config_watch: RefCell<Option<gtk4::gio::FileMonitor>>,
     saved: RefCell<Option<(GeneralConfig, TerminalTheme)>>,
+    announced: RefCell<Vec<ConfigDiagnostic>>,
     tab_names: RefCell<Vec<(i64, gtk4::Button, gtk4::Label)>>,
     pub(super) row_names: RefCell<Vec<(usize, gtk4::Button, gtk4::Label)>>,
     pub(super) rows: RefCell<Vec<gtk4::Button>>,
@@ -388,6 +389,7 @@ impl Window {
             chips: RefCell::default(),
             config_watch: RefCell::default(),
             saved: RefCell::default(),
+            announced: RefCell::default(),
             tab_names: RefCell::default(),
             row_names: RefCell::default(),
             rows: RefCell::default(),
@@ -489,13 +491,20 @@ impl Window {
     }
     // Like the Mac's `AppConfig.reload(force:)`, a save that leaves the file's settings as they were applies nothing.
     fn reload(&self, force: bool) -> bool {
-        let settings = match store::settings(&self.paths) {
+        let (config, theme, problems) = match store::settings(&self.paths) {
             Ok(settings) => settings,
             Err(e) => {
                 eprintln!("Config: {e}");
                 return false;
             }
         };
+        if super::config_problems::changed(&problems, &self.announced.borrow()) {
+            if let Some(notice) = super::config_problems::notice(&problems) {
+                self.notifier.notify(&notice)
+            }
+            self.announced.replace(problems);
+        }
+        let settings = (config, theme);
         if !force && self.saved.borrow().as_ref() == Some(&settings) {
             return false;
         }

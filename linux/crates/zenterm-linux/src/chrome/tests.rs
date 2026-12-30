@@ -212,7 +212,7 @@ fn config_rebinds_base_keys_and_reloads_user_palette() {
     fs::create_dir_all(paths.config.join("themes")).unwrap();
     fs::write(paths.config.join("themes/custom.ghostty"), ZEN_PAPER_SOURCE).unwrap();
     fs::write(paths.config_file(),"theme = custom\npane-headers = false\ntab-bar-position = top\nkeybind = new_tab=ctrl+shift+1\nkeybind = close_tab=none\n").unwrap();
-    let (cfg, theme) = settings(&paths).unwrap();
+    let (cfg, theme, _) = settings(&paths).unwrap();
     s.configure(cfg, theme);
     assert_eq!(s.theme.background, TerminalTheme::zen_paper().background);
     assert_eq!(s.config.tab_bar_position, TabBarPosition::Top);
@@ -231,7 +231,7 @@ fn config_rebinds_base_keys_and_reloads_user_palette() {
     assert_eq!(s.space().tabs.order().len(), 2);
     assert_eq!(shortcut(&mut s, "ctrl+shift+,"), Effect::Reload);
     fs::remove_file(paths.config.join("themes/custom.ghostty")).unwrap();
-    let (cfg, theme) = settings(&paths).unwrap();
+    let (cfg, theme, _) = settings(&paths).unwrap();
     assert_eq!(cfg, s.config);
     assert_eq!(theme, TerminalTheme::zen_ink());
     fs::remove_dir_all(dir).unwrap();
@@ -1684,7 +1684,7 @@ fn a_saved_icon_style_reaches_the_shell() {
     let paths = XdgPaths::resolve(|_| None, &dir, 1);
     fs::create_dir_all(&paths.config).unwrap();
     fs::write(paths.config_file(), "icon-style = neutral\n").unwrap();
-    let (cfg, theme) = settings(&paths).unwrap();
+    let (cfg, theme, _) = settings(&paths).unwrap();
     s.configure(cfg, theme);
     assert_eq!(
         s.config.icon_style,

@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use zenterm_core::{
-    config::GeneralConfig,
+    config::{ConfigDiagnostic, GeneralConfig},
     layout::{LayoutDocument, merge_layouts},
     theme::{TerminalTheme, ZEN_INK_NAME},
     xdg::XdgPaths,
@@ -34,14 +34,17 @@ pub fn saves_config(
         _ => false,
     }
 }
-pub fn settings(paths: &XdgPaths) -> io::Result<(GeneralConfig, TerminalTheme)> {
+/// The config file's settings and theme, and the problems its lines reported.
+pub fn settings(
+    paths: &XdgPaths,
+) -> io::Result<(GeneralConfig, TerminalTheme, Vec<ConfigDiagnostic>)> {
     let text = match fs::read_to_string(paths.config_file()) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
         result => result?,
     };
     let home = gtk4::glib::home_dir();
     let parsed = GeneralConfig::parse(&text, &GeneralConfig::default(), &home.to_string_lossy());
-    for diagnostic in parsed.diagnostics {
+    for diagnostic in &parsed.diagnostics {
         eprintln!("config: {diagnostic:?}");
     }
     let config = parsed.config;
@@ -65,7 +68,7 @@ pub fn settings(paths: &XdgPaths) -> io::Result<(GeneralConfig, TerminalTheme)> 
             }
         }
     };
-    Ok((config, theme))
+    Ok((config, theme, parsed.diagnostics))
 }
 
 pub fn empty() -> LayoutDocument {

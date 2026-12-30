@@ -1053,7 +1053,7 @@ pub fn run(options: Options) -> glib::ExitCode {
         });
         LIVE.with_borrow_mut(|live| *live = Rc::downgrade(&inner));
         let paths = store::paths();
-        if let Ok((general, theme)) = store::settings(&paths) {
+        if let Ok((general, theme, _)) = store::settings(&paths) {
             inner.config.replace(surface_config(&theme, &general));
         }
         let mut workspaces = stored.clone();
