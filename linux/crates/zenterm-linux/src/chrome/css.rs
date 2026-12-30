@@ -356,8 +356,8 @@ fn a_button_eases_its_fill_on_the_fade_tokens_and_snaps_under_reduce_motion() {
 fn icon_buttons_take_the_macs_two_sizes_from_the_tokens_and_no_place_overrides_them() {
     for (_, css) in sheets() {
         for (size, side, glyph) in [
-            (IconButtonSize::Xs, Height::XS, 14),
-            (IconButtonSize::Sm, Height::SM, 16),
+            (IconButtonSize::Xs, Height::XS, 13),
+            (IconButtonSize::Sm, Height::SM, 15),
         ] {
             let rule = format!(
                 ".zen button.icon.{} {{min-width:{side}px;min-height:{side}px;-gtk-icon-size:{glyph}px;}}",
@@ -387,8 +387,8 @@ fn the_header_strip_divider_ease_and_glyphs_read_the_macs_tokens() {
                 ".zen button.icon {{padding:0;transition:background-color 120ms {};}}",
                 Motion::EASE_OUT_TIMING.css()
             ),
-            ".palette .keycap image {-gtk-icon-size:14px;}".into(),
-            ".zen .palette .search image {-gtk-icon-size:19px;}".into(),
+            ".palette .keycap image {-gtk-icon-size:13px;}".into(),
+            ".zen .palette .search image {-gtk-icon-size:18px;}".into(),
             ".zen image {-gtk-icon-filter:none;}".into(),
         ] {
             assert!(css.contains(&rule), "{rule}");

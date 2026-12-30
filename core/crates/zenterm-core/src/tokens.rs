@@ -81,8 +81,8 @@ impl Icon {
     }
 }
 
-// Measured on a Mac: SF Symbol `plus` at medium weight draws 0.885 of its point size, and Lucide's covers 15.75 of 24 units, so 1.35.
-const LUCIDE_BOX_PER_POINT_PERCENT: i32 = 135;
+// The Mac's `plus` at 12 pt medium draws 9.8 pt and Lucide's covers 15.75 of 24 units, so a box of 1.25 per point draws the same mark.
+const LUCIDE_BOX_PER_POINT_PERCENT: i32 = 125;
 
 /// A Settings or form control's width, and a pane header's title and address bounds.
 pub struct ControlWidth;
@@ -323,7 +323,10 @@ mod tests {
             [Icon::XS, Icon::SM, Icon::MD, Icon::SLOT, Icon::XL],
             [10, 12, 14, 18, 24]
         );
-        assert_eq!([Icon::XS, Icon::SM].map(Icon::lucide_box), [14, 16]);
+        assert_eq!(
+            [Icon::XS, Icon::SM, Icon::MD].map(Icon::lucide_box),
+            [13, 15, 18]
+        );
         assert_eq!(
             [
                 ControlWidth::NUMBER,
