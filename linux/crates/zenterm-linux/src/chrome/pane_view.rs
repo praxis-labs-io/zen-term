@@ -1,6 +1,7 @@
 use super::{
     attention::Update,
     brand::{self, Brand},
+    chip,
     dnd::{self, Payload},
     state::{Page, Shell},
     window::{Window, dot, icon_button},
@@ -8,7 +9,10 @@ use super::{
 use gtk4::{Orientation::Horizontal, Orientation::Vertical, prelude::*};
 use std::rc::Rc;
 use zenterm_core::{
-    commands::CommandId as C, keymap::KeyAction, layout::Terminal, tokens::Spacing,
+    commands::CommandId as C,
+    keymap::KeyAction,
+    layout::Terminal,
+    tokens::{IconBadgeSize, Spacing},
 };
 use zenterm_ghostty::{Event, GhosttyWidget};
 
@@ -123,7 +127,7 @@ impl PaneView {
         let header = gtk4::Box::new(Horizontal, Spacing::S4);
         header.add_css_class("header");
         dnd::source(ui, &header, Payload::Pane(id));
-        let mark = mark();
+        let mark = chip::new(IconBadgeSize::Small);
         header.append(&mark);
         let dot = dot();
         let title = gtk4::Label::new(Some("Terminal"));

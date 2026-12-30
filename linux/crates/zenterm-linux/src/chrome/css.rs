@@ -1,8 +1,9 @@
+use super::{brand::Brand, chip};
 use gtk4::gdk;
 use zenterm_core::{
     config::GeneralConfig,
     theme::{ChromeTheme, FillLevel, InkLevel, Rgb, ShadowTier, StructuralFill},
-    tokens::{Border, Height, Icon, Radius, SECTION_LABEL, Spacing, TypeRole},
+    tokens::{Border, Height, Icon, IconBadgeSize, Radius, SECTION_LABEL, Spacing, TypeRole},
 };
 
 // Lucide's 24-unit box carries padding an SF Symbol lacks, so a GTK glyph box runs a step above `ChromeMetrics.Icon`.
@@ -72,6 +73,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let (glyph, header_glyph) = (GLYPH_BOX, Icon::MD);
     let dot = DOT;
     let dot_radius = Radius::capsule(f64::from(DOT));
+    let chips = chip_rules(theme, config, scope);
     format!(
         r#"
 .{scope} {{background:{shell};color:{normal};font-size:{body}px;}}
@@ -133,9 +135,48 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .palette .keycap {{background:{rest};border:{border}px solid {line};border-radius:{inline}px;padding:0 {s6}px;font-size:{caption}px;}}
 .{scope} .palette .empty {{color:{muted};padding:0 {s16}px;}}
 .{scope} .palette .heading {{color:{muted};font-size:{caption}px;font-weight:{label};padding:{s8}px {s8}px {s2}px {s8}px;}}
-"#
+.{scope} .header .chip {{margin-right:{s4}px;}}
+.{scope} .bar button.tab {{padding-left:{s4}px;}}
+.{scope} .bar button.tab .dot {{margin-left:{s2}px;}}
+{chips}"#
     )
 }
+
+/// Every chip size's box and every look's paint in the configured icon style.
+fn chip_rules(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> String {
+    let border = Border::WIDTH;
+    let sizes = IconBadgeSize::ALL.map(|size| {
+        let (side, radius, class) = (size.side(), size.radius(), chip::size_class(size));
+        format!(
+            ".{scope} .chip.{class} {{min-width:{side}px;min-height:{side}px;padding:0;border-radius:{radius}px;}}\n"
+        )
+    });
+    let paints = Brand::paints().into_iter().map(|brand| {
+        let paint = chip::paint(&brand, config.icon_style, theme);
+        let (angle, stops) = chip::sheen(paint.foot);
+        let stops: Vec<String> = stops
+            .iter()
+            .map(|(color, at)| format!("{} {:.2}%", color.css(), at * 100.))
+            .collect();
+        let edge = paint.edge.map_or("none".into(), |edge| {
+            format!("inset 0 0 0 {border}px {}", edge.css())
+        });
+        let glyph = paint
+            .glyph
+            .map_or(String::new(), |glyph| format!("color:{};", glyph.css()));
+        format!(
+            ".{scope} .chip.paint-{} {{background-color:{};background-image:linear-gradient({angle}deg, {});box-shadow:{edge};{glyph}opacity:{};}}\n",
+            brand.paint(),
+            paint.fill.css(),
+            stops.join(", "),
+            paint.alpha,
+        )
+    });
+    sizes.into_iter().chain(paints).collect()
+}
+
+#[cfg(test)]
+use zenterm_core::config::IconStyle;
 
 #[cfg(test)]
 fn sheets() -> Vec<(ChromeTheme, String)> {
@@ -259,6 +300,14 @@ fn agent_and_drop_marks_take_their_own_roles_and_no_literal_color() {
                 .map(|fill| theme.structural(fill).css()),
         );
         derived.extend([landing, refused]);
+        for style in [IconStyle::Solid, IconStyle::Tinted, IconStyle::Neutral] {
+            for brand in Brand::paints() {
+                let paint = chip::paint(&brand, style, &theme);
+                let sheen = chip::sheen(paint.foot).1.map(|(color, _)| color.css());
+                derived.extend([paint.fill.css()].into_iter().chain(sheen));
+                derived.extend(paint.glyph.into_iter().chain(paint.edge).map(|c| c.css()));
+            }
+        }
         let hexes = css.match_indices('#').map(|(at, _)| &css[at..at + 7]);
         let alphas = css
             .match_indices("rgba(")
@@ -269,11 +318,17 @@ fn agent_and_drop_marks_take_their_own_roles_and_no_literal_color() {
             colors += 1;
         }
         assert!(colors > 30);
-        for name in [
-            "red", "blue", "yellow", "white", "black", "rgb(", "hsl", "@",
-        ] {
-            assert!(!css.contains(name), "{name}")
+        let values = css
+            .split([';', '{'])
+            .filter_map(|declaration| declaration.split_once(':').map(|(_, value)| value));
+        for value in values {
+            for name in [
+                "red", "blue", "yellow", "white", "black", "rgb(", "hsl", "@",
+            ] {
+                assert!(!value.contains(name), "{name} in {value}")
+            }
         }
+        assert!(!css.contains('@'));
     }
 }
 
@@ -330,4 +385,50 @@ fn floats_take_their_mac_tier() {
         assert!(rule(".palette .keycap").contains("border-radius:4px;"));
         assert!(rule("popover contents").contains("border-radius:12px;"));
     }
+}
+
+#[test]
+fn the_icon_style_repaints_every_chip_but_a_brand() {
+    let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
+    let sheet = |style| {
+        let config = GeneralConfig {
+            icon_style: style,
+            ..GeneralConfig::default()
+        };
+        stylesheet(&theme, &config, "zen")
+    };
+    let rule = |css: &str, paint: &str| {
+        let selector = format!(".zen .chip.paint-{paint} {{");
+        css.lines()
+            .find(|l| l.starts_with(&selector))
+            .unwrap()
+            .to_string()
+    };
+    let [solid, tinted, neutral] =
+        [IconStyle::Solid, IconStyle::Tinted, IconStyle::Neutral].map(sheet);
+    for paint in ["purpose-tab", "kind-yellow", "warning"] {
+        assert_ne!(rule(&solid, paint), rule(&neutral, paint), "{paint}");
+    }
+    assert_ne!(rule(&solid, "purpose-tab"), rule(&tinted, "purpose-tab"));
+    assert_ne!(rule(&tinted, "purpose-tab"), rule(&neutral, "purpose-tab"));
+    let claude = rule(&solid, "brand-claude");
+    assert_eq!(claude, rule(&neutral, "brand-claude"));
+    assert!(claude.contains(&format!(
+        "background-color:{};",
+        Rgb::from_hex("#d97757").unwrap().with_alpha(1.).css()
+    )));
+    let deep = theme
+        .deepened(zenterm_core::theme::AccentSlot::Cyan)
+        .with_alpha(1.)
+        .css();
+    assert!(rule(&solid, "purpose-tab").contains(&format!("background-color:{deep};")));
+}
+
+#[test]
+fn a_small_chip_takes_the_macs_side_and_corner() {
+    let (_, css) = sheets().remove(0);
+    assert!(css.contains(
+        ".zen .chip.small {min-width:16px;min-height:16px;padding:0;border-radius:3.6px;}"
+    ));
+    assert!(css.contains(".zen .header .chip {margin-right:4px;}"));
 }

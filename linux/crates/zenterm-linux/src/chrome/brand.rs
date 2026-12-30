@@ -1,98 +1,341 @@
-// The mark a pane's program or agent shows in its header, its tab chip and the Agents list, ported from `ProcessIcon.swift`.
+// The chip a pane's program or agent shows, and a group's in the palette, with its brand colors: ported from `ProcessIcon.swift`.
 
-/// A program's name and the bundled icon that stands for it.
+use zenterm_core::theme::{AccentSlot, Rgb};
+
+/// A program's name, the bundled icon that stands for it, and how its chip paints.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Brand {
     pub name: &'static str,
     mark: Mark,
+    pub look: Look,
+    /// The mark's side as a share of the chip's glyph box, in thousandths.
+    scale: u16,
+    /// A program kind's hue in the solid style, as `ProcessIcon.hue` names it.
+    pub hue: Option<AccentSlot>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mark {
-    /// A filled mark from the Mac app's resources, bundled under `/dev/zenterm/Linux/brands`.
+    /// A one-color filled mark from the Mac app's resources, bundled under `/dev/zenterm/Linux/brands`.
     Brand(&'static str),
-    /// One of the chrome's own Lucide icons.
-    Chrome(&'static str),
+    /// A mark whose colors are part of it, drawn as it is.
+    Artwork(&'static str),
+    /// One of the Mac chips' Lucide glyphs, outlined and bundled beside the brand marks.
+    Glyph(&'static str),
 }
 
-pub const SHELL: Brand = Brand {
-    name: "Shell",
-    mark: Mark::Chrome("zen-terminal-symbolic"),
-};
-pub const UNKNOWN_AGENT: Brand = Brand {
-    name: "Agent",
-    mark: Mark::Chrome("zen-bot-symbolic"),
-};
-
-const fn brand(name: &'static str, mark: &'static str) -> Brand {
+/// How a chip paints, as `ProcessIcon.Look` names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
     Brand {
-        name,
-        mark: Mark::Brand(mark),
+        fill: Rgb,
+        glyph: Rgb,
+    },
+    Artwork {
+        fill: Rgb,
+    },
+    Neutral,
+    Muted,
+    Faint,
+    Purpose(Purpose),
+    /// A terminal mode while it runs, in the accent like the Workspaces tint.
+    Accent,
+    /// A pane whose terminal is out of reach.
+    Warning,
+}
+
+/// The group a purpose tint names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Purpose {
+    Workspace,
+    Tab,
+    Pane,
+    Window,
+}
+
+impl Purpose {
+    const ALL: [Purpose; 4] = [Self::Workspace, Self::Tab, Self::Pane, Self::Window];
+
+    /// The group's hue, stepping aside when `accent` shares its family; none for Workspaces on a gray accent.
+    pub fn hue(self, accent: AccentSlot) -> Option<AccentSlot> {
+        let family = accent.family();
+        let (hue, fallback, taken) = match self {
+            Self::Workspace => {
+                let gray = [AccentSlot::Black, AccentSlot::White].contains(&family);
+                return (!gray).then_some(accent);
+            }
+            Self::Tab => (AccentSlot::Cyan, AccentSlot::Magenta, AccentSlot::Cyan),
+            Self::Pane => (AccentSlot::Yellow, AccentSlot::Green, AccentSlot::Yellow),
+            Self::Window => (AccentSlot::Blue, AccentSlot::Magenta, AccentSlot::Blue),
+        };
+        Some(if family == taken { fallback } else { hue })
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Workspace => "workspace",
+            Self::Tab => "tab",
+            Self::Pane => "pane",
+            Self::Window => "window",
+        }
     }
 }
 
+impl Look {
+    /// The hue a purpose or accent chip takes beside `accent`.
+    pub fn hue(self, accent: AccentSlot) -> Option<AccentSlot> {
+        match self {
+            Self::Purpose(purpose) => purpose.hue(accent),
+            Self::Accent => Purpose::Workspace.hue(accent),
+            _ => None,
+        }
+    }
+}
+
+// Lucide draws inside a margin the brand marks lack, so its glyphs take a slightly larger box.
+const LUCIDE_SCALE: u16 = 1050;
+// A brand mark fills its box edge to edge, so it sits a touch inside it to keep air around it in the chip.
+const BRAND_SCALE: u16 = 900;
+
+const fn glyph(name: &'static str, mark: &'static str, look: Look) -> Brand {
+    Brand {
+        name,
+        mark: Mark::Glyph(mark),
+        look,
+        scale: LUCIDE_SCALE,
+        hue: None,
+    }
+}
+
+const fn kind(name: &'static str, mark: &'static str, hue: AccentSlot) -> Brand {
+    Brand {
+        hue: Some(hue),
+        ..glyph(name, mark, Look::Neutral)
+    }
+}
+
+pub const SHELL: Brand = glyph("Shell", "terminal", Look::Neutral);
+pub const UNKNOWN_AGENT: Brand = kind("Agent", "bot", AccentSlot::Magenta);
+// The one place the chrome names a color: a brand's fill and glyph belong to the brand, never the theme.
+const fn brand(name: &'static str, mark: &'static str, fill: u32, glyph: u32) -> Brand {
+    scaled(name, mark, fill, glyph, 1000)
+}
+
+const fn scaled(
+    name: &'static str,
+    mark: &'static str,
+    fill: u32,
+    glyph: u32,
+    scale: u16,
+) -> Brand {
+    Brand {
+        name,
+        mark: Mark::Brand(mark),
+        look: Look::Brand {
+            fill: rgb(fill),
+            glyph: rgb(glyph),
+        },
+        scale: (scale as u32 * BRAND_SCALE as u32 / 1000) as u16,
+        hue: None,
+    }
+}
+
+const fn artwork(name: &'static str, mark: &'static str, fill: u32) -> Brand {
+    Brand {
+        name,
+        mark: Mark::Artwork(mark),
+        look: Look::Artwork { fill: rgb(fill) },
+        scale: BRAND_SCALE,
+        hue: None,
+    }
+}
+
+const fn rgb(hex: u32) -> Rgb {
+    Rgb::new((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
+}
+
 const AGENTS: &[(&[&str], Brand)] = &[
-    (&["claude"], brand("Claude Code", "claude")),
-    (&["codex"], brand("Codex", "openai")),
-    (&["agy", "antigravity"], brand("Antigravity", "antigravity")),
-    (&["gemini"], brand("Gemini", "gemini")),
-    (&["cursor-agent", "cursor"], brand("Cursor", "cursor")),
-    (&["grok"], brand("Grok", "grok")),
-    (&["copilot"], brand("Copilot", "copilot")),
-    (&["opencode"], brand("OpenCode", "opencode")),
-    (&["pi"], brand("Pi", "pi-agent")),
-    (&["ollama"], brand("Ollama", "ollama")),
+    (
+        &["claude"],
+        brand("Claude Code", "claude", 0xD97757, 0xFFFFFF),
+    ),
+    (&["codex"], brand("Codex", "openai", 0xFFFFFF, 0x0D0D0D)),
+    (
+        &["agy", "antigravity"],
+        brand("Antigravity", "antigravity", 0x0F1117, 0xFFFFFF),
+    ),
+    (&["gemini"], artwork("Gemini", "gemini-color", 0xFFFFFF)),
+    (
+        &["cursor-agent", "cursor"],
+        brand("Cursor", "cursor", 0x000000, 0xFFFFFF),
+    ),
+    (&["grok"], brand("Grok", "grok", 0x000000, 0xFFFFFF)),
+    (
+        &["copilot"],
+        brand("Copilot", "copilot", 0x0D1117, 0xFFFFFF),
+    ),
+    (
+        &["opencode"],
+        scaled("OpenCode", "opencode", 0x0A0A0A, 0xF1ECEC, 900),
+    ),
+    (&["pi"], artwork("Pi", "pi-agent", 0x141414)),
+    (&["ollama"], brand("Ollama", "ollama", 0xFFFFFF, 0x000000)),
 ];
 
 const PROGRAMS: &[(&[&str], Brand)] = &[
-    (&["nvim"], brand("Neovim", "neovim")),
-    (&["vim", "vi", "view"], brand("Vim", "vim")),
-    (&["emacs", "emacsclient"], brand("Emacs", "emacs")),
-    (&["hx", "helix"], brand("Helix", "helix")),
-    (&["git", "lazygit", "tig", "gitui"], brand("Git", "git")),
-    (&["gh"], brand("GitHub", "github")),
+    (&["nvim"], brand("Neovim", "neovim", 0x57A143, 0xFFFFFF)),
+    (
+        &["vim", "vi", "view"],
+        brand("Vim", "vim", 0x019733, 0xFFFFFF),
+    ),
+    (
+        &["emacs", "emacsclient"],
+        brand("Emacs", "emacs", 0x7F5AB6, 0xFFFFFF),
+    ),
+    (
+        &["hx", "helix"],
+        brand("Helix", "helix", 0x281733, 0xFFFFFF),
+    ),
+    (
+        &["git", "lazygit", "tig", "gitui"],
+        brand("Git", "git", 0xF05032, 0xFFFFFF),
+    ),
+    (&["gh"], brand("GitHub", "github", 0x181717, 0xFFFFFF)),
     (
         &["docker", "docker-compose", "lazydocker"],
-        brand("Docker", "docker"),
+        brand("Docker", "docker", 0x2496ED, 0xFFFFFF),
     ),
-    (&["podman"], brand("Podman", "podman")),
+    (&["podman"], brand("Podman", "podman", 0x892CA0, 0xFFFFFF)),
     (
         &["kubectl", "k9s", "kubectx", "minikube"],
-        brand("Kubernetes", "kubernetes"),
+        brand("Kubernetes", "kubernetes", 0x326CE5, 0xFFFFFF),
     ),
-    (&["terraform"], brand("Terraform", "terraform")),
+    (
+        &["terraform"],
+        brand("Terraform", "terraform", 0x844FBA, 0xFFFFFF),
+    ),
     (
         &["psql", "pgcli", "postgres"],
-        brand("PostgreSQL", "postgres"),
+        brand("PostgreSQL", "postgres", 0x4169E1, 0xFFFFFF),
     ),
-    (&["mysql", "mycli"], brand("MySQL", "mysql")),
-    (&["sqlite3", "litecli"], brand("SQLite", "sqlite")),
-    (&["redis-cli", "redis-server"], brand("Redis", "redis")),
-    (&["python", "ipython", "bpython"], brand("Python", "python")),
-    (&["node"], brand("Node.js", "nodedotjs")),
-    (&["npm", "npx"], brand("npm", "npm")),
-    (&["pnpm", "pnpx"], brand("pnpm", "pnpm")),
-    (&["yarn"], brand("Yarn", "yarn")),
-    (&["bun", "bunx"], brand("Bun", "bun")),
-    (&["deno"], brand("Deno", "deno")),
-    (&["cargo", "rustc", "rustup"], brand("Rust", "rust")),
-    (&["go"], brand("Go", "go")),
+    (
+        &["mysql", "mycli"],
+        brand("MySQL", "mysql", 0x00546B, 0xFFFFFF),
+    ),
+    (
+        &["sqlite3", "litecli"],
+        brand("SQLite", "sqlite", 0x003B57, 0xFFFFFF),
+    ),
+    (
+        &["redis-cli", "redis-server"],
+        brand("Redis", "redis", 0xFF4438, 0xFFFFFF),
+    ),
+    (
+        &["python", "ipython", "bpython"],
+        brand("Python", "python", 0x3776AB, 0xFFD43B),
+    ),
+    (&["node"], brand("Node.js", "nodedotjs", 0x5FA04E, 0xFFFFFF)),
+    (&["npm", "npx"], brand("npm", "npm", 0xCB3837, 0xFFFFFF)),
+    (
+        &["pnpm", "pnpx"],
+        scaled("pnpm", "pnpm", 0x222222, 0xF69220, 900),
+    ),
+    (&["yarn"], brand("Yarn", "yarn", 0x2C8EBF, 0xFFFFFF)),
+    (&["bun", "bunx"], brand("Bun", "bun", 0xFBF0DF, 0x14151A)),
+    (&["deno"], brand("Deno", "deno", 0x000000, 0xFFFFFF)),
+    (
+        &["cargo", "rustc", "rustup"],
+        brand("Rust", "rust", 0xB7410E, 0xFFFFFF),
+    ),
+    (&["go"], scaled("Go", "go", 0x00ADD8, 0xFFFFFF, 1250)),
     (
         &["ruby", "irb", "bundle", "rails", "rake"],
-        brand("Ruby", "ruby"),
+        brand("Ruby", "ruby", 0xCC342D, 0xFFFFFF),
     ),
-    (&["swift", "swiftc"], brand("Swift", "swift")),
-    (&["brew"], brand("Homebrew", "homebrew")),
-    (&["tmux"], brand("tmux", "tmux")),
-    (&["htop"], brand("htop", "htop")),
-    (&["linear"], brand("Linear", "linear")),
-    (&["spotify_player", "spt"], brand("Spotify", "spotify")),
-    (&["slack"], brand("Slack", "slack")),
+    (
+        &["swift", "swiftc"],
+        brand("Swift", "swift", 0xF05138, 0xFFFFFF),
+    ),
+    (&["brew"], brand("Homebrew", "homebrew", 0xFBB040, 0x2E2A24)),
+    (&["tmux"], brand("tmux", "tmux", 0x1BB91F, 0xFFFFFF)),
+    (&["htop"], brand("htop", "htop", 0x111111, 0x6EE07A)),
+    (&["linear"], brand("Linear", "linear", 0x222326, 0xF7F8F8)),
+    (
+        &["spotify_player", "spt"],
+        brand("Spotify", "spotify", 0x121212, 0x1ED760),
+    ),
+    (&["slack"], brand("Slack", "slack", 0x4A154B, 0xFFFFFF)),
     (
         &[
             "aider", "amp", "goose", "crush", "llm", "aichat", "mods", "qwen",
         ],
         UNKNOWN_AGENT,
+    ),
+    (
+        &["ssh", "mosh", "et", "autossh"],
+        kind("Remote", "server", AccentSlot::Blue),
+    ),
+    (
+        &["sleep", "wait", "watch"],
+        kind("Timer", "hourglass", AccentSlot::Yellow),
+    ),
+    (
+        &[
+            "make",
+            "cmake",
+            "ninja",
+            "xcodebuild",
+            "gradle",
+            "mvn",
+            "bazel",
+        ],
+        kind("Build", "hammer", AccentSlot::Yellow),
+    ),
+    (
+        &[
+            "pip", "pip3", "pipx", "uv", "poetry", "apt", "apt-get", "gem", "conda",
+        ],
+        kind("Package", "package", AccentSlot::Yellow),
+    ),
+    (
+        &["pytest", "jest", "vitest", "mocha"],
+        kind("Tests", "flask-conical", AccentSlot::Green),
+    ),
+    (
+        &["yazi", "lf", "ranger", "nnn", "broot", "mc"],
+        kind("Files", "folder", AccentSlot::Blue),
+    ),
+    (
+        &["fzf", "rg", "fd", "grep", "ag"],
+        kind("Search", "search", AccentSlot::Cyan),
+    ),
+    (
+        &["less", "more", "man", "bat", "glow"],
+        kind("Reader", "file-text", AccentSlot::Cyan),
+    ),
+    (
+        &["tail", "journalctl", "lnav"],
+        kind("Logs", "scroll-text", AccentSlot::Yellow),
+    ),
+    (
+        &["top", "btop", "btm", "glances", "iotop"],
+        kind("Monitor", "gauge", AccentSlot::Green),
+    ),
+    (
+        &["curl", "wget", "http", "https", "xh"],
+        kind("HTTP", "send", AccentSlot::Blue),
+    ),
+    (
+        &["zellij", "screen"],
+        kind("Multiplexer", "columns-2", AccentSlot::Magenta),
+    ),
+    (
+        &["gpg", "pass", "age", "op"],
+        kind("Secrets", "key-round", AccentSlot::Magenta),
+    ),
+    (
+        &["nano", "micro", "kak", "pico"],
+        kind("Editor", "text-cursor-input", AccentSlot::Green),
     ),
 ];
 
@@ -104,17 +347,70 @@ impl Brand {
     pub fn icon(&self) -> String {
         match self.mark {
             Mark::Brand(mark) => ["zen-brand", mark, "symbolic"].join("-"),
-            Mark::Chrome(icon) => icon.to_string(),
+            Mark::Artwork(mark) => ["zen-brand", mark].join("-"),
+            Mark::Glyph(mark) => ["zen-chip", mark, "symbolic"].join("-"),
         }
     }
 
-    /// The mark's file in the Mac app's resources, for one that comes from there.
-    #[cfg(test)]
-    fn resource(&self) -> Option<String> {
-        match self.mark {
-            Mark::Brand(mark) => Some(format!("{mark}.svg")),
-            Mark::Chrome(_) => None,
+    /// The mark's side as a share of the chip's glyph box.
+    pub fn scale(&self) -> f64 {
+        f64::from(self.scale) / 1000.
+    }
+
+    /// The hue a solid chip takes beside `accent`: a kind steps aside when the accent shares its family.
+    pub fn solid_hue(&self, accent: AccentSlot) -> Option<AccentSlot> {
+        match (self.look, self.hue) {
+            (Look::Neutral, Some(hue)) => (hue.family() != accent.family()).then_some(hue),
+            _ => self.look.hue(accent),
         }
+    }
+
+    /// The stylesheet class that names how the chip paints, one per look the stylesheet draws.
+    pub fn paint(&self) -> String {
+        match (self.look, self.hue) {
+            (Look::Brand { .. } | Look::Artwork { .. }, _) => format!("brand-{}", self.mark_name()),
+            (Look::Neutral, Some(hue)) => format!("kind-{}", hue.name()),
+            (Look::Neutral, None) => "neutral".into(),
+            (Look::Muted, _) => "muted".into(),
+            (Look::Faint, _) => "faint".into(),
+            (Look::Purpose(purpose), _) => format!("purpose-{}", purpose.name()),
+            (Look::Accent, _) => "accent".into(),
+            (Look::Warning, _) => "warning".into(),
+        }
+    }
+
+    fn mark_name(&self) -> &'static str {
+        match self.mark {
+            Mark::Brand(mark) | Mark::Artwork(mark) | Mark::Glyph(mark) => mark,
+        }
+    }
+
+    /// The mark's file in the Mac app's resources.
+    #[cfg(test)]
+    fn resource(&self) -> String {
+        format!("{}.svg", self.mark_name())
+    }
+
+    /// One chip for every paint the stylesheet draws: each brand, each kind's hue and each other look.
+    pub fn paints() -> Vec<Brand> {
+        let listed = AGENTS.iter().chain(PROGRAMS).map(|(_, brand)| *brand);
+        let looks = [
+            Look::Neutral,
+            Look::Muted,
+            Look::Faint,
+            Look::Accent,
+            Look::Warning,
+        ]
+        .into_iter()
+        .chain(Purpose::ALL.map(Look::Purpose))
+        .map(|look| glyph("", "terminal", look));
+        let mut paints: Vec<Brand> = Vec::new();
+        for brand in looks.chain([SHELL]).chain(listed) {
+            if !paints.iter().any(|known| known.paint() == brand.paint()) {
+                paints.push(brand)
+            }
+        }
+        paints
     }
 
     #[cfg(test)]
@@ -191,9 +487,9 @@ mod tests {
     fn an_agent_matches_any_word_of_the_name_it_reports() {
         assert_eq!(Brand::of_agent("Claude Code").name, "Claude Code");
         assert_eq!(Brand::of_agent("codex").name, "Codex");
-        assert_eq!(Brand::of_agent("codex").resource().unwrap(), "openai.svg");
+        assert_eq!(Brand::of_agent("codex").resource(), "openai.svg");
         assert_eq!(Brand::of_agent("agy").name, "Antigravity");
-        assert_eq!(Brand::of_agent("pi").resource().unwrap(), "pi-agent.svg");
+        assert_eq!(Brand::of_agent("pi").resource(), "pi-agent.svg");
         assert_eq!(Brand::of_agent("my-tool"), UNKNOWN_AGENT);
         assert_eq!(Brand::of_agent(""), UNKNOWN_AGENT);
     }
@@ -213,28 +509,101 @@ mod tests {
     }
 
     #[test]
-    fn every_brand_mark_is_bundled_from_the_mac_resources() {
+    fn every_mark_is_bundled_from_the_mac_resources() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let manifest = fs::read_to_string(root.join("icons.gresource.xml")).unwrap();
         let marks = root.join("../../../Sources/ZenTerm/Resources");
-        let mut bundled = 0;
+        let mut entries = std::collections::BTreeSet::new();
         for brand in Brand::all() {
-            let Some(file) = brand.resource() else {
-                assert!(
-                    manifest.contains(&format!(">{}.svg<", brand.icon())),
-                    "{brand:?}"
-                );
-                continue;
+            let file = brand.resource();
+            let folder = if matches!(brand.mark, Mark::Glyph(_)) {
+                "chips"
+            } else {
+                "brands"
             };
             let entry = format!(
-                "<file alias=\"{}.svg\" preprocess=\"xml-stripblanks\">brands/{file}</file>",
+                "<file alias=\"{}.svg\" preprocess=\"xml-stripblanks\">{folder}/{file}</file>",
                 brand.icon()
             );
             assert!(manifest.contains(&entry), "{entry}");
             let svg = fs::read_to_string(marks.join(&file)).unwrap();
-            assert!(!svg.contains("stroke="), "{file} is a stroked icon");
-            bundled += 1;
+            let stroked = svg.contains("stroke=");
+            assert_eq!(stroked, folder == "chips", "{file}");
+            entries.insert(entry);
         }
-        assert_eq!(manifest.matches(">brands/").count(), bundled);
+        let listed = manifest.matches(">brands/").count() + manifest.matches(">chips/").count();
+        assert_eq!(listed, entries.len());
+    }
+
+    #[test]
+    fn a_kind_steps_aside_for_an_accent_of_its_family_and_a_brand_keeps_none() {
+        let build = Brand::of_program("make").unwrap();
+        assert_eq!(build.name, "Build");
+        assert_eq!(build.solid_hue(AccentSlot::Blue), Some(AccentSlot::Yellow));
+        assert_eq!(build.solid_hue(AccentSlot::BrightYellow), None);
+        assert_eq!(SHELL.solid_hue(AccentSlot::Blue), None);
+        assert_eq!(
+            Brand::of_program("nvim")
+                .unwrap()
+                .solid_hue(AccentSlot::Blue),
+            None
+        );
+    }
+
+    #[test]
+    fn each_group_takes_its_hue_and_its_fallback_beside_an_accent_of_that_family() {
+        use AccentSlot::*;
+        let hues = |accent| Purpose::ALL.map(|purpose| purpose.hue(accent));
+        assert_eq!(
+            hues(Blue),
+            [Some(Blue), Some(Cyan), Some(Yellow), Some(Magenta)]
+        );
+        assert_eq!(
+            hues(BrightCyan),
+            [Some(BrightCyan), Some(Magenta), Some(Yellow), Some(Blue)]
+        );
+        assert_eq!(
+            hues(Yellow),
+            [Some(Yellow), Some(Cyan), Some(Green), Some(Blue)]
+        );
+        assert_eq!(hues(White), [None, Some(Cyan), Some(Yellow), Some(Blue)]);
+        assert_eq!(hues(BrightBlack)[0], None);
+        assert_eq!(Look::Accent.hue(Red), Some(Red));
+    }
+
+    #[test]
+    fn a_program_takes_the_macs_brand_colors_and_scale() {
+        let colors = |program| match Brand::of_program(program).unwrap().look {
+            Look::Brand { fill, glyph } => (fill.hex(), glyph.hex()),
+            look => panic!("{look:?}"),
+        };
+        assert_eq!(colors("claude"), ("#d97757".into(), "#ffffff".into()));
+        assert_eq!(colors("python3"), ("#3776ab".into(), "#ffd43b".into()));
+        assert_eq!(colors("codex"), ("#ffffff".into(), "#0d0d0d".into()));
+        let scale = |program| Brand::of_program(program).unwrap().scale();
+        assert_eq!(scale("nvim"), 0.9);
+        assert_eq!(scale("go"), 1.125);
+        assert_eq!(scale("pnpm"), 0.81);
+        assert_eq!(scale("make"), 1.05);
+        let gemini = Brand::of_agent("gemini");
+        assert_eq!(gemini.look, Look::Artwork { fill: Rgb::WHITE });
+        assert_eq!(gemini.icon(), "zen-brand-gemini-color");
+        assert_eq!(Brand::of_program("make").unwrap().paint(), "kind-yellow");
+        assert_eq!(colors("redis-cli").0, "#ff4438");
+    }
+
+    #[test]
+    fn every_paint_class_is_listed_once() {
+        let paints = Brand::paints();
+        for brand in Brand::all() {
+            assert!(
+                paints.iter().any(|p| p.paint() == brand.paint()),
+                "{brand:?}"
+            );
+        }
+        let mut classes: Vec<String> = paints.iter().map(Brand::paint).collect();
+        classes.sort();
+        classes.dedup();
+        assert_eq!(classes.len(), paints.len());
     }
 }

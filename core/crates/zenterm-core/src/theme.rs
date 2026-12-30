@@ -115,6 +115,11 @@ impl AccentSlot {
         self as usize
     }
 
+    /// The slot's normal shade: a bright slot shares its hue family with its normal one.
+    pub const fn family(self) -> AccentSlot {
+        Self::ALL[self.ansi_index() % 8]
+    }
+
     pub const fn name(self) -> &'static str {
         match self {
             Self::Black => "black",
@@ -537,6 +542,8 @@ pub struct ChromeTheme {
     pub modal_raised: Rgb,
     /// A process chip's neutral tile, a step above the floats.
     pub chip_raised: Rgb,
+    /// Every ANSI slot by its index, as the terminal theme draws it.
+    pub hues: [Rgb; 16],
     /// Every ANSI slot by its index, deepened for a solid chip's tile.
     pub deepened_hues: [Rgb; 16],
     pub deepened_warning: Rgb,
@@ -606,6 +613,7 @@ impl ChromeTheme {
             float_raised: raised(ShadowTier::Float),
             modal_raised: raised(ShadowTier::Modal),
             chip_raised: raised_fill(terminal, CHIP_LIGHTENING),
+            hues: terminal.palette,
             deepened_hues: terminal.palette.map(deepened),
             deepened_warning: deepened(warning),
             faint_ink_alpha: ink_alpha(InkLevel::Faint, terminal, frame),
@@ -695,6 +703,10 @@ impl ChromeTheme {
             blur,
             drop,
         }
+    }
+
+    pub fn hue(&self, slot: AccentSlot) -> Rgb {
+        self.hues[slot.ansi_index()]
     }
 
     /// A solid chip's tile for `slot`: its hue deepened until [`WHITE_GLYPH`] holds [`SOLID_GLYPH_CONTRAST`].
@@ -990,6 +1002,18 @@ mod tests {
         assert!(!TerminalTheme::zen_paper().background.is_dark());
         assert!(ChromeTheme::derive(&TerminalTheme::zen_ink(), None).is_dark);
         assert!(!ChromeTheme::derive(&TerminalTheme::zen_paper(), None).is_dark);
+    }
+
+    #[test]
+    fn a_bright_slot_shares_its_normal_slots_family_and_hue_reads_the_palette() {
+        assert_eq!(AccentSlot::BrightCyan.family(), AccentSlot::Cyan);
+        assert_eq!(AccentSlot::Blue.family(), AccentSlot::Blue);
+        assert_eq!(AccentSlot::BrightBlack.family(), AccentSlot::Black);
+        let ink = TerminalTheme::zen_ink();
+        let chrome = ChromeTheme::derive(&ink, None);
+        for slot in AccentSlot::ALL {
+            assert_eq!(chrome.hue(slot), slot.color(&ink));
+        }
     }
 
     #[test]

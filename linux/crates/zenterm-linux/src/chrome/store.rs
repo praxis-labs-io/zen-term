@@ -3,7 +3,7 @@ use std::{
     fs::{self, File},
     io::{self, Write},
     os::unix::fs::{MetadataExt, OpenOptionsExt},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 use zenterm_core::{
     config::GeneralConfig,
@@ -16,6 +16,24 @@ pub fn paths() -> XdgPaths {
     let home = gtk4::glib::home_dir();
     let uid = fs::metadata("/proc/self").map_or(0, |m| m.uid());
     XdgPaths::resolve(|k| env::var(k).ok(), &home, uid)
+}
+/// Whether a change the config folder's monitor reports rewrote the config file: a write, or an editor's rename over it.
+pub fn saves_config(
+    paths: &XdgPaths,
+    event: gtk4::gio::FileMonitorEvent,
+    file: &Path,
+    other: Option<&Path>,
+) -> bool {
+    use gtk4::gio::FileMonitorEvent as E;
+    let config = paths.config_file();
+    let names = |path: Option<&Path>| path == Some(config.as_path());
+    match event {
+        E::ChangesDoneHint | E::Created | E::Deleted | E::MovedIn | E::MovedOut => {
+            names(Some(file))
+        }
+        E::Renamed => names(Some(file)) || names(other),
+        _ => false,
+    }
 }
 pub fn settings(paths: &XdgPaths) -> io::Result<(GeneralConfig, TerminalTheme)> {
     let text = match fs::read_to_string(paths.config_file()) {
