@@ -14,19 +14,28 @@ const isStill = matchMedia('(prefers-reduced-motion: reduce)');
 
 const phone = document.querySelector('.phone');
 const frame = document.querySelector('iframe');
-const data = await (await fetch('data.json', { cache: 'no-store' })).json();
+
+const readData = async () => (await fetch('data.json', { cache: 'no-store' })).json();
+const showProblem = (error) => {
+  const problem = document.createElement('p');
+  problem.className = 'problem';
+  problem.textContent = `data.json did not load. ${error.message}`;
+  document.querySelector('.screen').append(problem);
+  throw error;
+};
+
+const data = await readData().catch(showProblem);
 const start = new URL(data.src, location.href).href;
-const entries = history.length;
-const lifts = new Map();
+const places = new WeakMap();
+let lifts = [];
 let shrunk = false;
 let seen;
-let home;
 let ownStyle;
 let turnedAt = 0;
 let settlesAt = 0;
 let waiting;
-let stepsAway = 0;
-let isOwnLoad = true;
+let hasSpare = false;
+let isGoingBack = false;
 
 // The page in the frame, or null for one from another address, which a browser lets nothing look inside.
 const inside = () => frame.contentDocument && frame.contentWindow;
@@ -45,12 +54,14 @@ const rulesOf = (sheet) => {
   }
 };
 
+const selectsPage = (selectors) => selectors.split(',').some((one) => /^\s*(html|:root)[^\s>+~]*\s*$/.test(one));
+
 const setHeights = (rules) => {
   for (const rule of rules) {
     setHeights(rule.styleSheet ? rulesOf(rule.styleSheet) : rule.cssRules ?? []);
     if (!rule.style) continue;
     if (/\dvh|\d[sld]vh/.test(rule.style.cssText)) rule.style.cssText = inPixels(rule.style.cssText);
-    if (!/(^|,)\s*(html|:root)\b/.test(rule.selectorText ?? '')) continue;
+    if (!selectsPage(rule.selectorText ?? '')) continue;
     for (const name of ['height', 'min-height']) {
       const [, share] = /^([\d.]+)%$/.exec(rule.style.getPropertyValue(name)) ?? [];
       if (share) rule.style.setProperty(name, `${(share * OPEN) / 100}px`, rule.style.getPropertyPriority(name));
@@ -70,25 +81,41 @@ const runDown = (element, style) => {
   return { boxShadow: style.boxShadow === 'none' ? down : `${style.boxShadow}, ${down}` };
 };
 
+const placeOf = ({ style }) => [style.position, style.bottom, style.display].join();
+
+// A page that moves something writes its style at every frame, so only a new place counts.
+const isNewPlace = ({ target, attributeName }) => {
+  if (attributeName !== 'style') return true;
+  const before = places.get(target) ?? ',,';
+  places.set(target, placeOf(target));
+  return placeOf(target) !== before;
+};
+
+let raised = { from: hiddenBy(false), to: hiddenBy(false) };
+const raisedNow = () => {
+  const progress = lifts[0]?.effect.getComputedTiming().progress ?? 1;
+  return raised.from + (raised.to - raised.from) * progress;
+};
+
 // Raises what the page pins to the bottom, which Safari keeps above its bar. Animations do it, because React reports
 // an attribute that something else changed.
-const lift = (page, from, to, duration) => {
-  for (const animation of lifts.values()) animation.cancel();
-  lifts.clear();
+const lift = (page, to, duration) => {
+  raised = { from: raisedNow(), to };
+  for (const animation of lifts) animation.cancel();
   const pinned = [...page.document.body.querySelectorAll('*')].flatMap((element) => {
     const style = page.getComputedStyle(element);
     if (style.position !== 'fixed' && style.position !== 'sticky') return [];
     const bottom = String(element.computedStyleMap().get('bottom'));
     return bottom === 'auto' ? [] : [{ element, bottom, shadow: runDown(element, style) }];
   });
-  for (const { element, bottom, shadow } of pinned) {
-    const frames = [from, to].map((by) => ({ bottom: `calc(${bottom} + ${by}px)`, ...shadow }));
-    lifts.set(element, element.animate(frames, { duration, easing: MOVE.easing, fill: 'forwards' }));
-  }
+  lifts = pinned.map(({ element, bottom, shadow }) => {
+    places.set(element, placeOf(element));
+    const frames = [raised.from, to].map((by) => ({ bottom: `calc(${bottom} + ${by}px)`, ...shadow }));
+    return element.animate(frames, { duration, easing: MOVE.easing, fill: 'forwards' });
+  });
 };
 
 const showBar = (small) => {
-  const from = hiddenBy(shrunk);
   shrunk = small;
   phone.classList.toggle('shrunk', small);
   const page = inside();
@@ -100,7 +127,7 @@ const showBar = (small) => {
   ownStyle.textContent = `:root { --phone-height: ${height}px; scrollbar-width: none }
     ::-webkit-scrollbar { display: none }
     html::after { content: ''; display: block; height: ${hiddenBy(false)}px }`;
-  lift(page, from, hiddenBy(small), duration);
+  lift(page, hiddenBy(small), duration);
   page.dispatchEvent(new page.Event('resize'));
 };
 
@@ -115,21 +142,21 @@ const followScroll = (page) => {
   }
 };
 
-const isDark = (color) => {
+const paint = (colors) => {
   const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
-  canvas.fillStyle = color;
-  canvas.fillRect(0, 0, 1, 1);
-  const [red, green, blue] = canvas.getImageData(0, 0, 1, 1).data;
-  return red * 0.299 + green * 0.587 + blue * 0.114 < 140;
+  for (const color of colors) {
+    canvas.fillStyle = color;
+    canvas.fillRect(0, 0, 1, 1);
+  }
+  return canvas.getImageData(0, 0, 1, 1).data;
 };
 
 const colorPhone = (page) => {
-  const painted = page && [page.document.body, page.document.documentElement]
-    .map((element) => page.getComputedStyle(element).backgroundColor)
-    .find((color) => !isClear(color));
-  const color = painted || data.background || '#fff';
-  phone.style.setProperty('--page', color);
-  phone.classList.toggle('dark', isDark(color));
+  const layers = page ? [page.document.documentElement, page.document.body] : [];
+  const colors = layers.map((element) => page.getComputedStyle(element).backgroundColor);
+  const [red, green, blue] = paint(['#fff', data.background || '#fff', ...colors]);
+  phone.style.setProperty('--page', `rgb(${red} ${green} ${blue})`);
+  phone.classList.toggle('dark', red * 0.299 + green * 0.587 + blue * 0.114 < 140);
 };
 
 const read = (page) => {
@@ -144,14 +171,13 @@ const readSoon = () => {
     if (!page || page.document !== seen) return;
     if (performance.now() < settlesAt) return readSoon();
     read(page);
-    lift(page, hiddenBy(shrunk), hiddenBy(shrunk), 0);
+    lift(page, hiddenBy(shrunk), 0);
   }, SETTLES_AFTER);
 };
 
 const setUp = (page) => {
   const { document: opened } = page;
   seen = opened;
-  home ??= page.location.href;
   turnedAt = page.scrollY;
   phone.classList.remove('apart');
   ownStyle = opened.createElement('style');
@@ -161,8 +187,8 @@ const setUp = (page) => {
   showBar(false);
   page.addEventListener('scroll', () => followScroll(page));
   opened.addEventListener('load', readSoon, true);
-  new page.MutationObserver(readSoon).observe(opened, {
-    attributeFilter: ['class', 'data-theme'], characterData: true, childList: true, subtree: true,
+  new page.MutationObserver((changes) => changes.filter(isNewPlace).length && readSoon()).observe(opened, {
+    attributeFilter: ['class', 'data-theme', 'style'], characterData: true, childList: true, subtree: true,
   });
 };
 
@@ -173,35 +199,41 @@ const look = () => {
 };
 setInterval(look, LOOKS_EVERY);
 
+// A spare entry in the pane's history, so Back steps through every kind of link and never leaves the phone. It waits for
+// a page to load, because a link followed before then replaces the entry it is on.
+const addSpare = () => {
+  hasSpare = true;
+  history.replaceState({ isSpare: true }, '');
+  history.pushState({ isSpare: false }, '');
+};
+addEventListener('popstate', ({ state }) => {
+  if (isGoingBack && state?.isSpare) history.forward();
+  isGoingBack = false;
+});
+
 frame.addEventListener('load', () => {
+  if (inside()?.location.href === 'about:blank') return;
+  if (!hasSpare) addSpare();
   if (inside()) {
     look();
     readSoon();
   } else {
-    if (!isOwnLoad) stepsAway += 1;
     phone.classList.add('apart');
     colorPhone(null);
     showBar(false);
   }
-  isOwnLoad = false;
 });
 
-const goHome = () => {
-  isOwnLoad = true;
-  frame.src = start;
-};
+const goHome = () => frame.contentWindow.location.replace(start);
 
 const actions = {
   back() {
-    const page = inside();
-    if (page ? page.location.href === home || history.length === entries : !stepsAway) return;
-    if (!page) stepsAway -= 1;
-    isOwnLoad = true;
+    if (!hasSpare) return;
+    isGoingBack = true;
     history.back();
   },
   start() {
     if (shrunk) return showBar(false);
-    stepsAway = 0;
     goHome();
   },
   reload() {

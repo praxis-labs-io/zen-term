@@ -35,7 +35,8 @@ for Safari's heights, the bar's movement and the page's color.
   as `/`, and open `http://localhost:<port>/phone/index.html`. Keep the folder out of commits, and delete it when the
   user is done.
 - **From any other folder**, set `src` to the full URL. The site shows at Safari's height with the bar open. The bar
-  does not shrink, and the page does not run under it. Set `background` to the site's color.
+  does not shrink, and the page does not run under it. Set `background` to the site's color. Reload opens `src` again,
+  because this page can't see where a link led.
 - **On another machine**, use the first way. A framed `localhost` address on another port loads from the user's own Mac.
 - A site that refuses to be framed shows nothing. Most sites on the web do. Use the first way for one you are building.
 
