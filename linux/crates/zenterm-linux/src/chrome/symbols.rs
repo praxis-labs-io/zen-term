@@ -139,6 +139,11 @@ pub fn mark(name: &str) -> Option<String> {
     brand.or_else(|| symbol(name).map(str::to_string))
 }
 
+/// The icon a tool float's toolbar button draws for its `icon:`, as `mark` reads it, else the standard tool icon.
+pub fn tool_mark(name: &str) -> String {
+    mark(name).unwrap_or_else(|| TOOL_ICON.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -154,6 +159,8 @@ mod tests {
         assert_eq!(mark("hammer").as_deref(), Some(TOOL_ICON));
         assert_eq!(mark("htop"), None);
         assert_eq!(mark(""), None);
+        assert_eq!(tool_mark("htop"), TOOL_ICON);
+        assert_eq!(tool_mark("cpu"), "zen-symbol-cpu-symbolic");
     }
 
     #[test]

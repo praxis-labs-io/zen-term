@@ -25,6 +25,8 @@ mod symbols;
 pub mod terminals;
 #[cfg(test)]
 mod tests;
+mod tool_float_view;
+pub mod tool_floats;
 mod window;
 pub mod workspace_order;
 pub use window::Window;

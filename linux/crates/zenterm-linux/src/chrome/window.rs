@@ -49,6 +49,14 @@ pub struct Window {
     pub kept: Option<Kept>,
     pub paths: XdgPaths,
     stack: gtk4::Stack,
+    pub(super) layer: gtk4::Overlay,
+    pub(super) backdrop: gtk4::Box,
+    pub(super) tool_cards: RefCell<HashMap<i64, super::tool_float_view::ToolCard>>,
+    pub(super) tool_rule: gtk4::Box,
+    pub(super) tool_bar: gtk4::Box,
+    pub(super) tool_buttons: RefCell<Vec<super::tool_float_view::ToolButton>>,
+    pub(super) built_floats: RefCell<Vec<zenterm_core::tool_float::ConfigFloat>>,
+    pub(super) scratch_dot: gtk4::Box,
     root: gtk4::Box,
     sidebar: gtk4::Box,
     pub(super) rail: gtk4::Box,
@@ -363,7 +371,9 @@ impl Window {
         stack.set_vhomogeneous(false);
         stack.set_hexpand(true);
         stack.set_vexpand(true);
-        body.append(&stack);
+        let layer = gtk4::Overlay::new();
+        layer.set_child(Some(&stack));
+        body.append(&layer);
         palette.mount(&frame, &stack);
         let tools = gtk4::Box::new(Horizontal, Spacing::S4);
         tools.add_css_class("bar");
@@ -377,6 +387,14 @@ impl Window {
             kept,
             paths,
             stack,
+            layer,
+            backdrop: gtk4::Box::new(Horizontal, 0),
+            tool_cards: RefCell::default(),
+            tool_rule: gtk4::Box::new(Horizontal, 0),
+            tool_bar: gtk4::Box::new(Horizontal, Spacing::S4),
+            tool_buttons: RefCell::default(),
+            built_floats: RefCell::default(),
+            scratch_dot: dot(),
             root,
             sidebar,
             rail,
@@ -426,6 +444,7 @@ impl Window {
                 ui.see()
             }
         });
+        super::tool_float_view::layer(&ui);
         ui.toolbar();
         palette::connect(&ui);
         ui.keys(&window);
@@ -529,7 +548,7 @@ impl Window {
             if shell.config.tab_bar_position == TabBarPosition::Top {
                 None
             } else {
-                Some(&self.stack)
+                Some(&self.layer)
             },
         );
     }
@@ -620,11 +639,21 @@ impl Window {
                 move |_| Some(slot.toggle_action()),
                 move |ui| ui.toggle(slot),
             );
-            self.tools.append(&toggle);
+            if slot == Slot::Scratch {
+                let holder = super::tool_float_view::with_live_dot(&toggle, &self.scratch_dot);
+                self.tools.append(&holder);
+            } else {
+                self.tools.append(&toggle);
+            }
             self.toggles.borrow_mut().push((Toggle::Slot(slot), toggle));
         }
+        self.tool_rule.add_css_class("rule");
+        self.tool_rule.set_valign(gtk4::Align::Center);
+        self.tools.append(&self.tool_rule);
+        self.tools.append(&self.tool_bar);
     }
     fn show_toggles(&self) {
+        self.show_tool_buttons();
         let shell = self.shell.borrow();
         let page = shell.page();
         let palette_open = self.palette.kind() == Some(Kind::Commands);
@@ -809,6 +838,7 @@ impl Window {
         let mut shell = self.shell.borrow_mut();
         shell.show_selected();
         shell.size_new_drawers();
+        shell.settle_tool_float();
         drop(shell);
         let s = self.shell.borrow();
         self.nav(&s);
@@ -828,6 +858,8 @@ impl Window {
         drop(views);
         self.host.rendered(&s);
         drop(s);
+        self.show_tool_cards();
+        self.build_tool_buttons();
         self.show_toggles();
         self.close_floats_under_closed_panes();
         let stale = match self.drag.get() {
@@ -1079,6 +1111,10 @@ impl Window {
             self.palette.entry().grab_focus();
             return;
         }
+        if let Some((_, widget)) = self.shown_tool() {
+            widget.grab_focus();
+            return;
+        }
         let s = self.shell.borrow();
         if let Some(cursor) = s.sidebar_cursor {
             let rows = self.rows.borrow();
@@ -1185,6 +1221,12 @@ impl Window {
             Effect::Reload => {
                 self.reload(true);
                 self.refresh()
+            }
+            Effect::ToolFloat(id) => self.toggle_tool(&id),
+            Effect::Host(action) if self.shown_tool().is_some() => {
+                if let Some((pane, widget)) = self.shown_tool() {
+                    self.host.action(pane, &widget, action)
+                }
             }
             Effect::Host(action) => {
                 let s = self.shell.borrow();

@@ -354,6 +354,15 @@ pub fn commands(shell: &Shell) -> Vec<Item> {
         for (title, action) in actions {
             items.push(command(keymap, title, category, action))
         }
+        if cmd == C::ToggleToolFloat {
+            for keyed in &shell.config.floats {
+                let float = &keyed.float;
+                let action = KeyAction::ToggleFloat(float.id.clone());
+                let mut item = command(keymap, float.title.clone(), category, action);
+                item.icon = Brand::of_tool_icon(&float.icon).or(item.icon);
+                items.push(item)
+            }
+        }
     }
     for (title, target) in [
         ("Toggle Pane Headers", Target::PaneHeaders),
@@ -1213,6 +1222,30 @@ mod tests {
         assert_eq!(keys(palette_row), "Ctrl+Shift+O");
         let rename = listed.iter().find(|i| i.title == "Rename Tab").unwrap();
         assert_eq!(rename.shortcut, None);
+    }
+
+    #[test]
+    fn each_tool_float_has_an_entry_with_its_shortcut_and_its_chip() {
+        let mut s = shell();
+        let text = "float = title:Lazygit command:lazygit key:ctrl+alt+g icon:git\n\
+                    float = title:Top command:btop key:ctrl+alt+t icon:htop";
+        let config = zenterm_core::config::GeneralConfig::parse(text, &s.config, "/home/d").config;
+        s.configure(config, zenterm_core::theme::TerminalTheme::zen_ink());
+        let items = commands(&s);
+        let entry = |title: &str| items.iter().find(|i| i.title == title).unwrap();
+        let git = entry("Lazygit");
+        assert_eq!(keys(git), "Ctrl+Alt+G");
+        assert_eq!(
+            git.target,
+            Target::Action(KeyAction::ToggleFloat("lazygit".into()))
+        );
+        assert_eq!(git.section, "Tools");
+        assert_eq!(git.icon.map(|b| b.name), Some("Git"));
+        assert_eq!(
+            entry("Top").icon,
+            entry("Scratch").icon,
+            "an unknown icon keeps the group's chip"
+        );
     }
 
     #[test]

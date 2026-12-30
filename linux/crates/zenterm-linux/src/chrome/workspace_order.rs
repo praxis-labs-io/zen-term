@@ -51,7 +51,7 @@ impl Section {
     }
 }
 
-/// Why a workspace did not open, in the Mac's words.
+/// Why a workspace did not open or a tool float did not show, in the Mac's words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refusal {
     pub title: String,

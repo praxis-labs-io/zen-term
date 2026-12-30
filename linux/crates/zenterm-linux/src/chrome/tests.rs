@@ -378,12 +378,10 @@ fn dispatch_routes_host_and_window_actions() {
     ] {
         assert_eq!(shortcut(&mut s, key), Effect::Window(cmd), "{key}")
     }
-    for action in [
-        Action::ToggleFloat("tool".into()),
-        Action::Command(C::ToggleSearch),
-    ] {
-        assert_eq!(s.dispatch(action.clone(), rect()), Effect::Host(action))
-    }
+    let tool = Action::ToggleFloat("tool".into());
+    assert_eq!(s.dispatch(tool, rect()), Effect::ToolFloat("tool".into()));
+    let search = Action::Command(C::ToggleSearch);
+    assert_eq!(s.dispatch(search.clone(), rect()), Effect::Host(search))
 }
 
 #[test]
