@@ -782,7 +782,7 @@ fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
     if let Some(icon) = item.icon {
         let badge = chip::new(IconBadgeSize::Small);
         chip::show(&badge, IconBadgeSize::Small, icon);
-        badge.set_margin_end(Spacing::S8);
+        badge.set_margin_end(Spacing::S6);
         content.append(&badge)
     }
     let line = gtk4::Box::new(gtk4::Orientation::Horizontal, Spacing::S6);
