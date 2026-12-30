@@ -9,6 +9,8 @@ use zenterm_core::{
 const GLYPH_BOX: i32 = 16;
 // `StateDot.diameter` on the Mac: the attention dot on a sidebar or header row.
 pub(super) const DOT: i32 = 6;
+// GTK asks the compositor for blur only under a backdrop-filter blur; the compositor's own settings decide its strength.
+const WINDOW_BLUR: i32 = 20;
 
 /// A window's stylesheet, installed on its display and scoped to the window's class.
 pub struct Style {
@@ -39,6 +41,11 @@ impl Style {
 
 pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> String {
     let shell = theme.frame.with_alpha(config.backdrop_alpha).css();
+    let blur = if config.backdrop_alpha < 1.0 {
+        format!("backdrop-filter:blur({WINDOW_BLUR}px);")
+    } else {
+        String::new()
+    };
     let pane = theme.background.with_alpha(config.background_alpha).css();
     let accent = theme.accent.hex();
     let on_accent = theme.on_accent.hex();
@@ -85,7 +92,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let dot_radius = Radius::capsule(f64::from(DOT));
     format!(
         r#"
-.{scope} {{background:{shell};color:{normal};font-size:{body}px;}}
+.{scope} {{background:{shell};{blur}color:{normal};font-size:{body}px;}}
 .{scope} .rail .section {{color:{subtle};font-size:{caption}px;font-weight:{label};}}
 .{scope} .rail .heading {{min-height:{control}px;padding-left:{inset}px;}}
 .{scope} .rail .heading.machine {{padding-top:{s4}px;margin-top:{s4}px;}}
@@ -212,6 +219,26 @@ fn the_shell_takes_the_backdrop_alpha_and_panes_the_background_alpha() {
     let pane = theme.background.with_alpha(0.5).css();
     assert!(css.contains(&format!(".zen {{background:{shell};")));
     assert!(css.contains(&format!(".pane {{background:{pane};")));
+}
+
+#[test]
+fn only_a_translucent_shell_asks_for_blur_behind_the_window() {
+    let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
+    let blurred = |backdrop_alpha| {
+        let config = GeneralConfig {
+            backdrop_alpha,
+            ..GeneralConfig::default()
+        };
+        stylesheet(&theme, &config, "zen")
+            .lines()
+            .filter(|l| l.contains("backdrop-filter:blur("))
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    };
+    let translucent = blurred(0.9);
+    assert_eq!(translucent.len(), 1);
+    assert!(translucent[0].starts_with(".zen {"), "{}", translucent[0]);
+    assert!(blurred(1.0).is_empty());
 }
 
 #[test]
