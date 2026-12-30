@@ -30,6 +30,10 @@ A Page is a view, not an owner. Its source might be temporary, a kept workspace 
 
 **Define a workspace explicitly. Associate new sessions by default.** A workspace has an owning machine, an opaque UUID, a display name and a set of configured folder roots. It needs no repository. One workspace can cover several repositories. Attached sessions belong to the owning machine in the first release. A remote result is a reference, not a copy or a remote session binding.
 
+### What the user sees
+
+Start with a shell. To create a workspace, confirm one home folder, prefilled from the session when possible. No root list, Git setup or matching options. Subfolders and linked worktrees need no setup. Offer **Add Folder to Workspace** for a second folder. Show the workspace name and let the user change it for a session or opt out. Ask for a choice only when the match is ambiguous.
+
 ### Resolve a new session once
 
 Use the starting folder on the owning machine, not the active pane after launch. Apply these rules in order:
@@ -103,9 +107,8 @@ Start observation for 2B now. After 1, run 2A and 2B in parallel. Git discovery 
 
 ## First review: decisions before tickets
 
-1. **Root management.** Where should people add roots, see why a session joined and override that choice?
-2. **Names in the UI.** Can a person distinguish opening a workspace, launching a recipe and resuming a session? Try a picker with two same-name sessions and one closed session before committing to labels.
-3. **Removal and retention.** Agree how to find retained files, how long private answers last and how a user clears them. Do not expose removal until recovery and authority revocation are specified together.
-4. **Checkout location.** Keep `~/.zenterm/worktrees` for this plan. The Sessions proposal for repository-local creation is a separate decision, not a prerequisite for workspace identity or recovery.
+1. **Names in the UI.** Can a person distinguish opening a workspace, launching a recipe and resuming a session? Try a picker with two same-name sessions and one closed session before committing to labels.
+2. **Removal and retention.** Agree how to find retained files, how long private answers last and how a user clears them. Do not expose removal until recovery and authority revocation are specified together.
+3. **Checkout location.** Keep `~/.zenterm/worktrees` for this plan. The Sessions proposal for repository-local creation is a separate decision, not a prerequisite for workspace identity or recovery.
 
 The first implementation should demonstrate one lasting relationship: configure a root, open a shell beneath it and a linked worktree elsewhere, restart and find both by workspace ID. A third session that opted out stays separate.
