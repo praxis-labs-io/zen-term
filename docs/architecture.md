@@ -130,7 +130,8 @@ keeping headers out of `Products/Debug/include/` so they do not collide with `Gh
 umbrella header) and `core/ZenTermCore/Sources/ZenTermCore/zenterm_core.swift`, using Rust
 from `mise.toml`. `bin/build-stamp` stamps it with `core/` sources, `mise.toml`, and
 `bin/build-zenterm-core`, and `bin/run`, `bin/check`, and `bin/release` refuse a missing or
-stale build.
+stale build. It also sets each file's time from its content, so a rebuild that leaves the
+bindings unchanged relinks the app instead of recompiling the Swift that imports them.
 
 **ZenTerm Server is built from the pinned `vendor/zen-server` submodule**
 (`bin/build-zenterm-server`) into the gitignored `Server/ZenTerm Server.app`, with Rust
