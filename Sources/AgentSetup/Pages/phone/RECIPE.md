@@ -36,6 +36,7 @@ for Safari's heights, the bar's movement and the page's color.
   user is done.
 - **From any other folder**, set `src` to the full URL. The site shows at Safari's height with the bar open. The bar
   does not shrink, and the page does not run under it. Set `background` to the site's color.
+- **On another machine**, use the first way. A framed `localhost` address on another port loads from the user's own Mac.
 - A site that refuses to be framed shows nothing. Most sites on the web do. Use the first way for one you are building.
 
 ## What it gives a page
@@ -46,8 +47,10 @@ for Safari's heights, the bar's movement and the page's color.
 | `svh` | 714 | 714 |
 | `vh` and `lvh` | 754 | 754 |
 
-- An element pinned to the bottom stays above the bar, and a full-width one runs its color down behind it.
-- Media queries on height, and heights a script writes in `vh`, still see 812.
+- An element fixed or stuck to the bottom stays above the bar, and a full-width fixed one runs its color down behind it.
+- The page's end scrolls clear of the bar.
+- These still see 812: media queries on height, `vh` in a `style` attribute, and a stylesheet from another address. Put
+  a screen's own heights in a stylesheet.
 
 ## Check the page inside
 

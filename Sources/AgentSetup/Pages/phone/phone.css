@@ -4,7 +4,7 @@ body { margin: 0; padding: 0; overflow: hidden; background: var(--zen-background
   --move: .42s cubic-bezier(.22, 1.12, .36, 1);
   position: absolute; top: 50%; left: 50%; box-sizing: border-box; width: 438px; height: 910px; padding: 18px;
   border-radius: 80px; background: #000; translate: -50% -50%;
-  scale: min(1, calc((100dvh - 32px) / 910px), calc((100vw - 32px) / 446px));
+  scale: min(1, tan(atan2(100dvh - 32px, 910px)), tan(atan2(100vw - 32px, 446px)));
   box-shadow: inset 0 0 0 1.5px #1b1c1f, inset 0 0 0 5px #6d7078, inset 0 0 0 6px #2b2c30, 0 30px 70px rgb(0 0 0 / .4);
   font-family: -apple-system, system-ui, sans-serif;
 }
@@ -49,6 +49,6 @@ iframe { display: block; width: 402px; height: 812px; border: 0; }
 .shrunk .address { width: 126px; height: 30px; translate: 0 20px; }
 .shrunk .address svg { opacity: 0; }
 .shrunk .address > :not(.domain) { position: absolute; pointer-events: none; }
-.shrunk .domain { max-width: 110px; margin: 0 auto; scale: .82; }
+.shrunk .screen button.domain { max-width: 110px; margin: 0 auto; scale: .82; }
 .home { position: absolute; bottom: 8px; left: 50%; width: 144px; height: 5px; margin-left: -72px; border-radius: 3px; background: var(--ink); opacity: .85; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .phone { --move: 0s; } }

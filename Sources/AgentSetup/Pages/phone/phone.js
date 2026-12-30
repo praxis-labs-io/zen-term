@@ -6,116 +6,113 @@ const SHRUNK = 754;
 const UNDER_STATUS = 812;
 // How far a scroll goes one way before the bar follows it.
 const FOLLOWS_AFTER = 8;
-// How long a page that is still adding elements gets before its new pinned ones are lifted, in milliseconds.
+// How often to look for a new page in the frame, and how long one that changes gets before it is read again.
+const LOOKS_EVERY = 50;
 const SETTLES_AFTER = 150;
-
-const MOVES = 'cubic-bezier(.22, 1.12, .36, 1)';
+const MOVE = { ms: 420, easing: 'cubic-bezier(.22, 1.12, .36, 1)' };
 const isStill = matchMedia('(prefers-reduced-motion: reduce)');
 
 const phone = document.querySelector('.phone');
 const frame = document.querySelector('iframe');
 const data = await (await fetch('data.json', { cache: 'no-store' })).json();
 const start = new URL(data.src, location.href).href;
-const pinned = new WeakMap();
-let ownStyle;
+const entries = history.length;
+const lifts = new Map();
 let shrunk = false;
-let loads = 0;
+let seen;
+let home;
+let ownStyle;
+let turnedAt = 0;
+let settlesAt = 0;
+let waiting;
+let stepsAway = 0;
+let isOwnLoad = true;
 
-const inside = () => {
-  try {
-    return frame.contentWindow.document && frame.contentWindow;
-  } catch {
-    return null;
-  }
-};
+// The page in the frame, or null for one from another address, which a browser lets nothing look inside.
+const inside = () => frame.contentDocument && frame.contentWindow;
 
-const inPixels = (value) => value.replace(/([\d.]+)([sld]?)vh\b/g, (_, count, unit) => {
+const inPixels = (css) => css.replace(/(-?[\d.]+)([sld]?)vh\b/g, (_, count, unit) => {
   if (unit === 'd') return `calc(${count} * var(--phone-height, ${OPEN}px) / 100)`;
   return `calc(${count} * ${(unit === 's' ? OPEN : SHRUNK) / 100}px)`;
 });
 
-const setHeights = (rules) => {
-  for (const rule of rules) {
-    if (rule.cssRules) setHeights(rule.cssRules);
-    if (!rule.style) continue;
-    for (const name of [...rule.style]) {
-      const value = rule.style.getPropertyValue(name);
-      if (/vh\b/.test(value)) rule.style.setProperty(name, inPixels(value), rule.style.getPropertyPriority(name));
-    }
-  }
-};
-
 // A stylesheet from another address refuses to be read, and keeps its own heights.
-const readRules = (sheet) => {
+const rulesOf = (sheet) => {
   try {
-    return sheet.cssRules;
+    return sheet?.cssRules ?? [];
   } catch {
     return [];
   }
 };
 
-const setHeightsAsAdded = (page) => new page.MutationObserver((changes) => {
-  for (const node of changes.flatMap((change) => [...change.addedNodes])) {
-    if (node.matches?.('style')) setHeights(readRules(node.sheet));
-    if (node.matches?.('link[rel=stylesheet]')) node.addEventListener('load', () => setHeights(readRules(node.sheet)));
-  }
-}).observe(page.document.head, { childList: true });
-
-const isClear = (color) => /^(transparent|rgba\(.*, 0\))$/.test(color);
-
-// Safari keeps what a page pins to the bottom above its bar, and runs a full-width one's color down behind it.
-// Animations move them, because React reports an attribute that something else changed.
-const liftPinned = (page, duration, isNewOnly = false) => {
-  const translate = `0 ${(shrunk ? SHRUNK : OPEN) - UNDER_STATUS}px`;
-  for (const element of page.document.body.querySelectorAll('*')) {
-    if (pinned.has(element)) {
-      if (isNewOnly) continue;
-    } else {
-      const style = page.getComputedStyle(element);
-      if (style.position !== 'fixed') continue;
-      const box = element.getBoundingClientRect();
-      if (!box.height || box.top <= 0 || box.bottom < OPEN) continue;
-      const runsDown = box.width >= frame.clientWidth && !isClear(style.backgroundColor);
-      pinned.set(element, runsDown ? { boxShadow: `0 ${UNDER_STATUS - OPEN}px 0 0 ${style.backgroundColor}` } : {});
+const setHeights = (rules) => {
+  for (const rule of rules) {
+    setHeights(rule.styleSheet ? rulesOf(rule.styleSheet) : rule.cssRules ?? []);
+    if (!rule.style) continue;
+    if (/\dvh|\d[sld]vh/.test(rule.style.cssText)) rule.style.cssText = inPixels(rule.style.cssText);
+    if (!/(^|,)\s*(html|:root)\b/.test(rule.selectorText ?? '')) continue;
+    for (const name of ['height', 'min-height']) {
+      const [, share] = /^([\d.]+)%$/.exec(rule.style.getPropertyValue(name)) ?? [];
+      if (share) rule.style.setProperty(name, `${(share * OPEN) / 100}px`, rule.style.getPropertyPriority(name));
     }
-    element.animate({ translate, ...pinned.get(element) }, { duration, easing: MOVES, fill: 'forwards' });
   }
 };
 
-const liftPinnedAsAdded = (page) => {
-  let waiting;
-  new page.MutationObserver(() => {
-    clearTimeout(waiting);
-    waiting = setTimeout(() => liftPinned(page, 0, true), SETTLES_AFTER);
-  }).observe(page.document.body, { childList: true, subtree: true });
+const isClear = (color) => /^(transparent|rgba\(.*, 0\))$/.test(color);
+const hiddenBy = (small) => UNDER_STATUS - (small ? SHRUNK : OPEN);
+
+// Safari runs a full-width element's color down behind the bar.
+const runDown = (element, style) => {
+  const box = element.getBoundingClientRect();
+  const touches = style.position === 'fixed' && box.width >= frame.clientWidth && box.bottom >= UNDER_STATUS;
+  if (!touches || isClear(style.backgroundColor)) return {};
+  const down = `0 ${hiddenBy(false)}px 0 0 ${style.backgroundColor}`;
+  return { boxShadow: style.boxShadow === 'none' ? down : `${style.boxShadow}, ${down}` };
+};
+
+// Raises what the page pins to the bottom, which Safari keeps above its bar. Animations do it, because React reports
+// an attribute that something else changed.
+const lift = (page, from, to, duration) => {
+  for (const animation of lifts.values()) animation.cancel();
+  lifts.clear();
+  const pinned = [...page.document.body.querySelectorAll('*')].flatMap((element) => {
+    const style = page.getComputedStyle(element);
+    if (style.position !== 'fixed' && style.position !== 'sticky') return [];
+    const bottom = String(element.computedStyleMap().get('bottom'));
+    return bottom === 'auto' ? [] : [{ element, bottom, shadow: runDown(element, style) }];
+  });
+  for (const { element, bottom, shadow } of pinned) {
+    const frames = [from, to].map((by) => ({ bottom: `calc(${bottom} + ${by}px)`, ...shadow }));
+    lifts.set(element, element.animate(frames, { duration, easing: MOVE.easing, fill: 'forwards' }));
+  }
 };
 
 const showBar = (small) => {
+  const from = hiddenBy(shrunk);
   shrunk = small;
   phone.classList.toggle('shrunk', small);
   const page = inside();
   if (!page) return;
   const height = small ? SHRUNK : OPEN;
+  const duration = isStill.matches ? 0 : MOVE.ms;
+  settlesAt = performance.now() + duration;
   Object.defineProperty(page, 'innerHeight', { configurable: true, value: height });
   ownStyle.textContent = `:root { --phone-height: ${height}px; scrollbar-width: none }
-    ::-webkit-scrollbar { display: none }`;
-  liftPinned(page, isStill.matches ? 0 : 420);
+    ::-webkit-scrollbar { display: none }
+    html::after { content: ''; display: block; height: ${hiddenBy(false)}px }`;
+  lift(page, from, hiddenBy(small), duration);
   page.dispatchEvent(new page.Event('resize'));
 };
 
 const followScroll = (page) => {
-  let turnedAt = page.scrollY;
-  let isDown = false;
-  page.addEventListener('scroll', () => {
-    const moved = page.scrollY - turnedAt;
-    if ((moved > 0) === isDown || page.scrollY <= 0) turnedAt = page.scrollY;
-    if (page.scrollY <= 0) isDown = false;
-    else if (Math.abs(moved) > FOLLOWS_AFTER) {
-      isDown = moved > 0;
-      turnedAt = page.scrollY;
-    }
-    if (isDown !== shrunk) showBar(isDown);
-  });
+  const y = page.scrollY;
+  if (y <= 0 || (shrunk ? y >= turnedAt : y <= turnedAt)) {
+    turnedAt = y;
+    if (y <= 0 && shrunk) showBar(false);
+  } else if (Math.abs(y - turnedAt) > FOLLOWS_AFTER) {
+    turnedAt = y;
+    showBar(!shrunk);
+  }
 };
 
 const isDark = (color) => {
@@ -135,37 +132,82 @@ const colorPhone = (page) => {
   phone.classList.toggle('dark', isDark(color));
 };
 
-frame.addEventListener('load', () => {
-  loads += 1;
-  const page = inside();
-  phone.classList.toggle('apart', !page);
+const read = (page) => {
+  setHeights([...page.document.styleSheets, ...page.document.adoptedStyleSheets].flatMap((sheet) => [...rulesOf(sheet)]));
   colorPhone(page);
-  if (page) {
-    ownStyle = page.document.createElement('style');
-    page.document.head.append(ownStyle);
-    Object.defineProperty(page.document.documentElement, 'clientHeight', { configurable: true, value: OPEN });
-    for (const sheet of page.document.styleSheets) setHeights(readRules(sheet));
-    setHeightsAsAdded(page);
-    liftPinnedAsAdded(page);
-    followScroll(page);
-  }
+};
+
+const readSoon = () => {
+  waiting ??= setTimeout(() => {
+    waiting = undefined;
+    const page = inside();
+    if (!page || page.document !== seen) return;
+    if (performance.now() < settlesAt) return readSoon();
+    read(page);
+    lift(page, hiddenBy(shrunk), hiddenBy(shrunk), 0);
+  }, SETTLES_AFTER);
+};
+
+const setUp = (page) => {
+  const { document: opened } = page;
+  seen = opened;
+  home ??= page.location.href;
+  turnedAt = page.scrollY;
+  phone.classList.remove('apart');
+  ownStyle = opened.createElement('style');
+  opened.head.append(ownStyle);
+  Object.defineProperty(opened.documentElement, 'clientHeight', { configurable: true, value: OPEN });
+  read(page);
   showBar(false);
+  page.addEventListener('scroll', () => followScroll(page));
+  opened.addEventListener('load', readSoon, true);
+  new page.MutationObserver(readSoon).observe(opened, {
+    attributeFilter: ['class', 'data-theme'], characterData: true, childList: true, subtree: true,
+  });
+};
+
+const look = () => {
+  const page = inside();
+  if (!page || page.document === seen || page.location.href === 'about:blank') return;
+  if (page.document.readyState !== 'loading') setUp(page);
+};
+setInterval(look, LOOKS_EVERY);
+
+frame.addEventListener('load', () => {
+  if (inside()) {
+    look();
+    readSoon();
+  } else {
+    if (!isOwnLoad) stepsAway += 1;
+    phone.classList.add('apart');
+    colorPhone(null);
+    showBar(false);
+  }
+  isOwnLoad = false;
 });
+
+const goHome = () => {
+  isOwnLoad = true;
+  frame.src = start;
+};
 
 const actions = {
   back() {
     const page = inside();
-    if (page ? page.location.href === start : loads < 2) return;
+    if (page ? page.location.href === home || history.length === entries : !stepsAway) return;
+    if (!page) stepsAway -= 1;
+    isOwnLoad = true;
     history.back();
   },
   start() {
-    if (shrunk) showBar(false);
-    else frame.src = start;
+    if (shrunk) return showBar(false);
+    stepsAway = 0;
+    goHome();
   },
   reload() {
     const page = inside();
     if (page) page.location.reload();
-    else frame.src = start;
+    else goHome();
   },
 };
 for (const button of document.querySelectorAll('[data-do]')) {
@@ -175,4 +217,4 @@ for (const button of document.querySelectorAll('[data-do]')) {
 document.title = data.title;
 document.querySelector('.domain').textContent = data.address;
 colorPhone(null);
-frame.src = start;
+goHome();
