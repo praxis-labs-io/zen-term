@@ -9,6 +9,8 @@ use zenterm_core::{
 const GLYPH_BOX: i32 = 16;
 // The attention dot on a sidebar or header row.
 const DOT: i32 = 8;
+// GTK asks the compositor for blur only under a backdrop-filter blur; the compositor's own settings decide its strength.
+const WINDOW_BLUR: i32 = 20;
 
 /// A window's stylesheet, installed on its display and scoped to the window's class.
 pub struct Style {
@@ -74,7 +76,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let dot_radius = Radius::capsule(f64::from(DOT));
     format!(
         r#"
-.{scope} {{background:{shell};color:{normal};font-size:{body}px;}}
+.{scope} {{background:{shell};backdrop-filter:blur({WINDOW_BLUR}px);color:{normal};font-size:{body}px;}}
 .{scope} .rail .section {{color:{muted};font-size:{caption}px;font-weight:{label};padding:0 {s8}px;}}
 .{scope} .rail .machine {{padding-top:{s8}px;}}
 .{scope} .rail .count {{color:{faint};font-size:{caption}px;}}
@@ -178,6 +180,18 @@ fn the_shell_takes_the_backdrop_alpha_and_panes_the_background_alpha() {
     let pane = theme.background.with_alpha(0.5).css();
     assert!(css.contains(&format!(".zen {{background:{shell};")));
     assert!(css.contains(&format!(".pane {{background:{pane};")));
+}
+
+#[test]
+fn only_the_shell_asks_for_blur_behind_the_window() {
+    for (_, css) in sheets() {
+        let blurred: Vec<&str> = css
+            .lines()
+            .filter(|l| l.contains("backdrop-filter:blur("))
+            .collect();
+        assert_eq!(blurred.len(), 1);
+        assert!(blurred[0].starts_with(".zen {"), "{}", blurred[0]);
+    }
 }
 
 #[test]
