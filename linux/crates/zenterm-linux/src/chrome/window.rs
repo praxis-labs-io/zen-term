@@ -8,7 +8,7 @@ use super::{
     names::Names,
     notify::{DesktopNotifier, Notice, NotificationSink, Recorder},
     palette::{self, Kind, Palette},
-    pane_view::{self, PaneHost, Preview},
+    pane_view::{PaneHost, Preview},
     sidebar::{self, AgentRow, Key, MachineFilter},
     split_view::{self, SplitView},
     state::{Effect, Shell, Slot},
@@ -26,10 +26,10 @@ use std::{
     collections::HashMap,
     rc::Rc,
 };
-use zenterm_core::tokens::{ControlWidth, Height, Spacing, WindowMetrics};
+use zenterm_core::tokens::{ControlWidth, Height, IconBadgeSize, Spacing, WindowMetrics};
 use zenterm_core::{
     commands::CommandId as C,
-    config::TabBarPosition,
+    config::{GeneralConfig, TabBarPosition},
     keymap::{KeyAction as Action, KeyChord, Modifiers},
     layout::LayoutDocument,
     panes::PaneRect,
@@ -60,6 +60,8 @@ pub struct Window {
     pub(super) agent_rows: RefCell<Vec<gtk4::Button>>,
     pub(super) tiles: RefCell<Vec<gtk4::Button>>,
     chips: RefCell<Vec<(i64, gtk4::Image)>>,
+    config_watch: RefCell<Option<gtk4::gio::FileMonitor>>,
+    saved: RefCell<Option<(GeneralConfig, TerminalTheme)>>,
     tab_names: RefCell<Vec<(i64, gtk4::Button, gtk4::Label)>>,
     pub(super) row_names: RefCell<Vec<(usize, gtk4::Button, gtk4::Label)>>,
     pub(super) rows: RefCell<Vec<gtk4::Button>>,
@@ -116,8 +118,8 @@ pub(super) fn paint(dot: &gtk4::Box, state: AgentState) {
     dot.set_visible(state.role().is_some())
 }
 fn chip(button: &gtk4::Button, text: &str) -> (gtk4::Image, gtk4::Label, gtk4::Box) {
-    let row = gtk4::Box::new(Horizontal, Spacing::S6);
-    let mark = pane_view::mark();
+    let row = gtk4::Box::new(Horizontal, Spacing::S4);
+    let mark = super::chip::new(IconBadgeSize::Small);
     row.append(&mark);
     let label = gtk4::Label::new(Some(text));
     label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
@@ -375,6 +377,8 @@ impl Window {
             agent_rows: RefCell::default(),
             tiles: RefCell::default(),
             chips: RefCell::default(),
+            config_watch: RefCell::default(),
+            saved: RefCell::default(),
             tab_names: RefCell::default(),
             row_names: RefCell::default(),
             rows: RefCell::default(),
@@ -413,7 +417,8 @@ impl Window {
         ui.toolbar();
         palette::connect(&ui);
         ui.keys(&window);
-        ui.reload();
+        ui.watch_config();
+        ui.reload(true);
         ui.render()?;
         window.present();
         ui.grab();
@@ -452,12 +457,43 @@ impl Window {
     pub(super) fn window(&self) -> gtk4::ApplicationWindow {
         self.window.upgrade().unwrap()
     }
-    fn reload(&self) {
-        match store::settings(&self.paths) {
-            Ok((config, theme)) => self.shell.borrow_mut().configure(config, theme),
-            Err(e) => eprintln!("Config: {e}"),
+    // The Mac applies a config when Settings saves it; with no Settings here, saving the file is that save.
+    fn watch_config(self: &Rc<Self>) {
+        use gtk4::gio::{self, prelude::FileExt};
+        let folder = gio::File::for_path(&self.paths.config);
+        let flags = gio::FileMonitorFlags::WATCH_MOVES;
+        let monitor = match folder.monitor_directory(flags, gio::Cancellable::NONE) {
+            Ok(monitor) => monitor,
+            Err(e) => return eprintln!("Config watch: {e}"),
         };
-        self.style()
+        let weak = Rc::downgrade(self);
+        monitor.connect_changed(move |_, file, other, event| {
+            let Some(ui) = weak.upgrade() else { return };
+            let (file, other) = (file.path(), other.and_then(|o| o.path()));
+            let Some(file) = file else { return };
+            if store::saves_config(&ui.paths, event, &file, other.as_deref()) && ui.reload(false) {
+                ui.refresh()
+            }
+        });
+        self.config_watch.replace(Some(monitor));
+    }
+    // Like the Mac's `AppConfig.reload(force:)`, a save that leaves the file's settings as they were applies nothing.
+    fn reload(&self, force: bool) -> bool {
+        let settings = match store::settings(&self.paths) {
+            Ok(settings) => settings,
+            Err(e) => {
+                eprintln!("Config: {e}");
+                return false;
+            }
+        };
+        if !force && self.saved.borrow().as_ref() == Some(&settings) {
+            return false;
+        }
+        self.saved.replace(Some(settings.clone()));
+        let (config, theme) = settings;
+        self.shell.borrow_mut().configure(config, theme);
+        self.style();
+        true
     }
     fn style(&self) {
         let shell = self.shell.borrow();
@@ -736,6 +772,7 @@ impl Window {
                 tab.add_css_class("current")
             }
             tab.set_widget_name(&id.to_string());
+            tab.add_css_class("tab");
             let (mark, label, dot) = chip(&tab, &name);
             chips.push((id, mark));
             tab_names.push((id, tab.clone(), label));
@@ -859,13 +896,26 @@ impl Window {
         let attention = self.attention.borrow();
         let agent = |pane: i64| attention.report(pane).map(|report| report.app.as_str());
         for pane in views.values().flat_map(|view| view.panes.values()) {
-            pane_view::show_brand(&pane.mark, pane.brand(agent(pane.id)))
+            super::chip::show(&pane.mark, IconBadgeSize::Small, pane.brand(agent(pane.id)))
         }
+        let reports = self.terminals.borrow();
         for (tab, mark) in self.chips.borrow().iter() {
-            let focus = shell.space().pages.get(tab).map(|page| page.focus);
-            let pane = focus.and_then(|pane| views.get(tab)?.panes.get(&pane));
-            let brand = pane.map(|pane| pane.brand(agent(pane.id)));
-            pane_view::show_brand(mark, brand.unwrap_or(super::brand::SHELL))
+            let Some(page) = shell.space().pages.get(tab) else {
+                continue;
+            };
+            let focus = page.focus;
+            let brand = match views.get(tab).and_then(|view| view.panes.get(&focus)) {
+                Some(pane) => pane.brand(agent(focus)),
+                None => {
+                    let address = page
+                        .terminals
+                        .get(&focus)
+                        .and_then(|t| t.terminal.as_deref());
+                    let title = address.and_then(|a| Some(reports.get(a)?.title.as_str()));
+                    super::brand::Brand::of_pane(agent(focus), title.unwrap_or_default())
+                }
+            };
+            super::chip::show(mark, IconBadgeSize::Small, brand)
         }
     }
     /// The brand the pane `pane` shows for an agent that reports as `app`.
@@ -967,6 +1017,7 @@ impl Window {
             }
         });
         drop(shell);
+        self.brands();
         self.list_agents()
     }
     // A pane that appears for a terminal that already reported, as another machine's do at launch, starts from it.
@@ -1101,7 +1152,7 @@ impl Window {
                 body: refusal.message,
             }),
             Effect::Reload => {
-                self.reload();
+                self.reload(true);
                 self.refresh()
             }
             Effect::Host(action) => {

@@ -1621,3 +1621,48 @@ fn a_display_name_set_or_cleared_on_a_floats_machine_closes_no_float_and_an_exit
         [float]
     );
 }
+
+#[test]
+fn a_write_or_an_editors_rename_over_the_config_saves_it() {
+    use gtk4::gio::FileMonitorEvent as E;
+    let paths = XdgPaths::resolve(|_| None, std::path::Path::new("/home/ada"), 1);
+    let config = paths.config_file();
+    let swap = paths.config.join(".config.swp");
+    let saves = |event, file: &std::path::Path, other: Option<&std::path::Path>| {
+        super::store::saves_config(&paths, event, file, other)
+    };
+    assert!(saves(E::ChangesDoneHint, &config, None));
+    assert!(saves(E::MovedIn, &config, None));
+    assert!(saves(E::Renamed, &swap, Some(&config)));
+    assert!(!saves(E::Created, &config, None));
+    assert!(!saves(E::Deleted, &config, None));
+    assert!(!saves(E::MovedOut, &config, None));
+    assert!(!saves(
+        E::Renamed,
+        &config,
+        Some(&config.with_extension("bak"))
+    ));
+    assert!(!saves(E::Changed, &config, None));
+    assert!(!saves(E::ChangesDoneHint, &swap, None));
+    assert!(!saves(
+        E::Renamed,
+        &config.with_extension("bak"),
+        Some(&swap)
+    ));
+}
+
+#[test]
+fn a_saved_icon_style_reaches_the_shell() {
+    let mut s = shell();
+    let dir = gtk4::glib::mkdtemp(std::env::temp_dir().join("zen-config-XXXXXX")).unwrap();
+    let paths = XdgPaths::resolve(|_| None, &dir, 1);
+    fs::create_dir_all(&paths.config).unwrap();
+    fs::write(paths.config_file(), "icon-style = neutral\n").unwrap();
+    let (cfg, theme) = settings(&paths).unwrap();
+    s.configure(cfg, theme);
+    assert_eq!(
+        s.config.icon_style,
+        zenterm_core::config::IconStyle::Neutral
+    );
+    fs::remove_dir_all(&dir).unwrap();
+}

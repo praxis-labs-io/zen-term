@@ -1,8 +1,8 @@
 // Draws the sidebar: the machine tiles, the workspace rows and the Agents list.
 
 use super::{
+    brand, chip,
     css::IconButtonSize,
-    pane_view,
     sidebar::{self, AgentRow, MachineFilter},
     state::{Effect, Shell},
     window::{Scope, Window, button, clear, dot, icon_button, paint, scroll},
@@ -13,7 +13,11 @@ use gtk4::{
     prelude::*,
 };
 use std::rc::Rc;
-use zenterm_core::{commands::CommandId as C, keymap::KeyAction as Action, tokens::Spacing};
+use zenterm_core::{
+    commands::CommandId as C,
+    keymap::KeyAction as Action,
+    tokens::{IconBadgeSize, Spacing},
+};
 
 // The width one level of helper sits in from the agent that started it.
 const HELPER_INDENT: i32 = Spacing::S20;
@@ -115,7 +119,9 @@ impl Window {
                 });
                 row.add_css_class("row");
                 let content = gtk4::Box::new(Horizontal, Spacing::S8);
-                content.append(&gtk4::Image::from_icon_name("zen-folder-symbolic"));
+                let badge = chip::new(IconBadgeSize::Small);
+                chip::show(&badge, IconBadgeSize::Small, brand::WORKSPACE);
+                content.append(&badge);
                 let label = caption(&name);
                 content.append(&label);
                 row_names.push((i, row.clone(), label));
@@ -225,8 +231,8 @@ impl Window {
             row.add_css_class("agent");
             let content = gtk4::Box::new(Horizontal, Spacing::S8);
             content.set_margin_start(HELPER_INDENT * agent.level as i32);
-            let mark = pane_view::mark();
-            pane_view::show_brand(&mark, brand);
+            let mark = chip::new(IconBadgeSize::Small);
+            chip::show(&mark, IconBadgeSize::Small, brand);
             mark.set_valign(gtk4::Align::Start);
             content.append(&mark);
             let text = gtk4::Box::new(Vertical, 0);

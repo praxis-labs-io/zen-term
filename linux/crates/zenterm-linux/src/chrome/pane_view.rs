@@ -1,6 +1,7 @@
 use super::{
     attention::Update,
-    brand::{self, Brand},
+    brand::Brand,
+    chip,
     css::IconButtonSize,
     dnd::{self, Payload},
     state::{Page, Shell, Slot},
@@ -9,7 +10,10 @@ use super::{
 use gtk4::{Orientation::Horizontal, Orientation::Vertical, prelude::*};
 use std::rc::Rc;
 use zenterm_core::{
-    commands::CommandId as C, keymap::KeyAction, layout::Terminal, tokens::Spacing,
+    commands::CommandId as C,
+    keymap::KeyAction,
+    layout::Terminal,
+    tokens::{IconBadgeSize, Spacing},
 };
 use zenterm_ghostty::{Event, GhosttyWidget};
 
@@ -119,19 +123,6 @@ pub fn close_tip(page: &Page, id: i64) -> Tip {
     }
 }
 
-/// An image for a brand's mark, at the size of the text beside it.
-pub fn mark() -> gtk4::Image {
-    let image = gtk4::Image::from_icon_name(&brand::SHELL.icon());
-    image.add_css_class("mark");
-    image
-}
-pub fn show_brand(image: &gtk4::Image, brand: Brand) {
-    let icon = brand.icon();
-    if image.icon_name().as_deref() != Some(icon.as_str()) {
-        image.set_icon_name(Some(&icon));
-        image.set_tooltip_text(Some(brand.name))
-    }
-}
 impl PaneView {
     pub fn new(ui: &Rc<Window>, page: &Page, id: i64) -> Result<Self, String> {
         let terminal = &page.terminals[&id];
@@ -142,7 +133,7 @@ impl PaneView {
         let header = gtk4::Box::new(Horizontal, Spacing::S8);
         header.add_css_class("header");
         dnd::source(ui, &header, Payload::Pane(id));
-        let mark = mark();
+        let mark = chip::new(IconBadgeSize::Small);
         header.append(&mark);
         let dot = dot();
         let title = gtk4::Label::new(Some("Terminal"));
