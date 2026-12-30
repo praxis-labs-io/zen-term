@@ -3,6 +3,7 @@ use super::{
     css::{self, IconButtonSize},
     dnd::{self, Payload},
     floats::LineageKeys,
+    identity::{self, Running},
     keycap,
     lineage::LiveAgents,
     names::Names,
@@ -11,7 +12,7 @@ use super::{
     pane_view::{PaneHost, Preview},
     sidebar::{self, AgentRow, Key, MachineFilter},
     split_view::{self, SplitView},
-    state::{Effect, Shell, Slot},
+    state::{Effect, Page, Shell, Slot},
     store::{self, LayoutStore, LocalStore},
     terminals::{self, Fact, Status, TerminalReports},
 };
@@ -275,6 +276,16 @@ pub(super) fn scroll(child: &gtk4::Box, horizontal: bool) -> gtk4::ScrolledWindo
         .hscrollbar_policy(if horizontal { Automatic } else { Never })
         .vscrollbar_policy(if horizontal { Never } else { Automatic })
         .build()
+}
+
+// What runs in `pane` of `page`, by its terminal's last report and the agent `agent` that reports in it.
+fn running(page: &Page, pane: i64, agent: Option<&str>, reports: &TerminalReports) -> Running {
+    let address = page
+        .terminals
+        .get(&pane)
+        .and_then(|t| t.terminal.as_deref());
+    let front = address.and_then(|address| reports.get(address)?.foreground.as_ref());
+    identity::running(agent, front)
 }
 
 impl Window {
@@ -876,6 +887,8 @@ impl Window {
             self.end_drag()
         }
         self.adopt_kept_statuses();
+        self.follow_folders();
+        self.brands();
         self.see();
         Ok(())
     }
@@ -958,42 +971,48 @@ impl Window {
         self.brands();
         self.list_agents()
     }
-    /// Shows each pane's brand in its header, and each tab's focused pane's in its chip.
+    /// Shows what runs in each pane and where in its header, and what runs in each tab's focused pane in its chip.
     pub(super) fn brands(&self) {
         let (Ok(shell), Ok(views)) = (self.shell.try_borrow(), self.views.try_borrow()) else {
             return;
         };
-        let attention = self.attention.borrow();
+        let (attention, reports) = (self.attention.borrow(), self.terminals.borrow());
         let agent = |pane: i64| attention.report(pane).map(|report| report.app.as_str());
-        for pane in views.values().flat_map(|view| view.panes.values()) {
-            super::chip::show(&pane.mark, IconBadgeSize::Small, pane.brand(agent(pane.id)))
+        for space in &shell.spaces {
+            let home = shell.home(space.machine.as_ref().map(|m| m.id.as_str()));
+            for (tab, page) in &space.pages {
+                let Some(view) = views.get(tab) else {
+                    continue;
+                };
+                for pane in view.panes.values() {
+                    let Some(terminal) = page.terminals.get(&pane.id) else {
+                        continue;
+                    };
+                    let shown = running(page, pane.id, agent(pane.id), &reports);
+                    let named = terminal.record.as_ref().and_then(|r| r.name.as_deref());
+                    pane.show(
+                        &shown,
+                        &identity::header(named, &shown, terminal.cwd.as_deref(), home.as_deref()),
+                    )
+                }
+            }
         }
-        let reports = self.terminals.borrow();
         for (tab, mark) in self.chips.borrow().iter() {
             let Some(page) = shell.space().pages.get(tab) else {
                 continue;
             };
-            let focus = page.focus;
-            let brand = match views.get(tab).and_then(|view| view.panes.get(&focus)) {
-                Some(pane) => pane.brand(agent(focus)),
-                None => {
-                    let address = page
-                        .terminals
-                        .get(&focus)
-                        .and_then(|t| t.terminal.as_deref());
-                    let title = address.and_then(|a| Some(reports.get(a)?.title.as_str()));
-                    super::brand::Brand::of_pane(agent(focus), title.unwrap_or_default())
-                }
-            };
+            let brand = running(page, page.focus, agent(page.focus), &reports).brand;
             super::chip::show(mark, IconBadgeSize::Small, brand)
         }
     }
-    /// The brand the pane `pane` shows for an agent that reports as `app`.
-    pub(super) fn brand_of(&self, pane: i64, app: &str) -> super::brand::Brand {
-        let views = self.views.borrow();
-        let mut panes = views.values().filter_map(|view| view.panes.get(&pane));
-        let shown = panes.next().map(|view| view.brand(Some(app)));
-        shown.unwrap_or_else(|| super::brand::Brand::of_agent(app))
+    /// The brand the pane `pane` shows, `agent` being the agent that reports in it.
+    pub(super) fn brand_of(&self, pane: i64, agent: Option<&str>) -> super::brand::Brand {
+        let shell = self.shell.borrow();
+        let Some((space, tab)) = shell.place_of(pane) else {
+            return identity::running(agent, None).brand;
+        };
+        let page = &shell.spaces[space].pages[&tab];
+        running(page, pane, agent, &self.terminals.borrow()).brand
     }
     pub fn dot_of(&self, tab: Option<i64>) -> Option<gtk4::Box> {
         let selected = self.shell.borrow().selected;
@@ -1039,6 +1058,7 @@ impl Window {
     /// Keeps what zen-server reported, and shows each status on the pane that holds its terminal, if one does.
     pub fn server_facts(self: &Rc<Self>, facts: Vec<Fact>) {
         let applied = self.terminals.borrow_mut().apply(facts);
+        self.follow_folders();
         if applied.renamed {
             self.show_names();
             self.show_tool_cards()
@@ -1090,6 +1110,14 @@ impl Window {
         drop(shell);
         self.brands();
         self.list_agents()
+    }
+    // A pane that appears for a terminal that already reported, as another machine's do at launch, takes its folder.
+    fn follow_folders(&self) {
+        let moved =
+            terminals::follow_folders(&mut self.shell.borrow_mut(), &self.terminals.borrow());
+        if moved {
+            self.host.layout_changed(&self.shell.borrow())
+        }
     }
     // A pane that appears for a terminal that already reported, as another machine's do at launch, starts from it.
     fn adopt_kept_statuses(self: &Rc<Self>) {

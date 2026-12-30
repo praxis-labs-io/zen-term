@@ -1,7 +1,7 @@
 // What the window does with the float slot: hiding, docking and closing float panes, and their lifetime.
 
 use super::{
-    brand::{self, Brand},
+    brand::Brand,
     floats::Ending,
     notify::Notice,
     split_view::{self, SplitView},
@@ -161,7 +161,8 @@ impl Window {
         let title = reported
             .or_else(|| shown.map(|view| view.title()))
             .filter(|t| !t.is_empty());
-        let brand = shown.map_or(brand::SHELL, |view| view.brand(None));
+        let agent = self.attention.borrow().report(pane).map(|r| r.app.clone());
+        let brand = self.brand_of(pane, agent.as_deref());
         (brand, Some(title.unwrap_or_else(|| UNNAMED.to_string())))
     }
 

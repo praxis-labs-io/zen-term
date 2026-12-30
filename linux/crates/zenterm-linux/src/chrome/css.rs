@@ -160,6 +160,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let icon_sizes: String = IconButtonSize::ALL.map(|size| size.rule(scope)).concat();
     let tile_glyph = IconButtonSize::Sm.glyph_box();
     let tip_weight = Weight::Medium.css();
+    let pane_name = Weight::Medium.css();
     let dot = DOT;
     let xl = Height::XL;
     let dot_radius = Radius::capsule(f64::from(DOT));
@@ -213,6 +214,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .header {{min-height:{xs}px;margin:{header_top}px {header_side}px 0 {header_side}px;font-size:{small}px;}}
 .{scope} .bar .rule {{min-width:{rule_width}px;min-height:{rule_height}px;margin:0 {s4}px;background:{rule};}}
 .{scope} .header, .{scope} .header button, .{scope} .caption {{color:{muted};}}
+.{scope} .header .name {{font-weight:{pane_name};}}
 .{scope} .header button:hover {{color:{normal};}}
 .{scope} .divider:hover {{background:{hover};}}
 .{scope} entry {{background:{rest};color:{normal};caret-color:{accent};border-color:{edge};min-height:{sm}px;}}
@@ -385,7 +387,8 @@ fn the_header_strip_divider_ease_and_glyphs_read_the_macs_tokens() {
     use zenterm_core::tokens::motion::Motion;
     for (theme, css) in sheets() {
         for rule in [
-            ".zen .header {min-height:20px;margin:7px 9px 0 9px;".to_string(),
+            ".zen .header {min-height:20px;margin:7px 9px 0 9px;font-size:12px;}".to_string(),
+            ".zen .header .name {font-weight:500;}".into(),
             format!(
                 ".zen .bar .rule {{min-width:1px;min-height:12px;margin:0 4px;background:{};}}",
                 theme.structural(StructuralFill::Divider).css()

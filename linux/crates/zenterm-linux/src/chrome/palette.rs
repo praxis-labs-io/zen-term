@@ -965,7 +965,7 @@ pub fn toggle(ui: &Rc<Window>, kind: Kind) {
         match kind {
             Kind::Commands => commands(&shell),
             Kind::Workspaces => workspaces(&shell, &names),
-            Kind::Agents => agents(&shell, &names, |pane, app| ui.brand_of(pane, app)),
+            Kind::Agents => agents(&shell, &names, |pane, app| ui.brand_of(pane, Some(app))),
         }
     };
     let palette = &ui.palette;
@@ -1072,7 +1072,7 @@ pub fn jump_to_waiting(ui: &Rc<Window>) {
         let shell = ui.shell.borrow();
         let (terminals, attention) = (ui.terminals.borrow(), ui.attention.borrow());
         let names = Names::new(&terminals, &attention);
-        let agents = agents(&shell, &names, |pane, app| ui.brand_of(pane, app));
+        let agents = agents(&shell, &names, |pane, app| ui.brand_of(pane, Some(app)));
         next_waiting(&agents, shell.page().focus)
     };
     if let Some(pane) = next {

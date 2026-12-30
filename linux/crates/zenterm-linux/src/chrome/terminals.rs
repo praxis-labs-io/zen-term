@@ -286,6 +286,12 @@ impl TerminalReports {
         self.label(&parent_address(address, parent))
     }
 
+    /// The folder the terminal at `address` last reported, `None` while it reports none, as before it starts.
+    pub fn folder(&self, address: &str) -> Option<&str> {
+        let front = self.get(address)?.foreground.as_ref()?;
+        Some(front.cwd.as_str()).filter(|cwd| !cwd.is_empty())
+    }
+
     /// The status kept for `address`, for a pane that shows it from now on.
     pub fn status(&self, address: &str) -> Option<&Report> {
         self.get(address)?.status.as_ref()
@@ -441,6 +447,25 @@ pub fn unshown(
             Some((pane, Update::Report(report.clone())))
         })
         .collect()
+}
+
+/// Keeps each pane's folder at the one its terminal last reported, as the Mac reads `currentDirectory` before its
+/// stored folder. A terminal that reports none, as while its machine is away, keeps the folder it had. Answers whether
+/// any changed.
+pub fn follow_folders(shell: &mut Shell, reports: &TerminalReports) -> bool {
+    let pages = shell
+        .spaces
+        .iter_mut()
+        .flat_map(|space| space.pages.values_mut());
+    let mut changed = false;
+    for terminal in pages.flat_map(|page| page.terminals.values_mut()) {
+        let reported = terminal.terminal.as_deref().and_then(|a| reports.folder(a));
+        if let Some(folder) = reported.filter(|folder| terminal.cwd.as_deref() != Some(folder)) {
+            terminal.cwd = Some(folder.to_string());
+            changed = true
+        }
+    }
+    changed
 }
 
 #[cfg(test)]

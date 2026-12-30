@@ -494,12 +494,31 @@ mod in_the_shell {
     }
 
     fn show(s: &mut Shell) -> i64 {
-        opened(s.toggle_tool("top", Some("/work".into())).unwrap()).pane
+        opened(s.toggle_tool("top").unwrap()).pane
     }
 
     fn scratch(s: &mut Shell) {
         let action = KeyAction::ToggleFloat(SCRATCH_FLOAT_ID.into());
         assert_eq!(s.dispatch(action, rect()), Effect::Render)
+    }
+
+    #[test]
+    fn a_tool_float_opens_in_the_folder_the_focused_pane_moved_to() {
+        let mut s = top();
+        let pane = s.page().focus;
+        s.page_mut().terminals.get_mut(&pane).unwrap().terminal = Some("t1".into());
+        let mut reports = crate::chrome::terminals::TerminalReports::default();
+        reports.apply(vec![crate::chrome::terminals::Fact::Foreground(
+            "t1".into(),
+            Some(Foreground {
+                cwd: "/work/api".into(),
+                shell: true,
+                ..Foreground::default()
+            }),
+        )]);
+        crate::chrome::terminals::follow_folders(&mut s, &reports);
+        let launch = opened(s.toggle_tool("top").unwrap()).launch.unwrap();
+        assert_eq!(launch.cwd.as_deref(), Some("/work/api"));
     }
 
     #[test]
@@ -533,7 +552,7 @@ mod in_the_shell {
     fn a_float_whose_checks_answer_after_a_tab_change_opens_over_the_tab_in_front() {
         let mut s = shell("float = title:Git command:lazygit key:ctrl+alt+g git:true");
         s.dispatch(KeyAction::Command(C::NewTab), rect());
-        let probe = probed(s.toggle_tool("git", Some("/work".into())).unwrap());
+        let probe = probed(s.toggle_tool("git").unwrap());
         s.dispatch(KeyAction::Command(C::PrevTab), rect());
         let shown = settled(s.settle_tool(probe.generation, Repo::Root("/work".into()), None));
         assert_eq!(s.settle_tool_float(), None, "it stays shown");

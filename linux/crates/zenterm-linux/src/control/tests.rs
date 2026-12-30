@@ -7,7 +7,7 @@ use crate::chrome::{
     attention::AttentionTracker,
     names::Names,
     state::{Machine, Shell},
-    terminals::TerminalReports,
+    terminals::{self, Fact, Foreground, TerminalReports},
 };
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -364,6 +364,24 @@ fn view_shows_the_window_with_tokens_addresses_and_the_server() {
 }
 
 #[test]
+fn a_named_pane_with_no_parent_keeps_its_name() {
+    let mut rig = Rig::new();
+    let started = json!({"zen.place": "right:t1", "zen.name": "builder"});
+    rig.zen_terminal("t8", 32, started);
+    rig.ok("pane.place", json!({"pane": "t8"}));
+    let world = rig.world.lock().unwrap();
+    let pages = world.shell.spaces[0].pages.values();
+    let mut terminals = pages.flat_map(|page| page.terminals.values());
+    let placed = terminals.find(|t| t.pane == Some(32)).unwrap();
+    let named = Record {
+        name: Some("builder".into()),
+        parent: None,
+        outlives_parent: false,
+    };
+    assert_eq!(placed.record, Some(named));
+}
+
+#[test]
 fn a_placed_tab_and_split_show_where_their_labels_ask() {
     let mut rig = Rig::new();
     let key = tabs(&rig.view())[0]["key"].clone();
@@ -577,6 +595,36 @@ fn workspaces_rename_switch_move_and_close() {
         rig.refused("workspace.close", json!({"workspace": "/work"}))["code"],
         "refused"
     );
+}
+
+#[test]
+fn a_drawer_zen_starts_opens_in_the_folder_the_focused_pane_moved_to() {
+    let mut rig = Rig::new();
+    let mut world = rig.world.lock().unwrap();
+    let first = world.shell.page().focus;
+    world
+        .shell
+        .page_mut()
+        .terminals
+        .get_mut(&first)
+        .unwrap()
+        .terminal = Some("t1".into());
+    let mut reports = TerminalReports::default();
+    reports.apply(vec![Fact::Foreground(
+        "t1".into(),
+        Some(Foreground {
+            cwd: "/work/api".into(),
+            shell: true,
+            ..Foreground::default()
+        }),
+    )]);
+    terminals::follow_folders(&mut world.shell, &reports);
+    drop(world);
+    rig.ok("pane.drawer", json!({"edge": "bottom"}));
+    rig.ok("pane.scratch", json!({}));
+    let runs = rig.server.runs.lock().unwrap();
+    let folders: Vec<_> = runs.iter().map(|run| run.cwd.as_deref()).collect();
+    assert_eq!(folders, [Some("/work/api"), Some("/work/api")]);
 }
 
 #[test]

@@ -547,9 +547,9 @@ pub fn login_argv(script: &dyn Fn(bool) -> String) -> Vec<String> {
 }
 
 impl Shell {
-    /// Shows or hides the config's float `id` over the tab in front. `cwd` is the folder the server reports for the
-    /// pane in focus. `None` for an id the config does not name.
-    pub fn toggle_tool(&mut self, id: &str, cwd: Option<String>) -> Option<Step> {
+    /// Shows or hides the config's float `id` over the tab in front, from the tab's session folder. `None` for an id
+    /// the config does not name.
+    pub fn toggle_tool(&mut self, id: &str) -> Option<Step> {
         let float = self
             .config
             .floats
@@ -558,13 +558,13 @@ impl Shell {
             .float
             .clone();
         let (space, page) = (self.space(), self.page());
-        let held = page.terminals.get(&page.focus).and_then(|t| t.cwd.clone());
         let place = Place {
             machine: space.machine.as_ref().map(|machine| machine.id.clone()),
             machine_name: self.machine_title(space.machine.as_ref()),
-            cwd: cwd
-                .or(held)
-                .or_else(|| Some(space.workspace.folder.clone())),
+            cwd: Some(
+                page.session_folder()
+                    .map_or_else(|| space.workspace.folder.clone(), str::to_string),
+            ),
         };
         let tab = space.active();
         let step = self

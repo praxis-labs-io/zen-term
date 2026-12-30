@@ -8,7 +8,7 @@ use super::{
     sidebar::Key,
     split_view,
     state::{Machine, Shell, Slot},
-    terminals::Fact,
+    terminals::{Fact, Foreground},
 };
 use gtk4::{gdk, glib, prelude::*};
 use std::{
@@ -129,6 +129,7 @@ pub fn start(
     let mut tiles = 0;
     let (mut left, mut right, mut home, mut away, mut remote) = (0, 0, 0, 0, 0);
     let mut jump = 0;
+    let mut program = 0;
     let mut landing = None;
     let mut blocker = "";
     glib::timeout_add_local(Duration::from_millis(100), move || {
@@ -479,8 +480,34 @@ pub fn start(
                     let there = shell.selected == 0 && shell.space().active() == away;
                     expect("agent jump", there && shell.page().focus == jump)?;
                     drop(shell);
-                    first.feed_output(b"\x1b]2;nvim notes.md\x07");
-                    ui.server_facts(vec![reported("working", "claude", "", "Index the notes")])
+                    let quiet = {
+                        let attention = ui.attention.borrow();
+                        let views = ui.views.borrow();
+                        let mut panes: Vec<i64> = views[&away].panes.keys().copied().collect();
+                        panes.sort();
+                        panes
+                            .into_iter()
+                            .find(|&pane| attention.report(pane).is_none())
+                    };
+                    program = quiet.ok_or("no pane without an agent")?;
+                    let mut shell = ui.shell.borrow_mut();
+                    let page = shell.spaces[0].pages.get_mut(&away).unwrap();
+                    page.terminals.get_mut(&program).unwrap().terminal = Some("program".into());
+                    drop(shell);
+                    let notes = glib::home_dir()
+                        .join("notes")
+                        .to_string_lossy()
+                        .into_owned();
+                    let nvim = Foreground {
+                        name: "nvim".into(),
+                        argv: vec!["nvim".into(), "notes.md".into()],
+                        cwd: notes,
+                        shell: false,
+                    };
+                    ui.server_facts(vec![
+                        Fact::Foreground("program".into(), Some(nvim)),
+                        reported("working", "claude", "", "Index the notes"),
+                    ])
                 }
                 24 => {
                     let views = ui.views.borrow();
@@ -488,9 +515,20 @@ pub fn start(
                         let mark = &views[&away].panes[&pane].mark;
                         mark.icon_name().map(String::from)
                     };
-                    if icon(left) != Brand::of_program("nvim").map(|brand| brand.icon()) {
-                        return Ok(false);
-                    }
+                    expect(
+                        "program brand",
+                        icon(program) == Brand::of_program("nvim").map(|brand| brand.icon()),
+                    )?;
+                    let header = &views[&away].panes[&program];
+                    let named = (header.name.text(), header.path.text());
+                    expect("program header", named == ("nvim".into(), "~/notes".into()))?;
+                    let folder = ui.shell.borrow().spaces[0].pages[&away].terminals[&program]
+                        .cwd
+                        .clone();
+                    expect(
+                        "followed folder",
+                        folder.is_some_and(|f| f.ends_with("/notes")),
+                    )?;
                     let claude = Some(Brand::of_agent("claude").icon());
                     expect("agent brand", icon(remote) == claude)?;
                     drop(views);

@@ -815,11 +815,10 @@ pub fn slot_target(
         tab,
         slot,
         existing: page.panels[slot as usize].map(|pane| At { space, tab, pane }),
-        cwd: req
-            .args
-            .cwd
-            .clone()
-            .unwrap_or_else(|| s.workspace.folder.clone()),
+        cwd: req.args.cwd.clone().unwrap_or_else(|| {
+            let folder = page.session_folder();
+            folder.unwrap_or(&s.workspace.folder).to_string()
+        }),
         tab_key: page.tab.key.to_string().to_uppercase(),
         workspace_key: s.workspace.key.to_string().to_uppercase(),
         on: s.machine.as_ref().map(|machine| machine.id.clone()),
@@ -894,10 +893,12 @@ pub fn place(
         let at = sc.find_pane(&PaneAddress::Name(named), facts).ok()?;
         sc.lineage_token(at, facts)
     });
-    let record = parent.map(|parent| Record {
-        name: labels.get("zen.name").cloned(),
-        parent: Some(parent),
-        outlives_parent: labels.contains_key("zen.outlive-parent"),
+    let name = labels.get("zen.name").cloned();
+    let outlives_parent = labels.contains_key("zen.outlive-parent");
+    let record = (name.is_some() || parent.is_some() || outlives_parent).then_some(Record {
+        name,
+        parent,
+        outlives_parent,
     });
     let leaf = |folder: &str| Terminal {
         terminal: Some(address.to_string()),
