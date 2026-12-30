@@ -2,7 +2,8 @@
 
 use super::{
     attention::AgentState,
-    keycap,
+    brand::{self, Brand},
+    chip, keycap,
     names::Names,
     sidebar,
     sidebar_view::NEST_STEP,
@@ -17,7 +18,7 @@ use zenterm_core::{
     commands::CommandId as C,
     keymap::{KeyAction, KeyChord, Keymap, Modifiers, SCRATCH_FLOAT_ID},
     theme::{ZEN_INK_NAME, ZEN_PAPER_NAME},
-    tokens::{Border, Height, Modal, Spacing, WindowMetrics},
+    tokens::{Border, Height, IconBadgeSize, Modal, Spacing, WindowMetrics},
 };
 
 // `PaletteOverlay`'s list height on the Mac: its rows and insets fit up to this, and it is this tall when empty.
@@ -100,14 +101,14 @@ impl Category {
             Self::App => "App",
         }
     }
-    fn icon(self) -> &'static str {
+    fn icon(self) -> Brand {
         match self {
-            Self::Workspaces => "zen-folder-symbolic",
-            Self::Tabs => "zen-tab-symbolic",
-            Self::Panes => "zen-split-right-symbolic",
-            Self::Tools => "zen-float-symbolic",
-            Self::Window => "zen-maximize-symbolic",
-            Self::App => "zen-settings-symbolic",
+            Self::Workspaces => brand::WORKSPACE,
+            Self::Tabs => brand::TAB,
+            Self::Panes => brand::PANE,
+            Self::Tools => brand::TOOL,
+            Self::Window => brand::WINDOW,
+            Self::App => brand::APP,
         }
     }
 }
@@ -137,7 +138,7 @@ pub struct Item {
     pub group: usize,
     /// A command's shortcut, drawn as a keycap.
     pub shortcut: Option<KeyChord>,
-    pub icon: Option<&'static str>,
+    pub icon: Option<Brand>,
     pub state: AgentState,
     /// How many agents up the helper an agent row lists is from the agent that heads its family.
     pub level: usize,
@@ -398,7 +399,7 @@ fn waiting(state: AgentState) -> bool {
 
 /// Every pane an agent reports from, on every machine, under its place in the sidebar's order, each agent's helpers
 /// under it: blocked first in each place, then done, then working, then idle.
-pub fn agents(shell: &Shell, names: &Names) -> Vec<Item> {
+pub fn agents(shell: &Shell, names: &Names, brand: impl Fn(i64, &str) -> Brand) -> Vec<Item> {
     let attention = names.attention;
     let on_screen = shell.page().focus;
     let named = shell.sections().len() > 1;
@@ -426,6 +427,7 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<Item> {
             item.group = group;
             item.level = row.level;
             item.state = row.state;
+            item.icon = Some(brand(row.pane, app.unwrap_or_default()));
             item.also = [
                 app.unwrap_or_default(),
                 report.message.as_str(),
@@ -798,9 +800,10 @@ const DETAIL_WIDTH: i32 = 220;
 fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
     let content = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
     if let Some(icon) = item.icon {
-        let glyph = gtk4::Image::from_icon_name(icon);
-        glyph.set_margin_end(Spacing::S6);
-        content.append(&glyph)
+        let badge = chip::new(IconBadgeSize::Small);
+        chip::show(&badge, IconBadgeSize::Small, icon);
+        badge.set_margin_end(Spacing::S6);
+        content.append(&badge)
     }
     let line = gtk4::Box::new(gtk4::Orientation::Horizontal, Spacing::S6);
     line.set_valign(gtk4::Align::Center);
@@ -840,7 +843,7 @@ fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
         cap.set_margin_start(Spacing::S6);
         content.append(&cap);
     }
-    if item.icon.is_none() {
+    if matches!(item.target, Target::Pane(_)) {
         let (slot, dot) = state_mark::state_mark(ui.spin.clone());
         slot.set_margin_start(Spacing::S6);
         state_mark::show(&dot, item.state);
@@ -953,7 +956,7 @@ pub fn toggle(ui: &Rc<Window>, kind: Kind) {
         match kind {
             Kind::Commands => commands(&shell),
             Kind::Workspaces => workspaces(&shell, &names),
-            Kind::Agents => agents(&shell, &names),
+            Kind::Agents => agents(&shell, &names, |pane, app| ui.brand_of(pane, app)),
         }
     };
     let palette = &ui.palette;
@@ -1060,7 +1063,8 @@ pub fn jump_to_waiting(ui: &Rc<Window>) {
         let shell = ui.shell.borrow();
         let (terminals, attention) = (ui.terminals.borrow(), ui.attention.borrow());
         let names = Names::new(&terminals, &attention);
-        next_waiting(&agents(&shell, &names), shell.page().focus)
+        let agents = agents(&shell, &names, |pane, app| ui.brand_of(pane, app));
+        next_waiting(&agents, shell.page().focus)
     };
     if let Some(pane) = next {
         ui.reveal(pane)
@@ -1372,10 +1376,14 @@ mod tests {
                 false,
             );
         }
-        let places: Vec<_> = agents(&s, &Names::new(&TerminalReports::default(), &attention))
-            .into_iter()
-            .map(|i| i.section)
-            .collect();
+        let places: Vec<_> = agents(
+            &s,
+            &Names::new(&TerminalReports::default(), &attention),
+            |_, app| Brand::of_agent(app),
+        )
+        .into_iter()
+        .map(|i| i.section)
+        .collect();
         assert_eq!(places, ["work · Desk", "Remote · Air"]);
         let sections: Vec<_> = workspaces(&s, &Names::new(&TerminalReports::default(), &attention))
             .into_iter()
@@ -1418,7 +1426,11 @@ mod tests {
             false,
         );
         attention.ingest(panes[2], report(AgentState::Done, "pi", "Seen"), true);
-        let items = agents(&s, &Names::new(&TerminalReports::default(), &attention));
+        let items = agents(
+            &s,
+            &Names::new(&TerminalReports::default(), &attention),
+            |_, app| Brand::of_agent(app),
+        );
         let rows: Vec<_> = items
             .iter()
             .map(|i| {

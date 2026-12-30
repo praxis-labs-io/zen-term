@@ -1,7 +1,7 @@
 // Draws the sidebar: the machine tiles, the workspace rows and the Agents list.
 
 use super::{
-    pane_view,
+    brand, chip,
     sidebar::{self, AgentRow, MachineFilter},
     state::{Effect, Shell},
     window::{Scope, Window, button, clear, dot, icon_button, scroll},
@@ -133,7 +133,9 @@ impl Window {
                     row.add_css_class("offline")
                 }
                 let content = gtk4::Box::new(Horizontal, TITLE_LINE_GAP);
-                content.append(&gtk4::Image::from_icon_name("zen-folder-symbolic"));
+                let badge = chip::new(IconBadgeSize::Small);
+                chip::show(&badge, IconBadgeSize::Small, brand::WORKSPACE);
+                content.append(&badge);
                 let label = caption(&name);
                 content.append(&label);
                 row_names.push((i, row.clone(), label));
@@ -315,8 +317,8 @@ impl Window {
             if agent.pane == shown {
                 row.add_css_class("shown")
             }
-            let mark = pane_view::mark();
-            pane_view::show_brand(&mark, brand);
+            let mark = chip::new(IconBadgeSize::Small);
+            chip::show(&mark, IconBadgeSize::Small, brand);
             let line = gtk4::Box::new(Horizontal, TITLE_LINE_GAP);
             line.append(&mark);
             line.append(&caption(name));

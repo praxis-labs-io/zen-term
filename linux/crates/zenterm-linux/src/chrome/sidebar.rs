@@ -746,7 +746,11 @@ mod tests {
     fn the_agent_picker_nests_helpers_and_a_query_keeps_the_agent_above_a_match() {
         use crate::chrome::palette::{self, Kind, Session, Target};
         let (shell, attention, [lead, helper, site, film]) = working_agents();
-        let items = palette::agents(&shell, &Names::new(&TerminalReports::default(), &attention));
+        let reports = TerminalReports::default();
+        let names = Names::new(&reports, &attention);
+        let items = palette::agents(&shell, &names, |_, app| {
+            crate::chrome::brand::Brand::of_agent(app)
+        });
         let shape: Vec<_> = items
             .iter()
             .map(|item| (item.target.clone(), item.level))

@@ -48,6 +48,7 @@ impl Segment {
 
 /// Returns `svg`, a stroked 24 by 24 icon built from `path`, `rect` and `circle` elements, as one filled `currentColor` path that covers the same pixels with round caps and joins.
 /// Panics on a path command other than M, L, H, V, A and Z, or on an icon with no `stroke-width`.
+/// Draws `path`, `rect`, `circle`, `line` and `polyline` elements.
 pub fn outline(svg: &str) -> String {
     let half = attr(svg_root(svg), "stroke-width")
         .and_then(|w| w.parse::<f64>().ok())
@@ -55,7 +56,10 @@ pub fn outline(svg: &str) -> String {
         / 2.;
     let mut segments = Vec::new();
     for element in svg.split('<').skip(1) {
-        let name = element.split([' ', '/', '>']).next().unwrap_or("");
+        let name = element
+            .split(|c: char| c.is_whitespace() || c == '/' || c == '>')
+            .next()
+            .unwrap_or("");
         let number = |key| {
             attr(element, key)
                 .and_then(|v| v.parse::<f64>().ok())
@@ -70,6 +74,17 @@ pub fn outline(svg: &str) -> String {
                 number("height"),
                 number("rx"),
             ))),
+            "line" => segments.extend(path_segments(&format!(
+                "M{} {}L{} {}",
+                number("x1"),
+                number("y1"),
+                number("x2"),
+                number("y2")
+            ))),
+            "polyline" => segments.extend(path_segments(&format!(
+                "M{}",
+                attr(element, "points").expect("polyline has points")
+            ))),
             "circle" => {
                 let (cx, cy, r) = (number("cx"), number("cy"), number("r"));
                 segments.extend(path_segments(&format!(
@@ -79,14 +94,8 @@ pub fn outline(svg: &str) -> String {
                     cx - r
                 )))
             }
-            "line" => segments.extend(path_segments(&format!(
-                "M{} {}L{} {}",
-                number("x1"),
-                number("y1"),
-                number("x2"),
-                number("y2")
-            ))),
             "svg" | "" => {}
+            comment if comment.starts_with(['!', '?']) => {}
             other => panic!("icon outline has no shape for <{other}>"),
         }
     }
@@ -358,16 +367,9 @@ mod tests {
     }
 
     #[test]
-    fn a_line_element_outlines_as_its_path_does() {
-        let as_path = outline(&lucide("<path d=\"M5 12L19 12\"/>"));
-        let as_line = outline(&lucide("<line x1=\"5\" x2=\"19\" y1=\"12\" y2=\"12\"/>"));
-        assert_eq!(as_line, as_path);
-    }
-
-    #[test]
-    #[should_panic(expected = "no shape for <polyline>")]
+    #[should_panic(expected = "no shape for <ellipse>")]
     fn a_shape_it_cannot_outline_fails_the_build() {
-        outline(&lucide("<polyline points=\"5 12 19 12\"/>"));
+        outline(&lucide("<ellipse cx=\"12\" cy=\"12\" rx=\"4\" ry=\"2\"/>"));
     }
 
     #[test]
@@ -415,6 +417,18 @@ mod tests {
         assert_eq!(segments.len(), 8);
         assert_eq!(segments.first().unwrap().ends()[0], Point::new(5., 3.));
         assert_eq!(segments.last().unwrap().ends()[1], Point::new(5., 3.));
+    }
+
+    #[test]
+    fn a_line_and_a_polyline_outline_as_the_paths_they_draw() {
+        assert_eq!(
+            outline(&lucide("<line x1=\"12\" x2=\"20\" y1=\"19\" y2=\"19\" />")),
+            outline(&lucide("<path d=\"M12 19L20 19\"/>"))
+        );
+        assert_eq!(
+            outline(&lucide("<polyline points=\"4 17 10 11 4 5\" />")),
+            outline(&lucide("<path d=\"M4 17L10 11L4 5\"/>"))
+        );
     }
 
     #[test]

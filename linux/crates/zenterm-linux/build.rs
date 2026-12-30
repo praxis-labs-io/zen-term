@@ -3,7 +3,7 @@ mod icon_outline;
 
 use std::{env, fs, path::PathBuf, process::Command};
 
-// The Mac app's brand marks are filled paths already, so they skip the outline that `icons/` takes.
+// The Mac app's brand marks are filled paths already, so they skip the outline that `icons/` and its chip glyphs take.
 const BRAND_MARKS: &str = "../../../Sources/ZenTerm/Resources";
 
 fn main() {
@@ -34,6 +34,15 @@ fn main() {
         let source = PathBuf::from(BRAND_MARKS).join(name);
         println!("cargo:rerun-if-changed={}", source.display());
         fs::copy(&source, brands.join(name)).unwrap();
+    }
+    let chips = outlined.join("chips");
+    fs::create_dir_all(&chips).unwrap();
+    for file in manifest.split(">chips/").skip(1) {
+        let name = file.split('<').next().unwrap();
+        let source = PathBuf::from(BRAND_MARKS).join(name);
+        println!("cargo:rerun-if-changed={}", source.display());
+        let svg = fs::read_to_string(&source).unwrap();
+        fs::write(chips.join(name), icon_outline::outline(&svg)).unwrap();
     }
     let status = Command::new("glib-compile-resources")
         .arg(format!("--sourcedir={}", outlined.display()))

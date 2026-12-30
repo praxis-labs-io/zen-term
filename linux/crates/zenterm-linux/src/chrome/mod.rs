@@ -1,5 +1,6 @@
 pub mod attention;
 pub mod brand;
+mod chip;
 mod css;
 mod dnd;
 mod float_view;
