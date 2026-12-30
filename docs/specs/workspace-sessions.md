@@ -68,8 +68,9 @@ rows with existing context such as active tab, machine and folder, not invented 
 [Durable storage](../architecture.md#durable-storage). A durable workspace identifies a body of work
 by owning machine and an opaque, stable workspace UUID. It is not a recipe ID, session key, Git
 registration, title or path. A session can have none, and creating a terminal never creates one. Two
-sessions and a linked checkout can share one through an explicit binding, never one inferred from a
-matching folder or branch. The shared plan's first milestone owns allocation and binding. Closing a session, expiring history
+sessions and a linked checkout can share one. Resolve a new session through the [shared plan's
+root rules](workspaces.md#resolve-a-new-session-once), then keep its binding across moves and resume.
+The shared plan's first milestone owns allocation and binding. Closing a session, expiring history
 or removing a recipe deletes no kept work. Removing a checkout follows Git's rules and touches no
 other namespace.
 
