@@ -80,7 +80,6 @@ pub struct Window {
     toggles: RefCell<Vec<(Toggle, gtk4::Button)>>,
 }
 
-/// A toolbar or footer button that takes the active fill while what it opens is open.
 #[derive(Clone, Copy)]
 enum Toggle {
     Slot(Slot),

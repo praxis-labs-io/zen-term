@@ -99,7 +99,6 @@ pub struct PaneView {
     close: gtk4::Button,
 }
 
-/// A header button's tooltip and the action whose shortcut it names.
 type Tip = (&'static str, Option<KeyAction>);
 
 /// The hide button's tooltip for pane `id`, in the Mac's words: a float minimizes, Scratch and a drawer hide.

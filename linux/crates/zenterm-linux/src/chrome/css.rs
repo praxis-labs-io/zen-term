@@ -31,7 +31,6 @@ impl IconButtonSize {
         }
     }
 
-    /// The square hit area's side.
     pub const fn side(self) -> i32 {
         match self {
             Self::Xs => Height::XS,
@@ -39,7 +38,6 @@ impl IconButtonSize {
         }
     }
 
-    /// The Mac glyph's point size.
     pub const fn point(self) -> i32 {
         match self {
             Self::Xs => Icon::XS,
