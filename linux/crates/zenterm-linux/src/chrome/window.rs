@@ -114,22 +114,27 @@ fn chip(button: &gtk4::Button, text: &str) -> (gtk4::Image, gtk4::Label, gtk4::B
     row.append(&mark);
     let label = gtk4::Label::new(Some(text));
     label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-    label.connect_realize(|label| {
+    fit_width(&label, |label| {
         let around = label
             .ancestor(gtk4::Button::static_type())
             .map(|chip| chip.measure(Horizontal, -1).1 - label.measure(Horizontal, -1).1);
-        let room = ControlWidth::TAB_TITLE_MAX - around.unwrap_or_default();
-        let metrics = label.pango_context().metrics(None, None);
-        let char_width = metrics
-            .approximate_char_width()
-            .max(metrics.approximate_digit_width());
-        label.set_max_width_chars(room * gtk4::pango::SCALE / char_width.max(1))
+        ControlWidth::TAB_TITLE_MAX - around.unwrap_or_default()
     });
     row.append(&label);
     let dot = dot();
     row.append(&dot);
     button.set_child(Some(&row));
     (mark, label, dot)
+}
+/// Caps `label` near the width `room` gives it once realized, in its font's average character width.
+pub(super) fn fit_width(label: &gtk4::Label, room: impl Fn(&gtk4::Label) -> i32 + 'static) {
+    label.connect_realize(move |label| {
+        let metrics = label.pango_context().metrics(None, None);
+        let char_width = metrics
+            .approximate_char_width()
+            .max(metrics.approximate_digit_width());
+        label.set_max_width_chars(room(label) * gtk4::pango::SCALE / char_width.max(1))
+    });
 }
 fn register_icons(display: &gdk::Display) {
     static RESOURCE: std::sync::Once = std::sync::Once::new();
@@ -285,7 +290,6 @@ impl Window {
         reopen.set_margin_start(WindowMetrics::WINDOW_GUTTER);
         reopen.set_margin_bottom(WindowMetrics::WINDOW_GUTTER);
         frame.add_overlay(&reopen);
-        frame.add_overlay(&palette.layer);
         let body = gtk4::Box::new(Vertical, 0);
         root.append(&body);
         let stack = gtk4::Stack::new();
@@ -294,6 +298,7 @@ impl Window {
         stack.set_hexpand(true);
         stack.set_vexpand(true);
         body.append(&stack);
+        palette.mount(&frame, &stack);
         let tools = gtk4::Box::new(Horizontal, Spacing::S4);
         tools.add_css_class("bar");
         body.append(&tools);

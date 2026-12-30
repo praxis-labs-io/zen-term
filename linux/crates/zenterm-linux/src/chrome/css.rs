@@ -59,6 +59,14 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let [body, small, caption] =
         [TypeRole::Body, TypeRole::Small, TypeRole::Caption].map(TypeRole::size);
     let label = SECTION_LABEL.1.css();
+    let (title, regular) = (TypeRole::Title.size(), TypeRole::Body.weight().css());
+    let (xs, lg, inset) = (Height::XS, Height::LG, Spacing::CONTROL_INSET);
+    let (s12, s20) = (Spacing::S12, Spacing::S20);
+    let (search_row, footer) = (
+        super::palette::SEARCH_ROW_HEIGHT,
+        super::palette::FOOTER_HEIGHT,
+    );
+    let heading = Height::SM - Spacing::S4;
     let [s2, s4, s6, s8, s16] = [
         Spacing::S2,
         Spacing::S4,
@@ -125,16 +133,25 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} button.drop {{background:{landing};box-shadow:inset 0 0 0 {border}px {accent};}}
 .{scope} button.insert-before {{box-shadow:inset {focus}px 0 0 {accent};}}
 .{scope} button.insert-after {{box-shadow:inset -{focus}px 0 0 {accent};}}
-.{scope} .palette {{background:{modal};color:{normal};border:{border}px solid {line};border-radius:{surface}px;box-shadow:{modal_shadow};padding:{s4}px;}}
-.{scope} .palette .search {{min-height:{control}px;padding:{s4}px {s8}px;margin:0 -{s4}px {s4}px -{s4}px;border-bottom:{border}px solid {line};color:{muted};}}
-.{scope} .palette entry {{background:none;border:none;box-shadow:none;outline:none;font-size:{body}px;min-height:{control}px;padding:0;}}
-.{scope} .palette button.item {{min-height:{control}px;padding:{s4}px {s8}px;color:{normal};font-size:{body}px;}}
+.{scope} .palette {{background:{modal};color:{normal};border-radius:{surface}px;box-shadow:{modal_shadow};outline:{border}px solid {line};outline-offset:-{border}px;}}
+.{scope} .palette .search {{min-height:{search_row}px;padding:0 {s12}px;border-bottom:{border}px solid {line};color:{muted};}}
+.{scope} .palette entry {{background:none;border:none;box-shadow:none;outline:none;font-size:{title}px;font-weight:{regular};color:{normal};min-height:0;padding:0;}}
+.{scope} .palette entry placeholder {{color:{muted};}}
+.{scope} .palette button.item {{min-height:{lg}px;padding:0 {inset}px;color:{normal};font-size:{body}px;}}
+.{scope} .palette button.item.keyed {{padding-right:{s6}px;}}
+.{scope} .palette button.item:hover {{background:none;}}
 .{scope} .palette button.item:focus-visible {{box-shadow:none;}}
 .{scope} .palette button.item.selected {{background:{active};}}
-.{scope} .palette .subtitle, .{scope} .palette .detail, .{scope} .palette .note {{color:{muted};font-size:{small}px;}}
-.{scope} .palette .keycap {{background:{rest};border:{border}px solid {line};border-radius:{inline}px;padding:0 {s6}px;font-size:{caption}px;}}
-.{scope} .palette .empty {{color:{muted};padding:0 {s16}px;}}
-.{scope} .palette .heading {{color:{muted};font-size:{caption}px;font-weight:{label};padding:{s8}px {s8}px {s2}px {s8}px;}}
+.{scope} .palette .suffix, .{scope} .palette .detail {{color:{muted};font-size:{caption}px;}}
+.{scope} .palette .keycap {{background:{rest};color:{subtle};border-radius:{inline}px;padding:0 {s6}px;min-height:{xs}px;font-size:{caption}px;font-weight:{label};font-family:monospace;}}
+.{scope} .palette .keycap image {{-gtk-icon-size:{header_glyph}px;}}
+.{scope} .palette .empty {{color:{muted};font-size:{small}px;padding:{s20}px {s12}px 0 {s12}px;}}
+.{scope} .palette .heading {{color:{muted};font-size:{caption}px;font-weight:{label};min-height:{heading}px;padding:0 {inset}px {s4}px {inset}px;}}
+.{scope} .palette .heading.later {{margin-top:{s8}px;}}
+.{scope} .palette .footer {{min-height:{footer}px;border-top:{border}px solid {line};padding:0 {s12}px;}}
+.{scope} .palette .hint {{color:{muted};font-size:{caption}px;font-weight:{label};}}
+.{scope} .palette undershoot.top {{background:linear-gradient(to bottom, {modal}, alpha({modal}, 0)) no-repeat top / 100% {s16}px;}}
+.{scope} .palette undershoot.bottom {{background:linear-gradient(to top, {modal}, alpha({modal}, 0)) no-repeat bottom / 100% {s16}px;}}
 .{scope} .header .chip {{margin-right:{s4}px;}}
 .{scope} .bar button.tab {{padding-left:{s4}px;}}
 .{scope} .bar button.tab .dot {{margin-left:{s2}px;}}

@@ -629,7 +629,8 @@ pub fn start(
                 }
                 38 => {
                     let item = ui.palette.chosen().ok_or("no agent")?;
-                    let first = matches!(item.target, Run::Pane(_)) && item.note == "Blocked";
+                    let first =
+                        matches!(item.target, Run::Pane(_)) && item.state == AgentState::Blocked;
                     expect("agent picker", first && ui.palette.rows().len() >= 2)?;
                     capture(&window, &path.replace(".png", "-agents.png"))?;
                     ui.theme(ZEN_PAPER_NAME)
