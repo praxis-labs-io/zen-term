@@ -459,11 +459,12 @@ impl Brand {
     }
 
     /// The brand a pane shows: its agent's when one reports, else the program its title starts with or the agent
-    /// its title names, else the shell's. A title that starts with a path names a folder, not a program.
+    /// its title names, else the shell's. A title that starts with a path names a folder, not a program, and one
+    /// that starts with a capital is prose, not a command.
     pub fn of_pane(agent: Option<&str>, title: &str) -> Brand {
         let lower = title.to_lowercase();
-        let mut tokens = lower.split_whitespace();
-        let command = tokens.next().filter(|token| !token.contains('/'));
+        let typed = |token: &&str| !token.contains('/') && token.to_lowercase() == *token;
+        let command = title.split_whitespace().next().filter(typed);
         let program = command.and_then(Self::of_program);
         let titled = || {
             let mut words = lower.split(|c: char| !c.is_alphabetic());
@@ -521,6 +522,12 @@ mod tests {
         assert_eq!(Brand::of_pane(None, "pi notes.md").name, "Pi");
         assert_eq!(Brand::of_pane(None, "notes on pi"), SHELL);
         assert_eq!(Brand::of_pane(None, "~/Dev/go"), SHELL);
+        assert_eq!(Brand::of_pane(None, "make test").name, "Build");
+        assert_eq!(Brand::of_pane(None, "Make the tests pass"), SHELL);
+        assert_eq!(
+            Brand::of_pane(Some("agent"), "Watch the logs"),
+            UNKNOWN_AGENT
+        );
         assert_eq!(Brand::of_pane(None, "drucial@desk:~"), SHELL);
         assert_eq!(Brand::of_pane(None, ""), SHELL);
     }

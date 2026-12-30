@@ -384,7 +384,7 @@ fn waiting(state: AgentState) -> bool {
 
 /// Every pane an agent reports from, on every machine, under its place in the sidebar's order: blocked first in each,
 /// then done, then working, then idle.
-pub fn agents(shell: &Shell, names: &Names) -> Vec<Item> {
+pub fn agents(shell: &Shell, names: &Names, brand: impl Fn(i64, &str) -> Brand) -> Vec<Item> {
     let attention = names.attention;
     let on_screen = shell.page().focus;
     let mut items = vec![];
@@ -411,7 +411,7 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<Item> {
                 item.section = place.clone();
                 item.group = index;
                 item.state = state;
-                item.icon = Some(Brand::of_agent(app.unwrap_or_default()));
+                item.icon = Some(brand(pane, app.unwrap_or_default()));
                 item.also = [
                     app.unwrap_or_default(),
                     report.message.as_str(),
@@ -936,7 +936,7 @@ pub fn toggle(ui: &Rc<Window>, kind: Kind) {
         match kind {
             Kind::Commands => commands(&shell),
             Kind::Workspaces => workspaces(&shell, &names),
-            Kind::Agents => agents(&shell, &names),
+            Kind::Agents => agents(&shell, &names, |pane, app| ui.brand_of(pane, app)),
         }
     };
     let palette = &ui.palette;
@@ -1043,7 +1043,8 @@ pub fn jump_to_waiting(ui: &Rc<Window>) {
         let shell = ui.shell.borrow();
         let (terminals, attention) = (ui.terminals.borrow(), ui.attention.borrow());
         let names = Names::new(&terminals, &attention);
-        next_waiting(&agents(&shell, &names), shell.page().focus)
+        let agents = agents(&shell, &names, |pane, app| ui.brand_of(pane, app));
+        next_waiting(&agents, shell.page().focus)
     };
     if let Some(pane) = next {
         ui.reveal(pane)
@@ -1335,10 +1336,14 @@ mod tests {
                 false,
             );
         }
-        let places: Vec<_> = agents(&s, &Names::new(&TerminalReports::default(), &attention))
-            .into_iter()
-            .map(|i| i.section)
-            .collect();
+        let places: Vec<_> = agents(
+            &s,
+            &Names::new(&TerminalReports::default(), &attention),
+            |_, app| Brand::of_agent(app),
+        )
+        .into_iter()
+        .map(|i| i.section)
+        .collect();
         assert_eq!(places, ["work · Desk", "Remote · Air"]);
         let sections: Vec<_> = workspaces(&s, &Names::new(&TerminalReports::default(), &attention))
             .into_iter()
@@ -1381,7 +1386,11 @@ mod tests {
             false,
         );
         attention.ingest(panes[2], report(AgentState::Done, "pi", "Seen"), true);
-        let items = agents(&s, &Names::new(&TerminalReports::default(), &attention));
+        let items = agents(
+            &s,
+            &Names::new(&TerminalReports::default(), &attention),
+            |_, app| Brand::of_agent(app),
+        );
         let rows: Vec<_> = items
             .iter()
             .map(|i| {
