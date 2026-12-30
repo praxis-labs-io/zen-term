@@ -245,6 +245,8 @@ impl Shell {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentRow {
     pub pane: i64,
+    /// The index in `spaces` of the workspace it runs in.
+    pub space: usize,
     pub level: usize,
     pub state: AgentState,
     pub app: String,
@@ -279,6 +281,25 @@ pub fn place(shell: &Shell, names: &Names, space: &Space, named: bool) -> String
 /// The agents in the workspaces the machine filter lists: each with its helpers under it, the most urgent family
 /// first, blocked before done before working.
 pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
+    let named = shell
+        .sections()
+        .iter()
+        .filter(|s| shell.filter.includes(s.id()))
+        .count()
+        > 1;
+    let mut families = agent_families(shell, names, shell.visible(), named);
+    families.sort_by_key(|rows| rows.iter().map(|row| rank(row.state)).min());
+    families.into_iter().flatten().collect()
+}
+
+/// Each agent in `spaces` with its helpers under it, a level deeper for each, in the order the spaces and their panes
+/// come. `named` puts each machine's name in an agent's place.
+pub fn agent_families(
+    shell: &Shell,
+    names: &Names,
+    spaces: impl IntoIterator<Item = usize>,
+    named: bool,
+) -> Vec<Vec<AgentRow>> {
     let attention = names.attention;
     let mut by_token = HashMap::new();
     let mut parent_token = HashMap::new();
@@ -299,13 +320,7 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
             .and_then(|token| by_token.get(token))
     };
     let mut members = vec![];
-    let sections = shell.sections();
-    let named = sections
-        .iter()
-        .filter(|s| shell.filter.includes(s.id()))
-        .count()
-        > 1;
-    for index in shell.visible() {
+    for index in spaces {
         let space = &shell.spaces[index];
         let place = place(shell, names, space, named);
         for tab in space.tabs.order() {
@@ -319,6 +334,7 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
                     let title = detail.into_iter().find(|text| !text.is_empty());
                     members.push(AgentRow {
                         pane,
+                        space: index,
                         level: 0,
                         state: attention.shown(pane),
                         app: report.app.clone(),
@@ -330,6 +346,7 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
                     let record = page.terminals[&pane].record.as_ref();
                     members.push(AgentRow {
                         pane,
+                        space: index,
                         level: 0,
                         state: AgentState::Idle,
                         app: String::new(),
@@ -385,16 +402,14 @@ pub fn agents(shell: &Shell, names: &Names) -> Vec<AgentRow> {
             family(helper, level + 1, members, helpers, rows)
         }
     }
-    let mut families: Vec<Vec<AgentRow>> = roots
+    roots
         .into_iter()
         .map(|root| {
             let mut rows = vec![];
             family(root, 0, &members, &helpers, &mut rows);
             rows
         })
-        .collect();
-    families.sort_by_key(|rows| rows.iter().map(|row| rank(row.state)).min());
-    families.into_iter().flatten().collect()
+        .collect()
 }
 
 // A helper's own helpers indent no further than the sidebar has width for.
@@ -710,6 +725,43 @@ mod tests {
         assert_eq!(rows[0].place, "notes · This Machine");
         assert_eq!(rows[3].place, "film · air");
         assert_eq!(rows[2].app, "codex");
+    }
+
+    #[test]
+    fn the_agent_picker_nests_helpers_and_a_query_keeps_the_agent_above_a_match() {
+        use crate::chrome::palette::{self, Kind, Session, Target};
+        let (shell, attention, [lead, helper, site, film]) = working_agents();
+        let items = palette::agents(&shell, &Names::new(&TerminalReports::default(), &attention));
+        let shape: Vec<_> = items
+            .iter()
+            .map(|item| (item.target.clone(), item.level))
+            .collect();
+        let pane = Target::Pane;
+        assert_eq!(
+            shape,
+            [
+                (pane(lead), 0),
+                (pane(helper), 1),
+                (pane(site), 0),
+                (pane(film), 0)
+            ]
+        );
+        let mut session = Session::new(Kind::Agents, items);
+        session.filter("build the index");
+        assert_eq!(
+            session.chosen().map(|item| item.target.clone()),
+            Some(pane(lead))
+        );
+        session.step(1);
+        assert_eq!(
+            session.chosen().map(|item| item.target.clone()),
+            Some(pane(helper))
+        );
+        session.step(1);
+        assert_eq!(
+            session.chosen().map(|item| item.target.clone()),
+            Some(pane(helper))
+        );
     }
 
     #[test]

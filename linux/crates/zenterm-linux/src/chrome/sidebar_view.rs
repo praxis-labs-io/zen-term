@@ -1,13 +1,13 @@
 // Draws the sidebar: the machine tiles, the workspace rows and the Agents list.
 
-use super::{attention::AgentState, spinner::spinner};
 use super::{
     pane_view,
     sidebar::{self, AgentRow, MachineFilter},
     state::{Effect, Shell},
-    window::{Scope, Window, button, clear, dot, icon_button, paint, scroll},
+    window::{Scope, Window, button, clear, dot, icon_button, scroll},
     workspace_order::Section,
 };
+use super::{spinner::spinner, state_mark};
 use crate::sync::Reach;
 use gtk4::{
     Orientation::{Horizontal, Vertical},
@@ -21,9 +21,7 @@ use zenterm_core::{
 
 // `ListRow.titleLineGap` on the Mac: a chip's gap to its title, and a nesting level's step past the chip.
 const TITLE_LINE_GAP: i32 = Spacing::S6;
-const NEST_STEP: i32 = IconBadgeSize::Small.side() + TITLE_LINE_GAP;
-// `AgentStateGlyph.size` on the Mac, the slot a row's state mark centers in.
-const STATE_SLOT: (i32, i32) = (14, 16);
+pub(super) const NEST_STEP: i32 = IconBadgeSize::Small.side() + TITLE_LINE_GAP;
 const CURSOR: &str = "cursor";
 // `SidebarMachineViews.columnLimit` on the Mac: five tiles to a row, or three when each shows its title.
 const COLUMNS: usize = 5;
@@ -37,29 +35,6 @@ fn section(text: &str) -> gtk4::Label {
     title.set_hexpand(true);
     title.set_xalign(0.);
     title
-}
-fn state_slot(dot: &gtk4::Box, spinning: &gtk4::DrawingArea) -> gtk4::Box {
-    let slot = gtk4::Box::new(Horizontal, 0);
-    slot.set_size_request(STATE_SLOT.0, STATE_SLOT.1);
-    slot.set_halign(gtk4::Align::End);
-    for mark in [dot.upcast_ref::<gtk4::Widget>(), spinning.upcast_ref()] {
-        mark.set_halign(gtk4::Align::Center);
-        mark.set_hexpand(true);
-        slot.append(mark);
-    }
-    spinning.add_css_class("working");
-    spinning.set_visible(false);
-    slot
-}
-
-/// Shows `state` in the state slot `dot` sits in: a spinner while working, else the dot.
-pub(super) fn show_state(dot: &gtk4::Box, state: AgentState) {
-    paint(dot, state);
-    let working = state == AgentState::Working;
-    if let Some(spinning) = dot.next_sibling() {
-        spinning.set_visible(working);
-        dot.set_visible(dot.is_visible() && !working)
-    }
 }
 fn caption(text: &str) -> gtk4::Label {
     let label = gtk4::Label::new(Some(text));
@@ -159,8 +134,8 @@ impl Window {
                 let label = caption(&name);
                 content.append(&label);
                 row_names.push((i, row.clone(), label));
-                let dot = dot();
-                content.append(&state_slot(&dot, &spinner(self.dark.clone())));
+                let (slot, dot) = state_mark::state_mark(self.dark.clone());
+                content.append(&slot);
                 row.set_child(Some(&content));
                 dots.push((Scope::Workspace(i), dot));
                 if i == s.selected {
@@ -279,7 +254,7 @@ impl Window {
         }
         (listed.reach == Reach::Connecting).then(|| {
             let slot = gtk4::Box::new(Horizontal, 0);
-            slot.set_size_request(STATE_SLOT.0, STATE_SLOT.1);
+            slot.set_size_request(state_mark::SLOT.0, state_mark::SLOT.1);
             slot.set_valign(gtk4::Align::Center);
             slot.set_margin_end(Spacing::CONTROL_INSET);
             let spinning = spinner(self.dark.clone());
@@ -332,9 +307,9 @@ impl Window {
             let line = gtk4::Box::new(Horizontal, TITLE_LINE_GAP);
             line.append(&mark);
             line.append(&caption(name));
-            let dot = dot();
-            line.append(&state_slot(&dot, &spinner(self.dark.clone())));
-            show_state(&dot, agent.state);
+            let (slot, dot) = state_mark::state_mark(self.dark.clone());
+            line.append(&slot);
+            state_mark::show(&dot, agent.state);
             let content = gtk4::Box::new(Vertical, Spacing::S2);
             content.set_valign(gtk4::Align::Center);
             content.set_margin_start(NEST_STEP * agent.level as i32);

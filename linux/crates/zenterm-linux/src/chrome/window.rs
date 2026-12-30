@@ -750,9 +750,7 @@ impl Window {
                 .flat_map(|page| page.terminals.keys().copied());
             match scope {
                 Scope::Machine(_) => paint(dot, attention.corner(panes)),
-                Scope::Workspace(_) => {
-                    super::sidebar_view::show_state(dot, attention.aggregate(panes))
-                }
+                Scope::Workspace(_) => super::state_mark::show(dot, attention.aggregate(panes)),
                 Scope::Tab(_) => paint(dot, attention.aggregate(panes)),
             }
         }
