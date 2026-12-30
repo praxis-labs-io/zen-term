@@ -4,17 +4,61 @@ use zenterm_core::{
     config::{GeneralConfig, ReduceMotion},
     theme::{ChromeTheme, FillLevel, InkLevel, Rgb, ShadowTier, StructuralFill},
     tokens::{
-        Border, Height, Icon, IconBadgeSize, Radius, SECTION_LABEL, Spacing, TypeRole,
+        Border, Height, Icon, IconBadgeSize, Radius, SECTION_LABEL, Spacing, TypeRole, Weight,
         motion::Motion,
     },
 };
 
-// Lucide's 24-unit box carries padding an SF Symbol lacks, so a GTK glyph box runs a step above `ChromeMetrics.Icon`.
-const GLYPH_BOX: i32 = 16;
 // `StateDot.diameter` on the Mac: the attention dot on a sidebar or header row.
 pub(super) const DOT: i32 = 6;
 // GTK asks the compositor for blur only under a backdrop-filter blur; the compositor's own settings decide its strength.
 const WINDOW_BLUR: i32 = 20;
+
+/// An icon button's hit area and glyph, as the Mac's `IconButton` callers size them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IconButtonSize {
+    /// A pane header's controls: `Height.xs` around an `Icon.xs` glyph.
+    Xs,
+    /// The toolbar, the sidebar footer and the sidebar's add buttons: `Height.sm` around an `Icon.sm` glyph.
+    Sm,
+}
+
+impl IconButtonSize {
+    pub const ALL: [IconButtonSize; 2] = [Self::Xs, Self::Sm];
+
+    pub const fn class(self) -> &'static str {
+        match self {
+            Self::Xs => "xs",
+            Self::Sm => "sm",
+        }
+    }
+
+    pub const fn side(self) -> i32 {
+        match self {
+            Self::Xs => Height::XS,
+            Self::Sm => Height::SM,
+        }
+    }
+
+    pub const fn point(self) -> i32 {
+        match self {
+            Self::Xs => Icon::XS,
+            Self::Sm => Icon::SM,
+        }
+    }
+
+    /// The side of the Lucide box that draws the Mac glyph's mark.
+    pub const fn glyph_box(self) -> i32 {
+        Icon::lucide_box(self.point())
+    }
+
+    fn rule(self, scope: &str) -> String {
+        let (class, side, glyph) = (self.class(), self.side(), self.glyph_box());
+        format!(
+            ".{scope} button.icon.{class} {{min-width:{side}px;min-height:{side}px;-gtk-icon-size:{glyph}px;}}\n"
+        )
+    }
+}
 
 /// A window's stylesheet, installed on its display and scoped to the window's class.
 pub struct Style {
@@ -99,7 +143,17 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let (radius, surface, inline) = (Radius::CONTROL, Radius::SURFACE, Radius::INLINE);
     let (border, focus) = (Border::WIDTH, Border::PANE_FOCUS);
     let halo = Border::PANE_FOCUS - Border::WIDTH;
-    let (glyph, header_glyph) = (GLYPH_BOX, Icon::MD);
+    let (keycap_glyph, search_glyph) = (Icon::lucide_box(Icon::XS), Icon::lucide_box(Icon::MD));
+    let (strip_inset, pane_padding) = (Spacing::S8, Spacing::S10);
+    let (header_top, header_side) = (strip_inset - border, pane_padding.max(strip_inset) - border);
+    let (rule_width, rule_height, rule) = (
+        Border::WIDTH,
+        Spacing::S12,
+        theme.structural(StructuralFill::Divider).css(),
+    );
+    let icon_sizes: String = IconButtonSize::ALL.map(|size| size.rule(scope)).concat();
+    let tile_glyph = IconButtonSize::Sm.glyph_box();
+    let tip_weight = Weight::Medium.css();
     let dot = DOT;
     let xl = Height::XL;
     let dot_radius = Radius::capsule(f64::from(DOT));
@@ -119,36 +173,40 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .bar {{min-height:{control}px;}}
 .{scope} button {{background:none; color:{subtle}; border:none; box-shadow:none; text-shadow:none; -gtk-icon-filter:none; transition:{fill_ease}; padding:0 {s8}px; min-width:{s16}px; min-height:{sm}px; border-radius:{radius}px; font-size:{small}px;}}
 .{scope} button:focus-visible {{outline:none;box-shadow:inset 0 0 0 {border}px {ring};}}
+.{scope} image {{-gtk-icon-filter:none;}}
+.{scope} button.icon {{padding:0;transition:{fill_ease};}}
 .{scope} .rail button.row {{min-height:{control}px;padding:0 {inset}px;font-size:{body}px;color:{subtle};}}
 .{scope} .rail button.row.current {{color:{normal};}}
 .{scope} .rail button.row.offline {{color:{faint};}}
 .{scope} .rail button.agent.shown {{color:{normal};}}
-.{scope} button.icon {{padding:0;min-width:{control}px;min-height:{control}px;-gtk-icon-size:{glyph}px;}}
-.{scope} .header button.icon {{min-width:{sm}px;min-height:{sm}px;-gtk-icon-size:{header_glyph}px;}}
-.{scope} .rail button.agent.tall {{padding:{s6}px {inset}px;}}
+{icon_sizes}.{scope} .rail button.agent.tall {{padding:{s6}px {inset}px;}}
 .{scope} .rail button.tile {{background:{rest};color:{subtle};padding:0;min-width:0;}}
 .{scope} .rail button.tile.plain {{min-height:{lg}px;}}
 .{scope} .rail button.tile.titled {{min-height:{xl}px;}}
-.{scope} .rail button.tile image {{-gtk-icon-size:{glyph}px;}}
+.{scope} .rail button.tile image {{-gtk-icon-size:{tile_glyph}px;}}
 .{scope} .rail button.tile .title {{font-size:{small}px;}}
 .{scope} .rail button.tile.offline, .{scope} .rail button.tile:disabled {{color:{faint};}}
 .{scope} .rail .dot.corner {{margin:{s4}px;}}
 .{scope} button.current, .{scope} .rail button.tile.current {{background:{active};color:{normal};}}
 .{scope} button:hover, .{scope} button:active, .{scope} .rail button.tile:hover {{background:{hover};color:{normal};}}
+.{scope} button.icon.current {{background:{active};color:{normal};}}
 .{scope} .rail button.cursor {{background:{hover};}}
 .{scope} .rail button.row:focus-visible, .{scope} .rail button.agent:focus-visible {{background:{hover};box-shadow:none;}}
 .{scope} .rail button.row.current:focus-visible {{background:{focused_current};}}
 .{scope} .rail button.cursor.current {{background:{focused_current};}}
 .{scope} button:disabled, .{scope} image:disabled {{color:{faint};-gtk-icon-filter:none;}}
 .{scope} button:disabled {{background:{rest};}}
+.{scope} button.icon:disabled {{background:none;}}
+.{scope} tooltip {{background:{overlay};color:{normal};box-shadow:{overlay_shadow};border:{border}px solid {line};border-radius:{radius}px;background-clip:border-box;padding:{s4}px;font-size:{caption}px;font-weight:{tip_weight};}}
+.{scope} tooltip > box > label, .{scope} tooltip label.tip {{padding:0 {s6}px;}}
 .{scope} popover contents {{background:{overlay};color:{normal};box-shadow:{overlay_shadow};border:{border}px solid {line};border-radius:{surface}px;padding:{s4}px;}}
 .{scope} popover button {{color:{normal};min-height:{control}px;}}
 .{scope} .pane {{background:{pane};border:{border}px solid {line};border-radius:{surface}px;}}
 .{scope} .pane.focused {{border-color:{accent};box-shadow:0 0 0 {halo}px {accent};}}
 .{scope} .pane.scratch {{background:{float};box-shadow:{float_shadow};}}
-.{scope} .pane.scratch .header {{min-height:{sm}px;padding-top:{s2}px;}}
 .{scope} .pane.scratch .header .title {{color:{muted};}}
-.{scope} .header {{min-height:{control}px;padding:0 {s4}px 0 {s8}px;font-size:{small}px;}}
+.{scope} .header {{min-height:{xs}px;margin:{header_top}px {header_side}px 0 {header_side}px;font-size:{small}px;}}
+.{scope} .bar .rule {{min-width:{rule_width}px;min-height:{rule_height}px;margin:0 {s4}px;background:{rule};}}
 .{scope} .header, .{scope} .header button, .{scope} .caption {{color:{muted};}}
 .{scope} .header .title {{color:{subtle};}}
 .{scope} .header button:hover {{color:{normal};}}
@@ -180,8 +238,9 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .palette button.item:focus-visible {{box-shadow:none;}}
 .{scope} .palette button.item.selected {{background:{active};}}
 .{scope} .palette .suffix, .{scope} .palette .detail {{color:{muted};font-size:{caption}px;}}
-.{scope} .palette .keycap {{background:{rest};color:{subtle};border-radius:{inline}px;padding:0 {s6}px;min-height:{xs}px;font-size:{caption}px;font-weight:{label};font-family:monospace;}}
-.{scope} .palette .keycap image {{-gtk-icon-size:{header_glyph}px;}}
+.{scope} tooltip .keycap, .{scope} .palette .keycap {{background:{rest};color:{subtle};border-radius:{inline}px;padding:0 {s6}px;min-height:{xs}px;font-size:{caption}px;font-weight:{label};font-family:monospace;}}
+.{scope} tooltip .keycap image, .{scope} .palette .keycap image {{-gtk-icon-size:{keycap_glyph}px;}}
+.{scope} .palette .search image {{-gtk-icon-size:{search_glyph}px;}}
 .{scope} .palette .empty {{color:{muted};font-size:{small}px;padding:{s20}px {s12}px 0 {s12}px;}}
 .{scope} .palette .heading {{color:{muted};font-size:{caption}px;font-weight:{label};min-height:{heading}px;padding:0 {inset}px {s4}px {inset}px;}}
 .{scope} .palette .heading.later {{margin-top:{s8}px;}}
@@ -226,9 +285,15 @@ fn chip_rules(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> Strin
         )
     });
     let unfiltered = format!(".{scope} .chip {{-gtk-icon-filter:none;-gtk-icon-shadow:none;}}\n");
+    let scales: std::collections::BTreeMap<_, _> =
+        Brand::all().map(|b| (b.scale_class(), b.scale())).collect();
+    let scales = scales.into_iter().map(|(class, scale)| {
+        format!(".{scope} .chip.{class} {{-gtk-icon-transform:scale({scale});}}\n")
+    });
     std::iter::once(unfiltered)
         .chain(sizes)
         .chain(paints)
+        .chain(scales)
         .collect()
 }
 
@@ -275,6 +340,62 @@ fn a_button_eases_its_fill_on_the_fade_tokens_and_snaps_under_reduce_motion() {
         ..GeneralConfig::default()
     };
     assert!(stylesheet(&theme, &still, "zen").contains("transition:none;"));
+}
+
+#[test]
+fn icon_buttons_take_the_macs_two_sizes_from_the_tokens_and_no_place_overrides_them() {
+    for (_, css) in sheets() {
+        for (size, side, glyph) in [
+            (IconButtonSize::Xs, Height::XS, 14),
+            (IconButtonSize::Sm, Height::SM, 16),
+        ] {
+            let rule = format!(
+                ".zen button.icon.{} {{min-width:{side}px;min-height:{side}px;-gtk-icon-size:{glyph}px;}}",
+                size.class()
+            );
+            assert!(css.contains(&rule), "{rule}");
+        }
+        let sized: Vec<&str> = css
+            .lines()
+            .filter(|l| l.contains("button.icon") && l.contains("min-"))
+            .collect();
+        assert_eq!(sized.len(), IconButtonSize::ALL.len(), "{sized:?}");
+    }
+}
+
+#[test]
+fn the_header_strip_divider_ease_and_glyphs_read_the_macs_tokens() {
+    use zenterm_core::tokens::motion::Motion;
+    for (theme, css) in sheets() {
+        for rule in [
+            ".zen .header {min-height:20px;margin:7px 9px 0 9px;".to_string(),
+            format!(
+                ".zen .bar .rule {{min-width:1px;min-height:12px;margin:0 4px;background:{};}}",
+                theme.structural(StructuralFill::Divider).css()
+            ),
+            format!(
+                ".zen button.icon {{padding:0;transition:background-color 120ms {};}}",
+                Motion::EASE_OUT_TIMING.css()
+            ),
+            ".palette .keycap image {-gtk-icon-size:14px;}".into(),
+            ".zen .palette .search image {-gtk-icon-size:19px;}".into(),
+            ".zen image {-gtk-icon-filter:none;}".into(),
+        ] {
+            assert!(css.contains(&rule), "{rule}");
+        }
+    }
+}
+
+#[test]
+fn an_icon_button_shows_active_over_hover_and_disabled_with_no_fill() {
+    for (theme, css) in sheets() {
+        let at = |rule: &str| css.find(rule).unwrap_or_else(|| panic!("{rule}"));
+        let active = theme.fill(FillLevel::Active).css();
+        let normal = theme.ink(InkLevel::Normal).css();
+        let current = format!(".zen button.icon.current {{background:{active};color:{normal};}}");
+        assert!(at(&current) > at(".zen button:hover"));
+        assert!(at(".zen button.icon:disabled {background:none;}") > at(".zen button:disabled"));
+    }
 }
 
 #[test]
@@ -387,8 +508,12 @@ fn agent_and_drop_marks_take_their_own_roles_and_no_literal_color() {
         derived.extend(InkLevel::ALL.map(|level| theme.ink(level).css()));
         derived.extend(FillLevel::ALL.map(|level| theme.fill(level).css()));
         derived.extend(
-            [StructuralFill::Border, StructuralFill::Hairline]
-                .map(|fill| theme.structural(fill).css()),
+            [
+                StructuralFill::Border,
+                StructuralFill::Hairline,
+                StructuralFill::Divider,
+            ]
+            .map(|fill| theme.structural(fill).css()),
         );
         derived.extend([landing, refused]);
         for style in [IconStyle::Solid, IconStyle::Tinted, IconStyle::Neutral] {
@@ -522,4 +647,13 @@ fn a_small_chip_takes_the_macs_side_and_corner() {
         ".zen .chip.small {min-width:16px;min-height:16px;padding:0;border-radius:3.6px;}"
     ));
     assert!(css.contains(".zen .chip {-gtk-icon-filter:none;-gtk-icon-shadow:none;}"));
+    for brand in Brand::all() {
+        let rule = format!(
+            ".zen .chip.{} {{-gtk-icon-transform:scale({});}}",
+            brand.scale_class(),
+            brand.scale()
+        );
+        assert!(css.contains(&rule), "{rule}");
+    }
+    assert!(css.contains(".zen .chip.scale-1050 {-gtk-icon-transform:scale(1.05);}"));
 }

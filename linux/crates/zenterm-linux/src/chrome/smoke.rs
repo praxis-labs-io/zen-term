@@ -54,12 +54,13 @@ fn capture(window: &gtk4::ApplicationWindow, path: &str) -> Result<(), String> {
         .save_to_png(path)
         .map_err(|e| e.to_string())
 }
-fn zoom_icon(ui: &Window) -> String {
+fn zoom_button(ui: &Window) -> (String, bool) {
     let s = ui.shell.borrow();
     let zoom = ui.views.borrow()[&s.space().active()].panes[&s.page().focus]
         .zoom
         .clone();
-    zoom.icon_name().map(String::from).unwrap_or_default()
+    let icon = zoom.icon_name().map(String::from).unwrap_or_default();
+    (icon, zoom.has_css_class("current"))
 }
 fn role(dot: Option<gtk4::Box>) -> Option<&'static str> {
     let dot = dot.filter(|dot| dot.is_mapped())?;
@@ -348,16 +349,16 @@ pub fn start(
                 16 => {
                     expect("Focus Mode", ui.shell.borrow().page().zoom)?;
                     expect(
-                        "collapse icon in Focus Mode",
-                        zoom_icon(&ui) == "zen-minimize-symbolic",
+                        "the Focus Mode button active in Focus Mode",
+                        zoom_button(&ui) == ("zen-maximize-symbolic".into(), true),
                     )?;
                     capture(&window, &path.replace(".png", "-focus.png"))?;
                     ui.run(KeyAction::Command(C::ToggleFocusMode))
                 }
                 17 => {
                     expect(
-                        "expand icon out of Focus Mode",
-                        zoom_icon(&ui) == "zen-maximize-symbolic",
+                        "the Focus Mode button at rest out of Focus Mode",
+                        zoom_button(&ui) == ("zen-maximize-symbolic".into(), false),
                     )?;
                     let canvas = ui.rect();
                     let unseen = KeyAction::Command(C::NewWorkspace);
@@ -720,7 +721,7 @@ pub fn start(
                     ui.server_facts(event(2, "foreground", back));
                     expect("a kept agent's exit closes its float", !floated(&ui))?;
                     println!(
-                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok focus_icon=minimize,maximize rename=menu,inline themes=paper,ink layout=roundtrip machines=tile,filter agents=list,jump brands=program,agent sidebar=keys,footer,collapsed right_drawer=fraction,resize scratch_dismiss=outside dock_refusal=notice kept_agent_float=clear,exit palette=commands,workspaces,agents,waiting saved={path}",
+                        "chrome split=2 tabs=2 preserved_frames={frames}->{} dmabuf={} status=working,done,blocked notices={} suppressed=focused cleared=focus,tab overlay=edge drop=pane,tab,reorder drawers=2 scratch=ok focus_button=active,rest rename=menu,inline themes=paper,ink layout=roundtrip machines=tile,filter agents=list,jump brands=program,agent sidebar=keys,footer,collapsed right_drawer=fraction,resize scratch_dismiss=outside dock_refusal=notice kept_agent_float=clear,exit palette=commands,workspaces,agents,waiting saved={path}",
                         first.total_frames(),
                         first.presented_dmabuf(),
                         recorder

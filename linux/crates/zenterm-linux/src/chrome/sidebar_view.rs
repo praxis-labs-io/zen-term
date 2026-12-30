@@ -2,6 +2,7 @@
 
 use super::{
     brand, chip,
+    css::IconButtonSize,
     sidebar::{self, AgentRow, MachineFilter},
     state::{Effect, Shell},
     window::{Scope, Window, button, clear, dot, icon_button, scroll},
@@ -15,6 +16,7 @@ use gtk4::{
 };
 use std::rc::Rc;
 use zenterm_core::{
+    commands::CommandId as C,
     keymap::KeyAction as Action,
     tokens::{IconBadgeSize, Spacing},
 };
@@ -273,10 +275,20 @@ impl Window {
 
     fn add_button(self: &Rc<Self>, listed: &Section) -> gtk4::Button {
         let machine = listed.id().map(str::to_string);
-        icon_button(self, "zen-plus-symbolic", &listed.add_label(), move |ui| {
-            let opened = ui.shell.borrow_mut().open_workspace(machine.as_deref());
-            ui.apply(opened.map_or_else(Effect::Refused, |()| Effect::Render))
-        })
+        let shortcut = machine
+            .is_none()
+            .then_some(Action::Command(C::NewWorkspace));
+        icon_button(
+            self,
+            IconButtonSize::Sm,
+            "zen-plus-symbolic",
+            &listed.add_label(),
+            move |_| shortcut.clone(),
+            move |ui| {
+                let opened = ui.shell.borrow_mut().open_workspace(machine.as_deref());
+                ui.apply(opened.map_or_else(Effect::Refused, |()| Effect::Render))
+            },
+        )
     }
 
     fn draw_agents(

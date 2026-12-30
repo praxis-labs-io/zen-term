@@ -162,10 +162,11 @@ fn the_sheen_leans_twelve_degrees_and_spans_the_macs_side_long_line() {
 }
 
 #[test]
-fn a_marks_scale_sizes_its_glyph_in_the_chip() {
-    let small = IconBadgeSize::Small;
-    assert_eq!(glyph_side(small, &brand::SHELL), 11);
-    assert_eq!(glyph_side(small, &Brand::of_agent("claude")), 9);
-    assert_eq!(glyph_side(small, &Brand::of_program("go").unwrap()), 11);
-    assert_eq!(glyph_side(small, &Brand::of_program("pnpm").unwrap()), 8);
+fn a_marks_scale_names_its_class_in_thousandths() {
+    assert_eq!(brand::SHELL.scale_class(), "scale-1050");
+    assert_eq!(Brand::of_agent("claude").scale_class(), "scale-900");
+    assert_eq!(
+        Brand::of_program("pnpm").unwrap().scale_class(),
+        "scale-810"
+    );
 }

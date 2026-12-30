@@ -25,6 +25,23 @@ pub enum Slot {
 }
 impl Slot {
     pub const ALL: [Self; 3] = [Self::Bottom, Self::Right, Self::Scratch];
+
+    /// The glyph of the slot's toolbar toggle, which its pane header's hide button wears too.
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Bottom => "zen-drawer-bottom-symbolic",
+            Self::Right => "zen-drawer-right-symbolic",
+            Self::Scratch => "zen-float-symbolic",
+        }
+    }
+    /// The keymap action that shows or hides the slot.
+    pub fn toggle_action(self) -> Action {
+        match self {
+            Self::Bottom => Action::Command(C::ToggleBottomDrawer),
+            Self::Right => Action::Command(C::ToggleRightDrawer),
+            Self::Scratch => Action::ToggleFloat(SCRATCH_FLOAT_ID.into()),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -294,6 +311,18 @@ impl Page {
         } else {
             self.slot(id)
                 .map_or_else(|| self.tree.contains(id), |s| self.shown[s as usize])
+        }
+    }
+    /// Whether the toolbar's toggle for `slot` takes the active fill, as the Mac's toggle dock decides: Scratch while it
+    /// shows, and a drawer while it shows with no float over the tab, or while it is the pane in focus mode.
+    pub fn toggled(&self, slot: Slot) -> bool {
+        match slot {
+            Slot::Scratch => {
+                self.floating.is_some() && self.floating == self.panels[Slot::Scratch as usize]
+            }
+            Slot::Bottom | Slot::Right if self.floating.is_some() => false,
+            Slot::Bottom | Slot::Right if self.zoom => self.slot(self.focus) == Some(slot),
+            Slot::Bottom | Slot::Right => self.shown[slot as usize],
         }
     }
     pub fn shared(&self) -> bool {

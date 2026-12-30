@@ -1,8 +1,9 @@
 use super::{
     attention::{AgentState, AttentionTracker, Change, Signal, Update},
-    css,
+    css::{self, IconButtonSize},
     dnd::{self, Payload},
     floats::LineageKeys,
+    keycap,
     lineage::LiveAgents,
     names::Names,
     notify::{DesktopNotifier, Notice, NotificationSink, Recorder},
@@ -29,7 +30,7 @@ use zenterm_core::tokens::{ControlWidth, Height, IconBadgeSize, Spacing, WindowM
 use zenterm_core::{
     commands::CommandId as C,
     config::{GeneralConfig, TabBarPosition},
-    keymap::{KeyAction as Action, KeyChord, Modifiers, SCRATCH_FLOAT_ID},
+    keymap::{KeyAction as Action, KeyChord, Modifiers},
     layout::LayoutDocument,
     panes::PaneRect,
     theme::TerminalTheme,
@@ -79,6 +80,13 @@ pub struct Window {
     pub(super) spin: Rc<Cell<super::spinner::Look>>,
     seen_tab: Cell<Option<i64>>,
     pub(super) palette: Palette,
+    toggles: RefCell<Vec<(Toggle, gtk4::Button)>>,
+}
+
+#[derive(Clone, Copy)]
+enum Toggle {
+    Slot(Slot),
+    CommandPalette,
 }
 
 /// Where a window that saves on close keeps its layout, and the layout it opened with.
@@ -175,16 +183,61 @@ pub fn button(
     });
     b
 }
+/// An icon-only button of `size` that runs `action`. Its tooltip is `tip`, then the shortcut the keymap binds to the
+/// action `shortcut` names when the tooltip shows, as the Mac's `IconButton` reads it.
 pub fn icon_button(
     ui: &Rc<Window>,
+    size: IconButtonSize,
     icon: &str,
     tip: &str,
+    shortcut: impl Fn(&Window) -> Option<Action> + 'static,
     action: impl Fn(&Rc<Window>) + 'static,
 ) -> gtk4::Button {
     let b = button(ui, "", tip, action);
     b.set_icon_name(icon);
-    b.add_css_class("icon");
+    b.set_valign(gtk4::Align::Center);
+    dress_icon_button(ui, &b, size, shortcut);
     b
+}
+fn dress_icon_button(
+    ui: &Rc<Window>,
+    b: &gtk4::Button,
+    size: IconButtonSize,
+    shortcut: impl Fn(&Window) -> Option<Action> + 'static,
+) {
+    b.add_css_class("icon");
+    b.add_css_class(size.class());
+    let weak = Rc::downgrade(ui);
+    b.connect_query_tooltip(move |b, _, _, _, tooltip| {
+        let (Some(ui), Some(tip)) = (weak.upgrade(), b.tooltip_text()) else {
+            return false;
+        };
+        let chord = shortcut(&ui).and_then(|action| {
+            ui.shell
+                .borrow()
+                .keymap
+                .chords(&action)
+                .first()
+                .map(|&chord| chord.clone())
+        });
+        let Some(chord) = chord else {
+            return false;
+        };
+        let row = gtk4::Box::new(Horizontal, 0);
+        let label = gtk4::Label::new(Some(&tip));
+        label.add_css_class("tip");
+        row.append(&label);
+        row.append(&keycap::keycap(&chord));
+        tooltip.set_custom(Some(&row));
+        true
+    });
+}
+pub(super) fn set_current(widget: &impl IsA<gtk4::Widget>, current: bool) {
+    if current {
+        widget.add_css_class("current")
+    } else {
+        widget.remove_css_class("current")
+    }
 }
 pub(super) fn clear(row: &gtk4::Box) {
     while let Some(child) = row.first_child() {
@@ -290,7 +343,9 @@ impl Window {
         reopen.set_halign(gtk4::Align::Start);
         reopen.set_valign(gtk4::Align::End);
         reopen.set_margin_start(WindowMetrics::WINDOW_GUTTER);
-        reopen.set_margin_bottom(WindowMetrics::WINDOW_GUTTER);
+        reopen.set_margin_bottom(
+            WindowMetrics::WINDOW_GUTTER + (Height::CONTROL - IconButtonSize::Sm.side()) / 2,
+        );
         frame.add_overlay(&reopen);
         let body = gtk4::Box::new(Vertical, 0);
         root.append(&body);
@@ -353,6 +408,7 @@ impl Window {
             spin: Rc::default(),
             seen_tab: Cell::new(None),
             palette,
+            toggles: RefCell::default(),
         });
         let weak = Rc::downgrade(&ui);
         window.connect_is_active_notify(move |_| {
@@ -466,7 +522,7 @@ impl Window {
         self.reopen.set_visible(!s.sidebar);
         let beside = !s.sidebar && s.config.tab_bar_position == TabBarPosition::Bottom;
         self.tools.set_margin_start(if beside {
-            Height::CONTROL + Spacing::S4
+            IconButtonSize::Sm.side() + Spacing::S4
         } else {
             0
         });
@@ -481,7 +537,16 @@ impl Window {
         self.style()
     }
     pub(super) fn icon_command(self: &Rc<Self>, icon: &str, tip: &str, cmd: C) -> gtk4::Button {
-        icon_button(self, icon, tip, move |ui| ui.run(Action::Command(cmd)))
+        let action = Action::Command(cmd);
+        let shortcut = action.clone();
+        icon_button(
+            self,
+            IconButtonSize::Sm,
+            icon,
+            tip,
+            move |_| Some(shortcut.clone()),
+            move |ui| ui.run(action.clone()),
+        )
     }
     fn toolbar(self: &Rc<Self>) {
         self.footer.append(&self.icon_command(
@@ -489,15 +554,27 @@ impl Window {
             "Toggle sidebar",
             C::ToggleSidebar,
         ));
-        self.footer.append(&self.icon_command(
+        let palette = self.icon_command(
             "zen-command-symbolic",
-            "Commands",
+            "Command palette",
             C::ToggleCommandPalette,
-        ));
+        );
+        self.footer.append(&palette);
+        self.toggles
+            .borrow_mut()
+            .push((Toggle::CommandPalette, palette));
+        let weak = Rc::downgrade(self);
+        self.palette.layer.connect_visible_notify(move |_| {
+            if let Some(ui) = weak.upgrade() {
+                ui.show_toggles()
+            }
+        });
         self.reopen.set_icon_name("zen-sidebar-symbolic");
         self.reopen.set_tooltip_text(Some("Toggle sidebar"));
         self.reopen.set_focus_on_click(false);
-        self.reopen.add_css_class("icon");
+        dress_icon_button(self, &self.reopen, IconButtonSize::Sm, |_| {
+            Some(Action::Command(C::ToggleSidebar))
+        });
         self.reopen.add_css_class("reopen");
         let weak = Rc::downgrade(self);
         self.reopen.connect_clicked(move |_| {
@@ -507,27 +584,42 @@ impl Window {
         });
         self.tools.append(&scroll(&self.bar, true));
         dnd::bar_target(self, &self.bar);
-        for (icon, tip, cmd) in [
-            ("zen-plus-symbolic", "New tab", C::NewTab),
-            (
-                "zen-drawer-bottom-symbolic",
-                "Toggle bottom drawer",
-                C::ToggleBottomDrawer,
-            ),
-            (
-                "zen-drawer-right-symbolic",
-                "Toggle right drawer",
-                C::ToggleRightDrawer,
-            ),
+        self.tools
+            .append(&self.icon_command("zen-plus-symbolic", "New tab", C::NewTab));
+        let rule = gtk4::Box::new(Horizontal, 0);
+        rule.add_css_class("rule");
+        rule.set_valign(gtk4::Align::Center);
+        self.tools.append(&rule);
+        for (tip, slot) in [
+            ("Toggle bottom drawer", Slot::Bottom),
+            ("Toggle right drawer", Slot::Right),
+            ("Scratch", Slot::Scratch),
         ] {
-            self.tools.append(&self.icon_command(icon, tip, cmd));
+            let toggle = icon_button(
+                self,
+                IconButtonSize::Sm,
+                slot.icon(),
+                tip,
+                move |_| Some(slot.toggle_action()),
+                move |ui| ui.toggle(slot),
+            );
+            self.tools.append(&toggle);
+            self.toggles.borrow_mut().push((Toggle::Slot(slot), toggle));
         }
-        self.tools.append(&icon_button(
-            self,
-            "zen-float-symbolic",
-            "Toggle Scratch",
-            |ui| ui.toggle(Slot::Scratch),
-        ));
+    }
+    fn show_toggles(&self) {
+        let shell = self.shell.borrow();
+        let page = shell.page();
+        let palette_open = self.palette.kind() == Some(Kind::Commands);
+        for (toggle, button) in self.toggles.borrow().iter() {
+            set_current(
+                button,
+                match *toggle {
+                    Toggle::Slot(slot) => page.toggled(slot),
+                    Toggle::CommandPalette => palette_open,
+                },
+            )
+        }
     }
     pub(super) fn workspace_menu(
         self: &Rc<Self>,
@@ -719,6 +811,7 @@ impl Window {
         drop(views);
         self.host.rendered(&s);
         drop(s);
+        self.show_toggles();
         self.close_floats_under_closed_panes();
         let stale = match self.drag.get() {
             Some(Payload::Pane(pane)) => !self.shell.borrow().page().draggable(pane),
@@ -1053,11 +1146,11 @@ impl Window {
         self.run(action)
     }
     pub fn toggle(self: &Rc<Self>, slot: Slot) {
-        self.run(match slot {
-            Slot::Bottom => Action::Command(C::ToggleBottomDrawer),
-            Slot::Right => Action::Command(C::ToggleRightDrawer),
-            Slot::Scratch => Action::ToggleFloat(SCRATCH_FLOAT_ID.into()),
-        })
+        self.run(slot.toggle_action())
+    }
+    fn toggle_palette(self: &Rc<Self>, kind: Kind) {
+        palette::toggle(self, kind);
+        self.show_toggles()
     }
     pub fn run(self: &Rc<Self>, action: Action) {
         let rect = self.rect();
@@ -1086,9 +1179,9 @@ impl Window {
             Effect::Window(cmd) => match cmd {
                 C::CloseWindow => self.window().close(),
                 C::NewWindow => self.window().application().unwrap().activate(),
-                C::ToggleCommandPalette => palette::toggle(self, Kind::Commands),
-                C::ToggleWorkspacePicker => palette::toggle(self, Kind::Workspaces),
-                C::ToggleAgentPicker => palette::toggle(self, Kind::Agents),
+                C::ToggleCommandPalette => self.toggle_palette(Kind::Commands),
+                C::ToggleWorkspacePicker => self.toggle_palette(Kind::Workspaces),
+                C::ToggleAgentPicker => self.toggle_palette(Kind::Agents),
                 C::NextWaitingAgent => palette::jump_to_waiting(self),
                 C::FillScreen => {
                     let w = self.window();
