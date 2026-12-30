@@ -36,7 +36,8 @@ use zenterm_core::{
 };
 use zenterm_ghostty::{Event, GhosttyWidget, SurfaceConfig};
 use zenterm_server_client::{
-    Notice, RunRequest, ServerClient, ServerError, ServerLaunch, Stop, resolve_executable,
+    Notice, RunRequest, STARTED_BY, ServerClient, ServerError, ServerLaunch, Stop,
+    resolve_executable,
 };
 
 // How long the layout rests after a change before it is written.
@@ -573,7 +574,7 @@ fn end_stray_tool_floats(client: &ServerClient) {
         .unwrap_or_default();
     for terminal in terminals {
         let tool = terminal.labels.get("zen.tool");
-        let mine = terminal.labels.get("zen.started-by") == Some(&core);
+        let mine = terminal.labels.get(STARTED_BY) == Some(&core);
         if mine
             && tool.is_some_and(|id| id != SCRATCH_FLOAT_ID)
             && let Err(e) = client.kill(&terminal.address, false)
@@ -584,15 +585,11 @@ fn end_stray_tool_floats(client: &ServerClient) {
 }
 
 // A tool float is not kept, as the Mac's `ToolFloatLaunch` starts one, so a lost terminal does not come back unshown.
-fn tool_run(launch: &Launch, core: Option<String>) -> RunRequest {
-    let mut labels = BTreeMap::from([("zen.tool".to_string(), launch.id.clone())]);
-    if let Some(core) = core {
-        labels.insert("zen.started-by".into(), core);
-    }
+fn tool_run(launch: &Launch) -> RunRequest {
     RunRequest {
         argv: launch.argv.clone(),
         cwd: launch.cwd.clone(),
-        labels,
+        labels: BTreeMap::from([("zen.tool".to_string(), launch.id.clone())]),
         on: launch.machine.clone(),
         ..RunRequest::default()
     }
@@ -610,7 +607,7 @@ impl PaneHost for LiveHost {
             address: None,
         };
         inner.tools.borrow_mut().insert(pane, mounted);
-        let request = tool_run(launch, inner.client.core_id());
+        let request = tool_run(launch);
         let client = inner.client.clone();
         std::thread::spawn(move || match client.run(&request) {
             Ok(started) => on_gtk(move |inner| inner.tool_started(pane, started.address)),
@@ -1739,9 +1736,7 @@ mod tests {
             cwd: None,
             machine: Some("air".into()),
         };
-        let run = tool_run(&launch, Some("core".into()));
-        assert!(!run.keep);
-        assert_eq!(run.labels["zen.started-by"], "core");
+        assert!(!tool_run(&launch).keep);
     }
 
     #[test]

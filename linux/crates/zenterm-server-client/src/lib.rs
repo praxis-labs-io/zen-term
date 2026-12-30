@@ -13,7 +13,9 @@ mod state;
 mod stream;
 
 pub use attachment::{AttachRequest, AttachmentEvent, Ending, SizeOwner, Stop, TerminalAttachment};
-pub use client::{Document, MachineInfo, RunRequest, ServerClient, ServerLaunch, Terminal};
+pub use client::{
+    Document, MachineInfo, RunRequest, STARTED_BY, ServerClient, ServerLaunch, Terminal,
+};
 pub use display::{Color, ViewerDisplay};
 pub use error::ServerError;
 pub use events::{EventSubscription, Notice, ServerEvent};

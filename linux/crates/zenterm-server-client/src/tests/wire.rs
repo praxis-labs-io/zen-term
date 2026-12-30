@@ -49,6 +49,58 @@ fn connect_refuses_a_server_of_another_generation_and_reaps_its_child() {
 }
 
 #[test]
+fn a_terminal_started_before_the_server_names_its_core_carries_no_starter() {
+    let mut fake = Fake::new();
+    let launch = fake.launch();
+    let client = serving(
+        || ServerClient::start(launch, vec![Duration::ZERO]),
+        || {
+            fake.hello_request();
+            fake.raw(
+                b"{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"framed\":true,\"generation\":1}}\n",
+            );
+        },
+    )
+    .unwrap();
+    let run = RunRequest {
+        labels: BTreeMap::from([("zen.started-by".to_string(), "stale".to_string())]),
+        ..RunRequest::default()
+    };
+    let record = json!({"address": "t1", "state": "live"});
+    serving(
+        || client.run(&run),
+        || {
+            let (id, params) = fake.request("terminal.run");
+            assert_eq!(params["labels"], json!({}));
+            fake.reply(id, record.clone());
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_terminal_started_on_another_machine_names_this_core_as_its_starter() {
+    let (client, mut fake) = connected();
+    let run = RunRequest {
+        labels: BTreeMap::from([("zen.started-by".to_string(), "core-air".to_string())]),
+        on: Some("core-air".to_string()),
+        keep: true,
+        ..RunRequest::default()
+    };
+    let record = json!({"address": "air/t3", "state": "live"});
+    serving(
+        || client.run(&run),
+        || {
+            let (id, params) = fake.request("terminal.run");
+            assert_eq!(params["on"], "core-air");
+            assert_eq!(params["labels"], json!({"zen.started-by": "core"}));
+            fake.reply(id, record.clone());
+        },
+    )
+    .unwrap();
+}
+
+#[test]
 fn connect_fails_when_the_child_ends_before_hello() {
     let mut fake = Fake::new();
     let launch = fake.launch();
@@ -85,7 +137,8 @@ fn calls_carry_their_params_and_decode_their_results() {
             assert_eq!(
                 params,
                 json!({
-                    "argv": ["/bin/sh"], "env": {}, "labels": {"role": "test"}, "keep": false, "cwd": "/tmp",
+                    "argv": ["/bin/sh"], "env": {}, "labels": {"role": "test", "zen.started-by": "core"},
+                    "keep": false, "cwd": "/tmp",
                     "size": {"cols": 80, "rows": 24},
                 })
             );
