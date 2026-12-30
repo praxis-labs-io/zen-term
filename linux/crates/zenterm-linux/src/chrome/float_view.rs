@@ -180,7 +180,7 @@ impl Window {
         if size.width < 1. || size.height < 1. {
             return;
         }
-        let card = split_view::float_card(size);
+        let card = split_view::float_card(size, split_view::PANE_FLOAT_SHARE);
         let scratch = page.panels[Slot::Scratch as usize];
         for id in page.float_panes().chain(scratch) {
             let Some(pane) = view.panes.get(&id).filter(|_| !page.visible(id)) else {
