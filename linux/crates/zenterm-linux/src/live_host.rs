@@ -31,7 +31,7 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 use zenterm_core::{
     control::{ControlArgs, ControlCommand, ControlRequest, PaneAddress, ViewServer},
-    keymap::{KeyAction, SCRATCH_FLOAT_ID},
+    keymap::SCRATCH_FLOAT_ID,
     layout::{DOCUMENT_NAME, LayoutDocument, Terminal, Workspace},
 };
 use zenterm_ghostty::{Event, GhosttyWidget, SurfaceConfig};
@@ -708,31 +708,6 @@ impl PaneHost for LiveHost {
             });
         }
         Ok(widget)
-    }
-
-    fn action(&self, id: i64, widget: &GhosttyWidget, action: KeyAction) {
-        match action {
-            KeyAction::CopyToClipboard => {
-                if let Some(text) = widget.read_screen_text() {
-                    widget.clipboard().set_text(&text)
-                }
-            }
-            KeyAction::PasteFromClipboard => {
-                let inner = Rc::downgrade(&self.0);
-                widget.clipboard().read_text_async(
-                    None::<&gtk4::gio::Cancellable>,
-                    move |result| {
-                        if let (Some(inner), Ok(Some(text))) = (inner.upgrade(), result) {
-                            let (panes, tools) = (inner.panes.borrow(), inner.tools.borrow());
-                            if let Some(mounted) = panes.get(&id).or_else(|| tools.get(&id)) {
-                                mounted.host.write(text.as_bytes());
-                            }
-                        }
-                    },
-                );
-            }
-            _ => eprintln!("No terminal host for {}", action.token()),
-        }
     }
 
     fn attach_unshown(&self, id: i64, width: i32, height: i32) {

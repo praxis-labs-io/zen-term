@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Drives a built zenterm-linux with the real zen CLI in headless Sway, an isolated runtime folder and server session.
 #
-#   bin/linux-app-smoke    needs sway, python3, zenterm-server and zen on PATH (or $ZEN), and a built linux/target/debug/zenterm-linux
+#   bin/linux-app-smoke    needs sway, wtype, wl-clipboard, python3, zenterm-server and zen on PATH (or $ZEN), and a built
+#                          linux/target/debug/zenterm-linux
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 app="$root/linux/target/debug/zenterm-linux"
@@ -49,6 +50,9 @@ quit_app() {
 sway_pid=$!
 for _ in $(seq 50); do [[ -S $run/wayland-1 ]] && break; sleep 0.1; done
 [[ -S $run/wayland-1 ]] || { echo "sway did not start"; cat "$work/sway.log"; kill "$sway_pid"; exit 1; }
+# A held virtual keyboard gives the seat keyboard focus, which a window needs to read the clipboard.
+"${iso[@]}" WAYLAND_DISPLAY=wayland-1 wtype -s 600000 &
+keyboard_pid=$!
 
 launch
 for _ in $(seq 100); do [[ -S $sock ]] && break; sleep 0.1; done
@@ -99,6 +103,28 @@ check "pane send and read round trip" "zen pane read '$second' | grep -q ZT_42_R
 zen pane close "$second" >/dev/null
 check "pane close" "[[ \$(zen list | field '$active_panes') == 1 ]]"
 
+cat >"$work/paste.py" <<'EOF'
+import os, select, sys, termios, tty
+old = termios.tcgetattr(0)
+tty.setraw(0)
+os.write(1, b"\x1b[?2004hPASTE_READY\r\n")
+data, idle = b"", 20.0
+while select.select([0], [], [], idle)[0]:
+    data, idle = data + os.read(0, 65536), 2.0
+os.write(1, b"\x1b[?2004l")
+termios.tcsetattr(0, termios.TCSADRAIN, old)
+open(sys.argv[1], "wb").write(data)
+EOF
+printf 'one\ntwo' | "${iso[@]}" WAYLAND_DISPLAY=wayland-1 wl-copy
+zen action copy_to_clipboard >/dev/null
+zen pane send --pane "$first" --enter "python3 $work/paste.py $work/pasted" >/dev/null
+for _ in $(seq 50); do zen pane read "$first" | grep -q PASTE_READY && break; sleep 0.1; done
+zen action paste_from_clipboard >/dev/null
+for _ in $(seq 100); do [[ -s $work/pasted ]] && break; sleep 0.1; done
+printf '\e[200~one\ntwo\e[201~' >"$work/expected"
+check "copy with nothing selected keeps the clipboard, and paste frames it for bracketed paste" \
+    "cmp -s '$work/expected' '$work/pasted'"
+
 quit_app
 check "the app exits 0 and unlinks its socket" "[[ $? == 0 && ! -e '$sock' ]]"
 launch
@@ -110,7 +136,7 @@ quit_app
 check "the relaunched app exits 0 and unlinks its socket" "[[ $? == 0 && ! -e '$sock' ]]"
 
 hc server stop >/dev/null 2>&1
-kill "$sway_pid" 2>/dev/null
+kill "$keyboard_pid" "$sway_pid" 2>/dev/null
 wait "$sway_pid" 2>/dev/null
 sleep 0.5
 left="$(pgrep -af "$session|$work" | grep -v pgrep || true)"

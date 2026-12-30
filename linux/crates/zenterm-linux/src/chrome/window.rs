@@ -1275,17 +1275,22 @@ impl Window {
                 self.refresh()
             }
             Effect::ToolFloat(id) => self.toggle_tool(&id),
-            Effect::Host(action) if self.shown_tool().is_some() => {
-                if let Some((pane, widget)) = self.shown_tool() {
-                    self.host.action(pane, &widget, action)
-                }
-            }
             Effect::Host(action) => {
-                let s = self.shell.borrow();
-                let id = s.page().focus;
-                let views = self.views.borrow();
-                self.host
-                    .action(id, &views[&s.space().active()].panes[&id].widget, action)
+                let widget = self
+                    .shown_tool()
+                    .map(|(_, widget)| widget)
+                    .unwrap_or_else(|| {
+                        let s = self.shell.borrow();
+                        let id = s.page().focus;
+                        self.views.borrow()[&s.space().active()].panes[&id]
+                            .widget
+                            .clone()
+                    });
+                match action {
+                    Action::CopyToClipboard => _ = widget.copy_selection(),
+                    Action::PasteFromClipboard => _ = widget.paste_clipboard(),
+                    _ => eprintln!("No terminal host for {}", action.token()),
+                }
             }
             Effect::Window(cmd) => match cmd {
                 C::CloseWindow => self.window().close(),
