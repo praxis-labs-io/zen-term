@@ -4,12 +4,11 @@ use super::workspace_order::Section;
 use super::{
     attention::AgentState,
     names::Names,
-    palette::chord_label,
     state::{Shell, Space},
 };
 use crate::{machine_appearance::default_icon, sync::Reach};
 use std::collections::{HashMap, HashSet};
-use zenterm_core::keymap::{KeyAction, Keymap};
+use zenterm_core::keymap::KeyAction;
 
 /// Which machine's workspaces and agents the sidebar lists.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -103,14 +102,9 @@ pub fn machine_mark(symbol: &str) -> Option<String> {
     machine.map(|(_, mark)| (*mark).to_string()).or(brand)
 }
 
-/// The tooltip a tile shows: its name, then the shortcut `keymap` binds to selecting tile `index`, if any.
-pub fn tile_tip(name: &str, keymap: &Keymap, index: usize) -> String {
-    let action = u8::try_from(index).ok().map(KeyAction::SelectMachine);
-    let chord = action.and_then(|action| keymap.chords(&action).first().cloned());
-    match chord {
-        Some(chord) => format!("{name} ({})", chord_label(chord)),
-        None => name.to_string(),
-    }
+/// The action whose shortcut tile `index`'s tooltip shows as a keycap.
+pub fn tile_shortcut(index: usize) -> Option<KeyAction> {
+    u8::try_from(index).ok().map(KeyAction::SelectMachine)
 }
 
 impl Shell {
@@ -131,28 +125,24 @@ impl Shell {
             name: ALL.into(),
             icon: ALL_ICON.into(),
             reach: Reach::Connected,
-            tip: tile_tip(ALL_MACHINES, &self.keymap, 0),
+            tip: ALL_MACHINES.into(),
         };
-        let sections = self
-            .sections()
-            .into_iter()
-            .enumerate()
-            .map(|(at, section)| {
-                let (id, reach) = (section.id(), section.reach);
-                let icon = machine_mark(self.appearances.icon(id))
-                    .or_else(|| machine_mark(default_icon(id)))
-                    .unwrap_or_default();
-                Tile {
-                    tip: match reach {
-                        Reach::Connecting => format!("Connecting to {}", section.name()),
-                        _ => tile_tip(section.name(), &self.keymap, at + 1),
-                    },
-                    name: section.name().to_string(),
-                    icon,
-                    reach,
-                    filter: id.map_or(MachineFilter::Local, |id| MachineFilter::Peer(id.into())),
-                }
-            });
+        let sections = self.sections().into_iter().map(|section| {
+            let (id, reach) = (section.id(), section.reach);
+            let icon = machine_mark(self.appearances.icon(id))
+                .or_else(|| machine_mark(default_icon(id)))
+                .unwrap_or_default();
+            Tile {
+                tip: match reach {
+                    Reach::Connecting => format!("Connecting to {}", section.name()),
+                    _ => section.name().to_string(),
+                },
+                name: section.name().to_string(),
+                icon,
+                reach,
+                filter: id.map_or(MachineFilter::Local, |id| MachineFilter::Peer(id.into())),
+            }
+        });
         std::iter::once(all).chain(sections).collect()
     }
 
@@ -450,6 +440,7 @@ pub enum Key {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chrome::palette::chord_label;
     use crate::chrome::{
         attention::{AttentionTracker, Report, Update},
         state::{Effect, Machine, Slot},
@@ -457,6 +448,7 @@ mod tests {
         workspace_order::Listed,
     };
     use crate::machine_appearance::MachineAppearances;
+    use zenterm_core::keymap::Keymap;
     use zenterm_core::{
         commands::CommandId as C,
         keymap::{KeyAction as Action, KeyChord, KeybindLine, SCRATCH_FLOAT_ID},
@@ -596,12 +588,22 @@ mod tests {
                 "zen-machine-desktop-symbolic"
             ]
         );
-        assert_eq!(tiles[0].tip, "All Machines (Alt+Shift+0)");
-        assert_eq!(tiles[1].tip, "This Machine (Alt+Shift+1)");
+        assert_eq!(
+            [&tiles[0].tip, &tiles[1].tip],
+            ["All Machines", "This Machine"]
+        );
         assert_eq!(tiles[2].reach, Reach::Offline);
+        let chord = |keymap: &Keymap, index| {
+            let action = tile_shortcut(index).unwrap();
+            keymap
+                .chords(&action)
+                .first()
+                .map(|&chord| chord_label(chord))
+        };
+        assert_eq!(chord(&shell.keymap, 0).as_deref(), Some("Alt+Shift+0"));
         let line = KeybindLine::parse("select_machine_1=ctrl+alt+m").unwrap();
         shell.keymap = Keymap::linux_defaults().assemble(&[], &[line]).keymap;
-        assert_eq!(shell.tiles()[1].tip, "This Machine (Ctrl+Alt+M)");
+        assert_eq!(chord(&shell.keymap, 1).as_deref(), Some("Ctrl+Alt+M"));
     }
 
     #[test]

@@ -207,6 +207,14 @@ fn dress_icon_button(
 ) {
     b.add_css_class("icon");
     b.add_css_class(size.class());
+    shortcut_tooltip(ui, b, shortcut);
+}
+/// Shows `b`'s tooltip text beside a keycap of the first chord bound to `shortcut`, read each time the tip opens.
+pub(super) fn shortcut_tooltip(
+    ui: &Rc<Window>,
+    b: &gtk4::Button,
+    shortcut: impl Fn(&Window) -> Option<Action> + 'static,
+) {
     let weak = Rc::downgrade(ui);
     b.connect_query_tooltip(move |b, _, _, _, tooltip| {
         let (Some(ui), Some(tip)) = (weak.upgrade(), b.tooltip_text()) else {

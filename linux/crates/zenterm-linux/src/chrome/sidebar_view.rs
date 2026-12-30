@@ -212,6 +212,7 @@ impl Window {
         button.add_css_class("tile");
         button.set_hexpand(true);
         button.update_property(&[gtk4::accessible::Property::Label(&tile.tip)]);
+        super::window::shortcut_tooltip(self, &button, move |_| sidebar::tile_shortcut(n));
         let mark: gtk4::Widget = if tile.reach == Reach::Connecting {
             button.set_sensitive(false);
             spinner(self.spin.clone()).upcast()
