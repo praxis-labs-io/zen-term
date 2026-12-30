@@ -967,6 +967,7 @@ impl Shell {
         let visible = self.visible();
         let shown = visible.iter().position(|&index| index == self.selected);
         let gap = self.gap();
+        let tab_folder = self.new_tab_folder(self.selected);
         let s = &mut self.spaces[self.selected];
         let id = s.active();
         let page = s.pages.get_mut(&id).unwrap();
@@ -1045,7 +1046,7 @@ impl Shell {
                 }
                 C::NavRight if cursor.is_some() => (),
                 C::NewTab => {
-                    s.append(new_tab(&s.workspace.folder), &mut self.ids, gap);
+                    s.append(new_tab(&tab_folder), &mut self.ids, gap);
                     s.tabs.select_index(s.tabs.order().len() as i64 - 1)
                 }
                 C::CloseTab => self.close_tab(),
