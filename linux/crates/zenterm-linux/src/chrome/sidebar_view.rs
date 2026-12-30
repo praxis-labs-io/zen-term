@@ -162,7 +162,7 @@ impl Window {
         }
         list.append(&self.agent_list);
         let agents = self.named(|names| sidebar::agents(s, names));
-        self.draw_agents(agents, s.sidebar_cursor, rows.len());
+        self.draw_agents(agents, s.sidebar_cursor, rows.len(), s.page().focus);
     }
 
     /// Redraws the Agents list when a report changed what it shows.
@@ -178,6 +178,7 @@ impl Window {
         let after = sidebar::entries(&shell, &agents);
         let cursor = shell.sidebar_cursor;
         let cursor = cursor.map(|cursor| sidebar::follow(cursor, &before, &after));
+        let shown = shell.page().focus;
         drop(shell);
         if let Ok(mut shell) = self.shell.try_borrow_mut() {
             shell.sidebar_cursor = cursor
@@ -188,7 +189,7 @@ impl Window {
             focused.as_ref() == Some(row)
         });
         let above = self.rows.borrow().len();
-        self.draw_agents(agents, cursor, above);
+        self.draw_agents(agents, cursor, above, shown);
         if held {
             self.grab()
         }
@@ -276,7 +277,13 @@ impl Window {
         })
     }
 
-    fn draw_agents(self: &Rc<Self>, agents: Vec<AgentRow>, cursor: Option<usize>, above: usize) {
+    fn draw_agents(
+        self: &Rc<Self>,
+        agents: Vec<AgentRow>,
+        cursor: Option<usize>,
+        above: usize,
+        shown: i64,
+    ) {
         clear(&self.agent_list);
         self.agent_list.set_visible(!agents.is_empty());
         let title = section("Agents");
@@ -305,6 +312,9 @@ impl Window {
             });
             row.add_css_class("row");
             row.add_css_class("agent");
+            if agent.pane == shown {
+                row.add_css_class("shown")
+            }
             let mark = pane_view::mark();
             pane_view::show_brand(&mark, brand);
             let line = gtk4::Box::new(Horizontal, TITLE_LINE_GAP);
