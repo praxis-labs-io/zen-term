@@ -128,5 +128,7 @@ if $whole_tree; then
     bin/check-type-sizes || status=1
     echo "▸ integration test counts"
     bin/check-integration-test-counts || status=1
+    echo "▸ rule ownership"
+    bin/check-rule-ownership || status=1
 fi
 exit "$status"

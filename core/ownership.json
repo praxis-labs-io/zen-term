@@ -1,0 +1,791 @@
+{
+  "about": "Who owns each shared rule. bin/check-rule-ownership reads it; AGENTS.md says how to use it.",
+  "rows": [
+    {
+      "ticket": "ZEN-1564",
+      "rule": "Layout documents and the move-versus-close merge",
+      "core": "layout",
+      "state": "moved",
+      "mac": {},
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1565",
+      "rule": "Pane trees, splits, drops and the pane floor",
+      "core": "panes",
+      "state": "moved",
+      "mac": {},
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1565",
+      "rule": "Tab lists",
+      "core": "tabs",
+      "state": "moved",
+      "mac": {},
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1566",
+      "rule": "The control socket's wire schemas",
+      "core": "control",
+      "state": "moved",
+      "mac": {},
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1577",
+      "rule": "Linux XDG paths",
+      "core": "xdg",
+      "state": "moved",
+      "mac": {},
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1588",
+      "rule": "The ~/.zenterm home and its file writer",
+      "core": "storage",
+      "state": "moved",
+      "mac": {},
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1598",
+      "rule": "The chrome's space, shape, type and motion tokens. The Mac keeps ChromeMetrics, ChromeType and Motion in Swift, as ZEN-1611 decides",
+      "core": "tokens",
+      "state": "moved",
+      "mac": {},
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1626",
+      "rule": "Reading a float = line into a tool float",
+      "core": "tool_float",
+      "state": "moved",
+      "mac": {},
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1626",
+      "rule": "Splitting a config line into text by Character",
+      "core": "config_text",
+      "state": "moved",
+      "mac": {},
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1603",
+      "rule": "Tab, workspace and program naming",
+      "core": "naming",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Features/Agents/AgentTaskTitle.swift": [
+          "AgentTaskTitle"
+        ],
+        "Sources/ZenTerm/Features/Panes/PaneIdentity.swift": [
+          "PaneIdentity"
+        ],
+        "Sources/ZenTerm/Core/Support/PathDisplay.swift": [
+          "PathDisplay"
+        ],
+        "Sources/ControlProtocol/ProcessArguments.swift": [
+          "ProcessArguments"
+        ],
+        "Sources/ZenTerm/Features/Panes/PaneCanvasController.swift": [
+          "runningProgram",
+          "jobName"
+        ],
+        "Sources/ZenTerm/Features/Workspaces/WorkspaceController.swift": []
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/identity.rs": [
+          "program_name"
+        ],
+        "linux/crates/zenterm-linux/src/chrome/names.rs": []
+      }
+    },
+    {
+      "ticket": "ZEN-1604",
+      "rule": "Machine and workspace order, stepping, and the workspace shown after a close",
+      "core": "workspaces",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Features/Sidebar/WorkspaceOrder.swift": [
+          "WorkspaceOrder"
+        ],
+        "Sources/ZenTerm/Features/Machines/MachineOrder.swift": [
+          "MachineOrder"
+        ]
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/workspace_order.rs": [
+          "Section",
+          "Listed"
+        ],
+        "linux/crates/zenterm-linux/src/chrome/state.rs": [
+          "cycle"
+        ],
+        "linux/crates/zenterm-linux/src/chrome/sidebar.rs": [
+          "step_machine"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1605",
+      "rule": "Agent detection and working, waiting or idle state",
+      "core": "agents",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Features/Agents/AgentRules.swift": [
+          "AgentRules"
+        ],
+        "Sources/ZenTerm/Features/Agents/AgentStateRule.swift": [
+          "AgentStateRule"
+        ],
+        "Sources/ZenTerm/Features/Agents/AgentStateEngine.swift": [
+          "AgentStateEngine"
+        ],
+        "Sources/ZenTerm/App/AgentStatusStep.swift": [
+          "AgentStatusStep"
+        ],
+        "Sources/ZenTerm/Features/Agents/CommandResultMessage.swift": [
+          "CommandResultMessage"
+        ],
+        "Sources/ZenTerm/Features/Agents/AgentAsk.swift": [
+          "AgentAsk"
+        ],
+        "Sources/ZenTerm/Features/Agents/AgentRoster.swift": []
+      },
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1606",
+      "rule": "Machine states: the actions and menu a machine offers, and when work on it is refused",
+      "core": "machines",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Features/Machines/MachineConnection.swift": [
+          "MachineConnection"
+        ],
+        "Sources/ZenTerm/Features/Machines/OfflineMachineGate.swift": [
+          "OfflineMachineGate"
+        ],
+        "Sources/ZenTerm/Features/Machines/MachineAction.swift": [
+          "MachineAction"
+        ],
+        "Sources/ZenTerm/Features/Machines/MachineMenu.swift": [
+          "MachineMenu"
+        ],
+        "Sources/ZenTerm/Features/Machines/TerminalKit.Machine.State+Word.swift": [],
+        "Sources/ZenTerm/Features/Machines/MachineWorkspaces.swift": []
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/offline_gate.rs": [
+          "OfflineAction",
+          "OfflineNotices"
+        ],
+        "linux/crates/zenterm-linux/src/chrome/machine_menu.rs": [],
+        "linux/crates/zenterm-linux/src/chrome/workspace_order.rs": [],
+        "linux/crates/zenterm-linux/src/sync.rs": [
+          "Reach"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1607",
+      "rule": "Pane families and what a close stops",
+      "core": "close_stakes",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/App/CloseWarning.swift": [],
+        "Sources/ZenTerm/App/FamilyStakes.swift": [
+          "FamilyStakes"
+        ],
+        "Sources/ZenTerm/App/AgentLineage.swift": [
+          "AgentLineage"
+        ],
+        "Sources/ZenTerm/Features/Panes/PaneRecord.swift": [
+          "PaneRecord"
+        ],
+        "Sources/ZenTerm/App/LastPaneMove.swift": [
+          "LastPaneMove"
+        ],
+        "Sources/ZenTerm/App/CloseStakes.swift": [
+          "CloseStakes"
+        ]
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/lineage.rs": [
+          "Lineage",
+          "floats_losing_agents"
+        ],
+        "linux/crates/zenterm-linux/src/control/ops.rs": [
+          "busy"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1608",
+      "rule": "Applying a layout another app or zen changed: moves, closes and Scratch",
+      "core": "layout",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Core/Server/LayoutRelocation.swift": [
+          "LayoutRelocation"
+        ],
+        "Sources/ZenTerm/Core/Server/IncomingScratchPlan.swift": [
+          "IncomingScratchPlan"
+        ],
+        "Sources/ZenTerm/Core/Server/LayoutClosePlan.swift": [
+          "LayoutClosePlan"
+        ]
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/state.rs": []
+      }
+    },
+    {
+      "ticket": "ZEN-1609",
+      "rule": "How zen finds the pane, tab or workspace it names, and which a caller may reach",
+      "core": "control",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/App/ControlResponder.swift": [],
+        "Sources/ZenTerm/App/ControlResponder+Targets.swift": [],
+        "Sources/ZenTerm/App/ControlResponder+Panes.swift": [],
+        "Sources/ZenTerm/App/PageCallerScope.swift": [
+          "PageCallerScope"
+        ],
+        "Sources/ZenTerm/App/RelayedCallerScope.swift": [
+          "RelayedCallerScope"
+        ]
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/control/scene.rs": [
+          "find_pane",
+          "find_tab",
+          "find_workspace"
+        ],
+        "linux/crates/zenterm-linux/src/control/handler.rs": [
+          "relayed_refusal"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1610",
+      "rule": "Saving, rereading and merging one layout document",
+      "core": "layout",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Core/Server/LayoutSyncSlot.swift": [
+          "LayoutSyncSlot"
+        ],
+        "Sources/ZenTerm/Core/Server/LayoutDocument+App.swift": []
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/sync.rs": []
+      }
+    },
+    {
+      "ticket": "ZEN-1611",
+      "rule": "Theme parsing and the chrome's derived colors",
+      "core": "theme",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Tokens/ChromeThemeDeriver.swift": [
+          "ChromeThemeDeriver"
+        ],
+        "Sources/ZenTerm/Core/Theming/GhosttyThemeParser.swift": [
+          "GhosttyThemeParser"
+        ],
+        "Sources/ZenTerm/Core/Theming/AccentSlot.swift": [
+          "AccentSlot"
+        ],
+        "Sources/ZenTerm/Core/Theming/AppTheme.swift": [
+          "AppTheme"
+        ]
+      },
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1612",
+      "rule": "Command identities, groups and config names",
+      "core": "commands",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Core/Keyboard/ReservedChord+Family.swift": [],
+        "Sources/ZenTerm/Core/Keyboard/ReservedChord+Actions.swift": [],
+        "Sources/ZenTerm/Core/Keyboard/ReservedChord.swift": []
+      },
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1614",
+      "rule": "Page addresses: typed text to an address, file paths, and how an address reads in a header",
+      "core": "pages",
+      "state": "pending",
+      "mac": {
+        "Sources/PageKit/PageAddress.swift": [
+          "PageAddress"
+        ],
+        "Sources/ZenTerm/Features/Panes/HeaderAddress.swift": [
+          "HeaderAddress"
+        ],
+        "Sources/ZenTerm/Features/Panes/RecentPage.swift": [
+          "RecentPage"
+        ],
+        "Sources/ControlProtocol/PagePath.swift": [
+          "PagePath"
+        ]
+      },
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1615",
+      "rule": "Attention state: what needs the user, what counts as seen, which state wins",
+      "core": "attention",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Features/Agents/AttentionStore.swift": [
+          "AttentionStore"
+        ],
+        "Sources/ZenTerm/Features/Agents/UnseenTurnEnds.swift": [
+          "UnseenTurnEnds"
+        ],
+        "Sources/ZenTerm/Features/Agents/AttentionTone.swift": [
+          "AttentionTone"
+        ],
+        "Sources/ZenTerm/Features/Agents/SurfaceAttention.swift": [
+          "SurfaceAttention"
+        ]
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/attention.rs": [
+          "AttentionTracker"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1616",
+      "rule": "Which agent is live in each pane, and the hold before a quiet agent reads as idle",
+      "core": "agents",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Features/Agents/AgentRoster.swift": [
+          "AgentRoster"
+        ],
+        "Sources/ZenTerm/Features/Agents/AgentStateTracker.swift": [
+          "AgentStateTracker"
+        ],
+        "Sources/ZenTerm/Features/Agents/BusyFallWatch.swift": [
+          "BusyFallWatch"
+        ]
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/lineage.rs": [
+          "LiveAgents"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1617",
+      "rule": "Which brand or program kind a pane shows",
+      "core": "brands",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/UI/ProcessIcon.swift": []
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/brand.rs": [
+          "AGENTS",
+          "PROGRAMS"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1618",
+      "rule": "Shortcut parsing and the keymap",
+      "core": "keymap",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Core/Keyboard/KeymapAssembler.swift": [
+          "KeymapAssembler"
+        ],
+        "Sources/ZenTerm/Core/Keyboard/Chord.swift": [
+          "Chord"
+        ],
+        "Sources/ZenTerm/Core/Keyboard/KeymapDefaults.swift": [
+          "KeymapDefaults"
+        ],
+        "Sources/ZenTerm/Core/Keyboard/KeybindConflict.swift": [
+          "KeybindConflict"
+        ],
+        "Sources/ZenTerm/Core/Keyboard/KeymapOverrides.swift": [
+          "KeymapOverrides"
+        ],
+        "Sources/ZenTerm/Core/Keyboard/KeybindParser.swift": [
+          "KeybindParser"
+        ]
+      },
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1619",
+      "rule": "Where a pane may move, what the move affects, and when it is refused",
+      "core": "panes",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/App/PaneMovePlan.swift": [
+          "PaneMovePlan"
+        ],
+        "Sources/ZenTerm/App/PaneMove.swift": [],
+        "Sources/ZenTerm/App/PaneSlotRoute.swift": [
+          "PaneSlotRoute"
+        ],
+        "Sources/ZenTerm/App/ControlResponder+PaneSlot.swift": [
+          "focusModeRefusal"
+        ],
+        "Sources/ZenTerm/App/ControlResponder+PaneMove.swift": [],
+        "Sources/ZenTerm/App/ControlResponder+Rearrange.swift": []
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/control/ops.rs": [
+          "pane_move"
+        ],
+        "linux/crates/zenterm-linux/src/chrome/dnd.rs": [
+          "bar_drop"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1620",
+      "rule": "When zen refuses to resize, split, rearrange or reorder, and what it answers",
+      "core": "control",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/App/ControlResponder+Move.swift": [
+          "tabMoveRefusal"
+        ],
+        "Sources/ZenTerm/App/ControlResponder+Rearrange.swift": [
+          "nothingToChange"
+        ],
+        "Sources/ZenTerm/App/ControlResponder+Resize.swift": [],
+        "Sources/ZenTerm/App/SplitRefusal.swift": [
+          "SplitRefusal"
+        ]
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/control/ops.rs": [
+          "workspace_move",
+          "pane_resize",
+          "room"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1621",
+      "rule": "When each machine's layout is recorded, saved, retried and reread",
+      "core": "layout",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Core/Server/LayoutSync.swift": [
+          "LayoutSync"
+        ],
+        "Sources/ZenTerm/Core/Server/LayoutRecorder.swift": [
+          "LayoutRecorder"
+        ],
+        "Sources/ZenTerm/Core/Server/LayoutCopies.swift": []
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/sync.rs": [
+          "LayoutSync"
+        ],
+        "linux/crates/zenterm-linux/src/live_host.rs": [
+          "Recording"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1622",
+      "rule": "What an app reopens at launch",
+      "core": "layout",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/App/LayoutRestore.swift": [
+          "LayoutRestore"
+        ]
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/store.rs": [
+          "LayoutStore"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1623",
+      "rule": "What the app keeps about every terminal the server reports",
+      "core": "terminals",
+      "state": "pending",
+      "mac": {
+        "Sources/ServerKit/TerminalWatch.swift": [
+          "TerminalWatch"
+        ],
+        "Sources/ServerKit/ServerProgramStatus.swift": [
+          "ServerProgramStatus"
+        ],
+        "Sources/ServerKit/TerminalForeground.swift": [
+          "TerminalForeground"
+        ],
+        "Sources/TerminalKit/TerminalStatusRecord.swift": [
+          "TerminalStatusRecord"
+        ],
+        "Sources/TerminalKit/TerminalServer.swift": []
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/terminals.rs": [
+          "TerminalReports"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1624",
+      "rule": "The Agents list's order, nesting and machine filter, and the next waiting agent",
+      "core": "agents",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Features/Sidebar/AgentGroups.swift": [
+          "AgentGroups"
+        ],
+        "Sources/ZenTerm/Features/Sidebar/AgentFamilies.swift": [
+          "AgentFamilies"
+        ],
+        "Sources/ZenTerm/Features/Sidebar/SidebarAgentRow.swift": []
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/sidebar.rs": [
+          "agent_families"
+        ],
+        "linux/crates/zenterm-linux/src/chrome/palette.rs": [
+          "next_waiting"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1625",
+      "rule": "When an agent's ask, finish or exit raises or clears an alert",
+      "core": "attention",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/App/WindowAttentionCoordinator.swift": []
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/attention.rs": []
+      }
+    },
+    {
+      "ticket": "ZEN-1627",
+      "rule": "Docking a float and moving it back",
+      "core": "panes",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/App/PaneFloatMove.swift": [
+          "PaneFloatMove"
+        ],
+        "Sources/ZenTerm/App/FloatDock.swift": [
+          "FloatDock"
+        ],
+        "Sources/ZenTerm/App/ControlResponder+Dock.swift": []
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/floats.rs": [
+          "DockRefusal",
+          "LineageKeys"
+        ],
+        "linux/crates/zenterm-linux/src/control/floats.rs": [
+          "dock_target",
+          "float_target"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1628",
+      "rule": "Where a running terminal in no layout shows",
+      "core": "layout",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/App/OrphanPlacement.swift": [
+          "OrphanPlacement"
+        ],
+        "Sources/ZenTerm/Core/Server/PanePlacement.swift": [
+          "PanePlacement"
+        ],
+        "Sources/ZenTerm/App/OrphanPlacer.swift": [],
+        "Sources/ZenTerm/App/LayoutRestore.swift": []
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/control/ops.rs": []
+      }
+    },
+    {
+      "ticket": "ZEN-1629",
+      "rule": "The sidebar's machine sections, filter, folds and row actions",
+      "core": "sidebar",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Features/Sidebar/SidebarEntry.swift": [
+          "SidebarEntry"
+        ],
+        "Sources/ZenTerm/Features/Sidebar/SidebarSectionItem.swift": [
+          "SidebarSectionItem"
+        ],
+        "Sources/ZenTerm/Features/Sidebar/SidebarFolds.swift": [
+          "SidebarFolds"
+        ],
+        "Sources/ZenTerm/Features/Sidebar/SidebarMachineScope.swift": [
+          "SidebarMachineScope"
+        ],
+        "Sources/ZenTerm/Features/Sidebar/SidebarController.swift": []
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/sidebar.rs": [
+          "MachineFilter",
+          "Tile"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1630",
+      "rule": "The general config and its warnings",
+      "core": "config",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Core/Config/GeneralConfigParser.swift": [
+          "GeneralConfigParser"
+        ],
+        "Sources/ZenTerm/Core/Config/GeneralConfig.swift": [
+          "GeneralConfig"
+        ],
+        "Sources/ZenTerm/Core/Config/ConfigDiagnostic.swift": [
+          "ConfigDiagnostic"
+        ],
+        "Sources/ZenTerm/Core/Config/FavoriteCommands.swift": [],
+        "Sources/ServerKit/ConfigText.swift": [
+          "ConfigText"
+        ]
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/config_problems.rs": [
+          "worded"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1631",
+      "rule": "The palette's command list, titles and groups, and how typing ranks them",
+      "core": "palette",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Core/Keyboard/CommandCatalog.swift": [
+          "CommandCatalog"
+        ],
+        "Sources/ZenTerm/Core/Keyboard/CommandCategory.swift": [
+          "CommandCategory"
+        ],
+        "Sources/ZenTerm/Core/Support/FuzzyMatch.swift": [
+          "FuzzyMatch"
+        ],
+        "Sources/ZenTerm/Features/Palette/CommandPaletteOverlay.swift": []
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/palette.rs": [
+          "CATALOG",
+          "score"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1632",
+      "rule": "What the workspace picker lists, how it groups worktrees and machines, and how typing filters it",
+      "core": "palette",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Features/Palette/WorkspacePickerList.swift": [
+          "WorkspacePickerList"
+        ],
+        "Sources/ZenTerm/Features/Palette/WorkspacePickerFolds.swift": [
+          "WorkspacePickerFolds"
+        ]
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/palette.rs": []
+      }
+    },
+    {
+      "ticket": "ZEN-1633",
+      "rule": "A page's menu, where a clicked link opens, download names and page icons",
+      "core": "pages",
+      "state": "pending",
+      "mac": {
+        "Sources/PageKit/PageDownloads.swift": [
+          "PageDownloads"
+        ],
+        "Sources/PageKit/PageIconLink.swift": [
+          "PageIconLink"
+        ],
+        "Sources/PageKit/PageMenuState.swift": [
+          "PageMenuState"
+        ],
+        "Sources/PageKit/PageLinkChoice.swift": [
+          "PageLinkChoice"
+        ]
+      },
+      "linux": {}
+    },
+    {
+      "ticket": null,
+      "rule": "Which tool float shows, which run hidden, how one starts and why one refuses",
+      "core": "tool_float",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Features/ToolFloats/ToolFloatController.swift": [],
+        "Sources/ZenTerm/Features/ToolFloats/ToolFloatLaunch.swift": []
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/chrome/tool_floats.rs": [
+          "ToolFloats"
+        ]
+      }
+    },
+    {
+      "ticket": null,
+      "rule": "Each machine's display name and icon on this computer",
+      "core": "machines",
+      "state": "pending",
+      "mac": {
+        "Sources/ZenTerm/Features/Machines/MachineAppearance.swift": [
+          "MachineAppearance"
+        ]
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/machine_appearance.rs": [
+          "MachineAppearances"
+        ]
+      }
+    }
+  ],
+  "platform": {
+    "linux/crates/zenterm-linux/src/chrome/mod.rs": "declares the chrome's modules",
+    "linux/crates/zenterm-linux/src/chrome/notify.rs": "sends desktop notifications over D-Bus",
+    "linux/crates/zenterm-linux/src/chrome/symbols.rs": "maps saved SF Symbol and brand names to the icons the Linux app bundles",
+    "linux/crates/zenterm-linux/src/control/mod.rs": "listens on the control socket and runs each command on the GTK thread",
+    "linux/crates/zenterm-linux/src/control/socket.rs": "binds the control socket, its folder's mode and the caller's uid",
+    "linux/crates/zenterm-linux/src/design_lint.rs": "a test that lints this crate's sources against the design system and copy rules",
+    "linux/crates/zenterm-linux/src/icon_outline.rs": "outlines stroked icons, because GTK's symbolic icon loader drops strokes"
+  },
+  "mixed": {
+    "linux/crates/zenterm-linux/src/chrome/palette.rs": "draws the palette card and holds the command catalog, scoring, ranking and the next waiting agent",
+    "linux/crates/zenterm-linux/src/chrome/dnd.rs": "holds the GTK drag sources and targets and the rules for where a dragged pane or tab lands",
+    "linux/crates/zenterm-linux/src/chrome/machine_menu.rs": "draws the machine menu and decides which actions a machine offers",
+    "linux/crates/zenterm-linux/src/live_host.rs": "runs the window over live shells and holds layout recording and retry timing and the ended-terminal rules"
+  }
+}

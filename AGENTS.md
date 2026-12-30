@@ -186,6 +186,35 @@ The failures behind each of these are in `docs/swift-conventions.md`.
 path crosses `KeyInterceptor`'s event monitor _before_ the responder chain and no
 view-level test covers that.
 
+## Shared rules: one copy, in zenterm-core (load-bearing)
+
+**A rule both apps need lives once, in `zenterm-core`, and each app draws its own view
+over it.** A rule decides something: an order, a name, a refusal, a state. Until Phase 2.5
+of `docs/specs/linux/plan.md` ends, the Linux app gets no rule of its own: a new one goes
+in `zenterm-core`, and a rule the Mac already has is ported from the Mac's Swift, never
+from Linux's copy.
+
+**Look in `core/ownership.json` first.** It has a row per rule: its ticket, the core
+module it belongs in, the Mac and Linux code it replaces, and whether it is `pending` or
+`moved`. It also lists the Linux files that stay platform code, with a reason, and the
+files that mix views and rules.
+
+`bin/check-rule-ownership` holds this, and `bin/lint` runs it on a whole-tree run. The
+pre-commit hook runs it when `linux/`, `core/` or `Sources/` files are staged, and
+`.claude/hooks/refuse-rule-copy.py` refuses the same edits as Claude Code makes them. It fails:
+
+- a file under `linux/crates/zenterm-linux/src` with no UI code and no row. UI code means
+  code that names a GTK, GDK, Pango or Ghostty widget item outside a `use` line. A `glib`,
+  `gio` or `prelude` name does not count;
+- a Linux file a `pending` row lists, or one that mixes views and rules, with more non-test
+  lines than on its merge base with `origin/main`. Move code out first, then make the change;
+- a `moved` row whose named types or functions are still declared. A thin caller may stay
+  under another name;
+- a listed path or a `pending` row's name that no longer exists, so a rename updates the row;
+- a `zenterm-core` module with no row, and a core crate that depends on a UI library.
+
+When a ticket moves a rule, it sets its row to `moved` in the same pull request.
+
 ## Architecture: the seam (load-bearing)
 
 - `Sources/TerminalKit/` owns the seam (`TerminalSurface` protocol + types) and the
@@ -323,9 +352,11 @@ to main.
 
 - **Local checks:** Run `bin/lint` and the suites the change covers. CI runs the
   rest. Agents never run `bin/check`; it is for Drew and `bin/release`.
-- **Required checks:** `Unit Tests`, `Integration Tests`, `Lint`, and `Linux zen`.
-  Docs and skills alone use Ubuntu skip steps for the macOS tests and
-  skip `Linux zen`. Changes under `docs/config/` run the macOS builds and tests
+- **Required checks:** `Unit Tests`, `Integration Tests`, `Lint`, `Linux zen`,
+  `Linux app` and `zenterm-core (Linux)`. Docs and skills alone use Ubuntu skip
+  steps for the macOS tests and skip `Linux zen` and `zenterm-core (Linux)`.
+  `Linux app` is skipped when a change touches no Linux input, and a skipped check
+  counts as passed. Changes under `docs/config/` run the macOS builds and tests
   because `ReferenceConfigTests` reads those files.
 - **Wait for CI:** Use `bin/wait-ci` from the branch's worktree instead of
   `gh pr checks --watch`. It waits for the PR head to match `HEAD`, then for the

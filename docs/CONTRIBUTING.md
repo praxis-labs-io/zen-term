@@ -57,7 +57,10 @@ Instruments; everything else is the terminal.
 ## The gate
 
 `bin/check` runs the macOS gate. It needs Node.js 22 or newer on PATH for the script tests.
-The CI Lint job runs `bin/lint` and the script tests.
+The CI Lint job runs `bin/lint` and the script tests. A pull request needs the
+`Unit Tests`, `Integration Tests`, `Lint`, `Linux zen`, `Linux app` and
+`zenterm-core (Linux)` checks. `Linux app` is skipped when a change touches no
+Linux input, and a skipped check counts as passed.
 Pull requests that change only docs or
 skills satisfy the `Unit Tests` and `Integration Tests` checks with skip steps
 on Ubuntu. Changes under `docs/config/` run the macOS builds and tests because
@@ -84,7 +87,7 @@ With the pinned swift.org toolchain and static Linux SDK installed, run
 | Command | Does |
 | --- | --- |
 | `bin/check` | `bin/lint`, script tests, then build, `bin/check-warnings`, test and `bin/check-test-times` |
-| `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also checks `Tests/IntegrationTests/` against `bin/integration-test-counts.txt`, failing when a file adds a test, drops below its listed count, or is unlisted while declaring tests. It also greps `docs/` and `README.md` for the copy rules |
+| `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also checks `Tests/IntegrationTests/` against `bin/integration-test-counts.txt`, failing when a file adds a test, drops below its listed count, or is unlisted while declaring tests. It also runs `bin/check-rule-ownership`, which holds each shared rule to its row in `core/ownership.json`. It also greps `docs/` and `README.md` for the copy rules |
 | `bin/lint --fix` | applies the formatter and linter fixes, then tells you to re-run |
 | `bin/lint --prune <rule>` | drops the entries you fixed from that rule's baseline |
 | `bin/lint --move <old> <new>` | keeps a moved file's or folder's baseline entries |
@@ -108,8 +111,9 @@ entry stale, which also fails until you run `bin/lint --prune <rule>`. After mov
 renaming a file, run `bin/lint --move <old path> <new path>`.
 
 `bin/run` and `bin/check` point git at `.githooks`, unless you set
-`core.hooksPath` yourself. Its pre-commit hook runs `bin/lint` on the staged Swift
-files under `Sources` and `Tests`.
+`core.hooksPath` yourself. Its pre-commit hook runs `bin/check-rule-ownership` when files under `linux/`,
+`core/` or `Sources/` are staged, and `bin/lint` on the staged Swift files under
+`Sources` and `Tests`.
 
 Stop a `bin/run` build by its exact binary: `pgrep -f '\.build/.*/ZenTerm$'`, and
 check it matched one process before you kill it. A looser pattern like
@@ -143,7 +147,7 @@ Sources/
 
 ## Boundaries
 
-Three rules the codebase will not bend on. Each has a failure behind it.
+Four rules the codebase will not bend on. Each has a failure behind it.
 
 **The seam.** `TerminalKit` is the only source target that imports `GhosttyKit`, and its tests also do.
 `ZenTerm` must not import it. `TerminalKit` uses `internal import GhosttyKit`, so no public
@@ -159,6 +163,13 @@ do stays below the seam. The protocol grows to hold what the chrome needs from
 Fonts, sizes, radii, shadows and durations come from named tokens. `bin/lint` rejects a
 hardcoded color and most literals. `docs/design-system.md` has the roles, the tokens and
 the rules for using them.
+
+**One copy of each shared rule.** A rule both apps need, such as an order, a name or a
+refusal, lives once in `core/crates/zenterm-core`, and each app draws its own view over it.
+The Linux app gets no rule of its own: a new one goes in `zenterm-core`, ported from the
+Mac's Swift where the Mac has it. `core/ownership.json` says where each rule belongs, and
+`bin/check-rule-ownership` fails a Linux file that holds rules and no row, or a file
+waiting on a move that grows.
 
 **Never block the main thread.** No synchronous subprocess, no filesystem walk, no
 blocking I/O on the main queue. The chrome is the product and a stalled main

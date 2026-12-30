@@ -1,0 +1,300 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const scratch = mkdtempSync(join(tmpdir(), 'zen-rule-ownership-'));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+const repo = fileURLToPath(new URL('../..', import.meta.url));
+const check = join(repo, 'bin/lib/rule_ownership.py');
+const hook = join(repo, '.claude/hooks/refuse-rule-copy.py');
+const linux = 'linux/crates/zenterm-linux/src';
+
+const view = `use gtk4::prelude::*;
+
+pub fn header(title: &str) -> gtk4::Label {
+    gtk4::Label::new(Some(title))
+}
+`;
+
+const rules = `pub fn order(names: &mut [String]) {
+    names.sort();
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn sorts() {}
+}
+`;
+
+const ownership = {
+  rows: [
+    { ticket: 'ZEN-1', rule: 'Naming', core: 'naming', state: 'moved', mac: {}, linux: {} },
+    {
+      ticket: 'ZEN-2',
+      rule: 'Workspace order',
+      core: 'workspaces',
+      state: 'pending',
+      mac: { 'Sources/ZenTerm/WorkspaceOrder.swift': ['WorkspaceOrder'] },
+      linux: { [`${linux}/order.rs`]: ['order'] },
+    },
+  ],
+  platform: { [`${linux}/socket.rs`]: 'binds the control socket' },
+  mixed: { [`${linux}/palette.rs`]: 'draws the palette and ranks its rows' },
+};
+
+const tree = {
+  'core/ownership.json': JSON.stringify(ownership, null, 2),
+  'core/Cargo.toml': '[workspace]\nmembers = ["crates/zenterm-core"]\n',
+  'core/crates/zenterm-core/Cargo.toml': '[package]\nname = "zenterm-core"\n\n[dependencies]\nserde = "1"\n',
+  'core/crates/zenterm-core/src/lib.rs': 'pub mod naming;\n\n#[cfg(test)]\nmod tests;\n',
+  'core/crates/zenterm-core/src/naming.rs': 'pub fn name() {}\n',
+  'Sources/ZenTerm/WorkspaceOrder.swift': 'struct WorkspaceOrder {\n    let names: [String]\n}\n',
+  [`${linux}/main.rs`]: `mod order;\nmod socket;\nmod view;\n\nfn main() {\n    let _ = gtk4::Application::builder();\n}\n`,
+  [`${linux}/view.rs`]: view,
+  [`${linux}/order.rs`]: rules,
+  [`${linux}/socket.rs`]: 'pub fn bind() {}\n',
+  [`${linux}/palette.rs`]: `${view}\npub fn rank(rows: &mut [i32]) {\n    rows.sort();\n}\n`,
+  [`${linux}/order_tests.rs`]: 'fn plain_rule_test() {}\n',
+};
+
+function git(root, ...args) {
+  const result = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
+}
+
+function write(root, files) {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+}
+
+function fixture() {
+  const root = mkdtempSync(join(scratch, 'repo-'));
+  git(root, 'init', '-q', '-b', 'main');
+  git(root, 'config', 'user.email', 'test@example.invalid');
+  git(root, 'config', 'user.name', 'Test');
+  write(root, tree);
+  git(root, 'add', '-A');
+  git(root, 'commit', '-q', '-m', 'base');
+  git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  return root;
+}
+
+function edited(path, change) {
+  const root = fixture();
+  const file = join(root, path);
+  writeFileSync(file, change(readFileSync(file, 'utf8')));
+  return root;
+}
+
+function setOwnership(root, change) {
+  const path = join(root, 'core/ownership.json');
+  const data = JSON.parse(readFileSync(path, 'utf8'));
+  change(data);
+  writeFileSync(path, JSON.stringify(data, null, 2));
+}
+
+function runCheck(root) {
+  const result = spawnSync('python3', [check, '--root', root], { encoding: 'utf8' });
+  assert.equal(result.error, undefined);
+  return { status: result.status, stderr: result.stderr };
+}
+
+function assertFails(root, pattern) {
+  const { status, stderr } = runCheck(root);
+  assert.equal(status, 1, stderr);
+  assert.match(stderr, pattern);
+}
+
+function assertPasses(root) {
+  const { status, stderr } = runCheck(root);
+  assert.equal(status, 0, stderr);
+}
+
+test('the fixture tree passes with no rule moved', () => {
+  assertPasses(fixture());
+});
+
+test('a new Linux file with no UI code and no row fails and names zenterm-core', () => {
+  const root = fixture();
+  write(root, { [`${linux}/attention.rs`]: rules });
+  assertFails(root, /attention\.rs holds no UI code and is not in core\/ownership\.json.*zenterm-core/);
+});
+
+test('an import alone does not make a rule file a view', () => {
+  const root = fixture();
+  write(root, {
+    [`${linux}/attention.rs`]: `use gtk4::prelude::*;\nuse gtk4::{Label, glib};\n\n${rules}\npub fn id() -> String {\n    glib::uuid_string_random().to_string()\n}\n// gtk4::Label in a comment\npub const WORD: &str = "gtk4::Label";\n`,
+  });
+  assertFails(root, /attention\.rs holds no UI code/);
+});
+
+test('a new view file, a test file and a file a row lists pass', () => {
+  const root = fixture();
+  write(root, {
+    [`${linux}/banner.rs`]: `use gtk4::{Label, prelude::*};\n\npub fn banner() -> Label {\n    Label::new(None)\n}\n`,
+    [`${linux}/banner_tests.rs`]: rules,
+    [`${linux}/chrome/tests.rs`]: rules,
+  });
+  assertPasses(root);
+});
+
+test('a file waiting on a ticket fails when its non-test code grows', () => {
+  const root = edited(`${linux}/order.rs`, (text) => `pub fn reverse(names: &mut [String]) {\n    names.reverse();\n}\n\n${text}`);
+  assertFails(root, /order\.rs grew from 4 non-test lines on its merge base to 8.*waits on ZEN-2.*Move code out of it first/s);
+});
+
+test('a frozen file may grow its tests and may shrink', () => {
+  const grownTests = edited(`${linux}/order.rs`, (text) => text.replace('fn sorts() {}', 'fn sorts() {}\n\n    #[test]\n    fn keeps() {}'));
+  assertPasses(grownTests);
+  const shrunk = edited(`${linux}/order.rs`, (text) => text.replace('    names.sort();\n', ''));
+  assertPasses(shrunk);
+});
+
+test('a file that mixes views and rules fails when it grows', () => {
+  const root = edited(`${linux}/palette.rs`, (text) => `${text}\npub fn first(rows: &[i32]) -> Option<i32> {\n    rows.first().copied()\n}\n`);
+  assertFails(root, /palette\.rs grew from .* mixes views and rules/);
+});
+
+test("a moved row fails while the Mac's old type is still declared, and passes once only a caller stays", () => {
+  const moved = (data) => {
+    data.rows[1].state = 'moved';
+    data.rows[1].core = 'naming';
+  };
+  const stale = fixture();
+  setOwnership(stale, moved);
+  assertFails(stale, /ZEN-2 is moved to zenterm-core module naming, but Sources\/ZenTerm\/WorkspaceOrder\.swift still declares WorkspaceOrder/);
+
+  const done = fixture();
+  setOwnership(done, moved);
+  write(done, { 'Sources/ZenTerm/WorkspaceOrder.swift': 'extension WorkspaceOrder {\n    func shown() {}\n}\n' });
+  rmSync(join(done, `${linux}/order.rs`));
+  rmSync(join(done, `${linux}/order_tests.rs`));
+  write(done, { [`${linux}/main.rs`]: tree[`${linux}/main.rs`].replace('mod order;\n', '') });
+  assertPasses(done);
+});
+
+test("a moved row fails while Linux's old copy is declared in another file", () => {
+  const root = fixture();
+  setOwnership(root, (data) => {
+    data.rows[1].state = 'moved';
+    data.rows[1].core = 'naming';
+    data.rows[1].mac = {};
+  });
+  rmSync(join(root, `${linux}/order.rs`));
+  write(root, { [`${linux}/socket.rs`]: `pub fn bind() {}\n\n${rules}` });
+  assertFails(root, /ZEN-2 is moved .* but linux\/crates\/zenterm-linux\/src\/socket\.rs still declares order/);
+});
+
+test('a listed path that no longer exists fails, so a rename updates the row', () => {
+  const renamed = fixture();
+  git(renamed, 'mv', `${linux}/order.rs`, `${linux}/ordering.rs`);
+  assertFails(renamed, /ZEN-2 lists linux\/crates\/zenterm-linux\/src\/order\.rs, which does not exist/);
+
+  const platform = fixture();
+  git(platform, 'mv', `${linux}/socket.rs`, `${linux}/listener.rs`);
+  assertFails(platform, /lists linux\/crates\/zenterm-linux\/src\/socket\.rs, which does not exist/);
+});
+
+test('a pending row whose name its file no longer declares fails', () => {
+  const root = edited('Sources/ZenTerm/WorkspaceOrder.swift', (text) => text.replace('WorkspaceOrder', 'WorkspaceSort'));
+  assertFails(root, /ZEN-2 names WorkspaceOrder in Sources\/ZenTerm\/WorkspaceOrder\.swift, which no longer declares it/);
+});
+
+test('a zenterm-core module with no row fails', () => {
+  const root = fixture();
+  write(root, {
+    'core/crates/zenterm-core/src/lib.rs': 'pub mod naming;\nmod attention;\n',
+    'core/crates/zenterm-core/src/attention.rs': 'pub fn seen() {}\n',
+  });
+  assertFails(root, /zenterm-core module attention has no row/);
+});
+
+test('a core crate that depends on a UI library fails', () => {
+  const crate = edited('core/crates/zenterm-core/Cargo.toml', (text) => `${text}gtk = { package = "gtk4", version = "0.10" }\n`);
+  assertFails(crate, /core\/crates\/zenterm-core\/Cargo\.toml depends on gtk4, a UI library/);
+  const workspace = edited('core/Cargo.toml', (text) => `${text}\n[workspace.dependencies]\nglib = "0.21"\n`);
+  assertFails(workspace, /core\/Cargo\.toml depends on glib, a UI library/);
+  const locked = fixture();
+  write(locked, { 'core/Cargo.lock': '[[package]]\nname = "gdk4"\nversion = "0.10.0"\n' });
+  assertFails(locked, /core\/Cargo\.lock holds gdk4/);
+});
+
+function runHook(root, tool, input, env = {}) {
+  const result = spawnSync('python3', [hook], {
+    input: JSON.stringify({ tool_name: tool, tool_input: input, cwd: root }),
+    encoding: 'utf8',
+    env: { ...process.env, ...env },
+  });
+  assert.equal(result.error, undefined);
+  return { status: result.status, stderr: result.stderr };
+}
+
+test('the hook refuses a new rule file under linux and allows a view file', () => {
+  const root = fixture();
+  const refused = runHook(root, 'Write', { file_path: join(root, linux, 'attention.rs'), content: rules });
+  assert.equal(refused.status, 2);
+  assert.match(refused.stderr, /^Refused: .*attention\.rs holds no UI code.*zenterm-core/);
+  const allowed = runHook(root, 'Write', { file_path: join(root, linux, 'banner.rs'), content: view });
+  assert.deepEqual(allowed, { status: 0, stderr: '' });
+});
+
+test('the hook refuses growth in a frozen file and allows a test, a shrink and another folder', () => {
+  const root = fixture();
+  const file = join(root, linux, 'order.rs');
+  const grown = runHook(root, 'Edit', { file_path: file, old_string: '    names.sort();\n', new_string: '    names.sort();\n    names.dedup();\n' });
+  assert.equal(grown.status, 2);
+  assert.match(grown.stderr, /order\.rs grew from 4 non-test lines on its merge base to 5/);
+  const tested = runHook(root, 'Edit', { file_path: file, old_string: 'fn sorts() {}', new_string: 'fn sorts() {}\n    #[test]\n    fn keeps() {}' });
+  assert.equal(tested.status, 0, tested.stderr);
+  const shrunk = runHook(root, 'MultiEdit', { file_path: file, edits: [{ old_string: '    names.sort();\n', new_string: '' }] });
+  assert.equal(shrunk.status, 0, shrunk.stderr);
+  const elsewhere = runHook(root, 'Write', { file_path: join(root, 'core/crates/zenterm-core/src/order.rs'), content: rules });
+  assert.equal(elsewhere.status, 0, elsewhere.stderr);
+});
+
+test('the hook allows every edit it cannot decide', () => {
+  const root = fixture();
+  const file = join(root, linux, 'order.rs');
+  assert.equal(runHook(root, 'Edit', { file_path: file, old_string: 'not in the file', new_string: 'x\n'.repeat(9) }).status, 0);
+  assert.equal(runHook(root, 'Edit', { file_path: file, old_string: '    names.sort();\n', new_string: '\n'.repeat(9) }, { RULE_OWNERSHIP_BASE_REF: 'no-such-ref' }).status, 0);
+  writeFileSync(join(root, 'core/ownership.json'), '{');
+  assert.equal(runHook(root, 'Write', { file_path: join(root, linux, 'attention.rs'), content: rules }).status, 0);
+  const bad = spawnSync('python3', [hook], { input: 'not json', encoding: 'utf8' });
+  assert.equal(bad.status, 0);
+});
+
+function withScripts(root) {
+  for (const path of ['bin/check-rule-ownership', 'bin/lib/rule_ownership.py', '.githooks/pre-commit']) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    copyFileSync(join(repo, path), join(root, path));
+  }
+  return root;
+}
+
+function preCommit(root) {
+  const result = spawnSync('bash', ['.githooks/pre-commit'], { cwd: root, encoding: 'utf8' });
+  assert.equal(result.error, undefined);
+  return { status: result.status, stderr: result.stderr };
+}
+
+test('the pre-commit hook checks ownership when Linux, core or Swift files are staged', () => {
+  const root = withScripts(fixture());
+  write(root, { [`${linux}/attention.rs`]: rules });
+  git(root, 'add', `${linux}/attention.rs`);
+  const staged = preCommit(root);
+  assert.equal(staged.status, 1);
+  assert.match(staged.stderr, /attention\.rs holds no UI code/);
+
+  git(root, 'reset', '-q');
+  write(root, { 'docs/notes.md': 'notes\n' });
+  git(root, 'add', 'docs/notes.md');
+  assert.deepEqual(preCommit(root), { status: 0, stderr: '' });
+});

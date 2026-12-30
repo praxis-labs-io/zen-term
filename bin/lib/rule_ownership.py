@@ -1,0 +1,433 @@
+#!/usr/bin/env python3
+# Checks core/ownership.json: every shared rule has one home in zenterm-core, and neither app grows its own copy.
+# bin/check-rule-ownership runs it, and .claude/hooks/refuse-rule-copy.py uses its functions on one edit.
+import json
+import os
+import re
+import subprocess
+import sys
+
+OWNERSHIP = "core/ownership.json"
+LINUX_SOURCES = "linux/crates/zenterm-linux/src"
+MAC_SOURCES = "Sources"
+CORE_SOURCES = "core/crates/zenterm-core/src"
+CORE_LIB = CORE_SOURCES + "/lib.rs"
+STATES = {"pending", "moved"}
+
+# glib and gio are an event loop, files and D-Bus, which rule code uses too. prelude only brings trait methods in.
+NON_UI_SEGMENTS = {"glib", "gio", "prelude", "self", "*"}
+UI_CRATES = {"gtk", "gtk4", "gdk", "gdk4", "gsk", "gsk4", "pango", "graphene", "cairo", "adw", "libadwaita", "webkit6"}
+UI_TYPES = {"GhosttyWidget"}
+UI_LIBRARIES = UI_CRATES | {
+    "gtk4-sys", "gdk4-sys", "gsk4-sys", "glib", "glib-sys", "gio", "gio-sys", "gobject-sys", "pango-sys",
+    "cairo-rs", "cairo-sys-rs", "graphene-rs", "libadwaita-sys", "webkit6-sys", "relm4", "iced", "egui", "eframe",
+    "winit", "tao", "wry", "slint", "druid", "fltk", "cocoa", "objc2-app-kit", "zenterm-ghostty",
+}
+
+# An extension does not count: the Mac may extend the type the core exports under the old name.
+SWIFT_DECLARATION = r"\b(?:class|struct|enum|protocol|actor|typealias|func|var|let)\s+{name}\b"
+RUST_DECLARATION = r"\b(?:fn|struct|enum|trait|type|const|static|union)\s+{name}\b"
+
+
+class OwnershipError(Exception):
+    pass
+
+
+LITERAL_OR_COMMENT = re.compile(
+    r"//[^\n]*"
+    r"|/\*[\s\S]*?\*/"
+    r'|"""[\s\S]*?"""'
+    r'|\b[bc]?r(#*)"[\s\S]*?"\1'
+    r'|"(?:\\[\s\S]|[^"\\])*"'
+    r"|'(?:\\[^']{1,10}|[^'\\\n])'"
+)
+
+
+def blank_comments_and_strings(text):
+    """Returns text with comments and string and character literals replaced by spaces, keeping every newline."""
+    return LITERAL_OR_COMMENT.sub(lambda found: re.sub(r"[^\n]", " ", found.group(0)), text)
+
+
+def test_line_mask(code):
+    """Marks each line of comment-free Rust code that belongs to a #[cfg(test)] item."""
+    mask = [False] * (code.count("\n") + 1)
+    for found in re.finditer(r"#\[cfg\(test\)\]", code):
+        depth, index = 0, found.end()
+        while index < len(code):
+            char = code[index]
+            if char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            elif char == ";" and depth == 0:
+                break
+            index += 1
+        first, last = code.count("\n", 0, found.start()), code.count("\n", 0, index)
+        for line in range(first, last + 1):
+            mask[line] = True
+    return mask
+
+
+def non_test_code(text):
+    """Returns the comment-free Rust code outside #[cfg(test)] items, and how many of the file's lines that is."""
+    code = blank_comments_and_strings(text)
+    mask = test_line_mask(code)
+    lines = code.split("\n")
+    if lines and lines[-1] == "" and text.endswith("\n"):
+        lines, mask = lines[:-1], mask[: len(lines) - 1]
+    kept = [line for line, test in zip(lines, mask) if not test]
+    return "\n".join(kept), len(kept)
+
+
+def non_test_line_count(text):
+    return non_test_code(text)[1]
+
+
+def is_test_file(path):
+    name = os.path.basename(path)
+    return name == "tests.rs" or name.endswith("_tests.rs") or "/tests/" in "/" + path
+
+
+def use_leaves(tree, prefix=()):
+    tree = tree.strip()
+    if not tree:
+        return []
+    depth, start, parts = 0, 0, []
+    for index, char in enumerate(tree):
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+        elif char == "," and depth == 0:
+            parts.append(tree[start:index])
+            start = index + 1
+    parts.append(tree[start:])
+    if len(parts) > 1:
+        return [leaf for part in parts for leaf in use_leaves(part, prefix)]
+    brace = tree.find("{")
+    if brace >= 0:
+        head = [segment for segment in tree[:brace].split("::") if segment.strip()]
+        return use_leaves(tree[brace + 1 : tree.rfind("}")], prefix + tuple(s.strip() for s in head))
+    alias = None
+    if " as " in tree:
+        tree, alias = (piece.strip() for piece in tree.split(" as ", 1))
+    path = prefix + tuple(segment.strip() for segment in tree.split("::"))
+    return [(path, alias)]
+
+
+def ui_names(code):
+    """Returns the toolkit crate roots and toolkit item names a file's use declarations bring in."""
+    roots, items = set(UI_CRATES), set()
+    for statement in re.finditer(r"\buse\s+([^;]+);", code):
+        for path, alias in use_leaves(statement.group(1)):
+            path = tuple(segment for segment in path if segment not in ("crate", "::"))
+            if not path or path[0] not in UI_CRATES:
+                continue
+            if any(segment in NON_UI_SEGMENTS for segment in path[1:]) and path[-1] != "self":
+                continue
+            if len(path) > 1 and path[1] in NON_UI_SEGMENTS:
+                continue
+            name = alias or (path[-2] if path[-1] == "self" else path[-1])
+            (roots if len(path) == 1 or path[-1] == "self" else items).add(name)
+            if len(path) > 1 and path[-1] != "self" and path[1] in ("gdk", "gsk", "pango", "graphene"):
+                roots.add(path[1])
+    return roots, items
+
+
+def ui_references(text):
+    """Counts the places a file's non-test code outside use declarations names a widget toolkit item.
+
+    A use declaration counts for nothing, so an import alone never makes a file a view. glib, gio and prelude names
+    do not count, because rule code reaches for them too.
+    """
+    code, _ = non_test_code(text)
+    roots, items = ui_names(code)
+    body = re.sub(r"\buse\s+[^;]+;", " ", code)
+    count = 0
+    for root in roots:
+        for found in re.finditer(r"(?<![\w:])" + re.escape(root) + r"::(\w+)", body):
+            count += found.group(1) not in NON_UI_SEGMENTS
+    for name in items | UI_TYPES:
+        count += len(re.findall(r"(?<![\w:])" + re.escape(name) + r"\b", body))
+    return count
+
+
+def has_ui_code(text):
+    return ui_references(text) > 0
+
+
+def load_ownership(root):
+    path = os.path.join(root, OWNERSHIP)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError) as error:
+        raise OwnershipError("{} cannot be read: {}".format(OWNERSHIP, error))
+    for key in ("rows", "platform", "mixed"):
+        if key not in data:
+            raise OwnershipError("{} has no {}".format(OWNERSHIP, key))
+    return data
+
+
+def frozen_files(data):
+    """Maps each Linux file that may not grow to why: the tickets it waits on, or that it mixes views and rules."""
+    frozen = {}
+    for row in data["rows"]:
+        if row["state"] == "pending":
+            for path in row.get("linux", {}):
+                ticket = row["ticket"] or "a ticket not yet written"
+                frozen.setdefault(path, []).append("waits on {} to move its rules into core module {}".format(ticket, row["core"]))
+    for path, reason in data["mixed"].items():
+        frozen.setdefault(path, []).append("mixes views and rules: " + reason)
+    return frozen
+
+
+def listed_linux_files(data):
+    listed = set(data["platform"]) | set(data["mixed"])
+    for row in data["rows"]:
+        listed |= set(row.get("linux", {}))
+    return listed
+
+
+def read(root, path):
+    with open(os.path.join(root, path), encoding="utf-8", errors="replace") as handle:
+        return handle.read()
+
+
+def git(root, *arguments):
+    result = subprocess.run(["git", "-C", root, *arguments], capture_output=True, text=True)
+    return result.stdout if result.returncode == 0 else None
+
+
+def merge_base(root, base_ref):
+    found = git(root, "merge-base", "HEAD", base_ref)
+    return found.strip() if found else None
+
+
+def base_text(root, base, path):
+    return git(root, "show", "{}:{}".format(base, path))
+
+
+def unlisted_rule_file_message(path):
+    return (
+        "{path} holds no UI code and is not in {own}. A shared rule belongs in zenterm-core ({core}), ported from "
+        "the Mac's Swift, and the Linux view calls it: look for the rule's row in {own} first. Code that only Linux "
+        "needs, such as a socket or a D-Bus call, goes under platform with its reason."
+    ).format(path=path, own=OWNERSHIP, core=CORE_SOURCES)
+
+
+def growth_message(path, reasons, before, now):
+    return (
+        "{path} grew from {before} non-test lines on its merge base to {now}, and it may not grow: it {why}. Move code "
+        "out of it first, a view into a view file or a rule into zenterm-core ({core}), then make the change."
+    ).format(path=path, before=before, now=now, why="; it ".join(reasons), core=CORE_SOURCES)
+
+
+def declared(name, code, pattern):
+    return re.search(pattern.format(name=re.escape(name)), code) is not None
+
+
+def source_files(root, top, extension):
+    found = []
+    for folder, _, files in os.walk(os.path.join(root, top)):
+        found += [os.path.relpath(os.path.join(folder, f), root) for f in files if f.endswith(extension)]
+    return sorted(found)
+
+
+def core_modules(root):
+    code, _ = non_test_code(read(root, CORE_LIB))
+    return set(re.findall(r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;", code, re.MULTILINE))
+
+
+def dependency_names(toml_text):
+    names, table = [], None
+    for raw in toml_text.split("\n"):
+        line = raw.split("#", 1)[0].strip()
+        header = re.match(r"^\[+([^\]]+)\]+$", line)
+        if header:
+            table = header.group(1).replace('"', "").replace("'", "")
+            dotted = re.match(r"^(?:.*\.)?(?:dependencies|dev-dependencies|build-dependencies)\.([\w-]+)$", table)
+            if dotted:
+                names.append(dotted.group(1))
+            continue
+        if table is None or not re.search(r"(?:^|\.)(?:dependencies|dev-dependencies|build-dependencies)$", table):
+            renamed = re.match(r'^package\s*=\s*"([\w-]+)"', line)
+            if renamed and table and re.search(r"dependencies\.[\w-]+$", table):
+                names.append(renamed.group(1))
+            continue
+        key = re.match(r"^([\w-]+)\s*=", line)
+        if key:
+            names.append(key.group(1))
+            renamed = re.search(r'\bpackage\s*=\s*"([\w-]+)"', line)
+            if renamed:
+                names.append(renamed.group(1))
+    return names
+
+
+def check_core_dependencies(root):
+    problems = []
+    manifests = ["core/Cargo.toml"] + sorted(
+        os.path.join("core/crates", crate, "Cargo.toml") for crate in os.listdir(os.path.join(root, "core/crates"))
+        if os.path.isfile(os.path.join(root, "core/crates", crate, "Cargo.toml"))
+    )
+    for manifest in manifests:
+        if not os.path.isfile(os.path.join(root, manifest)):
+            continue
+        for name in dependency_names(read(root, manifest)):
+            if name in UI_LIBRARIES:
+                problems.append(
+                    "{} depends on {}, a UI library. zenterm-core holds rules only: each app draws its own views, "
+                    "so the dependency goes in the app's crate.".format(manifest, name)
+                )
+    lock = os.path.join(root, "core/Cargo.lock")
+    if os.path.isfile(lock):
+        for name in sorted(set(re.findall(r'^name = "([\w-]+)"', read(root, "core/Cargo.lock"), re.MULTILINE))):
+            if name in UI_LIBRARIES:
+                problems.append(
+                    "core/Cargo.lock holds {}, a UI library, so a core crate depends on it through another crate. "
+                    "zenterm-core holds rules only: drop the crate that brings it in.".format(name)
+                )
+    return problems
+
+
+SIDES = (
+    ("mac", SWIFT_DECLARATION, MAC_SOURCES, ".swift"),
+    ("linux", RUST_DECLARATION, LINUX_SOURCES, ".rs"),
+)
+
+
+class Sources:
+    """Reads each side's source files once, with comments and strings blanked."""
+
+    def __init__(self, root):
+        self.root, self.listing, self.raw, self.blanked = root, {}, {}, {}
+
+    def files(self, top, extension):
+        if top not in self.listing:
+            self.listing[top] = source_files(self.root, top, extension)
+        return self.listing[top]
+
+    def text(self, path):
+        if path not in self.raw:
+            self.raw[path] = read(self.root, path)
+        return self.raw[path]
+
+    def code(self, path):
+        if path not in self.blanked:
+            text = self.text(path)
+            self.blanked[path] = non_test_code(text)[0] if path.endswith(".rs") else blank_comments_and_strings(text)
+        return self.blanked[path]
+
+    def declaring(self, name, pattern, top, extension):
+        return [
+            f for f in self.files(top, extension)
+            if not is_test_file(f) and name in self.text(f) and declared(name, self.code(f), pattern)
+        ]
+
+
+def check_side(sources, ticket, module, state, path, names, pattern, top, extension):
+    exists = os.path.isfile(os.path.join(sources.root, path))
+    if state == "pending" and not exists:
+        return ["{} lists {}, which does not exist. If it was renamed or moved, update the row in {}."
+                .format(ticket, path, OWNERSHIP)]
+    problems = []
+    for name in names:
+        holders = sources.declaring(name, pattern, top, extension)
+        if state == "moved":
+            problems += [
+                "{} is moved to zenterm-core module {}, but {} still declares {}. Delete the old copy and call the "
+                "core's rule; a caller that stays keeps another name.".format(ticket, module, holder, name)
+                for holder in holders
+            ]
+        elif path not in holders:
+            problems.append("{} names {} in {}, which no longer declares it. If it was renamed or moved, update the "
+                            "row in {}.".format(ticket, name, path, OWNERSHIP))
+        else:
+            problems += [
+                "{} names {} in {}, but {} declares it too, so its move could not be checked. Name a declaration only "
+                "{} holds.".format(ticket, name, path, other, path)
+                for other in holders if other != path
+            ]
+    return problems
+
+
+def check_rows(root, data):
+    problems = []
+    modules = core_modules(root)
+    seen_modules = set()
+    sources = Sources(root)
+    for row in data["rows"]:
+        ticket, state, module = row.get("ticket") or "the unticketed row", row.get("state"), row.get("core") or ""
+        if state not in STATES:
+            problems.append("{}: state is {!r}, and it must be pending or moved".format(ticket, state))
+            continue
+        seen_modules.add(module.split("::")[0])
+        if state == "moved" and module.split("::")[0] not in modules:
+            problems.append("{} is moved to core module {}, which {} does not declare".format(ticket, module, CORE_LIB))
+        for side, pattern, top, extension in SIDES:
+            for path, names in row.get(side, {}).items():
+                problems += check_side(sources, ticket, module, state, path, names, pattern, top, extension)
+    for module in sorted(modules - seen_modules):
+        problems.append(
+            "zenterm-core module {} has no row in {}: add one naming the ticket, the Mac and Linux code it replaces, "
+            "and its state".format(module, OWNERSHIP)
+        )
+    for path in sorted(set(data["platform"]) | set(data["mixed"])):
+        if not os.path.isfile(os.path.join(root, path)):
+            problems.append(
+                "{} lists {}, which does not exist. If it was renamed or moved, update {}.".format(OWNERSHIP, path, OWNERSHIP)
+            )
+    for path, reason in sorted(data["platform"].items()):
+        if not str(reason).strip():
+            problems.append("{} lists {} under platform with no reason".format(OWNERSHIP, path))
+    return problems
+
+
+def check_linux_files(root, data, base):
+    problems = []
+    listed = listed_linux_files(data)
+    for path in source_files(root, LINUX_SOURCES, ".rs"):
+        if is_test_file(path) or path in listed:
+            continue
+        if not has_ui_code(read(root, path)):
+            problems.append(unlisted_rule_file_message(path))
+    for path, reasons in sorted(frozen_files(data).items()):
+        if not os.path.isfile(os.path.join(root, path)):
+            continue
+        previous = base_text(root, base, path)
+        if previous is None:
+            continue
+        before, now = non_test_line_count(previous), non_test_line_count(read(root, path))
+        if now > before:
+            problems.append(growth_message(path, reasons, before, now))
+    return problems
+
+
+def check(root, base_ref):
+    """Returns every ownership problem in the tree at root, compared with its merge base with base_ref."""
+    base = merge_base(root, base_ref)
+    if base is None:
+        return ["no merge base with {}: fetch it (git fetch origin main), and in CI check out with fetch-depth: 0"
+                .format(base_ref)]
+    try:
+        data = load_ownership(root)
+    except OwnershipError as error:
+        return [str(error)]
+    return check_rows(root, data) + check_linux_files(root, data, base) + check_core_dependencies(root)
+
+
+def main(arguments):
+    root = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    if arguments[:1] == ["--root"] and len(arguments) > 1:
+        root = os.path.realpath(arguments[1])
+    base_ref = os.environ.get("RULE_OWNERSHIP_BASE_REF", "origin/main")
+    problems = check(root, base_ref)
+    for problem in problems:
+        print("✗ " + problem, file=sys.stderr)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
