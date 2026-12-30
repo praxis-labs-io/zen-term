@@ -60,13 +60,13 @@ def refusal(payload):
     if relative not in ownership.listed_linux_files(data) and not ownership.has_ui_code(after):
         return ownership.unlisted_rule_file_message(relative)
     reasons = ownership.frozen_files(data).get(relative)
-    if not reasons or current is None:
+    if not reasons:
         return None
     base = ownership.merge_base(root, os.environ.get("RULE_OWNERSHIP_BASE_REF", "origin/main"))
     if base is None:
         return None
     before, now = ownership.base_lines(root, base, relative), ownership.non_test_line_count(after)
-    if now > before and now > ownership.non_test_line_count(current):
+    if now > before and (current is None or now > ownership.non_test_line_count(current)):
         return ownership.growth_message(relative, reasons, before, now)
     return None
 

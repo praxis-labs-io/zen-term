@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Checks core/ownership.json: every shared rule has one home in zenterm-core, and neither app grows its own copy.
 # bin/check-rule-ownership runs it, and .claude/hooks/refuse-rule-copy.py uses its functions on one edit.
+import difflib
 import json
 import os
 import re
@@ -73,9 +74,9 @@ def test_item_end(code, start):
 
 
 def test_line_mask(code):
-    """Marks each line of comment-free Rust code that belongs to a #[cfg(test)] item."""
+    """Marks each line of comment-free Rust code that belongs to a #[cfg(test)] or #[test] item."""
     mask = [False] * (code.count("\n") + 1)
-    for found in re.finditer(r"#\[cfg\(test\)\]", code):
+    for found in re.finditer(r"#\[(?:cfg\(test\)|test)\]", code):
         end = test_item_end(code, found.end())
         for line in range(code.count("\n", 0, found.start()), code.count("\n", 0, end) + 1):
             mask[line] = True
@@ -83,14 +84,14 @@ def test_line_mask(code):
 
 
 def non_test_code(text):
-    """Returns the comment-free Rust code outside #[cfg(test)] items, and how many of the file's lines that is."""
+    """Returns the comment-free Rust code outside test items, and how many of its lines hold code."""
     code = blank_comments_and_strings(text)
     mask = test_line_mask(code)
     lines = code.split("\n")
     if lines and lines[-1] == "" and text.endswith("\n"):
         lines, mask = lines[:-1], mask[: len(lines) - 1]
     kept = [line for line, test in zip(lines, mask) if not test]
-    return "\n".join(kept), len(kept)
+    return "\n".join(kept), sum(1 for line in kept if line.strip())
 
 
 def non_test_line_count(text):
@@ -187,10 +188,12 @@ def frozen_files(data):
     """Maps each Linux file that may not grow to why: the tickets it waits on, or that it mixes views and rules."""
     frozen = {}
     for row in data["rows"]:
-        if row["state"] == "pending":
+        if row.get("state") == "pending":
             for path in row.get("linux", {}):
-                ticket = row["ticket"] or "a ticket not yet written"
-                frozen.setdefault(path, []).append("waits on {} to move its rules into core module {}".format(ticket, row["core"]))
+                ticket = row.get("ticket") or "a ticket not yet written"
+                frozen.setdefault(path, []).append(
+                    "waits on {} to move its rules into core module {}".format(ticket, row.get("core"))
+                )
     for path, reason in data["mixed"].items():
         frozen.setdefault(path, []).append("mixes views and rules: " + reason)
     return frozen
@@ -200,7 +203,7 @@ def listed_linux_files(data):
     """Returns the Linux files that may hold no UI code: platform code, mixed files and files waiting on a move."""
     listed = set(data["platform"]) | set(data["mixed"])
     for row in data["rows"]:
-        if row["state"] == "pending":
+        if row.get("state") == "pending":
             listed |= set(row.get("linux", {}))
     return listed
 
@@ -224,12 +227,26 @@ def base_text(root, base, path):
     return git(root, "show", "{}:{}".format(base, path))
 
 
+RENAME_SIMILARITY = 0.5
+
+
 def renamed_from(root, base, path):
+    """Returns the merge-base name of a file renamed since then, staged by git mv or only moved on disk."""
     for line in (git(root, "diff", "-M", "--name-status", "--diff-filter=R", base) or "").splitlines():
         parts = line.split("\t")
         if len(parts) == 3 and parts[2] == path:
             return parts[1]
-    return None
+    if not os.path.isfile(os.path.join(root, path)):
+        return None
+    now = read(root, path).splitlines()
+    best, best_ratio = None, RENAME_SIMILARITY
+    for gone in (git(root, "diff", "--name-only", "--diff-filter=D", base) or "").splitlines():
+        if os.path.splitext(gone)[1] != os.path.splitext(path)[1]:
+            continue
+        ratio = difflib.SequenceMatcher(None, (base_text(root, base, gone) or "").splitlines(), now).ratio()
+        if ratio >= best_ratio:
+            best, best_ratio = gone, ratio
+    return best
 
 
 def base_lines(root, base, path):
@@ -258,7 +275,7 @@ def unlisted_rule_file_message(path):
 
 def growth_message(path, reasons, before, now):
     return (
-        "{path} grew from {before} non-test lines on its merge base to {now}, and it may not grow: it {why}. Move code "
+        "{path} grew from {before} lines of non-test code on its merge base to {now}, and it may not grow: it {why}. Move code "
         "out of it first, a view into a view file or a rule into zenterm-core ({core}), then make the change."
     ).format(path=path, before=before, now=now, why="; it ".join(reasons), core=CORE_SOURCES)
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -148,7 +148,7 @@ test('a new view file, a test file and a file a row lists pass', () => {
 
 test('a file waiting on a ticket fails when its non-test code grows', () => {
   const root = edited(`${linux}/order.rs`, (text) => `pub fn reverse(names: &mut [String]) {\n    names.reverse();\n}\n\n${text}`);
-  assertFails(root, /order\.rs grew from 4 non-test lines on its merge base to 8.*waits on ZEN-2.*Move code out of it first/s);
+  assertFails(root, /order\.rs grew from 3 lines of non-test code on its merge base to 6.*waits on ZEN-2.*Move code out of it first/s);
 });
 
 test('a frozen file may grow its tests and may shrink', () => {
@@ -241,21 +241,47 @@ test('a frozen file keeps its limit when it is renamed, and a new frozen file st
   });
   assertPasses(renamed);
   write(renamed, { [`${linux}/ordering.rs`]: `pub fn reverse() {}\n\n${rules}` });
-  assertFails(renamed, /ordering\.rs grew from 4 non-test lines on its merge base to 6/);
+  assertFails(renamed, /ordering\.rs grew from 3 lines of non-test code on its merge base to 4/);
 
   const added = fixture();
   write(added, { [`${linux}/attention.rs`]: rules });
   setOwnership(added, (data) => {
     data.rows[1].linux[`${linux}/attention.rs`] = ['order'];
   });
-  assertFails(added, /attention\.rs grew from 0 non-test lines on its merge base to 4/);
+  assertFails(added, /attention\.rs grew from 0 lines of non-test code on its merge base to 3/);
+});
+
+test('a frozen file moved on disk without git mv keeps its limit', () => {
+  const root = fixture();
+  renameSync(join(root, linux, 'order.rs'), join(root, linux, 'ordering.rs'));
+  setOwnership(root, (data) => {
+    data.rows[1].linux = { [`${linux}/ordering.rs`]: ['order'] };
+  });
+  assertPasses(root);
+  write(root, { [`${linux}/ordering.rs`]: `pub fn reverse() {}\n\n${rules}` });
+  assertFails(root, /ordering\.rs grew from 3 lines of non-test code on its merge base to 4/);
+});
+
+test('a #[test] function outside a test module, and the blank line before it, are not growth', () => {
+  assertPasses(edited(`${linux}/order.rs`, (text) => `${text}\n#[test]\nfn standalone() {\n    assert!(true);\n}\n`));
+});
+
+test('a row with no state fails with its message, not a traceback', () => {
+  const root = fixture();
+  setOwnership(root, (data) => {
+    delete data.rows[1].state;
+  });
+  const { status, stderr } = runCheck(root);
+  assert.equal(status, 1);
+  assert.match(stderr, /ZEN-2: state is None, and it must be pending or moved/);
+  assert.doesNotMatch(stderr, /Traceback/);
 });
 
 test('a test item ends at its own body, field or arm, and no later', () => {
   const tests = edited(`${linux}/order.rs`, (text) => `${text}#[cfg(test)]\nfn bytes() -> [u8; 4] {\n    let b = [0; 4];\n    b\n}\n`);
   assertPasses(tests);
   const field = edited(`${linux}/order.rs`, (text) => text.replace('pub fn order', 'pub struct Probe {\n    #[cfg(test)]\n    probe: u8,\n    kept: u8,\n}\n\npub fn order'));
-  assertFails(field, /order\.rs grew from 4 non-test lines on its merge base to 8/);
+  assertFails(field, /order\.rs grew from 3 lines of non-test code on its merge base to 6/);
 });
 
 test('a listed path that no longer exists fails, so a rename updates the row', () => {
@@ -316,13 +342,23 @@ test('the hook refuses growth in a frozen file and allows a test, a shrink and a
   const file = join(root, linux, 'order.rs');
   const grown = runHook(root, 'Edit', { file_path: file, old_string: '    names.sort();\n', new_string: '    names.sort();\n    names.dedup();\n' });
   assert.equal(grown.status, 2);
-  assert.match(grown.stderr, /order\.rs grew from 4 non-test lines on its merge base to 5/);
+  assert.match(grown.stderr, /order\.rs grew from 3 lines of non-test code on its merge base to 4/);
   const tested = runHook(root, 'Edit', { file_path: file, old_string: 'fn sorts() {}', new_string: 'fn sorts() {}\n    #[test]\n    fn keeps() {}' });
   assert.equal(tested.status, 0, tested.stderr);
   const shrunk = runHook(root, 'MultiEdit', { file_path: file, edits: [{ old_string: '    names.sort();\n', new_string: '' }] });
   assert.equal(shrunk.status, 0, shrunk.stderr);
   const elsewhere = runHook(root, 'Write', { file_path: join(root, 'core/crates/zenterm-core/src/order.rs'), content: rules });
   assert.equal(elsewhere.status, 0, elsewhere.stderr);
+});
+
+test('the hook refuses a new file a pending row lists when it holds non-test code', () => {
+  const root = fixture();
+  setOwnership(root, (data) => {
+    data.rows[1].linux[`${linux}/attention.rs`] = ['order'];
+  });
+  const refused = runHook(root, 'Write', { file_path: join(root, linux, 'attention.rs'), content: rules });
+  assert.equal(refused.status, 2);
+  assert.match(refused.stderr, /attention\.rs grew from 0 lines of non-test code on its merge base to 3/);
 });
 
 test('the hook allows every edit it cannot decide', () => {
