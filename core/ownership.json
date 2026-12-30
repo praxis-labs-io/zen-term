@@ -806,7 +806,7 @@
       "linux": {}
     },
     {
-      "ticket": null,
+      "ticket": "ZEN-1647",
       "rule": "Which tool float shows, which run hidden, how one starts and why one refuses",
       "core": "tool_float",
       "state": "pending",
@@ -827,7 +827,7 @@
       }
     },
     {
-      "ticket": null,
+      "ticket": "ZEN-1648",
       "rule": "Each machine's display name and icon on this computer",
       "core": "machines",
       "state": "pending",
