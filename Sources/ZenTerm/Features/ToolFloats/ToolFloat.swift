@@ -1,7 +1,7 @@
 import AppKit
-import ControlProtocol
 import TabKit
 import TerminalKit
+import ZenTermCore
 
 nonisolated struct ToolFloat: Equatable, Sendable {
     /// Derived from the title, not the order: titles change only by rename, order changes routinely.
@@ -85,7 +85,7 @@ extension ToolFloat {
         let message: String
         if pinned, let dir {
             message =
-                "This tool float is pinned to \(PathDisplay.abbreviatingHome(dir.path)), "
+                "This tool float is pinned to \(HomeFolder.abbreviating(dir.path)), "
                 + "which isn't a Git repository."
         } else {
             message = "This needs a Git repository. Run `git init` here, or open a folder that has one."
@@ -127,27 +127,27 @@ extension ToolFloat {
     // The launch shell is in front until it starts the command; a prompt in front means the command is done.
     func launchingProgram(_ surface: TerminalSurface) -> ProcessIcon {
         let front = surface.foreground.flatMap { $0.argv.isEmpty ? nil : $0.argv }
-        guard front.map(ProcessArguments.isInteractiveShell) != true else { return .shell }
+        guard front.map(isInteractiveShell(arguments:)) != true else { return .shell }
         return ProcessIcon.forProgram(AgentRoster.program(of: command))
     }
 
     // Named by the float, its chip the program in front, else its own icon.
-    func header(running: PaneIdentity.Running, on surface: TerminalSurface) -> PaneHeader.Content {
-        let tool = PaneIdentity.Running(
+    func header(running: RunningProgram, on surface: TerminalSurface) -> PaneHeader.Content {
+        let tool = RunningProgram(
             process: [running.process, launchingProgram(surface)].first { $0 != .shell }
                 ?? ProcessIcon.toolFloat(self) ?? .tool,
             name: title)
-        return PaneIdentity.header(
+        return PaneHeader.Content(
             named: nil, running: tool, directory: command.isEmpty ? surface.currentDirectory : nil)
     }
 }
 
 extension ToolFloat {
     static func header(
-        _ spec: ToolFloat?, surface: TerminalSurface, running: PaneIdentity.Running?, pane: PaneHeader.Content?
+        _ spec: ToolFloat?, surface: TerminalSurface, running: RunningProgram?, pane: PaneHeader.Content?
     ) -> PaneHeader.Content {
-        let running = running ?? PaneIdentity.running(in: surface)
+        let running = running ?? RunningProgram(in: surface)
         if let spec, spec.id != scratch.id { return spec.header(running: running, on: surface) }
-        return pane ?? PaneIdentity.header(named: nil, running: running, directory: surface.currentDirectory)
+        return pane ?? PaneHeader.Content(named: nil, running: running, directory: surface.currentDirectory)
     }
 }

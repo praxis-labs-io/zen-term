@@ -3,14 +3,25 @@
 use super::{
     attention::AttentionTracker,
     state::{Page, Space},
-    terminals::TerminalReports,
+    terminals::{Foreground, TerminalReports},
 };
 use std::sync::OnceLock;
-use zenterm_core::naming::{self, Agent, FocusedPane, Foreground, TerminalFacts};
+use zenterm_core::naming::{
+    self, AgentFacts, FocusedPane, ForegroundFacts, TerminalFacts, WorkspaceFacts,
+};
 
 fn home() -> &'static str {
     static HOME: OnceLock<String> = OnceLock::new();
     HOME.get_or_init(|| gtk4::glib::home_dir().to_string_lossy().into_owned())
+}
+
+/// The program in front, as the core's naming reads it.
+pub fn foreground_facts(front: &Foreground) -> ForegroundFacts {
+    ForegroundFacts {
+        name: front.name.clone(),
+        argv: front.argv.clone(),
+        at_shell: front.shell,
+    }
 }
 
 /// What names a tab or a workspace: each terminal's last report and each pane's agent.
@@ -36,38 +47,41 @@ impl<'a> Names<'a> {
     }
 
     // A focused drawer or float never names the tab, as on the Mac, whose canvas keeps its focused leaf.
-    fn focused<'p>(&'p self, page: &'p Page) -> FocusedPane<'p> {
+    fn focused(&self, page: &Page) -> FocusedPane {
         let pane = page.tree.focused_leaf;
         let Some(terminal) = page.terminals.get(&pane) else {
-            return FocusedPane::Terminal(TerminalFacts::default());
+            return FocusedPane::Terminal {
+                facts: TerminalFacts::default(),
+            };
         };
         if terminal.page.is_some() {
-            return FocusedPane::Page { title: "" };
+            return FocusedPane::Page {
+                title: String::new(),
+            };
         }
-        let reported = terminal
-            .terminal
-            .as_deref()
-            .and_then(|address| self.reports.get(address));
-        let foreground = reported.and_then(|r| r.foreground.as_ref());
-        let live_cwd = terminal
-            .terminal
-            .as_deref()
-            .and_then(|address| self.reports.folder(address));
-        let agent = self.attention.report(pane).map(|report| Agent {
-            name: &report.app,
-            app: &report.app,
-            resting: reported.and_then(|r| r.resting.as_deref()),
-        });
-        FocusedPane::Terminal(TerminalFacts {
-            title: reported.map(|r| r.title.as_str()),
-            directory: live_cwd.or(terminal.cwd.as_deref()),
-            foreground: foreground.map(|f| Foreground {
-                name: &f.name,
-                argv: &f.argv,
-                at_shell: f.shell,
+        let address = terminal.terminal.as_deref();
+        let reported = address.and_then(|address| self.reports.get(address));
+        let facts = TerminalFacts {
+            title: reported.map(|r| r.title.clone()),
+            directory: self.folder(page).map(str::to_string),
+            foreground: reported.and_then(|r| r.foreground.as_ref().map(foreground_facts)),
+            agent: self.attention.report(pane).map(|report| AgentFacts {
+                names: vec![report.app.clone()],
+                resting_title: reported.and_then(|r| r.resting.clone()),
             }),
-            agent,
-        })
+        };
+        FocusedPane::Terminal { facts }
+    }
+
+    fn folder<'p>(&'p self, page: &'p Page) -> Option<&'p str> {
+        let terminal = page.terminals.get(&page.tree.focused_leaf)?;
+        if terminal.page.is_some() {
+            return None;
+        }
+        let address = terminal.terminal.as_deref();
+        address
+            .and_then(|address| self.reports.folder(address))
+            .or(terminal.cwd.as_deref())
     }
 
     /// The name a tab reads when nobody named it.
@@ -76,25 +90,27 @@ impl<'a> Names<'a> {
     }
 
     pub fn tab(&self, page: &Page) -> String {
-        naming::tab_name(page.tab.name.as_deref(), self.live_tab(page))
+        naming::tab_name(page.tab.name.clone(), self.live_tab(page))
     }
 
     /// The name a workspace reads when nobody pinned one.
-    pub fn given_workspace(&self, space: &Space) -> String {
-        let page = &space.pages[&space.active()];
-        let pane_folder = match self.focused(page) {
-            FocusedPane::Terminal(facts) => facts.directory,
-            FocusedPane::Page { .. } => None,
-        };
-        let ws = &space.workspace;
-        naming::workspace_name(None, ws.name.as_deref(), pane_folder, &ws.folder, home())
+    pub fn unpinned_workspace(&self, space: &Space) -> String {
+        self.workspace_pinned(None, space)
     }
 
     pub fn workspace(&self, space: &Space) -> String {
-        naming::tab_name(
-            space.workspace.pinned_name.as_deref(),
-            self.given_workspace(space),
-        )
+        self.workspace_pinned(space.workspace.pinned_name.clone(), space)
+    }
+
+    fn workspace_pinned(&self, pinned: Option<String>, space: &Space) -> String {
+        let page = &space.pages[&space.active()];
+        let facts = WorkspaceFacts {
+            pinned,
+            given: space.workspace.name.clone(),
+            pane_folder: self.folder(page).map(str::to_string),
+            folder: space.workspace.folder.clone(),
+        };
+        naming::workspace_name(&facts, home())
     }
 }
 

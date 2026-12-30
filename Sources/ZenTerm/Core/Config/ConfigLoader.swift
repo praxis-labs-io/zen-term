@@ -170,7 +170,7 @@ enum ConfigLoader {
     nonisolated private static func warnAboutMissingDirectories(_ workspaces: [Workspace]) {
         for workspace in workspaces
         where warnedPaths.withLock({ $0.insert(workspace.path.path).inserted })
-            && !PathDisplay.isDirectory(workspace.path)
+            && !DirectoryValidation.isDirectory(workspace.path)
         {
             Log.warning(
                 "ConfigLoader: workspace `\(workspace.title)` path \(workspace.path.path) isn't a directory",

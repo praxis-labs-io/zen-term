@@ -7,6 +7,8 @@ import TerminalKit
 import Testing
 import ZenTermTestSupport
 
+import struct ZenTermCore.AgentFacts
+
 @testable import ZenTerm
 
 @Suite(.leakChecked, .scopedAppConfig)
@@ -768,7 +770,7 @@ final class PaneCanvasControllerTests {
         let surface = try focusedSurface()
         surface.title = "~"
 
-        #expect(controller.title == PathDisplay.homeName)
+        #expect(controller.title == URL(fileURLWithPath: HomeFolder.path).lastPathComponent)
     }
 
     @Test func aHostPane_isNeverNamedForTheLocalSsh() throws {
@@ -789,6 +791,18 @@ final class PaneCanvasControllerTests {
         #expect(controller.title == "python3 server.py")
     }
 
+    @Test(arguments: ["Fix login - gemini", "Fix login - index.js"])
+    func aTab_readsItsReportingAgentsTask_withoutTheAgentOrTheScriptItRuns(title: String) throws {
+        let surface = try focusedSurface()
+        surface.foreground = .job("node", "/usr/lib/gemini/index.js")
+        surface.title = title
+        #expect(controller.title == title, "an agent that reports nothing")
+
+        controller.reportedAgent = { _ in AgentFacts(names: ["gemini"], restingTitle: nil) }
+
+        #expect(controller.title == "Fix login")
+    }
+
     @Test func aShellStartedAtThePrompt_readsAsTheFolder() throws {
         let surface = try focusedSurface()
         surface.currentDirectory = URL(fileURLWithPath: "/tmp/api", isDirectory: true)
@@ -805,11 +819,5 @@ final class PaneCanvasControllerTests {
 
         let header = try #require(controller.hostsForTesting[controller.focusedLeafID]?.header)
         #expect(header.nameForTesting == "bash", "a nested shell is not the pane's own, but it still has a name")
-    }
-
-    @Test func anEmptyOrShellCommand_namesNoJob() {
-        #expect(PaneCanvasController.jobName(fromCommand: "") == nil)
-        #expect(PaneCanvasController.jobName(fromCommand: "zsh") == nil)
-        #expect(PaneCanvasController.jobName(fromCommand: "sudo") == "sudo")
     }
 }

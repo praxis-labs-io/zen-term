@@ -55,7 +55,7 @@ final class DirectoryPickerField: NSView {
     private func choose() {
         presentPanel(field.window, startDirectory) { [weak self] url in
             guard let self, let url else { return }
-            self.field.setText(PathDisplay.abbreviatingHome(url.path))
+            self.field.setText(HomeFolder.abbreviating(url.path))
             self.onPicked?(url)
         }
     }
@@ -63,8 +63,8 @@ final class DirectoryPickerField: NSView {
     private var startDirectory: URL {
         let trimmed = field.text.trimmingCharacters(in: .whitespaces)
         if !trimmed.isEmpty {
-            let url = URL(fileURLWithPath: PathDisplay.expandingHome(trimmed))
-            if PathDisplay.isDirectory(url) { return url }
+            let url = URL(fileURLWithPath: HomeFolder.expanding(trimmed))
+            if DirectoryValidation.isDirectory(url) { return url }
         }
         return FileManager.default.homeDirectoryForCurrentUser
     }

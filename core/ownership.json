@@ -83,9 +83,9 @@
     },
     {
       "ticket": "ZEN-1603",
-      "rule": "Tab, workspace and program naming",
+      "rule": "Tab, workspace, agent task, program and pane header names. The Mac composes accents where it builds TerminalFacts, since the core compares scalars",
       "core": "naming",
-      "state": "pending",
+      "state": "moved",
       "mac": {
         "Sources/ZenTerm/Features/Agents/AgentTaskTitle.swift": [
           "AgentTaskTitle"
@@ -852,7 +852,9 @@
     }
   ],
   "platform": {
+    "linux/crates/zenterm-linux/src/chrome/identity.rs": "pairs the icon the Linux app draws for a pane with the name the core gives it",
     "linux/crates/zenterm-linux/src/chrome/mod.rs": "declares the chrome's modules",
+    "linux/crates/zenterm-linux/src/chrome/names.rs": "hands what each terminal reports to the core's naming",
     "linux/crates/zenterm-linux/src/chrome/notify.rs": "sends desktop notifications over D-Bus",
     "linux/crates/zenterm-linux/src/chrome/symbols.rs": "maps saved SF Symbol and brand names to the icons the Linux app bundles",
     "linux/crates/zenterm-linux/src/control/mod.rs": "listens on the control socket and runs each command on the GTK thread",

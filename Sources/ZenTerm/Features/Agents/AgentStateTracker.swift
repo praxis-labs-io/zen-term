@@ -1,5 +1,6 @@
 import Foundation
 import TerminalKit
+import ZenTermCore
 
 // Main-thread only.
 final class AgentStateTracker {
@@ -26,7 +27,7 @@ final class AgentStateTracker {
     // Kept for every pane, since a reattached agent repaints its title before anything names it an agent.
     func noteTitle(_ title: String, of id: SurfaceID) {
         entries[id, default: Entry()].title = title
-        if !AgentTaskTitle.isWorking(title) { entries[id]?.restingTitle = title }
+        if !isWorkingTitle(title: title) { entries[id]?.restingTitle = title }
     }
 
     func noteProgress(_ progress: String, of id: SurfaceID) {

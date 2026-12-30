@@ -32,7 +32,7 @@ nonisolated enum WorkspacesWriter {
             }
             if ws.focus.tab == index, ws.focus != .start { add("focus", ws.focus.region.rawValue, indent: indent) }
         }
-        add("path", quoted(PathDisplay.abbreviatingHome(ws.path.path)))
+        add("path", quoted(HomeFolder.abbreviating(ws.path.path)))
         let isFlat = ws.tabs.count == 1 && ws.tabs[0].name == nil
         if isFlat { addTab(0) }
         for entry in ws.carry { add("carry", quoted(entry)) }

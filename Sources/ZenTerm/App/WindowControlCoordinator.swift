@@ -32,7 +32,7 @@ final class WindowControlCoordinator {
 
     private func floatPaneHeader(_ id: SurfaceID, _ surface: TerminalSurface) -> PaneHeader.Content? {
         guard let found = pane(where: { $0.surfaceID == id }) else { return nil }
-        return PaneIdentity.header(
+        return PaneHeader.Content(
             named: found.pane.record.name, running: AgentPanes.running(id, surface, in: owner.attentionCoordinator),
             directory: found.pane.cwd)
     }
@@ -502,7 +502,7 @@ final class WindowControlCoordinator {
     func confirmEnding(_ surface: TerminalSurface?, over picker: PaletteOverlay? = nil, end: @escaping () -> Void) {
         guard let surface, surface.isBusy else { return end() }
         let prompt = CloseWarning.prompt(
-            closing: .float(running: PaneCanvasController.runningProgram(in: surface)))
+            closing: .float(running: surface.programInFront))
         if let picker { return picker.presentConfirm(prompt, onConfirm: end) }
         owner.forms.presentConfirm(prompt, onConfirm: end)
     }

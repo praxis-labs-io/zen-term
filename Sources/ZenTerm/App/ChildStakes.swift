@@ -50,7 +50,7 @@ struct ChildStakes {
         let tabIsRunning = lastPane && window.controlCoordinator.isRunning(tab: tab)
         guard closesWindow || !otherWindows.isEmpty || paneIsBusy || isRunning || hasCascaded || tabIsRunning
         else { return nil }
-        let program = paneIsBusy ? pane?.surface.flatMap(PaneCanvasController.runningProgram) : nil
+        let program = paneIsBusy ? pane?.surface?.programInFront : nil
         let subject: CloseWarning.Subject =
             closesWindow
             ? .lastPane(running: window.windowIsRunning)

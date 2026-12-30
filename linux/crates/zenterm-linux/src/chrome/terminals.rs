@@ -77,7 +77,7 @@ impl Reported {
 
     fn retitle(&mut self, title: &str) {
         self.title = title.to_string();
-        if !zenterm_core::naming::is_working(title) {
+        if !zenterm_core::naming::is_working_title(title) {
             self.resting = Some(title.to_string())
         }
     }

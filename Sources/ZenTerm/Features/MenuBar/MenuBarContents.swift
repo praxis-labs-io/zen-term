@@ -4,6 +4,7 @@ import LayoutKit
 import ServerKit
 import TerminalKit
 import WorktreeKit
+import ZenTermCore
 
 // What the menu bar menu lists: agents by what they need, and the workspaces still running.
 struct MenuBarContents: Equatable {
@@ -102,7 +103,9 @@ struct MenuBarContents: Equatable {
             if let terminal = liveByAddress[report.address] {
                 place =
                     terminal.labels[ServerLabel.workspace].flatMap { titles[$0] }
-                    ?? PathDisplay.folderName(URL(fileURLWithPath: terminal.cwd)) ?? terminal.cwd
+                    ?? workspaceName(
+                        facts: WorkspaceFacts(pinned: nil, given: nil, paneFolder: nil, folder: terminal.cwd),
+                        home: HomeFolder.path)
             } else if let machine, offState != nil {
                 place = laidOut[report.address] ?? machine
             } else {
@@ -136,7 +139,9 @@ struct MenuBarContents: Equatable {
 
     // The sidebar's name for a workspace, short of an unnamed one's active tab folder, which the layout does not hold.
     private static func title(of workspace: LayoutDocument.Workspace) -> String {
-        let folder = URL(fileURLWithPath: workspace.folder)
-        return workspace.pinnedName ?? workspace.name ?? PathDisplay.folderName(folder) ?? folder.path
+        workspaceName(
+            facts: WorkspaceFacts(
+                pinned: workspace.pinnedName, given: workspace.name, paneFolder: nil, folder: workspace.folder),
+            home: HomeFolder.path)
     }
 }

@@ -3,7 +3,7 @@ use super::{
     chip,
     css::IconButtonSize,
     dnd::{self, Payload},
-    identity::{Header, Running},
+    identity::Running,
     state::{Page, Shell, Slot},
     tool_floats::{Launch, Ran},
     window::{Window, dot, icon_button, set_current},
@@ -14,6 +14,7 @@ use zenterm_core::{
     commands::CommandId as C,
     keymap::KeyAction,
     layout::Terminal,
+    naming::PaneHeaderText,
     tokens::{IconBadgeSize, Spacing},
 };
 use zenterm_ghostty::{Event, GhosttyWidget};
@@ -255,7 +256,7 @@ impl PaneView {
         self.title.borrow().clone()
     }
     /// Shows what runs in the pane and where, as the Mac's `PaneHeader` does.
-    pub fn show(&self, running: &Running, header: &Header) {
+    pub fn show(&self, running: &Running, header: &PaneHeaderText) {
         chip::show(&self.mark, IconBadgeSize::Small, running.brand);
         if self.name.text() != header.name {
             self.name.set_text(&header.name)

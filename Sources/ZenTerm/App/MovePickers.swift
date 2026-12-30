@@ -1,4 +1,5 @@
 import TabKit
+import ZenTermCore
 
 // Gathers what Move Pane To and Move Tab To offer, and performs the pick.
 @MainActor
@@ -123,8 +124,8 @@ final class MovePickers {
             let running = pane.surfaceID.map {
                 AgentPanes.running($0, surface, in: owner.attentionCoordinator)
             }
-            return (running ?? PaneIdentity.running(in: surface)).name
-        case .page(let page): return PaneIdentity.pageTitle(page.title)
+            return (running ?? RunningProgram(in: surface)).name
+        case .page(let page): return pageTitle(title: page.title)
         }
     }
 }

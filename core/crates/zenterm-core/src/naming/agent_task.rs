@@ -1,12 +1,35 @@
-// Finds the task in the pane title of any agent that reports OSC 7501, as the Mac's `AgentTaskTitle` does.
+// Finds the task in the pane title of any agent that reports OSC 7501, whatever its name.
 
-use super::{is_path, path_display::folder_name, process_arguments, without_status};
+use super::{
+    TerminalFacts, is_path, path_display::folder_name, pieces, process_arguments, running_program,
+    without_status,
+};
+use crate::characters::{clusters, is_letter_or_number, is_whitespace, lowercased, starts_with};
 use std::collections::HashSet;
 use std::ops::Range;
 
-/// The task an agent's pane `title` names, or `None` when it names only the agent, its folder or a path. `names` are
-/// the agent's names, `command` the argv it runs and `resting` the pane's last title with no spinner.
-pub fn task(
+/// The task the title of an agent's pane names, or `None` when no agent reports from it or its title names only the
+/// agent, its folder or a path.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn reported_task(facts: &TerminalFacts, home: &str) -> Option<String> {
+    let agent = facts.agent.as_ref()?;
+    let running = facts.foreground.as_ref().and_then(running_program);
+    let mut names: Vec<&str> = agent.names.iter().map(String::as_str).collect();
+    names.extend(running.as_deref());
+    task(
+        facts.title.as_deref().unwrap_or_default(),
+        &names,
+        facts.directory.as_deref(),
+        facts
+            .foreground
+            .as_ref()
+            .map_or(&[], |foreground| &foreground.argv),
+        agent.resting_title.as_deref(),
+        home,
+    )
+}
+
+fn task(
     title: &str,
     names: &[&str],
     directory: Option<&str>,
@@ -57,7 +80,8 @@ pub fn task(
 }
 
 /// Whether an agent's pane `title` leads with a spinner of its own, which heads what it is doing now.
-pub fn is_working(title: &str) -> bool {
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn is_working_title(title: &str) -> bool {
     Parts::new(title).is_working
 }
 
@@ -69,7 +93,7 @@ struct Parts<'a> {
 
 impl<'a> Parts<'a> {
     fn new(title: &'a str) -> Self {
-        let words: Vec<&str> = title.split_whitespace().collect();
+        let words = words(title);
         let mut segments = split(&words, 0..words.len(), is_separator);
         if segments
             .first()
@@ -96,6 +120,10 @@ impl<'a> Parts<'a> {
         };
         parts
     }
+}
+
+fn words(text: &str) -> Vec<&str> {
+    pieces(text, is_whitespace).collect()
 }
 
 fn split(
@@ -130,13 +158,13 @@ fn holds(task: &str, segments: &[Range<usize>], words: &[&str]) -> bool {
             || index > 0
                 && tail
                     .strip_suffix('…')
-                    .is_some_and(|cut| task.starts_with(cut))
+                    .is_some_and(|cut| starts_with(task, cut))
     })
 }
 
 // The shell titles a pane with the command line it runs, and an agent that sets no title leaves it there.
 fn is_command_line(title: &str, command: &[String]) -> bool {
-    let arguments: Vec<&str> = command.iter().flat_map(|a| a.split_whitespace()).collect();
+    let arguments: Vec<&str> = command.iter().flat_map(|a| words(a)).collect();
     if arguments.is_empty() {
         return false;
     }
@@ -145,10 +173,10 @@ fn is_command_line(title: &str, command: &[String]) -> bool {
         .iter()
         .position(|argument| process_arguments::program_name(argument) == name)
         .unwrap_or(0);
-    let unquoted: String = title.chars().filter(|c| !matches!(c, '"' | '\'')).collect();
-    let whole: Vec<&str> = unquoted.split_whitespace().collect();
+    let unquoted: String = pieces(title, |mark| matches!(mark, "\"" | "'")).collect();
+    let whole = words(&unquoted);
     let chained_text = unquoted.replace(';', " && ");
-    let chained: Vec<&str> = chained_text.split_whitespace().collect();
+    let chained = words(&chained_text);
     let Some(last) = split(&chained, 0..chained.len(), |word| word == "&&").pop() else {
         return false;
     };
@@ -178,7 +206,8 @@ fn says_nothing(
         || is_path(&words.join(" "), directory, home)
 }
 
-// Names only Latin and Greek letters and digits, since the crate carries no Unicode name table: `π` spells "pi".
+// Names only Latin and Greek letters and digits, since the crate carries no Unicode name table: `π` spells "pi",
+// the one agent known to sign its title.
 fn sign_name(text: &str) -> Option<&'static str> {
     let mut chars = text.chars();
     let sign = chars.next()?;
@@ -207,8 +236,11 @@ fn sign_name(text: &str) -> Option<&'static str> {
 }
 
 fn without_name_prefix(title: &str, names: &HashSet<String>) -> String {
-    match title.split_once(": ") {
-        Some((name, rest)) if names.contains(&plain(name)) => rest.to_string(),
+    let colon = clusters(title)
+        .zip(clusters(title).skip(1))
+        .find(|((_, mark), (_, space))| *mark == ":" && *space == " ");
+    match colon {
+        Some(((at, _), _)) if names.contains(&plain(&title[..at])) => title[at + 2..].to_string(),
         _ => title.to_string(),
     }
 }
@@ -226,10 +258,7 @@ fn is_separator(word: &str) -> bool {
 
 // `Claude Code` and `claude-code` are one name, and a spinner is none.
 fn plain(text: &str) -> String {
-    let lowered = text.to_lowercase();
-    let words: Vec<&str> = lowered
-        .split(|c: char| !c.is_alphabetic() && !c.is_numeric())
-        .filter(|word| !word.is_empty())
-        .collect();
+    let lowered = lowercased(text);
+    let words: Vec<&str> = pieces(&lowered, |cluster| !is_letter_or_number(cluster)).collect();
     words.join(" ")
 }

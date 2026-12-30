@@ -25,8 +25,19 @@ struct ForegroundNamingTests {
     }
 
     @Test func theHeaderNamesTheProgram_orTheShellWithNone() {
-        #expect(PaneIdentity.running(in: surface(.job("sleep", "60"))).name == "sleep")
-        #expect(PaneIdentity.running(in: surface(nil)).name == "shell")
+        #expect(RunningProgram(in: surface(.job("sleep", "60"))).name == "sleep")
+        #expect(RunningProgram(in: surface(nil)).name == "shell")
+    }
+
+    @Test func theHeaderPairsTheAgentsIconWithItsName_andTheFolderUnderHome() {
+        let gemini = RunningProgram(in: surface(.job("node", "/usr/lib/gemini/index.js")), agent: "gemini")
+        let project = URL(fileURLWithPath: HomeFolder.path).appendingPathComponent("dev/zen-term")
+
+        let content = PaneHeader.Content(named: nil, running: gemini, directory: project)
+
+        #expect(content.process == ProcessIcon.forAgent("gemini"))
+        #expect(content.name == "gemini")
+        #expect(content.path == "~/dev/zen-term")
     }
 
     @Test func theListingNamesWhatTheProgramRanAs_elseItsOSName() {
