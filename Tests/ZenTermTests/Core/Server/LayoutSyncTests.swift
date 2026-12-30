@@ -432,9 +432,9 @@ struct LayoutSyncTests {
 
     @Test(arguments: [nil, "spec"])
     func aPageParentAnOlderAppDropped_isWrittenBackOnce_besideThatAppsChange(name: String?) async throws {
-        func workspace(_ record: PaneRecord?) -> LayoutDocument.Workspace {
+        func workspace(_ record: PaneRecord?, at url: String = "http://localhost:3000") -> LayoutDocument.Workspace {
             var workspace = opened
-            let page = LayoutDocument.Page(url: "http://localhost:3000", token: 42)
+            let page = LayoutDocument.Page(url: url, token: 42)
             workspace.tabs[0].drawers.right = LayoutDocument.Terminal(cwd: "/repo", record: record, page: page)
             return workspace
         }
@@ -458,14 +458,17 @@ struct LayoutSyncTests {
         await settle(sync)
         let writes = server.writes.count
 
-        var older = workspace(name.map { PaneRecord(name: $0, outlivesParent: true) })
+        let there = "http://localhost:3000/opened-there"
+        var older = workspace(name.map { PaneRecord(name: $0, outlivesParent: true) }, at: there)
         older.tabs[0].name = "renamed there"
         try server.store(LayoutDocument(workspaces: [older]), on: nil)
         await sync.documentsMissed()?.value
         await settle(sync)
 
         let written = try #require(server.stored(nil)?.workspaces.first?.tabs.first)
-        #expect(written.drawers == mine.tabs[0].drawers, "the page lost its parent to an older app's write")
+        #expect(written.drawers.right?.page?.parent == "id-mac/t1", "the page lost its parent to an older app's write")
+        #expect(written.drawers.right?.record == mine.tabs[0].drawers.right?.record)
+        #expect(written.drawers.right?.page?.url == there, "writing the parent back undid the older app's navigation")
         #expect(written.name == "renamed there")
         await sync.documentsMissed()?.value
         await settle(sync)

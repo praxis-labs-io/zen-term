@@ -118,24 +118,25 @@ nonisolated extension LayoutDocument {
         }
     }
 
-    // An older app drops a page's parent when it writes. Left out here, it reads as a change this app has yet to write.
-    func leavingOutPageParents(missingFrom stored: Self) -> Self {
-        mappingPages(pairedIn: stored) { terminal, page, saved in
-            guard page.parent != nil, let saved, saved.page?.parent == nil else { return }
-            terminal.page?.parent = nil
-            terminal.record = saved.record
+    // An older app drops a page's parent when it writes, so the stored copy takes back the one shown here.
+    func keepingPageParents(from shown: Self) -> Self {
+        mappingPages(pairedIn: shown) { terminal, page, showing in
+            guard page.parent == nil, terminal.record?.parent == nil, let parent = showing?.page?.parent else { return }
+            terminal.page?.parent = parent
+            terminal.record = LayoutDocument.Record(
+                name: terminal.record?.name, parent: nil, outlivesParent: showing?.record?.outlivesParent == true)
         }
     }
 
     private func mappingPages(
-        pairedIn stored: Self,
+        pairedIn other: Self,
         _ change: (inout LayoutDocument.Terminal, LayoutDocument.Page, LayoutDocument.Terminal?) -> Void
     ) -> Self {
-        let storedTabs = Dictionary(stored.workspaces.flatMap(\.tabs).map { ($0.key, $0) }) { first, _ in first }
+        let otherTabs = Dictionary(other.workspaces.flatMap(\.tabs).map { ($0.key, $0) }) { first, _ in first }
         let workspaces = workspaces.map { workspace in
             var workspace = workspace
             workspace.tabs = workspace.tabs.map { tab in
-                let pages = storedTabs[tab.key]?.pageTerminalsByToken ?? [:]
+                let pages = otherTabs[tab.key]?.pageTerminalsByToken ?? [:]
                 return tab.mapTerminals { terminal in
                     guard let page = terminal.page else { return terminal }
                     var terminal = terminal
