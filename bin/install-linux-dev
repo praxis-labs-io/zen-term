@@ -136,3 +136,5 @@ Installed ZenTerm Dev ($built)
   launcher $wrapper (session $session)
   desktop  $desktop
 EOF
+# Names the media packages WebKitGTK needs and this machine lacks. It installs nothing.
+"$dest/zenterm-linux" --media-check || true

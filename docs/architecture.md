@@ -1738,7 +1738,8 @@ key in `config` overrides it, and moves the search highlight when the theme sets
   - A shadow takes the tier's light shape (`lightBlur`, `lightOffset`, solved to
     `lightDarkening`), and a drawn one reserves `FloatShadow.room(_:on:)` around its card.
   - `NSApp.appearance` is aqua, so the window blur, menus and pages are light. A dark
-    theme leaves it to the Mac.
+    theme leaves it to the Mac. `theme_appearance` in `zenterm-core` decides it, and Linux
+    sets GTK's `gtk-interface-color-scheme` from the same answer.
 - **`fillScale` normalizes fills per theme** against a fixed reference separation, never
   scaling down. Text is not normalized.
 - **Shadow strength is solved per theme:** each `FloatShadow` tier's (`overlay`, `float`,

@@ -99,6 +99,10 @@ test('the summary names the installed paths and the commit', () => {
   assert.ok(installed.stdout.includes(wrapper));
 });
 
+test('the install ends with the installed app naming the media packages this machine lacks', () => {
+  assert.equal(installed.stdout.trim().split('\n').at(-1), '--media-check');
+});
+
 test('a reinstall replaces the destination and leaves the rest of the bin folder alone', () => {
   writeFileSync(join(dest, 'stale'), 'left over\n');
   const again = install('--debug', '--session', 'other');

@@ -12,8 +12,8 @@ use zenterm_core::{
     control::DisplayName,
     keymap::Platform,
     pages::{
-        FailedAddress, FailedLoad, PageFailureKind, PageFallback, PageFiles, PageRefusal,
-        page_failure_copy, page_store_key, read_typed_page,
+        FailedAddress, FailedLoad, PageFailureKind, PageFallback, PageFiles, PageMissing,
+        PageRefusal, page_failure_copy, page_store_key, read_typed_page,
     },
     theme::AccentSlot,
     tokens::{IconBadgeSize, Spacing},
@@ -62,6 +62,8 @@ pub struct PageSurface {
     status: Cell<Option<i64>>,
     committed: Cell<Commits>,
     held: RefCell<Option<String>>,
+    shown: RefCell<Option<String>>,
+    loads: Cell<u64>,
     awaiting: Cell<bool>,
     waiters: RefCell<Vec<Waiter>>,
     changed: RefCell<Option<Box<dyn Fn()>>>,
@@ -103,6 +105,7 @@ impl PageSurface {
         message.set_wrap(true);
         message.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         message.set_justify(gtk4::Justification::Center);
+        message.set_selectable(true);
         for part in [
             badge.upcast_ref::<gtk4::Widget>(),
             title.upcast_ref(),
@@ -127,11 +130,14 @@ impl PageSurface {
             status: Cell::default(),
             committed: Cell::default(),
             held: RefCell::default(),
+            shown: RefCell::default(),
+            loads: Cell::default(),
             awaiting: Cell::default(),
             waiters: RefCell::default(),
             changed: RefCell::default(),
         });
         page.watch();
+        crate::media_plugins::check();
         page
     }
 
@@ -197,15 +203,23 @@ impl PageSurface {
         can
     }
 
+    /// Loads the page again, or the address that failed, adding no history entry for a page the history already holds.
     pub fn reload(self: &Rc<Self>) {
         let failed = self
             .failure
             .borrow()
             .as_ref()
             .and_then(|failure| failure.load.address.clone());
+        let current = self
+            .view
+            .back_forward_list()
+            .and_then(|list| list.current_item());
+        let current = current.and_then(|item| item.uri()).map(String::from);
         match failed {
-            Some(failed) => self.load_address(&failed.address),
-            None => {
+            Some(failed) if current.as_deref() != Some(failed.address.as_str()) => {
+                self.load_address(&failed.address)
+            }
+            _ => {
                 self.awaiting.set(true);
                 self.view.reload()
             }
@@ -243,10 +257,15 @@ impl PageSurface {
     // The failure copy names the site, which would hide why ZenTerm itself did not load it.
     fn refuse(self: &Rc<Self>, address: &str, why: String) {
         self.fail(address, Some(PageFailureKind::Other), why.clone());
-        self.message.set_text(&why)
+        show_message(&self.message, &why)
     }
 
+    /// Copies the selection: the failure message's while a failure shows and has one, else the page's.
     pub fn copy(&self) {
+        if self.failure.borrow().is_some() && self.message.selection_bounds().is_some() {
+            _ = self.message.activate_action("clipboard.copy", None);
+            return;
+        }
         self.view
             .execute_editing_command(webkit6::EDITING_COMMAND_COPY)
     }
@@ -360,7 +379,11 @@ impl PageSurface {
 
     fn clear_failure(&self) {
         if self.failure.take().is_some() {
+            if self.message.has_focus() {
+                self.view.grab_focus();
+            }
             self.cover.set_visible(false);
+            self.view.set_opacity(1.0);
             self.changed();
         }
     }
@@ -372,15 +395,77 @@ impl PageSurface {
             message: error.clone(),
             missing: None,
         };
+        let commits = self.committed.get();
+        self.cover(failed, error, commits.ever && !commits.this_load)
+    }
+
+    // A crash leaves no page beneath to uncover, so Back never lifts its cover, and Reload loads its address again.
+    // Under a failure already shown, the crash took only the page beneath, so the words that name the failure stay.
+    fn crash(self: &Rc<Self>, reason: webkit6::WebProcessTerminationReason) {
+        self.committed.set(Commits::default());
+        let beneath = self.failure.borrow_mut().as_mut().map(|failure| {
+            failure.covers_committed = false;
+        });
+        if beneath.is_some() {
+            return self.changed();
+        }
+        let address = self.url().or_else(|| self.shown.borrow().clone());
+        let out_of_memory = reason == webkit6::WebProcessTerminationReason::ExceededMemoryLimit;
+        let error = if out_of_memory {
+            "The page's web process ran out of memory."
+        } else {
+            "The page's web process crashed."
+        };
+        let failed = FailedLoad {
+            address: address.as_deref().and_then(failed_address),
+            kind: Some(PageFailureKind::Crashed),
+            message: error.to_string(),
+            missing: None,
+        };
+        self.cover(failed, error.to_string(), false);
+        if out_of_memory {
+            return;
+        }
+        let load = self.loads.get();
+        let weak = Rc::downgrade(self);
+        crate::media_plugins::when_checked(move |lacking| {
+            let Some(page) = weak.upgrade().filter(|page| page.loads.get() == load) else {
+                return;
+            };
+            if let Some(plugins) = lacking.as_ref().filter(|plugins| !plugins.is_empty()) {
+                page.name_missing(PageMissing::Media {
+                    plugins: plugins.clone(),
+                    system: crate::media_plugins::system(),
+                })
+            }
+        });
+    }
+
+    // GStreamer may answer after the crash shows, so the missing plugins join the words already on the cover.
+    fn name_missing(&self, missing: PageMissing) {
+        let mut failure = self.failure.borrow_mut();
+        let Some(failure) = failure
+            .as_mut()
+            .filter(|failure| failure.load.kind == Some(PageFailureKind::Crashed))
+        else {
+            return;
+        };
+        failure.load.missing = Some(missing);
+        let copy = page_failure_copy(&failure.load, Platform::Linux);
+        self.title.set_text(&copy.title);
+        show_message(&self.message, &copy.message);
+    }
+
+    fn cover(self: &Rc<Self>, failed: FailedLoad, error: String, covers_committed: bool) {
         let copy = page_failure_copy(&failed, Platform::Linux);
         self.title.set_text(&copy.title);
-        self.message.set_text(&copy.message);
+        show_message(&self.message, &copy.message);
         self.cover.set_visible(true);
-        let commits = self.committed.get();
+        self.view.set_opacity(0.0);
         self.failure.replace(Some(Failure {
             load: failed,
             error,
-            covers_committed: commits.ever && !commits.this_load,
+            covers_committed,
         }));
         self.settle();
         self.changed();
@@ -397,8 +482,11 @@ impl PageSurface {
             }
         };
         let weak = Rc::downgrade(self);
-        self.view.connect_uri_notify(move |_| {
+        self.view.connect_uri_notify(move |view| {
             if let Some(page) = weak.upgrade() {
+                if let Some(uri) = view.uri().filter(|uri| !uri.is_empty()) {
+                    page.shown.replace(Some(uri.into()));
+                }
                 page.settle_when_idle();
                 page.changed()
             }
@@ -415,6 +503,7 @@ impl PageSurface {
             let Some(page) = weak.upgrade() else { return };
             match event {
                 webkit6::LoadEvent::Started => {
+                    page.loads.set(page.loads.get() + 1);
                     page.status.set(None);
                     page.committed.set(Commits {
                         this_load: false,
@@ -458,6 +547,12 @@ impl PageSurface {
                 }
                 true
             });
+        let weak = Rc::downgrade(self);
+        self.view.connect_web_process_terminated(move |_, reason| {
+            if let Some(page) = weak.upgrade() {
+                page.crash(reason)
+            }
+        });
         self.view.connect_decide_policy(|_, decision, kind| {
             refuse_what_a_page_may_not_open(decision, kind)
         });
@@ -516,6 +611,28 @@ fn refuse_what_a_page_may_not_open(
     refused
 }
 
+// A word no longer than this keeps to one line, so a command such as `gst-libav` stays whole; a longer one may break.
+const UNBROKEN_WORD: usize = 40;
+
+// The core's word joiners would ride along when a person copies the message, so Pango keeps its words whole instead.
+fn show_message(label: &gtk4::Label, text: &str) {
+    let text = &text.replace('\u{2060}', "");
+    label.set_text(text);
+    let whole = gtk4::pango::AttrList::new();
+    let mut at = 0;
+    for part in text.split_inclusive(char::is_whitespace) {
+        let word = part.trim_end();
+        if word.len() <= UNBROKEN_WORD {
+            let mut keep = gtk4::pango::AttrInt::new_allow_breaks(false);
+            keep.set_start_index(at as u32);
+            keep.set_end_index((at + word.len()) as u32);
+            whole.insert(keep);
+        }
+        at += part.len();
+    }
+    label.set_attributes(Some(&whole));
+}
+
 fn is_file(uri: &str) -> bool {
     glib::Uri::peek_scheme(uri).is_some_and(|scheme| scheme == "file")
 }
@@ -525,7 +642,7 @@ enum Reading {
     Kind(PageFailureKind),
 }
 
-// A cancelled load or one a policy stopped shows the page as it was, as WebKit's own error page would not.
+// A cancelled load, a policy stop and media WebKit plays itself leave the page showing instead of an error.
 fn failure_kind(error: &glib::Error) -> Reading {
     use PageFailureKind as K;
     if let Some(network) = error.kind::<webkit6::NetworkError>() {
@@ -542,6 +659,9 @@ fn failure_kind(error: &glib::Error) -> Reading {
             webkit6::PolicyError::CannotShowUri => Reading::Kind(K::BadAddress),
             _ => Reading::Kind(K::Other),
         };
+    }
+    if error.kind::<webkit6::MediaError>() == Some(webkit6::MediaError::Load) {
+        return Reading::Ignored;
     }
     if error.kind::<gio::ResolverError>().is_some() {
         return Reading::Kind(K::CannotFindHost);
@@ -602,4 +722,15 @@ fn failed_address(address: &str) -> Option<FailedAddress> {
         port: (uri.port() > 0).then(|| i64::from(uri.port())),
         path: uri.path().to_string(),
     })
+}
+
+#[test]
+fn a_video_address_webkit_plays_itself_is_no_failed_load() {
+    let handled = glib::Error::new(webkit6::MediaError::Load, "Plug-in handled load");
+    assert!(matches!(failure_kind(&handled), Reading::Ignored));
+    let refused = glib::Error::new(gio::IOErrorEnum::ConnectionRefused, "refused");
+    assert!(matches!(
+        failure_kind(&refused),
+        Reading::Kind(PageFailureKind::CannotConnect)
+    ));
 }
