@@ -24,14 +24,12 @@ enum ChromeMetrics {
     }
 
     enum Brand {
-        static let traceWidth: CGFloat = 14
         // The app icon's 430-unit mark in its 512px rendition, on the SVG's 18-unit grid.
         static let markScale: CGFloat = 215 / 18
         static let markWidth = markScale * 1.5
-        static let traceGlow: CGFloat = 8
-        static let sparkWidth: CGFloat = 1.7
+        static let traceGlow: CGFloat = 19
+        static let releaseGlow: CGFloat = 8
         static let haloLimit: CGFloat = 1150
-        static let minimumSilkWidth: CGFloat = 800
         static let iconRange: ClosedRange<CGFloat> = 126...190
         static let compactHeight: CGFloat = 460
         static let actionGap: CGFloat = 36

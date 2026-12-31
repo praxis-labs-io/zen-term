@@ -5,17 +5,18 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
     private typealias Beat = Motion.Brand
     private typealias Size = ChromeMetrics.Brand
     private let halo = BrandHalo.make()
-    private let ribbons = BrandRibbons()
+    private let glass = GlassStage()
     private let icon = BrandIcon()
-    private let forge = BrandForge()
+    private let forge: BrandForge
     private let title: NSTextField
     private let detail: NSTextField
     private let actions: NSView
     private var playback: BrandPlayback
     private var link: CADisplayLink?
     private var tracking: NSTrackingArea?
-    private var aim = 0.0
-    private var tilt = 0.0
+    private var pointerY: CGFloat?
+    private var light: BrandLight?
+    private var drawnAge = 0.0
     private var iconRect = CGRect.zero
     override var isFlipped: Bool { true }
 
@@ -30,9 +31,10 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
         self.actions = actions ?? NSView()
         self.actions.isHidden = actions == nil
         playback = BrandPlayback(entrance)
+        forge = BrandForge(entrance)
         super.init(frame: .zero)
         wantsLayer = true
-        for art in [halo, ribbons.layer, icon.layer, forge.layer] { layer?.addSublayer(art) }
+        for art in [halo, glass.layer, icon.layer, forge.layer] { layer?.addSublayer(art) }
         for view in [self.title, detail, self.actions] {
             view.wantsLayer = true
             addSubview(view)
@@ -71,10 +73,10 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
 
     override func mouseMoved(with event: NSEvent) {
         guard !actions.isHidden else { return }
-        aim = convert(event.locationInWindow, from: nil).y / max(1, bounds.height) - 0.5
+        pointerY = convert(event.locationInWindow, from: nil).y
     }
 
-    override func mouseExited(with event: NSEvent) { aim = 0 }
+    override func mouseExited(with event: NSEvent) { pointerY = nil }
 
     private func stop() {
         playback.cancel(at: CACurrentMediaTime())
@@ -103,11 +105,11 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
 
     @objc private func tick() {
         let age = playback.age(at: CACurrentMediaTime())
-        let rate = age < Beat.idle ? Beat.entranceFPS : Beat.idleFPS
+        let isMoving = playback.entrance == .finish || age < Beat.Enter.end || isLightMoving
+        let rate = isMoving ? Beat.entranceFPS : Beat.idleFPS
         if let link, link.preferredFrameRateRange.preferred != rate {
             link.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
         }
-        tilt += (aim - tilt) * 0.065
         render(Beat(age: age, reduced: playback.settled))
     }
 
@@ -117,7 +119,7 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
         CATransaction.setDisableActions(true)
         layer?.backgroundColor = chrome.background.nsColor.cgColor
         BrandHalo.tint(halo)
-        ribbons.tint(chrome)
+        glass.palette = GlassPalette(chrome)
         forge.tint(chrome)
         icon.tint(chrome)
         CATransaction.commit()
@@ -154,9 +156,7 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
         let diameter = min(Size.haloLimit, bounds.width * 1.12)
         halo.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter / 2)
         halo.position = CGPoint(x: iconRect.midX, y: iconRect.midY)
-        ribbons.layer.position = halo.position
-        let scale = max(Size.minimumSilkWidth, bounds.width) / 1200
-        ribbons.layer.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
+        glass.fit(bounds, scale: window?.backingScaleFactor ?? 1)
         CATransaction.commit()
         tick()
     }
@@ -176,7 +176,7 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
     }
 
     private func resolve(_ beat: Beat) {
-        ribbons.layer.isHidden = true
+        glass.layer.isHidden = true
         icon.draw(Beat(age: 0, reduced: true), icon: iconRect)
         let fade = beat.reduced ? 0 : beat.progress(Beat.hold, 0.46)
         icon.layer.opacity = Float(1 - fade)
@@ -190,16 +190,30 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         if playback.entrance == .finish { return resolve(beat) }
-        halo.opacity = beat.halo
-        ribbons.draw(beat, tilt: tilt)
+        halo.opacity = Float(0.53 * beat.progress(0, 1.6))
+        glass.draw(fans.cards(beat, lit: follow(beat)))
         icon.draw(beat, icon: iconRect)
-        forge.draw(beat, icon: icon.layer, canvas: bounds.size)
-        for (view, start, span, offset) in [
-            (title as NSView, 2.02, 0.92, 13.0), (detail, 2.37, 0.92, 13.0), (actions, 3.1, 0.66, 8.0),
+        forge.draw(beat, icon: icon.layer)
+        for (view, start, rise) in [
+            (title as NSView, Beat.Enter.title, 12.0), (detail, Beat.Enter.detail, 10), (actions, Beat.Enter.action, 8),
         ] {
-            let progress = beat.progress(start, span, curve: .rise)
+            let progress = beat.progress(start, Beat.Enter.wordSpan, curve: .unfold)
             view.layer?.opacity = Float(progress)
-            view.layer?.setAffineTransform(CGAffineTransform(translationX: 0, y: (1 - progress) * offset))
+            view.layer?.setAffineTransform(CGAffineTransform(translationX: 0, y: (1 - progress) * rise))
         }
+    }
+
+    private var fans: BrandFans { BrandFans(size: bounds.size, iconY: iconRect.midY) }
+
+    private var litCard: Double { fans.card(at: pointerY ?? iconRect.midY) }
+
+    private var isLightMoving: Bool { light.map { !$0.isSettled(on: litCard) } ?? false }
+
+    private func follow(_ beat: Beat) -> Double {
+        var light = light ?? BrandLight(card: litCard)
+        if beat.reduced { light.settle(on: litCard) } else { light.follow(litCard, for: beat.age - drawnAge) }
+        self.light = light
+        drawnAge = beat.age
+        return light.card
     }
 }

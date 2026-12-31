@@ -7,7 +7,8 @@ final class BrandForge {
     private var clearance: Clearance?
     let layer = CALayer()
 
-    init() {
+    // Only the finish breaks the mark into particles.
+    init(_ entrance: BrandPlayback.Entrance) {
         layer.bounds = CGRect(x: 0, y: 0, width: 512, height: 512)
         var sparks: [Particle] = []
         for (index, path) in Self.mark(scale: ChromeMetrics.Brand.markScale).enumerated() {
@@ -15,15 +16,17 @@ final class BrandForge {
             trace.frame = layer.bounds
             trace.path = path
             trace.fillColor = nil
-            trace.lineWidth = ChromeMetrics.Brand.traceWidth
+            trace.lineWidth = ChromeMetrics.Brand.markWidth
             trace.lineCap = .round
             trace.lineJoin = .round
             // swiftlint:disable:next hand_built_shadow - The mark emits light, not a chrome elevation shadow.
             trace.shadowOpacity = 1
             trace.shadowOffset = .zero
-            trace.shadowRadius = ChromeMetrics.Brand.traceGlow
+            trace.shadowRadius =
+                entrance == .finish ? ChromeMetrics.Brand.releaseGlow : ChromeMetrics.Brand.traceGlow
             layer.addSublayer(trace)
             strokes.append(trace)
+            guard entrance == .finish else { continue }
             let points = Self.targets(path)
             for (step, point) in points.enumerated() {
                 let arrival = Self.start(index) + Self.span(index) * Double(step) / Double(points.count)
@@ -47,30 +50,24 @@ final class BrandForge {
         }
     }
 
-    func draw(_ beat: Motion.Brand, icon: CALayer, canvas: CGSize) {
-        layer.isHidden = beat.reduced || beat.age >= 2.28
+    func draw(_ beat: Motion.Brand, icon: CALayer) {
+        let fade = beat.progress(Beat.Enter.icon + 0.25, 0.35)
+        layer.isHidden = beat.reduced || beat.age < Beat.Enter.mark || fade == 1
         guard !layer.isHidden else { return }
-        let scale = align(with: icon)
-        layer.opacity = Float(1 - beat.progress(1.84, 0.44))
+        align(with: icon)
+        layer.opacity = Float(1 - fade)
         for (index, trace) in strokes.enumerated() {
-            let progress = beat.progress(Self.start(index), Self.span(index))
-            trace.strokeEnd = progress
-            trace.opacity = Float(beat.progress(Self.start(index), 0.36))
-            let width = Beat.mix(
-                ChromeMetrics.Brand.traceWidth, ChromeMetrics.Brand.markWidth, beat.progress(1.58, 0.38))
-            trace.lineWidth = width * Beat.mix(0.28, 1, progress)
-        }
-        let spread = CGSize(width: canvas.width / scale, height: min(440, canvas.height * 0.52) / scale)
-        for particle in particles {
-            particle.draw(beat, spread: spread)
-            clearance?.fade(particle.dot)
+            let step = 0.07 * Double(index)
+            let drawn = beat.progress(Beat.Enter.mark + step, 0.62 - step)
+            trace.strokeEnd = drawn
+            trace.isHidden = drawn == 0
         }
     }
 
     func release(_ beat: Motion.Brand, icon: CALayer) {
         layer.isHidden = beat.reduced || beat.age < Beat.hold
         guard !layer.isHidden else { return }
-        _ = align(with: icon)
+        align(with: icon)
         let light = beat.progress(Beat.hold, 0.3)
         let dissolve = beat.progress(Beat.hold + 0.22, 0.49)
         layer.opacity = Float(light)
@@ -85,11 +82,10 @@ final class BrandForge {
         }
     }
 
-    private func align(with icon: CALayer) -> CGFloat {
+    private func align(with icon: CALayer) {
         let scale = icon.bounds.width / layer.bounds.width
         layer.position = icon.position
         layer.transform = CATransform3DScale(icon.transform, scale, scale, 1)
-        return scale
     }
 
     private static func start(_ index: Int) -> Double { 0.64 + 0.105 * Double(index) }
@@ -98,7 +94,6 @@ final class BrandForge {
     private struct Particle {
         let dot = CALayer()
         let target: CGPoint
-        let side: Double
         let offset: CGPoint
         let delay: Double
         let span: Double
@@ -107,7 +102,7 @@ final class BrandForge {
         init(index: Int, target: CGPoint, arrival: Double) {
             func seed(_ k: Double) -> Double { 0.5 + 0.5 * sin(Double(index) * k + 31.6) }
             self.target = target
-            side = target.x < 256 ? -1 : 1
+            let side: Double = target.x < 256 ? -1 : 1
             offset = CGPoint(x: side * (0.08 + 0.34 * seed(51.29)), y: seed(39.76) - 0.5)
             delay = max(0, arrival - 1.14) + 0.16 * seed(11.3)
             span = max(0.65, (arrival - delay) * (1.15 + 0.25 * seed(13.17)))
@@ -123,17 +118,6 @@ final class BrandForge {
             let dy = target.y - 256 + offset.y * 160
             dot.position = CGPoint(x: target.x + dx * t, y: target.y + dy * t)
             dot.opacity = Float(brightness * Beat.three(t, 0.18, 0, 1, 0))
-        }
-
-        func draw(_ beat: Beat, spread: CGSize) {
-            let t = beat.progress(delay, span, curve: .gather)
-            let u = min(t / 0.93, 1)
-            let dx = offset.x * spread.width
-            let dy = offset.y * spread.height
-            dot.position = CGPoint(
-                x: target.x + Beat.three(u, 0.3 / 0.93, dx, dx * 0.75, 0),
-                y: target.y + Beat.three(u, 0.3 / 0.93, dy, dy * 0.74 + side * 80, 0))
-            dot.opacity = Float(t < 0.93 ? Beat.three(u, 0.3 / 0.93, 0, brightness, 1) : 1 - (t - 0.93) * 5)
         }
     }
 

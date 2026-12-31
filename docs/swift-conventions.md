@@ -219,8 +219,9 @@ undoes `frameCenterRotation` the same way. `Motion.fold` turns the chevron's sub
 fill stays put.
 
 **A tilted layer can intersect its siblings.** For a flat face at z = 0, `BrandIcon` clears
-`m13` and `m23` after rotation to keep the perspective projection without crossing the background
-plane. Check the result with `CARenderer` on Metal: `CALayer.render(in:)` can miss the seam.
+`m23` after its turn about x to keep the perspective projection without crossing the background
+plane. A turn about y needs `m13` cleared too. Check the result with `CARenderer` on Metal:
+`CALayer.render(in:)` can miss the seam.
 
 **A drop shadow cannot be made outside-only by reshaping `shadowPath`.** Core Animation fills the
 path, so a ring path ramps the glow up outward. Clip to outside the card at draw time, set the shadow,
