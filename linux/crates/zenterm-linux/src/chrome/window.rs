@@ -61,6 +61,7 @@ pub struct Window {
     pub(super) built_floats: RefCell<Vec<zenterm_core::tool_float::ConfigFloat>>,
     pub(super) scratch_dot: gtk4::Box,
     root: gtk4::Box,
+    desktop_blur: super::desktop_blur::DesktopBlur,
     sidebar: gtk4::Box,
     pub(super) rail: gtk4::Box,
     pub(super) footer: gtk4::Box,
@@ -378,7 +379,9 @@ impl Window {
         }
         let frame = gtk4::Overlay::new();
         frame.set_child(Some(&root));
-        window.set_child(Some(&frame));
+        frame.add_css_class("shell");
+        let desktop_blur = super::desktop_blur::DesktopBlur::new(&frame);
+        window.set_child(Some(&desktop_blur));
         let sidebar = gtk4::Box::new(Vertical, 0);
         let palette = Palette::new();
         sidebar.add_css_class("rail");
@@ -431,6 +434,7 @@ impl Window {
             built_floats: RefCell::default(),
             scratch_dot: dot(),
             root,
+            desktop_blur,
             sidebar,
             rail,
             footer,
@@ -571,7 +575,12 @@ impl Window {
     }
     fn style(&self) {
         let shell = self.shell.borrow();
-        self.style.apply(&shell.theme, &shell.config);
+        let requests_blur = super::css::requests_blur(
+            &shell.config,
+            super::blur_request::BlurRequest::running().is_some(),
+        );
+        self.style.apply(&shell.theme, &shell.config, requests_blur);
+        self.desktop_blur.set_blur(requests_blur);
         self.spin.set(super::spinner::Look {
             dark: shell.theme.is_dark,
             reduce_motion: shell.config.reduce_motion,

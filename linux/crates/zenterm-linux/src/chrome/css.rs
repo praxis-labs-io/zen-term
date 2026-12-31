@@ -14,8 +14,8 @@ use zenterm_core::{
 
 // `StateDot.diameter` on the Mac: the attention dot on a sidebar or header row.
 pub(super) const DOT: i32 = 6;
-// GTK asks the compositor for blur only under a backdrop-filter blur; the compositor's own settings decide its strength.
-const WINDOW_BLUR: i32 = 20;
+// GTK draws the window's CSD shadow before the blur request, which would then copy and blur that shadow on every frame.
+const BLURRED_WINDOW_SHADOW: &str = "box-shadow:none;";
 // GTK 4.20 added this setting, so it is set by name: an older GTK has none, and pages there follow the desktop.
 const COLOR_SCHEME: &str = "gtk-interface-color-scheme";
 
@@ -82,9 +82,9 @@ impl Style {
         Self { provider, scope }
     }
 
-    pub fn apply(&self, theme: &ChromeTheme, config: &GeneralConfig) {
+    pub fn apply(&self, theme: &ChromeTheme, config: &GeneralConfig, requests_blur: bool) {
         self.provider
-            .load_from_string(&stylesheet(theme, config, &self.scope));
+            .load_from_string(&stylesheet(theme, config, &self.scope, requests_blur));
         hold_appearance(theme);
     }
 
@@ -113,12 +113,23 @@ fn hold_appearance(theme: &ChromeTheme) {
     }
 }
 
-pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> String {
+/// Whether the window asks the compositor to blur the desktop behind it: the shell is see-through and both GTK and the
+/// compositor can blur.
+pub fn requests_blur(config: &GeneralConfig, blur_available: bool) -> bool {
+    config.backdrop_alpha < 1.0 && blur_available
+}
+
+pub fn stylesheet(
+    theme: &ChromeTheme,
+    config: &GeneralConfig,
+    scope: &str,
+    requests_blur: bool,
+) -> String {
     let shell = theme.frame.with_alpha(config.backdrop_alpha).css();
-    let blur = if config.backdrop_alpha < 1.0 {
-        format!("backdrop-filter:blur({WINDOW_BLUR}px);")
+    let window_shadow = if requests_blur {
+        BLURRED_WINDOW_SHADOW
     } else {
-        String::new()
+        ""
     };
     let pane = theme.background.with_alpha(config.background_alpha).css();
     let float_fill = if config.background_alpha < 1.0 {
@@ -197,7 +208,8 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
         (Icon::lucide_box(Icon::XS), TypeRole::Title.weight().css());
     format!(
         r#"
-.{scope} {{background:{shell};{blur}color:{normal};font-size:{body}px;}}
+.{scope} {{background:none;{window_shadow}color:{normal};font-size:{body}px;}}
+.{scope} .shell {{background:{shell};}}
 .{scope} .rail .section {{color:{subtle};font-size:{caption}px;font-weight:{label};}}
 .{scope} .rail .heading {{min-height:{control}px;padding-left:{inset}px;}}
 .{scope} .rail .heading.machine {{padding-top:{s4}px;margin-top:{s4}px;}}
@@ -356,7 +368,12 @@ fn sheets() -> Vec<(ChromeTheme, String)> {
         .iter()
         .map(|palette| {
             let theme = ChromeTheme::derive(palette, None);
-            let css = stylesheet(&theme, &GeneralConfig::defaults(Platform::Linux), "zen");
+            let css = stylesheet(
+                &theme,
+                &GeneralConfig::defaults(Platform::Linux),
+                "zen",
+                false,
+            );
             (theme, css)
         })
         .collect()
@@ -391,7 +408,12 @@ fn a_tooltip_draws_no_shadow_since_gtk_clips_one_to_its_card() {
 #[test]
 fn a_button_eases_its_fill_on_the_fade_tokens_and_snaps_under_reduce_motion() {
     let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
-    let eased = stylesheet(&theme, &GeneralConfig::defaults(Platform::Linux), "zen");
+    let eased = stylesheet(
+        &theme,
+        &GeneralConfig::defaults(Platform::Linux),
+        "zen",
+        false,
+    );
     let fade = Motion::FADE.as_millis();
     let curve = Motion::EASE_OUT_TIMING.css();
     assert!(eased.contains(&format!("transition:background-color {fade}ms {curve};")));
@@ -399,7 +421,7 @@ fn a_button_eases_its_fill_on_the_fade_tokens_and_snaps_under_reduce_motion() {
         reduce_motion: ReduceMotion::On,
         ..GeneralConfig::defaults(Platform::Linux)
     };
-    assert!(stylesheet(&theme, &still, "zen").contains("transition:none;"));
+    assert!(stylesheet(&theme, &still, "zen", false).contains("transition:none;"));
 }
 
 #[test]
@@ -467,10 +489,11 @@ fn the_shell_takes_the_backdrop_alpha_and_panes_the_background_alpha() {
         background_alpha: 0.5,
         ..GeneralConfig::defaults(Platform::Linux)
     };
-    let css = stylesheet(&theme, &config, "zen");
+    let css = stylesheet(&theme, &config, "zen", false);
     let shell = theme.frame.with_alpha(0.9).css();
     let pane = theme.background.with_alpha(0.5).css();
-    assert!(css.contains(&format!(".zen {{background:{shell};")));
+    assert!(css.contains(&format!(".zen .shell {{background:{shell};}}")));
+    assert!(css.contains(".zen {background:none;"));
     assert!(css.contains(&format!(".pane {{background:{pane};")));
 }
 
@@ -481,29 +504,53 @@ fn a_float_card_fills_at_full_alpha_since_gtk_cannot_blur_the_panes_under_it() {
         background_alpha: 0.6,
         ..GeneralConfig::defaults(Platform::Linux)
     };
-    let css = stylesheet(&theme, &config, "zen");
+    let css = stylesheet(&theme, &config, "zen", false);
     let opaque = theme.background.with_alpha(1.0).css();
     assert!(css.contains(&format!(".pane.scratch {{background:{opaque};")));
 }
 
 #[test]
-fn only_a_translucent_shell_asks_for_blur_behind_the_window() {
+fn only_a_translucent_shell_where_blur_is_available_requests_it() {
+    let at = |backdrop_alpha| GeneralConfig {
+        backdrop_alpha,
+        ..GeneralConfig::defaults(Platform::Linux)
+    };
+    assert!(requests_blur(&at(0.92), true));
+    assert!(!requests_blur(&at(0.92), false));
+    assert!(!requests_blur(&at(1.0), true));
+}
+
+#[test]
+fn only_a_window_that_requests_blur_drops_its_shadow_for_the_request_to_copy() {
     let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
-    let blurred = |backdrop_alpha| {
+    let window = |requests_blur| {
+        stylesheet(
+            &theme,
+            &GeneralConfig::defaults(Platform::Linux),
+            "zen",
+            requests_blur,
+        )
+        .lines()
+        .find(|l| l.starts_with(".zen {"))
+        .unwrap()
+        .to_string()
+    };
+    assert!(window(true).contains("box-shadow:none;"));
+    assert!(!window(false).contains("box-shadow"));
+}
+
+#[test]
+fn the_stylesheet_never_blurs_since_gtk_redraws_a_css_blur_on_every_frame() {
+    let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
+    for backdrop_alpha in [0.5, 0.92, 1.0] {
         let config = GeneralConfig {
             backdrop_alpha,
             ..GeneralConfig::defaults(Platform::Linux)
         };
-        stylesheet(&theme, &config, "zen")
-            .lines()
-            .filter(|l| l.contains("backdrop-filter:blur("))
-            .map(str::to_string)
-            .collect::<Vec<_>>()
-    };
-    let translucent = blurred(0.9);
-    assert_eq!(translucent.len(), 1);
-    assert!(translucent[0].starts_with(".zen {"), "{}", translucent[0]);
-    assert!(blurred(1.0).is_empty());
+        let css = stylesheet(&theme, &config, "zen", true);
+        assert!(!css.contains("backdrop-filter"), "{css}");
+        assert!(!css.contains("blur("), "{css}");
+    }
 }
 
 #[test]
@@ -688,7 +735,7 @@ fn the_icon_style_repaints_every_chip_but_a_brand() {
             icon_style: style,
             ..GeneralConfig::defaults(Platform::Linux)
         };
-        stylesheet(&theme, &config, "zen")
+        stylesheet(&theme, &config, "zen", false)
     };
     let rule = |css: &str, paint: &str| {
         let selector = format!(".zen .chip.paint-{paint} {{");
