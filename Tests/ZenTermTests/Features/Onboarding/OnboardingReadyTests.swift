@@ -66,6 +66,13 @@ struct OnboardingReadyTests {
         #expect(!ready.isChecking)
     }
 
+    @Test func aBackgroundZshProbeReadsInteractiveStartupWithoutTakingTheTerminal() {
+        let zsh = OnboardingReadyAgents.probeArguments(in: ["/opt/homebrew/bin/zsh"])
+        #expect(zsh.prefix(5) == ["/opt/homebrew/bin/zsh", "-l", "-i", "+m", "-c"])
+        let fish = OnboardingReadyAgents.probeArguments(in: ["/opt/homebrew/bin/fish"])
+        #expect(!fish.contains("+m"))
+    }
+
     @Test func aFailedProbeIsNotAnEmptySuccessfulCheck() {
         let result = OnboardingReadyAgents.interpret
         #expect(result(.failure(Subprocess.TimedOut())) == .failed)

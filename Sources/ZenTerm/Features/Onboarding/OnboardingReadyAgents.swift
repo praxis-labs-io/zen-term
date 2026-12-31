@@ -83,13 +83,22 @@ final class OnboardingReadyAgents {
 
     @concurrent
     private static func installed(in shell: [String]) async -> ProbeResult {
-        let argv = PaneLaunchScript.loginArgv(in: shell) { _ in
+        let argv = probeArguments(in: shell)
+        return interpret(MachineCommand.run(argv, in: nil, on: .thisMac, timeout: 5))
+    }
+
+    nonisolated static func probeArguments(in shell: [String]) -> [String] {
+        var argv = PaneLaunchScript.loginArgv(in: shell) { _ in
             let checks = ManagedAgent.allCases.map { agent in
                 "/usr/bin/which \(agent.rawValue) >/dev/null && /bin/echo zenterm-found-\(agent.rawValue)"
             }
             return (checks + ["/bin/echo zenterm-probe-complete"]).joined(separator: "; ")
         }
-        return interpret(MachineCommand.run(argv, in: nil, on: .thisMac, timeout: 5))
+        // A background zsh can stop on SIGTTIN before reading its startup files if the app has a terminal.
+        if URL(fileURLWithPath: argv[0]).lastPathComponent == "zsh", let command = argv.firstIndex(of: "-c") {
+            argv.insert("+m", at: command)
+        }
+        return argv
     }
 
     nonisolated static func interpret(_ result: Result<Subprocess.Output, Error>) -> ProbeResult {
