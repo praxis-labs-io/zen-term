@@ -1428,6 +1428,9 @@ and passes; a chord resolves; whatever is left goes to `modeHandler`, then the P
   table is US-only; a non-US layout can mislabel a chord but never invent one. Keys that
   type no character are named by keyCode (`specialKeyGlyphs`), written as words in config
   (`home`, `backspace`) and as glyphs in the app.
+- **A command is defined in zenterm-core.** `CommandId` holds its identity, config names and
+  surfaces. `KeyAction` is what a chord runs: a command, a numbered one, or a float's id.
+  `CommandCatalog` adds the Mac's title and symbol.
 - **`KeymapAssembler.assemble`**: defaults, then float chords, then user keybinds, later
   winning. A user keybind moves its action, dropping its defaults. `= none` is a value:
   `KeymapOverrides` carries `binds` and `unbound` so `ConfigWriter` does not delete the

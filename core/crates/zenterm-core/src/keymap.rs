@@ -1,4 +1,4 @@
-//! Linux shortcuts: chords, the actions they run, the default layer and `keybind` rebinding.
+//! The actions a chord runs, read by both apps, and Linux's chords, default layer and `keybind` rebinding.
 
 use std::collections::BTreeMap;
 
