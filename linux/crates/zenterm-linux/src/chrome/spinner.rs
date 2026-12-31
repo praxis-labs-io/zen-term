@@ -261,13 +261,15 @@ fn draw(
 mod tests {
     use super::*;
 
+    type Counted = Rc<RefCell<Pulses>>;
+
     #[derive(Default)]
     struct Pulses {
         starts: usize,
         stops: usize,
     }
 
-    impl Pulse for Rc<RefCell<Pulses>> {
+    impl Pulse for Counted {
         fn start(&mut self) {
             self.borrow_mut().starts += 1
         }
@@ -309,12 +311,12 @@ mod tests {
         }
     }
 
-    fn clock() -> (Steps<Rc<RefCell<Pulses>>, Fake>, Rc<RefCell<Pulses>>) {
+    fn clock() -> (Steps<Counted, Fake>, Counted) {
         let pulses = Rc::new(RefCell::new(Pulses::default()));
         (Steps::new(pulses.clone()), pulses)
     }
 
-    fn counts(pulses: &Rc<RefCell<Pulses>>) -> (usize, usize) {
+    fn counts(pulses: &Counted) -> (usize, usize) {
         let pulses = pulses.borrow();
         (pulses.starts, pulses.stops)
     }
