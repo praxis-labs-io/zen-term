@@ -50,12 +50,13 @@ final class CursorTrailTracker {
             trail.move(to: caret(in: field), color: Theme.current.chrome.cursor.nsColor, runner: .coreAnimation)
         } else if let row = view as? ControlView {
             isOnRow = true
-            let edge = nearEdge(of: trail.convert(row.bounds, from: row))
+            let edge = nearEdge(of: trail.convert(row.bounds, from: row), cornerRadius: row.layer?.cornerRadius ?? 0)
             // A key inside a list answers at once, with no motion.
             if wasOnRow {
                 trail.settle(at: edge)
             } else {
-                trail.move(to: edge, color: Theme.current.chrome.cursor.nsColor, runner: .coreAnimation)
+                trail.move(
+                    to: edge, color: Theme.current.chrome.cursor.nsColor, runner: .coreAnimation, destination: .row)
             }
         } else {
             trail.forget()
@@ -84,10 +85,13 @@ final class CursorTrailTracker {
         return caret
     }
 
-    // The side the trail arrives from, so it stops where it meets the row.
-    private func nearEdge(of row: CGRect) -> CGRect {
+    // The straight part of the side the trail arrives from, so it stops where it meets the row.
+    private func nearEdge(of row: CGRect, cornerRadius: CGFloat) -> CGRect {
         let width = ChromeMetrics.Border.paneFocus
         let arrivesFromRight = (trail.resting?.midX ?? row.minX) > row.midX
-        return CGRect(x: arrivesFromRight ? row.maxX - width : row.minX, y: row.minY, width: width, height: row.height)
+        let inset = min(cornerRadius, row.height / 4)
+        return CGRect(
+            x: arrivesFromRight ? row.maxX - width : row.minX, y: row.minY + inset, width: width,
+            height: row.height - inset * 2)
     }
 }

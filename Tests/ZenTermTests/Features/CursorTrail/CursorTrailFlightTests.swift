@@ -40,6 +40,11 @@ struct CursorTrailFlightTests {
         #expect(quad.bottomLeft != Quad(away).bottomLeft)
     }
 
+    @Test func typingACharacterDrawsNoTrail_andAJumpDoes() {
+        #expect(CursorTrailFlight(from: Quad(from), to: from.offsetBy(dx: 10, dy: 0), at: 0, duration: 1) == nil)
+        #expect(CursorTrailFlight(from: Quad(from), to: from.offsetBy(dx: 40, dy: 0), at: 0, duration: 1) != nil)
+    }
+
     @Test func aCursorThatStaysPutDrawsNoTrail() {
         #expect(CursorTrailFlight(from: Quad(from), to: from, at: 0, duration: 1) == nil)
     }

@@ -4,10 +4,15 @@ import AppKit
 final class CursorTrailView: NSView {
     // Core Animation keeps its frames while the main thread is busy, but costs the window server more for each one.
     enum Runner { case displayLink, coreAnimation }
+    enum Destination { case cursor, row }
 
     // The fade from the cursor back along its path, close to the fifth power the bundled shader fades by.
     private static let fade: [(location: Double, alpha: CGFloat)] = [
         (0, 1), (0.15, 0.44), (0.3, 0.17), (0.5, 0.03), (1, 0),
+    ]
+    // Clear where it meets a row, whose rounded highlight a hard edge would not fit.
+    private static let rowFade: [(location: Double, alpha: CGFloat)] = [
+        (0, 0), (0.15, 0.35), (0.3, 0.17), (0.5, 0.03), (1, 0),
     ]
 
     private static let framesPerSecond = 120.0
@@ -24,7 +29,6 @@ final class CursorTrailView: NSView {
         wantsLayer = true
         fill.mask = shape
         fill.isHidden = true
-        fill.locations = Self.fade.map { NSNumber(value: $0.location) }
         layer?.addSublayer(fill)
     }
 
@@ -48,7 +52,7 @@ final class CursorTrailView: NSView {
     }
 
     // A move that interrupts another starts from where the trail is drawn.
-    func move(to rect: CGRect, color: NSColor, runner: Runner) {
+    func move(to rect: CGRect, color: NSColor, runner: Runner, destination: Destination = .cursor) {
         guard rect != resting else { return }
         let now = CACurrentMediaTime()
         let from = shownQuad(at: now) ?? resting.map(CursorTrailFlight.Quad.init)
@@ -59,7 +63,11 @@ final class CursorTrailView: NSView {
         else { return }
         flight = next
         let ink = color.cgColor
-        withoutActions { fill.colors = Self.fade.compactMap { ink.copy(alpha: $0.alpha) } }
+        let fade = destination == .row ? Self.rowFade : Self.fade
+        withoutActions {
+            fill.locations = fade.map { NSNumber(value: $0.location) }
+            fill.colors = fade.compactMap { ink.copy(alpha: $0.alpha) }
+        }
         switch runner {
         case .displayLink: runOnDisplayLink(next, from: now)
         case .coreAnimation: runInCoreAnimation(next)

@@ -31,8 +31,8 @@ nonisolated struct CursorTrailFlight {
         }
     }
 
-    // A move shorter than this share of the cursor's height draws no trail.
-    private static let shortestMove: CGFloat = 0.1
+    // In cursor heights. A trail for each typed character flashes, and keeps the window server drawing between keys.
+    private static let shortestMove: CGFloat = 1.5
 
     let start: Quad
     let target: CGRect
