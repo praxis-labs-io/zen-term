@@ -1,4 +1,5 @@
 import Foundation
+import TerminalKit
 
 struct MachineAppearance: Equatable {
     static let didChange = Notification.Name("ZenTerm.machineAppearanceDidChange")
@@ -6,6 +7,10 @@ struct MachineAppearance: Equatable {
     var icon: String
 
     func title(_ fallback: String) -> String { name.isEmpty ? fallback : name }
+
+    static func title(of machine: TerminalKit.Machine) -> String {
+        GeneralConfig.current.machineTiles ? load(machine.id).title(machine.name) : machine.name
+    }
 
     private static func key(_ id: String?) -> String { "machineAppearance." + (id ?? "this-mac") }
 
