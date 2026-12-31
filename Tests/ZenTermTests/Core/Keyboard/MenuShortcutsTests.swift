@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -22,13 +23,13 @@ final class MenuShortcutsTests: XCTestCase {
     func test_aMenuItemsKeyEquivalentReadsAsItsChord() throws {
         let item = NSMenuItem(title: "Quit", action: nil, keyEquivalent: "q")
         item.keyEquivalentModifierMask = [.command]
-        XCTAssertEqual(MenuShortcuts.chord(for: item), Chord(command: true, key: "q"))
+        XCTAssertEqual(MenuShortcuts.chord(for: item), KeyChord(command: true, key: "q"))
     }
 
     func test_aShiftedKeyEquivalentFoldsTheSameWayALiveChordDoes() throws {
         let item = NSMenuItem(title: "Split", action: nil, keyEquivalent: "_")
         item.keyEquivalentModifierMask = [.command, .shift]
-        XCTAssertEqual(MenuShortcuts.chord(for: item), Chord(command: true, shift: true, key: "-"))
+        XCTAssertEqual(MenuShortcuts.chord(for: item), KeyChord(command: true, shift: true, key: "-"))
     }
 
     func test_anItemWithNoKeyEquivalentClaimsNothing() {
@@ -68,15 +69,15 @@ final class MenuShortcutsTests: XCTestCase {
         defer { NSApp.mainMenu = previous }
         NSApp.mainMenu = main
 
-        XCTAssertTrue(MenuShortcuts.protected().contains(Chord(command: true, option: true, key: "d")))
-        XCTAssertEqual(MenuShortcuts.owner(of: Chord(command: true, option: true, key: "d")), "Deep")
+        XCTAssertTrue(MenuShortcuts.protected().contains(KeyChord(command: true, option: true, key: "d")))
+        XCTAssertEqual(MenuShortcuts.owner(of: KeyChord(command: true, option: true, key: "d")), "Deep")
     }
 
     func test_noShippedDefaultTakesAMenuShortcut() {
         MainMenu.install()
         let protected = MenuShortcuts.protected()
-        XCTAssertTrue(protected.contains(Chord(command: true, key: "q")), "⌘Q must read as protected")
-        let collisions = KeymapDefaults.map.keys.filter { protected.contains($0) }
+        XCTAssertTrue(protected.contains(KeyChord(command: true, key: "q")), "⌘Q must read as protected")
+        let collisions = DefaultShortcuts.map.keys.filter { protected.contains($0) }
         XCTAssertEqual(
             collisions.map(\.displayGlyph).sorted(), [],
             "a default keybind on a menu chord kills the menu item silently, because the key "
@@ -86,42 +87,42 @@ final class MenuShortcutsTests: XCTestCase {
     func test_theMenuClaimsNothingTheKeymapAlreadyHolds() {
         MainMenu.install()
         let protected = MenuShortcuts.protected()
-        XCTAssertTrue(protected.contains(Chord(command: true, key: "q")), "⌘Q must read as protected")
-        let taken = protected.filter { KeymapDefaults.map[$0] != nil }
+        XCTAssertTrue(protected.contains(KeyChord(command: true, key: "q")), "⌘Q must read as protected")
+        let taken = protected.filter { DefaultShortcuts.map[$0] != nil }
         XCTAssertEqual(taken.map(\.displayGlyph).sorted(), [])
     }
 
     func test_selectAllIsTheMenusChord() {
         MainMenu.install()
-        XCTAssertEqual(MenuShortcuts.owner(of: Chord(command: true, key: "a")), "Select All")
+        XCTAssertEqual(MenuShortcuts.owner(of: KeyChord(command: true, key: "a")), "Select All")
     }
 
     func test_aUserBindOnAMenuChordIsDroppedAndReported() {
-        let result = KeymapAssembler.assemble(
-            floats: [], keybinds: [.bind(Chord(command: true, key: "q"), .command(.newTab))],
+        let result = ConfiguredKeymap(
+            floats: [], keybinds: [.bind(.command(.newTab), KeyChord(command: true, key: "q"))],
             canType: { _ in true },
-            protected: { [Chord(command: true, key: "q")] },
+            protected: { [KeyChord(command: true, key: "q")] },
             menuOwner: { _ in "Quit ZenTerm" })
 
-        XCTAssertNil(result.map[Chord(command: true, key: "q")], "⌘Q must stay with the menu")
+        XCTAssertNil(result.map[KeyChord(command: true, key: "q")], "⌘Q must stay with the menu")
         XCTAssertEqual(
             result.diagnostics,
             [
                 ConfigDiagnostic(
                     scope: .keybind(.command(.newTab)),
-                    problem: .menuBind(Chord(command: true, key: "q"), menuItem: "Quit ZenTerm"))
+                    problem: .menuBind(KeyChord(command: true, key: "q"), menuItem: "Quit ZenTerm"))
             ])
     }
 
     func test_aRefusedBindLeavesTheActionsDefaultAlone() {
-        let result = KeymapAssembler.assemble(
-            floats: [], keybinds: [.bind(Chord(command: true, key: "q"), .command(.newTab))],
+        let result = ConfiguredKeymap(
+            floats: [], keybinds: [.bind(.command(.newTab), KeyChord(command: true, key: "q"))],
             canType: { _ in true },
-            protected: { [Chord(command: true, key: "q")] },
+            protected: { [KeyChord(command: true, key: "q")] },
             menuOwner: { _ in "Quit ZenTerm" })
 
         XCTAssertEqual(
-            result.map[Chord(command: true, key: "t")], .command(.newTab),
+            result.map[KeyChord(command: true, key: "t")], .command(.newTab),
             "new_tab keeps ⌘T; only the refused line is dropped")
     }
 
@@ -129,7 +130,7 @@ final class MenuShortcutsTests: XCTestCase {
         let item = NSMenuItem(title: "Save As…", action: nil, keyEquivalent: "S")
         item.keyEquivalentModifierMask = [.command]
         XCTAssertEqual(
-            MenuShortcuts.chord(for: item), Chord(command: true, shift: true, key: "s"),
+            MenuShortcuts.chord(for: item), KeyChord(command: true, shift: true, key: "s"),
             "⌘⇧S is what macOS matches, so ⌘⇧S is what has to be protected")
     }
 
@@ -137,20 +138,20 @@ final class MenuShortcutsTests: XCTestCase {
         let float = ToolFloat(
             id: "notes", order: 0, title: "Notes", icon: ToolFloatConfig.defaultIcon, command: "ls",
             dir: nil, widthFraction: 0.85, heightFraction: 0.85, requiresGitRepo: false,
-            persist: .ephemeral, toggle: Chord(command: true, key: "q"))
+            persist: .ephemeral, toggle: KeyChord(command: true, key: "q"))
 
-        let result = KeymapAssembler.assemble(
+        let result = ConfiguredKeymap(
             floats: [float], keybinds: [], canType: { _ in true },
-            protected: { [Chord(command: true, key: "q")] },
+            protected: { [KeyChord(command: true, key: "q")] },
             menuOwner: { _ in "Quit ZenTerm" })
 
-        XCTAssertNil(result.map[Chord(command: true, key: "q")], "⌘Q must stay with the menu")
+        XCTAssertNil(result.map[KeyChord(command: true, key: "q")], "⌘Q must stay with the menu")
         XCTAssertEqual(
             result.diagnostics,
             [
                 ConfigDiagnostic(
                     scope: .toolFloatField(id: "notes", label: "Notes"),
-                    problem: .floatMenuKey(Chord(command: true, key: "q"), menuItem: "Quit ZenTerm"))
+                    problem: .floatMenuKey(KeyChord(command: true, key: "q"), menuItem: "Quit ZenTerm"))
             ],
             "the float survives, so this belongs on its row and not in the dropped-float notice")
     }
@@ -159,11 +160,11 @@ final class MenuShortcutsTests: XCTestCase {
         let float = ToolFloat(
             id: "notes", order: 0, title: "Notes", icon: ToolFloatConfig.defaultIcon, command: "ls",
             dir: nil, widthFraction: 0.85, heightFraction: 0.85, requiresGitRepo: false,
-            persist: .ephemeral, toggle: Chord(command: true, key: "q"))
+            persist: .ephemeral, toggle: KeyChord(command: true, key: "q"))
 
-        let result = KeymapAssembler.assemble(
+        let result = ConfiguredKeymap(
             floats: [float], keybinds: [], canType: { _ in true },
-            protected: { [Chord(command: true, key: "q")] },
+            protected: { [KeyChord(command: true, key: "q")] },
             menuOwner: { _ in "Quit ZenTerm" })
 
         let diagnostic = try XCTUnwrap(result.diagnostics.first)
@@ -175,24 +176,24 @@ final class MenuShortcutsTests: XCTestCase {
         let float = ToolFloat(
             id: "notes", order: 0, title: "Notes", icon: ToolFloatConfig.defaultIcon, command: "ls",
             dir: nil, widthFraction: 0.85, heightFraction: 0.85, requiresGitRepo: false,
-            persist: .ephemeral, toggle: Chord(command: true, key: "q"))
+            persist: .ephemeral, toggle: KeyChord(command: true, key: "q"))
 
-        let result = KeymapAssembler.assemble(
-            floats: [float], keybinds: [.bind(Chord(command: true, option: true, key: "n"), .toggleFloat("notes"))],
+        let result = ConfiguredKeymap(
+            floats: [float], keybinds: [.bind(.toggleFloat("notes"), KeyChord(command: true, option: true, key: "n"))],
             canType: { _ in true },
-            protected: { [Chord(command: true, key: "q")] },
+            protected: { [KeyChord(command: true, key: "q")] },
             menuOwner: { _ in "Quit ZenTerm" })
 
         XCTAssertEqual(
-            result.map[Chord(command: true, option: true, key: "n")], .toggleFloat("notes"),
+            result.map[KeyChord(command: true, option: true, key: "n")], .toggleFloat("notes"),
             "a keybind naming the float still resolves, so the float is still configured")
     }
 
     func test_aRefusedBindWithNoNamedOwnerStillReadsAsASentence() {
-        let result = KeymapAssembler.assemble(
-            floats: [], keybinds: [.bind(Chord(command: true, key: "q"), .command(.newTab))],
+        let result = ConfiguredKeymap(
+            floats: [], keybinds: [.bind(.command(.newTab), KeyChord(command: true, key: "q"))],
             canType: { _ in true },
-            protected: { [Chord(command: true, key: "q")] },
+            protected: { [KeyChord(command: true, key: "q")] },
             menuOwner: { _ in nil })
 
         let diagnostic = try? XCTUnwrap(result.diagnostics.first)
@@ -201,13 +202,13 @@ final class MenuShortcutsTests: XCTestCase {
     }
 
     func test_aBindOnAFreeChordIsUnaffected() {
-        let result = KeymapAssembler.assemble(
-            floats: [], keybinds: [.bind(Chord(command: true, option: true, key: "n"), .command(.newTab))],
+        let result = ConfiguredKeymap(
+            floats: [], keybinds: [.bind(.command(.newTab), KeyChord(command: true, option: true, key: "n"))],
             canType: { _ in true },
-            protected: { [Chord(command: true, key: "q")] },
+            protected: { [KeyChord(command: true, key: "q")] },
             menuOwner: { _ in nil })
 
-        XCTAssertEqual(result.map[Chord(command: true, option: true, key: "n")], .command(.newTab))
+        XCTAssertEqual(result.map[KeyChord(command: true, option: true, key: "n")], .command(.newTab))
         XCTAssertEqual(result.diagnostics, [])
     }
 }

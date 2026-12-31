@@ -181,7 +181,7 @@ enum CommandCatalog {
     }
 
     private static func displayGlyph(for chord: KeyAction) -> String {
-        Chord.displayed(chord, in: GeneralConfig.current.keymap)?.displayGlyph ?? ""
+        GeneralConfig.current.keymap.chords(of: chord).first?.displayGlyph ?? ""
     }
 
     // `machines` is nil while no server can add one.

@@ -7,16 +7,16 @@ final class ShortcutCapture {
         case cancel
         case clear
         case refuse(String)
-        case conflict(Chord, KeyAction)
-        case take(Chord, KeyAction)
-        case accept(Chord)
+        case conflict(KeyChord, KeyAction)
+        case take(KeyChord, KeyAction)
+        case accept(KeyChord)
     }
 
     static let unavailableMessage = "Shortcut capture is unavailable."
     static let requiredMessage = "A tool float needs a shortcut."
     static let unwritableMessage = "This key can't be a shortcut."
 
-    static func takenMessage(_ chord: Chord, by owner: KeyAction) -> String {
+    static func takenMessage(_ chord: KeyChord, by owner: KeyAction) -> String {
         "\(chord.displayGlyph) is already bound to \(CommandCatalog.title(for: owner))."
     }
 
@@ -28,7 +28,7 @@ final class ShortcutCapture {
     private var listen: (() -> Void)?
     /// Every window shares one capturer, so a capture ends only listening it started.
     private var isListening = false
-    private var pendingConflict: (Chord, KeyAction)?
+    private var pendingConflict: (KeyChord, KeyAction)?
 
     init(capturer: KeybindCapturing?) {
         self.capturer = capturer
@@ -36,12 +36,12 @@ final class ShortcutCapture {
 
     var isAvailable: Bool { capturer != nil }
 
-    // Forward-delete always clears: `Chord` has no name for ⌦, so a recorded one could not reach the config.
+    // Forward-delete always clears: `KeyChord` has no name for ⌦, so a recorded one could not reach the config.
     static func judge(
-        _ event: NSEvent, ownAction: KeyAction?, keymap: [Chord: KeyAction],
-        canRemove: Bool = true, canTake: Bool = true, pending: (Chord, KeyAction)? = nil
+        _ event: NSEvent, ownAction: KeyAction?, keymap: Keymap,
+        canRemove: Bool = true, canTake: Bool = true, pending: (KeyChord, KeyAction)? = nil
     ) -> Verdict? {
-        if event.type == .flagsChanged { return .preview(Chord.modifierGlyph(event.modifierFlags)) }
+        if event.type == .flagsChanged { return .preview(Modifiers(event.modifierFlags).glyphs) }
         switch KeyboardFocus.key(for: event) {
         case .escape: return .cancel
         case .activate where event.isARepeat: return nil
@@ -52,7 +52,7 @@ final class ShortcutCapture {
             return canRemove ? .clear : .refuse(requiredMessage)
         default: break
         }
-        guard let chord = Chord(event: event) else { return nil }
+        guard let chord = KeyChord(event: event) else { return nil }
         if let reason = refusal(of: chord, ownAction: ownAction, keymap: [:]) { return .refuse(reason) }
         guard let owner = keymap[chord], owner != ownAction else { return .accept(chord) }
         guard canTake, let ownAction, ShortcutWriter.canRemove(ownAction), ShortcutWriter.canRemove(owner) else {
@@ -64,12 +64,12 @@ final class ShortcutCapture {
     private static let forwardDeleteKeyCode: UInt16 = 117
 
     static func refusal(
-        of chord: Chord, ownAction: KeyAction?, keymap: [Chord: KeyAction]
+        of chord: KeyChord, ownAction: KeyAction?, keymap: Keymap
     ) -> String? {
-        guard chord.command || chord.shift || chord.option || chord.control else {
+        guard !chord.modifiers.flags.isEmpty else {
             return "Add at least one modifier (⌘ ⇧ ⌥ ⌃)."
         }
-        guard Chord.parse(chord.configToken) == chord else { return unwritableMessage }
+        guard KeyChord.parse(chord.configToken) == chord else { return unwritableMessage }
         if let menuItem = MenuShortcuts.owner(of: chord) {
             return "\(chord.displayGlyph) is the \(menuItem) menu shortcut."
         }
@@ -162,7 +162,7 @@ final class ShortcutCapture {
     }
 
     func acknowledge(
-        _ chord: Chord, note: String, for linger: TimeInterval = Motion.Linger.ack, onClose: @escaping () -> Void
+        _ chord: KeyChord, note: String, for linger: TimeInterval = Motion.Linger.ack, onClose: @escaping () -> Void
     ) {
         bubble?.setPreview(chord.displayGlyph)
         bubble?.showSuccess(note)

@@ -1555,7 +1555,7 @@ final class TabController: NSObject {
     private var noNeighborToasts = ToastThrottle<Direction>()
 
     private static var focusModeChord: String {
-        Chord.displayed(.command(.toggleFocusMode), in: GeneralConfig.current.keymap)?.displayGlyph ?? "Focus Mode"
+        GeneralConfig.current.keymap.chords(of: .command(.toggleFocusMode)).first?.displayGlyph ?? "Focus Mode"
     }
 
     private func toastZoomBlocked(_ verb: String) {

@@ -8,9 +8,9 @@ import ZenTermTestSupport
 @Suite(.leakChecked, .scopedAppConfig)
 @MainActor
 struct ShortcutWriterTests {
-    private static let unused = Chord(command: true, shift: true, option: true, control: true, key: "y")
-    private static let splitVerticalDefault = Chord(command: true, key: "d")
-    private static let paletteDefault = Chord(command: true, shift: true, key: "p")
+    private static let unused = KeyChord(command: true, shift: true, option: true, control: true, key: "y")
+    private static let splitVerticalDefault = KeyChord(command: true, key: "d")
+    private static let paletteDefault = KeyChord(command: true, shift: true, key: "p")
 
     private func config(_ text: String = "") -> GeneralConfig {
         GeneralConfigParser.parse(text, fallback: .builtIn)
@@ -21,9 +21,9 @@ struct ShortcutWriterTests {
         let change = try ShortcutWriter.applying(.bind(Self.unused), to: .command(.newTab), in: start)
 
         var expected = KeymapOverrides(config: start)
-        expected.bind(.command(.newTab), to: [Self.unused])
+        expected = expected.binding(action: .command(.newTab), chords: [Self.unused])
         #expect(change.overrides == expected)
-        #expect(change.overrides.chords(of: .command(.newTab)) == [Self.unused])
+        #expect(change.overrides.binds.chords(of: .command(.newTab)) == [Self.unused])
         #expect(change.displaced == nil)
     }
 
@@ -39,7 +39,7 @@ struct ShortcutWriterTests {
             .take(Self.splitVerticalDefault, from: .command(.splitVertical)), to: .command(.newTab), in: config())
 
         #expect(change.overrides.binds[Self.splitVerticalDefault] == .command(.newTab))
-        #expect(change.overrides.chords(of: .command(.splitVertical)).isEmpty)
+        #expect(change.overrides.binds.chords(of: .command(.splitVertical)).isEmpty)
         #expect(change.overrides.unbound.contains(.command(.splitVertical)))
         #expect(change.displaced == .init(chord: Self.splitVerticalDefault, owner: .command(.splitVertical)))
     }
@@ -48,13 +48,13 @@ struct ShortcutWriterTests {
         let free = config("keybind = split_vertical=cmd+shift+p\n")
         let freeChange = try ShortcutWriter.applying(
             .take(Self.splitVerticalDefault, from: .command(.splitVertical)), to: .command(.newTab), in: free)
-        #expect(freeChange.overrides.chords(of: .command(.splitVertical)) == [Self.paletteDefault])
+        #expect(freeChange.overrides.binds.chords(of: .command(.splitVertical)) == [Self.paletteDefault])
         #expect(freeChange.displaced == nil)
 
         let target = config("keybind = split_vertical=cmd+shift+p\nkeybind = new_tab=cmd+d\n")
         let targetChange = try ShortcutWriter.applying(
             .take(Self.splitVerticalDefault, from: .command(.splitVertical)), to: .command(.newTab), in: target)
-        #expect(targetChange.overrides.chords(of: .command(.splitVertical)) == [Self.paletteDefault])
+        #expect(targetChange.overrides.binds.chords(of: .command(.splitVertical)) == [Self.paletteDefault])
         #expect(targetChange.displaced == nil)
     }
 
@@ -63,14 +63,14 @@ struct ShortcutWriterTests {
         let change = try ShortcutWriter.applying(
             .take(Self.splitVerticalDefault, from: .command(.splitVertical)), to: .command(.newTab), in: start)
         #expect(change.overrides.binds[Self.splitVerticalDefault] == .command(.newTab))
-        #expect(change.overrides.chords(of: .command(.splitVertical)) == [Self.paletteDefault])
+        #expect(change.overrides.binds.chords(of: .command(.splitVertical)) == [Self.paletteDefault])
         #expect(change.displaced == .init(chord: Self.splitVerticalDefault, owner: .command(.splitVertical)))
     }
 
     @Test func clear_recordsADeliberateUnbind() throws {
         let change = try ShortcutWriter.applying(.clear, to: .command(.newTab), in: config())
 
-        #expect(change.overrides.chords(of: .command(.newTab)).isEmpty)
+        #expect(change.overrides.binds.chords(of: .command(.newTab)).isEmpty)
         #expect(change.overrides.unbound.contains(.command(.newTab)))
         #expect(change.displaced == nil)
     }
@@ -88,7 +88,7 @@ struct ShortcutWriterTests {
         let change = try ShortcutWriter.applying(.reset, to: .command(.toggleCommandPalette), in: swapped)
 
         #expect(change.overrides.binds[Self.paletteDefault] == .command(.toggleCommandPalette))
-        #expect(change.overrides.chords(of: .command(.splitVertical)).isEmpty)
+        #expect(change.overrides.binds.chords(of: .command(.splitVertical)).isEmpty)
         #expect(change.displaced == .init(chord: Self.paletteDefault, owner: .command(.splitVertical)))
     }
 
@@ -145,7 +145,7 @@ struct ShortcutWriterTests {
         }
         #expect(reset == .success(nil))
         #expect(try !text(in: root).contains("new_tab"))
-        #expect(KeymapOverrides(config: .current) == KeymapOverrides(defaults: KeymapDefaults.map))
+        #expect(KeymapOverrides(config: .current) == keymapOverrides(keymap: DefaultShortcuts.map, unbound: []))
     }
 
     @Test func save_aFailedTake_changesNeitherCommand() async throws {
@@ -180,7 +180,7 @@ struct ShortcutWriterTests {
         let beaten = config(
             "float = title:lazygit command:lazygit key:cmd+j\nkeybind = new_tab=cmd+j\n"
                 + "keybind = scroll_to_selection=cmd+shift+opt+ctrl+y\n")
-        #expect(beaten.keymap[Chord(command: true, key: "j")] == .command(.newTab))
+        #expect(beaten.keymap[KeyChord(command: true, key: "j")] == .command(.newTab))
         #expect(
             throws: ShortcutWriter.Failure(message: "⌘J is already bound to lazygit."),
             "the reset frees it for the float"
@@ -189,21 +189,32 @@ struct ShortcutWriterTests {
         }
     }
 
+    @Test func reset_toTwoDefaultsToolFloatsHold_isAlwaysRefusedByTheSameOne() {
+        let held = config(
+            "float = order:1 title:b command:b key:cmd+shift+=\nfloat = order:2 title:a command:a key:cmd+=\n"
+                + "keybind = increase_font_size=cmd+shift+opt+ctrl+y\n")
+        #expect(throws: ShortcutWriter.Failure(message: "⌘= is already bound to a.")) {
+            try ShortcutWriter.applying(.reset, to: .command(.increaseFontSize), in: held)
+        }
+    }
+
     @Test func reset_leavesACommandTheDefaultAToolFloatWouldTake() throws {
         let start = config(
             "float = title:lazygit command:lazygit key:cmd+=\nkeybind = new_tab=cmd+=\n"
                 + "keybind = increase_font_size=cmd+shift+opt+ctrl+y\n")
-        let equals = Chord(command: true, key: "=")
+        let equals = KeyChord(command: true, key: "=")
         let change = try ShortcutWriter.applying(.reset, to: .command(.increaseFontSize), in: start)
 
         #expect(change.overrides.binds[equals] == .command(.newTab))
         #expect(
-            change.overrides.chords(of: .command(.increaseFontSize)) == [Chord(command: true, shift: true, key: "=")])
+            change.overrides.binds.chords(of: .command(.increaseFontSize)) == [
+                KeyChord(command: true, shift: true, key: "=")
+            ])
         #expect(change.displaced == nil)
     }
 
     @Test func bind_toAKeyTheLoadIgnores_isRefused() {
-        let functionKey = Chord(command: true, key: "\u{F704}")
+        let functionKey = KeyChord(command: true, key: "\u{F704}")
         #expect(throws: ShortcutWriter.Failure(message: "This key can't be a shortcut.")) {
             try ShortcutWriter.applying(.bind(functionKey), to: .command(.newTab), in: config())
         }
@@ -215,7 +226,7 @@ struct ShortcutWriterTests {
         #expect(!ShortcutWriter.canReset(.toggleFloat("lazygit"), in: floats))
         let beaten = config(
             "float = title:lazygit command:lazygit key:cmd+shift+opt+ctrl+y\nkeybind = new_tab=cmd+shift+opt+ctrl+y\n")
-        #expect(KeybindConflict.all(in: beaten).map(\.loser) == [.toggleFloat("lazygit")])
+        #expect(KeymapConflict.all(in: beaten).map(\.displaced) == [.toggleFloat("lazygit")])
         #expect(!ShortcutWriter.canReset(.toggleFloat("lazygit"), in: beaten))
         #expect(ShortcutWriter.canRemove(.toggleFloat(ToolFloat.scratch.id)))
         #expect(

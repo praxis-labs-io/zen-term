@@ -93,7 +93,7 @@ final class SettingsWorkspacesSection: EditingSettingsSection {
         detailHost = nil
     }
 
-    func owns(_ chord: Chord) -> Bool { editor?.owns(chord) == true }
+    func owns(_ chord: KeyChord) -> Bool { editor?.owns(chord) == true }
     func handle(_ chord: KeyAction) -> Bool { editor?.handle(chord) == true }
     func performKeyEquivalent(with event: NSEvent) -> Bool {
         editor?.performKeyEquivalent(with: event) == true

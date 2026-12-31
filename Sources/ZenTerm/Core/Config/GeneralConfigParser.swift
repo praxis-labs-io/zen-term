@@ -10,7 +10,7 @@ enum GeneralConfigParser {
         var config = fallback
         var floats: [ToolFloat] = []
         var floatLineIndex = 0
-        var keybinds: [KeybindParser.Line] = []
+        var keybinds: [KeybindLine] = []
         var diagnostics: [ConfigDiagnostic] = []
         var choosesStartDirectory = false
         var startsInWorkspace: Bool?
@@ -154,7 +154,7 @@ enum GeneralConfigParser {
                 diagnostics.append(contentsOf: floatDiagnostics)
                 floatLineIndex += 1
             case "keybind":
-                if let line = KeybindParser.parse(value) {
+                if let line = KeybindLine.parse(value) {
                     keybinds.append(line)
                 } else {
                     warnUnparseableKeybind(value, &diagnostics)
@@ -168,7 +168,7 @@ enum GeneralConfigParser {
             startsInWorkspace ?? (choosesStartDirectory ? false : fallback.tabStartsInWorkspace)
         let ordered = ToolFloatConfig.inDisplayOrder(floats)
         config.floats = ordered
-        let assembled = KeymapAssembler.assemble(floats: ordered, keybinds: keybinds)
+        let assembled = ConfiguredKeymap(floats: ordered, keybinds: keybinds)
         config.keymap = assembled.map
         config.unboundActions = assembled.unbound
         config.configDiagnostics = diagnostics + assembled.diagnostics

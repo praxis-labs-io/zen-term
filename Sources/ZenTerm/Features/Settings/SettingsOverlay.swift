@@ -69,7 +69,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         question != nil || super.isShowingOverlaidCard || sections.contains { $0.isShowingOverlaidCard }
     }
 
-    func owns(_ chord: Chord) -> Bool {
+    func owns(_ chord: KeyChord) -> Bool {
         let section = sections[selectedIndex]
         return (section as? EditingSettingsSection)?.owns(chord) == true
             || chord == ModalShell.submitChord && (section.landing == .support || section.protectsDraftOnNavigation)

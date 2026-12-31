@@ -94,7 +94,7 @@ final class CloseCommandTests: WindowTestCase {
         XCTAssertEqual(spawned.count, 2)
         let closing = try XCTUnwrap(spawned.last, "the split focuses its new pane")
         let keys = KeyInterceptor()
-        keys.setKeymap(KeymapDefaults.map)
+        keys.setKeymap(DefaultShortcuts.map)
         keys.onKeyAction = { c.handle($0) }
         let event = try TypedKey.chord("w", .command, keyCode: 13).event(in: c.window)
 

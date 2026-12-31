@@ -29,7 +29,7 @@ protocol EditingSettingsSection: SettingsSection {
     var page: SettingsEditorPage? { get }
     func finishEditing()
     func openAddFromSearch()
-    func owns(_ chord: Chord) -> Bool
+    func owns(_ chord: KeyChord) -> Bool
     func handle(_ chord: KeyAction) -> Bool
     func performKeyEquivalent(with event: NSEvent) -> Bool
     var blocksEditorInput: Bool { get }
@@ -42,7 +42,7 @@ extension EditingSettingsSection {
     var detailFooterView: NSView? { page?.footerView }
     var protectsDraftOnNavigation: Bool { page != nil }
 
-    func owns(_ chord: Chord) -> Bool { false }
+    func owns(_ chord: KeyChord) -> Bool { false }
     func handle(_ chord: KeyAction) -> Bool { false }
     func performKeyEquivalent(with event: NSEvent) -> Bool { false }
     var blocksEditorInput: Bool { false }

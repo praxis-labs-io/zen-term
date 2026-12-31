@@ -4,42 +4,44 @@ import ZenTermCore
 
 // Offers a config from v2.1.0 or earlier the default shortcuts moved since.
 nonisolated enum MovedShortcuts {
-    private static let former: [(action: KeyAction, chord: Chord)] = [
-        (.command(.prevTab), Chord(command: true, key: "[")),
-        (.command(.nextTab), Chord(command: true, key: "]")),
-        (.command(.prevPane), Chord(command: true, shift: true, key: "[")),
-        (.command(.nextPane), Chord(command: true, shift: true, key: "]")),
-        (.command(.moveTabLeft), Chord(command: true, option: true, key: "[")),
-        (.command(.moveTabRight), Chord(command: true, option: true, key: "]")),
-        (.command(.newWorkspace), Chord(command: true, control: true, key: "t")),
-        (.command(.newWindow), Chord(command: true, key: "n")),
-        (.command(.fillScreen), Chord(command: true, key: "⏎")),
-        (.command(.dismissToast), Chord(command: true, shift: true, key: "n")),
-        (.command(.dismissAllToasts), Chord(command: true, shift: true, option: true, key: "n")),
+    private static let former: [(action: KeyAction, chord: KeyChord)] = [
+        (.command(.prevTab), KeyChord(command: true, key: "[")),
+        (.command(.nextTab), KeyChord(command: true, key: "]")),
+        (.command(.prevPane), KeyChord(command: true, shift: true, key: "[")),
+        (.command(.nextPane), KeyChord(command: true, shift: true, key: "]")),
+        (.command(.moveTabLeft), KeyChord(command: true, option: true, key: "[")),
+        (.command(.moveTabRight), KeyChord(command: true, option: true, key: "]")),
+        (.command(.newWorkspace), KeyChord(command: true, control: true, key: "t")),
+        (.command(.newWindow), KeyChord(command: true, key: "n")),
+        (.command(.fillScreen), KeyChord(command: true, key: "enter")),
+        (.command(.dismissToast), KeyChord(command: true, shift: true, key: "n")),
+        (.command(.dismissAllToasts), KeyChord(command: true, shift: true, option: true, key: "n")),
     ]
 
     @MainActor
-    static func typeableChords(canType: @MainActor (Chord) -> Bool = KeyboardLayout.canType) -> Set<Chord> {
+    static func typeableChords(canType: @MainActor (KeyChord) -> Bool = KeyboardLayout.canType) -> Set<KeyChord> {
         Set(former.map(\.chord).filter { canType($0) })
     }
 
     // A default that loses its chord is unbound, or each launch would report the conflict.
-    static func linesKeepingFormer(in configText: String, typeable: Set<Chord>) -> [KeybindParser.Line] {
+    static func linesKeepingFormer(in configText: String, typeable: Set<KeyChord>) -> [KeybindLine] {
         var named: Set<KeyAction> = []
-        var claimed: Set<Chord> = []
+        var claimed: Set<KeyChord> = []
         for line in configText.split(whereSeparator: \.isNewline) {
             guard let entry = ConfigText.entry(String(line)) else { continue }
             switch entry.key {
             case "keybind":
-                switch KeybindParser.parse(entry.value) {
-                case .bind(let chord, let action):
+                switch KeybindLine.parse(entry.value) {
+                case .bind(let action, let chord):
                     named.insert(action)
                     claimed.insert(chord)
                 case .unbind(let action): named.insert(action)
                 case nil: break
                 }
             case "float":
-                if let chord = ToolFloatConfig.fields(entry.value)["key"].flatMap(Chord.parse) { claimed.insert(chord) }
+                if let chord = ToolFloatConfig.fields(entry.value)["key"].flatMap(KeyChord.parse) {
+                    claimed.insert(chord)
+                }
             default: break
             }
         }
@@ -47,19 +49,19 @@ nonisolated enum MovedShortcuts {
             !named.contains($0.action) && !claimed.contains($0.chord) && typeable.contains($0.chord)
         }
         named.formUnion(kept.map(\.action))
-        let losers = kept.compactMap { KeymapDefaults.map[$0.chord] }.filter { !named.contains($0) }
-        return kept.map { .bind($0.chord, $0.action) } + losers.map { .unbind($0) }
+        let losers = kept.compactMap { DefaultShortcuts.map[$0.chord] }.filter { !named.contains($0) }
+        return kept.map { .bind($0.action, $0.chord) } + losers.map { .unbind($0) }
     }
 
     static func changes(
-        for configText: String, typeable: Set<Chord>, keymap: [Chord: KeyAction]
+        for configText: String, typeable: Set<KeyChord>, keymap: Keymap
     ) -> [ShortcutChange] {
         linesKeepingFormer(in: configText, typeable: typeable).map { line in
             switch line {
-            case .bind(let chord, let action):
-                return ShortcutChange(action: action, old: chord, new: Chord.displayed(action, in: keymap))
+            case .bind(let action, let chord):
+                return ShortcutChange(action: action, old: chord, new: keymap.chords(of: action).first)
             case .unbind(let action):
-                return ShortcutChange(action: action, old: nil, new: Chord.displayed(action, in: keymap))
+                return ShortcutChange(action: action, old: nil, new: keymap.chords(of: action).first)
             }
         }
     }

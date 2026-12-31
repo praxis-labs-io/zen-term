@@ -30,7 +30,7 @@ final class PaneMenuWiringTests: WindowTestCase {
         self.controller = controller
         controller.mountAndStart()
         let keys = KeyInterceptor()
-        keys.setKeymap(KeymapDefaults.map)
+        keys.setKeymap(DefaultShortcuts.map)
         keys.onKeyAction = { controller.handle($0) }
         func type(_ key: TypedKey) throws {
             XCTAssertNil(keys.route(try key.event(in: controller.window)))

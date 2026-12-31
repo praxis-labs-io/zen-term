@@ -54,7 +54,7 @@ nonisolated enum ConfigWriter {
         }
     }
 
-    static func addKeybinds(configRoot: URL, _ make: (String) -> [KeybindParser.Line]) throws {
+    static func addKeybinds(configRoot: URL, _ make: (String) -> [KeybindLine]) throws {
         try edit(configRoot) { lines in
             let added = make(lines.joined(separator: "\n")).map(serializeKeybind)
             guard !added.isEmpty else { return false }
@@ -67,9 +67,9 @@ nonisolated enum ConfigWriter {
         }
     }
 
-    private static func serializeKeybind(_ line: KeybindParser.Line) -> String {
+    private static func serializeKeybind(_ line: KeybindLine) -> String {
         switch line {
-        case .bind(let chord, let action): "keybind = \(action.token())=\(chord.configToken)"
+        case .bind(let action, let chord): "keybind = \(action.token())=\(chord.configToken)"
         case .unbind(let action): "keybind = \(action.token())=none"
         }
     }
@@ -124,8 +124,8 @@ nonisolated enum ConfigWriter {
 
         let rebinds =
             keybinds.binds
-            .filter { _, action in keybinds.chords(of: action) != chords(of: action, in: KeymapDefaults.map) }
-            .map { chord, action in serializeKeybind(.bind(chord, action)) }
+            .filter { _, action in keybinds.binds.chords(of: action) != DefaultShortcuts.map.chords(of: action) }
+            .map { chord, action in serializeKeybind(.bind(action, chord)) }
         let unbinds = keybinds.unbound.map { serializeKeybind(.unbind($0)) }
         let block = floatBinds + (rebinds + unbinds).sorted()
 
@@ -152,12 +152,6 @@ nonisolated enum ConfigWriter {
             if let last = lines.last, !last.isEmpty { lines.append("") }
             lines.append(contentsOf: block)
         }
-    }
-
-    private static func chords(
-        of action: KeyAction, in map: [Chord: KeyAction]
-    ) -> Set<Chord> {
-        Set(map.filter { $0.value == action }.map(\.key))
     }
 
     private static func isKeybindLine(_ line: String) -> Bool { activeAssignmentKey(line) == "keybind" }

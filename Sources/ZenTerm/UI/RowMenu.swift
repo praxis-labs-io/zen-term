@@ -14,7 +14,7 @@ final class RowMenu {
                 switch self {
                 case .command(let shown): shown == command
                 case .mainMenu(let action):
-                    MenuShortcuts.chord(running: action).map { $0 == Chord(event: event) } ?? false
+                    MenuShortcuts.chord(running: action).map { $0 == KeyChord(event: event) } ?? false
                 case .returnKey: KeyboardFocus.isReturn(event)
                 case .tab: KeyboardFocus.isUnmodified(event) && KeyboardFocus.key(for: event) == .tab(shift: false)
                 }

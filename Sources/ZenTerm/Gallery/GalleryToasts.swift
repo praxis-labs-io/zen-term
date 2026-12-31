@@ -1,5 +1,6 @@
 import AgentSetup
 import WorktreeKit
+import ZenTermCore
 
 #if DEBUG
     import AppKit
@@ -133,8 +134,8 @@ import WorktreeKit
         }
 
         private static func stickyCards() -> GallerySection {
-            let conflict = KeybindConflict(
-                loser: .command(.toggleFocusMode), chord: Chord(command: true, key: "⏎"),
+            let conflict = KeymapConflict(
+                chord: KeyChord(command: true, key: "enter"), displaced: .command(.toggleFocusMode),
                 winner: .command(.toggleSidebar))
             let diagnostics = [
                 ConfigDiagnostic(

@@ -20,12 +20,12 @@ final class KeyInterceptor {
 
     var onKeyAction: ((KeyAction) -> Void)?
 
-    var passThroughGuard: ((Chord, KeyAction) -> Bool)?
+    var passThroughGuard: ((KeyChord, KeyAction) -> Bool)?
     private var monitor: Any?
 
-    private var keymap: [Chord: KeyAction] = KeymapDefaults.map
+    private var keymap: Keymap = DefaultShortcuts.map
 
-    func setKeymap(_ map: [Chord: KeyAction]) { keymap = map }
+    func setKeymap(_ map: Keymap) { keymap = map }
 
     private var captureHandler: ((NSEvent) -> Void)?
 
@@ -57,7 +57,7 @@ final class KeyInterceptor {
     func route(_ event: NSEvent) -> NSEvent? {
         if event.type == .keyDown {
             PointerRest.restUntilPointerMoves()
-            let command = Chord(event: event).flatMap { keymap[$0] }
+            let command = KeyChord(event: event).flatMap { keymap[$0] }
             if RowMenu.takesKey(event, boundTo: command) { return nil }
         }
         let local = keepsLocal(event)
@@ -76,7 +76,7 @@ final class KeyInterceptor {
         guard !local, event.type == .keyDown else { return event }
         let reservableModifiers: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
         if !event.modifierFlags.intersection(reservableModifiers).isEmpty {
-            switch resolve(Chord(event: event)) {
+            switch resolve(KeyChord(event: event)) {
             case .consume(let action):
                 if !event.isARepeat || action.shouldRepeat { onKeyAction?(action) }
                 return nil
@@ -90,7 +90,7 @@ final class KeyInterceptor {
         return onKeyToFocus?(event) == true ? nil : event
     }
 
-    func resolve(_ chord: Chord?) -> Route {
+    func resolve(_ chord: KeyChord?) -> Route {
         guard let chord, let action = keymap[chord] else { return .passThrough }
         if passThroughGuard?(chord, action) == true { return .deferToTerminal }
         return .consume(action)

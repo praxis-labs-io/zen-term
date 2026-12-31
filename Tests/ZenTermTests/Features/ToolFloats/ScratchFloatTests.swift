@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -33,7 +34,7 @@ final class ScratchFloatTests: XCTestCase {
 
     func test_atItsDefault_scratchWritesNoLine() throws {
         let dir = tempDirPath()
-        try ConfigWriter.apply(keybinds: KeymapOverrides(defaults: KeymapDefaults.map), configRoot: dir)
+        try ConfigWriter.apply(keybinds: keymapOverrides(keymap: DefaultShortcuts.map, unbound: []), configRoot: dir)
 
         XCTAssertEqual(scratchLines(try read(dir)), [])
         XCTAssertFalse(try read(dir).contains("float ="), "the built-in is never a float line")
@@ -41,8 +42,8 @@ final class ScratchFloatTests: XCTestCase {
 
     func test_rebindingScratch_writesOneLine_andASecondWriteDoesNotDuplicateIt() throws {
         let dir = tempDirPath()
-        var overrides = KeymapOverrides(defaults: KeymapDefaults.map)
-        overrides.bind(.toggleFloat("scratch"), to: [Chord(command: true, key: "y")])
+        var overrides = keymapOverrides(keymap: DefaultShortcuts.map, unbound: [])
+        overrides = overrides.binding(action: .toggleFloat("scratch"), chords: [KeyChord(command: true, key: "y")])
 
         try ConfigWriter.apply(keybinds: overrides, configRoot: dir)
         XCTAssertEqual(scratchLines(try read(dir)), ["keybind = toggle_float:scratch=cmd+y"])
@@ -58,21 +59,21 @@ final class ScratchFloatTests: XCTestCase {
         try "keybind = toggle_float:btop=cmd+shift+b\n"
             .write(to: dir.appendingPathComponent("config"), atomically: true, encoding: .utf8)
 
-        try ConfigWriter.apply(keybinds: KeymapOverrides(defaults: KeymapDefaults.map), configRoot: dir)
+        try ConfigWriter.apply(keybinds: keymapOverrides(keymap: DefaultShortcuts.map, unbound: []), configRoot: dir)
 
         XCTAssertTrue(try read(dir).contains("keybind = toggle_float:btop=cmd+shift+b"))
     }
 
     func test_unbindingScratch_roundTripsThroughTheFile() throws {
         let dir = tempDirPath()
-        var overrides = KeymapOverrides(defaults: KeymapDefaults.map)
-        overrides.unbind(.toggleFloat("scratch"))
+        var overrides = keymapOverrides(keymap: DefaultShortcuts.map, unbound: [])
+        overrides = overrides.unbinding(action: .toggleFloat("scratch"))
         try ConfigWriter.apply(keybinds: overrides, configRoot: dir)
         XCTAssertEqual(scratchLines(try read(dir)), ["keybind = toggle_float:scratch=none"])
 
         let parsed = GeneralConfigParser.parse(try read(dir), fallback: .builtIn)
 
-        XCTAssertNil(parsed.keymap[Chord(command: true, key: ";")])
+        XCTAssertNil(parsed.keymap[KeyChord(command: true, key: ";")])
         XCTAssertTrue(parsed.unboundActions.contains(.toggleFloat("scratch")))
         XCTAssertEqual(
             KeymapOverrides(config: parsed).unbound, [.toggleFloat("scratch")],

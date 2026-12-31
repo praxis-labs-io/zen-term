@@ -5,7 +5,7 @@ import ZenTermCore
 /// Logs chords a user rebind freed that libghostty still acts on.
 enum BackendShadow {
     struct FreedChord: Equatable {
-        let chord: Chord
+        let chord: KeyChord
         let action: KeyAction
         let disposition: ChordDisposition
     }
@@ -16,7 +16,7 @@ enum BackendShadow {
     }
 
     static func check(
-        assembled: [Chord: KeyAction],
+        assembled: Keymap,
         probe: @MainActor (TerminalKey) -> ChordDisposition
     ) -> Finding {
         guard answers(probe) else { return .backendSilent }
@@ -34,10 +34,10 @@ enum BackendShadow {
     }
 
     private static func freedChords(
-        assembled: [Chord: KeyAction],
+        assembled: Keymap,
         probe: @MainActor (TerminalKey) -> ChordDisposition
     ) -> [FreedChord] {
-        KeymapDefaults.map
+        DefaultShortcuts.map
             .filter { assembled[$0.key] == nil }
             .compactMap { chord, action -> FreedChord? in
                 guard let key = TerminalKey(chord: chord) else { return nil }
@@ -49,7 +49,7 @@ enum BackendShadow {
     }
 
     static func report(
-        assembled: [Chord: KeyAction],
+        assembled: Keymap,
         probe: @MainActor (TerminalKey) -> ChordDisposition
     ) {
         switch check(assembled: assembled, probe: probe) {
@@ -63,11 +63,11 @@ enum BackendShadow {
     }
 
     static func line(
-        for freed: FreedChord, in keymap: [Chord: KeyAction]
+        for freed: FreedChord, in keymap: Keymap
     ) -> String {
         let token = freed.action.token()
         let moved =
-            Chord.displayed(freed.action, in: keymap)
+            keymap.chords(of: freed.action).first
             .map { "\(token) moved to \($0.configToken)" } ?? "\(token) has no shortcut"
         return "Keymap: \(moved), so \(freed.chord.configToken) now falls through. "
             + claim(freed.disposition)

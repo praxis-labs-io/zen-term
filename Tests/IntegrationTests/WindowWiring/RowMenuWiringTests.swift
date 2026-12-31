@@ -33,9 +33,9 @@ struct RowMenuWiringTests {
             let keys = KeyInterceptor()
             var ran: [KeyAction] = []
             keys.onKeyAction = { ran.append($0) }
-            let newTab = Chord(command: true, key: "t")
+            let newTab = KeyChord(command: true, key: "t")
             keys.setKeymap([
-                newTab: .command(.newTab), Chord(command: true, control: true, key: "w"): .command(.closeWorkspace),
+                newTab: .command(.newTab), KeyChord(command: true, control: true, key: "w"): .command(.closeWorkspace),
             ])
             let typedClose = TypedKey.chord("w", [.command, .control], keyCode: 13)
             let typedNewTab = TypedKey.chord("t", .command, keyCode: 17)

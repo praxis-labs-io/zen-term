@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -7,10 +8,10 @@ import ZenTermTestSupport
 @Suite(.leakChecked, .scopedAppConfig)
 @MainActor
 struct SidebarHintTests {
-    private func withSidebarToggle(on chord: Chord, _ body: () throws -> Void) rethrows {
+    private func withSidebarToggle(on chord: KeyChord, _ body: () throws -> Void) rethrows {
         let saved = GeneralConfig.current
         var config = saved
-        var map = KeymapDefaults.map.filter { $0.value != .command(.toggleSidebar) }
+        var map = DefaultShortcuts.map.filter { $0.value != .command(.toggleSidebar) }
         map[chord] = .command(.toggleSidebar)
         config.keymap = map
         GeneralConfig.setCurrentForTesting(config)
@@ -18,7 +19,7 @@ struct SidebarHintTests {
     }
 
     @Test func theEdgeToastNamesTheBoundSidebarChord_andFitsTheToastWithoutWrapping() throws {
-        try withSidebarToggle(on: Chord(command: true, shift: true, key: "e")) {
+        try withSidebarToggle(on: KeyChord(command: true, shift: true, key: "e")) {
             let hint = WindowController.sidebarHint(for: .left, sidebarDocked: false)
             let message = try #require(TabController.noNeighborToast(.left, hint: hint).message)
 

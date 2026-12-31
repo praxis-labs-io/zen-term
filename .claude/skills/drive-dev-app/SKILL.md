@@ -199,7 +199,7 @@ Read the default from source, then check Drew's config for an override, because 
 user keybind **moves** the action and unbinds the default:
 
 ```bash
-grep -n 'map\[Chord' Sources/ZenTerm/Core/Keyboard/KeymapDefaults.swift       # defaults
+sed -n '/^const MAC/,/^];/p' core/crates/zenterm-core/src/keymap/defaults.rs   # defaults
 grep -n 'keybind' ~/.config/zen-term/config                # overrides
 ```
 

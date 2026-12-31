@@ -338,7 +338,7 @@ final class CommandCatalogTests: XCTestCase {
 
     func test_aPageCommand_showsTheShortcutTheKeymapBindsIt() {
         var config = GeneralConfig.builtIn
-        config.keymap[Chord(command: true, option: true, key: "w")] = .command(.newPageRight)
+        config.keymap[KeyChord(command: true, option: true, key: "w")] = .command(.newPageRight)
         GeneralConfig.setCurrentForTesting(config)
 
         let right = CommandCatalog.commands(tabCount: 1, workspaceCount: 1).first {

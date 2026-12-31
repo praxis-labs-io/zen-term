@@ -51,7 +51,7 @@ final class ScrollAndFindChordTests: WindowTestCase {
         let surface = try focusedSurface(controller)
 
         let keys = KeyInterceptor()
-        keys.setKeymap(KeymapDefaults.map)
+        keys.setKeymap(DefaultShortcuts.map)
         keys.onKeyAction = { controller.handle($0) }
         let scrollKeys: [TypedKey] = [
             .chord("\u{F729}", [.command, .function], keyCode: 115),
@@ -72,7 +72,7 @@ final class ScrollAndFindChordTests: WindowTestCase {
         surface.selectionText = "needle"
 
         let keys = KeyInterceptor()
-        keys.setKeymap(KeymapDefaults.map)
+        keys.setKeymap(DefaultShortcuts.map)
         keys.onKeyAction = { controller.handle($0) }
         let event = try TypedKey.chord("e", .command, keyCode: 14).event(in: controller.window)
 

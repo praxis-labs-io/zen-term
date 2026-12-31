@@ -459,7 +459,7 @@
       "ticket": "ZEN-1618",
       "rule": "Shortcut parsing and the keymap",
       "core": "keymap",
-      "state": "pending",
+      "state": "moved",
       "mac": {
         "Sources/ZenTerm/Core/Keyboard/KeymapAssembler.swift": [
           "KeymapAssembler"

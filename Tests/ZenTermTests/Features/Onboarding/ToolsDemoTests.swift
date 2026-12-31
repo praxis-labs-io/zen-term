@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -229,8 +230,8 @@ struct ToolsDemoTests {
     }
 
     @Test(.scopedAppConfig) func theToolsKeycapNamesOnlyTheActionOnScreen() {
-        let settings = Chord(command: true, option: true, key: "s")
-        let scratch = Chord(command: true, shift: true, key: "j")
+        let settings = KeyChord(command: true, option: true, key: "s")
+        let scratch = KeyChord(command: true, shift: true, key: "j")
         var config = GeneralConfig.builtIn
         config.keymap = [settings: .command(.openSettings), scratch: .toggleFloat(ToolFloat.scratch.id)]
         AppConfig.state.general = config
@@ -249,7 +250,7 @@ struct ToolsDemoTests {
     }
 
     @Test(.scopedAppConfig) func theScratchKeycapFollowsTheKeymapAndFallsBackToTheToolbar() {
-        let chord = Chord(command: true, shift: true, key: "j")
+        let chord = KeyChord(command: true, shift: true, key: "j")
         var config = GeneralConfig.builtIn
         config.keymap = [chord: .toggleFloat(ToolFloat.scratch.id)]
         AppConfig.state.general = config

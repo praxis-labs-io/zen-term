@@ -8,7 +8,7 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
     static let maxHeight: CGFloat = 580
     private static let nameWidth: CGFloat = 210
     private static let namePlaceholder = "Named after the folder"
-    static let launchFocusChord = Chord(command: true, key: "l")
+    static let launchFocusChord = KeyChord(command: true, key: "l")
 
     private struct Inputs: Equatable {
         let title, folder: String
@@ -130,13 +130,13 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if !isBusy, !confirm.isShowing, Chord(event: event) == Self.launchFocusChord {
+        if !isBusy, !confirm.isShowing, KeyChord(event: event) == Self.launchFocusChord {
             return drawing.openFocusedAtFocusedRegion()
         }
         return super.performKeyEquivalent(with: event)
     }
 
-    func owns(_ chord: Chord) -> Bool { chord == Self.submitChord || chord == Self.launchFocusChord }
+    func owns(_ chord: KeyChord) -> Bool { chord == Self.submitChord || chord == Self.launchFocusChord }
 
     func cancelActiveStep() -> Bool { tabStrip.cancelRename() }
 

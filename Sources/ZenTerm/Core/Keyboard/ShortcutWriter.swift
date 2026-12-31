@@ -3,14 +3,14 @@ import ZenTermCore
 
 enum ShortcutWriter {
     enum Edit: Equatable {
-        case bind(Chord)
-        case take(Chord, from: KeyAction)
+        case bind(KeyChord)
+        case take(KeyChord, from: KeyAction)
         case clear
         case reset
     }
 
     struct Displacement: Equatable {
-        let chord: Chord
+        let chord: KeyChord
         let owner: KeyAction
     }
 
@@ -27,8 +27,8 @@ enum ShortcutWriter {
 
     static func canReset(_ action: KeyAction, in config: GeneralConfig) -> Bool {
         guard configFloatID(action) == nil else { return false }
-        let conflict = KeybindConflict.all(in: config).first { $0.loser == action }
-        return conflict.map(\.isRevertable) ?? !isAtDefault(action, in: KeymapOverrides(config: config))
+        let conflict = KeymapConflict.all(in: config).first { $0.displaced == action }
+        return conflict?.canRevert() ?? !isAtDefault(action, in: config)
     }
 
     /// A reset takes a default chord another command holds, since refusing would deadlock a swapped pair. It cannot take
@@ -36,15 +36,14 @@ enum ShortcutWriter {
     static func applying(
         _ edit: Edit, to action: KeyAction, in config: GeneralConfig
     ) throws(Failure) -> (overrides: KeymapOverrides, displaced: Displacement?) {
-        var overrides = KeymapOverrides(config: config)
+        let overrides = KeymapOverrides(config: config)
         switch edit {
         case .bind(let chord):
             if let reason = ShortcutCapture.refusal(of: chord, ownAction: action, keymap: config.keymap) {
                 throw Failure(message: reason)
             }
             guard KeyboardLayout.canType(chord) else { throw Failure(message: ShortcutCapture.unwritableMessage) }
-            overrides.bind(action, to: [chord])
-            return (overrides, nil)
+            return (overrides.binding(action: action, chords: [chord]), nil)
         case .take(let chord, from: let owner):
             let currentOwner = config.keymap[chord]
             if let currentOwner, currentOwner != action {
@@ -57,33 +56,30 @@ enum ShortcutWriter {
             }
             guard KeyboardLayout.canType(chord) else { throw Failure(message: ShortcutCapture.unwritableMessage) }
             guard currentOwner == owner else {
-                overrides.bind(action, to: [chord])
-                return (overrides, nil)
+                return (overrides.binding(action: action, chords: [chord]), nil)
             }
-            let remaining = overrides.chords(of: owner).subtracting([chord])
-            if remaining.isEmpty {
-                overrides.unbind(owner)
-            } else {
-                overrides.bind(owner, to: remaining)
-            }
-            overrides.bind(action, to: [chord])
-            return (overrides, .init(chord: chord, owner: owner))
+            let remaining = overrides.binds.chords(of: owner).filter { $0 != chord }
+            let released =
+                remaining.isEmpty
+                ? overrides.unbinding(action: owner) : overrides.binding(action: owner, chords: remaining)
+            return (released.binding(action: action, chords: [chord]), .init(chord: chord, owner: owner))
         case .clear:
-            overrides.unbind(action)
-            return (overrides, nil)
+            return (overrides.unbinding(action: action), nil)
         case .reset:
-            let defaults = KeymapDefaults.chords(of: action)
+            let defaults = DefaultShortcuts.map.chords(of: action)
             let held = defaults.compactMap { chord in floatHolding(chord, in: config).map { (chord, $0) } }
             if let (chord, float) = held.first, held.count == defaults.count {
                 throw Failure(message: ShortcutCapture.takenMessage(chord, by: float))
             }
             let outOfReach = held.map(\.0).filter { overrides.binds[$0] != nil && overrides.binds[$0] != action }
-            overrides.bind(action, to: defaults.filter { !outOfReach.contains($0) })
-            return (overrides, defaultChordConflict(for: action, in: config))
+            let reached = defaults.filter { !outOfReach.contains($0) }
+            return (
+                overrides.binding(action: action, chords: reached), defaultChordConflict(for: action, in: config)
+            )
         }
     }
 
-    static func floatChord(for edit: Edit, of id: String, in config: GeneralConfig) throws(Failure) -> Chord {
+    static func floatChord(for edit: Edit, of id: String, in config: GeneralConfig) throws(Failure) -> KeyChord {
         guard config.floats.contains(where: { $0.id == id }) else { throw floatGone }
         guard case .bind(let chord) = edit else { throw Failure(message: ShortcutCapture.requiredMessage) }
         guard chord.key != "\"" else { throw Failure(message: ShortcutCapture.unwritableMessage) }
@@ -117,7 +113,7 @@ enum ShortcutWriter {
 
     static func resetAll(completion: @escaping Completion) {
         write {
-            let overrides = KeymapOverrides(defaults: KeymapDefaults.map)
+            let overrides = keymapOverrides(keymap: DefaultShortcuts.map, unbound: [])
             return { try ConfigWriter.apply(keybinds: overrides, configRoot: $0) }
         } completion: { result in
             completion(result.map { nil })
@@ -148,23 +144,20 @@ enum ShortcutWriter {
     }
 
     // Reads the float's own line: a `keybind =` that beats it now may be gone once the reset is written.
-    private static func floatHolding(_ chord: Chord, in config: GeneralConfig) -> KeyAction? {
+    private static func floatHolding(_ chord: KeyChord, in config: GeneralConfig) -> KeyAction? {
         if let owner = config.keymap[chord], configFloatID(owner) != nil { return owner }
         return config.floats.first { $0.toggle == chord }.map { .toggleFloat($0.id) }
     }
 
-    private static func isAtDefault(
-        _ action: KeyAction, in overrides: KeymapOverrides
-    ) -> Bool {
-        !overrides.unbound.contains(action)
-            && overrides.chords(of: action) == Set(KeymapDefaults.chords(of: action))
+    private static func isAtDefault(_ action: KeyAction, in config: GeneralConfig) -> Bool {
+        !config.unboundActions.contains(action)
+            && config.keymap.chords(of: action) == DefaultShortcuts.map.chords(of: action)
     }
 
     private static func defaultChordConflict(
         for action: KeyAction, in config: GeneralConfig
     ) -> Displacement? {
-        KeymapDefaults.chords(of: action)
-            .sorted { $0.configToken < $1.configToken }
+        DefaultShortcuts.map.chords(of: action)
             .lazy
             .compactMap { chord -> Displacement? in
                 guard let owner = config.keymap[chord], owner != action, floatHolding(chord, in: config) == nil

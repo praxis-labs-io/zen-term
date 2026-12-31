@@ -199,7 +199,7 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
         showNote(text)
     }
 
-    func showConflict(chord: Chord, owner: KeyAction, keepsOtherShortcuts: Bool) {
+    func showConflict(chord: KeyChord, owner: KeyAction, keepsOtherShortcuts: Bool) {
         let note =
             keepsOtherShortcuts
             ? "\(CommandCatalog.title(for: owner)) will lose \(chord.displayGlyph)."

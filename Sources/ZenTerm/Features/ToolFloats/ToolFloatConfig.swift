@@ -25,7 +25,7 @@ enum ToolFloatConfig {
     /// The float a line makes, or nil for one `parseLine` drops.
     nonisolated static func usableID(_ value: String) -> String? {
         let line = configFloatLine(value: value, fallbackOrder: 0, home: NSHomeDirectory())
-        guard case .read(let float, _) = line, Chord.parse(float.key) != nil else { return nil }
+        guard case .read(let float, _) = line, KeyChord.parse(float.key) != nil else { return nil }
         return float.id
     }
 
@@ -56,7 +56,7 @@ enum ToolFloatConfig {
     private static func judged(
         _ float: ConfigFloat, _ problems: [FloatFieldProblem]
     ) -> (float: ToolFloat?, diagnostics: [ConfigDiagnostic]) {
-        guard let toggle = Chord.parse(float.key) else {
+        guard let toggle = KeyChord.parse(float.key) else {
             return (nil, [report(.unusableKey(id: float.id, title: float.title, key: float.key))])
         }
         let toolFloat = ToolFloat(

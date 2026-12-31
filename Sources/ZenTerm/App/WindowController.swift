@@ -12,6 +12,7 @@ import WorktreeKit
 
 import enum ZenTermCore.CommandId
 import enum ZenTermCore.KeyAction
+import struct ZenTermCore.KeyChord
 
 @MainActor
 final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay {
@@ -287,10 +288,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var isRepoPickerOpen: Bool { modal?.kind == .repoPicker }
 
-    func modalOwns(_ chord: Chord) -> Bool { modal?.overlay.owns(chord) == true }
+    func modalOwns(_ chord: KeyChord) -> Bool { modal?.overlay.owns(chord) == true }
 
     func passesThrough(
-        _ chord: Chord, as action: KeyAction, firstResponder: NSResponder?
+        _ chord: KeyChord, as action: KeyAction, firstResponder: NSResponder?
     ) -> Bool {
         if TextEditingChords.owns(chord, firstResponder: firstResponder) { return true }
         if modalOwns(chord) { return true }

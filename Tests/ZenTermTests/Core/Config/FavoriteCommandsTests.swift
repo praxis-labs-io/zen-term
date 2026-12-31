@@ -21,7 +21,7 @@ struct FavoriteCommandsTests {
         ToolFloat(
             id: ToolFloatConfig.slug(forTitle: title), order: 1, title: title, icon: "hammer", command: "true",
             dir: nil, widthFraction: 0.6, heightFraction: 0.6, requiresGitRepo: false, persist: .window,
-            toggle: Chord(command: true, control: true, key: "p"))
+            toggle: KeyChord(command: true, control: true, key: "p"))
     }
 
     private func save(_ command: KeyAction, isFavorite: Bool, in root: URL) async -> [ToastContent] {

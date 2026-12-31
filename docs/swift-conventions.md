@@ -347,7 +347,7 @@ release is on the main thread, and in a main-actor task otherwise.
 `MainActor.preconditionIsolated()` before the Carbon call, turning a silent exit into a crash report.
 
 **Isolation is erased across a function value.** Annotate the parameter
-(`canType: @MainActor (Chord) -> Bool`) and the entry point, not only the leaf.
+(`canType: @MainActor (KeyChord) -> Bool`) and the entry point, not only the leaf.
 
 **A function reference loses the main actor where a closure keeps it.** In a type isolated only by
 the default, `rows.map(Self.line)` warns and `rows.map { Self.line($0) }` does not. An explicit

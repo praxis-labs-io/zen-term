@@ -1,6 +1,7 @@
 import AppKit
 import TerminalKit
 import XCTest
+import ZenTermCore
 
 @testable import ZenTerm
 
@@ -170,7 +171,7 @@ final class ProcessIconTests: XCTestCase {
         ToolFloat(
             id: "probe", order: 1, title: "Probe", icon: icon, command: "true", dir: nil,
             widthFraction: 0.6, heightFraction: 0.6, requiresGitRepo: false, persist: .window,
-            toggle: Chord(command: true, control: true, key: "p"))
+            toggle: KeyChord(command: true, control: true, key: "p"))
     }
 
     func test_aKindsHue_stepsAsideForAnAccentOfItsFamily_andShellAndToolHaveNone() {

@@ -3,6 +3,7 @@ import ServerKit
 import TerminalKit
 import Testing
 import WorktreeKit
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -77,7 +78,7 @@ final class ToolFloatMachineTests {
         ToolFloat(
             id: "lazygit", order: 1, title: "Lazygit", icon: "arrow.triangle.branch", command: command,
             dir: dir, widthFraction: 0.8, heightFraction: 0.8, requiresGitRepo: git, persist: persist,
-            toggle: Chord(command: true, shift: true, key: "g"))
+            toggle: KeyChord(command: true, shift: true, key: "g"))
     }
 
     @Test func scratch_startsOnTheWorkspacesMachine_inItsFolder_labeledAsScratch() throws {

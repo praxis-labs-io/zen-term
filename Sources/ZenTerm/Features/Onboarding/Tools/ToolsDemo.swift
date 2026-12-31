@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // The tools step's fixture: which float is up, whether Scratch is docked, and how far each program has got.
 struct ToolsDemo {
@@ -116,7 +117,7 @@ extension ToolsDemo {
     static let lazygit = ToolFloat(
         id: "lazygit", order: 1, title: "lazygit", icon: "git", command: "lazygit", dir: nil, widthFraction: 0.88,
         heightFraction: 0.82, requiresGitRepo: true, persist: .directory,
-        toggle: Chord(command: true, shift: true, key: "l"))
+        toggle: KeyChord(command: true, shift: true, key: "l"))
 
     static let claude = PaneHeader.Content(
         process: ProcessIcon.forAgent("Claude Code"), name: "claude", path: project)

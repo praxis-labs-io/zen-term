@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -130,9 +131,9 @@ struct PickerExampleTests {
 
     @Test func shortcutsFollowTheKeymap() {
         var config = GeneralConfig.builtIn
-        config.keymap = [Chord(command: true, key: "j"): .command(.toggleWorkspacePicker)]
+        config.keymap = [KeyChord(command: true, key: "j"): .command(.toggleWorkspacePicker)]
         AppConfig.state.general = config
-        #expect(PickerExample.workspaces.shortcut == Chord(command: true, key: "j").displayGlyph)
+        #expect(PickerExample.workspaces.shortcut == KeyChord(command: true, key: "j").displayGlyph)
         #expect(PickerExample.agents.shortcut.isEmpty)
     }
 

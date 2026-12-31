@@ -75,7 +75,7 @@ final class TextEditingChordRoutingTests {
     }
 
     @Test func theArrowsAreOwnedByATextViewAndNotByAnythingElse() {
-        let up = Chord(command: true, shift: true, key: "↑")
+        let up = KeyChord(command: true, shift: true, key: "up")
 
         #expect(TextEditingChords.owns(up, firstResponder: NSTextView()))
         #expect(!TextEditingChords.owns(up, firstResponder: NSView()))
@@ -83,7 +83,7 @@ final class TextEditingChordRoutingTests {
     }
 
     @Test func commandAIsNotTreatedAsATextViewChord() {
-        #expect(!TextEditingChords.owns(Chord(command: true, key: "a"), firstResponder: NSTextView()))
-        #expect(KeymapDefaults.map[Chord(command: true, key: "a")] == nil)
+        #expect(!TextEditingChords.owns(KeyChord(command: true, key: "a"), firstResponder: NSTextView()))
+        #expect(DefaultShortcuts.map[KeyChord(command: true, key: "a")] == nil)
     }
 }

@@ -73,7 +73,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
     ]
 
     private let recorder: ShortcutRecorder
-    private var desired = KeymapOverrides()
+    private var keymap: Keymap = [:]
     private var renderedRows: [KeybindRow] = []
     private weak var resetAllButton: AppButton?
     private weak var detailScroll: NSScrollView?
@@ -107,12 +107,12 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
 
     /// Updates in place, since a rebuild would tear down a capture armed in another window.
     private func reloadRows() {
-        desired = KeymapOverrides(config: .current)
+        keymap = GeneralConfig.current.keymap
         refreshRows()
     }
 
     func makeDetailView() -> NSView {
-        desired = KeymapOverrides(config: .current)
+        keymap = GeneralConfig.current.keymap
         renderedRows = []
 
         let rowsStack = NSStackView()
@@ -335,8 +335,8 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
             diagnostic?.message, kind: (diagnostic?.isChordConflict ?? false) ? .explanation : .diagnostic)
     }
 
-    private func displayedChord(for action: KeyAction) -> Chord? {
-        Chord.displayed(action, in: desired.binds)
+    private func displayedChord(for action: KeyAction) -> KeyChord? {
+        keymap.chords(of: action).first
     }
 
     private func moveFocus(from view: NSView, delta: Int, wrap: Bool = false) {

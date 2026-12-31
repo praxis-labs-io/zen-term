@@ -78,10 +78,11 @@ final class PaneCycleRingTests {
     }
 
     @Test func theShippedChordsAreTheBareBrackets() {
-        #expect(KeymapDefaults.map[Chord(command: true, key: "[")] == .command(.prevPane))
-        #expect(KeymapDefaults.map[Chord(command: true, key: "]")] == .command(.nextPane))
-        #expect(KeymapDefaults.map[Chord(command: true, shift: true, key: "[")] == .command(.prevTab), "⌘⇧[ is tabs")
-        #expect(KeymapDefaults.map[Chord(command: true, shift: true, key: "]")] == .command(.nextTab))
+        #expect(DefaultShortcuts.map[KeyChord(command: true, key: "[")] == .command(.prevPane))
+        #expect(DefaultShortcuts.map[KeyChord(command: true, key: "]")] == .command(.nextPane))
+        #expect(
+            DefaultShortcuts.map[KeyChord(command: true, shift: true, key: "[")] == .command(.prevTab), "⌘⇧[ is tabs")
+        #expect(DefaultShortcuts.map[KeyChord(command: true, shift: true, key: "]")] == .command(.nextTab))
     }
 
     @Test func neitherRepeatsOnAHeldKey() {

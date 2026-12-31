@@ -11,10 +11,10 @@ struct ConfigDiagnostic: Hashable {
     }
 
     enum Problem: Hashable {
-        case chordTaken(Chord, by: KeyAction)
-        case menuBind(Chord, menuItem: String?)
-        case floatMenuKey(Chord, menuItem: String?)
-        case unusableBind(Chord)
+        case chordTaken(KeyChord, by: KeyAction)
+        case menuBind(KeyChord, menuItem: String?)
+        case floatMenuKey(KeyChord, menuItem: String?)
+        case unusableBind(KeyChord)
         case invalidValue(got: String, expected: String)
         case ignoredListItem(got: String, expected: String)
         case clamped(value: String, to: String)

@@ -73,7 +73,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     #endif
 
     static let width: CGFloat = ChromeMetrics.Modal.palette
-    static let actionsChord = Chord(command: true, key: "k")
+    static let actionsChord = KeyChord(command: true, key: "k")
     private static let actionsHint = HintFooter.Hint(keys: actionsChord.displayGlyph, label: "Actions")
     private static let searchInset = ChromeMetrics.Spacing.s12
     private static let searchRowHeight = ChromeMetrics.Height.xl
@@ -617,7 +617,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         !presentsSample && offersActions && menuGroups(at: index).joined().contains { $0.shortcut != .returnKey }
     }
 
-    func owns(_ chord: Chord) -> Bool { !presentsSample && offersActions && chord == Self.actionsChord }
+    func owns(_ chord: KeyChord) -> Bool { !presentsSample && offersActions && chord == Self.actionsChord }
 
     // The backdrop's click. A sample has nowhere to close to.
     override func dismiss() {
@@ -625,7 +625,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard !isDismissing, let chord = Chord(event: event), owns(chord) else {
+        guard !isDismissing, let chord = KeyChord(event: event), owns(chord) else {
             return super.performKeyEquivalent(with: event)
         }
         if !event.isARepeat, !isShowingOverlaidCard { toggleActionsMenu() }

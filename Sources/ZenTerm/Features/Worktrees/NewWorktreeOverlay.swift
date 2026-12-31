@@ -1,5 +1,6 @@
 import AppKit
 import WorktreeKit
+import ZenTermCore
 
 final class NewWorktreeOverlay: ModalShell, ModalOverlay {
 
@@ -62,7 +63,7 @@ final class NewWorktreeOverlay: ModalShell, ModalOverlay {
 
     private var inputs: Inputs { Inputs(branch: branchField.text, base: baseSegment.selectedIndex) }
 
-    func owns(_ chord: Chord) -> Bool { chord == Self.submitChord }
+    func owns(_ chord: KeyChord) -> Bool { chord == Self.submitChord }
 
     func focusInitialResponder() { focus(branchField.field) }
 

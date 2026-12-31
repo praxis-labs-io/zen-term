@@ -1,6 +1,7 @@
 import AppKit
 import TerminalKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -49,7 +50,7 @@ final class SteppedFontSizeTests {
         let btop = ToolFloat(
             id: "btop", order: 0, title: "btop", icon: ToolFloatConfig.defaultIcon, command: "btop", dir: nil,
             widthFraction: 0.85, heightFraction: 0.85, requiresGitRepo: false, persist: .window,
-            toggle: Chord(command: true, shift: true, key: "b"))
+            toggle: KeyChord(command: true, shift: true, key: "b"))
 
         floats.toggle(btop)
 

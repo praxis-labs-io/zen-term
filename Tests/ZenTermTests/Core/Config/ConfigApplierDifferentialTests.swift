@@ -25,14 +25,14 @@ final class ConfigApplierDifferentialTests: XCTestCase {
     }
 
     private final class SinkDoubles {
-        var keymap: [Chord: KeyAction]
-        var shadowKeymap: [Chord: KeyAction]
+        var keymap: Keymap
+        var shadowKeymap: Keymap
         var motion: GeneralConfig.ReduceMotion
         var autoChecks: Bool
         var menuBarWithWindows: Bool
         var announced: [ToastContent] = []
         var showing: ToastContent?
-        var conflicts: [KeybindConflict] = []
+        var conflicts: [KeymapConflict] = []
         var canDeliver = true
         var published: ThemePublisher.Payload
 
@@ -164,7 +164,7 @@ final class ConfigApplierDifferentialTests: XCTestCase {
 
     func test_keymapRebind_leavesTheAppWhereTheUngatedFanOutWould() {
         var new = GeneralConfig.builtIn
-        new.keymap[Chord(command: true, shift: true, option: true, key: "u")] = .command(.checkForUpdates)
+        new.keymap[KeyChord(command: true, shift: true, option: true, key: "u")] = .command(.checkForUpdates)
         assertGateSkipsNothing(Scenario(name: "bind Check for Updates", new: new))
     }
 
@@ -207,7 +207,7 @@ final class ConfigApplierDifferentialTests: XCTestCase {
 
     func test_severalKindsAtOnce_leaveTheAppWhereTheUngatedFanOutWould() {
         var new = GeneralConfig.builtIn
-        new.keymap[Chord(command: true, shift: true, option: true, key: "u")] = .command(.checkForUpdates)
+        new.keymap[KeyChord(command: true, shift: true, option: true, key: "u")] = .command(.checkForUpdates)
         new.reduceMotion = .off
         new.automaticUpdateChecks = !GeneralConfig.builtIn.automaticUpdateChecks
         assertGateSkipsNothing(Scenario(name: "rebind + motion + updates", new: new))
@@ -215,7 +215,7 @@ final class ConfigApplierDifferentialTests: XCTestCase {
 
     func test_theFingerprintIsDeterministic() {
         var new = GeneralConfig.builtIn
-        new.keymap[Chord(command: true, shift: true, option: true, key: "u")] = .command(.checkForUpdates)
+        new.keymap[KeyChord(command: true, shift: true, option: true, key: "u")] = .command(.checkForUpdates)
         let scenario = Scenario(name: "control", new: new)
         XCTAssertEqual(run(scenario, applying: .all), run(scenario, applying: .all))
     }

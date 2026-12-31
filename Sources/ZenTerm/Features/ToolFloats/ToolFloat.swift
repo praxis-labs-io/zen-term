@@ -25,7 +25,7 @@ nonisolated struct ToolFloat: Equatable, Sendable {
     enum Scope { case window, tab }
 
     let persist: Persistence
-    let toggle: Chord
+    let toggle: KeyChord
     var showsInToolbar: Bool = true
     var scope: Scope = .window
 }
@@ -43,7 +43,7 @@ extension ToolFloat {
         heightFraction: 0.6,
         requiresGitRepo: false,
         persist: .window,
-        toggle: Chord(command: true, key: ";"),
+        toggle: DefaultShortcuts.map.chords(of: .toggleFloat("scratch"))[0],
         showsInToolbar: true,
         scope: .tab)
 
