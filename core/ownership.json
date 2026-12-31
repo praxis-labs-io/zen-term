@@ -310,7 +310,8 @@
           "LayoutSyncSlot"
         ],
         "Sources/ZenTerm/Core/Server/LayoutDocument+App.swift": [
-          "limitingPageSessionStateBytes"
+          "limitingPageSessionStateBytes",
+          "takingPageSessionStates"
         ]
       },
       "linux": {
@@ -386,6 +387,33 @@
         ],
         "Sources/ControlProtocol/PagePath.swift": [
           "PagePath"
+        ]
+      },
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1654",
+      "rule": "What a page that failed to load says, the key of the store a page keeps its site data in, and which shorter form of an address fits its room",
+      "core": "pages",
+      "state": "moved",
+      "mac": {
+        "Sources/ZenTerm/Features/Panes/PageFailureCopy.swift": [
+          "PageFailureCopy"
+        ],
+        "Sources/ZenTerm/Features/Panes/AddressLabel+Page.swift": [
+          "fitted"
+        ]
+      },
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1654",
+      "rule": "How a pane header's row spends its width: when the title truncates, when it hides, and when every control but close drops out",
+      "core": "panes",
+      "state": "moved",
+      "mac": {
+        "Sources/ZenTerm/UI/PaneHeaderRow.swift": [
+          "PaneHeaderRow"
         ]
       },
       "linux": {}
@@ -869,8 +897,10 @@
     "linux/crates/zenterm-linux/src/chrome/mod.rs": "declares the chrome's modules",
     "linux/crates/zenterm-linux/src/chrome/names.rs": "hands what each terminal reports to the core's naming",
     "linux/crates/zenterm-linux/src/chrome/notify.rs": "sends desktop notifications over D-Bus",
+    "linux/crates/zenterm-linux/src/chrome/pages.rs": "makes and finds the WebKit page each page pane shows and keeps its address and token in the layout; where a page opens is the core's PaneTree and PaneFloor",
     "linux/crates/zenterm-linux/src/chrome/symbols.rs": "maps saved SF Symbol and brand names to the icons the Linux app bundles",
     "linux/crates/zenterm-linux/src/control/mod.rs": "listens on the control socket and runs each command on the GTK thread",
+    "linux/crates/zenterm-linux/src/control/pages.rs": "routes zen's page verbs to the GTK thread's pages and waits for their loads; what an address names and which pages a pane reaches are the core's pages and control rules",
     "linux/crates/zenterm-linux/src/control/socket.rs": "binds the control socket, its folder's mode and the caller's uid",
     "linux/crates/zenterm-linux/src/design_lint.rs": "a test that lints this crate's sources against the design system and copy rules",
     "linux/crates/zenterm-linux/src/icon_outline.rs": "outlines stroked icons, because GTK's symbolic icon loader drops strokes"

@@ -1,5 +1,6 @@
 import AppKit
 import PageKit
+import ZenTermCore
 
 // What a page's pane shows when a load fails: why, and Show in Finder for a file gone from its folder.
 final class PageFailureView: NSView, ThemeReapplying {

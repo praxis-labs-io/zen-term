@@ -12,3 +12,4 @@ zenterm-core.workspace = true
 zenterm-server-client.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+webkit6.workspace = true

@@ -320,7 +320,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         want.priority = .defaultLow + 1
         return want
     }()
-    // It outranks the address's want and fill, so the title holds exactly the width `PaneHeaderRow` gives it.
+    // It outranks the address's want and fill, so the title holds exactly the width `paneHeaderRow` gives it.
     private lazy var titleRoom: NSLayoutConstraint = {
         let room = nameField.widthAnchor.constraint(equalToConstant: 0)
         room.priority = .defaultLow + 2
@@ -536,7 +536,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             ?? addressBox.textRoom
         let fitted =
             room > 0
-            ? address.fitted(within: room) { NSAttributedString(string: $0, attributes: [.font: font]).size().width }
+            ? address.fitting(within: room) { NSAttributedString(string: $0, attributes: [.font: font]).size().width }
             : address
         let chrome = Theme.current.chrome
         let shown = NSMutableAttributedString()
@@ -588,21 +588,23 @@ final class PaneHeader: ControlView, ThemeReapplying {
         addressWant.constant = addressBox.width(showing: wholeAddress.map { Self.cellWidth(of: $0) } ?? 0)
         let hasTitle = !isFinding && !shownName.isEmpty
         let available = controls.filter { !unavailableControls.contains($0) }
-        let row = PaneHeaderRow.fitting(
-            .init(
-                row: bounds.width, chip: IconBadge.Size.small.side,
-                title: holdsAddress && !hasTitle ? nil : nameField.intrinsicContentSize.width,
-                address: holdsAddress && !addressBox.isHidden ? addressWant.constant : nil,
-                controls: Self.controlsWidth(available.count),
+        let row = paneHeaderRow(
+            widths: PaneHeaderWidths(
+                row: Double(bounds.width), chip: Double(IconBadge.Size.small.side),
+                title: holdsAddress && !hasTitle ? nil : Double(nameField.intrinsicContentSize.width),
+                address: holdsAddress && !addressBox.isHidden ? Double(addressWant.constant) : nil,
+                controls: Double(Self.controlsWidth(available.count)),
                 addressAhead: content.address.map { address in
-                    addressBox.width(
-                        showing: Self.cellWidth(of: address.fitted(within: 0) { Self.cellWidth(of: $0) }.shown()))
+                    Double(
+                        addressBox.width(
+                            showing: Self.cellWidth(
+                                of: address.fitting(within: 0) { Self.cellWidth(of: $0) }.shown())))
                 }))
         if row.collapsesControls != isCollapsed {
             isCollapsed = row.collapsesControls
             for (control, button) in buttons { button.isHidden = isControlHidden(control) }
         }
-        titleRoom.constant = row.titleWidth ?? 0
+        titleRoom.constant = row.titleWidth.map { CGFloat($0) } ?? 0
         if row.showsTitle != titleFits {
             titleFits = row.showsTitle
             applyTitleShown()
