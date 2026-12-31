@@ -1421,3 +1421,34 @@ fn a_page_lists_no_folder_and_a_terminal_lists_its_saved_one_until_the_server_re
         Some("/repo/src")
     );
 }
+
+#[test]
+fn a_page_opened_with_a_name_lists_its_name_and_opener_and_answers_to_the_name() {
+    let mut rig = Rig::new();
+    rig.world.lock().unwrap().shell.core = Some("core-1".into());
+    rig.zen_terminal("t8", 32, json!({"zen.place": "right:t1"}));
+    rig.ok("pane.place", json!({"pane": "t8"}));
+    page_open(
+        &rig,
+        Some(32),
+        json!({"address": "https://example.com", "dir": "down", "name": "docs"}),
+        40,
+    )
+    .unwrap();
+    let view = rig.view();
+    let panes = tabs(&view)[0]["panes"].as_array().unwrap().clone();
+    let page = panes.iter().find(|pane| pane["token"] == 40).unwrap();
+    assert_eq!(page["name"], "docs", "{page}");
+    assert_eq!(page["parent"], 32, "{page}");
+    let closed = rig.send_as(32, "pane.close", json!({"pane": "docs"}));
+    assert_eq!(closed["ok"], true, "{closed}");
+}
+
+#[test]
+fn a_caller_no_pane_holds_still_closes_a_terminal() {
+    let mut rig = Rig::new();
+    rig.zen_terminal("t8", 32, json!({"zen.place": "right:t1"}));
+    rig.ok("pane.place", json!({"pane": "t8"}));
+    let closed = rig.send_as(77, "pane.close", json!({"pane": 32}));
+    assert_eq!(closed["ok"], true, "{closed}");
+}

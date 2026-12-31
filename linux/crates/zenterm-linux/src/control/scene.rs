@@ -190,7 +190,8 @@ impl Scene<'_> {
                 match address {
                     PaneAddress::Token(t) => token == Some(*t),
                     PaneAddress::Name(name) => {
-                        addr.as_deref() == Some(name.as_str())
+                        super::pages::page_named(self.page(at), at.pane, name)
+                            || addr.as_deref() == Some(name.as_str())
                             || addr
                                 .as_ref()
                                 .and_then(|a| facts.get(a))
@@ -375,9 +376,7 @@ impl Scene<'_> {
             None => self.bounds(at),
             Some(_) => None,
         };
-        let parent = fact
-            .and_then(|f| f.labels.get("zen.parent"))
-            .and_then(|p| p.parse().ok());
+        let parent = super::pages::listed_parent(fact, &page.terminals[&at.pane]);
         ListPane {
             token,
             address,
@@ -388,7 +387,7 @@ impl Scene<'_> {
             busy: fact.is_some_and(|f| f.busy),
             process: fact.and_then(|f| f.process.clone()),
             agent: fact.and_then(|f| f.agent.clone()),
-            name: fact.and_then(|f| f.labels.get("zen.name").cloned()),
+            name: super::pages::listed_name(fact, &page.terminals[&at.pane]),
             parent,
             parent_address: None,
             first_task: None,

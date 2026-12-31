@@ -8,7 +8,7 @@ use super::{
 use crate::chrome::{
     page_surface::{PageLoad, SETTLE, typed_address},
     pages,
-    state::new_tab,
+    state::{Page, new_tab},
 };
 use serde_json::Value;
 use std::{sync::mpsc, time::Duration};
@@ -120,10 +120,7 @@ pub(super) fn open(
         None => caller.unwrap_or_else(|| sc.current()),
     };
     if sc.shell.spaces[anchor.space].machine.is_some() {
-        return Err(error(
-            Code::Refused,
-            "ZenTerm for Linux shows a page only in this machine's workspaces yet.",
-        ));
+        return Err(error(Code::Refused, pages::LOCAL_ONLY));
     }
     sc.refuse_offline(anchor.space)?;
     let address = req.args.address.as_deref().unwrap_or_default();
@@ -223,20 +220,24 @@ fn find_page(
 // Until ZenTerm for Linux tells agents from shells, a page verb from a pane acts only on a page it or a pane below it
 // opened, as the Mac's `PageCallerScope` holds an agent's pane.
 fn reach(sc: &Scene, req: &ControlRequest, facts: &Terminals) -> Result<(), ControlError> {
+    let Some(target) = req
+        .args
+        .pane
+        .as_ref()
+        .and_then(|address| sc.find_pane(address, facts).ok())
+    else {
+        return Ok(());
+    };
+    let held = &sc.page(target).terminals[&target.pane];
+    if held.page.is_none() {
+        return Ok(());
+    }
     let Some(caller) = sc.caller(req.caller.as_ref(), facts)? else {
         return Ok(());
     };
     let Some(caller) = sc.binding(sc.page(caller), caller.pane).0 else {
         return Ok(());
     };
-    let target = match &req.args.pane {
-        Some(address) => sc.find_pane(address, facts)?,
-        None => return Ok(()),
-    };
-    let held = &sc.page(target).terminals[&target.pane];
-    if held.page.is_none() {
-        return Ok(());
-    }
     let parent_of = |token: i64| {
         let at = sc
             .find_pane(&zenterm_core::control::PaneAddress::Token(token), facts)
@@ -317,4 +318,30 @@ pub(super) fn listed_cwd(fact: Option<&Facts>, terminal: &Terminal) -> Option<St
             .flatten()
     };
     fact.and_then(|fact| fact.cwd.clone()).or_else(saved)
+}
+
+/// The name `zen list` gives a pane: its terminal's label, or the one a page was opened with, as the Mac lists
+/// `record.name`.
+pub(super) fn listed_name(fact: Option<&Facts>, terminal: &Terminal) -> Option<String> {
+    match fact {
+        Some(fact) => fact.labels.get("zen.name").cloned(),
+        None => terminal
+            .page
+            .as_ref()
+            .and(terminal.record.as_ref()?.name.clone()),
+    }
+}
+
+/// The pane `zen list` names as a pane's parent: its terminal's label, or the pane that opened a page.
+pub(super) fn listed_parent(fact: Option<&Facts>, terminal: &Terminal) -> Option<i64> {
+    match fact {
+        Some(fact) => fact.labels.get("zen.parent")?.parse().ok(),
+        None => terminal.page.as_ref().and(terminal.record.as_ref()?.parent),
+    }
+}
+
+/// Whether pane `id` in `page` is a page opened with the name `name`.
+pub(super) fn page_named(page: &Page, id: i64, name: &str) -> bool {
+    let terminal = &page.terminals[&id];
+    terminal.page.is_some() && listed_name(None, terminal).as_deref() == Some(name)
 }
