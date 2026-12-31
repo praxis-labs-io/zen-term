@@ -880,6 +880,7 @@ impl Window {
         shell.show_selected();
         shell.size_new_drawers();
         shell.settle_tool_float();
+        pages::claim_unshown(&mut shell, &*self.host);
         drop(shell);
         let s = self.shell.borrow();
         self.nav(&s);
@@ -1030,7 +1031,10 @@ impl Window {
             let Some(page) = shell.space().pages.get(tab) else {
                 continue;
             };
-            let brand = running(page, page.focus, agent(page.focus), &reports).brand;
+            let brand = match page.terminals.get(&page.focus) {
+                Some(focused) if focused.page.is_some() => super::page_surface::WEB,
+                _ => running(page, page.focus, agent(page.focus), &reports).brand,
+            };
             super::chip::show(mark, IconBadgeSize::Small, brand)
         }
     }
@@ -1113,7 +1117,7 @@ impl Window {
         read(&Names::new(&terminals, &attention))
     }
     // A title can change many times a second, so each label changes in place and nothing is rebuilt.
-    fn show_names(self: &Rc<Self>) {
+    pub(super) fn show_names(self: &Rc<Self>) {
         let Ok(shell) = self.shell.try_borrow() else {
             return;
         };

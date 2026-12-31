@@ -155,6 +155,25 @@ pub fn keep(shell: &mut Shell, id: i64, address: &str) -> bool {
     changed
 }
 
+/// Gives each page in `shell` that no pane shows yet the token its layout saved, so `zen` reaches it before its tab
+/// shows.
+pub fn claim_unshown(shell: &mut Shell, host: &dyn super::pane_view::PaneHost) {
+    let unclaimed: Vec<(i64, Option<i64>)> = shell
+        .spaces
+        .iter()
+        .flat_map(|space| space.pages.values())
+        .flat_map(|page| page.terminals.iter())
+        .filter(|(_, terminal)| terminal.pane.is_none())
+        .filter_map(|(id, terminal)| Some((*id, terminal.page.as_ref()?.token)))
+        .collect();
+    for (id, saved) in unclaimed {
+        let token = host.claim_page_token(saved, held_tokens(shell, id));
+        for held in terminals_mut(shell, id) {
+            held.pane = Some(token)
+        }
+    }
+}
+
 fn keep_token(ui: &Rc<Window>, id: i64, token: i64) {
     let Ok(mut shell) = ui.shell.try_borrow_mut() else {
         return;
@@ -307,6 +326,15 @@ mod tests {
     fn a_layout_a_mac_wrote_saves_every_page_field_unchanged() {
         let written = LayoutDocument::decode(MAC_LAYOUT.as_bytes()).unwrap();
         assert_eq!(pages_of(&mac_shell().snapshot()), pages_of(&written));
+    }
+
+    #[test]
+    fn a_page_no_pane_shows_yet_answers_to_its_saved_token() {
+        let mut shell = mac_shell();
+        let id = page_pane(&shell);
+        assert_eq!(shell.page().terminals[&id].pane, None);
+        claim_unshown(&mut shell, &super::super::pane_view::Preview);
+        assert_eq!(shell.page().terminals[&id].pane, Some(12));
     }
 
     #[test]

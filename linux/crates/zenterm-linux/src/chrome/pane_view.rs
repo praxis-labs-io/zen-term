@@ -305,6 +305,7 @@ impl PaneView {
             };
             header.refresh(&page, Some(&name), &path);
             pages::keep_address(&ui, id, &page);
+            ui.show_names();
         });
         shown.refresh(page, Some(&self.name), &self.path);
         chip::show(&self.mark, IconBadgeSize::Small, super::page_surface::WEB);

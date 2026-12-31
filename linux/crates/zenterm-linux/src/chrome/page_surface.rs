@@ -9,6 +9,7 @@ use std::{
 };
 use webkit6::prelude::*;
 use zenterm_core::{
+    control::DisplayName,
     keymap::Platform,
     pages::{
         FailedAddress, FailedLoad, PageFailureKind, PageFallback, PageFiles, PageRefusal,
@@ -23,6 +24,8 @@ pub const WEB: Brand = super::brand::kind("Web", "globe", AccentSlot::Blue);
 /// The badge a page that failed to load shows, as the Mac's `ProcessIcon.notConnected`.
 pub const NOT_CONNECTED: Brand =
     super::brand::glyph("Not Connected", "server-off", super::brand::Look::Warning);
+// The script world zen's reads run in, apart from the page's own scripts.
+const READ_WORLD: &str = "zenterm-read";
 /// How long `zen` waits for a page to load before it answers with what has loaded, as the Mac's `Waits.settle`.
 pub const SETTLE: Duration = Duration::from_secs(15);
 
@@ -130,12 +133,16 @@ impl PageSurface {
         self.view.grab_focus();
     }
 
-    /// The address shown, or the one that failed.
+    /// The address that failed while a failure shows, else the one shown.
     pub fn url(&self) -> Option<String> {
-        self.view
-            .uri()
-            .map(String::from)
-            .filter(|uri| !uri.is_empty())
+        let failed = self.failure.borrow();
+        let failed = failed.as_ref().and_then(|(load, _)| load.address.as_ref());
+        failed.map(|address| address.address.clone()).or_else(|| {
+            self.view
+                .uri()
+                .map(String::from)
+                .filter(|uri| !uri.is_empty())
+        })
     }
 
     pub fn title(&self) -> String {
@@ -241,9 +248,34 @@ impl PageSurface {
         }
     }
 
-    fn settle(&self) {
+    // The title WebKit reports can lag the load's end, so a settled page reads it from its document, as the Mac does.
+    fn settle(self: &Rc<Self>) {
         self.awaiting.set(false);
-        let load = self.load_state();
+        if self.waiters.borrow().is_empty() {
+            return;
+        }
+        if self.failure.borrow().is_some() {
+            return self.answer(self.load_state());
+        }
+        let weak = Rc::downgrade(self);
+        self.view.evaluate_javascript(
+            "document.title",
+            Some(READ_WORLD),
+            None,
+            None::<&gio::Cancellable>,
+            move |read| {
+                let Some(page) = weak.upgrade() else { return };
+                let mut load = page.load_state();
+                let read = read.ok().map(|title| title.to_str());
+                if let Some(title) = DisplayName::shown(read.as_deref()) {
+                    load.title = title
+                }
+                page.answer(load)
+            },
+        );
+    }
+
+    fn answer(&self, load: PageLoad) {
         for waiter in self.waiters.take() {
             waiter(load.clone())
         }
@@ -262,7 +294,7 @@ impl PageSurface {
         }
     }
 
-    fn fail(&self, address: &str, kind: Option<PageFailureKind>, error: String) {
+    fn fail(self: &Rc<Self>, address: &str, kind: Option<PageFailureKind>, error: String) {
         let failed = FailedLoad {
             address: failed_address(address),
             kind,

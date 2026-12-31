@@ -7,7 +7,10 @@ use super::{
 };
 use gtk4::{gdk, glib, prelude::*};
 use std::{cell::Cell, rc::Rc};
-use zenterm_core::pages::{AddressBadge, AddressGlyph, AddressLabel, site_label};
+use zenterm_core::{
+    pages::{AddressBadge, AddressGlyph, AddressLabel, site_label},
+    tokens::ControlWidth,
+};
 
 pub struct PageHeader {
     pub back: gtk4::Button,
@@ -54,6 +57,8 @@ impl PageHeader {
         entry.add_css_class("address");
         entry.set_hexpand(true);
         entry.set_visible(false);
+        path.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        path.set_width_request(ControlWidth::PANE_ADDRESS_MIN);
         header.insert_child_after(&glyph, path.prev_sibling().as_ref());
         header.insert_child_after(&badge, Some(path));
         header.insert_child_after(&entry, Some(&badge));
@@ -185,12 +190,19 @@ impl PageHeader {
         self.entry.add_controller(keys);
         let left = gtk4::EventControllerFocus::new();
         let (weak, surface, at) = (Rc::downgrade(self), Rc::downgrade(page), path.downgrade());
-        left.connect_leave(move |_| {
+        left.connect_leave(move |left| {
             let (Some(header), Some(page), Some(path)) =
                 (weak.upgrade(), surface.upgrade(), at.upgrade())
             else {
                 return;
             };
+            let window = left
+                .widget()
+                .and_then(|entry| entry.root())
+                .and_downcast::<gtk4::Window>();
+            if window.is_some_and(|window| !window.is_active()) {
+                return;
+            }
             if header.editing() {
                 header.editing.set(false);
                 header.entry.set_visible(false);
