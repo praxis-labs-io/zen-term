@@ -1,20 +1,21 @@
 import AppKit
 
-// The row handles its primary action. Remove and Show Details take their own clicks.
 final class MachineStepRow: SettingsFocusRow {
     private(set) var entry: MachineStepEntry
     private let status = NSTextField(labelWithString: "")
     private let button = AppButton(variant: .muted)
     private let message = FormErrorLabel()
-    private let remove = AppButton(title: "Remove", variant: .muted)
-    private let disclosure = AppButton(title: "Show Details", variant: .muted)
-    private var expanded = false
-    var onRemove: ((String) -> Void)?
-    private var secondary: [AppButton] {
-        guard case .edit = entry.action else { return [] }
-        return entry.details == nil ? [remove] : [disclosure, remove]
+    private let actionsMenu = RowMenu()
+    private lazy var more = IconButton(symbol: "ellipsis", accessibilityLabel: "Machine Actions") { [weak self] in
+        self?.showActions()
     }
-    var focusStops: [NSView] { [self] + secondary }
+    private var expanded = false
+    private var hasActions: Bool {
+        if case .edit = entry.action { return true }
+        return false
+    }
+    var focusStops: [NSView] { hasActions ? [self, more] : [self] }
+    var onRemove: ((String) -> Void)?
     var onAct: ((MachineStepEntry) -> Void)?
 
     init(_ entry: MachineStepEntry) {
@@ -23,19 +24,9 @@ final class MachineStepRow: SettingsFocusRow {
         status.font = ChromeType.font(.small)
         button.sitsOnFill = true
         button.setAccessibilityElement(false)
-        remove.onTap = { [weak self] in
-            guard let self, case .edit = self.entry.action else { return }
-            onRemove?(self.entry.id)
-        }
-        disclosure.onTap = { [weak self] in
-            self?.expanded.toggle()
-            self?.update()
-        }
-        for action in [remove, disclosure] {
-            action.sitsOnFill = true
-            action.isKeyboardFocusable = true
-        }
-        for view in [status, button, remove, disclosure] {
+        more.isKeyboardFocusable = true
+        actionsMenu.onOpenChanged = { [weak self] in self?.more.isActive = $0 }
+        for view in [status, button] {
             view.setContentHuggingPriority(.required, for: .horizontal)
             view.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
@@ -55,7 +46,8 @@ final class MachineStepRow: SettingsFocusRow {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }
-        return secondary.first { hit === $0 || hit.isDescendant(of: $0) } ?? self
+        if hasActions, hit === more || hit.isDescendant(of: more) { return more }
+        return self
     }
 
     override func resetCursorRects() {
@@ -75,19 +67,41 @@ final class MachineStepRow: SettingsFocusRow {
 
     func show(_ entry: MachineStepEntry) {
         guard entry != self.entry else { return }
+        actionsMenu.close()
         if entry.details != self.entry.details { expanded = false }
         self.entry = entry
         update()
     }
 
+    private func showActions() {
+        guard hasActions else { return }
+        var items: [RowMenu.Item] = []
+        if canAct {
+            items.append(RowMenu.Item(title: "Edit…", shortcut: nil) { [weak self] in self?.onChoose() })
+        }
+        if entry.details != nil {
+            let title = expanded ? "Hide Details" : "Show Details"
+            items.append(
+                RowMenu.Item(title: title, shortcut: nil) { [weak self] in
+                    self?.expanded.toggle()
+                    self?.update()
+                })
+        }
+        let remove = RowMenu.Item(title: "Remove", shortcut: nil, isDestructive: true) { [weak self] in
+            guard let self, hasActions else { return }
+            onRemove?(entry.id)
+        }
+        actionsMenu.open([items, [remove]], from: more, highlightingFirst: NSApp.currentEvent?.type == .keyDown)
+    }
+
     private func update() {
+        onSecondaryClick = hasActions ? { [weak self] _ in self?.showActions() } : nil
         status.stringValue = entry.word?.text ?? ""
         status.textColor = entry.word?.ink(in: Theme.current.chrome)
         if let action = entry.action { button.setTitle(action.title) }
         button.isEnabled = entry.isEnabled
         if let note = entry.note {
             footnote = message
-            disclosure.setTitle(expanded ? "Hide Details" : "Show Details")
             let details = expanded ? entry.details : nil
             message.show([note.text, details].compactMap { $0 }.joined(separator: "\n"), tone: note.tone)
         } else {
@@ -95,10 +109,10 @@ final class MachineStepRow: SettingsFocusRow {
             footnote = nil
         }
         var content = Content(title: entry.title, subtitleFace: entry.detailFace, leading: .process(entry.icon))
-        if entry.note == nil || !secondary.isEmpty, !entry.detail.isEmpty { content.subtitle = entry.detail }
-        var actions: [NSView] = secondary
+        if entry.note == nil || hasActions, !entry.detail.isEmpty { content.subtitle = entry.detail }
+        var actions: [NSView] = []
         if entry.word != nil { actions.append(status) }
-        if entry.action != nil { actions.append(button) }
+        if entry.action != nil { actions.append(hasActions ? more : button) }
         render(content, accessories: actions)
         describeForAccessibility()
         window?.invalidateCursorRects(for: self)
@@ -106,13 +120,11 @@ final class MachineStepRow: SettingsFocusRow {
 
     private func describeForAccessibility() {
         setAccessibilityRole(entry.action == nil ? .staticText : .button)
-        setAccessibilityCustomActions(
-            secondary.map { action in
-                NSAccessibilityCustomAction(name: action.title) { [weak action] in
-                    action?.onTap()
-                    return action != nil
-                }
-            })
+        let menuAction = NSAccessibilityCustomAction(name: "Machine Actions") { [weak self] in
+            self?.showActions()
+            return self != nil
+        }
+        setAccessibilityCustomActions(hasActions ? [menuAction] : [])
         setAccessibilityLabel(
             [entry.action?.title, entry.title].compactMap(\.self).joined(separator: ", "))
         setAccessibilityValue(entry.word?.text)

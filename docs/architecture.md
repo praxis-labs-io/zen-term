@@ -2471,7 +2471,7 @@ reports none.
   written out. Nothing is typed into the pane, so a question the user's shell asks at startup waits for
   the user. Their shell follows when the agent exits. Home stays when the lesson opens no folder. The footer completes setup without starting an agent.
   `OnboardingPresentation` orders its own `ShowcaseWindow` before the launch windows, which
-  open behind it. It uses the remembered frame, or a centered 16:9 window if none exists.
+  open behind it. It uses the remembered frame, or a centered 3:2 window if none exists.
   The launch tour gives its final frame to the session it reveals before the dissolve.
   Quitting during setup saves the frame for resume. Help replay takes its frame from the
   source window and leaves session frames alone.
