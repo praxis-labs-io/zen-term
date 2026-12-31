@@ -3,6 +3,8 @@ import ZenTermCore
 extension KeyAction {
     var shouldRepeat: Bool {
         switch self {
+        case .selectTab, .selectWorkspace, .selectMachine, .toggleFloat, .copyToClipboard, .pasteFromClipboard:
+            return false
         case .command(let command):
             switch command {
             case .navLeft, .navRight, .navUp, .navDown: return true
@@ -10,9 +12,28 @@ extension KeyAction {
             case .increaseFontSize, .decreaseFontSize: return true
             case .scrollPageUp, .scrollPageDown: return true
             case .jumpToPreviousPrompt, .jumpToNextPrompt: return true
-            default: return false
+            case .splitVertical, .splitHorizontal, .splitBestFit, .closePane, .closeTab, .closeWindow,
+                .newTab, .newWindow, .prevTab, .nextTab, .moveTabLeft, .moveTabRight, .renameTab,
+                .movePaneLeft, .movePaneRight, .movePaneUp, .movePaneDown, .flipVertical, .flipHorizontal,
+                .equalizePanes, .equalizeAllPanes, .movePaneTo, .moveTabTo, .movePaneToNewTab,
+                .movePaneToBottomDrawer, .movePaneToRightDrawer, .movePaneToScratch, .movePaneToLayout,
+                .movePaneToFloat, .toggleBottomDrawer, .toggleRightDrawer, .toggleFocusMode, .fillScreen,
+                .toggleSidebar, .focusSidebar, .peekSidebar, .prevPane, .nextPane,
+                .toggleWorkspacePicker, .newWorkspace, .createWorktree, .removeWorktree, .toggleCommandPalette,
+                .openSettings, .reloadConfig, .checkForUpdates, .reportIssue, .newToolFloat, .resetFontSize,
+                .toggleScrollMode, .toggleSearch, .scrollToTop, .scrollToBottom,
+                .searchNext, .searchPrevious, .searchSelection,
+                .clearScreen, .selectAll, .scrollToSelection, .pasteSelection, .writeScreenFile,
+                .writeScreenFileCopy, .writeScreenFileOpen, .dismissToast, .dismissAllToasts,
+                .prevWorkspace, .nextWorkspace, .prevMachine, .nextMachine, .closeWorkspace, .renameWorkspace,
+                .moveWorkspaceUp, .moveWorkspaceDown, .nextWaitingAgent, .toggleAgentPicker,
+                .keepAwake, .keepAwakeOff, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour, .keepAwakeDisplay,
+                .newPageTab, .newPageLeft, .newPageRight, .newPageUp, .newPageDown, .clearPageHistory, .editAddress,
+                .dockFloat,
+                .selectTab, .selectWorkspace, .selectMachine, .toggleToolFloat, .openPage, .editToolFloat,
+                .setFavorite, .addMachine, .machineReconnect, .machineLogIn, .machineUpdate:
+                return false
             }
-        default: return false
         }
     }
 
@@ -38,7 +59,6 @@ extension KeyAction {
 
     enum OverFloat { case closesFloat, refused, hidesFloat, runs, ignored }
 
-    // What an open float does with the action. `showingScratch` is false for any other float.
     func overFloat(showingScratch: Bool) -> OverFloat {
         if showingScratch, movesShownScratch { return .runs }
         switch self {

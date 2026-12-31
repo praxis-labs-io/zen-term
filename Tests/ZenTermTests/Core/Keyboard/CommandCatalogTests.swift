@@ -129,7 +129,7 @@ final class CommandCatalogTests: XCTestCase {
             $0.title == "Open Workspace Picker"
         }
         XCTAssertNotNil(entry)
-        if case .command(.toggleWorkspacePicker) = entry!.chord {} else { XCTFail("expected .toggleRepoPicker") }
+        if case .command(.toggleWorkspacePicker) = entry!.chord {} else { XCTFail("expected .toggleWorkspacePicker") }
     }
 
     func test_reloadConfig_mapsToReloadConfigChord() {
@@ -211,6 +211,34 @@ final class CommandCatalogTests: XCTestCase {
         XCTAssertEqual(
             listed.subtracting(claimed).map { $0.token() }.sorted(), [],
             "these have a palette entry and the core says they are not in the palette")
+    }
+
+    func test_aRowWithNoKeyAction_isACommandTheCoreListsInThePaletteOnly() throws {
+        let rows: [PaletteCommand.Action] = [
+            .openPage(address: "linear.app", placement: .newTab), .editToolFloat(.scratch),
+            .setFavorite(.command(.splitVertical), true), .addMachine, .machine(.reconnect(machine: "air")),
+            .machine(.logIn(machine: "air")), .machine(.update(machine: "air")),
+        ]
+        for row in rows {
+            let command = KeyAction.command(try XCTUnwrap(commandId(of: row)))
+            XCTAssertEqual(
+                command.surfaces(), CommandSurfaces(settings: false, palette: true, zen: false), command.token())
+            XCTAssertNil(commandAction(token: command.token()), command.token())
+        }
+    }
+
+    // No `default`, so a new kind of row does not compile until the core has its command.
+    private func commandId(of row: PaletteCommand.Action) -> CommandId? {
+        switch row {
+        case .chord(let action): action.commandId()
+        case .openPage: .openPage
+        case .editToolFloat: .editToolFloat
+        case .setFavorite: .setFavorite
+        case .addMachine: .addMachine
+        case .machine(.reconnect): .machineReconnect
+        case .machine(.logIn): .machineLogIn
+        case .machine(.update): .machineUpdate
+        }
     }
 
     func test_withAServer_thePaletteAddsAMachine_andOffersEachMachineItsAction() {
