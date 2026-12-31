@@ -1,8 +1,10 @@
 pub mod attention;
+mod blur_request;
 pub mod brand;
 mod chip;
 mod config_problems;
 mod css;
+mod desktop_blur;
 mod dnd;
 mod failure_cover_layout;
 mod float_view;
