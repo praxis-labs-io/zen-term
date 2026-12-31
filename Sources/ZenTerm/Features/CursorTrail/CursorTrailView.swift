@@ -4,7 +4,6 @@ import AppKit
 final class CursorTrailView: NSView {
     // Core Animation keeps its frames while the main thread is busy, but costs the window server more for each one.
     enum Runner { case displayLink, coreAnimation }
-    enum Destination { case cursor, row }
 
     private static let stops: [Double] = [0, 0.15, 0.3, 0.5, 0.75, 1]
     private static let framesPerSecond = 120.0
@@ -14,9 +13,8 @@ final class CursorTrailView: NSView {
     private let shape = CAShapeLayer()
     private var flight: CursorTrailFlight?
     private var ink = CGColor.clear
-    private var destination = Destination.cursor
     private var link: CADisplayLink?
-    private(set) var resting: CGRect?
+    private var resting: CGRect?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -47,7 +45,7 @@ final class CursorTrailView: NSView {
     }
 
     // A move that interrupts another starts from where the trail is drawn.
-    func move(to rect: CGRect, color: NSColor, runner: Runner, destination: Destination = .cursor) {
+    func move(to rect: CGRect, color: NSColor, runner: Runner) {
         guard rect != resting else { return }
         let now = CACurrentMediaTime()
         let from = shownQuad(at: now) ?? resting.map(CursorTrailFlight.Quad.init)
@@ -58,7 +56,6 @@ final class CursorTrailView: NSView {
         else { return }
         flight = next
         ink = color.cgColor
-        self.destination = destination
         switch runner {
         case .displayLink: runOnDisplayLink(next, from: now)
         case .coreAnimation: runInCoreAnimation(next)
@@ -168,14 +165,9 @@ final class CursorTrailView: NSView {
         let reach = min(1, hypot(end.x - head.x, end.y - head.y) / hypot(start.x - head.x, start.y - head.y))
         let colors = Self.stops.compactMap { stop in
             let alpha = pow(1 - stop * reach, 5) * (tail == nil ? 1 : 1 - stop * stop)
-            return ink.copy(alpha: alpha * nearRow(stop))
+            return ink.copy(alpha: alpha)
         }
         return (colors, end)
-    }
-
-    // Clear where it meets a row, whose rounded highlight a hard edge would not fit.
-    private func nearRow(_ stop: Double) -> Double {
-        destination == .row ? min(1, stop * 5.3) : 1
     }
 
     // The cursor's own cell is cut out, so the trail never covers the character under it.

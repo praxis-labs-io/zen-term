@@ -1,7 +1,7 @@
 import AppKit
 import TerminalKit
 
-// Follows the keyboard through the window: a terminal's cursor, a text field's caret, or the focused row.
+// Follows the cursor between terminals and text fields. A focused control has no cursor, so it ends the trail.
 final class CursorTrailTracker {
     // A spike switch: with it on, no ghostty cursor shader is loaded.
     static let isEnabled = ProcessInfo.processInfo.environment["ZENTERM_CURSOR_TRAIL"] == "1"
@@ -9,7 +9,6 @@ final class CursorTrailTracker {
     private unowned let window: HostWindow
     private let trail: CursorTrailView
     private weak var terminal: (any TerminalCursorTracking)?
-    private var isOnRow = false
     private var isLeavingChrome = false
     private var hasPendingFocus = false
 
@@ -38,8 +37,6 @@ final class CursorTrailTracker {
         terminal?.onCursorMove = nil
         isLeavingChrome = terminal == nil
         terminal = nil
-        let wasOnRow = isOnRow
-        isOnRow = false
         window.contentView?.layoutSubtreeIfNeeded()
 
         if let next = view as? any TerminalCursorTracking {
@@ -48,16 +45,6 @@ final class CursorTrailTracker {
             followTerminal()
         } else if let field = view as? NSTextView {
             trail.move(to: caret(in: field), color: Theme.current.chrome.cursor.nsColor, runner: .coreAnimation)
-        } else if let row = view as? ControlView {
-            isOnRow = true
-            let edge = nearEdge(of: trail.convert(row.bounds, from: row), cornerRadius: row.layer?.cornerRadius ?? 0)
-            // A key inside a list answers at once, with no motion.
-            if wasOnRow {
-                trail.settle(at: edge)
-            } else {
-                trail.move(
-                    to: edge, color: Theme.current.chrome.cursor.nsColor, runner: .coreAnimation, destination: .row)
-            }
         } else {
             trail.forget()
         }
@@ -83,15 +70,5 @@ final class CursorTrailTracker {
         if caret.height <= 0 { caret = trail.convert(field.bounds, from: field) }
         caret.size.width = ChromeMetrics.Border.paneFocus
         return caret
-    }
-
-    // The straight part of the side the trail arrives from, so it stops where it meets the row.
-    private func nearEdge(of row: CGRect, cornerRadius: CGFloat) -> CGRect {
-        let width = ChromeMetrics.Border.paneFocus
-        let arrivesFromRight = (trail.resting?.midX ?? row.minX) > row.midX
-        let inset = min(cornerRadius, row.height / 4)
-        return CGRect(
-            x: arrivesFromRight ? row.maxX - width : row.minX, y: row.minY + inset, width: width,
-            height: row.height - inset * 2)
     }
 }
