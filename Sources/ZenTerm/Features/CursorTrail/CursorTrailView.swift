@@ -6,7 +6,7 @@ final class CursorTrailView: NSView {
     enum Runner { case displayLink, coreAnimation }
     enum Destination { case cursor, row }
 
-    private static let stops: [Double] = [0, 0.15, 0.3, 0.5, 0.75, 1]
+    private static let stops: [Double] = [0.15, 0.3, 0.5, 0.75, 1]
     private static let framesPerSecond = 120.0
     private static let flightKey = "cursorTrail.flight"
 
@@ -23,7 +23,6 @@ final class CursorTrailView: NSView {
         wantsLayer = true
         fill.mask = shape
         fill.isHidden = true
-        fill.locations = Self.stops.map { NSNumber(value: $0) }
         layer?.addSublayer(fill)
     }
 
@@ -47,14 +46,17 @@ final class CursorTrailView: NSView {
     }
 
     // A move that interrupts another starts from where the trail is drawn.
-    func move(to rect: CGRect, color: NSColor, runner: Runner, destination: Destination = .cursor) {
+    func move(
+        to rect: CGRect, color: NSColor, runner: Runner, destination: Destination = .cursor, keepsWidth: Bool = false
+    ) {
         guard rect != resting else { return }
         let now = CACurrentMediaTime()
         let from = shownQuad(at: now) ?? resting.map(CursorTrailFlight.Quad.init)
         land()
         resting = rect
         guard let from, !Motion.isReduceMotionEnabled(), window?.occlusionState.contains(.visible) == true,
-            let next = CursorTrailFlight(from: from, to: rect, at: now, duration: Motion.cursorTrailDuration)
+            let next = CursorTrailFlight(
+                from: from, to: rect, at: now, duration: Motion.cursorTrailDuration, keepsWidth: keepsWidth)
         else { return }
         flight = next
         ink = color.cgColor
@@ -124,6 +126,7 @@ final class CursorTrailView: NSView {
             let fading = CAAnimationGroup()
             fading.animations = [
                 frames("colors", times.map { fade(of: flight, at: $0).colors }),
+                frames("locations", times.map { fade(of: flight, at: $0).locations }),
                 frames("endPoint", times.map { NSValue(point: unit(fade(of: flight, at: $0).end, in: box)) }),
             ]
             fading.duration = flight.duration
@@ -147,6 +150,7 @@ final class CursorTrailView: NSView {
         let fade = fade(of: flight, at: time)
         fill.frame = box
         fill.colors = fade.colors
+        fill.locations = fade.locations
         fill.startPoint = unit(CGPoint(x: flight.target.midX, y: flight.target.midY), in: box)
         fill.endPoint = unit(fade.end, in: box)
         fill.isHidden = false
@@ -159,23 +163,25 @@ final class CursorTrailView: NSView {
         CGPoint(x: (point.x - box.minX) / box.width, y: (point.y - box.minY) / box.height)
     }
 
-    // Fades by the fifth power along the whole path, as the bundled shader does. A blunt tail fades out as well.
-    private func fade(of flight: CursorTrailFlight, at time: TimeInterval) -> (colors: [CGColor], end: CGPoint) {
+    // The fifth power is the bundled shader's fade. A blunt tail fades out as well.
+    // A trail to a row fades slower and starts clear, because a hard edge would not fit the row's rounded highlight.
+    private func fade(
+        of flight: CursorTrailFlight, at time: TimeInterval
+    ) -> (colors: [CGColor], locations: [NSNumber], end: CGPoint) {
         let head = CGPoint(x: flight.target.midX, y: flight.target.midY)
         let start = flight.start.center
         let tail = flight.bluntTail(at: time)
         let end = tail ?? start
-        let reach = min(1, hypot(end.x - head.x, end.y - head.y) / hypot(start.x - head.x, start.y - head.y))
-        let colors = Self.stops.compactMap { stop in
-            let alpha = pow(1 - stop * reach, 5) * (tail == nil ? 1 : 1 - stop * stop)
-            return ink.copy(alpha: alpha * nearRow(stop))
+        let length = hypot(end.x - head.x, end.y - head.y)
+        let reach = min(1, length / hypot(start.x - head.x, start.y - head.y))
+        let isToRow = destination == .row
+        let nearRow = isToRow ? min(Self.stops[0], flight.target.height / max(length, 1)) : 0
+        let stops = [0, nearRow] + Self.stops
+        let colors = stops.enumerated().compactMap { index, stop in
+            let alpha = pow(1 - stop * reach, isToRow ? 3 : 5) * (tail == nil ? 1 : 1 - stop * stop)
+            return ink.copy(alpha: isToRow && index == 0 ? 0 : alpha)
         }
-        return (colors, end)
-    }
-
-    // Clear where it meets a row, whose rounded highlight a hard edge would not fit.
-    private func nearRow(_ stop: Double) -> Double {
-        destination == .row ? min(1, stop * 5.3) : 1
+        return (colors, stops.map { NSNumber(value: $0) }, end)
     }
 
     // The cursor's own cell is cut out, so the trail never covers the character under it.

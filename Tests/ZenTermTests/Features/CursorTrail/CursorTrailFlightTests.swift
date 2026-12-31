@@ -34,6 +34,20 @@ struct CursorTrailFlightTests {
         #expect(away.bluntTail(at: 0) == nil)
     }
 
+    @Test func aDiagonalMoveThatKeepsItsWidthTrailsAWholeEdge() throws {
+        let steep = CGRect(x: -60, y: 300, width: 20, height: 20)
+        let level = CGRect(x: -300, y: 60, width: 20, height: 20)
+        let up = try #require(
+            CursorTrailFlight(from: Quad(from), to: steep, at: 0, duration: 1, keepsWidth: true))
+        let left = try #require(
+            CursorTrailFlight(from: Quad(from), to: level, at: 0, duration: 1, keepsWidth: true))
+
+        #expect(up.quad(at: 0).topRight == Quad(steep).topRight)
+        #expect(up.bluntTail(at: 0) == CGPoint(x: from.midX, y: from.minY))
+        #expect(left.quad(at: 0).bottomLeft == Quad(level).bottomLeft)
+        #expect(left.bluntTail(at: 0) == CGPoint(x: from.maxX, y: from.midY))
+    }
+
     @Test func aFlightEndsOnTheCursor() throws {
         let up = CGRect(x: 40, y: 200, width: 4, height: 30)
         let flight = try #require(CursorTrailFlight(from: Quad(from), to: up, at: 5, duration: 1))
