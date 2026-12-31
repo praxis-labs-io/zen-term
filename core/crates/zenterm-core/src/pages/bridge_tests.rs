@@ -177,3 +177,15 @@ fn the_console_script_posts_each_kind_the_log_reads() {
         );
     }
 }
+
+#[test]
+fn an_unsettled_page_says_whether_it_loads_or_draws() {
+    assert_eq!(
+        page_unsettled_message(false, 10),
+        "The page was still loading after 10 seconds."
+    );
+    assert_eq!(
+        page_unsettled_message(true, 10),
+        "The page's diagrams were still drawing after 10 seconds."
+    );
+}

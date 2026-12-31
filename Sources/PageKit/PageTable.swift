@@ -17,25 +17,10 @@ public struct PageTable: Sendable {
 
     static let world = WKContentWorld.world(name: "table")
 
-    static let marker = "zenTableSetup"
-
-    // Past this many cells the table is cut: WebKit takes about half a second to lay them out.
-    static let maxCells = 100_000
-
-    static let showsTable = """
-        /\\.(csv|tsv)$/i.test(location.pathname)
-            && ['text/csv', 'text/tab-separated-values', 'text/plain'].includes(document.contentType)
-        """
-
     var userScript: WKUserScript {
-        let setup: [String: Any] = ["stylesheet": stylesheet, "maxCells": Self.maxCells]
-        let json = (try? JSONSerialization.data(withJSONObject: setup)).flatMap { String(data: $0, encoding: .utf8) }
-        let source = """
-            if (\(Self.showsTable)) {
-            globalThis.\(Self.marker) = \(json ?? "null");
-            \(renderer)
-            }
-            """
-        return WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.world)
+        let files = PageRendererFiles(parser: nil, highlighter: nil, renderer: renderer, stylesheet: stylesheet)
+        return WKUserScript(
+            source: pageRendererScript(renderer: .table, files: files), injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true, in: Self.world)
     }
 }

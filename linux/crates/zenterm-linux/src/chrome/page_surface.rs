@@ -6,6 +6,7 @@ use super::{
     failure_cover_layout::FailureCoverLayout,
     page_bridge::PageBridge,
     page_folders::{PageFolders, ServeFailure, ServedPage},
+    page_renderers::Renderers,
     page_served::Served,
     page_store,
 };
@@ -23,7 +24,7 @@ use zenterm_core::{
     pages::{
         FailedAddress, FailedLoad, FolderChangeFacts, PageDeliveryRefusal, PageFailureKind,
         PageFallback, PageFiles, PageMissing, PageRefusal, page_failure_copy, page_store_key,
-        read_typed_page, reloads_on_folder_change,
+        page_unsettled_message, read_typed_page, reloads_on_folder_change,
     },
     theme::AccentSlot,
     tokens::{IconBadgeSize, Spacing},
@@ -75,10 +76,12 @@ pub struct PageSurface {
     shown: RefCell<Option<String>>,
     loads: Cell<u64>,
     awaiting: Cell<bool>,
+    drawing: Cell<bool>,
     waiters: RefCell<Vec<Waiter>>,
     changed: RefCell<Option<Box<dyn Fn()>>>,
     served: Served,
     bridge: PageBridge,
+    renderers: Renderers,
 }
 
 impl PageSurface {
@@ -149,10 +152,12 @@ impl PageSurface {
             shown: RefCell::default(),
             loads: Cell::default(),
             awaiting: Cell::default(),
+            drawing: Cell::default(),
             waiters: RefCell::default(),
             changed: RefCell::default(),
             served,
             bridge: PageBridge::default(),
+            renderers: Renderers::default(),
         });
         page.watch();
         crate::media_plugins::check();
@@ -369,9 +374,12 @@ impl PageSurface {
         self.served.keep(&needed, failed.as_deref())
     }
 
-    /// Gives a served document the theme's `--zen-*` variables, now and on each later load.
+    /// Gives a served document and a rendered Markdown file the theme's `--zen-*` variables, now and on each later
+    /// load.
     pub fn restyle(&self, theme: BTreeMap<String, String>) {
-        self.served.restyle(&self.view, theme)
+        if self.served.restyle(&self.view, theme) {
+            Renderers::redraw(&self.view)
+        }
     }
 
     /// Keeps the page from loading anything, saying `why` over each address it is asked for.
@@ -402,7 +410,8 @@ impl PageSurface {
 
     /// Hands `done` the page once its load finishes or fails, or after `SETTLE`, whichever is first.
     pub fn when_settled(self: &Rc<Self>, done: impl FnOnce(PageLoad) + 'static) {
-        if !self.awaiting.get() && !self.view.is_loading() {
+        let loaded = !self.awaiting.get() && !self.view.is_loading();
+        if loaded && !self.renderers.carries_markdown() {
             return done(self.load_state());
         }
         let once: Rc<RefCell<Option<Waiter>>> = Rc::new(RefCell::new(Some(Box::new(done))));
@@ -411,11 +420,15 @@ impl PageSurface {
         glib::timeout_add_local_once(SETTLE, move || {
             if let (Some(page), Some(done)) = (weak.upgrade(), late.take()) {
                 let mut load = page.load_state();
-                if page.view.is_loading() && load.error.is_none() {
-                    load.error = Some(format!(
-                        "The page was still loading after {} seconds.",
-                        SETTLE.as_secs()
-                    ));
+                if load.error.is_none() {
+                    let seconds = SETTLE.as_secs() as u32;
+                    load.error = if page.view.is_loading() {
+                        Some(page_unsettled_message(false, seconds))
+                    } else {
+                        page.drawing
+                            .get()
+                            .then(|| page_unsettled_message(true, seconds))
+                    };
                 }
                 done(load)
             }
@@ -425,6 +438,9 @@ impl PageSurface {
                 done(load)
             }
         }));
+        if loaded {
+            self.settle()
+        }
     }
 
     pub fn load_state(&self) -> PageLoad {
@@ -449,6 +465,21 @@ impl PageSurface {
         if self.failure.borrow().is_some() {
             return self.answer(self.load_state());
         }
+        if self.renderers.carries_markdown() && !self.drawing.replace(true) {
+            let weak = Rc::downgrade(self);
+            return Renderers::when_drawn(&self.view, move || {
+                if let Some(page) = weak.upgrade() {
+                    page.drawing.set(false);
+                    page.read_title()
+                }
+            });
+        }
+        if !self.drawing.get() {
+            self.read_title()
+        }
+    }
+
+    fn read_title(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         self.view.evaluate_javascript(
             "document.title",
@@ -670,6 +701,7 @@ impl PageSurface {
                     if view.uri().is_some_and(|uri| page.served.serves(&uri)) {
                         page.served.reapply(view)
                     }
+                    Renderers::redraw(view);
                     page.settle_when_idle()
                 }
                 _ => {}
@@ -702,8 +734,23 @@ impl PageSurface {
                 page.crash(reason)
             }
         });
-        self.view.connect_decide_policy(|_, decision, kind| {
+        let weak = Rc::downgrade(self);
+        self.view.connect_decide_policy(move |_, decision, kind| {
+            let response = decision
+                .downcast_ref::<webkit6::ResponsePolicyDecision>()
+                .filter(|response| response.is_main_frame_main_resource());
+            let address = response.and_then(|response| response.response()?.uri());
+            if let (Some(page), Some(address)) = (weak.upgrade(), address) {
+                let served = page.served.serves(&address);
+                page.renderers.carry(&page.served.scripts, &address, served)
+            }
             refuse_what_a_page_may_not_open(decision, kind)
+        });
+        let weak = Rc::downgrade(self);
+        Renderers::connect(&self.served.scripts, self.view.downgrade(), move |entry| {
+            if let Some(page) = weak.upgrade() {
+                page.bridge.logged(&entry)
+            }
         });
         self.view.connect_create(|view, action| {
             let opens = action.request().and_then(|r| r.uri());

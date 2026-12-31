@@ -973,6 +973,27 @@
         ]
       },
       "linux": {}
+    },
+    {
+      "ticket": "ZEN-1655",
+      "rule": "The Markdown, text and table renderers a page runs: which document each replaces, its setup and limits, and what a page that has not settled says",
+      "core": "pages",
+      "state": "moved",
+      "mac": {
+        "Sources/PageKit/PageCode.swift": [
+          "maxColored",
+          "maxNumbered",
+          "showsCode"
+        ],
+        "Sources/PageKit/PageTable.swift": [
+          "maxCells",
+          "showsTable"
+        ],
+        "Sources/PageKit/PageMarkdown.swift": [
+          "rendersDocument"
+        ]
+      },
+      "linux": {}
     }
   ],
   "platform": {

@@ -26,6 +26,7 @@ mod page_folders_tests;
 mod page_header;
 mod page_header_layout;
 pub mod page_reads;
+mod page_renderers;
 mod page_served;
 mod page_store;
 pub mod page_surface;

@@ -15,7 +15,7 @@ use zenterm_core::pages::{
 
 // The content world the theme script runs in, as the Mac's `PageThemeScript.world`.
 pub const THEME_WORLD: &str = "theme";
-const BASE_STYLESHEET: &str =
+pub(super) const BASE_STYLESHEET: &str =
     include_str!("../../../../../Sources/ZenTerm/Resources/page/base.css");
 const FILE_STYLESHEET: &str =
     include_str!("../../../../../Sources/ZenTerm/Resources/page/file.css");
@@ -30,7 +30,7 @@ pub struct Served {
     pending: RefCell<Option<(u64, String)>>,
     loads: Cell<u64>,
     theme: RefCell<BTreeMap<String, String>>,
-    themes: RefCell<Option<webkit6::UserScript>>,
+    themes: RefCell<Vec<webkit6::UserScript>>,
 }
 
 impl Served {
@@ -172,14 +172,16 @@ impl Served {
         }
     }
 
-    /// The theme a served document takes, applied to the document the view shows now and to each later load.
-    pub fn restyle(&self, view: &webkit6::WebView, theme: BTreeMap<String, String>) {
+    /// The theme a served document and a rendered Markdown file take, applied to the document the view shows now and
+    /// to each later load. Answers whether it changed.
+    pub fn restyle(&self, view: &webkit6::WebView, theme: BTreeMap<String, String>) -> bool {
         if *self.theme.borrow() == theme {
-            return;
+            return false;
         }
         self.theme.replace(theme);
         self.install();
-        self.reapply(view)
+        self.reapply(view);
+        true
     }
 
     // A document Back or Forward brings from WebKit's page cache runs no user script, so it takes the theme here.
@@ -196,9 +198,10 @@ impl Served {
         );
     }
 
-    // WebKit reads a script's source when it is added, and runs it only on the served folders' addresses.
+    // WebKit reads a script's source when it is added. A served folder's documents take the theme, and elsewhere only
+    // a Markdown file the renderer replaces.
     fn install(&self) {
-        if let Some(old) = self.themes.take() {
+        for old in self.themes.take() {
             self.scripts.remove_script(&old)
         }
         let theme = self.theme.borrow();
@@ -211,25 +214,30 @@ impl Served {
             .values()
             .filter_map(|base| pattern(base))
             .collect();
-        if patterns.is_empty() {
-            return;
+        let served: Vec<&str> = patterns.iter().map(String::as_str).collect();
+        let script = |when: &str, allowed: &[&str], blocked: &[&str]| {
+            let setup = serde_json::json!({
+                "theme": *theme, "base": BASE_STYLESHEET, "file": FILE_STYLESHEET, "when": when,
+            });
+            let source =
+                format!("globalThis.zenThemeSetup = {setup};\n{DOCUMENTS_SCRIPT}\n{THEME_SCRIPT}");
+            webkit6::UserScript::for_world(
+                &source,
+                webkit6::UserContentInjectedFrames::TopFrame,
+                webkit6::UserScriptInjectionTime::Start,
+                THEME_WORLD,
+                allowed,
+                blocked,
+            )
+        };
+        let mut themes = vec![script("markdown", &[], &served)];
+        if !served.is_empty() {
+            themes.push(script("always", &served, &[]));
         }
-        let setup = serde_json::json!({
-            "theme": *theme, "base": BASE_STYLESHEET, "file": FILE_STYLESHEET, "when": "always",
-        });
-        let source =
-            format!("globalThis.zenThemeSetup = {setup};\n{DOCUMENTS_SCRIPT}\n{THEME_SCRIPT}");
-        let allowed: Vec<&str> = patterns.iter().map(String::as_str).collect();
-        let script = webkit6::UserScript::for_world(
-            &source,
-            webkit6::UserContentInjectedFrames::TopFrame,
-            webkit6::UserScriptInjectionTime::Start,
-            THEME_WORLD,
-            &allowed,
-            &[],
-        );
-        self.scripts.add_script(&script);
-        self.themes.replace(Some(script));
+        for added in &themes {
+            self.scripts.add_script(added)
+        }
+        self.themes.replace(themes);
     }
 }
 

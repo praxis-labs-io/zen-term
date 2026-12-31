@@ -27,31 +27,10 @@ public struct PageCode: Sendable {
 
     static let world = WKContentWorld.world(name: "code")
 
-    static let marker = "zenCodeSetup"
-
-    // In characters. Past the first a file takes no colors, and past the second no numbers.
-    static let maxColored = 500_000
-    static let maxNumbered = 2_000_000
-
-    static let showsCode = """
-        ['text/plain', 'text/css', 'text/javascript', 'application/json'].includes(document.contentType)
-            && !(\(PageMarkdown.rendersDocument))
-        """
-
     var userScript: WKUserScript {
-        let setup: [String: Any] = [
-            "stylesheet": stylesheet, "maxColored": Self.maxColored, "maxNumbered": Self.maxNumbered,
-        ]
-        let json = (try? JSONSerialization.data(withJSONObject: setup)).flatMap { String(data: $0, encoding: .utf8) }
-        let source = """
-            \(PageThemeScript.documents)
-            if (\(Self.showsCode)) {
-            globalThis.\(Self.marker) = \(json ?? "null");
-            globalThis.Prism = { manual: true, disableWorkerMessageHandler: true };
-            \(highlighter)
-            \(renderer)
-            }
-            """
-        return WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.world)
+        let files = PageRendererFiles(parser: nil, highlighter: highlighter, renderer: renderer, stylesheet: stylesheet)
+        return WKUserScript(
+            source: pageRendererScript(renderer: .code, files: files), injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true, in: Self.world)
     }
 }

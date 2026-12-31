@@ -268,3 +268,14 @@ pub fn page_console_appending(
     console.append(kind, &text, source.as_deref());
     console
 }
+
+/// What a page that had not settled `seconds` after it was asked says: still loading, or a loaded Markdown file whose
+/// diagrams were still drawing.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn page_unsettled_message(drawing: bool, seconds: u32) -> String {
+    if drawing {
+        format!("The page's diagrams were still drawing after {seconds} seconds.")
+    } else {
+        format!("The page was still loading after {seconds} seconds.")
+    }
+}

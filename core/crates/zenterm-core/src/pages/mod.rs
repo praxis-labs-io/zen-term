@@ -13,6 +13,9 @@ mod media;
 #[cfg(test)]
 mod media_tests;
 mod recent;
+mod renderers;
+#[cfg(test)]
+mod renderers_tests;
 mod scripts;
 mod served;
 #[cfg(test)]
@@ -33,6 +36,7 @@ pub use bridge::{
     page_console_after, page_console_appending, page_console_kind_named, page_delivery_refusal,
     page_delivery_refusal_message, page_eval_failure_message, page_message_refusal,
     page_message_refusal_message, page_message_wait_refusal, page_read_failure_message,
+    page_unsettled_message,
 };
 pub use failure::{
     FailedAddress, FailedLoad, PageFailureCopy, PageFailureKind, PageMissing, page_failure_copy,
@@ -40,6 +44,9 @@ pub use failure::{
 pub use label::{AddressBadge, AddressGlyph, AddressLabel, file_label, site_label};
 pub use media::{LinuxSystem, MediaPlugins, linux_system, missing_media_notice};
 pub use recent::{keeps_recent_page, recent_page_id};
+pub use renderers::{
+    MAX_CELLS, MAX_COLORED, MAX_NUMBERED, PageRenderer, PageRendererFiles, page_renderer_script,
+};
 pub use scripts::{
     BRIDGE_SCRIPT, CONSOLE_SCRIPT, DOCUMENTS_SCRIPT, LINKS_SCRIPT, PageRenderers, PageScriptFile,
     PageScripts, PageThemeWhen, RETURNS_JSON_SCRIPT, THEME_SCRIPT, WIDTHS_SCRIPT,
