@@ -370,9 +370,9 @@
     },
     {
       "ticket": "ZEN-1614",
-      "rule": "Page addresses: typed text to an address, file paths, and how an address reads in a header",
+      "rule": "Page addresses: typed text to an address, file paths, how an address reads in a header, loopback hosts, and which pages are kept",
       "core": "pages",
-      "state": "pending",
+      "state": "moved",
       "mac": {
         "Sources/PageKit/PageAddress.swift": [
           "PageAddress"
@@ -381,7 +381,8 @@
           "HeaderAddress"
         ],
         "Sources/ZenTerm/Features/Panes/RecentPage.swift": [
-          "RecentPage"
+          "isServedFolder",
+          "isTemporary"
         ],
         "Sources/ControlProtocol/PagePath.swift": [
           "PagePath"

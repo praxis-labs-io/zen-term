@@ -157,7 +157,7 @@ The tickets are in Linear under the **ZenTermCore** milestone of project **Linux
 
 Reach beta readiness by matching ZenTerm's page workflows on Linux. The first web panes start during Phase 2.5, in the order given there. The rest of this phase comes after it.
 
-- `webkit6-rs` implementation of `PageKit` behavior: `PageAddress`, served local folders over `zen-server`, remote loopback SSH forwards, isolated website data stores per machine and agent, `window.zen.send` bridge, Markdown and Mermaid rendering, theme CSS variable injection, downloads, context menus, and engine-tagged session history.
+- `webkit6-rs` implementation of `PageKit` behavior: typed addresses through `zenterm-core`'s `pages`, served local folders over `zen-server`, remote loopback SSH forwards, isolated website data stores per machine and agent, `window.zen.send` bridge, Markdown and Mermaid rendering, theme CSS variable injection, downloads, context menus, and engine-tagged session history.
 - Desktop adapters: Keep Awake via `systemd-inhibit` or D-Bus idle inhibit, `xdg-open` and file-manager reveal for `ProgramLinkPolicy`, Wayland and X11 clipboard and primary selection, and pane snapshots.
 
 ### Phase 4: Packaging, server ownership, and release parity

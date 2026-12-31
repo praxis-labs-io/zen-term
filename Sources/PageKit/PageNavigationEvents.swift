@@ -35,7 +35,7 @@ extension PageNavigationEvents: WKNavigationDelegate {
             page.downloadSaver.navigationPolicy = policy
             page.carryScripts(for: url)
         }
-        guard let tunnel = page.tunnel, mainFrame, let url, PageAddress.isLoopback(url), !byApp else { return .allow }
+        guard let tunnel = page.tunnel, mainFrame, let url, url.isLoopback, !byApp else { return .allow }
         let source = Self.sourceURL(of: navigationAction) ?? (sourceFrame?.isMainFrame == true ? webView.url : nil)
         let defaultPort = url.scheme == "https" ? 443 : 80
         let sameOrigin =

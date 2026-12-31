@@ -81,6 +81,35 @@ pub(crate) fn starts_with(text: &str, prefix: &str) -> bool {
             || clusters(text).any(|(index, cluster)| index + cluster.len() == prefix.len()))
 }
 
+/// Whether `text` holds the `Character`s of `phrase` in a row.
+pub(crate) fn contains(text: &str, phrase: &str) -> bool {
+    text.match_indices(phrase).any(|(start, found)| {
+        let ends = [start, start + found.len()];
+        ends.iter()
+            .all(|&end| end == text.len() || clusters(text).any(|(index, _)| index == end))
+    })
+}
+
+/// Whether `text` ends with `suffix` and nothing before it joins the suffix's first `Character`.
+pub(crate) fn ends_with(text: &str, suffix: &str) -> bool {
+    text.ends_with(suffix)
+        && (suffix.is_empty()
+            || clusters(text).any(|(index, _)| index == text.len() - suffix.len()))
+}
+
+/// The non-empty parts of `text` between each `Character` equal to `separator`.
+pub(crate) fn pieces<'a>(text: &'a str, separator: &str) -> impl Iterator<Item = &'a str> {
+    let mut separators = clusters(text).filter(move |(_, cluster)| *cluster == separator);
+    let mut start = Some(0);
+    std::iter::from_fn(move || {
+        let from = start?;
+        let next = separators.next();
+        start = next.map(|(index, cluster)| index + cluster.len());
+        Some(&text[from..next.map_or(text.len(), |(index, _)| index)])
+    })
+    .filter(|piece| !piece.is_empty())
+}
+
 /// Swift's `String.lowercased()`: each scalar's full lowercase mapping, with no final-sigma rule.
 pub(crate) fn lowercased(text: &str) -> String {
     text.chars().flat_map(char::to_lowercase).collect()
@@ -129,6 +158,28 @@ mod tests {
         assert!(!starts_with("v", "-"));
         assert_eq!(find("a/\u{301}b/c", "/"), Some(5));
         assert_eq!(find("a/\u{301}b", "/"), None);
+    }
+
+    #[test]
+    fn a_suffix_or_a_phrase_matches_whole_characters_only() {
+        assert!(ends_with("a.html", ".html"));
+        assert!(ends_with("a", ""));
+        assert!(!ends_with("a.html\u{301}", ".html"));
+        assert!(!ends_with("\u{600}.html", ".html"));
+        assert!(contains("a://b", "://"));
+        assert!(contains("a://", "://"));
+        assert!(!contains("a://\u{301}b", "://"));
+        assert!(!contains("a:/\u{338}/b", "://"));
+        assert!(contains("a://\u{301}b://", "://"));
+    }
+
+    #[test]
+    fn pieces_skip_the_empty_ones_and_a_separator_with_a_mark_on_it() {
+        let split = |text| pieces(text, "/").collect::<Vec<_>>();
+        assert_eq!(split("//a//b/"), ["a", "b"]);
+        assert_eq!(split("a/\u{301}b/c"), ["a/\u{301}b", "c"]);
+        assert_eq!(split("//"), [""; 0]);
+        assert_eq!(split(""), [""; 0]);
     }
 
     #[test]

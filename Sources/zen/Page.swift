@@ -1,5 +1,6 @@
 import ControlProtocol
 import Foundation
+import ZenTermCore
 
 // A pane that shows a page lives only in the app, so zen finds it in the app's view, never on the server.
 enum Page {
@@ -14,7 +15,7 @@ enum Page {
             .standardizedFileURL.path
         var isFolder: ObjCBool = false
         if FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), !isFolder.boolValue { return path }
-        if PagePath.isPathShaped(address) { throw .app("No file at \(path).") }
+        if isPathShaped(text: address) { throw .app(PageRefusal.UnresolvedFile(path: path).message()) }
         return address
     }
 

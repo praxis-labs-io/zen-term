@@ -79,7 +79,10 @@ let package = Package(
         ),
         .target(
             name: "PageKit",
-            dependencies: ["ControlProtocol"],
+            dependencies: [
+                "ControlProtocol",
+                .product(name: "ZenTermCore", package: "ZenTermCore"),
+            ],
             swiftSettings: warningsAsErrors,
             linkerSettings: [.linkedFramework("WebKit")]
         ),
@@ -211,7 +214,10 @@ let package = Package(
         ),
         .testTarget(
             name: "PageKitTests",
-            dependencies: ["PageKit", "ZenTermTestSupport"],
+            dependencies: [
+                "PageKit", "ZenTermTestSupport",
+                .product(name: "ZenTermCore", package: "ZenTermCore"),
+            ],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
