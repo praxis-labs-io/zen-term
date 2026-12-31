@@ -127,15 +127,18 @@ fn main() -> glib::ExitCode {
         eprintln!("{USAGE}");
         return glib::ExitCode::FAILURE;
     };
-    if !matches!(mode, Mode::MediaCheck)
-        && let Err(error) = gtk_renderer::init()
-    {
-        eprintln!("{error}");
-        return glib::ExitCode::FAILURE;
-    }
     if let Err(error) = zenterm_ghostty::init_ghostty() {
         eprintln!("{error}");
         return glib::ExitCode::FAILURE;
+    }
+    if !matches!(mode, Mode::MediaCheck) {
+        if let Err(error) = gtk4::init() {
+            eprintln!("{error}");
+            return glib::ExitCode::FAILURE;
+        }
+        if let Some(display) = gtk4::gdk::Display::default() {
+            gtk_renderer::prefer_gl(&display);
+        }
     }
     let open: OpenWindow = match mode {
         Mode::App(options) => return live_host::run(options),
