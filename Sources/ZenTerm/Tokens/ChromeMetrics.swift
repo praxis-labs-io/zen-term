@@ -49,6 +49,11 @@ enum ChromeMetrics {
     }
 
     // The two cards of an onboarding step, which grow with the window up to a size that still reads as one pair.
+    enum ShowcaseWindow {
+        static let initialSize = CGSize(width: 1280, height: 720)
+        static let minimumSize = CGSize(width: 900, height: 600)
+    }
+
     enum StepCards {
         static let width: ClosedRange<CGFloat> = 900...1040
         static let height: ClosedRange<CGFloat> = 408...450

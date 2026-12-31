@@ -16,7 +16,7 @@ final class ShowcaseWindow: NSWindow, HoverCovering {
         var departing: NSView?
     }
 
-    private static let presentationSize = NSSize(width: 1040, height: 768)
+    private typealias Size = ChromeMetrics.ShowcaseWindow
     private weak var returnWindow: NSWindow?
     weak var fallbackWindow: NSWindow?
     private let clock: MainClock
@@ -47,7 +47,11 @@ final class ShowcaseWindow: NSWindow, HoverCovering {
     init(title: String, returningTo source: NSWindow?, openingFrame: NSRect? = nil, clock: MainClock = TimerClock()) {
         returnWindow = source
         self.clock = clock
-        let size = Self.presentationSize
+        let preferred = source?.frame ?? openingFrame
+        let initial = Size.initialSize
+        let room = NSScreen.main?.visibleFrame.size ?? initial
+        let scale = min(1, room.width / initial.width, room.height / initial.height)
+        let size = NSSize(width: (initial.width * scale).rounded(), height: (initial.height * scale).rounded())
         super.init(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -58,9 +62,9 @@ final class ShowcaseWindow: NSWindow, HoverCovering {
         isMovableByWindowBackground = true
         isReleasedWhenClosed = false
         tabbingMode = .disallowed
-        let preferred = source?.frame ?? openingFrame
         if preferred == nil { center() }
-        setFrame(HostWindow.frameWithinLimits(preferred ?? frame, for: self, minimumSize: size), display: false)
+        setFrame(
+            HostWindow.frameWithinLimits(preferred ?? frame, for: self, minimumSize: Size.minimumSize), display: false)
         updateMinimumSize()
         NotificationCenter.default.addObserver(
             self, selector: #selector(updateMinimumSize), name: NSWindow.didChangeScreenNotification, object: self)
@@ -84,7 +88,7 @@ final class ShowcaseWindow: NSWindow, HoverCovering {
     }
 
     @objc private func updateMinimumSize() {
-        let size = Self.presentationSize
+        let size = Size.minimumSize
         let available = (screen ?? NSScreen.main)?.visibleFrame.size ?? size
         contentMinSize = NSSize(width: min(size.width, available.width), height: min(size.height, available.height))
     }

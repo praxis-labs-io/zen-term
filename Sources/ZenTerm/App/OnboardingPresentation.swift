@@ -189,5 +189,10 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
         return { DispatchQueue.main.async { resume() } }
     }
 
-    func close() { window?.closeWithoutRestoringFocus() }
+    func close(rememberingLaunchIn frames: WindowFrameMemory) {
+        guard let window else { return }
+        // Only launch has a pending frame handoff. Quitting bypasses it.
+        if window.onWillDismiss != nil { frames.remember(window, placedFrame: window.frame) }
+        window.closeWithoutRestoringFocus()
+    }
 }

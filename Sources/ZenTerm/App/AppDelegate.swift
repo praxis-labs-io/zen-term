@@ -1190,7 +1190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         isQuitting = true
         agentSetupOffer.stop()
         machineAdds.stop()
-        onboarding.close()
+        onboarding.close(rememberingLaunchIn: windowFrames)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
