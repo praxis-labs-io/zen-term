@@ -41,7 +41,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
             focusKey: "max-drawer-fraction"),
         .init(name: "Reduce motion", group: "Motion", settingKey: "reduce-motion", focusKey: "reduce-motion"),
         .init(
-            name: "Cursor trail", description: "Off while Reduce motion is on", group: "Motion",
+            name: "Cursor trail", description: "Follows the cursor when it jumps", group: "Motion",
             settingKey: "cursor-trail", focusKey: "cursor-trail"),
     ]
 
@@ -106,7 +106,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
                 key: "reduce-motion", caption: "Reduce motion", blurb: nil, read: { Self.reducesMotion($0) },
                 token: { ($0 ? ReduceMotion.on : .off).token() })
             self.addToggleRow(
-                key: "cursor-trail", caption: "Cursor trail", blurb: "Off while Reduce motion is on",
+                key: "cursor-trail", caption: "Cursor trail", blurb: "Follows the cursor when it jumps",
                 read: { $0.cursorTrail }, enabled: { !Self.reducesMotion($0) })
             self.registerScalarKey(Self.formerCursorShaderKey)
         }
