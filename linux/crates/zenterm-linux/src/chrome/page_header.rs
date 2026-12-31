@@ -9,9 +9,9 @@ use super::{
 use gtk4::{gdk, glib, prelude::*};
 use std::{
     cell::{Cell, RefCell},
-    rc::Rc,
+    rc::{Rc, Weak},
 };
-use zenterm_core::pages::{AddressBadge, AddressGlyph, AddressLabel, site_label};
+use zenterm_core::pages::{AddressBadge, AddressGlyph, AddressLabel, file_label, site_label};
 
 pub struct PageHeader {
     pub back: gtk4::Button,
@@ -22,6 +22,8 @@ pub struct PageHeader {
     pill: gtk4::Box,
     layout: RefCell<Option<PageHeaderLayout>>,
     editing: Cell<bool>,
+    ui: Weak<Window>,
+    id: i64,
 }
 
 impl PageHeader {
@@ -83,6 +85,8 @@ impl PageHeader {
             pill,
             layout: RefCell::default(),
             editing: Cell::new(false),
+            ui: Rc::downgrade(ui),
+            id,
         });
         shown.listen(ui, id, page, path);
         shown
@@ -159,11 +163,23 @@ impl PageHeader {
     pub fn refresh(&self, page: &PageSurface, name: Option<&gtk4::Label>, path: &gtk4::Label) {
         self.back.set_visible(page.can_go_back());
         let url = page.url();
-        let label = url.as_deref().map(address_label).unwrap_or_default();
+        let file = url.as_deref().and_then(local_file);
+        let workspace = self.ui.upgrade().and_then(|ui| {
+            let shell = ui.shell.borrow();
+            let (space, _) = shell.place_of(self.id)?;
+            Some(shell.spaces[space].workspace.folder.clone())
+        });
+        let label = match &file {
+            Some(file) => file_label(file, workspace, &glib::home_dir().to_string_lossy()),
+            None => url.as_deref().map(address_label).unwrap_or_default(),
+        };
         if let Some(name) = name {
             let title = page.title();
             let host = url.as_deref().and_then(host_of);
-            let repeats = title == label.name || Some(&title) == host.as_ref();
+            let repeats = match file {
+                Some(_) => title.starts_with(&label.name),
+                None => title == label.name || Some(&title) == host.as_ref(),
+            };
             name.set_text(if repeats { "" } else { &title });
         }
         if self.editing.get() {
@@ -262,6 +278,11 @@ impl PageHeader {
         });
         self.entry.add_controller(left);
     }
+}
+
+fn local_file(address: &str) -> Option<String> {
+    let (path, _) = glib::filename_from_uri(address).ok()?;
+    Some(path.to_string_lossy().into_owned())
 }
 
 fn host_of(address: &str) -> Option<String> {
