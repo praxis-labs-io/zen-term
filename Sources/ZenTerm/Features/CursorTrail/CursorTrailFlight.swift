@@ -38,13 +38,8 @@ nonisolated struct CursorTrailFlight {
     let target: CGRect
     let began: TimeInterval
     let duration: TimeInterval
-    private let dx: CGFloat
-    private let dy: CGFloat
 
-    // `keepsWidth` treats a diagonal move as straight along its longer axis, so its tail never narrows to a point.
-    init?(
-        from start: Quad, to target: CGRect, at began: TimeInterval, duration: TimeInterval, keepsWidth: Bool = false
-    ) {
+    init?(from start: Quad, to target: CGRect, at began: TimeInterval, duration: TimeInterval) {
         let end = Quad(target).center
         let moved = hypot(end.x - start.center.x, end.y - start.center.y)
         guard moved > target.height * Self.shortestMove else { return nil }
@@ -52,14 +47,12 @@ nonisolated struct CursorTrailFlight {
         self.target = target
         self.began = began
         self.duration = duration
-        let across = end.x - start.center.x
-        let along = end.y - start.center.y
-        dx = keepsWidth && abs(across) < abs(along) ? 0 : Self.sign(across)
-        dy = keepsWidth && abs(across) >= abs(along) ? 0 : Self.sign(along)
     }
 
     func quad(at time: TimeInterval) -> Quad {
         let end = Quad(target)
+        let dx = Self.sign(end.center.x - start.center.x)
+        let dy = Self.sign(end.center.y - start.center.y)
         let age = time - began
         func corner(_ from: CGPoint, _ to: CGPoint, facing x: CGFloat, _ y: CGFloat) -> CGPoint {
             let progress = Self.progress(age: age, duration: duration * Self.lag(x * dx + y * dy))
@@ -74,11 +67,12 @@ nonisolated struct CursorTrailFlight {
 
     // The middle of the blunt edge behind a straight move, or nil for a diagonal one, whose tail is a point.
     func bluntTail(at time: TimeInterval) -> CGPoint? {
+        let end = Quad(target).center
         let quad = quad(at: time)
         func middle(_ one: CGPoint, _ other: CGPoint) -> CGPoint {
             CGPoint(x: (one.x + other.x) / 2, y: (one.y + other.y) / 2)
         }
-        switch (dx, dy) {
+        switch (Self.sign(end.x - start.center.x), Self.sign(end.y - start.center.y)) {
         case (1, 0): return middle(quad.topLeft, quad.bottomLeft)
         case (-1, 0): return middle(quad.topRight, quad.bottomRight)
         case (0, 1): return middle(quad.bottomLeft, quad.bottomRight)

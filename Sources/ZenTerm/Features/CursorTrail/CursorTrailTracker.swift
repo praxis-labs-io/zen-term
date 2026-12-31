@@ -11,7 +11,6 @@ final class CursorTrailTracker {
     private weak var terminal: (any TerminalCursorTracking)?
     private var isOnRow = false
     private var isLeavingChrome = false
-    private var isLeavingRow = false
     private var hasPendingFocus = false
 
     init(window: HostWindow, content: NSView) {
@@ -41,7 +40,6 @@ final class CursorTrailTracker {
         terminal = nil
         let wasOnRow = isOnRow
         isOnRow = false
-        isLeavingRow = wasOnRow
         window.contentView?.layoutSubtreeIfNeeded()
 
         if let next = view as? any TerminalCursorTracking {
@@ -52,14 +50,13 @@ final class CursorTrailTracker {
             trail.move(to: caret(in: field), color: Theme.current.chrome.cursor.nsColor, runner: .coreAnimation)
         } else if let row = view as? ControlView {
             isOnRow = true
-            let edge = nearEnd(of: trail.convert(row.bounds, from: row), cornerRadius: row.layer?.cornerRadius ?? 0)
+            let edge = nearEdge(of: trail.convert(row.bounds, from: row), cornerRadius: row.layer?.cornerRadius ?? 0)
             // A key inside a list answers at once, with no motion.
             if wasOnRow {
                 trail.settle(at: edge)
             } else {
                 trail.move(
-                    to: edge, color: Theme.current.chrome.cursor.nsColor, runner: .coreAnimation, destination: .row,
-                    keepsWidth: true)
+                    to: edge, color: Theme.current.chrome.cursor.nsColor, runner: .coreAnimation, destination: .row)
             }
         } else {
             trail.forget()
@@ -72,13 +69,11 @@ final class CursorTrailTracker {
         let frame = trail.convert(cursor.frame, from: terminal)
         if window.isKeyWindow, !window.inLiveResize {
             trail.move(
-                to: frame, color: cursor.color.nsColor, runner: isLeavingChrome ? .coreAnimation : .displayLink,
-                keepsWidth: isLeavingRow)
+                to: frame, color: cursor.color.nsColor, runner: isLeavingChrome ? .coreAnimation : .displayLink)
         } else {
             trail.settle(at: frame)
         }
         isLeavingChrome = false
-        isLeavingRow = false
     }
 
     private func caret(in field: NSTextView) -> CGRect {
@@ -90,12 +85,13 @@ final class CursorTrailTracker {
         return caret
     }
 
-    // A square inside the end the trail arrives at. A thin edge would narrow a steep trail to a sliver.
-    private func nearEnd(of row: CGRect, cornerRadius: CGFloat) -> CGRect {
+    // The straight part of the side the trail arrives from, so it stops where it meets the row.
+    private func nearEdge(of row: CGRect, cornerRadius: CGFloat) -> CGRect {
+        let width = ChromeMetrics.Border.paneFocus
         let arrivesFromRight = (trail.resting?.midX ?? row.minX) > row.midX
         let inset = min(cornerRadius, row.height / 4)
-        let side = row.height - inset * 2
         return CGRect(
-            x: arrivesFromRight ? row.maxX - side : row.minX, y: row.minY + inset, width: side, height: side)
+            x: arrivesFromRight ? row.maxX - width : row.minX, y: row.minY + inset, width: width,
+            height: row.height - inset * 2)
     }
 }
