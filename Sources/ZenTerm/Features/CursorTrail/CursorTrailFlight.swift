@@ -22,6 +22,22 @@ nonisolated struct CursorTrailFlight {
                 bottomRight: CGPoint(x: rect.maxX, y: rect.minY), bottomLeft: CGPoint(x: rect.minX, y: rect.minY))
         }
 
+        // A sideways move has two corners behind it, so without this its tail is blunt where a diagonal one is a point.
+        func pinched(towardLeft: Bool, by share: CGFloat) -> Quad {
+            func pinch(_ top: inout CGPoint, _ bottom: inout CGPoint) {
+                let middle = (top.y + bottom.y) / 2
+                top.y += (middle - top.y) * share
+                bottom.y += (middle - bottom.y) * share
+            }
+            var quad = self
+            if towardLeft {
+                pinch(&quad.topLeft, &quad.bottomLeft)
+            } else {
+                pinch(&quad.topRight, &quad.bottomRight)
+            }
+            return quad
+        }
+
         var corners: [CGPoint] { [topLeft, topRight, bottomRight, bottomLeft] }
 
         var center: CGPoint {
@@ -58,11 +74,14 @@ nonisolated struct CursorTrailFlight {
             let progress = Self.progress(age: age, duration: duration * Self.lag(x * dx + y * dy))
             return CGPoint(x: from.x + (to.x - from.x) * progress, y: from.y + (to.y - from.y) * progress)
         }
-        return Quad(
+        let quad = Quad(
             topLeft: corner(start.topLeft, end.topLeft, facing: -1, 1),
             topRight: corner(start.topRight, end.topRight, facing: 1, 1),
             bottomRight: corner(start.bottomRight, end.bottomRight, facing: 1, -1),
             bottomLeft: corner(start.bottomLeft, end.bottomLeft, facing: -1, -1))
+        guard dy == 0 else { return quad }
+        return quad.pinched(
+            towardLeft: dx > 0, by: Self.progress(age: age, duration: duration * Self.lag(0)))
     }
 
     // The share of the duration a corner takes, from how far it faces along the move.
