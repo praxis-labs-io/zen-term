@@ -11,8 +11,8 @@ use zenterm_core::{
 
 // `StateDot.diameter` on the Mac: the attention dot on a sidebar or header row.
 pub(super) const DOT: i32 = 6;
-// GTK asks the compositor for blur only under a backdrop-filter blur; the compositor's own settings decide its strength.
-const WINDOW_BLUR: i32 = 20;
+// GTK draws the window's CSD shadow before the blur request, which would then copy and blur that shadow on every frame.
+const BLURRED_WINDOW_SHADOW: &str = "box-shadow:none;";
 
 /// An icon button's hit area and glyph, as the Mac's `IconButton` callers size them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,12 +87,17 @@ impl Style {
     }
 }
 
+/// Whether the shell is see-through, so the window asks the compositor to blur the desktop behind it.
+pub fn blurs_behind(config: &GeneralConfig) -> bool {
+    config.backdrop_alpha < 1.0
+}
+
 pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> String {
     let shell = theme.frame.with_alpha(config.backdrop_alpha).css();
-    let blur = if config.backdrop_alpha < 1.0 {
-        format!("backdrop-filter:blur({WINDOW_BLUR}px);")
+    let window_shadow = if blurs_behind(config) {
+        BLURRED_WINDOW_SHADOW
     } else {
-        String::new()
+        ""
     };
     let pane = theme.background.with_alpha(config.background_alpha).css();
     let float_fill = if config.background_alpha < 1.0 {
@@ -171,7 +176,8 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
         (Icon::lucide_box(Icon::XS), TypeRole::Title.weight().css());
     format!(
         r#"
-.{scope} {{background:{shell};{blur}color:{normal};font-size:{body}px;}}
+.{scope} {{background:none;{window_shadow}color:{normal};font-size:{body}px;}}
+.{scope} .shell {{background:{shell};}}
 .{scope} .rail .section {{color:{subtle};font-size:{caption}px;font-weight:{label};}}
 .{scope} .rail .heading {{min-height:{control}px;padding-left:{inset}px;}}
 .{scope} .rail .heading.machine {{padding-top:{s4}px;margin-top:{s4}px;}}
@@ -444,7 +450,8 @@ fn the_shell_takes_the_backdrop_alpha_and_panes_the_background_alpha() {
     let css = stylesheet(&theme, &config, "zen");
     let shell = theme.frame.with_alpha(0.9).css();
     let pane = theme.background.with_alpha(0.5).css();
-    assert!(css.contains(&format!(".zen {{background:{shell};")));
+    assert!(css.contains(&format!(".zen .shell {{background:{shell};}}")));
+    assert!(css.contains(".zen {background:none;"));
     assert!(css.contains(&format!(".pane {{background:{pane};")));
 }
 
@@ -462,22 +469,44 @@ fn a_float_card_fills_at_full_alpha_since_gtk_cannot_blur_the_panes_under_it() {
 
 #[test]
 fn only_a_translucent_shell_asks_for_blur_behind_the_window() {
+    let at = |backdrop_alpha| GeneralConfig {
+        backdrop_alpha,
+        ..GeneralConfig::defaults(Platform::Linux)
+    };
+    assert!(blurs_behind(&at(0.92)));
+    assert!(!blurs_behind(&at(1.0)));
+}
+
+#[test]
+fn a_blurred_window_draws_no_shadow_for_the_blur_request_to_copy() {
     let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
-    let blurred = |backdrop_alpha| {
+    let window = |backdrop_alpha| {
         let config = GeneralConfig {
             backdrop_alpha,
             ..GeneralConfig::defaults(Platform::Linux)
         };
         stylesheet(&theme, &config, "zen")
             .lines()
-            .filter(|l| l.contains("backdrop-filter:blur("))
-            .map(str::to_string)
-            .collect::<Vec<_>>()
+            .find(|l| l.starts_with(".zen {"))
+            .unwrap()
+            .to_string()
     };
-    let translucent = blurred(0.9);
-    assert_eq!(translucent.len(), 1);
-    assert!(translucent[0].starts_with(".zen {"), "{}", translucent[0]);
-    assert!(blurred(1.0).is_empty());
+    assert!(window(0.92).contains("box-shadow:none;"));
+    assert!(!window(1.0).contains("box-shadow"));
+}
+
+#[test]
+fn the_stylesheet_never_blurs_since_gtk_redraws_a_css_blur_on_every_frame() {
+    let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
+    for backdrop_alpha in [0.5, 0.92, 1.0] {
+        let config = GeneralConfig {
+            backdrop_alpha,
+            ..GeneralConfig::defaults(Platform::Linux)
+        };
+        let css = stylesheet(&theme, &config, "zen");
+        assert!(!css.contains("backdrop-filter"), "{css}");
+        assert!(!css.contains("blur("), "{css}");
+    }
 }
 
 #[test]
