@@ -729,7 +729,7 @@ connected and no keyboard focus or open row menu in the sidebar.
 - **A window starts with one workspace, with no config entry**, and always has an
   `activeWorkspace`. On a machine with nothing open that is `MachineSwitcher`'s stand-in: it holds no
   tabs, is never in `workspaces`, and is never saved, so a relaunch opens on All with the workspace
-  shown before it. `ReservedChord.worksOnEmptyMachine` lists the commands that run there. Closing a
+  shown before it. `KeyAction.worksOnEmptyMachine` lists the commands that run there. Closing a
   machine's last workspace stays on that machine. A workspace without a
   config entry is named for its active tab's focused terminal's folder, live, by
   zenterm-core's `workspace_name` (so at home it reads as the home folder's name). It uses the
