@@ -13,12 +13,14 @@ final class OnboardingCoordinator {
     private let workspaces: WorkspacesScreen
     private let pickers: PickersScreen
     private let agents: AgentsScreen
+    private let ready: ReadyScreen
     private let steps: [OnboardingNavigation.Screen: any OnboardingStep]
     private let stage = StepStage()
 
     init(
         window: ShowcaseWindow, navigation: OnboardingNavigation = OnboardingNavigation(),
-        agentSetup: AgentOptIn.Setup, workspaceAccess: OnboardingWorkspaceSetup.Access = .init()
+        agentSetup: AgentOptIn.Setup, workspaceAccess: OnboardingWorkspaceSetup.Access = .init(),
+        probeAgents: @escaping OnboardingReadyAgents.Probe = { $0([]) }
     ) {
         self.navigation = navigation
         self.window = window
@@ -29,11 +31,14 @@ final class OnboardingCoordinator {
         workspaceSetup = setup
         workspaces = WorkspacesScreen(setup: setup)
         pickers = PickersScreen(open: { setup.list.picker() })
-        steps = [.workspaces: workspaces, .pickers: pickers, .agents: agents, .ready: ReadyScreen()]
+        ready = ReadyScreen(setup: setup, read: agentSetup.read, probe: probeAgents)
+        steps = [.workspaces: workspaces, .pickers: pickers, .agents: agents, .ready: ready]
+        ready.onStart = { [weak self] request, refused in self?.start(request, refused: refused) }
         agents.onChange = { [weak self] in self?.agentsDidChange() }
         setup.onChange = { [weak self] in
             self?.workspaces.refresh()
             self?.pickers.refresh()
+            self?.ready.render()
         }
     }
 
@@ -49,7 +54,13 @@ final class OnboardingCoordinator {
     func workspacesDidChange() { workspaceSetup.changed() }
 
     func refreshWorkspaceEntries() {
-        if navigation.screen == .workspaces || navigation.screen == .pickers { workspaceSetup.refresh() }
+        switch navigation.screen {
+        case .workspaces, .pickers: workspaceSetup.refresh()
+        case .ready:
+            workspaceSetup.refresh()
+            ready.refreshAgents()
+        default: break
+        }
     }
 
     // AppKit leaves the keyboard on the window or on a row that can no longer be turned on.
@@ -70,25 +81,41 @@ final class OnboardingCoordinator {
     private func navigate(_ action: OnboardingNavigation.Action) {
         let screen = navigation.screen
         if action == .skip && screen.canSkip || action == .advance && screen.next == nil {
-            workspaceSetup.finish { [weak self] in
-                guard let self, navigation.send(action) else { return }
-                window.dismiss()
-            }
-            if workspaceSetup.isFinishing {
-                footer.waitForWorkspaces { [weak self] in self?.cancelWorkspaceWait() }
-                window.makeFirstResponder(footer.back)
-            }
+            ready.cancelStart()
+            workspaceSetup.finish { [weak self] in self?.complete(action) }
+            showWorkspaceWait()
         } else if navigation.send(action) {
             present(fromWelcome: screen == .welcome)
         }
     }
 
+    private func showWorkspaceWait() {
+        guard workspaceSetup.isFinishing else { return }
+        footer.waitForWorkspaces { [weak self] in self?.cancelWorkspaceWait() }
+        window.makeFirstResponder(footer.back)
+    }
+
     private func cancelWorkspaceWait() {
+        ready.cancelStart()
         workspaceSetup.cancel()
-        workspaces.refresh()
+        workspaceSetup.changed()
         let screen = navigation.screen
         footer.update(screen, screen == .agents ? agents.optIn.advance : .proceed)
         window.makeFirstResponder(footer.primary)
+    }
+
+    private func start(_ request: OnboardingAgentStart, refused: @escaping () -> Void) {
+        workspaceSetup.start(
+            request, then: { [weak self] in self?.complete(.advance) },
+            refused: { [weak self] in
+                self?.footer.update(.ready)
+                refused()
+            })
+        showWorkspaceWait()
+    }
+
+    private func complete(_ action: OnboardingNavigation.Action) {
+        if navigation.send(action) { window.dismiss() }
     }
 
     private func take(_ event: NSEvent) -> Bool {
@@ -112,6 +139,7 @@ final class OnboardingCoordinator {
             let direction = navigation.direction
             let piece = step.mount(OnboardingStepContext(lifetime: visit, direction: direction))
             let pair = StepPair(step.idea, piece: piece.view)
+            if step === ready { ready.onText = { [weak pair] in pair?.setText($0) } }
             stage.show(pair, stage.pair == nil ? nil : direction == .forward ? .on : .back)
             footer.update(navigation.screen, navigation.screen == .agents ? agents.optIn.advance : .proceed)
             var composition = ShowcaseWindow.Composition(content: stage)

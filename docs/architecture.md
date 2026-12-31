@@ -2402,7 +2402,10 @@ reports none.
   that store. Finish and Skip wait for a session window. With staged folders they also wait
   for restoration, recheck the local paths and reuse open workspaces across windows. Canceling
   the wait keeps the choices. New workspaces use a matching configuration if it exists,
-  without writing one. Only the untouched launch Home can be retired.
+  without writing one. Only the untouched launch Home can be retired. Ready reads the current
+  integration state and probes local agent executables off the main actor on launch and replay.
+  Its Start action rechecks the displayed agent and local path before it opens a first pane or adds
+  a tab. The footer completes setup without starting an agent.
   `OnboardingPresentation` orders its own `ShowcaseWindow` before the launch windows, which
   open behind it. The launch tour gives its final frame to the session it reveals before
   the dissolve. Help replay leaves session frames alone.

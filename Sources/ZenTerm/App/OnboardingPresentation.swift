@@ -113,7 +113,8 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
             guard let self, let showcase, window === showcase else { return }
             let coordinator = OnboardingCoordinator(
                 window: showcase, navigation: navigation, agentSetup: .live(offers: offers),
-                workspaceAccess: workspaceAccess(for: navigation, in: showcase))
+                workspaceAccess: workspaceAccess(for: navigation, in: showcase),
+                probeAgents: OnboardingReadyAgents.probe)
             self.coordinator = coordinator
             coordinator.start(onDismiss: dismissed)
         }
@@ -147,6 +148,11 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
                 guard let showcase else { return false }
                 return workspaceSession(launch)?.open(
                     folders, existing: existing, configured: entries, returningTo: showcase) ?? false
+            },
+            start: { [workspaceSession, weak showcase] request, folders, existing, entries in
+                guard let showcase else { return false }
+                return workspaceSession(launch)?.open(
+                    folders, existing: existing, configured: entries, returningTo: showcase, starting: request) ?? false
             })
     }
 

@@ -4,6 +4,7 @@ final class StepIdeaView: NSView, ThemeReapplying {
     private typealias Size = ChromeMetrics.StepCards
     private typealias TypeScale = ChromeType.Showcase
     private let idea: StepIdea
+    private var message: String
     private let icon = NSImageView()
     private let title = BalancedLabel(font: TypeScale.step, wrapWidth: 0, alignment: .natural)
     private let text = NSTextField(wrappingLabelWithString: "")
@@ -13,6 +14,7 @@ final class StepIdeaView: NSView, ThemeReapplying {
 
     init(_ idea: StepIdea) {
         self.idea = idea
+        message = idea.text
         super.init(frame: .zero)
         icon.image = BrandMark.outline(idea.icon, weight: Size.iconWeight)
         icon.image?.size = NSSize(width: Size.icon, height: Size.icon)
@@ -64,9 +66,19 @@ final class StepIdeaView: NSView, ThemeReapplying {
         title.attributedStringValue = Self.styled(
             idea.title, font: TypeScale.step, tracking: TypeScale.titleTracking,
             line: (TypeScale.step.pointSize * Size.titleLine).rounded(), ink: chrome.ink(.normal))
+        renderText()
+    }
+
+    func setText(_ message: String) {
+        guard self.message != message else { return }
+        self.message = message
+        renderText()
+    }
+
+    private func renderText() {
         text.attributedStringValue = Self.styled(
-            idea.text, font: TypeScale.supporting, tracking: TypeScale.actionTracking, line: Size.textLine,
-            ink: chrome.ink(.subtle))
+            message, font: TypeScale.supporting, tracking: TypeScale.actionTracking, line: Size.textLine,
+            ink: Theme.current.chrome.ink(.subtle))
     }
 
     @objc private func reapplyKeymap() {

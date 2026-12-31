@@ -13,6 +13,7 @@ final class OnboardingWorkspaceSetup {
             Task { done(await Self.existingFolders(folders)) }
         }
         var commit: ([URL], Set<URL>, [Workspace]) -> Bool = { _, _, _ in true }
+        var start: (OnboardingAgentStart, [URL], Set<URL>, [Workspace]) -> Bool = { _, _, _, _ in false }
 
         @concurrent
         private static func existingFolders(_ folders: [URL]) async -> Set<URL> {
@@ -29,6 +30,7 @@ final class OnboardingWorkspaceSetup {
     private var entries: [Workspace] = []
     private var read = 0
     private var completion: (() -> Void)?
+    private var launch: (request: OnboardingAgentStart, refused: () -> Void)?
     private var finishRead: Int?
     private var checkingFolders = false
     private var visit = 0
@@ -38,6 +40,14 @@ final class OnboardingWorkspaceSetup {
         OnboardingWorkspaceList(
             session: access.session(), configured: configured.map { $0 + remote }, folders: folders,
             readingRemote: readingRemote)
+    }
+
+    var isReady: Bool { access.session().isReady }
+
+    var agentTarget: OnboardingAgentStart.Target? {
+        let session = access.session()
+        return OnboardingAgentStart.Target.resolve(
+            folders: folders, in: session, known: session.rows + (configured ?? []))
     }
 
     init(folders: [URL] = [], access: Access = Access(), save: @escaping ([URL]) -> Void = { _ in }) {
@@ -66,9 +76,9 @@ final class OnboardingWorkspaceSetup {
         }
     }
 
-    func add(_ urls: [URL]) {
+    func add(_ urls: [URL], includingOpen: Bool = false) {
         guard !isFinishing else { return }
-        let open = Set(access.session().rows.filter { $0.state == .open }.map(\.address))
+        let open = includingOpen ? [] : Set(access.session().rows.filter { $0.state == .open }.map(\.address))
         var seen = Set(folders.map(\.path))
         let choices = urls.map(\.standardizedFileURL).filter {
             !open.contains(OnboardingWorkspaceList.Address($0)) && seen.insert($0.path).inserted
@@ -98,11 +108,20 @@ final class OnboardingWorkspaceSetup {
         changed()
     }
 
+    func start(_ request: OnboardingAgentStart, then done: @escaping () -> Void, refused: @escaping () -> Void) {
+        guard !isFinishing else { return }
+        guard request.target == agentTarget else { return refused() }
+        launch = (request, refused)
+        completion = done
+        refresh()
+        changed()
+    }
+
     func changed() {
         onChange()
         guard let done = completion else { return }
         let session = access.session()
-        if folders.isEmpty {
+        if folders.isEmpty, launch == nil {
             guard session.hasWindow else { return }
             completion = nil
             return done()
@@ -114,7 +133,13 @@ final class OnboardingWorkspaceSetup {
     private func validate() {
         let request = visit
         checkingFolders = true
-        access.validate(folders) { [weak self] existing in
+        let paths =
+            if let folder = launch?.request.target.folder, !folders.contains(folder) {
+                folders + [folder]
+            } else {
+                folders
+            }
+        access.validate(paths) { [weak self] existing in
             guard let self, request == visit else { return }
             checkingFolders = false
             guard finishRead == read, access.session().isReady else { return changed() }
@@ -125,7 +150,17 @@ final class OnboardingWorkspaceSetup {
     private func apply(_ existing: Set<URL>) {
         guard let done = completion else { return }
         completion = nil
-        if access.commit(folders, existing, entries) {
+        if let launch {
+            self.launch = nil
+            if launch.request.target == agentTarget, existing.contains(launch.request.target.folder),
+                access.start(launch.request, folders, existing, entries)
+            {
+                done()
+            } else {
+                launch.refused()
+                onChange()
+            }
+        } else if access.commit(folders, existing, entries) {
             done()
         } else {
             completion = done
@@ -133,6 +168,7 @@ final class OnboardingWorkspaceSetup {
     }
 
     func cancel() {
+        launch = nil
         completion = nil
         visit += 1
         checkingFolders = false

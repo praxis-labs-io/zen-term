@@ -7,22 +7,33 @@ struct OnboardingWorkspaceSession {
     let target: WindowController?
     let untouchedHome: WindowController?
     let isRestoring: Bool
+    let fallbackHome: WindowController?
 
     var snapshot: OnboardingWorkspaceSetup.Session {
         let rows = windows.flatMap { window in
             window.runningWorkspaces().compactMap { workspace -> OnboardingWorkspaceSetup.Row? in
                 if window === untouchedHome { return nil }
-                return OnboardingWorkspaceSetup.Row(
-                    workspace, isCurrent: window === target && workspace.id == window.activeWorkspaceID)
+                let isCurrent =
+                    window === target && window !== fallbackHome && !window.machines.isOnEmptyMachine
+                    && workspace.id == window.activeWorkspaceID
+                return OnboardingWorkspaceSetup.Row(workspace, isCurrent: isCurrent)
             }
         }
         return OnboardingWorkspaceSetup.Session(
             rows: rows, isReady: !isRestoring && target != nil, hasWindow: target != nil)
     }
 
-    func open(_ folders: [URL], existing: Set<URL>, configured: [Workspace], returningTo tour: ShowcaseWindow) -> Bool {
+    func open(
+        _ folders: [URL], existing: Set<URL>, configured: [Workspace], returningTo tour: ShowcaseWindow,
+        starting request: OnboardingAgentStart? = nil
+    ) -> Bool {
         guard !isRestoring, let target else { return false }
         let home = untouchedHome.map { WorkspacePlace(window: $0, id: $0.activeWorkspaceID) }
+        var started: WorkspacePlace?
+        if let request {
+            started = start(request, in: target, configured: configured)
+            guard started != nil else { return false }
+        }
         let result = OnboardingFolderOpen.apply(
             folders, existing: existing, configured: configured,
             reuse: { address in openWorkspace(at: address) },
@@ -33,7 +44,7 @@ struct OnboardingWorkspaceSession {
                     ?? opening.openUnconfiguredWorkspace(at: folder)
                 return WorkspacePlace(window: target, id: id)
             })
-        let first = result.landings.first
+        let first = started ?? result.landings.first
         let landing = first?.window ?? target
         if !result.missing.isEmpty {
             landing.showToast(
@@ -46,7 +57,7 @@ struct OnboardingWorkspaceSession {
         if tour.isKeyWindow, landing.window.isMiniaturized { landing.window.deminiaturize(nil) }
         tour.returnFocus(to: landing.window)
         if let home {
-            if result.landings.contains(where: { $0.window === home.window && $0.id == home.id }) {
+            if ([first] + result.landings).contains(where: { $0.window === home.window && $0.id == home.id }) {
                 home.window.markUsed()
             } else {
                 home.window.removeWorkspace(home.id, by: .agent)
@@ -55,8 +66,35 @@ struct OnboardingWorkspaceSession {
         return true
     }
 
+    private func start(
+        _ request: OnboardingAgentStart, in host: WindowController, configured: [Workspace]
+    ) -> WorkspacePlace? {
+        request.open(
+            find: openWorkspace,
+            append: { place, folder, program in
+                guard let tab = place.window.openTab(in: place.id, cwd: folder, command: program) else { return nil }
+                place.window.reveal(tab)
+                return place
+            },
+            create: { target, program in
+                let opening = host.workspacesCoordinator
+                let address = OnboardingWorkspaceList.Address(target.folder)
+                let entry = configured.first { OnboardingWorkspaceList.Address($0.path) == address }
+                let id =
+                    entry.map { opening.openConfiguredWorkspace($0, firstProgram: program) }
+                    ?? opening.openUnconfiguredWorkspace(at: target.folder, named: target.name, firstProgram: program)
+                return WorkspacePlace(window: host, id: id)
+            })
+    }
+
     private func openWorkspace(at address: OnboardingWorkspaceList.Address) -> WorkspacePlace? {
-        for window in windows {
+        if let target, let active = target.workspace(id: target.activeWorkspaceID),
+            OnboardingWorkspaceList.Address(active.folder, on: active.machineID) == address
+        {
+            return WorkspacePlace(window: target, id: active.id)
+        }
+        let ordered = [target].compactMap { $0 } + windows.filter { $0 !== target }
+        for window in ordered {
             if let workspace = window.workspaces.first(where: {
                 OnboardingWorkspaceList.Address($0.folder, on: $0.machineID) == address
             }) {

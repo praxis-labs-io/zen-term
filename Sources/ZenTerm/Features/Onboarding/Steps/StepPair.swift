@@ -3,12 +3,15 @@ import AppKit
 final class StepPair {
     let idea: StepCard
     let piece: StepCard
+    private let ideaView: StepIdeaView
 
     init(_ idea: StepIdea, piece: NSView) {
-        let view = StepIdeaView(idea)
-        self.idea = StepCard(content: view, tile: view.tile)
+        ideaView = StepIdeaView(idea)
+        self.idea = StepCard(content: ideaView, tile: ideaView.tile)
         self.piece = StepCard(content: piece)
     }
+
+    func setText(_ text: String) { ideaView.setText(text) }
 
     var cards: [StepCard] { [idea, piece] }
 

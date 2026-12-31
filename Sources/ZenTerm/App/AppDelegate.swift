@@ -621,14 +621,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func onboardingWorkspaceSession(launch: Bool) -> OnboardingWorkspaceSession {
         let target = controlTarget() ?? windows.first
-        let untouched = freshLaunchWindow.flatMap { window -> WindowController? in
-            guard launch, !window.didTearDown, window.window.frame == freshLaunchFrame.untouchedFrame,
-                window.isUntouched
-            else { return nil }
-            return window
+        let fallback = freshLaunchWindow.flatMap { window -> WindowController? in
+            !window.didTearDown && window.isUntouched ? window : nil
+        }
+        let untouched = fallback.flatMap { window in
+            launch && window.window.frame == freshLaunchFrame.untouchedFrame ? window : nil
         }
         return OnboardingWorkspaceSession(
-            windows: windows, target: target, untouchedHome: untouched, isRestoring: isRestoringLayout)
+            windows: windows, target: target, untouchedHome: untouched, isRestoring: isRestoringLayout,
+            fallbackHome: fallback)
     }
 
     private func onboardingClosed() {

@@ -23,7 +23,8 @@ struct OnboardingStepTests {
     @Test func leavingAStepFreesItsViews() {
         let agents = AgentsScreen(
             setup: .init(read: { $1(.success(.notInstalled)) }, connect: { $2(.success(.current)) }))
-        for (step, stops) in [(PickersScreen(open: { .home }), 2), (agents, 3), (ReadyScreen(), 0)]
+        let ready = ReadyScreen(read: { $1(.success(.current)) }, probe: { $0([.pi]) })
+        for (step, stops) in [(PickersScreen(open: { .home }), 2), (agents, 3), (ReadyScreen(), 0), (ready, 1)]
             as [(any OnboardingStep, Int)]
         {
             for _ in 1...2 {
