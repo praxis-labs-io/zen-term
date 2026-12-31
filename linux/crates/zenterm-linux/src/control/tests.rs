@@ -1600,6 +1600,11 @@ fn a_caller_that_closes_its_end_reads_as_hung_up() {
     let (ours, theirs) = UnixStream::pair().unwrap();
     super::CALLER.set(Some(ours.as_raw_fd()));
     assert!(!super::hung_up());
+    theirs.shutdown(std::net::Shutdown::Write).unwrap();
+    assert!(
+        !super::hung_up(),
+        "a caller that only stopped writing still reads the answer"
+    );
     drop(theirs);
     assert!(super::hung_up());
     super::CALLER.set(None);
@@ -1646,4 +1651,48 @@ fn a_relayed_caller_reaches_no_page_here() {
             "{cmd}"
         );
     }
+}
+
+#[test]
+fn a_page_opens_a_drawer_behind_the_scratch_a_person_types_in() {
+    let mut rig = served_rig();
+    rig.ok("pane.scratch", json!({"focus": true}));
+    let scratch = rig.world.lock().unwrap().shell.page().panels[2].unwrap();
+    let args = json!({"address": "https://example.com/a", "drawer": "right"});
+    assert_eq!(page_open(&rig, Some(1), args, 40), Ok(40));
+    let world = rig.world.lock().unwrap();
+    let page = world.shell.page();
+    assert!(page.shown[1]);
+    assert_eq!((page.floating, page.focus), (Some(scratch), scratch));
+}
+
+#[test]
+fn a_page_that_takes_a_showing_scratch_shows_in_it() {
+    let mut rig = served_rig();
+    rig.ok("pane.scratch", json!({"focus": true}));
+    let args = json!({"address": "https://example.com/a", "scratch": true});
+    let (pane, ended) = page_open_ending(&rig, Some(1), args, 40).unwrap();
+    assert_eq!((pane, ended.len()), (40, 1));
+    let world = rig.world.lock().unwrap();
+    let page = world.shell.page();
+    let held = page.panels[2].unwrap();
+    assert!(page.terminals[&held].page.is_some());
+    assert_eq!(page.floating, Some(held));
+}
+
+#[test]
+fn focus_shows_a_scratch_page_that_loads_a_new_address_in_place() {
+    let rig = served_rig();
+    let first = json!({"address": "https://example.com/a", "scratch": true});
+    assert_eq!(page_open(&rig, Some(1), first, 40), Ok(40));
+    let again = json!({"address": "https://example.com/b", "scratch": true, "focus": true});
+    assert_eq!(page_open(&rig, Some(1), again, 41), Ok(40));
+    let world = rig.world.lock().unwrap();
+    let page = world.shell.page();
+    let held = page.panels[2].unwrap();
+    assert_eq!(
+        page.terminals[&held].page.as_ref().unwrap().url,
+        "https://example.com/b"
+    );
+    assert_eq!((page.floating, page.focus), (Some(held), held));
 }

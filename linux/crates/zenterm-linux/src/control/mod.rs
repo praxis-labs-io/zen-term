@@ -149,18 +149,19 @@ thread_local! {
     static CALLER: std::cell::Cell<Option<std::os::fd::RawFd>> = const { std::cell::Cell::new(None) };
 }
 
-/// Whether the caller this connection thread answers has closed its end, as a long wait asks between checks.
+/// Whether the caller this connection thread answers has closed its end, not only its writing half, as a long wait
+/// asks between checks.
 pub fn hung_up() -> bool {
     let Some(fd) = CALLER.get() else {
         return false;
     };
     let mut asked = libc::pollfd {
         fd,
-        events: libc::POLLRDHUP,
+        events: 0,
         revents: 0,
     };
     let ready = unsafe { libc::poll(&mut asked, 1, 0) };
-    ready > 0 && asked.revents & (libc::POLLRDHUP | libc::POLLHUP | libc::POLLERR) != 0
+    ready > 0 && asked.revents & (libc::POLLHUP | libc::POLLERR) != 0
 }
 
 fn serve<S: Server, M: Main>(stream: UnixStream, handler: &Handler<S, M>) {

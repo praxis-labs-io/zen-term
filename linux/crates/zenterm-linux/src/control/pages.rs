@@ -225,6 +225,7 @@ fn contained(
     };
     let token = opened.pane.unwrap_or_default();
     let (space, tab) = (anchor.space, anchor.tab);
+    let shows_scratch = sc.page(anchor).toggled(Slot::Scratch);
     let mut kill = vec![];
     if let Some(held) = sc.page(anchor).panels[slot as usize] {
         let at = At {
@@ -277,7 +278,7 @@ fn contained(
         let stored = |terminal: &Terminal| terminal.page.as_ref().map(|page| page.agent_id.clone());
         let same_store = holds_page && stored(held_terminal) == stored(&opened);
         if same_store {
-            return reload_held(sc, at, held_token, opened, container);
+            return reload_held(sc, at, held_token, opened, req.args.focus == Some(true));
         }
         kill = ops::release(sc, &[at]);
         let page = sc.page_mut(space, tab);
@@ -287,9 +288,6 @@ fn contained(
     }
     let id = sc.shell.mint();
     let page = sc.page_mut(space, tab);
-    let shows_scratch = page
-        .floating
-        .is_some_and(|f| page.slot(f) == Some(Slot::Scratch));
     page.terminals.insert(id, opened);
     page.panels[slot as usize] = Some(id);
     let at = At {
@@ -308,12 +306,15 @@ fn contained(
     Ok((token, settled, kill))
 }
 
-// A drawer opens, and Scratch shows only where it showed already, without taking the keyboard.
+// A drawer opens, and Scratch shows only where it showed already, leaving the keyboard, a float and focus mode as
+// they were.
 fn reveal(sc: &mut Scene, at: At) {
     let page = sc.page_mut(at.space, at.tab);
-    let focus = page.focus;
-    page.show(at.pane);
-    page.focus(focus);
+    match page.slot(at.pane) {
+        Some(slot @ (Slot::Bottom | Slot::Right)) => page.shown[slot as usize] = true,
+        Some(Slot::Scratch) => page.floating = Some(at.pane),
+        None => {}
+    }
 }
 
 fn reload_held(
@@ -321,7 +322,7 @@ fn reload_held(
     at: At,
     token: i64,
     opened: Terminal,
-    container: PageContainer,
+    focus: bool,
 ) -> Result<Opened, ControlError> {
     let address = opened
         .page
@@ -335,7 +336,9 @@ fn reload_held(
         }
         terminal.record = opened.record;
     }
-    if container != PageContainer::Scratch {
+    if focus {
+        shown(sc, at, true)
+    } else if sc.page(at).slot(at.pane) != Some(Slot::Scratch) {
         reveal(sc, at)
     }
     sc.changes.push(Change::Render);
