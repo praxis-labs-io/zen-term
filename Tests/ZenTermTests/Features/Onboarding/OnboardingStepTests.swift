@@ -1,0 +1,36 @@
+import AppKit
+import Testing
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+@Suite(.leakChecked, .scopedAppConfig)
+struct OnboardingStepTests {
+    private struct Left {
+        weak var view: NSView?
+    }
+
+    private static func visit(_ step: any OnboardingStep) -> [Left] {
+        autoreleasepool {
+            let lifetime = ShowcaseLifetime(clock: ManualClock())
+            let piece = step.mount(OnboardingStepContext(lifetime: lifetime, direction: .forward))
+            let views = [piece.view] + piece.focusStops()
+            lifetime.cancel()
+            return views.map { Left(view: $0) }
+        }
+    }
+
+    @Test func leavingAStepFreesItsViews() {
+        let agents = AgentsScreen(
+            setup: .init(read: { $1(.success(.notInstalled)) }, connect: { $2(.success(.current)) }))
+        for (step, stops) in [(PickersScreen(open: { .home }), 2), (agents, 3), (ReadyScreen(), 0)]
+            as [(any OnboardingStep, Int)]
+        {
+            for _ in 1...2 {
+                let left = Self.visit(step)
+                #expect(left.count == stops + 1)
+                #expect(left.allSatisfy { $0.view == nil }, "\(type(of: step)) kept \(left.compactMap(\.view))")
+            }
+        }
+    }
+}

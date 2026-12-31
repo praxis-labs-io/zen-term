@@ -23,17 +23,17 @@ final class AgentsScreen: OnboardingStep {
             self?.onChange()
         }
         context.lifetime.onCancel { [optIn] in optIn.end() }
-        for (index, row) in rows.enumerated() {
-            row.onArrowUp = { [weak view] in view?.focus(rows[..<index].reversed()) }
-            row.onArrowDown = { [weak view] in view?.focus(rows[(index + 1)...]) }
+        for (above, below) in zip(rows, rows.dropFirst()) {
+            above.onArrowDown = { [weak below] in below?.takeFocus(orPassTo: \.onArrowDown) }
+            below.onArrowUp = { [weak above] in above?.takeFocus(orPassTo: \.onArrowUp) }
         }
         return OnboardingStepPiece(view: view, focusStops: { rows })
     }
 }
 
-extension NSView {
-    // An agent already connected takes no focus, so the keyboard passes over it.
-    fileprivate func focus(_ rows: some Sequence<AgentOptInRow>) {
-        if let row = rows.first(where: \.acceptsFirstResponder) { window?.makeFirstResponder(row) }
+extension AgentOptInRow {
+    // An agent already set up takes no focus, so the keyboard passes over it.
+    fileprivate func takeFocus(orPassTo next: KeyPath<AgentOptInRow, (() -> Void)?>) {
+        if acceptsFirstResponder { window?.makeFirstResponder(self) } else { self[keyPath: next]?() }
     }
 }
