@@ -173,6 +173,7 @@ let package = Package(
             dependencies: [
                 "ControlProtocol", "AgentSetup", "ServerKit", "LayoutKit", "WorktreeKit",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
+                .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
             swiftSettings: warningsAsErrors
         ),
@@ -257,6 +258,7 @@ let package = Package(
             dependencies: [
                 "ZenTerm", "zen", "AgentSetup", "AppLog", "ControlProtocol", "LayoutKit", "PageKit",
                 "ServerKit", "ServerTestSupport", "TerminalKit", "WorktreeKit", "ZenTermAppTestSupport", "ZenTermTestSupport",
+                .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
             swiftSettings: warningsAsErrors
         ),

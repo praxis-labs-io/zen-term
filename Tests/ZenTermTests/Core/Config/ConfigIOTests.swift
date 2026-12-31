@@ -93,7 +93,7 @@ struct ConfigIOTests {
         let validation = DirectoryValidation { url in
             #expect(!Thread.isMainThread)
             #expect(String(cString: __dispatch_queue_get_label(nil)) == "com.zenterm.config-validate")
-            return PathDisplay.isDirectory(url)
+            return DirectoryValidation.isDirectory(url)
         }
 
         for (url, exists) in [(root, true), (file, false)] {

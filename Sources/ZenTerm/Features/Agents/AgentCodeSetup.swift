@@ -23,7 +23,7 @@ enum AgentCodeSetup {
     private static let queue = DispatchQueue(label: "com.zenterm.agent-setup", qos: .userInitiated)
 
     static func folderName(for agent: ManagedAgent) -> String {
-        PathDisplay.abbreviatingHome(agent.configRoot(environment: environment(for: agent)).path)
+        HomeFolder.abbreviating(agent.configRoot(environment: environment(for: agent)).path)
     }
 
     static func summary(for agent: ManagedAgent, state: AgentSetupState) -> String {

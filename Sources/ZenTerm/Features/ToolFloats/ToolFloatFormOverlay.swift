@@ -317,7 +317,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
             heightField.setText(ToolFloatConfig.fractionText(float.heightFraction))
         }
         gitSegment.setSelection(float.requiresGitRepo ? 1 : 0)
-        if let dir = float.dir { dirPicker.setText(PathDisplay.abbreviatingHome(dir.path)) }
+        if let dir = float.dir { dirPicker.setText(HomeFolder.abbreviating(dir.path)) }
         if let index = Self.persistOptions.firstIndex(where: { $0.mode == float.persist }) {
             persistSegment.setSelection(index)
         }

@@ -84,7 +84,7 @@ nonisolated enum SSHConfigFiles {
     }
 
     private static func includedPaths(_ pattern: String, base: URL) -> [String] {
-        let expanded = PathDisplay.expandingHome(pattern)
+        let expanded = HomeFolder.expanding(pattern)
         let absolute = expanded.hasPrefix("/") ? expanded : base.appendingPathComponent(expanded).path
         guard absolute.contains(where: { "*?[".contains($0) }) else { return [absolute] }
         return globMatches(absolute)

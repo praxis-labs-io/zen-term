@@ -3,8 +3,8 @@
 This folder holds `zen-design`: a canvas for designing a React component or a page prototype with the user. It does
 not ship with the app.
 
-A tracker, a spec page, a designs page and a blank themed page ship with ZenTerm, in `Sources/AgentSetup/Pages`. Start
-one with `zen page new <template> <folder>`. `zen guide show` says which to pick.
+A tracker, a spec page, a designs page, a phone and a blank themed page ship with ZenTerm, in
+`Sources/AgentSetup/Pages`. Start one with `zen page new <template> <folder>`. `zen guide show` says which to pick.
 
 ## Use zen-design
 

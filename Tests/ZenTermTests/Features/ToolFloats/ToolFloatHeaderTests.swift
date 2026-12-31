@@ -105,7 +105,7 @@ final class ToolFloatHeaderTests {
         surface.delegate?.surface(surface, cwdDidChange: folder)
 
         #expect(header?.nameForTesting == "shell", "named like any pane")
-        #expect(header?.pathForTesting == PathDisplay.abbreviatingHome(folder.path), "without waiting for a poll")
+        #expect(header?.pathForTesting == HomeFolder.abbreviating(folder.path), "without waiting for a poll")
     }
 
     @Test func aKeptFloatsClose_asksToEndIt_andEndingItEndsItsProgram() throws {

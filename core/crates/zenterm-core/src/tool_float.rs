@@ -2,7 +2,8 @@
 
 use std::collections::HashMap;
 
-use crate::config_text::{self, clusters, finite_number, is_whitespace, lowercased};
+use crate::characters::{self, clusters, is_letter_or_number, is_whitespace, lowercased};
+use crate::config_text::{self, finite_number};
 use crate::keymap::KeyChord;
 
 /// How long a float's process lives: `none`, `dir` or `window` in a config.
@@ -273,7 +274,7 @@ pub fn fields(value: &str) -> HashMap<String, String> {
     let mut fields = HashMap::new();
     for (start, end) in tokens(value) {
         let token = &value[start..end];
-        if let Some(colon) = config_text::find(token, ":") {
+        if let Some(colon) = characters::find(token, ":") {
             fields.insert(
                 token[..colon].to_string(),
                 config_text::unquote(&token[colon + 1..]).to_string(),
@@ -294,8 +295,7 @@ pub fn slug(title: &str) -> String {
     let mut slug = String::new();
     let mut pending_separator = false;
     for (_, cluster) in clusters(&lowered) {
-        let first = cluster.chars().next().unwrap_or(' ');
-        if !(first.is_alphabetic() || first.is_numeric()) {
+        if !is_letter_or_number(cluster) {
             pending_separator = true;
             continue;
         }
@@ -386,11 +386,8 @@ pub fn setting_field(segment: &str, field: &str, value: &str) -> Option<String> 
     let spans = tokens(segment);
     let &(first, _) = spans.first()?;
     let prefix = format!("{field}:");
-    let names_field = |&&(start, end): &&(usize, usize)| {
-        let token = &segment[start..end];
-        token.starts_with(&prefix)
-            && clusters(token).any(|(index, cluster)| index + cluster.len() == prefix.len())
-    };
+    let names_field =
+        |&&(start, end): &&(usize, usize)| characters::starts_with(&segment[start..end], &prefix);
     let written = format!("{field}:{value}");
     Some(match spans.iter().rev().find(names_field) {
         Some(&(start, end)) => format!("{}{written}{}", &segment[..start], &segment[end..]),

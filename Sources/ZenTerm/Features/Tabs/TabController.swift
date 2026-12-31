@@ -6,6 +6,8 @@ import PageKit
 import PaneKit
 import TerminalKit
 import WorktreeKit
+import struct ZenTermCore.AgentFacts
+import func ZenTermCore.tabName
 
 nonisolated enum DrawerEdge: CaseIterable {
     case bottom, right
@@ -134,13 +136,13 @@ final class TabController: NSObject {
         didSet { paneCanvas.movesToFloat = movesToFloat }
     }
 
-    var running: (SurfaceID, TerminalSurface) -> PaneIdentity.Running = { PaneIdentity.running(in: $1) } {
+    var running: (SurfaceID, TerminalSurface) -> RunningProgram = { RunningProgram(in: $1) } {
         didSet { paneCanvas.running = running }
     }
 
-    var reportedTask: (SurfaceID, TerminalSurface) -> String? {
-        get { paneCanvas.reportedTask }
-        set { paneCanvas.reportedTask = newValue }
+    var reportedAgent: (SurfaceID) -> AgentFacts? {
+        get { paneCanvas.reportedAgent }
+        set { paneCanvas.reportedAgent = newValue }
     }
 
     var onPaneTokensReleased: (([Int]) -> Void)? {
@@ -156,7 +158,7 @@ final class TabController: NSObject {
     }
 
     var pinnedTitle: String?
-    var title: String { PaneIdentity.tabTitle(pinned: pinnedTitle, live: liveTitle) }
+    var title: String { tabName(given: pinnedTitle, live: liveTitle) }
     var liveTitle: String { paneCanvas.title }
     // The folder the tab's name reads, which a focused drawer or page does not change: a page's folder only resolves its addresses.
     var paneFolder: URL? { paneCanvas.focusesPage ? nil : paneCanvas.focusedCWD }
@@ -1366,7 +1368,7 @@ final class TabController: NSObject {
     }
 
     private func drawerContent(_ surface: TerminalSurface, id: SurfaceID, named name: String?) -> PaneHeader.Content {
-        PaneIdentity.header(named: name, running: running(id, surface), directory: surface.currentDirectory)
+        PaneHeader.Content(named: name, running: running(id, surface), directory: surface.currentDirectory)
     }
 
     func refreshFloatControls() { paneCanvas.refreshFloatControls() }

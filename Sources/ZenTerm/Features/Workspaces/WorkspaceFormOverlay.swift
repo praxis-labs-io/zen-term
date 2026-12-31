@@ -547,7 +547,7 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
     private func prefill() {
         guard let ws = editingWorkspace else { return }
         titleField.setText(ws.title)
-        folderPicker.setText(PathDisplay.abbreviatingHome(ws.path.path))
+        folderPicker.setText(HomeFolder.abbreviating(ws.path.path))
         refreshNamePlaceholder()
         for key in ws.env.keys.sorted() {
             let row = addEnvRow()
@@ -687,7 +687,7 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
     private func resolvedFolder() -> URL? {
         let text = folderPicker.text.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return nil }
-        return URL(fileURLWithPath: PathDisplay.expandingHome(text), isDirectory: true)
+        return URL(fileURLWithPath: HomeFolder.expanding(text), isDirectory: true)
     }
 
     /// Rejects `=` and `"` where they cannot round-trip: the format has no escaping.

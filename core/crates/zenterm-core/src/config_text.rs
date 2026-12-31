@@ -1,57 +1,6 @@
 //! How a config line splits into text, read as the Mac's Swift reads it: by `Character`, not by scalar.
 
-mod grapheme;
-
-fn in_ranges(table: &[u32], character: char) -> bool {
-    let code = character as u32;
-    let pairs = table.len() / 2;
-    let (mut low, mut high) = (0, pairs);
-    while low < high {
-        let middle = (low + high) / 2;
-        if code < table[middle * 2] {
-            high = middle;
-        } else if code > table[middle * 2 + 1] {
-            low = middle + 1;
-        } else {
-            return true;
-        }
-    }
-    false
-}
-
-// Swift breaks after a control character even before a mark, and joins a mark, a spacing mark or a joiner to what precedes it.
-fn joins(previous: char, next: char) -> bool {
-    if previous == '\r' && next == '\n' {
-        return true;
-    }
-    if in_ranges(grapheme::CONTROL, previous) || in_ranges(grapheme::CONTROL, next) {
-        return false;
-    }
-    in_ranges(grapheme::JOINS_PREVIOUS, next) || in_ranges(grapheme::PREPEND, previous)
-}
-
-/// `text` split where Swift's `Character`s split, for every rule that can change a config line's reading.
-pub(crate) fn clusters(text: &str) -> impl Iterator<Item = (usize, &str)> {
-    let mut rest = text.char_indices().peekable();
-    std::iter::from_fn(move || {
-        let (start, mut previous) = rest.next()?;
-        let mut end = start + previous.len_utf8();
-        while let Some(&(index, next)) = rest.peek() {
-            if !joins(previous, next) {
-                break;
-            }
-            rest.next();
-            previous = next;
-            end = index + next.len_utf8();
-        }
-        Some((start, &text[start..end]))
-    })
-}
-
-/// Swift's `Character.isWhitespace`, which reads only the first scalar.
-pub(crate) fn is_whitespace(cluster: &str) -> bool {
-    cluster.chars().next().is_some_and(char::is_whitespace)
-}
+use crate::characters::{clusters, find, is_whitespace};
 
 fn is_newline(cluster: &str) -> bool {
     cluster.chars().next().is_some_and(|first| {
@@ -62,23 +11,18 @@ fn is_newline(cluster: &str) -> bool {
     })
 }
 
-// `CharacterSet.whitespaces`: the space separators and a tab, not a line break.
+// `CharacterSet.whitespaces`: the space separators, a tab and the zero-width space, not a line break.
 fn is_inline_space(character: char) -> bool {
     matches!(
         character,
         '\t' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
+            ..='\u{200b}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
     )
 }
 
 /// `text` with the space separators and tabs trimmed from both ends, scalar by scalar.
 pub(crate) fn trim_inline_space(text: &str) -> &str {
     text.trim_matches(is_inline_space)
-}
-
-/// Swift's `String.lowercased()`: each scalar's full lowercase mapping, with no final-sigma rule.
-pub(crate) fn lowercased(text: &str) -> String {
-    text.chars().flat_map(char::to_lowercase).collect()
 }
 
 /// The non-empty lines of `text`, split at every line break Swift's `Character.isNewline` names.
@@ -125,13 +69,6 @@ pub(crate) fn comment_start(line: &str) -> Option<usize> {
 
 pub(crate) fn strip_comment(line: &str) -> &str {
     comment_start(line).map_or(line, |start| &line[..start])
-}
-
-/// Where the first `cluster` equal to `target` starts.
-pub(crate) fn find(text: &str, target: &str) -> Option<usize> {
-    clusters(text)
-        .find(|(_, cluster)| *cluster == target)
-        .map(|(index, _)| index)
 }
 
 /// A `key = value` line's trimmed key and value with its comment cut; nil for a blank line or one with no `=`.
@@ -234,23 +171,6 @@ fn hexadecimal(text: &str) -> Option<f64> {
 mod tests {
     use super::*;
 
-    fn split(text: &str) -> Vec<&str> {
-        clusters(text).map(|(_, cluster)| cluster).collect()
-    }
-
-    #[test]
-    fn a_mark_joins_what_precedes_it_but_never_a_control_character() {
-        assert_eq!(split("e\u{301}x"), ["e\u{301}", "x"]);
-        assert_eq!(split("\"\u{301}a"), ["\"\u{301}", "a"]);
-        assert_eq!(split(" \u{301}"), [" \u{301}"]);
-        assert_eq!(split("\t\u{301}"), ["\t", "\u{301}"]);
-        assert_eq!(split("\r\n"), ["\r\n"]);
-        assert_eq!(split("\n\r"), ["\n", "\r"]);
-        assert_eq!(split("a\u{200d}b"), ["a\u{200d}", "b"]);
-        assert_eq!(split("\u{915}\u{93f}"), ["\u{915}\u{93f}"]);
-        assert_eq!(split("\u{600}1"), ["\u{600}1"]);
-    }
-
     #[test]
     fn lines_split_at_every_line_break_swift_names() {
         let text = "a\nb\r\nc\u{b}d\u{c}e\rf\u{85}g\u{2028}h\u{2029}i\n\n";
@@ -262,7 +182,7 @@ mod tests {
 
     #[test]
     fn trimming_keeps_line_breaks_and_trims_space_separators() {
-        assert_eq!(trim_inline_space("\u{a0}\t x \u{3000}"), "x");
+        assert_eq!(trim_inline_space("\u{a0}\t x \u{3000}\u{200b}"), "x");
         assert_eq!(trim_inline_space("\u{85}x\u{2028}"), "\u{85}x\u{2028}");
     }
 
@@ -301,13 +221,6 @@ mod tests {
         assert_eq!(unquote("a\""), "a\"");
         assert_eq!(unquote("\"a\"\u{301}"), "\"a\"\u{301}");
         assert_eq!(unquote("\"\"\""), "\"");
-    }
-
-    #[test]
-    fn lowercasing_maps_each_scalar_without_context() {
-        assert_eq!(lowercased("ΟΔΟΣ"), "οδοσ");
-        assert_eq!(lowercased("İ"), "i\u{307}");
-        assert_eq!(lowercased("TRUE"), "true");
     }
 
     #[test]

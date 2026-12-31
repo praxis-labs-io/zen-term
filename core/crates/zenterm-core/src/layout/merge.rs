@@ -76,7 +76,7 @@ fn holding_panes_once(
         .collect()
 }
 
-fn normalize_posix_path(path: &str) -> String {
+pub(crate) fn normalize_posix_path(path: &str) -> String {
     let is_abs = path.starts_with('/');
     let mut parts: Vec<&str> = Vec::new();
     for segment in path.split('/') {

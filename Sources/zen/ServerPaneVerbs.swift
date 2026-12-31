@@ -1,6 +1,7 @@
 import ControlProtocol
 import Foundation
 import ServerKit
+import ZenTermCore
 
 // zen's pane verbs, run on this machine's server with or without an app.
 struct ServerPaneVerbs {
@@ -219,7 +220,7 @@ struct ServerPaneVerbs {
     }
 
     private static func runsAgent(_ terminal: ServerTerminal) -> Bool {
-        let program = terminal.foreground.map { ProcessArguments.commandName(from: $0.argv) ?? $0.name }
+        let program = terminal.foreground.map { commandName(arguments: $0.argv) ?? $0.name }
         return terminal.status != nil || AgentKey.of(program) != nil
             || program.flatMap(AgentContext.Agent.init(rawValue:)) != nil
     }
