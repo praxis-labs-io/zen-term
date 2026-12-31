@@ -576,7 +576,7 @@ enum Reading {
     Kind(PageFailureKind),
 }
 
-// A cancelled load or one a policy stopped shows the page as it was, as WebKit's own error page would not.
+// A cancelled load, a policy stop and media WebKit plays itself leave the page showing instead of an error.
 fn failure_kind(error: &glib::Error) -> Reading {
     use PageFailureKind as K;
     if let Some(network) = error.kind::<webkit6::NetworkError>() {
@@ -593,6 +593,9 @@ fn failure_kind(error: &glib::Error) -> Reading {
             webkit6::PolicyError::CannotShowUri => Reading::Kind(K::BadAddress),
             _ => Reading::Kind(K::Other),
         };
+    }
+    if error.kind::<webkit6::MediaError>() == Some(webkit6::MediaError::Load) {
+        return Reading::Ignored;
     }
     if error.kind::<gio::ResolverError>().is_some() {
         return Reading::Kind(K::CannotFindHost);
@@ -653,4 +656,15 @@ fn failed_address(address: &str) -> Option<FailedAddress> {
         port: (uri.port() > 0).then(|| i64::from(uri.port())),
         path: uri.path().to_string(),
     })
+}
+
+#[test]
+fn a_video_address_webkit_plays_itself_is_no_failed_load() {
+    let handled = glib::Error::new(webkit6::MediaError::Load, "Plug-in handled load");
+    assert!(matches!(failure_kind(&handled), Reading::Ignored));
+    let refused = glib::Error::new(gio::IOErrorEnum::ConnectionRefused, "refused");
+    assert!(matches!(
+        failure_kind(&refused),
+        Reading::Kind(PageFailureKind::CannotConnect)
+    ));
 }
