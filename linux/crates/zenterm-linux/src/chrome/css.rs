@@ -77,9 +77,9 @@ impl Style {
         Self { provider, scope }
     }
 
-    pub fn apply(&self, theme: &ChromeTheme, config: &GeneralConfig) {
+    pub fn apply(&self, theme: &ChromeTheme, config: &GeneralConfig, requests_blur: bool) {
         self.provider
-            .load_from_string(&stylesheet(theme, config, &self.scope));
+            .load_from_string(&stylesheet(theme, config, &self.scope, requests_blur));
     }
 
     pub fn uninstall(&self, display: &gdk::Display) {
@@ -87,14 +87,20 @@ impl Style {
     }
 }
 
-/// Whether the shell is see-through, so the window asks the compositor to blur the desktop behind it.
-pub fn blurs_behind(config: &GeneralConfig) -> bool {
-    config.backdrop_alpha < 1.0
+/// Whether the window asks the compositor to blur the desktop behind it: the shell is see-through and the running GTK
+/// can ask.
+pub fn requests_blur(config: &GeneralConfig, gtk_can_ask: bool) -> bool {
+    config.backdrop_alpha < 1.0 && gtk_can_ask
 }
 
-pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> String {
+pub fn stylesheet(
+    theme: &ChromeTheme,
+    config: &GeneralConfig,
+    scope: &str,
+    requests_blur: bool,
+) -> String {
     let shell = theme.frame.with_alpha(config.backdrop_alpha).css();
-    let window_shadow = if blurs_behind(config) {
+    let window_shadow = if requests_blur {
         BLURRED_WINDOW_SHADOW
     } else {
         ""
@@ -336,7 +342,12 @@ fn sheets() -> Vec<(ChromeTheme, String)> {
         .iter()
         .map(|palette| {
             let theme = ChromeTheme::derive(palette, None);
-            let css = stylesheet(&theme, &GeneralConfig::defaults(Platform::Linux), "zen");
+            let css = stylesheet(
+                &theme,
+                &GeneralConfig::defaults(Platform::Linux),
+                "zen",
+                false,
+            );
             (theme, css)
         })
         .collect()
@@ -371,7 +382,12 @@ fn a_tooltip_draws_no_shadow_since_gtk_clips_one_to_its_card() {
 #[test]
 fn a_button_eases_its_fill_on_the_fade_tokens_and_snaps_under_reduce_motion() {
     let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
-    let eased = stylesheet(&theme, &GeneralConfig::defaults(Platform::Linux), "zen");
+    let eased = stylesheet(
+        &theme,
+        &GeneralConfig::defaults(Platform::Linux),
+        "zen",
+        false,
+    );
     let fade = Motion::FADE.as_millis();
     let curve = Motion::EASE_OUT_TIMING.css();
     assert!(eased.contains(&format!("transition:background-color {fade}ms {curve};")));
@@ -379,7 +395,7 @@ fn a_button_eases_its_fill_on_the_fade_tokens_and_snaps_under_reduce_motion() {
         reduce_motion: ReduceMotion::On,
         ..GeneralConfig::defaults(Platform::Linux)
     };
-    assert!(stylesheet(&theme, &still, "zen").contains("transition:none;"));
+    assert!(stylesheet(&theme, &still, "zen", false).contains("transition:none;"));
 }
 
 #[test]
@@ -447,7 +463,7 @@ fn the_shell_takes_the_backdrop_alpha_and_panes_the_background_alpha() {
         background_alpha: 0.5,
         ..GeneralConfig::defaults(Platform::Linux)
     };
-    let css = stylesheet(&theme, &config, "zen");
+    let css = stylesheet(&theme, &config, "zen", false);
     let shell = theme.frame.with_alpha(0.9).css();
     let pane = theme.background.with_alpha(0.5).css();
     assert!(css.contains(&format!(".zen .shell {{background:{shell};}}")));
@@ -462,37 +478,39 @@ fn a_float_card_fills_at_full_alpha_since_gtk_cannot_blur_the_panes_under_it() {
         background_alpha: 0.6,
         ..GeneralConfig::defaults(Platform::Linux)
     };
-    let css = stylesheet(&theme, &config, "zen");
+    let css = stylesheet(&theme, &config, "zen", false);
     let opaque = theme.background.with_alpha(1.0).css();
     assert!(css.contains(&format!(".pane.scratch {{background:{opaque};")));
 }
 
 #[test]
-fn only_a_translucent_shell_asks_for_blur_behind_the_window() {
+fn only_a_translucent_shell_on_a_gtk_that_can_ask_requests_blur() {
     let at = |backdrop_alpha| GeneralConfig {
         backdrop_alpha,
         ..GeneralConfig::defaults(Platform::Linux)
     };
-    assert!(blurs_behind(&at(0.92)));
-    assert!(!blurs_behind(&at(1.0)));
+    assert!(requests_blur(&at(0.92), true));
+    assert!(!requests_blur(&at(0.92), false));
+    assert!(!requests_blur(&at(1.0), true));
 }
 
 #[test]
-fn a_blurred_window_draws_no_shadow_for_the_blur_request_to_copy() {
+fn only_a_window_that_requests_blur_drops_its_shadow_for_the_request_to_copy() {
     let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
-    let window = |backdrop_alpha| {
-        let config = GeneralConfig {
-            backdrop_alpha,
-            ..GeneralConfig::defaults(Platform::Linux)
-        };
-        stylesheet(&theme, &config, "zen")
-            .lines()
-            .find(|l| l.starts_with(".zen {"))
-            .unwrap()
-            .to_string()
+    let window = |requests_blur| {
+        stylesheet(
+            &theme,
+            &GeneralConfig::defaults(Platform::Linux),
+            "zen",
+            requests_blur,
+        )
+        .lines()
+        .find(|l| l.starts_with(".zen {"))
+        .unwrap()
+        .to_string()
     };
-    assert!(window(0.92).contains("box-shadow:none;"));
-    assert!(!window(1.0).contains("box-shadow"));
+    assert!(window(true).contains("box-shadow:none;"));
+    assert!(!window(false).contains("box-shadow"));
 }
 
 #[test]
@@ -503,7 +521,7 @@ fn the_stylesheet_never_blurs_since_gtk_redraws_a_css_blur_on_every_frame() {
             backdrop_alpha,
             ..GeneralConfig::defaults(Platform::Linux)
         };
-        let css = stylesheet(&theme, &config, "zen");
+        let css = stylesheet(&theme, &config, "zen", true);
         assert!(!css.contains("backdrop-filter"), "{css}");
         assert!(!css.contains("blur("), "{css}");
     }
@@ -691,7 +709,7 @@ fn the_icon_style_repaints_every_chip_but_a_brand() {
             icon_style: style,
             ..GeneralConfig::defaults(Platform::Linux)
         };
-        stylesheet(&theme, &config, "zen")
+        stylesheet(&theme, &config, "zen", false)
     };
     let rule = |css: &str, paint: &str| {
         let selector = format!(".zen .chip.paint-{paint} {{");
