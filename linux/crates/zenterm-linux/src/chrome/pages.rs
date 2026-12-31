@@ -14,6 +14,7 @@ use std::{
 };
 use zenterm_core::{
     commands::CommandId as C,
+    keymap::KeyAction as Action,
     layout::{self, Pane, Record, Terminal},
     panes::{Direction, PaneFloor, SplitAxis},
 };
@@ -220,6 +221,12 @@ pub fn runs(cmd: C) -> bool {
             | C::NewPageDown
             | C::EditAddress
     )
+}
+
+/// Whether Edit Address goes on to the focused program: with a tool float open or no page in focus, as on the Mac.
+pub fn passes(ui: &Window, action: &Action) -> bool {
+    *action == Action::Command(C::EditAddress)
+        && (ui.shown_tool().is_some() || shown(ui.shell.borrow().page().focus).is_none())
 }
 
 /// Runs a page command: a New Page command opens a blank page with its address field open, and Edit Address opens

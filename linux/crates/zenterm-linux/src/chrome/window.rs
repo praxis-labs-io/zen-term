@@ -1376,7 +1376,9 @@ impl Window {
                 _ = field.activate_action(name, None);
                 return glib::Propagation::Stop;
             }
-            if ui.palette.kind().is_some() && !palette::passes(&action) {
+            if ui.palette.kind().is_some() && !palette::passes(&action)
+                || pages::passes(&ui, &action)
+            {
                 return glib::Propagation::Proceed;
             }
             let rect = ui.rect();
