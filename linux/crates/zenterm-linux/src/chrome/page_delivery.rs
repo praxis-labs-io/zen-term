@@ -22,6 +22,7 @@ struct Sender {
 struct Opener {
     address: Option<String>,
     agent: Option<String>,
+    pid: Option<i64>,
 }
 
 /// Sends `json`, which page pane `page` posted, to the agent in the pane that opened the page, and hands `done` why
@@ -47,21 +48,24 @@ pub fn deliver(
     let envelope = ZenEnvelope::wrap(&json, sender.token, sender.name.as_deref(), false);
     let set_aside = PaneSendRules::set_aside_key(&envelope, true, opener.agent.as_deref());
     off_main(
-        move || send(&*server, &address, &envelope, set_aside),
+        move || send(&*server, &address, &envelope, set_aside, opener.pid),
         move |sent| done(sent.err()),
     )
 }
 
-/// Types `envelope` into the terminal at `address` while a program other than its shell is in front of it.
+/// Types `envelope` into the terminal at `address` while a program other than its shell is in front of it, and while
+/// that program is still `expected_pid`, the one the app last saw there, as the Mac's `sendMessage(expectedPID:)`.
 pub fn send(
     server: &dyn PageServer,
     address: &str,
     envelope: &str,
     set_aside: Option<&str>,
+    expected_pid: Option<i64>,
 ) -> Result<(), String> {
     let refused = |refusal: PageDeliveryRefusal| refusal.message().to_string();
     let live = server.terminal(address).map_err(|e| e.to_string())?;
-    if !live.is_busy() {
+    let front = live.foreground.as_ref().map(|front| front.pid);
+    if !live.is_busy() || expected_pid.is_some_and(|pid| front != Some(pid)) {
         return Err(refused(PageDeliveryRefusal::AtShell));
     }
     match server.send_message(address, envelope, set_aside) {
@@ -118,6 +122,7 @@ fn read(ui: &Window, page: i64) -> (PageDeliveryFacts, Option<Sender>, Option<Op
         .filter(|app| !app.is_empty());
     let opener = opener.map(|(_, held)| Opener {
         address: held.terminal.clone(),
+        pid: front.as_ref().map(|front| front.pid),
         agent: agent.or_else(|| front.map(|front| front.name)),
     });
     (facts, sender, opener)

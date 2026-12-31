@@ -2,13 +2,16 @@
 
 use super::attention::{AttentionTracker, Report, Update};
 use super::state::Shell;
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use zenterm_server_client::ServerEvent;
 
 /// The program a terminal runs in front.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
 pub struct Foreground {
+    pub pid: i64,
     pub name: String,
     pub argv: Vec<String>,
     pub cwd: String,
@@ -17,15 +20,7 @@ pub struct Foreground {
 
 impl Foreground {
     fn read(value: &Value) -> Option<Self> {
-        value.as_object()?;
-        let text = |key: &str| value[key].as_str().unwrap_or_default().to_string();
-        let argv = value["argv"].as_array().into_iter().flatten();
-        Some(Self {
-            name: text("name"),
-            argv: argv.filter_map(|a| Some(a.as_str()?.to_string())).collect(),
-            cwd: text("cwd"),
-            shell: value["shell"].as_bool() == Some(true),
-        })
+        Self::deserialize(value).ok()
     }
 }
 
