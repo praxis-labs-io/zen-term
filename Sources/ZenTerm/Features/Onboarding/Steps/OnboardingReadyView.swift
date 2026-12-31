@@ -49,12 +49,22 @@ final class OnboardingReadyView: NSView, ThemeReapplying {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func render(agent: ManagedAgent?, target: OnboardingAgentStart.Target?, enabled: Bool, problem message: String?) {
-        caption.isHidden = agent == nil
-        row.isHidden = agent == nil
-        start.isHidden = agent == nil && message == nil
+    func render(
+        agent: ManagedAgent?, target: OnboardingAgentStart.Target?, enabled: Bool, retry: Bool, problem message: String?
+    ) {
+        let showsAction = agent != nil || retry
+        caption.isHidden = !showsAction
+        row.isHidden = !showsAction
+        start.isHidden = !showsAction && message == nil
         problem.isHidden = message == nil
         problem.stringValue = message ?? ""
+        action.isEnabled = enabled
+        if retry {
+            row.render(ListRow.Content(title: "Couldn't check for installed agents"))
+            action.setTitle("Retry")
+            action.setAccessibilityLabel("Retry checking for installed agents")
+            return
+        }
         guard let agent else { return }
         let title = "Start \(agent.displayName) in \(target?.name ?? "a project")"
         let subtitle = target.map { PathDisplay.abbreviatingHome($0.folder.path) } ?? "Choose the folder to open."
@@ -64,7 +74,6 @@ final class OnboardingReadyView: NSView, ThemeReapplying {
                 subtitleFace: target == nil ? .text : .mono, leading: .symbol("folder")))
         action.setTitle(target == nil ? "Choose…" : "Start")
         action.setAccessibilityLabel(target == nil ? "Choose a folder for \(agent.displayName)" : title)
-        action.isEnabled = enabled
     }
 
     func reapplyTheme() {

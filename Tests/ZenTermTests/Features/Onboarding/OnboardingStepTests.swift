@@ -20,10 +20,26 @@ struct OnboardingStepTests {
         }
     }
 
+    @Test func aFailedReadyCheckOffersRetryWhileAnEmptyCheckHasNoAgentAction() throws {
+        var attempts = 0
+        let ready = ReadyScreen(probe: { done in
+            attempts += 1
+            done(attempts == 1 ? .failed : .found([]))
+        })
+        ready.onStart = { _, _ in Issue.record("Retry started an agent") }
+        let visit = ShowcaseLifetime(clock: ManualClock())
+        defer { visit.cancel() }
+        let piece = ready.mount(OnboardingStepContext(lifetime: visit, direction: .forward))
+        let retry = try #require(piece.focusStops().first as? AppButton)
+        retry.onTap()
+        #expect(attempts == 2)
+        #expect(piece.focusStops().isEmpty)
+    }
+
     @Test func leavingAStepFreesItsViews() {
         let agents = AgentsScreen(
             setup: .init(read: { $1(.success(.notInstalled)) }, connect: { $2(.success(.current)) }))
-        let ready = ReadyScreen(read: { $1(.success(.current)) }, probe: { $0([.pi]) })
+        let ready = ReadyScreen(read: { $1(.success(.current)) }, probe: { $0(.found([.pi])) })
         for (step, stops) in [(PickersScreen(open: { .home }), 2), (agents, 3), (ReadyScreen(), 0), (ready, 1)]
             as [(any OnboardingStep, Int)]
         {

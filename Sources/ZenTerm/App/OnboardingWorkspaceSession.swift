@@ -69,20 +69,22 @@ struct OnboardingWorkspaceSession {
     private func start(
         _ request: OnboardingAgentStart, in host: WindowController, configured: [Workspace]
     ) -> WorkspacePlace? {
-        request.open(
+        let opening = host.workspacesCoordinator
+        return request.open(
             find: displayedWorkspace,
+            reopen: { address in
+                guard let entry = configured.first(where: { OnboardingWorkspaceList.Address($0.path) == address })
+                else { return nil }
+                return WorkspacePlace(window: host, id: opening.openConfiguredWorkspace(entry))
+            },
             append: { place, folder, program in
                 guard let tab = place.window.openTab(in: place.id, cwd: folder, command: program) else { return nil }
                 place.window.reveal(tab)
                 return place
             },
             create: { target, program in
-                let opening = host.workspacesCoordinator
-                let address = OnboardingWorkspaceList.Address(target.folder)
-                let entry = configured.first { OnboardingWorkspaceList.Address($0.path) == address }
-                let id =
-                    entry.map { opening.openConfiguredWorkspace($0, firstProgram: program) }
-                    ?? opening.openUnconfiguredWorkspace(at: target.folder, named: target.name, firstProgram: program)
+                let id = opening.openUnconfiguredWorkspace(
+                    at: target.folder, named: target.name, firstProgram: program)
                 return WorkspacePlace(window: host, id: id)
             })
     }

@@ -2404,8 +2404,9 @@ reports none.
   the wait keeps the choices. New workspaces use a matching configuration if it exists,
   without writing one. Only the untouched launch Home can be retired. Ready reads the current
   integration state and probes local agent executables off the main actor on launch and replay.
-  Its Start action rechecks the displayed agent and local path before it opens a first pane or adds
-  a tab. The footer completes setup without starting an agent.
+  A failed probe offers a retry. Start rechecks the displayed agent and local path. It keeps a
+  configured workspace's tab layout and adds an agent tab, and uses the first pane for a new
+  unconfigured workspace. The footer completes setup without starting an agent.
   `OnboardingPresentation` orders its own `ShowcaseWindow` before the launch windows, which
   open behind it. The launch tour gives its final frame to the session it reveals before
   the dissolve. Help replay leaves session frames alone.

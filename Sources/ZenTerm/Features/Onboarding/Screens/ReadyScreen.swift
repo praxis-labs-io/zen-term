@@ -19,7 +19,7 @@ final class ReadyScreen: OnboardingStep {
         read: @escaping (ManagedAgent, @escaping AgentOptIn.Setup.Completion) -> Void = { _, done in
             done(.success(.notInstalled))
         },
-        probe: @escaping OnboardingReadyAgents.Probe = { $0([]) }
+        probe: @escaping OnboardingReadyAgents.Probe = { $0(.found([])) }
     ) {
         self.setup = setup
         self.read = read
@@ -64,7 +64,7 @@ final class ReadyScreen: OnboardingStep {
                 ? "Checking for installed agents…" : nil
         view.render(
             agent: waiting ? nil : agents.agent, target: shown, enabled: !agents.isChecking && !setup.isFinishing,
-            problem: problem ?? status)
+            retry: agents.probeFailed, problem: problem ?? status)
         onText(text)
     }
 
@@ -75,8 +75,10 @@ final class ReadyScreen: OnboardingStep {
     }
 
     private func activate(during visit: ShowcaseLifetime) {
-        guard let agent = agents.agent, setup.isReady, !agents.isChecking, !setup.isFinishing else { return }
+        guard !agents.isChecking, !setup.isFinishing else { return }
         problem = nil
+        if agents.probeFailed { return refreshAgents() }
+        guard let agent = agents.agent, setup.isReady else { return }
         guard let shown else {
             return FolderPanel.choose(in: view?.window, from: ShellLaunch.defaultCWD) {
                 [weak self, weak visit] folders in

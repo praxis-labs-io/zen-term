@@ -58,13 +58,8 @@ final class WindowWorkspacesCoordinator {
         (owner.modal?.overlay as? CommandPaletteOverlay)?.refreshCommands()
     }
 
-    func openConfiguredWorkspace(
-        _ ws: Workspace, origin: WorktreeOrigin? = nil, firstProgram: PaneProgram? = nil
-    ) -> WorkspaceID {
-        let launch = firstProgram == nil ? ws : Workspace(title: ws.title, path: ws.path, tabs: [], env: ws.env)
-        return appendWorkspace(
-            named: ws.title, at: ws.path, config: launch, origin: origin, firstProgram: firstProgram
-        ).id
+    func openConfiguredWorkspace(_ ws: Workspace, origin: WorktreeOrigin? = nil) -> WorkspaceID {
+        appendWorkspace(named: ws.title, at: ws.path, config: ws, origin: origin).id
     }
 
     func openUnconfiguredWorkspace(

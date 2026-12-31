@@ -20,7 +20,7 @@ final class OnboardingCoordinator {
     init(
         window: ShowcaseWindow, navigation: OnboardingNavigation = OnboardingNavigation(),
         agentSetup: AgentOptIn.Setup, workspaceAccess: OnboardingWorkspaceSetup.Access = .init(),
-        probeAgents: @escaping OnboardingReadyAgents.Probe = { $0([]) }
+        probeAgents: @escaping OnboardingReadyAgents.Probe = { $0(.found([])) }
     ) {
         self.navigation = navigation
         self.window = window

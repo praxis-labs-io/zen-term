@@ -9,6 +9,7 @@ import ZenTermTestSupport
 @Suite(.leakChecked)
 struct OnboardingReadyTests {
     private typealias Target = OnboardingAgentStart.Target
+    private typealias ProbeResult = OnboardingReadyAgents.ProbeResult
     private static let local = URL(fileURLWithPath: "/test/local", isDirectory: true)
     private static let other = URL(fileURLWithPath: "/test/other", isDirectory: true)
 
@@ -16,7 +17,7 @@ struct OnboardingReadyTests {
     func onlyCurrentIntegrationsOutrankOtherInstalledAgents(state: AgentSetupState) {
         let ready = OnboardingReadyAgents()
         var reads: [ManagedAgent] = []
-        var probe: ((Set<ManagedAgent>) -> Void)?
+        var probe: ((ProbeResult) -> Void)?
         ready.refresh(
             read: { agent, done in
                 reads.append(agent)
@@ -26,41 +27,51 @@ struct OnboardingReadyTests {
         #expect(reads == [.claude, .pi, .agy])
         #expect(ready.isChecking)
         #expect(ready.agent == nil)
-        probe?([.claude, .pi])
+        probe?(.found([.claude, .pi]))
         #expect(!ready.isChecking)
         #expect(ready.agent == (state == .current ? .pi : .claude))
     }
 
     @Test func eachVisitRereadsIntegrationAndAnUnmountedVisitCannotPublish() {
         let ready = OnboardingReadyAgents()
-        var prior: ((Set<ManagedAgent>) -> Void)?
+        var prior: ((ProbeResult) -> Void)?
         ready.refresh(
             read: { _, done in done(.success(.current)) }, probe: { prior = $0 },
             then: { _ in Issue.record("A closed visit applied an executable lookup") })
         ready.cancel()
         ready.refresh(
             read: { agent, done in done(.success(agent == .agy ? .current : .notInstalled)) },
-            probe: { $0([.claude, .pi]) })
+            probe: { $0(.found([.claude, .pi])) })
         #expect(ready.agent == .claude)
-        prior?([.agy])
+        prior?(.found([.agy]))
         #expect(ready.agent == .claude)
-        ready.refresh(read: { _, done in done(.success(.current)) }, probe: { $0([]) })
+        ready.refresh(read: { _, done in done(.success(.current)) }, probe: { $0(.found([])) })
         #expect(ready.agent == nil)
-        ready.refresh(read: { _, done in done(.success(.current)) }, probe: { $0([.pi, .agy]) })
+        ready.refresh(read: { _, done in done(.success(.current)) }, probe: { $0(.found([.pi, .agy])) })
         #expect(ready.agent == .pi)
     }
 
     @Test func cancelingConfirmationKeepsTheOfferButDoesNotStart() throws {
         let ready = OnboardingReadyAgents()
-        var reply: ((Set<ManagedAgent>) -> Void)?
+        var reply: ((ProbeResult) -> Void)?
         ready.refresh(
             read: { _, done in done(.success(.current)) }, probe: { reply = $0 },
             then: { _ in Issue.record("The canceled Start was confirmed") })
         ready.cancelConfirmation()
         let result = try #require(reply)
-        result([.pi])
+        result(.found([.pi]))
         #expect(ready.agent == .pi)
         #expect(!ready.isChecking)
+    }
+
+    @Test func aFailedProbeIsNotAnEmptySuccessfulCheck() {
+        let result = OnboardingReadyAgents.interpret
+        #expect(result(.failure(Subprocess.TimedOut())) == .failed)
+        #expect(result(.success(.init(status: 1, stdout: "", stderr: "could not start shell"))) == .failed)
+        #expect(result(.success(.init(status: 0, stdout: "zenterm-found-pi", stderr: ""))) == .failed)
+        #expect(result(.success(.init(status: 0, stdout: "zenterm-probe-complete", stderr: ""))) == .found([]))
+        let output = "zenterm-found-pi\nzenterm-probe-complete"
+        #expect(result(.success(.init(status: 0, stdout: output, stderr: ""))) == .found([.pi]))
     }
 
     @Test func forbidsARemoteCurrentPathEvenWhenItMatchesALocalWorkspace() {
@@ -99,6 +110,31 @@ struct OnboardingReadyTests {
             })
         #expect(place == (existing ? "open" : "new"))
         #expect(tabs == (existing ? ["keep", "keep", "zen agy"] : ["zen agy"]))
+    }
+
+    @Test func aClosedConfiguredWorkspaceOpensItsSavedTabsBeforeAddingTheAgent() {
+        let target = Target(folder: Self.local, name: "Configured Project")
+        let request = OnboardingAgentStart(agent: .claude, target: target)
+        var tabs: [String] = []
+        let place = request.open(
+            find: { _, _ in nil },
+            reopen: { address in
+                #expect(address == OnboardingWorkspaceList.Address(Self.local))
+                tabs = ["Editor", "Tests"]
+                return "configured"
+            },
+            append: { place, folder, program in
+                #expect(place == "configured")
+                #expect(folder == Self.local)
+                tabs.append(program.command)
+                return place
+            },
+            create: { _, _ in
+                Issue.record("Start bypassed the configured workspace layout")
+                return "new"
+            })
+        #expect(place == "configured")
+        #expect(tabs == ["Editor", "Tests", "claude"])
     }
 
     @Test func openWorkspacesAtTheSamePathDoNotReplaceTheOneShown() throws {

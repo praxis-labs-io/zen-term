@@ -37,12 +37,14 @@ struct OnboardingAgentStart: Equatable {
 
     func open<Place>(
         find: (OnboardingWorkspaceList.Address, OnboardingWorkspaceList.OpenWorkspace?) -> Place?,
+        reopen: (OnboardingWorkspaceList.Address) -> Place? = { _ in nil },
         append: (Place, URL, PaneProgram) -> Place?,
         create: (Target, PaneProgram) -> Place
     ) -> Place? {
-        if let place = find(OnboardingWorkspaceList.Address(target.folder), target.openWorkspace) {
-            return append(place, target.folder, program)
-        }
-        return target.openWorkspace == nil ? create(target, program) : nil
+        let address = OnboardingWorkspaceList.Address(target.folder)
+        if let place = find(address, target.openWorkspace) { return append(place, target.folder, program) }
+        guard target.openWorkspace == nil else { return nil }
+        if let place = reopen(address) { return append(place, target.folder, program) }
+        return create(target, program)
     }
 }

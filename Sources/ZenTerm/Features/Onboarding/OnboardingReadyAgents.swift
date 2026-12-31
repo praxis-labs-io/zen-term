@@ -4,11 +4,17 @@ import ServerKit
 import WorktreeKit
 
 final class OnboardingReadyAgents {
-    typealias Probe = (@escaping (Set<ManagedAgent>) -> Void) -> Void
+    enum ProbeResult: Equatable, Sendable {
+        case found(Set<ManagedAgent>)
+        case failed
+    }
+
+    typealias Probe = (@escaping (ProbeResult) -> Void) -> Void
 
     private var generation = 0
     private var confirmation: ((ManagedAgent?) -> Void)?
     private(set) var isChecking = false
+    private(set) var probeFailed = false
     private(set) var agent: ManagedAgent?
     var onChange: () -> Void = {}
 
@@ -23,10 +29,14 @@ final class OnboardingReadyAgents {
         onChange()
         var pending = Set(ManagedAgent.allCases)
         var connected: Set<ManagedAgent> = []
-        var installed: Set<ManagedAgent>?
+        var result: ProbeResult?
         let settle = { [weak self] in
-            guard let self, generation == request, pending.isEmpty, let installed else { return }
-            agent = Self.preferred(installed: installed, connected: connected)
+            guard let self, generation == request, pending.isEmpty, let result else { return }
+            switch result {
+            case .found(let installed): agent = Self.preferred(installed: installed, connected: connected)
+            case .failed: agent = nil
+            }
+            probeFailed = result == .failed
             isChecking = false
             onChange()
             guard generation == request else { return }
@@ -41,8 +51,8 @@ final class OnboardingReadyAgents {
                 settle()
             }
         }
-        probe { found in
-            installed = found
+        probe { checked in
+            result = checked
             settle()
         }
     }
@@ -54,6 +64,7 @@ final class OnboardingReadyAgents {
         generation += 1
         agent = nil
         isChecking = false
+        probeFailed = false
     }
 
     static func preferred(installed: Set<ManagedAgent>, connected: Set<ManagedAgent>) -> ManagedAgent? {
@@ -62,20 +73,26 @@ final class OnboardingReadyAgents {
             ?? order.first(where: installed.contains)
     }
 
-    static func probe(_ done: @escaping (Set<ManagedAgent>) -> Void) {
+    static func probe(_ done: @escaping (ProbeResult) -> Void) {
         let shell = ShellMachine.thisMac.shellArgv
         Task { done(await installed(in: shell)) }
     }
 
     @concurrent
-    private static func installed(in shell: [String]) async -> Set<ManagedAgent> {
+    private static func installed(in shell: [String]) async -> ProbeResult {
         let argv = PaneLaunchScript.loginArgv(in: shell) { _ in
-            ManagedAgent.allCases.map { agent in
+            let checks = ManagedAgent.allCases.map { agent in
                 "/usr/bin/which \(agent.rawValue) >/dev/null && /bin/echo zenterm-found-\(agent.rawValue)"
-            }.joined(separator: "; ")
+            }
+            return (checks + ["/bin/echo zenterm-probe-complete"]).joined(separator: "; ")
         }
-        guard case .success(let output) = MachineCommand.run(argv, in: nil, on: .thisMac, timeout: 5) else { return [] }
+        return interpret(MachineCommand.run(argv, in: nil, on: .thisMac, timeout: 5))
+    }
+
+    nonisolated static func interpret(_ result: Result<Subprocess.Output, Error>) -> ProbeResult {
+        guard case .success(let output) = result, output.status == 0 else { return .failed }
         let lines = Set(output.stdout.split(whereSeparator: \.isNewline))
-        return Set(ManagedAgent.allCases.filter { lines.contains("zenterm-found-\($0.rawValue)") })
+        guard lines.contains("zenterm-probe-complete") else { return .failed }
+        return .found(Set(ManagedAgent.allCases.filter { lines.contains("zenterm-found-\($0.rawValue)") }))
     }
 }
