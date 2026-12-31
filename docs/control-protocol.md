@@ -886,6 +886,18 @@ never ends an agent the person has only selected. The aliases a `keybind` line a
 too. `toggle_float:<id>` takes the id of a configured float. A name that is not an action is
 `not_found`, and its message lists every action.
 
+### `shortcut`
+
+`args`: `name` (required), the same action token as for `action`.
+
+Reads the macOS app's current keymap without running the action or requiring a key window.
+The result is `{"name":"toggle_sidebar","shortcut":"⌘⌃S"}`: `name` is the canonical
+action token, even when the request uses an alias. `shortcut` is the display text the app
+uses, or `null` when the keymap has no chord for the action. Where several chords are bound,
+the app picks the same one it displays, by the lowest keybind chord token. An unknown action
+is `not_found`. The lookup does not read terminal shortcuts or macOS menu shortcuts outside
+the app keymap.
+
 ### `ssh.askpass`
 
 `args`: `token`, `prompt` (both required), `ssh_pid`.
@@ -924,7 +936,13 @@ Each command is `zen <noun> <verb>`: `zen workspace open|new|switch|rename|close
 `zen machine ls` prints the server's `machine.list` JSON with `here` set to the local machine name
 from the server handshake when available. `machines` lists added machines with their names, states
 and facts. Add Machine in the app adds and removes them.
-`zen action <name>` runs a keymap action. `zen awake on [--for <duration>]|off|status` goes to this
+`zen action <name>` runs a keymap action. `zen shortcut <name>` prints the `shortcut` result
+as JSON. It exits 0 for a bound or unbound action, 1 for an app error such as an unknown action,
+and 3 when no app is reachable for the session. On error it prints no JSON. `--socket` can
+name the app to query. In a pane, discovery does not substitute an unrelated app's keymap.
+The lookup does not fall back to a server or to default shortcuts.
+
+`zen awake on [--for <duration>]|off|status` goes to this
 machine's server, never the app: `on` and `off` hold and release the machine the caller's pane runs on,
 and need a pane. Each prints `{"on":…,"pane":…,"panes":[{"pane":"t5","name":"build","remaining":2700}],
 "batteryStop":10}`, with `pane` the caller's own hold. `--for` takes hours, minutes and seconds in that
