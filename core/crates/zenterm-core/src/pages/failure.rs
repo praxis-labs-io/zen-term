@@ -73,7 +73,7 @@ pub fn page_failure_copy(failure: &FailedLoad, platform: Platform) -> PageFailur
     };
     match &failure.missing {
         Some(PageMissing::File) => {
-            let name = address.map_or("The file".into(), |a| unbroken(&file_name(&a.path)));
+            let name = unbroken(&address.map_or("The file".into(), |a| file_name(&a.path)));
             return copy("File Not Found", format!("{name} was moved or deleted."));
         }
         Some(PageMissing::Folder) => {
@@ -200,7 +200,11 @@ fn folder_name(path: &str) -> String {
     } else {
         parts.len().checked_sub(2).and_then(|at| parts.get(at))
     };
-    folder.map_or("/".into(), |name| (*name).to_string())
+    match folder {
+        Some(name) => (*name).to_string(),
+        None if path.starts_with('/') => "/".into(),
+        None => String::new(),
+    }
 }
 
 // Foundation's `path`, which drops a trailing slash.

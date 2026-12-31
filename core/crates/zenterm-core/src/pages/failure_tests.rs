@@ -130,6 +130,38 @@ fn a_missing_folder_names_the_folder() {
 }
 
 #[test]
+fn a_missing_file_with_no_address_keeps_its_words_on_one_line() {
+    let failure = FailedLoad {
+        missing: Some(PageMissing::File),
+        ..failed(None, None)
+    };
+    assert_eq!(
+        page_failure_copy(&failure, Platform::Mac).message,
+        "T\u{2060}h\u{2060}e\u{2060} \u{2060}f\u{2060}i\u{2060}l\u{2060}e was moved or deleted."
+    );
+}
+
+#[test]
+fn a_missing_folder_of_an_address_with_no_path_has_no_name() {
+    let site = FailedAddress {
+        path: String::new(),
+        ..web("http://example.com", "example.com", None)
+    };
+    assert_eq!(
+        shown(&missing(site, PageMissing::Folder)).1,
+        "The  folder was moved or deleted."
+    );
+}
+
+#[test]
+fn a_missing_folder_at_the_root_is_named_for_the_root() {
+    assert_eq!(
+        shown(&missing(file("/a.html"), PageMissing::Folder)).1,
+        "The / folder was moved or deleted."
+    );
+}
+
+#[test]
 fn a_missing_folder_opened_itself_names_itself() {
     assert_eq!(
         shown(&missing(file("/tmp/out/"), PageMissing::Folder)).1,
