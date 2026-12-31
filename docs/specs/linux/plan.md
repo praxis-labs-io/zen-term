@@ -143,9 +143,10 @@ The tickets are in Linear under the **ZenTermCore** milestone of project **Linux
 4. **Web panes run beside steps 2 and 3, on a second track.** Linux has no page code to replace, so its pages wait only for the page rules, and the page rules wait for no other slice:
    1. `ZEN-1614` moves the page address rules into the core.
    2. `ZEN-1654` shows a website or a `localhost` page in a Linux pane.
-   3. `ZEN-1655` shows local files and agent pages.
-   4. `ZEN-1633` moves the page menu, link and download name rules into the core, then `ZEN-1656` adds the menu, downloads and find on Linux.
-   5. `ZEN-1657` opens pages from other machines.
+   3. `ZEN-1665` recovers a page whose web process crashed and names missing media packages.
+   4. `ZEN-1655` shows local files and agent pages.
+   5. `ZEN-1633` moves the page menu, link and download name rules into the core, then `ZEN-1656` adds the menu, downloads and find on Linux.
+   6. `ZEN-1657` opens pages from other machines.
 
 **Until this phase ends, Linux gets no new rules of its own.** A new rule goes in `zenterm-core`. A rule the Mac already has is ported from the Mac's Swift. `core/ownership.json` names each rule's ticket, core module and old copies, and `bin/check-rule-ownership` holds it: each ticket sets its row to `moved` when its copies are gone.
 
@@ -164,6 +165,8 @@ Reach beta readiness by matching ZenTerm's page workflows on Linux. The first we
 
 - **One server install contract on Linux.** Reuse `zen-server`'s existing `host_app.rs` `app_managed` contract (**verified** in `vendor/zen-server/crates/herdr-core/src/host_app.rs`): Linux `.deb`/AUR packages install `zenterm-server` in `/usr/bin` (or `/usr/lib/zen-term/`) and tarballs install under `~/.local/share/zen-term/`, never `~/.local/bin/`. Extend `serves_from_app()` to recognize those Linux app-managed paths so Mac `Add Machine` and `Update` return `app_managed` instead of shadowing or restarting a Linux desktop's running server. Linux desktop installers clear or warn on any stale `~/.local/bin/zenterm-server`.
 - **Distribution channels.** Ship `x86_64` and `aarch64` tarballs built against an older glibc baseline (Debian 12 or Ubuntu 22.04) with a signed EdDSA updater, plus `.deb` and AUR packages with self-update disabled. Skip Flatpak initially because sandboxing conflicts with host shells, SSH agents, and developer tools.
+- **Media packages are required.** WebKitGTK's web process aborts on a page that plays media when GStreamer has no `autoaudiosink`, and Arch lists `gst-plugins-good` as an optional dependency of `webkitgtk-6.0` (**verified** on `omakase-desk`). The `.deb` and AUR packages list WebKitGTK and the GStreamer packages it needs for sound and video as required, so nobody installs them by hand.
+- **The app starts without WebKitGTK.** `zenterm-linux` links `libwebkitgtk-6.0` directly, so a machine without it cannot start the app at all (**verified** by `ldd`). A tarball cannot install system packages. Load WebKitGTK when the first page opens, so terminals work on any machine, and have the page name the missing packages and the command that installs them.
 - **Public rollout.** Daily builds first, then public beta once web panes pass, then stable once parity has no unexplained gaps.
 
 ### Phase 5: Retire Swift `zen` on Linux (optional)
