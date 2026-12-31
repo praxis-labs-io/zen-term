@@ -91,11 +91,11 @@ pub(super) fn missing_media(missing: &[MediaPlugins], system: LinuxSystem) -> Op
         .zip(packages)
         .map(|(install, packages)| format!("{install} {}", packages.join(" ")));
     let lacking = if command.is_some() {
-        "Pages with sound or video need packages this machine lacks.".to_string()
+        "Pages with sound or video need packages this machine doesn't have.".to_string()
     } else {
         let names: Vec<&str> = sets.iter().map(|set| set.name()).collect();
         format!(
-            "Pages with sound or video need GStreamer's {} plugins, which this machine lacks.",
+            "Pages with sound or video need GStreamer's {} plugins, which this machine doesn't have.",
             names.join(" and ")
         )
     };

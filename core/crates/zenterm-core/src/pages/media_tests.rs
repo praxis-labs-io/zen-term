@@ -44,7 +44,7 @@ fn arch_names_its_packages_and_pacman() {
             LinuxSystem::Arch
         )
         .unwrap(),
-        "Pages with sound or video need packages this machine lacks. Install them with:\n  \
+        "Pages with sound or video need packages this machine doesn't have. Install them with:\n  \
          sudo pacman -S --needed gst-plugins-good gst-libav"
     );
 }
@@ -53,7 +53,7 @@ fn arch_names_its_packages_and_pacman() {
 fn debian_names_its_packages_and_apt() {
     assert_eq!(
         missing_media_notice(&[MediaPlugins::Libav], LinuxSystem::Debian).unwrap(),
-        "Pages with sound or video need packages this machine lacks. Install them with:\n  \
+        "Pages with sound or video need packages this machine doesn't have. Install them with:\n  \
          sudo apt install gstreamer1.0-libav"
     );
 }
@@ -66,8 +66,8 @@ fn a_system_it_does_not_know_names_the_plugins_and_no_command() {
             LinuxSystem::Other
         )
         .unwrap(),
-        "Pages with sound or video need GStreamer's good and libav plugins, which this machine \
-         lacks. Install them with your system's package manager."
+        "Pages with sound or video need GStreamer's good and libav plugins, which this machine doesn't \
+         have. Install them with your system's package manager."
     );
 }
 

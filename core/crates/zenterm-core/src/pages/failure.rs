@@ -26,7 +26,7 @@ pub enum PageFailureKind {
     Other,
 }
 
-/// What a page could not reach: a file or folder it was opened from, or the media plugins this machine lacks.
+/// What a page could not reach: a file or folder it was opened from, or the media plugins this machine doesn't have.
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PageMissing {
@@ -158,7 +158,12 @@ pub fn page_failure_copy(failure: &FailedLoad, platform: Platform) -> PageFailur
             )
         }
         PageFailureKind::Crashed => {
-            let crashed = format!("The page at {site} crashed.");
+            let crashed = match address.and_then(|a| a.host.as_deref()) {
+                Some(host) if !host.is_empty() => {
+                    format!("The page at {} crashed.", unbroken(host))
+                }
+                _ => "The page crashed.".to_string(),
+            };
             let lacking = match &failure.missing {
                 Some(PageMissing::Media { plugins, system }) => missing_media(plugins, *system),
                 _ => None,
@@ -166,14 +171,10 @@ pub fn page_failure_copy(failure: &FailedLoad, platform: Platform) -> PageFailur
             let message = match lacking {
                 None => format!("{crashed} Reload to open it again."),
                 Some(media) => match media.command {
-                    Some(command) => {
-                        let words: Vec<String> = command.split(' ').map(unbroken).collect();
-                        format!(
-                            "{crashed} {} Install them, then reload:\n{}",
-                            media.lacking,
-                            words.join(" ")
-                        )
-                    }
+                    Some(command) => format!(
+                        "{crashed} {} Install them, then reload:\n{command}",
+                        media.lacking
+                    ),
                     None => format!("{crashed} {} Install them, then reload.", media.lacking),
                 },
             };
