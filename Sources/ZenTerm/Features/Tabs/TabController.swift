@@ -8,6 +8,7 @@ import TerminalKit
 import WorktreeKit
 
 import struct ZenTermCore.AgentFacts
+import struct ZenTermCore.GeneralConfig
 import enum ZenTermCore.KeyAction
 import func ZenTermCore.tabName
 
@@ -1358,7 +1359,7 @@ final class TabController: NSObject {
         header.onDrag = { [weak self] in self?.dragDrawer(edge, $0, at: $1) }
         PaneMenu.attach(to: header) { [weak self, weak surface] header in
             PaneMenu.groups(
-                of: header, lead: [PaneMenu.copyPath(surface?.currentDirectory)],
+                of: header, lead: [PaneMenu.copyPath(of: surface)],
                 movePane: { [weak self] in self?.moveDrawerPane(at: edge) })
         }
         let panel = PanelHostView(
@@ -1555,7 +1556,7 @@ final class TabController: NSObject {
     private var noNeighborToasts = ToastThrottle<Direction>()
 
     private static var focusModeChord: String {
-        GeneralConfig.current.keymap.chords(of: .command(.toggleFocusMode)).first?.displayGlyph ?? "Focus Mode"
+        LoadedConfig.current.keymap.chords(of: .command(.toggleFocusMode)).first?.displayGlyph ?? "Focus Mode"
     }
 
     private func toastZoomBlocked(_ verb: String) {

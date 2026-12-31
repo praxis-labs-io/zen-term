@@ -136,7 +136,7 @@ pub fn parse_chord(spec: &str, platform: Platform) -> Option<KeyChord> {
 
 impl Platform {
     // Swift splits by `Character` and trims a zero-width space. Linux reads scalars.
-    pub(super) fn split_once<'a>(
+    pub(crate) fn split_once<'a>(
         self,
         text: &'a str,
         separator: &str,
@@ -148,7 +148,7 @@ impl Platform {
         Some((&text[..at], &text[at + separator.len()..]))
     }
 
-    pub(super) fn trim(self, text: &str) -> &str {
+    pub(crate) fn trim(self, text: &str) -> &str {
         match self {
             Self::Mac => trim_inline_space(text),
             Self::Linux => text.trim(),

@@ -3,12 +3,10 @@
 use super::{
     attention::AgentState,
     brand::{self, Brand},
-    chip, keycap,
+    keycap,
     names::Names,
     sidebar,
-    sidebar_view::NEST_STEP,
     state::Shell,
-    state_mark,
     window::{self, Window},
 };
 use crate::machine_appearance::default_title;
@@ -18,7 +16,7 @@ use zenterm_core::{
     commands::{CommandId as C, RegistryCommand as R, RegistryCommand::Plain as P},
     keymap::{KeyAction, KeyChord, Keymap, Modifiers, SCRATCH_FLOAT_ID},
     theme::{ZEN_INK_NAME, ZEN_PAPER_NAME},
-    tokens::{Border, Height, IconBadgeSize, Modal, Spacing, WindowMetrics},
+    tokens::{Border, Height, Modal, Spacing, WindowMetrics},
 };
 
 // `PaletteOverlay`'s list height on the Mac: its rows and insets fit up to this, and it is this tall when empty.
@@ -85,6 +83,7 @@ enum Category {
     Workspaces,
     Tabs,
     Panes,
+    Pages,
     Tools,
     Window,
     App,
@@ -96,6 +95,7 @@ impl Category {
             Self::Workspaces => "Workspaces",
             Self::Tabs => "Tabs",
             Self::Panes => "Panes",
+            Self::Pages => "Pages",
             Self::Tools => "Tools",
             Self::Window => "Window",
             Self::App => "App",
@@ -106,6 +106,7 @@ impl Category {
             Self::Workspaces => brand::WORKSPACE,
             Self::Tabs => brand::TAB,
             Self::Panes => brand::PANE,
+            Self::Pages => super::page_surface::WEB,
             Self::Tools => brand::TOOL,
             Self::Window => brand::WINDOW,
             Self::App => brand::APP,
@@ -230,6 +231,11 @@ const CATALOG: &[(R, &str, Category)] = {
         (P(C::EqualizeAllPanes), "Equalize All Panes", Panes),
         (P(C::ToggleFocusMode), "Focus Mode", Panes),
         (P(C::ClosePane), "Close Pane", Panes),
+        (P(C::NewPageTab), "New Page in New Tab", Pages),
+        (P(C::NewPageLeft), "New Page Left", Pages),
+        (P(C::NewPageRight), "New Page Right", Pages),
+        (P(C::NewPageUp), "New Page Up", Pages),
+        (P(C::NewPageDown), "New Page Down", Pages),
         (R::ToggleToolFloat, "Scratch", Tools),
         (P(C::FillScreen), "Fill Screen", Window),
         (P(C::ToggleSidebar), "Toggle Sidebar", Window),
@@ -475,7 +481,7 @@ pub struct Session {
     kind: Kind,
     items: Vec<Item>,
     shown: Vec<usize>,
-    selected: usize,
+    pub(super) selected: usize,
     query: String,
 }
 
@@ -570,7 +576,7 @@ pub struct Palette {
     empty: gtk4::Label,
     footer: gtk4::Box,
     rows: RefCell<Vec<gtk4::Button>>,
-    session: RefCell<Option<Session>>,
+    pub(super) session: RefCell<Option<Session>>,
     pointer: std::cell::Cell<Option<(f64, f64)>>,
     rest: std::cell::Cell<Rest>,
 }
@@ -727,7 +733,7 @@ impl Palette {
                 self.list.append(&label)
             }
             let item = &session.items[index];
-            let row = row(ui, item, session.detail(item), at);
+            let row = super::palette_row::row(ui, item, session.detail(item), at);
             if at == session.selected {
                 row.add_css_class("selected")
             }
@@ -801,77 +807,6 @@ pub fn hints(session: &Session) -> Vec<(&'static str, KeyChord)> {
         .and(enter)
         .map(|enter| vec![(session.kind.return_action(), enter)])
         .unwrap_or_default()
-}
-
-// `SelectableRowView`'s detail column on the Mac: it ends past this and yields to the title first.
-const DETAIL_WIDTH: i32 = 220;
-
-fn row(ui: &Rc<Window>, item: &Item, detail: &str, at: usize) -> gtk4::Button {
-    let content = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-    if let Some(icon) = item.icon {
-        let badge = chip::new(IconBadgeSize::Small);
-        chip::show(&badge, IconBadgeSize::Small, icon);
-        badge.set_margin_end(Spacing::S6);
-        content.append(&badge)
-    }
-    let line = gtk4::Box::new(gtk4::Orientation::Horizontal, Spacing::S6);
-    line.set_valign(gtk4::Align::Center);
-    line.set_baseline_child(0);
-    content.set_margin_start(NEST_STEP * item.level.min(sidebar::MAX_INDENT_LEVEL) as i32);
-    let title = gtk4::Label::new(Some(&item.title));
-    if item.level > 0 {
-        title.add_css_class("nested")
-    }
-    title.set_xalign(0.);
-    title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-    title.set_valign(gtk4::Align::Center);
-    line.append(&title);
-    let suffix = item.suffix();
-    if !suffix.is_empty() {
-        let label = gtk4::Label::new(Some(&suffix));
-        label.add_css_class("suffix");
-        label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-        label.set_valign(gtk4::Align::Baseline);
-        line.append(&label);
-    }
-    content.append(&line);
-    let spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-    spacer.set_hexpand(true);
-    content.append(&spacer);
-    if !detail.is_empty() {
-        let label = gtk4::Label::new(Some(detail));
-        label.add_css_class("detail");
-        label.set_xalign(1.);
-        label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-        label.set_margin_start(Spacing::S8);
-        window::fit_width(&label, |_| DETAIL_WIDTH);
-        content.append(&label);
-    }
-    if let Some(chord) = &item.shortcut {
-        let cap = keycap::keycap(chord);
-        cap.set_margin_start(Spacing::S6);
-        content.append(&cap);
-    }
-    if matches!(item.target, Target::Pane(_)) {
-        let (slot, dot) = state_mark::state_mark(ui.spin.clone());
-        slot.set_margin_start(Spacing::S6);
-        state_mark::show_agent(&dot, item.state);
-        content.append(&slot);
-    }
-    let button = window::button(ui, "", &item.title, move |ui| {
-        if let Some(session) = ui.palette.session.borrow_mut().as_mut() {
-            session.selected = at
-        }
-        activate(ui)
-    });
-    button.set_child(Some(&content));
-    button.add_css_class("item");
-    if item.shortcut.is_some() {
-        button.add_css_class("keyed")
-    }
-    button.set_focusable(false);
-    button.set_has_tooltip(false);
-    button
 }
 
 /// Wires the card's search field and backdrop to `ui`.
@@ -989,7 +924,7 @@ pub fn close(ui: &Rc<Window>) {
     ui.grab()
 }
 
-fn activate(ui: &Rc<Window>) {
+pub(super) fn activate(ui: &Rc<Window>) {
     let Some(item) = ui.palette.chosen() else {
         return;
     };
@@ -1230,7 +1165,8 @@ mod tests {
         let mut s = shell();
         let text = "float = title:Lazygit command:lazygit key:ctrl+alt+g icon:git\n\
                     float = title:Top command:btop key:ctrl+alt+t icon:htop";
-        let config = zenterm_core::config::GeneralConfig::parse(text, &s.config, "/home/d").config;
+        let config =
+            zenterm_core::config::parse_config(text, None, Platform::Linux, "/home/d").config;
         s.configure(config, zenterm_core::theme::TerminalTheme::zen_ink());
         let items = commands(&s);
         let entry = |title: &str| items.iter().find(|i| i.title == title).unwrap();
@@ -1267,7 +1203,9 @@ mod tests {
             .iter()
             .copied()
             .filter(|c| {
-                c.linux_parity() == LinuxParity::Shipped && *c != P(C::ToggleCommandPalette)
+                c.linux_parity() == LinuxParity::Shipped
+                    && *c != P(C::ToggleCommandPalette)
+                    && *c != P(C::EditAddress)
             })
             .collect();
         shipped.push(R::ToggleToolFloat);

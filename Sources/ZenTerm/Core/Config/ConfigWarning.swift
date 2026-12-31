@@ -1,7 +1,7 @@
 import ZenTermCore
 
-/// Stores facts, not phrasing: keybind diagnostics are built while `GeneralConfig.current` still holds the old config.
-struct ConfigDiagnostic: Hashable {
+/// Stores facts, not phrasing: keybind problems are built while `LoadedConfig.current` still holds the old config.
+struct ConfigWarning: Hashable {
     enum Scope: Hashable {
         case keybind(KeyAction)
         case setting(key: String)
@@ -15,15 +15,8 @@ struct ConfigDiagnostic: Hashable {
         case menuBind(KeyChord, menuItem: String?)
         case floatMenuKey(KeyChord, menuItem: String?)
         case unusableBind(KeyChord)
-        case invalidValue(got: String, expected: String)
-        case ignoredListItem(got: String, expected: String)
-        case clamped(value: String, to: String)
-        case floatMissingField(String)
-        case floatUnusableKey(String)
-        case floatReservedID(String)
-        case floatFieldInvalid(field: String, got: String, using: String)
-        case floatFieldClamped(field: String, got: String, to: String)
-        case unparseableLine(String)
+        // Worded by the core, because both apps report it.
+        case reported(ProblemWords)
     }
 
     var scope: Scope
@@ -44,11 +37,10 @@ struct ConfigDiagnostic: Hashable {
     }
 
     var title: String {
+        if case .reported(let words) = problem { return words.title }
         switch scope {
         case .keybind(let action): return CommandCatalog.title(for: action)
-        case .setting(let key): return key
-        case .toolFloat(let label): return label
-        case .toolFloatField(_, let label): return label
+        case .setting(let name), .toolFloat(let name), .toolFloatField(_, let name): return name
         case .keybindLine: return "Shortcut"
         }
     }
@@ -58,13 +50,7 @@ struct ConfigDiagnostic: Hashable {
         case .chordTaken: return "\(title) Has No Shortcut"
         case .menuBind, .floatMenuKey: return title
         case .unusableBind: return "\(title) Has an Unusable Shortcut"
-        case .invalidValue: return "\(title) Has an Invalid Value"
-        case .ignoredListItem: return "\(title) Has an Invalid Item"
-        case .clamped: return "\(title) Is Out of Range"
-        case .floatMissingField, .floatUnusableKey, .floatReservedID:
-            return "A Tool Float Was Ignored"
-        case .floatFieldInvalid, .floatFieldClamped: return "\(title) Has an Invalid Setting"
-        case .unparseableLine: return "A Shortcut Line Was Ignored"
+        case .reported(let words): return words.headline
         }
     }
 
@@ -78,25 +64,7 @@ struct ConfigDiagnostic: Hashable {
             return "key:\(chord.configToken) is \(Self.owner(menuItem)) menu shortcut. Ignoring it."
         case .unusableBind(let chord):
             return "\(keybindActionToken)=\(chord.configToken) can't be typed on your keyboard. Ignoring it."
-        case .invalidValue(let got, let expected):
-            return "\(title) = \(got) isn't valid (\(expected)). Using the default."
-        case .ignoredListItem(let got, let expected):
-            return "\(title): \(got) isn't valid (\(expected)). Ignoring it; the rest applies."
-        case .clamped(let value, let to):
-            return "\(title) = \(value) is out of range. Using \(to)."
-        case .floatMissingField(let field):
-            return "\(title) is missing \(field). Ignoring this tool float."
-        case .floatUnusableKey(let key):
-            return "\(title) has an unusable key: \(key). Ignoring this tool float."
-        case .floatReservedID(let id):
-            return "\(title) takes the name \(id), which ZenTerm's built-in Scratch float owns. "
-                + "Rename it. Ignoring this tool float."
-        case .floatFieldInvalid(let field, let got, let using):
-            return "\(title): \(field)\(got) isn't valid. Using \(using)."
-        case .floatFieldClamped(let field, let got, let to):
-            return "\(title): \(field)\(got) is out of range. Using \(to)."
-        case .unparseableLine(let raw):
-            return "Couldn't read this line in your config: `keybind = \(raw)`. Ignoring it."
+        case .reported(let words): return words.message
         }
     }
 
@@ -109,24 +77,7 @@ struct ConfigDiagnostic: Hashable {
             return "\(chord.configToken) → \(menuItem ?? "the menu")"
         case .unusableBind(let chord):
             return "\(chord.configToken) can't be typed"
-        case .invalidValue(let got, _):
-            return "\(got) isn't valid"
-        case .ignoredListItem(let got, _):
-            return "\(got) ignored"
-        case .clamped(let value, let to):
-            return "\(value) → \(to)"
-        case .floatMissingField(let field):
-            return "missing \(field)"
-        case .floatUnusableKey:
-            return "key can't be typed"
-        case .floatReservedID(let id):
-            return "\(id) is reserved"
-        case .floatFieldInvalid(let field, let got, _):
-            return "\(field)\(got) isn't valid"
-        case .floatFieldClamped(let field, let got, let to):
-            return "\(field)\(got) → \(to)"
-        case .unparseableLine:
-            return "couldn't be read"
+        case .reported(let words): return words.detail
         }
     }
 
@@ -137,13 +88,13 @@ struct ConfigDiagnostic: Hashable {
 
     /// Compared as a set: `ConfigWriter` sorts the lines it emits, so any Settings write can reorder them.
     static func announcement(
-        for diagnostics: [ConfigDiagnostic], alreadyAnnounced: [ConfigDiagnostic]
+        for diagnostics: [ConfigWarning], alreadyAnnounced: [ConfigWarning]
     ) -> ToastContent? {
         guard Set(diagnostics) != Set(alreadyAnnounced) else { return nil }
         return toast(for: diagnostics)
     }
 
-    static func toast(for diagnostics: [ConfigDiagnostic]) -> ToastContent? {
+    static func toast(for diagnostics: [ConfigWarning]) -> ToastContent? {
         guard !diagnostics.isEmpty else { return nil }
         if diagnostics.count == 1, let only = diagnostics.first {
             return ToastContent(variant: .warning, title: only.headline, message: only.message)
@@ -151,5 +102,19 @@ struct ConfigDiagnostic: Hashable {
         return ToastContent(
             variant: .warning, title: "\(diagnostics.count) Problems in Your Config",
             message: diagnostics.map(\.summary).joined(separator: "\n\n"), messageLabels: Set(diagnostics.map(\.label)))
+    }
+}
+
+extension ConfigWarning {
+    init(_ diagnostic: ConfigDiagnostic) {
+        let words = diagnostic.words()
+        let scope: Scope =
+            switch diagnostic.problem {
+            case .invalidValue, .ignoredListItem, .clamped: .setting(key: diagnostic.key)
+            case .unparseableKeybind: .keybindLine
+            case .floatDropped, .floatReserved: .toolFloat(label: words.title)
+            case .floatField(let id, let title, _): .toolFloatField(id: id, label: title)
+            }
+        self.init(scope: scope, problem: .reported(words))
     }
 }

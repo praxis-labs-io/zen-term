@@ -3,6 +3,7 @@ import ControlProtocol
 import TerminalKit
 import WorktreeKit
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -10,7 +11,7 @@ import ZenTermTestSupport
 @MainActor
 final class ControlListingTests: WindowTestCase {
     private var originalOverride: (() -> TerminalSurface)?
-    private var originalConfig: GeneralConfig!
+    private var originalConfig: LoadedConfig!
     private var controller: WindowController?
     private var spawned: [RecordingSurface] = []
     private let originalPresence = WindowController.isPresent
@@ -20,13 +21,13 @@ final class ControlListingTests: WindowTestCase {
         try super.setUpWithError()
         WindowController.isPresent = { _ in true }
         originalOverride = TerminalSurfaceFactory.makeOverride
-        originalConfig = GeneralConfig.current
+        originalConfig = LoadedConfig.current
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()
             self?.spawned.append(surface)
             return surface
         }
-        GeneralConfig.setCurrentForTesting(.builtIn)
+        AppConfig.state.config = .builtIn
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-listing-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -38,7 +39,7 @@ final class ControlListingTests: WindowTestCase {
         controller = nil
         spawned = []
         TerminalSurfaceFactory.makeOverride = originalOverride
-        GeneralConfig.setCurrentForTesting(originalConfig)
+        AppConfig.state.config = originalConfig
         WindowController.isPresent = originalPresence
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()

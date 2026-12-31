@@ -20,9 +20,9 @@ final class KeybindConflictTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    private func load(_ text: String) throws -> GeneralConfig {
+    private func load(_ text: String) throws -> LoadedConfig {
         try text.write(to: tempRoot.appendingPathComponent("config"), atomically: true, encoding: .utf8)
-        return ConfigLoader.loadGeneralConfig(configRoot: tempRoot)
+        return ConfigLoader.loadConfig(configRoot: tempRoot)
     }
 
     private func write(_ overrides: KeymapOverrides) throws -> String {
@@ -79,7 +79,7 @@ final class KeybindConflictTests: XCTestCase {
 
         XCTAssertTrue(text.contains("keybind = toggle_command_palette=none"), text)
         XCTAssertTrue(text.contains("keybind = split_vertical=cmd+shift+p"), text)
-        let reloaded = ConfigLoader.loadGeneralConfig(configRoot: tempRoot)
+        let reloaded = ConfigLoader.loadConfig(configRoot: tempRoot)
         XCTAssertEqual(KeymapConflict.all(in: reloaded), [], "and it stops being reported")
     }
 
@@ -91,7 +91,7 @@ final class KeybindConflictTests: XCTestCase {
 
         XCTAssertFalse(text.contains("split_vertical"), text)
         XCTAssertFalse(text.contains("toggle_command_palette"), text)
-        let reloaded = ConfigLoader.loadGeneralConfig(configRoot: tempRoot)
+        let reloaded = ConfigLoader.loadConfig(configRoot: tempRoot)
         XCTAssertEqual(reloaded.keymap[KeyChord(command: true, shift: true, key: "p")], .command(.toggleCommandPalette))
         XCTAssertEqual(reloaded.keymap[KeyChord(command: true, key: "d")], .command(.splitVertical))
         XCTAssertEqual(KeymapConflict.all(in: reloaded), [])
@@ -108,7 +108,7 @@ final class KeybindConflictTests: XCTestCase {
 
         _ = try write(viewer.accepting(overrides: KeymapOverrides(config: config)))
 
-        let reloaded = ConfigLoader.loadGeneralConfig(configRoot: tempRoot)
+        let reloaded = ConfigLoader.loadConfig(configRoot: tempRoot)
         XCTAssertEqual(KeymapConflict.all(in: reloaded).map(\.displaced), [.command(.searchSelection)])
     }
 
@@ -138,7 +138,7 @@ final class KeybindConflictTests: XCTestCase {
 
         XCTAssertTrue(text.contains("keybind = new_tab=cmd+f"), text)
         XCTAssertFalse(text.contains("toggle_zoom"), text)
-        let reloaded = ConfigLoader.loadGeneralConfig(configRoot: tempRoot)
+        let reloaded = ConfigLoader.loadConfig(configRoot: tempRoot)
         XCTAssertEqual(reloaded.keymap[KeyChord(command: true, shift: true, key: "p")], .command(.toggleCommandPalette))
         XCTAssertEqual(reloaded.keymap[KeyChord(command: true, key: "f")], .command(.newTab), "still the user's")
     }
@@ -147,7 +147,7 @@ final class KeybindConflictTests: XCTestCase {
         let config = try load("keybind = split_vertical=cmd+shift+p\n")
         let conflict = try XCTUnwrap(KeymapConflict.all(in: config).first)
 
-        let rowMessage = config.configDiagnostics.first { $0.scope == .keybind(.command(.toggleCommandPalette)) }?
+        let rowMessage = config.diagnostics.first { $0.scope == .keybind(.command(.toggleCommandPalette)) }?
             .message
         XCTAssertEqual(conflict.message, rowMessage)
     }

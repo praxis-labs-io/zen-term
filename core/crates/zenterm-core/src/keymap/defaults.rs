@@ -117,6 +117,7 @@ const LINUX: &[(&str, C)] = &[
     ("alt+shift+[", C::PrevMachine),
     ("alt+shift+]", C::NextMachine),
     ("ctrl+shift+p", C::ToggleCommandPalette),
+    ("ctrl+shift+l", C::EditAddress),
     ("ctrl+shift+o", C::ToggleAgentPicker),
     ("ctrl+shift+a", C::NextWaitingAgent),
     ("ctrl+shift+s", C::ToggleSidebar),
@@ -186,6 +187,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn edit_address_has_its_own_linux_chord_and_keeps_the_macs() {
+        let chord = |spec, platform| parse_chord(spec, platform).unwrap();
+        let edit = KeyAction::Command(C::EditAddress);
+        let linux = default_keymap(Platform::Linux);
+        let bound: Vec<_> = linux
+            .bindings()
+            .filter(|(_, action)| **action == edit)
+            .collect();
+        assert_eq!(bound.len(), 1);
+        let shortcut = chord("ctrl+shift+l", Platform::Linux);
+        assert_eq!(*bound[0].0, shortcut);
+        assert!(!shortcut.collides_with_terminal());
+        let mac = default_keymap(Platform::Mac);
+        let on_mac: Vec<_> = mac
+            .bindings()
+            .filter(|(_, action)| **action == edit)
+            .collect();
+        assert_eq!(on_mac.len(), 1);
+        assert_eq!(*on_mac[0].0, chord("cmd+l", Platform::Mac));
+    }
+
+    #[test]
     fn linux_defaults_follow_the_navigation_grammar_and_never_take_a_terminal_chord() {
         let keymap = default_keymap(Platform::Linux);
         for (chord, _) in keymap.bindings() {
@@ -244,6 +267,7 @@ mod tests {
             ("alt+shift+[", "prev_machine"),
             ("alt+shift+]", "next_machine"),
             ("ctrl+shift+p", "toggle_command_palette"),
+            ("ctrl+shift+l", "edit_address"),
             ("ctrl+shift+o", "toggle_agent_picker"),
             ("ctrl+shift+a", "next_waiting_agent"),
             ("ctrl+shift+s", "toggle_sidebar"),

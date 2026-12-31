@@ -12,7 +12,7 @@ import ZenTermTestSupport
 @Suite(.serialized, .leakChecked, .reducedMotion, .fakeRunner, .scopedAppConfig)
 final class RepoPickerWorktreeRowTests {
     private let git = FakeRunnerScope.current
-    private let originalKeymap = GeneralConfig.current
+    private let originalKeymap = LoadedConfig.current
     private let scratch = FileManager.default.temporaryDirectory
         .appendingPathComponent("zenterm-picker-rows-\(UUID().uuidString)", isDirectory: true)
     private let worktreeRoot: URL
@@ -1756,7 +1756,7 @@ final class RepoPickerWorktreeRowTests {
     private func setKeymap(_ map: Keymap) {
         var overridden = originalKeymap
         overridden.keymap = map
-        GeneralConfig.setCurrentForTesting(overridden)
+        AppConfig.state.config = overridden
     }
 
     private func makeRepoPicker(

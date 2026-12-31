@@ -6,6 +6,8 @@ import ServerKit
 import TabKit
 import TerminalKit
 
+import struct ZenTermCore.GeneralConfig
+
 @MainActor
 final class WindowAttentionCoordinator {
     private unowned let owner: WindowController
@@ -250,7 +252,7 @@ final class WindowAttentionCoordinator {
 
     private func isFromAgent(_ surface: SurfaceID?, _ notification: TerminalNotification) -> Bool {
         guard let surface, agents.live(surface) == nil else { return true }
-        return AgentRoster.agentName(notifying: notification.title, listed: GeneralConfig.current.listedAgents) != nil
+        return AgentRoster.agentName(notifying: notification.title, listed: GeneralConfig.current.agents) != nil
     }
 
     private func notificationKind(
@@ -470,27 +472,12 @@ final class WindowAttentionCoordinator {
         let open: () -> Void
     }
 
-    private enum AttentionCard {
-        case waiting
-        case completed(ToastVariant)
-    }
-
     private func presentAttentionCard(
         _ card: AttentionCard, for id: TabID, address: CardAddress, message: String, surface: SurfaceID?
     ) {
         let title = address.title
-        let titleTail = address.titleTail
-        let content: ToastContent
-        let dismissal: GeneralConfig.ToastDismissal
-        switch card {
-        case .waiting:
-            content = AttentionToasts.waitingCardToast(title: title(), titleTail: titleTail, message: message)
-            dismissal = GeneralConfig.current.attentionToast
-        case .completed(let variant):
-            content = AttentionToasts.completedCardToast(
-                variant, title: title(), titleTail: titleTail, message: message)
-            dismissal = GeneralConfig.current.completionToast
-        }
+        let content = card.toast(title: title(), titleTail: address.titleTail, message: message)
+        let dismissal = card.dismissal(in: GeneralConfig.current)
         noticeSurfaces.updateValue(surface, forKey: id)
         guard dismissal != .off else { return }
         if let old = attentionCards[id] { owner.toasts.dismiss(old) }
@@ -607,7 +594,7 @@ final class WindowAttentionCoordinator {
 
     // Drawers and floats can report a launch before the window can find the surface.
     func programLaunched(_ surface: SurfaceID, _ command: String) {
-        let listed = GeneralConfig.current.listedAgents
+        let listed = GeneralConfig.current.agents
         guard let name = AgentRoster.agentName(launching: command, listed: listed) else { return }
         agents.identify(surface, name: name, source: .launch)
         renderAgents()

@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 
 @testable import ZenTerm
 
@@ -14,6 +15,6 @@ struct SettingsIconStyleItemsTests {
     @Test func appearanceIconStyleOptionsMatchConfigCases() {
         #expect(
             SettingsAppearanceSection.iconStyleOptions
-                == GeneralConfig.IconStyle.allCases.map(\.displayName))
+                == IconStyle.allCases.map(\.displayName))
     }
 }

@@ -1,6 +1,7 @@
 import AppKit
 import AppLog
 import Sparkle
+import ZenTermCore
 
 final class UpdateController: UpdateChecker {
     /// Only a packaged build carries `SUFeedURL`, so the updater stays inert in a `swift run` build.

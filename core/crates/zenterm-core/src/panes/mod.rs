@@ -3,6 +3,9 @@ mod direction;
 mod divider_move;
 mod dropping;
 mod floor;
+mod header_row;
+#[cfg(test)]
+mod header_row_tests;
 mod moving;
 mod node;
 mod ops;
@@ -18,6 +21,7 @@ pub use direction::{Direction, lies_in_direction, nearest_leaf};
 pub use divider_move::ShownSplit;
 pub use dropping::{CENTER_SHARE, DividerBand, PaneDrop};
 pub use floor::PaneFloor;
+pub use header_row::{PaneHeaderRow, PaneHeaderWidths, pane_header_row};
 pub use node::{PaneDiff, PaneNode, PanePoint, PaneRect, PaneSize, SplitAxis, pane_diff};
 pub use ops::{EnclosingSplit, PaneTree};
 pub use placing::PaneSlot;

@@ -22,16 +22,13 @@ final class LayoutFormatTests: XCTestCase {
         XCTAssertEqual(LayoutFormat.parseNumber(" 0.82 ", in: 0...1), 0.82)
     }
 
-    func test_reduceMotion_tokens() {
-        XCTAssertEqual(LayoutFormat.reduceMotionToken(.system), "system")
-        XCTAssertEqual(LayoutFormat.reduceMotionToken(.on), "on")
-        XCTAssertEqual(LayoutFormat.reduceMotionToken(.off), "off")
+    func test_joinArgs_separatesWithASpace() {
+        XCTAssertEqual(LayoutFormat.joinArgs(["-l", "--login"]), "-l --login")
     }
 
-    func test_args_joinSplitRoundTrips() {
-        XCTAssertEqual(LayoutFormat.joinArgs(["-l", "--login"]), "-l --login")
-        XCTAssertEqual(LayoutFormat.splitArgs("  -l   --login "), ["-l", "--login"])
-        XCTAssertEqual(LayoutFormat.splitArgs(""), [])
+    func test_boolToken() {
+        XCTAssertEqual(LayoutFormat.boolToken(true), "true")
+        XCTAssertEqual(LayoutFormat.boolToken(false), "false")
     }
 
     func test_hideToolbarButtons_token_ordersByToolbarPosition() {

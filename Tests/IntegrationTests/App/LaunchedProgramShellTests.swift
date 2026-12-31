@@ -24,7 +24,7 @@ final class LaunchedProgramShellTests: SurfaceHostSuite {
 
     private static let programTimeout = Duration.seconds(30)
 
-    private let originalConfig = GeneralConfig.current
+    private let originalConfig = LoadedConfig.current
     private let scratch: URL
 
     init() throws {
@@ -36,13 +36,13 @@ final class LaunchedProgramShellTests: SurfaceHostSuite {
     isolated deinit {
         for surface in surfaces { dispose(surface) }
         try? FileManager.default.removeItem(at: scratch)
-        GeneralConfig.setCurrentForTesting(originalConfig)
+        AppConfig.state.config = originalConfig
     }
 
     private func useShell(_ shell: String) {
         var config = GeneralConfig.builtIn
         config.shell = shell
-        GeneralConfig.setCurrentForTesting(config)
+        AppConfig.state.general = config
     }
 
     private func runLaunch(

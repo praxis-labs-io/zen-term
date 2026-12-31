@@ -34,31 +34,31 @@ struct FavoriteCommandsTests {
     }
 
     @Test func parsing_keepsTheOrder_andDropsRepeats() {
-        let config = GeneralConfigParser.parse(
-            "favorite-commands = reload_config , ,new_tab,reload_config, toggle_float:gone,\n", fallback: .builtIn)
-        #expect(config.favoriteCommands == [.command(.reloadConfig), .command(.newTab), .toggleFloat("gone")])
-        #expect(config.configDiagnostics.isEmpty, "a tool float that is not there now is kept without a report")
+        let config = LoadedConfig(
+            reading: "favorite-commands = reload_config , ,new_tab,reload_config, toggle_float:gone,\n")
+        #expect(config.general.favoriteCommands == [.command(.reloadConfig), .command(.newTab), .toggleFloat("gone")])
+        #expect(config.diagnostics.isEmpty, "a tool float that is not there now is kept without a report")
     }
 
     @Test func namesThePaletteNeverLists_areReported_andTheRestApply() {
-        let config = GeneralConfigParser.parse(
-            "favorite-commands = new_tab, nonsense, find_next, toggle_float:My_Tool, close_pane\n",
-            fallback: .builtIn)
-        #expect(config.favoriteCommands == [.command(.newTab), .command(.closePane)])
+        let config = LoadedConfig(
+            reading: "favorite-commands = new_tab, nonsense, find_next, toggle_float:My_Tool, close_pane\n")
+        #expect(config.general.favoriteCommands == [.command(.newTab), .command(.closePane)])
         #expect(
-            config.configDiagnostics
-                == ["nonsense", "find_next", "toggle_float:My_Tool"].map {
-                    ConfigDiagnostic(
-                        scope: .setting(key: "favorite-commands"),
-                        problem: .ignoredListItem(got: $0, expected: "an action in the command palette"))
-                })
+            config.diagnostics.map(\.detail)
+                == ["nonsense ignored", "find_next ignored", "toggle_float:My_Tool ignored"])
+    }
+
+    @Test func anAccentedFloat_isOneFavorite_howeverTheLineSpellsIt() {
+        let favorites = FavoriteCommands.listed(in: "toggle_float:caf\u{E9}, toggle_float:cafe\u{301}")
+        #expect(favorites == [.toggleFloat("caf\u{E9}")])
     }
 
     @Test func aSave_keepsAnEditMadeByHand_andWritesTheLineThatCounts() async throws {
         let root = try makeRoot("favorite-commands = new_tab\n")
         defer { try? FileManager.default.removeItem(at: root) }
         ConfigLoader.defaultRootOverrideForTesting = root
-        GeneralConfig.reloadCurrent()
+        LoadedConfig.reloadCurrent()
         let file = root.appendingPathComponent("config")
         try "favorite-commands = new_tab\nfavorite-commands = close_tab, toggle_float:gone\n"
             .write(to: file, atomically: true, encoding: .utf8)
@@ -84,13 +84,11 @@ struct FavoriteCommandsTests {
         let favorites: [KeyAction] = [.command(.newPageTab), Self.lazygit, .selectTab(3)]
         let line = "\(FavoriteCommands.key) = \(FavoriteCommands.configValue(favorites) ?? "")"
 
-        #expect(GeneralConfigParser.parse(line, fallback: .builtIn).favoriteCommands == favorites)
+        #expect(LoadedConfig(reading: line).general.favoriteCommands == favorites)
     }
 
     @Test func everyPaletteCommand_readsBackFromItsActionName() {
-        var config = GeneralConfig.builtIn
-        config.floats = [float("My Probe")]
-        GeneralConfig.setCurrentForTesting(config)
+        AppConfig.state.config.floats = [float("My Probe")]
         let chords = [true, false].flatMap { isOn in
             CommandCatalog.commands(tabCount: 9, workspaceCount: 9, keepAwakeIsOn: isOn, agentsWorking: true)
                 .compactMap(\.chord)
@@ -99,7 +97,7 @@ struct FavoriteCommandsTests {
         for chord in chords {
             let line = "\(FavoriteCommands.key) = \(chord.token())"
             #expect(
-                GeneralConfigParser.parse(line, fallback: .builtIn).favoriteCommands == [chord],
+                LoadedConfig(reading: line).general.favoriteCommands == [chord],
                 "\(chord.token())")
         }
     }
@@ -137,16 +135,16 @@ struct FavoriteCommandsTests {
             edits: FavoriteCommands.renamingFloat("lazygit", to: "git-ui"),
             floatUpserts: [float("Git UI")], floatRemovals: ["lazygit"], configRoot: root)
 
-        let saved = ConfigLoader.loadGeneralConfig(configRoot: root)
+        let saved = ConfigLoader.loadConfig(configRoot: root)
         #expect(saved.floats.map(\.id) == ["git-ui"])
-        #expect(saved.favoriteCommands == [.command(.newTab), .toggleFloat("git-ui"), .command(.closeTab)])
+        #expect(saved.general.favoriteCommands == [.command(.newTab), .toggleFloat("git-ui"), .command(.closeTab)])
     }
 
     @Test func quickEdits_allLand_keepHiddenFavorites_andTheLastRemovalRemovesTheLine() async throws {
         let root = try makeRoot("favorite-commands = toggle_float:gone, new_tab\nfont-size = 15\n")
         defer { try? FileManager.default.removeItem(at: root) }
         ConfigLoader.defaultRootOverrideForTesting = root
-        GeneralConfig.reloadCurrent()
+        LoadedConfig.reloadCurrent()
 
         FavoriteCommands.save(.command(.closeTab), isFavorite: true) { _ in }
         FavoriteCommands.save(.command(.closePane), isFavorite: true) { _ in }
@@ -167,7 +165,7 @@ struct FavoriteCommandsTests {
         ConfigLoader.defaultRootOverrideForTesting = root.appendingPathComponent("config")
         var config = GeneralConfig.builtIn
         config.favoriteCommands = [.command(.newTab)]
-        GeneralConfig.setCurrentForTesting(config)
+        AppConfig.state.general = config
 
         let toasts = await save(.command(.closeTab), isFavorite: true, in: root)
 

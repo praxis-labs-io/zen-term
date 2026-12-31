@@ -1,5 +1,6 @@
 import AppKit
 import TabKit
+import ZenTermCore
 
 struct TabBarItem {
     let id: TabID
@@ -26,7 +27,7 @@ final class TabBarView: NSView, ThemeReapplying {
     static let chipBandInset: CGFloat = (height + ChromeMetrics.footerGap) / 2
 
     // At the top the bar ends at its chips, so the panes' own gutter is the gap below them.
-    var position = GeneralConfig.TabBarPosition.bottom {
+    var position = TabBarPosition.bottom {
         didSet { chipBandCenter?.constant = position == .top ? -TabChip.height / 2 : -Self.chipBandInset }
     }
     private var chipBandCenter: NSLayoutConstraint?

@@ -1,5 +1,6 @@
 import TerminalKit
 import XCTest
+import ZenTermCore
 
 @testable import ZenTerm
 
@@ -27,29 +28,29 @@ final class AccentColorConfigTests: XCTestCase {
 
     func test_hueName_parsesToItsSlot() throws {
         try writeConfig("accent-color = bright-cyan\n")
-        let config = ConfigLoader.loadGeneralConfig()
-        XCTAssertEqual(config.accentColor, .brightCyan)
-        XCTAssertTrue(config.configDiagnostics.isEmpty)
+        let config = ConfigLoader.loadConfig()
+        XCTAssertEqual(config.general.accentColor, .brightCyan)
+        XCTAssertTrue(config.diagnostics.isEmpty)
     }
 
     func test_tokenIsCaseInsensitive() throws {
         try writeConfig("accent-color = Magenta\n")
-        XCTAssertEqual(ConfigLoader.loadGeneralConfig().accentColor, .magenta)
+        XCTAssertEqual(ConfigLoader.loadConfig().general.accentColor, .magenta)
     }
 
     func test_absentKey_leavesTheSlotUnset() throws {
         try writeConfig("font-size = 13\n")
-        XCTAssertNil(ConfigLoader.loadGeneralConfig().accentColor)
+        XCTAssertNil(ConfigLoader.loadConfig().general.accentColor)
     }
 
     func test_unknownToken_fallsBackAndReportsOnTheRow() throws {
         try writeConfig("accent-color = chartreuse\n")
-        let config = ConfigLoader.loadGeneralConfig()
+        let config = ConfigLoader.loadConfig()
 
-        XCTAssertNil(config.accentColor)
+        XCTAssertNil(config.general.accentColor)
         XCTAssertTrue(
-            config.configDiagnostics.contains { $0.scope == .setting(key: "accent-color") },
-            "expected a diagnostic scoped to the accent-color row, got: \(config.configDiagnostics)")
+            config.diagnostics.contains { $0.scope == .setting(key: "accent-color") },
+            "expected a diagnostic scoped to the accent-color row, got: \(config.diagnostics)")
     }
 
     func test_theKeyReachesTheResolvedChromeAccent() throws {

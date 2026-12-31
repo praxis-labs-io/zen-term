@@ -392,7 +392,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         keys.onModifierChange = { [weak self] event in
             for window in self?.windows ?? [] { window.modifiersDidChange(event) }
         }
-        keys.setKeymap(GeneralConfig.current.keymap)
+        keys.setKeymap(LoadedConfig.current.keymap)
     }
 
     private func route(_ chord: KeyAction, in target: (any KeyTarget)?) {
@@ -607,7 +607,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func reportBackendShadow() {
         guard let surface = windows.lazy.compactMap({ $0.anyTerminalSurface }).first else { return }
-        BackendShadow.report(assembled: GeneralConfig.current.keymap, probe: { surface.disposition(of: $0) })
+        BackendShadow.report(assembled: LoadedConfig.current.keymap, probe: { surface.disposition(of: $0) })
     }
 
     // A second instance of the flavor shares its server session, and the first one shows those terminals and

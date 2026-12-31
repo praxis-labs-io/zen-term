@@ -1,3 +1,5 @@
+import ZenTermCore
+
 #if DEBUG
     import Foundation
 

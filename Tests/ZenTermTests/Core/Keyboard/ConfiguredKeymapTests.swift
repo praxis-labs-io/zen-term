@@ -120,19 +120,19 @@ final class ConfiguredKeymapTests: XCTestCase {
         XCTAssertEqual(
             assembled.diagnostics,
             [
-                ConfigDiagnostic(
+                ConfigWarning(
                     scope: .keybind(.command(.scrollToSelection)),
                     problem: .chordTaken(KeyChord(command: true, key: "j"), by: .toggleFloat("x"))),
-                ConfigDiagnostic(
+                ConfigWarning(
                     scope: .keybind(.command(.closePane)),
                     problem: .chordTaken(KeyChord(command: true, key: "w"), by: .command(.toggleFocusMode))),
-                ConfigDiagnostic(
+                ConfigWarning(
                     scope: .keybind(.command(.splitVertical)),
                     problem: .unusableBind(KeyChord(command: true, key: "|"))),
-                ConfigDiagnostic(
+                ConfigWarning(
                     scope: .keybind(.command(.newTab)),
                     problem: .menuBind(KeyChord(command: true, key: "q"), menuItem: "the ⌘Q item")),
-                ConfigDiagnostic(
+                ConfigWarning(
                     scope: .toolFloatField(id: "notes", label: "notes"),
                     problem: .floatMenuKey(KeyChord(command: true, key: "h"), menuItem: "the ⌘H item")),
             ])

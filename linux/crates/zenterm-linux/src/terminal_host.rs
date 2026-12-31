@@ -45,7 +45,7 @@ pub enum HostEvent {
 pub fn surface_config(theme: &TerminalTheme, general: &GeneralConfig) -> SurfaceConfig {
     let color = |rgb: Rgb| [rgb.r, rgb.g, rgb.b];
     SurfaceConfig {
-        font_family: Some(general.font_family.clone()),
+        font_family: Some(general.font_name.clone()),
         font_size: Some(general.font_size),
         background: Some(color(theme.background)),
         foreground: Some(color(theme.foreground)),

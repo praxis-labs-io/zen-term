@@ -12,8 +12,8 @@ struct ShortcutWriterTests {
     private static let splitVerticalDefault = KeyChord(command: true, key: "d")
     private static let paletteDefault = KeyChord(command: true, shift: true, key: "p")
 
-    private func config(_ text: String = "") -> GeneralConfig {
-        GeneralConfigParser.parse(text, fallback: .builtIn)
+    private func config(_ text: String = "") -> LoadedConfig {
+        LoadedConfig(reading: text)
     }
 
     @Test func bind_replacesEveryChordOfTheAction_andNothingElse() throws {
@@ -127,7 +127,7 @@ struct ShortcutWriterTests {
         let title = CommandCatalog.title(for: .command(.newTab))
         #expect(
             results.1 == .failure(.init(message: "\(Self.unused.displayGlyph) is already bound to \(title).")))
-        #expect(GeneralConfig.current.keymap[Self.unused] == .command(.newTab))
+        #expect(LoadedConfig.current.keymap[Self.unused] == .command(.newTab))
     }
 
     @Test func save_reachesTheConfigFile_andResetAllTakesItBackOut() async throws {
@@ -151,7 +151,7 @@ struct ShortcutWriterTests {
     @Test func save_aFailedTake_changesNeitherCommand() async throws {
         let root = try makeRoot(config: "keybind = split_vertical=cmd+d\n")
         defer { try? FileManager.default.removeItem(at: root) }
-        let before = GeneralConfig.current.keymap
+        let before = LoadedConfig.current.keymap
         let file = root.appendingPathComponent("file")
         try Data().write(to: file)
         ConfigLoader.defaultRootOverrideForTesting = file
@@ -168,7 +168,7 @@ struct ShortcutWriterTests {
             return
         }
         #expect(failure.message.hasPrefix("Couldn't write config: "))
-        #expect(GeneralConfig.current.keymap == before)
+        #expect(LoadedConfig.current.keymap == before)
     }
 
     @Test func reset_toADefaultAToolFloatHolds_isRefusedByName() {
@@ -266,7 +266,7 @@ struct ShortcutWriterTests {
 
         #expect(result == .success(nil))
         #expect(try text(in: root) == before.replacingOccurrences(of: "ctrl+u", with: "ctrl+y"))
-        #expect(GeneralConfig.current.keymap[Self.unused] == .toggleFloat("my-tool"))
+        #expect(LoadedConfig.current.keymap[Self.unused] == .toggleFloat("my-tool"))
     }
 
     @Test func save_onAToolFloatThatIsGone_fails_andNeverAddsItBack() async throws {

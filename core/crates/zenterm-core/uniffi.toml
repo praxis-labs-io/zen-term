@@ -1,0 +1,2 @@
+[bindings.swift]
+generate_case_iterable_conformance = true

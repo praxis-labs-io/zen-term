@@ -101,7 +101,12 @@ let package = Package(
         ),
         .target(
             name: "ServerKit",
-            dependencies: ["AppLog", "ControlProtocol", "Digests"],
+            dependencies: [
+                "AppLog",
+                "ControlProtocol",
+                "Digests",
+                .product(name: "ZenTermCore", package: "ZenTermCore"),
+            ],
             swiftSettings: warningsAsErrors
         ),
         .target(
@@ -209,7 +214,10 @@ let package = Package(
         ),
         .testTarget(
             name: "ServerKitTests",
-            dependencies: ["ServerKit", "TerminalKit", "ZenTermTestSupport"],
+            dependencies: [
+                "ServerKit", "TerminalKit", "ZenTermTestSupport",
+                .product(name: "ZenTermCore", package: "ZenTermCore"),
+            ],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
@@ -263,7 +271,8 @@ let package = Package(
             name: "IntegrationTests",
             dependencies: [
                 "ZenTerm", "zen", "AgentSetup", "AppLog", "ControlProtocol", "LayoutKit", "PageKit",
-                "ServerKit", "ServerTestSupport", "TerminalKit", "WorktreeKit", "ZenTermAppTestSupport", "ZenTermTestSupport",
+                "ServerKit", "ServerTestSupport", "TerminalKit", "WorktreeKit", "ZenTermAppTestSupport",
+                "ZenTermTestSupport",
                 .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
             swiftSettings: warningsAsErrors

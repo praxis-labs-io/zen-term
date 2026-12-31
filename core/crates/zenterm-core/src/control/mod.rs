@@ -1,3 +1,4 @@
+mod page_reach;
 mod request;
 mod response;
 mod rules;
@@ -6,6 +7,7 @@ mod wire;
 #[cfg(test)]
 mod tests;
 
+pub use page_reach::{PAGE_COMMANDS, page_reach_refusal};
 pub use request::{
     ControlAddress, ControlArgs, ControlCaller, ControlCommand, ControlRequest,
     ControlRequestRejection, PageNavigation, PageViewport, PaneAddress, PaneArrangement,

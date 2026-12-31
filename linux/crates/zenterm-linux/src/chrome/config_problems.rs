@@ -1,122 +1,14 @@
-// The warning a config with problems gives, in the words of the Mac's `ConfigDiagnostic.swift` and `ToolFloatConfig.swift`.
-
 use super::notify::Notice;
-use zenterm_core::{
-    config::{ConfigDiagnostic, ConfigProblem},
-    tool_float::{DEFAULT_FRACTION, FloatDrop, FloatFieldProblem, FractionField},
-};
+use zenterm_core::config::ConfigDiagnostic;
 
-struct Worded {
-    title: String,
-    headline: String,
-    message: String,
-    detail: String,
-}
-
-fn field(which: FractionField) -> &'static str {
-    match which {
-        FractionField::Width => "width:",
-        FractionField::Height => "height:",
-    }
-}
-
-fn worded(diagnostic: &ConfigDiagnostic) -> Worded {
-    let key = diagnostic.key.clone();
-    let dropped = |title: &str, message: String, detail: String| Worded {
-        title: title.into(),
-        headline: "A Tool Float Was Ignored".into(),
-        message: format!("{title} {message} Ignoring this tool float."),
-        detail,
-    };
-    let missing = |title: &str, field: &str| {
-        dropped(
-            title,
-            format!("is missing {field}."),
-            format!("missing {field}"),
-        )
-    };
-    match &diagnostic.problem {
-        ConfigProblem::InvalidValue { got, expected } => Worded {
-            headline: format!("{key} Has an Invalid Value"),
-            message: format!("{key} = {got} isn't valid ({expected}). Using the default."),
-            detail: format!("{got} isn't valid"),
-            title: key,
-        },
-        ConfigProblem::Clamped { value, to } => Worded {
-            headline: format!("{key} Is Out of Range"),
-            message: format!("{key} = {value} is out of range. Using {to}."),
-            detail: format!("{value} → {to}"),
-            title: key,
-        },
-        ConfigProblem::UnparseableKeybind { line } => Worded {
-            title: "Shortcut".into(),
-            headline: "A Shortcut Line Was Ignored".into(),
-            message: format!(
-                "Couldn't read this line in your config: `keybind = {line}`. Ignoring it."
-            ),
-            detail: "couldn't be read".into(),
-        },
-        ConfigProblem::FloatDropped(FloatDrop::MissingTitle) => missing("a float line", "title:"),
-        ConfigProblem::FloatDropped(FloatDrop::MissingCommand { title, .. }) => {
-            missing(title, "command:")
-        }
-        ConfigProblem::FloatDropped(FloatDrop::MissingKey { title, .. }) => missing(title, "key:"),
-        ConfigProblem::FloatDropped(FloatDrop::UnusableKey { title, key, .. }) => dropped(
-            title,
-            format!("has an unusable key: {key}."),
-            "key can't be typed".into(),
-        ),
-        ConfigProblem::FloatReserved { id, title } => dropped(
-            title,
-            format!("takes the name {id}, which ZenTerm's built-in Scratch float owns. Rename it."),
-            format!("{id} is reserved"),
-        ),
-        ConfigProblem::FloatField { title, problem, .. } => {
-            let (field, got, verdict, tail) = match problem {
-                FloatFieldProblem::OrderNotInteger { got } => {
-                    ("order:", got, "isn't valid", "file order".to_string())
-                }
-                FloatFieldProblem::FractionUnreadable { field: which, got } => (
-                    field(*which),
-                    got,
-                    "isn't valid",
-                    DEFAULT_FRACTION.to_string(),
-                ),
-                FloatFieldProblem::FractionClamped {
-                    field: which,
-                    got,
-                    to,
-                } => (field(*which), got, "is out of range", to.to_string()),
-                FloatFieldProblem::PersistUnknown { got } => {
-                    ("persist:", got, "isn't valid", "none".into())
-                }
-                FloatFieldProblem::ToolbarUnknown { got } => {
-                    ("toolbar:", got, "isn't valid", "true".into())
-                }
-            };
-            let clamped = matches!(problem, FloatFieldProblem::FractionClamped { .. });
-            Worded {
-                title: title.clone(),
-                headline: format!("{title} Has an Invalid Setting"),
-                message: format!("{title}: {field}{got} {verdict}. Using {tail}."),
-                detail: if clamped {
-                    format!("{field}{got} → {tail}")
-                } else {
-                    format!("{field}{got} isn't valid")
-                },
-            }
-        }
-    }
-}
-
-/// The notification for `diagnostics`, as the Mac's `ConfigDiagnostic.toast(for:)` words its toast: one problem by
+/// The notification for `diagnostics`, as the Mac's `ConfigWarning.toast(for:)` words its toast: one problem by
 /// its headline and message, several counted, each by its title and detail.
 pub fn notice(diagnostics: &[ConfigDiagnostic]) -> Option<Notice> {
     let [only] = diagnostics else {
         let summaries: Vec<String> = diagnostics
             .iter()
-            .map(worded)
-            .map(|worded| format!("{}:\n{}", worded.title, worded.detail))
+            .map(ConfigDiagnostic::words)
+            .map(|words| format!("{}:\n{}", words.title, words.detail))
             .collect();
         return (!summaries.is_empty()).then(|| Notice {
             pane: None,
@@ -124,15 +16,15 @@ pub fn notice(diagnostics: &[ConfigDiagnostic]) -> Option<Notice> {
             body: summaries.join("\n\n"),
         });
     };
-    let worded = worded(only);
+    let words = only.words();
     Some(Notice {
         pane: None,
-        summary: worded.headline,
-        body: worded.message,
+        summary: words.headline,
+        body: words.message,
     })
 }
 
-/// Whether `diagnostics` differ from the ones last announced, compared as sets, as `ConfigDiagnostic.announcement`.
+/// Whether `diagnostics` differ from the ones last announced, compared as sets, as `ConfigWarning.announcement`.
 pub fn changed(diagnostics: &[ConfigDiagnostic], announced: &[ConfigDiagnostic]) -> bool {
     let within = |a: &[ConfigDiagnostic], b: &[ConfigDiagnostic]| a.iter().all(|d| b.contains(d));
     !(within(diagnostics, announced) && within(announced, diagnostics))
@@ -141,10 +33,10 @@ pub fn changed(diagnostics: &[ConfigDiagnostic], announced: &[ConfigDiagnostic])
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zenterm_core::config::GeneralConfig;
+    use zenterm_core::{config::parse_config, keymap::Platform};
 
     fn parsed(text: &str) -> Vec<ConfigDiagnostic> {
-        GeneralConfig::parse(text, &GeneralConfig::default(), "/home/d").diagnostics
+        parse_config(text, None, Platform::Linux, "/home/d").diagnostics
     }
 
     #[test]

@@ -2,6 +2,7 @@ import AppKit
 import TabKit
 import TerminalKit
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -9,7 +10,7 @@ import ZenTermTestSupport
 @MainActor
 final class CloseCommandTests: WindowTestCase {
     private var originalOverride: (() -> TerminalSurface)?
-    private var originalConfig: GeneralConfig!
+    private var originalConfig: LoadedConfig!
     private var controller: WindowController?
     private var spawned: [RecordingSurface] = []
     private var root = FileManager.default.temporaryDirectory
@@ -17,7 +18,7 @@ final class CloseCommandTests: WindowTestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         originalOverride = TerminalSurfaceFactory.makeOverride
-        originalConfig = GeneralConfig.current
+        originalConfig = LoadedConfig.current
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()
             self?.spawned.append(surface)
@@ -26,7 +27,7 @@ final class CloseCommandTests: WindowTestCase {
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-close-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        GeneralConfig.setCurrentForTesting(.builtIn)
+        AppConfig.state.config = .builtIn
     }
 
     override func tearDownWithError() throws {
@@ -35,7 +36,7 @@ final class CloseCommandTests: WindowTestCase {
         controller = nil
         spawned = []
         TerminalSurfaceFactory.makeOverride = originalOverride
-        GeneralConfig.setCurrentForTesting(originalConfig)
+        AppConfig.state.config = originalConfig
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()
     }

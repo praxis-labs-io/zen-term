@@ -11,6 +11,7 @@ import TerminalKit
 import WorktreeKit
 
 import enum ZenTermCore.CommandId
+import struct ZenTermCore.GeneralConfig
 import enum ZenTermCore.KeyAction
 import struct ZenTermCore.KeyChord
 
@@ -37,15 +38,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         if let builtToasts { return builtToasts }
         let presenter = ToastPresenter(
             host: container, below: modal?.overlay ?? forms.confirmCard, ceiling: canvasHost.topAnchor,
-            floor: floatArea.bottomAnchor, topInset: Self.toastTopInset,
-            trailingInset: Self.toastTrailingInset, dismissAfter: GeneralConfig.current.toastDuration,
+            floor: floatArea.bottomAnchor, topInset: ChromeMetrics.toastInset,
+            trailingInset: ChromeMetrics.toastInset, dismissAfter: GeneralConfig.current.toastDuration,
             isPresent: { [weak self] in self.map { Self.isPresent($0.window) } ?? true }, clock: Self.clock)
         builtToasts = presenter
         return presenter
     }
-
-    private static let toastTopInset = ChromeMetrics.windowGutter + ChromeMetrics.Spacing.s12
-    private static let toastTrailingInset = ChromeMetrics.windowGutter + ChromeMetrics.Spacing.s12
 
     func showToast(_ content: ToastContent) { toasts.show(content) }
 

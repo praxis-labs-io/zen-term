@@ -1,5 +1,6 @@
 import TabKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm

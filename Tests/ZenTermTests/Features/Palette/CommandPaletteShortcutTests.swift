@@ -93,9 +93,9 @@ struct CommandPaletteShortcutTests {
     }
 
     @Test func everyCommandWithAnAction_offersChangeShortcut_andNothingElseDoes() {
-        var config = GeneralConfig.builtIn
+        var config = LoadedConfig.builtIn
         config.floats = [probe]
-        GeneralConfig.setCurrentForTesting(config)
+        AppConfig.state.config = config
         let capturer = FakeKeybindCapturer()
         let editable: [KeyAction] = [
             .command(.renameTab), .command(.reloadConfig), .command(.increaseFontSize), .command(.decreaseFontSize),

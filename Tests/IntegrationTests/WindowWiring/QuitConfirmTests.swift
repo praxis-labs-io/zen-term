@@ -2,6 +2,7 @@ import AppKit
 import ControlProtocol
 import TerminalKit
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -9,12 +10,12 @@ import ZenTermTestSupport
 @MainActor
 final class QuitConfirmTests: WindowTestCase {
     private var spawned: [RecordingSurface] = []
-    private var originalConfig: GeneralConfig!
+    private var originalConfig: LoadedConfig!
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        originalConfig = GeneralConfig.current
-        GeneralConfig.setCurrentForTesting(.builtIn)
+        originalConfig = LoadedConfig.current
+        AppConfig.state.config = .builtIn
         spawned = []
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()
@@ -25,7 +26,7 @@ final class QuitConfirmTests: WindowTestCase {
 
     override func tearDownWithError() throws {
         TerminalSurfaceFactory.makeOverride = nil
-        GeneralConfig.setCurrentForTesting(originalConfig)
+        AppConfig.state.config = originalConfig
         spawned = []
         try super.tearDownWithError()
     }

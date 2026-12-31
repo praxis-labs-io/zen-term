@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class SettingsFontPreview: NSView, ThemeReapplying {
     private let sample = "zen-term main ❯ ls -la"

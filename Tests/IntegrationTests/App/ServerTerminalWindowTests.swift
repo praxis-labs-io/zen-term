@@ -6,6 +6,7 @@ import ServerKit
 import ServerTestSupport
 import Testing
 import WorktreeKit
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import TerminalKit
@@ -28,7 +29,7 @@ final class ServerTerminalWindowTests {
     private let root: TestServerRoot
     private let server: TerminalServer
     private let probe: ServerConnection
-    private let originalConfig = GeneralConfig.current
+    private let originalConfig = LoadedConfig.current
     private let originalOverride = TerminalSurfaceFactory.makeOverride
     private let viewsDefaults: UserDefaults
     private var delegates: [AppDelegate] = []
@@ -46,7 +47,7 @@ final class ServerTerminalWindowTests {
         try FileManager.default.createDirectory(at: zshConfig, withIntermediateDirectories: true)
         var general = GeneralConfig.builtIn
         general.shell = try zshReadingTestConfig().path
-        GeneralConfig.setCurrentForTesting(general)
+        AppConfig.state.general = general
         TerminalSurfaceFactory.makeOverride = { GhosttySurface() }
         Motion.isReduceMotionEnabled = { true }
         WindowController.clock = ManualClock()
@@ -68,7 +69,7 @@ final class ServerTerminalWindowTests {
             c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         }
         TerminalSurfaceFactory.makeOverride = originalOverride
-        GeneralConfig.setCurrentForTesting(originalConfig)
+        AppConfig.state.config = originalConfig
         AgentNotifier.shared.onActivate = nil
         probe.close()
         for window in NSApplication.shared.windows {

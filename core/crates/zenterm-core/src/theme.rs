@@ -69,6 +69,7 @@ impl Rgba {
 }
 
 /// An ANSI palette slot a theme or the config names as the accent.
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AccentSlot {
     Black,
@@ -150,6 +151,20 @@ impl AccentSlot {
     pub fn color(self, terminal: &TerminalTheme) -> Rgb {
         terminal.palette[self.ansi_index()]
     }
+}
+
+#[cfg_attr(feature = "ffi", uniffi::export)]
+impl AccentSlot {
+    /// The word a config or theme line names this with.
+    pub fn token(&self) -> String {
+        self.name().to_string()
+    }
+}
+
+/// Reads an `accent-color` value from a config or a theme.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn accent_slot(value: &str) -> Option<AccentSlot> {
+    AccentSlot::parse(value)
 }
 
 /// The colors a Ghostty theme file sets.

@@ -1,4 +1,5 @@
 import TerminalKit
+import ZenTermCore
 
 struct AppTheme: Equatable {
     let terminal: TerminalTheme

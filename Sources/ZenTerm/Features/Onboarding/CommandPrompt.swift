@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class CommandPrompt: NSView, ThemeReapplying {
     static var preferredWidth: CGFloat {

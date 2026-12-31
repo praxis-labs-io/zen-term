@@ -129,7 +129,8 @@ pub const DEFAULT_ICON: &str = "square.on.square";
 pub const DEFAULT_FRACTION: f64 = 0.85;
 pub const FRACTION_RANGE: (f64, f64) = (0.2, 1.0);
 
-/// A float Linux can bind: its line and its `key:` as a Linux chord.
+/// A float an app can bind: its line and its `key:` as that app's chord.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq)]
 pub struct KeyedFloat {
     pub float: ConfigFloat,
@@ -229,18 +230,25 @@ impl FloatLine {
         }
     }
 
-    /// Judges the key as a Linux chord. A line dropped for its key reports only that.
-    pub fn keyed(self) -> Result<(KeyedFloat, Vec<FloatFieldProblem>), FloatDrop> {
-        match self {
-            Self::Dropped { problem } => Err(problem),
-            Self::Read { float, problems } => match parse_chord(&float.key, Platform::Linux) {
-                Some(chord) => Ok((KeyedFloat { float, chord }, problems)),
-                None => Err(FloatDrop::UnusableKey {
-                    id: float.id,
-                    title: float.title,
-                    key: float.key,
-                }),
-            },
+    /// Judges the key by the app's chord rules. `composed` is the line's value in Unicode's composed form, since an
+    /// accented key is one character however it is written. A line dropped for its key reports only that.
+    pub fn keyed(
+        self,
+        composed: &str,
+        platform: Platform,
+    ) -> Result<(KeyedFloat, Vec<FloatFieldProblem>), FloatDrop> {
+        let (float, problems) = match self {
+            Self::Dropped { problem } => return Err(problem),
+            Self::Read { float, problems } => (float, problems),
+        };
+        let key = fields(composed).remove("key");
+        match parse_chord(key.as_deref().unwrap_or(&float.key), platform) {
+            Some(chord) => Ok((KeyedFloat { float, chord }, problems)),
+            None => Err(FloatDrop::UnusableKey {
+                id: float.id,
+                title: float.title,
+                key: float.key,
+            }),
         }
     }
 }
@@ -387,26 +395,6 @@ pub fn setting_field(segment: &str, field: &str, value: &str) -> Option<String> 
     })
 }
 
-/// Where a float of each line shows, as indices into `places`: a repeated id keeps only its last line, at that
-/// line's place, and ties in `order` keep line order.
-pub fn display_order(places: &[FloatPlace]) -> Vec<u32> {
-    let mut kept: Vec<usize> = Vec::new();
-    for (index, place) in places.iter().enumerate() {
-        kept.retain(|&earlier| places[earlier].id != place.id);
-        kept.push(index);
-    }
-    kept.sort_by_key(|&index| places[index].order);
-    kept.into_iter().map(|index| index as u32).collect()
-}
-
-/// A float line's id and order, for `display_order`.
-#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FloatPlace {
-    pub id: String,
-    pub order: i64,
-}
-
 /// Reads a `float` line's value; `fallback_order` is its place among the float lines, `home` expands `dir:`.
 #[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn config_float_line(value: String, fallback_order: i64, home: String) -> FloatLine {
@@ -458,12 +446,6 @@ pub fn config_float_defaults() -> ConfigFloatDefaults {
 #[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn config_float_setting_field(segment: String, field: String, value: String) -> Option<String> {
     setting_field(&segment, &field, &value)
-}
-
-/// `display_order` of the floats the lines kept, in line order.
-#[cfg_attr(feature = "ffi", uniffi::export)]
-pub fn config_float_display_order(places: Vec<FloatPlace>) -> Vec<u32> {
-    display_order(&places)
 }
 
 #[cfg(test)]

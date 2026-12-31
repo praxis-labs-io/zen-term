@@ -1,6 +1,7 @@
 import TerminalKit
 import WorktreeKit
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -31,25 +32,25 @@ final class ConfigLoaderTests: XCTestCase {
         XCTAssertEqual(app.terminal.background, Theme.zenInk.background)
     }
 
-    func test_loadGeneralConfig_missingFileYieldsBuiltIn() throws {
+    func test_loadConfig_missingFileYieldsBuiltIn() throws {
         let root = try makeTempDir()
-        XCTAssertEqual(ConfigLoader.loadGeneralConfig(configRoot: root), .builtIn)
+        XCTAssertEqual(ConfigLoader.loadConfig(configRoot: root), .builtIn)
     }
 
-    func test_loadGeneralConfig_parsesPresentFile() throws {
+    func test_loadConfig_parsesPresentFile() throws {
         let root = try makeTempDir()
         try "backdrop-alpha = 0.9\ncursor-style = bar\n"
             .write(to: root.appendingPathComponent("config"), atomically: true, encoding: .utf8)
-        let config = ConfigLoader.loadGeneralConfig(configRoot: root)
-        XCTAssertEqual(config.backdropAlpha, 0.9)
-        XCTAssertEqual(config.cursorStyle, .bar)
+        let config = ConfigLoader.loadConfig(configRoot: root)
+        XCTAssertEqual(config.general.backdropAlpha, 0.9)
+        XCTAssertEqual(config.general.cursorStyle, .bar)
     }
 
-    func test_loadGeneralConfig_unreadableFallsBackWithoutCrashing() throws {
+    func test_loadConfig_unreadableFallsBackWithoutCrashing() throws {
         let root = try makeTempDir()
         try FileManager.default.createDirectory(
             at: root.appendingPathComponent("config"), withIntermediateDirectories: true)
-        XCTAssertEqual(ConfigLoader.loadGeneralConfig(configRoot: root), .builtIn)
+        XCTAssertEqual(ConfigLoader.loadConfig(configRoot: root), .builtIn)
     }
 
     func test_loadAppTheme_appliesConfigFontEvenWithNoThemeFile() throws {

@@ -107,12 +107,12 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
 
     /// Updates in place, since a rebuild would tear down a capture armed in another window.
     private func reloadRows() {
-        keymap = GeneralConfig.current.keymap
+        keymap = LoadedConfig.current.keymap
         refreshRows()
     }
 
     func makeDetailView() -> NSView {
-        keymap = GeneralConfig.current.keymap
+        keymap = LoadedConfig.current.keymap
         renderedRows = []
 
         let rowsStack = NSStackView()
@@ -324,13 +324,13 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
     }
 
     private func hasDiagnostic(_ row: KeybindRow) -> Bool {
-        GeneralConfig.current.configDiagnostics.contains { $0.scope == .keybind(row.action) }
+        LoadedConfig.current.diagnostics.contains { $0.scope == .keybind(row.action) }
     }
 
     private func refresh(_ row: KeybindRow) {
         row.render(currentShortcut: displayedChord(for: row.action)?.displayGlyph ?? "")
         guard row.messageKind != .failure else { return }
-        let diagnostic = GeneralConfig.current.configDiagnostics.first { $0.scope == .keybind(row.action) }
+        let diagnostic = LoadedConfig.current.diagnostics.first { $0.scope == .keybind(row.action) }
         row.showMessage(
             diagnostic?.message, kind: (diagnostic?.isChordConflict ?? false) ? .explanation : .diagnostic)
     }

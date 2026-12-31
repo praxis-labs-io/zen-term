@@ -468,8 +468,8 @@ mod in_the_shell {
     use crate::chrome::state::{Effect, Slot};
     use zenterm_core::{
         commands::CommandId as C,
-        config::{ConfigProblem, GeneralConfig},
-        keymap::{KeyAction, SCRATCH_FLOAT_ID},
+        config::{ConfigProblem, parse_config},
+        keymap::{KeyAction, Platform, SCRATCH_FLOAT_ID},
         layout::LayoutDocument,
         panes::PaneRect,
         theme::TerminalTheme,
@@ -487,7 +487,7 @@ mod in_the_shell {
             },
             "/work".into(),
         );
-        let config = GeneralConfig::parse(text, &s.config, "/home/d").config;
+        let config = parse_config(text, None, Platform::Linux, "/home/d").config;
         s.configure(config, TerminalTheme::zen_ink());
         s
     }
@@ -597,7 +597,7 @@ mod in_the_shell {
                 .all(|k| k.float.id != SCRATCH_FLOAT_ID)
         );
         let text = "float = title:Scratch command:btop key:ctrl+alt+t";
-        let parsed = GeneralConfig::parse(text, &s.config, "/home/d");
+        let parsed = parse_config(text, None, Platform::Linux, "/home/d");
         let reserved = parsed
             .diagnostics
             .iter()

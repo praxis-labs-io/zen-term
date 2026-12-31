@@ -411,7 +411,7 @@ pub fn tab_close(
     close_tab(sc, req, facts, space, tab, &[])
 }
 
-fn tiled(sc: &Scene, at: At, cmd: &str) -> Result<(), ControlError> {
+pub(super) fn tiled(sc: &Scene, at: At, cmd: &str) -> Result<(), ControlError> {
     let page = sc.page(at);
     if page.slot(at.pane).is_some() || page.is_float(at.pane) {
         return Err(error(
@@ -422,14 +422,14 @@ fn tiled(sc: &Scene, at: At, cmd: &str) -> Result<(), ControlError> {
     Ok(())
 }
 
-fn axis(dir: PaneDirection) -> SplitAxis {
+pub(super) fn axis(dir: PaneDirection) -> SplitAxis {
     match dir {
         PaneDirection::Right => SplitAxis::Vertical,
         PaneDirection::Down => SplitAxis::Horizontal,
     }
 }
 
-fn room(sc: &Scene, at: At, split: SplitAxis) -> Result<(), ControlError> {
+pub(super) fn room(sc: &Scene, at: At, split: SplitAxis) -> Result<(), ControlError> {
     if sc.page(at).zoom {
         return Err(error(Code::Refused, "Its tab is in Focus Mode."));
     }

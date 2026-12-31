@@ -6,6 +6,8 @@ import TabKit
 import TerminalKit
 import WorktreeKit
 
+import struct ZenTermCore.GeneralConfig
+
 /// Per window, not per app: a surface is one `NSView` and lives in one view hierarchy.
 final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     private let presentOverlay: (SurfaceFloatOverlay) -> Void

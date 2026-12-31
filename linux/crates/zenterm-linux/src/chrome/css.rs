@@ -152,6 +152,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let (keycap_glyph, search_glyph) = (Icon::lucide_box(Icon::XS), Icon::lucide_box(Icon::MD));
     let (strip_inset, pane_padding) = (Spacing::S8, Spacing::S10);
     let (header_top, header_side) = (strip_inset - border, pane_padding.max(strip_inset) - border);
+    let (page_top, page_side) = (pane_padding.max(strip_inset), pane_padding - border);
     let (rule_width, rule_height, rule) = (
         Border::WIDTH,
         Spacing::S12,
@@ -165,6 +166,9 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let xl = Height::XL;
     let dot_radius = Radius::capsule(f64::from(DOT));
     let chips = chip_rules(theme, config, scope);
+    let page_fill = theme.background.with_alpha(1.0).css();
+    let (address_glyph, title_weight) =
+        (Icon::lucide_box(Icon::XS), TypeRole::Title.weight().css());
     format!(
         r#"
 .{scope} {{background:{shell};{blur}color:{normal};font-size:{body}px;}}
@@ -215,6 +219,17 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .bar .rule {{min-width:{rule_width}px;min-height:{rule_height}px;margin:0 {s4}px;background:{rule};}}
 .{scope} .header, .{scope} .header button, .{scope} .caption {{color:{muted};}}
 .{scope} .header .name {{font-weight:{pane_name};}}
+.{scope} .header .pill {{background:{rest};border-radius:{radius}px;min-height:{xs}px;padding:0 {s6}px;transition:{fill_ease};}}
+.{scope} .header .pill:hover {{background:{hover};}}
+.{scope} .header .pill.editing {{background:{active};box-shadow:inset 0 0 0 {border}px {ring};}}
+.{scope} .header .pill label.address {{color:{faint};}}
+.{scope} .header .pill .glyph {{-gtk-icon-size:{address_glyph}px;color:{subtle};margin-right:{s4}px;}}
+.{scope} .header .pill .badge {{font-size:{caption}px;margin-left:{s6}px;}}
+.{scope} .header .pill entry {{background:none;border:none;box-shadow:none;outline:none;min-height:0;padding:0;font-size:{small}px;color:{normal};}}
+.{scope} .page {{margin:{page_top}px {page_side}px {page_side}px {page_side}px;border-radius:{radius}px;}}
+.{scope} .page-failure {{background:{page_fill};}}
+.{scope} .page-failure .title {{color:{normal};font-size:{title}px;font-weight:{title_weight};}}
+.{scope} .page-failure .message {{color:{muted};font-size:{small}px;}}
 .{scope} .header button:hover {{color:{normal};}}
 .{scope} .divider:hover {{background:{hover};}}
 .{scope} entry {{background:{rest};color:{normal};caret-color:{accent};border-color:{edge};min-height:{sm}px;}}
@@ -306,7 +321,7 @@ fn chip_rules(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> Strin
 }
 
 #[cfg(test)]
-use zenterm_core::config::IconStyle;
+use zenterm_core::{config::IconStyle, keymap::Platform};
 
 #[cfg(test)]
 fn sheets() -> Vec<(ChromeTheme, String)> {
@@ -315,7 +330,7 @@ fn sheets() -> Vec<(ChromeTheme, String)> {
         .iter()
         .map(|palette| {
             let theme = ChromeTheme::derive(palette, None);
-            let css = stylesheet(&theme, &GeneralConfig::default(), "zen");
+            let css = stylesheet(&theme, &GeneralConfig::defaults(Platform::Linux), "zen");
             (theme, css)
         })
         .collect()
@@ -350,13 +365,13 @@ fn a_tooltip_draws_no_shadow_since_gtk_clips_one_to_its_card() {
 #[test]
 fn a_button_eases_its_fill_on_the_fade_tokens_and_snaps_under_reduce_motion() {
     let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
-    let eased = stylesheet(&theme, &GeneralConfig::default(), "zen");
+    let eased = stylesheet(&theme, &GeneralConfig::defaults(Platform::Linux), "zen");
     let fade = Motion::FADE.as_millis();
     let curve = Motion::EASE_OUT_TIMING.css();
     assert!(eased.contains(&format!("transition:background-color {fade}ms {curve};")));
     let still = GeneralConfig {
         reduce_motion: ReduceMotion::On,
-        ..GeneralConfig::default()
+        ..GeneralConfig::defaults(Platform::Linux)
     };
     assert!(stylesheet(&theme, &still, "zen").contains("transition:none;"));
 }
@@ -424,7 +439,7 @@ fn the_shell_takes_the_backdrop_alpha_and_panes_the_background_alpha() {
     let config = GeneralConfig {
         backdrop_alpha: 0.9,
         background_alpha: 0.5,
-        ..GeneralConfig::default()
+        ..GeneralConfig::defaults(Platform::Linux)
     };
     let css = stylesheet(&theme, &config, "zen");
     let shell = theme.frame.with_alpha(0.9).css();
@@ -438,7 +453,7 @@ fn a_float_card_fills_at_full_alpha_since_gtk_cannot_blur_the_panes_under_it() {
     let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_paper(), None);
     let config = GeneralConfig {
         background_alpha: 0.6,
-        ..GeneralConfig::default()
+        ..GeneralConfig::defaults(Platform::Linux)
     };
     let css = stylesheet(&theme, &config, "zen");
     let opaque = theme.background.with_alpha(1.0).css();
@@ -451,7 +466,7 @@ fn only_a_translucent_shell_asks_for_blur_behind_the_window() {
     let blurred = |backdrop_alpha| {
         let config = GeneralConfig {
             backdrop_alpha,
-            ..GeneralConfig::default()
+            ..GeneralConfig::defaults(Platform::Linux)
         };
         stylesheet(&theme, &config, "zen")
             .lines()
@@ -645,7 +660,7 @@ fn the_icon_style_repaints_every_chip_but_a_brand() {
     let sheet = |style| {
         let config = GeneralConfig {
             icon_style: style,
-            ..GeneralConfig::default()
+            ..GeneralConfig::defaults(Platform::Linux)
         };
         stylesheet(&theme, &config, "zen")
     };

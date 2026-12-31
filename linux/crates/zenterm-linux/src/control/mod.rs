@@ -3,6 +3,7 @@
 pub mod floats;
 pub mod handler;
 pub mod ops;
+mod pages;
 pub mod scene;
 pub mod socket;
 #[cfg(test)]

@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 // A process's chip: a small app icon in its brand's colors, or the theme's in its icon style.
 final class IconBadge: NSView, ThemeReapplying {
@@ -37,13 +38,13 @@ final class IconBadge: NSView, ThemeReapplying {
     private let size: Size
     private(set) var process: ProcessIcon
     // Nil follows the configured style; a picker previewing each style sets its own.
-    var style: GeneralConfig.IconStyle?
+    var style: IconStyle?
     private let sheen = NSView()
     private let sheenLayer = CAGradientLayer()
     private lazy var iconWidth = icon.widthAnchor.constraint(equalToConstant: size.imageSide)
     private lazy var iconHeight = icon.heightAnchor.constraint(equalToConstant: size.imageSide)
 
-    init(process: ProcessIcon, size: Size, style: GeneralConfig.IconStyle? = nil) {
+    init(process: ProcessIcon, size: Size, style: IconStyle? = nil) {
         self.size = size
         self.process = process
         self.style = style
@@ -103,7 +104,7 @@ final class IconBadge: NSView, ThemeReapplying {
             .chip, chipFoot: chrome.background.isDark ? ChipSheen.chipFoot : lightFoot)
     }
 
-    private static func paint(_ process: ProcessIcon, style: GeneralConfig.IconStyle) -> Paint {
+    private static func paint(_ process: ProcessIcon, style: IconStyle) -> Paint {
         let look = process.look
         let chrome = Theme.current.chrome
         let raised = chrome.chipRaised.nsColor

@@ -7,9 +7,9 @@ import ZenTermTestSupport
 @MainActor
 struct ConfigApplierMenuBarTests {
     @Test func aMenuBarChangeReachesTheMenuBar_andNoOtherChangeDoes() {
-        var config = GeneralConfig.builtIn
-        config.menuBarWithWindows = false
-        GeneralConfig.setCurrentForTesting(config)
+        var config = LoadedConfig.builtIn
+        config.general.menuBarWithWindows = false
+        AppConfig.state.config = config
         var applied: [Bool] = []
         let applier = ConfigApplier(
             sinks: ConfigApplier.Sinks(

@@ -1,6 +1,7 @@
 import Foundation
 import ServerKit
 import WorktreeKit
+import ZenTermCore
 
 nonisolated enum WorkspacesWriter {
     enum WriteError: Error, LocalizedError {
@@ -145,7 +146,7 @@ nonisolated enum WorkspacesWriter {
         titled title: String, in lines: [String]
     ) -> (start: Int, bodyEnd: Int, nextHeader: Int)? {
         func headerTitle(_ line: String) -> String? {
-            let stripped = ConfigText.stripComment(line).trimmingCharacters(in: .whitespacesAndNewlines)
+            let stripped = configLine(line: line).text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard stripped.hasPrefix("["), stripped.hasSuffix("]") else { return nil }
             return String(stripped.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
         }
@@ -161,7 +162,7 @@ nonisolated enum WorkspacesWriter {
         }
         var bodyEnd = nextHeader
         while bodyEnd > start + 1,
-            ConfigText.stripComment(lines[bodyEnd - 1]).trimmingCharacters(in: .whitespacesAndNewlines)
+            configLine(line: lines[bodyEnd - 1]).text.trimmingCharacters(in: .whitespacesAndNewlines)
                 .isEmpty
         {
             bodyEnd -= 1

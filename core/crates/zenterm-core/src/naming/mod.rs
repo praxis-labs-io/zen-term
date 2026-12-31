@@ -13,7 +13,7 @@ pub use process_arguments::{
     command_name, is_interactive_shell, program_name, script_name, without_version,
 };
 
-use crate::characters::{clusters, find, is_letter_or_number, is_whitespace};
+use crate::characters::{clusters, find, is_letter_or_number, is_whitespace, pieces_where};
 use crate::layout::document::single_line;
 use path_display::{folder_name, last_component};
 
@@ -172,10 +172,15 @@ pub fn running_program(foreground: &ForegroundFacts) -> Option<String> {
     (!name.is_empty() && !is_interactive_shell(std::slice::from_ref(name))).then(|| name.clone())
 }
 
+/// Whether a foreground runs `ssh`, behind which a pane's folder is still its last local one. False at a prompt.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn is_ssh(foreground: &ForegroundFacts) -> bool {
+    running_program(foreground).as_deref() == Some("ssh")
+}
+
 // A pane keeps its last local folder behind `ssh`, so nothing but the title says where it is there.
 fn header_folder(facts: &TerminalFacts, home: Option<String>) -> Option<String> {
-    let program = facts.foreground.as_ref().and_then(running_program);
-    if program.as_deref() == Some("ssh") {
+    if facts.foreground.as_ref().is_some_and(is_ssh) {
         let title = facts.title.as_deref().unwrap_or_default();
         let (user, folder) = prompt_folder(trimmed(title));
         return (user.is_some() && is_path(title, None, "")).then(|| folder.to_string());
@@ -200,28 +205,6 @@ fn tab_title(facts: &TerminalFacts, home: &str) -> String {
     directory
         .and_then(|directory| folder_name(directory, home))
         .unwrap_or_else(|| "shell".into())
-}
-
-fn pieces(text: &str, divides: impl Fn(&str) -> bool) -> impl Iterator<Item = &str> {
-    let mut parts = clusters(text);
-    let mut start = 0;
-    std::iter::from_fn(move || {
-        while start < text.len() {
-            let from = start;
-            let divider = parts.find(|(_, cluster)| divides(cluster));
-            let end = divider.map_or(text.len(), |(at, cluster)| {
-                start = at + cluster.len();
-                at
-            });
-            if divider.is_none() {
-                start = text.len();
-            }
-            if from < end {
-                return Some(&text[from..end]);
-            }
-        }
-        None
-    })
 }
 
 // `CharacterSet.whitespacesAndNewlines` holds the zero-width space, which `char::is_whitespace` does not.
@@ -285,7 +268,7 @@ fn prompt_folder(title: &str) -> (Option<&str>, &str) {
 fn folder_name_of_path(title: &str, facts: &TerminalFacts, home: &str) -> String {
     let (user, folder) = prompt_folder(trimmed(title));
     let path = trimmed(path_start(folder));
-    let last = pieces(path, |cluster| cluster == "/")
+    let last = pieces_where(path, |cluster| cluster == "/")
         .last()
         .unwrap_or(path);
     let at_prompt = facts

@@ -683,19 +683,7 @@ impl PaneHost for LiveHost {
             let inner = inner.clone();
             glib::idle_add_local_once(move || inner.record(id, token, None));
         }
-        if let Some(page) = &terminal.page {
-            let text = format!(
-                "{}\r\n\r\nThis pane shows a web page. ZenTerm for Linux does not draw pages yet.\r\n",
-                page.url
-            );
-            widget.add_tick_callback(move |w, _| {
-                if w.width() < 1 {
-                    return glib::ControlFlow::Continue;
-                }
-                w.feed_output(text.as_bytes());
-                glib::ControlFlow::Break
-            });
-        } else if address.is_none() {
+        if address.is_none() {
             let cwd = terminal.cwd.clone();
             let inner = Rc::downgrade(inner);
             glib::idle_add_local_once(move || {
@@ -705,6 +693,17 @@ impl PaneHost for LiveHost {
             });
         }
         Ok(widget)
+    }
+
+    fn claim_page_token(&self, wanted: Option<i64>, held: Vec<i64>) -> i64 {
+        let mounted = self
+            .0
+            .panes
+            .borrow()
+            .values()
+            .map(|m| m.token)
+            .collect::<Vec<_>>();
+        self.0.tokens.claim(wanted, held.into_iter().chain(mounted))
     }
 
     fn attach_unshown(&self, id: i64, width: i32, height: i32) {
@@ -1276,7 +1275,7 @@ pub fn run(options: Options) -> glib::ExitCode {
         }
         let layout = LayoutDocument {
             workspaces,
-            core: None,
+            core: viewed.core_id(),
         };
         let shell = Shell::load(layout, glib::home_dir().to_string_lossy().into_owned());
         match Window::open_with(app, Box::new(LiveHost(inner.clone())), shell, paths) {

@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 extension Notification.Name {
     static let machinesDidChange = Notification.Name("ZenTerm.machinesDidChange")

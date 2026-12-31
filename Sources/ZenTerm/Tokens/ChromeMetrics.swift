@@ -1,9 +1,11 @@
 import AppKit
+import ZenTermCore
 
 enum ChromeMetrics {
-    static var panelGap: CGFloat { GeneralConfig.current.panelGap }
+    static var panelGap: CGFloat { GeneralConfig.current.paneGap }
     static let windowGutter = Spacing.s8
     static let footerGap = Spacing.s8
+    static let toastInset = windowGutter + Spacing.s12
 
     enum Spacing {
         static let s2: CGFloat = 2

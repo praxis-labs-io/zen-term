@@ -50,16 +50,16 @@ final class PaletteKeyWiringTests: WindowTestCase {
     }
 
     func test_commandK_throughTheKeyInterceptor_opensTheActionsMenu_andEscapeClosesOnlyTheMenu() throws {
-        let originalConfig = GeneralConfig.current
+        let originalConfig = LoadedConfig.current
         let originalOverride = TerminalSurfaceFactory.makeOverride
-        var config = GeneralConfig.builtIn
+        var config = LoadedConfig.builtIn
         config.floats = [
             ToolFloat(
                 id: "probe", order: 1, title: "Probe", icon: "hammer", command: "true", dir: nil,
                 widthFraction: 0.6, heightFraction: 0.6, requiresGitRepo: false, persist: .window,
                 toggle: KeyChord(command: true, control: true, key: "p"))
         ]
-        GeneralConfig.setCurrentForTesting(config)
+        AppConfig.state.config = config
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         let controller = WindowController(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 700),
@@ -67,7 +67,7 @@ final class PaletteKeyWiringTests: WindowTestCase {
         defer {
             controller.windowWillClose(Notification(name: NSWindow.willCloseNotification))
             TerminalSurfaceFactory.makeOverride = originalOverride
-            GeneralConfig.setCurrentForTesting(originalConfig)
+            AppConfig.state.config = originalConfig
         }
         controller.mountAndStart()
         let keys = KeyInterceptor()

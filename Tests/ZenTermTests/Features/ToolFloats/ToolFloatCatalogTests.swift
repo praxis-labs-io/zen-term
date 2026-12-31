@@ -1,4 +1,5 @@
 import XCTest
+import ZenTermCore
 
 @testable import ZenTerm
 
@@ -13,7 +14,7 @@ final class ToolFloatCatalogTests: XCTestCase {
     }
 
     func test_theBuiltInIsNotAConfigFloat() {
-        XCTAssertTrue(GeneralConfig.builtIn.floats.isEmpty)
+        XCTAssertTrue(LoadedConfig.builtIn.floats.isEmpty)
         XCTAssertNotNil(ToolFloatCatalog.byID("scratch"))
     }
 
