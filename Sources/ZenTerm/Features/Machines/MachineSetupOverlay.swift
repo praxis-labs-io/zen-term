@@ -134,6 +134,12 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         if setup?.canStop == true { setup?.cancel() }
     }
 
+    // Reported before the card is gone, so nobody closes what takes its place.
+    override func animateOut(completion: @escaping () -> Void) {
+        super.animateOut(completion: completion)
+        if isAnswering { onClose() }
+    }
+
     override func windowWillTearDown() {
         super.windowWillTearDown()
         if isAnswering { onClose() }

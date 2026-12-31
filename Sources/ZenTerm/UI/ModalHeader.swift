@@ -14,6 +14,7 @@ final class ModalHeader: NSStackView, ThemeReapplying {
         titleLabel.lineBreakMode = .byTruncatingTail
         addArrangedSubview(titleLabel)
         titleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }

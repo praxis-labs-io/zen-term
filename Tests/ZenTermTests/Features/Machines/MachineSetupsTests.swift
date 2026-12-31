@@ -14,15 +14,18 @@ struct MachineSetupsTests {
         private(set) var presented: [MachineSetup] = []
         private(set) var card: MachineSetupOverlay?
         private(set) var closes = 0
+        var isBusy = false
         private var closed: [() -> Void] = []
 
         var host: MachineSetups.Host {
             MachineSetups.Host(
                 present: { [self] setup, closed in
+                    guard !isBusy else { return false }
                     #expect(card == nil, "one card at a time")
                     presented.append(setup)
                     self.closed.append(closed)
                     card = MachineSetupOverlay(answering: setup, onClose: closed)
+                    return true
                 },
                 close: { [self] in
                     closes += 1
@@ -31,9 +34,9 @@ struct MachineSetupsTests {
                 })
         }
 
-        func takeCardDown() {
+        func openSomethingElse() {
+            isBusy = true
             card?.animateOut {}
-            card?.viewDidMoveToWindow()
             card = nil
         }
 
@@ -290,14 +293,16 @@ struct MachineSetupsTests {
     @Test func aCardTheWindowTakesDown_keepsItsPlace_untilTheWindowIsFree() async throws {
         setups.move(to: window.host)
         _ = await add("box", run: 1)
+        let air = await add("air", run: 2)
         let answer = try ask("box")
 
-        window.takeCardDown()
+        window.openSomethingElse()
+        air.cancel()
 
         #expect(answer.result == nil)
         #expect(cli.deadlines.first?.isCancelled == false)
-        #expect(window.presented.count == 1, "it doesn't take the window back at once")
-        #expect(window.closes == 0, "whatever took its place stays")
+        #expect(window.presented.count == 1, "another setup's news doesn't take the window back")
+        window.isBusy = false
         setups.showNext()
         #expect(window.presented.count == 2)
         window.reportClosed(presentation: 0)
@@ -305,6 +310,20 @@ struct MachineSetupsTests {
         #expect(window.presented.count == 2, "the first card's late close says nothing about the second")
         try reply("hunter2")
         #expect(answer.text == "hunter2")
+        end("box", "air")
+    }
+
+    @Test func aQuestionThatEndsAsItsCardLeaves_closesNothingElse() async throws {
+        setups.move(to: window.host)
+        _ = await add("box", run: 1)
+        let hangup = ControlHangup()
+        _ = try ask("box", hangup: hangup)
+
+        window.openSomethingElse()
+        hangup.hangUp()
+        setups.move(to: nil)
+
+        #expect(window.closes == 0, "whatever took the card's place stays")
         end("box")
     }
 
@@ -338,10 +357,10 @@ struct MachineSetupsTests {
         end("box")
     }
 
-    @Test func aSetupThatEndsWithNoWindow_isLetGo_andOneThatFailsCanBeTriedAgain() async throws {
+    @Test func aSetupThatEndsWithNoWindow_keepsItsResult_andOneThatFailsCanBeTriedAgain() async throws {
         let box = await add("box", run: 1)
         let air = await add("air", run: 2)
-        let added = AddedMachine(name: "box", target: "box")
+        let added = AddedMachine(name: "box", target: "box", os: "linux", keepsRunningAfterLogout: false)
         cli.finish("box", .success(added))
         await box.nextChange()
         #expect(box.state == .done(.added(added)))
@@ -349,6 +368,8 @@ struct MachineSetupsTests {
         await air.nextChange()
         #expect(air.state == .failed("air is not answering"))
 
+        #expect(setups.setups.map(\.state) == [box, air].map(\.state), "what box still needs is there to read")
+        setups.release(box)
         #expect(setups.setups.map(ObjectIdentifier.init) == [ObjectIdentifier(air)])
 
         air.start()
@@ -358,6 +379,23 @@ struct MachineSetupsTests {
         try reply("hunter2")
         #expect(answer.text == "hunter2")
         end("air")
+    }
+
+    @Test func aReleasedSetup_leavesTheLine_andItsLaterQuestionsNeverShow() async throws {
+        setups.move(to: window.host)
+        let box = await add("box", run: 1)
+        let air = await add("air", run: 2)
+        _ = try ask("box")
+        _ = try ask("air")
+
+        setups.release(box)
+        #expect(window.presented.last === air)
+        try reply("for air")
+        _ = try ask("box")
+
+        #expect(window.card == nil)
+        #expect(window.presented.count == 2)
+        end("box", "air")
     }
 
     @Test func aCardForASetupStartedElsewhere_namesItsTarget() {
