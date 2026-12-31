@@ -1,0 +1,73 @@
+//! How a web pane reads an address: what typed text names, how an address reads in a header, and which pages are kept.
+
+mod label;
+mod recent;
+#[cfg(test)]
+mod tests;
+mod typed;
+
+pub use label::{AddressBadge, AddressGlyph, AddressLabel, file_label, site_label};
+pub use recent::{keeps_recent_page, recent_page_id};
+pub use typed::{PageFallback, PageFiles, PageRefusal, TypedPage, is_path_shaped, read_typed_page};
+
+use crate::characters::{ends_with, lowercased};
+
+const LOOPBACK_ADDRESSES: [&str; 3] = ["127.0.0.1", "::1", "[::1]"];
+
+fn is_web(scheme: &str) -> bool {
+    ["http", "https"]
+        .iter()
+        .any(|web| scheme.eq_ignore_ascii_case(web))
+}
+
+fn is_file(scheme: &str) -> bool {
+    scheme.eq_ignore_ascii_case("file")
+}
+
+fn is_loopback_host(host: &str) -> bool {
+    let host = lowercased(host);
+    host == "localhost"
+        || ends_with(&host, ".localhost")
+        || host == "0.0.0.0"
+        || LOOPBACK_ADDRESSES.contains(&host.as_str())
+}
+
+/// The parts of an address that WebKit may report another way. `host` and `path` keep their percent encoding.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WebAddress {
+    pub scheme: String,
+    pub host: Option<String>,
+    pub port: Option<i64>,
+    pub path: String,
+}
+
+/// `address` as WebKit reports it: its scheme and host in lower case, without the scheme's own port, and `/` for an empty
+/// path. None for an address that is not http or https, which WebKit reports as it is.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn webkit_form(address: WebAddress) -> Option<WebAddress> {
+    let scheme = lowercased(&address.scheme);
+    let own_port = match scheme.as_str() {
+        "http" => 80,
+        "https" => 443,
+        _ => return None,
+    };
+    Some(WebAddress {
+        scheme,
+        host: address.host.map(|host| lowercased(&host)),
+        port: address.port.filter(|port| *port != own_port),
+        path: if address.path.is_empty() {
+            "/".into()
+        } else {
+            address.path
+        },
+    })
+}
+
+/// Whether an address is http or https to the machine it is opened on. Such a page may use `window.zen.send`, and one on
+/// another machine loads through a forward. `scheme` and `host` are what the app's URL parser reads in the address, never
+/// text cut from it.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn is_loopback_page(scheme: &str, host: &str) -> bool {
+    is_web(scheme) && is_loopback_host(host)
+}

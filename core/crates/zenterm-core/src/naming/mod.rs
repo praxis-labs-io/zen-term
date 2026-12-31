@@ -8,6 +8,7 @@ mod tests;
 
 pub use agent_task::{is_working_title, reported_task};
 pub use path_display::abbreviating_home;
+pub(crate) use path_display::expanding_home;
 pub use process_arguments::{
     command_name, is_interactive_shell, program_name, script_name, without_version,
 };
