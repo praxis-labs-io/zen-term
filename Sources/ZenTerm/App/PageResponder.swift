@@ -88,10 +88,10 @@ struct PageResponder {
                 let targetFolder = place.window.controller(place.tab)?.sessionCWD
                 let callerFolder = request.caller?.cwd.map { URL(fileURLWithPath: $0, isDirectory: true) }
                 let folder = local ? callerFolder ?? targetFolder : targetFolder
-                let url = try PageAddress.url(from: address, folder: folder, local: local, requiringFile: true)
+                let url = try TypedAddress.url(from: address, folder: folder, local: local, requiringFile: true)
                 page.load(PageAgentNavigation(url: url))
             } catch {
-                return reply(.failure(ControlError(.badRequest, error.message)))
+                return reply(.failure(ControlError(.badRequest, error.message())))
             }
         case (nil, .back?), (nil, .forward?):
             let back = request.args.navigation == .back

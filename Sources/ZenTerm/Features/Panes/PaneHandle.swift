@@ -46,7 +46,8 @@ extension PageSurface {
 
     func load(_ launch: PageLaunch, in folder: URL?) {
         viewport = nil
-        guard let url = try? PageAddress.url(from: launch.address, folder: folder, local: tunnel == nil) else { return }
+        let url = try? TypedAddress.url(from: launch.address, folder: folder, local: tunnel == nil)
+        guard let url else { return }
         load(PageAgentNavigation(url: url))
     }
 }

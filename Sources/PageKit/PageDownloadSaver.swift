@@ -81,7 +81,7 @@ final class PageDownloadSaver {
 
     // The person chose this download in the page's menu, so nothing asks again.
     func save(_ request: URLRequest, in webView: WKWebView) {
-        guard let url = request.url, let tunnel = page?.tunnel, PageAddress.isLoopback(url) else {
+        guard let url = request.url, let tunnel = page?.tunnel, url.isLoopback else {
             return start(request, in: webView)
         }
         Task { [weak self, weak webView] in

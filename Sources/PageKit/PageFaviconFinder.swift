@@ -35,7 +35,7 @@ final class PageFaviconFinder {
                 isCurrent: { [weak page] in page?.faviconSite == site && page?.hasEnded == false },
                 resolve: { [weak page] url in
                     guard let page, !page.hasEnded, page.faviconSite == site else { return nil }
-                    guard let tunnel = page.tunnel, PageAddress.isLoopback(url), !tunnel.carries(url) else {
+                    guard let tunnel = page.tunnel, url.isLoopback, !tunnel.carries(url) else {
                         return url
                     }
                     guard let forwarded = try? await tunnel.open(url), tunnel.carries(forwarded) else { return nil }

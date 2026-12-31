@@ -39,7 +39,7 @@ struct PageMenuState {
     }
 
     private func reachesBrowser(_ url: URL) -> Bool {
-        !isOnAnotherMachine || !(url.isFileURL || PageAddress.isLoopback(url))
+        !isOnAnotherMachine || !(url.isFileURL || url.isLoopback)
     }
 
     private static func isWeb(_ url: URL) -> Bool { ["http", "https"].contains(url.scheme?.lowercased()) }

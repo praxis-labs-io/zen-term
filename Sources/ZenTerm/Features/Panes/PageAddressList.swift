@@ -2,6 +2,7 @@ import AppKit
 import ControlProtocol
 import PageKit
 import TerminalKit
+import ZenTermCore
 
 // What a page's address list holds: the pane's own history, the pages open in other tabs and workspaces, then the
 // pages shown before in any pane.
@@ -77,7 +78,7 @@ struct PageAddressList: Equatable {
                 let machineName = page.machine.flatMap { MachineNames.listed($0) }
                 guard !listed.contains(page.id), page.machine == nil || machineName != nil else { return nil }
                 let leavesPane = page.machine != machine
-                let needsMachine = leavesPane || page.file != nil || PageAddress.isLoopback(page.address)
+                let needsMachine = leavesPane || page.file != nil || page.address.isLoopback
                 let offline = needsMachine ? page.machine.flatMap { MachineNames.offlineState($0) } : nil
                 let site = PageFavicons.site(of: page.address, showing: page.file, on: page.machine)
                 let content = PaneCanvasController.pageHeaderContent(
@@ -100,10 +101,10 @@ struct PageAddressList: Equatable {
         let suggestions = rows().map { row in
             picks.append(row.pick)
             let name = Self.name(of: row)
-            let address = row.content.address ?? HeaderAddress(full: "")
+            let address = row.content.address ?? AddressLabel()
             return FieldSuggestions.Suggestion(
                 id: picks.count - 1, text: [name, address.full].joined(separator: " "),
-                row: Self.content(of: row, named: name, at: address), searchAliases: [address.shown],
+                row: Self.content(of: row, named: name, at: address), searchAliases: [address.shown()],
                 trailingSymbol: row.leavesPane ? "arrow.right" : nil, returnHint: row.hint)
         }
         guard !suggestions.isEmpty else { return }
@@ -123,9 +124,9 @@ struct PageAddressList: Equatable {
         isPlaceholder(row.content.name) ? "" : row.content.name
     }
 
-    private static func content(of row: Row, named name: String, at address: HeaderAddress) -> ListRow.Content {
+    private static func content(of row: Row, named name: String, at address: AddressLabel) -> ListRow.Content {
         let title = name.isEmpty ? address.name : name
-        let place = address.badge == .temporary ? DisplayName.singleLine(address.full) : address.shown
+        let place = address.badge == .temporary ? DisplayName.singleLine(address.full) : address.shown()
         return ListRow.Content(
             title: title, subtitle: place == title ? nil : place,
             subtitleTruncation: row.isFile ? .byTruncatingMiddle : .byTruncatingTail,

@@ -1,6 +1,7 @@
 import ControlProtocol
 import Foundation
 import WebKit
+import ZenTermCore
 
 // Validates and parses messages posted from a page through `window.zen.send(value)`.
 enum PageBridgeMessage {
@@ -30,8 +31,7 @@ enum PageBridgeMessage {
         isServed: (URL) -> Bool
     ) -> Bool {
         guard isMainFrame else { return false }
-        let scheme = originProtocol.lowercased()
-        if (scheme == "http" || scheme == "https") && PageAddress.isLoopback(originHost) { return true }
+        if isLoopbackPage(scheme: originProtocol, host: originHost) { return true }
         if let requestURL, isServed(requestURL) { return true }
         return false
     }

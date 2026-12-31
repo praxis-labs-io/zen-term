@@ -8,7 +8,7 @@ struct DragTooltip: Equatable {
 
     // What the header shows after the name: a terminal's path, or a page's address less the part that is its name.
     static func detail(of content: PaneHeader.Content, after title: String) -> String? {
-        let shown = content.address.map { $0.name == title ? $0.folder + $0.detail : $0.shown } ?? content.path
+        let shown = content.address.map { $0.name == title ? $0.folder + $0.detail : $0.shown() } ?? content.path
         return shown.flatMap { $0.isEmpty ? nil : $0 }
     }
 

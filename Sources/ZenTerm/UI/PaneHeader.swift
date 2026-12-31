@@ -8,7 +8,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         var process: ProcessIcon
         var name: String
         var path: String?
-        var address: HeaderAddress?
+        var address: AddressLabel?
     }
 
     enum Control {
@@ -511,7 +511,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             shownName, font: Self.nameFont, ink: ink, truncation: .byTruncatingTail)
         applyTitleShown()
         addressBox.glyphSymbol = content.address?.glyph?.symbol
-        addressBox.badgeWord = content.address?.badge?.rawValue
+        addressBox.badgeWord = content.address?.badge?.word()
         if let readout = shownReadout {
             pathField.isHidden = false
             pathField.attributedStringValue = Self.text(
@@ -529,7 +529,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
     }
 
     // The name is what the eye lands on: a site's host or a file's name, between its quieter folder and path.
-    private func shownAddress(_ address: HeaderAddress) -> NSAttributedString {
+    private func shownAddress(_ address: AddressLabel) -> NSAttributedString {
         let font = Self.pathFont
         let room =
             pathField.cell?.titleRect(forBounds: NSRect(x: 0, y: 0, width: addressBox.textRoom, height: 0)).width
@@ -584,7 +584,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     // A path truncates before the name, a web address after it, and a page title too narrow to read hides.
     override func updateConstraints() {
-        let wholeAddress = content.address?.shown
+        let wholeAddress = content.address?.shown()
         addressWant.constant = addressBox.width(showing: wholeAddress.map { Self.cellWidth(of: $0) } ?? 0)
         let hasTitle = !isFinding && !shownName.isEmpty
         let available = controls.filter { !unavailableControls.contains($0) }
@@ -596,7 +596,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
                 controls: Self.controlsWidth(available.count),
                 addressAhead: content.address.map { address in
                     addressBox.width(
-                        showing: Self.cellWidth(of: address.fitted(within: 0) { Self.cellWidth(of: $0) }.shown))
+                        showing: Self.cellWidth(of: address.fitted(within: 0) { Self.cellWidth(of: $0) }.shown()))
                 }))
         if row.collapsesControls != isCollapsed {
             isCollapsed = row.collapsesControls

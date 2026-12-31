@@ -8,9 +8,9 @@ nonisolated enum HomeFolder {
         abbreviatingHome(path: path, home: spelled(home, in: path))
     }
 
-    // The core compares scalars, and a path can spell an accent in the home folder's name in two.
-    private static func spelled(_ home: String, in path: String) -> String {
-        path.hasPrefix(home) ? String(path.prefix(home.count)) : home
+    // The core compares scalars, and a path can spell an accent in a folder's name in two.
+    static func spelled(_ folder: String, in path: String) -> String {
+        path.hasPrefix(folder) ? String(path.prefix(folder.count)) : folder
     }
 
     static func expanding(_ path: String) -> String {
