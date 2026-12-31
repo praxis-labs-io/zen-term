@@ -669,6 +669,9 @@ final class GhosttySurface: NSObject, TerminalSurface {
                     total: Int(bar.total), offset: Int(bar.offset), viewport: Int(bar.len),
                     resized: bar.resized))
             return true
+        case GHOSTTY_ACTION_CURSOR_MOVED:
+            hostView.cursorDrawn(action.action.cursor_moved)
+            return true
         case GHOSTTY_ACTION_START_SEARCH:
             let needle = action.action.start_search.needle.map { String(cString: $0) } ?? ""
             delegate?.surface(self, wantsSearchWithNeedle: needle)

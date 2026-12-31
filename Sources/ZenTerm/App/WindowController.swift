@@ -29,6 +29,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private static var nextWindowID = 1
 
     private let container = NSView()
+    private var cursorTrail: CursorTrailTracker?
     private let canvasHost = NSView()
     private let tint = NSView()
     // Built on first use so the stack mounts above the canvas; not `lazy`, so re-insetting can't construct one.
@@ -541,6 +542,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         container.autoresizingMask = [.width, .height]
         container.wantsLayer = true
         content.addSubview(container)
+        if CursorTrailTracker.isEnabled { cursorTrail = CursorTrailTracker(window: window, content: content) }
 
         tabBar.translatesAutoresizingMaskIntoConstraints = false
         dock.translatesAutoresizingMaskIntoConstraints = false

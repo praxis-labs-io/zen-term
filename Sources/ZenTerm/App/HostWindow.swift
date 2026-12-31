@@ -142,8 +142,15 @@ final class HostWindow: NSWindow {
     }
 
     var onPress: (() -> Void)?
+    var onFocusChange: (() -> Void)?
     let paneFlights = PaneFlights()
     private var paneFlightInput = PaneFlightInput()
+
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        let took = super.makeFirstResponder(responder)
+        if took { onFocusChange?() }
+        return took
+    }
 
     override func sendEvent(_ event: NSEvent) {
         guard !paneFlightInput.blocks(event, settle: { paneFlights.settlePointer(at: event.locationInWindow) })

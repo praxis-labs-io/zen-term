@@ -48,6 +48,21 @@ final class GhosttyHostView: NSView {
         canvas.frame = frame
         CATransaction.commit()
     }
+
+    // In pixels from the drawing's top left, as the renderer reports it.
+    private(set) var cursorPixels: (rect: CGRect, color: TerminalColor)?
+    var onCursorMove: (() -> Void)?
+
+    func cursorDrawn(_ cursor: ghostty_action_cursor_moved_s) {
+        cursorPixels = (
+            CGRect(
+                x: CGFloat(cursor.x), y: CGFloat(cursor.y), width: CGFloat(cursor.width),
+                height: CGFloat(cursor.height)),
+            TerminalColor(red: cursor.r, green: cursor.g, blue: cursor.b)
+        )
+        onCursorMove?()
+    }
+
     var visibility: SurfaceVisibility?
     var surfacePtr: ghostty_surface_t?
 

@@ -77,7 +77,7 @@ enum ConfigLoader {
         do {
             let text = try String(contentsOf: configURL, encoding: .utf8)
             var config = GeneralConfigParser.parse(text, fallback: .builtIn)
-            config.cursorShader = resolveShader(config.cursorShader)
+            config.cursorShader = CursorTrailTracker.isEnabled ? nil : resolveShader(config.cursorShader)
             return config
         } catch {
             Log.warning(
