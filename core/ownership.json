@@ -310,7 +310,8 @@
           "LayoutSyncSlot"
         ],
         "Sources/ZenTerm/Core/Server/LayoutDocument+App.swift": [
-          "limitingPageSessionStateBytes"
+          "limitingPageSessionStateBytes",
+          "takingPageSessionStates"
         ]
       },
       "linux": {
@@ -392,12 +393,27 @@
     },
     {
       "ticket": "ZEN-1654",
-      "rule": "What a page that failed to load says, and the key of the store a page keeps its site data in",
+      "rule": "What a page that failed to load says, the key of the store a page keeps its site data in, and which shorter form of an address fits its room",
       "core": "pages",
       "state": "moved",
       "mac": {
         "Sources/ZenTerm/Features/Panes/PageFailureCopy.swift": [
           "PageFailureCopy"
+        ],
+        "Sources/ZenTerm/Features/Panes/AddressLabel+Page.swift": [
+          "fitted"
+        ]
+      },
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1654",
+      "rule": "How a pane header's row spends its width: when the title truncates, when it hides, and when every control but close drops out",
+      "core": "panes",
+      "state": "moved",
+      "mac": {
+        "Sources/ZenTerm/UI/PaneHeaderRow.swift": [
+          "PaneHeaderRow"
         ]
       },
       "linux": {}

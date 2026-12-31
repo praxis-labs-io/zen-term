@@ -646,3 +646,41 @@ fn an_agents_key_counts_its_id_in_bytes() {
         Some("zen.agent-page-store:2:é:local")
     );
 }
+
+#[test]
+fn a_path_too_long_for_its_room_keeps_its_first_folder_and_name_and_as_many_folders_before_the_name_as_fit()
+ {
+    let fitted = |path: &str, within: f64| {
+        let label = file(path);
+        let widths = std::iter::once(label.clone())
+            .chain(label.shorter())
+            .map(|form| form.shown().chars().count() as f64)
+            .collect();
+        label.fitted(within, widths).shown()
+    };
+    let long = "/Applications/ZenTerm.app/Contents/Resources/docs/index.html";
+    assert_eq!(fitted(long, 100.), long);
+    assert_eq!(fitted(long, 35.), "/Applications/…/docs/index.html");
+    assert_eq!(
+        fitted(long, 41.),
+        "/Applications/…/Resources/docs/index.html"
+    );
+    assert_eq!(fitted(long, 15.), "/…/index.html");
+    assert_eq!(fitted(long, 4.), "index.html");
+    assert_eq!(
+        fitted("/Applications/LongFolder/index.html", 27.),
+        "/Applications/…/index.html"
+    );
+    assert_eq!(fitted("/Applications/index.html", 15.), "/…/index.html");
+}
+
+#[test]
+fn a_site_too_long_for_its_room_keeps_its_whole_address_for_the_view_to_cut() {
+    let site = site_label(
+        "https://example.com/a/very/long/path",
+        "https",
+        Some("example.com".into()),
+        None,
+    );
+    assert_eq!(site.fitted(4., vec![30.]), site);
+}
