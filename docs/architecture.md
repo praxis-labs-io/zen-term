@@ -1677,9 +1677,11 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   shows them, one `MachineSetupOverlay(answering:)` at a time. `move(to:)` hands the open question to
   another window, or to none, and the run carries on. A host whose window is busy refuses the card, and
   calls `showNext` once it is free. That card names its target, closes when its question is answered,
-  and leaves the setup running when it leaves its window. Its Cancel ends only its own setup. An ended
-  setup stays held until its caller calls `release`: `start` retries one that failed or was cancelled,
-  and a finished add keeps what its machine still needs.
+  and leaves the setup running when it leaves its window. Its Cancel reaches only its own setup: it stops
+  a login or an add's connect, and turns down an install offer. While an install runs, Cancel only
+  declines ssh's question, and the install carries on. An ended setup stays held until its caller calls
+  `release`: `start` retries one that failed or was cancelled, and a finished add keeps what its machine
+  still needs.
 - **A retired setting gets one toast, at the first launch whose config still holds it.**
   `RetiredSettingNotice` reads the config off-main and shows its toast in the key terminal
   window, else the frontmost one, once the launch windows are open, or in the next window to open
