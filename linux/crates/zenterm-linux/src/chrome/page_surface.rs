@@ -390,27 +390,41 @@ impl PageSurface {
             }
             _ => "The page's web process crashed.",
         };
+        let failed = FailedLoad {
+            address: address.as_deref().and_then(failed_address),
+            kind: Some(PageFailureKind::Crashed),
+            message: error.to_string(),
+            missing: None,
+        };
+        self.cover(failed, error.to_string(), false);
         let load = self.loads.get();
         let weak = Rc::downgrade(self);
         crate::media_plugins::when_checked(move |lacking| {
             let Some(page) = weak.upgrade().filter(|page| page.loads.get() == load) else {
                 return;
             };
-            let missing = lacking
-                .as_ref()
-                .filter(|plugins| !plugins.is_empty())
-                .map(|plugins| PageMissing::Media {
+            if let Some(plugins) = lacking.as_ref().filter(|plugins| !plugins.is_empty()) {
+                page.name_missing(PageMissing::Media {
                     plugins: plugins.clone(),
                     system: crate::media_plugins::system(),
-                });
-            let failed = FailedLoad {
-                address: address.as_deref().and_then(failed_address),
-                kind: Some(PageFailureKind::Crashed),
-                message: error.to_string(),
-                missing,
-            };
-            page.cover(failed, error.to_string(), false)
+                })
+            }
         });
+    }
+
+    // GStreamer may answer after the crash shows, so the missing plugins join the words already on the cover.
+    fn name_missing(&self, missing: PageMissing) {
+        let mut failure = self.failure.borrow_mut();
+        let Some(failure) = failure
+            .as_mut()
+            .filter(|failure| failure.load.kind == Some(PageFailureKind::Crashed))
+        else {
+            return;
+        };
+        failure.load.missing = Some(missing);
+        let copy = page_failure_copy(&failure.load, Platform::Linux);
+        self.title.set_text(&copy.title);
+        self.message.set_text(&copy.message);
     }
 
     fn cover(self: &Rc<Self>, failed: FailedLoad, error: String, covers_committed: bool) {
