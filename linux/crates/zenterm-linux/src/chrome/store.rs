@@ -6,7 +6,8 @@ use std::{
     path::{Path, PathBuf},
 };
 use zenterm_core::{
-    config::{ConfigDiagnostic, GeneralConfig},
+    config::{ConfigDiagnostic, GeneralConfig, parse_config},
+    keymap::Platform,
     layout::{LayoutDocument, merge_layouts},
     theme::{TerminalTheme, ZEN_INK_NAME},
     xdg::XdgPaths,
@@ -43,12 +44,11 @@ pub fn settings(
         result => result?,
     };
     let home = gtk4::glib::home_dir();
-    let parsed = GeneralConfig::parse(&text, &GeneralConfig::default(), &home.to_string_lossy());
+    let parsed = parse_config(&text, None, Platform::Linux, &home.to_string_lossy());
     for diagnostic in &parsed.diagnostics {
         eprintln!("config: {diagnostic:?}");
     }
-    let config = parsed.config;
-    let name = config.theme.as_deref().unwrap_or(ZEN_INK_NAME);
+    let name = parsed.config.theme_name.as_deref().unwrap_or(ZEN_INK_NAME);
     let theme = match TerminalTheme::embedded(name) {
         Some(theme) => theme,
         None => {
@@ -68,7 +68,7 @@ pub fn settings(
             }
         }
     };
-    Ok((config, theme, parsed.diagnostics))
+    Ok((parsed.config, theme, parsed.diagnostics))
 }
 
 pub fn empty() -> LayoutDocument {

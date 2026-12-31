@@ -129,7 +129,7 @@ pub const DEFAULT_ICON: &str = "square.on.square";
 pub const DEFAULT_FRACTION: f64 = 0.85;
 pub const FRACTION_RANGE: (f64, f64) = (0.2, 1.0);
 
-/// A float Linux can bind: its line and its `key:` as a Linux chord.
+/// A float an app can bind: its line and its `key:` as that app's chord.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KeyedFloat {
     pub float: ConfigFloat,
@@ -229,18 +229,25 @@ impl FloatLine {
         }
     }
 
-    /// Judges the key as a Linux chord. A line dropped for its key reports only that.
-    pub fn keyed(self) -> Result<(KeyedFloat, Vec<FloatFieldProblem>), FloatDrop> {
-        match self {
-            Self::Dropped { problem } => Err(problem),
-            Self::Read { float, problems } => match parse_chord(&float.key, Platform::Linux) {
-                Some(chord) => Ok((KeyedFloat { float, chord }, problems)),
-                None => Err(FloatDrop::UnusableKey {
-                    id: float.id,
-                    title: float.title,
-                    key: float.key,
-                }),
-            },
+    /// Judges the key by the app's chord rules. `composed` is the line's value in Unicode's composed form, since an
+    /// accented key is one character however it is written. A line dropped for its key reports only that.
+    pub fn keyed(
+        self,
+        composed: &str,
+        platform: Platform,
+    ) -> Result<(KeyedFloat, Vec<FloatFieldProblem>), FloatDrop> {
+        let (float, problems) = match self {
+            Self::Dropped { problem } => return Err(problem),
+            Self::Read { float, problems } => (float, problems),
+        };
+        let key = fields(composed).remove("key");
+        match parse_chord(key.as_deref().unwrap_or(&float.key), platform) {
+            Some(chord) => Ok((KeyedFloat { float, chord }, problems)),
+            None => Err(FloatDrop::UnusableKey {
+                id: float.id,
+                title: float.title,
+                key: float.key,
+            }),
         }
     }
 }

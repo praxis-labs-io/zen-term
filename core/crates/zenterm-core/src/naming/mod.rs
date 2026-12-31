@@ -13,7 +13,7 @@ pub use process_arguments::{
     command_name, is_interactive_shell, program_name, script_name, without_version,
 };
 
-use crate::characters::{clusters, find, is_letter_or_number, is_whitespace};
+use crate::characters::{clusters, find, is_letter_or_number, is_whitespace, pieces_where};
 use crate::layout::document::single_line;
 use path_display::{folder_name, last_component};
 
@@ -202,28 +202,6 @@ fn tab_title(facts: &TerminalFacts, home: &str) -> String {
         .unwrap_or_else(|| "shell".into())
 }
 
-fn pieces(text: &str, divides: impl Fn(&str) -> bool) -> impl Iterator<Item = &str> {
-    let mut parts = clusters(text);
-    let mut start = 0;
-    std::iter::from_fn(move || {
-        while start < text.len() {
-            let from = start;
-            let divider = parts.find(|(_, cluster)| divides(cluster));
-            let end = divider.map_or(text.len(), |(at, cluster)| {
-                start = at + cluster.len();
-                at
-            });
-            if divider.is_none() {
-                start = text.len();
-            }
-            if from < end {
-                return Some(&text[from..end]);
-            }
-        }
-        None
-    })
-}
-
 // `CharacterSet.whitespacesAndNewlines` holds the zero-width space, which `char::is_whitespace` does not.
 fn trimmed(text: &str) -> &str {
     text.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}')
@@ -285,7 +263,7 @@ fn prompt_folder(title: &str) -> (Option<&str>, &str) {
 fn folder_name_of_path(title: &str, facts: &TerminalFacts, home: &str) -> String {
     let (user, folder) = prompt_folder(trimmed(title));
     let path = trimmed(path_start(folder));
-    let last = pieces(path, |cluster| cluster == "/")
+    let last = pieces_where(path, |cluster| cluster == "/")
         .last()
         .unwrap_or(path);
     let at_prompt = facts

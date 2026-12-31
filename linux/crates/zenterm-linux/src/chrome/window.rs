@@ -586,7 +586,7 @@ impl Window {
         if let Some(theme) = TerminalTheme::embedded(name) {
             let mut shell = self.shell.borrow_mut();
             let mut config = shell.config.clone();
-            config.theme = Some(name.into());
+            config.theme_name = Some(name.into());
             shell.configure(config, theme);
         }
         self.style()

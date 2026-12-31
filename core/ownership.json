@@ -757,11 +757,7 @@
           "ConfigText"
         ]
       },
-      "linux": {
-        "linux/crates/zenterm-linux/src/chrome/config_problems.rs": [
-          "worded"
-        ]
-      }
+      "linux": {}
     },
     {
       "ticket": "ZEN-1631",
@@ -865,6 +861,7 @@
     }
   ],
   "platform": {
+    "linux/crates/zenterm-linux/src/chrome/config_problems.rs": "sends config problems to desktop notifications",
     "linux/crates/zenterm-linux/src/chrome/identity.rs": "pairs the icon the Linux app draws for a pane with the name the core gives it",
     "linux/crates/zenterm-linux/src/chrome/mod.rs": "declares the chrome's modules",
     "linux/crates/zenterm-linux/src/chrome/names.rs": "hands what each terminal reports to the core's naming",

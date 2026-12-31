@@ -99,15 +99,33 @@ pub(crate) fn ends_with(text: &str, suffix: &str) -> bool {
 
 /// The non-empty parts of `text` between each `Character` equal to `separator`.
 pub(crate) fn pieces<'a>(text: &'a str, separator: &str) -> impl Iterator<Item = &'a str> {
-    let mut separators = clusters(text).filter(move |(_, cluster)| *cluster == separator);
-    let mut start = Some(0);
+    pieces_where(text, move |cluster| cluster == separator)
+}
+
+/// The non-empty parts of `text` between each `Character` that `divides`.
+pub(crate) fn pieces_where(
+    text: &str,
+    divides: impl Fn(&str) -> bool,
+) -> impl Iterator<Item = &str> {
+    let mut parts = clusters(text);
+    let mut start = 0;
     std::iter::from_fn(move || {
-        let from = start?;
-        let next = separators.next();
-        start = next.map(|(index, cluster)| index + cluster.len());
-        Some(&text[from..next.map_or(text.len(), |(index, _)| index)])
+        while start < text.len() {
+            let from = start;
+            let divider = parts.find(|(_, cluster)| divides(cluster));
+            let end = divider.map_or(text.len(), |(at, cluster)| {
+                start = at + cluster.len();
+                at
+            });
+            if divider.is_none() {
+                start = text.len();
+            }
+            if from < end {
+                return Some(&text[from..end]);
+            }
+        }
+        None
     })
-    .filter(|piece| !piece.is_empty())
 }
 
 /// Swift's `String.lowercased()`: each scalar's full lowercase mapping, with no final-sigma rule.

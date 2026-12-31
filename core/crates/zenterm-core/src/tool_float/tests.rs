@@ -8,7 +8,7 @@ fn line(value: &str) -> FloatLine {
 
 fn usable(value: &str, fallback_order: i64) -> Option<ConfigFloat> {
     FloatLine::read(value, fallback_order, HOME)
-        .keyed()
+        .keyed(value, Platform::Linux)
         .ok()
         .map(|(keyed, _)| keyed.float)
 }
@@ -29,7 +29,7 @@ fn problems(value: &str) -> Vec<FloatFieldProblem> {
 }
 
 fn dropped(value: &str) -> FloatDrop {
-    match line(value).keyed() {
+    match line(value).keyed(value, Platform::Linux) {
         Err(problem) => problem,
         Ok((keyed, _)) => panic!("{value} made {keyed:?}"),
     }
@@ -59,7 +59,8 @@ fn a_minimal_line_uses_the_defaults() {
     assert_eq!(f.persist, FloatPersistence::Ephemeral);
     assert!(f.shows_in_toolbar);
     assert_eq!(f.dir, None);
-    let (keyed, _) = line("title:x command:foo key:cmd+shift+j").keyed().unwrap();
+    let value = "title:x command:foo key:cmd+shift+j";
+    let (keyed, _) = line(value).keyed(value, Platform::Linux).unwrap();
     assert_eq!(
         keyed.chord,
         parse_chord("super+shift+j", Platform::Linux).unwrap()
@@ -147,7 +148,7 @@ fn a_line_dropped_for_its_key_reports_only_the_key() {
     let value = "title:Notes command:c key:nope+ width:big persist:banana order:x";
     assert_eq!(problems(value).len(), 3, "the core reads every field");
     assert!(matches!(
-        line(value).keyed(),
+        line(value).keyed(value, Platform::Linux),
         Err(FloatDrop::UnusableKey { .. })
     ));
     assert!(matches!(

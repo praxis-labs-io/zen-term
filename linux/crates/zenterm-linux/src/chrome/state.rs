@@ -705,6 +705,7 @@ fn chrome_theme(config: &GeneralConfig, theme: &TerminalTheme) -> ChromeTheme {
 }
 impl Shell {
     pub fn load(doc: LayoutDocument, folder: String) -> Self {
+        let config = GeneralConfig::defaults(Platform::Linux);
         let mut shell = Self {
             spaces: vec![],
             selected: 0,
@@ -712,8 +713,8 @@ impl Shell {
             filter: MachineFilter::All,
             empty_pick: None,
             sidebar_cursor: None,
-            config: GeneralConfig::default(),
-            theme: chrome_theme(&GeneralConfig::default(), &TerminalTheme::zen_ink()),
+            theme: chrome_theme(&config, &TerminalTheme::zen_ink()),
+            config,
             keymap: default_keymap(Platform::Linux),
             machines: vec![],
             appearances: MachineAppearances::default(),
@@ -733,7 +734,7 @@ impl Shell {
     }
     /// Adds `workspace` after its machine's others, and answers where it went. The selection stays on its workspace.
     pub(super) fn add(&mut self, workspace: Workspace, machine: Option<Machine>) -> usize {
-        let gap = self.gap();
+        let gap = self.config.pane_gap;
         let space = Space::load(workspace, machine, &mut self.ids, gap);
         let tab = space.active();
         self.spaces.push(space);
@@ -792,7 +793,7 @@ impl Shell {
                 rest.push(Some(space));
             }
         }
-        let gap = self.gap();
+        let gap = self.config.pane_gap;
         let mut shown = workspaces
             .into_iter()
             .map(|workspace| match held.remove(&workspace.key) {
@@ -845,21 +846,18 @@ impl Shell {
         self.theme = chrome_theme(&config, &theme);
         self.keymap = config.keymap().keymap;
         self.config = config;
-        let gap = self.gap();
+        let gap = self.config.pane_gap;
         for page in self.spaces.iter_mut().flat_map(|s| s.pages.values_mut()) {
             page.gap = gap
         }
         self.settle_filter();
-    }
-    pub fn gap(&self) -> f64 {
-        self.config.pane_gap.into()
     }
     pub fn mint(&mut self) -> i64 {
         self.ids.next()
     }
     pub fn add_tab(&mut self, space: usize, tab: Tab) -> i64 {
         let id = self.ids.next();
-        let gap = self.gap();
+        let gap = self.config.pane_gap;
         let s = &mut self.spaces[space];
         s.tabs.append(id);
         s.pages.insert(id, Page::load(tab, &mut self.ids, gap));
@@ -976,7 +974,7 @@ impl Shell {
         }
         let visible = self.visible();
         let shown = visible.iter().position(|&index| index == self.selected);
-        let gap = self.gap();
+        let gap = self.config.pane_gap;
         let tab_folder = self.new_tab_folder(self.selected);
         let s = &mut self.spaces[self.selected];
         let id = s.active();

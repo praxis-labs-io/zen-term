@@ -1,12 +1,11 @@
 // A program's name and role from its argv, whichever machine it runs on.
 
-use super::pieces;
-use crate::characters::{clusters, find, lowercased, starts_with};
+use crate::characters::{clusters, find, lowercased, pieces_where, starts_with};
 
 /// The program an argv entry names: its last path part, without the `-` a login shell's argv[0] starts with.
 #[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn program_name(argument: &str) -> Option<String> {
-    let last = pieces(argument, |cluster| cluster == "/")
+    let last = pieces_where(argument, |cluster| cluster == "/")
         .last()
         .unwrap_or("");
     let name = if starts_with(last, "-") {

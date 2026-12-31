@@ -106,16 +106,14 @@ pub(crate) fn finite_number(text: &str) -> Option<f64> {
         .filter(|n| n.is_finite())
 }
 
-// strtod's hexadecimal form: a sign, `0x`, hex digits with an optional point, and an optional binary `p` exponent.
+// Swift's form: a sign, a lowercase `0x`, hex digits with an optional point, and an optional binary `p` exponent.
 fn hexadecimal(text: &str) -> Option<f64> {
     let (negative, unsigned) = match text.as_bytes().first()? {
         b'-' => (true, &text[1..]),
         b'+' => (false, &text[1..]),
         _ => (false, text),
     };
-    let digits = unsigned
-        .strip_prefix("0x")
-        .or_else(|| unsigned.strip_prefix("0X"))?;
+    let digits = unsigned.strip_prefix("0x")?;
     let (significand, exponent) = match digits.find(['p', 'P']) {
         Some(at) => (&digits[..at], Some(&digits[at + 1..])),
         None => (digits, None),
@@ -235,7 +233,7 @@ mod tests {
             ("1E+0", 1.0),
             ("1e-400", 0.0),
             ("0x1p3", 8.0),
-            ("0X1P-1", 0.5),
+            ("0x1P-1", 0.5),
             ("0x.8", 0.5),
             ("0x1.", 1.0),
             ("-0x1.8p1", -3.0),
@@ -271,6 +269,7 @@ mod tests {
             "1_0",
             "١",
             "0x1g",
+            "0X10",
             "\0",
             "big",
         ] {
