@@ -1,5 +1,6 @@
 import AppKit
 import WorktreeKit
+import ZenTermCore
 
 enum SidebarRowID: Hashable {
     case workspace(WorkspaceID)

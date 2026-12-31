@@ -21,7 +21,7 @@ nonisolated enum ConfigWriter {
             for key in removals { removeScalar(key, in: &lines) }
             for (key, edit) in edits {
                 let line = lines.last { activeAssignmentKey($0) == key }
-                if let value = edit(line.flatMap { ConfigText.entry($0)?.value }) {
+                if let value = edit(line.flatMap { configEntry(line: $0)?.value }) {
                     setScalar(key, value, in: &lines)
                 } else {
                     removeScalar(key, in: &lines)
@@ -43,13 +43,12 @@ nonisolated enum ConfigWriter {
         try edit(configRoot) { lines in
             guard let index = lines.lastIndex(where: { floatValue(of: $0).flatMap(ToolFloatConfig.usableID) == id })
             else { return false }
-            let line = lines[index]
-            guard let equals = line.firstIndex(of: "=") else { return false }
-            let segment = line.index(after: equals)..<(ConfigText.commentStart(in: line) ?? line.endIndex)
-            guard let edited = ToolFloatConfig.settingField(field, to: value, in: String(line[segment])) else {
-                return false
-            }
-            lines[index].replaceSubrange(segment, with: edited)
+            let line = configLine(line: lines[index])
+            guard let equals = line.text.firstIndex(of: "="),
+                let edited = ToolFloatConfig.settingField(
+                    field, to: value, in: String(line.text[line.text.index(after: equals)...]))
+            else { return false }
+            lines[index] = line.text[...equals] + edited + (line.comment ?? "")
             return true
         }
     }
@@ -100,7 +99,7 @@ nonisolated enum ConfigWriter {
     private static func setScalar(_ key: String, _ value: String, in lines: inout [String]) {
         let rendered = "\(key) = \(value)"
         if let index = lines.lastIndex(where: { activeAssignmentKey($0) == key }) {
-            if let comment = ConfigText.trailingComment(of: lines[index]) {
+            if let comment = configLine(line: lines[index]).comment {
                 lines[index] = "\(rendered)  \(comment)"
             } else {
                 lines[index] = rendered
@@ -206,7 +205,7 @@ nonisolated enum ConfigWriter {
         for float in upserts {
             let rendered = serializeFloat(float)
             if let index = lines.firstIndex(where: { floatID(of: $0) == float.id }) {
-                if let comment = ConfigText.trailingComment(of: lines[index]) {
+                if let comment = configLine(line: lines[index]).comment {
                     lines[index] = "\(rendered)  \(comment)"
                 } else {
                     lines[index] = rendered
@@ -228,7 +227,7 @@ nonisolated enum ConfigWriter {
 
     private static func floatValue(of line: String) -> String? {
         guard activeAssignmentKey(line) == "float", let equals = line.firstIndex(of: "=") else { return nil }
-        return ConfigText.stripComment(String(line[line.index(after: equals)...]))
+        return configLine(line: String(line[line.index(after: equals)...])).text
     }
 
     private static func quotedValue(_ value: String) -> String {

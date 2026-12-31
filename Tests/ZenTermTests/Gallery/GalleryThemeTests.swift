@@ -1,11 +1,12 @@
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
 
 final class GalleryThemeTests: XCTestCase {
     private var root: URL!
-    private var originalConfig = GeneralConfig.builtIn
+    private var originalConfig = LoadedConfig.builtIn
     private var originalTheme = Theme.builtIn
     private var posted: [ConfigChange] = []
     private var observer: NSObjectProtocol?
@@ -13,10 +14,10 @@ final class GalleryThemeTests: XCTestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         root = try makeTempDir()
-        originalConfig = GeneralConfig.current
+        originalConfig = LoadedConfig.current
         originalTheme = Theme.current
         ConfigLoader.defaultRootOverrideForTesting = root
-        GeneralConfig.setCurrentForTesting(.builtIn)
+        AppConfig.state.config = .builtIn
         Theme.setCurrentForTesting(Theme.builtIn)
         posted = []
         observer = NotificationCenter.default.addObserver(forName: .configDidChange, object: nil, queue: nil) {
@@ -29,7 +30,7 @@ final class GalleryThemeTests: XCTestCase {
     override func tearDownWithError() throws {
         observer.map(NotificationCenter.default.removeObserver)
         ConfigLoader.defaultRootOverrideForTesting = nil
-        GeneralConfig.setCurrentForTesting(originalConfig)
+        AppConfig.state.config = originalConfig
         Theme.setCurrentForTesting(originalTheme)
         try super.tearDownWithError()
     }

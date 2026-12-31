@@ -106,16 +106,14 @@ pub(crate) fn finite_number(text: &str) -> Option<f64> {
         .filter(|n| n.is_finite())
 }
 
-// strtod's hexadecimal form: a sign, `0x`, hex digits with an optional point, and an optional binary `p` exponent.
+// Swift's form: a sign, a lowercase `0x`, hex digits with an optional point, and an optional binary `p` exponent.
 fn hexadecimal(text: &str) -> Option<f64> {
     let (negative, unsigned) = match text.as_bytes().first()? {
         b'-' => (true, &text[1..]),
         b'+' => (false, &text[1..]),
         _ => (false, text),
     };
-    let digits = unsigned
-        .strip_prefix("0x")
-        .or_else(|| unsigned.strip_prefix("0X"))?;
+    let digits = unsigned.strip_prefix("0x")?;
     let (significand, exponent) = match digits.find(['p', 'P']) {
         Some(at) => (&digits[..at], Some(&digits[at + 1..])),
         None => (digits, None),
@@ -165,6 +163,47 @@ fn hexadecimal(text: &str) -> Option<f64> {
         scale -= step;
     }
     Some(if negative { -value } else { value })
+}
+
+/// A config line cut where its `#` comment starts.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigLine {
+    pub text: String,
+    pub comment: Option<String>,
+}
+
+/// Cuts `line` at its comment. The two parts joined are the line.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn config_line(line: &str) -> ConfigLine {
+    let start = comment_start(line);
+    ConfigLine {
+        text: strip_comment(line).to_string(),
+        comment: start.map(|start| line[start..].to_string()),
+    }
+}
+
+/// A `key = value` line's key and value, trimmed, with its comment cut.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigEntry {
+    pub key: String,
+    pub value: String,
+}
+
+/// Reads a `key = value` line; None for a blank line, a comment or one with no `=`.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn config_entry(line: &str) -> Option<ConfigEntry> {
+    entry(line).map(|(key, value)| ConfigEntry {
+        key: key.to_string(),
+        value: value.to_string(),
+    })
+}
+
+/// `value` without one pair of surrounding quotes.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn config_unquoted(value: &str) -> String {
+    unquote(value).to_string()
 }
 
 #[cfg(test)]
@@ -235,7 +274,7 @@ mod tests {
             ("1E+0", 1.0),
             ("1e-400", 0.0),
             ("0x1p3", 8.0),
-            ("0X1P-1", 0.5),
+            ("0x1P-1", 0.5),
             ("0x.8", 0.5),
             ("0x1.", 1.0),
             ("-0x1.8p1", -3.0),
@@ -271,6 +310,7 @@ mod tests {
             "1_0",
             "١",
             "0x1g",
+            "0X10",
             "\0",
             "big",
         ] {

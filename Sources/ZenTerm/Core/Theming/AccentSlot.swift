@@ -1,50 +1,18 @@
+import Foundation
 import TerminalKit
+import ZenTermCore
 
-enum AccentSlot: String, CaseIterable {
-    case black
-    case red
-    case green
-    case yellow
-    case blue
-    case magenta
-    case cyan
-    case white
-    case brightBlack = "bright-black"
-    case brightRed = "bright-red"
-    case brightGreen = "bright-green"
-    case brightYellow = "bright-yellow"
-    case brightBlue = "bright-blue"
-    case brightMagenta = "bright-magenta"
-    case brightCyan = "bright-cyan"
-    case brightWhite = "bright-white"
+extension AccentSlot {
+    // The core lists the slots in ANSI order. Read once, so painting makes no core call.
+    private static let ansiIndices = Dictionary(uniqueKeysWithValues: zip(allCases, 0...))
+    private static let displayNames = Dictionary(
+        uniqueKeysWithValues: allCases.map { ($0, $0.token().replacingOccurrences(of: "-", with: " ").capitalized) })
 
-    /// Spelled out rather than derived from `allCases`, so reordering a case cannot repoint a user's accent.
-    var ansiIndex: Int {
-        switch self {
-        case .black: return 0
-        case .red: return 1
-        case .green: return 2
-        case .yellow: return 3
-        case .blue: return 4
-        case .magenta: return 5
-        case .cyan: return 6
-        case .white: return 7
-        case .brightBlack: return 8
-        case .brightRed: return 9
-        case .brightGreen: return 10
-        case .brightYellow: return 11
-        case .brightBlue: return 12
-        case .brightMagenta: return 13
-        case .brightCyan: return 14
-        case .brightWhite: return 15
-        }
-    }
+    var ansiIndex: Int { Self.ansiIndices[self] ?? 0 }
 
     static let themeDefault: AccentSlot = .blue
 
-    var displayName: String {
-        rawValue.replacingOccurrences(of: "-", with: " ").capitalized
-    }
+    var displayName: String { Self.displayNames[self] ?? "" }
 
     var isBright: Bool { ansiIndex >= 8 }
 

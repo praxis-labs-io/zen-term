@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -38,14 +39,14 @@ final class PanelHostViewTests {
 
         var config = GeneralConfig.builtIn
         config.paneHeaders = false
-        GeneralConfig.setCurrentForTesting(config)
+        AppConfig.state.general = config
         panel.reapplyChromeLayout()
         panel.layoutSubtreeIfNeeded()
 
         #expect(panel.shownHeaderForTesting == nil)
 
         config.paneHeaders = true
-        GeneralConfig.setCurrentForTesting(config)
+        AppConfig.state.general = config
         panel.reapplyChromeLayout()
         panel.layoutSubtreeIfNeeded()
 

@@ -321,11 +321,11 @@ final class WindowFormsCoordinator {
     }
 
     // Always opens, never toggles: someone acting on the toast wants the section.
-    private func openSettings(for scope: ConfigDiagnostic.Scope) {
+    private func openSettings(for scope: ConfigWarning.Scope) {
         reopenSettings(on: SettingsLanding(scope))
     }
 
-    func showConfigDiagnosticsToast(_ content: ToastContent, landingScope: ConfigDiagnostic.Scope) {
+    func showConfigDiagnosticsToast(_ content: ToastContent, landingScope: ConfigWarning.Scope) {
         configDiagnosticsToast = owner.toasts.showDismissible(content) { [weak self] dismiss in
             Self.configDiagnosticsActions(
                 dismiss: dismiss,
@@ -417,7 +417,7 @@ final class WindowFormsCoordinator {
     // `existingIDs` holds the built-ins because the parser refuses a line claiming one.
     private func openToolFloatForm(editing float: ToolFloat?, returnTo: ToolFormReturn = .settings) {
         owner.closeModal()
-        let existingIDs = Set(GeneralConfig.current.floats.map(\.id))
+        let existingIDs = Set(LoadedConfig.current.floats.map(\.id))
             .subtracting(float.map { [$0.id] } ?? [])
             .union(ToolFloat.builtInIDs)
         let originalID = float?.id
@@ -453,7 +453,7 @@ final class WindowFormsCoordinator {
 
     private func reorderToolFloats(_ moved: String, by delta: Int, completion: @escaping (Bool) -> Void) {
         AppConfig.write {
-            var floats = GeneralConfig.current.floats
+            var floats = LoadedConfig.current.floats
             guard let from = floats.firstIndex(where: { $0.id == moved }),
                 floats.indices.contains(from + delta)
             else { return { _ in } }

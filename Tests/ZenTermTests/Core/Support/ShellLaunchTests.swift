@@ -1,19 +1,20 @@
 import ServerKit
 import TerminalKit
 import XCTest
+import ZenTermCore
 
 @testable import ZenTerm
 
 final class ShellLaunchTests: XCTestCase {
-    private var originalConfig: GeneralConfig!
+    private var originalConfig: LoadedConfig!
 
     override func setUp() {
         super.setUp()
-        originalConfig = GeneralConfig.current
+        originalConfig = LoadedConfig.current
     }
 
     override func tearDown() {
-        GeneralConfig.setCurrentForTesting(originalConfig)
+        AppConfig.state.config = originalConfig
         super.tearDown()
     }
 
@@ -23,7 +24,7 @@ final class ShellLaunchTests: XCTestCase {
         var config = GeneralConfig.builtIn
         config.shell = shell
         config.shellArgs = shellArgs
-        GeneralConfig.setCurrentForTesting(config)
+        AppConfig.state.general = config
     }
 
     func test_shell_defaultsToLoginShell_whenNoCustomShell() {

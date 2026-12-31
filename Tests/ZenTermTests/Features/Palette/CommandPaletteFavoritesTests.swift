@@ -17,7 +17,7 @@ struct CommandPaletteFavoritesTests {
     private func setFavorites(_ favorites: [KeyAction]) {
         var config = GeneralConfig.builtIn
         config.favoriteCommands = favorites
-        GeneralConfig.setCurrentForTesting(config)
+        AppConfig.state.general = config
     }
 
     private func palette(

@@ -7,7 +7,7 @@ struct ConfiguredKeymap {
     let map: Keymap
     // Leaves out an action that lost its chord, so the writer never turns a conflict into an unbind.
     let unbound: Set<KeyAction>
-    let diagnostics: [ConfigDiagnostic]
+    let diagnostics: [ConfigWarning]
 
     // The closures are `@MainActor` because a plain function type erases `KeyboardLayout.canType`'s isolation.
     @MainActor
@@ -35,7 +35,7 @@ struct ConfiguredKeymap {
         for note in assembled.notes { Self.log(note, floats: floats) }
         diagnostics =
             assembled.conflicts.map {
-                ConfigDiagnostic(scope: .keybind($0.displaced), problem: .chordTaken($0.chord, by: $0.winner))
+                ConfigWarning(scope: .keybind($0.displaced), problem: .chordTaken($0.chord, by: $0.winner))
             }
             + assembled.notes.compactMap { Self.diagnostic(for: $0, floats: floats, menuOwner: menuOwner) }
     }
@@ -73,16 +73,16 @@ struct ConfiguredKeymap {
     @MainActor
     private static func diagnostic(
         for note: KeymapNote, floats: [ToolFloat], menuOwner: @MainActor (KeyChord) -> String?
-    ) -> ConfigDiagnostic? {
+    ) -> ConfigWarning? {
         switch note {
         case .untypeableBindIgnored(let action, let chord):
-            return ConfigDiagnostic(scope: .keybind(action), problem: .unusableBind(chord))
+            return ConfigWarning(scope: .keybind(action), problem: .unusableBind(chord))
         case .menuBindIgnored(let action, let chord):
-            return ConfigDiagnostic(
+            return ConfigWarning(
                 scope: .keybind(action), problem: .menuBind(chord, menuItem: menuOwner(chord)))
         case .menuFloatKeyIgnored(let place):
             let float = floats[Int(place)]
-            return ConfigDiagnostic(
+            return ConfigWarning(
                 scope: .toolFloatField(id: float.id, label: float.title),
                 problem: .floatMenuKey(float.toggle, menuItem: menuOwner(float.toggle)))
         case .floatUnbindIgnored, .unknownFloatIgnored, .rebound: return nil

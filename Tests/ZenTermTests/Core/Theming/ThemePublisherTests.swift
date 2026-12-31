@@ -1,5 +1,6 @@
 import TerminalKit
 import XCTest
+import ZenTermCore
 
 @testable import ZenTerm
 

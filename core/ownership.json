@@ -332,9 +332,6 @@
         "Sources/ZenTerm/Core/Theming/GhosttyThemeParser.swift": [
           "GhosttyThemeParser"
         ],
-        "Sources/ZenTerm/Core/Theming/AccentSlot.swift": [
-          "AccentSlot"
-        ],
         "Sources/ZenTerm/Core/Theming/AppTheme.swift": [
           "AppTheme"
         ]
@@ -767,7 +764,7 @@
       "ticket": "ZEN-1630",
       "rule": "The general config and its warnings",
       "core": "config",
-      "state": "pending",
+      "state": "moved",
       "mac": {
         "Sources/ZenTerm/Core/Config/GeneralConfigParser.swift": [
           "GeneralConfigParser"
@@ -780,6 +777,9 @@
         ],
         "Sources/ZenTerm/Core/Config/FavoriteCommands.swift": [
           "parse"
+        ],
+        "Sources/ZenTerm/Core/Theming/AccentSlot.swift": [
+          "AccentSlot"
         ],
         "Sources/ServerKit/ConfigText.swift": [
           "ConfigText"
@@ -893,6 +893,7 @@
     }
   ],
   "platform": {
+    "linux/crates/zenterm-linux/src/chrome/config_problems.rs": "sends config problems to desktop notifications",
     "linux/crates/zenterm-linux/src/chrome/identity.rs": "pairs the icon the Linux app draws for a pane with the name the core gives it",
     "linux/crates/zenterm-linux/src/chrome/mod.rs": "declares the chrome's modules",
     "linux/crates/zenterm-linux/src/chrome/names.rs": "hands what each terminal reports to the core's naming",

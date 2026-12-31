@@ -232,18 +232,18 @@ struct ToolsDemoTests {
     @Test(.scopedAppConfig) func theToolsKeycapNamesOnlyTheActionOnScreen() {
         let settings = KeyChord(command: true, option: true, key: "s")
         let scratch = KeyChord(command: true, shift: true, key: "j")
-        var config = GeneralConfig.builtIn
+        var config = LoadedConfig.builtIn
         config.keymap = [settings: .command(.openSettings), scratch: .toggleFloat(ToolFloat.scratch.id)]
-        AppConfig.state.general = config
+        AppConfig.state.config = config
         #expect(ToolsDemo.Choice.lazygit.shortcut == settings.displayGlyph)
         #expect(ToolsDemo.Choice.scratch.shortcut == scratch.displayGlyph)
         #expect(ToolsDemo.Choice.dock.shortcut.isEmpty)
         config.keymap[settings] = nil
-        AppConfig.state.general = config
+        AppConfig.state.config = config
         #expect(ToolsDemo.Choice.lazygit.shortcut.isEmpty)
         #expect(ToolsDemo.Choice.scratch.shortcut == scratch.displayGlyph)
         config.keymap = [settings: .command(.openSettings)]
-        AppConfig.state.general = config
+        AppConfig.state.config = config
         #expect(ToolsDemo.Choice.scratch.shortcut.isEmpty)
         #expect(ToolsDemo.Choice.dock.shortcut.isEmpty)
         #expect(ToolsDemo.Choice.lazygit.shortcut == settings.displayGlyph)
@@ -251,14 +251,14 @@ struct ToolsDemoTests {
 
     @Test(.scopedAppConfig) func theScratchKeycapFollowsTheKeymapAndFallsBackToTheToolbar() {
         let chord = KeyChord(command: true, shift: true, key: "j")
-        var config = GeneralConfig.builtIn
+        var config = LoadedConfig.builtIn
         config.keymap = [chord: .toggleFloat(ToolFloat.scratch.id)]
-        AppConfig.state.general = config
+        AppConfig.state.config = config
         #expect(ToolsDemo.Choice.scratch.shortcut == chord.displayGlyph)
         #expect(!ToolsDemo.Choice.scratch.explanation.contains(chord.displayGlyph))
         #expect(ToolsDemo.Choice.dock.shortcut.isEmpty)
         config.keymap = [:]
-        AppConfig.state.general = config
+        AppConfig.state.config = config
         #expect(ToolsDemo.Choice.scratch.shortcut.isEmpty)
         #expect(ToolsDemo.Choice.scratch.explanation.contains("toolbar"))
     }

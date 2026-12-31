@@ -1165,7 +1165,8 @@ mod tests {
         let mut s = shell();
         let text = "float = title:Lazygit command:lazygit key:ctrl+alt+g icon:git\n\
                     float = title:Top command:btop key:ctrl+alt+t icon:htop";
-        let config = zenterm_core::config::GeneralConfig::parse(text, &s.config, "/home/d").config;
+        let config =
+            zenterm_core::config::parse_config(text, None, Platform::Linux, "/home/d").config;
         s.configure(config, zenterm_core::theme::TerminalTheme::zen_ink());
         let items = commands(&s);
         let entry = |title: &str| items.iter().find(|i| i.title == title).unwrap();

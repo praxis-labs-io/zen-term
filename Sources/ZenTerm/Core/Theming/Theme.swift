@@ -1,4 +1,5 @@
 import TerminalKit
+import ZenTermCore
 
 enum Theme {
     /// Kept byte-identical to `Themes/zen-ink.ghostty`, which `ThemeCatalogTests` locks.

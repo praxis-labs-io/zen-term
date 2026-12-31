@@ -292,7 +292,7 @@ pub fn run(ui: &Rc<Window>, cmd: C) {
             Some(s.pages[&tab].focus)
         }
         Some(side) => {
-            let gap = shell.gap();
+            let gap = shell.config.pane_gap;
             let ids = (shell.mint(), shell.mint());
             let page = shell.page_mut();
             let beside = page.focus;

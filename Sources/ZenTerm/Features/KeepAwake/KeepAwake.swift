@@ -1,5 +1,6 @@
 import Foundation
 import ServerKit
+import ZenTermCore
 
 extension Notification.Name {
     static let keepAwakeDidChange = Notification.Name("ZenTerm.keepAwakeDidChange")
@@ -333,7 +334,7 @@ extension KeepAwake.Until {
 extension KeepAwake.Settings {
     init(_ config: GeneralConfig) {
         self.init(
-            keepsDisplayOn: config.keepAwakeDisplay, batteryStop: config.keepAwakeBatteryStop,
+            keepsDisplayOn: config.keepAwakeDisplay, batteryStop: config.keepAwakeBatteryStop.map(Int.init),
             grace: config.keepAwakeGrace)
     }
 }

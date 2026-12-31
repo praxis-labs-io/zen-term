@@ -1,7 +1,7 @@
 mod characters;
 pub mod commands;
 pub mod config;
-mod config_text;
+pub mod config_text;
 pub mod control;
 pub mod keymap;
 pub mod layout;

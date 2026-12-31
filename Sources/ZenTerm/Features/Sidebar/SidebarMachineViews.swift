@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class SidebarMachineViews: NSView {
     var onSelect: (SidebarMachineScope) -> Void = { _ in }

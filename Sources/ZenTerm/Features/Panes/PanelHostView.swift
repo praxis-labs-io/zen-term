@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
     private let onFocusRequest: () -> Void

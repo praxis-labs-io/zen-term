@@ -956,17 +956,17 @@ fn the_chrome_takes_the_themes_accent_unless_the_config_names_one() {
     assert_eq!(mint.hex(), "#6ee6b8");
     let mut s = shell();
     assert_eq!(s.theme.accent, mint);
-    s.configure(GeneralConfig::default(), ink.clone());
+    s.configure(GeneralConfig::defaults(Platform::Linux), ink.clone());
     assert_eq!(s.theme.accent, mint);
     assert_eq!(s.theme.accent_slot, AccentSlot::Green);
     let config = GeneralConfig {
         accent_color: Some(AccentSlot::Magenta),
-        ..GeneralConfig::default()
+        ..GeneralConfig::defaults(Platform::Linux)
     };
     s.configure(config, ink.clone());
     assert_eq!(s.theme.accent_slot, AccentSlot::Magenta);
     let paper = TerminalTheme::zen_paper();
-    s.configure(GeneralConfig::default(), paper.clone());
+    s.configure(GeneralConfig::defaults(Platform::Linux), paper.clone());
     assert_eq!(s.theme.accent, ChromeTheme::derive(&paper, None).accent);
 }
 

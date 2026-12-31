@@ -2,6 +2,7 @@ import AppKit
 import AppLog
 import TerminalKit
 import WorktreeKit
+import ZenTermCore
 
 // Docks and collapses one window's sidebar, and owns the edges the canvas, tool floats and tab bar start from.
 @MainActor

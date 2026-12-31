@@ -4,6 +4,7 @@ import ServerKit
 import Synchronization
 import TerminalKit
 import WorktreeKit
+import ZenTermCore
 
 enum ConfigLoader {
     #if DEBUG
@@ -69,15 +70,15 @@ enum ConfigLoader {
     }
 
     // Never `nonisolated`: keymap assembly calls TIS, which kills the process off-main with no crash report.
-    static func loadGeneralConfig(configRoot: URL = defaultRoot) -> GeneralConfig {
+    static func loadConfig(configRoot: URL = defaultRoot) -> LoadedConfig {
         let configURL = ConfigFolder.generalConfig(in: configRoot)
         guard FileManager.default.fileExists(atPath: configURL.path) else {
             return .builtIn
         }
         do {
             let text = try String(contentsOf: configURL, encoding: .utf8)
-            var config = GeneralConfigParser.parse(text, fallback: .builtIn)
-            config.cursorShader = resolveShader(config.cursorShader)
+            var config = LoadedConfig(reading: text)
+            config.general.cursorShader = resolveShader(config.general.cursorShader)
             return config
         } catch {
             Log.warning(

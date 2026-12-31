@@ -4,6 +4,7 @@ import TabKit
 import TerminalKit
 import WorktreeKit
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -11,7 +12,7 @@ import ZenTermTestSupport
 @MainActor
 final class ControlPaneTests: WindowTestCase {
     private var originalOverride: (() -> TerminalSurface)?
-    private var originalConfig: GeneralConfig!
+    private var originalConfig: LoadedConfig!
     private var controllers: [WindowController] = []
     private var spawned: [RecordingSurface] = []
     private let originalPresence = WindowController.isPresent
@@ -20,13 +21,13 @@ final class ControlPaneTests: WindowTestCase {
         try super.setUpWithError()
         WindowController.isPresent = { _ in true }
         originalOverride = TerminalSurfaceFactory.makeOverride
-        originalConfig = GeneralConfig.current
+        originalConfig = LoadedConfig.current
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()
             self?.spawned.append(surface)
             return surface
         }
-        GeneralConfig.setCurrentForTesting(.builtIn)
+        AppConfig.state.config = .builtIn
     }
 
     override func tearDownWithError() throws {
@@ -37,7 +38,7 @@ final class ControlPaneTests: WindowTestCase {
         controllers = []
         spawned = []
         TerminalSurfaceFactory.makeOverride = originalOverride
-        GeneralConfig.setCurrentForTesting(originalConfig)
+        AppConfig.state.config = originalConfig
         WindowController.isPresent = originalPresence
         try super.tearDownWithError()
     }

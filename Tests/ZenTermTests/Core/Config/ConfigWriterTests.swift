@@ -61,9 +61,9 @@ final class ConfigWriterTests: XCTestCase {
         let dir = tempDirPath()
         try seed("# comment\n", in: dir)
         try ConfigWriter.apply(scalars: ["font-size": "16", "backdrop-alpha": "0.9"], configRoot: dir)
-        let parsed = ConfigLoader.loadGeneralConfig(configRoot: dir)
-        XCTAssertEqual(parsed.fontSize, 16)
-        XCTAssertEqual(parsed.backdropAlpha, 0.9)
+        let parsed = ConfigLoader.loadConfig(configRoot: dir)
+        XCTAssertEqual(parsed.general.fontSize, 16)
+        XCTAssertEqual(parsed.general.backdropAlpha, 0.9)
     }
 
     func test_unreadableExistingFile_throwsWithoutClobbering() throws {
@@ -149,7 +149,7 @@ final class ConfigWriterTests: XCTestCase {
         desired = desired.unbinding(action: .command(.searchNext))
         try ConfigWriter.apply(keybinds: desired, configRoot: dir)
 
-        let reloaded = ConfigLoader.loadGeneralConfig(configRoot: dir)
+        let reloaded = ConfigLoader.loadConfig(configRoot: dir)
         XCTAssertEqual(reloaded.unboundActions, [.command(.searchNext)])
         XCTAssertFalse(reloaded.keymap.values.contains(.command(.searchNext)))
         try ConfigWriter.apply(
@@ -163,7 +163,7 @@ final class ConfigWriterTests: XCTestCase {
     func test_keybind_rebindingOneAction_leavesAnotherActionsUnbindOnDisk() throws {
         let dir = tempDirPath()
         try seed("keybind = find_next=none\n", in: dir)
-        let loaded = ConfigLoader.loadGeneralConfig(configRoot: dir)
+        let loaded = ConfigLoader.loadConfig(configRoot: dir)
 
         var desired = KeymapOverrides(binds: loaded.keymap, unbound: loaded.unboundActions)
         desired = desired.binding(
@@ -178,7 +178,7 @@ final class ConfigWriterTests: XCTestCase {
     func test_keybind_bindingAnUnboundActionBack_dropsTheNoneLine() throws {
         let dir = tempDirPath()
         try seed("keybind = clear_screen=none\n", in: dir)
-        let loaded = ConfigLoader.loadGeneralConfig(configRoot: dir)
+        let loaded = ConfigLoader.loadConfig(configRoot: dir)
 
         var desired = KeymapOverrides(binds: loaded.keymap, unbound: loaded.unboundActions)
         desired = desired.binding(action: .command(.clearScreen), chords: [KeyChord(command: true, key: "k")])
@@ -187,7 +187,7 @@ final class ConfigWriterTests: XCTestCase {
         let text = try read(dir)
         XCTAssertFalse(text.contains("clear_screen"), text)
         XCTAssertEqual(
-            ConfigLoader.loadGeneralConfig(configRoot: dir).keymap[KeyChord(command: true, key: "k")],
+            ConfigLoader.loadConfig(configRoot: dir).keymap[KeyChord(command: true, key: "k")],
             .command(.clearScreen))
     }
 
@@ -197,7 +197,7 @@ final class ConfigWriterTests: XCTestCase {
         desired = desired.binding(
             action: .command(.toggleFocusMode), chords: [KeyChord(command: true, shift: true, key: "z")])
         try ConfigWriter.apply(keybinds: desired, configRoot: dir)
-        let keymap = ConfigLoader.loadGeneralConfig(configRoot: dir).keymap
+        let keymap = ConfigLoader.loadConfig(configRoot: dir).keymap
         XCTAssertEqual(keymap[KeyChord(command: true, shift: true, key: "z")], .command(.toggleFocusMode))
         XCTAssertNil(keymap[KeyChord(command: true, shift: true, key: "enter")])
     }
@@ -213,13 +213,16 @@ final class ConfigWriterTests: XCTestCase {
             requiresGitRepo: git, persist: persist, toggle: toggle)
     }
 
+    private func readBack(_ line: String) -> ToolFloat? {
+        LoadedConfig(reading: line).floats.first
+    }
+
     func test_float_serialize_roundTripsThroughParser() throws {
         let original = float(
             title: "Open GitDash", icon: "chart.bar", command: "npm run dev",
             width: 0.9, height: 0.8, git: true, toggle: KeyChord(command: true, shift: true, key: "g"))
         let line = ConfigWriter.serializeFloat(original)
-        let value = String(line.dropFirst("float = ".count))
-        XCTAssertEqual(ToolFloatConfig.parse(value), original)
+        XCTAssertEqual(readBack(line), original)
     }
 
     func test_float_serialize_omitsDefaultFields() throws {
@@ -233,7 +236,7 @@ final class ConfigWriterTests: XCTestCase {
         hidden.showsInToolbar = false
         let line = ConfigWriter.serializeFloat(hidden)
         XCTAssertEqual(line, "float = order:1 title:dev key:cmd+shift+d command:vim toolbar:false")
-        XCTAssertEqual(ToolFloatConfig.parse(String(line.dropFirst("float = ".count))), hidden)
+        XCTAssertEqual(readBack(line), hidden)
     }
 
     func test_float_upsert_appendsWhenAbsent() throws {
@@ -264,10 +267,10 @@ final class ConfigWriterTests: XCTestCase {
 
         XCTAssertTrue(try ConfigWriter.setField("toolbar", to: "false", ofFloat: "dev", configRoot: dir))
         XCTAssertEqual(try read(dir), "# tools\n\(hidden)  # my dev float\n\(top)\ntheme = x\n")
-        XCTAssertEqual(ConfigLoader.loadGeneralConfig(configRoot: dir).floats.map(\.showsInToolbar), [false, true])
+        XCTAssertEqual(ConfigLoader.loadConfig(configRoot: dir).floats.map(\.showsInToolbar), [false, true])
 
         XCTAssertTrue(try ConfigWriter.setField("toolbar", to: "false", ofFloat: "top", configRoot: dir))
-        XCTAssertEqual(ConfigLoader.loadGeneralConfig(configRoot: dir).floats.map(\.showsInToolbar), [false, false])
+        XCTAssertEqual(ConfigLoader.loadConfig(configRoot: dir).floats.map(\.showsInToolbar), [false, false])
 
         let written = try read(dir)
         XCTAssertFalse(try ConfigWriter.setField("toolbar", to: "false", ofFloat: "gone", configRoot: dir))
@@ -278,11 +281,11 @@ final class ConfigWriterTests: XCTestCase {
         let dropped = "float = title:dev command:top"
         let dir = tempDirPath()
         try seed("float = title:dev key:cmd+shift+d command:\"htop\n\(dropped)\n", in: dir)
-        let command = ConfigLoader.loadGeneralConfig(configRoot: dir).floats.first?.command
+        let command = ConfigLoader.loadConfig(configRoot: dir).floats.first?.command
 
         XCTAssertTrue(try ConfigWriter.setField("toolbar", to: "false", ofFloat: "dev", configRoot: dir))
 
-        let float = try XCTUnwrap(ConfigLoader.loadGeneralConfig(configRoot: dir).floats.first)
+        let float = try XCTUnwrap(ConfigLoader.loadConfig(configRoot: dir).floats.first)
         XCTAssertFalse(float.showsInToolbar)
         XCTAssertEqual(float.command, command)
         XCTAssertTrue(try read(dir).hasSuffix("\n\(dropped)\n"))
@@ -303,7 +306,7 @@ final class ConfigWriterTests: XCTestCase {
         let renamed = float(title: "devbox", command: "vim", toggle: KeyChord(command: true, shift: true, key: "d"))
         try ConfigWriter.apply(floatUpserts: [renamed], floatRemovals: ["dev"], configRoot: dir)
         XCTAssertEqual(
-            ConfigLoader.loadGeneralConfig(configRoot: dir).floats.map(\.id), ["devbox"],
+            ConfigLoader.loadConfig(configRoot: dir).floats.map(\.id), ["devbox"],
             "the rename drops the old id, leaving exactly one float — not a duplicate")
     }
 
@@ -344,12 +347,12 @@ final class ConfigWriterTests: XCTestCase {
             float = title:c command:c key:cmd+shift+c
 
             """, in: dir)
-        let loaded = ConfigLoader.loadGeneralConfig(configRoot: dir).floats
+        let loaded = ConfigLoader.loadConfig(configRoot: dir).floats
         XCTAssertEqual(loaded.map(\.id), ["a", "b", "c"])
 
         try ConfigWriter.applyFloatOrder([loaded[2], loaded[0], loaded[1]], configRoot: dir)
 
-        XCTAssertEqual(ConfigLoader.loadGeneralConfig(configRoot: dir).floats.map(\.id), ["c", "a", "b"])
+        XCTAssertEqual(ConfigLoader.loadConfig(configRoot: dir).floats.map(\.id), ["c", "a", "b"])
     }
 
     func test_floatOrder_stampsEveryFloat_evenWhenNoneHadOrder() throws {
@@ -360,7 +363,7 @@ final class ConfigWriterTests: XCTestCase {
             float = title:b command:b key:cmd+shift+b
 
             """, in: dir)
-        let loaded = ConfigLoader.loadGeneralConfig(configRoot: dir).floats
+        let loaded = ConfigLoader.loadConfig(configRoot: dir).floats
 
         try ConfigWriter.applyFloatOrder(loaded, configRoot: dir)
 
@@ -378,7 +381,7 @@ final class ConfigWriterTests: XCTestCase {
             float = title:c command:c key:cmd+shift+c
 
             """, in: dir)
-        let loaded = ConfigLoader.loadGeneralConfig(configRoot: dir).floats
+        let loaded = ConfigLoader.loadConfig(configRoot: dir).floats
         XCTAssertEqual(loaded.map(\.id), ["a", "b", "c"])
 
         let renamed = float(
@@ -387,7 +390,7 @@ final class ConfigWriterTests: XCTestCase {
         try ConfigWriter.apply(floatUpserts: [renamed], floatRemovals: ["a"], configRoot: dir)
 
         XCTAssertEqual(
-            ConfigLoader.loadGeneralConfig(configRoot: dir).floats.map(\.id), ["a2", "b", "c"],
+            ConfigLoader.loadConfig(configRoot: dir).floats.map(\.id), ["a2", "b", "c"],
             "renaming a float must not move it")
     }
 
@@ -397,7 +400,7 @@ final class ConfigWriterTests: XCTestCase {
             floatUpserts: [
                 float(title: "dev", command: "npm run dev", toggle: KeyChord(command: true, shift: true, key: "d"))
             ], configRoot: dir)
-        let floats = ConfigLoader.loadGeneralConfig(configRoot: dir).floats
+        let floats = ConfigLoader.loadConfig(configRoot: dir).floats
         XCTAssertEqual(floats.count, 1)
         XCTAssertEqual(floats.first?.id, "dev")
         XCTAssertEqual(floats.first?.command, "npm run dev")
@@ -409,8 +412,7 @@ final class ConfigWriterTests: XCTestCase {
             title: "note", command: "echo #1", toggle: KeyChord(command: true, shift: true, key: "n"))
         let line = ConfigWriter.serializeFloat(original)
         XCTAssertTrue(line.contains("command:\"echo #1\""), line)
-        let stripped = ConfigText.stripComment(line)
-        XCTAssertEqual(ToolFloatConfig.parse(String(stripped.dropFirst("float = ".count))), original)
+        XCTAssertEqual(readBack(line), original)
     }
 
     func test_serializeFloat_omitsDefaultPersist_andEmitsNonDefault() {
@@ -431,7 +433,7 @@ final class ConfigWriterTests: XCTestCase {
             title: "Open Lazygit", icon: "git", command: "lazygit", height: 0.78, git: true,
             persist: .directory, toggle: KeyChord(command: true, key: "g"))
         let line = ConfigWriter.serializeFloat(original)
-        XCTAssertEqual(ToolFloatConfig.parse(String(line.dropFirst("float = ".count))), original)
+        XCTAssertEqual(readBack(line), original)
     }
 
     func test_serializeFloat_dirUnderHome_abbreviatesToTilde_andRoundTrips() throws {
@@ -443,8 +445,7 @@ final class ConfigWriterTests: XCTestCase {
         let line = ConfigWriter.serializeFloat(original)
         XCTAssertTrue(line.contains("dir:~/notes"), line)
 
-        let value = String(line.dropFirst("float = ".count))
-        XCTAssertEqual(ToolFloatConfig.parse(value), original)
+        XCTAssertEqual(readBack(line), original)
     }
 
     func test_serializeFloat_dirOutsideHome_roundTripsUnchanged() throws {
@@ -455,8 +456,7 @@ final class ConfigWriterTests: XCTestCase {
         let line = ConfigWriter.serializeFloat(original)
         XCTAssertTrue(line.contains("dir:/tmp/x"), line)
 
-        let value = String(line.dropFirst("float = ".count))
-        XCTAssertEqual(ToolFloatConfig.parse(value), original)
+        XCTAssertEqual(readBack(line), original)
     }
 
     func test_keybind_narrowingMultiChordAction_persistsAndRoundTrips() throws {
@@ -476,7 +476,7 @@ final class ConfigWriterTests: XCTestCase {
         XCTAssertTrue(text.contains("keybind = split_vertical=cmd+shift+\\"), text)
         XCTAssertTrue(text.contains("keybind = split_vertical=cmd+shift+u"), text)
         XCTAssertEqual(
-            ConfigLoader.loadGeneralConfig(configRoot: dir).keymap[KeyChord(command: true, shift: true, key: "u")],
+            ConfigLoader.loadConfig(configRoot: dir).keymap[KeyChord(command: true, shift: true, key: "u")],
             .command(.splitVertical))
 
         desired = desired.binding(
@@ -484,7 +484,7 @@ final class ConfigWriterTests: XCTestCase {
         try ConfigWriter.apply(keybinds: desired, configRoot: dir)
         text = try read(dir)
         XCTAssertFalse(text.contains("split_vertical=cmd+shift+u"), text)
-        let keymap = ConfigLoader.loadGeneralConfig(configRoot: dir).keymap
+        let keymap = ConfigLoader.loadConfig(configRoot: dir).keymap
         XCTAssertEqual(keymap[KeyChord(command: true, shift: true, key: "\\")], .command(.splitVertical))
         XCTAssertNil(keymap[KeyChord(command: true, shift: true, key: "u")])
     }

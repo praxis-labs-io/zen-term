@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -11,19 +12,19 @@ final class SidebarControllerRevealTests: XCTestCase {
     private let landings = MotionLandings()
     private let originalReduceMotion = Motion.isReduceMotionEnabled
     private let originalLanding = Motion.landing
-    private var originalConfig: GeneralConfig!
+    private var originalConfig: LoadedConfig!
     private var container: NSView!
     private var sidebars: [SidebarController] = []
     private var originalDockMemory: SidebarDockMemory!
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        originalConfig = GeneralConfig.current
+        originalConfig = LoadedConfig.current
         originalDockMemory = SidebarDockMemory.shared
         SidebarDockMemory.shared = SidebarDockMemory(defaults: try TemporaryDefaults.make())
         var config = GeneralConfig.builtIn
-        config.panelGap = ChromeMetrics.windowGutter * 2
-        GeneralConfig.setCurrentForTesting(config)
+        config.paneGap = ChromeMetrics.windowGutter * 2
+        AppConfig.state.general = config
         Motion.isReduceMotionEnabled = { true }
         Motion.landing = landings.hold
         container = NSView(frame: NSRect(x: 0, y: 0, width: 1200, height: 800))
@@ -37,7 +38,7 @@ final class SidebarControllerRevealTests: XCTestCase {
         SidebarDockMemory.shared = originalDockMemory
         Motion.isReduceMotionEnabled = originalReduceMotion
         Motion.landing = originalLanding
-        GeneralConfig.setCurrentForTesting(originalConfig)
+        AppConfig.state.config = originalConfig
         try super.tearDownWithError()
     }
 

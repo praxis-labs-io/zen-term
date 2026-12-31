@@ -321,7 +321,7 @@ fn chip_rules(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> Strin
 }
 
 #[cfg(test)]
-use zenterm_core::config::IconStyle;
+use zenterm_core::{config::IconStyle, keymap::Platform};
 
 #[cfg(test)]
 fn sheets() -> Vec<(ChromeTheme, String)> {
@@ -330,7 +330,7 @@ fn sheets() -> Vec<(ChromeTheme, String)> {
         .iter()
         .map(|palette| {
             let theme = ChromeTheme::derive(palette, None);
-            let css = stylesheet(&theme, &GeneralConfig::default(), "zen");
+            let css = stylesheet(&theme, &GeneralConfig::defaults(Platform::Linux), "zen");
             (theme, css)
         })
         .collect()
@@ -365,13 +365,13 @@ fn a_tooltip_draws_no_shadow_since_gtk_clips_one_to_its_card() {
 #[test]
 fn a_button_eases_its_fill_on_the_fade_tokens_and_snaps_under_reduce_motion() {
     let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
-    let eased = stylesheet(&theme, &GeneralConfig::default(), "zen");
+    let eased = stylesheet(&theme, &GeneralConfig::defaults(Platform::Linux), "zen");
     let fade = Motion::FADE.as_millis();
     let curve = Motion::EASE_OUT_TIMING.css();
     assert!(eased.contains(&format!("transition:background-color {fade}ms {curve};")));
     let still = GeneralConfig {
         reduce_motion: ReduceMotion::On,
-        ..GeneralConfig::default()
+        ..GeneralConfig::defaults(Platform::Linux)
     };
     assert!(stylesheet(&theme, &still, "zen").contains("transition:none;"));
 }
@@ -439,7 +439,7 @@ fn the_shell_takes_the_backdrop_alpha_and_panes_the_background_alpha() {
     let config = GeneralConfig {
         backdrop_alpha: 0.9,
         background_alpha: 0.5,
-        ..GeneralConfig::default()
+        ..GeneralConfig::defaults(Platform::Linux)
     };
     let css = stylesheet(&theme, &config, "zen");
     let shell = theme.frame.with_alpha(0.9).css();
@@ -453,7 +453,7 @@ fn a_float_card_fills_at_full_alpha_since_gtk_cannot_blur_the_panes_under_it() {
     let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_paper(), None);
     let config = GeneralConfig {
         background_alpha: 0.6,
-        ..GeneralConfig::default()
+        ..GeneralConfig::defaults(Platform::Linux)
     };
     let css = stylesheet(&theme, &config, "zen");
     let opaque = theme.background.with_alpha(1.0).css();
@@ -466,7 +466,7 @@ fn only_a_translucent_shell_asks_for_blur_behind_the_window() {
     let blurred = |backdrop_alpha| {
         let config = GeneralConfig {
             backdrop_alpha,
-            ..GeneralConfig::default()
+            ..GeneralConfig::defaults(Platform::Linux)
         };
         stylesheet(&theme, &config, "zen")
             .lines()
@@ -660,7 +660,7 @@ fn the_icon_style_repaints_every_chip_but_a_brand() {
     let sheet = |style| {
         let config = GeneralConfig {
             icon_style: style,
-            ..GeneralConfig::default()
+            ..GeneralConfig::defaults(Platform::Linux)
         };
         stylesheet(&theme, &config, "zen")
     };

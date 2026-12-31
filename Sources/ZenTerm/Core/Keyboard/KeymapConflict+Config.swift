@@ -2,8 +2,8 @@ import ZenTermCore
 
 extension KeymapConflict {
     // Read off the diagnostics so every view agrees; a conflict with no possible answer is dropped.
-    static func all(in config: GeneralConfig) -> [KeymapConflict] {
-        config.configDiagnostics.compactMap { diagnostic in
+    static func all(in config: LoadedConfig) -> [KeymapConflict] {
+        config.diagnostics.compactMap { diagnostic in
             guard case .keybind(let displaced) = diagnostic.scope,
                 case .chordTaken(let chord, let winner) = diagnostic.problem
             else { return nil }
@@ -26,7 +26,7 @@ extension KeymapConflict {
 }
 
 extension KeymapOverrides {
-    init(config: GeneralConfig) {
+    init(config: LoadedConfig) {
         self = keymapOverrides(keymap: config.keymap, unbound: config.unboundActions)
     }
 }

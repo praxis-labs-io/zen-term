@@ -8,6 +8,7 @@ import TerminalKit
 import WorktreeKit
 
 import struct ZenTermCore.AgentFacts
+import struct ZenTermCore.GeneralConfig
 import enum ZenTermCore.KeyAction
 import func ZenTermCore.tabName
 
@@ -1555,7 +1556,7 @@ final class TabController: NSObject {
     private var noNeighborToasts = ToastThrottle<Direction>()
 
     private static var focusModeChord: String {
-        GeneralConfig.current.keymap.chords(of: .command(.toggleFocusMode)).first?.displayGlyph ?? "Focus Mode"
+        LoadedConfig.current.keymap.chords(of: .command(.toggleFocusMode)).first?.displayGlyph ?? "Focus Mode"
     }
 
     private func toastZoomBlocked(_ verb: String) {

@@ -15,7 +15,7 @@ final class MovedShortcutsTests {
 
     private let everyChord = MovedShortcuts.typeableChords(canType: { _ in true })
 
-    private func keepingFormer(_ text: String) throws -> (text: String, config: GeneralConfig) {
+    private func keepingFormer(_ text: String) throws -> (text: String, config: LoadedConfig) {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = ConfigFolder.generalConfig(in: folder)
         try text.write(to: url, atomically: true, encoding: .utf8)
@@ -23,10 +23,10 @@ final class MovedShortcutsTests {
             MovedShortcuts.linesKeepingFormer(in: $0, typeable: everyChord)
         }
         let written = try String(contentsOf: url, encoding: .utf8)
-        return (written, GeneralConfigParser.parse(written, fallback: .builtIn))
+        return (written, LoadedConfig(reading: written))
     }
 
-    private func action(_ chord: String, in config: GeneralConfig) throws -> KeyAction? {
+    private func action(_ chord: String, in config: LoadedConfig) throws -> KeyAction? {
         config.keymap[try #require(KeyChord.parse(chord))]
     }
 
@@ -96,7 +96,7 @@ final class MovedShortcutsTests {
     }
 
     private func changes(_ configText: String) -> [ShortcutChange] {
-        let config = GeneralConfigParser.parse(configText, fallback: .builtIn)
+        let config = LoadedConfig(reading: configText)
         return MovedShortcuts.changes(for: configText, typeable: everyChord, keymap: config.keymap)
     }
 

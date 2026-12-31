@@ -38,7 +38,7 @@ struct SettingsLandingTests {
     }
 
     @Test func mapsEachDiagnosticScopeToItsSection() {
-        func landing(_ scope: ConfigDiagnostic.Scope) -> String? {
+        func landing(_ scope: ConfigWarning.Scope) -> String? {
             SettingsLanding(scope).navTitle
         }
         #expect(landing(.setting(key: "font-size")) == "Terminal")

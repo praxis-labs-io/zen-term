@@ -6,11 +6,9 @@ import os
 import re
 import sys
 
-# The config types are the config file's shared reading, which zen needs too: none reaches a server.
+# ConfigFolder is where the config file is, which zen needs too: it reaches no server.
 CHROME_ALLOWED = {
     "ConfigFolder",
-    "ConfigText",
-    "ConfiguredShell",
     "PaneLaunchScript",
     "ShellIntegrationLaunch",
     "MachineFacts",

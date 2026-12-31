@@ -2,6 +2,7 @@ import Foundation
 import ServerKit
 import TerminalKit
 import WorktreeKit
+import ZenTermCore
 
 // How a tool float starts on the machine of the workspace it is called from, and the check that its tool is there.
 enum ToolFloatLaunch {

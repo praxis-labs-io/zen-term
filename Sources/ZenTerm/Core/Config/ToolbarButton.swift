@@ -1,13 +1,6 @@
-/// The raw value is the `hide-toolbar-buttons` slug.
-enum ToolbarButton: String, CaseIterable {
-    case newTab = "new-tab"
-    case bottomDrawer = "bottom-drawer"
-    case rightDrawer = "right-drawer"
-    case scratch = "scratch"
-    case commandPalette = "command-palette"
-    case keepAwake = "keep-awake"
-    case settings = "settings"
+import ZenTermCore
 
+extension ToolbarButton {
     static let groups: [[ToolbarButton]] = [
         [.newTab],
         [.bottomDrawer, .rightDrawer, .scratch],

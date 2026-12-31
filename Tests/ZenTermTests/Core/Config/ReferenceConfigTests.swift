@@ -24,7 +24,7 @@ final class ReferenceConfigTests: XCTestCase {
     }
 
     func test_referenceConfig_isAllCommented_yieldingBuiltIn() {
-        XCTAssertEqual(ConfigLoader.loadGeneralConfig(configRoot: docsConfig), .builtIn)
+        XCTAssertEqual(ConfigLoader.loadConfig(configRoot: docsConfig), .builtIn)
     }
 
     func test_referenceConfig_listsTheShortcutsThatShip() throws {
@@ -32,14 +32,13 @@ final class ReferenceConfigTests: XCTestCase {
         let start = try XCTUnwrap(contents.range(of: "these are what ships):\n")).upperBound
         let end = try XCTUnwrap(contents.range(of: "Coming from Ghostty")).lowerBound
         let lines = contents[start..<end].split(separator: "\n").filter { $0.hasPrefix("# keybind = ") }
-        let listed = GeneralConfigParser.parse(
-            lines.map { $0.dropFirst(2) }.joined(separator: "\n"), fallback: .builtIn)
+        let listed = LoadedConfig(reading: lines.map { $0.dropFirst(2) }.joined(separator: "\n"))
 
         var shipped = DefaultShortcuts.map
         shipped[KeyChord(command: true, shift: true, key: "=")] = nil
         XCTAssertGreaterThan(lines.count, 60)
         XCTAssertEqual(listed.keymap, shipped, "a line rebinds its action, so it drops the second font size chord")
-        XCTAssertEqual(listed.configDiagnostics, [])
+        XCTAssertEqual(listed.diagnostics, [])
     }
 
     func test_referenceWorkspaces_hasEditorModelines() throws {

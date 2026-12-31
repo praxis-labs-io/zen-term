@@ -1,6 +1,7 @@
 import AppLog
 import CoreGraphics
 import TerminalKit
+import ZenTermCore
 
 nonisolated enum GhosttyThemeParser {
     static func parse(
@@ -59,7 +60,7 @@ nonisolated enum GhosttyThemeParser {
 
     static func accentSlot(in text: String) -> AccentSlot? {
         guard let value = entries(text).last(where: { $0.key == "accent-color" })?.value else { return nil }
-        if let slot = AccentSlot(rawValue: value.lowercased()) { return slot }
+        if let slot = ZenTermCore.accentSlot(value: value.lowercased()) { return slot }
         Log.warning("GhosttyThemeParser: `accent-color` got `\(value)`, using default", category: .config)
         return nil
     }
