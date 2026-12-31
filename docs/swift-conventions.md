@@ -245,6 +245,11 @@ and `GhosttyCanvasView`, the view libghostty draws into, is layer-hosting. Set i
 `CATransaction` with actions disabled, and also observe `NSWindow.didChangeScreenNotification`,
 re-running on the next turn because `backingScaleFactor` is not updated when it lands.
 
+**A view that draws with `CAMetalLayer` keeps its superview while it animates.** Moving it to another
+superview can hold the drawables it already presented, so a later `nextDrawable` blocks the main thread
+until its one-second timeout. `ShowcaseWindow` pins the departing view to the window where it is, and
+puts the next screen over it.
+
 ## Motion and transitions
 
 **A transition that mounts two views has to order them.** `pinCanvas` mounts canvases at the back, so

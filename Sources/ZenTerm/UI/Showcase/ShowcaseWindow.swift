@@ -13,7 +13,7 @@ final class ShowcaseWindow: NSWindow {
         }
         var initialFocus: NSView?
         var landing = BrandLanding()
-        // The view of the screen before, which moves under this one until it takes itself away.
+        // It keeps its superview until it removes itself, since moving a Metal layer can block its next drawable.
         var departing: NSView?
     }
 
@@ -24,6 +24,7 @@ final class ShowcaseWindow: NSWindow {
     private let stage = NSView()
     private var controls: NSView?
     private var bottom: NSLayoutConstraint?
+    private var pins: [NSLayoutConstraint] = []
     private var lifetime: ShowcaseLifetime?
     private(set) var isDismissing = false
     // A button can replace the composition during dispatch. Don't carry that input into a later presentation.
@@ -92,17 +93,15 @@ final class ShowcaseWindow: NSWindow {
         let composition = build(visit)
         makeFirstResponder(nil)
         if let departing = composition.departing {
-            departing.translatesAutoresizingMaskIntoConstraints = true
-            departing.autoresizingMask = [.width, .height]
-            root.addSubview(departing, positioned: .below, relativeTo: nil)
-            departing.frame = root.bounds
+            NSLayoutConstraint.deactivate(pins)
+            NSLayoutConstraint.activate(edges(of: departing, on: root))
         } else if replacing, let layer = stage.layer {
             Motion.crossfade(layer, duration: Motion.Showcase.departure)
         }
-        for view in stage.subviews { view.removeFromSuperview() }
+        for view in stage.subviews where view !== composition.departing { view.removeFromSuperview() }
         let content = composition.content
         content.translatesAutoresizingMaskIntoConstraints = false
-        pin(composition.scrolls ? scrolling(content) : content, in: stage)
+        pins = pin(composition.scrolls ? scrolling(content) : content, in: stage)
         if bottom == nil || composition.controls !== controls {
             bottom?.isActive = false
             controls?.removeFromSuperview()
@@ -146,14 +145,21 @@ final class ShowcaseWindow: NSWindow {
         return scroll
     }
 
-    private func pin(_ child: NSView, in parent: NSView) {
+    @discardableResult
+    private func pin(_ child: NSView, in parent: NSView) -> [NSLayoutConstraint] {
         parent.addSubview(child)
-        NSLayoutConstraint.activate([
-            child.leadingAnchor.constraint(equalTo: parent.leadingAnchor),
-            child.trailingAnchor.constraint(equalTo: parent.trailingAnchor),
-            child.topAnchor.constraint(equalTo: parent.topAnchor),
-            child.bottomAnchor.constraint(equalTo: parent.bottomAnchor),
-        ])
+        let edges = edges(of: child, on: parent)
+        NSLayoutConstraint.activate(edges)
+        return edges
+    }
+
+    private func edges(of child: NSView, on other: NSView) -> [NSLayoutConstraint] {
+        [
+            child.leadingAnchor.constraint(equalTo: other.leadingAnchor),
+            child.trailingAnchor.constraint(equalTo: other.trailingAnchor),
+            child.topAnchor.constraint(equalTo: other.topAnchor),
+            child.bottomAnchor.constraint(equalTo: other.bottomAnchor),
+        ]
     }
 
     override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
