@@ -7,6 +7,8 @@ public struct AgentSetup: Sendable {
         let contents: Data
         let label: String
         let pruneParent: Bool
+        let hookEvent: String?
+        let stamped: Bool
     }
 
     private struct PluginStamp {
@@ -48,7 +50,8 @@ public struct AgentSetup: Sendable {
         copies = zip(owned, files.contents).map { file, data in
             OwnedCopy(
                 path: file.path, url: root.appendingPathComponent(file.path), contents: data,
-                label: file.label, pruneParent: file.pruneParent)
+                label: file.label, pruneParent: file.pruneParent, hookEvent: file.hook?.event,
+                stamped: file.stamped)
         }
         stampURL = root.appendingPathComponent(agent.stampPath)
         retiredSkillURL = agent.retiredSkillPath.map(root.appendingPathComponent)
@@ -78,7 +81,10 @@ public struct AgentSetup: Sendable {
         let retired = try retiredSkill()
         let plugin = try readPluginStamp()
         let protectEdits = !agent.permitsReplacingEdits
-        let recognized = zip(installed, copies).map { recognizes($0, $1, plugin: plugin.stamp) }
+        let added = hooksAddedSince(installed, registration)
+        let recognized = zip(installed, copies).map { data, copy in
+            recognizes(data, copy, plugin: plugin.stamp) || data == nil && added.contains(copy.path)
+        }
         if protectEdits, try isFromNewerBuild(installed, plugin: plugin.stamp) { return .newer }
         if registration?.hasOwnEntry() != true {
             if installed.allSatisfy({ $0 == nil }) {
@@ -94,12 +100,14 @@ public struct AgentSetup: Sendable {
             }
         }
         if plugin.edited { return .edited }
-        let registrationIsCurrent = registration?.isRegistered() != false
-        guard installed.allSatisfy({ $0 != nil }), registrationIsCurrent else {
+        let addedEvents = Set(copies.filter { added.contains($0.path) }.compactMap(\.hookEvent))
+        let registrationIsCurrent = registration?.isRegistered(skipping: addedEvents) != false
+        let present = zip(installed, copies).allSatisfy { data, copy in data != nil || added.contains(copy.path) }
+        guard present, registrationIsCurrent else {
             if preservingLinks, (try? isUnfinished()) == true { return .outdated }
             return .edited
         }
-        let matchesBuild = installed == files.contents.map(Optional.some)
+        let matchesBuild = added.isEmpty && installed == files.contents.map(Optional.some)
         if matchesBuild, retired == .absent { return .current }
         if !protectEdits, try isFromNewerBuild(installed) { return .newer }
         if matchesBuild { return retired == .shipped ? .outdated : .conflict }
@@ -114,6 +122,18 @@ public struct AgentSetup: Sendable {
         return .edited
     }
 
+    // Hooks a build adds go after the files earlier builds owned, so an older install lacks a run of hooks at the end
+    // with no entry of their own, beside an entry it added. A script there is shipped or absent.
+    private func hooksAddedSince(_ installed: [Data?], _ registration: HookRegistration?) -> Set<String> {
+        guard let registration, registration.hasOwnEntry() else { return [] }
+        let hooks = Dictionary(registration.hooks.map { ($0.script.path, $0) }) { first, _ in first }
+        let added = zip(installed, copies).reversed().prefix { data, copy in
+            guard let hook = hooks[copy.url.path], !registration.hasOwnEntry(hook) else { return false }
+            return data == nil || recognizes(data, copy)
+        }
+        return Set(added.map(\.1.path))
+    }
+
     private func isUnfinished() throws(AgentSetupError) -> Bool {
         let registration = try agent.readRegistration(in: configRoot)
         let onlyShippedFiles = zip(try installedCopies(), copies).allSatisfy { $0 == nil || recognizes($0, $1) }
@@ -125,8 +145,7 @@ public struct AgentSetup: Sendable {
     }
 
     private func stampMatchesOwnedCopies(_ installed: [Data?]) throws(AgentSetupError) -> Bool {
-        let data = installed.compactMap { $0 }
-        guard data.count == copies.count, let stamp = try contents(of: stampURL) else { return false }
+        guard let data = stamped(installed), let stamp = try contents(of: stampURL) else { return false }
         let fields = String(decoding: stamp, as: UTF8.self).split(whereSeparator: \.isWhitespace)
         return fields.count == 2 && BundledAgentFiles.version(of: data) == fields[1]
     }
@@ -198,11 +217,10 @@ public struct AgentSetup: Sendable {
             }
         }
         if var hook = registration {
-            let wasRegistered = hook.hasOwnEntry()
-            if hook.register() {
-                try hook.write()
-                let verb = wasRegistered ? "Updated" : "Added"
-                changes.append("\(verb) the SessionStart entry in \(hook.url.path)")
+            let registered = hook.register()
+            if !registered.isEmpty { try hook.write() }
+            for (event, added) in registered {
+                changes.append("\(added ? "Added" : "Updated") the \(event) entry in \(hook.url.path)")
             }
         }
         if agent == .agy {
@@ -210,7 +228,8 @@ public struct AgentSetup: Sendable {
             let lines = [PluginStamp.owner, String(files.build ?? 0)] + digests
             _ = try place(Data((lines.joined(separator: "\n") + "\n").utf8), at: stampURL)
         } else if let build = files.build {
-            _ = try place(Data("\(build) \(files.version)\n".utf8), at: stampURL)
+            let version = BundledAgentFiles.version(of: copies.filter(\.stamped).map(\.contents))
+            _ = try place(Data("\(build) \(version)\n".utf8), at: stampURL)
         }
         if let removed = try deleteRetiredSkill() { changes.append(removed) }
         return changes
@@ -233,9 +252,10 @@ public struct AgentSetup: Sendable {
                 .filter { recognizes($0, $1, plugin: plugin.stamp) }.map(\.1)
         }
         var changes: [String] = []
-        if var hook = registration, hook.unregister() {
-            try hook.write()
-            changes.append("Removed the SessionStart entry from \(hook.url.path)")
+        if var hook = registration {
+            let removed = hook.unregister()
+            if !removed.isEmpty { try hook.write() }
+            changes += removed.map { "Removed the \($0) entry from \(hook.url.path)" }
         }
         for copy in removable where try delete(copy.url) {
             if copy.pruneParent, agent != .agy { _ = rmdir(copy.url.deletingLastPathComponent().path) }
@@ -280,6 +300,11 @@ public struct AgentSetup: Sendable {
         return files.shippedDigests.contains(entry) || plugin?.digests.contains(entry) == true
     }
 
+    private func stamped(_ installed: [Data?]) -> [Data]? {
+        let data = zip(installed, copies).filter { $0.1.stamped }.map(\.0)
+        return data.allSatisfy { $0 != nil } ? data.compactMap { $0 } : nil
+    }
+
     private func installedCopies() throws(AgentSetupError) -> [Data?] {
         try copies.map { (copy) throws(AgentSetupError) in try contents(of: copy.url) }
     }
@@ -294,8 +319,7 @@ public struct AgentSetup: Sendable {
     }
 
     private func installedBuild(for installed: [Data?]) throws(AgentSetupError) -> Int? {
-        let data = installed.compactMap { $0 }
-        guard data.count == copies.count, let stamp = try contents(of: stampURL) else { return nil }
+        guard let data = stamped(installed), let stamp = try contents(of: stampURL) else { return nil }
         let fields = String(decoding: stamp, as: UTF8.self).split(whereSeparator: \.isWhitespace)
         guard fields.count == 2 else { return nil }
         var layouts = [data]

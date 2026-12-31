@@ -268,6 +268,15 @@ struct ServerLayout {
         return machines.first { $0.id == id }.map { .some($0.name) } ?? nil
     }
 
+    // `here` names this server's own machine. Nil for a server id no machine has here.
+    func machineName(ofServer id: String, here: String?) -> String? {
+        switch machineName(ofServer: id) {
+        case .some(nil): here
+        case .some(let name): name
+        case nil: nil
+        }
+    }
+
     private static func names(_ workspace: LayoutDocument.Workspace, _ address: String) -> Bool {
         ControlAddress.Workspace(address).names(title: given(workspace), folder: workspace.folder)
     }

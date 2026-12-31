@@ -24,6 +24,7 @@ final class ClaudeSetupFilesTests: XCTestCase {
         try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
         try Data("skill".utf8).write(to: shared.appendingPathComponent("SKILL.md"))
         try Data("hook".utf8).write(to: claude.appendingPathComponent("zenterm-context.sh"))
+        try Data("prompt".utf8).write(to: claude.appendingPathComponent("zenterm-prompt.sh"))
         try Data("aaa\nbbb\n".utf8).write(to: claude.appendingPathComponent(BundledAgentFiles.shippedDigestsFileName))
         try Data(
             #"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleVersion</key>"#
@@ -49,7 +50,9 @@ final class ClaudeSetupFilesTests: XCTestCase {
 
         XCTAssertEqual(
             files,
-            BundledAgentFiles([Data("skill".utf8), Data("hook".utf8)], shippedDigests: ["aaa", "bbb"], build: 412))
+            BundledAgentFiles(
+                [Data("skill".utf8), Data("hook".utf8), Data("prompt".utf8)], shippedDigests: ["aaa", "bbb"],
+                build: 412))
     }
 
     func test_readsThemThroughASymlinkToZen() throws {
@@ -70,12 +73,14 @@ final class ClaudeSetupFilesTests: XCTestCase {
 
         XCTAssertTrue(String(decoding: files.contents[0], as: UTF8.self).hasPrefix("---\nname: zen\n"))
         XCTAssertTrue(String(decoding: files.contents[1], as: UTF8.self).hasPrefix("#!/bin/bash\n"))
+        XCTAssertTrue(String(decoding: files.contents[2], as: UTF8.self).hasPrefix("#!/bin/bash\n"))
     }
 
-    func test_theShippedListNamesTheSkillAndHookThisBuildShips() throws {
+    func test_theShippedListNamesTheSkillAndHooksThisBuildShips() throws {
         let files = try XCTUnwrap(shipped)
+        let named = zip(["SKILL.md", "zenterm-context.sh", "zenterm-prompt.sh"], files.contents)
 
-        for (name, data) in [("SKILL.md", files.contents[0]), ("zenterm-context.sh", files.contents[1])] {
+        for (name, data) in named {
             let digest = BundledAgentFiles.digest(of: data)
             XCTAssertTrue(
                 files.isShipped(data),
@@ -96,15 +101,17 @@ final class ClaudeSetupFilesTests: XCTestCase {
     func test_shippedCopyHasNoEmDashes() throws {
         let files = try XCTUnwrap(shipped)
 
-        for data in [files.contents[0], files.contents[1]] {
+        for data in files.contents {
             XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("\u{2014}"))
         }
     }
 
-    func test_shippedHookReadsNoJSON() throws {
-        let hook = String(decoding: try XCTUnwrap(shipped).contents[1], as: UTF8.self)
+    func test_shippedHooksReadNoJSON() throws {
+        for data in try XCTUnwrap(shipped).contents.dropFirst() {
+            let hook = String(decoding: data, as: UTF8.self)
 
-        XCTAssertFalse(hook.contains("plutil"))
-        XCTAssertFalse(hook.contains("ZEN_CONTROL_SOCK"))
+            XCTAssertFalse(hook.contains("plutil"))
+            XCTAssertFalse(hook.contains("ZEN_CONTROL_SOCK"))
+        }
     }
 }

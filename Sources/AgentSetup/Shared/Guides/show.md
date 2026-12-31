@@ -71,6 +71,11 @@ zen help page new                             # the templates, one line each
 - In Markdown, draw a flow, a state machine or a sequence as a fenced `mermaid`
   block. It renders as a diagram in the theme, and `zen pane console` lists a
   block Mermaid cannot parse.
+- Before you open a page or give steps, check which machine the person types
+  from: `zen pane get` gives it as `last_typed`. In Claude Code the session
+  start also names it, and ZenTerm adds a line when they move to another
+  machine. Pick a placement that machine can show, and give steps for that
+  machine.
 - Pick a placement that fits the page when the user has not named one:
   - `--drawer right` when that edge is free (fall back to `--split right`, or
     a new tab if your pane cannot split) for specs, trackers, status boards and

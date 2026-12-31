@@ -39,7 +39,7 @@ public struct ServerMachine: Sendable, Equatable {
             build: fields["build"] as? String, facts: ServerMachineFacts(json: fields))
     }
 
-    static func list(_ json: Any?) -> [ServerMachine] {
+    package static func list(_ json: Any?) -> [ServerMachine] {
         (json as? [Any] ?? []).compactMap(ServerMachine.init(json:))
     }
 }

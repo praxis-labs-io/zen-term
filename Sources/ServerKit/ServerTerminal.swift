@@ -34,6 +34,22 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
 
     /// How its first task went, from the run that started it, and later only for one that was not sent in time.
     public let firstTask: FirstTask?
+    /// Where and when a person last typed, pasted or clicked into it from a viewer. Nil when nobody has, or from a
+    /// server too old to say.
+    public let lastTyped: LastTyped?
+
+    /// The machine a person last typed into a terminal from, and when.
+    public struct LastTyped: Decodable, Equatable, Sendable {
+        /// The core id of the viewer's machine. Nil through a relay too old to name it.
+        public let machine: String?
+        /// Milliseconds since the epoch.
+        public let ms: Int64
+
+        public init(machine: String?, ms: Int64) {
+            self.machine = machine
+            self.ms = ms
+        }
+    }
 
     /// Whether a first task went in, and why not when it did not.
     public struct FirstTask: Decodable, Equatable, Sendable {
@@ -81,6 +97,7 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
         case endedByUser = "ended_by_user"
         case firstTask = "first_message"
         case endsWithParent = "die_with_parent"
+        case lastTyped = "last_typed"
     }
 
     public init(from decoder: Decoder) throws {
@@ -107,5 +124,6 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
         turn = try c.decodeIfPresent(UInt64.self, forKey: .turn) ?? 0
         foreground = try c.decodeIfPresent(TerminalForeground.self, forKey: .foreground)
         firstTask = try c.decodeIfPresent(FirstTask.self, forKey: .firstTask)
+        lastTyped = try c.decodeIfPresent(LastTyped.self, forKey: .lastTyped)
     }
 }
