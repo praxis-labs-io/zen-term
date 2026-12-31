@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // A terminal's contents in an example's pane, with no program behind them. The last row stays in view when the rows
 // outgrow the pane.

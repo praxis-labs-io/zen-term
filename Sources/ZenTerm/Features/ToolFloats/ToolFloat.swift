@@ -72,7 +72,7 @@ extension ToolFloat {
 enum ToolFloatCatalog {
     static let builtIns: [ToolFloat] = [.scratch]
 
-    static var userDefined: [ToolFloat] { GeneralConfig.current.floats }
+    static var userDefined: [ToolFloat] { LoadedConfig.current.floats }
 
     static var all: [ToolFloat] { builtIns + userDefined }
 

@@ -172,7 +172,7 @@ fn fraction_name(field: FractionField) -> &'static str {
 
 const SHORT_DIGITS: i32 = 6;
 
-/// C's `%g`: six significant digits, no trailing zeros, an exponent for a very large or small number.
+// C's `%g`: six significant digits, no trailing zeros, an exponent for a very large or small number.
 fn short_number(value: f64) -> String {
     if value == 0.0 {
         return if value.is_sign_negative() { "-0" } else { "0" }.to_string();

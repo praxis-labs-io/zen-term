@@ -395,26 +395,6 @@ pub fn setting_field(segment: &str, field: &str, value: &str) -> Option<String> 
     })
 }
 
-/// Where a float of each line shows, as indices into `places`: a repeated id keeps only its last line, at that
-/// line's place, and ties in `order` keep line order.
-pub fn display_order(places: &[FloatPlace]) -> Vec<u32> {
-    let mut kept: Vec<usize> = Vec::new();
-    for (index, place) in places.iter().enumerate() {
-        kept.retain(|&earlier| places[earlier].id != place.id);
-        kept.push(index);
-    }
-    kept.sort_by_key(|&index| places[index].order);
-    kept.into_iter().map(|index| index as u32).collect()
-}
-
-/// A float line's id and order, for `display_order`.
-#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FloatPlace {
-    pub id: String,
-    pub order: i64,
-}
-
 /// Reads a `float` line's value; `fallback_order` is its place among the float lines, `home` expands `dir:`.
 #[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn config_float_line(value: String, fallback_order: i64, home: String) -> FloatLine {
@@ -466,12 +446,6 @@ pub fn config_float_defaults() -> ConfigFloatDefaults {
 #[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn config_float_setting_field(segment: String, field: String, value: String) -> Option<String> {
     setting_field(&segment, &field, &value)
-}
-
-/// `display_order` of the floats the lines kept, in line order.
-#[cfg_attr(feature = "ffi", uniffi::export)]
-pub fn config_float_display_order(places: Vec<FloatPlace>) -> Vec<u32> {
-    display_order(&places)
 }
 
 #[cfg(test)]

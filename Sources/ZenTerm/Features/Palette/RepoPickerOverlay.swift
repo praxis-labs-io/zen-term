@@ -327,7 +327,7 @@ final class RepoPickerOverlay: PaletteOverlay {
 
     // The shortcut makes a workspace on the machine in focus, so only that machine's row carries it.
     private func newRow(_ title: String, showsShortcut: Bool) -> WorkspacePickerActionRowView {
-        let chord = showsShortcut ? GeneralConfig.current.keymap.chords(of: .command(.newWorkspace)).first : nil
+        let chord = showsShortcut ? LoadedConfig.current.keymap.chords(of: .command(.newWorkspace)).first : nil
         return WorkspacePickerActionRowView(
             icon: .newWorkspace, title: title, shortcut: chord?.displayGlyph, emphasis: .listed)
     }

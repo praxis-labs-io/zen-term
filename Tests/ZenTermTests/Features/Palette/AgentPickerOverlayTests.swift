@@ -211,15 +211,15 @@ struct AgentPickerOverlayTests {
     }
 
     private func bindClosePane(to chords: [KeyChord]) {
-        var config = GeneralConfig.builtIn
+        var config = LoadedConfig.builtIn
         config.keymap = DefaultShortcuts.map.filter { $0.value != .command(.closePane) }
         for chord in chords { config.keymap[chord] = .command(.closePane) }
-        GeneralConfig.setCurrentForTesting(config)
+        AppConfig.state.config = config
     }
 
     private func withClosePaneBound(to chords: [KeyChord], _ body: () -> Void) {
-        let original = GeneralConfig.current
-        defer { GeneralConfig.setCurrentForTesting(original) }
+        let original = LoadedConfig.current
+        defer { AppConfig.state.config = original }
         bindClosePane(to: chords)
         body()
     }

@@ -5,7 +5,7 @@ import ZenTermCore
 
 @testable import ZenTerm
 
-final class ConfigDiagnosticToastTests: XCTestCase {
+final class ConfigWarningToastTests: XCTestCase {
     private var tempRoot: URL!
 
     override func setUpWithError() throws {
@@ -25,62 +25,62 @@ final class ConfigDiagnosticToastTests: XCTestCase {
 
     private func diagnostic(
         _ action: KeyAction, lost chord: KeyChord, to winner: KeyAction
-    ) -> ConfigDiagnostic {
-        ConfigDiagnostic(scope: .keybind(action), problem: .chordTaken(chord, by: winner))
+    ) -> ConfigWarning {
+        ConfigWarning(scope: .keybind(action), problem: .chordTaken(chord, by: winner))
     }
 
-    private var splitVerticalLostBackslash: ConfigDiagnostic {
+    private var splitVerticalLostBackslash: ConfigWarning {
         diagnostic(
             .command(.splitVertical), lost: KeyChord(command: true, shift: true, key: "\\"),
             to: .command(.toggleFocusMode)
         )
     }
 
-    private var paletteOnAMenuChord: ConfigDiagnostic {
-        ConfigDiagnostic(
+    private var paletteOnAMenuChord: ConfigWarning {
+        ConfigWarning(
             scope: .keybind(.command(.toggleCommandPalette)),
             problem: .menuBind(KeyChord(command: true, key: "q"), menuItem: "Quit"))
     }
 
-    private var newTabUnusableBind: ConfigDiagnostic {
-        ConfigDiagnostic(scope: .keybind(.command(.newTab)), problem: .unusableBind(KeyChord(command: true, key: "|")))
+    private var newTabUnusableBind: ConfigWarning {
+        ConfigWarning(scope: .keybind(.command(.newTab)), problem: .unusableBind(KeyChord(command: true, key: "|")))
     }
 
-    private var newTabLostCmdT: ConfigDiagnostic {
+    private var newTabLostCmdT: ConfigWarning {
         diagnostic(.command(.newTab), lost: KeyChord(command: true, key: "t"), to: .toggleFloat("btop"))
     }
 
     func test_noDiagnostics_producesNoToast() {
-        XCTAssertNil(ConfigDiagnostic.toast(for: []), "a clean config must stay silent")
+        XCTAssertNil(ConfigWarning.toast(for: []), "a clean config must stay silent")
     }
 
     func test_announce_newConflict_speaksUp() {
         let one = [paletteOnAMenuChord]
-        XCTAssertNotNil(ConfigDiagnostic.announcement(for: one, alreadyAnnounced: []))
+        XCTAssertNotNil(ConfigWarning.announcement(for: one, alreadyAnnounced: []))
     }
 
     func test_announce_sameConflictTwice_staysQuiet() {
         let one = [paletteOnAMenuChord]
-        XCTAssertNil(ConfigDiagnostic.announcement(for: one, alreadyAnnounced: one))
+        XCTAssertNil(ConfigWarning.announcement(for: one, alreadyAnnounced: one))
     }
 
     func test_announce_aChangedConflictSet_speaksUpAgain() {
         let before = [paletteOnAMenuChord]
         let after = before + [newTabUnusableBind]
-        XCTAssertNotNil(ConfigDiagnostic.announcement(for: after, alreadyAnnounced: before))
+        XCTAssertNotNil(ConfigWarning.announcement(for: after, alreadyAnnounced: before))
     }
 
     func test_announce_conflictResolved_staysQuiet() {
         let before = [paletteOnAMenuChord]
-        XCTAssertNil(ConfigDiagnostic.announcement(for: [], alreadyAnnounced: before))
+        XCTAssertNil(ConfigWarning.announcement(for: [], alreadyAnnounced: before))
     }
 
     func test_announce_cleanConfigStaysQuietOnEveryReload() {
-        XCTAssertNil(ConfigDiagnostic.announcement(for: [], alreadyAnnounced: []))
+        XCTAssertNil(ConfigWarning.announcement(for: [], alreadyAnnounced: []))
     }
 
     func test_oneProblem_keepsTheFullSentence() throws {
-        let content = try XCTUnwrap(ConfigDiagnostic.toast(for: [newTabUnusableBind]))
+        let content = try XCTUnwrap(ConfigWarning.toast(for: [newTabUnusableBind]))
         XCTAssertEqual(content.variant, .warning, "a working-but-surprising config is a warning, not a failure")
         XCTAssertEqual(content.title, "New Tab Has an Unusable Shortcut")
         XCTAssertEqual(content.message, "new_tab=cmd+| can't be typed on your keyboard. Ignoring it.")
@@ -94,7 +94,7 @@ final class ConfigDiagnosticToastTests: XCTestCase {
     }
 
     func test_severalProblems_areOneCompactLineEach() throws {
-        let content = try XCTUnwrap(ConfigDiagnostic.toast(for: [paletteOnAMenuChord, newTabUnusableBind]))
+        let content = try XCTUnwrap(ConfigWarning.toast(for: [paletteOnAMenuChord, newTabUnusableBind]))
         XCTAssertEqual(content.title, "2 Problems in Your Config")
         XCTAssertEqual(
             content.messageLabels, ["Command Palette:", "New Tab:"], "each setting's name heads its problem")
@@ -113,13 +113,13 @@ final class ConfigDiagnosticToastTests: XCTestCase {
     }
 
     func test_summaryLines_fitTheToastWithoutWrapping() throws {
-        let realistic: [ConfigDiagnostic] = [
+        let realistic: [ConfigWarning] = [
             splitVerticalLostBackslash,
             newTabLostCmdT,
             diagnostic(
                 .command(.toggleBottomDrawer), lost: KeyChord(command: true, key: "b"), to: .command(.toggleRightDrawer)
             ),
-            ConfigDiagnostic(
+            ConfigWarning(
                 scope: .keybind(.command(.toggleCommandPalette)),
                 problem: .unusableBind(KeyChord(command: true, key: "|"))),
         ]
@@ -135,62 +135,22 @@ final class ConfigDiagnosticToastTests: XCTestCase {
     }
 
     func test_unusableBind_readsDifferentlyFromAStolenChord() {
-        let unusable = ConfigDiagnostic(
+        let unusable = ConfigWarning(
             scope: .keybind(.command(.splitVertical)), problem: .unusableBind(KeyChord(command: true, key: "|")))
         XCTAssertEqual(unusable.headline, "Split Vertically Has an Unusable Shortcut")
         XCTAssertEqual(unusable.detail, "cmd+| can't be typed")
         XCTAssertTrue(unusable.message.contains("split_vertical=cmd+|"), unusable.message)
     }
 
-    func test_invalidValue_phrasings() {
-        let diagnostic = ConfigDiagnostic(
-            scope: .setting(key: "cursor-style"),
-            problem: .invalidValue(got: "beam", expected: "block, bar, or underline"))
-        XCTAssertEqual(diagnostic.headline, "cursor-style Has an Invalid Value")
-        XCTAssertEqual(
-            diagnostic.message, "cursor-style = beam isn't valid (block, bar, or underline). Using the default.")
-        XCTAssertEqual(diagnostic.detail, "beam isn't valid")
-    }
-
-    func test_clamped_phrasings() {
-        let diagnostic = ConfigDiagnostic(
-            scope: .setting(key: "font-size"), problem: .clamped(value: "200", to: "72"))
-        XCTAssertEqual(diagnostic.headline, "font-size Is Out of Range")
-        XCTAssertEqual(diagnostic.message, "font-size = 200 is out of range. Using 72.")
-        XCTAssertEqual(diagnostic.detail, "200 → 72")
-    }
-
-    func test_droppedFloat_phrasings() {
-        let diagnostic = ConfigDiagnostic(
-            scope: .toolFloat(label: "Open Lazygit"), problem: .floatMissingField("command:"))
-        XCTAssertEqual(diagnostic.headline, "A Tool Float Was Ignored")
-        XCTAssertEqual(diagnostic.message, "Open Lazygit is missing command:. Ignoring this tool float.")
-    }
-
-    func test_floatFieldInvalid_phrasings() {
-        let diagnostic = ConfigDiagnostic(
-            scope: .toolFloatField(id: "open-lazygit", label: "Open Lazygit"),
-            problem: .floatFieldInvalid(field: "width:", got: "big", using: "0.85"))
-        XCTAssertEqual(diagnostic.headline, "Open Lazygit Has an Invalid Setting")
-        XCTAssertEqual(diagnostic.message, "Open Lazygit: width:big isn't valid. Using 0.85.")
-        XCTAssertEqual(diagnostic.detail, "width:big isn't valid")
-    }
-
-    func test_floatFieldClamped_phrasings() {
-        let diagnostic = ConfigDiagnostic(
-            scope: .toolFloatField(id: "open-lazygit", label: "Open Lazygit"),
-            problem: .floatFieldClamped(field: "height:", got: "5", to: "1"))
-        XCTAssertEqual(diagnostic.headline, "Open Lazygit Has an Invalid Setting")
-        XCTAssertEqual(diagnostic.message, "Open Lazygit: height:5 is out of range. Using 1.")
-        XCTAssertEqual(diagnostic.detail, "height:5 → 1")
-    }
-
     func test_nonKeybindProblems_surfaceInTheToast() throws {
         let content = try XCTUnwrap(
-            ConfigDiagnostic.toast(for: [
-                ConfigDiagnostic(scope: .setting(key: "font-size"), problem: .clamped(value: "200", to: "72")),
-                ConfigDiagnostic(scope: .toolFloat(label: "Open Lazygit"), problem: .floatMissingField("command:")),
-            ]))
+            ConfigWarning.toast(
+                for: [
+                    ConfigDiagnostic(key: "font-size", problem: .clamped(value: 200, to: 32)),
+                    ConfigDiagnostic(
+                        key: "float", problem: .floatDropped(.missingCommand(id: "open-lazygit", title: "Open Lazygit"))
+                    ),
+                ].map { ConfigWarning($0) }))
         XCTAssertEqual(content.title, "2 Problems in Your Config")
         let message = try XCTUnwrap(content.message)
         XCTAssertTrue(message.contains("font-size"), message)
@@ -198,18 +158,17 @@ final class ConfigDiagnosticToastTests: XCTestCase {
     }
 
     func test_nonKeybindSummaryLines_fitTheToastWithoutWrapping() {
-        let realistic: [ConfigDiagnostic] = [
+        let (id, title) = ("open-lazygit-in-worktree", "Open Lazygit in Worktree")
+        let realistic = [
+            ConfigDiagnostic(key: "bottom-drawer-fraction", problem: .clamped(value: 0.05, to: 0.1)),
             ConfigDiagnostic(
-                scope: .setting(key: "bottom-drawer-fraction"), problem: .clamped(value: "0.05", to: "0.1")),
+                key: "cursor-style", problem: .invalidValue(got: "rectangle", expected: "block, bar, or underline")),
+            ConfigDiagnostic(key: "float", problem: .floatDropped(.missingCommand(id: id, title: title))),
             ConfigDiagnostic(
-                scope: .setting(key: "cursor-style"),
-                problem: .invalidValue(got: "rectangle", expected: "block, bar, or underline")),
-            ConfigDiagnostic(
-                scope: .toolFloat(label: "Open Lazygit in Worktree"), problem: .floatMissingField("command:")),
-            ConfigDiagnostic(
-                scope: .toolFloatField(id: "open-lazygit-in-worktree", label: "Open Lazygit in Worktree"),
-                problem: .floatFieldClamped(field: "height:", got: "0.05", to: "0.2")),
-        ]
+                key: "float",
+                problem: .floatField(
+                    id: id, title: title, problem: .fractionClamped(field: .height, got: "0.05", to: 0.2))),
+        ].map { ConfigWarning($0) }
         for diagnostic in realistic {
             for line in diagnostic.summary.split(separator: "\n") {
                 let width = (String(line) as NSString)
@@ -224,7 +183,7 @@ final class ConfigDiagnosticToastTests: XCTestCase {
     func test_announce_sameConflictsInADifferentOrder_staysQuiet() {
         let a = splitVerticalLostBackslash
         let b = newTabLostCmdT
-        XCTAssertNil(ConfigDiagnostic.announcement(for: [a, b], alreadyAnnounced: [b, a]))
+        XCTAssertNil(ConfigWarning.announcement(for: [a, b], alreadyAnnounced: [b, a]))
     }
 
     func test_aFloatLosingItsChord_isSurfacedByTheToast() throws {
@@ -232,8 +191,8 @@ final class ConfigDiagnosticToastTests: XCTestCase {
             .write(to: tempRoot.appendingPathComponent("config"), atomically: true, encoding: .utf8)
         AppConfig.reload()
 
-        XCTAssertEqual(GeneralConfig.current.configDiagnostics.map(\.scope), [.keybind(.toggleFloat("btop"))])
-        let content = try XCTUnwrap(ConfigDiagnostic.toast(for: GeneralConfig.current.configDiagnostics))
+        XCTAssertEqual(LoadedConfig.current.diagnostics.map(\.scope), [.keybind(.toggleFloat("btop"))])
+        let content = try XCTUnwrap(ConfigWarning.toast(for: LoadedConfig.current.diagnostics))
         XCTAssertTrue(content.title.contains("BTop"), content.title)
         XCTAssertFalse(content.title.contains("btop Has"), "fell back to the raw id: \(content.title)")
         let message = try XCTUnwrap(content.message)
@@ -245,7 +204,7 @@ final class ConfigDiagnosticToastTests: XCTestCase {
             .write(to: tempRoot.appendingPathComponent("config"), atomically: true, encoding: .utf8)
         AppConfig.reload()
 
-        let content = try XCTUnwrap(ConfigDiagnostic.toast(for: GeneralConfig.current.configDiagnostics))
+        let content = try XCTUnwrap(ConfigWarning.toast(for: LoadedConfig.current.diagnostics))
         XCTAssertTrue(content.title.contains("Split Vertically"), content.title)
         let message = try XCTUnwrap(content.message)
         XCTAssertTrue(message.contains("toggle_focus_mode"), message)

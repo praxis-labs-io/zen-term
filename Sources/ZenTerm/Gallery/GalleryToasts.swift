@@ -138,11 +138,9 @@ import ZenTermCore
                 chord: KeyChord(command: true, key: "enter"), displaced: .command(.toggleFocusMode),
                 winner: .command(.toggleSidebar))
             let diagnostics = [
-                ConfigDiagnostic(
-                    scope: .setting(key: "toast-duration"), problem: .invalidValue(got: "soon", expected: "seconds")),
-                ConfigDiagnostic(
-                    scope: .setting(key: "backdrop-alpha"), problem: .clamped(value: "1.4", to: "1")),
-            ]
+                ConfigDiagnostic(key: "toast-duration", problem: .invalidValue(got: "soon", expected: "seconds")),
+                ConfigDiagnostic(key: "backdrop-alpha", problem: .clamped(value: 1.4, to: 1)),
+            ].map { ConfigWarning($0) }
             let rows: [GallerySection.Row] = [
                 row(
                     "Worktree removed", Window.worktreeRemovedToast(name: "feature/login"),
@@ -150,7 +148,7 @@ import ZenTermCore
                 GallerySection.Row(
                     label: "Config problems",
                     samples: [Array(diagnostics.prefix(1)), diagnostics].compactMap { list in
-                        ConfigDiagnostic.toast(for: list).map {
+                        ConfigWarning.toast(for: list).map {
                             sticky($0, Forms.configDiagnosticsActions(dismiss: {}, openSettings: {}))
                         }
                     }),

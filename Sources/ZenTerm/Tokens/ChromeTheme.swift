@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 struct ChromeTheme: Equatable {
     let background: TerminalColor

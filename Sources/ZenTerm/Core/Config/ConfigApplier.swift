@@ -6,8 +6,8 @@ final class ConfigApplier {
     struct Sinks {
         var setKeymap: @MainActor (Keymap) -> Void
         var reportBackendShadow: @MainActor () -> Void
-        var applyMotion: @MainActor (GeneralConfig.ReduceMotion) -> Void
-        var announceDiagnostics: @MainActor (ToastContent, ConfigDiagnostic.Scope) -> Bool
+        var applyMotion: @MainActor (ReduceMotion) -> Void
+        var announceDiagnostics: @MainActor (ToastContent, ConfigWarning.Scope) -> Bool
         var retractDiagnostics: @MainActor () -> Void
         var announceConflicts: @MainActor ([KeymapConflict]) -> Bool
         var retractConflicts: @MainActor () -> Void
@@ -18,7 +18,7 @@ final class ConfigApplier {
 
     private let sinks: Sinks
 
-    private var lastAnnouncedDiagnostics: [ConfigDiagnostic] = []
+    private var lastAnnouncedDiagnostics: [ConfigWarning] = []
 
     /// Every in-app write reloads, so without this gate a Settings rebind would re-card dismissed conflicts.
     private var lastAnnouncedConflicts: [KeymapConflict] = []
@@ -30,7 +30,7 @@ final class ConfigApplier {
     /// Notices run ungated to retry an undelivered one.
     func apply(_ change: ConfigChange) {
         if change.contains(.keymap) {
-            sinks.setKeymap(GeneralConfig.current.keymap)
+            sinks.setKeymap(LoadedConfig.current.keymap)
             sinks.reportBackendShadow()
         }
         if change.contains(.motion) { sinks.applyMotion(GeneralConfig.current.reduceMotion) }
@@ -54,14 +54,14 @@ final class ConfigApplier {
     }
 
     private func surfaceConfigDiagnostics() {
-        let diagnostics = GeneralConfig.current.configDiagnostics.filter { !$0.isChordConflict }
+        let diagnostics = LoadedConfig.current.diagnostics.filter { !$0.isChordConflict }
         guard !diagnostics.isEmpty else {
             if !lastAnnouncedDiagnostics.isEmpty { sinks.retractDiagnostics() }
             lastAnnouncedDiagnostics = []
             return
         }
         guard
-            let content = ConfigDiagnostic.announcement(
+            let content = ConfigWarning.announcement(
                 for: diagnostics, alreadyAnnounced: lastAnnouncedDiagnostics),
             let first = diagnostics.first
         else { return }
@@ -70,7 +70,7 @@ final class ConfigApplier {
     }
 
     private func surfaceConflicts() {
-        let conflicts = KeymapConflict.all(in: GeneralConfig.current)
+        let conflicts = KeymapConflict.all(in: LoadedConfig.current)
         guard !conflicts.isEmpty else {
             if !lastAnnouncedConflicts.isEmpty { sinks.retractConflicts() }
             lastAnnouncedConflicts = []

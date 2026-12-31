@@ -20,12 +20,12 @@ final class ConfigChangeTests: XCTestCase {
     }
 
     private func change(
-        from mutate: (inout GeneralConfig) -> Void, oldTheme: AppTheme? = nil, newTheme: AppTheme? = nil
+        from mutate: (inout LoadedConfig) -> Void, oldTheme: AppTheme? = nil, newTheme: AppTheme? = nil
     ) -> ConfigChange {
-        let old = GeneralConfig.builtIn
+        let old = LoadedConfig.builtIn
         var new = old
         mutate(&new)
-        let base = theme(old)
+        let base = theme(old.general)
         return ConfigChange.between(
             old: old, new: new, oldTheme: oldTheme ?? base, newTheme: newTheme ?? base)
     }
@@ -59,21 +59,21 @@ final class ConfigChangeTests: XCTestCase {
     }
 
     func test_eachChromeLayoutField_yieldsChromeLayout() {
-        XCTAssertEqual(change(from: { $0.windowChrome.toggle() }), .chromeLayout)
-        XCTAssertEqual(change(from: { $0.paneHeaders.toggle() }), .chromeLayout)
-        XCTAssertEqual(change(from: { $0.agentProcesses.toggle() }), .chromeLayout)
-        XCTAssertEqual(change(from: { $0.backdropAlpha += 0.1 }), .chromeLayout)
-        XCTAssertEqual(change(from: { $0.panelGap += 4 }), .chromeLayout)
+        XCTAssertEqual(change(from: { $0.general.windowChrome.toggle() }), .chromeLayout)
+        XCTAssertEqual(change(from: { $0.general.paneHeaders.toggle() }), .chromeLayout)
+        XCTAssertEqual(change(from: { $0.general.agentProcesses.toggle() }), .chromeLayout)
+        XCTAssertEqual(change(from: { $0.general.backdropAlpha += 0.1 }), .chromeLayout)
+        XCTAssertEqual(change(from: { $0.general.paneGap += 4 }), .chromeLayout)
     }
 
     func test_eachTerminalBehaviorField_yieldsTerminalBehavior() {
-        XCTAssertEqual(change(from: { $0.cursorStyle = .bar }), .terminalBehavior)
-        XCTAssertEqual(change(from: { $0.cursorBlink.toggle() }), .terminalBehavior)
-        XCTAssertEqual(change(from: { $0.cursorThickness += 1 }), .terminalBehavior)
-        XCTAssertEqual(change(from: { $0.optionAsAlt.toggle() }), .terminalBehavior)
-        XCTAssertEqual(change(from: { $0.scrollMultiplier += 0.5 }), .terminalBehavior)
-        XCTAssertEqual(change(from: { $0.cursorShader = "cursor_blaze" }), .terminalBehavior)
-        XCTAssertEqual(change(from: { $0.backgroundAlpha = 0.6 }), .terminalBehavior)
+        XCTAssertEqual(change(from: { $0.general.cursorStyle = .bar }), .terminalBehavior)
+        XCTAssertEqual(change(from: { $0.general.cursorBlink.toggle() }), .terminalBehavior)
+        XCTAssertEqual(change(from: { $0.general.cursorThickness += 1 }), .terminalBehavior)
+        XCTAssertEqual(change(from: { $0.general.optionAsAlt.toggle() }), .terminalBehavior)
+        XCTAssertEqual(change(from: { $0.general.scrollMultiplier += 0.5 }), .terminalBehavior)
+        XCTAssertEqual(change(from: { $0.general.cursorShader = "cursor_blaze" }), .terminalBehavior)
+        XCTAssertEqual(change(from: { $0.general.backgroundAlpha = 0.6 }), .terminalBehavior)
     }
 
     func test_remainingKinds_eachYieldTheirOwn() {
@@ -82,15 +82,13 @@ final class ConfigChangeTests: XCTestCase {
             dir: nil, widthFraction: 0.85, heightFraction: 0.85, requiresGitRepo: false,
             persist: .ephemeral, toggle: KeyChord(command: true, shift: true, key: "n"))
         XCTAssertEqual(change(from: { $0.floats = [float] }), .floats)
-        XCTAssertEqual(change(from: { $0.reduceMotion = .on }), .motion)
-        XCTAssertEqual(change(from: { $0.automaticUpdateChecks.toggle() }), .updates)
-        XCTAssertEqual(change(from: { $0.hiddenToolbarButtons = [.scratch] }), .toolbarButtons)
-        XCTAssertEqual(change(from: { $0.toastDuration = 9 }), .toasts)
+        XCTAssertEqual(change(from: { $0.general.reduceMotion = .on }), .motion)
+        XCTAssertEqual(change(from: { $0.general.automaticUpdateChecks.toggle() }), .updates)
+        XCTAssertEqual(change(from: { $0.general.hiddenToolbarButtons = [.scratch] }), .toolbarButtons)
+        XCTAssertEqual(change(from: { $0.general.toastDuration = 9 }), .toasts)
         XCTAssertEqual(
             change(from: {
-                $0.configDiagnostics = [
-                    ConfigDiagnostic(scope: .keybindLine, problem: .floatMissingField("key:"))
-                ]
+                $0.diagnostics = [ConfigWarning(scope: .keybindLine, problem: .unusableBind(KeyChord(key: "x")))]
             }), .diagnostics)
     }
 
@@ -101,19 +99,19 @@ final class ConfigChangeTests: XCTestCase {
     }
 
     func test_fontChange_reachesObserversAsTheme() {
-        let old = GeneralConfig.builtIn
+        let old = LoadedConfig.builtIn
         var new = old
-        new.fontSize = 20
+        new.general.fontSize = 20
         let result = ConfigChange.between(
-            old: old, new: new, oldTheme: theme(old), newTheme: theme(new))
+            old: old, new: new, oldTheme: theme(old.general), newTheme: theme(new.general))
         XCTAssertTrue(result.contains(.theme))
     }
 
     func test_severalFieldsAtOnce_yieldTheUnion() {
         let result = change(from: {
-            $0.panelGap += 4
-            $0.reduceMotion = .off
-            $0.cursorBlink.toggle()
+            $0.general.paneGap += 4
+            $0.general.reduceMotion = .off
+            $0.general.cursorBlink.toggle()
         })
         XCTAssertEqual(result, [.chromeLayout, .motion, .terminalBehavior])
     }
@@ -137,8 +135,8 @@ final class ConfigChangeTests: XCTestCase {
     }
 
     func test_toastDismissalModes_yieldNoChange() {
-        XCTAssertEqual(change(from: { $0.attentionToast = .auto }), [])
-        XCTAssertEqual(change(from: { $0.completionToast = .auto }), [])
+        XCTAssertEqual(change(from: { $0.general.attentionToast = .auto }), [])
+        XCTAssertEqual(change(from: { $0.general.completionToast = .auto }), [])
     }
 
     func test_allContainsEveryKind() {
@@ -151,12 +149,12 @@ final class ConfigChangeTests: XCTestCase {
     }
 
     func test_eachKeepAwakeKey_yieldsKeepAwakeOnly() {
-        XCTAssertEqual(change(from: { $0.keepAwakeDisplay = true }), .keepAwake)
-        XCTAssertEqual(change(from: { $0.keepAwakeBatteryStop = nil }), .keepAwake)
-        XCTAssertEqual(change(from: { $0.keepAwakeGrace = 5 }), .keepAwake)
+        XCTAssertEqual(change(from: { $0.general.keepAwakeDisplay = true }), .keepAwake)
+        XCTAssertEqual(change(from: { $0.general.keepAwakeBatteryStop = nil }), .keepAwake)
+        XCTAssertEqual(change(from: { $0.general.keepAwakeGrace = 5 }), .keepAwake)
     }
 
     func test_iconStyle_yieldsIconStyleOnly() {
-        XCTAssertEqual(change(from: { $0.iconStyle = .neutral }), .iconStyle)
+        XCTAssertEqual(change(from: { $0.general.iconStyle = .neutral }), .iconStyle)
     }
 }

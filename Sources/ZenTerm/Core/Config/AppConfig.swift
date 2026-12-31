@@ -1,4 +1,5 @@
 import Foundation
+import ZenTermCore
 
 extension Notification.Name {
     static let configDidChange = Notification.Name("ZenTerm.configDidChange")
@@ -6,13 +7,18 @@ extension Notification.Name {
 
 enum AppConfig {
     @MainActor final class State {
-        var general = GeneralConfig.builtIn
+        var config = LoadedConfig.builtIn
         var theme = Theme.builtIn
         var fontSize = GeneralConfig.builtIn.fontSize
         var baseFontSize = GeneralConfig.builtIn.fontSize
         #if DEBUG
             var rootOverride: URL?
         #endif
+
+        var general: GeneralConfig {
+            get { config.general }
+            set { config.general = newValue }
+        }
     }
 
     private static let processState = State()
@@ -29,7 +35,7 @@ enum AppConfig {
     }
 
     static func loadAtLaunch() {
-        GeneralConfig.reloadCurrent()
+        LoadedConfig.reloadCurrent()
         Theme.reloadCurrent()
         SessionFontSize.seed(from: GeneralConfig.current)
     }
@@ -72,16 +78,16 @@ enum AppConfig {
 
     /// Re-seeds the session font size before broadcasting, because observers run in registration order.
     static func reload(force: Bool = false) {
-        let oldConfig = GeneralConfig.current
+        let oldConfig = LoadedConfig.current
         let oldTheme = Theme.current
-        GeneralConfig.reloadCurrent()
+        LoadedConfig.reloadCurrent()
         Theme.reloadCurrent()
         SessionFontSize.reseedIfBaseChanged(from: GeneralConfig.current)
         let change =
             force
             ? .all
             : ConfigChange.between(
-                old: oldConfig, new: GeneralConfig.current, oldTheme: oldTheme,
+                old: oldConfig, new: LoadedConfig.current, oldTheme: oldTheme,
                 newTheme: Theme.current)
         NotificationCenter.default.post(
             name: .configDidChange, object: nil, userInfo: [ConfigChange.userInfoKey: change])

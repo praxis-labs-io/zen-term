@@ -98,7 +98,7 @@ final class ShortcutCapture {
             self.capturer?.beginCapture { [weak self] event in
                 guard let self,
                     let verdict = Self.judge(
-                        event, ownAction: ownAction, keymap: GeneralConfig.current.keymap, canRemove: canRemove,
+                        event, ownAction: ownAction, keymap: LoadedConfig.current.keymap, canRemove: canRemove,
                         canTake: canTake, pending: self.pendingConflict)
                 else { return }
                 self.apply(verdict, then: onVerdict)
@@ -118,7 +118,7 @@ final class ShortcutCapture {
         case .conflict(let chord, let owner):
             pendingConflict = (chord, owner)
             bubble?.setPreview(chord.displayGlyph)
-            let keepsOtherShortcuts = GeneralConfig.current.keymap.contains {
+            let keepsOtherShortcuts = LoadedConfig.current.keymap.contains {
                 $0.value == owner && $0.key != chord
             }
             bubble?.showConflict(chord: chord, owner: owner, keepsOtherShortcuts: keepsOtherShortcuts)

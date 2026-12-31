@@ -163,8 +163,7 @@ final class ToolFloatHeaderTests {
     }
 
     @Test func theMoveToLayoutButton_namesTheMove_andReadsItsShortcutFromTheKeymap() {
-        AppConfig.state.general = GeneralConfigParser.parse(
-            "keybind = move_pane_to_layout=cmd+alt+s", fallback: .builtIn)
+        AppConfig.state.config = LoadedConfig(reading: "keybind = move_pane_to_layout=cmd+alt+s")
 
         #expect(PaneHeader.Control.moveToLayout.label == "Move Pane to Tab Layout")
         let shortcut = PaneHeader.Control.moveToLayout.shortcut

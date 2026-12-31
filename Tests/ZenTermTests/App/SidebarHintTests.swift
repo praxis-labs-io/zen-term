@@ -9,12 +9,12 @@ import ZenTermTestSupport
 @MainActor
 struct SidebarHintTests {
     private func withSidebarToggle(on chord: KeyChord, _ body: () throws -> Void) rethrows {
-        let saved = GeneralConfig.current
+        let saved = LoadedConfig.current
         var config = saved
         var map = DefaultShortcuts.map.filter { $0.value != .command(.toggleSidebar) }
         map[chord] = .command(.toggleSidebar)
         config.keymap = map
-        GeneralConfig.setCurrentForTesting(config)
+        AppConfig.state.config = config
         try body()
     }
 

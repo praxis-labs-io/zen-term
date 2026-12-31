@@ -1,6 +1,7 @@
 import AppLog
 import Foundation
 import ServerKit
+internal import ZenTermCore
 
 // Best-effort: unknown keys are ignored, bad entries logged and skipped, and nothing throws.
 public nonisolated enum WorkspacesParser {
@@ -30,7 +31,7 @@ public nonisolated enum WorkspacesParser {
         }
 
         for rawLine in text.split(whereSeparator: \.isNewline) {
-            let line = ConfigText.stripComment(String(rawLine)).trimmingCharacters(in: .whitespaces)
+            let line = configLine(line: String(rawLine)).text.trimmingCharacters(in: .whitespaces)
             if line.isEmpty { continue }
 
             if line.hasPrefix("[") && line.hasSuffix("]") {
@@ -50,7 +51,7 @@ public nonisolated enum WorkspacesParser {
             if let equals = line.firstIndex(of: "=") {
                 key = line[..<equals].trimmingCharacters(in: .whitespaces)
                 let rawValue = String(line[line.index(after: equals)...]).trimmingCharacters(in: .whitespaces)
-                value = ConfigText.unquote(rawValue)
+                value = configUnquoted(value: rawValue)
             } else if line == Section.tabKey {
                 key = line
                 value = ""
@@ -105,7 +106,7 @@ public nonisolated enum WorkspacesParser {
                     return
                 }
                 let raw = String(value[value.index(after: equals)...]).trimmingCharacters(in: .whitespaces)
-                env.append((name, ConfigText.unquote(raw)))
+                env.append((name, configUnquoted(value: raw)))
             case "carry":
                 let entry = value.hasSuffix("/") ? String(value.dropLast()) : value
                 guard !entry.hasPrefix("/"), !entry.hasPrefix("~"),

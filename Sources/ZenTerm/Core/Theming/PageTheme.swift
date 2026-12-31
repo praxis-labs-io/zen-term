@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 // The theme a served page or a rendered Markdown file reads as `--zen-*` variables, and the base stylesheet built on
 // them that a page opts into and the Markdown stylesheet extends. The file stylesheet is for a file shown on its own.

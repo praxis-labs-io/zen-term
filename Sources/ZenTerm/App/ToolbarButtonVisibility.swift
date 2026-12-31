@@ -1,4 +1,5 @@
 import TabKit
+import ZenTermCore
 
 struct ToolbarButtonVisibility {
     var hidden: Set<ToolbarButton>

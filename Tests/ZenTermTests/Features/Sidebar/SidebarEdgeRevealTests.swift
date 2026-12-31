@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -12,7 +13,7 @@ final class SidebarEdgeRevealTests: XCTestCase {
     private static let card = NSRect(x: gutter, y: gutter, width: SidebarView.width, height: 700)
 
     private let clock = ManualClock()
-    private var originalConfig: GeneralConfig!
+    private var originalConfig: LoadedConfig!
     private var container: NSView!
     private var reveal: SidebarEdgeReveal!
     private var pointerIsInside = false
@@ -22,8 +23,8 @@ final class SidebarEdgeRevealTests: XCTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        originalConfig = GeneralConfig.current
-        GeneralConfig.setCurrentForTesting(.builtIn)
+        originalConfig = LoadedConfig.current
+        AppConfig.state.config = .builtIn
         container = NSView(frame: NSRect(x: 0, y: 0, width: 1200, height: 800))
         reveal = SidebarEdgeReveal(timing: Self.timing, clock: clock)
         reveal.pointerIsInside = { [unowned self] in pointerIsInside }
@@ -41,7 +42,7 @@ final class SidebarEdgeRevealTests: XCTestCase {
         reveal.shutdown()
         reveal = nil
         container = nil
-        GeneralConfig.setCurrentForTesting(originalConfig)
+        AppConfig.state.config = originalConfig
         try super.tearDownWithError()
     }
 

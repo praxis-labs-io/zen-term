@@ -1,6 +1,7 @@
 import AppLog
 import Foundation
 import TerminalKit
+import ZenTermCore
 
 // Writes `theme.json` for editors in panes; `docs/nvim-theme-protocol.md` is the contract.
 enum ThemePublisher {

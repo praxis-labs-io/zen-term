@@ -1,6 +1,7 @@
 import Foundation
 import TerminalKit
 import XCTest
+import ZenTermCore
 
 @testable import ZenTerm
 

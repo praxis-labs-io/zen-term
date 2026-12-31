@@ -632,30 +632,6 @@ fn setting_a_field_replaces_its_last_token_or_goes_first() {
 }
 
 #[test]
-fn display_order_keeps_a_repeated_ids_last_line_and_sorts_stably() {
-    let place = |id: &str, order| FloatPlace {
-        id: id.into(),
-        order,
-    };
-    assert_eq!(
-        display_order(&[place("c", 3), place("a", 1), place("b", 2)]),
-        [1, 2, 0]
-    );
-    assert_eq!(
-        display_order(&[place("a", 1), place("b", 1), place("c", 1)]),
-        [0, 1, 2]
-    );
-    assert_eq!(
-        display_order(&[place("a", 0), place("b", 1), place("a", 2)]),
-        [1, 2]
-    );
-    assert_eq!(
-        display_order(&[place("a", 5), place("b", 1), place("c", 2)]),
-        [1, 2, 0]
-    );
-}
-
-#[test]
 fn the_defaults_and_the_clamp_are_the_macs() {
     let defaults = config_float_defaults();
     assert_eq!(defaults.icon, "square.on.square");

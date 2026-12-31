@@ -41,25 +41,26 @@ nonisolated struct ConfigChange: OptionSet {
 
     @MainActor
     static func between(
-        old: GeneralConfig, new: GeneralConfig, oldTheme: AppTheme, newTheme: AppTheme
+        old oldConfig: LoadedConfig, new newConfig: LoadedConfig, oldTheme: AppTheme, newTheme: AppTheme
     ) -> ConfigChange {
+        let (old, new) = (oldConfig.general, newConfig.general)
         var change: ConfigChange = []
         if oldTheme != newTheme { change.insert(.theme) }
         if old.windowChrome != new.windowChrome || old.backdropAlpha != new.backdropAlpha
-            || old.panelGap != new.panelGap || old.paneHeaders != new.paneHeaders
+            || old.paneGap != new.paneGap || old.paneHeaders != new.paneHeaders
             || old.machineTiles != new.machineTiles || old.machineTileTitles != new.machineTileTitles
             || old.agentProcesses != new.agentProcesses || old.tabBarPosition != new.tabBarPosition
         {
             change.insert(.chromeLayout)
         }
         if old.terminalBehavior != new.terminalBehavior { change.insert(.terminalBehavior) }
-        if old.floats != new.floats { change.insert(.floats) }
-        if old.keymap != new.keymap || old.unboundActions != new.unboundActions {
+        if oldConfig.floats != newConfig.floats { change.insert(.floats) }
+        if oldConfig.keymap != newConfig.keymap || oldConfig.unboundActions != newConfig.unboundActions {
             change.insert(.keymap)
         }
         if old.reduceMotion != new.reduceMotion { change.insert(.motion) }
         if old.iconStyle != new.iconStyle { change.insert(.iconStyle) }
-        if old.configDiagnostics != new.configDiagnostics { change.insert(.diagnostics) }
+        if oldConfig.diagnostics != newConfig.diagnostics { change.insert(.diagnostics) }
         if old.automaticUpdateChecks != new.automaticUpdateChecks { change.insert(.updates) }
         if old.hiddenToolbarButtons != new.hiddenToolbarButtons { change.insert(.toolbarButtons) }
         if old.favoriteCommands != new.favoriteCommands { change.insert(.favorites) }

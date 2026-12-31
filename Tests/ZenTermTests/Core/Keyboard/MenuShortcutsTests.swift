@@ -108,7 +108,7 @@ final class MenuShortcutsTests: XCTestCase {
         XCTAssertEqual(
             result.diagnostics,
             [
-                ConfigDiagnostic(
+                ConfigWarning(
                     scope: .keybind(.command(.newTab)),
                     problem: .menuBind(KeyChord(command: true, key: "q"), menuItem: "Quit ZenTerm"))
             ])
@@ -149,7 +149,7 @@ final class MenuShortcutsTests: XCTestCase {
         XCTAssertEqual(
             result.diagnostics,
             [
-                ConfigDiagnostic(
+                ConfigWarning(
                     scope: .toolFloatField(id: "notes", label: "Notes"),
                     problem: .floatMenuKey(KeyChord(command: true, key: "q"), menuItem: "Quit ZenTerm"))
             ],

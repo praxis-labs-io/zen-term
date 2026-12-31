@@ -1,5 +1,5 @@
 import AppKit
-import TerminalKit
+import ZenTermCore
 
 final class SettingsTerminalSection: SettingsFormSection {
     override var landing: SettingsLanding { .terminal }
@@ -33,8 +33,6 @@ final class SettingsTerminalSection: SettingsFormSection {
     ]
     override var footerHint: String? { "Shell changes apply to new tabs" }
 
-    private static let cursorStyles: [TerminalBehavior.CursorStyle] = [.block, .bar, .underline]
-
     private var installedFontFamilies: [String] = []
     private var fontChoices: [FontFamilyCatalog.Choice] = []
     private weak var fontDropdown: Dropdown?
@@ -49,26 +47,24 @@ final class SettingsTerminalSection: SettingsFormSection {
             self.addFontFamilyRow()
             self.addStepperRow(
                 key: "font-size", caption: "Font size", blurb: nil,
-                range: Double(SessionFontSize.range.lowerBound)...Double(SessionFontSize.range.upperBound), step: 1,
-                unit: "pt", read: { Double($0.fontSize) })
+                step: 1, unit: .points, read: { $0.fontSize })
             self.addToggleRow(key: "font-thicken", caption: "Thicken", blurb: nil, read: { $0.fontThicken })
         }
 
         addGroup("Background") {
             self.addStepperRow(
                 key: "background-alpha", caption: "Background alpha", blurb: nil,
-                range: 0...100, step: 1, unit: "%", read: { SettingsNumberConversion.percent($0.backgroundAlpha) },
-                writeValue: { LayoutFormat.number(CGFloat(SettingsNumberConversion.fraction($0))) })
+                step: 1, unit: .percent, read: { $0.backgroundAlpha })
         }
         addGroup("Cursor") {
             self.addSegmentedRow(
                 key: "cursor-style", caption: "Style", blurb: nil,
-                options: ["Block", "Bar", "Underline"], read: { Self.cursorStyleIndex($0) },
-                token: { LayoutFormat.cursorStyleToken(Self.cursorStyles[$0]) })
+                options: CursorStyle.allCases.map(\.displayName), read: { Self.cursorStyleIndex($0) },
+                token: { CursorStyle.allCases[$0].token() })
             self.addToggleRow(key: "cursor-style-blink", caption: "Blink", blurb: nil, read: { $0.cursorBlink })
             self.addStepperRow(
                 key: "cursor-thickness", caption: "Thickness", blurb: nil,
-                range: 1...12, step: 1, unit: "px", read: { Double($0.cursorThickness) }, integer: true)
+                step: 1, unit: .pixels, read: { Double($0.cursorThickness) }, integer: true)
             self.addShaderRow()
         }
         addGroup("Input") {
@@ -76,7 +72,7 @@ final class SettingsTerminalSection: SettingsFormSection {
                 key: "macos-option-as-alt", caption: "Option as Alt", blurb: nil, read: { $0.optionAsAlt })
             self.addStepperRow(
                 key: "scroll-multiplier", caption: "Scroll speed", blurb: nil,
-                range: 0.1...10, step: 0.1, unit: "x", read: { $0.scrollMultiplier })
+                step: 0.1, unit: .times, read: { $0.scrollMultiplier })
         }
         addGroup("Shell") {
             self.addTextRow(
@@ -89,7 +85,7 @@ final class SettingsTerminalSection: SettingsFormSection {
             self.addSegmentedRow(
                 key: "tab-inherit-cwd", caption: "Start directory",
                 blurb: "Applies to new tabs and windows",
-                options: ["Home", "Current Pane"], read: { $0.tabInheritCWD ? 1 : 0 },
+                options: ["Home", "Current Pane"], read: { $0.tabInheritCwd ? 1 : 0 },
                 token: { LayoutFormat.boolToken($0 == 1) },
                 keeping: { ["tab-workspace-cwd": LayoutFormat.boolToken($0.tabStartsInWorkspace)] })
             self.addToggleRow(
@@ -105,7 +101,7 @@ final class SettingsTerminalSection: SettingsFormSection {
 
     /// Static so the stored read closure doesn't retain the section.
     private static func cursorStyleIndex(_ c: GeneralConfig) -> Int {
-        cursorStyles.firstIndex(of: c.cursorStyle) ?? 0
+        CursorStyle.allCases.firstIndex(of: c.cursorStyle) ?? 0
     }
 
     private func addFontFamilyRow() {

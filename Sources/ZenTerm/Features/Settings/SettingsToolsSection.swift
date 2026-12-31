@@ -102,14 +102,14 @@ final class SettingsToolsSection: EditingSettingsSection {
     }
 
     private func droppedFloatMessages() -> [String] {
-        GeneralConfig.current.configDiagnostics.compactMap {
+        LoadedConfig.current.diagnostics.compactMap {
             if case .toolFloat = $0.scope { return $0.message }
             return nil
         }
     }
 
     private func fieldDiagnosticMessages(for id: String) -> String? {
-        let messages = GeneralConfig.current.configDiagnostics.compactMap { diagnostic -> String? in
+        let messages = LoadedConfig.current.diagnostics.compactMap { diagnostic -> String? in
             if case .toolFloatField(let fieldID, _) = diagnostic.scope, fieldID == id { return diagnostic.message }
             return nil
         }
@@ -129,7 +129,7 @@ final class SettingsToolsSection: EditingSettingsSection {
     }
 
     private func populateRows() {
-        let floats = GeneralConfig.current.floats
+        let floats = LoadedConfig.current.floats
         openHint?.isHidden = floats.isEmpty
         emptyHint?.isHidden = !floats.isEmpty
         reorderHint?.isHidden = floats.count < 2
@@ -159,7 +159,7 @@ final class SettingsToolsSection: EditingSettingsSection {
     private func edit(_ float: ToolFloat?) {
         guard page == nil, let host = detailHost else { return }
         let page = makeEditorPage()
-        let existingIDs = Set(GeneralConfig.current.floats.map(\.id))
+        let existingIDs = Set(LoadedConfig.current.floats.map(\.id))
             .subtracting(float.map { [$0.id] } ?? [])
             .union(ToolFloat.builtInIDs)
         let form = ToolFloatFormOverlay(

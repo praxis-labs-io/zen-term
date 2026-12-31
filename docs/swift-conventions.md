@@ -311,7 +311,7 @@ exited, unreaped child still fires. Treat a fire as a prompt to re-check.
 
 **Every TIS call is main-thread-only, and violating it exits with code 6, no crash report, no stderr.**
 It is reachable from config: parsing the general config assembles the keymap, which asks
-`KeyboardLayout.canType`. So `ConfigLoader.loadGeneralConfig`, and every reload, is main-thread-only.
+`KeyboardLayout.canType`. So `ConfigLoader.loadConfig`, and every reload, is main-thread-only.
 `swift test` does not catch it, because TIS answers off-main in xctest. Check such changes in the
 running app, and do not trust the last log line or an empty `DiagnosticReports` as evidence.
 
@@ -322,7 +322,7 @@ type when all of it does (`WorktreeStore`, `GitRepo`, `LayoutDocument`), on the 
 it does (`SSHLaunch.checkArguments`). A type nested in a `nonisolated` type is nonisolated. An
 extension of one is not, so mark it `nonisolated extension`.
 
-**`loadGeneralConfig`, `loadAppTheme` and `AppConfig.reload` never become `nonisolated`.** `ZenTerm`
+**`loadConfig`, `loadAppTheme` and `AppConfig.reload` never become `nonisolated`.** `ZenTerm`
 compiles in Swift 5 mode, where a main-actor call from inside a `@Sendable` closure builds.
 Swift 6 language mode makes it an error.
 
@@ -466,7 +466,7 @@ window depends on `ZenTermTestSupport`.
 
 **Tests must not mutate or read real OS and user state.** Snapshot and restore `NSPasteboard.general`,
 inject pasteboards (`ScrollModeController.yankPasteboard`) and panel presenters, pin
-`GeneralConfig.setCurrentForTesting(.builtIn)`, and create path fixtures. An unpinned config read
+`AppConfig.state.config = .builtIn`, and create path fixtures. An unpinned config read
 fails in a different suite, often only on one machine. When a change makes a type newly read
 `GeneralConfig.current`, grep every suite that constructs it. Check an intermittent failure against
 the base branch before blaming the change.

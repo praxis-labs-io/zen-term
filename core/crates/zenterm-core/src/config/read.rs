@@ -6,7 +6,7 @@ use super::{ConfigDiagnostic, ConfigProblem, GeneralConfig};
 use crate::config_text;
 use crate::keymap::{Platform, SCRATCH_FLOAT_ID, parse_keybind};
 use crate::theme::AccentSlot;
-use crate::tool_float::{FloatLine, FloatPlace, KeyedFloat, display_order};
+use crate::tool_float::{FloatLine, KeyedFloat};
 
 /// An action ZenTerm dropped from `keybind` lines when a tool float replaced it.
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
@@ -35,6 +35,7 @@ pub struct ParsedConfig {
 }
 
 /// The shell a config's `shell` and `shell-args` lines pick.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ConfiguredShell {
     /// None starts the account's own shell.
@@ -43,6 +44,7 @@ pub struct ConfiguredShell {
 }
 
 /// Reads only the shell a config file names, for the machine that starts the panes.
+#[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn configured_shell(text: &str) -> ConfiguredShell {
     let mut shell = ConfiguredShell::default();
     for (key, value) in config_text::lines(text).filter_map(config_text::entry) {
@@ -172,7 +174,7 @@ pub fn parse_config(
     }
 }
 
-/// Settings the Linux app does not read yet. It says nothing about a line that sets one, even to a bad value.
+// Settings the Linux app does not read yet. It says nothing about a line that sets one, even to a bad value.
 const NOT_ON_LINUX: [&str; 25] = [
     "macos-option-as-alt",
     "font-thicken",
@@ -235,18 +237,15 @@ fn entries<'a>(text: &'a str, composed: &'a str) -> impl Iterator<Item = Entry<'
         })
 }
 
+// A repeated id keeps only its last line, at that line's place, and ties in `order` keep line order.
 fn in_display_order(floats: Vec<KeyedFloat>) -> Vec<KeyedFloat> {
-    let places: Vec<FloatPlace> = floats
-        .iter()
-        .map(|keyed| FloatPlace {
-            id: keyed.float.id.clone(),
-            order: keyed.float.order,
-        })
-        .collect();
-    display_order(&places)
-        .into_iter()
-        .map(|index| floats[index as usize].clone())
-        .collect()
+    let mut kept: Vec<KeyedFloat> = Vec::new();
+    for keyed in floats {
+        kept.retain(|earlier| earlier.float.id != keyed.float.id);
+        kept.push(keyed);
+    }
+    kept.sort_by_key(|keyed| keyed.float.order);
+    kept
 }
 
 struct Line<'a> {

@@ -1,6 +1,6 @@
 import CoreGraphics
-import TerminalKit
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -12,7 +12,7 @@ final class TerminalConfigWriteTests: XCTestCase {
             scalars: [
                 "font-family": "Menlo",
                 "font-size": LayoutFormat.number(16),
-                "cursor-style": LayoutFormat.cursorStyleToken(.bar),
+                "cursor-style": "bar",
                 "cursor-style-blink": LayoutFormat.boolToken(false),
                 "cursor-thickness": LayoutFormat.number(3),
                 "macos-option-as-alt": LayoutFormat.boolToken(false),
@@ -20,7 +20,7 @@ final class TerminalConfigWriteTests: XCTestCase {
                 "shell": "/bin/zsh",
             ], configRoot: dir)
 
-        let loaded = ConfigLoader.loadGeneralConfig(configRoot: dir)
+        let loaded = ConfigLoader.loadConfig(configRoot: dir).general
         XCTAssertEqual(loaded.fontName, "Menlo")
         XCTAssertEqual(loaded.fontSize, 16, accuracy: 0.001)
         XCTAssertEqual(loaded.cursorStyle, .bar)
@@ -35,7 +35,7 @@ final class TerminalConfigWriteTests: XCTestCase {
         let dir = try makeTempDir()
         try ConfigWriter.apply(scalars: ["font-family": "Menlo"], configRoot: dir)
         try ConfigWriter.apply(removals: ["font-family"], configRoot: dir)
-        let loaded = ConfigLoader.loadGeneralConfig(configRoot: dir)
+        let loaded = ConfigLoader.loadConfig(configRoot: dir).general
         XCTAssertEqual(loaded.fontName, GeneralConfig.builtIn.fontName)
     }
 }

@@ -305,7 +305,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
         chordChip.render(shortcut: "")
         guard let float = editingFloat else { return }
         titleField.setText(float.title)
-        let keymap = GeneralConfig.current.keymap
+        let keymap = LoadedConfig.current.keymap
         if ShortcutCapture.refusal(of: float.toggle, ownAction: ownAction, keymap: keymap) == nil {
             capturedChord = float.toggle
             chordChip.render(shortcut: float.toggle.displayGlyph)
@@ -533,7 +533,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
     }
 
     private static func nextOrder() -> Int {
-        (GeneralConfig.current.floats.map(\.order).max() ?? 0) + 1
+        (LoadedConfig.current.floats.map(\.order).max() ?? 0) + 1
     }
 
     /// The float grammar has no quote escape, so a `"` can't round-trip.

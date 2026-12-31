@@ -8,7 +8,7 @@ use crate::config_text::trim_inline_space;
 use crate::keymap::{KeyAction, command_action};
 use crate::tool_float::slug;
 
-/// Buttons ZenTerm no longer has. A line that hides one already holds, so it reports nothing.
+// Buttons ZenTerm no longer has. A line that hides one already holds, so it reports nothing.
 const RETIRED_BUTTONS: [&str; 4] = ["diff-viewer", "split-h", "split-v", "focus-mode"];
 
 /// The buttons `value` hides, and each entry that names none.
@@ -74,7 +74,6 @@ pub(super) struct Agent {
 }
 
 impl Agent {
-    /// Reads one path or name; None when it names a folder.
     fn at(path: &str, composed: &str) -> Option<Self> {
         Some(Self {
             name: lowercased(program(path)?),

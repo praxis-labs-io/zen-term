@@ -2,7 +2,7 @@
 enum SettingsLanding: Equatable {
     case top, tools, workspaces, terminal, appearance, general, agents, shortcuts, machines, support
 
-    init(_ scope: ConfigDiagnostic.Scope) {
+    init(_ scope: ConfigWarning.Scope) {
         switch scope {
         case .keybind, .keybindLine: self = .shortcuts
         case .toolFloat, .toolFloatField: self = .tools

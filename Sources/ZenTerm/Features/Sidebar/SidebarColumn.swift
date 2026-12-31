@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // Everything a reveal brings on screen: the rows and footer, and the card chrome they float behind.
 final class SidebarColumn: ShadowCardView, ThemeReapplying {
@@ -60,7 +61,7 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
     }
 
     // The footer leads with the toggle, or beside a tab bar at the top the toggle sits next to Settings.
-    func placeToggle(for position: GeneralConfig.TabBarPosition) {
+    func placeToggle(for position: TabBarPosition) {
         NSLayoutConstraint.deactivate(togglePins)
         switch position {
         case .bottom:

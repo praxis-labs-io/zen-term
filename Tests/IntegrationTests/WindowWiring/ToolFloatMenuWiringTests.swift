@@ -89,7 +89,7 @@ final class ToolFloatMenuWiringTests: WindowTestCase {
     func test_edit_asksBeforeEndingTheProgramOnScreen_andAnOpenCardHasNoMenuBesideIt() throws {
         let (edited, shown) = (float("edited", key: "p"), float("shown", key: "o", persist: .ephemeral))
         let state = AppConfig.State()
-        state.general.floats = [edited, shown]
+        state.config.floats = [edited, shown]
         try AppConfig.$scopedState.withValue(state) {
             let c = makeWindow()
             c.floats.toggle(shown)

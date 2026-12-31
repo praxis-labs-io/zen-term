@@ -14,7 +14,7 @@ final class SteppedFontSizeTests {
     init() {
         var config = GeneralConfig.builtIn
         config.fontSize = 14
-        GeneralConfig.setCurrentForTesting(config)
+        AppConfig.state.general = config
         SessionFontSize.seed(from: config)
         SessionFontSize.step(by: 4)
     }

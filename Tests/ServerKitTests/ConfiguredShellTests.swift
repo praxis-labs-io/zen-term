@@ -1,6 +1,7 @@
 import Foundation
 import ServerKit
 import XCTest
+import ZenTermCore
 
 final class ConfiguredShellTests: XCTestCase {
     private func shell(in text: String) throws -> ConfiguredShell {
@@ -33,14 +34,6 @@ final class ConfiguredShellTests: XCTestCase {
     func test_aMissingFile_namesNoShell() {
         let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 
-        XCTAssertEqual(ConfiguredShell.read(missing), ConfiguredShell())
-    }
-
-    func test_takeLeavesAnyOtherKeyAlone() {
-        var read = ConfiguredShell()
-
-        XCTAssertFalse(read.take("font-size", "13"))
-        XCTAssertTrue(read.take("shell", "/bin/bash"))
-        XCTAssertEqual(read.program, "/bin/bash")
+        XCTAssertEqual(ConfiguredShell.read(missing), ConfiguredShell(program: nil, arguments: []))
     }
 }

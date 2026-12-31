@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class SettingsGeneralSection: SettingsFormSection {
     override var landing: SettingsLanding { .general }
@@ -35,18 +36,18 @@ final class SettingsGeneralSection: SettingsFormSection {
             self.addSegmentedRow(
                 key: "attention-toast", caption: "Notice for a tab that needs you",
                 blurb: nil,
-                options: Self.dismissalTitles,
+                options: ToastDismissal.allCases.map(\.displayName),
                 read: { Self.dismissalIndex($0.attentionToast) },
-                token: { LayoutFormat.toastDismissalToken(Self.dismissals[$0]) })
+                token: { ToastDismissal.allCases[$0].token() })
             self.addSegmentedRow(
                 key: "completion-toast", caption: "Notice for something that finished",
                 blurb: nil,
-                options: Self.dismissalTitles,
+                options: ToastDismissal.allCases.map(\.displayName),
                 read: { Self.dismissalIndex($0.completionToast) },
-                token: { LayoutFormat.toastDismissalToken(Self.dismissals[$0]) })
+                token: { ToastDismissal.allCases[$0].token() })
             self.addStepperRow(
                 key: "toast-duration", caption: "How long an Auto notice stays up",
-                blurb: nil, range: 1...60, step: 1, unit: "s",
+                blurb: nil, step: 1, unit: .seconds,
                 read: { $0.toastDuration })
         }
         addGroup("Keep Awake") {
@@ -58,10 +59,10 @@ final class SettingsGeneralSection: SettingsFormSection {
                 blurb: "Ends the hold on battery only",
                 options: Self.batteryStopTitles,
                 read: { Self.batteryStopIndex($0.keepAwakeBatteryStop) },
-                token: { LayoutFormat.batteryStopToken(GeneralConfig.keepAwakeBatteryStops[$0]) })
+                token: { LayoutFormat.batteryStopToken(Self.batteryStops[$0]) })
             self.addStepperRow(
                 key: "keep-awake-grace", caption: "Wait after agents finish",
-                blurb: nil, range: 0...600, step: 1, unit: "s",
+                blurb: nil, step: 1, unit: .seconds,
                 read: { $0.keepAwakeGrace }, integer: true)
         }
         addGroup("Menu Bar") {
@@ -76,14 +77,11 @@ final class SettingsGeneralSection: SettingsFormSection {
         }
     }
 
-    private static let batteryStopTitles = ["Never", "5%", "10%", "20%"]
-    private static func batteryStopIndex(_ stop: Int?) -> Int {
-        GeneralConfig.keepAwakeBatteryStops.firstIndex(of: stop) ?? 0
-    }
+    private static let batteryStops = keepAwakeBatteryStops()
+    private static let batteryStopTitles = batteryStops.map { stop in stop.map { "\($0)%" } ?? "Never" }
+    private static func batteryStopIndex(_ stop: UInt8?) -> Int { batteryStops.firstIndex(of: stop) ?? 0 }
 
-    private static let dismissals: [GeneralConfig.ToastDismissal] = [.off, .sticky, .auto]
-    private static let dismissalTitles = ["Off", "Sticky", "Auto"]
-    private static func dismissalIndex(_ dismissal: GeneralConfig.ToastDismissal) -> Int {
-        dismissals.firstIndex(of: dismissal) ?? 0
+    private static func dismissalIndex(_ dismissal: ToastDismissal) -> Int {
+        ToastDismissal.allCases.firstIndex(of: dismissal) ?? 0
     }
 }
