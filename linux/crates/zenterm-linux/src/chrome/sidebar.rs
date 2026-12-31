@@ -402,10 +402,12 @@ mod tests {
         workspace_order::Listed,
     };
     use crate::machine_appearance::MachineAppearances;
-    use zenterm_core::keymap::Keymap;
     use zenterm_core::{
         commands::CommandId as C,
-        keymap::{KeyAction as Action, KeyChord, KeybindLine, SCRATCH_FLOAT_ID},
+        keymap::{
+            KeyAction as Action, Keymap, Platform, RefusedChords, SCRATCH_FLOAT_ID,
+            assemble_keymap, parse_chord, parse_keybind,
+        },
         layout::{LayoutDocument, Record, Terminal, Workspace},
         panes::PaneRect,
     };
@@ -554,8 +556,9 @@ mod tests {
                 .map(|&chord| chord_label(chord))
         };
         assert_eq!(chord(&shell.keymap, 0).as_deref(), Some("Alt+Shift+0"));
-        let line = KeybindLine::parse("select_machine_1=ctrl+alt+m").unwrap();
-        shell.keymap = Keymap::linux_defaults().assemble(&[], &[line]).keymap;
+        let line = parse_keybind("select_machine_1=ctrl+alt+m", Platform::Linux).unwrap();
+        shell.keymap =
+            assemble_keymap(Platform::Linux, &[], &[line], &RefusedChords::default()).keymap;
         assert_eq!(chord(&shell.keymap, 1).as_deref(), Some("Ctrl+Alt+M"));
     }
 
@@ -608,7 +611,7 @@ mod tests {
     fn the_machine_chords_step_through_the_tiles_and_wrap() {
         let mut shell = shell();
         let chord = |shell: &mut Shell, key: &str| {
-            let chord = KeyChord::parse(key).unwrap();
+            let chord = parse_chord(key, Platform::Linux).unwrap();
             let action = shell.keymap.lookup(&chord).unwrap().clone();
             run(shell, action)
         };
@@ -980,7 +983,7 @@ mod tests {
         assert_eq!(shell.sidebar_cursor, Some(1));
         command(&mut shell, C::FocusSidebar);
         assert_eq!(shell.sidebar_cursor, None);
-        let chord = KeyChord::parse("ctrl+alt+b");
+        let chord = parse_chord("ctrl+alt+b", Platform::Linux);
         let bound = chord.and_then(|chord| shell.keymap.lookup(&chord).cloned());
         if let Some(action) = bound {
             assert_eq!(action, Action::Command(C::FocusSidebar))

@@ -60,7 +60,10 @@ fn a_minimal_line_uses_the_defaults() {
     assert!(f.shows_in_toolbar);
     assert_eq!(f.dir, None);
     let (keyed, _) = line("title:x command:foo key:cmd+shift+j").keyed().unwrap();
-    assert_eq!(keyed.chord, KeyChord::parse("super+shift+j").unwrap());
+    assert_eq!(
+        keyed.chord,
+        parse_chord("super+shift+j", Platform::Linux).unwrap()
+    );
 }
 
 #[test]

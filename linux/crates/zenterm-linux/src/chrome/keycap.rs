@@ -94,9 +94,10 @@ pub fn keycap(chord: &KeyChord) -> gtk4::Box {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zenterm_core::keymap::{Platform, parse_chord};
 
     fn tokens_of(spec: &str) -> Vec<Token> {
-        tokens(&KeyChord::parse(spec).unwrap())
+        tokens(&parse_chord(spec, Platform::Linux).unwrap())
     }
 
     #[test]
@@ -127,7 +128,7 @@ mod tests {
                 Token::Text("1".into())
             ]
         );
-        let name = |spec: &str| chord_label(&KeyChord::parse(spec).unwrap());
+        let name = |spec: &str| chord_label(&parse_chord(spec, Platform::Linux).unwrap());
         assert_eq!(name("shift+super+ctrl+alt+k"), "Super+Ctrl+Alt+Shift+K");
         assert_eq!(name("shift+alt+1"), "Alt+Shift+1");
     }

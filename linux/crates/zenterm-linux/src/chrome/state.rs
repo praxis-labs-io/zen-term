@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use zenterm_core::{
     commands::CommandId as C,
     config::GeneralConfig,
-    keymap::{KeyAction as Action, Keymap, SCRATCH_FLOAT_ID},
+    keymap::{KeyAction as Action, Keymap, Platform, SCRATCH_FLOAT_ID, default_keymap},
     layout::{Axis, Drawers, Float, LayoutDocument, Pane, Tab, Terminal, Workspace},
     panes::{Direction, PaneFloor, PaneNode, PaneRect, PaneTree, SplitAxis, nearest_leaf},
     tabs::{TabList, TabListState},
@@ -714,7 +714,7 @@ impl Shell {
             sidebar_cursor: None,
             config: GeneralConfig::default(),
             theme: chrome_theme(&GeneralConfig::default(), &TerminalTheme::zen_ink()),
-            keymap: Keymap::linux_defaults(),
+            keymap: default_keymap(Platform::Linux),
             machines: vec![],
             appearances: MachineAppearances::default(),
             ids: Ids::default(),

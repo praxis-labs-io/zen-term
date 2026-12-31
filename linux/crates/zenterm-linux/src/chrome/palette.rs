@@ -795,7 +795,7 @@ impl Palette {
 
 /// The footer's hints for `session`'s selected row, as label and keys; none when no row is selected.
 pub fn hints(session: &Session) -> Vec<(&'static str, KeyChord)> {
-    let enter = KeyChord::new(Modifiers::default(), "enter");
+    let enter = KeyChord::pressed(Modifiers::default(), "enter");
     session
         .chosen()
         .and(enter)
@@ -1101,7 +1101,7 @@ mod tests {
     };
     use zenterm_core::{
         commands::LinuxParity,
-        keymap::KeybindLine,
+        keymap::{Platform, RefusedChords, assemble_keymap, default_keymap, parse_keybind},
         layout::{LayoutDocument, Workspace},
         panes::PaneRect,
     };
@@ -1192,7 +1192,7 @@ mod tests {
     #[test]
     fn a_shortcut_chip_reads_the_live_keymap() {
         let palette = KeyAction::Command(C::ToggleCommandPalette);
-        let defaults = Keymap::linux_defaults();
+        let defaults = default_keymap(Platform::Linux);
         assert_eq!(shortcut(&defaults, &palette), "Ctrl+Shift+P");
         assert_eq!(shortcut(&defaults, &KeyAction::Command(C::RenameTab)), "F2");
         assert_eq!(
@@ -1208,8 +1208,9 @@ mod tests {
             "Ctrl+Alt+Left"
         );
         let lines = ["toggle_command_palette=super+alt+space", "rename_tab=none"]
-            .map(|line| KeybindLine::parse(line).unwrap());
-        let rebound = defaults.assemble(&[], &lines).keymap;
+            .map(|line| parse_keybind(line, Platform::Linux).unwrap());
+        let rebound =
+            assemble_keymap(Platform::Linux, &[], &lines, &RefusedChords::default()).keymap;
         assert_eq!(shortcut(&rebound, &palette), "Super+Alt+Space");
         assert_eq!(shortcut(&rebound, &KeyAction::Command(C::RenameTab)), "");
         let mut s = shell();

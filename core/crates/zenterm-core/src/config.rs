@@ -1,7 +1,10 @@
 //! The general config's `key = value` lines that the Linux app reads, ported from `GeneralConfigParser.swift`.
 
 use crate::config_text;
-use crate::keymap::{AssembledKeymap, KeybindLine, Keymap, SCRATCH_FLOAT_ID};
+use crate::keymap::{
+    AssembledKeymap, FloatShortcut, KeybindLine, Platform, RefusedChords, SCRATCH_FLOAT_ID,
+    assemble_keymap, parse_keybind,
+};
 use crate::theme::AccentSlot;
 use crate::tool_float::{
     FloatDrop, FloatFieldProblem, FloatLine, FloatPlace, KeyedFloat, display_order,
@@ -256,7 +259,7 @@ impl GeneralConfig {
                         config.reduce_motion = setting;
                     }
                 }
-                "keybind" => match KeybindLine::parse(value) {
+                "keybind" => match parse_keybind(value, Platform::Linux) {
                     Some(line) => config.keybinds.push(line),
                     None => report.push(ConfigProblem::UnparseableKeybind {
                         line: value.to_string(),
@@ -290,12 +293,16 @@ impl GeneralConfig {
 
     /// The Linux defaults with this config's floats and then its `keybind` lines applied.
     pub fn keymap(&self) -> AssembledKeymap {
-        let floats: Vec<(&str, &_)> = self
+        let floats: Vec<FloatShortcut> = self
             .floats
             .iter()
-            .map(|keyed| (keyed.float.id.as_str(), &keyed.chord))
+            .map(|keyed| FloatShortcut {
+                id: keyed.float.id.clone(),
+                chord: keyed.chord.clone(),
+            })
             .collect();
-        Keymap::linux_defaults().assemble(&floats, &self.keybinds)
+        let refused = RefusedChords::default();
+        assemble_keymap(Platform::Linux, &floats, &self.keybinds, &refused)
     }
 }
 
@@ -417,7 +424,7 @@ impl Report<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::keymap::{KeyAction, KeyChord};
+    use crate::keymap::{KeyAction, parse_chord};
     use crate::tool_float::{FloatDrop, FloatFieldProblem};
 
     const HOME: &str = "/home/u";
@@ -464,7 +471,7 @@ mod tests {
         assert_eq!(config.right_drawer_fraction, 0.4);
         let keymap = config.keymap().keymap;
         assert_eq!(
-            keymap.lookup(&KeyChord::parse("alt+shift+t").unwrap()),
+            keymap.lookup(&parse_chord("alt+shift+t", Platform::Linux).unwrap()),
             Some(&KeyAction::parse("new_tab").unwrap())
         );
     }
@@ -582,7 +589,7 @@ mod tests {
             assembled
                 .keymap
                 .chords(&KeyAction::parse("new_tab").unwrap()),
-            vec![&KeyChord::parse("ctrl+shift+y").unwrap()]
+            vec![&parse_chord("ctrl+shift+y", Platform::Linux).unwrap()]
         );
     }
 
@@ -658,11 +665,11 @@ mod tests {
         assert_eq!(ids(&parsed), ["gitdash"]);
         let keymap = parsed.config.keymap().keymap;
         assert_eq!(
-            keymap.lookup(&KeyChord::parse("super+f").unwrap()),
+            keymap.lookup(&parse_chord("super+f", Platform::Linux).unwrap()),
             Some(&KeyAction::parse("toggle_command_palette").unwrap())
         );
         assert_eq!(
-            keymap.lookup(&KeyChord::parse("super+shift+g").unwrap()),
+            keymap.lookup(&parse_chord("super+shift+g", Platform::Linux).unwrap()),
             Some(&KeyAction::ToggleFloat("gitdash".into()))
         );
     }
@@ -793,7 +800,7 @@ mod tests {
                 .config
                 .keymap()
                 .keymap
-                .lookup(&KeyChord::parse("ctrl+shift+;").unwrap()),
+                .lookup(&parse_chord("ctrl+shift+;", Platform::Linux).unwrap()),
             Some(&KeyAction::ToggleFloat("scratch".into())),
             "Scratch keeps its default"
         );
