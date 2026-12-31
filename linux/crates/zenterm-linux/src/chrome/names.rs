@@ -6,8 +6,9 @@ use super::{
     terminals::{Foreground, TerminalReports},
 };
 use std::sync::OnceLock;
-use zenterm_core::naming::{
-    self, AgentFacts, FocusedPane, ForegroundFacts, TerminalFacts, WorkspaceFacts,
+use zenterm_core::{
+    layout::Terminal,
+    naming::{self, AgentFacts, FocusedPane, ForegroundFacts, TerminalFacts, WorkspaceFacts},
 };
 
 fn home() -> &'static str {
@@ -59,18 +60,29 @@ impl<'a> Names<'a> {
                 title: String::new(),
             };
         }
+        FocusedPane::Terminal {
+            facts: self.facts(pane, terminal, self.folder(page).map(str::to_string)),
+        }
+    }
+
+    /// What the terminal in `pane` reports, in `directory`.
+    pub fn facts(
+        &self,
+        pane: i64,
+        terminal: &Terminal,
+        directory: Option<String>,
+    ) -> TerminalFacts {
         let address = terminal.terminal.as_deref();
         let reported = address.and_then(|address| self.reports.get(address));
-        let facts = TerminalFacts {
+        TerminalFacts {
             title: reported.map(|r| r.title.clone()),
-            directory: self.folder(page).map(str::to_string),
+            directory,
             foreground: reported.and_then(|r| r.foreground.as_ref().map(foreground_facts)),
             agent: self.attention.report(pane).map(|report| AgentFacts {
                 names: vec![report.app.clone()],
                 resting_title: reported.and_then(|r| r.resting.clone()),
             }),
-        };
-        FocusedPane::Terminal { facts }
+        }
     }
 
     fn folder<'p>(&'p self, page: &'p Page) -> Option<&'p str> {

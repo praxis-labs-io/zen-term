@@ -137,21 +137,19 @@ pub fn pane_program(agent: Option<String>, foreground: Option<ForegroundFacts>) 
         })
 }
 
-/// What a pane's header reads: the name it was given, else `running`, then `folder` with `home` as `~`. `home` is
-/// `None` when its machine's home is unknown, which keeps the folder whole.
+/// What a pane's header reads: the name it was given, else `running`, then its folder with `home` as `~`, or behind
+/// `ssh` the folder its `user@host:folder` title names, as written, else none. `home` is `None` when its machine's home
+/// is unknown, which keeps the folder whole.
 #[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn pane_header(
     given: Option<String>,
     running: String,
-    folder: Option<String>,
+    facts: &TerminalFacts,
     home: Option<String>,
 ) -> PaneHeaderText {
     PaneHeaderText {
         name: given.filter(|name| !name.is_empty()).unwrap_or(running),
-        path: match (folder, home) {
-            (Some(folder), Some(home)) => Some(abbreviating_home(&folder, &home)),
-            (folder, _) => folder,
-        },
+        path: header_folder(facts, home),
     }
 }
 
@@ -171,6 +169,21 @@ pub fn running_program(foreground: &ForegroundFacts) -> Option<String> {
     }
     let name = &foreground.name;
     (!name.is_empty() && !is_interactive_shell(std::slice::from_ref(name))).then(|| name.clone())
+}
+
+// A pane keeps its last local folder behind `ssh`, so nothing but the title says where it is there.
+fn header_folder(facts: &TerminalFacts, home: Option<String>) -> Option<String> {
+    let program = facts.foreground.as_ref().and_then(running_program);
+    if program.as_deref() == Some("ssh") {
+        let title = facts.title.as_deref().unwrap_or_default();
+        let (user, folder) = prompt_folder(trimmed(title));
+        return (user.is_some() && is_path(title, None, "")).then(|| folder.to_string());
+    }
+    let folder = facts.directory.as_deref()?;
+    Some(home.map_or_else(
+        || folder.to_string(),
+        |home| abbreviating_home(folder, &home),
+    ))
 }
 
 fn tab_title(facts: &TerminalFacts, home: &str) -> String {

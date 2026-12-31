@@ -1368,7 +1368,8 @@ final class TabController: NSObject {
     }
 
     private func drawerContent(_ surface: TerminalSurface, id: SurfaceID, named name: String?) -> PaneHeader.Content {
-        PaneHeader.Content(named: name, running: running(id, surface), directory: surface.currentDirectory)
+        PaneHeader.Content(
+            named: name, running: running(id, surface), on: surface, directory: surface.currentDirectory)
     }
 
     func refreshFloatControls() { paneCanvas.refreshFloatControls() }

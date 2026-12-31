@@ -9,7 +9,7 @@ nonisolated enum HomeFolder {
     }
 
     // The core compares scalars, and a path can spell an accent in the home folder's name in two.
-    static func spelled(_ home: String = path, in path: String) -> String {
+    private static func spelled(_ home: String, in path: String) -> String {
         path.hasPrefix(home) ? String(path.prefix(home.count)) : home
     }
 

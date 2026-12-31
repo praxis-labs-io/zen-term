@@ -359,8 +359,12 @@ fn a_pane_reads_its_agent_then_its_program_then_the_shell() {
 #[test]
 fn a_header_leads_with_the_given_name_and_shortens_its_machines_home() {
     let header = |given: Option<&str>, folder: Option<&str>, home: Option<&str>| {
-        let [given, folder, home] = [given, folder, home].map(|fact| fact.map(str::to_string));
-        let shown = pane_header(given, "nvim".into(), folder, home);
+        let [given, directory, home] = [given, folder, home].map(|fact| fact.map(str::to_string));
+        let facts = TerminalFacts {
+            directory,
+            ..TerminalFacts::default()
+        };
+        let shown = pane_header(given, "nvim".into(), &facts, home);
         (shown.name, shown.path)
     };
     assert_eq!(
@@ -377,6 +381,67 @@ fn a_header_leads_with_the_given_name_and_shortens_its_machines_home() {
         text("/Users/d/web")
     );
     assert_eq!(header(None, Some("/"), None).1, text("/"));
+}
+
+fn header_path(title: &str, front: Option<ForegroundFacts>) -> Option<String> {
+    let facts = TerminalFacts {
+        title: text(title),
+        directory: text(PROJECT),
+        foreground: front,
+        agent: None,
+    };
+    pane_header(None, "program".into(), &facts, text(HOME)).path
+}
+
+fn ssh() -> Option<ForegroundFacts> {
+    Some(front("ssh", &["/usr/bin/ssh", "devbox"], false))
+}
+
+#[test]
+fn a_header_behind_ssh_reads_the_folder_its_prompt_names_as_written() {
+    for (title, folder) in [
+        ("drew@devbox:~", "~"),
+        ("drew@devbox:~/Dev/zen-term", "~/Dev/zen-term"),
+        ("drew@devbox: /srv/web ", "/srv/web"),
+        ("drew@devbox:/", "/"),
+        ("drew@devbox:/home/drew/app", "/home/drew/app"),
+        ("drew@devbox:…/Frameworks/AppKit", "…/Frameworks/AppKit"),
+    ] {
+        assert_eq!(header_path(title, ssh()), text(folder), "{title}");
+    }
+    let unread = Some(front("ssh", &[], false));
+    assert_eq!(header_path("drew@devbox:/tmp", unread), text("/tmp"));
+}
+
+#[test]
+fn a_header_behind_ssh_shows_no_folder_when_its_title_names_none() {
+    for title in [
+        "",
+        "ssh devbox",
+        "~/dev/zen-term",
+        "/home/drew/dev/zen-term",
+        "drew@devbox",
+        "drew@devbox: make",
+        "drew@devbox:~/bin/deploy staging",
+        "nvim main.rs",
+    ] {
+        assert_eq!(header_path(title, ssh()), None, "{title}");
+    }
+}
+
+#[test]
+fn a_header_reads_its_own_folder_behind_any_other_program_and_back_at_a_prompt() {
+    let local = text("~/dev/zen-term");
+    for front in [
+        Some(front("nvim", &["nvim", "main.rs"], false)),
+        Some(front("ssh-add", &["ssh-add"], false)),
+        Some(front("zsh", &["-zsh"], true)),
+        Some(front("ssh", &["ssh", "devbox"], true)),
+        None,
+    ] {
+        assert_eq!(header_path("drew@devbox:~/Dev", front.clone()), local);
+        assert_eq!(header_path("main.rs", front), local);
+    }
 }
 
 #[test]

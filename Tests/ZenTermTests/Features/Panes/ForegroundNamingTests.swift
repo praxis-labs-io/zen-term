@@ -10,6 +10,15 @@ import ZenTermTestSupport
 @Suite(.leakChecked)
 @MainActor
 struct ForegroundNamingTests {
+    private let project = URL(fileURLWithPath: HomeFolder.path).appendingPathComponent("dev/zen-term")
+
+    private func toolFloat(_ command: String) -> ToolFloat {
+        ToolFloat(
+            id: "probe", order: 1, title: "Probe", icon: "hammer", command: command, dir: nil,
+            widthFraction: 0.6, heightFraction: 0.6, requiresGitRepo: false, persist: .window,
+            toggle: Chord(command: true, control: true, key: "p"))
+    }
+
     private func surface(_ foreground: ForegroundProgram?) -> RecordingSurface {
         let surface = RecordingSurface()
         surface.foreground = foreground
@@ -30,14 +39,40 @@ struct ForegroundNamingTests {
     }
 
     @Test func theHeaderPairsTheAgentsIconWithItsName_andTheFolderUnderHome() {
-        let gemini = RunningProgram(in: surface(.job("node", "/usr/lib/gemini/index.js")), agent: "gemini")
-        let project = URL(fileURLWithPath: HomeFolder.path).appendingPathComponent("dev/zen-term")
+        let node = surface(.job("node", "/usr/lib/gemini/index.js"))
+        let gemini = RunningProgram(in: node, agent: "gemini")
 
-        let content = PaneHeader.Content(named: nil, running: gemini, directory: project)
+        let content = PaneHeader.Content(named: nil, running: gemini, on: node, directory: project)
 
         #expect(content.process == ProcessIcon.forAgent("gemini"))
         #expect(content.name == "gemini")
         #expect(content.path == "~/dev/zen-term")
+    }
+
+    @Test func theHeaderReadsTheFolderInTheTitleBehindSSH_andItsOwnAgainAfter() {
+        let pane = surface(.job("ssh", "devbox"))
+        let header = {
+            PaneHeader.Content(named: nil, running: RunningProgram(in: pane), on: pane, directory: project)
+        }
+
+        pane.title = "ada@devbox:~/web"
+        #expect(header().path == "~/web")
+        pane.title = "ssh devbox"
+        #expect(header().path == nil)
+        pane.foreground = nil
+        #expect(header().path == "~/dev/zen-term")
+    }
+
+    @Test func aToolFloatWithACommandShowsNoFolder_evenBehindSSH() {
+        let pane = surface(.job("ssh", "devbox"))
+        pane.title = "ada@devbox:~/web"
+        pane.currentDirectory = project
+
+        let content = toolFloat("ssh devbox").header(running: RunningProgram(in: pane), on: pane)
+
+        #expect(content.name == "Probe")
+        #expect(content.path == nil)
+        #expect(toolFloat("").header(running: RunningProgram(in: pane), on: pane).path == "~/web")
     }
 
     @Test func theListingNamesWhatTheProgramRanAs_elseItsOSName() {
@@ -52,10 +87,7 @@ struct ForegroundNamingTests {
     }
 
     @Test func aToolFloatsLaunchShell_readsAsItsCommand_untilAPromptIsInFront() {
-        let float = ToolFloat(
-            id: "probe", order: 1, title: "Probe", icon: "hammer", command: "lazygit --path .", dir: nil,
-            widthFraction: 0.6, heightFraction: 0.6, requiresGitRepo: false, persist: .window,
-            toggle: Chord(command: true, control: true, key: "p"))
+        let float = toolFloat("lazygit --path .")
         let launching = surface(.job("zsh", "-l", "-i", "-c", "lazygit --path ."))
 
         #expect(float.launchingProgram(launching).name == "Git")
