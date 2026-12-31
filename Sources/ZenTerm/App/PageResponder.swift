@@ -346,7 +346,8 @@ struct PageResponder {
         let after = Int64(request.args.after ?? 0)
         let entries = pageConsoleAfter(console: place.page.console, seq: after).map { entry in
             PageConsoleResult.Entry(
-                seq: Int(entry.seq), kind: PageConsoleResult.Entry.Kind(entry.kind), text: entry.text, source: entry.source)
+                seq: Int(entry.seq), kind: PageConsoleResult.Entry.Kind(entry.kind), text: entry.text,
+                source: entry.source)
         }
         return .success(PageConsoleResult(pane: place.pane.token, entries: entries))
     }

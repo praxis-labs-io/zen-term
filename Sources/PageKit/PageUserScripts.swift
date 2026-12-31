@@ -49,7 +49,8 @@ final class PageUserScripts {
 
     func carry(for url: URL?, served: Bool, loopback: Bool, in webView: WKWebView?) {
         let renderers = PageRenderers(markdown: markdown != nil, code: code != nil, table: table != nil)
-        let next = pageScripts(path: url?.path(percentEncoded: false), served: served, loopback: loopback, renderers: renderers)
+        let next = pageScripts(
+            path: url?.path(percentEncoded: false), served: served, loopback: loopback, renderers: renderers)
         guard next != carried else { return }
         carried = next
         guard let webView else { return }
