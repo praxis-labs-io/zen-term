@@ -14,7 +14,7 @@ Three rules learned the hard way:
 - **Symbols cannot see data.** Fonts are embedded bytes with no symbols, so a symbol probe
   misses every one of them. That gap is why v0.1.0 shipped three unattributed fonts while
   the bundle contained zero `.ttf` files and looked clean.
-- **Neither probe sees a plain file.** Artwork, themes, shaders, and shell integration are
+- **Neither probe sees a plain file.** Artwork, themes, and shell integration are
   copied into the resource bundle whole, and a symbol or sfnt scan walks straight past them.
   That is how 463 iTerm2 themes and a vendored `bash-preexec.sh` shipped unattributed, and
   why section 4 runs whenever a resource lands, not only when the pin moves.
@@ -119,7 +119,7 @@ declared resource roots, because a glob over `Sources` is what lets a new one hi
 
 ```sh
 grep -n 'copy(' Package.swift   # the authority; add any root missing below
-find -L Sources/ZenTerm/Resources Sources/ZenTerm/Themes Sources/ZenTerm/Shaders \
+find -L Sources/ZenTerm/Resources Sources/ZenTerm/Themes \
         Sources/TerminalKit/Resources Sources/AgentSetup/Pages -type f \
     | sed -e 's|\(ghostty-resources/ghostty/[a-z-]*\)/.*|\1/…|' | sort -u
 ```

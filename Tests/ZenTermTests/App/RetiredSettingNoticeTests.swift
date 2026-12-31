@@ -186,6 +186,20 @@ final class RetiredSettingNoticeTests {
         #expect(shown.isEmpty)
     }
 
+    @Test func aConfigWhoseShaderTurnsTheTrailOnGetsTheTrailNotice() {
+        let notice = makeNotice(.cursorShader)
+        notice.launchWindowsOpened()
+
+        notice.configRead("cursor-shader = cursor_blaze\n")
+        notice.configRead("# cursor-shader = cursor_warp\n")
+        notice.configRead("cursor-shader = cursor_warp\ncursor-trail = false\n")
+        notice.configRead("cursor-trail = true\n")
+        #expect(shown.isEmpty)
+
+        notice.configRead("cursor-shader = cursor_tail  # lighter\n")
+        #expect(shown == [RetiredSettingNotice.Setting.cursorShader.toast])
+    }
+
     @Test func eachSettingKeepsItsOwnShownMark() {
         let sessionPersistence = makeNotice(.sessionPersistence)
         sessionPersistence.configRead("session-persistence = false\n")
@@ -228,7 +242,9 @@ final class RetiredSettingNoticeTests {
     }
 
     @Test func eachMessageLineFitsTheToastWithoutWrapping() throws {
-        for setting in [RetiredSettingNotice.Setting.sessionPersistence, .remoteHosts, .movedShortcuts] {
+        for setting in [
+            RetiredSettingNotice.Setting.sessionPersistence, .remoteHosts, .cursorShader, .movedShortcuts,
+        ] {
             let message = try #require(setting.toast.message)
             for line in message.split(separator: "\n") {
                 let width = (String(line) as NSString).size(withAttributes: [.font: ToastView.messageFont]).width

@@ -73,18 +73,6 @@
 # Precise-scroll (trackpad) feel multiplier. 1 = raw, higher = faster.
 # scroll-multiplier = 1.5             # clamped to 0.1…10
 
-# A bundled GLSL cursor shader drawn over the terminal surface. Bundled, vetted
-# options only, one at a time: `cursor_warp` is a pronounced Neovide-style smear,
-# `cursor_tail` a lighter comet. Unset = none. Also in Settings → Terminal → Cursor
-# shader, which applies live. These are cursor effects, so they show on cursor
-# moves and read most in editors like neovim; they do not affect scrolling.
-#
-# A shader redraws the whole terminal surface every frame while a pane is focused,
-# so what it costs scales with the pixels on screen. On a 5K display that measured
-# as most of the GPU. Drawing stops when ZenTerm is not frontmost, and when the
-# window is covered, so a shader costs nothing in the background.
-# cursor-shader = cursor_warp         # cursor_warp | cursor_tail
-
 # Translucency of the terminal background. 1 = solid, 0 = your text over the
 # window blur with the desktop behind it. The inner padding around a terminal
 # follows the same value, in a pane and in a tool float, so each reads as one
@@ -188,6 +176,13 @@
 # setting; `on`/`off` force it regardless.
 # In-app Settings edit: applies live.
 # reduce-motion = system              # system | on | off
+
+# Draw a trail behind the cursor when it jumps, in a terminal and from one pane, drawer,
+# float or text field to the next. Typing leaves none, and neither does any move while
+# motion is reduced. It draws only while the cursor moves. A `cursor-shader` line from an
+# older version turns this on, unless a `cursor-trail` line is set.
+# In-app Settings edit: applies live.
+# cursor-trail = false                # true | false
 
 # Shell for new panes. Unset → $SHELL, then /bin/zsh. When set, it launches
 # login+interactive by default, and csh or tcsh as a login shell alone, since

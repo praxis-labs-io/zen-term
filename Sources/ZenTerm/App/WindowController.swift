@@ -538,7 +538,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         container.frame = content.bounds
         container.autoresizingMask = [.width, .height]
         container.wantsLayer = true
-        content.addSubview(container)
+        window.mount(container)
 
         tabBar.translatesAutoresizingMaskIntoConstraints = false
         dock.translatesAutoresizingMaskIntoConstraints = false

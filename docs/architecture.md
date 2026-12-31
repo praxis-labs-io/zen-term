@@ -205,6 +205,10 @@ a feed in flight leaves, never waiting on it. libghostty's surface userdata is a
 `ghostty-reflow-prompt-start.patch` keeps a wrapped prompt's start mark on its first row
 through a reflow: a wrap continuation joined onto that row leaves its mark alone, and a row
 split off mid-line is a prompt continuation, never a second start.
+`ghostty-zen-cursor-moved.patch` raises `GHOSTTY_ACTION_CURSOR_MOVED` with the rectangle and color
+of the cursor each time it is drawn somewhere new. `CursorTrailTracker` draws the cursor trail from
+it in a view over every pane, because a ghostty shader cannot draw past its own pane and redraws a
+focused one on every frame.
 
 **zen-server owns the Kitty upload patch, and both builds use its one copy.**
 `crates/ghostty-vt/kitty-upload.patch` in `vendor/zen-server` drops an unfinished image or
@@ -247,8 +251,8 @@ test bundle after an executable's module, but not a test target other test targe
   `$TMPDIR/zenterm-ghostty-config-<pid>` and never loads the user's
   `~/.config/ghostty`. Per-surface configs are cached by text because each push is a
   synchronous write and parse on main.
-- **`updateSurfaceConfig` pushes one surface's config** (the cursor shader standing down
-  on an unfocused pane). It must carry that surface's font size, or libghostty resets a
+- **`updateSurfaceConfig` pushes one surface's config** (a pane whose color scheme
+  changed). It must carry that surface's font size, or libghostty resets a
   stepped size to the config's.
 - **A stepped font size stops following config.** `setFontSize` marks the surface
   `font_size_adjusted`, after which reloads skip its font, so the chrome re-pushes
@@ -261,9 +265,7 @@ test bundle after an executable's module, but not a test target other test targe
   `ghostty_surface_set_color_scheme` lands, so `GhosttyApp` moves the app's scheme to the
   theme's before each birth, and libghostty rebuilds the new surface's config for that
   scheme, keeping its overrides through `ghostty-surface-birth-overrides.patch`.
-- **Shader paths are absolute** (a relative one resolves against the temp config file).
-  Shaders get sRGB colors; use them raw. Layer opacity follows `background-alpha` only.
-  Only MIT-licensed shaders are bundleable.
+- **Layer opacity follows `background-alpha` only.**
 - **`GHOSTTY_RESOURCES_DIR` is force-overridden** against Ghostty.app's inherited one.
 - **Re-entrancy:** freeing a surface from inside `ghostty_app_tick` is a use-after-free,
   so those actions defer to `DispatchQueue.main.async`.

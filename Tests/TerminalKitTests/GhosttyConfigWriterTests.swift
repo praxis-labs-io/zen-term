@@ -97,43 +97,13 @@ final class GhosttyConfigWriterTests: XCTestCase {
                 .contains("font-thicken"))
     }
 
-    func test_noShader_emitsNeitherShaderKey() {
-        let text = GhosttyConfigWriter.configText(for: theme, behavior: TerminalBehavior())
-        XCTAssertFalse(text.contains("custom-shader"))
-        XCTAssertFalse(text.contains("custom-shader-animation"))
-    }
-
-    func test_cursorShaderEmitsGhosttyKeyWithAnimation() {
-        let behavior = TerminalBehavior(cursorShader: "/a/cursor_warp.glsl")
-        let text = GhosttyConfigWriter.configText(for: theme, behavior: behavior)
-        XCTAssertTrue(text.contains("custom-shader = /a/cursor_warp.glsl\n"))
-        XCTAssertTrue(text.contains("custom-shader-animation = true\n"))
-    }
-
-    func test_alwaysAnimation_emitsAlways_soABlurredSurfaceKeepsAnimating() {
-        let behavior = TerminalBehavior(cursorShader: "/a/cursor_warp.glsl")
-        let text = GhosttyConfigWriter.configText(
-            for: theme, behavior: behavior, shaderAnimation: .always)
-        XCTAssertTrue(text.contains("custom-shader-animation = always\n"))
-        XCTAssertFalse(text.contains("custom-shader-animation = true\n"))
-    }
-
     func test_variantConfig_writesItsOwnFile_leavingTheAppGlobalOneIntact() throws {
-        let behavior = TerminalBehavior(cursorShader: "/a/cursor_warp.glsl")
-        let shared = try XCTUnwrap(GhosttyConfigWriter.writeConfig(for: theme, behavior: behavior))
+        let shared = try XCTUnwrap(GhosttyConfigWriter.writeConfig(for: theme, fontSize: 13))
         let perSurface = try XCTUnwrap(
-            GhosttyConfigWriter.writeConfig(
-                for: theme, behavior: behavior, shaderAnimation: .always, variant: "surface"))
+            GhosttyConfigWriter.writeConfig(for: theme, variant: "surface", fontSize: 21))
         XCTAssertNotEqual(shared, perSurface)
         let sharedText = try String(contentsOfFile: shared, encoding: .utf8)
-        XCTAssertTrue(sharedText.contains("custom-shader-animation = true\n"))
-    }
-
-    func test_strippedShader_emitsNoShaderKeys_soAnUnfocusedSurfaceCannotSmear() {
-        var unshaded = TerminalBehavior(cursorShader: "/a/cursor_warp.glsl")
-        unshaded.cursorShader = nil
-        let text = GhosttyConfigWriter.configText(for: theme, behavior: unshaded)
-        XCTAssertFalse(text.contains("custom-shader"))
+        XCTAssertTrue(sharedText.contains("font-size = 13.0\n"))
     }
 
     func test_backgroundAlphaEmitsGhosttyOpacityKey() {

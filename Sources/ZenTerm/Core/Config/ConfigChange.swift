@@ -32,9 +32,11 @@ nonisolated struct ConfigChange: OptionSet {
 
     static let favorites = ConfigChange(rawValue: 1 << 14)
 
+    static let cursorTrail = ConfigChange(rawValue: 1 << 15)
+
     static let all: ConfigChange = [
         .theme, .chromeLayout, .terminalBehavior, .floats, .keymap, .motion, .diagnostics, .updates,
-        .toolbarButtons, .toasts, .keepAwake, .menuBar, .iconStyle, .favorites,
+        .toolbarButtons, .toasts, .keepAwake, .menuBar, .iconStyle, .favorites, .cursorTrail,
     ]
 
     static let userInfoKey = "ZenTerm.configChange"
@@ -59,6 +61,7 @@ nonisolated struct ConfigChange: OptionSet {
             change.insert(.keymap)
         }
         if old.reduceMotion != new.reduceMotion { change.insert(.motion) }
+        if old.cursorTrail != new.cursorTrail { change.insert(.cursorTrail) }
         if old.iconStyle != new.iconStyle { change.insert(.iconStyle) }
         if oldConfig.diagnostics != newConfig.diagnostics { change.insert(.diagnostics) }
         if old.automaticUpdateChecks != new.automaticUpdateChecks { change.insert(.updates) }

@@ -23,6 +23,7 @@ enum Motion {
     static let easeOutTiming = CAMediaTimingFunction(name: .easeOut)
     static let loopDuration: CFTimeInterval = 0.9
     static let fadeDuration: CFTimeInterval = 0.12
+    static let cursorTrailDuration: CFTimeInterval = 0.25
     static let hoverIntent: TimeInterval = 0.45
     static let hoverWarmth: TimeInterval = 0.3
     static let settingsNavSettle: TimeInterval = 0.1

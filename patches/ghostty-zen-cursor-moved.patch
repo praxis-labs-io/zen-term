@@ -1,0 +1,237 @@
+diff --git a/include/ghostty.h b/include/ghostty.h
+index f288b2d..66651a0 100644
+--- a/include/ghostty.h
++++ b/include/ghostty.h
+@@ -1039,6 +1039,17 @@ typedef struct {
+   bool resized;
+ } ghostty_action_scrollbar_s;
+ 
++// renderer.DrawnCursor, in pixels from the surface's top left
++typedef struct {
++  float x;
++  float y;
++  float width;
++  float height;
++  uint8_t r;
++  uint8_t g;
++  uint8_t b;
++} ghostty_action_cursor_moved_s;
++
+ // apprt.Action.Key
+ typedef enum {
+   GHOSTTY_ACTION_QUIT,
+@@ -1112,6 +1123,7 @@ typedef enum {
+   GHOSTTY_ACTION_MOVE_TAB_TO_NEW_WINDOW,
+   GHOSTTY_ACTION_RESIZE_WINDOW,
+   GHOSTTY_ACTION_PROGRAM_STATUS,
++  GHOSTTY_ACTION_CURSOR_MOVED,
+ } ghostty_action_tag_e;
+ 
+ typedef union {
+@@ -1157,6 +1169,7 @@ typedef union {
+   ghostty_action_readonly_e readonly;
+   ghostty_action_open_config_e open_config;
+   ghostty_action_program_status_s program_status;
++  ghostty_action_cursor_moved_s cursor_moved;
+ } ghostty_action_u;
+ 
+ typedef struct {
+diff --git a/src/Surface.zig b/src/Surface.zig
+index 7bffc5c..58b8918 100644
+--- a/src/Surface.zig
++++ b/src/Surface.zig
+@@ -1173,6 +1173,8 @@ pub fn handleMessage(self: *Surface, msg: Message) !void {
+ 
+         .scrollbar => |scrollbar| self.updateScrollbar(scrollbar),
+ 
++        .cursor_moved => |cursor| self.cursorMoved(cursor),
++
+         .present_surface => try self.presentSurface(),
+ 
+         .password_input => |v| try self.passwordInput(v),
+@@ -1889,6 +1891,17 @@ fn updateScrollbar(self: *Surface, scrollbar: terminal.Scrollbar) void {
+     };
+ }
+ 
++/// Called when the renderer draws the cursor somewhere new.
++fn cursorMoved(self: *Surface, cursor: rendererpkg.DrawnCursor) void {
++    _ = self.rt_app.performAction(
++        .{ .surface = self },
++        .cursor_moved,
++        cursor,
++    ) catch |err| {
++        log.warn("failed to notify app of cursor move err={}", .{err});
++    };
++}
++
+ /// Called when the render thread has pushed a new frame.
+ /// Notifies the apprt to redraw this surface.
+ fn redraw(self: *Surface) void {
+diff --git a/src/apprt/action.zig b/src/apprt/action.zig
+index 1546992..0cff8f5 100644
+--- a/src/apprt/action.zig
++++ b/src/apprt/action.zig
+@@ -367,6 +367,9 @@ pub const Action = union(Key) {
+     /// A program reported its status (OSC 7501).
+     program_status: ProgramStatus,
+ 
++    /// The renderer drew the cursor somewhere new, or in a new shape or color.
++    cursor_moved: renderer.DrawnCursor,
++
+     /// Sync with: ghostty_action_tag_e
+     pub const Key = enum(c_int) {
+         quit,
+@@ -440,6 +443,7 @@ pub const Action = union(Key) {
+         move_tab_to_new_window,
+         resize_window,
+         program_status,
++        cursor_moved,
+ 
+         test "ghostty.h Action.Key" {
+             try lib.checkGhosttyHEnum(Key, "GHOSTTY_ACTION_");
+diff --git a/src/apprt/gtk/class/application.zig b/src/apprt/gtk/class/application.zig
+index 1a548d5..dd7d6f2 100644
+--- a/src/apprt/gtk/class/application.zig
++++ b/src/apprt/gtk/class/application.zig
+@@ -775,6 +775,9 @@ pub const Application = extern struct {
+             // GTK has no accessibility consumer for this yet.
+             .selection_changed => {},
+ 
++            // GTK draws no cursor of its own.
++            .cursor_moved => {},
++
+             .scrollbar => Action.scrollbar(target, value),
+ 
+             .set_title => Action.setTitle(target, value),
+diff --git a/src/apprt/surface.zig b/src/apprt/surface.zig
+index ef01d18..a0e5689 100644
+--- a/src/apprt/surface.zig
++++ b/src/apprt/surface.zig
+@@ -168,6 +168,9 @@ pub const Message = union(enum) {
+     /// The scrollbar state changed for the surface.
+     scrollbar: terminal.Scrollbar,
+ 
++    /// The renderer drew the cursor somewhere new, or in a new shape or color.
++    cursor_moved: renderer.DrawnCursor,
++
+     /// Search progress update
+     search_total: ?usize,
+ 
+diff --git a/src/renderer.zig b/src/renderer.zig
+index b5ba2c3..5c8d521 100644
+--- a/src/renderer.zig
++++ b/src/renderer.zig
+@@ -21,6 +21,20 @@ pub const Options = @import("renderer/Options.zig");
+ pub const Overlay = @import("renderer/Overlay.zig");
+ pub const Thread = @import("renderer/Thread.zig");
+ pub const State = @import("renderer/State.zig");
++/// The cursor as last drawn: its rectangle in pixels from the surface's top
++/// left, and its color.
++///
++/// Sync with: ghostty_action_cursor_moved_s
++pub const DrawnCursor = extern struct {
++    x: f32,
++    y: f32,
++    width: f32,
++    height: f32,
++    r: u8,
++    g: u8,
++    b: u8,
++};
++
+ pub const CursorStyle = cursor.Style;
+ pub const Message = message.Message;
+ pub const Size = size.Size;
+diff --git a/src/renderer/generic.zig b/src/renderer/generic.zig
+index aa8a4e7..a96973a 100644
+--- a/src/renderer/generic.zig
++++ b/src/renderer/generic.zig
+@@ -152,6 +152,12 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+         scrollbar: terminal.Scrollbar,
+         scrollbar_dirty: bool,
+ 
++        /// Where the cursor was last drawn, and whether the surface still
++        /// needs to hear about it. A blink or a hidden cursor keeps the last
++        /// value, so only a cursor drawn somewhere new is reported.
++        drawn_cursor: ?renderer.DrawnCursor,
++        drawn_cursor_dirty: bool,
++
+         /// Tracks the last bottom-right pin of the screen to detect new output.
+         /// When the final line changes (node or y differs), new content was added.
+         /// Used for scroll-to-bottom on output feature.
+@@ -750,6 +756,8 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                 .visible = true,
+                 .scrollbar = .zero,
+                 .scrollbar_dirty = false,
++                .drawn_cursor = null,
++                .drawn_cursor_dirty = false,
+                 .last_bottom_node = null,
+                 .last_bottom_y = 0,
+                 .search_matches = null,
+@@ -1757,6 +1765,17 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                 }, .instant) > 0) self.scrollbar_dirty = false;
+             };
+ 
++            // Report the cursor the same way. This runs whether or not a
++            // custom shader is loaded, so the app can animate the cursor
++            // itself without paying for a full screen pass.
++            defer if (self.drawn_cursor_dirty) {
++                if (self.drawn_cursor) |cursor| {
++                    if (self.surface_mailbox.push(.{
++                        .cursor_moved = cursor,
++                    }, .instant) > 0) self.drawn_cursor_dirty = false;
++                }
++            };
++
+             // Let our graphics API do any bookkeeping, etc.
+             // that it needs to do before / after `drawFrame`.
+             self.api.drawFrameStart();
+@@ -1880,6 +1899,9 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+             // Update per-frame custom shader uniforms.
+             try self.updateCustomShaderUniformsForFrame();
+ 
++            // Note where this frame draws the cursor.
++            self.updateDrawnCursor();
++
+             // Setup our frame data
+             try frame.uniforms.sync(&.{self.uniforms});
+             try frame.cells_bg.sync(self.cells.bg_cells);
+@@ -2435,6 +2457,38 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+             uniforms.current_cursor_style = @as(i32, @backingInt(cursor_style));
+         }
+ 
++        /// Record where the cursor is drawn, in pixels from the surface's
++        /// top left, flagging it when it differs from the last one.
++        ///
++        /// This should be called inside `drawFrame`.
++        fn updateDrawnCursor(self: *Self) void {
++            const glyph = self.cells.getCursorGlyph() orelse return;
++            const padding = self.size.padding;
++            const cell = self.size.cell;
++
++            const cell_x: f32 = @floatFromInt(glyph.grid_pos[0] * cell.width + padding.left);
++            const cell_y: f32 = @floatFromInt(glyph.grid_pos[1] * cell.height + padding.top);
++            const cell_height: f32 = @floatFromInt(cell.height);
++            const bearing_x: f32 = @floatFromInt(glyph.bearings[0]);
++            // The distance from the bottom of the cell to the top of the glyph.
++            const bearing_y: f32 = @floatFromInt(glyph.bearings[1]);
++
++            const cursor: renderer.DrawnCursor = .{
++                .x = cell_x + bearing_x,
++                .y = cell_y + cell_height - bearing_y,
++                .width = @floatFromInt(glyph.glyph_size[0]),
++                .height = @floatFromInt(glyph.glyph_size[1]),
++                .r = glyph.color[0],
++                .g = glyph.color[1],
++                .b = glyph.color[2],
++            };
++            if (self.drawn_cursor) |old| {
++                if (std.meta.eql(old, cursor)) return;
++            }
++            self.drawn_cursor = cursor;
++            self.drawn_cursor_dirty = true;
++        }
++
+         /// Update per-frame custom shader uniforms.
+         ///
+         /// This should be called exactly once per frame, inside `drawFrame`.

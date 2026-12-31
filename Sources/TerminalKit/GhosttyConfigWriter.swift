@@ -3,19 +3,11 @@ import Foundation
 
 // libghostty only accepts config from files.
 enum GhosttyConfigWriter {
-    // `.whileFocused` freezes a blurred cursor tail mid-decay into a tracer; `.always` does not.
-    enum ShaderAnimation: String {
-        case whileFocused = "true"
-        case always
-    }
-
     static let gridInset: CGFloat = 2
 
     // `fontSize` must carry a surface's stepped size: `updateConfig` resets unadjusted sizes to the config's.
     static func configText(
-        for theme: TerminalTheme?, behavior: TerminalBehavior? = nil,
-        shaderAnimation: ShaderAnimation = .whileFocused,
-        fontSize: CGFloat? = nil
+        for theme: TerminalTheme?, behavior: TerminalBehavior? = nil, fontSize: CGFloat? = nil
     ) -> String {
         let behavior = behavior ?? .default
         var lines = [
@@ -58,10 +50,6 @@ enum GhosttyConfigWriter {
             for (index, color) in theme.ansi.enumerated() {
                 lines.append("palette = \(index)=\(color.hex)")
             }
-        }
-        if let shader = behavior.cursorShader {
-            lines.append("custom-shader = \(shader)")
-            lines.append("custom-shader-animation = \(shaderAnimation.rawValue)")
         }
         if let opacity = backgroundOpacity(behavior) {
             lines.append("background-opacity = \(opacity)")
@@ -123,8 +111,7 @@ enum GhosttyConfigWriter {
     }
 
     static func writeConfig(
-        for theme: TerminalTheme?, behavior: TerminalBehavior? = nil,
-        shaderAnimation: ShaderAnimation = .whileFocused, variant: String? = nil,
+        for theme: TerminalTheme?, behavior: TerminalBehavior? = nil, variant: String? = nil,
         fontSize: CGFloat? = nil
     ) -> String? {
         writeSchemeThemeFiles()
@@ -133,10 +120,8 @@ enum GhosttyConfigWriter {
             .appendingPathComponent(
                 "zenterm-ghostty-config-\(ProcessInfo.processInfo.processIdentifier)\(suffix)")
         do {
-            try configText(
-                for: theme, behavior: behavior, shaderAnimation: shaderAnimation, fontSize: fontSize
-            )
-            .write(to: url, atomically: true, encoding: .utf8)
+            try configText(for: theme, behavior: behavior, fontSize: fontSize)
+                .write(to: url, atomically: true, encoding: .utf8)
             return url.path
         } catch {
             Log.error(

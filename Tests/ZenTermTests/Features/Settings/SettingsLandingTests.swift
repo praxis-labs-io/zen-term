@@ -22,13 +22,13 @@ struct SettingsLandingTests {
     @Test func everyConfigSettingHasSearchMetadata() {
         let expected = Set([
             "font-family", "font-size", "font-thicken", "cursor-style", "cursor-style-blink",
-            "cursor-thickness", "cursor-shader", "background-alpha", "macos-option-as-alt",
+            "cursor-thickness", "background-alpha", "macos-option-as-alt",
             "scroll-multiplier", "shell", "shell-args", "tab-inherit-cwd", "tab-workspace-cwd",
             "theme", "accent-color",
             "window-chrome", "pane-headers", "machine-tiles", "machine-tile-titles",
             "backdrop-alpha", "pane-gap",
             "bottom-drawer-fraction", "tab-bar-position",
-            "right-drawer-fraction", "drawer-resize-step", "max-drawer-fraction", "reduce-motion",
+            "right-drawer-fraction", "drawer-resize-step", "max-drawer-fraction", "reduce-motion", "cursor-trail",
             "hide-toolbar-buttons", "icon-style", "agents", "agent-processes", "agent-notifications",
             "attention-toast", "completion-toast", "toast-duration", "keep-awake-display",
             "keep-awake-battery-stop", "keep-awake-grace", "automatic-update-checks", "menu-bar-with-windows",
@@ -45,6 +45,7 @@ struct SettingsLandingTests {
         #expect(landing(.setting(key: "cursor-style")) == "Terminal")
         #expect(landing(.setting(key: "background-alpha")) == "Terminal")
         #expect(landing(.setting(key: "reduce-motion")) == "Appearance")
+        #expect(landing(.setting(key: "cursor-trail")) == "Appearance")
         #expect(landing(.setting(key: "backdrop-alpha")) == "Appearance")
         #expect(landing(.setting(key: "agent-notifications")) == "Agents")
         #expect(landing(.setting(key: "agents")) == "Agents")

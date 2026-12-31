@@ -25,17 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         offers: agentSetupOffer, defaults: .standard, session: { [weak self] in self?.controlTarget() },
         onDismiss: { [weak self] in self?.onboardingClosed() })
     private lazy var retiredNotices = [
-        RetiredSettingNotice(
-            .sessionPersistence,
-            canShow: { [weak self] in
-                guard let self else { return false }
-                return !isQuitting && !onboarding.isOpen
-            },
-            show: { [weak self] toast in
-                guard let window = self?.controlTarget() else { return false }
-                window.showToast(toast)
-                return true
-            }),
+        notice(of: .sessionPersistence),
+        notice(of: .cursorShader),
         RetiredSettingNotice(.remoteHosts) { [weak self] toast in
             guard let window = self?.controlTarget() else { return false }
             window.forms.offerAddMachine(toast)
@@ -367,6 +358,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     // Unset, the window blur, menus and pages follow the Mac, and a dark Mac greys a light theme.
     private func applyThemeAppearance() {
         NSApp.appearance = Theme.current.chrome.background.isDark ? nil : NSAppearance(named: .aqua)
+    }
+
+    private func notice(of setting: RetiredSettingNotice.Setting) -> RetiredSettingNotice {
+        RetiredSettingNotice(
+            setting,
+            canShow: { [weak self] in
+                guard let self else { return false }
+                return !isQuitting && !onboarding.isOpen
+            },
+            show: { [weak self] toast in
+                guard let window = self?.controlTarget() else { return false }
+                window.showToast(toast)
+                return true
+            })
     }
 
     private func wireKeys() {
