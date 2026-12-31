@@ -127,11 +127,11 @@ pub fn mount(ui: &Rc<Window>, id: i64, terminal: &Terminal) -> Rc<PageSurface> {
                 .values()
                 .any(|page| page.terminals.contains_key(&id))
     });
+    if remote {
+        page.hold(LOCAL_ONLY)
+    }
     if let Some(address) = stored.map(|page| &page.url).filter(|url| !url.is_empty()) {
-        match remote {
-            true => page.refuse(address, LOCAL_ONLY.to_string()),
-            false => page.load_address(address),
-        }
+        page.load_address(address)
     }
     for done in AWAITED.with_borrow_mut(|awaited| awaited.remove(&id).unwrap_or_default()) {
         page.when_settled(move |load| _ = done.send(load))

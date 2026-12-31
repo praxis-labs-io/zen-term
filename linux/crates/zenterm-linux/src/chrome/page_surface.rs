@@ -61,6 +61,7 @@ pub struct PageSurface {
     failure: RefCell<Option<Failure>>,
     status: Cell<Option<i64>>,
     committed: Cell<Commits>,
+    held: RefCell<Option<String>>,
     awaiting: Cell<bool>,
     waiters: RefCell<Vec<Waiter>>,
     changed: RefCell<Option<Box<dyn Fn()>>>,
@@ -126,6 +127,7 @@ impl PageSurface {
             failure: RefCell::default(),
             status: Cell::default(),
             committed: Cell::default(),
+            held: RefCell::default(),
             awaiting: Cell::default(),
             waiters: RefCell::default(),
             changed: RefCell::default(),
@@ -196,16 +198,18 @@ impl PageSurface {
         can
     }
 
-    pub fn reload(&self) {
-        self.awaiting.set(true);
-        match self
+    pub fn reload(self: &Rc<Self>) {
+        let failed = self
             .failure
             .borrow()
             .as_ref()
-            .and_then(|failure| failure.load.address.clone())
-        {
-            Some(failed) => self.view.load_uri(&failed.address),
-            None => self.view.reload(),
+            .and_then(|failure| failure.load.address.clone());
+        match failed {
+            Some(failed) => self.load_address(&failed.address),
+            None => {
+                self.awaiting.set(true);
+                self.view.reload()
+            }
         }
     }
 
@@ -220,17 +224,27 @@ impl PageSurface {
     /// shown here yet.
     pub fn load_address(self: &Rc<Self>, address: &str) {
         self.clear_failure();
+        let held = self.held.borrow().clone();
+        if let Some(why) = held {
+            return self.refuse(address, why);
+        }
         if is_file(address) {
             let error = format!("ZenTerm for Linux does not show files yet, such as {address}.");
-            return self.fail(address, None, error);
+            return self.refuse(address, error);
         }
         self.awaiting.set(true);
         self.view.load_uri(address)
     }
 
-    /// Shows `error` over the page in place of loading `address`, which stays the page's address.
-    pub fn refuse(self: &Rc<Self>, address: &str, error: String) {
-        self.fail(address, Some(PageFailureKind::Other), error)
+    /// Keeps the page from loading anything, saying `why` over each address it is asked for.
+    pub fn hold(&self, why: &str) {
+        self.held.replace(Some(why.to_string()));
+    }
+
+    // The failure copy names the site, which would hide why ZenTerm itself did not load it.
+    fn refuse(self: &Rc<Self>, address: &str, why: String) {
+        self.fail(address, Some(PageFailureKind::Other), why.clone());
+        self.message.set_text(&why)
     }
 
     pub fn copy(&self) {

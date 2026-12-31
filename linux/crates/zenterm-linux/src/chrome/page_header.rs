@@ -31,7 +31,7 @@ impl PageHeader {
         header: &gtk4::Box,
         path: &gtk4::Label,
     ) -> Rc<Self> {
-        let history = |icon, tip, act: fn(&PageSurface)| {
+        let history = |icon, tip, act: fn(&Rc<PageSurface>)| {
             let page = Rc::downgrade(page);
             icon_button(
                 ui,
