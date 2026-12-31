@@ -136,8 +136,7 @@ public struct AgentSetup: Sendable {
         return Set(added.map(\.1.path))
     }
 
-    // A skill is missing because the install predates it when the zen skill beside it doesn't mention it yet.
-    // Otherwise the user removed it.
+    // A missing skill the installed zen skill doesn't mention was added since. One it mentions, the user removed.
     private func skillsAddedSince(_ installed: [Data?]) -> Set<String> {
         let skill = zip(installed, copies).first { $1.path == ManagedAgent.skillPath }?.0
         guard let text = skill.map({ String(decoding: $0, as: UTF8.self) }) else { return [] }
@@ -313,8 +312,7 @@ public struct AgentSetup: Sendable {
         return files.shippedDigests.contains(entry) || plugin?.digests.contains(entry) == true
     }
 
-    // An added skill goes in before the zen skill that mentions it, so an install that stops between them doesn't read
-    // as one the user removed it from.
+    // Added skills go in before the zen skill that mentions them, or an interrupted update reads as a user's removal.
     private var installOrder: [OwnedCopy] {
         copies.filter { $0.skillMention != nil } + copies.filter { $0.skillMention == nil }
     }
