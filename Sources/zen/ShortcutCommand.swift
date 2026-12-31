@@ -19,17 +19,24 @@ struct ShortcutCommand: ParsableCommand {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         directory: URL = ControlEndpoint.directory
     ) throws(ZenFailure) -> ShortcutResult {
-        let client = try connection.runningClient(environment: environment, directory: directory)
-        guard let client, usesKeymap(of: client, environment: environment) else {
+        guard let (client, view) = try connection.runningApp(environment: environment, directory: directory),
+            usesKeymap(of: client, server: (try? view?.get())?.server, environment: environment)
+        else {
             throw .noInstance("zen shortcut needs a running ZenTerm app for this session.")
         }
         return try client.send(.shortcut, ControlArgs(name: name), expecting: ShortcutResult.self)
     }
 
-    private func usesKeymap(of client: ControlClient, environment: [String: String]) -> Bool {
+    private func usesKeymap(
+        of client: ControlClient, server: ViewResult.Server?, environment: [String: String]
+    ) -> Bool {
         if connection.socket != nil || client.caller != nil { return true }
         let inherited = environment[ControlEndpoint.environmentKey].flatMap { $0.isEmpty ? nil : $0 }
-        if let inherited { return client.path == inherited }
-        return environment[MachineServer.callerKey]?.isEmpty != false
+        if inherited == client.path { return true }
+        if let server {
+            let session = MachineServer.resolve(environment: environment).endpoint.session
+            return ConnectionOptions.isSession(session, of: server)
+        }
+        return inherited == nil && environment[MachineServer.callerKey]?.isEmpty != false
     }
 }
