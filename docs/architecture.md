@@ -894,8 +894,10 @@ connected and no keyboard focus or open row menu in the sidebar.
   Rename Tab's `pinnedTitle` outranks all of it.
 - **A pane's header says what runs there and where**, by zenterm-core's `pane_program` and
   `pane_header`: its process chip,
-  its `zen pane run --name`, else the agent's own name, else its program, then its folder. A
-  tool float reads as its float's title with no folder; a shell in Scratch shows its folder.
+  its `zen pane run --name`, else the agent's own name, else its program, then its folder. A pane
+  keeps its last local folder behind `ssh`, so there the header shows the folder a `user@host:path`
+  title names, as written, else none. A tool float with a command reads as its float's title with
+  no folder; a shell in Scratch shows its folder.
 - **The names both apps show live in zenterm-core's `naming`.** The core compares scalars and a Mac
   folder can spell an accent in two, so `TerminalFacts.init(title:directory:foreground:agent:)`
   composes what the Mac hands it.

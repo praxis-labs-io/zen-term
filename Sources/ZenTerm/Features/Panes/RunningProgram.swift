@@ -17,10 +17,10 @@ extension RunningProgram {
 }
 
 extension PaneHeader.Content {
-    init(named name: String?, running: RunningProgram, directory: URL?) {
-        let folder = directory?.path
-        let text = paneHeader(
-            given: name, running: running.name, folder: folder, home: HomeFolder.spelled(in: folder ?? ""))
+    init(named name: String?, running: RunningProgram, on surface: TerminalSurface, directory: URL?) {
+        let facts = TerminalFacts(
+            title: surface.title, directory: directory, foreground: surface.foreground, agent: nil)
+        let text = paneHeader(given: name, running: running.name, facts: facts, home: HomeFolder.path)
         self.init(process: running.process, name: text.name, path: text.path)
     }
 }

@@ -459,7 +459,8 @@ final class PaneCanvasController: NSObject {
     private func headerContent(of id: PaneID, _ surface: TerminalSurface) -> PaneHeader.Content {
         let program = surfaceIDByLeaf[id].map { running($0, surface) } ?? RunningProgram(in: surface)
         return PaneHeader.Content(
-            named: recordByLeaf[id]?.name, running: program, directory: surface.currentDirectory ?? cwdByLeaf[id])
+            named: recordByLeaf[id]?.name, running: program, on: surface,
+            directory: surface.currentDirectory ?? cwdByLeaf[id])
     }
 
     func refreshHeaders() {

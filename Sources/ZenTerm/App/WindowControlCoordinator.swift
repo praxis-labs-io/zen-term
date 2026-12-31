@@ -34,7 +34,7 @@ final class WindowControlCoordinator {
         guard let found = pane(where: { $0.surfaceID == id }) else { return nil }
         return PaneHeader.Content(
             named: found.pane.record.name, running: AgentPanes.running(id, surface, in: owner.attentionCoordinator),
-            directory: found.pane.cwd)
+            on: surface, directory: found.pane.cwd)
     }
 
     func configuredWorkspace(at path: URL) -> WorkspaceController? {

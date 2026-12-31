@@ -137,8 +137,8 @@ extension ToolFloat {
             process: [running.process, launchingProgram(surface)].first { $0 != .shell }
                 ?? ProcessIcon.toolFloat(self) ?? .tool,
             name: title)
-        return PaneHeader.Content(
-            named: nil, running: tool, directory: command.isEmpty ? surface.currentDirectory : nil)
+        guard command.isEmpty else { return PaneHeader.Content(process: tool.process, name: tool.name) }
+        return PaneHeader.Content(named: nil, running: tool, on: surface, directory: surface.currentDirectory)
     }
 }
 
@@ -148,6 +148,7 @@ extension ToolFloat {
     ) -> PaneHeader.Content {
         let running = running ?? RunningProgram(in: surface)
         if let spec, spec.id != scratch.id { return spec.header(running: running, on: surface) }
-        return pane ?? PaneHeader.Content(named: nil, running: running, directory: surface.currentDirectory)
+        return pane
+            ?? PaneHeader.Content(named: nil, running: running, on: surface, directory: surface.currentDirectory)
     }
 }

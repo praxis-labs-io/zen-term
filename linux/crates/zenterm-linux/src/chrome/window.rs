@@ -985,6 +985,7 @@ impl Window {
             return;
         };
         let (attention, reports) = (self.attention.borrow(), self.terminals.borrow());
+        let names = Names::new(&reports, &attention);
         let agent = |pane: i64| attention.report(pane).map(|report| report.app.as_str());
         for space in &shell.spaces {
             let home = shell.home(space.machine.as_ref().map(|m| m.id.as_str()));
@@ -998,12 +999,8 @@ impl Window {
                     };
                     let shown = running(page, pane.id, agent(pane.id), &reports);
                     let named = terminal.record.as_ref().and_then(|r| r.name.clone());
-                    let header = pane_header(
-                        named,
-                        shown.name.clone(),
-                        terminal.cwd.clone(),
-                        home.clone(),
-                    );
+                    let facts = names.facts(pane.id, terminal, terminal.cwd.clone());
+                    let header = pane_header(named, shown.name.clone(), &facts, home.clone());
                     pane.show(&shown, &header)
                 }
             }
