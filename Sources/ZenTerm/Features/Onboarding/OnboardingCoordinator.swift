@@ -3,7 +3,11 @@ import AppKit
 final class OnboardingCoordinator {
     private let window: ShowcaseWindow
     private let navigation: OnboardingNavigation
-    private lazy var footer = OnboardingFooter { [weak self] in self?.send($0) }
+    // The footer has focus before the landing shows it, so a second Return would skip a step nobody has seen.
+    private lazy var footer: OnboardingFooter = OnboardingFooter { [weak self] in
+        guard let self, footer.alphaValue > 0 else { return }
+        send($0)
+    }
     private let welcome = WelcomeScreen()
     private let connect: ConnectScreen
     private lazy var screens: [OnboardingNavigation.Screen: any OnboardingScreen] = [
