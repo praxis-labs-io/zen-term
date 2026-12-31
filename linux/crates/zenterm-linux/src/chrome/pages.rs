@@ -41,8 +41,7 @@ pub fn awaited(shell: &Shell) -> Vec<(i64, &Page)> {
 }
 
 /// Why a page in another machine's workspace does not load here.
-pub const LOCAL_ONLY: &str =
-    "ZenTerm for Linux shows a page only in this machine's workspaces yet.";
+pub const LOCAL_ONLY: &str = "ZenTerm for Linux opens pages only in workspaces on this machine.";
 
 /// Sends pane `id`'s first load to `done` once it settles, as soon as its page is made.
 pub fn await_first_load(id: i64, done: Sender<PageLoad>) {

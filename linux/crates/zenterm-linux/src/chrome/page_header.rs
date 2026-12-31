@@ -2,15 +2,16 @@
 
 use super::{
     css::IconButtonSize,
+    page_header_layout::{HeaderParts, PageHeaderLayout},
     page_surface::PageSurface,
     window::{Window, icon_button},
 };
 use gtk4::{gdk, glib, prelude::*};
-use std::{cell::Cell, rc::Rc};
-use zenterm_core::{
-    pages::{AddressBadge, AddressGlyph, AddressLabel, site_label},
-    tokens::ControlWidth,
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
 };
+use zenterm_core::pages::{AddressBadge, AddressGlyph, AddressLabel, site_label};
 
 pub struct PageHeader {
     pub back: gtk4::Button,
@@ -18,12 +19,14 @@ pub struct PageHeader {
     glyph: gtk4::Image,
     badge: gtk4::Label,
     entry: gtk4::Entry,
+    pill: gtk4::Box,
+    layout: RefCell<Option<PageHeaderLayout>>,
     editing: Cell<bool>,
 }
 
 impl PageHeader {
-    /// Back and Reload for pane `id`'s `page`, and an address field that takes `path`'s place in `header` while it is
-    /// open.
+    /// Back and Reload for pane `id`'s `page`, and the address pill that takes `path`'s place in `header` and opens a
+    /// field to change it.
     pub fn new(
         ui: &Rc<Window>,
         id: i64,
@@ -58,20 +61,61 @@ impl PageHeader {
         entry.set_hexpand(true);
         entry.set_visible(false);
         path.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-        path.set_width_request(ControlWidth::PANE_ADDRESS_MIN);
-        header.insert_child_after(&glyph, path.prev_sibling().as_ref());
-        header.insert_child_after(&badge, Some(path));
-        header.insert_child_after(&entry, Some(&badge));
+        path.add_css_class("address");
+        let pill = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+        pill.add_css_class("pill");
+        header.insert_child_after(&pill, Some(path));
+        header.remove(path);
+        for part in [
+            glyph.upcast_ref::<gtk4::Widget>(),
+            path.upcast_ref(),
+            badge.upcast_ref(),
+            entry.upcast_ref(),
+        ] {
+            pill.append(part)
+        }
         let shown = Rc::new(Self {
             back,
             reload,
             glyph,
             badge,
             entry,
+            pill,
+            layout: RefCell::default(),
             editing: Cell::new(false),
         });
         shown.listen(ui, id, page, path);
         shown
+    }
+
+    /// Lays out `header` by the core's row rule: it takes the controls out of `actions` so each can drop out, and
+    /// every child but the chip, `name`, the pill and the controls takes no room.
+    pub fn arrange(
+        &self,
+        header: &gtk4::Box,
+        chip: &gtk4::Widget,
+        name: &gtk4::Label,
+        path: &gtk4::Label,
+        actions: &gtk4::Box,
+        close: &gtk4::Widget,
+    ) {
+        let controls: Vec<gtk4::Widget> =
+            std::iter::successors(actions.first_child(), |child| child.next_sibling()).collect();
+        header.remove(actions);
+        for control in &controls {
+            actions.remove(control);
+            header.append(control);
+        }
+        let layout = PageHeaderLayout::new(HeaderParts {
+            chip: chip.clone(),
+            name: name.clone(),
+            pill: self.pill.clone().upcast(),
+            text: path.clone(),
+            controls,
+            close: close.clone(),
+        });
+        header.set_layout_manager(Some(layout.clone()));
+        self.layout.replace(Some(layout));
     }
 
     pub fn editing(&self) -> bool {
@@ -85,6 +129,7 @@ impl PageHeader {
     /// Opens the address field on the page's whole address, selected.
     pub fn edit(&self, page: &PageSurface, path: &gtk4::Label) {
         self.editing.set(true);
+        self.pill.add_css_class("editing");
         for rest in [
             self.glyph.upcast_ref::<gtk4::Widget>(),
             path.upcast_ref(),
@@ -102,6 +147,7 @@ impl PageHeader {
         if !self.editing.replace(false) {
             return;
         }
+        self.pill.remove_css_class("editing");
         self.entry.set_visible(false);
         path.set_visible(true);
         self.refresh(page, None, path);
@@ -111,7 +157,7 @@ impl PageHeader {
     /// Shows the page's address at rest, as the Mac's `PaneHeader` does, and its title on `name` when it says more
     /// than the address.
     pub fn refresh(&self, page: &PageSurface, name: Option<&gtk4::Label>, path: &gtk4::Label) {
-        self.back.set_sensitive(page.can_go_back());
+        self.back.set_visible(page.can_go_back());
         let url = page.url();
         let label = url.as_deref().map(address_label).unwrap_or_default();
         if let Some(name) = name {
@@ -123,7 +169,10 @@ impl PageHeader {
         if self.editing.get() {
             return;
         }
-        path.set_text(&label.shown());
+        match self.layout.borrow().as_ref() {
+            Some(layout) => layout.show(label.clone()),
+            None => path.set_text(&label.shown()),
+        }
         path.set_tooltip_text(
             Some(&label.full)
                 .filter(|full| !full.is_empty())
@@ -161,7 +210,7 @@ impl PageHeader {
                 header.edit(&page, &path)
             }
         });
-        path.add_controller(click);
+        self.pill.add_controller(click);
         let (weak, surface, at) = (Rc::downgrade(self), Rc::downgrade(page), path.downgrade());
         self.entry.connect_activate(move |entry| {
             let (Some(header), Some(page), Some(path)) =
@@ -205,6 +254,7 @@ impl PageHeader {
             }
             if header.editing() {
                 header.editing.set(false);
+                header.pill.remove_css_class("editing");
                 header.entry.set_visible(false);
                 path.set_visible(true);
                 header.refresh(&page, None, &path)

@@ -245,6 +245,14 @@ impl PaneView {
                 let shown = PageHeader::new(ui, id, &page, &header, &path);
                 actions.prepend(&shown.reload);
                 actions.prepend(&shown.back);
+                shown.arrange(
+                    &header,
+                    mark.upcast_ref(),
+                    &name,
+                    &path,
+                    &actions,
+                    close.upcast_ref(),
+                );
                 card.append(page.widget());
                 Content::Page(page, shown)
             }

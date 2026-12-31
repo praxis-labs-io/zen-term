@@ -152,6 +152,7 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let (keycap_glyph, search_glyph) = (Icon::lucide_box(Icon::XS), Icon::lucide_box(Icon::MD));
     let (strip_inset, pane_padding) = (Spacing::S8, Spacing::S10);
     let (header_top, header_side) = (strip_inset - border, pane_padding.max(strip_inset) - border);
+    let (page_top, page_side) = (pane_padding.max(strip_inset), pane_padding - border);
     let (rule_width, rule_height, rule) = (
         Border::WIDTH,
         Spacing::S12,
@@ -218,9 +219,14 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .bar .rule {{min-width:{rule_width}px;min-height:{rule_height}px;margin:0 {s4}px;background:{rule};}}
 .{scope} .header, .{scope} .header button, .{scope} .caption {{color:{muted};}}
 .{scope} .header .name {{font-weight:{pane_name};}}
-.{scope} .header .glyph {{-gtk-icon-size:{address_glyph}px;margin:0 {s4}px 0 {s6}px;}}
-.{scope} .header .badge {{font-size:{caption}px;margin-left:{s6}px;}}
-.{scope} .header entry.address {{min-height:{xs}px;font-size:{small}px;margin-right:{s6}px;}}
+.{scope} .header .pill {{background:{rest};border-radius:{radius}px;min-height:{xs}px;padding:0 {s6}px;transition:{fill_ease};}}
+.{scope} .header .pill:hover {{background:{hover};}}
+.{scope} .header .pill.editing {{background:{active};box-shadow:inset 0 0 0 {border}px {ring};}}
+.{scope} .header .pill label.address {{color:{faint};}}
+.{scope} .header .pill .glyph {{-gtk-icon-size:{address_glyph}px;color:{subtle};margin-right:{s4}px;}}
+.{scope} .header .pill .badge {{font-size:{caption}px;margin-left:{s6}px;}}
+.{scope} .header .pill entry {{background:none;border:none;box-shadow:none;outline:none;min-height:0;padding:0;font-size:{small}px;color:{normal};}}
+.{scope} .page {{margin:{page_top}px {page_side}px {page_side}px {page_side}px;border-radius:{radius}px;}}
 .{scope} .page-failure {{background:{page_fill};}}
 .{scope} .page-failure .title {{color:{normal};font-size:{title}px;font-weight:{title_weight};}}
 .{scope} .page-failure .message {{color:{muted};font-size:{small}px;}}

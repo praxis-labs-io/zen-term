@@ -1,6 +1,6 @@
 // A pane's web page: WebKitGTK's view, and what a load that failed says over it. The Mac's is `PageSurface`.
 
-use super::{brand::Brand, chip, page_store};
+use super::{brand::Brand, chip, failure_cover_layout::FailureCoverLayout, page_store};
 use gtk4::{gio, glib, prelude::*};
 use std::{
     cell::{Cell, RefCell},
@@ -16,7 +16,7 @@ use zenterm_core::{
         page_failure_copy, page_store_key, read_typed_page,
     },
     theme::AccentSlot,
-    tokens::{IconBadgeSize, PaneState, Spacing},
+    tokens::{IconBadgeSize, Spacing},
 };
 
 /// The chip a page shows, as the Mac's `ProcessIcon.web`.
@@ -87,35 +87,34 @@ impl PageSurface {
         view.set_vexpand(true);
         let root = gtk4::Overlay::new();
         root.add_css_class("page");
+        root.set_overflow(gtk4::Overflow::Hidden);
         root.set_child(Some(&view));
         let cover = gtk4::Box::new(gtk4::Orientation::Vertical, Spacing::S8);
         cover.add_css_class("page-failure");
         cover.set_halign(gtk4::Align::Fill);
         cover.set_valign(gtk4::Align::Fill);
-        let column = gtk4::Box::new(gtk4::Orientation::Vertical, Spacing::S8);
-        column.set_halign(gtk4::Align::Center);
-        column.set_valign(gtk4::Align::Center);
-        column.set_vexpand(true);
         let badge = chip::new(IconBadgeSize::Regular);
         chip::show(&badge, IconBadgeSize::Regular, NOT_CONNECTED);
-        badge.set_margin_bottom(Spacing::S12 - Spacing::S8);
         let title = gtk4::Label::new(None);
         title.add_css_class("title");
-        title.set_justify(gtk4::Justification::Center);
+        title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         let message = gtk4::Label::new(None);
         message.add_css_class("message");
         message.set_wrap(true);
+        message.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         message.set_justify(gtk4::Justification::Center);
-        message.set_max_width_chars(1);
-        message.set_size_request(PaneState::MESSAGE_WIDTH, -1);
         for part in [
             badge.upcast_ref::<gtk4::Widget>(),
             title.upcast_ref(),
             message.upcast_ref(),
         ] {
-            column.append(part)
+            cover.append(part)
         }
-        cover.append(&column);
+        cover.set_layout_manager(Some(FailureCoverLayout::new(
+            badge.upcast(),
+            title.clone().upcast(),
+            message.clone().upcast(),
+        )));
         cover.set_visible(false);
         root.add_overlay(&cover);
         let page = Rc::new(Self {
