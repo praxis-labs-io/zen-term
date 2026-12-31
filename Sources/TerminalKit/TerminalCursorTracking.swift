@@ -4,10 +4,13 @@ import AppKit
 public struct TerminalCursor: Equatable {
     /// In the terminal view's own coordinates.
     public var frame: CGRect
+    /// The height of the line it is on. An underline cursor's own frame is only as tall as its stroke.
+    public var lineHeight: CGFloat
     public var color: TerminalColor
 
-    public init(frame: CGRect, color: TerminalColor) {
+    public init(frame: CGRect, lineHeight: CGFloat, color: TerminalColor) {
         self.frame = frame
+        self.lineHeight = lineHeight
         self.color = color
     }
 }

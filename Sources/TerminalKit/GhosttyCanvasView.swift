@@ -34,12 +34,14 @@ final class GhosttyCanvasView: NSView {
         onCursorMove?()
     }
 
-    func drawnCursor(scale: CGFloat) -> TerminalCursor? {
+    func drawnCursor(on surfacePtr: ghostty_surface_t, scale: CGFloat, in view: NSView) -> TerminalCursor? {
         guard let cursorPixels else { return nil }
         let pixels = cursorPixels.rect
         let frame = CGRect(
             x: pixels.minX / scale, y: bounds.height - pixels.maxY / scale, width: pixels.width / scale,
             height: pixels.height / scale)
-        return TerminalCursor(frame: frame, color: cursorPixels.color)
+        return TerminalCursor(
+            frame: view.convert(frame, from: self),
+            lineHeight: CGFloat(ghostty_surface_size(surfacePtr).cell_height_px) / scale, color: cursorPixels.color)
     }
 }

@@ -31,20 +31,22 @@ nonisolated struct CursorTrailFlight {
         }
     }
 
-    // In cursor heights. A trail for each typed character flashes, and keeps the window server drawing between keys.
+    // In lines. A trail for each typed character flashes, and keeps the window server drawing between keys.
     private static let shortestMove: CGFloat = 1.5
 
     let start: Quad
     let target: CGRect
+    let lineHeight: CGFloat
     let began: TimeInterval
     let duration: TimeInterval
 
-    init?(from start: Quad, to target: CGRect, at began: TimeInterval, duration: TimeInterval) {
+    init?(from start: Quad, to target: CGRect, lineHeight: CGFloat, at began: TimeInterval, duration: TimeInterval) {
         let end = Quad(target).center
         let moved = hypot(end.x - start.center.x, end.y - start.center.y)
-        guard moved > target.height * Self.shortestMove else { return nil }
+        guard moved > lineHeight * Self.shortestMove else { return nil }
         self.start = start
         self.target = target
+        self.lineHeight = lineHeight
         self.began = began
         self.duration = duration
     }
@@ -80,7 +82,7 @@ nonisolated struct CursorTrailFlight {
         let end = Quad(next).center
         let path = CGVector(dx: end.x - cursor.center.x, dy: end.y - cursor.center.y)
         let length = hypot(path.dx, path.dy)
-        guard length > next.height * Self.shortestMove else { return shown }
+        guard length > lineHeight * Self.shortestMove else { return shown }
         func trailing(_ shown: CGPoint, _ corner: CGPoint) -> CGPoint {
             let along = (shown.x - corner.x) * path.dx + (shown.y - corner.y) * path.dy
             let behind = min(0, along / (length * length))
@@ -114,7 +116,7 @@ nonisolated struct CursorTrailFlight {
         facing < 0 ? 1 : 0.5
     }
 
-    // Circular ease out, the curve the bundled `cursor_warp` shader uses.
+    // Circular ease out, the curve the `cursor_warp` shader uses.
     private static func progress(age: TimeInterval, duration: TimeInterval) -> CGFloat {
         guard duration > 0 else { return 1 }
         let share = min(max(age / duration, 0), 1)

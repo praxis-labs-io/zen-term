@@ -2,7 +2,7 @@ import AppKit
 
 extension GhosttyHostView: TerminalCursorTracking {
     var drawnCursor: TerminalCursor? {
-        canvas.drawnCursor(scale: backingScale).map { .init(frame: convert($0.frame, from: canvas), color: $0.color) }
+        surfacePtr.flatMap { canvas.drawnCursor(on: $0, scale: backingScale, in: self) }
     }
 
     var onCursorMove: (() -> Void)? {

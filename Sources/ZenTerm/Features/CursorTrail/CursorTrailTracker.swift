@@ -43,7 +43,9 @@ final class CursorTrailTracker {
             next.onCursorMove = { [weak self] in self?.followTerminal() }
             followTerminal()
         } else if let field = view as? NSTextView {
-            trail.move(to: caret(in: field), color: Theme.current.chrome.cursor.nsColor, runner: .coreAnimation)
+            let caret = caret(in: field)
+            trail.move(
+                to: caret, lineHeight: caret.height, color: Theme.current.chrome.cursor.nsColor, runner: .coreAnimation)
         } else {
             trail.forget()
         }
@@ -55,7 +57,8 @@ final class CursorTrailTracker {
         let frame = trail.convert(cursor.frame, from: terminal)
         if window.isKeyWindow, !window.inLiveResize {
             trail.move(
-                to: frame, color: cursor.color.nsColor, runner: isLeavingChrome ? .coreAnimation : .displayLink)
+                to: frame, lineHeight: cursor.lineHeight, color: cursor.color.nsColor,
+                runner: isLeavingChrome ? .coreAnimation : .displayLink)
         } else {
             trail.settle(at: frame)
         }

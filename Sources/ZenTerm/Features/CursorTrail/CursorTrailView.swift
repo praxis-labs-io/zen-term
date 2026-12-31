@@ -45,7 +45,7 @@ final class CursorTrailView: NSView {
     }
 
     // A move that interrupts another starts from where the trail is drawn.
-    func move(to rect: CGRect, color: NSColor, runner: Runner) {
+    func move(to rect: CGRect, lineHeight: CGFloat, color: NSColor, runner: Runner) {
         guard rect != resting else { return }
         let now = CACurrentMediaTime()
         let interrupted = flight.flatMap { flight in shownQuad(at: now).map { flight.handoff(of: $0, to: rect) } }
@@ -53,7 +53,8 @@ final class CursorTrailView: NSView {
         land()
         resting = rect
         guard let from, !Motion.isReduceMotionEnabled(), window?.occlusionState.contains(.visible) == true,
-            let next = CursorTrailFlight(from: from, to: rect, at: now, duration: Motion.cursorTrailDuration)
+            let next = CursorTrailFlight(
+                from: from, to: rect, lineHeight: lineHeight, at: now, duration: Motion.cursorTrailDuration)
         else { return }
         flight = next
         ink = color.cgColor
