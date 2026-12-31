@@ -77,7 +77,6 @@ pub struct PageSurface {
     loads: Cell<u64>,
     awaiting: Cell<bool>,
     drawing: Cell<bool>,
-    themed: Cell<bool>,
     waiters: RefCell<Vec<Waiter>>,
     changed: Rc<Changes>,
     served: Served,
@@ -114,6 +113,41 @@ impl Changes {
                 listener()
             }
         });
+    }
+}
+
+const BACKDROP_HANDLER: &str = "zenBackdrop";
+
+// The background alpha and image of the document's root and body, read a task after the document is parsed, once the
+// renderers that run then have added their stylesheet.
+const BACKDROP_SCRIPT: &str =
+    "() => JSON.stringify([document.documentElement, document.body].map((element) => {
+    if (!element) return [0, 'none'];
+    const style = getComputedStyle(element);
+    const channels = style.backgroundColor.match(/[0-9.]+/g) ?? [];
+    const alpha = channels.length > 3 ? Number(channels[3]) : Math.min(channels.length, 1);
+    return [alpha, style.backgroundImage];
+}))";
+
+/// What a page's view paints behind its document.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Backdrop {
+    Clear,
+    White,
+}
+
+impl Backdrop {
+    // WebKit's white shows behind a document whose root and body paint no color and no image, as on the Mac. A
+    // reading that does not parse leaves the document shown over what is behind it.
+    fn of(read: &str) -> Self {
+        let Ok(parts) = serde_json::from_str::<Vec<(f64, String)>>(read) else {
+            return Self::Clear;
+        };
+        let paints = |(alpha, image): &(f64, String)| *alpha > 0.0 || image != "none";
+        match parts.iter().any(paints) {
+            true => Self::Clear,
+            false => Self::White,
+        }
     }
 }
 
@@ -190,7 +224,6 @@ impl PageSurface {
             loads: Cell::default(),
             awaiting: Cell::default(),
             drawing: Cell::default(),
-            themed: Cell::new(true),
             waiters: RefCell::default(),
             changed: Rc::default(),
             served,
@@ -198,7 +231,7 @@ impl PageSurface {
             renderers: Renderers::default(),
             folder,
         });
-        page.paint_behind();
+        page.paint_behind(Backdrop::Clear);
         page.watch();
         crate::media_plugins::check();
         page
@@ -427,14 +460,29 @@ impl PageSurface {
         }
     }
 
-    // WebKitGTK paints its background before a document's first frame, where the Mac's view shows what is behind it,
-    // so a themed document's view paints none and any other keeps WebKit's white.
-    fn paint_behind(&self) {
-        let color = match self.themed.get() {
-            true => gtk4::gdk::RGBA::TRANSPARENT,
-            false => gtk4::gdk::RGBA::WHITE,
+    // WebKitGTK paints its own background before a document's first frame, where the Mac's view shows what is behind
+    // it, so a page shows nothing behind it until its document is read, then WebKit's white if it paints nothing itself.
+    fn paint_behind(&self, backdrop: Backdrop) {
+        let color = match backdrop {
+            Backdrop::Clear => gtk4::gdk::RGBA::TRANSPARENT,
+            Backdrop::White => gtk4::gdk::RGBA::WHITE,
         };
         self.view.set_background_color(&color);
+    }
+
+    fn read_backdrop(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        self.view.evaluate_javascript(
+            &format!("({BACKDROP_SCRIPT})()"),
+            Some(READ_WORLD),
+            None,
+            None::<&gio::Cancellable>,
+            move |read| {
+                if let (Some(page), Ok(read)) = (weak.upgrade(), read) {
+                    page.paint_behind(Backdrop::of(&read.to_str()))
+                }
+            },
+        );
     }
 
     /// Keeps the page from loading anything, saying `why` over each address it is asked for.
@@ -757,6 +805,30 @@ impl PageSurface {
                 }
             },
         );
+        let read = Rc::downgrade(self);
+        self.served
+            .scripts
+            .register_script_message_handler(BACKDROP_HANDLER, Some(READ_WORLD));
+        self.served.scripts.connect_script_message_received(
+            Some(BACKDROP_HANDLER),
+            move |_, body| {
+                if let Some(page) = read.upgrade() {
+                    page.paint_behind(Backdrop::of(&body.to_str()))
+                }
+            },
+        );
+        self.served
+            .scripts
+            .add_script(&webkit6::UserScript::for_world(
+                &format!(
+                    "setTimeout(() => webkit.messageHandlers.{BACKDROP_HANDLER}.postMessage(({BACKDROP_SCRIPT})()))"
+                ),
+                webkit6::UserContentInjectedFrames::TopFrame,
+                webkit6::UserScriptInjectionTime::End,
+                READ_WORLD,
+                &[],
+                &[],
+            ));
         let weak = Rc::downgrade(self);
         self.view.connect_load_changed(move |view, event| {
             let Some(page) = weak.upgrade() else { return };
@@ -771,6 +843,7 @@ impl PageSurface {
                     page.clear_failure();
                 }
                 webkit6::LoadEvent::Committed => {
+                    page.paint_behind(Backdrop::Clear);
                     page.bridge.committed();
                     page.committed.set(Commits {
                         ever: true,
@@ -789,6 +862,7 @@ impl PageSurface {
                         page.served.reapply(view)
                     }
                     Renderers::redraw(view);
+                    page.read_backdrop();
                     page.settle_when_idle()
                 }
                 _ => {}
@@ -832,9 +906,7 @@ impl PageSurface {
             };
             if let Some(address) = address {
                 let served = page.served.serves(&address);
-                let renders = page.renderers.carry(&page.served.scripts, &address, served);
-                page.themed.set(served || renders);
-                page.paint_behind();
+                page.renderers.carry(&page.served.scripts, &address, served)
             }
             if let Some(moved) = page.moved_back_or_forward(decision) {
                 decision.ignore();

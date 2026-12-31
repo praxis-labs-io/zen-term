@@ -39,3 +39,37 @@ fn a_change_reported_while_its_caller_holds_the_shell_is_heard_after_it_lets_go(
         })
         .unwrap()
 }
+
+#[test]
+fn a_document_that_paints_no_background_shows_webkits_white_behind_it() {
+    use super::Backdrop;
+    let read = |root: (f64, &str), body: (f64, &str)| {
+        Backdrop::of(&serde_json::json!([[root.0, root.1], [body.0, body.1]]).to_string())
+    };
+    let clear = (0.0, "none");
+    assert_eq!(
+        read(clear, clear),
+        Backdrop::White,
+        "a page with only a heading or a text color"
+    );
+    assert_eq!(
+        read((1.0, "none"), clear),
+        Backdrop::Clear,
+        "the theme's base sheet on the root"
+    );
+    assert_eq!(
+        read(clear, (0.5, "none")),
+        Backdrop::Clear,
+        "a body color, even half clear"
+    );
+    assert_eq!(
+        read(clear, (0.0, "url(\"a.png\")")),
+        Backdrop::Clear,
+        "a body image"
+    );
+    assert_eq!(
+        Backdrop::of("not json"),
+        Backdrop::Clear,
+        "an unread document stays clear"
+    );
+}
