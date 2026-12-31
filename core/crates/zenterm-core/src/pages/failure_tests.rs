@@ -277,3 +277,75 @@ fn a_name_holds_a_word_joiner_between_each_character() {
         "ZenTerm couldn't load a\u{2060}-\u{2060}b\u{2060}.\u{2060}d\u{2060}e\u{2060}v."
     );
 }
+
+#[test]
+fn a_crash_with_every_plugin_present_says_reload() {
+    let at = web("https://github.com/", "github.com", None);
+    assert_eq!(
+        shown(&failed(Some(at), Some(PageFailureKind::Crashed))),
+        (
+            "Page Crashed".into(),
+            "The page at github.com crashed. Reload to open it again.".into()
+        )
+    );
+}
+
+#[test]
+fn a_crash_on_a_machine_without_media_plugins_names_the_command() {
+    let crashed = FailedLoad {
+        missing: Some(PageMissing::Media {
+            plugins: vec![MediaPlugins::Good, MediaPlugins::Libav],
+            system: LinuxSystem::Arch,
+        }),
+        ..failed(
+            Some(web("https://github.com/", "github.com", None)),
+            Some(PageFailureKind::Crashed),
+        )
+    };
+    assert_eq!(
+        shown(&crashed),
+        (
+            "Page Crashed".into(),
+            "The page at github.com crashed. Pages with sound or video need packages this machine \
+             lacks. Install them, then reload:\nsudo pacman -S --needed gst-plugins-good gst-libav"
+                .into()
+        )
+    );
+}
+
+#[test]
+fn a_crash_on_an_unknown_system_names_the_plugins() {
+    let crashed = FailedLoad {
+        missing: Some(PageMissing::Media {
+            plugins: vec![MediaPlugins::Libav],
+            system: LinuxSystem::Other,
+        }),
+        ..failed(
+            Some(web("https://github.com/", "github.com", None)),
+            Some(PageFailureKind::Crashed),
+        )
+    };
+    assert_eq!(
+        shown(&crashed).1,
+        "The page at github.com crashed. Pages with sound or video need GStreamer's libav plugins, \
+         which this machine lacks. Install them, then reload."
+    );
+}
+
+#[test]
+fn a_crash_with_an_empty_media_list_says_reload() {
+    let crashed = FailedLoad {
+        missing: Some(PageMissing::Media {
+            plugins: vec![],
+            system: LinuxSystem::Debian,
+        }),
+        ..failed(
+            Some(web("https://github.com/", "github.com", None)),
+            Some(PageFailureKind::Crashed),
+        )
+    };
+    assert_eq!(
+        shown(&crashed).1,
+        "The page at github.com crashed. Reload to open it again."
+    );
+}

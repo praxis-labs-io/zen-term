@@ -1,6 +1,9 @@
 // The words a page shows for a load that failed, in ZenTerm's voice rather than the engine's.
 
-use super::is_loopback_page;
+use super::{
+    is_loopback_page,
+    media::{LinuxSystem, MediaPlugins, missing_media},
+};
 use crate::characters::clusters;
 use crate::keymap::Platform;
 use crate::layout::document::single_line;
@@ -17,11 +20,13 @@ pub enum PageFailureKind {
     CannotVerify,
     NoFile,
     BadAddress,
+    /// The engine's process that drew the page ended.
+    Crashed,
     /// An engine error with no words of its own.
     Other,
 }
 
-/// What a page opened from a file could not reach.
+/// What a page could not reach: a file or folder it was opened from, or the media plugins this machine lacks.
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PageMissing {
@@ -30,6 +35,11 @@ pub enum PageMissing {
     /// The named machine that holds the file cannot be reached.
     Machine {
         name: String,
+    },
+    /// The media plugins a crashed page may have needed, which `system` names its own way.
+    Media {
+        plugins: Vec<MediaPlugins>,
+        system: LinuxSystem,
     },
 }
 
@@ -91,7 +101,7 @@ pub fn page_failure_copy(failure: &FailedLoad, platform: Platform) -> PageFailur
                 message: format!("The page loads when {} reconnects.", unbroken(name)),
             };
         }
-        None => {}
+        Some(PageMissing::Media { .. }) | None => {}
     }
     if let Some(file) = address.filter(|a| a.scheme.eq_ignore_ascii_case("file")) {
         let name = unbroken(&file_name(&file.path));
@@ -146,6 +156,28 @@ pub fn page_failure_copy(failure: &FailedLoad, platform: Platform) -> PageFailur
                 "Can't Open This Address",
                 format!("A page can't load {shown}."),
             )
+        }
+        PageFailureKind::Crashed => {
+            let crashed = format!("The page at {site} crashed.");
+            let lacking = match &failure.missing {
+                Some(PageMissing::Media { plugins, system }) => missing_media(plugins, *system),
+                _ => None,
+            };
+            let message = match lacking {
+                None => format!("{crashed} Reload to open it again."),
+                Some(media) => match media.command {
+                    Some(command) => {
+                        let words: Vec<String> = command.split(' ').map(unbroken).collect();
+                        format!(
+                            "{crashed} {} Install them, then reload:\n{}",
+                            media.lacking,
+                            words.join(" ")
+                        )
+                    }
+                    None => format!("{crashed} {} Install them, then reload.", media.lacking),
+                },
+            };
+            copy("Page Crashed", message)
         }
         PageFailureKind::Other => {
             copy("Page Didn't Load", format!("ZenTerm couldn't load {site}."))

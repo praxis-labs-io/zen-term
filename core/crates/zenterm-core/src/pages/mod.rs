@@ -1,10 +1,13 @@
 //! How a web pane reads an address: what typed text names, how an address reads in a header, which pages are kept,
-//! where a page keeps its site data, and what a failed load says.
+//! where a page keeps its site data, what a failed load says, and which media plugins a Linux page needs.
 
 mod failure;
 #[cfg(test)]
 mod failure_tests;
 mod label;
+mod media;
+#[cfg(test)]
+mod media_tests;
 mod recent;
 mod store;
 #[cfg(test)]
@@ -15,6 +18,7 @@ pub use failure::{
     FailedAddress, FailedLoad, PageFailureCopy, PageFailureKind, PageMissing, page_failure_copy,
 };
 pub use label::{AddressBadge, AddressGlyph, AddressLabel, file_label, site_label};
+pub use media::{LinuxSystem, MediaPlugins, linux_system, missing_media_notice};
 pub use recent::{keeps_recent_page, recent_page_id};
 pub use store::page_store_key;
 pub use typed::{PageFallback, PageFiles, PageRefusal, TypedPage, is_path_shaped, read_typed_page};

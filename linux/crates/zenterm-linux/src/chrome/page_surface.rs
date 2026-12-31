@@ -12,8 +12,8 @@ use zenterm_core::{
     control::DisplayName,
     keymap::Platform,
     pages::{
-        FailedAddress, FailedLoad, PageFailureKind, PageFallback, PageFiles, PageRefusal,
-        page_failure_copy, page_store_key, read_typed_page,
+        FailedAddress, FailedLoad, PageFailureKind, PageFallback, PageFiles, PageMissing,
+        PageRefusal, page_failure_copy, page_store_key, read_typed_page,
     },
     theme::AccentSlot,
     tokens::{IconBadgeSize, Spacing},
@@ -62,6 +62,8 @@ pub struct PageSurface {
     status: Cell<Option<i64>>,
     committed: Cell<Commits>,
     held: RefCell<Option<String>>,
+    shown: RefCell<Option<String>>,
+    loads: Cell<u64>,
     awaiting: Cell<bool>,
     waiters: RefCell<Vec<Waiter>>,
     changed: RefCell<Option<Box<dyn Fn()>>>,
@@ -127,11 +129,14 @@ impl PageSurface {
             status: Cell::default(),
             committed: Cell::default(),
             held: RefCell::default(),
+            shown: RefCell::default(),
+            loads: Cell::default(),
             awaiting: Cell::default(),
             waiters: RefCell::default(),
             changed: RefCell::default(),
         });
         page.watch();
+        crate::media_plugins::check();
         page
     }
 
@@ -372,15 +377,51 @@ impl PageSurface {
             message: error.clone(),
             missing: None,
         };
+        let commits = self.committed.get();
+        self.cover(failed, error, commits.ever && !commits.this_load)
+    }
+
+    // A crash leaves no page beneath to uncover, so Back never lifts its cover, and Reload loads its address again.
+    fn crash(self: &Rc<Self>, reason: webkit6::WebProcessTerminationReason) {
+        let address = self.url().or_else(|| self.shown.borrow().clone());
+        let error = match reason {
+            webkit6::WebProcessTerminationReason::ExceededMemoryLimit => {
+                "The page's web process ran out of memory."
+            }
+            _ => "The page's web process crashed.",
+        };
+        let load = self.loads.get();
+        let weak = Rc::downgrade(self);
+        crate::media_plugins::when_checked(move |lacking| {
+            let Some(page) = weak.upgrade().filter(|page| page.loads.get() == load) else {
+                return;
+            };
+            let missing = lacking
+                .as_ref()
+                .filter(|plugins| !plugins.is_empty())
+                .map(|plugins| PageMissing::Media {
+                    plugins: plugins.clone(),
+                    system: crate::media_plugins::system(),
+                });
+            let failed = FailedLoad {
+                address: address.as_deref().and_then(failed_address),
+                kind: Some(PageFailureKind::Crashed),
+                message: error.to_string(),
+                missing,
+            };
+            page.cover(failed, error.to_string(), false)
+        });
+    }
+
+    fn cover(self: &Rc<Self>, failed: FailedLoad, error: String, covers_committed: bool) {
         let copy = page_failure_copy(&failed, Platform::Linux);
         self.title.set_text(&copy.title);
         self.message.set_text(&copy.message);
         self.cover.set_visible(true);
-        let commits = self.committed.get();
         self.failure.replace(Some(Failure {
             load: failed,
             error,
-            covers_committed: commits.ever && !commits.this_load,
+            covers_committed,
         }));
         self.settle();
         self.changed();
@@ -397,8 +438,11 @@ impl PageSurface {
             }
         };
         let weak = Rc::downgrade(self);
-        self.view.connect_uri_notify(move |_| {
+        self.view.connect_uri_notify(move |view| {
             if let Some(page) = weak.upgrade() {
+                if let Some(uri) = view.uri().filter(|uri| !uri.is_empty()) {
+                    page.shown.replace(Some(uri.into()));
+                }
                 page.settle_when_idle();
                 page.changed()
             }
@@ -415,6 +459,7 @@ impl PageSurface {
             let Some(page) = weak.upgrade() else { return };
             match event {
                 webkit6::LoadEvent::Started => {
+                    page.loads.set(page.loads.get() + 1);
                     page.status.set(None);
                     page.committed.set(Commits {
                         this_load: false,
@@ -458,6 +503,12 @@ impl PageSurface {
                 }
                 true
             });
+        let weak = Rc::downgrade(self);
+        self.view.connect_web_process_terminated(move |_, reason| {
+            if let Some(page) = weak.upgrade() {
+                page.crash(reason)
+            }
+        });
         self.view.connect_decide_policy(|_, decision, kind| {
             refuse_what_a_page_may_not_open(decision, kind)
         });
