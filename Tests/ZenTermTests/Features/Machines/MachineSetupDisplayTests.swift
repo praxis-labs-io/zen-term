@@ -120,6 +120,15 @@ struct MachineSetupDisplayTests {
         #expect(!Display.of(.asking(question, during: .logIn), job: job).primary.takesReturn)
     }
 
+    @Test func machineNamesAcceptCapitalsButNotReservedAddressesOrInvalidServerNames() {
+        for name in ["", "Desk", "Desk_1.local", "T7a", String(repeating: "A", count: 32)] {
+            #expect(MachineSetupOverlay.nameProblem(name) == nil)
+        }
+        for name in ["T7", "t14yy", "-desk", "my desk", String(repeating: "a", count: 33)] {
+            #expect(MachineSetupOverlay.nameProblem(name) != nil)
+        }
+    }
+
     @Test func aTypedTarget_isCheckedBeforeAnythingRuns() {
         let taken: Set<String> = ["me@box"]
         #expect(MachineSetupOverlay.targetProblem("", taken: taken) == "Enter a target.")

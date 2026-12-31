@@ -46,21 +46,19 @@ final class MachineAdds {
     func hosts() async -> [String] { await access.hosts() }
 
     // The list on screen can be older than the machines, so this checks again before it connects.
-    func add(_ target: String, name: String? = nil) {
+    func add(_ target: String, name: String? = nil, replacing previous: String? = nil) {
         let id = MachineAdd.storedTarget(target)
         guard !hasStopped, machines != nil, !taken.contains(id), let makeSetup = access.makeSetup() else {
             onChange?()
             return
         }
-        start(makeSetup(.add(target: target, name: name)), id: id)
-    }
-
-    func retry(_ id: String) {
-        guard let add = adds.first(where: { $0.id == id }), !taken.contains(id) else {
-            onChange?()
-            return
+        if let previous {
+            guard let old = adds.first(where: { $0.id == previous }), !old.setup.isUnderWay,
+                !taken.contains(previous)
+            else { return }
+            release(old.setup)
         }
-        start(add.setup, id: id)
+        start(makeSetup(.add(target: target, name: name)), id: id)
     }
 
     func resultsSeen() {

@@ -96,6 +96,24 @@ struct MachineAddsTests {
         cli.finish(.failure(CancellationError()))
     }
 
+    @Test func correctingATypoReplacesOnlyTheFailedAttemptAfterSubmission() async throws {
+        adds.add("me@boox:22", name: "Desk")
+        await cli.begun(1)
+        let failed = try #require(adds.running.first)
+        cli.finish(.failure(Self.refused))
+        await failed.nextChange()
+        let row = try #require(MachineStepEntry(failed, machine: nil))
+        #expect(row.action == .edit(MachineAdd(target: "me@boox:22", name: "Desk")))
+        server.machines = [machine("taken")]
+        adds.add("taken", replacing: row.id)
+        #expect(adds.running.first === failed)
+        adds.add("me@box:22", name: "Desk", replacing: row.id)
+        await cli.begun(2)
+        #expect(adds.running.count == 1)
+        #expect(adds.running.first !== failed)
+        cli.finish(.failure(CancellationError()))
+    }
+
     @Test func nothingIsAdded_beforeTheServerListsItsMachines_orWithNoServer() {
         server.machines = nil
         adds.add("box")

@@ -871,7 +871,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     runner: MachineSetup.Runner(
                         add: { add, askpass, deadline in
                             guard let server else { throw MachineSetup.ServerGone() }
-                            return try await server.add(add, askpass: askpass, deadline: deadline)
+                            let added = try await server.add(add, askpass: askpass, deadline: deadline)
+                            MachineAppearance.remember(add, added: added)
+                            return added
                         },
                         change: { change, name, deadline in
                             guard let server else { throw MachineSetup.ServerGone() }

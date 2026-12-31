@@ -13,7 +13,7 @@ final class MachinesScreen: OnboardingStep {
     private var isServerLate = false
     private weak var list: MachineStepList?
     var onChange: () -> Void = {}
-    var onEnterAddress: () -> Void = {}
+    var onEnterAddress: (MachineAdd?) -> Void = { _ in }
 
     init(adds: MachineAdds) {
         self.adds = adds
@@ -78,8 +78,8 @@ final class MachinesScreen: OnboardingStep {
     private func act(on entry: MachineStepEntry) {
         switch entry.action {
         case .add(let target): adds.add(target)
-        case .retry: adds.retry(entry.id)
-        case .enterAddress: onEnterAddress()
+        case .edit(let draft): onEnterAddress(draft)
+        case .enterAddress: onEnterAddress(nil)
         case .copy(let command): NSPasteboard.general.replaceContents(with: command)
         case nil: break
         }

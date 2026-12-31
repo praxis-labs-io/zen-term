@@ -9,6 +9,13 @@ struct MachineAppearance: Equatable {
 
     func title(_ fallback: String) -> String { name.isEmpty ? fallback : name }
 
+    static func remember(_ add: MachineAdd, added: AddedMachine, defaults: UserDefaults = .standard) {
+        guard let id = added.id, !id.isEmpty, let name = add.name, name != added.name else { return }
+        var appearance = load(id, defaults: defaults)
+        appearance.name = name
+        appearance.save(id, defaults: defaults)
+    }
+
     static func title(of machine: TerminalKit.Machine) -> String {
         GeneralConfig.current.machineTiles ? load(machine.id).title(machine.name) : machine.name
     }

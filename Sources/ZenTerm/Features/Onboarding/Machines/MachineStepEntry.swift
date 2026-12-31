@@ -23,13 +23,14 @@ struct MachineStepEntry: Equatable {
 
     enum Action: Equatable {
         case add(target: String)
-        case retry, enterAddress
+        case edit(MachineAdd)
+        case enterAddress
         case copy(command: String)
 
         var title: String {
             switch self {
             case .add: "Add"
-            case .retry: "Try Again"
+            case .edit: "Edit…"
             case .enterAddress: "Add…"
             case .copy: "Copy Command"
             }
@@ -108,10 +109,10 @@ struct MachineStepEntry: Equatable {
             action = display.lingerCommand.map { .copy(command: $0) }
         case .failed where listed == nil:
             if case .message(let reason, _) = display.line { note = Note(text: reason, tone: .warning) }
-            action = .retry
+            action = .edit(MachineAdd(target: target, name: name))
         case .idle where listed == nil:
             note = Note(text: "Cancelled", tone: .muted)
-            action = .retry
+            action = .edit(MachineAdd(target: target, name: name))
         case .failed, .idle: break
         }
     }

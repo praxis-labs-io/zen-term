@@ -69,17 +69,17 @@ struct MachineStepSectionTests {
         for target in ["box", "me@far"] { cli.finish(target, .failure(CancellationError())) }
     }
 
-    @Test func aFailure_givesItsReason_andACancelledAddSaysSo_eachWithARetry() async throws {
+    @Test func aFailureAndACancelledAddOfferTheirOriginalTargetsForEditing() async throws {
         let failed = await add("box", run: 1)
         cli.finish(.failure(Self.refused))
         await failed.nextChange()
         #expect(try entry(failed).note == .init(text: "Couldn't add box: Connection refused", tone: .warning))
-        #expect(try entry(failed).action == .retry)
+        #expect(try entry(failed).action == .edit(MachineAdd(target: "box")))
 
         let cancelled = await add("air", run: 2)
         cancelled.cancel()
         #expect(try entry(cancelled).note == .init(text: "Cancelled", tone: .muted))
-        #expect(try entry(cancelled).action == .retry)
+        #expect(try entry(cancelled).action == .edit(MachineAdd(target: "air")))
         #expect(try entry(cancelled, listed: machine("air")).action == nil, "it was added after all")
         cli.finish(.failure(CancellationError()))
     }

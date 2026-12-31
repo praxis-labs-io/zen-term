@@ -1,4 +1,5 @@
 import AppKit
+import TerminalKit
 
 final class OnboardingCoordinator {
     private let window: ShowcaseWindow
@@ -45,7 +46,7 @@ final class OnboardingCoordinator {
             self?.ready.render()
         }
         machines.onChange = { [weak self] in self?.keepKeyboardInUse() }
-        machines.onEnterAddress = { [weak self] in self?.enterMachineAddress() }
+        machines.onEnterAddress = { [weak self] in self?.enterMachineAddress($0) }
     }
 
     func start(onDismiss: @escaping () -> Void = {}) {
@@ -90,7 +91,7 @@ final class OnboardingCoordinator {
     }
 
     // The card only takes the address. The add it starts is held with the others, so it outlives this window too.
-    private func enterMachineAddress() {
+    private func enterMachineAddress(_ draft: MachineAdd?) {
         weak var shown: MachineSetupOverlay?
         let adds = machines.adds
         let close = { [weak window] in
@@ -98,11 +99,11 @@ final class OnboardingCoordinator {
             return
         }
         let card = MachineSetupOverlay(
-            purpose: .add(taken: adds.taken, suggestions: { [] }),
+            purpose: .add(taken: adds.taken, suggestions: { [] }), draft: draft,
             makeSetup: { job in
                 guard case .add(let target, let name) = job else { return nil }
                 close()
-                adds.add(target, name: name)
+                adds.add(target, name: name, replacing: draft.map { MachineAdd.storedTarget($0.target) })
                 return nil
             },
             onAdded: { _ in close() }, onCancel: close)

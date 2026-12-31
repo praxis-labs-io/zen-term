@@ -52,7 +52,8 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
     private let primaryButton = ModalShell.submitButton(title: "Add")
 
     init(
-        purpose: Purpose, placement: Placement = .standalone, makeSetup: @escaping (MachineSetup.Job) -> MachineSetup?,
+        purpose: Purpose, placement: Placement = .standalone, draft: MachineAdd? = nil,
+        makeSetup: @escaping (MachineSetup.Job) -> MachineSetup?,
         onAdded: @escaping (AddedMachine) -> Void, onCancel: @escaping () -> Void
     ) {
         self.placement = placement
@@ -65,6 +66,10 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         buildContent()
         switch purpose {
         case .add(_, let suggestions):
+            if let draft {
+                targetField.setText(draft.target)
+                nameField.setText(draft.name ?? "")
+            }
             show(.idle)
             Task { [weak self] in
                 let found = await suggestions()
@@ -160,6 +165,17 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
     override func reapplyTheme() {
         super.reapplyTheme()
         applyInk()
+    }
+
+    static func nameProblem(_ name: String) -> String? {
+        guard !name.isEmpty else { return nil }
+        guard name.range(of: "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$", options: .regularExpression) != nil else {
+            return "Use 1–32 letters (A–Z), numbers, periods, hyphens or underscores. Start with a letter or number."
+        }
+        if name.lowercased().range(of: "^t[1-9][0-9bcdfghjkmnpqrstvwxyz]*$", options: .regularExpression) != nil {
+            return "Names like t7 are reserved for panes. Choose another name."
+        }
+        return nil
     }
 
     static func targetProblem(_ target: String, taken: Set<String>) -> String? {
@@ -341,6 +357,10 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         if isAdding, let problem = Self.targetProblem(enteredTarget, taken: taken) {
             targetGroup.setMessage(problem)
             return focus(targetField.field)
+        }
+        if isAdding, let problem = Self.nameProblem(enteredName) {
+            nameGroup.setMessage(problem)
+            return focus(nameField.field)
         }
         targetField.closeList()
         guard let setup = makeSetup(job) else { return }

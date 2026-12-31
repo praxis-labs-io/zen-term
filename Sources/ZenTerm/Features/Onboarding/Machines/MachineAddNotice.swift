@@ -12,9 +12,10 @@ struct MachineAddNotice: Equatable {
         let display = MachineSetupDisplay.of(setup.state, job: setup.job)
         switch (setup.state, display.line) {
         case (.done(.added(let machine)), _):
+            let name = machine.id.map { MachineAppearance.load($0).title(machine.name) } ?? machine.name
             toast = ToastContent(
                 variant: display.needs == nil ? .positive : .info, title: "Machine Added",
-                message: display.needs ?? "\(machine.name)'s workspaces are in the sidebar.")
+                message: display.needs ?? "\(name)'s workspaces are in the sidebar.")
             action = display.lingerCommand.map { .copy(command: $0) }
         case (.failed, .message(let reason, _)):
             toast = ToastContent(variant: .warning, title: "Add Machine Failed", message: reason)

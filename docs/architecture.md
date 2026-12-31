@@ -1718,7 +1718,9 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   then in the window a control command would reach. A window with a card, a confirm or a sheet refuses, and
   asks again when a window's card leaves or a window becomes key. A result the step showed is not told
   again. Any other one is a toast, kept until a window is open. The step reads `TerminalServer.machines`
-  and never reconnects one.
+  and never reconnects one. A failed or cancelled add opens its target and name for editing.
+  The server gets a lowercase name. After success, the Mac keeps the entered capitalization
+  in the machine's appearance, keyed by its server ID.
 - **A retired setting gets one toast, at the first launch whose config still holds it.**
   `RetiredSettingNotice` reads the config off-main and shows its toast in the key terminal
   window, else the frontmost one, once the launch windows are open, or in the next window to open
