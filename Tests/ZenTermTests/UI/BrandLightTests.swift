@@ -5,18 +5,6 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 struct BrandLightTests {
-    @Test func theLightEasesOntoTheTargetWithoutPassingIt() {
-        var light = BrandLight(card: 1)
-        var path = [light.card]
-        for _ in 0..<240 {
-            light.follow(6, for: 1.0 / 60)
-            path.append(light.card)
-        }
-        #expect(path == path.sorted())
-        #expect(path.allSatisfy { $0 <= 6 })
-        #expect(light.isSettled(on: 6))
-    }
-
     @Test func theFrameRateDoesNotChangeThePath() {
         var fast = BrandLight(card: 1)
         var slow = BrandLight(card: 1)

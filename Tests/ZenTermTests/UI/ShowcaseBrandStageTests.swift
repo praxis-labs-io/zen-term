@@ -4,7 +4,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 @testable import ZenTermAppTestSupport
 
-@Suite(.leakChecked, ReducedMotion(enabled: false))
+@Suite(.leakChecked, .scopedAppConfig, ReducedMotion(enabled: false))
 struct ShowcaseBrandStageTests {
     private let lifetime = ShowcaseLifetime(clock: ManualClock())
 
