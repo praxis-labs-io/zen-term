@@ -7,12 +7,12 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
     private let halo = BrandHalo.make()
     private let glass = GlassStage()
     private let icon = BrandIcon()
-    private let forge: BrandForge
+    private let forge = BrandForge()
     private let mark = CALayer()
     private let title: NSTextField
     private let detail: NSTextField
     private let actions: NSView
-    private var playback: BrandPlayback
+    private var playback = BrandPlayback()
     private var link: CADisplayLink?
     private var tracking: NSTrackingArea?
     private var pointerY: CGFloat?
@@ -24,8 +24,7 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
     override var isFlipped: Bool { true }
 
     init(
-        title: String, subtitle: String, actions: NSView? = nil, entrance: BrandPlayback.Entrance = .full,
-        lifetime: ShowcaseLifetime
+        title: String, subtitle: String, actions: NSView? = nil, lifetime: ShowcaseLifetime
     ) {
         self.title = NSTextField(wrappingLabelWithString: title)
         detail = NSTextField(wrappingLabelWithString: subtitle)
@@ -33,8 +32,6 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
         detail.isSelectable = false
         self.actions = actions ?? NSView()
         self.actions.isHidden = actions == nil
-        playback = BrandPlayback(entrance)
-        forge = BrandForge(entrance)
         super.init(frame: .zero)
         wantsLayer = true
         for art in [icon.layer, forge.layer] { mark.addSublayer(art) }
@@ -142,7 +139,7 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
         let age = playback.age(at: CACurrentMediaTime())
         if landing != nil, leftAt == nil { leftAt = age }
         if let leftAt, age - leftAt > Beat.Leave.end { return finishLanding() }
-        let isMoving = playback.entrance == .finish || leftAt != nil || age < Beat.Enter.end || isLightMoving
+        let isMoving = leftAt != nil || age < Beat.Enter.end || isLightMoving
         let rate = isMoving ? Beat.entranceFPS : Beat.idleFPS
         if let link, link.preferredFrameRateRange.preferred != rate {
             link.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
@@ -212,21 +209,11 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
         label.setFrameSize(CGSize(width: width, height: ceil(size.height)))
     }
 
-    private func resolve(_ beat: Beat) {
-        glass.layer.isHidden = true
-        icon.draw(Beat(age: 0, reduced: true), icon: iconRect)
-        let fade = beat.reduced ? 0 : beat.progress(Beat.hold, 0.46)
-        icon.layer.opacity = Float(1 - fade)
-        halo.opacity = Float(0.7 * (1 - fade))
-        forge.release(beat, icon: icon.layer)
-    }
-
     func render(_ beat: Motion.Brand) {
         guard !iconRect.isEmpty else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        if playback.entrance == .finish { return resolve(beat) }
         let leave = leftAt.map { Beat(age: beat.age - $0, reduced: false) }
         let stays = 1 - (leave?.progress(0, Beat.Leave.words) ?? 0)
         if let leave { landing?.draw(leave) }
@@ -252,10 +239,10 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
     private var isLightMoving: Bool { light.map { !$0.isSettled(on: litCard) } ?? false }
 
     private func follow(_ beat: Beat) -> Double {
-        var light = light ?? BrandLight(card: litCard)
+        var light = light ?? BrandLight(at: litCard)
         if beat.reduced { light.settle(on: litCard) } else { light.follow(litCard, for: beat.age - drawnAge) }
         self.light = light
         drawnAge = beat.age
-        return light.card
+        return light.position
     }
 }

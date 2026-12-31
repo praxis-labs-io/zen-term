@@ -27,6 +27,8 @@ class ListRow: ControlView, ThemeReapplying {
         var subtitle: String?
         var subtitleTruncation: NSLineBreakMode
         var subtitleFace: ChromeType.Face
+        // The second line says what went wrong, in the warning role in place of its muted ink.
+        var subtitleIsWarning: Bool
         var note: String?
         var titleSuffix: String?
         var leading: Leading?
@@ -41,8 +43,8 @@ class ListRow: ControlView, ThemeReapplying {
 
         init(
             title: String, subtitle: String? = nil, subtitleTruncation: NSLineBreakMode = .byTruncatingTail,
-            subtitleFace: ChromeType.Face = .text, note: String? = nil, titleSuffix: String? = nil,
-            leading: Leading? = nil, trailing: Trailing? = nil,
+            subtitleFace: ChromeType.Face = .text, subtitleIsWarning: Bool = false, note: String? = nil,
+            titleSuffix: String? = nil, leading: Leading? = nil, trailing: Trailing? = nil,
             ink: ChromeTheme.InkLevel = .normal, nesting: Nesting = .none, leadingOnTitleLine: Bool = false,
             trimsSubtitleDescent: Bool = false, isDestructive: Bool = false
         ) {
@@ -50,6 +52,7 @@ class ListRow: ControlView, ThemeReapplying {
             self.subtitle = subtitle
             self.subtitleTruncation = subtitleTruncation
             self.subtitleFace = subtitleFace
+            self.subtitleIsWarning = subtitleIsWarning
             self.note = note
             self.titleSuffix = titleSuffix
             self.leading = leading
@@ -321,7 +324,7 @@ class ListRow: ControlView, ThemeReapplying {
         let line = NSTextField(labelWithString: subtitle)
         subtitleLine = line
         line.font = ChromeType.font(.caption, face: content.subtitleFace)
-        line.textColor = chrome.ink(.muted)
+        line.textColor = content.subtitleIsWarning ? chrome.warning.nsColor : chrome.ink(.muted)
         line.lineBreakMode = content.subtitleTruncation
         line.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let lines = NSStackView(views: [

@@ -1030,7 +1030,8 @@ connected and no keyboard focus or open row menu in the sidebar.
   untouched outdated integration, skips an edited, newer or current one with a line saying why,
   and exits 0 when it skips. Without the flag, the command replaces an untouched copy from any
   build. Nothing that runs on its own does, so two builds never replace each other's copies in turn.
-  Onboarding's Connect step stages its choices in `AgentOptIn` and applies them through
+  Onboarding's Agents step reads each agent's state every time it opens. It stages its choices in
+  `AgentOptIn` and applies them on Continue through
   `AgentSetup.installIfMissing`, which rechecks the state and installs in one pass on `AgentCodeSetup`'s queue. It installs
   only where nothing is set up, or on a retry finishes its own install that stopped partway, and leaves every other
   state alone.
@@ -2394,17 +2395,24 @@ reports none.
   document, or copy, has a newer schema is in `newerLayouts` until it is removed, and
   `AppDelegate` renders every window's sidebar when that set changes.
 - **The GUI launch owns onboarding, not session restoration.** `OnboardingNavigation` records the
-  current screen on entry and completion on Skip or finish under one defaults key per tour
-  version. Help brings an open tour forward or starts a replay without that store.
+  current screen by name on entry, and completion on Skip or finish. `OnboardingProgressStore`
+  keeps the two under separate defaults keys, so a late step write never undoes completion. With
+  no name saved, it reads the number the first onboarding kept. Help brings an open tour
+  forward or starts a replay without that store.
   `OnboardingPresentation` orders its own `ShowcaseWindow` before the launch windows, which
   open behind it. The launch tour gives its final frame to the session it reveals before
   the dissolve. Help replay leaves session frames alone.
 - **Showcase owns window focus and the lifetime of each mounted screen.** The onboarding
-  coordinator owns navigation and consent. Examples bind native views to isolated fixtures
-  and local `PageSurface` content, never to a live workspace, shell or agent. Input stays
-  in the tour window. Unmounting cancels the screen's timers and observations. The welcome screen's
-  stage outlives its own screen: it draws under the first step until its cards land on the panels
-  in that step's `BrandLanding`, or until that step unmounts.
+  coordinator owns navigation and consent. The example pickers bind `PaletteOverlay` to fixtures.
+  They list the names of the open workspaces, and never act on a live workspace, shell or agent.
+  Input stays in the tour window. Unmounting cancels the screen's timers and observations. The
+  welcome screen's stage outlives its own screen: it draws under the first step until its cards land
+  on that step's two cards, which are the panels of its `BrandLanding`, or until that step unmounts.
+- **Every step after the welcome is two cards on one `StepStage`.** An `OnboardingStep` gives the
+  left card's words and mounts the right card's view. The stage stays up across steps. It swaps one
+  `StepPair` for the next, and holds a pair on its way out until that pair's animation ends. A press during a
+  move starts the next one from where the cards are drawn. Motion and the pool of light only
+  move layers, so neither lays a card out.
 - **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window
   and never reads or writes the document. Otherwise `AppDelegate` waits for `TerminalServer.loadDocument` or its time budget before opening a terminal window, and makes the
   `LayoutSync` only after the restore, so its first write never replaces a layout it has

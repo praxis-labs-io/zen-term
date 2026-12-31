@@ -3,15 +3,14 @@ import AppKit
 // Its own responder chain keeps samples out of the host window's panes and menu targets.
 final class ShowcaseWindow: NSWindow {
     struct Composition {
+        // Content already up stays where it is, and shows its own change.
         let content: NSView
-        var scrolls = false
         var controls: NSView?
-        var leadingFocusStops: (() -> [NSView])?
-        var focusStops: [NSView] = []
-        var orderedFocusStops: () -> [NSView] {
-            { [leadingFocusStops, focusStops] in (leadingFocusStops?() ?? []) + focusStops }
-        }
+        // Read at each Tab, since a view inside the content can take another's place.
+        var focusStops: () -> [NSView] = { [] }
         var initialFocus: NSView?
+        // A key nothing in the composition took. False hands it back to the window.
+        var onKey: (NSEvent) -> Bool = { _ in false }
         var landing = BrandLanding()
         // It keeps its superview until it removes itself, since moving a Metal layer can block its next drawable.
         var departing: NSView?
@@ -30,6 +29,7 @@ final class ShowcaseWindow: NSWindow {
     // A button can replace the composition during dispatch. Don't carry that input into a later presentation.
     private var dispatchingKeyDown = false
     private var focusStops: () -> [NSView] = { [] }
+    private var onKey: (NSEvent) -> Bool = { _ in false }
     private lazy var editor = ChromeTextView.makeFieldEditor()
     var onWillDismiss: ((ShowcaseWindow) -> Void)?
     var onDismiss: (() -> Void)?
@@ -92,16 +92,19 @@ final class ShowcaseWindow: NSWindow {
         lifetime = visit
         let composition = build(visit)
         makeFirstResponder(nil)
+        let content = composition.content
+        let isUp = content.superview === stage
         if let departing = composition.departing {
             NSLayoutConstraint.deactivate(pins)
             NSLayoutConstraint.activate(edges(of: departing, on: root))
-        } else if replacing, let layer = stage.layer {
-            Motion.crossfade(layer, duration: Motion.Showcase.departure)
+        } else if replacing, !isUp, let layer = root.layer {
+            Motion.crossfade(layer, duration: Motion.Showcase.departure, whenReduced: true)
         }
-        for view in stage.subviews where view !== composition.departing { view.removeFromSuperview() }
-        let content = composition.content
-        content.translatesAutoresizingMaskIntoConstraints = false
-        pins = pin(composition.scrolls ? scrolling(content) : content, in: stage)
+        if !isUp {
+            for view in stage.subviews where view !== composition.departing { view.removeFromSuperview() }
+            content.translatesAutoresizingMaskIntoConstraints = false
+            pins = pin(content, in: stage)
+        }
         if bottom == nil || composition.controls !== controls {
             bottom?.isActive = false
             controls?.removeFromSuperview()
@@ -119,7 +122,8 @@ final class ShowcaseWindow: NSWindow {
             bottom?.isActive = true
         }
         if composition.departing != nil { root.layoutSubtreeIfNeeded() }
-        focusStops = composition.orderedFocusStops
+        focusStops = composition.focusStops
+        onKey = composition.onKey
         if !replacing && !isVisible && !isMiniaturized && !NSApp.isHidden { makeKeyAndOrderFront(nil) }
         let target = composition.initialFocus ?? focusStops().first
         if makeFirstResponder(target), dispatchingKeyDown {
@@ -127,25 +131,6 @@ final class ShowcaseWindow: NSWindow {
         }
     }
 
-    private func scrolling(_ content: NSView) -> NSView {
-        let document = FlippedView()
-        document.translatesAutoresizingMaskIntoConstraints = false
-        pin(content, in: document)
-        let scroll = FadingScrollView(document: document)
-        let clip = scroll.contentView
-        let fit = document.heightAnchor.constraint(equalTo: clip.heightAnchor)
-        fit.priority = .defaultLow
-        NSLayoutConstraint.activate([
-            document.topAnchor.constraint(equalTo: clip.topAnchor),
-            document.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
-            document.widthAnchor.constraint(equalTo: clip.widthAnchor),
-            document.heightAnchor.constraint(greaterThanOrEqualTo: clip.heightAnchor),
-            fit,
-        ])
-        return scroll
-    }
-
-    @discardableResult
     private func pin(_ child: NSView, in parent: NSView) -> [NSLayoutConstraint] {
         parent.addSubview(child)
         let edges = edges(of: child, on: parent)
@@ -190,8 +175,6 @@ final class ShowcaseWindow: NSWindow {
 
     override func sendEvent(_ event: NSEvent) {
         if isDismissing && event.type == .keyDown { return }
-        let afterInput = lifetime?.onInput?(event)
-        defer { afterInput?() }
         if event.type == .keyDown, case .tab(let shift) = KeyboardFocus.key(for: event),
             event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
             !focusStops().isEmpty
@@ -199,7 +182,6 @@ final class ShowcaseWindow: NSWindow {
             if let next = Self.nextStop(in: focusStops(), window: self, shift: shift) {
                 guard makeFirstResponder(next) else { return }
                 (next as? ShowcaseAction)?.showKeyboardFocus()
-                (next.enclosingScrollView as? FadingScrollView)?.reveal(next)
             }
             return
         }
@@ -209,7 +191,12 @@ final class ShowcaseWindow: NSWindow {
         super.sendEvent(event)
     }
 
-    override func cancelOperation(_ sender: Any?) { close() }
+    override func keyDown(with event: NSEvent) {
+        if !onKey(event) { super.keyDown(with: event) }
+    }
+
+    // Escape backs out of a search and never out of setup, where one press too many would close the window.
+    override func cancelOperation(_ sender: Any?) {}
 
     private func beginDismissal() {
         isDismissing = true
@@ -218,10 +205,10 @@ final class ShowcaseWindow: NSWindow {
         prepare?(self)
     }
 
-    func dismiss(keepingPlayback: Bool = false) {
+    func dismiss() {
         guard !isDismissing else { return }
         beginDismissal()
-        if !keepingPlayback { lifetime?.cancel() }
+        lifetime?.cancel()
         Motion.Showcase.dissolve(self) { [weak self] in
             guard self?.lifetime != nil else { return }
             self?.close()
@@ -254,6 +241,7 @@ final class ShowcaseWindow: NSWindow {
         center.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
         makeFirstResponder(nil)
         focusStops = { [] }
+        onKey = { _ in false }
         stage.layer?.removeAllAnimations()
         for view in stage.subviews { view.removeFromSuperview() }
         controls?.removeFromSuperview()

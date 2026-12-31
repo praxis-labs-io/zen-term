@@ -1,31 +1,35 @@
 import Foundation
 
-// The card the light is on, which trails the pointer.
+// Where a light is, which trails what it follows and never passes it. A higher pull closes the gap sooner.
 struct BrandLight {
-    private static let pull = 4.0
     private static let longestStep = 0.1
-    private static let stillness = 0.004
 
-    private(set) var card: Double
+    private let pull: Double
+    private let stillness: Double
+    private(set) var position: Double
     private var speed = 0.0
 
-    init(card: Double) { self.card = card }
+    init(at position: Double, pull: Double = 4, stillness: Double = 0.004) {
+        self.position = position
+        self.pull = pull
+        self.stillness = stillness
+    }
 
     func isSettled(on target: Double) -> Bool {
-        abs(card - target) < Self.stillness && abs(speed) < Self.stillness
+        abs(position - target) < stillness && abs(speed) < stillness
     }
 
     mutating func settle(on target: Double) {
-        card = target
+        position = target
         speed = 0
     }
 
     mutating func follow(_ target: Double, for seconds: TimeInterval) {
         let time = min(Self.longestStep, max(0, seconds))
-        let away = card - target
-        let push = speed + Self.pull * away
-        let decay = exp(-Self.pull * time)
-        card = target + (away + push * time) * decay
-        speed = (speed - Self.pull * push * time) * decay
+        let away = position - target
+        let push = speed + pull * away
+        let decay = exp(-pull * time)
+        position = target + (away + push * time) * decay
+        speed = (speed - pull * push * time) * decay
     }
 }

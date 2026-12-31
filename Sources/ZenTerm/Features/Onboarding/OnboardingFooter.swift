@@ -1,20 +1,16 @@
 import AppKit
 
 final class OnboardingFooter: NSView {
-    private typealias Space = ChromeMetrics.Spacing
-    private let skip = AppButton(title: "Skip Setup", variant: .quietLink)
+    private typealias Size = ChromeMetrics.StepCards
+    private let skip = AppButton(title: "Skip Setup", variant: .link)
     let back = AppButton(title: "Back", variant: .link)
     private let progress = OnboardingProgress()
     let primary: ShowcaseAction
-    private let widestPrimary: CGFloat
 
     var focusStops: [NSView] { [skip, back, primary] }
 
     init(send: @escaping (OnboardingNavigation.Action) -> Void) {
-        primary = ShowcaseAction(AgentOptIn.FinalAction.connectTitle, size: .footer, softensLightGradient: true) {
-            send(.advance)
-        }
-        widestPrimary = primary.intrinsicContentSize.width
+        primary = ShowcaseAction("Continue", size: .footer, softensLightGradient: true) { send(.advance) }
         super.init(frame: .zero)
         skip.onTap = { send(.skip) }
         back.onTap = { send(.back) }
@@ -28,47 +24,36 @@ final class OnboardingFooter: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func update(_ screen: OnboardingNavigation.Screen, final: AgentOptIn.FinalAction? = nil) {
-        skip.isHidden = !(final?.offersExit ?? screen.canSkip)
-        skip.setTitle(final == nil ? "Skip Setup" : AgentOptIn.FinalAction.exitTitle)
+    func update(_ screen: OnboardingNavigation.Screen, _ advance: AgentOptIn.Advance = .proceed) {
+        let isReady = advance != .connecting
+        skip.isHidden = !screen.canSkip
+        skip.setTitle(advance == .retry ? "Continue" : "Skip Setup")
         back.isHidden = !screen.canGoBack
-        back.isEnabled = final?.isEnabled ?? true
-        primary.isEnabled = back.isEnabled
-        primary.title = final?.title ?? "Continue"
-        progress.select(screen.rawValue)
+        for button in [skip, back, primary] { button.isEnabled = isReady }
+        primary.title = screen.next == nil ? "Start Using ZenTerm" : Self.title(advance)
+        progress.select(screen.place)
         needsLayout = true
     }
 
-    // Fits the longest title whatever the current one is, so a new title never changes the footer's height.
-    private var compact: Bool {
-        let actions = Space.s24 + widestPrimary + Space.s12 + back.intrinsicContentSize.width
-        return bounds.width / 2 < actions + Space.s12 + progress.intrinsicContentSize.width / 2
+    private static func title(_ advance: AgentOptIn.Advance) -> String {
+        switch advance {
+        case .proceed: "Continue"
+        case .connecting: "Connecting…"
+        case .retry: "Try Again"
+        }
     }
 
-    override func setFrameSize(_ newSize: NSSize) {
-        let wasCompact = compact
-        super.setFrameSize(newSize)
-        if compact != wasCompact { invalidateIntrinsicContentSize() }
-    }
-
-    override var intrinsicContentSize: NSSize {
-        let extra = compact ? progress.intrinsicContentSize.height + Space.s8 : 0
-        return NSSize(
-            width: NSView.noIntrinsicMetric, height: primary.intrinsicContentSize.height + Space.s16 * 2 + extra)
-    }
+    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: Size.footer) }
 
     override func layout() {
         super.layout()
-        let center = Space.s16 + primary.intrinsicContentSize.height / 2
-        func place(_ view: NSView, at x: CGFloat, centerY: CGFloat) {
+        func place(_ view: NSView, at x: CGFloat) {
             let size = view.intrinsicContentSize
-            view.frame = NSRect(x: x, y: centerY - size.height / 2, width: size.width, height: size.height)
+            view.frame = NSRect(x: x, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
         }
-        place(skip, at: Space.s20, centerY: center)
-        place(primary, at: bounds.maxX - Space.s24 - primary.intrinsicContentSize.width, centerY: center)
-        place(back, at: primary.frame.minX - Space.s12 - back.intrinsicContentSize.width, centerY: center)
-        let dots = progress.intrinsicContentSize
-        let row = compact ? primary.frame.maxY + Space.s8 + dots.height / 2 : center
-        place(progress, at: bounds.midX - dots.width / 2, centerY: row)
+        place(skip, at: Size.footerInset + ChromeMetrics.Spacing.s6)
+        place(primary, at: bounds.maxX - Size.footerInset - primary.intrinsicContentSize.width)
+        place(back, at: primary.frame.minX - ChromeMetrics.Spacing.s16 - back.intrinsicContentSize.width)
+        place(progress, at: bounds.midX - progress.intrinsicContentSize.width / 2)
     }
 }

@@ -29,8 +29,8 @@ A native macOS terminal and multiplexer, built on libghostty.
 **Applications**. It needs an Apple Silicon Mac on macOS 15 or later. The app is signed and
 notarized, and it updates itself.
 
-**Welcome to ZenTerm** opens on first launch and covers panes, workspaces and agents. **Help >
-Welcome to ZenTerm** replays it.
+**Welcome to ZenTerm** opens on first launch. It shows the pickers and connects your agents.
+**Help > Welcome to ZenTerm** replays it.
 
 The `zen` CLI is on the `PATH` in every pane. To run it from another terminal or a script, link
 it in:

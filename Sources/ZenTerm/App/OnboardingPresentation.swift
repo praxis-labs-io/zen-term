@@ -105,7 +105,10 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
             await ShowcaseResources.prepare()
             guard let self, let showcase, window === showcase else { return }
             let coordinator = OnboardingCoordinator(
-                window: showcase, navigation: navigation, agentSetup: .live(offers: offers))
+                window: showcase, navigation: navigation, agentSetup: .live(offers: offers),
+                workspaces: { [session] in
+                    session().map { OpenWorkspaces($0.runningWorkspaces(), current: $0.activeWorkspaceID) } ?? .home
+                })
             coordinator.start(onDismiss: dismissed)
         }
     }

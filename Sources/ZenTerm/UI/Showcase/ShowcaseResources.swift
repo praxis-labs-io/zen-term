@@ -11,15 +11,12 @@ struct ShowcaseResources {
 
     let icon: Artwork?
     let softIcon: Artwork?
-    let clearance: BrandForge.Clearance
     let glass: GlassStage.Pipeline?
 
     private(set) static var current: Self?
 
     static func prepare() async {
         guard current == nil else { return }
-        async let clearance = BrandForge.Clearance.prepare(
-            scale: ChromeMetrics.Brand.markScale, width: ChromeMetrics.Brand.markWidth)
         async let glass = pipeline()
         let (regular, semibold, icon, softIcon) = await load(
             scale: ChromeMetrics.Brand.markScale, width: ChromeMetrics.Brand.markWidth)
@@ -28,8 +25,7 @@ struct ShowcaseResources {
             return CGFont(provider)
         }
         current = await Self(
-            regular: font(regular), semibold: font(semibold), icon: icon, softIcon: softIcon, clearance: clearance,
-            glass: glass)
+            regular: font(regular), semibold: font(semibold), icon: icon, softIcon: softIcon, glass: glass)
     }
 
     nonisolated private static func resource(_ name: String, _ type: String) -> URL? {

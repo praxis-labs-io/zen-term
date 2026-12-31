@@ -2,14 +2,20 @@ import AppKit
 
 // The panels the welcome screen's two cards land on, left then right, and when each view of that screen fades in.
 struct BrandLanding {
+    struct Part {
+        let view: NSView
+        let beat: TimeInterval
+        let span: TimeInterval
+    }
+
     var panels: [NSView] = []
-    var parts: [(view: NSView, beat: TimeInterval)] = []
+    var parts: [Part] = []
 
     func draw(_ leave: Motion.Brand) {
-        for (view, beat) in parts { view.alphaValue = leave.progress(beat, Motion.Brand.Leave.fade) }
+        for part in parts { part.view.alphaValue = leave.progress(part.beat, part.span) }
     }
 
     func settle() {
-        for (view, _) in parts { view.alphaValue = 1 }
+        for part in parts { part.view.alphaValue = 1 }
     }
 }

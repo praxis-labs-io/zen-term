@@ -3,15 +3,11 @@ import AppKit
 final class BrandForge {
     private typealias Beat = Motion.Brand
     private var strokes: [CAShapeLayer] = []
-    private let particles: [Particle]
-    private var clearance: Clearance?
     let layer = CALayer()
 
-    // Only the finish breaks the mark into particles.
-    init(_ entrance: BrandPlayback.Entrance) {
+    init() {
         layer.bounds = CGRect(x: 0, y: 0, width: 512, height: 512)
-        var sparks: [Particle] = []
-        for (index, path) in Self.mark(scale: ChromeMetrics.Brand.markScale).enumerated() {
+        for path in Self.mark(scale: ChromeMetrics.Brand.markScale) {
             let trace = CAShapeLayer()
             trace.frame = layer.bounds
             trace.path = path
@@ -22,31 +18,17 @@ final class BrandForge {
             // swiftlint:disable:next hand_built_shadow - The mark emits light, not a chrome elevation shadow.
             trace.shadowOpacity = 1
             trace.shadowOffset = .zero
-            trace.shadowRadius =
-                entrance == .finish ? ChromeMetrics.Brand.releaseGlow : ChromeMetrics.Brand.traceGlow
+            trace.shadowRadius = ChromeMetrics.Brand.traceGlow
             layer.addSublayer(trace)
             strokes.append(trace)
-            guard entrance == .finish else { continue }
-            let points = Self.targets(path)
-            for (step, point) in points.enumerated() {
-                let arrival = Self.start(index) + Self.span(index) * Double(step) / Double(points.count)
-                sparks.append(Particle(index: sparks.count, target: point, arrival: arrival))
-            }
         }
-        particles = sparks
-        for particle in particles { layer.addSublayer(particle.dot) }
     }
 
     func tint(_ chrome: ChromeTheme) {
         let accent = chrome.accent.nsColor.cgColor
-        let shine = (chrome.background.isDark ? chrome.foreground : ChromeThemeDeriver.whiteGlyph).nsColor.cgColor
-        clearance = chrome.background.isDark ? nil : ShowcaseResources.current?.clearance
         for trace in strokes {
             trace.strokeColor = accent
             trace.shadowColor = accent
-        }
-        for (index, particle) in particles.enumerated() {
-            particle.dot.backgroundColor = index.isMultiple(of: 5) ? shine : accent
         }
     }
 
@@ -64,86 +46,10 @@ final class BrandForge {
         }
     }
 
-    func release(_ beat: Motion.Brand, icon: CALayer) {
-        layer.isHidden = beat.reduced || beat.age < Beat.hold
-        guard !layer.isHidden else { return }
-        align(with: icon)
-        let light = beat.progress(Beat.hold, 0.3)
-        let dissolve = beat.progress(Beat.hold + 0.22, 0.49)
-        layer.opacity = Float(light)
-        for trace in strokes {
-            trace.strokeEnd = 1
-            trace.opacity = Float(1 - dissolve)
-            trace.lineWidth = ChromeMetrics.Brand.markWidth * (1 - dissolve)
-        }
-        for particle in particles {
-            particle.release(beat)
-            clearance?.fade(particle.dot)
-        }
-    }
-
     private func align(with icon: CALayer) {
         let scale = icon.bounds.width / layer.bounds.width
         layer.position = icon.position
         layer.transform = CATransform3DScale(icon.transform, scale, scale, 1)
-    }
-
-    private static func start(_ index: Int) -> Double { 0.64 + 0.105 * Double(index) }
-    private static func span(_ index: Int) -> Double { 0.98 - 0.115 * Double(index) }
-
-    private struct Particle {
-        let dot = CALayer()
-        let target: CGPoint
-        let offset: CGPoint
-        let delay: Double
-        let span: Double
-        let brightness: Double
-
-        init(index: Int, target: CGPoint, arrival: Double) {
-            func seed(_ k: Double) -> Double { 0.5 + 0.5 * sin(Double(index) * k + 31.6) }
-            self.target = target
-            let side: Double = target.x < 256 ? -1 : 1
-            offset = CGPoint(x: side * (0.08 + 0.34 * seed(51.29)), y: seed(39.76) - 0.5)
-            delay = max(0, arrival - 1.14) + 0.16 * seed(11.3)
-            span = max(0.65, (arrival - delay) * (1.15 + 0.25 * seed(13.17)))
-            brightness = 0.28 + seed(4.12) * 0.65
-            let radius = 2.2 + seed(5.41) * 3.3
-            dot.bounds = CGRect(x: 0, y: 0, width: radius * 2, height: radius * 2)
-            dot.cornerRadius = radius
-        }
-
-        func release(_ beat: Beat) {
-            let t = beat.progress(Beat.hold + 0.24 + delay * 0.22, 0.69 + 0.12 * span)
-            let dx = target.x - 256 + offset.x * 240
-            let dy = target.y - 256 + offset.y * 160
-            dot.position = CGPoint(x: target.x + dx * t, y: target.y + dy * t)
-            dot.opacity = Float(brightness * Beat.three(t, 0.18, 0, 1, 0))
-        }
-    }
-
-    private static func targets(_ path: CGPath) -> [CGPoint] {
-        var segments: [(start: CGPoint, end: CGPoint, length: Double)] = []
-        var previous = CGPoint.zero
-        path.flattened(threshold: 0.2).applyWithBlock { element in
-            let point = element.pointee.points[0]
-            let length = hypot(point.x - previous.x, point.y - previous.y)
-            if element.pointee.type == .addLineToPoint && length > 0 { segments.append((previous, point, length)) }
-            previous = point
-        }
-        let length = segments.reduce(0) { $0 + $1.length }
-        let count = max(1, Int((length / 8).rounded()))
-        let stride = length / Double(count)
-        var remaining = 0.0
-        var points: [CGPoint] = []
-        for (start, end, length) in segments {
-            while remaining < length && points.count < count {
-                let t = remaining / length
-                points.append(CGPoint(x: Beat.mix(start.x, end.x, t), y: Beat.mix(start.y, end.y, t)))
-                remaining += stride
-            }
-            remaining -= length
-        }
-        return points
     }
 
     // The icon/make-icon.swift centerlines in drawing order. Keep the short bevel between

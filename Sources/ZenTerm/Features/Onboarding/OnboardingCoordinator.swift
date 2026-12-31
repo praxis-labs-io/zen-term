@@ -9,24 +9,19 @@ final class OnboardingCoordinator {
         send($0)
     }
     private let welcome = WelcomeScreen()
-    private let connect: ConnectScreen
-    private lazy var screens: [OnboardingNavigation.Screen: any OnboardingScreen] = [
-        .welcome: welcome,
-        .workspaces: WorkspacesScreen(),
-        .tools: ToolsScreen(),
-        .pickers: PickersScreen(),
-        .agents: AgentsScreen(),
-        .pages: PagesScreen(),
-        .connect: connect,
-    ]
+    private let agents: AgentsScreen
+    private let steps: [OnboardingNavigation.Screen: any OnboardingStep]
+    private let stage = StepStage()
 
     init(
-        window: ShowcaseWindow, navigation: OnboardingNavigation = OnboardingNavigation(), agentSetup: AgentOptIn.Setup
+        window: ShowcaseWindow, navigation: OnboardingNavigation = OnboardingNavigation(),
+        agentSetup: AgentOptIn.Setup, workspaces: @escaping () -> OpenWorkspaces = { .home }
     ) {
         self.navigation = navigation
         self.window = window
-        connect = ConnectScreen(setup: agentSetup)
-        connect.onFinalAction = { [weak self] in self?.footer.update(.connect, final: $0) }
+        agents = AgentsScreen(setup: agentSetup)
+        steps = [.pickers: PickersScreen(open: workspaces), .agents: agents, .ready: ReadyScreen()]
+        agents.onChange = { [weak self] in self?.agentsDidChange() }
     }
 
     func start(onDismiss: @escaping () -> Void = {}) {
@@ -37,62 +32,59 @@ final class OnboardingCoordinator {
         present()
     }
 
-    private func send(_ action: OnboardingNavigation.Action) {
-        guard navigation.screen == .connect else { return navigate(action) }
-        connect.optIn.handle(action) { [weak self] in self?.navigate($0, resolving: action == .advance) }
+    // AppKit takes the keyboard off a button as it is disabled, and gives it back to nobody.
+    private func agentsDidChange() {
+        footer.update(.agents, agents.optIn.advance)
+        if window.firstResponder === window, footer.primary.isEnabled { window.makeFirstResponder(footer.primary) }
     }
 
-    private func navigate(_ action: OnboardingNavigation.Action, resolving: Bool = false) {
+    private func send(_ action: OnboardingNavigation.Action) {
+        guard navigation.screen == .agents else { return navigate(action) }
+        agents.optIn.handle(action) { [weak self] in self?.navigate($0) }
+    }
+
+    private func navigate(_ action: OnboardingNavigation.Action) {
         let leavingWelcome = navigation.screen == .welcome
         guard navigation.send(action) else { return }
-        if navigation.exit == .finished, resolving {
-            resolve()
-        } else if navigation.exit != nil {
-            window.dismiss()
-        } else {
-            present(fromWelcome: leavingWelcome)
-        }
+        if navigation.exit != nil { window.dismiss() } else { present(fromWelcome: leavingWelcome) }
     }
 
-    private func resolve() {
-        window.present { visit in
-            let stage = ShowcaseBrandStage(
-                title: "You're ready.", subtitle: "One workspace for you and your agents.",
-                entrance: .finish, lifetime: visit)
-            let delay = Motion.isReduceMotionEnabled() ? Motion.Brand.hold : Motion.Brand.resolution
-            let finish = visit.clock.schedule(after: delay) { [weak window] in
-                window?.dismiss(keepingPlayback: true)
-            }
-            visit.onCancel(finish)
-            return ShowcaseWindow.Composition(content: stage)
-        }
+    private func take(_ event: NSEvent) -> Bool {
+        guard let action = navigation.action(for: event) else { return false }
+        if !event.isARepeat, footer.alphaValue > 0 { send(action) }
+        return true
     }
 
     private func present(fromWelcome: Bool = false) {
-        let screen = navigation.screen
-        guard let slot = screens[screen] else { preconditionFailure("Missing onboarding screen") }
-        let departing = fromWelcome ? welcome.leave() : nil
-        window.present { visit in
-            let context = OnboardingScreenContext(
-                lifetime: visit, direction: navigation.direction, isLanding: departing != nil
-            ) {
-                [weak self, weak visit] in
-                guard screen == .welcome, visit?.isCancelled == false else { return }
-                self?.send(.advance)
-            }
-            var composition = slot.mount(context)
-            if screen != .welcome {
-                footer.update(screen, final: screen == .connect ? connect.optIn.finalAction : nil)
-                composition.controls = footer
-                composition.focusStops += footer.focusStops
-                if composition.initialFocus == nil {
-                    composition.initialFocus = navigation.prefersBackFocus ? footer.back : footer.primary
+        guard let step = steps[navigation.screen] else {
+            return window.present { visit in
+                welcome.mount(visit) { [weak self] in
+                    guard let self, navigation.screen == .welcome else { return }
+                    send(.advance)
                 }
             }
+        }
+        let departing = fromWelcome ? welcome.leave() : nil
+        window.present { visit in
+            let direction = navigation.direction
+            let piece = step.mount(OnboardingStepContext(lifetime: visit, direction: direction))
+            let pair = StepPair(step.idea, piece: piece.view)
+            stage.show(pair, stage.pair == nil ? nil : direction == .forward ? .on : .back)
+            footer.update(navigation.screen, navigation.screen == .agents ? agents.optIn.advance : .proceed)
+            var composition = ShowcaseWindow.Composition(content: stage)
+            composition.controls = footer
+            composition.focusStops = { [footer] in piece.focusStops() + footer.focusStops }
+            let landed = navigation.prefersBackFocus ? footer.back : footer.primary
+            composition.initialFocus = piece.initialFocus ?? landed
+            composition.onKey = { [weak self] in self?.take($0) ?? false }
             if let departing {
-                composition.landing.parts.append((footer, Motion.Brand.Leave.heading))
-                departing.land(on: composition.landing, lifetime: visit)
+                typealias Beat = Motion.Brand.Leave
                 composition.departing = departing
+                composition.landing = BrandLanding(
+                    panels: pair.cards,
+                    parts: pair.cards.map { .init(view: $0, beat: Beat.panels, span: Beat.panelsSpan) }
+                        + [.init(view: footer, beat: Beat.footer, span: Beat.footerSpan)])
+                departing.land(on: composition.landing, lifetime: visit)
             }
             return composition
         }

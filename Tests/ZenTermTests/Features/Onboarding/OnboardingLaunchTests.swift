@@ -6,14 +6,13 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 struct OnboardingLaunchTests {
-    @Test func aNewOnboardingVersionDoesNotDependOnAppLaunchHistory() throws {
+    @Test func skippingEndsSetupForGood() throws {
         let defaults = try TemporaryDefaults.make()
         let first = try #require(OnboardingNavigation.begin(.launch, in: defaults))
         #expect(first.screen == .welcome)
         first.send(.advance)
         first.send(.skip)
         #expect(OnboardingNavigation.begin(.launch, in: defaults) == nil)
-        #expect(OnboardingNavigation.begin(.launch, in: defaults, version: 2)?.screen == .welcome)
     }
 
     @Test func quitAndCloseKeepTheStepOnEntryIncludingBack() throws {
@@ -24,12 +23,29 @@ struct OnboardingLaunchTests {
             visit.send(.dismiss)
             let resumed = try #require(OnboardingNavigation.begin(.launch, in: defaults))
             #expect(resumed.screen == step)
-            resumed.send(step == .connect ? .back : .advance)
+            resumed.send(step == .ready ? .back : .advance)
         }
-        #expect(OnboardingNavigation.begin(.launch, in: defaults)?.screen == .pages)
+        #expect(OnboardingNavigation.begin(.launch, in: defaults)?.screen == .agents)
     }
 
-    @Test func finishPersistsBeforeTheOutroAndCannotBeUndoneByAnotherCopy() throws {
+    @Test(arguments: [(-1, nil), (0, .welcome), (1, .pickers), (6, .pickers)] as [(Int, OnboardingNavigation.Screen?)])
+    func theFirstOnboardingsProgressCarriesOver(saved: Int, expected: OnboardingNavigation.Screen?) throws {
+        let defaults = try TemporaryDefaults.make()
+        defaults.set(saved, forKey: "Onboarding.v1")
+        let visit = OnboardingNavigation.begin(.launch, in: defaults)
+        #expect(visit?.screen == expected)
+        visit?.send(.advance)
+        visit?.send(.dismiss)
+        #expect(OnboardingNavigation.begin(.launch, in: defaults)?.screen == expected?.next)
+    }
+
+    @Test func aStepThisVersionDoesNotKnowStartsOver() throws {
+        let defaults = try TemporaryDefaults.make()
+        defaults.set("a step from a newer version", forKey: "Onboarding.step")
+        #expect(OnboardingNavigation.begin(.launch, in: defaults)?.screen == .welcome)
+    }
+
+    @Test func anotherCopyStillOnAStepCannotUndoCompletion() throws {
         let defaults = try TemporaryDefaults.make()
         let other = try #require(OnboardingNavigation.begin(.launch, in: defaults))
         let visit = try #require(OnboardingNavigation.begin(.launch, in: defaults))
@@ -132,9 +148,9 @@ struct OnboardingLaunchTests {
             #expect(replay.screen == .welcome)
             replay.send(.advance)
             let next = OnboardingNavigation.begin(.launch, in: defaults)
-            #expect(next?.screen == (completed ? nil : .tools))
+            #expect(next?.screen == (completed ? nil : .agents))
             replay.send(.skip)
-            #expect(OnboardingNavigation.begin(.launch, in: defaults)?.screen == (completed ? nil : .tools))
+            #expect(OnboardingNavigation.begin(.launch, in: defaults)?.screen == (completed ? nil : .agents))
             next?.send(.skip)
         }
     }

@@ -1,6 +1,6 @@
 import AppKit
 
-// A centered wrapping label that breaks its text into lines of similar width, never truncating.
+// A wrapping label that breaks its text into lines of similar width, never truncating.
 final class BalancedLabel: NSTextField {
     var wrapWidth: CGFloat {
         didSet { if wrapWidth != oldValue { invalidateIntrinsicContentSize() } }
@@ -10,18 +10,22 @@ final class BalancedLabel: NSTextField {
         didSet { invalidateIntrinsicContentSize() }
     }
 
+    override var attributedStringValue: NSAttributedString {
+        didSet { invalidateIntrinsicContentSize() }
+    }
+
     override var font: NSFont? {
         didSet { invalidateIntrinsicContentSize() }
     }
 
-    init(font: NSFont, wrapWidth: CGFloat) {
+    init(font: NSFont, wrapWidth: CGFloat, alignment: NSTextAlignment = .center) {
         self.wrapWidth = wrapWidth
         super.init(frame: .zero)
         isEditable = false
         isSelectable = false
         isBordered = false
         drawsBackground = false
-        alignment = .center
+        self.alignment = alignment
         lineBreakMode = .byWordWrapping
         maximumNumberOfLines = 0
         self.font = font

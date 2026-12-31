@@ -4,8 +4,6 @@ extension Motion {
     struct Brand {
         static let entranceFPS: Float = 60
         static let idleFPS: Float = 24
-        static let hold: TimeInterval = 1.15
-        static let resolution: TimeInterval = hold + 0.95
 
         // The welcome screen's beats, in seconds from its first frame.
         enum Enter {
@@ -28,9 +26,10 @@ extension Motion {
             static let furl = 0.5
             static let halo = 0.6
             static let cards = [0.02, 0.08]
-            static let heading = 0.26
-            static let contents = 0.4
-            static let fade = 0.24
+            static let panels = 0.52
+            static let panelsSpan = 0.22
+            static let footer = 0.26
+            static let footerSpan = 0.3
             static let end = 0.9
         }
 
@@ -51,10 +50,6 @@ extension Motion {
         }
 
         static func mix(_ a: Double, _ b: Double, _ t: Double) -> Double { a + (b - a) * t }
-
-        static func three(_ t: Double, _ stop: Double, _ a: Double, _ b: Double, _ c: Double) -> Double {
-            t < stop ? mix(a, b, t / stop) : mix(b, c, (t - stop) / (1 - stop))
-        }
 
         enum Curve {
             case smooth, unfold

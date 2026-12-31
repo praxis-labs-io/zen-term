@@ -18,13 +18,22 @@ enum BrandMark {
         return image
     }
 
-    private static func load(_ name: String) -> NSImage? {
-        guard
-            let url = ZenTermResources.bundle.url(
-                forResource: name, withExtension: "svg", subdirectory: "Resources"),
-            let image = NSImage(contentsOf: url)
-        else { return nil }
+    // A line icon drawn large, where the weight it has at chip size is too heavy. In units of its 24-unit grid.
+    static func outline(_ name: String, weight: CGFloat) -> NSImage? {
+        guard let url = url(name), let source = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        let redrawn = source.replacingOccurrences(of: #"stroke-width="2""#, with: #"stroke-width="\#(weight)""#)
+        guard let image = NSImage(data: Data(redrawn.utf8)) else { return nil }
         image.isTemplate = true
         return image
+    }
+
+    private static func load(_ name: String) -> NSImage? {
+        guard let url = url(name), let image = NSImage(contentsOf: url) else { return nil }
+        image.isTemplate = true
+        return image
+    }
+
+    private static func url(_ name: String) -> URL? {
+        ZenTermResources.bundle.url(forResource: name, withExtension: "svg", subdirectory: "Resources")
     }
 }

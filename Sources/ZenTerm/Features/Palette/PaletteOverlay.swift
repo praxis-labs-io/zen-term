@@ -125,7 +125,8 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     private var clock: MainClock = TimerClock()
     private var cancelFillIn: MainClock.Cancel?
     var laidOutIdentities: [AnyHashable?] { laidOutRows.map(\.id) }
-    // Shown as an example with no session behind it: the height holds, no scroller or actions show and only Escape cancels.
+    // Shown as an example with no session behind it: it fills its host, no scroller or actions show and only Escape
+    // cancels.
     let presentsSample: Bool
     private(set) var selected = 0
     // False once an arrow or the pointer moved the selection. A subclass that reselects across a refresh carries it over.
@@ -148,11 +149,10 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         self.footer = HintFooter([], inset: Self.searchInset)
         let doc = FlippedView()
         self.scrollView = FadingScrollView(document: doc)
-        super.init(width: Self.width, placement: .pinnedTop(fullHeight: Self.fullHeight), onCancel: onDismiss)
-        if presentsSample {
-            yieldWidthToWindow()
-            scrollView.hasVerticalScroller = false
-        }
+        super.init(
+            width: Self.width, placement: presentsSample ? .filling : .pinnedTop(fullHeight: Self.fullHeight),
+            onCancel: onDismiss)
+        if presentsSample { scrollView.hasVerticalScroller = false }
 
         actionsMenu.onOpenChanged = { [weak self] isOpen in
             let press = NSApp.currentEvent.flatMap { $0.type == .leftMouseDown ? $0.eventNumber : nil }
@@ -425,8 +425,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
         emptyLabel.isHidden = count != 0
         if count == 0 { emptyLabel.stringValue = emptyText(for: currentQuery) }
-        let fitted = count == 0 ? Self.emptyListHeight : min(total + 2 * listVerticalInset, Self.maxListHeight)
-        setListHeight(presentsSample ? Self.maxListHeight : fitted)
+        setListHeight(count == 0 ? Self.emptyListHeight : min(total + 2 * listVerticalInset, Self.maxListHeight))
         selected = defaultSelectionIndex()
         selectionIsDefault = true
         updateHighlight()
@@ -524,7 +523,6 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         guard currentQuery != appliedQuery else { return }
         appliedQuery = currentQuery
         actionsMenu.close()
-        for row in rowViews { Motion.Pickers.settle(row) }
         applyFilter(query: appliedQuery)
         reloadRows()
     }
@@ -693,7 +691,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     var barHintsForTesting: [HintFooter.Hint] { footer.hints }
 
     override func animateIn() {
-        super.animateIn()
+        if presentsSample { Motion.Pickers.open(card) } else { super.animateIn() }
         revealSelectionOnPresent()
         if !presentsSample { transition.open(shownRows()) }
         fillInRows()
@@ -720,22 +718,6 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     private var selectedRow: PaletteRowView? {
         guard laidOutRows.indices.contains(selected), isSelectable(at: selected) else { return nil }
         return laidOutRows[selected].view
-    }
-
-    // Nil while the selection is scrolled out of sight.
-    var selectionFrameInWindow: NSRect? {
-        guard selectedRow != nil, let frame = fillSlide.shownFrame(of: .highlight) else { return nil }
-        let clip = scrollView.contentView
-        guard clip.convert(frame, from: rowsStack).intersects(clip.bounds) else { return nil }
-        return rowsStack.convert(frame, to: nil)
-    }
-
-    // Slides the highlight to the selected row from where another panel drew its own.
-    func glideSelection(fromWindow frame: NSRect) {
-        guard let row = selectedRow else { return }
-        fillSlide.placeInPlace { row.isSelected = false }
-        fillSlide.seedDeparture(.highlight, from: rowsStack.convert(frame, from: nil))
-        row.isSelected = true
     }
 
     private func revealSelectionOnPresent() {

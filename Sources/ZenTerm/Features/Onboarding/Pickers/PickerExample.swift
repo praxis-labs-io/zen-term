@@ -1,19 +1,11 @@
 enum PickerExample: CaseIterable {
-    case commands, workspaces, agents
+    case workspaces, commands, agents
 
     var title: String {
         switch self {
         case .workspaces: "Workspaces"
-        case .agents: "Agents"
         case .commands: "Commands"
-        }
-    }
-
-    var explanation: String {
-        switch self {
-        case .workspaces: "Open a workspace or switch to one."
-        case .agents: "Go to an agent that needs you."
-        case .commands: "Find an action without knowing its shortcut."
+        case .agents: "Agents"
         }
     }
 
@@ -22,8 +14,8 @@ enum PickerExample: CaseIterable {
         let chord: ReservedChord =
             switch self {
             case .workspaces: .toggleRepoPicker
-            case .agents: .toggleAgentPicker
             case .commands: .toggleCommandPalette
+            case .agents: .toggleAgentPicker
             }
         return CommandCatalog.spec(for: chord).shortcut
     }

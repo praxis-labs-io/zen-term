@@ -12,14 +12,14 @@ struct PickerExampleTests {
         var cancels = 0
         private(set) var picker: PaletteOverlay!
 
-        init(_ example: PickerExample) {
+        init(_ example: PickerExample, open: OpenWorkspaces = .home) {
             picker = PickerFixtures.picker(
-                example, report: { [unowned self] in reports.append($0) }, onCancel: { [unowned self] in cancels += 1 })
+                example, open: open, report: { [unowned self] in reports.append($0) },
+                onCancel: { [unowned self] in cancels += 1 })
         }
 
         var selectable: [Int] { (0..<picker.numberOfRows()).filter { picker.isSelectable(at: $0) } }
 
-        // What the listed rows would do, in order, leaving the reports as they were.
         func offers() -> [String] {
             let before = reports
             for index in selectable { picker.activateRow(at: index) }
@@ -39,21 +39,26 @@ struct PickerExampleTests {
         func pressReturn() { press(#selector(NSResponder.insertNewline(_:))) }
     }
 
-    @Test func workspacesFilterAndOfferANewOneWhenNothingMatches() {
-        let sample = Sample(.workspaces)
-        #expect(
-            sample.offers() == [
-                "New Workspace", "Add Workspace", "Switch to Pulse", "Switch to incident-history",
-                "Switch to outage-alerts", "Switch to Docs", "Switch to Pulse API", "Switch to retry-backoff",
-                "Switch to Infrastructure", "Switch to Website",
-            ])
+    private static func workspace(_ id: Int, _ name: String) -> RunningWorkspace {
+        RunningWorkspace(
+            window: 0, id: WorkspaceID(raw: id), name: name, folder: URL(fileURLWithPath: "/Examples/\(name)"),
+            isWorktree: false, removedWorktreeName: nil)
+    }
+
+    @Test func workspacesAreTheOnesOpenAndOfferANewOneWhenNothingMatches() {
+        let sample = Sample(.workspaces, open: OpenWorkspaces([Self.workspace(1, "Pulse"), Self.workspace(2, "Docs")]))
+        #expect(sample.offers() == ["New Workspace", "Add Workspace", "Switch to Pulse", "Switch to Docs"])
         sample.type("docs")
         #expect(sample.offers().contains("Switch to Docs"))
-        #expect(!sample.offers().contains("Switch to Infrastructure"))
+        #expect(!sample.offers().contains("Switch to Pulse"))
         sample.type("zzzz")
         #expect(sample.offers() == ["New Workspace “zzzz”"])
         sample.pressReturn()
         #expect(sample.reports == ["New Workspace “zzzz”"])
+    }
+
+    @Test func noOpenWindowListsHome() {
+        #expect(Sample(.workspaces).offers() == ["New Workspace", "Add Workspace", "Switch to Home"])
     }
 
     @Test func agentsFilterArrowsAndReturn() {
@@ -134,22 +139,39 @@ struct PickerExampleTests {
         AppConfig.state.general = config
         #expect(PickerExample.workspaces.shortcut == Chord(command: true, key: "j").displayGlyph)
         #expect(PickerExample.agents.shortcut.isEmpty)
+        #expect(StepShortcut.allCases.map(\.keys) == [Chord(command: true, key: "j").displayGlyph, nil, nil, nil])
     }
 
-    @Test func theScreenKeepsTheChosenPickerAcrossVisits() throws {
-        let screen = PickersScreen()
+    @Test func theScreenOpensOnWorkspacesAndKeepsTheChosenPickerAcrossVisits() throws {
+        let screen = PickersScreen(open: { .home })
         func visit() throws -> PickersView {
-            let context = OnboardingScreenContext(
-                lifetime: ShowcaseLifetime(clock: ManualClock()), direction: .forward, advance: {})
-            return try #require(screen.mount(context).content as? PickersView)
+            let context = OnboardingStepContext(
+                lifetime: ShowcaseLifetime(clock: ManualClock()), direction: .forward)
+            return try #require(screen.mount(context).view as? PickersView)
         }
         let first = try visit()
+        #expect(first.selected == .workspaces)
         first.picker.queryField.stringValue = "docs"
-        #expect(screen.selected == .commands)
-        first.select(.workspaces)
-        #expect(screen.selected == .workspaces)
-        #expect(try visit().selected == .workspaces)
         first.select(.commands)
         #expect(first.picker.currentQuery.isEmpty)
+        #expect(try visit().selected == .commands)
+    }
+
+    @Test func tabReachesTheFieldOfThePickerOnShow() throws {
+        let view = PickersView(selected: .workspaces, open: .home) { _ in }
+        let first = view.picker.queryField
+        #expect(view.focusStops.last === first)
+        view.select(.agents)
+        #expect(view.focusStops.last === view.picker.queryField)
+        #expect(view.picker.queryField !== first)
+    }
+
+    @Test func escapeClearsTheSearchAndNothingElse() {
+        let view = PickersView(selected: .commands, open: .home) { _ in }
+        view.picker.queryField.stringValue = "awake"
+        view.picker.cancel()
+        #expect(view.picker.currentQuery.isEmpty)
+        view.picker.cancel()
+        #expect(view.selected == .commands)
     }
 }

@@ -38,10 +38,9 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
         cornerRadius: CGFloat,
         header: PaneHeader? = nil,
         fillsContent: Bool = false,
-        isolatesLightShadow: Bool = false,
         onDismiss: @escaping () -> Void
     ) {
-        elevation = OutsideShadowView(tier: .float, isolatesLightShadow: isolatesLightShadow)
+        elevation = OutsideShadowView(tier: .float)
         self.onDismiss = onDismiss
         self.backdrop = BackdropView(onClick: onDismiss)
         self.header = header
@@ -236,12 +235,12 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
 extension SurfaceFloatOverlay {
     convenience init(
         card: ToolFloat, content: NSView, header: PaneHeader, fillsContent: Bool = false,
-        isolatesLightShadow: Bool = false, onDismiss: @escaping () -> Void
+        onDismiss: @escaping () -> Void
     ) {
         self.init(
             content: content, widthFraction: card.widthFraction, heightFraction: card.heightFraction,
             contentInset: ChromeMetrics.Spacing.s10, cornerRadius: ChromeMetrics.Radius.surface, header: header,
-            fillsContent: fillsContent, isolatesLightShadow: isolatesLightShadow, onDismiss: onDismiss)
+            fillsContent: fillsContent, onDismiss: onDismiss)
     }
 
     convenience init(

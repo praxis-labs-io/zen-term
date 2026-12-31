@@ -8,6 +8,8 @@ class ModalShell: NSView, ThemeReapplying {
         case centered
         // Where the card would center at `fullHeight`, so a list that filters grows and shrinks from the bottom only.
         case pinnedTop(fullHeight: CGFloat)
+        // As wide as its host and from its top, for a card laid out in a page rather than over a window.
+        case filling
     }
 
     private static let fillFraction: CGFloat = 0.92
@@ -60,9 +62,14 @@ class ModalShell: NSView, ThemeReapplying {
             backdrop.bottomAnchor.constraint(equalTo: bottomAnchor),
 
             card.centerXAnchor.constraint(equalTo: centerXAnchor),
-            cardWidth,
-            card.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: Self.fillFraction),
         ])
+        if case .filling = placement {
+            card.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+        } else {
+            NSLayoutConstraint.activate([
+                cardWidth, card.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: Self.fillFraction),
+            ])
+        }
         switch placement {
         case .centered:
             NSLayoutConstraint.activate([
@@ -75,6 +82,11 @@ class ModalShell: NSView, ThemeReapplying {
             pinnedTop = top
             pinnedBottom = bottom
             NSLayoutConstraint.activate([top, bottom])
+        case .filling:
+            NSLayoutConstraint.activate([
+                card.topAnchor.constraint(equalTo: topAnchor),
+                card.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor),
+            ])
         }
     }
 
