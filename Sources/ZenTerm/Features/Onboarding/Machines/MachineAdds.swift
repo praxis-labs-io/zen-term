@@ -61,6 +61,18 @@ final class MachineAdds {
         start(makeSetup(.add(target: target, name: name)), id: id)
     }
 
+    func removeAttempt(_ id: String) {
+        guard !hasStopped, let add = adds.first(where: { $0.id == id }),
+            !taken.contains(id)
+        else { return }
+        switch add.setup.state {
+        case .idle, .failed:
+            release(add.setup)
+            onChange?()
+        default: break
+        }
+    }
+
     func resultsSeen() {
         for index in adds.indices where !adds[index].setup.isUnderWay { adds[index].isSeen = true }
     }

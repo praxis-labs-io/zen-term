@@ -27,6 +27,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
 
     private let placement: Placement
     private let purpose: Purpose
+    private let editsAttempt: Bool
     private let makeSetup: (MachineSetup.Job) -> MachineSetup?
     private let onAdded: (AddedMachine) -> Void
     private let onClose: () -> Void
@@ -58,6 +59,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
     ) {
         self.placement = placement
         self.purpose = purpose
+        editsAttempt = draft != nil
         self.makeSetup = makeSetup
         self.onAdded = onAdded
         onClose = onCancel
@@ -182,7 +184,25 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         if target.isEmpty { return "Enter a target." }
         if target.contains(where: \.isWhitespace) { return "Can't contain spaces." }
         if target.hasPrefix("-") { return "Can't start with -." }
+        let address = target.hasPrefix("ssh://") ? target.dropFirst("ssh://".count) : target[...]
+        let host = address.lastIndex(of: "@").map { address[address.index(after: $0)...] } ?? address
+        if host.isEmpty || (host.hasPrefix(":") && !host.hasPrefix("::")) {
+            return address.contains("@") ? "Enter a hostname after @." : "Enter a hostname."
+        }
+        if let problem = portProblem(host) { return problem }
         return taken.contains(MachineAdd.storedTarget(target)) ? "Already added." : nil
+    }
+
+    private static func portProblem(_ host: Substring) -> String? {
+        // Only a colon outside an IPv6 literal introduces a port.
+        let suffix = host.lastIndex(of: "]").map { host[host.index(after: $0)...] } ?? host
+        guard let colon = suffix.firstIndex(of: ":"), colon == suffix.lastIndex(of: ":") else { return nil }
+        let port = suffix[suffix.index(after: colon)...]
+        guard !port.isEmpty, port.allSatisfy({ $0.isASCII && $0.isNumber }) else {
+            return "The port must be a number."
+        }
+        guard let number = UInt16(port), number > 0 else { return "Enter a port between 1 and 65535." }
+        return nil
     }
 
     private static func job(for purpose: Purpose, target: String, name: String = "") -> MachineSetup.Job {
@@ -297,7 +317,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         case .standalone: break
         }
         let title = MachineSetupDisplay.title(of: Self.job(for: purpose, target: ""), namingTarget: isAnswering)
-        let header = ModalHeader(title: title)
+        let header = ModalHeader(title: editsAttempt ? "Edit Machine" : title)
         let content = NSStackView(views: [header] + fields + [footer])
         content.orientation = .vertical
         content.alignment = .leading
@@ -336,8 +356,12 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
     }
 
     private func edited(_ group: LabeledField?) {
-        group?.setMessage(nil)
         guard setup?.isRunning != true else { return }
+        if group === targetGroup {
+            targetGroup.setMessage(enteredTarget.isEmpty ? nil : Self.targetProblem(enteredTarget, taken: taken))
+        } else if group === nameGroup {
+            nameGroup.setMessage(Self.nameProblem(enteredName))
+        }
         show(.idle)
     }
 
@@ -458,7 +482,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         }
         cancelButton.isHidden = !display.offersCancel
         cancelButton.isEnabled = display.cancelEnabled
-        primaryButton.setTitle(display.primary.title)
+        primaryButton.setTitle(editsAttempt && display.editsFields ? "Save & Retry" : display.primary.title)
         primaryButton.isEnabled = display.primaryEnabled
         primaryButton.keyEquivalent = display.primary.takesReturn ? "\r" : ""
         if case .offeringInstall(let refused) = state, !offersInstallInline { offerInstall(refused) }

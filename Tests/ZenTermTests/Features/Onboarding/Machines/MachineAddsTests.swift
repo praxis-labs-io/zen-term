@@ -96,6 +96,21 @@ struct MachineAddsTests {
         cli.finish(.failure(CancellationError()))
     }
 
+    @Test func removeOnlyDiscardsAnEndedUnlistedAttempt() async throws {
+        let setup = try await start("box", run: 1)
+        adds.removeAttempt("box")
+        #expect(adds.running.first === setup)
+        cli.finish(.failure(Self.refused))
+        await setup.nextChange()
+        server.machines = [machine("box")]
+        adds.removeAttempt("box")
+        #expect(adds.running.first === setup)
+        server.machines = []
+        adds.removeAttempt("box")
+        #expect(adds.running.isEmpty)
+        #expect(server.machines?.isEmpty == true)
+    }
+
     @Test func correctingATypoReplacesOnlyTheFailedAttemptAfterSubmission() async throws {
         adds.add("me@boox:22", name: "Desk")
         await cli.begun(1)

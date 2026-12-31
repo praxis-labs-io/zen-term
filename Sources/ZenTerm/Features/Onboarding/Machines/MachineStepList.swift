@@ -5,6 +5,7 @@ final class MachineStepList: NSView {
     private let stack = NSStackView()
     private var shown: [[String]] = []
     private(set) var rows: [MachineStepRow] = []
+    var onRemove: ((String) -> Void)?
     var onAct: ((MachineStepEntry) -> Void)?
 
     override var isFlipped: Bool { true }
@@ -64,6 +65,7 @@ final class MachineStepList: NSView {
 
     private func makeRow(_ entry: MachineStepEntry) -> MachineStepRow {
         let row = MachineStepRow(entry)
+        row.onRemove = { [weak self] in self?.onRemove?($0) }
         row.onAct = { [weak self] in self?.onAct?($0) }
         row.onArrowUp = { [weak self, weak row] in self?.moveFocus(from: row, by: -1) }
         row.onArrowDown = { [weak self, weak row] in self?.moveFocus(from: row, by: 1) }

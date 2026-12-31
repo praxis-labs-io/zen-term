@@ -60,6 +60,7 @@ struct MachineStepEntry: Equatable {
     private(set) var action: Action?
     private(set) var isEnabled = true
     private(set) var note: Note?
+    private(set) var details: String?
 
     private init(
         id: String, title: String, detail: String, detailFace: ChromeType.Face = .mono, icon: ProcessIcon = .host,
@@ -107,14 +108,32 @@ struct MachineStepEntry: Equatable {
             guard note == nil, let needs = display.needs else { break }
             note = Note(text: needs, tone: .muted)
             action = display.lingerCommand.map { .copy(command: $0) }
-        case .failed where listed == nil:
-            if case .message(let reason, _) = display.line { note = Note(text: reason, tone: .warning) }
+        case .failed(let reason) where listed == nil:
+            note = Note(text: Self.connectionProblem(reason), tone: .warning)
+            details = reason
             action = .edit(MachineAdd(target: target, name: name))
         case .idle where listed == nil:
             note = Note(text: "Cancelled", tone: .muted)
             action = .edit(MachineAdd(target: target, name: name))
         case .failed, .idle: break
         }
+    }
+
+    static func connectionProblem(_ reason: String) -> String {
+        let error = reason.lowercased()
+        if ["could not resolve", "unknown host", "nodename nor servname", "name or service not known"]
+            .contains(where: { error.contains($0) })
+        {
+            return "Couldn't find this host. Check the address."
+        }
+        if error.contains("connection refused") { return "Connection refused. Check the port." }
+        if error.contains("timed out") || error.contains("timeout") {
+            return "Connection timed out. Check your network."
+        }
+        if error.contains("permission denied") || error.contains("authentication failed") {
+            return "Login failed. Check your username or SSH key."
+        }
+        return "Couldn't add this machine. Show details to see why."
     }
 
     func withoutServer(because reason: String?) -> MachineStepEntry {

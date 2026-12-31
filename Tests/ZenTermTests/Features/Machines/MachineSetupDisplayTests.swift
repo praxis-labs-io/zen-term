@@ -129,6 +129,21 @@ struct MachineSetupDisplayTests {
         }
     }
 
+    @Test func checkPortsWithoutMistakingIPv6ForAPort() {
+        for target in ["server:99999", "server:0", "ssh://me@host:65536", "[::1]:99999"] {
+            #expect(MachineSetupOverlay.targetProblem(target, taken: []) == "Enter a port between 1 and 65535.")
+        }
+        for target in ["server:", "server:abc", "ssh://me@box:ab"] {
+            #expect(MachineSetupOverlay.targetProblem(target, taken: []) == "The port must be a number.")
+        }
+        for target in ["user@", "user@:22", "ssh://user@"] {
+            #expect(MachineSetupOverlay.targetProblem(target, taken: []) == "Enter a hostname after @.")
+        }
+        for target in ["host:65535", "ssh://box:22", "user@::1", "me@[::1]:22", "2001:db8::1"] {
+            #expect(MachineSetupOverlay.targetProblem(target, taken: []) == nil)
+        }
+    }
+
     @Test func aTypedTarget_isCheckedBeforeAnythingRuns() {
         let taken: Set<String> = ["me@box"]
         #expect(MachineSetupOverlay.targetProblem("", taken: taken) == "Enter a target.")

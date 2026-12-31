@@ -69,11 +69,23 @@ struct MachineStepSectionTests {
         for target in ["box", "me@far"] { cli.finish(target, .failure(CancellationError())) }
     }
 
+    @Test func connectionErrorsSuggestWhatToCheck() {
+        for (reason, hint) in [
+            ("ssh: Could not resolve hostname boox", "Check the address."),
+            ("ssh: connect to host box port 22: Operation timed out", "Check your network."),
+            ("me@host: Permission denied (publickey).", "Check your username or SSH key."),
+            ("unexpected response", "Show details to see why."),
+        ] {
+            #expect(MachineStepEntry.connectionProblem(reason).hasSuffix(hint))
+        }
+    }
+
     @Test func aFailureAndACancelledAddOfferTheirOriginalTargetsForEditing() async throws {
         let failed = await add("box", run: 1)
         cli.finish(.failure(Self.refused))
         await failed.nextChange()
-        #expect(try entry(failed).note == .init(text: "Couldn't add box: Connection refused", tone: .warning))
+        #expect(try entry(failed).note == .init(text: "Connection refused. Check the port.", tone: .warning))
+        #expect(try entry(failed).details == "Connection refused")
         #expect(try entry(failed).action == .edit(MachineAdd(target: "box")))
 
         let cancelled = await add("air", run: 2)

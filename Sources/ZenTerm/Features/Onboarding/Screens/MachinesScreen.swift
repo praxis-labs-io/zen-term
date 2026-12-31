@@ -24,6 +24,7 @@ final class MachinesScreen: OnboardingStep {
         self.list = list
         hosts = nil
         isServerLate = false
+        list.onRemove = { [weak adds] in adds?.removeAttempt($0) }
         list.onAct = { [weak self] in self?.act(on: $0) }
         adds.onChange = { [weak self] in self?.refresh() }
         let reading = Task { [weak self, adds] in
@@ -45,7 +46,7 @@ final class MachinesScreen: OnboardingStep {
         let view = StepPieceView(
             scrolling: list,
             note: "ZenTerm asks before installing ZenTerm Server. You can add other machines in Settings → Machines.")
-        return OnboardingStepPiece(view: view, focusStops: { [weak list] in list?.rows ?? [] })
+        return OnboardingStepPiece(view: view, focusStops: { [weak list] in list?.rows.flatMap(\.focusStops) ?? [] })
     }
 
     func sections() -> [MachineStepSection] {
