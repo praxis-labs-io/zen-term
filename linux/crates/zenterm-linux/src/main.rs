@@ -2,6 +2,7 @@ mod chrome;
 mod control;
 #[cfg(test)]
 mod design_lint;
+mod gtk_renderer;
 #[cfg(test)]
 mod icon_outline;
 mod live;
@@ -125,6 +126,12 @@ fn main() -> glib::ExitCode {
         eprintln!("{USAGE}");
         return glib::ExitCode::FAILURE;
     };
+    if !matches!(mode, Mode::MediaCheck)
+        && let Err(error) = gtk_renderer::init()
+    {
+        eprintln!("{error}");
+        return glib::ExitCode::FAILURE;
+    }
     if let Err(error) = zenterm_ghostty::init_ghostty() {
         eprintln!("{error}");
         return glib::ExitCode::FAILURE;
