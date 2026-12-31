@@ -616,3 +616,33 @@ fn the_same_address_on_two_machines_is_two_pages() {
     assert_eq!(id(None), "\nhttp://localhost/");
     assert_eq!(id(Some("c1")), "c1\nhttp://localhost/");
 }
+
+#[test]
+fn a_persons_page_here_takes_the_default_store() {
+    assert_eq!(page_store_key(None, None), None);
+}
+
+#[test]
+fn store_keys_are_the_strings_the_mac_hashes() {
+    let agent = || Some("server:abc/t7".to_string());
+    assert_eq!(
+        page_store_key(Some("air".into()), None).as_deref(),
+        Some("zen.page-store:air")
+    );
+    assert_eq!(
+        page_store_key(None, agent()).as_deref(),
+        Some("zen.agent-page-store:13:server:abc/t7:local")
+    );
+    assert_eq!(
+        page_store_key(Some("air".into()), agent()).as_deref(),
+        Some("zen.agent-page-store:13:server:abc/t7:remote:air")
+    );
+}
+
+#[test]
+fn an_agents_key_counts_its_id_in_bytes() {
+    assert_eq!(
+        page_store_key(None, Some("é".into())).as_deref(),
+        Some("zen.agent-page-store:2:é:local")
+    );
+}
