@@ -74,10 +74,21 @@ final class OnboardingCoordinator {
                 guard let self, navigation.send(action) else { return }
                 window.dismiss()
             }
-            if workspaceSetup.isFinishing { footer.waitForWorkspaces() }
+            if workspaceSetup.isFinishing {
+                footer.waitForWorkspaces { [weak self] in self?.cancelWorkspaceWait() }
+                window.makeFirstResponder(footer.back)
+            }
         } else if navigation.send(action) {
             present(fromWelcome: screen == .welcome)
         }
+    }
+
+    private func cancelWorkspaceWait() {
+        workspaceSetup.cancel()
+        workspaces.refresh()
+        let screen = navigation.screen
+        footer.update(screen, screen == .agents ? agents.optIn.advance : .proceed)
+        window.makeFirstResponder(footer.primary)
     }
 
     private func take(_ event: NSEvent) -> Bool {

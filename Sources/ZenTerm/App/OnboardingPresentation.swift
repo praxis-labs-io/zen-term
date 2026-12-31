@@ -139,7 +139,7 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
         let launch = navigation.resumesLaunch
         return OnboardingWorkspaceSetup.Access(
             session: { [workspaceSession] in
-                workspaceSession(launch)?.snapshot ?? .init(isReady: false)
+                workspaceSession(launch)?.snapshot ?? .init(isReady: false, hasWindow: false)
             },
             load: { ConfigLoader.loadWorkspaces(completion: $0) },
             loadRemote: loadRemoteWorkspaces,

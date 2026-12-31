@@ -107,6 +107,7 @@ final class OnboardingFoldersView: NSView {
             column.addArrangedSubview(view)
             view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         }
+        guard window != nil else { return }
         layoutSubtreeIfNeeded()
         scroll.contentView.scroll(to: origin)
         scroll.reflectScrolledClipView(scroll.contentView)

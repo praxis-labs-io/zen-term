@@ -23,7 +23,8 @@ struct WorkspacesScreenTests {
                 return (views, piece.focusStops)
             }
             #expect(views.count == 3)
-            #expect(views.allSatisfy { $0.view == nil })
+            let retained = views.compactMap { $0.view.map { String(describing: type(of: $0)) } }
+            #expect(retained.isEmpty)
             #expect(focusStops().isEmpty)
         }
     }

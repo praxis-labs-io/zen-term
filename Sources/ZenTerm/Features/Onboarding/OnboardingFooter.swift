@@ -5,11 +5,13 @@ final class OnboardingFooter: NSView {
     private let skip = AppButton(title: "Skip Setup", variant: .link)
     let back = AppButton(title: "Back", variant: .link)
     private let progress = OnboardingProgress()
+    private let send: (OnboardingNavigation.Action) -> Void
     let primary: ShowcaseAction
 
     var focusStops: [NSView] { [skip, back, primary] }
 
     init(send: @escaping (OnboardingNavigation.Action) -> Void) {
+        self.send = send
         primary = ShowcaseAction("Continue", size: .footer, softensLightGradient: true) { send(.advance) }
         super.init(frame: .zero)
         skip.onTap = { send(.skip) }
@@ -29,15 +31,22 @@ final class OnboardingFooter: NSView {
         skip.isHidden = !screen.canSkip
         skip.setTitle(advance == .retry ? "Continue" : "Skip Setup")
         back.isHidden = !screen.canGoBack
+        back.setTitle("Back")
+        back.onTap = { [send] in send(.back) }
         for button in [skip, back, primary] { button.isEnabled = isReady }
         primary.title = screen.next == nil ? "Start Using ZenTerm" : Self.title(advance)
         progress.select(screen.place)
         needsLayout = true
     }
 
-    func waitForWorkspaces() {
-        for button in [skip, back, primary] { button.isEnabled = false }
-        primary.title = "Opening Workspaces…"
+    func waitForWorkspaces(onCancel: @escaping () -> Void) {
+        skip.isEnabled = false
+        primary.isEnabled = false
+        primary.title = "Waiting for Session…"
+        back.setTitle("Cancel")
+        back.isEnabled = true
+        back.isHidden = false
+        back.onTap = onCancel
         needsLayout = true
     }
 

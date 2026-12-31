@@ -16,7 +16,8 @@ struct OnboardingWorkspaceSession {
                     workspace, isCurrent: window === target && workspace.id == window.activeWorkspaceID)
             }
         }
-        return OnboardingWorkspaceSetup.Session(rows: rows, isReady: !isRestoring && target != nil)
+        return OnboardingWorkspaceSetup.Session(
+            rows: rows, isReady: !isRestoring && target != nil, hasWindow: target != nil)
     }
 
     func open(_ folders: [URL], existing: Set<URL>, configured: [Workspace], returningTo tour: ShowcaseWindow) -> Bool {

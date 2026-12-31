@@ -40,6 +40,7 @@ struct OnboardingWorkspaceList {
     struct Session {
         var rows: [Row] = []
         var isReady = true
+        var hasWindow = true
     }
 
     let rows: [Row]

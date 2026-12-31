@@ -135,18 +135,18 @@ struct OnboardingWorkspaceSetupTests {
     }
 
     @Test func endingWithoutChoicesWaitsForTheSessionWithoutOpeningAnything() {
-        var ready = false
+        var hasWindow = false
         var finished = false
         let setup = OnboardingWorkspaceSetup(
             access: .init(
-                session: { .init(isReady: ready) },
+                session: { .init(isReady: false, hasWindow: hasWindow) },
                 commit: { _, _, _ in
                     Issue.record("No folders to open")
                     return true
                 }))
         setup.finish { finished = true }
         #expect(!finished)
-        ready = true
+        hasWindow = true
         setup.changed()
         #expect(finished)
     }

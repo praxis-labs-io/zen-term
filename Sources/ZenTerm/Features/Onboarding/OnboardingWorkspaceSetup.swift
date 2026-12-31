@@ -100,12 +100,14 @@ final class OnboardingWorkspaceSetup {
 
     func changed() {
         onChange()
-        guard let done = completion, access.session().isReady else { return }
+        guard let done = completion else { return }
+        let session = access.session()
         if folders.isEmpty {
+            guard session.hasWindow else { return }
             completion = nil
             return done()
         }
-        guard finishRead == read, !checkingFolders else { return }
+        guard session.isReady, finishRead == read, !checkingFolders else { return }
         validate()
     }
 

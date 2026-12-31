@@ -2399,8 +2399,9 @@ reports none.
   keeps the two under separate defaults keys, so a late step write never undoes completion. With
   no name saved, it reads the number the first onboarding kept. Folder choices are staged
   in order in the launch store. Help brings an open tour forward or starts a replay without
-  that store. Finish and Skip wait for restoration, recheck the chosen local paths and reuse
-  open workspaces across windows. New workspaces use a matching configuration if it exists,
+  that store. Finish and Skip wait for a session window. With staged folders they also wait
+  for restoration, recheck the local paths and reuse open workspaces across windows. Canceling
+  the wait keeps the choices. New workspaces use a matching configuration if it exists,
   without writing one. Only the untouched launch Home can be retired.
   `OnboardingPresentation` orders its own `ShowcaseWindow` before the launch windows, which
   open behind it. The launch tour gives its final frame to the session it reveals before
