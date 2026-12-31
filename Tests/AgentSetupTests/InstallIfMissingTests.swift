@@ -6,7 +6,7 @@ final class InstallIfMissingTests: XCTestCase {
     private let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
         .appendingPathComponent("zt-missing-\(UUID().uuidString)")
     private let files = BundledAgentFiles(
-        [Data("skill v2\n".utf8), Data("hook v2\n".utf8)],
+        ["skill v2\n", "hook v2\n", "lesson\n"].map { Data($0.utf8) },
         shippedDigests: Set(
             ["skill v1\n", "hook v1\n"].map { BundledAgentFiles.digest(of: Data($0.utf8)) }), build: 20)
 
@@ -62,7 +62,8 @@ final class InstallIfMissingTests: XCTestCase {
         XCTAssertEqual(try setup.installIfMissing(), .current)
         XCTAssertFalse(FileManager.default.fileExists(atPath: stamp.path))
         XCTAssertEqual(try setup.installIfMissing(resuming: true), .current)
-        XCTAssertEqual(try String(contentsOf: stamp, encoding: .utf8), "20 \(files.version)\n")
+        let version = BundledAgentFiles.version(of: Array(files.contents.prefix(2)))
+        XCTAssertEqual(try String(contentsOf: stamp, encoding: .utf8), "20 \(version)\n")
     }
 
     func test_leavesAnEditedFileInAnUnfinishedInstall() throws {
@@ -73,8 +74,8 @@ final class InstallIfMissingTests: XCTestCase {
     }
 
     func test_leavesEveryExistingSetupAsItIs() throws {
-        let older = BundledAgentFiles([Data("skill v1\n".utf8), Data("hook v1\n".utf8)], build: 10)
-        let newer = BundledAgentFiles([Data("skill v3\n".utf8), Data("hook v3\n".utf8)], build: 30)
+        let older = BundledAgentFiles(["skill v1\n", "hook v1\n", "lesson\n"].map { Data($0.utf8) }, build: 10)
+        let newer = BundledAgentFiles(["skill v3\n", "hook v3\n", "lesson\n"].map { Data($0.utf8) }, build: 30)
         for (installed, expected) in [(older, AgentSetupState.outdated), (newer, .newer), (files, .current)] {
             try? FileManager.default.removeItem(at: root)
             _ = try setup(with: installed).install()

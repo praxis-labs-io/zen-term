@@ -1016,6 +1016,8 @@ connected and no keyboard focus or open row menu in the sidebar.
   short skill with the rules an agent must know before it acts, which Claude and Antigravity install and
   `zen guide skill` prints, and one guide per kind of work, which the skill sends an agent to. `zen help` owns syntax.
   What differs by agent goes in `AgentContext`, never in a copy of the skill. Pi installs an extension and no skill.
+  `/zen-learn` is a second skill for Claude and Antigravity and a command in Pi's extension. Each one only sends the
+  agent to `zen guide learn`, which holds the lesson.
 - **Page templates ship in the same bundle.** `Sources/AgentSetup/Pages` holds a folder for each `PageTemplate`
   (`tracker`, `spec`, `designs`, `phone`, `blank`), the `kit` they share and the Markdown renderer. `zen page new`
   copies a template and the kit into a new folder, and the renderer into its `vendor` for a template that draws Markdown. It
@@ -1025,7 +1027,10 @@ connected and no keyboard focus or open row menu in the sidebar.
   `ManagedAgent` (`claude`, `pi`, `agy`) by owned files, edit policy
   and optional JSON hook registration (`HookRegistration`). Each integration tracks
   ownership with shipped SHA-256 digests (`shipped-digests.txt`) and a build stamp so auto-updates
-  never overwrite local edits or downgrade a newer build. Pi's setup also removes the skill earlier builds
+  never overwrite local edits or downgrade a newer build. A file added to an integration after it first shipped sets
+  `ManagedAgent.OwnedFile.skillMention`, a phrase the zen skill gained in the same build. An install that lacks the file
+  and whose skill lacks the phrase predates it and reads as outdated. With the phrase, the user removed the file, so it
+  reads as edited. Claude's stamp leaves such a file out, so an older build still recognizes the install. Pi's setup also removes the skill earlier builds
   installed (`ManagedAgent.retiredSkillPath`), once the extension and stamp are in place and only when its digest
   shipped. It keeps an edited or linked one, which reads as `.conflict` beside a current extension.
   `AgentCodeSetup`, `AgentSetupOffer`,

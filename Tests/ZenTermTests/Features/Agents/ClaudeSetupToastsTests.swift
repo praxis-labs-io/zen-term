@@ -13,7 +13,7 @@ final class ClaudeSetupToastsTests {
     private static let updateTitle = "Update zen for Claude Code?"
     private static let updatedTitle = "Updated zen for Claude Code"
     private let files = BundledAgentFiles(
-        [Data("skill".utf8), Data("hook".utf8)],
+        ["skill", "hook", "lesson"].map { Data($0.utf8) },
         shippedDigests: [
             BundledAgentFiles.digest(of: Data("older".utf8)), BundledAgentFiles.digest(of: Data("hook".utf8)),
         ])

@@ -21,7 +21,7 @@ struct SetupKeepEditsTests {
         let configKey = try #require(agent.configEnvironmentKey)
         let environment = ["HOME": root.path, configKey: root.path]
         let digests: Set<String> = ["b224258cadb71bea5d4c8648012906c0670e4e0a7ef5a60ad7d546306b42fb13"]
-        let contents = agent == .pi ? [skill] : [skill, Data("session integration".utf8)]
+        let contents = agent == .pi ? [skill] : [skill, Data("session integration".utf8), Data("lesson".utf8)]
         let files = BundledAgentFiles(contents, shippedDigests: digests, build: build)
         let command = try #require(
             try Zen.parseAsRoot(["setup", agent.rawValue] + arguments) as? any AgentSetupCommand)
@@ -96,7 +96,7 @@ struct SetupKeepEditsTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let path = root.appendingPathComponent(".gemini/config/plugins/zen/skills/zen/SKILL.md")
         func setup(build: Int, skill: Data, _ arguments: String...) throws -> String? {
-            let rest = ["script", "hooks", "manifest"].map { Data($0.utf8) }
+            let rest = ["script", "hooks", "manifest", "lesson"].map { Data($0.utf8) }
             let files = BundledAgentFiles([Data("digests".utf8), skill] + rest, build: build)
             let command = try #require(
                 try Zen.parseAsRoot(["setup", "agy"] + arguments) as? any AgentSetupCommand)

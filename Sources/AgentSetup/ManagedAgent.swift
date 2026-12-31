@@ -50,13 +50,19 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
         let label: String
         var pruneParent = false
         var resourceFolder: String?
+        // What the zen skill says from the first build that installs this file, nil for a file every build installed.
+        var skillMention: String?
     }
 
     var ownedFiles: [OwnedFile] {
         let skill = OwnedFile(
             path: Self.skillPath, label: "the zen skill", pruneParent: true, resourceFolder: ZenGuide.resourceFolder)
+        let lesson = OwnedFile(
+            path: "skills/zen-learn/SKILL.md", label: "the zen-learn skill", pruneParent: true,
+            resourceFolder: "\(ZenGuide.resourceFolder)/zen-learn", skillMention: "zen guide learn")
         switch self {
-        case .claude: return [skill, OwnedFile(path: "hooks/zenterm-context.sh", label: "the session hook")]
+        case .claude:
+            return [skill, OwnedFile(path: "hooks/zenterm-context.sh", label: "the session hook"), lesson]
         case .pi: return [OwnedFile(path: "extensions/zenterm.js", label: "the Pi extension")]
         case .agy:
             return [
@@ -65,13 +71,14 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
                 OwnedFile(path: "hooks/zenterm-agy-context.sh", label: "the session hook", pruneParent: true),
                 OwnedFile(path: "hooks.json", label: "the hook manifest"),
                 OwnedFile(path: "plugin.json", label: "the plugin manifest"),
+                lesson,
             ]
         }
     }
 
     var retiredSkillPath: String? { self == .pi ? Self.skillPath : nil }
 
-    private static let skillPath = "skills/zen/SKILL.md"
+    static let skillPath = "skills/zen/SKILL.md"
 
     var stampPath: String {
         switch self {

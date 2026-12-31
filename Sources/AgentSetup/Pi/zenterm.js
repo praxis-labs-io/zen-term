@@ -247,6 +247,17 @@ export default function zenTerm(pi) {
 			await activity(ctx, action, address);
 		},
 	});
+	pi.registerCommand("zen-learn", {
+		description: "Take a hands-on lesson in ZenTerm, one step at a time",
+		async handler(_, ctx) {
+			if (!pi.getActiveTools().includes("bash")) {
+				ctx.ui.notify("Enable Bash to take the ZenTerm lesson.", "warning");
+				return;
+			}
+			pi.sendUserMessage("Teach me ZenTerm. Run `zen guide learn` and give the lesson it describes, from its first step.",
+				{ deliverAs: "followUp" });
+		},
+	});
 	pi.on("turn_start", (_, ctx) => {
 		if (!tracking.size) return;
 		if (!pi.getActiveTools().includes("bash")) return reset(ctx);

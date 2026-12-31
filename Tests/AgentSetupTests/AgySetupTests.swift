@@ -6,6 +6,7 @@ final class AgySetupTests: XCTestCase {
     private let home = FileManager.default.temporaryDirectory.appendingPathComponent("agy-setup-\(UUID())")
     private let paths = [
         "shipped-digests.txt", "skills/zen/SKILL.md", "hooks/zenterm-agy-context.sh", "hooks.json", "plugin.json",
+        "skills/zen-learn/SKILL.md",
     ]
 
     private var environment: [String: String] { ["HOME": home.path] }

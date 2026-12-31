@@ -4,7 +4,7 @@ import XCTest
 
 final class ClaudeSetupTests: XCTestCase {
     private var root: URL!
-    private let files = BundledAgentFiles([Data("skill v1\n".utf8), Data("hook v1\n".utf8)])
+    private let files = BundledAgentFiles(["skill v1\n", "hook v1\n", "lesson v1\n"].map { Data($0.utf8) })
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -28,7 +28,8 @@ final class ClaudeSetupTests: XCTestCase {
         let shipped = Set(files.contents.map(BundledAgentFiles.digest(of:)))
         return AgentSetup(
             .claude,
-            files: BundledAgentFiles([skill ?? files.contents[0], hook ?? files.contents[1]], shippedDigests: shipped),
+            files: BundledAgentFiles(
+                [skill ?? files.contents[0], hook ?? files.contents[1], files.contents[2]], shippedDigests: shipped),
             environment: ["CLAUDE_CONFIG_DIR": root.path])
     }
 
@@ -57,12 +58,14 @@ final class ClaudeSetupTests: XCTestCase {
         }
         """
 
-    func test_installIntoAnEmptyConfigWritesTheSkillHookAndEntry() throws {
+    func test_installIntoAnEmptyConfigWritesTheSkillsHookAndEntry() throws {
         let changes = try setup.install()
 
-        XCTAssertEqual(changes.count, 3)
+        XCTAssertEqual(changes.count, 4)
         XCTAssertEqual(try Data(contentsOf: skillURL), files.contents[0])
         XCTAssertEqual(try Data(contentsOf: hookURL), files.contents[1])
+        XCTAssertEqual(
+            try Data(contentsOf: root.appendingPathComponent("skills/zen-learn/SKILL.md")), files.contents[2])
         XCTAssertEqual(try sessionStartCommands(), [hookCommand])
         XCTAssertEqual(try setup.state(), .current)
     }
@@ -269,7 +272,7 @@ final class ClaudeSetupTests: XCTestCase {
 
     private func build(_ number: Int, skill: String, hook: String = "hook v1\n") -> AgentSetup {
         AgentSetup(
-            .claude, files: BundledAgentFiles([Data(skill.utf8), Data(hook.utf8)], build: number),
+            .claude, files: BundledAgentFiles([Data(skill.utf8), Data(hook.utf8), files.contents[2]], build: number),
             environment: ["CLAUDE_CONFIG_DIR": root.path])
     }
 
@@ -324,7 +327,7 @@ final class ClaudeSetupTests: XCTestCase {
         try writeSettings(unrelated)
         _ = try setup.install()
 
-        XCTAssertEqual(try setup.remove().count, 3)
+        XCTAssertEqual(try setup.remove().count, 4)
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: skillURL.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: hookURL.path))

@@ -7,6 +7,10 @@ public struct AgentSetup: Sendable {
         let contents: Data
         let label: String
         let pruneParent: Bool
+        let skillMention: String?
+
+        // Builds older than an added file check the stamp's version over the files they own, so it covers only those.
+        var isStamped: Bool { skillMention == nil }
     }
 
     private struct PluginStamp {
@@ -48,7 +52,7 @@ public struct AgentSetup: Sendable {
         copies = zip(owned, files.contents).map { file, data in
             OwnedCopy(
                 path: file.path, url: root.appendingPathComponent(file.path), contents: data,
-                label: file.label, pruneParent: file.pruneParent)
+                label: file.label, pruneParent: file.pruneParent, skillMention: file.skillMention)
         }
         stampURL = root.appendingPathComponent(agent.stampPath)
         retiredSkillURL = agent.retiredSkillPath.map(root.appendingPathComponent)
@@ -95,7 +99,7 @@ public struct AgentSetup: Sendable {
         }
         if plugin.edited { return .edited }
         let registrationIsCurrent = registration?.isRegistered() != false
-        guard installed.allSatisfy({ $0 != nil }), registrationIsCurrent else {
+        guard lacksOnlyAddedFiles(installed), registrationIsCurrent else {
             if preservingLinks, (try? isUnfinished()) == true { return .outdated }
             return .edited
         }
@@ -103,7 +107,7 @@ public struct AgentSetup: Sendable {
         if matchesBuild, retired == .absent { return .current }
         if !protectEdits, try isFromNewerBuild(installed) { return .newer }
         if matchesBuild { return retired == .shipped ? .outdated : .conflict }
-        let recognizedOldCopies = recognized.allSatisfy { $0 }
+        let recognizedOldCopies = zip(installed, recognized).allSatisfy { $0 == nil || $1 }
         let ownedStampMatches: Bool
         if recognizedOldCopies, retired == .unrecognized {
             ownedStampMatches = try stampMatchesOwnedCopies(installed)
@@ -112,6 +116,18 @@ public struct AgentSetup: Sendable {
         }
         if recognizedOldCopies, retired != .unrecognized || ownedStampMatches { return .outdated }
         return .edited
+    }
+
+    // An added file is missing because the install predates it when the skill beside it doesn't mention it yet.
+    // Otherwise the user removed it.
+    private func lacksOnlyAddedFiles(_ installed: [Data?]) -> Bool {
+        let skill = zip(installed, copies).first { $1.path == ManagedAgent.skillPath }?.0
+        let text = skill.map { String(decoding: $0, as: UTF8.self) }
+        return zip(installed, copies).allSatisfy { data, copy in
+            guard data == nil else { return true }
+            guard let text, let mention = copy.skillMention else { return false }
+            return !text.contains(mention)
+        }
     }
 
     private func isUnfinished() throws(AgentSetupError) -> Bool {
@@ -125,8 +141,7 @@ public struct AgentSetup: Sendable {
     }
 
     private func stampMatchesOwnedCopies(_ installed: [Data?]) throws(AgentSetupError) -> Bool {
-        let data = installed.compactMap { $0 }
-        guard data.count == copies.count, let stamp = try contents(of: stampURL) else { return false }
+        guard let data = stamped(installed), let stamp = try contents(of: stampURL) else { return false }
         let fields = String(decoding: stamp, as: UTF8.self).split(whereSeparator: \.isWhitespace)
         return fields.count == 2 && BundledAgentFiles.version(of: data) == fields[1]
     }
@@ -210,7 +225,8 @@ public struct AgentSetup: Sendable {
             let lines = [PluginStamp.owner, String(files.build ?? 0)] + digests
             _ = try place(Data((lines.joined(separator: "\n") + "\n").utf8), at: stampURL)
         } else if let build = files.build {
-            _ = try place(Data("\(build) \(files.version)\n".utf8), at: stampURL)
+            let version = BundledAgentFiles.version(of: copies.filter(\.isStamped).map(\.contents))
+            _ = try place(Data("\(build) \(version)\n".utf8), at: stampURL)
         }
         if let removed = try deleteRetiredSkill() { changes.append(removed) }
         return changes
@@ -280,6 +296,11 @@ public struct AgentSetup: Sendable {
         return files.shippedDigests.contains(entry) || plugin?.digests.contains(entry) == true
     }
 
+    private func stamped(_ installed: [Data?]) -> [Data]? {
+        let data = zip(installed, copies).filter { $1.isStamped }.map(\.0)
+        return data.contains(nil) ? nil : data.compactMap { $0 }
+    }
+
     private func installedCopies() throws(AgentSetupError) -> [Data?] {
         try copies.map { (copy) throws(AgentSetupError) in try contents(of: copy.url) }
     }
@@ -294,8 +315,7 @@ public struct AgentSetup: Sendable {
     }
 
     private func installedBuild(for installed: [Data?]) throws(AgentSetupError) -> Int? {
-        let data = installed.compactMap { $0 }
-        guard data.count == copies.count, let stamp = try contents(of: stampURL) else { return nil }
+        guard let data = stamped(installed), let stamp = try contents(of: stampURL) else { return nil }
         let fields = String(decoding: stamp, as: UTF8.self).split(whereSeparator: \.isWhitespace)
         guard fields.count == 2 else { return nil }
         var layouts = [data]

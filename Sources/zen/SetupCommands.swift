@@ -23,12 +23,13 @@ struct SetupCommands: ParsableCommand {
 
     struct Claude: AgentSetupCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Install or update the zen skill and session hook for Claude Code, and print what changed.",
+            abstract: "Install or update the zen skills and session hook for Claude Code, and print what changed.",
             discussion: """
-                Writes skills/zen/SKILL.md and hooks/zenterm-context.sh in $CLAUDE_CONFIG_DIR, or ~/.claude \
-                when it is unset, and adds the hook under hooks.SessionStart in settings.json. Every other \
-                entry in settings.json stays. ZenTerm updates both when Claude starts after an app update, \
-                and asks first when either has edits. This command replaces them without asking.
+                Writes skills/zen/SKILL.md, skills/zen-learn/SKILL.md and hooks/zenterm-context.sh in \
+                $CLAUDE_CONFIG_DIR, or ~/.claude when it is unset, and adds the hook under hooks.SessionStart \
+                in settings.json. Every other entry in settings.json stays. ZenTerm updates them when Claude \
+                starts after an app update, and asks first when one has edits. This command replaces them \
+                without asking.
                 """)
 
         @OptionGroup var options: Options
@@ -56,7 +57,7 @@ struct SetupCommands: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Install or update the zen plugin for Antigravity.",
             discussion: """
-                Installs the zen skill and SessionStart hook in ~/.gemini/config/plugins/zen.
+                Installs the zen skills and SessionStart hook in ~/.gemini/config/plugins/zen.
                 This command replaces an unedited copy from any ZenTerm build, and refuses when a file has edits.
                 """)
 
