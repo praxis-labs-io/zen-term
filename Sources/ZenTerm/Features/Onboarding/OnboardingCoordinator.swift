@@ -9,6 +9,8 @@ final class OnboardingCoordinator {
         send($0)
     }
     private let welcome = WelcomeScreen()
+    private let workspaceSetup: OnboardingWorkspaceSetup
+    private let workspaces: WorkspacesScreen
     private let pickers: PickersScreen
     private let agents: AgentsScreen
     private let steps: [OnboardingNavigation.Screen: any OnboardingStep]
@@ -16,28 +18,43 @@ final class OnboardingCoordinator {
 
     init(
         window: ShowcaseWindow, navigation: OnboardingNavigation = OnboardingNavigation(),
-        agentSetup: AgentOptIn.Setup, workspaces: @escaping () -> OpenWorkspaces = { .home }
+        agentSetup: AgentOptIn.Setup, workspaceAccess: OnboardingWorkspaceSetup.Access = .init()
     ) {
         self.navigation = navigation
         self.window = window
         agents = AgentsScreen(setup: agentSetup)
-        pickers = PickersScreen(open: workspaces)
-        steps = [.pickers: pickers, .agents: agents, .ready: ReadyScreen()]
+        let setup = OnboardingWorkspaceSetup(folders: navigation.folders, access: workspaceAccess) {
+            navigation.saveFolders($0)
+        }
+        workspaceSetup = setup
+        workspaces = WorkspacesScreen(setup: setup)
+        pickers = PickersScreen(open: { setup.list.picker() })
+        steps = [.workspaces: workspaces, .pickers: pickers, .agents: agents, .ready: ReadyScreen()]
         agents.onChange = { [weak self] in self?.agentsDidChange() }
+        setup.onChange = { [weak self] in
+            self?.workspaces.refresh()
+            self?.pickers.refresh()
+        }
     }
 
     func start(onDismiss: @escaping () -> Void = {}) {
         window.onDismiss = { [self] in
+            workspaceSetup.cancel()
             navigation.send(.dismiss)
             onDismiss()
         }
         present()
     }
 
-    func workspacesDidChange() { pickers.refresh() }
+    func workspacesDidChange() { workspaceSetup.changed() }
+
+    func refreshWorkspaceEntries() {
+        if navigation.screen == .workspaces || navigation.screen == .pickers { workspaceSetup.refresh() }
+    }
 
     // AppKit leaves the keyboard on the window or on a row that can no longer be turned on.
     private func agentsDidChange() {
+        guard !workspaceSetup.isFinishing else { return }
         footer.update(.agents, agents.optIn.advance)
         let focused = window.firstResponder
         guard footer.primary.isEnabled, focused === window || focused?.acceptsFirstResponder == false else { return }
@@ -45,14 +62,22 @@ final class OnboardingCoordinator {
     }
 
     private func send(_ action: OnboardingNavigation.Action) {
+        guard !workspaceSetup.isFinishing else { return }
         guard navigation.screen == .agents else { return navigate(action) }
         agents.optIn.handle(action) { [weak self] in self?.navigate($0) }
     }
 
     private func navigate(_ action: OnboardingNavigation.Action) {
-        let leavingWelcome = navigation.screen == .welcome
-        guard navigation.send(action) else { return }
-        if navigation.exit != nil { window.dismiss() } else { present(fromWelcome: leavingWelcome) }
+        let screen = navigation.screen
+        if action == .skip && screen.canSkip || action == .advance && screen.next == nil {
+            workspaceSetup.finish { [weak self] in
+                guard let self, navigation.send(action) else { return }
+                window.dismiss()
+            }
+            if workspaceSetup.isFinishing { footer.waitForWorkspaces() }
+        } else if navigation.send(action) {
+            present(fromWelcome: screen == .welcome)
+        }
     }
 
     private func take(_ event: NSEvent) -> Bool {
@@ -70,6 +95,7 @@ final class OnboardingCoordinator {
                 }
             }
         }
+        refreshWorkspaceEntries()
         let departing = fromWelcome ? welcome.leave() : nil
         window.present { visit in
             let direction = navigation.direction

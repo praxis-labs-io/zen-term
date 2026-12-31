@@ -35,6 +35,12 @@ final class OnboardingFooter: NSView {
         needsLayout = true
     }
 
+    func waitForWorkspaces() {
+        for button in [skip, back, primary] { button.isEnabled = false }
+        primary.title = "Opening Workspaces…"
+        needsLayout = true
+    }
+
     private static func title(_ advance: AgentOptIn.Advance) -> String {
         switch advance {
         case .proceed: "Continue"

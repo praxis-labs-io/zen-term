@@ -3,7 +3,7 @@ import AppKit
 final class OnboardingNavigation {
     // Saved by name, so a step added between two others leaves everyone's place alone.
     enum Screen: String, CaseIterable {
-        case welcome, pickers, agents, ready
+        case welcome, workspaces, pickers, agents, ready
 
         var place: Int { Self.allCases.firstIndex(of: self) ?? 0 }
         var next: Screen? { place + 1 < Self.allCases.count ? Self.allCases[place + 1] : nil }
@@ -24,6 +24,7 @@ final class OnboardingNavigation {
         guard !progress.isComplete else { return nil }
         let navigation = OnboardingNavigation()
         navigation.screen = progress.screen
+        navigation.progress = progress
         navigation.record = { screen, exit in
             switch exit {
             case .skipped, .finished: progress.complete()
@@ -34,6 +35,12 @@ final class OnboardingNavigation {
         navigation.record?(navigation.screen, nil)
         return navigation
     }
+
+    private var progress: OnboardingProgressStore?
+    var resumesLaunch: Bool { progress != nil }
+    var folders: [URL] { progress?.folders ?? [] }
+
+    func saveFolders(_ folders: [URL]) { progress?.folders = folders }
 
     private var record: ((Screen, Exit?) -> Void)?
     private(set) var screen = Screen.welcome

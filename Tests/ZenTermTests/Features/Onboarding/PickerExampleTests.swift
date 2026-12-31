@@ -57,6 +57,18 @@ struct PickerExampleTests {
         #expect(sample.reports == ["New Workspace “zzzz”"])
     }
 
+    @Test func stagedAndClosedFoldersAppearOnceAndPreviewOpening() {
+        let local = Self.workspace(1, "Notes")
+        var remote = Self.workspace(2, "Docs")
+        remote.machine = "Lab"
+        let running = Self.workspace(3, "Pulse")
+        let sample = Sample(
+            .workspaces,
+            open: OpenWorkspaces([local, remote, running], opening: [WorkspaceID(raw: 1), WorkspaceID(raw: 2)]))
+        let offers = sample.offers().filter { $0.hasPrefix("Open ") || $0.hasPrefix("Switch to ") }
+        #expect(offers.sorted() == ["Open Docs", "Open Notes", "Switch to Pulse"])
+    }
+
     @Test func noOpenWindowListsHome() {
         #expect(Sample(.workspaces).offers() == ["New Workspace", "Add Workspace", "Switch to Home"])
     }

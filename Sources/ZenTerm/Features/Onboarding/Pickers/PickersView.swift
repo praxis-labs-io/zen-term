@@ -27,6 +27,7 @@ final class PickersView: NSView, ThemeReapplying {
         assemble()
         reapplyTheme()
         reapplyKeymap()
+        clearReceipt()
         NotificationCenter.default.addObserver(
             self, selector: #selector(reapplyKeymap), name: .configDidChange, object: nil)
     }
@@ -98,10 +99,13 @@ final class PickersView: NSView, ThemeReapplying {
     // The window behind setup can open after this does, and brings the person's workspaces with it.
     func refresh() {
         let open = open()
-        (picker as? RepoPickerOverlay)?.refreshOpen(open.list, elsewhere: [], current: open.current)
+        guard let sample = picker as? RepoPickerOverlay else { return }
+        if sample.refreshSample(open) { clearReceipt() }
     }
 
-    @objc private func clearReceipt() { receipt.stringValue = "" }
+    @objc private func clearReceipt() {
+        receipt.stringValue = selected == .workspaces && open().isLoading ? "Loading workspaces…" : ""
+    }
 
     private func clearQuery() {
         clearReceipt()

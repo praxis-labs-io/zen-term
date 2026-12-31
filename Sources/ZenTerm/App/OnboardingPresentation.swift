@@ -40,6 +40,8 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
     private let offers: AgentSetupOffer
     private let defaults: UserDefaults
     private let session: () -> WindowController?
+    private let workspaceSession: (Bool) -> OnboardingWorkspaceSession?
+    private let loadRemoteWorkspaces: (@escaping ([OnboardingWorkspaceSetup.Row]) -> Void) -> Void
     private let onDismiss: () -> Void
     private let recovery = Recovery<ShowcaseWindow>()
     private weak var coordinator: OnboardingCoordinator?
@@ -48,8 +50,12 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
 
     init(
         offers: AgentSetupOffer, defaults: UserDefaults, session: @escaping () -> WindowController?,
+        workspaceSession: @escaping (Bool) -> OnboardingWorkspaceSession?,
+        loadRemoteWorkspaces: @escaping (@escaping ([OnboardingWorkspaceSetup.Row]) -> Void) -> Void,
         onDismiss: @escaping () -> Void
     ) {
+        self.workspaceSession = workspaceSession
+        self.loadRemoteWorkspaces = loadRemoteWorkspaces
         self.onDismiss = onDismiss
         self.session = session
         self.defaults = defaults
@@ -107,9 +113,7 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
             guard let self, let showcase, window === showcase else { return }
             let coordinator = OnboardingCoordinator(
                 window: showcase, navigation: navigation, agentSetup: .live(offers: offers),
-                workspaces: { [session] in
-                    session().map { OpenWorkspaces($0.runningWorkspaces(), current: $0.activeWorkspaceID) } ?? .home
-                })
+                workspaceAccess: workspaceAccess(for: navigation, in: showcase))
             self.coordinator = coordinator
             coordinator.start(onDismiss: dismissed)
         }
@@ -118,7 +122,6 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
     func orderLaunchWindow(_ session: NSWindow) {
         guard let window else { return session.makeKeyAndOrderFront(nil) }
         window.fallbackWindow = session
-        coordinator?.workspacesDidChange()
         if window.isVisible {
             session.order(.below, relativeTo: window.windowNumber)
         } else {
@@ -126,9 +129,31 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
         }
     }
 
+    func workspacesDidChange() { coordinator?.workspacesDidChange() }
+
+    func refreshWorkspaceEntries() { coordinator?.refreshWorkspaceEntries() }
+
+    private func workspaceAccess(
+        for navigation: OnboardingNavigation, in showcase: ShowcaseWindow
+    ) -> OnboardingWorkspaceSetup.Access {
+        let launch = navigation.resumesLaunch
+        return OnboardingWorkspaceSetup.Access(
+            session: { [workspaceSession] in
+                workspaceSession(launch)?.snapshot ?? .init(isReady: false)
+            },
+            load: { ConfigLoader.loadWorkspaces(completion: $0) },
+            loadRemote: loadRemoteWorkspaces,
+            commit: { [workspaceSession, weak showcase] folders, existing, entries in
+                guard let showcase else { return false }
+                return workspaceSession(launch)?.open(
+                    folders, existing: existing, configured: entries, returningTo: showcase) ?? false
+            })
+    }
+
     private func recover() {
         if window?.isMiniaturized == true { window?.deminiaturize(nil) }
         window?.makeKeyAndOrderFront(nil)
+        refreshWorkspaceEntries()
     }
 
     func reopen(hasVisibleWindows: Bool) -> Bool {

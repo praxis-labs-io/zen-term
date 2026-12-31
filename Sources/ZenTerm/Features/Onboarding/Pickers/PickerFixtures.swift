@@ -17,17 +17,19 @@ enum PickerFixtures {
         _ open: @escaping () -> OpenWorkspaces, report: @escaping (String) -> Void, onCancel: @escaping () -> Void
     ) -> PaletteOverlay {
         let listed = open()
-        return RepoPickerOverlay(
-            entries: [], open: listed.list, current: listed.current, readsGit: false,
+        let picker = RepoPickerOverlay(
+            entries: [], open: listed.open, current: listed.current, readsGit: false,
             onChoose: { workspace, _ in report("Open \(workspace.title)") },
             onSwitch: { id in
-                guard let workspace = open().list.first(where: { $0.id == id }) else { return }
+                guard let workspace = open().open.first(where: { $0.id == id }) else { return }
                 report("Switch to \(WorkspacePickerList.title(of: workspace, branch: nil))")
             },
             onAddWorkspace: { report("Add Workspace") },
             onNewWorkspace: { name in report(name.map { "New Workspace “\($0)”" } ?? "New Workspace") },
-            onOpenOnMachine: { _, _ in report("New Workspace") },
+            onOpenOnMachine: { _, workspace in report(workspace.map { "Open \($0.title)" } ?? "New Workspace") },
             presentsSample: true, onDismiss: onCancel)
+        picker.refreshSample(listed)
+        return picker
     }
 
     private static func agents(report: @escaping (String) -> Void, onCancel: @escaping () -> Void) -> PaletteOverlay {

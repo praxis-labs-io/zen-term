@@ -181,6 +181,7 @@ final class ShowcaseWindow: NSWindow {
         {
             if let next = Self.nextStop(in: focusStops(), window: self, shift: shift) {
                 guard makeFirstResponder(next) else { return }
+                (next.enclosingScrollView as? FadingScrollView)?.reveal(next)
                 (next as? ShowcaseAction)?.showKeyboardFocus()
             }
             return
@@ -221,6 +222,11 @@ final class ShowcaseWindow: NSWindow {
         if let source, isVisible(source) { return source }
         if let fallback, isVisible(fallback) { return fallback }
         return nil
+    }
+
+    func returnFocus(to target: NSWindow) {
+        returnWindow = target
+        fallbackWindow = target
     }
 
     func closeWithoutRestoringFocus() {

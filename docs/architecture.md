@@ -2397,14 +2397,18 @@ reports none.
 - **The GUI launch owns onboarding, not session restoration.** `OnboardingNavigation` records the
   current screen by name on entry, and completion on Skip or finish. `OnboardingProgressStore`
   keeps the two under separate defaults keys, so a late step write never undoes completion. With
-  no name saved, it reads the number the first onboarding kept. Help brings an open tour
-  forward or starts a replay without that store.
+  no name saved, it reads the number the first onboarding kept. Folder choices are staged
+  in order in the launch store. Help brings an open tour forward or starts a replay without
+  that store. Finish and Skip wait for restoration, recheck the chosen local paths and reuse
+  open workspaces across windows. New workspaces use a matching configuration if it exists,
+  without writing one. Only the untouched launch Home can be retired.
   `OnboardingPresentation` orders its own `ShowcaseWindow` before the launch windows, which
   open behind it. The launch tour gives its final frame to the session it reveals before
   the dissolve. Help replay leaves session frames alone.
 - **Showcase owns window focus and the lifetime of each mounted screen.** The onboarding
   coordinator owns navigation and consent. The example pickers bind `PaletteOverlay` to fixtures.
-  They list the names of the open workspaces, and never act on a live workspace, shell or agent.
+  The workspace sample shares the setup list of open workspaces, closed configurations and
+  staged folders, deduplicated by machine and path. Samples never act on a live workspace, shell or agent.
   Input stays in the tour window. Unmounting cancels the screen's timers and observations. The
   welcome screen's stage outlives its own screen: it draws under the first step until its cards land
   on that step's two cards, which are the panels of its `BrandLanding`, or until that step unmounts.

@@ -23,7 +23,15 @@ final class OnboardingProgressStore {
         set { defaults.set(newValue.rawValue, forKey: Self.stepKey) }
     }
 
-    func complete() { defaults.set(true, forKey: Self.completeKey) }
+    var folders: [URL] {
+        get { (defaults.stringArray(forKey: "Onboarding.folders") ?? []).map { URL(fileURLWithPath: $0) } }
+        set { defaults.set(newValue.map(\.path), forKey: "Onboarding.folders") }
+    }
+
+    func complete() {
+        defaults.set(true, forKey: Self.completeKey)
+        defaults.removeObject(forKey: "Onboarding.folders")
+    }
 
     private var firstVersionStep: Int { defaults.integer(forKey: Self.firstVersionKey) }
 }

@@ -29,7 +29,7 @@ struct OnboardingTests {
         #expect(navigation.screen == .welcome)
         #expect(!navigation.send(.skip))
         #expect(!navigation.send(.back))
-        let steps: [OnboardingNavigation.Screen] = [.pickers, .agents, .ready]
+        let steps: [OnboardingNavigation.Screen] = [.workspaces, .pickers, .agents, .ready]
         for step in steps {
             #expect(navigation.send(.advance))
             #expect(navigation.screen == step)
@@ -42,19 +42,21 @@ struct OnboardingTests {
             #expect(navigation.direction == .backward)
         }
         #expect(!navigation.send(.back))
-        #expect(navigation.screen == .pickers)
+        #expect(navigation.screen == .workspaces)
     }
 
     @Test func backKeepsFocusUntilTheFirstStep() {
         let navigation = OnboardingNavigation()
-        for _ in 0..<3 {
+        for _ in 0..<OnboardingNavigation.Screen.ready.place {
             navigation.send(.advance)
             #expect(!navigation.prefersBackFocus)
         }
         navigation.send(.back)
         #expect(navigation.prefersBackFocus)
         navigation.send(.back)
-        #expect(navigation.screen == .pickers)
+        #expect(navigation.prefersBackFocus)
+        navigation.send(.back)
+        #expect(navigation.screen == .workspaces)
         #expect(!navigation.prefersBackFocus)
         navigation.send(.advance)
         #expect(!navigation.prefersBackFocus)
@@ -72,7 +74,7 @@ struct OnboardingTests {
         #expect(try action(.chord("\r", .command, keyCode: 36)) == nil)
         navigation.send(.advance)
         #expect(try action(.arrowLeft) == .back)
-        navigation.send(.advance)
+        for _ in navigation.screen.place..<OnboardingNavigation.Screen.ready.place { navigation.send(.advance) }
         #expect(try action(.returnKey) == .advance)
         #expect(try action(.arrowRight) == nil)
     }
@@ -88,7 +90,7 @@ struct OnboardingTests {
             case .ready:
                 navigation.send(.advance)
                 #expect(navigation.exit == .finished)
-            case .pickers, .agents:
+            case .workspaces, .pickers, .agents:
                 navigation.send(.skip)
                 #expect(navigation.exit == .skipped)
             }

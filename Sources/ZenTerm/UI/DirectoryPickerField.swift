@@ -6,7 +6,9 @@ final class DirectoryPickerField: NSView {
     var onPicked: ((URL) -> Void)?
 
     var presentPanel: (_ host: NSWindow?, _ start: URL, _ completion: @escaping (URL?) -> Void) -> Void =
-        { DirectoryPickerField.nativePanel(host: $0, start: $1, completion: $2) }
+        { host, start, completion in
+            FolderPanel.choose(in: host, from: start) { completion($0.first) }
+        }
 
     init(placeholder: String) {
         field = FieldBox(placeholder: placeholder)
@@ -69,20 +71,4 @@ final class DirectoryPickerField: NSView {
         return FileManager.default.homeDirectoryForCurrentUser
     }
 
-    private static func nativePanel(host: NSWindow?, start: URL, completion: @escaping (URL?) -> Void) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Choose"
-        panel.directoryURL = start
-        let handle: (NSApplication.ModalResponse) -> Void = { response in
-            completion(response == .OK ? panel.url : nil)
-        }
-        if let host {
-            panel.beginSheetModal(for: host, completionHandler: handle)
-        } else {
-            panel.begin(completionHandler: handle)
-        }
-    }
 }

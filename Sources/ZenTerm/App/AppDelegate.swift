@@ -23,6 +23,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let agentSetupOffer = AgentSetupOffer()
     private lazy var onboarding = OnboardingPresentation(
         offers: agentSetupOffer, defaults: .standard, session: { [weak self] in self?.controlTarget() },
+        workspaceSession: { [weak self] launch in self?.onboardingWorkspaceSession(launch: launch) },
+        loadRemoteWorkspaces: { [weak self] done in
+            let server = self?.terminalServer
+            OnboardingWorkspaceSession.loadRemote(among: server?.machines ?? [], through: server, then: done)
+        },
         onDismiss: { [weak self] in self?.onboardingClosed() })
     private lazy var retiredNotices = [
         RetiredSettingNotice(
@@ -614,6 +619,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     // owns the layout document.
     private var ownsServerTerminals = true
 
+    private func onboardingWorkspaceSession(launch: Bool) -> OnboardingWorkspaceSession {
+        let target = controlTarget() ?? windows.first
+        let untouched = freshLaunchWindow.flatMap { window -> WindowController? in
+            guard launch, !window.didTearDown, window.window.frame == freshLaunchFrame.untouchedFrame,
+                window.isUntouched
+            else { return nil }
+            return window
+        }
+        return OnboardingWorkspaceSession(
+            windows: windows, target: target, untouchedHome: untouched, isRestoring: isRestoringLayout)
+    }
+
     private func onboardingClosed() {
         guard !isQuitting else { return }
         guard let target = controlTarget() else {
@@ -630,7 +647,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func openLaunchWindows() {
         guard let server = terminalServer, ownsServerTerminals else {
-            newWindow(initialCWD: nil, atLaunch: true)
+            openFreshLaunchWindow()
             for notice in retiredNotices { notice.launchWindowsOpened() }
             reportBackendShadow()
             return
@@ -741,6 +758,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         newWindow(initialCWD: nil, atLaunch: true)
         freshLaunchWindow = windows.last
         freshLaunchFrame = LaunchWindowFrame(windows.last?.window.frame ?? .zero)
+        onboarding.workspacesDidChange()
     }
 
     // Runs after the orphans are placed, so a fresh window that took one stays.
@@ -804,6 +822,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func machinesChanged() {
         for window in windows { window.machinesChanged() }
+        onboarding.refreshWorkspaceEntries()
     }
 
     private func closePages(ofEnded parents: Set<String>) {
@@ -826,6 +845,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         sync.layoutChanged()
         pageParentCheck.run()
         orphanPlacer.placeAppeared()
+        onboarding.workspacesDidChange()
     }
 
     private func machineActions() -> MachineFormOverlay.Actions? {
@@ -899,6 +919,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         wc.onLayoutChanged = { [weak self] in
             self?.layoutSync?.layoutChanged()
             self?.menuBar?.refresh()
+            self?.onboarding.workspacesDidChange()
         }
         wc.isWorkspaceOpenInAnotherWindow = { [weak self, weak wc] path in
             self?.otherWindow(holding: path, asking: wc) != nil
@@ -929,6 +950,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         wc.onClosed = { [weak self, weak wc] in
             guard let self, let wc else { return }
             self.windows.removeAll { $0 === wc }
+            self.onboarding.workspacesDidChange()
             self.layoutSync?.layoutChanged()
             self.keepAwake.activityChanged()
             if self.windows.isEmpty, !self.isQuitting {
@@ -951,6 +973,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         } else {
             wc.window.makeKeyAndOrderFront(nil)
         }
+        onboarding.workspacesDidChange()
         if endsWindowless { configApplier.resurfaceConfigNotices() }
         for notice in retiredNotices { notice.windowOpened() }
         if let origin = endProgramsAskOnOpen {

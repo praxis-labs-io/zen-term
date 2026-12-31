@@ -28,7 +28,9 @@ struct OnboardingLaunchTests {
         #expect(OnboardingNavigation.begin(.launch, in: defaults)?.screen == .agents)
     }
 
-    @Test(arguments: [(-1, nil), (0, .welcome), (1, .pickers), (6, .pickers)] as [(Int, OnboardingNavigation.Screen?)])
+    @Test(
+        arguments: [(-1, nil), (0, .welcome), (1, .workspaces), (6, .workspaces)]
+            as [(Int, OnboardingNavigation.Screen?)])
     func theFirstOnboardingsProgressCarriesOver(saved: Int, expected: OnboardingNavigation.Screen?) throws {
         let defaults = try TemporaryDefaults.make()
         defaults.set(saved, forKey: "Onboarding.v1")
@@ -137,11 +139,32 @@ struct OnboardingLaunchTests {
         #expect(moved.replacementFrame == nil)
     }
 
-    @Test func replayStartsAtWelcomeAndLeavesProgressAndCompletionAlone() throws {
+    @Test func chosenFoldersResumeInOrderWithoutLeakingIntoReplay() throws {
         let defaults = try TemporaryDefaults.make()
         let launch = try #require(OnboardingNavigation.begin(.launch, in: defaults))
         launch.send(.advance)
+        let folders = [URL(fileURLWithPath: "/test/second"), URL(fileURLWithPath: "/test/first")]
+        launch.saveFolders(folders)
         launch.send(.advance)
+        launch.send(.back)
+        launch.send(.dismiss)
+
+        let replay = try #require(OnboardingNavigation.begin(.replay, in: defaults))
+        #expect(replay.folders.isEmpty)
+        replay.saveFolders([URL(fileURLWithPath: "/test/replay")])
+        replay.send(.dismiss)
+
+        let resumed = try #require(OnboardingNavigation.begin(.launch, in: defaults))
+        #expect(resumed.screen == .workspaces)
+        #expect(resumed.folders == folders)
+        resumed.send(.skip)
+        #expect(OnboardingNavigation.begin(.launch, in: defaults) == nil)
+    }
+
+    @Test func replayStartsAtWelcomeAndLeavesProgressAndCompletionAlone() throws {
+        let defaults = try TemporaryDefaults.make()
+        let launch = try #require(OnboardingNavigation.begin(.launch, in: defaults))
+        while launch.screen != .agents { launch.send(.advance) }
         launch.send(.dismiss)
         for completed in [false, true] {
             let replay = try #require(OnboardingNavigation.begin(.replay, in: defaults))
