@@ -15,7 +15,7 @@ use crate::machine_appearance::default_title;
 use gtk4::{gdk, glib, prelude::*};
 use std::{cell::RefCell, rc::Rc};
 use zenterm_core::{
-    commands::CommandId as C,
+    commands::{CommandId as C, RegistryCommand as R, RegistryCommand::Plain as P},
     keymap::{KeyAction, KeyChord, Keymap, Modifiers, SCRATCH_FLOAT_ID},
     theme::{ZEN_INK_NAME, ZEN_PAPER_NAME},
     tokens::{Border, Height, IconBadgeSize, Modal, Spacing, WindowMetrics},
@@ -178,64 +178,64 @@ impl Item {
 }
 
 // The Mac's `CommandCatalog` titles, grouped and ordered as its palette lists them.
-const CATALOG: &[(C, &str, Category)] = {
+const CATALOG: &[(R, &str, Category)] = {
     use Category::*;
     &[
         (
-            C::ToggleWorkspacePicker,
+            P(C::ToggleWorkspacePicker),
             "Open Workspace Picker",
             Workspaces,
         ),
-        (C::NewWorkspace, "New Workspace", Workspaces),
-        (C::PrevWorkspace, "Previous Workspace", Workspaces),
-        (C::NextWorkspace, "Next Workspace", Workspaces),
-        (C::PrevMachine, "Previous Machine", Workspaces),
-        (C::NextMachine, "Next Machine", Workspaces),
-        (C::SelectMachine, "Select Machine", Workspaces),
-        (C::SelectWorkspace, "Select Workspace", Workspaces),
-        (C::RenameWorkspace, "Rename Workspace", Workspaces),
-        (C::NextWaitingAgent, "Jump to Waiting Agent", Workspaces),
-        (C::ToggleAgentPicker, "Open Agent Picker", Workspaces),
-        (C::CloseWorkspace, "Close Workspace", Workspaces),
-        (C::NewTab, "New Tab", Tabs),
-        (C::PrevTab, "Previous Tab", Tabs),
-        (C::NextTab, "Next Tab", Tabs),
-        (C::SelectTab, "Select Tab", Tabs),
-        (C::MoveTabLeft, "Move Tab Left", Tabs),
-        (C::MoveTabRight, "Move Tab Right", Tabs),
-        (C::RenameTab, "Rename Tab", Tabs),
-        (C::ToggleBottomDrawer, "Toggle Bottom Drawer", Tabs),
-        (C::ToggleRightDrawer, "Toggle Right Drawer", Tabs),
-        (C::CloseTab, "Close Tab", Tabs),
-        (C::SplitHorizontal, "Split Horizontally", Panes),
-        (C::SplitVertical, "Split Vertically", Panes),
-        (C::SplitBestFit, "Split Best Fit", Panes),
-        (C::NavLeft, "Focus Pane Left", Panes),
-        (C::NavDown, "Focus Pane Down", Panes),
-        (C::NavUp, "Focus Pane Up", Panes),
-        (C::NavRight, "Focus Pane Right", Panes),
-        (C::PrevPane, "Focus Previous Pane", Panes),
-        (C::NextPane, "Focus Next Pane", Panes),
-        (C::ResizeLeft, "Resize Pane Left", Panes),
-        (C::ResizeDown, "Resize Pane Down", Panes),
-        (C::ResizeUp, "Resize Pane Up", Panes),
-        (C::ResizeRight, "Resize Pane Right", Panes),
-        (C::MovePaneLeft, "Move Pane Left", Panes),
-        (C::MovePaneRight, "Move Pane Right", Panes),
-        (C::MovePaneUp, "Move Pane Up", Panes),
-        (C::MovePaneDown, "Move Pane Down", Panes),
-        (C::FlipVertical, "Flip Vertical", Panes),
-        (C::FlipHorizontal, "Flip Horizontal", Panes),
-        (C::EqualizePanes, "Equalize Panes", Panes),
-        (C::EqualizeAllPanes, "Equalize All Panes", Panes),
-        (C::ToggleFocusMode, "Focus Mode", Panes),
-        (C::ClosePane, "Close Pane", Panes),
-        (C::ToggleToolFloat, "Scratch", Tools),
-        (C::FillScreen, "Fill Screen", Window),
-        (C::ToggleSidebar, "Toggle Sidebar", Window),
-        (C::FocusSidebar, "Focus Sidebar", Window),
-        (C::CloseWindow, "Close Window", Window),
-        (C::ReloadConfig, "Reload Config", App),
+        (P(C::NewWorkspace), "New Workspace", Workspaces),
+        (P(C::PrevWorkspace), "Previous Workspace", Workspaces),
+        (P(C::NextWorkspace), "Next Workspace", Workspaces),
+        (P(C::PrevMachine), "Previous Machine", Workspaces),
+        (P(C::NextMachine), "Next Machine", Workspaces),
+        (R::SelectMachine, "Select Machine", Workspaces),
+        (R::SelectWorkspace, "Select Workspace", Workspaces),
+        (P(C::RenameWorkspace), "Rename Workspace", Workspaces),
+        (P(C::NextWaitingAgent), "Jump to Waiting Agent", Workspaces),
+        (P(C::ToggleAgentPicker), "Open Agent Picker", Workspaces),
+        (P(C::CloseWorkspace), "Close Workspace", Workspaces),
+        (P(C::NewTab), "New Tab", Tabs),
+        (P(C::PrevTab), "Previous Tab", Tabs),
+        (P(C::NextTab), "Next Tab", Tabs),
+        (R::SelectTab, "Select Tab", Tabs),
+        (P(C::MoveTabLeft), "Move Tab Left", Tabs),
+        (P(C::MoveTabRight), "Move Tab Right", Tabs),
+        (P(C::RenameTab), "Rename Tab", Tabs),
+        (P(C::ToggleBottomDrawer), "Toggle Bottom Drawer", Tabs),
+        (P(C::ToggleRightDrawer), "Toggle Right Drawer", Tabs),
+        (P(C::CloseTab), "Close Tab", Tabs),
+        (P(C::SplitHorizontal), "Split Horizontally", Panes),
+        (P(C::SplitVertical), "Split Vertically", Panes),
+        (P(C::SplitBestFit), "Split Best Fit", Panes),
+        (P(C::NavLeft), "Focus Pane Left", Panes),
+        (P(C::NavDown), "Focus Pane Down", Panes),
+        (P(C::NavUp), "Focus Pane Up", Panes),
+        (P(C::NavRight), "Focus Pane Right", Panes),
+        (P(C::PrevPane), "Focus Previous Pane", Panes),
+        (P(C::NextPane), "Focus Next Pane", Panes),
+        (P(C::ResizeLeft), "Resize Pane Left", Panes),
+        (P(C::ResizeDown), "Resize Pane Down", Panes),
+        (P(C::ResizeUp), "Resize Pane Up", Panes),
+        (P(C::ResizeRight), "Resize Pane Right", Panes),
+        (P(C::MovePaneLeft), "Move Pane Left", Panes),
+        (P(C::MovePaneRight), "Move Pane Right", Panes),
+        (P(C::MovePaneUp), "Move Pane Up", Panes),
+        (P(C::MovePaneDown), "Move Pane Down", Panes),
+        (P(C::FlipVertical), "Flip Vertical", Panes),
+        (P(C::FlipHorizontal), "Flip Horizontal", Panes),
+        (P(C::EqualizePanes), "Equalize Panes", Panes),
+        (P(C::EqualizeAllPanes), "Equalize All Panes", Panes),
+        (P(C::ToggleFocusMode), "Focus Mode", Panes),
+        (P(C::ClosePane), "Close Pane", Panes),
+        (R::ToggleToolFloat, "Scratch", Tools),
+        (P(C::FillScreen), "Fill Screen", Window),
+        (P(C::ToggleSidebar), "Toggle Sidebar", Window),
+        (P(C::FocusSidebar), "Focus Sidebar", Window),
+        (P(C::CloseWindow), "Close Window", Window),
+        (P(C::ReloadConfig), "Reload Config", App),
     ]
 };
 
@@ -337,24 +337,24 @@ pub fn commands(shell: &Shell) -> Vec<Item> {
             (1..=count).map(move |n| (format!("{title} {n}"), action(n)))
         };
         let actions: Vec<(String, KeyAction)> = match cmd {
-            C::SelectTab => numbered(tabs, KeyAction::SelectTab).collect(),
-            C::SelectWorkspace => numbered(spaces, KeyAction::SelectWorkspace).collect(),
-            C::SelectMachine => (0..machines)
+            R::SelectTab => numbered(tabs, KeyAction::SelectTab).collect(),
+            R::SelectWorkspace => numbered(spaces, KeyAction::SelectWorkspace).collect(),
+            R::SelectMachine => (0..machines)
                 .map(|n| match n {
                     0 => ("Show All Machines".into(), KeyAction::SelectMachine(0)),
                     n => (format!("{title} {n}"), KeyAction::SelectMachine(n)),
                 })
                 .collect(),
-            C::ToggleToolFloat => vec![(
+            R::ToggleToolFloat => vec![(
                 title.into(),
                 KeyAction::ToggleFloat(SCRATCH_FLOAT_ID.into()),
             )],
-            _ => vec![(title.into(), KeyAction::Command(cmd))],
+            P(cmd) => vec![(title.into(), KeyAction::Command(cmd))],
+            R::PaletteOnly(_) => vec![],
         };
-        for (title, action) in actions {
-            items.push(command(keymap, title, category, action))
-        }
-        if cmd == C::ToggleToolFloat {
+        let row = |(title, action)| command(keymap, title, category, action);
+        items.extend(actions.into_iter().map(row));
+        if cmd == R::ToggleToolFloat {
             for keyed in &shell.config.floats {
                 let float = &keyed.float;
                 let action = KeyAction::ToggleFloat(float.id.clone());
@@ -1254,20 +1254,22 @@ mod tests {
         s.dispatch(KeyAction::Command(C::NewTab), rect());
         s.dispatch(KeyAction::Command(C::NewWorkspace), rect());
         let items = commands(&s);
-        let mut listed: Vec<C> = items
+        let mut listed: Vec<R> = items
             .iter()
             .filter_map(|item| match &item.target {
-                Target::Action(action) => action.command_id(),
+                Target::Action(action) => action.registry_command(),
                 _ => None,
             })
             .collect();
         listed.dedup();
-        let mut shipped: Vec<C> = C::ALL
+        let mut shipped: Vec<R> = R::ALL
             .iter()
             .copied()
-            .filter(|c| c.linux_parity() == LinuxParity::Shipped && *c != C::ToggleCommandPalette)
+            .filter(|c| {
+                c.linux_parity() == LinuxParity::Shipped && *c != P(C::ToggleCommandPalette)
+            })
             .collect();
-        shipped.push(C::ToggleToolFloat);
+        shipped.push(R::ToggleToolFloat);
         for cmd in &shipped {
             assert!(listed.contains(cmd), "{cmd:?} is not listed");
         }

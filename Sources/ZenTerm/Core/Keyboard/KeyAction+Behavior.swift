@@ -29,9 +29,7 @@ extension KeyAction {
                 .moveWorkspaceUp, .moveWorkspaceDown, .nextWaitingAgent, .toggleAgentPicker,
                 .keepAwake, .keepAwakeOff, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour, .keepAwakeDisplay,
                 .newPageTab, .newPageLeft, .newPageRight, .newPageUp, .newPageDown, .clearPageHistory, .editAddress,
-                .dockFloat,
-                .selectTab, .selectWorkspace, .selectMachine, .toggleToolFloat, .openPage, .editToolFloat,
-                .setFavorite, .addMachine, .machineReconnect, .machineLogIn, .machineUpdate:
+                .dockFloat:
                 return false
             }
         }
@@ -91,9 +89,7 @@ extension KeyAction {
                 .nextWaitingAgent, .newPageTab, .newPageLeft, .newPageRight, .newPageUp, .newPageDown, .dockFloat:
                 return .runs
             case .editAddress, .clearPageHistory, .createWorktree, .removeWorktree, .reloadConfig, .checkForUpdates,
-                .keepAwake, .keepAwakeOff, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour, .keepAwakeDisplay,
-                .selectTab, .selectWorkspace, .selectMachine, .toggleToolFloat, .openPage, .editToolFloat,
-                .setFavorite, .addMachine, .machineReconnect, .machineLogIn, .machineUpdate:
+                .keepAwake, .keepAwakeOff, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour, .keepAwakeDisplay:
                 return .ignored
             }
         }

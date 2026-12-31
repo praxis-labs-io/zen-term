@@ -1,10 +1,10 @@
 //! The actions a chord runs, read by both apps, and Linux's chords, default layer and `keybind` rebinding.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, ops::RangeInclusive};
 
 use crate::{
     characters::starts_with,
-    commands::{CommandId, CommandSurfaces},
+    commands::{CommandId, CommandSurfaces, RegistryCommand},
 };
 
 /// The modifiers a chord holds. Linux has no Command key; `cmd` in a config reads as Super.
@@ -138,8 +138,6 @@ fn is_function_key(key: &str) -> bool {
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum KeyAction {
-    /// A command with no parameter. `parse` never builds one for an indexed or float command, or for one only the
-    /// palette lists.
     Command(CommandId),
     SelectTab(u8),
     SelectWorkspace(u8),
@@ -155,11 +153,19 @@ pub const SCRATCH_FLOAT_ID: &str = "scratch";
 const COPY_TOKEN: &str = "copy_to_clipboard";
 const PASTE_TOKEN: &str = "paste_from_clipboard";
 
-type IndexedAction = fn(u8) -> KeyAction;
-const INDEXED: [(CommandId, IndexedAction); 3] = [
-    (CommandId::SelectTab, KeyAction::SelectTab),
-    (CommandId::SelectWorkspace, KeyAction::SelectWorkspace),
-    (CommandId::SelectMachine, KeyAction::SelectMachine),
+type NumberedAction = fn(u8) -> KeyAction;
+const NUMBERED: [(RegistryCommand, NumberedAction, RangeInclusive<u8>); 3] = [
+    (RegistryCommand::SelectTab, KeyAction::SelectTab, 1..=9),
+    (
+        RegistryCommand::SelectWorkspace,
+        KeyAction::SelectWorkspace,
+        1..=9,
+    ),
+    (
+        RegistryCommand::SelectMachine,
+        KeyAction::SelectMachine,
+        0..=9,
+    ),
 ];
 
 impl KeyAction {
@@ -175,13 +181,26 @@ impl KeyAction {
             _ => command_action(token),
         }
     }
+
+    /// The registry entry this runs; nil for the clipboard actions, which the terminal owns.
+    pub fn registry_command(&self) -> Option<RegistryCommand> {
+        match self {
+            Self::Command(id) => Some(RegistryCommand::Plain(*id)),
+            Self::SelectTab(_) => Some(RegistryCommand::SelectTab),
+            Self::SelectWorkspace(_) => Some(RegistryCommand::SelectWorkspace),
+            Self::SelectMachine(_) => Some(RegistryCommand::SelectMachine),
+            Self::ToggleFloat(_) => Some(RegistryCommand::ToggleToolFloat),
+            Self::CopyToClipboard | Self::PasteFromClipboard => None,
+        }
+    }
 }
 
 #[cfg_attr(feature = "ffi", uniffi::export)]
 impl KeyAction {
     /// The canonical token, which `parse` reads back.
     pub fn token(&self) -> String {
-        let prefix = self.command_id().and_then(CommandId::token_prefix);
+        let entry = self.registry_command();
+        let prefix = entry.and_then(RegistryCommand::token_prefix);
         let prefix = prefix.unwrap_or_default();
         match self {
             Self::Command(id) => id.action_token().to_string(),
@@ -194,30 +213,20 @@ impl KeyAction {
         }
     }
 
-    /// The registry command this runs; nil for the clipboard actions, which the terminal owns.
-    pub fn command_id(&self) -> Option<CommandId> {
-        match self {
-            Self::Command(id) => Some(*id),
-            Self::SelectTab(_) => Some(CommandId::SelectTab),
-            Self::SelectWorkspace(_) => Some(CommandId::SelectWorkspace),
-            Self::SelectMachine(_) => Some(CommandId::SelectMachine),
-            Self::ToggleFloat(_) => Some(CommandId::ToggleToolFloat),
-            Self::CopyToClipboard | Self::PasteFromClipboard => None,
-        }
-    }
-
     /// Where the action appears. Settings lists Scratch and no other float, whose shortcut is its own `key:`.
     pub fn surfaces(&self) -> CommandSurfaces {
-        let command = self.command_id().map(CommandId::surfaces);
-        let mut surfaces = command.unwrap_or(CommandSurfaces {
-            settings: false,
-            palette: false,
-            zen: false,
-        });
-        if let Self::ToggleFloat(id) = self {
-            surfaces.settings &= id == SCRATCH_FLOAT_ID;
+        let (settings, palette, zen) = match self {
+            Self::Command(id) => return id.surfaces(),
+            Self::SelectTab(_) | Self::SelectWorkspace(_) => (true, true, true),
+            Self::SelectMachine(_) => (true, false, true),
+            Self::ToggleFloat(id) => (id == SCRATCH_FLOAT_ID, true, true),
+            Self::CopyToClipboard | Self::PasteFromClipboard => (false, false, false),
+        };
+        CommandSurfaces {
+            settings,
+            palette,
+            zen,
         }
-        surfaces
     }
 }
 
@@ -225,43 +234,43 @@ impl KeyAction {
 /// palette lists.
 #[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn command_action(token: &str) -> Option<KeyAction> {
-    if let Some(id) = CommandId::from_plain_token(token) {
-        return id.surfaces().zen.then_some(KeyAction::Command(id));
+    if let Some(id) = CommandId::from_token(token) {
+        return Some(KeyAction::Command(id));
     }
-    let after_prefix = |id: CommandId| {
-        let prefix = id.token_prefix()?;
+    let after_prefix = |entry: RegistryCommand| {
+        let prefix = entry.token_prefix()?;
         starts_with(token, prefix).then(|| &token[prefix.len()..])
     };
-    if let Some(float) = after_prefix(CommandId::ToggleToolFloat) {
+    if let Some(float) = after_prefix(RegistryCommand::ToggleToolFloat) {
         return (!float.is_empty()).then(|| KeyAction::ToggleFloat(float.to_string()));
     }
-    INDEXED.iter().find_map(|&(id, action)| {
-        let number: i64 = after_prefix(id)?.parse().ok()?;
+    NUMBERED.iter().find_map(|(entry, action, numbers)| {
+        let number: i64 = after_prefix(*entry)?.parse().ok()?;
         let number = u8::try_from(number).ok()?;
-        id.numbers()?.contains(&number).then(|| action(number))
+        numbers.contains(&number).then(|| action(number))
     })
 }
 
-/// Every action `command_action` reads, in registry order: one for each number an indexed command takes, and one for
+/// Every action `command_action` reads, in registry order: one for each number a numbered command takes, and one for
 /// each float in `float_ids`.
 #[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn command_actions(float_ids: Vec<String>) -> Vec<KeyAction> {
-    let actions = |&id: &CommandId| match id {
-        CommandId::ToggleToolFloat => float_ids
-            .iter()
-            .cloned()
-            .map(KeyAction::ToggleFloat)
-            .collect(),
-        _ => match INDEXED.iter().find(|(indexed, _)| *indexed == id) {
-            Some((_, action)) => id.numbers().into_iter().flatten().map(action).collect(),
-            None => vec![KeyAction::Command(id)],
-        },
-    };
-    CommandId::ALL
-        .iter()
-        .filter(|id| id.surfaces().zen)
-        .flat_map(actions)
-        .collect()
+    let mut actions = Vec::new();
+    for entry in RegistryCommand::ALL {
+        match entry {
+            RegistryCommand::Plain(id) => actions.push(KeyAction::Command(*id)),
+            RegistryCommand::ToggleToolFloat => {
+                actions.extend(float_ids.iter().cloned().map(KeyAction::ToggleFloat))
+            }
+            _ => {
+                let numbered = NUMBERED.iter().find(|(numbered, ..)| numbered == entry);
+                if let Some((_, action, numbers)) = numbered {
+                    actions.extend(numbers.clone().map(action))
+                }
+            }
+        }
+    }
+    actions
 }
 
 /// One `keybind = <action>=<chord>` line, or `<action>=none` / `<action>=unbind`.
@@ -657,7 +666,7 @@ mod tests {
             assert_eq!(command_action(token), None);
             assert_eq!(KeyAction::parse(token), Some(clipboard.clone()));
             assert_eq!(clipboard.token(), token);
-            assert_eq!(clipboard.command_id(), None);
+            assert_eq!(clipboard.registry_command(), None);
         }
     }
 
@@ -681,9 +690,13 @@ mod tests {
         ] {
             assert!(tokens.contains(token), "{token}");
         }
-        let listed: Vec<CommandId> = actions.iter().filter_map(KeyAction::command_id).collect();
-        for id in CommandId::ALL {
-            assert_eq!(listed.contains(id), id.surfaces().zen, "{id:?}");
+        let listed: Vec<_> = actions
+            .iter()
+            .filter_map(KeyAction::registry_command)
+            .collect();
+        for entry in RegistryCommand::ALL {
+            let palette_only = matches!(entry, RegistryCommand::PaletteOnly(_));
+            assert_eq!(listed.contains(entry), !palette_only, "{entry:?}");
         }
     }
 

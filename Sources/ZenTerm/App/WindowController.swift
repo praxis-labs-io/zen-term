@@ -1675,9 +1675,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             Log.info("close workspace", category: .workspace)
             requestCloseWorkspace(activeWorkspace)
         case .newWorkspace: workspacesCoordinator.newWorkspace()
-        case .selectTab, .selectWorkspace, .selectMachine, .toggleToolFloat, .openPage, .editToolFloat, .setFavorite,
-            .addMachine, .machineReconnect, .machineLogIn, .machineUpdate:
-            break
         }
     }
 

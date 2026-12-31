@@ -459,18 +459,22 @@ fn layout_merges_independent_edits_and_refuses_to_overwrite_damage() {
 
 #[test]
 fn every_shipped_command_runs_in_the_chrome() {
-    use zenterm_core::commands::LinuxParity;
-    for &cmd in C::ALL {
+    use zenterm_core::commands::{LinuxParity, RegistryCommand as R};
+    for &cmd in R::ALL {
         let action = match cmd {
-            C::SelectTab => Action::SelectTab(1),
-            C::SelectWorkspace => Action::SelectWorkspace(1),
-            C::SelectMachine => Action::SelectMachine(1),
-            _ => Action::Command(cmd),
+            R::SelectTab => Action::SelectTab(1),
+            R::SelectWorkspace => Action::SelectWorkspace(1),
+            R::SelectMachine => Action::SelectMachine(1),
+            R::Plain(cmd) => Action::Command(cmd),
+            R::ToggleToolFloat | R::PaletteOnly(_) => {
+                assert_ne!(cmd.linux_parity(), LinuxParity::Shipped, "{cmd:?}");
+                continue;
+            }
         };
         let handled = !matches!(shell().dispatch(action, rect()), Effect::Host(_));
         assert_eq!(
             cmd.linux_parity() == LinuxParity::Shipped,
-            handled && cmd != C::NewWindow,
+            handled && cmd != R::Plain(C::NewWindow),
             "{cmd:?}"
         );
     }
