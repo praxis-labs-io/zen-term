@@ -946,7 +946,23 @@ this machine's server gives it, `<that Mac's name>/t1`, or `<that server's id>/t
 taken here as it connected, which `zen pane send`, `read`, `get` and `wait` reach, and only
 those verbs naming it fetch it from that Mac. It reads this machine's server alone, with or
 without an app, unless `--socket` names one, and fails with exit 1 outside a pane.
-The session hooks `zen setup` installs print it, gated on `$HC_TERMINAL_ID`.
+The session hooks `zen setup` installs print it, gated on `$HC_TERMINAL_ID`. When `pane get` has a
+`last_typed` for the pane, the first line also names that machine and how long ago, rounded down
+to whole minutes, hours or days. For a machine with no name it says so, and to ask which it is.
+`zen context --agent claude --hook-input` reads Claude Code's SessionStart input from stdin and remembers,
+under its `session_id`, the server id of the machine the person last typed from, or this machine's
+when nobody has. Each session has its own file under the user's cache folder, `ZenTerm/told-machines`,
+and the 64 used last stay.
+`zen context --agent claude --prompt-hook` is the UserPromptSubmit hook. It reads `terminal.get`
+for `$HC_TERMINAL_ID` straight from `$HC_TERMINAL_SOCKET`, a plain call that never starts a server,
+and prints one line when `last_typed.machine` differs from the session's record:
+``The person now types from the machine `air`, not `desk`. Open pages and give steps for `air`.``
+For a machine this server has not added, it says the person types from a machine zen has no name
+for, and to ask which it is. It then records the new machine. It prints nothing and records it when the session has no record,
+and prints nothing and keeps the record when the server is too old to report `last_typed`, a relay
+names no machine, or a call fails. `server.status` and `machine.list` name the machines only on a
+change, and every call shares one 1 second deadline. It always exits 0. A `send`, `keys` or
+`zen pane send` never sets `last_typed`, so a prompt another pane sent never reads as a switch.
 It ends with how that agent should run a wait, and without `--agent`, how any agent should. Pi's plain text is for
 the extension and skill earlier builds installed, and leaves that out, since that skill has it. `zen context --agent pi --native` is for an extension that adds
 `zen guide skill` itself: it carries addresses and Pi's facts, with no names and no step to load the skill.
@@ -962,8 +978,8 @@ JSON: `{"injectSteps":[{"systemMessage":{"systemMessage":"..."}}]}`. It reads th
 stdin and prints nothing when `rootConversationId` differs from `conversationId`, a built-in subagent.
 Input without both ids gets the message.
 `zen setup claude`, `zen setup pi`, and `zen setup agy` install zen's integration for
-their agent: the `zen` and `zen-learn` skills and a session hook, or for Pi an extension alone, which adds `/zen-learn`
-as a command. Each takes `--remove`. Use `--keep-edits` to install
+their agent: the `zen` and `zen-learn` skills and a session hook, for Claude Code also a prompt hook, or for Pi an
+extension alone, which adds `/zen-learn` as a command. Each takes `--remove`. Use `--keep-edits` to install
 missing or outdated integrations. The command reports why it skipped an edited,
 newer, or current integration and exits successfully. Without it, the command replaces
 an unedited copy from any build. `zen setup pi` removes an untouched `skills/zen/SKILL.md` that an earlier build
@@ -1083,6 +1099,10 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   `view` names, and each pane the view shows keeps the app's facts, with `process`, `name`,
   `parent` and `parent_address` from the server, as `zen list` does. Such a pane also
   carries `canvas`, its tab's `size`.
+  A terminal pane a person has typed into carries `last_typed`: `{"machine": "air", "seconds_ago": 41}`,
+  from the server's `last_typed`. `machine` is this server's own name for its machine, or the name it
+  added the machine under, and absent for a machine this server has not added. `last_typed` is
+  absent when nobody typed there and when the server is too old to say.
 - `zen pane read` sends `terminal.read`: the rows the server's screen shows, or with `--lines`
   the last that many lines of the screen and the history above it. When `how` says a full-screen
   program is showing, only rows with text count, and the blank rows between them still print.

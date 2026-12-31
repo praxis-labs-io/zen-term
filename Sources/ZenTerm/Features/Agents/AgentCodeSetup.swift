@@ -32,7 +32,7 @@ enum AgentCodeSetup {
             return "Installed by a newer ZenTerm"
         }
         switch agent {
-        case .claude: return "Skills and session hook in \(folder)"
+        case .claude: return "Skills and two hooks in \(folder)"
         case .pi:
             return state == .conflict
                 ? "Move skills/zen/SKILL.md out of \(folder)" : "Extension in \(folder)"

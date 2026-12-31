@@ -1027,10 +1027,11 @@ connected and no keyboard focus or open row menu in the sidebar.
   `ManagedAgent` (`claude`, `pi`, `agy`) by owned files, edit policy
   and optional JSON hook registration (`HookRegistration`). Each integration tracks
   ownership with shipped SHA-256 digests (`shipped-digests.txt`) and a build stamp so auto-updates
-  never overwrite local edits or downgrade a newer build. A file added to an integration after it first shipped sets
-  `ManagedAgent.OwnedFile.skillMention`, a phrase the zen skill gained in the same build. An install that lacks the file
-  and whose skill lacks the phrase predates it and reads as outdated. With the phrase, the user removed the file, so it
-  reads as edited. Claude's stamp leaves such a file out, so an older build still recognizes the install. Pi's setup also removes the skill earlier builds
+  never overwrite local edits or downgrade a newer build. An install that lacks a file added since reads as outdated, and
+  one whose file the user removed reads as edited. For a hook, its missing settings entry tells them apart. For a skill,
+  `ManagedAgent.OwnedFile.skillMention` does: a phrase the zen skill gained in the same build, which an older install's
+  skill lacks. Claude's stamp leaves added files out, so an older build still recognizes the install. Pi's setup also
+  removes the skill earlier builds
   installed (`ManagedAgent.retiredSkillPath`), once the extension and stamp are in place and only when its digest
   shipped. It keeps an edited or linked one, which reads as `.conflict` beside a current extension.
   `AgentCodeSetup`, `AgentSetupOffer`,

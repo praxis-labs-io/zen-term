@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -9,8 +9,9 @@ import { fileURLToPath } from 'node:url';
 const root = mkdtempSync(join(tmpdir(), 'zen-claude-hook-'));
 after(() => rmSync(root, { recursive: true, force: true }));
 const hook = fileURLToPath(new URL('../../Sources/AgentSetup/Claude/zenterm-context.sh', import.meta.url));
+const promptHook = fileURLToPath(new URL('../../Sources/AgentSetup/Claude/zenterm-prompt.sh', import.meta.url));
 
-function stubZen(context) {
+function stubZen(context, args = 'context --agent claude --hook-input') {
   const dir = mkdtempSync(join(root, 'stub-'));
   const bin = join(dir, 'bin');
   mkdirSync(bin);
@@ -20,15 +21,16 @@ function stubZen(context) {
   const zen = join(bin, 'zen');
   writeFileSync(
     zen,
-    `#!/bin/bash\ncase "$*" in\n  "context --agent claude") ${answer} ;;\n  *) exit 1 ;;\nesac\n`,
+    `#!/bin/bash\ncase "$*" in\n  "${args}") cat >"${dir}/stdin"; ${answer} ;;\n  *) exit 1 ;;\nesac\n`,
   );
   chmodSync(zen, 0o755);
-  return { PATH: `${bin}:/usr/bin:/bin` };
+  return { PATH: `${bin}:/usr/bin:/bin`, stdinFile: join(dir, 'stdin') };
 }
 
-function runHook(env, start = 'startup') {
-  const result = spawnSync('/bin/bash', [hook], {
-    env,
+function runHook(env, start = 'startup', script = hook) {
+  const { stdinFile, ...environment } = env;
+  const result = spawnSync('/bin/bash', [script], {
+    env: environment,
     input: JSON.stringify({ session_id: 's1', source: start }),
     encoding: 'utf8',
   });
@@ -56,4 +58,41 @@ test('hook says nothing when zen has no context', () => {
   const { status, stdout } = runHook(env);
   assert.equal(status, 0);
   assert.equal(stdout, '');
+});
+
+test('hook passes zen the hook input, which names the session', () => {
+  const env = { ...stubZen('This session runs in ZenTerm pane t7.'), HC_TERMINAL_ID: 't7' };
+  runHook(env);
+  assert.equal(JSON.parse(readFileSync(env.stdinFile, 'utf8')).session_id, 's1');
+});
+
+test('hook falls back to a zen older than --hook-input, still passing it the hook input', () => {
+  const env = { ...stubZen('This session runs in ZenTerm pane t7.', 'context --agent claude'), HC_TERMINAL_ID: 't7' };
+  const { status, stdout } = runHook(env);
+  assert.equal(status, 0);
+  assert.equal(stdout, 'This session runs in ZenTerm pane t7.\n');
+  assert.equal(JSON.parse(readFileSync(env.stdinFile, 'utf8')).session_id, 's1');
+});
+
+const promptArgs = 'context --agent claude --prompt-hook';
+
+test('prompt hook prints the line zen gives', () => {
+  const env = { ...stubZen('The person now types from the machine `air`.', promptArgs), HC_TERMINAL_ID: 't7' };
+  const { status, stdout } = runHook(env, 'startup', promptHook);
+  assert.equal(status, 0);
+  assert.equal(stdout, 'The person now types from the machine `air`.\n');
+  assert.equal(JSON.parse(readFileSync(env.stdinFile, 'utf8')).session_id, 's1');
+});
+
+test('prompt hook prints nothing when zen prints nothing, fails or is missing, or outside a pane', () => {
+  for (const env of [
+    { ...stubZen('', promptArgs), HC_TERMINAL_ID: 't7' },
+    { ...stubZen(null, promptArgs), HC_TERMINAL_ID: 't7' },
+    { PATH: '/usr/bin:/bin', HC_TERMINAL_ID: 't7' },
+    stubZen('The person now types from the machine `air`.', promptArgs),
+  ]) {
+    const { status, stdout } = runHook(env, 'startup', promptHook);
+    assert.equal(status, 0);
+    assert.equal(stdout, '');
+  }
 });

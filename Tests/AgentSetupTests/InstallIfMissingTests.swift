@@ -6,9 +6,9 @@ final class InstallIfMissingTests: XCTestCase {
     private let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
         .appendingPathComponent("zt-missing-\(UUID().uuidString)")
     private let files = BundledAgentFiles(
-        ["skill v2\n", "hook v2\n", "lesson\n"].map { Data($0.utf8) },
+        ["skill v2\n", "hook v2\n", "prompt v2\n", "lesson\n"].map { Data($0.utf8) },
         shippedDigests: Set(
-            ["skill v1\n", "hook v1\n"].map { BundledAgentFiles.digest(of: Data($0.utf8)) }), build: 20)
+            ["skill v1\n", "hook v1\n", "prompt v1\n"].map { BundledAgentFiles.digest(of: Data($0.utf8)) }), build: 20)
 
     private var setup: AgentSetup { setup(with: files) }
     private var skillURL: URL { root.appendingPathComponent("skills/zen/SKILL.md") }
@@ -62,8 +62,8 @@ final class InstallIfMissingTests: XCTestCase {
         XCTAssertEqual(try setup.installIfMissing(), .current)
         XCTAssertFalse(FileManager.default.fileExists(atPath: stamp.path))
         XCTAssertEqual(try setup.installIfMissing(resuming: true), .current)
-        let version = BundledAgentFiles.version(of: Array(files.contents.prefix(2)))
-        XCTAssertEqual(try String(contentsOf: stamp, encoding: .utf8), "20 \(version)\n")
+        let olderBuildsOwn = BundledAgentFiles.version(of: Array(files.contents.prefix(2)))
+        XCTAssertEqual(try String(contentsOf: stamp, encoding: .utf8), "20 \(olderBuildsOwn)\n")
     }
 
     func test_leavesAnEditedFileInAnUnfinishedInstall() throws {
@@ -74,8 +74,10 @@ final class InstallIfMissingTests: XCTestCase {
     }
 
     func test_leavesEveryExistingSetupAsItIs() throws {
-        let older = BundledAgentFiles(["skill v1\n", "hook v1\n", "lesson\n"].map { Data($0.utf8) }, build: 10)
-        let newer = BundledAgentFiles(["skill v3\n", "hook v3\n", "lesson\n"].map { Data($0.utf8) }, build: 30)
+        let older = BundledAgentFiles(
+            ["skill v1\n", "hook v1\n", "prompt v1\n", "lesson\n"].map { Data($0.utf8) }, build: 10)
+        let newer = BundledAgentFiles(
+            ["skill v3\n", "hook v3\n", "prompt v3\n", "lesson\n"].map { Data($0.utf8) }, build: 30)
         for (installed, expected) in [(older, AgentSetupState.outdated), (newer, .newer), (files, .current)] {
             try? FileManager.default.removeItem(at: root)
             _ = try setup(with: installed).install()

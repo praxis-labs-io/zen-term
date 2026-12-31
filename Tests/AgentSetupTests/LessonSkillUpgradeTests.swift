@@ -62,6 +62,29 @@ final class LessonSkillUpgradeTests: XCTestCase {
         }
     }
 
+    func test_aClaudeInstallFromBeforeThePromptHookAndTheLessonGainsBoth() throws {
+        try installFromBeforeTheLesson(.claude)
+        try FileManager.default.removeItem(at: url("hooks/zenterm-prompt.sh", for: .claude))
+        let settings = url("settings.json", for: .claude)
+        let sessionStart = HookRegistration.Hook(
+            event: "SessionStart", script: url("hooks/zenterm-context.sh", for: .claude), timeout: 5)
+        try FileManager.default.removeItem(at: settings)
+        var registration = try HookRegistration.read(at: settings, hooks: [sessionStart])
+        _ = registration.register()
+        try registration.write()
+        let current = setup(.claude, skill: newSkill, build: 20)
+
+        XCTAssertEqual(try current.startupState(), .outdated)
+        XCTAssertEqual(
+            try current.install().filter { !$0.hasPrefix("Updated") },
+            [
+                "Installed the prompt hook at \(url("hooks/zenterm-prompt.sh", for: .claude).path)",
+                "Installed the zen-learn skill at \(lessonURL(for: .claude).path)",
+                "Added the UserPromptSubmit entry in \(settings.path)",
+            ])
+        XCTAssertEqual(try current.state(), .current)
+    }
+
     func test_aLessonTheUserRemovedReadsAsEdited_onThisBuildAndTheNext() throws {
         for agent in agents {
             let current = setup(agent, skill: newSkill, build: 20)

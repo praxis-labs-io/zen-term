@@ -7,10 +7,9 @@ public struct AgentSetup: Sendable {
         let contents: Data
         let label: String
         let pruneParent: Bool
+        let hookEvent: String?
+        let stamped: Bool
         let skillMention: String?
-
-        // Builds older than an added file check the stamp's version over the files they own, so it covers only those.
-        var isStamped: Bool { skillMention == nil }
     }
 
     private struct PluginStamp {
@@ -52,7 +51,8 @@ public struct AgentSetup: Sendable {
         copies = zip(owned, files.contents).map { file, data in
             OwnedCopy(
                 path: file.path, url: root.appendingPathComponent(file.path), contents: data,
-                label: file.label, pruneParent: file.pruneParent, skillMention: file.skillMention)
+                label: file.label, pruneParent: file.pruneParent, hookEvent: file.hook?.event,
+                stamped: file.stamped, skillMention: file.skillMention)
         }
         stampURL = root.appendingPathComponent(agent.stampPath)
         retiredSkillURL = agent.retiredSkillPath.map(root.appendingPathComponent)
@@ -82,7 +82,10 @@ public struct AgentSetup: Sendable {
         let retired = try retiredSkill()
         let plugin = try readPluginStamp()
         let protectEdits = !agent.permitsReplacingEdits
-        let recognized = zip(installed, copies).map { recognizes($0, $1, plugin: plugin.stamp) }
+        let added = hooksAddedSince(installed, registration).union(skillsAddedSince(installed))
+        let recognized = zip(installed, copies).map { data, copy in
+            recognizes(data, copy, plugin: plugin.stamp) || data == nil && added.contains(copy.path)
+        }
         if protectEdits, try isFromNewerBuild(installed, plugin: plugin.stamp) { return .newer }
         if registration?.hasOwnEntry() != true {
             if installed.allSatisfy({ $0 == nil }) {
@@ -98,16 +101,18 @@ public struct AgentSetup: Sendable {
             }
         }
         if plugin.edited { return .edited }
-        let registrationIsCurrent = registration?.isRegistered() != false
-        guard lacksOnlyAddedFiles(installed), registrationIsCurrent else {
+        let addedEvents = Set(copies.filter { added.contains($0.path) }.compactMap(\.hookEvent))
+        let registrationIsCurrent = registration?.isRegistered(skipping: addedEvents) != false
+        let present = zip(installed, copies).allSatisfy { data, copy in data != nil || added.contains(copy.path) }
+        guard present, registrationIsCurrent else {
             if preservingLinks, (try? isUnfinished()) == true { return .outdated }
             return .edited
         }
-        let matchesBuild = installed == files.contents.map(Optional.some)
+        let matchesBuild = added.isEmpty && installed == files.contents.map(Optional.some)
         if matchesBuild, retired == .absent { return .current }
         if !protectEdits, try isFromNewerBuild(installed) { return .newer }
         if matchesBuild { return retired == .shipped ? .outdated : .conflict }
-        let recognizedOldCopies = zip(installed, recognized).allSatisfy { $0 == nil || $1 }
+        let recognizedOldCopies = recognized.allSatisfy { $0 }
         let ownedStampMatches: Bool
         if recognizedOldCopies, retired == .unrecognized {
             ownedStampMatches = try stampMatchesOwnedCopies(installed)
@@ -118,16 +123,28 @@ public struct AgentSetup: Sendable {
         return .edited
     }
 
-    // An added file is missing because the install predates it when the skill beside it doesn't mention it yet.
-    // Otherwise the user removed it.
-    private func lacksOnlyAddedFiles(_ installed: [Data?]) -> Bool {
-        let skill = zip(installed, copies).first { $1.path == ManagedAgent.skillPath }?.0
-        let text = skill.map { String(decoding: $0, as: UTF8.self) }
-        return zip(installed, copies).allSatisfy { data, copy in
-            guard data == nil else { return true }
-            guard let text, let mention = copy.skillMention else { return false }
-            return !text.contains(mention)
+    // Hooks a build adds go after the files earlier builds owned, so an older install lacks a run of hooks at the end
+    // with no entry of their own, beside an entry it added. A script there is shipped or absent.
+    private func hooksAddedSince(_ installed: [Data?], _ registration: HookRegistration?) -> Set<String> {
+        guard let registration, registration.hasOwnEntry() else { return [] }
+        let hooks = Dictionary(registration.hooks.map { ($0.script.path, $0) }) { first, _ in first }
+        let scripts = zip(installed, copies).filter { hooks[$1.url.path] != nil }
+        let added = scripts.reversed().prefix { data, copy in
+            guard let hook = hooks[copy.url.path], !registration.hasOwnEntry(hook) else { return false }
+            return data == nil || recognizes(data, copy)
         }
+        return Set(added.map(\.1.path))
+    }
+
+    // A skill is missing because the install predates it when the zen skill beside it doesn't mention it yet.
+    // Otherwise the user removed it.
+    private func skillsAddedSince(_ installed: [Data?]) -> Set<String> {
+        let skill = zip(installed, copies).first { $1.path == ManagedAgent.skillPath }?.0
+        guard let text = skill.map({ String(decoding: $0, as: UTF8.self) }) else { return [] }
+        let added = zip(installed, copies).filter { data, copy in
+            data == nil && copy.skillMention.map(text.contains) == false
+        }
+        return Set(added.map(\.1.path))
     }
 
     private func isUnfinished() throws(AgentSetupError) -> Bool {
@@ -213,11 +230,10 @@ public struct AgentSetup: Sendable {
             }
         }
         if var hook = registration {
-            let wasRegistered = hook.hasOwnEntry()
-            if hook.register() {
-                try hook.write()
-                let verb = wasRegistered ? "Updated" : "Added"
-                changes.append("\(verb) the SessionStart entry in \(hook.url.path)")
+            let registered = hook.register()
+            if !registered.isEmpty { try hook.write() }
+            for (event, added) in registered {
+                changes.append("\(added ? "Added" : "Updated") the \(event) entry in \(hook.url.path)")
             }
         }
         if agent == .agy {
@@ -225,7 +241,7 @@ public struct AgentSetup: Sendable {
             let lines = [PluginStamp.owner, String(files.build ?? 0)] + digests
             _ = try place(Data((lines.joined(separator: "\n") + "\n").utf8), at: stampURL)
         } else if let build = files.build {
-            let version = BundledAgentFiles.version(of: copies.filter(\.isStamped).map(\.contents))
+            let version = BundledAgentFiles.version(of: copies.filter(\.stamped).map(\.contents))
             _ = try place(Data("\(build) \(version)\n".utf8), at: stampURL)
         }
         if let removed = try deleteRetiredSkill() { changes.append(removed) }
@@ -249,9 +265,10 @@ public struct AgentSetup: Sendable {
                 .filter { recognizes($0, $1, plugin: plugin.stamp) }.map(\.1)
         }
         var changes: [String] = []
-        if var hook = registration, hook.unregister() {
-            try hook.write()
-            changes.append("Removed the SessionStart entry from \(hook.url.path)")
+        if var hook = registration {
+            let removed = hook.unregister()
+            if !removed.isEmpty { try hook.write() }
+            changes += removed.map { "Removed the \($0) entry from \(hook.url.path)" }
         }
         for copy in removable where try delete(copy.url) {
             if copy.pruneParent, agent != .agy { _ = rmdir(copy.url.deletingLastPathComponent().path) }
@@ -297,8 +314,8 @@ public struct AgentSetup: Sendable {
     }
 
     private func stamped(_ installed: [Data?]) -> [Data]? {
-        let data = zip(installed, copies).filter { $1.isStamped }.map(\.0)
-        return data.contains(nil) ? nil : data.compactMap { $0 }
+        let data = zip(installed, copies).filter { $0.1.stamped }.map(\.0)
+        return data.allSatisfy { $0 != nil } ? data.compactMap { $0 } : nil
     }
 
     private func installedCopies() throws(AgentSetupError) -> [Data?] {

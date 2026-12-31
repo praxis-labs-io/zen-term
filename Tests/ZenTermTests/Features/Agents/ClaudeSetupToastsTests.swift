@@ -13,9 +13,10 @@ final class ClaudeSetupToastsTests {
     private static let updateTitle = "Update zen for Claude Code?"
     private static let updatedTitle = "Updated zen for Claude Code"
     private let files = BundledAgentFiles(
-        ["skill", "hook", "lesson"].map { Data($0.utf8) },
+        ["skill", "hook", "prompt hook", "lesson"].map { Data($0.utf8) },
         shippedDigests: [
             BundledAgentFiles.digest(of: Data("older".utf8)), BundledAgentFiles.digest(of: Data("hook".utf8)),
+            BundledAgentFiles.digest(of: Data("prompt hook".utf8)),
         ])
     private let edited = Data("my own skill".utf8)
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(

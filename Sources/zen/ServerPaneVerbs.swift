@@ -48,7 +48,8 @@ struct ServerPaneVerbs {
         try await server.call { connection in
             let panes = try await ServerPanes.read(
                 connection, caller: server.caller, shown: shown, reaching: address)
-            return panes.listing(try panes.pane(address))
+            let terminal = try panes.pane(address)
+            return panes.listing(terminal).carrying(lastTyped: panes.lastTyped(terminal, now: Date()))
         }
     }
 

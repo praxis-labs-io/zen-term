@@ -50,7 +50,11 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
         let label: String
         var pruneParent = false
         var resourceFolder: String?
-        // What the zen skill says from the first build that installs this file, nil for a file every build installed.
+        // The Claude Code event settings.json runs it for, with the seconds the agent waits on it.
+        var hook: (event: String, timeout: Int)?
+        // Builds before an added file check the stamp's version over the files they own, so it covers only those.
+        var stamped = true
+        // For a skill added since: what the zen skill says from the first build that installs it.
         var skillMention: String?
     }
 
@@ -59,10 +63,17 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
             path: Self.skillPath, label: "the zen skill", pruneParent: true, resourceFolder: ZenGuide.resourceFolder)
         let lesson = OwnedFile(
             path: "skills/zen-learn/SKILL.md", label: "the zen-learn skill", pruneParent: true,
-            resourceFolder: "\(ZenGuide.resourceFolder)/zen-learn", skillMention: "zen guide learn")
+            resourceFolder: "\(ZenGuide.resourceFolder)/zen-learn", stamped: false, skillMention: "zen guide learn")
         switch self {
         case .claude:
-            return [skill, OwnedFile(path: "hooks/zenterm-context.sh", label: "the session hook"), lesson]
+            return [
+                skill,
+                OwnedFile(path: "hooks/zenterm-context.sh", label: "the session hook", hook: ("SessionStart", 5)),
+                OwnedFile(
+                    path: "hooks/zenterm-prompt.sh", label: "the prompt hook", hook: ("UserPromptSubmit", 2),
+                    stamped: false),
+                lesson,
+            ]
         case .pi: return [OwnedFile(path: "extensions/zenterm.js", label: "the Pi extension")]
         case .agy:
             return [
@@ -97,6 +108,12 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
 
     func readRegistration(in root: URL) throws(AgentSetupError) -> HookRegistration? {
         guard let url = registrationURL(in: root) else { return nil }
-        return try HookRegistration.read(at: url, script: root.appendingPathComponent(ownedFiles[1].path))
+        let hooks = ownedFiles.compactMap { file in
+            file.hook.map {
+                HookRegistration.Hook(
+                    event: $0.event, script: root.appendingPathComponent(file.path), timeout: $0.timeout)
+            }
+        }
+        return try HookRegistration.read(at: url, hooks: hooks)
     }
 }
