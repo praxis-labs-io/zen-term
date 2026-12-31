@@ -53,6 +53,18 @@ struct CursorTrailFlightTests {
         #expect(quad.bottomLeft != Quad(away).bottomLeft)
     }
 
+    @Test func aDiagonalMoveMeetsTheCursorWithAWholeEdge() throws {
+        let wide = from.offsetBy(dx: 300, dy: 60)
+        let steep = from.offsetBy(dx: 10, dy: -300)
+        let across = try #require(CursorTrailFlight(from: Quad(from), to: wide, at: 0, duration: 1)).quad(at: 0)
+        let down = try #require(CursorTrailFlight(from: Quad(from), to: steep, at: 0, duration: 1)).quad(at: 0)
+
+        #expect(across.topRight == Quad(wide).topRight)
+        #expect(across.bottomRight == Quad(wide).bottomRight)
+        #expect(down.bottomLeft == Quad(steep).bottomLeft)
+        #expect(down.bottomRight == Quad(steep).bottomRight)
+    }
+
     @Test func typingACharacterDrawsNoTrail_andAJumpDoes() {
         #expect(CursorTrailFlight(from: Quad(from), to: from.offsetBy(dx: 10, dy: 0), at: 0, duration: 1) == nil)
         #expect(CursorTrailFlight(from: Quad(from), to: from.offsetBy(dx: 40, dy: 0), at: 0, duration: 1) != nil)

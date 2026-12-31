@@ -1,6 +1,6 @@
 import Foundation
 
-// One trip of the cursor: the corners facing the way it moves are there at once, and the ones behind catch up.
+// One trip of the cursor: the edge facing the way it moves is there at once, and the corners behind catch up.
 nonisolated struct CursorTrailFlight {
     // Named with y up, as the window's coordinates run.
     struct Quad: Equatable {
@@ -49,13 +49,22 @@ nonisolated struct CursorTrailFlight {
         self.duration = duration
     }
 
+    // The edge that looks wider across the path leads, so a steep diagonal does not narrow to a sliver.
+    private var isLedBySide: Bool {
+        let end = Quad(target).center
+        return abs(end.x - start.center.x) * target.height > abs(end.y - start.center.y) * target.width
+    }
+
     func quad(at time: TimeInterval) -> Quad {
         let end = Quad(target)
         let dx = Self.sign(end.center.x - start.center.x)
         let dy = Self.sign(end.center.y - start.center.y)
         let age = time - began
+        let isLedBySide = isLedBySide
         func corner(_ from: CGPoint, _ to: CGPoint, facing x: CGFloat, _ y: CGFloat) -> CGPoint {
-            let progress = Self.progress(age: age, duration: duration * Self.lag(x * dx + y * dy))
+            let isLeading = isLedBySide ? x == dx : y == dy
+            let lag = isLeading ? 0 : Self.lag(x * dx + y * dy)
+            let progress = Self.progress(age: age, duration: duration * lag)
             return CGPoint(x: from.x + (to.x - from.x) * progress, y: from.y + (to.y - from.y) * progress)
         }
         return Quad(
@@ -81,10 +90,9 @@ nonisolated struct CursorTrailFlight {
         }
     }
 
-    // The share of the duration a corner takes, from how far it faces along the move.
+    // The share of the duration a corner behind the leading edge takes, from how far it faces along the move.
     private static func lag(_ facing: CGFloat) -> Double {
-        if facing > 0 { return 0 }
-        return facing < 0 ? 1 : 0.5
+        facing < 0 ? 1 : 0.5
     }
 
     // Circular ease out, the curve the bundled `cursor_warp` shader uses.

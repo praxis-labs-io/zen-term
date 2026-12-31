@@ -118,10 +118,11 @@ final class CursorTrailView: NSView {
                 return frames
             }
             let flying = frames("path", outlines.compactMap { $0.copy(using: &toBox) })
+            let fades = times.map { fade(of: flight, at: $0) }
             let fading = CAAnimationGroup()
             fading.animations = [
-                frames("colors", times.map { fade(of: flight, at: $0).colors }),
-                frames("endPoint", times.map { NSValue(point: unit(fade(of: flight, at: $0).end, in: box)) }),
+                frames("colors", fades.map(\.colors)),
+                frames("endPoint", fades.map { NSValue(point: fadeEnd(from: head(of: flight), to: $0.end, in: box)) }),
             ]
             fading.duration = flight.duration
             let landed: () -> Void = { [weak self] in
@@ -144,8 +145,8 @@ final class CursorTrailView: NSView {
         let fade = fade(of: flight, at: time)
         fill.frame = box
         fill.colors = fade.colors
-        fill.startPoint = unit(CGPoint(x: flight.target.midX, y: flight.target.midY), in: box)
-        fill.endPoint = unit(fade.end, in: box)
+        fill.startPoint = unit(head(of: flight), in: box)
+        fill.endPoint = fadeEnd(from: head(of: flight), to: fade.end, in: box)
         fill.isHidden = false
         shape.frame = fill.bounds
         shape.contentsScale = window?.backingScaleFactor ?? shape.contentsScale
@@ -156,15 +157,28 @@ final class CursorTrailView: NSView {
         CGPoint(x: (point.x - box.minX) / box.width, y: (point.y - box.minY) / box.height)
     }
 
-    // Fades by the fifth power along the whole path, as the bundled shader does. A blunt tail fades out as well.
+    // A gradient layer measures its line in shares of its box, which slants a diagonal fade unless the box is square.
+    private func fadeEnd(from head: CGPoint, to end: CGPoint, in box: CGRect) -> CGPoint {
+        let along = CGVector(dx: end.x - head.x, dy: end.y - head.y)
+        let scaled = CGVector(dx: along.dx * box.width, dy: along.dy * box.height)
+        let share = (along.dx * along.dx + along.dy * along.dy) / (scaled.dx * scaled.dx + scaled.dy * scaled.dy)
+        let start = unit(head, in: box)
+        return CGPoint(x: start.x + scaled.dx * share, y: start.y + scaled.dy * share)
+    }
+
+    private func head(of flight: CursorTrailFlight) -> CGPoint {
+        CGPoint(x: flight.target.midX, y: flight.target.midY)
+    }
+
+    // Fades by the square along the whole path, so where the cursor came from still shows. A blunt tail fades out as well.
     private func fade(of flight: CursorTrailFlight, at time: TimeInterval) -> (colors: [CGColor], end: CGPoint) {
-        let head = CGPoint(x: flight.target.midX, y: flight.target.midY)
+        let head = head(of: flight)
         let start = flight.start.center
         let tail = flight.bluntTail(at: time)
         let end = tail ?? start
         let reach = min(1, hypot(end.x - head.x, end.y - head.y) / hypot(start.x - head.x, start.y - head.y))
         let colors = Self.stops.compactMap { stop in
-            let alpha = pow(1 - stop * reach, 5) * (tail == nil ? 1 : 1 - stop * stop)
+            let alpha = pow(1 - stop * reach, 2) * (tail == nil ? 1 : 1 - stop * stop)
             return ink.copy(alpha: alpha)
         }
         return (colors, end)
