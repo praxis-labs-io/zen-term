@@ -150,9 +150,17 @@ fn calls_carry_their_params_and_decode_their_results() {
     assert!(!terminal.is_busy());
     let mut busy = record.clone();
     busy["foreground"] = json!({"pid": 50, "name": "claude", "shell": false});
-    assert!(serde_json::from_value::<crate::Terminal>(busy.clone()).unwrap().is_busy());
+    assert!(
+        serde_json::from_value::<crate::Terminal>(busy.clone())
+            .unwrap()
+            .is_busy()
+    );
     busy["foreground"]["shell"] = json!(true);
-    assert!(!serde_json::from_value::<crate::Terminal>(busy).unwrap().is_busy());
+    assert!(
+        !serde_json::from_value::<crate::Terminal>(busy)
+            .unwrap()
+            .is_busy()
+    );
     assert_eq!(
         (terminal.pid, terminal.columns, terminal.rows),
         (Some(42), 80, 24)
