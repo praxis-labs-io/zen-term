@@ -198,8 +198,10 @@ fn typed_file(typed: &str, files: &PageFiles) -> Result<Option<String>, PageRefu
     match files {
         PageFiles::Here { home } => Ok((!contains(typed, "://")).then(|| {
             let path = expanding_home(typed, home, system_account_home);
-            let end = path.trim_end_matches('/').len().max(1);
-            path[..end].to_string()
+            match path.trim_end_matches('/') {
+                "" if !path.is_empty() => "/".to_string(),
+                kept => kept.to_string(),
+            }
         })),
         PageFiles::Elsewhere { .. } if !is_path_shaped(typed) => Ok(None),
         PageFiles::Elsewhere { .. } if starts_with(typed, "~") => {

@@ -254,6 +254,9 @@ fn any_text_with_no_scheme_may_name_a_file_here() {
     ] {
         assert_eq!(here(text).file.as_deref(), Some(path), "{text}");
     }
+    let homeless = PageFiles::Here { home: "".into() };
+    let typed = read_typed_page("~", &homeless, false);
+    assert_eq!(typed.file.as_deref(), Some(""));
     assert_eq!(here("https://example.com").file, None);
     assert_eq!(here("file:///a.html").file, None);
 }
