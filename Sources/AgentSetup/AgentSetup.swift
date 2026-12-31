@@ -223,7 +223,7 @@ public struct AgentSetup: Sendable {
         let registration = try agent.readRegistration(in: configRoot)
         if !agent.permitsReplacingEdits { try checkProtectedCopies(replacingAnyBuild: replacingAnyBuild) }
         var changes: [String] = []
-        for copy in copies {
+        for copy in installOrder {
             if let verb = try place(copy.contents, at: copy.url) {
                 guard try contents(of: copy.url) == copy.contents else { throw .unverified(copy.url) }
                 changes.append("\(verb) \(copy.label) at \(copy.url.path)")
@@ -311,6 +311,12 @@ public struct AgentSetup: Sendable {
         if installed == copy.contents { return true }
         let entry = BundledAgentFiles.digestEntry(of: installed, at: agent == .agy ? copy.path : nil)
         return files.shippedDigests.contains(entry) || plugin?.digests.contains(entry) == true
+    }
+
+    // An added skill goes in before the zen skill that mentions it, so an install that stops between them doesn't read
+    // as one the user removed it from.
+    private var installOrder: [OwnedCopy] {
+        copies.filter { $0.skillMention != nil } + copies.filter { $0.skillMention == nil }
     }
 
     private func stamped(_ installed: [Data?]) -> [Data]? {

@@ -119,9 +119,8 @@ zen pane close lesson-helper
 2. Check with `zen pane get` that the helper's `agent.status` is `blocked` or `done`,
    which means it waits for them. Then have the user press the key for
    `next_waiting_agent`, answer it, and click its row in the Agents list to hide it
-   and come back here.
-   When another of their agents waits too, the key may go there first. Pressing it
-   again goes on to the next.
+   and come back here. When another of their agents waits too, the key may go there
+   first. Pressing it again goes on to the next.
 3. Once they are back, wait for the helper to stop, read what it said and tell
    them. That is how you use a helper's work.
 4. Close the helper, and say that you did.
@@ -152,15 +151,17 @@ zen wait lesson-page --pretty --timeout 600
 zen pane read lesson-page
 ```
 
-1. Open it, then have the user press its button. Run `zen context` to see how your
-   agent waits for the click, which arrives as `{"lesson":"clicked"}`. Don't say it
-   arrived before it does.
+1. Open it. Run `zen context`, which says how your agent gets the click. If it takes
+   a wait, start `zen wait` in the background first: a click made before it is lost.
+   Then ask the user to press the button, in plain text. A question tool blocks the
+   click while its question is open. The click arrives as `{"lesson":"clicked"}`.
+   Don't say it arrived before it does.
 2. Ask what the heading should say, and change it in the file. The page reloads on
    its own. Check the new heading with `zen pane read`.
 3. Have the user open a page of their own with `new_page_right`. It opens blank,
    with its address field ready: they type an address and press Return. `zen list`
-   then shows one more page in this tab. That page is the user's, so you can list it
-   but not read it.
+   then shows one more page in this tab. That page is the user's: you can list it, but
+   not read or close it.
 
 ## Set up a machine
 
@@ -194,9 +195,10 @@ On keep, change nothing.
 
 On close:
 
-- Close each lesson pane with `zen pane close <address>`. A tab closes with its last
-  pane, and a workspace with its last tab. When a close refuses, say what still runs
-  there and leave it open.
+- Close each lesson pane with `zen pane close <address>`, and your page with
+  `zen pane close lesson-page`. A tab closes with its last pane, and a workspace with
+  its last tab. When a close refuses, say what still runs there and leave it open.
+- The user closes the page they opened: they click it, then use `close_pane`.
 - Delete only the temporary folder you made.
 - An added machine stays. The user can remove it in Settings → Machines.
 - Never close your own pane or this workspace. When the lesson opened it, tell the

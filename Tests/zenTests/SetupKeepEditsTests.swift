@@ -61,7 +61,7 @@ struct SetupKeepEditsTests {
         switch state {
         case .notInstalled, .outdated:
             let verb = state == .notInstalled ? "Installed" : "Updated"
-            #expect(result.first == "\(verb) \(mainFile(of: agent).label) at \(skillPath.path)")
+            #expect(result.contains("\(verb) \(mainFile(of: agent).label) at \(skillPath.path)"))
             #expect(try Data(contentsOf: skillPath) == skill)
         case .edited, .newer, .conflict, .current:
             #expect(result.count == 1)
@@ -167,7 +167,7 @@ struct SetupKeepEditsTests {
 
         let result = try setup(.claude, in: config, build: 10, skill: skill, arguments: ["--keep-edits"])
 
-        #expect(result.first?.hasPrefix("Installed the zen skill") == true)
+        #expect(result.contains { $0.hasPrefix("Installed the zen skill at ") })
         #expect(try Data(contentsOf: root.appendingPathComponent("config/skills/zen/SKILL.md")) == skill)
     }
 
@@ -181,7 +181,7 @@ struct SetupKeepEditsTests {
 
             let result = try setup(.claude, in: config, build: 10, skill: skill, arguments: ["--keep-edits"])
 
-            #expect(result.first?.hasPrefix("Installed the zen skill") == true)
+            #expect(result.contains { $0.hasPrefix("Installed the zen skill at ") })
             #expect(try Data(contentsOf: root.appendingPathComponent("skills/zen/SKILL.md")) == skill)
         }
     #endif

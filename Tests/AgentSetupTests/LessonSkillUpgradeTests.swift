@@ -78,11 +78,26 @@ final class LessonSkillUpgradeTests: XCTestCase {
         XCTAssertEqual(
             try current.install().filter { !$0.hasPrefix("Updated") },
             [
-                "Installed the prompt hook at \(url("hooks/zenterm-prompt.sh", for: .claude).path)",
                 "Installed the zen-learn skill at \(lessonURL(for: .claude).path)",
+                "Installed the prompt hook at \(url("hooks/zenterm-prompt.sh", for: .claude).path)",
                 "Added the UserPromptSubmit entry in \(settings.path)",
             ])
         XCTAssertEqual(try current.state(), .current)
+    }
+
+    func test_anUpdateThatCannotAddTheLessonStaysOutdatedAndFinishesLater() throws {
+        for agent in agents {
+            try installFromBeforeTheLesson(agent)
+            let current = setup(agent, skill: newSkill, build: 20)
+            let skills = url("skills", for: agent).path
+            try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: skills)
+            XCTAssertThrowsError(try current.install(), agent.rawValue)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: skills)
+
+            XCTAssertEqual(try current.startupState(), .outdated, agent.rawValue)
+            _ = try current.install()
+            XCTAssertEqual(try current.state(), .current, agent.rawValue)
+        }
     }
 
     func test_aLessonTheUserRemovedReadsAsEdited_onThisBuildAndTheNext() throws {
