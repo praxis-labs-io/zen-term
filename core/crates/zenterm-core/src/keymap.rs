@@ -898,4 +898,12 @@ mod tests {
         assert_eq!(both.conflicts[0].chord, mac_chord("cmd+shift+="));
         assert_eq!(both.conflicts[0].displaced, action("increase_font_size"));
     }
+
+    #[test]
+    fn an_action_that_keeps_another_chord_is_in_no_conflict() {
+        let assembled = mac_lines(&["new_tab=cmd+="]);
+        let left = assembled.keymap.lookup(&mac_chord("cmd+shift+="));
+        assert_eq!(left, Some(&action("increase_font_size")));
+        assert!(assembled.conflicts.is_empty());
+    }
 }
