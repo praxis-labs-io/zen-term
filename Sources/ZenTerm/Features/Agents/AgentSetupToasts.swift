@@ -60,7 +60,7 @@ final class AgentSetupToasts {
     static func setupPrompt(for agent: ManagedAgent, in folder: String) -> AgentSetupPrompt {
         let message =
             switch agent {
-            case .claude: "The zen skill and a session hook,\nin \(folder)"
+            case .claude: "The zen skill and two hooks,\nin \(folder)"
             case .pi: "A Pi extension, in \(folder)"
             case .agy: "Install the zen skill and session hook\nin Antigravity's plugin folder."
             }

@@ -106,7 +106,8 @@ public struct ListResult: ControlPayload, Equatable {
     /// `drawer` is set for a drawer, `float` for a float pane, and `tabNamed` when its tab carries a name someone gave
     /// it. `process` is absent when the program cannot be read. `name`, `parent` (the live pane that ran it, by token
     /// and by `parentAddress`) are set by `pane.run`, and `firstTask` by its answer, or while its task was not sent in time. `bounds` is its frame in its tab's canvas, or in
-    /// the window when `boundsIn` says so, absent when nothing draws it. `canvas` is its tab's canvas, set by `pane get`.
+    /// the window when `boundsIn` says so, absent when nothing draws it. `canvas` is its tab's canvas, and `lastTyped` the
+    /// machine a person last typed into it from, both set by `pane get`.
     /// `viewport` is the size a page lays out at, absent for a page that fills its pane.
     public struct Pane: ControlPayload, Equatable {
         public let token: Int?
@@ -133,13 +134,14 @@ public struct ListResult: ControlPayload, Equatable {
         public let boundsIn: BoundsSpace?
         public let canvas: Size?
         public let viewport: Size?
+        public let lastTyped: LastTyped?
 
         public init(
             token: Int?, address: String? = nil, drawer: Drawer?, float: Bool? = nil, title: String, cwd: String?,
             busy: Bool, process: Process? = nil, agent: Agent?, name: String? = nil, parent: Int? = nil,
             parentAddress: String? = nil, firstTask: FirstTask? = nil, tabNamed: Bool? = nil, kind: String? = nil,
             url: String? = nil, file: String? = nil, bounds: Bounds? = nil, boundsIn: BoundsSpace? = nil,
-            canvas: Size? = nil, viewport: Size? = nil
+            canvas: Size? = nil, viewport: Size? = nil, lastTyped: LastTyped? = nil
         ) {
             self.token = token
             self.address = address
@@ -162,6 +164,7 @@ public struct ListResult: ControlPayload, Equatable {
             self.boundsIn = boundsIn
             self.canvas = canvas
             self.viewport = viewport
+            self.lastTyped = lastTyped
         }
 
         /// The terminal address zen uses to name this pane, or its token when it has no address.
@@ -175,7 +178,7 @@ public struct ListResult: ControlPayload, Equatable {
                 token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
                 process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
                 firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url, file: file, bounds: bounds,
-                boundsIn: boundsIn, canvas: canvas, viewport: viewport)
+                boundsIn: boundsIn, canvas: canvas, viewport: viewport, lastTyped: lastTyped)
         }
 
         /// The pane with `firstTask` in place of its own.
@@ -184,7 +187,7 @@ public struct ListResult: ControlPayload, Equatable {
                 token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
                 process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
                 firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url, file: file, bounds: bounds,
-                boundsIn: boundsIn, canvas: canvas, viewport: viewport)
+                boundsIn: boundsIn, canvas: canvas, viewport: viewport, lastTyped: lastTyped)
         }
 
         /// The pane drawn at `bounds`, measured in `boundsIn`, in place of its own.
@@ -193,7 +196,16 @@ public struct ListResult: ControlPayload, Equatable {
                 token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
                 process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
                 firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url, file: file, bounds: bounds,
-                boundsIn: boundsIn, canvas: canvas, viewport: viewport)
+                boundsIn: boundsIn, canvas: canvas, viewport: viewport, lastTyped: lastTyped)
+        }
+
+        /// The pane with `lastTyped` in place of its own.
+        public func carrying(lastTyped: LastTyped?) -> Pane {
+            Pane(
+                token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
+                process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
+                firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url, file: file, bounds: bounds,
+                boundsIn: boundsIn, canvas: canvas, viewport: viewport, lastTyped: lastTyped)
         }
 
         /// The pane with its tab's `canvas` in place of its own.
@@ -202,7 +214,7 @@ public struct ListResult: ControlPayload, Equatable {
                 token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
                 process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
                 firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url, file: file, bounds: bounds,
-                boundsIn: boundsIn, canvas: canvas, viewport: viewport)
+                boundsIn: boundsIn, canvas: canvas, viewport: viewport, lastTyped: lastTyped)
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -212,6 +224,7 @@ public struct ListResult: ControlPayload, Equatable {
             case parentAddress = "parent_address"
             case firstTask = "first_task"
             case tabNamed = "tab_named"
+            case lastTyped = "last_typed"
         }
     }
 

@@ -6,9 +6,9 @@ final class InstallIfMissingTests: XCTestCase {
     private let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
         .appendingPathComponent("zt-missing-\(UUID().uuidString)")
     private let files = BundledAgentFiles(
-        [Data("skill v2\n".utf8), Data("hook v2\n".utf8)],
+        [Data("skill v2\n".utf8), Data("hook v2\n".utf8), Data("prompt v2\n".utf8)],
         shippedDigests: Set(
-            ["skill v1\n", "hook v1\n"].map { BundledAgentFiles.digest(of: Data($0.utf8)) }), build: 20)
+            ["skill v1\n", "hook v1\n", "prompt v1\n"].map { BundledAgentFiles.digest(of: Data($0.utf8)) }), build: 20)
 
     private var setup: AgentSetup { setup(with: files) }
     private var skillURL: URL { root.appendingPathComponent("skills/zen/SKILL.md") }
@@ -73,8 +73,8 @@ final class InstallIfMissingTests: XCTestCase {
     }
 
     func test_leavesEveryExistingSetupAsItIs() throws {
-        let older = BundledAgentFiles([Data("skill v1\n".utf8), Data("hook v1\n".utf8)], build: 10)
-        let newer = BundledAgentFiles([Data("skill v3\n".utf8), Data("hook v3\n".utf8)], build: 30)
+        let older = BundledAgentFiles(["skill v1\n", "hook v1\n", "prompt v1\n"].map { Data($0.utf8) }, build: 10)
+        let newer = BundledAgentFiles(["skill v3\n", "hook v3\n", "prompt v3\n"].map { Data($0.utf8) }, build: 30)
         for (installed, expected) in [(older, AgentSetupState.outdated), (newer, .newer), (files, .current)] {
             try? FileManager.default.removeItem(at: root)
             _ = try setup(with: installed).install()

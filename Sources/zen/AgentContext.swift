@@ -16,17 +16,20 @@ struct AgentContext: Equatable {
     let pane: String
     let machine: String?
     let helper: Helper?
+    let typed: LastTyped?
 
-    private init(pane: String, machine: String?, helper: Helper?) {
+    private init(pane: String, machine: String?, helper: Helper?, typed: LastTyped?) {
         self.pane = pane
         self.machine = machine
         self.helper = helper
+        self.typed = typed
     }
 
     // A parent address goes into a command the agent runs, so one that isn't a plain address is left out.
     init(pane: ListResult.Pane, machine: String?, parentAddressResolves: (String) -> Bool) {
         self.pane = pane.argument
         self.machine = machine.map(Self.quotable)
+        typed = pane.lastTyped.map { LastTyped(machine: Self.quotable($0.machine), secondsAgo: $0.secondsAgo) }
         let address = pane.parentAddress.flatMap { address in
             pane.parent == nil || parentAddressResolves(address) ? address : nil
         }
@@ -43,7 +46,7 @@ struct AgentContext: Equatable {
     // there, so it carries addresses alone.
     private func nativeText(for agent: Agent?) -> String {
         let context = AgentContext(
-            pane: pane, machine: nil, helper: helper.map { Helper(name: nil, parent: $0.parent) })
+            pane: pane, machine: nil, helper: helper.map { Helper(name: nil, parent: $0.parent) }, typed: nil)
         return "This session runs in ZenTerm pane \(pane), the user's terminal. The `zen` CLI controls it."
             + context.helperLines(agent) + "\n\n" + (helper == nil ? Self.rootPiWaits : Self.facts(for: agent ?? .pi))
     }
@@ -63,7 +66,7 @@ struct AgentContext: Equatable {
         let skill = agent == .claude ? "the /zen skill" : "the `zen` skill"
         let list = agent == .agy ? "`zen list --pretty` with `BypassSandbox: true`" : "`zen list --pretty`"
         return """
-            This session runs in ZenTerm pane \(pane), the user's terminal\(machine). The `zen` CLI controls it.\(helperLines(agent))
+            This session runs in ZenTerm pane \(pane), the user's terminal\(machine). The `zen` CLI controls it.\(typedLine)\(helperLines(agent))
 
             Your first action after the user's first prompt: load \(skill), then run \(list) to see what \
             is already running before you start anything.
@@ -109,6 +112,24 @@ struct AgentContext: Equatable {
         }
     }
 
+    private var typedLine: String {
+        guard let typed else { return "" }
+        let ago = Self.ago(typed.secondsAgo)
+        return " The person last typed into this pane from the machine `\(typed.machine)`, \(ago)."
+    }
+
+    static func ago(_ seconds: Int) -> String {
+        let (count, unit) =
+            switch seconds {
+            case ..<60: (0, "")
+            case ..<3600: (seconds / 60, "minute")
+            case ..<86400: (seconds / 3600, "hour")
+            default: (seconds / 86400, "day")
+            }
+        guard count > 0 else { return "under a minute ago" }
+        return "\(count) \(unit)\(count == 1 ? "" : "s") ago"
+    }
+
     private func helperLines(_ agent: Agent?) -> String {
         guard let helper else { return "" }
         let who = helper.name.map { "`\($0)`" } ?? "pane \(pane)"
@@ -129,7 +150,7 @@ struct AgentContext: Equatable {
             """
     }
 
-    private static func quotable(_ text: String) -> String {
+    static func quotable(_ text: String) -> String {
         text.replacingOccurrences(of: "`", with: "'").replacingOccurrences(of: "\n", with: " ")
             .replacingOccurrences(of: "\r", with: " ")
     }

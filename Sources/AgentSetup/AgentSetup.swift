@@ -7,6 +7,7 @@ public struct AgentSetup: Sendable {
         let contents: Data
         let label: String
         let pruneParent: Bool
+        let hookEvent: String?
     }
 
     private struct PluginStamp {
@@ -48,7 +49,7 @@ public struct AgentSetup: Sendable {
         copies = zip(owned, files.contents).map { file, data in
             OwnedCopy(
                 path: file.path, url: root.appendingPathComponent(file.path), contents: data,
-                label: file.label, pruneParent: file.pruneParent)
+                label: file.label, pruneParent: file.pruneParent, hookEvent: file.hook?.event)
         }
         stampURL = root.appendingPathComponent(agent.stampPath)
         retiredSkillURL = agent.retiredSkillPath.map(root.appendingPathComponent)
@@ -78,7 +79,10 @@ public struct AgentSetup: Sendable {
         let retired = try retiredSkill()
         let plugin = try readPluginStamp()
         let protectEdits = !agent.permitsReplacingEdits
-        let recognized = zip(installed, copies).map { recognizes($0, $1, plugin: plugin.stamp) }
+        let added = hooksAddedSince(installed, registration)
+        let recognized = zip(installed, copies).map { data, copy in
+            recognizes(data, copy, plugin: plugin.stamp) || data == nil && added.contains(copy.path)
+        }
         if protectEdits, try isFromNewerBuild(installed, plugin: plugin.stamp) { return .newer }
         if registration?.hasOwnEntry() != true {
             if installed.allSatisfy({ $0 == nil }) {
@@ -94,8 +98,10 @@ public struct AgentSetup: Sendable {
             }
         }
         if plugin.edited { return .edited }
-        let registrationIsCurrent = registration?.isRegistered() != false
-        guard installed.allSatisfy({ $0 != nil }), registrationIsCurrent else {
+        let addedEvents = Set(copies.filter { added.contains($0.path) }.compactMap(\.hookEvent))
+        let registrationIsCurrent = registration?.isRegistered(skipping: addedEvents) != false
+        let present = zip(installed, copies).allSatisfy { data, copy in data != nil || added.contains(copy.path) }
+        guard present, registrationIsCurrent else {
             if preservingLinks, (try? isUnfinished()) == true { return .outdated }
             return .edited
         }
@@ -112,6 +118,17 @@ public struct AgentSetup: Sendable {
         }
         if recognizedOldCopies, retired != .unrecognized || ownedStampMatches { return .outdated }
         return .edited
+    }
+
+    // A hook script an older build did not ship: absent with no entry of its own, beside an entry an older build added.
+    private func hooksAddedSince(_ installed: [Data?], _ registration: HookRegistration?) -> Set<String> {
+        guard let registration, registration.hasOwnEntry() else { return [] }
+        let hooks = Dictionary(registration.hooks.map { ($0.script.path, $0) }) { first, _ in first }
+        return Set(
+            zip(installed, copies).compactMap { data, copy in
+                guard data == nil, let hook = hooks[copy.url.path], !registration.hasOwnEntry(hook) else { return nil }
+                return copy.path
+            })
     }
 
     private func isUnfinished() throws(AgentSetupError) -> Bool {
@@ -198,11 +215,10 @@ public struct AgentSetup: Sendable {
             }
         }
         if var hook = registration {
-            let wasRegistered = hook.hasOwnEntry()
-            if hook.register() {
-                try hook.write()
-                let verb = wasRegistered ? "Updated" : "Added"
-                changes.append("\(verb) the SessionStart entry in \(hook.url.path)")
+            let registered = hook.register()
+            if !registered.isEmpty { try hook.write() }
+            for (event, added) in registered {
+                changes.append("\(added ? "Added" : "Updated") the \(event) entry in \(hook.url.path)")
             }
         }
         if agent == .agy {
@@ -233,9 +249,10 @@ public struct AgentSetup: Sendable {
                 .filter { recognizes($0, $1, plugin: plugin.stamp) }.map(\.1)
         }
         var changes: [String] = []
-        if var hook = registration, hook.unregister() {
-            try hook.write()
-            changes.append("Removed the SessionStart entry from \(hook.url.path)")
+        if var hook = registration {
+            let removed = hook.unregister()
+            if !removed.isEmpty { try hook.write() }
+            changes += removed.map { "Removed the \($0) entry from \(hook.url.path)" }
         }
         for copy in removable where try delete(copy.url) {
             if copy.pruneParent, agent != .agy { _ = rmdir(copy.url.deletingLastPathComponent().path) }

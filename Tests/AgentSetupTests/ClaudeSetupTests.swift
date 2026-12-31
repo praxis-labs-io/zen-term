@@ -4,7 +4,7 @@ import XCTest
 
 final class ClaudeSetupTests: XCTestCase {
     private var root: URL!
-    private let files = BundledAgentFiles([Data("skill v1\n".utf8), Data("hook v1\n".utf8)])
+    private let files = BundledAgentFiles([Data("skill v1\n".utf8), Data("hook v1\n".utf8), Data("prompt v1\n".utf8)])
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -23,12 +23,14 @@ final class ClaudeSetupTests: XCTestCase {
     private var settingsURL: URL { root.appendingPathComponent("settings.json") }
     private var stampURL: URL { root.appendingPathComponent("hooks/zenterm-context.build") }
     private var hookCommand: String { HookRegistration.command(for: hookURL) }
+    private var promptURL: URL { root.appendingPathComponent("hooks/zenterm-prompt.sh") }
+    private var promptCommand: String { HookRegistration.command(for: promptURL) }
 
-    private func newer(skill: Data? = nil, hook: Data? = nil) -> AgentSetup {
+    private func newer(skill: Data? = nil, hook: Data? = nil, prompt: Data? = nil) -> AgentSetup {
         let shipped = Set(files.contents.map(BundledAgentFiles.digest(of:)))
+        let contents = [skill ?? files.contents[0], hook ?? files.contents[1], prompt ?? files.contents[2]]
         return AgentSetup(
-            .claude,
-            files: BundledAgentFiles([skill ?? files.contents[0], hook ?? files.contents[1]], shippedDigests: shipped),
+            .claude, files: BundledAgentFiles(contents, shippedDigests: shipped),
             environment: ["CLAUDE_CONFIG_DIR": root.path])
     }
 
@@ -42,7 +44,11 @@ final class ClaudeSetupTests: XCTestCase {
     }
 
     private func sessionStartCommands() throws -> [String] {
-        let groups = try XCTUnwrap((settings()["hooks"] as? [String: Any])?["SessionStart"] as? [[String: Any]])
+        try commands(of: "SessionStart")
+    }
+
+    private func commands(of event: String) throws -> [String] {
+        let groups = try XCTUnwrap((settings()["hooks"] as? [String: Any])?[event] as? [[String: Any]])
         return groups.flatMap { ($0["hooks"] as? [[String: Any]] ?? []).compactMap { $0["command"] as? String } }
     }
 
@@ -57,14 +63,76 @@ final class ClaudeSetupTests: XCTestCase {
         }
         """
 
-    func test_installIntoAnEmptyConfigWritesTheSkillHookAndEntry() throws {
+    func test_installIntoAnEmptyConfigWritesTheSkillHooksAndEntries() throws {
         let changes = try setup.install()
 
-        XCTAssertEqual(changes.count, 3)
+        XCTAssertEqual(changes.count, 5)
         XCTAssertEqual(try Data(contentsOf: skillURL), files.contents[0])
         XCTAssertEqual(try Data(contentsOf: hookURL), files.contents[1])
+        XCTAssertEqual(try Data(contentsOf: promptURL), files.contents[2])
         XCTAssertEqual(try sessionStartCommands(), [hookCommand])
+        XCTAssertEqual(try commands(of: "UserPromptSubmit"), [promptCommand])
         XCTAssertEqual(try setup.state(), .current)
+    }
+
+    func test_thePromptEntryWaitsTwoSeconds() throws {
+        _ = try setup.install()
+
+        let groups = (try settings()["hooks"] as? [String: Any])?["UserPromptSubmit"] as? [[String: Any]]
+        let entry = (groups?.first?["hooks"] as? [[String: Any]])?.first
+        XCTAssertEqual(entry?["timeout"] as? Int, 2)
+    }
+
+    private func removePromptHook() throws {
+        try FileManager.default.removeItem(at: promptURL)
+        var settings = try settings()
+        var hooks = try XCTUnwrap(settings["hooks"] as? [String: Any])
+        hooks["UserPromptSubmit"] = nil
+        settings["hooks"] = hooks
+        try Data(JSONSerialization.data(withJSONObject: settings)).write(to: settingsURL)
+    }
+
+    func test_anInstallFromBeforeThePromptHookReadsAsOutdatedAndGainsIt() throws {
+        _ = try setup.install()
+        try removePromptHook()
+        let newer = newer(hook: Data("hook v2\n".utf8))
+
+        XCTAssertEqual(try setup.state(), .outdated)
+        XCTAssertEqual(try newer.state(), .outdated)
+        XCTAssertEqual(
+            try newer.install(),
+            [
+                "Updated the session hook at \(hookURL.path)", "Installed the prompt hook at \(promptURL.path)",
+                "Added the UserPromptSubmit entry in \(settingsURL.path)",
+            ])
+        XCTAssertEqual(try newer.state(), .current)
+    }
+
+    func test_aRemovedPromptHookWhoseEntryStaysReadsAsEdited() throws {
+        _ = try setup.install()
+        try FileManager.default.removeItem(at: promptURL)
+
+        XCTAssertEqual(try setup.state(), .edited)
+    }
+
+    func test_anEditedPromptEntryIsUpdatedAndRemovedLikeTheSessionEntry() throws {
+        _ = try setup.install()
+        let edited = try settingsText().replacingOccurrences(of: "\"timeout\": 2", with: "\"timeout\": 9")
+        XCTAssertTrue(edited.contains("\"timeout\": 9"))
+        try writeSettings(edited)
+
+        XCTAssertEqual(try setup.state(), .edited)
+        XCTAssertEqual(try setup.install(), ["Updated the UserPromptSubmit entry in \(settingsURL.path)"])
+        XCTAssertEqual(try setup.state(), .current)
+        XCTAssertEqual(
+            try setup.remove(),
+            [
+                "Removed the SessionStart entry from \(settingsURL.path)",
+                "Removed the UserPromptSubmit entry from \(settingsURL.path)",
+                "Removed the zen skill from \(skillURL.path)", "Removed the session hook from \(hookURL.path)",
+                "Removed the prompt hook from \(promptURL.path)",
+            ])
+        XCTAssertNil(try settings()["hooks"])
     }
 
     func test_installKeepsEveryEntryItDidNotWrite() throws {
@@ -112,6 +180,17 @@ final class ClaudeSetupTests: XCTestCase {
                                     "type": "command",
                                     "command": "\(hookCommand)",
                                     "timeout": 5
+                                }
+                            ]
+                        }
+                    ],
+                    "UserPromptSubmit": [
+                        {
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "command": "\(promptCommand)",
+                                    "timeout": 2
                                 }
                             ]
                         }
@@ -269,7 +348,8 @@ final class ClaudeSetupTests: XCTestCase {
 
     private func build(_ number: Int, skill: String, hook: String = "hook v1\n") -> AgentSetup {
         AgentSetup(
-            .claude, files: BundledAgentFiles([Data(skill.utf8), Data(hook.utf8)], build: number),
+            .claude,
+            files: BundledAgentFiles([Data(skill.utf8), Data(hook.utf8), Data("prompt v1\n".utf8)], build: number),
             environment: ["CLAUDE_CONFIG_DIR": root.path])
     }
 
@@ -324,11 +404,13 @@ final class ClaudeSetupTests: XCTestCase {
         try writeSettings(unrelated)
         _ = try setup.install()
 
-        XCTAssertEqual(try setup.remove().count, 3)
+        XCTAssertEqual(try setup.remove().count, 5)
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: skillURL.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: hookURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: promptURL.path))
         XCTAssertEqual(try sessionStartCommands(), ["bash $HOME/.claude/hooks/other.sh"])
+        XCTAssertNil((try settings()["hooks"] as? [String: Any])?["UserPromptSubmit"])
         XCTAssertEqual(try settings()["model"] as? String, "opus")
         XCTAssertNotNil((try settings()["hooks"] as? [String: Any])?["Stop"])
         XCTAssertEqual(try setup.state(), .notInstalled)

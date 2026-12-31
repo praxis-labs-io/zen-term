@@ -1,12 +1,18 @@
 import Foundation
 
 struct HookRegistration {
+    struct Hook: Equatable {
+        let event: String
+        let script: URL
+        let timeout: Int
+    }
+
     private var document: JSONDocument
     let url: URL
-    let script: URL
+    let hooks: [Hook]
 
-    static func read(at url: URL, script: URL) throws(AgentSetupError) -> HookRegistration {
-        let empty = HookRegistration(document: JSONDocument(), url: url, script: script)
+    static func read(at url: URL, hooks: [Hook]) throws(AgentSetupError) -> HookRegistration {
+        let empty = HookRegistration(document: JSONDocument(), url: url, hooks: hooks)
         let data: Data
         do {
             data = try Data(contentsOf: url)
@@ -25,9 +31,8 @@ struct HookRegistration {
             throw .malformed(url, "isn't UTF-8")
         }
         let document = JSONDocument(validated: data)
-        let settings = HookRegistration(document: document, url: url, script: script)
-        let groups = try settings.sessionStart(at: url)
-        try settings.checkRepeatedKeys(in: groups.indices, at: url)
+        let settings = HookRegistration(document: document, url: url, hooks: hooks)
+        try settings.checkShape(at: url)
         return settings
     }
 
@@ -42,110 +47,126 @@ struct HookRegistration {
         }
     }
 
-    func isRegistered() -> Bool {
+    func isRegistered(skipping skipped: Set<String> = []) -> Bool {
         var copy = self
-        return !copy.register()
+        return hooks.filter { !skipped.contains($0.event) }.allSatisfy { !copy.register($0) }
     }
 
     func hasOwnEntry() -> Bool {
-        sessionStartGroups.contains {
-            (($0 as? [String: Any])?["hooks"] as? [Any])?.contains(where: isOwn) == true
+        hooks.contains(where: hasOwnEntry)
+    }
+
+    func hasOwnEntry(_ hook: Hook) -> Bool {
+        groups(of: hook.event).contains {
+            (($0 as? [String: Any])?["hooks"] as? [Any])?.contains { isOwn($0, hook) } == true
         }
     }
 
-    mutating func register() -> Bool {
+    // The events whose entry was added or updated, in `hooks` order.
+    mutating func register() -> [(event: String, added: Bool)] {
+        hooks.compactMap { hook in
+            let added = !hasOwnEntry(hook)
+            return register(hook) ? (hook.event, added) : nil
+        }
+    }
+
+    private mutating func register(_ hook: Hook) -> Bool {
         let before = document.data
-        let command = Self.command(for: script)
-        let hook = JSONDocument.Value.object([
-            ("type", .string("command")), ("command", .string(command)), ("timeout", .int(Self.timeout)),
+        let path = Self.path(of: hook.event)
+        let entry = JSONDocument.Value.object([
+            ("type", .string("command")), ("command", .string(Self.command(for: hook.script))),
+            ("timeout", .int(hook.timeout)),
         ])
-        let own = JSONDocument.Value.object([("hooks", .array([hook]))])
-        let groups = sessionStartGroups
+        let own = JSONDocument.Value.object([("hooks", .array([entry]))])
+        let groups = groups(of: hook.event)
         let replaced = groups.firstIndex { group in
-            guard let hooks = (group as? [String: Any])?["hooks"] as? [Any], !hooks.isEmpty else { return false }
-            return hooks.allSatisfy(isOwn)
+            guard let entries = (group as? [String: Any])?["hooks"] as? [Any], !entries.isEmpty else { return false }
+            return entries.allSatisfy { isOwn($0, hook) }
         }
         for index in groups.indices.reversed() {
             if index == replaced {
-                document.set(own, at: Self.sessionStartPath + [.index(index)])
+                document.set(own, at: path + [.index(index)])
             } else {
-                removeOwnHooks(fromGroup: groups[index], at: index)
+                removeOwnHooks(hook, fromGroup: groups[index], at: index)
             }
         }
         if replaced == nil {
             if root["hooks"] == nil {
-                document.set(.object([("SessionStart", .array([own]))]), at: [.key("hooks")])
-            } else if (root["hooks"] as? [String: Any])?["SessionStart"] == nil {
-                document.set(.array([own]), at: Self.sessionStartPath)
+                document.set(.object([(hook.event, .array([own]))]), at: [.key("hooks")])
+            } else if (root["hooks"] as? [String: Any])?[hook.event] == nil {
+                document.set(.array([own]), at: path)
             } else {
-                document.append(own, at: Self.sessionStartPath)
+                document.append(own, at: path)
             }
         }
         return document.data != before
     }
 
-    mutating func unregister() -> Bool {
+    // The events whose entry was removed, in `hooks` order.
+    mutating func unregister() -> [String] {
+        hooks.compactMap { hook in unregister(hook) ? hook.event : nil }
+    }
+
+    private mutating func unregister(_ hook: Hook) -> Bool {
         let before = document.data
-        let groups = sessionStartGroups
+        let groups = groups(of: hook.event)
         for index in groups.indices.reversed() {
-            removeOwnHooks(fromGroup: groups[index], at: index)
+            removeOwnHooks(hook, fromGroup: groups[index], at: index)
         }
         guard document.data != before else { return false }
-        if sessionStartGroups.isEmpty { document.remove(at: Self.sessionStartPath) }
+        if self.groups(of: hook.event).isEmpty { document.remove(at: Self.path(of: hook.event)) }
         if (root["hooks"] as? [String: Any])?.isEmpty == true { document.remove(at: [.key("hooks")]) }
         return true
     }
 
-    private mutating func removeOwnHooks(fromGroup group: Any, at index: Int) {
-        guard let hooks = (group as? [String: Any])?["hooks"] as? [Any] else { return }
-        let own = hooks.indices.filter { isOwn(hooks[$0]) }
-        let path = Self.sessionStartPath + [.index(index)]
+    private mutating func removeOwnHooks(_ hook: Hook, fromGroup group: Any, at index: Int) {
+        guard let entries = (group as? [String: Any])?["hooks"] as? [Any] else { return }
+        let own = entries.indices.filter { isOwn(entries[$0], hook) }
+        let path = Self.path(of: hook.event) + [.index(index)]
         if own.isEmpty { return }
-        if own.count == hooks.count {
+        if own.count == entries.count {
             document.remove(at: path)
         } else {
-            for hook in own.reversed() {
-                document.remove(at: path + [.key("hooks"), .index(hook)])
+            for entry in own.reversed() {
+                document.remove(at: path + [.key("hooks"), .index(entry)])
             }
         }
     }
 
-    private func isOwn(_ hook: Any) -> Bool {
-        guard let command = (hook as? [String: Any])?["command"] as? String else { return false }
-        return command.contains("/\(script.lastPathComponent)")
+    private func isOwn(_ entry: Any, _ hook: Hook) -> Bool {
+        guard let command = (entry as? [String: Any])?["command"] as? String else { return false }
+        return command.contains("/\(hook.script.lastPathComponent)")
     }
 
     static func command(for script: URL) -> String {
         "bash '\(script.path.replacingOccurrences(of: "'", with: "'\\''"))'"
     }
 
-    private static let timeout = 5
-    private static let sessionStartPath: [JSONDocument.Step] = [.key("hooks"), .key("SessionStart")]
+    private static func path(of event: String) -> [JSONDocument.Step] { [.key("hooks"), .key(event)] }
 
     private var root: [String: Any] {
         (try? JSONSerialization.jsonObject(with: document.data)) as? [String: Any] ?? [:]
     }
 
-    private var sessionStartGroups: [Any] {
-        (root["hooks"] as? [String: Any])?["SessionStart"] as? [Any] ?? []
+    private func groups(of event: String) -> [Any] {
+        (root["hooks"] as? [String: Any])?[event] as? [Any] ?? []
     }
 
-    private func sessionStart(at url: URL) throws(AgentSetupError) -> [Any] {
-        guard let hooks = root["hooks"] else { return [] }
-        guard let events = hooks as? [String: Any] else {
-            throw .malformed(url, "has a \"hooks\" that isn't an object")
+    private func checkShape(at url: URL) throws(AgentSetupError) {
+        var keys: [(String, [JSONDocument.Step])] = [("hooks", [])]
+        if let events = root["hooks"] {
+            guard let events = events as? [String: Any] else {
+                throw .malformed(url, "has a \"hooks\" that isn't an object")
+            }
+            for event in hooks.map(\.event) {
+                guard let groups = events[event] else { continue }
+                guard let list = groups as? [Any] else {
+                    throw .malformed(url, "has a \"hooks.\(event)\" that isn't a list")
+                }
+                keys.append((event, [.key("hooks")]))
+                keys += list.indices.map { ("hooks", Self.path(of: event) + [.index($0)]) }
+            }
         }
-        guard let groups = events["SessionStart"] else { return [] }
-        guard let list = groups as? [Any] else {
-            throw .malformed(url, "has a \"hooks.SessionStart\" that isn't a list")
-        }
-        return list
-    }
-
-    private func checkRepeatedKeys(in groups: Range<Int>, at url: URL) throws(AgentSetupError) {
-        let keys: [(String, [JSONDocument.Step])] =
-            [("hooks", []), ("SessionStart", [.key("hooks")])]
-            + groups.map { ("hooks", Self.sessionStartPath + [.index($0)]) }
         if let repeated = document.repeatedKey(among: keys) {
             throw .malformed(url, "has more than one \"\(repeated)\" key in one object")
         }
