@@ -5,7 +5,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
 
     private struct Inputs: Equatable {
         let title, icon, command, dir, width, height: String
-        let chord: Chord?
+        let chord: KeyChord?
         let git, persist, toolbar: Int
     }
 
@@ -55,7 +55,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
     private var dirGroup: LabeledField?
     private var sizeGroup: LabeledField?
 
-    private var capturedChord: Chord?
+    private var capturedChord: KeyChord?
 
     private let cancelButton = AppButton(title: "Cancel", variant: .secondary)
     private lazy var submitButton = ModalShell.submitButton(title: editingFloat == nil ? "Add Tool Float" : "Save")
@@ -95,7 +95,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func owns(_ chord: Chord) -> Bool { chord == Self.submitChord }
+    func owns(_ chord: KeyChord) -> Bool { chord == Self.submitChord }
 
     override var hasUnsavedChanges: Bool { inputs != openingInputs }
 
@@ -350,7 +350,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
             })
     }
 
-    private func commit(_ chord: Chord) {
+    private func commit(_ chord: KeyChord) {
         capturedChord = chord
         capture.stopListening()
         chordChip.render(shortcut: chord.displayGlyph)

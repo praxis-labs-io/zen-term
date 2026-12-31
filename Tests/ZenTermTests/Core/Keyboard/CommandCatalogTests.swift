@@ -220,17 +220,15 @@ final class CommandCatalogTests: XCTestCase {
             .machine(.logIn(machine: "air")), .machine(.update(machine: "air")),
         ]
         for row in rows {
-            let command = KeyAction.command(try XCTUnwrap(commandId(of: row)))
-            XCTAssertEqual(
-                command.surfaces(), CommandSurfaces(settings: false, palette: true, zen: false), command.token())
+            let command = try XCTUnwrap(paletteOnlyCommand(of: row))
             XCTAssertNil(commandAction(token: command.token()), command.token())
         }
     }
 
     // No `default`, so a new kind of row does not compile until the core has its command.
-    private func commandId(of row: PaletteCommand.Action) -> CommandId? {
+    private func paletteOnlyCommand(of row: PaletteCommand.Action) -> PaletteOnlyCommand? {
         switch row {
-        case .chord(let action): action.commandId()
+        case .chord: nil
         case .openPage: .openPage
         case .editToolFloat: .editToolFloat
         case .setFavorite: .setFavorite
@@ -340,7 +338,7 @@ final class CommandCatalogTests: XCTestCase {
 
     func test_aPageCommand_showsTheShortcutTheKeymapBindsIt() {
         var config = GeneralConfig.builtIn
-        config.keymap[Chord(command: true, option: true, key: "w")] = .command(.newPageRight)
+        config.keymap[KeyChord(command: true, option: true, key: "w")] = .command(.newPageRight)
         GeneralConfig.setCurrentForTesting(config)
 
         let right = CommandCatalog.commands(tabCount: 1, workspaceCount: 1).first {

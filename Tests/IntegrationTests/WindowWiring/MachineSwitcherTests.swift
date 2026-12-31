@@ -170,7 +170,7 @@ final class MachineSwitcherTests: WindowTestCase {
         let float = ToolFloat(
             id: "probe", order: 1, title: "Probe", icon: "hammer", command: "", dir: nil, widthFraction: 0.6,
             heightFraction: 0.6, requiresGitRepo: false, persist: .window,
-            toggle: Chord(command: true, control: true, key: "9"))
+            toggle: KeyChord(command: true, control: true, key: "9"))
         c.floats.toggle(float)
         press(.command(.closePane), c)
         XCTAssertFalse(c.floats.isOpen)

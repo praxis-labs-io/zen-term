@@ -24,29 +24,30 @@ final class ConfigDiagnosticToastTests: XCTestCase {
     }
 
     private func diagnostic(
-        _ action: KeyAction, lost chord: Chord, to winner: KeyAction
+        _ action: KeyAction, lost chord: KeyChord, to winner: KeyAction
     ) -> ConfigDiagnostic {
         ConfigDiagnostic(scope: .keybind(action), problem: .chordTaken(chord, by: winner))
     }
 
     private var splitVerticalLostBackslash: ConfigDiagnostic {
         diagnostic(
-            .command(.splitVertical), lost: Chord(command: true, shift: true, key: "\\"), to: .command(.toggleFocusMode)
+            .command(.splitVertical), lost: KeyChord(command: true, shift: true, key: "\\"),
+            to: .command(.toggleFocusMode)
         )
     }
 
     private var paletteOnAMenuChord: ConfigDiagnostic {
         ConfigDiagnostic(
             scope: .keybind(.command(.toggleCommandPalette)),
-            problem: .menuBind(Chord(command: true, key: "q"), menuItem: "Quit"))
+            problem: .menuBind(KeyChord(command: true, key: "q"), menuItem: "Quit"))
     }
 
     private var newTabUnusableBind: ConfigDiagnostic {
-        ConfigDiagnostic(scope: .keybind(.command(.newTab)), problem: .unusableBind(Chord(command: true, key: "|")))
+        ConfigDiagnostic(scope: .keybind(.command(.newTab)), problem: .unusableBind(KeyChord(command: true, key: "|")))
     }
 
     private var newTabLostCmdT: ConfigDiagnostic {
-        diagnostic(.command(.newTab), lost: Chord(command: true, key: "t"), to: .toggleFloat("btop"))
+        diagnostic(.command(.newTab), lost: KeyChord(command: true, key: "t"), to: .toggleFloat("btop"))
     }
 
     func test_noDiagnostics_producesNoToast() {
@@ -116,10 +117,11 @@ final class ConfigDiagnosticToastTests: XCTestCase {
             splitVerticalLostBackslash,
             newTabLostCmdT,
             diagnostic(
-                .command(.toggleBottomDrawer), lost: Chord(command: true, key: "b"), to: .command(.toggleRightDrawer)),
+                .command(.toggleBottomDrawer), lost: KeyChord(command: true, key: "b"), to: .command(.toggleRightDrawer)
+            ),
             ConfigDiagnostic(
                 scope: .keybind(.command(.toggleCommandPalette)),
-                problem: .unusableBind(Chord(command: true, key: "|"))),
+                problem: .unusableBind(KeyChord(command: true, key: "|"))),
         ]
         for diagnostic in realistic {
             for line in diagnostic.summary.split(separator: "\n") {
@@ -134,7 +136,7 @@ final class ConfigDiagnosticToastTests: XCTestCase {
 
     func test_unusableBind_readsDifferentlyFromAStolenChord() {
         let unusable = ConfigDiagnostic(
-            scope: .keybind(.command(.splitVertical)), problem: .unusableBind(Chord(command: true, key: "|")))
+            scope: .keybind(.command(.splitVertical)), problem: .unusableBind(KeyChord(command: true, key: "|")))
         XCTAssertEqual(unusable.headline, "Split Vertically Has an Unusable Shortcut")
         XCTAssertEqual(unusable.detail, "cmd+| can't be typed")
         XCTAssertTrue(unusable.message.contains("split_vertical=cmd+|"), unusable.message)

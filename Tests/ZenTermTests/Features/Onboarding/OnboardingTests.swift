@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -186,7 +187,7 @@ struct OnboardingTests {
 
     @Test func localKeysBypassSessionChordsModesAndCapture() throws {
         let keys = KeyInterceptor(keepsLocal: { _ in true })
-        keys.setKeymap([Chord(command: true, key: "t"): .command(.newTab)])
+        keys.setKeymap([KeyChord(command: true, key: "t"): .command(.newTab)])
         var routed = 0
         keys.onKeyAction = { _ in routed += 1 }
         keys.onModifierChange = { _ in routed += 1 }

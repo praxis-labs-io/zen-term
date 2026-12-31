@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 final class MachineFormOverlay: ModalShell, ModalOverlay {
     struct Actions {
@@ -89,7 +90,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         running?.cancel()
     }
 
-    func owns(_ chord: Chord) -> Bool { chord == Self.submitChord }
+    func owns(_ chord: KeyChord) -> Bool { chord == Self.submitChord }
 
     override func reapplyTheme() {
         super.reapplyTheme()

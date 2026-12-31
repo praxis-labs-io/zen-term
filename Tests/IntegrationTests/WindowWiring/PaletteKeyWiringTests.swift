@@ -2,6 +2,7 @@ import AppKit
 import TerminalKit
 import WorktreeKit
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -56,7 +57,7 @@ final class PaletteKeyWiringTests: WindowTestCase {
             ToolFloat(
                 id: "probe", order: 1, title: "Probe", icon: "hammer", command: "true", dir: nil,
                 widthFraction: 0.6, heightFraction: 0.6, requiresGitRepo: false, persist: .window,
-                toggle: Chord(command: true, control: true, key: "p"))
+                toggle: KeyChord(command: true, control: true, key: "p"))
         ]
         GeneralConfig.setCurrentForTesting(config)
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
@@ -70,7 +71,7 @@ final class PaletteKeyWiringTests: WindowTestCase {
         }
         controller.mountAndStart()
         let keys = KeyInterceptor()
-        keys.setKeymap(KeymapDefaults.map)
+        keys.setKeymap(DefaultShortcuts.map)
         keys.onKeyAction = { controller.handle($0) }
         keys.passThroughGuard = { [weak window = controller.window] in
             controller.passesThrough($0, as: $1, firstResponder: window?.firstResponder)

@@ -1,6 +1,7 @@
 import AppKit
 import TerminalKit
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -70,7 +71,7 @@ final class FileDropWiringTests: WindowTestCase {
             ToolFloat(
                 id: "tool", order: 1, title: "tool", icon: "hammer", command: "", dir: nil, widthFraction: 0.6,
                 heightFraction: 0.6, requiresGitRepo: false, persist: .window,
-                toggle: Chord(command: true, control: true, key: "p")))
+                toggle: KeyChord(command: true, control: true, key: "p")))
         controller.window.contentView?.layoutSubtreeIfNeeded()
         let float = try XCTUnwrap(controller.floats.shownSurface as? RecordingSurface)
         XCTAssertTrue(controller.window.performDragOperation(gutter))

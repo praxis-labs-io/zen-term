@@ -1,5 +1,3 @@
-use std::ops::RangeInclusive;
-
 /// Whether the Linux app has a command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinuxParity {
@@ -17,7 +15,7 @@ pub struct CommandSurfaces {
     pub zen: bool,
 }
 
-/// Every command exposed by ZenTerm's command catalog and keymap actions.
+/// A command with no parameter, which a chord, `zen action` and most lists can name.
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CommandId {
@@ -36,7 +34,6 @@ pub enum CommandId {
     CloseWindow,
     NewTab,
     NewWindow,
-    SelectTab,
     PrevTab,
     NextTab,
     MoveTabLeft,
@@ -69,7 +66,6 @@ pub enum CommandId {
     ToggleSidebar,
     FocusSidebar,
     PeekSidebar,
-    ToggleToolFloat,
     ToggleWorkspacePicker,
     NewWorkspace,
     CreateWorktree,
@@ -105,8 +101,6 @@ pub enum CommandId {
     JumpToNextPrompt,
     DismissToast,
     DismissAllToasts,
-    SelectMachine,
-    SelectWorkspace,
     PrevWorkspace,
     NextWorkspace,
     PrevMachine,
@@ -127,13 +121,6 @@ pub enum CommandId {
     NewPageRight,
     NewPageUp,
     NewPageDown,
-    OpenPage,
-    EditToolFloat,
-    SetFavorite,
-    AddMachine,
-    MachineReconnect,
-    MachineLogIn,
-    MachineUpdate,
 }
 
 // People's configs hold these names, so none may stop being read.
@@ -146,123 +133,7 @@ const ALIASES: &[(&str, CommandId)] = &[
 ];
 
 impl CommandId {
-    pub const ALL: &'static [CommandId] = &[
-        Self::SplitVertical,
-        Self::SplitHorizontal,
-        Self::SplitBestFit,
-        Self::NavLeft,
-        Self::NavRight,
-        Self::NavUp,
-        Self::NavDown,
-        Self::PrevPane,
-        Self::NextPane,
-        Self::ClosePane,
-        Self::CloseTab,
-        Self::CloseWindow,
-        Self::NewTab,
-        Self::NewWindow,
-        Self::SelectTab,
-        Self::PrevTab,
-        Self::NextTab,
-        Self::MoveTabLeft,
-        Self::MoveTabRight,
-        Self::RenameTab,
-        Self::ResizeLeft,
-        Self::ResizeRight,
-        Self::ResizeUp,
-        Self::ResizeDown,
-        Self::MovePaneLeft,
-        Self::MovePaneRight,
-        Self::MovePaneUp,
-        Self::MovePaneDown,
-        Self::FlipVertical,
-        Self::FlipHorizontal,
-        Self::EqualizePanes,
-        Self::EqualizeAllPanes,
-        Self::MovePaneTo,
-        Self::MoveTabTo,
-        Self::MovePaneToNewTab,
-        Self::MovePaneToBottomDrawer,
-        Self::MovePaneToRightDrawer,
-        Self::MovePaneToScratch,
-        Self::MovePaneToLayout,
-        Self::MovePaneToFloat,
-        Self::ToggleBottomDrawer,
-        Self::ToggleRightDrawer,
-        Self::ToggleFocusMode,
-        Self::FillScreen,
-        Self::ToggleSidebar,
-        Self::FocusSidebar,
-        Self::PeekSidebar,
-        Self::ToggleToolFloat,
-        Self::ToggleWorkspacePicker,
-        Self::NewWorkspace,
-        Self::CreateWorktree,
-        Self::RemoveWorktree,
-        Self::ToggleCommandPalette,
-        Self::OpenSettings,
-        Self::ReloadConfig,
-        Self::CheckForUpdates,
-        Self::ReportIssue,
-        Self::NewToolFloat,
-        Self::IncreaseFontSize,
-        Self::DecreaseFontSize,
-        Self::ResetFontSize,
-        Self::ToggleScrollMode,
-        Self::ToggleSearch,
-        Self::ScrollToTop,
-        Self::ScrollToBottom,
-        Self::ScrollPageUp,
-        Self::ScrollPageDown,
-        Self::SearchNext,
-        Self::SearchPrevious,
-        Self::SearchSelection,
-        Self::ClearScreen,
-        Self::ScrollToSelection,
-        Self::WriteScreenFile,
-        Self::WriteScreenFileCopy,
-        Self::WriteScreenFileOpen,
-        Self::SelectAll,
-        Self::PasteSelection,
-        Self::JumpToPreviousPrompt,
-        Self::JumpToNextPrompt,
-        Self::DismissToast,
-        Self::DismissAllToasts,
-        Self::SelectMachine,
-        Self::SelectWorkspace,
-        Self::PrevWorkspace,
-        Self::NextWorkspace,
-        Self::PrevMachine,
-        Self::NextMachine,
-        Self::CloseWorkspace,
-        Self::RenameWorkspace,
-        Self::MoveWorkspaceUp,
-        Self::MoveWorkspaceDown,
-        Self::NextWaitingAgent,
-        Self::ToggleAgentPicker,
-        Self::KeepAwake,
-        Self::KeepAwakeOff,
-        Self::KeepAwakeUntilAgentsFinish,
-        Self::KeepAwakeForOneHour,
-        Self::KeepAwakeDisplay,
-        Self::NewPageTab,
-        Self::NewPageLeft,
-        Self::NewPageRight,
-        Self::NewPageUp,
-        Self::NewPageDown,
-        Self::ClearPageHistory,
-        Self::EditAddress,
-        Self::DockFloat,
-        Self::OpenPage,
-        Self::EditToolFloat,
-        Self::SetFavorite,
-        Self::AddMachine,
-        Self::MachineReconnect,
-        Self::MachineLogIn,
-        Self::MachineUpdate,
-    ];
-
-    /// Canonical action token (or family prefix for indexed/parameterized commands).
+    /// The name a `keybind` line and `zen action` spell it with.
     pub const fn action_token(self) -> &'static str {
         match self {
             Self::SplitVertical => "split_vertical",
@@ -280,7 +151,6 @@ impl CommandId {
             Self::CloseWindow => "close_window",
             Self::NewTab => "new_tab",
             Self::NewWindow => "new_window",
-            Self::SelectTab => "select_tab_<n>",
             Self::PrevTab => "prev_tab",
             Self::NextTab => "next_tab",
             Self::MoveTabLeft => "move_tab_left",
@@ -313,7 +183,6 @@ impl CommandId {
             Self::ToggleSidebar => "toggle_sidebar",
             Self::FocusSidebar => "focus_sidebar",
             Self::PeekSidebar => "peek_sidebar",
-            Self::ToggleToolFloat => "toggle_float:<id>",
             Self::ToggleWorkspacePicker => "toggle_workspace_picker",
             Self::NewWorkspace => "new_workspace",
             Self::CreateWorktree => "create_worktree",
@@ -349,8 +218,6 @@ impl CommandId {
             Self::JumpToNextPrompt => "jump_to_next_prompt",
             Self::DismissToast => "dismiss_toast",
             Self::DismissAllToasts => "dismiss_all_toasts",
-            Self::SelectMachine => "select_machine_<n>",
-            Self::SelectWorkspace => "select_workspace_<n>",
             Self::PrevWorkspace => "prev_workspace",
             Self::NextWorkspace => "next_workspace",
             Self::PrevMachine => "prev_machine",
@@ -371,17 +238,10 @@ impl CommandId {
             Self::NewPageRight => "new_page_right",
             Self::NewPageUp => "new_page_up",
             Self::NewPageDown => "new_page_down",
-            Self::OpenPage => "open_page",
-            Self::EditToolFloat => "edit_tool_float",
-            Self::SetFavorite => "set_favorite",
-            Self::AddMachine => "add_machine",
-            Self::MachineReconnect => "machine_reconnect",
-            Self::MachineLogIn => "machine_log_in",
-            Self::MachineUpdate => "machine_update",
         }
     }
 
-    /// Where the command appears. A float other than Scratch is in fewer places: see `KeyAction::surfaces`.
+    /// Where the command appears.
     pub const fn surfaces(self) -> CommandSurfaces {
         const fn on(settings: bool, palette: bool, zen: bool) -> CommandSurfaces {
             CommandSurfaces {
@@ -404,7 +264,6 @@ impl CommandId {
             | Self::CloseTab
             | Self::CloseWindow
             | Self::NewTab
-            | Self::SelectTab
             | Self::PrevTab
             | Self::NextTab
             | Self::RenameTab
@@ -435,7 +294,6 @@ impl CommandId {
             | Self::ToggleSidebar
             | Self::FocusSidebar
             | Self::PeekSidebar
-            | Self::ToggleToolFloat
             | Self::ToggleWorkspacePicker
             | Self::NewWorkspace
             | Self::OpenSettings
@@ -457,7 +315,6 @@ impl CommandId {
             | Self::JumpToNextPrompt
             | Self::DismissToast
             | Self::DismissAllToasts
-            | Self::SelectWorkspace
             | Self::PrevWorkspace
             | Self::NextWorkspace
             | Self::PrevMachine
@@ -486,7 +343,6 @@ impl CommandId {
             | Self::ToggleCommandPalette
             | Self::SearchNext
             | Self::SearchPrevious
-            | Self::SelectMachine
             | Self::EditAddress
             | Self::DockFloat => on(true, false, true),
             Self::ReloadConfig
@@ -497,13 +353,6 @@ impl CommandId {
             | Self::ResetFontSize
             | Self::ClearPageHistory => on(false, true, true),
             Self::SelectAll => on(false, false, true),
-            Self::OpenPage
-            | Self::EditToolFloat
-            | Self::SetFavorite
-            | Self::AddMachine
-            | Self::MachineReconnect
-            | Self::MachineLogIn
-            | Self::MachineUpdate => on(false, true, false),
         }
     }
 
@@ -525,7 +374,6 @@ impl CommandId {
             Self::CloseWindow => LinuxParity::Shipped,
             Self::NewTab => LinuxParity::Shipped,
             Self::NewWindow => LinuxParity::Pending,
-            Self::SelectTab => LinuxParity::Shipped,
             Self::PrevTab => LinuxParity::Shipped,
             Self::NextTab => LinuxParity::Shipped,
             Self::MoveTabLeft => LinuxParity::Shipped,
@@ -558,7 +406,6 @@ impl CommandId {
             Self::ToggleSidebar => LinuxParity::Shipped,
             Self::FocusSidebar => LinuxParity::Shipped,
             Self::PeekSidebar => LinuxParity::Pending,
-            Self::ToggleToolFloat => LinuxParity::Pending,
             Self::ToggleWorkspacePicker => LinuxParity::Shipped,
             Self::NewWorkspace => LinuxParity::Shipped,
             Self::CreateWorktree => LinuxParity::Pending,
@@ -594,8 +441,6 @@ impl CommandId {
             Self::JumpToNextPrompt => LinuxParity::Pending,
             Self::DismissToast => LinuxParity::Pending,
             Self::DismissAllToasts => LinuxParity::Pending,
-            Self::SelectMachine => LinuxParity::Shipped,
-            Self::SelectWorkspace => LinuxParity::Shipped,
             Self::PrevWorkspace => LinuxParity::Shipped,
             Self::NextWorkspace => LinuxParity::Shipped,
             Self::PrevMachine => LinuxParity::Shipped,
@@ -616,6 +461,57 @@ impl CommandId {
             Self::NewPageRight => LinuxParity::Pending,
             Self::NewPageUp => LinuxParity::Pending,
             Self::NewPageDown => LinuxParity::Pending,
+        }
+    }
+
+    /// Reads a token or an alias.
+    pub(crate) fn from_token(token: &str) -> Option<Self> {
+        if let Some((_, command)) = ALIASES.iter().find(|(alias, _)| *alias == token) {
+            return Some(*command);
+        }
+        RegistryCommand::ALL.iter().find_map(|entry| match entry {
+            RegistryCommand::Plain(command) if command.action_token() == token => Some(*command),
+            _ => None,
+        })
+    }
+}
+
+/// A command only a palette row runs, so no `KeyAction` holds it.
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PaletteOnlyCommand {
+    OpenPage,
+    EditToolFloat,
+    SetFavorite,
+    AddMachine,
+    MachineReconnect,
+    MachineLogIn,
+    MachineUpdate,
+}
+
+#[cfg_attr(feature = "ffi", uniffi::export)]
+impl PaletteOnlyCommand {
+    /// The registry's name for it, which no `keybind` line or `zen action` reads.
+    pub fn token(self) -> String {
+        self.action_token().to_string()
+    }
+}
+
+impl PaletteOnlyCommand {
+    pub const fn action_token(self) -> &'static str {
+        match self {
+            Self::OpenPage => "open_page",
+            Self::EditToolFloat => "edit_tool_float",
+            Self::SetFavorite => "set_favorite",
+            Self::AddMachine => "add_machine",
+            Self::MachineReconnect => "machine_reconnect",
+            Self::MachineLogIn => "machine_log_in",
+            Self::MachineUpdate => "machine_update",
+        }
+    }
+
+    pub const fn linux_parity(self) -> LinuxParity {
+        match self {
             Self::OpenPage => LinuxParity::Pending,
             Self::EditToolFloat => LinuxParity::Pending,
             Self::SetFavorite => LinuxParity::Pending,
@@ -625,13 +521,157 @@ impl CommandId {
             Self::MachineUpdate => LinuxParity::Pending,
         }
     }
+}
 
-    /// The numbers an indexed command takes; nil for any other command.
-    pub const fn numbers(self) -> Option<RangeInclusive<u8>> {
+/// An entry in the registry of every command, whose Linux state each one gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RegistryCommand {
+    Plain(CommandId),
+    SelectTab,
+    SelectWorkspace,
+    SelectMachine,
+    ToggleToolFloat,
+    PaletteOnly(PaletteOnlyCommand),
+}
+
+impl RegistryCommand {
+    /// Every entry once, in the order lists show them.
+    pub const ALL: &'static [RegistryCommand] = &[
+        Self::Plain(CommandId::SplitVertical),
+        Self::Plain(CommandId::SplitHorizontal),
+        Self::Plain(CommandId::SplitBestFit),
+        Self::Plain(CommandId::NavLeft),
+        Self::Plain(CommandId::NavRight),
+        Self::Plain(CommandId::NavUp),
+        Self::Plain(CommandId::NavDown),
+        Self::Plain(CommandId::PrevPane),
+        Self::Plain(CommandId::NextPane),
+        Self::Plain(CommandId::ClosePane),
+        Self::Plain(CommandId::CloseTab),
+        Self::Plain(CommandId::CloseWindow),
+        Self::Plain(CommandId::NewTab),
+        Self::Plain(CommandId::NewWindow),
+        Self::SelectTab,
+        Self::Plain(CommandId::PrevTab),
+        Self::Plain(CommandId::NextTab),
+        Self::Plain(CommandId::MoveTabLeft),
+        Self::Plain(CommandId::MoveTabRight),
+        Self::Plain(CommandId::RenameTab),
+        Self::Plain(CommandId::ResizeLeft),
+        Self::Plain(CommandId::ResizeRight),
+        Self::Plain(CommandId::ResizeUp),
+        Self::Plain(CommandId::ResizeDown),
+        Self::Plain(CommandId::MovePaneLeft),
+        Self::Plain(CommandId::MovePaneRight),
+        Self::Plain(CommandId::MovePaneUp),
+        Self::Plain(CommandId::MovePaneDown),
+        Self::Plain(CommandId::FlipVertical),
+        Self::Plain(CommandId::FlipHorizontal),
+        Self::Plain(CommandId::EqualizePanes),
+        Self::Plain(CommandId::EqualizeAllPanes),
+        Self::Plain(CommandId::MovePaneTo),
+        Self::Plain(CommandId::MoveTabTo),
+        Self::Plain(CommandId::MovePaneToNewTab),
+        Self::Plain(CommandId::MovePaneToBottomDrawer),
+        Self::Plain(CommandId::MovePaneToRightDrawer),
+        Self::Plain(CommandId::MovePaneToScratch),
+        Self::Plain(CommandId::MovePaneToLayout),
+        Self::Plain(CommandId::MovePaneToFloat),
+        Self::Plain(CommandId::ToggleBottomDrawer),
+        Self::Plain(CommandId::ToggleRightDrawer),
+        Self::Plain(CommandId::ToggleFocusMode),
+        Self::Plain(CommandId::FillScreen),
+        Self::Plain(CommandId::ToggleSidebar),
+        Self::Plain(CommandId::FocusSidebar),
+        Self::Plain(CommandId::PeekSidebar),
+        Self::ToggleToolFloat,
+        Self::Plain(CommandId::ToggleWorkspacePicker),
+        Self::Plain(CommandId::NewWorkspace),
+        Self::Plain(CommandId::CreateWorktree),
+        Self::Plain(CommandId::RemoveWorktree),
+        Self::Plain(CommandId::ToggleCommandPalette),
+        Self::Plain(CommandId::OpenSettings),
+        Self::Plain(CommandId::ReloadConfig),
+        Self::Plain(CommandId::CheckForUpdates),
+        Self::Plain(CommandId::ReportIssue),
+        Self::Plain(CommandId::NewToolFloat),
+        Self::Plain(CommandId::IncreaseFontSize),
+        Self::Plain(CommandId::DecreaseFontSize),
+        Self::Plain(CommandId::ResetFontSize),
+        Self::Plain(CommandId::ToggleScrollMode),
+        Self::Plain(CommandId::ToggleSearch),
+        Self::Plain(CommandId::ScrollToTop),
+        Self::Plain(CommandId::ScrollToBottom),
+        Self::Plain(CommandId::ScrollPageUp),
+        Self::Plain(CommandId::ScrollPageDown),
+        Self::Plain(CommandId::SearchNext),
+        Self::Plain(CommandId::SearchPrevious),
+        Self::Plain(CommandId::SearchSelection),
+        Self::Plain(CommandId::ClearScreen),
+        Self::Plain(CommandId::ScrollToSelection),
+        Self::Plain(CommandId::WriteScreenFile),
+        Self::Plain(CommandId::WriteScreenFileCopy),
+        Self::Plain(CommandId::WriteScreenFileOpen),
+        Self::Plain(CommandId::SelectAll),
+        Self::Plain(CommandId::PasteSelection),
+        Self::Plain(CommandId::JumpToPreviousPrompt),
+        Self::Plain(CommandId::JumpToNextPrompt),
+        Self::Plain(CommandId::DismissToast),
+        Self::Plain(CommandId::DismissAllToasts),
+        Self::SelectMachine,
+        Self::SelectWorkspace,
+        Self::Plain(CommandId::PrevWorkspace),
+        Self::Plain(CommandId::NextWorkspace),
+        Self::Plain(CommandId::PrevMachine),
+        Self::Plain(CommandId::NextMachine),
+        Self::Plain(CommandId::CloseWorkspace),
+        Self::Plain(CommandId::RenameWorkspace),
+        Self::Plain(CommandId::MoveWorkspaceUp),
+        Self::Plain(CommandId::MoveWorkspaceDown),
+        Self::Plain(CommandId::NextWaitingAgent),
+        Self::Plain(CommandId::ToggleAgentPicker),
+        Self::Plain(CommandId::KeepAwake),
+        Self::Plain(CommandId::KeepAwakeOff),
+        Self::Plain(CommandId::KeepAwakeUntilAgentsFinish),
+        Self::Plain(CommandId::KeepAwakeForOneHour),
+        Self::Plain(CommandId::KeepAwakeDisplay),
+        Self::Plain(CommandId::NewPageTab),
+        Self::Plain(CommandId::NewPageLeft),
+        Self::Plain(CommandId::NewPageRight),
+        Self::Plain(CommandId::NewPageUp),
+        Self::Plain(CommandId::NewPageDown),
+        Self::Plain(CommandId::ClearPageHistory),
+        Self::Plain(CommandId::EditAddress),
+        Self::Plain(CommandId::DockFloat),
+        Self::PaletteOnly(PaletteOnlyCommand::OpenPage),
+        Self::PaletteOnly(PaletteOnlyCommand::EditToolFloat),
+        Self::PaletteOnly(PaletteOnlyCommand::SetFavorite),
+        Self::PaletteOnly(PaletteOnlyCommand::AddMachine),
+        Self::PaletteOnly(PaletteOnlyCommand::MachineReconnect),
+        Self::PaletteOnly(PaletteOnlyCommand::MachineLogIn),
+        Self::PaletteOnly(PaletteOnlyCommand::MachineUpdate),
+    ];
+
+    /// The token, with `<n>` or `<id>` where the command takes a parameter.
+    pub const fn action_token(self) -> &'static str {
         match self {
-            Self::SelectTab | Self::SelectWorkspace => Some(1..=9),
-            Self::SelectMachine => Some(0..=9),
-            _ => None,
+            Self::Plain(command) => command.action_token(),
+            Self::SelectTab => "select_tab_<n>",
+            Self::SelectWorkspace => "select_workspace_<n>",
+            Self::SelectMachine => "select_machine_<n>",
+            Self::ToggleToolFloat => "toggle_float:<id>",
+            Self::PaletteOnly(command) => command.action_token(),
+        }
+    }
+
+    pub const fn linux_parity(self) -> LinuxParity {
+        match self {
+            Self::Plain(command) => command.linux_parity(),
+            Self::SelectTab => LinuxParity::Shipped,
+            Self::SelectWorkspace => LinuxParity::Shipped,
+            Self::SelectMachine => LinuxParity::Shipped,
+            Self::ToggleToolFloat => LinuxParity::Pending,
+            Self::PaletteOnly(command) => command.linux_parity(),
         }
     }
 
@@ -639,17 +679,6 @@ impl CommandId {
     pub(crate) fn token_prefix(self) -> Option<&'static str> {
         let (prefix, _) = self.action_token().split_once('<')?;
         Some(prefix)
-    }
-
-    /// The command that takes no parameter and has this token or alias.
-    pub(crate) fn from_plain_token(token: &str) -> Option<Self> {
-        if let Some((_, command)) = ALIASES.iter().find(|(alias, _)| *alias == token) {
-            return Some(*command);
-        }
-        Self::ALL
-            .iter()
-            .copied()
-            .find(|command| command.action_token() == token && command.token_prefix().is_none())
     }
 }
 
@@ -661,37 +690,29 @@ mod tests {
     #[test]
     fn every_command_is_listed_once_under_its_own_token() {
         let mut tokens = HashSet::new();
-        let mut ids = HashSet::new();
-        for &command in CommandId::ALL {
-            assert!(ids.insert(command), "duplicate CommandId {command:?}");
-            let token = command.action_token();
+        let mut entries = HashSet::new();
+        for &entry in RegistryCommand::ALL {
+            assert!(entries.insert(entry), "duplicate entry {entry:?}");
+            let token = entry.action_token();
             assert!(tokens.insert(token), "duplicate action token {token}");
-            let plain = command.token_prefix().is_none().then_some(command);
-            assert_eq!(CommandId::from_plain_token(token), plain, "{token}");
+            let plain = match entry {
+                RegistryCommand::Plain(command) => Some(command),
+                _ => None,
+            };
+            assert_eq!(CommandId::from_token(token), plain, "{token}");
         }
         for (alias, command) in ALIASES {
             assert!(tokens.insert(alias), "{alias} is a token and an alias");
-            assert_eq!(CommandId::from_plain_token(alias), Some(*command));
+            assert_eq!(CommandId::from_token(alias), Some(*command));
         }
     }
 
     #[test]
     fn a_command_linux_never_gets_says_why() {
-        for &command in CommandId::ALL {
-            if let LinuxParity::Never { reason } = command.linux_parity() {
-                assert!(!reason.trim().is_empty(), "{command:?}");
+        for entry in RegistryCommand::ALL {
+            if let LinuxParity::Never { reason } = entry.linux_parity() {
+                assert!(!reason.trim().is_empty(), "{entry:?}");
             }
-        }
-    }
-
-    #[test]
-    fn the_palette_is_the_only_place_for_a_command_zen_cannot_run() {
-        for &command in CommandId::ALL {
-            let surfaces = command.surfaces();
-            assert!(
-                surfaces.zen || (surfaces.palette && !surfaces.settings),
-                "{command:?}"
-            );
         }
     }
 }

@@ -4,12 +4,12 @@ import ZenTermCore
 final class ConfigApplier {
     /// `@MainActor` closure types, because a plain closure erases isolation and lets off-main work compile.
     struct Sinks {
-        var setKeymap: @MainActor ([Chord: KeyAction]) -> Void
+        var setKeymap: @MainActor (Keymap) -> Void
         var reportBackendShadow: @MainActor () -> Void
         var applyMotion: @MainActor (GeneralConfig.ReduceMotion) -> Void
         var announceDiagnostics: @MainActor (ToastContent, ConfigDiagnostic.Scope) -> Bool
         var retractDiagnostics: @MainActor () -> Void
-        var announceConflicts: @MainActor ([KeybindConflict]) -> Bool
+        var announceConflicts: @MainActor ([KeymapConflict]) -> Bool
         var retractConflicts: @MainActor () -> Void
         var applyAutoCheckSetting: @MainActor () -> Void
         var applyMenuBarSetting: @MainActor (Bool) -> Void
@@ -21,7 +21,7 @@ final class ConfigApplier {
     private var lastAnnouncedDiagnostics: [ConfigDiagnostic] = []
 
     /// Every in-app write reloads, so without this gate a Settings rebind would re-card dismissed conflicts.
-    private var lastAnnouncedConflicts: [KeybindConflict] = []
+    private var lastAnnouncedConflicts: [KeymapConflict] = []
 
     init(sinks: Sinks) {
         self.sinks = sinks
@@ -70,7 +70,7 @@ final class ConfigApplier {
     }
 
     private func surfaceConflicts() {
-        let conflicts = KeybindConflict.all(in: GeneralConfig.current)
+        let conflicts = KeymapConflict.all(in: GeneralConfig.current)
         guard !conflicts.isEmpty else {
             if !lastAnnouncedConflicts.isEmpty { sinks.retractConflicts() }
             lastAnnouncedConflicts = []

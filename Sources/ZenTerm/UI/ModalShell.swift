@@ -1,8 +1,9 @@
 import AppKit
+import ZenTermCore
 
 // Full-bleed so its backdrop swallows clicks on whatever is underneath.
 class ModalShell: NSView, ThemeReapplying {
-    static let submitChord = Chord(command: true, key: "⏎")
+    static let submitChord = KeyChord(command: true, key: "enter")
 
     enum Placement {
         case centered

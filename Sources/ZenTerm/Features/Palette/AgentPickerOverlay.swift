@@ -109,7 +109,7 @@ final class AgentPickerOverlay: PaletteOverlay {
 
     override func shortcutHints(at index: Int) -> [HintFooter.Hint] {
         guard closableAgent(at: index) != nil,
-            let chord = Chord.displayed(.command(.closePane), in: GeneralConfig.current.keymap)
+            let chord = GeneralConfig.current.keymap.chords(of: .command(.closePane)).first
         else { return [] }
         return [HintFooter.Hint(keys: chord.displayGlyph, label: Self.closeAction)]
     }

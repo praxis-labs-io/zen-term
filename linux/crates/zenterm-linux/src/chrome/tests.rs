@@ -11,7 +11,7 @@ use std::fs;
 use zenterm_core::{
     commands::CommandId as C,
     config::{GeneralConfig, TabBarPosition},
-    keymap::{KeyAction as Action, KeyChord, SCRATCH_FLOAT_ID},
+    keymap::{KeyAction as Action, Platform, SCRATCH_FLOAT_ID, parse_chord},
     layout::{LayoutDocument, Workspace},
     panes::{Direction, PaneFloor, PaneNode, PanePoint, PaneRect, PaneSize, PaneSlot, SplitAxis},
     theme::{AccentSlot, ChromeTheme, TerminalTheme, ZEN_PAPER_SOURCE},
@@ -38,7 +38,7 @@ fn run(s: &mut Shell, cmd: C) {
 fn shortcut(s: &mut Shell, key: &str) -> Effect {
     let action = s
         .keymap
-        .lookup(&KeyChord::parse(key).unwrap())
+        .lookup(&parse_chord(key, Platform::Linux).unwrap())
         .unwrap()
         .clone();
     s.dispatch(action, rect())
@@ -255,12 +255,12 @@ fn config_rebinds_base_keys_and_reloads_user_palette() {
     assert!(!s.config.pane_headers);
     assert!(
         s.keymap
-            .lookup(&KeyChord::parse("ctrl+shift+t").unwrap())
+            .lookup(&parse_chord("ctrl+shift+t", Platform::Linux).unwrap())
             .is_none()
     );
     assert!(
         s.keymap
-            .lookup(&KeyChord::parse("ctrl+alt+w").unwrap())
+            .lookup(&parse_chord("ctrl+alt+w", Platform::Linux).unwrap())
             .is_none()
     );
     shortcut(&mut s, "ctrl+shift+1");
@@ -316,9 +316,13 @@ fn tab_and_workspace_chords_follow_the_bracket_grammar() {
 #[test]
 fn keys_resolve_from_their_unshifted_level_zero_keyval() {
     use gtk4::gdk::Key;
-    use zenterm_core::keymap::{Keymap, Modifiers};
-    let keymap = Keymap::linux_defaults();
-    let held = |spec: &str| KeyChord::parse(&format!("{spec}+f1")).unwrap().modifiers;
+    use zenterm_core::keymap::{Modifiers, default_keymap};
+    let keymap = default_keymap(Platform::Linux);
+    let held = |spec: &str| {
+        parse_chord(&format!("{spec}+f1"), Platform::Linux)
+            .unwrap()
+            .modifiers
+    };
     let none = Vec::<Key>::new;
     let resolve =
         |modifiers: Modifiers, base: Key| super::window::resolve(&keymap, modifiers, base, none);
@@ -459,18 +463,22 @@ fn layout_merges_independent_edits_and_refuses_to_overwrite_damage() {
 
 #[test]
 fn every_shipped_command_runs_in_the_chrome() {
-    use zenterm_core::commands::LinuxParity;
-    for &cmd in C::ALL {
+    use zenterm_core::commands::{LinuxParity, RegistryCommand as R};
+    for &cmd in R::ALL {
         let action = match cmd {
-            C::SelectTab => Action::SelectTab(1),
-            C::SelectWorkspace => Action::SelectWorkspace(1),
-            C::SelectMachine => Action::SelectMachine(1),
-            _ => Action::Command(cmd),
+            R::SelectTab => Action::SelectTab(1),
+            R::SelectWorkspace => Action::SelectWorkspace(1),
+            R::SelectMachine => Action::SelectMachine(1),
+            R::Plain(cmd) => Action::Command(cmd),
+            R::ToggleToolFloat | R::PaletteOnly(_) => {
+                assert_ne!(cmd.linux_parity(), LinuxParity::Shipped, "{cmd:?}");
+                continue;
+            }
         };
         let handled = !matches!(shell().dispatch(action, rect()), Effect::Host(_));
         assert_eq!(
             cmd.linux_parity() == LinuxParity::Shipped,
-            handled && cmd != C::NewWindow,
+            handled && cmd != R::Plain(C::NewWindow),
             "{cmd:?}"
         );
     }

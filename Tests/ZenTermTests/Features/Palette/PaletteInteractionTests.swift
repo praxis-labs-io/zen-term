@@ -300,7 +300,7 @@ final class PaletteInteractionTests {
     @Test func aToolFloatWhoseIconDrawsNothing_fallsBackToTheToolsChip() {
         let typo = ToolFloat(
             id: "typo", order: 1, title: "Typo", icon: "hammer.fil", command: "", dir: nil, widthFraction: 0.5,
-            heightFraction: 0.5, requiresGitRepo: false, persist: .ephemeral, toggle: Chord(command: true, key: "y"))
+            heightFraction: 0.5, requiresGitRepo: false, persist: .ephemeral, toggle: KeyChord(command: true, key: "y"))
         #expect(ProcessIcon.toolFloat(typo) == nil)
         #expect(ProcessIcon.toolFloat(.scratch) != nil)
         let command = PaletteCommand(

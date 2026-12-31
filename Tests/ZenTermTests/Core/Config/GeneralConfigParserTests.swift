@@ -1,4 +1,5 @@
 import XCTest
+import ZenTermCore
 
 @testable import ZenTerm
 
@@ -225,8 +226,8 @@ final class GeneralConfigParserTests: XCTestCase {
             keybind = toggle_command_palette=cmd+f
             """)
         XCTAssertEqual(config.floats.map(\.id), ["gitdash"])
-        XCTAssertEqual(config.keymap[Chord(command: true, key: "f")], .command(.toggleCommandPalette))
-        XCTAssertEqual(config.keymap[Chord(command: true, shift: true, key: "g")], .toggleFloat("gitdash"))
+        XCTAssertEqual(config.keymap[KeyChord(command: true, key: "f")], .command(.toggleCommandPalette))
+        XCTAssertEqual(config.keymap[KeyChord(command: true, shift: true, key: "g")], .toggleFloat("gitdash"))
     }
 
     func test_duplicateFloatID_lastWins() {
@@ -427,7 +428,7 @@ final class GeneralConfigParserTests: XCTestCase {
             XCTAssertEqual(
                 config.configDiagnostics,
                 [ConfigDiagnostic(scope: .keybindLine, problem: .unparseableLine("\(action)=cmd+shift+9"))])
-            XCTAssertNil(config.keymap[Chord(command: true, shift: true, key: "9")], action)
+            XCTAssertNil(config.keymap[KeyChord(command: true, shift: true, key: "9")], action)
             XCTAssertEqual(parse("keybind = \(action)=none\n").unboundActions, parse("").unboundActions, action)
         }
     }

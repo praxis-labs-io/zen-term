@@ -99,7 +99,7 @@ struct GeneralConfig: Equatable {
     var agents: [String] = []
 
     var floats: [ToolFloat]
-    var keymap: [Chord: KeyAction]
+    var keymap: Keymap
     /// Carried beside `keymap`: an action missing from it is either unbound or a collision.
     var unboundActions: Set<KeyAction> = []
     var configDiagnostics: [ConfigDiagnostic] = []
@@ -137,7 +137,7 @@ struct GeneralConfig: Equatable {
         tabStartsInWorkspace: true,
         ai: nil,
         floats: [],
-        keymap: KeymapDefaults.map)
+        keymap: DefaultShortcuts.map)
 
     /// Starts at `builtIn` because a lazy loading default would run a main-thread-only call on any thread.
     static var current: GeneralConfig { AppConfig.state.general }

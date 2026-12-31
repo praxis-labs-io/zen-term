@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -44,7 +45,7 @@ final class ToolFloatHeaderTests {
         ToolFloat(
             id: "probe", order: 1, title: "Probe", icon: icon, command: command, dir: nil,
             widthFraction: 0.6, heightFraction: 0.6, requiresGitRepo: false, persist: persist,
-            toggle: Chord(command: true, control: true, key: "p"))
+            toggle: KeyChord(command: true, control: true, key: "p"))
     }
 
     private func open(_ spec: ToolFloat) throws -> (header: PaneHeader?, surface: RecordingSurface) {

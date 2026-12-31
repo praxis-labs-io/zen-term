@@ -1431,24 +1431,33 @@ and passes; a chord resolves; whatever is left goes to `modeHandler`, then the P
   Quit) resolve after the monitor.
 - **`GhosttyHostView.performKeyEquivalent`** reclaims Ctrl-Return and rewrites Ctrl-/ to
   Ctrl-_, and declines other ⌘/⌃ keys once so menus win.
-- **`Chord` folds a shifted glyph onto its base key only when Shift is set.** The fold
+- **zenterm-core's `keymap` parses chords and `keybind` lines and builds both apps' keymaps.**
+  Its `Platform` value says which app a rule is for, because the two differ in defaults, in the
+  keys they accept and in how they spell a chord. It is passed, never compiled in, so one test run
+  covers both.
+- **A key press makes no core call.** `GeneralConfig.keymap` is a Swift dictionary, and
+  `KeyChord(event:)` reads tables loaded once.
+- **A Mac chord folds a shifted glyph onto its base key only when Shift is set.** The fold
   table is US-only; a non-US layout can mislabel a chord but never invent one. Keys that
-  type no character are named by keyCode (`specialKeyGlyphs`), written as words in config
-  (`home`, `backspace`) and as glyphs in the app.
-- **A command is defined in zenterm-core.** `CommandId` holds its identity, config names and
-  surfaces. `KeyAction` is what a chord runs: a command, a numbered one, or a float's id.
+  type no character are named by keyCode (`KeyChord.namesByKeyCode`), and are words in a chord and in
+  config (`home`, `backspace`) and glyphs in the app.
+- **A command is defined in zenterm-core.** `CommandId` holds the commands a chord can run with no
+  parameter, their config names and surfaces. `KeyAction` is what a chord runs: a command, a
+  numbered one, or a float's id. `RegistryCommand` lists every command, the palette's own included.
   `CommandCatalog` adds the Mac's title and symbol.
-- **`KeymapAssembler.assemble`**: defaults, then float chords, then user keybinds, later
+- **`assemble_keymap`**: defaults, then float chords, then user keybinds, later
   winning. A user keybind moves its action, dropping its defaults. `= none` is a value:
   `KeymapOverrides` carries `binds` and `unbound` so `ConfigWriter` does not delete the
-  line. One chord per action; increase font size is the exception (⌘= and ⌘+).
+  line. One chord per action; increase font size is the exception (⌘= and ⌘+). The Mac's
+  `ConfiguredKeymap` tells it which chords the menu holds and the layout can't type, then logs and
+  reports what it ignored.
 - **A verb a text field owns is served from the Edit menu, never the keymap.** Select
   All, Copy, Paste, Cut, Undo and Redo are nil-target menu items so a focused field takes
   them first. A view with its own selection model must answer `selectAll(_:)` itself.
 - **`TextEditingChords`** lists chords a text view owns (⌘⇧↑/↓, ⌘⏎, ⌘⇧⏎) so the
   interceptor defers them while a text view is first responder.
 - **macOS takes ⌘⌥D, ⌃⌘D, ⌘↑ and ⌘↓ first**; a chord bound there is dead while tests pass.
-- **Chord conflicts** get one sticky card each (`KeybindConflict`,
+- **Chord conflicts** get one sticky card each (`KeymapConflict`,
   `ConfigApplier.surfaceConflicts`). Accept writes `= none` for the loser; Revert returns
   the winner to its defaults. A user float that takes a chord gets Accept only; one that
   loses it gets Revert only. Settings rows show the conflict but do not resolve it.

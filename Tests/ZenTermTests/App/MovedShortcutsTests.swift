@@ -27,7 +27,7 @@ final class MovedShortcutsTests {
     }
 
     private func action(_ chord: String, in config: GeneralConfig) throws -> KeyAction? {
-        config.keymap[try #require(Chord.parse(chord))]
+        config.keymap[try #require(KeyChord.parse(chord))]
     }
 
     @Test func aConfigWithNoShortcutsGetsEveryFormerOneBackWithNoConflict() throws {
@@ -45,7 +45,7 @@ final class MovedShortcutsTests {
         #expect(try action("cmd+shift+n", in: kept.config) == .command(.dismissToast))
         #expect(try action("cmd+shift+opt+n", in: kept.config) == .command(.dismissAllToasts))
         #expect(kept.config.unboundActions.contains(.command(.splitBestFit)))
-        #expect(KeybindConflict.all(in: kept.config) == [])
+        #expect(KeymapConflict.all(in: kept.config) == [])
         #expect(kept.text.hasPrefix("theme = zen-ink\n"))
     }
 
@@ -84,9 +84,9 @@ final class MovedShortcutsTests {
         let none = MovedShortcuts.typeableChords(canType: { _ in false })
         #expect(MovedShortcuts.linesKeepingFormer(in: "", typeable: none).isEmpty)
 
-        let unshifted = MovedShortcuts.typeableChords(canType: { !$0.shift })
+        let unshifted = MovedShortcuts.typeableChords(canType: { !$0.modifiers.shift })
         let actions = MovedShortcuts.linesKeepingFormer(in: "", typeable: unshifted).compactMap { line in
-            if case .bind(_, let action) = line { return action } else { return nil }
+            if case .bind(let action, _) = line { return action } else { return nil }
         }
         #expect(
             actions == [
@@ -109,9 +109,9 @@ final class MovedShortcutsTests {
         #expect(
             change(.command(.prevTab), in: "")
                 == ShortcutChange(
-                    action: .command(.prevTab), old: Chord(command: true, key: "["),
-                    new: Chord(command: true, shift: true, key: "[")))
-        #expect(change(.command(.newWorkspace), in: "")?.new == Chord(command: true, key: "n"))
+                    action: .command(.prevTab), old: KeyChord(command: true, key: "["),
+                    new: KeyChord(command: true, shift: true, key: "[")))
+        #expect(change(.command(.newWorkspace), in: "")?.new == KeyChord(command: true, key: "n"))
         #expect(change(.command(.fillScreen), in: "") != nil)
         #expect(change(.command(.fillScreen), in: "")?.new == nil)
     }
@@ -121,7 +121,7 @@ final class MovedShortcutsTests {
             let taken = change(action, in: "")
             #expect(taken != nil)
             #expect(taken?.old == nil)
-            #expect(taken?.new == Chord.displayed(action, in: KeymapDefaults.map))
+            #expect(taken?.new == DefaultShortcuts.map.chords(of: action).first)
         }
     }
 
@@ -132,7 +132,7 @@ final class MovedShortcutsTests {
 
     @Test func aChangeShowsNoNewKeysWhenTheConfigTookThem() {
         let config = "float = title:Dev command:run key:cmd+shift+n\n"
-        #expect(change(.command(.newWindow), in: config)?.old == Chord(command: true, key: "n"))
+        #expect(change(.command(.newWindow), in: config)?.old == KeyChord(command: true, key: "n"))
         #expect(change(.command(.newWindow), in: config)?.new == nil)
     }
 }

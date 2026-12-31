@@ -60,7 +60,7 @@ final class ConfirmCardShortcuts: NSView, ThemeReapplying {
         return name
     }
 
-    private func keys(_ chord: Chord?) -> NSView {
+    private func keys(_ chord: KeyChord?) -> NSView {
         let keys = chord.map { KeycapView(shortcut: $0.displayGlyph) } ?? label("Not set", .muted)
         keys.setContentHuggingPriority(.required, for: .horizontal)
         return keys

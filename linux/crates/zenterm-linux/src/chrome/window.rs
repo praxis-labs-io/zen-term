@@ -1413,7 +1413,7 @@ pub(super) fn resolve<I: IntoIterator<Item = gdk::Key>>(
         Some(c) if !c.is_whitespace() && !c.is_control() => c.to_string(),
         _ => base.name()?.to_string(),
     };
-    if let Some(action) = keymap.lookup(&KeyChord::new(modifiers, &key)?) {
+    if let Some(action) = keymap.lookup(&KeyChord::pressed(modifiers, &key)?) {
         return Some(action.clone());
     }
     if key.is_ascii() {
@@ -1425,7 +1425,7 @@ pub(super) fn resolve<I: IntoIterator<Item = gdk::Key>>(
             return None;
         }
         keymap
-            .lookup(&KeyChord::new(modifiers, &c.to_string())?)
+            .lookup(&KeyChord::pressed(modifiers, &c.to_string())?)
             .cloned()
     })
 }

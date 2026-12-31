@@ -8,7 +8,7 @@ import ZenTermTestSupport
 @MainActor
 @Suite(.leakChecked, .reducedMotion, .scopedAppConfig)
 struct CommandPaletteShortcutTests {
-    private nonisolated static let chord = Chord(command: true, shift: true, option: true, control: true, key: "y")
+    private nonisolated static let chord = KeyChord(command: true, shift: true, option: true, control: true, key: "y")
     private static let chordKey = TypedKey.chord("y", [.command, .shift, .option, .control], keyCode: 16)
 
     private final class Palette {
@@ -84,7 +84,7 @@ struct CommandPaletteShortcutTests {
     private let probe = ToolFloat(
         id: "probe", order: 1, title: "Probe", icon: "hammer", command: "true", dir: nil,
         widthFraction: 0.6, heightFraction: 0.6, requiresGitRepo: false, persist: .window,
-        toggle: Chord(command: true, control: true, key: "p"))
+        toggle: KeyChord(command: true, control: true, key: "p"))
 
     private func items(_ command: PaletteCommand, capturer: KeybindCapturing?) -> [String] {
         let overlay = CommandPaletteOverlay(

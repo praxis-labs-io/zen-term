@@ -1,4 +1,5 @@
 import XCTest
+import ZenTermCore
 
 @testable import ZenTerm
 
@@ -7,7 +8,7 @@ final class ConfigApplierDiagnosticFilterTests: XCTestCase {
     private var tempRoot: URL!
     private var announced: [ToastContent] = []
     private var showing: ToastContent?
-    private var carded: [KeybindConflict] = []
+    private var carded: [KeymapConflict] = []
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -57,8 +58,8 @@ final class ConfigApplierDiagnosticFilterTests: XCTestCase {
         applier.surfaceConfigNotices()
 
         XCTAssertEqual(announced, [], "nothing joins the shared list")
-        XCTAssertEqual(carded.map(\.loser), [.command(.scrollToSelection)])
-        XCTAssertFalse(carded[0].isRevertable, "a float's key: has nothing to back out to")
+        XCTAssertEqual(carded.map(\.displaced), [.command(.scrollToSelection)])
+        XCTAssertFalse(carded[0].canRevert(), "a float's key: has nothing to back out to")
     }
 
     func test_threeConflicts_getThreeCards() throws {
@@ -81,8 +82,8 @@ final class ConfigApplierDiagnosticFilterTests: XCTestCase {
 
         applier.surfaceConfigNotices()
 
-        XCTAssertEqual(carded.map(\.loser), [.command(.toggleCommandPalette)])
-        XCTAssertTrue(carded[0].isRevertable)
+        XCTAssertEqual(carded.map(\.displaced), [.command(.toggleCommandPalette)])
+        XCTAssertTrue(carded[0].canRevert())
     }
 
     func test_theSameConflictTwice_isNotReCarded() throws {

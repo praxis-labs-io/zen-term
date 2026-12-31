@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use crate::characters::{self, clusters, is_letter_or_number, is_whitespace, lowercased};
 use crate::config_text::{self, finite_number};
-use crate::keymap::KeyChord;
+use crate::keymap::{KeyChord, Platform, parse_chord};
 use crate::naming::expanding_home;
 
 /// How long a float's process lives: `none`, `dir` or `window` in a config.
@@ -233,7 +233,7 @@ impl FloatLine {
     pub fn keyed(self) -> Result<(KeyedFloat, Vec<FloatFieldProblem>), FloatDrop> {
         match self {
             Self::Dropped { problem } => Err(problem),
-            Self::Read { float, problems } => match KeyChord::parse(&float.key) {
+            Self::Read { float, problems } => match parse_chord(&float.key, Platform::Linux) {
                 Some(chord) => Ok((KeyedFloat { float, chord }, problems)),
                 None => Err(FloatDrop::UnusableKey {
                     id: float.id,

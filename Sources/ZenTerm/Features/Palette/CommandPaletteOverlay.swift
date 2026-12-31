@@ -250,7 +250,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if !event.isARepeat, let chord = Chord(event: event), owns(chord) { recorder.end() }
+        if !event.isARepeat, let chord = KeyChord(event: event), owns(chord) { recorder.end() }
         return super.performKeyEquivalent(with: event)
     }
 

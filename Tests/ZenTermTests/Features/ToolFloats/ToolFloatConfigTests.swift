@@ -1,4 +1,5 @@
 import XCTest
+import ZenTermCore
 
 @testable import ZenTerm
 
@@ -12,7 +13,7 @@ final class ToolFloatConfigTests: XCTestCase {
         XCTAssertEqual(float?.widthFraction, 0.85)
         XCTAssertEqual(float?.heightFraction, 0.85)
         XCTAssertEqual(float?.requiresGitRepo, false)
-        XCTAssertEqual(float?.toggle, Chord(command: true, shift: true, key: "j"))
+        XCTAssertEqual(float?.toggle, KeyChord(command: true, shift: true, key: "j"))
     }
 
     func test_gitTrue() {

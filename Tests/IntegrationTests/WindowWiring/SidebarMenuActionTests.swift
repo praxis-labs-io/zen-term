@@ -3,6 +3,7 @@ import TabKit
 import TerminalKit
 import WorktreeKit
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -103,7 +104,7 @@ final class SidebarMenuActionTests: WindowTestCase {
         let probe = ToolFloat(
             id: "probe", order: 1, title: "Probe", icon: "hammer", command: "", dir: nil, widthFraction: 0.6,
             heightFraction: 0.6, requiresGitRepo: false, persist: .window,
-            toggle: Chord(command: true, control: true, key: "p"))
+            toggle: KeyChord(command: true, control: true, key: "p"))
         let tab = try XCTUnwrap(c.activeWorkspace.activeID)
         let tiled = try XCTUnwrap(spawned.first)
         c.handle(.command(.toggleBottomDrawer))

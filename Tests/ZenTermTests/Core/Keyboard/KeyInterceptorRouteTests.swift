@@ -17,7 +17,7 @@ final class KeyInterceptorRouteTests: XCTestCase {
 
     private func interceptor() -> KeyInterceptor {
         let keys = KeyInterceptor()
-        keys.setKeymap([Chord(command: true, key: "t"): .command(.newTab)])
+        keys.setKeymap([KeyChord(command: true, key: "t"): .command(.newTab)])
         return keys
     }
 
@@ -113,7 +113,7 @@ final class KeyInterceptorRouteTests: XCTestCase {
 
     func test_aUserBoundCtrlTab_fires() throws {
         let keys = KeyInterceptor()
-        keys.setKeymap([Chord.parse("ctrl+tab")!: .command(.nextTab)])
+        keys.setKeymap([KeyChord.parse("ctrl+tab")!: .command(.nextTab)])
         var fired: [KeyAction] = []
         keys.onKeyAction = { fired.append($0) }
 
@@ -201,7 +201,7 @@ final class KeyInterceptorRouteTests: XCTestCase {
 
     func test_theShippedCreateWorktreeChord_routesAndDefersByPickerState() throws {
         let keys = KeyInterceptor()
-        keys.setKeymap(KeymapDefaults.map)
+        keys.setKeymap(DefaultShortcuts.map)
         var pickerIsOpen = true
         keys.passThroughGuard = { _, action in
             PickerChordGuard.shouldPassThrough(action: action, repoPickerIsOpen: pickerIsOpen, sidebarHasFocus: false)
@@ -278,7 +278,7 @@ final class KeyInterceptorRouteTests: XCTestCase {
 
     func test_aChordTheGuardVetoedGoesToTheTerminalNotTheMode() throws {
         let keys = KeyInterceptor()
-        keys.setKeymap([Chord(control: true, key: "j"): .command(.navDown)])
+        keys.setKeymap([KeyChord(control: true, key: "j"): .command(.navDown)])
         keys.passThroughGuard = { _, _ in true }
         var fired: [KeyAction] = []
         var reachedMode = false
@@ -337,7 +337,7 @@ final class KeyInterceptorRouteTests: XCTestCase {
 
     func test_aHeldChordWhoseActionRepeatsFiresOnEveryRepeat() throws {
         let keys = KeyInterceptor()
-        keys.setKeymap([Chord(command: true, key: "h"): .command(.navLeft)])
+        keys.setKeymap([KeyChord(command: true, key: "h"): .command(.navLeft)])
         var fired = 0
         keys.onKeyAction = { _ in fired += 1 }
 
@@ -350,7 +350,7 @@ final class KeyInterceptorRouteTests: XCTestCase {
 
     func test_aVetoedChordStillRepeatsIntoTheProgram() throws {
         let keys = KeyInterceptor()
-        keys.setKeymap([Chord(control: true, key: "h"): .command(.navLeft)])
+        keys.setKeymap([KeyChord(control: true, key: "h"): .command(.navLeft)])
         keys.passThroughGuard = { _, _ in true }
 
         let event = try keyDown("h", flags: .control, isARepeat: true)

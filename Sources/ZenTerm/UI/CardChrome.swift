@@ -8,14 +8,14 @@ protocol ModalOverlay: NSView {
     func windowWillTearDown()
     var isShowingOverlaidCard: Bool { get }
     func handle(_ chord: KeyAction) -> Bool
-    func owns(_ chord: Chord) -> Bool
+    func owns(_ chord: KeyChord) -> Bool
 }
 
 extension ModalOverlay {
     var isShowingOverlaidCard: Bool { false }
     func windowWillTearDown() {}
     func handle(_ chord: KeyAction) -> Bool { false }
-    func owns(_ chord: Chord) -> Bool { false }
+    func owns(_ chord: KeyChord) -> Bool { false }
 }
 
 /// Swallows clicks so a tap on the card doesn't reach the dismissing backdrop.

@@ -46,7 +46,7 @@ struct ShortcutRecorderTests {
         func press(_ key: TypedKey) throws { capturer.feed(try key.event()) }
     }
 
-    private nonisolated static let chord = Chord(command: true, option: true, key: "p")
+    private nonisolated static let chord = KeyChord(command: true, option: true, key: "p")
     private static let chordKey = TypedKey.chord("p", [.command, .option], keyCode: 35)
     private static let takenChordKey = TypedKey.chord("t", .command, keyCode: 17)
     private static let returnKey = TypedKey.returnKey
@@ -86,8 +86,8 @@ struct ShortcutRecorderTests {
         #expect(recording.recorder.bubble?.errorText == "New Tab will have no shortcut.")
 
         try recording.press(Self.returnKey)
-        #expect(recording.written == [.take(Chord(command: true, key: "t"), from: .command(.newTab))])
-        recording.answer(.success(.init(chord: Chord(command: true, key: "t"), owner: .command(.newTab))))
+        #expect(recording.written == [.take(KeyChord(command: true, key: "t"), from: .command(.newTab))])
+        recording.answer(.success(.init(chord: KeyChord(command: true, key: "t"), owner: .command(.newTab))))
         #expect(recording.events == ["saved, displacing new_tab"])
         recording.recorder.end()
     }
@@ -98,7 +98,7 @@ struct ShortcutRecorderTests {
         recording.capturer.feed(try TypedKey.commandUp.event())
         #expect(recording.recorder.bubble?.errorText == "New Tab will have no shortcut.")
         try recording.press(Self.returnKey)
-        #expect(recording.written == [.take(Chord(command: true, key: "t"), from: .command(.newTab))])
+        #expect(recording.written == [.take(KeyChord(command: true, key: "t"), from: .command(.newTab))])
         recording.recorder.end()
     }
 

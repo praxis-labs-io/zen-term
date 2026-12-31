@@ -1,6 +1,7 @@
 import AppKit
 import TerminalKit
 import WorktreeKit
+import ZenTermCore
 
 @MainActor
 final class WindowFormsCoordinator {
@@ -356,11 +357,11 @@ final class WindowFormsCoordinator {
         weak var value: ToastView?
     }
 
-    private var conflictToasts: [(conflict: KeybindConflict, toast: WeakToast)] = []
+    private var conflictToasts: [(conflict: KeymapConflict, toast: WeakToast)] = []
 
     // Reconciles rather than rebuilds, so a card the user did not touch does not spring out and back.
-    func showConflictToasts(_ conflicts: [KeybindConflict]) {
-        var kept: [(conflict: KeybindConflict, toast: WeakToast)] = []
+    func showConflictToasts(_ conflicts: [KeymapConflict]) {
+        var kept: [(conflict: KeymapConflict, toast: WeakToast)] = []
         for entry in conflictToasts {
             guard let toast = entry.toast.value else { continue }
             if conflicts.contains(entry.conflict) {
@@ -373,7 +374,7 @@ final class WindowFormsCoordinator {
         for conflict in conflicts where !kept.contains(where: { $0.conflict == conflict }) {
             weak var toast: ToastView?
             var isResolving = false
-            let answer = { [weak owner] (resolve: (KeybindConflict, @escaping (Bool) -> Void) -> Void) in
+            let answer = { [weak owner] (resolve: (KeymapConflict, @escaping (Bool) -> Void) -> Void) in
                 guard !isResolving else { return }
                 isResolving = true
                 resolve(conflict) { saved in
@@ -381,10 +382,10 @@ final class WindowFormsCoordinator {
                     if saved { toast.map { owner?.toasts.dismiss($0) } }
                 }
             }
-            let actions = Self.conflictActions(
-                conflict, revert: { answer(KeybindConflictResolver.revert) },
+            let actions = conflict.toastActions(
+                revert: { answer(KeybindConflictResolver.revert) },
                 accept: { answer(KeybindConflictResolver.accept) })
-            let shown = owner.toasts.showSticky(Self.conflictToast(conflict), actions: actions, showsClose: true)
+            let shown = owner.toasts.showSticky(conflict.toast, actions: actions, showsClose: true)
             shown.onClose = { [weak owner] in toast.map { owner?.toasts.dismiss($0) } }
             toast = shown
             conflictToasts.append((conflict, WeakToast(value: shown)))
@@ -644,19 +645,6 @@ final class WindowFormsCoordinator {
     static func addMachineActions(dismiss: @escaping () -> Void, add: (() -> Void)?) -> [ToastAction] {
         [ToastAction(title: "Dismiss", kind: .cancel, run: dismiss)]
             + (add.map { [ToastAction(title: "Add Machine", kind: .primary, run: $0)] } ?? [])
-    }
-
-    static func conflictToast(_ conflict: KeybindConflict) -> ToastContent {
-        ToastContent(variant: .warning, title: conflict.headline, message: conflict.message)
-    }
-
-    static func conflictActions(
-        _ conflict: KeybindConflict, revert: @escaping () -> Void, accept: @escaping () -> Void
-    ) -> [ToastAction] {
-        var actions: [ToastAction] = []
-        if conflict.isRevertable { actions.append(ToastAction(title: "Revert", kind: .cancel, run: revert)) }
-        if conflict.isAcceptable { actions.append(ToastAction(title: "Accept", kind: .primary, run: accept)) }
-        return actions
     }
 }
 

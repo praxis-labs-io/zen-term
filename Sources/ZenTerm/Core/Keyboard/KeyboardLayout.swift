@@ -1,25 +1,26 @@
 import AppKit
 import Carbon.HIToolbox
+import ZenTermCore
 
-/// Asks the live layout whether a chord is typeable, which `Chord`'s US-only fold table cannot answer.
+/// Asks the live layout whether a chord is typeable, which `KeyChord`'s US-only fold table cannot answer.
 enum KeyboardLayout {
     #if DEBUG
         static var layoutOverrideForTesting: ((Bool) -> [UInt16: String])?
     #endif
 
     @MainActor
-    static func canType(_ chord: Chord) -> Bool { keyCode(for: chord) != nil }
+    static func canType(_ chord: KeyChord) -> Bool { keyCode(for: chord) != nil }
 
-    static func keyCode(for chord: Chord) -> UInt16? { resolve(chord)?.keyCode }
+    static func keyCode(for chord: KeyChord) -> UInt16? { resolve(chord)?.keyCode }
 
-    static func resolve(_ chord: Chord) -> (keyCode: UInt16, unshiftedCodepoint: UInt32, text: String?)? {
-        if let special = Chord.keyCodeForSpecialGlyph(chord.key) {
-            return (special, 0, nil)
+    static func resolve(_ chord: KeyChord) -> (keyCode: UInt16, unshiftedCodepoint: UInt32, text: String?)? {
+        if let named = chord.namedKeyCode {
+            return (named, 0, nil)
         }
-        let typed = glyphsByKeyCode(shift: chord.shift)
-            .filter { Chord(shift: chord.shift, key: $0.value).key == chord.key }
+        let typed = glyphsByKeyCode(shift: chord.modifiers.shift)
+            .filter { KeyChord(shift: chord.modifiers.shift, key: $0.value).key == chord.key }
         guard let keyCode = typed.keys.min() else { return nil }
-        guard chord.shift else {
+        guard chord.modifiers.shift else {
             return (keyCode, typed[keyCode]?.unicodeScalars.first?.value ?? 0, nil)
         }
         let bare = glyphsByKeyCode(shift: false)[keyCode]?.unicodeScalars.first?.value ?? 0

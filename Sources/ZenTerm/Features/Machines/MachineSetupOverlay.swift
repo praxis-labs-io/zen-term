@@ -1,6 +1,7 @@
 import AppKit
 import ControlProtocol
 import TerminalKit
+import ZenTermCore
 
 // The card a machine setup runs in: Add Machine with its fields, or a Log In or Update that starts as it opens.
 final class MachineSetupOverlay: ModalShell, ModalOverlay {
@@ -86,7 +87,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func owns(_ chord: Chord) -> Bool { chord == Self.submitChord }
+    func owns(_ chord: KeyChord) -> Bool { chord == Self.submitChord }
 
     override var hasUnsavedChanges: Bool {
         guard isAdding, !enteredTarget.isEmpty || !enteredName.isEmpty else { return false }

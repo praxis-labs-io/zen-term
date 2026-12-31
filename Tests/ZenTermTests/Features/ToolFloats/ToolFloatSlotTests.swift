@@ -2,6 +2,7 @@ import AppKit
 import TabKit
 import TerminalKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -52,7 +53,7 @@ struct ToolFloatSlotTests {
     private static let btop = ToolFloat(
         id: "btop", order: 0, title: "btop", icon: ToolFloatConfig.defaultIcon, command: "btop", dir: nil,
         widthFraction: 0.85, heightFraction: 0.85, requiresGitRepo: false, persist: .window,
-        toggle: Chord(command: true, shift: true, key: "b"))
+        toggle: KeyChord(command: true, shift: true, key: "b"))
 
     @Test func endingAHiddenFloat_endsItAlone_andLeavesTheOneOnScreen() throws {
         let slot = Slot()

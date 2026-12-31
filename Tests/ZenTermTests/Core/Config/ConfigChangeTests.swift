@@ -1,5 +1,6 @@
 import TerminalKit
 import XCTest
+import ZenTermCore
 
 @testable import ZenTerm
 
@@ -35,7 +36,7 @@ final class ConfigChangeTests: XCTestCase {
 
     func test_keybindRebind_yieldsKeymapOnly() {
         let result = change(from: {
-            $0.keymap[Chord(command: true, shift: true, option: true, control: true, key: "q")] =
+            $0.keymap[KeyChord(command: true, shift: true, option: true, control: true, key: "q")] =
                 .command(.splitHorizontal)
         })
         XCTAssertEqual(result, .keymap)
@@ -48,7 +49,7 @@ final class ConfigChangeTests: XCTestCase {
 
     func test_keybindRebind_doesNotYieldChromeLayout() {
         let result = change(from: {
-            $0.keymap[Chord(command: true, shift: true, option: true, control: true, key: "q")] =
+            $0.keymap[KeyChord(command: true, shift: true, option: true, control: true, key: "q")] =
                 .command(.splitHorizontal)
         })
         XCTAssertFalse(result.contains(.chromeLayout))
@@ -79,7 +80,7 @@ final class ConfigChangeTests: XCTestCase {
         let float = ToolFloat(
             id: "notes", order: 0, title: "Notes", icon: ToolFloatConfig.defaultIcon, command: "ls",
             dir: nil, widthFraction: 0.85, heightFraction: 0.85, requiresGitRepo: false,
-            persist: .ephemeral, toggle: Chord(command: true, shift: true, key: "n"))
+            persist: .ephemeral, toggle: KeyChord(command: true, shift: true, key: "n"))
         XCTAssertEqual(change(from: { $0.floats = [float] }), .floats)
         XCTAssertEqual(change(from: { $0.reduceMotion = .on }), .motion)
         XCTAssertEqual(change(from: { $0.automaticUpdateChecks.toggle() }), .updates)

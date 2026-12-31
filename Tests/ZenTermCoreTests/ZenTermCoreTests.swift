@@ -38,7 +38,7 @@ struct ZenTermCoreTests {
         #expect(commandAction(token: "toggle_float:btop") == .toggleFloat("btop"))
         #expect(commandAction(token: "not_a_command") == nil)
         #expect(KeyAction.toggleFloat("btop").token() == "toggle_float:btop")
-        #expect(KeyAction.selectTab(4).commandId() == .selectTab)
+        #expect(PaletteOnlyCommand.openPage.token() == "open_page")
         #expect(!KeyAction.toggleFloat("btop").surfaces().settings)
         #expect(commandActions(floatIds: ["btop"]).contains(.toggleFloat("btop")))
     }

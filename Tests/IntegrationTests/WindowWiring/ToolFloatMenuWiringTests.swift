@@ -1,6 +1,7 @@
 import AppKit
 import TerminalKit
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -35,7 +36,7 @@ final class ToolFloatMenuWiringTests: WindowTestCase {
         ToolFloat(
             id: id, order: 1, title: id, icon: "hammer", command: "", dir: nil, widthFraction: 0.6,
             heightFraction: 0.6, requiresGitRepo: false, persist: persist,
-            toggle: Chord(command: true, control: true, key: key))
+            toggle: KeyChord(command: true, control: true, key: key))
     }
 
     private func descendants(of view: NSView) -> [NSView] {

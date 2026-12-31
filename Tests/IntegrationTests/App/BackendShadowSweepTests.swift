@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import TerminalKit
@@ -31,7 +32,7 @@ final class BackendShadowSweepTests: SurfaceHostSuite {
         var unreachable = 0
         for (command, shift, option, control) in Self.modifierSets {
             for key in Self.typedKeys {
-                let chord = Chord(command: command, shift: shift, option: option, control: control, key: key)
+                let chord = KeyChord(command: command, shift: shift, option: option, control: control, key: key)
                 guard let terminalKey = TerminalKey(chord: chord) else {
                     unreachable += 1
                     continue

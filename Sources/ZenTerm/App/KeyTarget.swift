@@ -7,7 +7,7 @@ protocol KeyTarget: AnyObject {
     var isConfirmOpen: Bool { get }
     var sessionCWD: URL? { get }
     func handle(_ chord: KeyAction)
-    func passesThrough(_ chord: Chord, as action: KeyAction, firstResponder: NSResponder?) -> Bool
+    func passesThrough(_ chord: KeyChord, as action: KeyAction, firstResponder: NSResponder?) -> Bool
     func keyReachedFocus(_ event: NSEvent)
     func markUsed()
     func showToast(_ content: ToastContent)

@@ -69,12 +69,9 @@ enum CommandCatalog {
             return .init(
                 title: float?.title ?? id, shortcut: glyph, category: .tools, chord: chord,
                 ownIcon: float.flatMap { ProcessIcon.toolFloat($0) })
-        case .copyToClipboard, .pasteFromClipboard: return unbound(chord)
+        case .copyToClipboard, .pasteFromClipboard: return app(chord.token(), "", chord)
         }
     }
-
-    // The Mac's keymap never holds one of these, so none has a title.
-    private static func unbound(_ chord: KeyAction) -> PaletteCommand { app(chord.token(), "", chord) }
 
     private static func spec(for command: CommandId, _ glyph: String, _ chord: KeyAction) -> PaletteCommand {
         switch command {
@@ -180,14 +177,11 @@ enum CommandCatalog {
         case .newPageRight: return page("New Page Right", glyph, chord)
         case .newPageUp: return page("New Page Up", glyph, chord)
         case .newPageDown: return page("New Page Down", glyph, chord)
-        case .selectTab, .selectWorkspace, .selectMachine, .toggleToolFloat, .openPage, .editToolFloat, .setFavorite,
-            .addMachine, .machineReconnect, .machineLogIn, .machineUpdate:
-            return unbound(chord)
         }
     }
 
     private static func displayGlyph(for chord: KeyAction) -> String {
-        Chord.displayed(chord, in: GeneralConfig.current.keymap)?.displayGlyph ?? ""
+        GeneralConfig.current.keymap.chords(of: chord).first?.displayGlyph ?? ""
     }
 
     // `machines` is nil while no server can add one.

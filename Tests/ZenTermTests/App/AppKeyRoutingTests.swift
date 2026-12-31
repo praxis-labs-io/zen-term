@@ -18,7 +18,7 @@ struct AppKeyRoutingTests {
         var isConfirmOpen: Bool { false }
         var sessionCWD: URL? { nil }
         func handle(_ chord: KeyAction) { handled.append(chord) }
-        func passesThrough(_ chord: Chord, as action: KeyAction, firstResponder: NSResponder?)
+        func passesThrough(_ chord: KeyChord, as action: KeyAction, firstResponder: NSResponder?)
             -> Bool
         {
             passesEveryChord
@@ -34,7 +34,7 @@ struct AppKeyRoutingTests {
     private func wiredKeys(of delegate: AppDelegate, to target: RecordingKeyTarget) throws -> KeyInterceptor {
         _ = NSApplication.shared
         try #require(
-            GeneralConfig.builtIn.keymap[try #require(Chord(event: try Self.commandD.event()))]
+            GeneralConfig.builtIn.keymap[try #require(KeyChord(event: try Self.commandD.event()))]
                 == .command(.splitVertical))
         return delegate.wireKeysForTesting(to: target)
     }

@@ -95,14 +95,14 @@ struct AgentPickerOverlayTests {
     }
 
     @Test func theBar_offersCloseWithTheKeymapsShortcut_andFollowsARebind() {
-        withClosePaneBound(to: [Chord(command: true, key: "w")]) {
+        withClosePaneBound(to: [KeyChord(command: true, key: "w")]) {
             let picker = AgentPickerOverlay(
                 items: family, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
             let labels = [AgentPickerOverlay.returnAction, AgentPickerOverlay.closeAction]
             #expect(picker.barHintsForTesting.map(\.label) == labels)
             #expect(picker.barHintsForTesting.last?.keys == "⌘W")
 
-            bindClosePane(to: [Chord(control: true, key: "x")])
+            bindClosePane(to: [KeyChord(control: true, key: "x")])
             picker.reapplyKeymap()
             #expect(picker.barHintsForTesting.map(\.label) == labels)
             #expect(picker.barHintsForTesting.last?.keys == "⌃X")
@@ -210,14 +210,14 @@ struct AgentPickerOverlayTests {
         overlay.handle(chord)
     }
 
-    private func bindClosePane(to chords: [Chord]) {
+    private func bindClosePane(to chords: [KeyChord]) {
         var config = GeneralConfig.builtIn
-        config.keymap = KeymapDefaults.map.filter { $0.value != .command(.closePane) }
+        config.keymap = DefaultShortcuts.map.filter { $0.value != .command(.closePane) }
         for chord in chords { config.keymap[chord] = .command(.closePane) }
         GeneralConfig.setCurrentForTesting(config)
     }
 
-    private func withClosePaneBound(to chords: [Chord], _ body: () -> Void) {
+    private func withClosePaneBound(to chords: [KeyChord], _ body: () -> Void) {
         let original = GeneralConfig.current
         defer { GeneralConfig.setCurrentForTesting(original) }
         bindClosePane(to: chords)

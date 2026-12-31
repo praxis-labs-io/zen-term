@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -10,7 +11,7 @@ struct CommandPaletteActionsTests {
     private let probe = ToolFloat(
         id: "probe", order: 1, title: "Probe", icon: "hammer", command: "true", dir: nil,
         widthFraction: 0.6, heightFraction: 0.6, requiresGitRepo: false, persist: .window,
-        toggle: Chord(command: true, control: true, key: "p"))
+        toggle: KeyChord(command: true, control: true, key: "p"))
 
     private func withProbeConfigured(_ body: () -> Void) {
         let original = GeneralConfig.current
@@ -64,9 +65,9 @@ struct CommandPaletteActionsTests {
     }
 
     @Test func onlyAPickerWithAMenu_ownsTheActionsChord() {
-        let commandK = Chord(command: true, key: "k")
+        let commandK = KeyChord(command: true, key: "k")
         #expect(palette(CommandCatalog.spec(for: .command(.newTab))).owns(commandK))
-        #expect(!palette(CommandCatalog.spec(for: .command(.newTab))).owns(Chord(command: true, key: "t")))
+        #expect(!palette(CommandCatalog.spec(for: .command(.newTab))).owns(KeyChord(command: true, key: "t")))
         #expect(!AgentPickerOverlay(items: [], onFocus: { _ in }, onClose: { _ in }, onDismiss: {}).owns(commandK))
     }
 }

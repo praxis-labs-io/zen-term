@@ -128,7 +128,7 @@ final class RepoPickerWorktreeRowTests {
     }
 
     @Test func newWorktree_readsItsShortcutFromTheLiveKeymap() {
-        setKeymap([Chord(command: true, shift: true, key: "n"): .command(.createWorktree)])
+        setKeymap([KeyChord(command: true, shift: true, key: "n"): .command(.createWorktree)])
         let overlay = makeRepoPicker(entries: [workspace("alpha")])
         mount(overlay)
         overlay.stepOntoAWorkspace()
@@ -599,7 +599,7 @@ final class RepoPickerWorktreeRowTests {
     }
 
     @Test func removeWorktree_isInAClosedWorktreesMenu_inTheDestructiveColor_withItsShortcut() {
-        setKeymap([Chord(option: true, key: "⌫"): .command(.removeWorktree)])
+        setKeymap([KeyChord(option: true, key: "backspace"): .command(.removeWorktree)])
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
         mount(overlay)
@@ -1507,7 +1507,7 @@ final class RepoPickerWorktreeRowTests {
     }
 
     @Test func withAnotherMachineInFocus_newOnThisMacOpensOnThisMac_andOnlyTheFocusedRowCarriesTheShortcut() throws {
-        setKeymap([Chord(command: true, control: true, key: "t"): .command(.newWorkspace)])
+        setKeymap([KeyChord(command: true, control: true, key: "t"): .command(.newWorkspace)])
         var opened: [String?] = []
         let overlay = makeMachinePicker(
             open: [running(window: 1, name: "site", folder: path("site"), isWorktree: false, machine: "air")],
@@ -1753,7 +1753,7 @@ final class RepoPickerWorktreeRowTests {
         Workspace(title: title, path: path, tabs: [], env: [:])
     }
 
-    private func setKeymap(_ map: [Chord: KeyAction]) {
+    private func setKeymap(_ map: Keymap) {
         var overridden = originalKeymap
         overridden.keymap = map
         GeneralConfig.setCurrentForTesting(overridden)

@@ -125,7 +125,7 @@ Phase 1 moved splits, tabs, layout merge and the control protocol. The core boun
 
 1. The Mac's rules and their tests move into `zenterm-core`, ported from the Swift, not from Linux's copy.
 2. The Mac switches to them through UniFFI in the same ticket, and its Swift copy is deleted.
-3. Linux switches to them, and its own copy is deleted. Where the two apps differ, Linux follows the Mac.
+3. Linux switches to them, and its own copy is deleted. Where the two apps differ, Linux follows the Mac. Shortcuts are the exception: the two keep their own defaults, keys and spellings, and the core takes a `Platform` value that says which app it answers for.
 
 The tickets are in Linear under the **ZenTermCore** milestone of project **Linux client**, `ZEN-1603` to `ZEN-1633` without `ZEN-1626`, plus `ZEN-1647` and `ZEN-1648`. Each gets its own planning session.
 

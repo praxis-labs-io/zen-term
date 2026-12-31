@@ -1,145 +1,24 @@
-//! The actions a chord runs, read by both apps, and Linux's chords, default layer and `keybind` rebinding.
+//! The actions a chord runs, and the keymap each app builds from its defaults and a config's lines.
 
-use std::collections::BTreeMap;
+mod chord;
+mod defaults;
+mod overrides;
+
+use std::{collections::BTreeMap, ops::RangeInclusive};
 
 use crate::{
     characters::starts_with,
-    commands::{CommandId, CommandSurfaces},
+    commands::{CommandId, CommandSurfaces, RegistryCommand},
 };
 
-/// The modifiers a chord holds. Linux has no Command key; `cmd` in a config reads as Super.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Modifiers {
-    pub ctrl: bool,
-    pub shift: bool,
-    pub alt: bool,
-    pub super_key: bool,
-}
-
-/// A modifier set and one key: a single character, lowercased, or a named key such as `left` or `f5`.
-/// The key is the unshifted base key, as a US layout's level 0 names it: Ctrl+Shift+= is `=`, never `+`.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct KeyChord {
-    pub modifiers: Modifiers,
-    pub key: String,
-}
-
-const NAMED_KEYS: &[&str] = &[
-    "left",
-    "right",
-    "up",
-    "down",
-    "enter",
-    "home",
-    "end",
-    "page_up",
-    "page_down",
-    "tab",
-    "backspace",
-    "escape",
-    "space",
-    "delete",
-    "insert",
-];
-
-const KEY_ALIASES: &[(&str, &str)] = &[
-    ("arrow_left", "left"),
-    ("arrow_right", "right"),
-    ("arrow_up", "up"),
-    ("arrow_down", "down"),
-    ("return", "enter"),
-    ("esc", "escape"),
-    ("plus", "+"),
-    ("iso_left_tab", "tab"),
-];
-
-impl KeyChord {
-    pub fn new(modifiers: Modifiers, key: &str) -> Option<Self> {
-        let key = normalize_key(key)?;
-        Some(Self { modifiers, key })
-    }
-
-    /// Reads `ctrl+shift+t` or a bare `f2`; nil for no key, two keys, an unknown key, or no modifier on a non-function key.
-    pub fn parse(spec: &str) -> Option<Self> {
-        let mut modifiers = Modifiers::default();
-        let mut key: Option<String> = None;
-        for raw in spec.split('+') {
-            let token = raw.trim().to_lowercase();
-            match token.as_str() {
-                "" => return None,
-                "ctrl" | "control" => modifiers.ctrl = true,
-                "shift" => modifiers.shift = true,
-                "alt" | "opt" | "option" => modifiers.alt = true,
-                "super" | "cmd" | "command" => modifiers.super_key = true,
-                _ => {
-                    if key.is_some() {
-                        return None;
-                    }
-                    key = Some(normalize_key(&token)?);
-                }
-            }
-        }
-        let key = key?;
-        (modifiers != Modifiers::default() || is_function_key(&key))
-            .then_some(Self { modifiers, key })
-    }
-
-    /// The spelling `parse` reads back: modifiers in a fixed order, `+` as `plus`.
-    pub fn config_token(&self) -> String {
-        let mut token = String::new();
-        for (held, name) in [
-            (self.modifiers.ctrl, "ctrl+"),
-            (self.modifiers.shift, "shift+"),
-            (self.modifiers.alt, "alt+"),
-            (self.modifiers.super_key, "super+"),
-        ] {
-            if held {
-                token.push_str(name);
-            }
-        }
-        token.push_str(if self.key == "+" { "plus" } else { &self.key });
-        token
-    }
-
-    /// True for a chord a terminal program or the desktop expects to receive: any Super chord, Ctrl alone with a
-    /// letter or a control-character symbol (`@ [ \ ] ^ _ ?`), or Alt alone with a letter.
-    pub fn collides_with_terminal(&self) -> bool {
-        let Modifiers {
-            ctrl,
-            shift,
-            alt,
-            super_key,
-        } = self.modifiers;
-        let letter = self.key.len() == 1 && self.key.chars().all(|c| c.is_ascii_lowercase());
-        let control_symbol = ["@", "[", "\\", "]", "^", "_", "?"].contains(&self.key.as_str());
-        let ctrl_alone = ctrl && !shift && !alt;
-        let alt_alone = alt && !ctrl && !shift;
-        super_key || (ctrl_alone && (letter || control_symbol)) || (alt_alone && letter)
-    }
-}
-
-fn normalize_key(token: &str) -> Option<String> {
-    let lowered = token.trim().to_lowercase();
-    let key = KEY_ALIASES
-        .iter()
-        .find(|(alias, _)| *alias == lowered)
-        .map_or(lowered.as_str(), |(_, key)| key);
-    let is_single = key.chars().count() == 1 && !key.chars().any(char::is_whitespace);
-    (is_single || is_function_key(key) || NAMED_KEYS.contains(&key)).then(|| key.to_string())
-}
-
-fn is_function_key(key: &str) -> bool {
-    key.strip_prefix('f')
-        .and_then(|n| n.parse::<u8>().ok())
-        .is_some_and(|n| (1..=24).contains(&n))
-}
+pub use chord::{KeyChord, Modifiers, Platform, mac_key_glyphs, mac_shifted_symbols, parse_chord};
+pub use defaults::default_keymap;
+pub use overrides::{KeymapConflict, KeymapOverrides, keymap_overrides};
 
 /// What a chord runs: a ZenTerm command, a parameterized one, or a terminal clipboard action, which only Linux binds.
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum KeyAction {
-    /// A command with no parameter. `parse` never builds one for an indexed or float command, or for one only the
-    /// palette lists.
     Command(CommandId),
     SelectTab(u8),
     SelectWorkspace(u8),
@@ -155,11 +34,19 @@ pub const SCRATCH_FLOAT_ID: &str = "scratch";
 const COPY_TOKEN: &str = "copy_to_clipboard";
 const PASTE_TOKEN: &str = "paste_from_clipboard";
 
-type IndexedAction = fn(u8) -> KeyAction;
-const INDEXED: [(CommandId, IndexedAction); 3] = [
-    (CommandId::SelectTab, KeyAction::SelectTab),
-    (CommandId::SelectWorkspace, KeyAction::SelectWorkspace),
-    (CommandId::SelectMachine, KeyAction::SelectMachine),
+type NumberedAction = fn(u8) -> KeyAction;
+const NUMBERED: [(RegistryCommand, NumberedAction, RangeInclusive<u8>); 3] = [
+    (RegistryCommand::SelectTab, KeyAction::SelectTab, 1..=9),
+    (
+        RegistryCommand::SelectWorkspace,
+        KeyAction::SelectWorkspace,
+        1..=9,
+    ),
+    (
+        RegistryCommand::SelectMachine,
+        KeyAction::SelectMachine,
+        0..=9,
+    ),
 ];
 
 impl KeyAction {
@@ -175,13 +62,31 @@ impl KeyAction {
             _ => command_action(token),
         }
     }
+
+    /// The registry entry this runs; nil for the clipboard actions, which the terminal owns.
+    pub fn registry_command(&self) -> Option<RegistryCommand> {
+        match self {
+            Self::Command(id) => Some(RegistryCommand::Plain(*id)),
+            Self::SelectTab(_) => Some(RegistryCommand::SelectTab),
+            Self::SelectWorkspace(_) => Some(RegistryCommand::SelectWorkspace),
+            Self::SelectMachine(_) => Some(RegistryCommand::SelectMachine),
+            Self::ToggleFloat(_) => Some(RegistryCommand::ToggleToolFloat),
+            Self::CopyToClipboard | Self::PasteFromClipboard => None,
+        }
+    }
+
+    /// Whether this shows a float from a config. Its chord is the `key:` on its own line, never a `keybind` line's.
+    pub fn is_config_float(&self) -> bool {
+        matches!(self, Self::ToggleFloat(id) if id != SCRATCH_FLOAT_ID)
+    }
 }
 
 #[cfg_attr(feature = "ffi", uniffi::export)]
 impl KeyAction {
     /// The canonical token, which `parse` reads back.
     pub fn token(&self) -> String {
-        let prefix = self.command_id().and_then(CommandId::token_prefix);
+        let entry = self.registry_command();
+        let prefix = entry.and_then(RegistryCommand::token_prefix);
         let prefix = prefix.unwrap_or_default();
         match self {
             Self::Command(id) => id.action_token().to_string(),
@@ -194,30 +99,20 @@ impl KeyAction {
         }
     }
 
-    /// The registry command this runs; nil for the clipboard actions, which the terminal owns.
-    pub fn command_id(&self) -> Option<CommandId> {
-        match self {
-            Self::Command(id) => Some(*id),
-            Self::SelectTab(_) => Some(CommandId::SelectTab),
-            Self::SelectWorkspace(_) => Some(CommandId::SelectWorkspace),
-            Self::SelectMachine(_) => Some(CommandId::SelectMachine),
-            Self::ToggleFloat(_) => Some(CommandId::ToggleToolFloat),
-            Self::CopyToClipboard | Self::PasteFromClipboard => None,
-        }
-    }
-
     /// Where the action appears. Settings lists Scratch and no other float, whose shortcut is its own `key:`.
     pub fn surfaces(&self) -> CommandSurfaces {
-        let command = self.command_id().map(CommandId::surfaces);
-        let mut surfaces = command.unwrap_or(CommandSurfaces {
-            settings: false,
-            palette: false,
-            zen: false,
-        });
-        if let Self::ToggleFloat(id) = self {
-            surfaces.settings &= id == SCRATCH_FLOAT_ID;
+        let (settings, palette, zen) = match self {
+            Self::Command(id) => return id.surfaces(),
+            Self::SelectTab(_) | Self::SelectWorkspace(_) => (true, true, true),
+            Self::SelectMachine(_) => (true, false, true),
+            Self::ToggleFloat(id) => (id == SCRATCH_FLOAT_ID, true, true),
+            Self::CopyToClipboard | Self::PasteFromClipboard => (false, false, false),
+        };
+        CommandSurfaces {
+            settings,
+            palette,
+            zen,
         }
-        surfaces
     }
 }
 
@@ -225,71 +120,67 @@ impl KeyAction {
 /// palette lists.
 #[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn command_action(token: &str) -> Option<KeyAction> {
-    if let Some(id) = CommandId::from_plain_token(token) {
-        return id.surfaces().zen.then_some(KeyAction::Command(id));
+    if let Some(id) = CommandId::from_token(token) {
+        return Some(KeyAction::Command(id));
     }
-    let after_prefix = |id: CommandId| {
-        let prefix = id.token_prefix()?;
+    let after_prefix = |entry: RegistryCommand| {
+        let prefix = entry.token_prefix()?;
         starts_with(token, prefix).then(|| &token[prefix.len()..])
     };
-    if let Some(float) = after_prefix(CommandId::ToggleToolFloat) {
+    if let Some(float) = after_prefix(RegistryCommand::ToggleToolFloat) {
         return (!float.is_empty()).then(|| KeyAction::ToggleFloat(float.to_string()));
     }
-    INDEXED.iter().find_map(|&(id, action)| {
-        let number: i64 = after_prefix(id)?.parse().ok()?;
+    NUMBERED.iter().find_map(|(entry, action, numbers)| {
+        let number: i64 = after_prefix(*entry)?.parse().ok()?;
         let number = u8::try_from(number).ok()?;
-        id.numbers()?.contains(&number).then(|| action(number))
+        numbers.contains(&number).then(|| action(number))
     })
 }
 
-/// Every action `command_action` reads, in registry order: one for each number an indexed command takes, and one for
+/// Every action `command_action` reads, in registry order: one for each number a numbered command takes, and one for
 /// each float in `float_ids`.
 #[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn command_actions(float_ids: Vec<String>) -> Vec<KeyAction> {
-    let actions = |&id: &CommandId| match id {
-        CommandId::ToggleToolFloat => float_ids
-            .iter()
-            .cloned()
-            .map(KeyAction::ToggleFloat)
-            .collect(),
-        _ => match INDEXED.iter().find(|(indexed, _)| *indexed == id) {
-            Some((_, action)) => id.numbers().into_iter().flatten().map(action).collect(),
-            None => vec![KeyAction::Command(id)],
-        },
-    };
-    CommandId::ALL
-        .iter()
-        .filter(|id| id.surfaces().zen)
-        .flat_map(actions)
-        .collect()
+    let mut actions = Vec::new();
+    for entry in RegistryCommand::ALL {
+        match entry {
+            RegistryCommand::Plain(id) => actions.push(KeyAction::Command(*id)),
+            RegistryCommand::ToggleToolFloat => {
+                actions.extend(float_ids.iter().cloned().map(KeyAction::ToggleFloat))
+            }
+            _ => {
+                let numbered = NUMBERED.iter().find(|(numbered, ..)| numbered == entry);
+                if let Some((_, action, numbers)) = numbered {
+                    actions.extend(numbers.clone().map(action))
+                }
+            }
+        }
+    }
+    actions
 }
 
 /// One `keybind = <action>=<chord>` line, or `<action>=none` / `<action>=unbind`.
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeybindLine {
     Bind(KeyAction, KeyChord),
     Unbind(KeyAction),
 }
 
-impl KeybindLine {
-    /// Nil for an unknown action, a bad chord or an empty right side.
-    pub fn parse(value: &str) -> Option<Self> {
-        let (action, chord) = value.split_once('=')?;
-        let action = KeyAction::parse(action.trim())?;
-        let chord = chord.trim();
-        if chord.eq_ignore_ascii_case("none") || chord.eq_ignore_ascii_case("unbind") {
-            return Some(Self::Unbind(action));
-        }
-        Some(Self::Bind(action, KeyChord::parse(chord)?))
+/// Reads a `keybind` value; nil for an unknown action, a bad chord or an empty right side. Only Linux reads the
+/// clipboard actions.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn parse_keybind(value: &str, platform: Platform) -> Option<KeybindLine> {
+    let (action, chord) = platform.split_once(value, "=")?;
+    let action = match platform {
+        Platform::Mac => command_action(platform.trim(action)),
+        Platform::Linux => KeyAction::parse(platform.trim(action)),
+    }?;
+    let chord = platform.trim(chord);
+    if chord.eq_ignore_ascii_case("none") || chord.eq_ignore_ascii_case("unbind") {
+        return Some(KeybindLine::Unbind(action));
     }
-}
-
-/// A chord a later binding took from an action that was left with no chord.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct KeymapConflict {
-    pub chord: KeyChord,
-    pub displaced: KeyAction,
-    pub winner: KeyAction,
+    Some(KeybindLine::Bind(action, parse_chord(chord, platform)?))
 }
 
 /// Chord to action, one action per chord.
@@ -298,28 +189,13 @@ pub struct Keymap {
     bindings: BTreeMap<KeyChord, KeyAction>,
 }
 
-/// The keymap after a config's `keybind` lines, with what they unbound and displaced.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AssembledKeymap {
-    pub keymap: Keymap,
-    pub unbound: Vec<KeyAction>,
-    pub conflicts: Vec<KeymapConflict>,
-    /// Lines that bind a float no config defines, or unbind a float other than Scratch, whose chord is its own `key:`.
-    pub ignored: Vec<KeybindLine>,
-}
+#[cfg(feature = "ffi")]
+uniffi::custom_type!(Keymap, std::collections::HashMap<KeyChord, KeyAction>, {
+    lower: |keymap| keymap.bindings.into_iter().collect(),
+    try_lift: |bindings| Ok(Keymap { bindings: bindings.into_iter().collect() }),
+});
 
 impl Keymap {
-    /// The Linux default layer: no Super chord, and no chord that sends a terminal program a control character or an Alt+letter.
-    pub fn linux_defaults() -> Self {
-        let mut bindings = BTreeMap::new();
-        for (spec, action) in linux_default_bindings() {
-            let chord = KeyChord::parse(&spec).expect("default chord parses");
-            let previous = bindings.insert(chord, action);
-            assert!(previous.is_none(), "two defaults share {spec}");
-        }
-        Self { bindings }
-    }
-
     pub fn lookup(&self, chord: &KeyChord) -> Option<&KeyAction> {
         self.bindings.get(chord)
     }
@@ -337,147 +213,171 @@ impl Keymap {
         self.bindings.iter()
     }
 
-    /// Binds each float's chord to its `toggle_float:` action, then applies `keybind` lines in order: a bound action
-    /// drops its other chords, an unbound one drops all of them. `floats` holds each configured float's id and chord;
-    /// Scratch is always known.
-    pub fn assemble(
-        mut self,
-        floats: &[(&str, &KeyChord)],
-        lines: &[KeybindLine],
-    ) -> AssembledKeymap {
-        let known =
-            |id: &str| id == SCRATCH_FLOAT_ID || floats.iter().any(|(float, _)| *float == id);
-        let mut unbinds: Vec<&KeyAction> = Vec::new();
-        let mut binds: Vec<(KeyAction, &KeyChord)> = Vec::new();
-        let mut ignored: Vec<KeybindLine> = Vec::new();
-        for line in lines {
-            match line {
-                KeybindLine::Bind(KeyAction::ToggleFloat(id), _) if !known(id) => {
-                    ignored.push(line.clone())
-                }
-                KeybindLine::Unbind(KeyAction::ToggleFloat(id)) if id != SCRATCH_FLOAT_ID => {
-                    ignored.push(line.clone())
-                }
-                KeybindLine::Bind(action, chord) => binds.push((action.clone(), chord)),
-                KeybindLine::Unbind(action) => unbinds.push(action),
-            }
-        }
-        self.bindings.retain(|_, action| {
-            !unbinds.contains(&&*action) && !binds.iter().any(|(bound, _)| bound == action)
-        });
-        let float_binds = floats
-            .iter()
-            .filter(|(id, _)| *id != SCRATCH_FLOAT_ID)
-            .map(|(id, chord)| (KeyAction::ToggleFloat(id.to_string()), *chord));
-        let mut displaced: Vec<(KeyChord, KeyAction)> = Vec::new();
-        for (action, chord) in float_binds.chain(binds) {
-            if let Some(previous) = self.bindings.insert(chord.clone(), action.clone())
-                && previous != action
-            {
-                displaced.push((chord.clone(), previous));
-            }
-        }
-        let mut conflicts: Vec<KeymapConflict> = Vec::new();
-        for (chord, loser) in displaced {
-            let chordless = self.chords(&loser).is_empty();
-            let reported = conflicts.iter().any(|c| c.displaced == loser);
-            if let (true, false, Some(winner)) = (chordless, reported, self.lookup(&chord)) {
-                conflicts.push(KeymapConflict {
-                    winner: winner.clone(),
-                    chord,
-                    displaced: loser,
-                });
-            }
-        }
-        let mut unbound: Vec<KeyAction> = Vec::new();
-        for action in unbinds {
-            if self.chords(action).is_empty() && !unbound.contains(action) {
-                unbound.push(action.clone());
-            }
-        }
-        AssembledKeymap {
-            keymap: self,
-            unbound,
-            conflicts,
-            ignored,
-        }
+    fn bind(&mut self, chord: &KeyChord, action: &KeyAction) -> Option<KeymapNote> {
+        let from = self.bindings.insert(chord.clone(), action.clone())?;
+        (from != *action).then(|| KeymapNote::Rebound {
+            chord: chord.clone(),
+            from,
+            to: action.clone(),
+        })
     }
 }
 
-fn linux_default_bindings() -> Vec<(String, KeyAction)> {
-    use CommandId as C;
-    let mut defaults: Vec<(String, KeyAction)> = [
-        ("alt+left", C::NavLeft),
-        ("alt+right", C::NavRight),
-        ("alt+up", C::NavUp),
-        ("alt+down", C::NavDown),
-        ("alt+[", C::PrevPane),
-        ("alt+]", C::NextPane),
-        ("ctrl+alt+left", C::ResizeLeft),
-        ("ctrl+alt+right", C::ResizeRight),
-        ("ctrl+alt+up", C::ResizeUp),
-        ("ctrl+alt+down", C::ResizeDown),
-        ("alt+shift+left", C::MovePaneLeft),
-        ("alt+shift+right", C::MovePaneRight),
-        ("alt+shift+up", C::MovePaneUp),
-        ("alt+shift+down", C::MovePaneDown),
-        ("alt+=", C::EqualizePanes),
-        ("ctrl+shift+d", C::SplitVertical),
-        ("ctrl+shift+e", C::SplitHorizontal),
-        ("ctrl+shift+enter", C::ToggleFocusMode),
-        ("ctrl+shift+z", C::ToggleFocusMode),
-        ("ctrl+shift+w", C::ClosePane),
-        ("ctrl+alt+w", C::CloseTab),
-        ("ctrl+shift+q", C::CloseWindow),
-        ("ctrl+shift+[", C::PrevTab),
-        ("ctrl+shift+tab", C::PrevTab),
-        ("ctrl+page_up", C::PrevTab),
-        ("ctrl+shift+]", C::NextTab),
-        ("ctrl+tab", C::NextTab),
-        ("ctrl+page_down", C::NextTab),
-        ("ctrl+shift+t", C::NewTab),
-        ("f2", C::RenameTab),
-        ("ctrl+alt+page_up", C::MoveTabLeft),
-        ("ctrl+alt+page_down", C::MoveTabRight),
-        ("ctrl+alt+[", C::PrevWorkspace),
-        ("ctrl+shift+page_up", C::PrevWorkspace),
-        ("ctrl+alt+]", C::NextWorkspace),
-        ("ctrl+shift+page_down", C::NextWorkspace),
-        ("ctrl+shift+n", C::NewWorkspace),
-        ("shift+f2", C::RenameWorkspace),
-        ("ctrl+shift+k", C::ToggleWorkspacePicker),
-        ("alt+shift+[", C::PrevMachine),
-        ("alt+shift+]", C::NextMachine),
-        ("ctrl+shift+p", C::ToggleCommandPalette),
-        ("ctrl+shift+o", C::ToggleAgentPicker),
-        ("ctrl+shift+a", C::NextWaitingAgent),
-        ("ctrl+shift+s", C::ToggleSidebar),
-        ("ctrl+shift+b", C::ToggleBottomDrawer),
-        ("ctrl+shift+\\", C::ToggleRightDrawer),
-        ("ctrl+shift+f", C::ToggleSearch),
-        ("ctrl+=", C::IncreaseFontSize),
-        ("ctrl+-", C::DecreaseFontSize),
-        ("ctrl+0", C::ResetFontSize),
-        ("ctrl+,", C::OpenSettings),
-        ("ctrl+shift+,", C::ReloadConfig),
-    ]
-    .into_iter()
-    .map(|(spec, id)| (spec.to_string(), KeyAction::command(id)))
-    .collect();
-    defaults.push((
-        "ctrl+shift+;".to_string(),
-        KeyAction::ToggleFloat(SCRATCH_FLOAT_ID.to_string()),
-    ));
-    for spec in ["ctrl+shift+c", "ctrl+insert"] {
-        defaults.push((spec.to_string(), KeyAction::CopyToClipboard));
+/// A configured float and the chord its `key:` names.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FloatShortcut {
+    pub id: String,
+    pub chord: KeyChord,
+}
+
+/// The chords an app can't give an action: one its main menu holds, and one the keyboard layout can't type. A chord
+/// in both is the menu's.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RefusedChords {
+    pub menu: Vec<KeyChord>,
+    pub untypeable: Vec<KeyChord>,
+}
+
+/// What `assemble_keymap` ignored in a config, or a chord it moved.
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeymapNote {
+    /// A line unbinds a config float, whose chord is its own `key:`.
+    FloatUnbindIgnored {
+        id: String,
+    },
+    UntypeableBindIgnored {
+        action: KeyAction,
+        chord: KeyChord,
+    },
+    MenuBindIgnored {
+        action: KeyAction,
+        chord: KeyChord,
+    },
+    /// The float at `place` in the list given, since two floats can share an id.
+    MenuFloatKeyIgnored {
+        place: u32,
+    },
+    /// A line binds a float no config line defines.
+    UnknownFloatIgnored {
+        id: String,
+    },
+    Rebound {
+        chord: KeyChord,
+        from: KeyAction,
+        to: KeyAction,
+    },
+}
+
+/// The keymap a config makes. `notes` is in the order an app reports them.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssembledKeymap {
+    pub keymap: Keymap,
+    /// Each action a line unbinds and no line binds. An action that lost its chord to another is in `conflicts`.
+    pub unbound: Vec<KeyAction>,
+    pub conflicts: Vec<KeymapConflict>,
+    pub notes: Vec<KeymapNote>,
+}
+
+/// Applies each float's chord and then the `keybind` lines, in order, to the app's defaults. A bound action drops its
+/// other chords, an unbound one drops all of them, and the last binding of a chord wins.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn assemble_keymap(
+    platform: Platform,
+    floats: &[FloatShortcut],
+    lines: &[KeybindLine],
+    refused: &RefusedChords,
+) -> AssembledKeymap {
+    let mut unbinds: Vec<&KeyAction> = Vec::new();
+    let mut binds: Vec<(&KeyAction, &KeyChord)> = Vec::new();
+    let mut notes: Vec<KeymapNote> = Vec::new();
+    let mut untypeable: Vec<KeymapNote> = Vec::new();
+    let mut menu: Vec<KeymapNote> = Vec::new();
+    for line in lines {
+        match line {
+            KeybindLine::Unbind(KeyAction::ToggleFloat(id)) if id != SCRATCH_FLOAT_ID => {
+                notes.push(KeymapNote::FloatUnbindIgnored { id: id.clone() })
+            }
+            KeybindLine::Unbind(action) => unbinds.push(action),
+            KeybindLine::Bind(action, chord) if refused.menu.contains(chord) => {
+                menu.push(KeymapNote::MenuBindIgnored {
+                    action: action.clone(),
+                    chord: chord.clone(),
+                })
+            }
+            KeybindLine::Bind(action, chord) if refused.untypeable.contains(chord) => untypeable
+                .push(KeymapNote::UntypeableBindIgnored {
+                    action: action.clone(),
+                    chord: chord.clone(),
+                }),
+            KeybindLine::Bind(action, chord) => binds.push((action, chord)),
+        }
     }
-    for spec in ["ctrl+shift+v", "shift+insert"] {
-        defaults.push((spec.to_string(), KeyAction::PasteFromClipboard));
+    notes.append(&mut untypeable);
+    notes.append(&mut menu);
+
+    let mut keymap = default_keymap(platform);
+    keymap.bindings.retain(|_, action| {
+        !unbinds.contains(&&*action) && !binds.iter().any(|(bound, _)| *bound == action)
+    });
+    for (place, FloatShortcut { id, chord }) in (0..).zip(floats) {
+        if id == SCRATCH_FLOAT_ID {
+            continue;
+        }
+        if refused.menu.contains(chord) {
+            notes.push(KeymapNote::MenuFloatKeyIgnored { place });
+        } else {
+            notes.extend(keymap.bind(chord, &KeyAction::ToggleFloat(id.clone())));
+        }
     }
-    defaults.extend((1..=9).map(|n| (format!("ctrl+{n}"), KeyAction::SelectTab(n))));
-    defaults.extend((1..=9).map(|n| (format!("alt+{n}"), KeyAction::SelectWorkspace(n))));
-    defaults.extend((0..=9).map(|n| (format!("alt+shift+{n}"), KeyAction::SelectMachine(n))));
-    defaults
+    for (action, chord) in binds {
+        match action {
+            KeyAction::ToggleFloat(id)
+                if id != SCRATCH_FLOAT_ID && !floats.iter().any(|float| float.id == *id) =>
+            {
+                notes.push(KeymapNote::UnknownFloatIgnored { id: id.clone() })
+            }
+            _ => notes.extend(keymap.bind(chord, action)),
+        }
+    }
+
+    let mut unbound: Vec<KeyAction> = Vec::new();
+    for action in unbinds {
+        if keymap.chords(action).is_empty() && !unbound.contains(action) {
+            unbound.push(action.clone());
+        }
+    }
+    AssembledKeymap {
+        conflicts: conflicts(&notes, &keymap),
+        keymap,
+        unbound,
+        notes,
+    }
+}
+
+// A later line can retake a chord, so the winner is read from the finished keymap.
+fn conflicts(notes: &[KeymapNote], keymap: &Keymap) -> Vec<KeymapConflict> {
+    let mut conflicts: Vec<KeymapConflict> = Vec::new();
+    for note in notes {
+        let KeymapNote::Rebound { chord, from, .. } = note else {
+            continue;
+        };
+        let reported = conflicts.iter().any(|c| c.displaced == *from);
+        if let Some(winner) = keymap.lookup(chord)
+            && !reported
+            && keymap.chords(from).is_empty()
+        {
+            conflicts.push(KeymapConflict {
+                chord: chord.clone(),
+                displaced: from.clone(),
+                winner: winner.clone(),
+            });
+        }
+    }
+    conflicts
 }
 
 #[cfg(test)]
@@ -486,7 +386,7 @@ mod tests {
     use std::collections::HashSet;
 
     fn chord(spec: &str) -> KeyChord {
-        KeyChord::parse(spec).unwrap()
+        parse_chord(spec, Platform::Linux).unwrap()
     }
 
     fn action(token: &str) -> KeyAction {
@@ -494,50 +394,43 @@ mod tests {
     }
 
     fn line(value: &str) -> KeybindLine {
-        KeybindLine::parse(value).unwrap()
+        parse_keybind(value, Platform::Linux).unwrap()
     }
 
     fn defaults_with(lines: &[KeybindLine]) -> AssembledKeymap {
-        Keymap::linux_defaults().assemble(&[], lines)
+        assemble_keymap(Platform::Linux, &[], lines, &RefusedChords::default())
     }
 
-    #[test]
-    fn chords_normalize_case_order_aliases_and_round_trip() {
-        assert_eq!(chord("Shift+CTRL+T"), chord("ctrl+shift+t"));
-        assert_eq!(chord("alt+arrow_left"), chord("opt+left"));
-        assert_eq!(chord("ctrl+shift+return").key, "enter");
-        assert_eq!(chord("ctrl+shift+plus").key, "+");
-        assert_eq!(chord("ctrl+shift+plus").config_token(), "ctrl+shift+plus");
-        assert!(chord("cmd+d").modifiers.super_key);
-        assert_eq!(
-            chord("F2"),
-            KeyChord::new(Modifiers::default(), "f2").unwrap()
-        );
-        assert_eq!(chord("ctrl+shift+iso_left_tab"), chord("ctrl+shift+tab"));
-        for spec in [
-            "f2",
-            "shift+f2",
-            "ctrl+shift+alt+page_up",
-            "alt+f5",
-            "ctrl+shift+\\",
-            "ctrl+shift+`",
-        ] {
-            assert_eq!(chord(&chord(spec).config_token()), chord(spec), "{spec}");
+    fn float((id, chord): &(&str, &KeyChord)) -> FloatShortcut {
+        FloatShortcut {
+            id: id.to_string(),
+            chord: (*chord).clone(),
         }
-        for bad in [
-            "t",
-            "tab",
-            "1",
-            "f25",
-            "ctrl+",
-            "ctrl++",
-            "ctrl+a+b",
-            "ctrl+banana",
-            "ctrl+f25",
-            "",
-        ] {
-            assert_eq!(KeyChord::parse(bad), None, "{bad}");
-        }
+    }
+
+    fn linux(floats: &[(&str, &KeyChord)], lines: &[KeybindLine]) -> AssembledKeymap {
+        let floats: Vec<_> = floats.iter().map(float).collect();
+        assemble_keymap(Platform::Linux, &floats, lines, &RefusedChords::default())
+    }
+
+    fn mac_chord(spec: &str) -> KeyChord {
+        parse_chord(spec, Platform::Mac).unwrap()
+    }
+
+    fn mac(floats: &[(&str, &str)], lines: &[&str], refused: &RefusedChords) -> AssembledKeymap {
+        let floats: Vec<_> = floats
+            .iter()
+            .map(|(id, spec)| float(&(id, &mac_chord(spec))))
+            .collect();
+        let lines: Vec<_> = lines
+            .iter()
+            .map(|line| parse_keybind(line, Platform::Mac).unwrap())
+            .collect();
+        assemble_keymap(Platform::Mac, &floats, &lines, refused)
+    }
+
+    fn mac_lines(lines: &[&str]) -> AssembledKeymap {
+        mac(&[], lines, &RefusedChords::default())
     }
 
     #[test]
@@ -657,7 +550,7 @@ mod tests {
             assert_eq!(command_action(token), None);
             assert_eq!(KeyAction::parse(token), Some(clipboard.clone()));
             assert_eq!(clipboard.token(), token);
-            assert_eq!(clipboard.command_id(), None);
+            assert_eq!(clipboard.registry_command(), None);
         }
     }
 
@@ -681,9 +574,13 @@ mod tests {
         ] {
             assert!(tokens.contains(token), "{token}");
         }
-        let listed: Vec<CommandId> = actions.iter().filter_map(KeyAction::command_id).collect();
-        for id in CommandId::ALL {
-            assert_eq!(listed.contains(id), id.surfaces().zen, "{id:?}");
+        let listed: Vec<_> = actions
+            .iter()
+            .filter_map(KeyAction::registry_command)
+            .collect();
+        for entry in RegistryCommand::ALL {
+            let palette_only = matches!(entry, RegistryCommand::PaletteOnly(_));
+            assert_eq!(listed.contains(entry), !palette_only, "{entry:?}");
         }
     }
 
@@ -696,155 +593,13 @@ mod tests {
     }
 
     #[test]
-    fn defaults_follow_the_navigation_grammar_and_never_take_a_terminal_chord() {
-        let keymap = Keymap::linux_defaults();
-        for (chord, _) in keymap.bindings() {
-            assert!(
-                !chord.collides_with_terminal(),
-                "{} takes a terminal chord",
-                chord.config_token()
-            );
-            let m = chord.modifiers;
-            assert!(
-                !(m.ctrl && m.shift && m.alt),
-                "{} is a three-modifier chord",
-                chord.config_token()
-            );
-        }
-        let mut expected: Vec<(String, String)> = [
-            ("alt+left", "nav_left"),
-            ("alt+right", "nav_right"),
-            ("alt+up", "nav_up"),
-            ("alt+down", "nav_down"),
-            ("alt+[", "prev_pane"),
-            ("alt+]", "next_pane"),
-            ("ctrl+alt+left", "resize_left"),
-            ("ctrl+alt+right", "resize_right"),
-            ("ctrl+alt+up", "resize_up"),
-            ("ctrl+alt+down", "resize_down"),
-            ("alt+shift+left", "move_pane_left"),
-            ("alt+shift+right", "move_pane_right"),
-            ("alt+shift+up", "move_pane_up"),
-            ("alt+shift+down", "move_pane_down"),
-            ("alt+=", "equalize_panes"),
-            ("ctrl+shift+d", "split_vertical"),
-            ("ctrl+shift+e", "split_horizontal"),
-            ("ctrl+shift+enter", "toggle_focus_mode"),
-            ("ctrl+shift+z", "toggle_focus_mode"),
-            ("ctrl+shift+w", "close_pane"),
-            ("ctrl+alt+w", "close_tab"),
-            ("ctrl+shift+q", "close_window"),
-            ("ctrl+shift+[", "prev_tab"),
-            ("ctrl+shift+tab", "prev_tab"),
-            ("ctrl+page_up", "prev_tab"),
-            ("ctrl+shift+]", "next_tab"),
-            ("ctrl+tab", "next_tab"),
-            ("ctrl+page_down", "next_tab"),
-            ("ctrl+shift+t", "new_tab"),
-            ("f2", "rename_tab"),
-            ("ctrl+alt+page_up", "move_tab_left"),
-            ("ctrl+alt+page_down", "move_tab_right"),
-            ("ctrl+alt+[", "prev_workspace"),
-            ("ctrl+shift+page_up", "prev_workspace"),
-            ("ctrl+alt+]", "next_workspace"),
-            ("ctrl+shift+page_down", "next_workspace"),
-            ("ctrl+shift+n", "new_workspace"),
-            ("shift+f2", "rename_workspace"),
-            ("ctrl+shift+k", "toggle_workspace_picker"),
-            ("alt+shift+[", "prev_machine"),
-            ("alt+shift+]", "next_machine"),
-            ("ctrl+shift+p", "toggle_command_palette"),
-            ("ctrl+shift+o", "toggle_agent_picker"),
-            ("ctrl+shift+a", "next_waiting_agent"),
-            ("ctrl+shift+s", "toggle_sidebar"),
-            ("ctrl+shift+b", "toggle_bottom_drawer"),
-            ("ctrl+shift+\\", "toggle_right_drawer"),
-            ("ctrl+shift+;", "toggle_float:scratch"),
-            ("ctrl+shift+c", "copy_to_clipboard"),
-            ("ctrl+insert", "copy_to_clipboard"),
-            ("ctrl+shift+v", "paste_from_clipboard"),
-            ("shift+insert", "paste_from_clipboard"),
-            ("ctrl+shift+f", "toggle_search"),
-            ("ctrl+=", "increase_font_size"),
-            ("ctrl+-", "decrease_font_size"),
-            ("ctrl+0", "reset_font_size"),
-            ("ctrl+,", "open_settings"),
-            ("ctrl+shift+,", "reload_config"),
-        ]
-        .into_iter()
-        .map(|(spec, token)| (chord(spec).config_token(), action(token).token()))
-        .collect();
-        for n in 1..=9 {
-            expected.push((format!("ctrl+{n}"), format!("select_tab_{n}")));
-            expected.push((format!("alt+{n}"), format!("select_workspace_{n}")));
-        }
-        for n in 0..=9 {
-            expected.push((format!("shift+alt+{n}"), format!("select_machine_{n}")));
-        }
-        expected.sort();
-        let mut bound: Vec<(String, String)> = keymap
-            .bindings()
-            .map(|(chord, action)| (chord.config_token(), action.token()))
-            .collect();
-        bound.sort();
-        assert_eq!(bound, expected);
-        assert!(keymap.chords(&action("new_window")).is_empty());
-        assert!(keymap.chords(&action("split_best_fit")).is_empty());
-    }
-
-    #[test]
-    fn collision_rule_flags_super_bare_ctrl_control_keys_and_bare_alt_letters() {
-        for spec in [
-            "super+t",
-            "super+shift+1",
-            "ctrl+c",
-            "ctrl+d",
-            "ctrl+t",
-            "ctrl+[",
-            "ctrl+\\",
-            "ctrl+]",
-            "ctrl+@",
-            "ctrl+^",
-            "ctrl+_",
-            "ctrl+?",
-            "alt+b",
-            "alt+f",
-        ] {
-            assert!(chord(spec).collides_with_terminal(), "{spec}");
-        }
-        for spec in [
-            "ctrl+shift+c",
-            "ctrl+1",
-            "ctrl+tab",
-            "ctrl+page_up",
-            "ctrl+=",
-            "ctrl+-",
-            "ctrl+0",
-            "ctrl+,",
-            "ctrl+insert",
-            "ctrl+alt+w",
-            "ctrl+alt+[",
-            "shift+insert",
-            "f2",
-            "shift+f2",
-            "alt+1",
-            "alt+left",
-            "alt+[",
-            "alt+=",
-            "alt+shift+b",
-        ] {
-            assert!(!chord(spec).collides_with_terminal(), "{spec}");
-        }
-    }
-
-    #[test]
     fn keybind_lines_read_action_first_with_none_or_unbind() {
         assert_eq!(
             line("new_tab = ctrl+shift+y"),
             KeybindLine::Bind(action("new_tab"), chord("ctrl+shift+y"))
         );
         assert_eq!(
-            line("close_pane=none"),
+            line("close_pane=None"),
             KeybindLine::Unbind(action("close_pane"))
         );
         assert_eq!(
@@ -857,7 +612,7 @@ mod tests {
             "nope=ctrl+shift+t",
             "new_tab=ctrl+shift+banana",
         ] {
-            assert_eq!(KeybindLine::parse(bad), None, "{bad}");
+            assert_eq!(parse_keybind(bad, Platform::Linux), None, "{bad}");
         }
     }
 
@@ -938,7 +693,7 @@ mod tests {
             line("toggle_float:review=ctrl+shift+y"),
         ];
         let review = chord("ctrl+alt+r");
-        let assembled = Keymap::linux_defaults().assemble(&[("review", &review)], &lines);
+        let assembled = linux(&[("review", &review)], &lines);
         assert_eq!(
             assembled.keymap.lookup(&chord("ctrl+shift+t")),
             Some(&action("new_tab"))
@@ -947,19 +702,33 @@ mod tests {
             assembled.keymap.lookup(&chord("ctrl+shift+y")),
             Some(&action("toggle_float:review"))
         );
-        assert_eq!(assembled.ignored, lines[..2].to_vec());
+        assert_eq!(
+            assembled.notes[..2],
+            [
+                KeymapNote::FloatUnbindIgnored { id: "notes".into() },
+                KeymapNote::UnknownFloatIgnored {
+                    id: "lazygit".into()
+                },
+            ]
+        );
         assert!(assembled.conflicts.is_empty());
         assert!(assembled.unbound.is_empty());
         let scratch = defaults_with(&[line("toggle_float:scratch=none")]);
-        assert!(scratch.ignored.is_empty());
+        assert!(scratch.notes.is_empty());
         assert_eq!(scratch.unbound, vec![action("toggle_float:scratch")]);
+        let moved = defaults_with(&[line("toggle_float:scratch=ctrl+shift+y")]);
+        assert!(moved.notes.is_empty(), "Scratch needs no config line");
+        assert_eq!(
+            moved.keymap.chords(&action("toggle_float:scratch")),
+            [&chord("ctrl+shift+y")]
+        );
     }
+
     #[test]
     fn a_floats_key_binds_its_toggle_and_takes_a_defaults_only_chord() {
         let new_tab = chord("ctrl+shift+t");
         let notes = chord("ctrl+alt+n");
-        let assembled =
-            Keymap::linux_defaults().assemble(&[("dev", &new_tab), ("notes", &notes)], &[]);
+        let assembled = linux(&[("dev", &new_tab), ("notes", &notes)], &[]);
         assert_eq!(
             assembled.keymap.lookup(&notes),
             Some(&KeyAction::ToggleFloat("notes".into()))
@@ -981,7 +750,7 @@ mod tests {
     #[test]
     fn a_later_float_takes_an_earlier_floats_chord() {
         let shared = chord("ctrl+alt+x");
-        let assembled = Keymap::linux_defaults().assemble(&[("a", &shared), ("b", &shared)], &[]);
+        let assembled = linux(&[("a", &shared), ("b", &shared)], &[]);
         assert_eq!(
             assembled.keymap.lookup(&shared),
             Some(&action("toggle_float:b"))
@@ -1000,7 +769,7 @@ mod tests {
     fn a_keybind_line_applies_after_the_floats() {
         let review = chord("ctrl+alt+r");
         let floats = [("review", &review)];
-        let taken = Keymap::linux_defaults().assemble(&floats, &[line("new_tab=ctrl+alt+r")]);
+        let taken = linux(&floats, &[line("new_tab=ctrl+alt+r")]);
         assert_eq!(taken.keymap.lookup(&review), Some(&action("new_tab")));
         assert_eq!(
             taken.conflicts,
@@ -1010,30 +779,132 @@ mod tests {
                 winner: action("new_tab"),
             }]
         );
-        let second =
-            Keymap::linux_defaults().assemble(&floats, &[line("toggle_float:review=ctrl+alt+y")]);
+        let second = linux(&floats, &[line("toggle_float:review=ctrl+alt+y")]);
         assert_eq!(
             second.keymap.chords(&action("toggle_float:review")),
             [&review, &chord("ctrl+alt+y")],
             "a keybind line adds a chord to the float's own"
         );
-        let unbound =
-            Keymap::linux_defaults().assemble(&floats, &[line("toggle_float:review=none")]);
+        let unbound = linux(&floats, &[line("toggle_float:review=none")]);
         assert_eq!(
             unbound.keymap.lookup(&review),
             Some(&action("toggle_float:review"))
         );
-        assert_eq!(unbound.ignored, [line("toggle_float:review=none")]);
+        assert_eq!(
+            unbound.notes,
+            [KeymapNote::FloatUnbindIgnored {
+                id: "review".into()
+            }]
+        );
     }
 
     #[test]
     fn a_float_named_scratch_never_takes_a_chord() {
         let taken = chord("ctrl+alt+s");
-        let assembled = Keymap::linux_defaults().assemble(&[(SCRATCH_FLOAT_ID, &taken)], &[]);
+        let assembled = linux(&[(SCRATCH_FLOAT_ID, &taken)], &[]);
         assert_eq!(assembled.keymap.lookup(&taken), None);
         assert_eq!(
             assembled.keymap.lookup(&chord("ctrl+shift+;")),
             Some(&action("toggle_float:scratch"))
         );
+    }
+
+    #[test]
+    fn a_mac_keybind_line_names_no_clipboard_action() {
+        for value in ["copy_to_clipboard=cmd+y", "paste_from_clipboard=none"] {
+            assert_eq!(parse_keybind(value, Platform::Mac), None, "{value}");
+            assert!(parse_keybind(value, Platform::Linux).is_some(), "{value}");
+        }
+        assert_eq!(
+            parse_keybind("new_tab = cmd+shift+?", Platform::Mac),
+            Some(KeybindLine::Bind(
+                action("new_tab"),
+                mac_chord("cmd+shift+/")
+            ))
+        );
+        assert_eq!(parse_keybind("new_tab=\u{338}cmd+y", Platform::Mac), None);
+    }
+
+    #[test]
+    fn rebinding_the_font_size_frees_both_its_mac_chords() {
+        let assembled = mac_lines(&["increase_font_size=cmd+opt+="]);
+        assert_eq!(assembled.keymap.lookup(&mac_chord("cmd+=")), None);
+        assert_eq!(assembled.keymap.lookup(&mac_chord("cmd+shift+=")), None);
+        let unbound = mac_lines(&["increase_font_size=none"]);
+        assert_eq!(unbound.unbound, [action("increase_font_size")]);
+        assert!(unbound.conflicts.is_empty() && unbound.notes.is_empty());
+    }
+
+    #[test]
+    fn a_refused_line_is_noted_and_costs_the_action_nothing() {
+        let refused = RefusedChords {
+            menu: vec![mac_chord("cmd+q"), mac_chord("cmd+|")],
+            untypeable: vec![mac_chord("cmd+_"), mac_chord("cmd+|")],
+        };
+        let lines = ["new_tab=cmd+q", "split_vertical=cmd+_", "close_pane=cmd+|"];
+        let assembled = mac(&[("notes", "cmd+q")], &lines, &refused);
+        assert_eq!(assembled.keymap, default_keymap(Platform::Mac));
+        assert_eq!(
+            assembled.notes,
+            [
+                KeymapNote::UntypeableBindIgnored {
+                    action: action("split_vertical"),
+                    chord: mac_chord("cmd+_"),
+                },
+                KeymapNote::MenuBindIgnored {
+                    action: action("new_tab"),
+                    chord: mac_chord("cmd+q"),
+                },
+                KeymapNote::MenuBindIgnored {
+                    action: action("close_pane"),
+                    chord: mac_chord("cmd+|"),
+                },
+                KeymapNote::MenuFloatKeyIgnored { place: 0 },
+            ],
+            "a chord in both lists is the menu's"
+        );
+        let bound = mac(
+            &[("notes", "cmd+q")],
+            &["toggle_float:notes=cmd+y"],
+            &refused,
+        );
+        assert_eq!(
+            bound.keymap.lookup(&mac_chord("cmd+y")),
+            Some(&action("toggle_float:notes")),
+            "the float is still a configured one"
+        );
+    }
+
+    #[test]
+    fn a_conflict_names_what_holds_the_chord_in_the_end_and_is_reported_once() {
+        let assembled = mac_lines(&["toggle_zoom=cmd+d", "new_window=cmd+d"]);
+        assert_eq!(
+            assembled.conflicts,
+            [
+                KeymapConflict {
+                    chord: mac_chord("cmd+d"),
+                    displaced: action("split_vertical"),
+                    winner: action("new_window"),
+                },
+                KeymapConflict {
+                    chord: mac_chord("cmd+d"),
+                    displaced: action("toggle_zoom"),
+                    winner: action("new_window"),
+                },
+            ]
+        );
+        let both = mac_lines(&["new_tab=cmd+shift+=", "new_window=cmd+="]);
+        assert_eq!(both.conflicts.len(), 1);
+        assert_eq!(both.conflicts[0].chord, mac_chord("cmd+shift+="));
+        assert_eq!(both.conflicts[0].displaced, action("increase_font_size"));
+        assert!(both.unbound.is_empty() && assembled.unbound.is_empty());
+    }
+
+    #[test]
+    fn an_action_that_keeps_another_chord_is_in_no_conflict() {
+        let assembled = mac_lines(&["new_tab=cmd+="]);
+        let left = assembled.keymap.lookup(&mac_chord("cmd+shift+="));
+        assert_eq!(left, Some(&action("increase_font_size")));
+        assert!(assembled.conflicts.is_empty());
     }
 }

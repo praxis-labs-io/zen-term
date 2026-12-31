@@ -4,7 +4,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use zenterm_core::{
-    commands::{CommandId as C, LinuxParity},
+    commands::{CommandId as C, LinuxParity, RegistryCommand},
     control::{
         ControlAddress, ControlError, ControlErrorCode as Code, ControlErrorDetails,
         ControlRequest, Drawer, PaneAddress, PaneArrangement, PaneBoundsResult, PaneDirection,
@@ -743,7 +743,7 @@ pub fn pane_resize(
 pub fn action(sc: &mut Scene, req: &ControlRequest, _: &Terminals) -> Result<Done, ControlError> {
     let name = required(req.args.name.as_ref(), "name", "action")?;
     let Some(action) = KeyAction::parse(name) else {
-        let names: Vec<_> = C::ALL
+        let names: Vec<_> = RegistryCommand::ALL
             .iter()
             .filter(|c| c.linux_parity() == LinuxParity::Shipped)
             .map(|c| c.action_token())
@@ -757,7 +757,7 @@ pub fn action(sc: &mut Scene, req: &ControlRequest, _: &Terminals) -> Result<Don
         ));
     };
     if action
-        .command_id()
+        .registry_command()
         .is_some_and(|c| c.linux_parity() != LinuxParity::Shipped)
     {
         return Err(error(

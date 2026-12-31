@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import WorktreeKit
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -29,7 +30,7 @@ final class ToolFloatProbeTests {
         ToolFloat(
             id: id, order: 0, title: id, icon: ToolFloatConfig.defaultIcon, command: id, dir: nil,
             widthFraction: 0.85, heightFraction: 0.85, requiresGitRepo: requiresGitRepo, persist: .ephemeral,
-            toggle: Chord(command: true, shift: true, key: "j"))
+            toggle: KeyChord(command: true, shift: true, key: "j"))
     }
 
     @Test func shutdown_stopsTheRepoProbeOfAPendingOpen_fromStartingGit() async {
