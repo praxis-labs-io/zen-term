@@ -165,6 +165,9 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
     let xl = Height::XL;
     let dot_radius = Radius::capsule(f64::from(DOT));
     let chips = chip_rules(theme, config, scope);
+    let page_fill = theme.background.with_alpha(1.0).css();
+    let (address_glyph, title_weight) =
+        (Icon::lucide_box(Icon::XS), TypeRole::Title.weight().css());
     format!(
         r#"
 .{scope} {{background:{shell};{blur}color:{normal};font-size:{body}px;}}
@@ -215,6 +218,12 @@ pub fn stylesheet(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> S
 .{scope} .bar .rule {{min-width:{rule_width}px;min-height:{rule_height}px;margin:0 {s4}px;background:{rule};}}
 .{scope} .header, .{scope} .header button, .{scope} .caption {{color:{muted};}}
 .{scope} .header .name {{font-weight:{pane_name};}}
+.{scope} .header .glyph {{-gtk-icon-size:{address_glyph}px;margin:0 {s4}px 0 {s6}px;}}
+.{scope} .header .badge {{font-size:{caption}px;margin-left:{s6}px;}}
+.{scope} .header entry.address {{min-height:{xs}px;font-size:{small}px;margin-right:{s6}px;}}
+.{scope} .page-failure {{background:{page_fill};}}
+.{scope} .page-failure .title {{color:{normal};font-size:{title}px;font-weight:{title_weight};}}
+.{scope} .page-failure .message {{color:{muted};font-size:{small}px;}}
 .{scope} .header button:hover {{color:{normal};}}
 .{scope} .divider:hover {{background:{hover};}}
 .{scope} entry {{background:{rest};color:{normal};caret-color:{accent};border-color:{edge};min-height:{sm}px;}}

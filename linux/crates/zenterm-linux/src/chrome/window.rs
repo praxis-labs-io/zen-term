@@ -8,8 +8,9 @@ use super::{
     lineage::LiveAgents,
     names::Names,
     notify::{DesktopNotifier, Notice, NotificationSink, Recorder},
+    pages,
     palette::{self, Kind, Palette},
-    pane_view::{PaneHost, Preview},
+    pane_view::{Content, PaneHost, Preview},
     sidebar::{self, AgentRow, Key, MachineFilter},
     split_view::{self, SplitView},
     state::{Effect, Page, Shell, Slot},
@@ -162,6 +163,22 @@ pub(super) fn fit_width(label: &gtk4::Label, room: impl Fn(&gtk4::Label) -> i32 
             .max(metrics.approximate_digit_width());
         label.set_max_width_chars(room(label) * gtk4::pango::SCALE / char_width.max(1))
     });
+}
+/// Whether the window runs `cmd` itself, because it needs the window or a view the shell does not hold.
+pub(super) fn runs_in_window(cmd: C) -> bool {
+    pages::runs(cmd)
+        || matches!(
+            cmd,
+            C::NewWindow
+                | C::CloseWindow
+                | C::RenameTab
+                | C::RenameWorkspace
+                | C::FillScreen
+                | C::ToggleCommandPalette
+                | C::ToggleWorkspacePicker
+                | C::ToggleAgentPicker
+                | C::NextWaitingAgent
+        )
 }
 fn register_icons(display: &gdk::Display) {
     static RESOURCE: std::sync::Once = std::sync::Once::new();
@@ -879,6 +896,10 @@ impl Window {
         view.update(self, page, s.config.pane_headers)?;
         self.size_unshown(page, view);
         self.stack.set_visible_child(&view.root);
+        for (tab, page) in pages::awaited(&s) {
+            self.view(&mut views, tab, page)
+                .update(self, page, s.config.pane_headers)?;
+        }
         drop(views);
         self.host.rendered(&s);
         drop(s);
@@ -1175,7 +1196,7 @@ impl Window {
         }
         let views = self.views.borrow();
         if let Some(p) = views[&s.space().active()].panes.get(&s.page().focus) {
-            p.widget.grab_focus();
+            p.grab_focus();
         }
     }
     /// Whether a rename field is open, which a redraw would close.
@@ -1277,20 +1298,27 @@ impl Window {
             }
             Effect::ToolFloat(id) => self.toggle_tool(&id),
             Effect::Host(action) => {
-                let widget = self
+                let content = self
                     .shown_tool()
-                    .map(|(_, widget)| widget)
-                    .unwrap_or_else(|| {
-                        let s = self.shell.borrow();
-                        let id = s.page().focus;
-                        self.views.borrow()[&s.space().active()].panes[&id]
-                            .widget
-                            .clone()
-                    });
-                match action {
-                    Action::CopyToClipboard => _ = widget.copy_selection(),
-                    Action::PasteFromClipboard => _ = widget.paste_clipboard(),
-                    _ => eprintln!("No terminal host for {}", action.token()),
+                    .map(|(_, widget)| Content::Terminal(widget));
+                let focused = || {
+                    let s = self.shell.borrow();
+                    let id = s.page().focus;
+                    match &self.views.borrow()[&s.space().active()].panes[&id].content {
+                        Content::Terminal(widget) => Content::Terminal(widget.clone()),
+                        Content::Page(page, header) => Content::Page(page.clone(), header.clone()),
+                    }
+                };
+                match (action, content.unwrap_or_else(focused)) {
+                    (Action::CopyToClipboard, Content::Terminal(widget)) => {
+                        _ = widget.copy_selection()
+                    }
+                    (Action::PasteFromClipboard, Content::Terminal(widget)) => {
+                        _ = widget.paste_clipboard()
+                    }
+                    (Action::CopyToClipboard, Content::Page(page, _)) => page.copy(),
+                    (Action::PasteFromClipboard, Content::Page(page, _)) => page.paste(),
+                    (action, _) => eprintln!("No terminal host for {}", action.token()),
                 }
             }
             Effect::Window(cmd) => match cmd {
@@ -1300,6 +1328,7 @@ impl Window {
                 C::ToggleWorkspacePicker => self.toggle_palette(Kind::Workspaces),
                 C::ToggleAgentPicker => self.toggle_palette(Kind::Agents),
                 C::NextWaitingAgent => palette::jump_to_waiting(self),
+                cmd if pages::runs(cmd) => pages::run(self, cmd),
                 C::FillScreen => {
                     let w = self.window();
                     w.set_fullscreened(!w.is_fullscreen())

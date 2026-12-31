@@ -333,9 +333,9 @@ fn requests_that_are_not_commands_get_errors() {
     assert_eq!(reply["error"]["code"], "bad_request");
     let unknown = rig.refused("tab.explode", json!({}));
     assert_eq!(unknown["code"], "unknown_command");
-    let page = rig.refused("page.open", json!({"url": "https://example.com"}));
+    let page = rig.refused("page.eval", json!({"script": "1"}));
     assert_eq!(page["code"], "refused");
-    assert!(page["message"].as_str().unwrap().contains("page.open"));
+    assert!(page["message"].as_str().unwrap().contains("page.eval"));
 }
 
 #[test]
@@ -1266,4 +1266,131 @@ fn a_helper_whose_leaf_has_no_record_moves_to_its_agents_float_by_its_servers_pa
     rig.ok("pane.dock", json!({"pane": 31}));
     let ended = rig.refused("pane.move", json!({"pane": 31, "float": true}));
     assert!(ended["message"].as_str().unwrap().contains("has ended"));
+}
+
+fn page_open(rig: &Rig, caller: Option<i64>, args: Value, token: i64) -> Result<i64, ControlError> {
+    let mut line = json!({"v": 1, "id": 1, "cmd": "page.open", "args": args});
+    if let Some(pane) = caller {
+        line["caller"] = json!({"pane": pane, "cwd": "/work"});
+    }
+    let req = zenterm_core::control::ControlRequest::decode(line.to_string().as_bytes()).unwrap();
+    rig.handler.main.call(Box::new(move |sc| {
+        super::pages::open(sc, &req, &HashMap::new(), token).map(|(pane, _)| pane)
+    }))?
+}
+
+fn page_with(rig: &Rig, token: i64) -> zenterm_core::layout::Terminal {
+    let world = rig.world.lock().unwrap();
+    let pages = world.shell.spaces[0].pages.values();
+    let mut terminals = pages.flat_map(|page| page.terminals.values());
+    terminals.find(|t| t.pane == Some(token)).unwrap().clone()
+}
+
+#[test]
+fn a_page_a_pane_opens_keeps_its_own_store_and_names_its_opener() {
+    let rig = Rig::new();
+    rig.world.lock().unwrap().shell.core = Some("core-1".into());
+    let args = json!({"address": "https://example.com/a", "dir": "right"});
+    assert_eq!(page_open(&rig, Some(1), args, 40), Ok(40));
+    let opened = page_with(&rig, 40);
+    let page = opened.page.unwrap();
+    assert_eq!(page.url, "https://example.com/a");
+    assert_eq!(page.token, Some(40));
+    assert_eq!(page.agent_id.as_deref(), Some("server:core-1/t1"));
+    assert_eq!(page.parent.as_deref(), Some("core-1/t1"));
+    assert_eq!(opened.record.and_then(|record| record.parent), Some(1));
+    assert_eq!(opened.terminal, None);
+    assert_eq!(
+        rig.world.lock().unwrap().shell.spaces[0].tabs.order().len(),
+        1
+    );
+}
+
+#[test]
+fn a_page_with_no_calling_pane_shares_the_person_store_in_a_new_tab() {
+    let rig = Rig::new();
+    assert_eq!(
+        page_open(&rig, None, json!({"address": "http://localhost:3000"}), 40),
+        Ok(40)
+    );
+    let opened = page_with(&rig, 40);
+    assert_eq!(opened.page.unwrap().agent_id, None);
+    assert_eq!(opened.record, None);
+    assert_eq!(
+        rig.world.lock().unwrap().shell.spaces[0].tabs.order().len(),
+        2
+    );
+}
+
+#[test]
+fn a_page_open_refuses_an_address_that_names_no_page_and_a_place_linux_lacks() {
+    let mut rig = Rig::new();
+    let empty = rig.refused("page.open", json!({"address": " "}));
+    assert_eq!(empty["message"], "page.open needs an address.");
+    let float = rig.refused(
+        "page.open",
+        json!({"address": "example.com", "float": true}),
+    );
+    assert_eq!(float["code"], "refused");
+    let unread = page_open(&rig, None, json!({"address": "http://"}), 40).unwrap_err();
+    assert_eq!(
+        unread.code,
+        zenterm_core::control::ControlErrorCode::BadRequest
+    );
+}
+
+#[test]
+fn a_pane_reaches_only_the_pages_it_or_a_pane_below_it_opened() {
+    let mut rig = Rig::new();
+    rig.world.lock().unwrap().shell.core = Some("core-1".into());
+    rig.zen_terminal(
+        "t8",
+        32,
+        json!({"zen.place": "right:t1", "zen.parent": "t1"}),
+    );
+    rig.ok("pane.place", json!({"pane": "t8"}));
+    rig.zen_terminal("t9", 33, json!({"zen.place": "right:t1"}));
+    rig.ok("pane.place", json!({"pane": "t9"}));
+    page_open(
+        &rig,
+        Some(32),
+        json!({"address": "https://example.com", "dir": "down"}),
+        40,
+    )
+    .unwrap();
+    page_open(
+        &rig,
+        Some(32),
+        json!({"address": "https://example.com/b"}),
+        41,
+    )
+    .unwrap();
+
+    let stranger = rig.send_as(33, "pane.close", json!({"pane": 40}));
+    assert_eq!(stranger["error"]["code"], "not_found");
+    assert_eq!(
+        stranger["error"]["message"],
+        "No page answers to that address."
+    );
+    let navigated = rig.send_as(
+        33,
+        "page.navigate",
+        json!({"pane": 40, "navigation": "reload"}),
+    );
+    assert_eq!(
+        navigated["error"]["message"],
+        "No page answers to that address."
+    );
+
+    let above = rig.send_as(1, "pane.close", json!({"pane": 40}));
+    assert_eq!(above["ok"], true, "{above}");
+    let opener = rig.send_as(32, "pane.close", json!({"pane": 41}));
+    assert_eq!(opener["ok"], true, "{opener}");
+    let held = rig.world.lock().unwrap();
+    let pages = held.shell.spaces[0].pages.values();
+    assert!(
+        !pages
+            .flat_map(|page| page.terminals.values())
+            .any(|t| t.page.is_some())
+    );
 }

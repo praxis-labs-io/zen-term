@@ -416,7 +416,7 @@ impl CommandId {
             Self::CheckForUpdates => LinuxParity::Pending,
             Self::ReportIssue => LinuxParity::Pending,
             Self::ClearPageHistory => LinuxParity::Pending,
-            Self::EditAddress => LinuxParity::Pending,
+            Self::EditAddress => LinuxParity::Shipped,
             Self::NewToolFloat => LinuxParity::Pending,
             Self::IncreaseFontSize => LinuxParity::Pending,
             Self::DecreaseFontSize => LinuxParity::Pending,
@@ -456,11 +456,11 @@ impl CommandId {
             Self::KeepAwakeUntilAgentsFinish => LinuxParity::Pending,
             Self::KeepAwakeForOneHour => LinuxParity::Pending,
             Self::KeepAwakeDisplay => LinuxParity::Pending,
-            Self::NewPageTab => LinuxParity::Pending,
-            Self::NewPageLeft => LinuxParity::Pending,
-            Self::NewPageRight => LinuxParity::Pending,
-            Self::NewPageUp => LinuxParity::Pending,
-            Self::NewPageDown => LinuxParity::Pending,
+            Self::NewPageTab => LinuxParity::Shipped,
+            Self::NewPageLeft => LinuxParity::Shipped,
+            Self::NewPageRight => LinuxParity::Shipped,
+            Self::NewPageUp => LinuxParity::Shipped,
+            Self::NewPageDown => LinuxParity::Shipped,
         }
     }
 

@@ -4,6 +4,9 @@ use super::{
     css::IconButtonSize,
     dnd::{self, Payload},
     identity::Running,
+    page_header::PageHeader,
+    page_surface::PageSurface,
+    pages,
     state::{Page, Shell, Slot},
     tool_floats::{Launch, Ran},
     window::{Window, dot, icon_button, set_current},
@@ -43,6 +46,17 @@ pub trait PaneHost {
     /// whose window docks the float itself.
     fn dock(&self, _id: i64) -> bool {
         false
+    }
+    /// The pane token a page pane takes: `wanted` unless a pane in `held` has it, else a new one.
+    fn claim_page_token(&self, wanted: Option<i64>, held: Vec<i64>) -> i64 {
+        wanted
+            .filter(|token| !held.contains(token))
+            .unwrap_or_else(|| {
+                held.iter()
+                    .chain(wanted.as_ref())
+                    .max()
+                    .map_or(1, |top| top + 1)
+            })
     }
     /// Starts tool float `pane`'s terminal from `launch` and mounts it. Its end reaches the window's `tool_ended`.
     fn mount_tool(&self, pane: i64, launch: &Launch) -> Result<GhosttyWidget, String>;
@@ -95,10 +109,16 @@ impl PaneHost for Preview {
     }
 }
 
+/// What a pane shows: a terminal, or a web page under its own part of the header.
+pub enum Content {
+    Terminal(GhosttyWidget),
+    Page(Rc<PageSurface>, Rc<PageHeader>),
+}
+
 pub struct PaneView {
     pub id: i64,
     pub card: gtk4::Box,
-    pub widget: GhosttyWidget,
+    pub content: Content,
     pub dot: gtk4::Box,
     pub mark: gtk4::Image,
     title: Rc<RefCell<String>>,
@@ -219,12 +239,25 @@ impl PaneView {
                 text.clone_into(&mut title.borrow_mut())
             }
         };
-        let widget = ui
-            .host
-            .mount(id, terminal, Box::new(retitle), Box::new(status))?;
-        widget.set_vexpand(true);
-        widget.set_hexpand(true);
-        card.append(&widget);
+        let content = match &terminal.page {
+            Some(_) => {
+                let page = pages::mount(ui, id, terminal);
+                let shown = PageHeader::new(ui, id, &page, &header, &path);
+                actions.prepend(&shown.reload);
+                actions.prepend(&shown.back);
+                card.append(page.widget());
+                Content::Page(page, shown)
+            }
+            None => {
+                let widget = ui
+                    .host
+                    .mount(id, terminal, Box::new(retitle), Box::new(status))?;
+                widget.set_vexpand(true);
+                widget.set_hexpand(true);
+                card.append(&widget);
+                Content::Terminal(widget)
+            }
+        };
         let click = gtk4::GestureClick::new();
         click.set_propagation_phase(gtk4::PropagationPhase::Capture);
         let weak = Rc::downgrade(ui);
@@ -234,10 +267,10 @@ impl PaneView {
             }
         });
         card.add_controller(click);
-        Ok(Self {
+        let view = Self {
             id,
             card,
-            widget,
+            content,
             dot,
             mark,
             title,
@@ -249,14 +282,66 @@ impl PaneView {
             hide,
             zoom,
             close,
-        })
+        };
+        view.follow_page(ui);
+        Ok(view)
     }
-    /// The title the pane's program last set.
+    fn follow_page(&self, ui: &Rc<Window>) {
+        let Content::Page(page, shown) = &self.content else {
+            return;
+        };
+        let (id, ui) = (self.id, Rc::downgrade(ui));
+        let (weak, header) = (Rc::downgrade(page), Rc::downgrade(shown));
+        let (name, path) = (self.name.downgrade(), self.path.downgrade());
+        page.on_change(move || {
+            let (Some(ui), Some(page), Some(header), Some(name), Some(path)) = (
+                ui.upgrade(),
+                weak.upgrade(),
+                header.upgrade(),
+                name.upgrade(),
+                path.upgrade(),
+            ) else {
+                return;
+            };
+            header.refresh(&page, Some(&name), &path);
+            pages::keep_address(&ui, id, &page);
+        });
+        shown.refresh(page, Some(&self.name), &self.path);
+        chip::show(&self.mark, IconBadgeSize::Small, super::page_surface::WEB);
+    }
+    /// The terminal the pane shows, `None` for a page.
+    pub fn terminal(&self) -> Option<&GhosttyWidget> {
+        match &self.content {
+            Content::Terminal(widget) => Some(widget),
+            Content::Page(..) => None,
+        }
+    }
+    /// Gives the keyboard to the pane: its terminal, its page, or its open address field.
+    pub fn grab_focus(&self) {
+        match &self.content {
+            Content::Terminal(widget) => _ = widget.grab_focus(),
+            Content::Page(_, header) if header.editing() => header.grab_focus(),
+            Content::Page(page, _) => page.grab_focus(),
+        }
+    }
+    /// Opens a page's address field. A terminal has none.
+    pub fn edit_address(&self) {
+        if let Content::Page(page, header) = &self.content {
+            header.edit(page, &self.path)
+        }
+    }
+    /// The title the pane's program or page last set.
     pub fn title(&self) -> String {
-        self.title.borrow().clone()
+        match &self.content {
+            Content::Page(page, _) => page.title(),
+            Content::Terminal(_) => self.title.borrow().clone(),
+        }
     }
     /// Shows what runs in the pane and where, as the Mac's `PaneHeader` does.
     pub fn show(&self, running: &Running, header: &PaneHeaderText) {
+        if matches!(self.content, Content::Page(..)) {
+            return;
+        }
         chip::show(&self.mark, IconBadgeSize::Small, running.brand);
         if self.name.text() != header.name {
             self.name.set_text(&header.name)
@@ -276,7 +361,8 @@ impl PaneView {
             self.card.remove_css_class("scratch")
         }
         self.card.set_visible(page.visible(self.id));
-        self.header.set_visible(headers);
+        self.header
+            .set_visible(headers || matches!(self.content, Content::Page(..)));
         for split in &self.splits {
             split.set_visible(slot.is_none() && !float && !page.zoom)
         }
