@@ -12,6 +12,9 @@ use std::{
 use zenterm_core::pages::{folder_watch_timeout_seconds, serve_again_delay, unheld_folders};
 use zenterm_server_client::{FolderStamp, ServerClient, ServerError, Terminal};
 
+// As long as the Mac's quit waits for its stops.
+const STOPS_SETTLE: Duration = Duration::from_millis(1500);
+
 /// What serves a page's folders on this machine and carries its messages to the agent that opened it.
 pub trait PageServer: Send + Sync {
     /// The address that serves absolute `folder`, ending in `/`.
@@ -106,6 +109,7 @@ struct State {
     watches: HashMap<String, u64>,
     returning: HashSet<String>,
     generation: u64,
+    settled: Vec<Box<dyn FnOnce()>>,
 }
 
 /// One per app, so every page that shows a folder's files shares its server and its origin.
@@ -169,14 +173,17 @@ impl PageFolders {
         )
     }
 
-    /// The folders page `id` holds become `folders`, and the server stops serving each folder no page holds.
-    pub fn keep(&self, id: u64, folders: HashSet<String>) {
+    /// The folders page `id` holds become `folders`, and the server stops serving each folder no page holds. `page`
+    /// holds them even when it asked to serve none, as a page that went to another page's served address does.
+    pub fn keep(&self, id: u64, folders: HashSet<String>, page: Option<Weak<dyn ServedPage>>) {
         let unheld = {
             let mut state = self.state.borrow_mut();
             if folders.is_empty() {
                 state.holders.remove(&id);
             } else if let Some(holder) = state.holders.get_mut(&id) {
                 holder.folders = folders;
+            } else if let Some(page) = page {
+                state.holders.insert(id, Holder { page, folders });
             }
             state
                 .holders
@@ -205,6 +212,38 @@ impl PageFolders {
         for folder in unheld {
             self.stop(folder)
         }
+    }
+
+    /// Stops serving every folder as the app quits, and calls `done` once the server has answered each stop or
+    /// `STOPS_SETTLE` has passed, since the server keeps serving a folder whose stop never left before the app exited.
+    pub fn end(&self, done: impl FnOnce() + 'static) {
+        let active: Vec<String> = {
+            let mut state = self.state.borrow_mut();
+            state.holders.clear();
+            state.canonical.clear();
+            state.returning.clear();
+            state.watches.clear();
+            let served = std::mem::take(&mut state.served).into_keys();
+            served.chain(state.serving.keys().cloned()).collect()
+        };
+        for folder in active {
+            self.stop(folder)
+        }
+        if self.state.borrow().stopping.is_empty() {
+            return done();
+        }
+        let once = Rc::new(RefCell::new(Some(done)));
+        let late = once.clone();
+        glib::timeout_add_local_once(STOPS_SETTLE, move || {
+            if let Some(done) = late.take() {
+                done()
+            }
+        });
+        self.state.borrow_mut().settled.push(Box::new(move || {
+            if let Some(done) = once.take() {
+                done()
+            }
+        }));
     }
 
     /// The folder a page asked for whose served address `url` is under, with that address.
@@ -294,7 +333,9 @@ impl PageFolders {
             .serving
             .remove(&folder)
             .unwrap_or_default();
+        let stopping = self.state.borrow().stopping.contains_key(&folder);
         let answer = match reply {
+            Ok(base) if stopping => Ok(base),
             Ok(base) => {
                 if self.is_held(&folder) {
                     let previous = self
@@ -435,14 +476,26 @@ impl PageFolders {
         })
     }
 
+    // A stop waits for a serve of the same folder still in flight, so the server never serves it after the stop.
     fn stop(&self, folder: String) {
-        {
-            let mut state = self.state.borrow_mut();
-            if state.stopping.contains_key(&folder) {
-                return;
-            }
-            state.stopping.insert(folder.clone(), vec![]);
+        let mut state = self.state.borrow_mut();
+        if state.stopping.contains_key(&folder) {
+            return;
         }
+        state.stopping.insert(folder.clone(), vec![]);
+        if let Some(waiting) = state.serving.get_mut(&folder) {
+            let me = self.me.clone();
+            return waiting.push(Box::new(move |_| {
+                if let Some(folders) = me.upgrade() {
+                    folders.send_stop(folder)
+                }
+            }));
+        }
+        drop(state);
+        self.send_stop(folder)
+    }
+
+    fn send_stop(&self, folder: String) {
         let server = self.server.clone();
         let asked = folder.clone();
         let me = self.me.clone();
@@ -461,6 +514,16 @@ impl PageFolders {
                     .unwrap_or_default();
                 for resume in waiting {
                     resume()
+                }
+                let settled = {
+                    let mut state = folders.state.borrow_mut();
+                    match state.stopping.is_empty() {
+                        true => std::mem::take(&mut state.settled),
+                        false => vec![],
+                    }
+                };
+                for settle in settled {
+                    settle()
                 }
             },
         )

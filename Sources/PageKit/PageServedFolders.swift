@@ -199,6 +199,6 @@ final class PageServedFolders {
 
     nonisolated static func file(at url: URL, under base: URL, in folder: URL) -> URL? {
         servedFile(address: url.absoluteString, base: base.absoluteString, folder: folder.path(percentEncoded: false))
-            .map { URL(filePath: $0, directoryHint: .notDirectory) }
+            .map { URL(filePath: $0, directoryHint: .inferFromPath) }
     }
 }

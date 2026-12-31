@@ -108,6 +108,7 @@ pub fn mount(ui: &Rc<Window>, id: i64, terminal: &Terminal) -> Rc<PageSurface> {
     let page = PageSurface::new(
         stored.and_then(|page| page.agent_id.clone()),
         ui.host.page_folders(),
+        terminal.cwd.clone(),
     );
     page.restyle(theme_of(&ui.shell.borrow()));
     let opener = Rc::downgrade(ui);

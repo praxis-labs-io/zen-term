@@ -30,6 +30,8 @@ mod page_header_layout;
 pub mod page_reads;
 mod page_renderers;
 mod page_served;
+#[cfg(test)]
+mod page_served_tests;
 mod page_store;
 pub mod page_surface;
 pub mod page_waits;

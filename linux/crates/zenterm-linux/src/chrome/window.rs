@@ -503,6 +503,10 @@ impl Window {
             for pane in ui.attention.borrow_mut().retain(|_| false) {
                 ui.notifier.close(pane)
             }
+            if let Some(folders) = ui.host.page_folders() {
+                let hold = ui.window().application().unwrap().hold();
+                folders.end(move || drop(hold));
+            }
             let hold = ui.window().application().unwrap().hold();
             ui.host.closing(&ui.shell.borrow(), hold);
             let Some(kept) = &ui.kept else {

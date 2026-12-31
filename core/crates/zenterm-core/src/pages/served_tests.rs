@@ -188,3 +188,17 @@ fn only_a_served_file_that_can_be_text_carries_the_code_renderer() {
     assert!(!table("/t/sales.csv", false));
     assert!(!table("/t/App.swift", true));
 }
+
+#[test]
+fn a_served_folder_maps_back_to_itself_so_it_is_served_again_and_not_its_parent() {
+    let folder =
+        |address: &str| served_file(format!("{BASE}{address}"), BASE.into(), "/tmp/site".into());
+    assert_eq!(folder("").as_deref(), Some("/tmp/site/"));
+    assert_eq!(folder("?tab=2").as_deref(), Some("/tmp/site/"));
+    assert_eq!(folder("docs/").as_deref(), Some("/tmp/site/docs/"));
+    assert_eq!(folder("docs").as_deref(), Some("/tmp/site/docs"));
+    assert_eq!(
+        served_file(BASE.into(), BASE.into(), "/".into()).as_deref(),
+        Some("/")
+    );
+}

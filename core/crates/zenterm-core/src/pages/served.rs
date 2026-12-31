@@ -117,8 +117,8 @@ fn decoded(text: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// The file in `folder` that `address`, served at `base`, shows. None for an address outside `base`, or one whose
-/// path climbs above the folder.
+/// The file in `folder` that `address`, served at `base`, shows, ending in `/` when the address names a folder. None
+/// for an address outside `base`, or one whose path climbs above the folder.
 #[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn served_file(address: String, base: String, folder: String) -> Option<String> {
     let rest = address.strip_prefix(&base)?;
@@ -132,11 +132,14 @@ pub fn served_file(address: String, base: String, folder: String) -> Option<Stri
         return None;
     }
     let mut file = folder.trim_end_matches('/').to_string();
-    for part in parts {
+    for part in &parts {
         file.push('/');
         file.push_str(part);
     }
-    Some(if file.is_empty() { "/".into() } else { file })
+    if parts.is_empty() || path.ends_with('/') {
+        file.push('/');
+    }
+    Some(file)
 }
 
 /// The served folders no page holds any longer, which stop being served.

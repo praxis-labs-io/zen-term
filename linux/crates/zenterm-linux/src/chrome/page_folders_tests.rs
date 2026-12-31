@@ -11,6 +11,7 @@ use zenterm_server_client::{FolderStamp, ServerError, Terminal};
 
 #[derive(Default)]
 struct Calls {
+    holds_serves: bool,
     serves: Vec<String>,
     stops: Vec<String>,
     bases: VecDeque<Result<String, ServerError>>,
@@ -33,12 +34,22 @@ impl FakeServer {
     fn calls<R>(&self, read: impl FnOnce(&Calls) -> R) -> R {
         read(&self.calls.lock().unwrap())
     }
+    fn hold_serves(&self, holds: bool) {
+        self.calls.lock().unwrap().holds_serves = holds;
+        self.queued.notify_all();
+    }
+    fn queue_base(&self, base: &str) {
+        self.calls.lock().unwrap().bases.push_back(Ok(base.into()));
+    }
 }
 
 impl PageServer for FakeServer {
     fn serve(&self, folder: &str) -> Result<String, ServerError> {
         let mut calls = self.calls.lock().unwrap();
         calls.serves.push(folder.to_string());
+        while calls.holds_serves {
+            calls = self.queued.wait(calls).unwrap();
+        }
         calls
             .bases
             .pop_front()
@@ -141,10 +152,10 @@ fn two_pages_share_one_serve_and_the_last_to_let_go_stops_it() {
         settle(|| two.borrow().is_some());
         assert_eq!(*two.borrow(), Some(Ok("http://127.0.0.1:4000/tok/".into())));
         assert_eq!(server.calls(|c| c.serves.len()), 1);
-        folders.keep(1, HashSet::new());
+        folders.keep(1, HashSet::new(), None);
         settle(|| true);
         assert!(server.calls(|c| c.stops.is_empty()));
-        folders.keep(2, HashSet::new());
+        folders.keep(2, HashSet::new(), None);
         settle(|| server.calls(|c| c.stops.len()) == 1);
         server.queue_watch(stamp("end", false));
     })
@@ -162,7 +173,7 @@ fn a_change_after_the_first_stamp_reaches_the_page_that_holds_the_folder() {
         server.queue_watch(stamp("s2", true));
         settle(|| !page.heard.borrow().is_empty());
         assert_eq!(*page.heard.borrow(), [format!("changed {}", folder())]);
-        folders.keep(1, HashSet::new());
+        folders.keep(1, HashSet::new(), None);
         server.queue_watch(stamp("s3", true));
         settle(|| server.calls(|c| c.stops.len()) == 1);
         assert_eq!(page.heard.borrow().len(), 1);
@@ -190,7 +201,7 @@ fn a_lost_watch_serves_the_folder_again_and_moves_its_pages_to_the_new_address()
             [format!("moved {} http://127.0.0.1:5000/new/", folder())]
         );
         assert_eq!(server.calls(|c| c.serves.len()), 2);
-        folders.keep(1, HashSet::new());
+        folders.keep(1, HashSet::new(), None);
         server.queue_watch(stamp("end", false));
         settle(|| server.calls(|c| c.stops.len()) == 1);
     })
@@ -220,8 +231,79 @@ fn a_missing_folder_is_asked_for_again_and_its_page_told_when_it_returns() {
         );
         settle(|| !page.heard.borrow().is_empty());
         assert_eq!(*page.heard.borrow(), [format!("returned {}", folder())]);
-        folders.keep(1, HashSet::new());
+        folders.keep(1, HashSet::new(), None);
         server.queue_watch(stamp("end", false));
         settle(|| server.calls(|c| c.stops.len()) == 1);
+    })
+}
+
+#[test]
+fn a_page_at_another_pages_served_address_keeps_the_folder_served_when_that_page_lets_go() {
+    on_own_context(|| {
+        let server = Arc::new(FakeServer::default());
+        let folders = PageFolders::new(server.clone());
+        let (first, second) = (Rc::new(Page::default()), Rc::new(Page::default()));
+        let one = serve(&folders, 1, &first);
+        settle(|| one.borrow().is_some());
+        let adopted: Weak<dyn ServedPage> = Rc::downgrade(&second) as Weak<dyn ServedPage>;
+        folders.keep(2, HashSet::from([folder()]), Some(adopted));
+        folders.keep(1, HashSet::new(), None);
+        let shown = "http://127.0.0.1:4000/tok/a.html";
+        assert_eq!(
+            folders.folder_serving(shown).map(|(asked, _)| asked),
+            Some(folder())
+        );
+        folders.keep(2, HashSet::new(), None);
+        assert_eq!(folders.folder_serving(shown), None);
+        settle(|| server.calls(|c| c.stops.len()) == 1);
+        server.queue_watch(stamp("end", false));
+    })
+}
+
+#[test]
+fn a_folder_let_go_while_its_serve_runs_stops_after_it_and_a_new_page_gets_a_fresh_address() {
+    on_own_context(|| {
+        let server = Arc::new(FakeServer::default());
+        server.queue_base("http://127.0.0.1:4000/old/");
+        server.queue_base("http://127.0.0.1:4001/new/");
+        server.hold_serves(true);
+        let folders = PageFolders::new(server.clone());
+        let (first, second) = (Rc::new(Page::default()), Rc::new(Page::default()));
+        let _one = serve(&folders, 1, &first);
+        settle(|| server.calls(|c| c.serves.len()) == 1);
+        folders.keep(1, HashSet::new(), None);
+        let two = serve(&folders, 2, &second);
+        for _ in 0..1000 {
+            glib::MainContext::ref_thread_default().iteration(false);
+        }
+        assert!(
+            server.calls(|c| c.stops.is_empty()),
+            "the stop waits for the serve in flight"
+        );
+        server.hold_serves(false);
+        settle(|| two.borrow().is_some());
+        assert_eq!(*two.borrow(), Some(Ok("http://127.0.0.1:4001/new/".into())));
+        assert_eq!(server.calls(|c| (c.serves.len(), c.stops.len())), (2, 1));
+        server.queue_watch(stamp("end", false));
+        folders.keep(2, HashSet::new(), None);
+        settle(|| server.calls(|c| c.stops.len()) == 2);
+    })
+}
+
+#[test]
+fn quitting_stops_every_folder_and_waits_for_the_server_to_answer() {
+    on_own_context(|| {
+        let server = Arc::new(FakeServer::default());
+        let folders = PageFolders::new(server.clone());
+        let page = Rc::new(Page::default());
+        let one = serve(&folders, 1, &page);
+        settle(|| one.borrow().is_some());
+        let ended = Rc::new(RefCell::new(false));
+        let heard = ended.clone();
+        folders.end(move || *heard.borrow_mut() = true);
+        assert!(!*ended.borrow(), "the stop has yet to answer");
+        settle(|| *ended.borrow());
+        assert_eq!(server.calls(|c| c.stops.clone()), [folder()]);
+        server.queue_watch(stamp("end", false));
     })
 }

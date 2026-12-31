@@ -82,13 +82,18 @@ pub struct PageSurface {
     served: Served,
     bridge: PageBridge,
     renderers: Renderers,
+    folder: Option<String>,
 }
 
 impl PageSurface {
     /// A page that keeps its site data in agent `agent_id`'s store, or the person's without one, and calls `changed`
     /// each time its address, title, history or failure changes. `folders` serves the folder of a file it loads;
-    /// without it a file is refused.
-    pub fn new(agent_id: Option<String>, folders: Option<Rc<PageFolders>>) -> Rc<Self> {
+    /// without it a file is refused. A relative path typed in its address field names a file in `folder`.
+    pub fn new(
+        agent_id: Option<String>,
+        folders: Option<Rc<PageFolders>>,
+        folder: Option<String>,
+    ) -> Rc<Self> {
         let key = page_store_key(None, agent_id);
         let session = page_store::session(key.as_deref());
         let settings = webkit6::Settings::new();
@@ -158,6 +163,7 @@ impl PageSurface {
             served,
             bridge: PageBridge::default(),
             renderers: Renderers::default(),
+            folder,
         });
         page.watch();
         crate::media_plugins::check();
@@ -188,17 +194,21 @@ impl PageSurface {
 
     /// The address that failed while a failure shows, else the one shown.
     pub fn url(&self) -> Option<String> {
+        let address = self.address()?;
+        Some(self.file_address(&address).unwrap_or(address))
+    }
+
+    // What `page.open` and the other verbs answer: a served file's http address, as the control protocol says.
+    fn address(&self) -> Option<String> {
         let failed = self.failure.borrow();
         let failed = failed
             .as_ref()
             .and_then(|failure| failure.load.address.as_ref());
         failed.map(|address| address.address.clone()).or_else(|| {
-            let shown = self
-                .view
+            self.view
                 .uri()
                 .map(String::from)
-                .filter(|uri| !uri.is_empty())?;
-            Some(self.file_address(&shown).unwrap_or(shown))
+                .filter(|uri| !uri.is_empty())
         })
     }
 
@@ -269,9 +279,9 @@ impl PageSurface {
         }
     }
 
-    /// Loads the address a person or agent typed, as `TypedAddress` reads it.
+    /// Loads the address a person typed, as `TypedAddress` reads it, with a relative path from the page's folder.
     pub fn load(self: &Rc<Self>, typed: &str) -> Result<(), String> {
-        let address = typed_address(typed, None)?;
+        let address = typed_address(typed, self.folder.as_deref())?;
         self.load_address(&address);
         Ok(())
     }
@@ -351,7 +361,7 @@ impl PageSurface {
     }
 
     // A folder stays served while the page shows, or can go back or forward to, one of its files.
-    fn keep_served(&self) {
+    fn keep_served(self: &Rc<Self>) {
         let list = self.view.back_forward_list();
         let history = list
             .iter()
@@ -371,7 +381,8 @@ impl PageSurface {
                 .then(|| path.to_str().map(Served::folder_of))
                 .flatten()
         });
-        self.served.keep(&needed, failed.as_deref())
+        let page: Weak<dyn ServedPage> = Rc::downgrade(self) as Weak<dyn ServedPage>;
+        self.served.keep(&needed, failed.as_deref(), page)
     }
 
     /// Gives a served document and a rendered Markdown file the theme's `--zen-*` variables, now and on each later
@@ -445,7 +456,7 @@ impl PageSurface {
 
     pub fn load_state(&self) -> PageLoad {
         PageLoad {
-            url: self.url(),
+            url: self.address(),
             title: self.title(),
             status: self.status.get(),
             error: self
@@ -553,6 +564,37 @@ impl PageSurface {
         };
         let commits = self.committed.get();
         self.cover(failed, error, commits.ever && !commits.this_load)
+    }
+
+    // Back and Forward to a file served at an address the server dropped when it restarted load it where it is served
+    // now, as the Mac's `PageServedHistory.redirect` does.
+    fn moved_back_or_forward(&self, decision: &webkit6::PolicyDecision) -> Option<String> {
+        let navigation = decision.downcast_ref::<webkit6::NavigationPolicyDecision>()?;
+        let action = navigation.navigation_action()?;
+        if action.navigation_type() != webkit6::NavigationType::BackForward {
+            return None;
+        }
+        let address = action.request()?.uri()?;
+        self.served.moved_address(&address)
+    }
+
+    // The folder server answers 404 for a file its folder no longer holds, and that page loads, so it is covered.
+    fn cover_missing_file(self: &Rc<Self>) {
+        let shown = self.view.uri().map(String::from);
+        let Some(file) = shown.and_then(|shown| self.served.file_at(&shown)) else {
+            return;
+        };
+        let Ok(address) = glib::filename_to_uri(&file, None) else {
+            return;
+        };
+        let error = format!("No file at {file}.");
+        let failed = FailedLoad {
+            address: failed_address(&address),
+            kind: None,
+            message: error.clone(),
+            missing: Some(PageMissing::File),
+        };
+        self.cover(failed, error, false)
     }
 
     // A crash leaves no page beneath to uncover, so Back never lifts its cover, and Reload loads its address again.
@@ -698,6 +740,9 @@ impl PageSurface {
                         .set(response.map(|r| i64::from(r.status_code())));
                 }
                 webkit6::LoadEvent::Finished if page.failure.borrow().is_none() => {
+                    if page.status.get() == Some(404) {
+                        page.cover_missing_file()
+                    }
                     if view.uri().is_some_and(|uri| page.served.serves(&uri)) {
                         page.served.reapply(view)
                     }
@@ -740,9 +785,17 @@ impl PageSurface {
                 .downcast_ref::<webkit6::ResponsePolicyDecision>()
                 .filter(|response| response.is_main_frame_main_resource());
             let address = response.and_then(|response| response.response()?.uri());
-            if let (Some(page), Some(address)) = (weak.upgrade(), address) {
+            let Some(page) = weak.upgrade() else {
+                return refuse_what_a_page_may_not_open(decision, kind);
+            };
+            if let Some(address) = address {
                 let served = page.served.serves(&address);
                 page.renderers.carry(&page.served.scripts, &address, served)
+            }
+            if let Some(moved) = page.moved_back_or_forward(decision) {
+                decision.ignore();
+                page.view.load_uri(&moved);
+                return true;
             }
             refuse_what_a_page_may_not_open(decision, kind)
         });
