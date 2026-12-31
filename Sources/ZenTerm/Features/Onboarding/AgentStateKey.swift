@@ -6,7 +6,7 @@ final class AgentStateKey: NSStackView, ThemeReapplying {
 
     init() {
         super.init(frame: .zero)
-        let states: [(AttentionTone, String)] = [(.working, "Working"), (.done, "Done"), (.blocked, "Needs you")]
+        let states: [(AttentionTone, String)] = [(.working, "Working"), (.done, "Done"), (.blocked, "Needs You")]
         let marks = states.map { state, meaning in
             let glyph = AgentStateGlyph(centersMarks: true)
             glyph.show(state)
