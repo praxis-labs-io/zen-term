@@ -2402,7 +2402,9 @@ reports none.
 - **Showcase owns window focus and the lifetime of each mounted screen.** The onboarding
   coordinator owns navigation and consent. Examples bind native views to isolated fixtures
   and local `PageSurface` content, never to a live workspace, shell or agent. Input stays
-  in the tour window. Unmounting cancels the screen's timers and observations.
+  in the tour window. Unmounting cancels the screen's timers and observations. The welcome screen's
+  stage outlives its own screen: it draws under the first step until its cards land on the panels
+  in that step's `BrandLanding`, or until that step unmounts.
 - **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window
   and never reads or writes the document. Otherwise `AppDelegate` waits for `TerminalServer.loadDocument` or its time budget before opening a terminal window, and makes the
   `LayoutSync` only after the restore, so its first write never replaces a layout it has
