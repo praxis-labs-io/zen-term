@@ -2,8 +2,7 @@ import AppLog
 import Metal
 import QuartzCore
 
-// Draws any number of glass cards, the first one in front. With no GPU its layer stays empty. It presents with the
-// Core Animation transaction, so cards resize in the same frame as the views over them.
+// Presents with the Core Animation transaction, so cards resize in the same frame as the views over them.
 final class GlassStage {
     struct Pipeline: Sendable {
         let state: any MTLRenderPipelineState

@@ -1,6 +1,6 @@
 import CoreGraphics
 
-// Two fans of glass cards, hinged off the sides of the window. They open from its foot, and light climbs them to the icon.
+// Two fans of glass cards, hinged off the sides of the window.
 struct BrandFans {
     private typealias Enter = Motion.Brand.Enter
     private typealias Leave = Motion.Brand.Leave
@@ -37,15 +37,13 @@ struct BrandFans {
         end = acos(outside / reach)
     }
 
-    // The card whose end is level with `y`, counted down from the top one.
     func card(at y: CGFloat) -> Double {
         let angle = asin(min(1, max(-1, (iconY - y) / reach)))
         let last = Double(Self.count - 1)
         return min(last - 1, max(0.5, last * (1 - angle / end) / 2 - Self.hang))
     }
 
-    // The top card of each fan is in front. Once the screen leaves, the fans close and those two land on `panels`, which
-    // are in the window's own coordinates, the left fan's first.
+    // `panels` are in the window's own coordinates, the left fan's first.
     func cards(
         _ beat: Motion.Brand, lit: Double, leave: Motion.Brand? = nil, panels: [CGRect] = []
     ) -> [GlassCard] {
@@ -76,7 +74,6 @@ struct BrandFans {
         return cards
     }
 
-    // The card rises toward the viewer on its way over, then fades out where it lands.
     private func landing(_ card: GlassCard, on panel: CGRect, _ leave: Motion.Brand, from beat: Double) -> GlassCard {
         let gone = leave.sprung(beat, over: 0.52, damping: 0.84, thrown: 0.35)
         let near = min(1, max(0, gone))
@@ -94,7 +91,6 @@ struct BrandFans {
         return card
     }
 
-    // The hinge holds the card's lower corner, and the card runs on past it.
     private func center(_ angle: Double, side: Double) -> CGPoint {
         let (c, s) = (cos(angle), sin(angle))
         let along = runsOn - (card + runsOn) / 2

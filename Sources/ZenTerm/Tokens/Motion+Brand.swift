@@ -41,7 +41,6 @@ extension Motion {
             reduced ? 1 : curve.value((age - start) / span)
         }
 
-        // A spring that runs a little past its place, then rests in it.
         func sprung(_ start: Double, over span: Double, damping: Double, thrown: Double) -> Double {
             guard !reduced else { return 1 }
             guard age > start else { return 0 }

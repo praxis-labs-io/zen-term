@@ -12,7 +12,6 @@ final class WelcomeScreen: OnboardingScreen {
         return ShowcaseWindow.Composition(content: stage, focusStops: [start])
     }
 
-    // The stage to land on the next screen, or nil when it only changes screens.
     func leave() -> ShowcaseBrandStage? {
         guard !Motion.isReduceMotionEnabled() else { return nil }
         stage?.leave()

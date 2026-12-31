@@ -1,7 +1,7 @@
 import TerminalKit
 import simd
 
-// The colors of a showcase glass card. Mirrors Palette in glass.metal, where each alpha is the most that part shows.
+// Mirrors Palette in glass.metal. Each alpha is the most that part of a card shows.
 struct GlassPalette {
     var edge: SIMD4<Float>
     var streak: SIMD4<Float>

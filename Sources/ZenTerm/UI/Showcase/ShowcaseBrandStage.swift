@@ -85,7 +85,7 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
 
     override func mouseExited(with event: NSEvent) { pointerY = nil }
 
-    // Keeps the cards moving after their own screen is gone. `land` says where to.
+    // Set before the screen changes, so the end of its lifetime leaves the cards moving.
     func leave() { landing = BrandLanding() }
 
     func land(on landing: BrandLanding, lifetime: ShowcaseLifetime) {

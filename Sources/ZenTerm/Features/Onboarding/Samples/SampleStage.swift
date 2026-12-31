@@ -115,7 +115,6 @@ final class SampleStage: NSView {
     // The pieces assemble on the stage's first draw. `panes` arrive in order, the first from above.
     func assemble(_ panes: [NSView]) { pendingArrivals = panes }
 
-    // The same pieces for the welcome screen's cards, which land on the sidebar and the first of `panes`.
     func landing(_ panes: [NSView]) -> BrandLanding {
         let beat = Motion.Brand.Leave.contents
         return BrandLanding(

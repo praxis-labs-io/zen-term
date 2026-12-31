@@ -1,6 +1,6 @@
 import Foundation
 
-// The card the light is on. It trails the pointer and eases in without passing it.
+// The card the light is on, which trails the pointer.
 struct BrandLight {
     private static let pull = 4.0
     private static let longestStep = 0.1
