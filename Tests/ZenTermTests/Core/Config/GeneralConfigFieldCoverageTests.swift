@@ -26,7 +26,7 @@ struct GeneralConfigFieldCoverageTests {
         "optionAsAlt": (.live(.terminalBehavior), { $0.general.optionAsAlt.toggle() }),
         "fontThicken": (.live(.terminalBehavior), { $0.general.fontThicken.toggle() }),
         "scrollMultiplier": (.live(.terminalBehavior), { $0.general.scrollMultiplier += 1 }),
-        "cursorShader": (.live(.terminalBehavior), { $0.general.cursorShader = "shader" }),
+        "cursorTrail": (.live(.cursorTrail), { $0.general.cursorTrail.toggle() }),
         "backgroundAlpha": (.live(.terminalBehavior), { $0.general.backgroundAlpha -= 0.1 }),
         "windowChrome": (.live(.chromeLayout), { $0.general.windowChrome.toggle() }),
         "backdropAlpha": (.live(.chromeLayout), { $0.general.backdropAlpha -= 0.1 }),

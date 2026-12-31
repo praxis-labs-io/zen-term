@@ -77,26 +77,13 @@ enum ConfigLoader {
         }
         do {
             let text = try String(contentsOf: configURL, encoding: .utf8)
-            var config = LoadedConfig(reading: text)
-            config.general.cursorShader = resolveShader(config.general.cursorShader)
-            return config
+            return LoadedConfig(reading: text)
         } catch {
             Log.warning(
                 "ConfigLoader: could not read \(configURL.path): \(error) — using built-in config",
                 category: .config)
             return .builtIn
         }
-    }
-
-    private static func resolveShader(_ name: String?) -> String? {
-        guard let name else { return nil }
-        guard let url = ShaderCatalog.bundledURL(for: name) else {
-            Log.warning(
-                "ConfigLoader: cursor-shader `\(name)` is not a bundled shader — ignored",
-                category: .config)
-            return nil
-        }
-        return url.path
     }
 
     static func loadWorkspaces(configRoot: URL = defaultRoot, completion: @escaping ([Workspace]) -> Void) {

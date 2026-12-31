@@ -315,6 +315,21 @@ fn a_new_tab_leaves_its_workspace_when_the_file_picks_a_start_folder() {
 }
 
 #[test]
+fn a_former_cursor_shader_turns_the_trail_on_until_cursor_trail_says_otherwise() {
+    let trails = |text: &str| mac(text).config.cursor_trail;
+    assert!(trails("cursor-shader = cursor_warp"));
+    assert!(trails("cursor-shader = cursor_tail"));
+    assert!(trails("cursor-shader = cursor_warp\ncursor-shader ="));
+    assert!(!trails("cursor-shader = cursor_blaze"));
+    assert!(!trails("cursor-shader = cursor_warp\ncursor-shader = cursor_blaze"));
+    assert!(!trails("cursor-trail = false\ncursor-shader = cursor_warp"));
+    assert!(!trails("cursor-shader = cursor_warp\ncursor-trail = false"));
+    assert!(trails("cursor-shader = cursor_warp\ncursor-trail = maybe"));
+    assert_eq!(mac("cursor-shader = cursor_blaze").diagnostics, []);
+    assert!(!parse("cursor-shader = cursor_warp").config.cursor_trail);
+}
+
+#[test]
 fn hidden_buttons_skip_blanks_and_retired_names_in_silence() {
     let parsed =
         mac("hide-toolbar-buttons = Scratch , ,new-tab, diff-viewer,split-h,split-v,focus-mode,\n");

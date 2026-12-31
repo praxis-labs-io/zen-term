@@ -13,9 +13,4 @@ enum TerminalKitResources {
         else { return nil }
         return dir
     }
-
-    // The no-op cursor shader an unfocused surface runs; nil leaves the surface shader-less.
-    static var passthroughShaderPath: String? {
-        bundle.url(forResource: "passthrough", withExtension: "glsl")?.path
-    }
 }

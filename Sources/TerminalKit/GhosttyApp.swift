@@ -155,11 +155,9 @@ final class GhosttyApp {
 
     @discardableResult
     func updateSurfaceConfig(
-        _ surfacePtr: ghostty_surface_t, theme: TerminalTheme?, behavior: TerminalBehavior,
-        shaderAnimation: GhosttyConfigWriter.ShaderAnimation, fontSize: CGFloat? = nil
+        _ surfacePtr: ghostty_surface_t, theme: TerminalTheme?, behavior: TerminalBehavior, fontSize: CGFloat? = nil
     ) -> Bool {
-        let text = GhosttyConfigWriter.configText(
-            for: theme, behavior: behavior, shaderAnimation: shaderAnimation, fontSize: fontSize)
+        let text = GhosttyConfigWriter.configText(for: theme, behavior: behavior, fontSize: fontSize)
         if let cached = surfaceConfigCache[text] {
             ghostty_surface_update_config(surfacePtr, cached)
             tick()
@@ -168,8 +166,7 @@ final class GhosttyApp {
         guard let cfg = ghostty_config_new() else { return false }
         guard
             let path = GhosttyConfigWriter.writeConfig(
-                for: theme, behavior: behavior, shaderAnimation: shaderAnimation,
-                variant: "surface", fontSize: fontSize)
+                for: theme, behavior: behavior, variant: "surface", fontSize: fontSize)
         else {
             ghostty_config_free(cfg)
             return false

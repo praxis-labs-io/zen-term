@@ -40,7 +40,13 @@ final class SettingsAppearanceSection: SettingsFormSection {
             name: "Max drawer width/height", group: "Layout", settingKey: "max-drawer-fraction",
             focusKey: "max-drawer-fraction"),
         .init(name: "Reduce motion", group: "Motion", settingKey: "reduce-motion", focusKey: "reduce-motion"),
+        .init(
+            name: "Cursor trail", description: "Follows the cursor when it jumps", group: "Motion",
+            settingKey: "cursor-trail", focusKey: "cursor-trail"),
     ]
+
+    // An older config's line turns the trail on, so a reset that left it there would not turn the trail off.
+    private static let formerCursorShaderKey = "cursor-shader"
 
     private var themeEntries: [ThemeEntry] = []
     private weak var themeDropdown: Dropdown?
@@ -99,6 +105,10 @@ final class SettingsAppearanceSection: SettingsFormSection {
             self.addToggleRow(
                 key: "reduce-motion", caption: "Reduce motion", blurb: nil, read: { Self.reducesMotion($0) },
                 token: { ($0 ? ReduceMotion.on : .off).token() })
+            self.addToggleRow(
+                key: "cursor-trail", caption: "Cursor trail", blurb: "Follows the cursor when it jumps",
+                read: { $0.cursorTrail }, enabled: { !Self.reducesMotion($0) })
+            self.registerScalarKey(Self.formerCursorShaderKey)
         }
     }
 

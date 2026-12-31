@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# Record a demo of the cursor trail in this worktree's dev build. --rehearse drives it without recording.
+set -euo pipefail
+
+die() { echo "✗ $*" >&2; exit 1; }
+note() { echo "▸ $*"; }
+
+RECORD=true
+case "${1:-}" in
+    "") ;;
+    --rehearse) RECORD=false ;;
+    *) die "usage: bin/demo-cursor-trail [--rehearse]" ;;
+esac
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
+cd "$ROOT"
+unset ZEN_CONTROL_SOCK ZEN_PANE HC_TERMINAL_ID HC_SESSION
+
+readonly SECONDS_RECORDED=110
+readonly LAUNCH_TIMEOUT=600
+WORK="$(mktemp -d -t cursor-trail)"
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+OUT="$ROOT/dist/cursor-trail-$(date +%Y%m%d-%H%M%S).mov"
+ZEN="$ROOT/.build/debug/zen"
+REPO="$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P)"
+APP_PID="" TAB="" SOCKET="" RECORDER=""
+
+cleanup() {
+    local status=$?
+    trap - EXIT INT TERM
+    [[ -z "$RECORDER" ]] || kill -INT "$RECORDER" 2>/dev/null || true
+    if [[ -n "$TAB" ]]; then
+        "$ZEN" tab close "$TAB" --force --socket "$SOCKET" >/dev/null || echo "✗ could not close demo tab $TAB" >&2
+        local waited=0
+        while pgrep -f "$WORK/demo.txt" >/dev/null && ((waited < 30)); do sleep 0.5; waited=$((waited + 1)); done
+        ! pgrep -f "$WORK/demo.txt" >/dev/null || echo "✗ the demo tab's programs are still running" >&2
+    fi
+    [[ -z "$APP_PID" ]] || kill "$APP_PID" 2>/dev/null || true
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+cat > "$WORK/screen.swift" <<'SWIFT'
+import CoreGraphics
+import Foundation
+
+if CommandLine.arguments[1] == "allowed" { exit(CGPreflightScreenCaptureAccess() ? 0 : 1) }
+let pid = Int(CommandLine.arguments[1])!
+let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as! [[String: Any]]
+let frames = list.filter { $0[kCGWindowOwnerPID as String] as? Int == pid && $0[kCGWindowLayer as String] as? Int == 0 }
+    .compactMap { CGRect(dictionaryRepresentation: $0[kCGWindowBounds as String] as! CFDictionary) }
+guard let frame = frames.max(by: { $0.width * $0.height < $1.width * $1.height }) else { exit(1) }
+print([frame.minX, frame.minY, frame.width, frame.height].map { String(Int($0)) }.joined(separator: ","))
+SWIFT
+swiftc "$WORK/screen.swift" -o "$WORK/screen"
+
+if "$RECORD"; then
+    "$WORK/screen" allowed || die "this terminal has no Screen Recording permission. Turn it on in System Settings > Privacy & Security, or pass --rehearse"
+fi
+bin/build-stamp verify
+mkdir "$WORK/config"
+for entry in "$CONFIG_HOME"/*; do [[ "$entry" == "$CONFIG_HOME/zen-term" || ! -e "$entry" ]] || ln -s "$entry" "$WORK/config/"; done
+[[ ! -d "$CONFIG_HOME/zen-term" ]] || cp -RpL "$CONFIG_HOME/zen-term" "$WORK/config/zen-term"
+mkdir -p "$WORK/config/zen-term"
+printf '\ncursor-trail = true\n' >> "$WORK/config/zen-term/config"
+
+BIN="$(swift build --show-bin-path)"
+EXECUTABLE="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$BIN")/ZenTerm"
+FLAVOR="build-$(printf '%s' "$EXECUTABLE" | shasum -a 256 | cut -c1-8)"
+SOCKET="$HOME/Library/Application Support/ZenTerm/control.$FLAVOR.sock"
+[[ ! -x "$ZEN" ]] || ! "$ZEN" hello --socket "$SOCKET" >/dev/null 2>&1 || die "this worktree's dev build is already running. Quit it first"
+
+note "building and launching with the cursor trail on, in a copy of your config. Log: $WORK/run.log"
+XDG_CONFIG_HOME="$WORK/config" bin/run > "$WORK/run.log" 2>&1 &
+APP_PID=$!
+deadline=$((SECONDS + LAUNCH_TIMEOUT))
+local_workspace() {
+    python3 -c '
+import json,sys
+spaces=[w for win in json.load(sys.stdin)["windows"] for w in win["workspaces"] if not w.get("machine") and w["tabs"]]
+if not spaces: sys.exit(1)
+print(next((w for w in spaces if w.get("active")), spaces[0])["folder"])'
+}
+until [[ -x "$ZEN" ]] && WORKSPACE="$("$ZEN" list --socket "$SOCKET" 2>/dev/null | local_workspace 2>/dev/null)"; do
+    kill -0 "$APP_PID" 2>/dev/null || { tail -20 "$WORK/run.log" >&2; die "bin/run exited before the app was ready"; }
+    ((SECONDS < deadline)) || die "the app was not ready within $LAUNCH_TIMEOUT seconds"
+    sleep 1
+done
+
+field() { python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(str(d[k]) for k in sys.argv[1:] if d.get(k) is not None))' "$@"; }
+zen() { local noun="$1" verb="$2"; shift 2; "$ZEN" "$noun" "$verb" --socket "$SOCKET" "$@"; }
+keys() { local pane="$1" key; shift; for key in "$@"; do zen pane keys --pane "$pane" "$key" >/dev/null; sleep 0.65; done; }
+focus() { zen pane focus --pane "$1" >/dev/null; sleep 1; }
+action() { "$ZEN" action --socket "$SOCKET" "$1" >/dev/null; sleep "${2:-1.2}"; }
+in_front() { [[ "$(lsappinfo info -only pid "$(lsappinfo front)" | tr -dc '0-9')" == "$APP_PID" ]]; }
+as_agent() { env ZEN_CONTROL_SOCK="$SOCKET" ZEN_PANE="$AGENT_TOKEN" HC_TERMINAL_ID="$AGENT" "$ZEN" "$@"; }
+
+for line in $(seq 1 60); do printf '%3d  The cursor trail is drawn by the window, so it can cross from pane to pane.\n' "$line"; done > "$WORK/demo.txt"
+EDITOR_COMMAND="/usr/bin/vim -u NONE -N -n -R $WORK/demo.txt"
+
+opened="$(zen tab new --workspace "$WORKSPACE" --cwd "$REPO" --cmd "$EDITOR_COMMAND" --focus)"
+LEFT="$(field address pane token <<< "$opened")"
+TAB="$(field tab <<< "$opened")"
+RIGHT="$(zen pane split --pane "$LEFT" --dir right --cmd "$EDITOR_COMMAND" | field address pane token)"
+lower="$(zen pane split --pane "$RIGHT" --dir down --cmd claude)"
+AGENT="$(field address <<< "$lower")"
+AGENT_TOKEN="$(field pane <<< "$lower")"
+focus "$LEFT"
+sleep 2
+
+in_front || die "the dev app (pid $APP_PID) is not in front, and the trail draws only in the key window"
+FRAME="$("$WORK/screen" "$APP_PID")" || die "found no window for pid $APP_PID"
+
+if "$RECORD"; then
+    mkdir -p "$ROOT/dist"
+    note "recording $SECONDS_RECORDED seconds at $FRAME. Leave the keyboard and mouse alone"
+    screencapture -v -x -V "$SECONDS_RECORDED" -R "$FRAME" "$OUT" &
+    RECORDER=$!
+    sleep 2
+fi
+
+started=$SECONDS
+note "1. moves inside one terminal"
+keys "$LEFT" end home ctrl-f end ctrl-b home
+note "2. up and down between the right panes, then across"
+for pane in "$RIGHT" "$AGENT" "$RIGHT" "$AGENT" "$LEFT"; do focus "$pane"; done
+note "3. drawers"
+action toggle_bottom_drawer 2
+action toggle_bottom_drawer
+action toggle_right_drawer 2
+action toggle_right_drawer
+note "4. Lazygit float"
+action toggle_float:lazygit 3
+action toggle_float:lazygit
+note "5. subagent float"
+focus "$AGENT"
+as_agent pane run --name trail-helper --focus --cwd "$REPO" --task "Reply with one short sentence saying you are the helper. Use no tools." claude > "$WORK/helper.json"
+sleep 7
+as_agent pane close trail-helper --force >/dev/null
+sleep 1.5
+note "6. command palette"
+focus "$LEFT"
+for _ in 1 2 3 4; do action toggle_command_palette; done
+note "the scenes took $((SECONDS - started)) seconds"
+
+if "$RECORD"; then
+    wait "$RECORDER" || die "screencapture failed"
+    RECORDER=""
+    [[ -s "$OUT" ]] || die "screencapture wrote no video"
+    note "saved $OUT"
+else
+    note "rehearsal finished"
+fi

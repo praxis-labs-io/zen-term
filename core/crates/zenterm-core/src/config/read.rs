@@ -70,6 +70,8 @@ pub fn parse_config(
     let defaults = GeneralConfig::defaults(platform);
     let mut starts_in_workspace: Option<bool> = None;
     let mut chooses_start_folder = false;
+    let mut cursor_trail: Option<bool> = None;
+    let mut former_cursor_shader = false;
     let mut agents = Vec::new();
     let mut former_agent = None;
     let mut floats: Vec<KeyedFloat> = Vec::new();
@@ -99,7 +101,6 @@ pub fn parse_config(
                 &mut config.cursor_thickness,
                 line.number().map(|thickness| thickness as u8),
             ),
-            "cursor-shader" => set_some(&mut config.cursor_shader, line.text()),
             "macos-option-as-alt" => set(&mut config.option_as_alt, line.boolean()),
             "background-alpha" => set(&mut config.background_alpha, line.number()),
             "backdrop-alpha" => set(&mut config.backdrop_alpha, line.number()),
@@ -129,6 +130,10 @@ pub fn parse_config(
             "machine-tile-titles" => set(&mut config.machine_tile_titles, line.boolean()),
             "agent-processes" => set(&mut config.agent_processes, line.boolean()),
             "icon-style" => set(&mut config.icon_style, line.word()),
+            "cursor-trail" => set_some(&mut cursor_trail, line.boolean()),
+            "cursor-shader" if !value.is_empty() => {
+                former_cursor_shader = FORMER_CURSOR_SHADERS.contains(&value)
+            }
             "reduce-motion" => set(&mut config.reduce_motion, line.word()),
             "agent-notifications" => set(&mut config.agent_notifications, line.boolean()),
             "attention-toast" => set(&mut config.attention_toast, line.word()),
@@ -165,6 +170,7 @@ pub fn parse_config(
     }
     config.tab_starts_in_workspace =
         starts_in_workspace.unwrap_or(!chooses_start_folder && defaults.tab_starts_in_workspace);
+    config.cursor_trail = cursor_trail.unwrap_or(former_cursor_shader);
     config.agents = Agent::names(agents.into_iter().chain(former_agent));
     config.floats = in_display_order(floats);
     ParsedConfig {
@@ -174,11 +180,15 @@ pub fn parse_config(
     }
 }
 
+// The shaders `cursor-shader` could name before the trail replaced them.
+const FORMER_CURSOR_SHADERS: [&str; 2] = ["cursor_warp", "cursor_tail"];
+
 // Settings the Linux app does not read yet. It says nothing about a line that sets one, even to a bad value.
-const NOT_ON_LINUX: [&str; 25] = [
+const NOT_ON_LINUX: [&str; 26] = [
     "macos-option-as-alt",
     "font-thicken",
     "cursor-shader",
+    "cursor-trail",
     "agent-processes",
     "bottom-drawer-fraction",
     "drawer-resize-step",
