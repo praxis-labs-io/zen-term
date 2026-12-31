@@ -80,6 +80,7 @@ unsafe extern "C" {
     fn zt_ghostty_take_frame(g: *mut ZtGhostty, out: *mut ZtFrameInfo) -> *mut ZtFrame;
     fn zt_ghostty_release_frame(frame: *mut ZtFrame);
     fn zt_ghostty_report_health(g: *mut ZtGhostty, healthy: bool);
+    fn zt_ghostty_set_visible(g: *mut ZtGhostty, visible: bool);
     fn zt_ghostty_detach_widget(g: *mut ZtGhostty);
     fn zt_ghostty_destroy(g: *mut ZtGhostty);
 }
@@ -117,7 +118,9 @@ mod imp {
         pub(super) viewport_changed: OnceCell<Box<dyn Fn()>>,
         pub(super) padding: Cell<(u32, u32)>,
         pub(super) background: Cell<Option<Color>>,
-        pub(super) scale_handler: RefCell<Option<(gdk::Surface, glib::SignalHandlerId)>>,
+        pub(super) surface_handlers: RefCell<Option<(gdk::Surface, Vec<glib::SignalHandlerId>)>>,
+        pub(super) shown: Cell<Option<bool>>,
+        pub(super) awaiting_shown_frame: Cell<bool>,
         pub frame_node: RefCell<Option<gsk::RenderNode>>,
         pub width: Cell<i32>,
         pub height: Cell<i32>,
@@ -140,11 +143,21 @@ mod imp {
             if let Some(surface) = self.surface.get() {
                 surface.close();
             }
-            self.disconnect_scale();
+            self.disconnect_surface();
         }
     }
 
     impl WidgetImpl for GhosttyWidget {
+        fn map(&self) {
+            self.parent_map();
+            self.sync_visibility();
+        }
+
+        fn unmap(&self) {
+            self.parent_unmap();
+            self.sync_visibility();
+        }
+
         fn size_allocate(&self, width: i32, height: i32, _baseline: i32) {
             if width < 1 || height < 1 {
                 return;
@@ -178,7 +191,11 @@ mod imp {
             let canvas = unsafe { zt_ghostty_surface_size(handle) };
 
             let mut info = ZtFrameInfo::default();
-            let frame = unsafe { zt_ghostty_take_frame(handle, &mut info) };
+            let frame = if self.awaiting_shown_frame.replace(false) {
+                shown_frame(handle, &mut info)
+            } else {
+                unsafe { zt_ghostty_take_frame(handle, &mut info) }
+            };
             if !frame.is_null() {
                 if info.width == canvas.width_px
                     && info.height == canvas.height_px
@@ -215,9 +232,32 @@ mod imp {
             surface.map_or(std::ptr::null_mut(), |surface| surface.handle())
         }
 
-        pub(super) fn disconnect_scale(&self) {
-            if let Some((surface, id)) = self.scale_handler.take() {
-                surface.disconnect(id);
+        pub(super) fn disconnect_surface(&self) {
+            if let Some((surface, ids)) = self.surface_handlers.take() {
+                for id in ids {
+                    surface.disconnect(id);
+                }
+            }
+        }
+
+        pub(super) fn sync_visibility(&self) {
+            let obj = self.obj();
+            let window_shown = obj
+                .native()
+                .and_then(|native| native.surface())
+                .and_then(|surface| surface.dynamic_cast::<gdk::Toplevel>().ok())
+                .is_none_or(|toplevel| !toplevel.state().intersects(HIDDEN_TOPLEVEL));
+            let shown = obj.is_mapped() && window_shown;
+            if self.shown.replace(Some(shown)) == Some(shown) || self.handle().is_null() {
+                return;
+            }
+            if shown {
+                discard_waiting_frame(self.handle());
+            }
+            unsafe { zt_ghostty_set_visible(self.handle(), shown) };
+            if shown && self.total_frames.get() > 0 {
+                self.awaiting_shown_frame.set(true);
+                obj.queue_draw();
             }
         }
 
@@ -291,6 +331,33 @@ mod imp {
     }
 }
 
+// The compositor suspends a toplevel it shows nowhere, such as one on another workspace.
+const HIDDEN_TOPLEVEL: gdk::ToplevelState =
+    gdk::ToplevelState::SUSPENDED.union(gdk::ToplevelState::MINIMIZED);
+
+// Ghostty draws once it is told it is visible: a pane shown again waits up to a refresh for that frame, not the stale one.
+const SHOWN_FRAME_WAIT: std::time::Duration = std::time::Duration::from_millis(16);
+
+// A frame rendered before the pane was hidden holds stale content, and would otherwise be the first one shown.
+fn discard_waiting_frame(handle: *mut ZtGhostty) {
+    let mut info = ZtFrameInfo::default();
+    let frame = unsafe { zt_ghostty_take_frame(handle, &mut info) };
+    if !frame.is_null() {
+        unsafe { zt_ghostty_release_frame(frame) };
+    }
+}
+
+fn shown_frame(handle: *mut ZtGhostty, info: &mut ZtFrameInfo) -> *mut ZtFrame {
+    let deadline = std::time::Instant::now() + SHOWN_FRAME_WAIT;
+    loop {
+        let frame = unsafe { zt_ghostty_take_frame(handle, info) };
+        if !frame.is_null() || std::time::Instant::now() >= deadline {
+            return frame;
+        }
+        std::thread::sleep(std::time::Duration::from_micros(500));
+    }
+}
+
 fn surface_scale(widget: &gtk4::Widget) -> f64 {
     if let Some(native) = widget.native()
         && let Some(surface) = native.surface()
@@ -361,15 +428,23 @@ impl GhosttyWidget {
                 && let Some(surface) = native.surface()
             {
                 let weak = w.downgrade();
-                let id = surface.connect_scale_notify(move |_| {
+                let mut ids = vec![surface.connect_scale_notify(move |_| {
                     if let Some(widget) = weak.upgrade() {
                         widget.queue_allocate();
                     }
-                });
-                w.imp().scale_handler.replace(Some((surface, id)));
+                })];
+                if let Some(toplevel) = surface.dynamic_cast_ref::<gdk::Toplevel>() {
+                    let weak = w.downgrade();
+                    ids.push(toplevel.connect_state_notify(move |_| {
+                        if let Some(widget) = weak.upgrade() {
+                            widget.imp().sync_visibility();
+                        }
+                    }));
+                }
+                w.imp().surface_handlers.replace(Some((surface, ids)));
             }
         });
-        widget.connect_unrealize(|w| w.imp().disconnect_scale());
+        widget.connect_unrealize(|w| w.imp().disconnect_surface());
         Ok(widget)
     }
 

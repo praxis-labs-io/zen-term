@@ -315,6 +315,10 @@ void zt_ghostty_report_health(zt_ghostty_t *g, bool healthy) {
     ghostty_surface_draw(g->surface);
 }
 
+void zt_ghostty_set_visible(zt_ghostty_t *g, bool visible) {
+    ghostty_surface_set_occlusion(g->surface, visible);
+}
+
 // The widget is going away, and a feed on another thread may still hold the surface.
 void zt_ghostty_detach_widget(zt_ghostty_t *g) {
     if (!g->widget) return;
