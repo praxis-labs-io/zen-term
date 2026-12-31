@@ -27,7 +27,23 @@ final class MachineSetup {
         case offeringInstall(MachineRefused)
         case done(Outcome)
         case failed(String)
+
+        var needsPerson: Bool {
+            switch self {
+            case .asking, .offeringInstall: true
+            case .idle, .running, .done, .failed: false
+            }
+        }
     }
+
+    // Listens for as long as its holder keeps it.
+    final class Observation {
+        fileprivate let changed: (State) -> Void
+
+        fileprivate init(_ changed: @escaping (State) -> Void) { self.changed = changed }
+    }
+
+    private struct Observer { weak var observation: Observation? }
 
     struct Runner {
         var add: (MachineAdd, LoginAskpass?, MachineDeadline) async throws -> AddedMachine
@@ -42,9 +58,12 @@ final class MachineSetup {
 
     let job: Job
     private(set) var state = State.idle {
-        didSet { if state != oldValue { onChange?(state) } }
+        didSet {
+            guard state != oldValue else { return }
+            for observer in observers { observer.observation?.changed(state) }
+        }
     }
-    var onChange: ((State) -> Void)?
+    private var observers: [Observer] = []
 
     private let runner: Runner
     private let logins: MachineLogins
@@ -73,6 +92,13 @@ final class MachineSetup {
         claim?.release()
         running?.cancel()
         askpass.map(logins.end)
+    }
+
+    func observe(_ changed: @escaping (State) -> Void) -> Observation {
+        let observation = Observation(changed)
+        observers.removeAll { $0.observation == nil }
+        observers.append(Observer(observation: observation))
+        return observation
     }
 
     var isRunning: Bool { running != nil }
