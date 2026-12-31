@@ -238,6 +238,7 @@ needs fixing, not a new step.
 | `ControlWidth.paneTitleMin` | The narrowest a page header's title truncates to: with less room it hides |
 | `ControlWidth.paneAddressMin` | The narrowest a page header's address pill holds before controls collapse |
 | `StepCards` | An onboarding step's two cards: their size range, padding, rows and footer |
+| `GlassLight` | The light several pieces of glass share: the size of its glow and its glint, and how much each piece shows |
 | `PaneState.messageWidth` | Where a state shown in place of a pane's content, such as a failed page, wraps its message |
 | `Modal.compact`, `.standard`, `.palette`, `.wide` | A modal's or palette's width. `Modal.palette` also caps the page address picker. `Modal.settingsHeight` is the Settings card's height |
 

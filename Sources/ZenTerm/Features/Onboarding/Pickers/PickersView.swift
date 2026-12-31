@@ -26,6 +26,9 @@ final class PickersView: NSView, ThemeReapplying {
         selector.onArrowDown = { [weak self] in self?.focusQuery() }
         assemble()
         reapplyTheme()
+        reapplyKeymap()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(reapplyKeymap), name: .configDidChange, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -85,7 +88,7 @@ final class PickersView: NSView, ThemeReapplying {
         if followsQuery { focusQuery() }
         previous.removeFromSuperview()
         clearReceipt()
-        showShortcut()
+        reapplyKeymap()
         picker.animateIn()
         onSelect(example)
     }
@@ -105,13 +108,10 @@ final class PickersView: NSView, ThemeReapplying {
         picker.resetQuery()
     }
 
-    private func showShortcut() {
+    @objc private func reapplyKeymap() {
         let keys = selected.shortcut
         shortcut.setViews(keys.isEmpty ? [] : [KeycapView(shortcut: keys)], in: .trailing)
     }
 
-    func reapplyTheme() {
-        receipt.textColor = Theme.current.chrome.ink(.muted)
-        showShortcut()
-    }
+    func reapplyTheme() { receipt.textColor = Theme.current.chrome.ink(.muted) }
 }

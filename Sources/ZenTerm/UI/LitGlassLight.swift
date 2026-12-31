@@ -2,15 +2,14 @@ import AppKit
 
 // The part of a shared light that one piece of glass shows. Only its layers' positions ever change.
 final class LitGlassLight {
+    private typealias Size = ChromeMetrics.GlassLight
+
     enum Reach {
         case card, tile
 
-        fileprivate var scale: CGFloat { self == .card ? 0.7 : 0.45 }
+        fileprivate var scale: CGFloat { self == .card ? Size.cardScale : Size.tileScale }
     }
 
-    private static let poolSize = CGSize(width: 520, height: 440)
-    private static let shineSize = CGSize(width: 680, height: 520)
-    private static let coreSize = CGSize(width: 180, height: 140)
     // The sheen's direction, 35 degrees off vertical.
     static let slant = CGVector(dx: sin(35 * CGFloat.pi / 180), dy: cos(35 * CGFloat.pi / 180))
 
@@ -29,9 +28,9 @@ final class LitGlassLight {
             spot.bounds.size = CGSize(width: size.width * reach.scale, height: size.height * reach.scale)
             return spot
         }
-        pool = spot(Self.poolSize)
-        shine = spot(Self.shineSize)
-        core = spot(Self.coreSize)
+        pool = spot(Size.pool)
+        shine = spot(Size.shine)
+        core = spot(Size.core)
         core.position = CGPoint(x: shine.bounds.midX, y: shine.bounds.midY)
         shine.addSublayer(core)
     }

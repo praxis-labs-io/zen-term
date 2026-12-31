@@ -20,6 +20,7 @@ final class StepIdeaView: NSView, ThemeReapplying {
         icon.setAccessibilityElement(false)
         text.isSelectable = false
         purpose.font = ChromeType.font(.body)
+        purpose.stringValue = idea.shortcut?.does ?? ""
         shortcut.spacing = ChromeMetrics.Spacing.s8
         let words = NSStackView(views: [title, text, shortcut])
         words.orientation = .vertical
@@ -41,6 +42,9 @@ final class StepIdeaView: NSView, ThemeReapplying {
             words.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -inset),
         ])
         reapplyTheme()
+        reapplyKeymap()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(reapplyKeymap), name: .configDidChange, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -57,7 +61,6 @@ final class StepIdeaView: NSView, ThemeReapplying {
         let chrome = Theme.current.chrome
         icon.contentTintColor = chrome.accent.nsColor
         purpose.textColor = chrome.ink(.muted)
-        showShortcut()
         title.attributedStringValue = Self.styled(
             idea.title, font: TypeScale.step, tracking: TypeScale.titleTracking,
             line: (TypeScale.step.pointSize * Size.titleLine).rounded(), ink: chrome.ink(.normal))
@@ -66,10 +69,9 @@ final class StepIdeaView: NSView, ThemeReapplying {
             ink: chrome.ink(.subtle))
     }
 
-    private func showShortcut() {
+    @objc private func reapplyKeymap() {
         let keys = idea.shortcut?.keys
         shortcut.isHidden = keys == nil
-        purpose.stringValue = idea.shortcut?.does ?? ""
         shortcut.setViews(keys.map { [KeycapView(shortcut: $0), purpose] } ?? [], in: .leading)
     }
 

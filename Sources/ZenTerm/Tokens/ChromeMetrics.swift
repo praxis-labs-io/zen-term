@@ -37,6 +37,15 @@ enum ChromeMetrics {
         static let titleInset: CGFloat = 20
     }
 
+    // The light several pieces of glass share: its glow on the fill, its glint on the rim, and how much of it each piece shows.
+    enum GlassLight {
+        static let pool = CGSize(width: 520, height: 440)
+        static let shine = CGSize(width: 680, height: 520)
+        static let core = CGSize(width: 180, height: 140)
+        static let cardScale: CGFloat = 0.7
+        static let tileScale: CGFloat = 0.45
+    }
+
     // The two cards of an onboarding step, which grow with the window up to a size that still reads as one pair.
     enum StepCards {
         static let width: ClosedRange<CGFloat> = 900...1040

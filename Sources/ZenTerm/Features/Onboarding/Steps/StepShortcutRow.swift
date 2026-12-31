@@ -16,12 +16,16 @@ final class StepShortcutRow: NSStackView, ThemeReapplying {
             top: 0, left: ChromeMetrics.Spacing.controlInset, bottom: 0, right: (height - ChromeMetrics.Height.xs) / 2)
         heightAnchor.constraint(equalToConstant: height).isActive = true
         reapplyTheme()
+        reapplyKeymap()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(reapplyKeymap), name: .configDidChange, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func reapplyTheme() {
-        label.textColor = Theme.current.chrome.ink(.subtle)
+    func reapplyTheme() { label.textColor = Theme.current.chrome.ink(.subtle) }
+
+    @objc private func reapplyKeymap() {
         let keys = shortcut.keys
         isHidden = keys == nil
         setViews(keys.map { [KeycapView(shortcut: $0)] } ?? [], in: .trailing)

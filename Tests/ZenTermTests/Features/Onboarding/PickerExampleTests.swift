@@ -181,7 +181,7 @@ struct PickerExampleTests {
         var config = GeneralConfig.builtIn
         config.keymap = [:]
         AppConfig.state.general = config
-        row.reapplyTheme()
+        NotificationCenter.default.post(name: .configDidChange, object: nil)
         #expect(row.isHidden)
     }
 
