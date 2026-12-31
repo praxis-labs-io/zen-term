@@ -391,6 +391,18 @@
       "linux": {}
     },
     {
+      "ticket": "ZEN-1654",
+      "rule": "What a page that failed to load says",
+      "core": "pages",
+      "state": "moved",
+      "mac": {
+        "Sources/ZenTerm/Features/Panes/PageFailureCopy.swift": [
+          "PageFailureCopy"
+        ]
+      },
+      "linux": {}
+    },
+    {
       "ticket": "ZEN-1615",
       "rule": "Attention state: what needs the user, what counts as seen, which state wins",
       "core": "attention",

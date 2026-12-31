@@ -22,36 +22,10 @@ struct PageFailureCopyTests {
         #expect(shown(copy.message) == "ZenTerm couldn't load example.com.")
     }
 
-    @Test func aServedFileNamesTheFileNotTheServersAddress() {
-        let file = URL(fileURLWithPath: "/tmp/site/report.html")
-        let copy = PageFailureCopy(PageFailure(url: file, code: .cannotConnectToHost, message: "system words"))
-        #expect(shown(copy.message) == "ZenTerm couldn't show report.html.")
-    }
-
-    @Test func aMissingFileNamesTheFile() {
-        let file = URL(fileURLWithPath: "/tmp/site/report.html")
-        let copy = PageFailureCopy(PageFailure(url: file, code: nil, message: "No file", missing: .file))
-        #expect(copy.title == "File Not Found")
-        #expect(shown(copy.message) == "report.html was moved or deleted.")
-    }
-
-    @Test func aFileNameWithALineBreakStaysOnOneLine() {
-        let file = URL(fileURLWithPath: "/tmp/site/two\nlines.html")
-        let copy = PageFailureCopy(PageFailure(url: file, code: nil, message: "No file", missing: .file))
-        #expect(shown(copy.message) == "two lines.html was moved or deleted.")
-    }
-
-    @Test func aMissingFolderNamesTheFolder() {
-        let file = URL(fileURLWithPath: "/tmp/out/report.html")
-        let copy = PageFailureCopy(PageFailure(url: file, code: nil, message: "not served", missing: .folder))
-        #expect(copy.title == "Folder Not Found")
-        #expect(shown(copy.message) == "The out folder was moved or deleted.")
-    }
-
-    @Test func aMissingFolderOpenedItselfNamesItself() {
-        let folder = URL(fileURLWithPath: "/tmp/out", isDirectory: true)
-        let copy = PageFailureCopy(PageFailure(url: folder, code: nil, message: "not served", missing: .folder))
-        #expect(shown(copy.message) == "The out folder was moved or deleted.")
+    @Test func anOfflineMacSaysSo() throws {
+        let url = try #require(URL(string: "https://example.com/"))
+        let copy = PageFailureCopy(PageFailure(url: url, code: .notConnectedToInternet, message: "system words"))
+        #expect(copy.title == "This Mac Is Offline")
     }
 
     @Test func aMacOutOfReachNamesTheMacNotTheFile() {

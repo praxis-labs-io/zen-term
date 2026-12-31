@@ -1,11 +1,18 @@
-//! How a web pane reads an address: what typed text names, how an address reads in a header, and which pages are kept.
+//! How a web pane reads an address: what typed text names, how an address reads in a header, which pages are kept,
+//! and what a failed load says.
 
+mod failure;
+#[cfg(test)]
+mod failure_tests;
 mod label;
 mod recent;
 #[cfg(test)]
 mod tests;
 mod typed;
 
+pub use failure::{
+    FailedAddress, FailedLoad, PageFailureCopy, PageFailureKind, PageMissing, page_failure_copy,
+};
 pub use label::{AddressBadge, AddressGlyph, AddressLabel, file_label, site_label};
 pub use recent::{keeps_recent_page, recent_page_id};
 pub use typed::{PageFallback, PageFiles, PageRefusal, TypedPage, is_path_shaped, read_typed_page};
