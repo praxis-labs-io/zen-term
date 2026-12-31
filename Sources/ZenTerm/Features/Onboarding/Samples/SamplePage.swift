@@ -12,6 +12,7 @@ final class SamplePage: NSView {
     // Last, so centering never adds height for the page to scroll.
     private static let yieldsToContent = yieldsToWindowHeight - 1
 
+    let heading: NSView
     private weak var tour: SampleTour?
     private weak var demo: NSView?
     private lazy var visibility = SampleVisibility(of: demo ?? self) { [weak self] in
@@ -44,6 +45,7 @@ final class SamplePage: NSView {
     }
 
     init(heading: NSView, example: NSView, selector: NSView?) {
+        self.heading = heading
         super.init(frame: .zero)
         demo = example
         for view in [heading, example, selector].compactMap({ $0 }) {

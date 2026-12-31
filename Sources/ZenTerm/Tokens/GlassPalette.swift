@@ -12,6 +12,7 @@ struct GlassPalette {
     var dim: SIMD4<Float>
     var pool: SIMD4<Float>
     var wash: SIMD4<Float>
+    var halo: SIMD4<Float>
     var shadow: SIMD4<Float>
     // How far the shadow falls below a card, then how far it spreads.
     var cast: SIMD2<Float>
@@ -34,6 +35,7 @@ struct GlassPalette {
         dim = Self.part(ChromeThemeDeriver.blend(ink, ground, 0.05), 0.12)
         pool = Self.part(light, 0.07)
         wash = Self.part(ground, 0.2)
+        halo = Self.part(accent, 0.1)
         shadow = Self.part(TerminalColor(red: 0, green: 0, blue: 0), 0.26)
         cast = [0, 20]
         glowEdge = 0.05
@@ -51,6 +53,7 @@ struct GlassPalette {
         dim = Self.part(ChromeThemeDeriver.blend(ink, ground, 0.05), 0.3)
         pool = Self.part(accent, 0.14)
         wash = Self.part(ground, 0.3)
+        halo = Self.part(accent, 0.1)
         shadow = Self.part(ink, 0.12)
         cast = [6, 18]
         glowEdge = 0.05

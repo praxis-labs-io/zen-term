@@ -40,19 +40,19 @@ final class GlassStage {
         var side: Float
         var distance: Float
         var glow: Float
+        var halo: Float
+        var opacity: Float
+        var reach: Float
         var firstCover: UInt32
         var covers: UInt32
     }
 
     private struct Scene {
         var size: SIMD2<Float>
-        var reach: Float
         var count: UInt32
     }
 
     nonisolated private static let format = MTLPixelFormat.bgra8Unorm
-    // How far past its edge a card draws its shadow.
-    private static let reach: CGFloat = 70
     let layer = CAMetalLayer()
     var palette = GlassPalette(Theme.current.chrome)
     private let pipeline = ShowcaseResources.current?.glass
@@ -90,13 +90,14 @@ final class GlassStage {
 
     private func encode(_ cards: [GlassCard], with pipeline: Pipeline, into encoder: any MTLRenderCommandEncoder) {
         var covers: [UInt32] = []
-        let sheets = zip(cards, GlassCard.covers(cards, reach: Self.reach)).map { card, above in
+        let sheets = zip(cards, GlassCard.covers(cards)).map { card, above in
             defer { covers += above.map(UInt32.init) }
             return Sheet(
                 center: [Float(card.center.x), Float(card.center.y)],
                 turn: [Float(cos(card.angle)), Float(sin(card.angle))],
                 size: [Float(card.size.width), Float(card.size.height)], side: card.isMirrored ? -1 : 1,
-                distance: Float(card.light.distance), glow: Float(card.light.glow), firstCover: UInt32(covers.count),
+                distance: Float(card.light.distance), glow: Float(card.light.glow), halo: Float(card.light.halo),
+                opacity: Float(card.opacity), reach: Float(card.reach), firstCover: UInt32(covers.count),
                 covers: UInt32(above.count))
         }
         if covers.isEmpty { covers = [0] }
@@ -106,8 +107,7 @@ final class GlassStage {
             let coverBuffer = device.makeBuffer(bytes: covers, length: MemoryLayout<UInt32>.stride * covers.count)
         else { return }
         var scene = Scene(
-            size: [Float(layer.bounds.width), Float(layer.bounds.height)], reach: Float(Self.reach),
-            count: UInt32(sheets.count))
+            size: [Float(layer.bounds.width), Float(layer.bounds.height)], count: UInt32(sheets.count))
         encoder.setRenderPipelineState(pipeline.state)
         encoder.setVertexBuffer(sheetBuffer, offset: 0, index: 0)
         encoder.setVertexBytes(&scene, length: MemoryLayout<Scene>.stride, index: 1)

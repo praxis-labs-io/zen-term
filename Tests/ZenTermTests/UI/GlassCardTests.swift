@@ -13,12 +13,12 @@ struct GlassCardTests {
     }
 
     @Test func onlyACardInFrontAndInReachCovers() {
-        #expect(GlassCard.covers([card(0), card(90), card(300)], reach: 0) == [[], [0], []])
-        #expect(GlassCard.covers([card(0), card(150)], reach: 60) == [[], [0]])
+        #expect(GlassCard.covers([card(0), card(90), card(300)]) == [[], [0], []])
+        #expect(GlassCard.covers([card(0), card(150)]) == [[], [0]])
     }
 
     @Test func aTurnedCardCoversWhereItsCornersReach() {
-        #expect(GlassCard.covers([card(0, angle: .pi / 2), card(90)], reach: 0) == [[], []])
-        #expect(GlassCard.covers([card(0, angle: .pi / 2), card(55)], reach: 0) == [[], [0]])
+        #expect(GlassCard.covers([card(0, angle: .pi / 2), card(140)]) == [[], []])
+        #expect(GlassCard.covers([card(0, angle: .pi / 2), card(125)]) == [[], [0]])
     }
 }

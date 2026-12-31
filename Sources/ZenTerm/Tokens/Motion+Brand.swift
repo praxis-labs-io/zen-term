@@ -6,9 +6,6 @@ extension Motion {
         static let idleFPS: Float = 24
         static let hold: TimeInterval = 1.15
         static let resolution: TimeInterval = hold + 0.95
-        static let departure: TimeInterval = 0.38
-        static let afterglow: TimeInterval = 1.5
-        static let glowHold: TimeInterval = 0.4
 
         // The welcome screen's beats, in seconds from its first frame.
         enum Enter {
@@ -23,6 +20,18 @@ extension Motion {
             static let action = 1.7
             static let wordSpan = 0.5
             static let end = action + wordSpan
+        }
+
+        // The beats of leaving it, in seconds from Get Started.
+        enum Leave {
+            static let words = 0.16
+            static let furl = 0.5
+            static let halo = 0.6
+            static let cards = [0.02, 0.08]
+            static let heading = 0.26
+            static let contents = 0.4
+            static let fade = 0.24
+            static let end = 0.9
         }
 
         let age: TimeInterval

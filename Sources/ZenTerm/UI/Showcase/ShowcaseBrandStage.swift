@@ -8,6 +8,7 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
     private let glass = GlassStage()
     private let icon = BrandIcon()
     private let forge: BrandForge
+    private let mark = CALayer()
     private let title: NSTextField
     private let detail: NSTextField
     private let actions: NSView
@@ -17,6 +18,8 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
     private var pointerY: CGFloat?
     private var light: BrandLight?
     private var drawnAge = 0.0
+    private var landing: BrandLanding?
+    private var leftAt: TimeInterval?
     private var iconRect = CGRect.zero
     override var isFlipped: Bool { true }
 
@@ -34,12 +37,16 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
         forge = BrandForge(entrance)
         super.init(frame: .zero)
         wantsLayer = true
-        for art in [halo, glass.layer, icon.layer, forge.layer] { layer?.addSublayer(art) }
+        for art in [icon.layer, forge.layer] { mark.addSublayer(art) }
+        for art in [halo, glass.layer, mark] { layer?.addSublayer(art) }
         for view in [self.title, detail, self.actions] {
             view.wantsLayer = true
             addSubview(view)
         }
-        lifetime.onCancel { [weak self] in self?.stop() }
+        lifetime.onCancel { [weak self] in
+            guard let self, landing == nil else { return }
+            stop()
+        }
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(updatePlayback),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
@@ -72,11 +79,28 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        guard !actions.isHidden else { return }
+        guard !actions.isHidden, landing == nil else { return }
         pointerY = convert(event.locationInWindow, from: nil).y
     }
 
     override func mouseExited(with event: NSEvent) { pointerY = nil }
+
+    // Keeps the cards moving after their own screen is gone. `land` says where to.
+    func leave() { landing = BrandLanding() }
+
+    func land(on landing: BrandLanding, lifetime: ShowcaseLifetime) {
+        self.landing = landing
+        landing.draw(Beat(age: 0, reduced: false))
+        lifetime.onCancel { [weak self] in self?.finishLanding() }
+    }
+
+    private func finishLanding() {
+        guard let landing else { return }
+        self.landing = nil
+        landing.settle()
+        stop()
+        removeFromSuperview()
+    }
 
     private func stop() {
         playback.cancel(at: CACurrentMediaTime())
@@ -90,6 +114,7 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
     @objc private func updatePlayback() {
         let visible = window?.occlusionState.contains(.visible) == true
         playback.update(visible: visible, reduced: Motion.isReduceMotionEnabled(), at: CACurrentMediaTime())
+        if playback.settled && landing != nil { return finishLanding() }
         if playback.playing {
             guard link == nil else { return }
             let display = displayLink(target: self, selector: #selector(tick))
@@ -105,7 +130,9 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
 
     @objc private func tick() {
         let age = playback.age(at: CACurrentMediaTime())
-        let isMoving = playback.entrance == .finish || age < Beat.Enter.end || isLightMoving
+        if landing != nil, leftAt == nil { leftAt = age }
+        if let leftAt, age - leftAt > Beat.Leave.end { return finishLanding() }
+        let isMoving = playback.entrance == .finish || leftAt != nil || age < Beat.Enter.end || isLightMoving
         let rate = isMoving ? Beat.entranceFPS : Beat.idleFPS
         if let link, link.preferredFrameRateRange.preferred != rate {
             link.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
@@ -190,15 +217,20 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         if playback.entrance == .finish { return resolve(beat) }
-        halo.opacity = Float(0.53 * beat.progress(0, 1.6))
-        glass.draw(fans.cards(beat, lit: follow(beat)))
+        let leave = leftAt.map { Beat(age: beat.age - $0, reduced: false) }
+        let stays = 1 - (leave?.progress(0, Beat.Leave.words) ?? 0)
+        if let leave { landing?.draw(leave) }
+        halo.opacity = Float(0.53 * beat.progress(0, 1.6) * (1 - (leave?.progress(0, Beat.Leave.halo) ?? 0)))
+        let panels = landing?.panels.map { convert($0.bounds, from: $0) } ?? []
+        glass.draw(fans.cards(beat, lit: follow(beat), leave: leave, panels: panels))
+        mark.opacity = Float(stays)
         icon.draw(beat, icon: iconRect)
         forge.draw(beat, icon: icon.layer)
         for (view, start, rise) in [
             (title as NSView, Beat.Enter.title, 12.0), (detail, Beat.Enter.detail, 10), (actions, Beat.Enter.action, 8),
         ] {
             let progress = beat.progress(start, Beat.Enter.wordSpan, curve: .unfold)
-            view.layer?.opacity = Float(progress)
+            view.layer?.opacity = Float(progress * stays)
             view.layer?.setAffineTransform(CGAffineTransform(translationX: 0, y: (1 - progress) * rise))
         }
     }

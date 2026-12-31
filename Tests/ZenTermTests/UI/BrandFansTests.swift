@@ -51,4 +51,34 @@ struct BrandFansTests {
         let brightest = try #require(cards.indices.max { cards[$0].light.glow < cards[$1].light.glow })
         #expect(brightest / 2 == 3)
     }
+
+    @Test(arguments: [
+        [CGRect(x: 24, y: 171, width: 305, height: 428), CGRect(x: 338, y: 171, width: 678, height: 394)],
+        [CGRect(x: 700, y: 20, width: 90, height: 700), CGRect(x: 5, y: 600, width: 200, height: 60)],
+    ])
+    func theTopCardsLandWhereverThePanelsAre(panels: [CGRect]) {
+        let cards = fans.cards(rest, lit: 4, leave: Motion.Brand(age: 3, reduced: false), panels: panels)
+        for (card, panel) in zip(cards, panels) {
+            #expect(abs(card.center.x + size.width / 2 - panel.midX) < 0.01)
+            #expect(abs(card.center.y + size.height / 2 - panel.midY) < 0.01)
+            #expect(abs(card.size.width - panel.width) < 0.01 && abs(card.size.height - panel.height) < 0.01)
+            #expect(abs(card.angle) < 0.01)
+        }
+    }
+
+    @Test func theLandedCardsAreGoneByTheEnd() {
+        let panels = [CGRect(x: 0, y: 0, width: 100, height: 100), CGRect(x: 200, y: 0, width: 100, height: 100)]
+        let end = Motion.Brand(age: Motion.Brand.Leave.end, reduced: false)
+        #expect(fans.cards(rest, lit: 4, leave: end, panels: panels).prefix(2).allSatisfy { $0.opacity == 0 })
+    }
+
+    @Test func leavingStartsFromTheScreenAsItWas() {
+        let half = Motion.Brand(age: 0.6, reduced: false)
+        let panels = [CGRect(x: 0, y: 0, width: 100, height: 100), CGRect(x: 200, y: 0, width: 100, height: 100)]
+        let before = fans.cards(half, lit: 4)
+        let after = fans.cards(half, lit: 4, leave: Motion.Brand(age: 0, reduced: false), panels: panels)
+        for (before, after) in zip(before, after) {
+            #expect(before.center == after.center && before.angle == after.angle && before.size == after.size)
+        }
+    }
 }

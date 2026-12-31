@@ -12,7 +12,9 @@ final class ShowcaseWindow: NSWindow {
             { [leadingFocusStops, focusStops] in (leadingFocusStops?() ?? []) + focusStops }
         }
         var initialFocus: NSView?
-        var transitionDuration = Motion.Showcase.departure
+        var landing = BrandLanding()
+        // The view of the screen before, which moves under this one until it takes itself away.
+        var departing: NSView?
     }
 
     private static let presentationSize = NSSize(width: 1040, height: 768)
@@ -89,8 +91,13 @@ final class ShowcaseWindow: NSWindow {
         lifetime = visit
         let composition = build(visit)
         makeFirstResponder(nil)
-        if replacing, let layer = stage.layer {
-            Motion.crossfade(layer, duration: composition.transitionDuration)
+        if let departing = composition.departing {
+            departing.translatesAutoresizingMaskIntoConstraints = true
+            departing.autoresizingMask = [.width, .height]
+            root.addSubview(departing, positioned: .below, relativeTo: nil)
+            departing.frame = root.bounds
+        } else if replacing, let layer = stage.layer {
+            Motion.crossfade(layer, duration: Motion.Showcase.departure)
         }
         for view in stage.subviews { view.removeFromSuperview() }
         let content = composition.content
@@ -112,6 +119,7 @@ final class ShowcaseWindow: NSWindow {
             bottom = stage.bottomAnchor.constraint(equalTo: controls?.topAnchor ?? root.bottomAnchor)
             bottom?.isActive = true
         }
+        if composition.departing != nil { root.layoutSubtreeIfNeeded() }
         focusStops = composition.orderedFocusStops
         if !replacing && !isVisible && !isMiniaturized && !NSApp.isHidden { makeKeyAndOrderFront(nil) }
         let target = composition.initialFocus ?? focusStops().first

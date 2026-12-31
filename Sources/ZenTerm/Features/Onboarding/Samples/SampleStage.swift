@@ -115,6 +115,15 @@ final class SampleStage: NSView {
     // The pieces assemble on the stage's first draw. `panes` arrive in order, the first from above.
     func assemble(_ panes: [NSView]) { pendingArrivals = panes }
 
+    // The same pieces for the welcome screen's cards, which land on the sidebar and the first of `panes`.
+    func landing(_ panes: [NSView]) -> BrandLanding {
+        let beat = Motion.Brand.Leave.contents
+        return BrandLanding(
+            panels: [sidebar] + panes.prefix(1),
+            parts: [(self, beat), (sidebar, beat)] + panes.map { ($0, beat + 0.06) }
+                + [tabs, action].compactMap { $0 }.map { ($0, beat + 0.1) })
+    }
+
     func settle() {
         for view in arrivals { Motion.Sample.settle(view) }
         deck.settle()

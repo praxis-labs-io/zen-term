@@ -23,7 +23,8 @@ final class WorkspacesScreen: OnboardingScreen {
             self.tour?.interact()
         }
         stage.addAction(drawer)
-        stage.assemble(render(in: stage, playing: player, on: clock, from: nil))
+        let panes = render(in: stage, playing: player, on: clock, from: nil)
+        if !context.isLanding { stage.assemble(panes) }
         let tour = SampleTour(
             clock: clock,
             every: { [weak self] in
@@ -62,20 +63,24 @@ final class WorkspacesScreen: OnboardingScreen {
             stage.settle()
             layout?.settle()
         }
+        let landing = context.isLanding ? stage.landing(panes) : BrandLanding()
         guard demo.hasNext else {
-            return composition(stage)
+            return composition(stage, landing)
         }
         let firstMove = context.direction == .forward ? Motion.Sample.firstMove : Motion.Sample.returnMove
         tour.start(after: pace(atLeast: firstMove, on: clock))
-        return composition(stage)
+        return composition(stage, landing)
     }
 
-    private func composition(_ stage: SampleStage) -> ShowcaseWindow.Composition {
-        ShowcaseWindow.Composition(
-            content: SamplePage(
-                "Workspaces and machines", subtitle: "Workspaces keep their tabs and panes, on this Mac or over SSH.",
-                example: stage),
-            scrolls: true, leadingFocusStops: { [weak stage] in stage?.focusStops ?? [] })
+    private func composition(_ stage: SampleStage, _ landing: BrandLanding) -> ShowcaseWindow.Composition {
+        let page = SamplePage(
+            "Workspaces and machines", subtitle: "Workspaces keep their tabs and panes, on this Mac or over SSH.",
+            example: stage)
+        var composition = ShowcaseWindow.Composition(
+            content: page, scrolls: true, leadingFocusStops: { [weak stage] in stage?.focusStops ?? [] })
+        composition.landing = landing
+        composition.landing.parts.append((page.heading, Motion.Brand.Leave.heading))
+        return composition
     }
 
     // The tour never cuts off the terminals on screen.

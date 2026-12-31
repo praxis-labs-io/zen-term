@@ -4,9 +4,10 @@ final class OnboardingCoordinator {
     private let window: ShowcaseWindow
     private let navigation: OnboardingNavigation
     private lazy var footer = OnboardingFooter { [weak self] in self?.send($0) }
+    private let welcome = WelcomeScreen()
     private let connect: ConnectScreen
     private lazy var screens: [OnboardingNavigation.Screen: any OnboardingScreen] = [
-        .welcome: WelcomeScreen(),
+        .welcome: welcome,
         .workspaces: WorkspacesScreen(),
         .tools: ToolsScreen(),
         .pickers: PickersScreen(),
@@ -66,17 +67,16 @@ final class OnboardingCoordinator {
     private func present(fromWelcome: Bool = false) {
         let screen = navigation.screen
         guard let slot = screens[screen] else { preconditionFailure("Missing onboarding screen") }
+        let departing = fromWelcome ? welcome.leave() : nil
         window.present { visit in
-            let context = OnboardingScreenContext(lifetime: visit, direction: navigation.direction) {
+            let context = OnboardingScreenContext(
+                lifetime: visit, direction: navigation.direction, isLanding: departing != nil
+            ) {
                 [weak self, weak visit] in
                 guard screen == .welcome, visit?.isCancelled == false else { return }
                 self?.send(.advance)
             }
             var composition = slot.mount(context)
-            if fromWelcome {
-                composition.transitionDuration = Motion.Brand.departure
-                handoff(in: window, lifetime: visit)
-            }
             if screen != .welcome {
                 footer.update(screen, final: screen == .connect ? connect.optIn.finalAction : nil)
                 composition.controls = footer
@@ -84,6 +84,11 @@ final class OnboardingCoordinator {
                 if composition.initialFocus == nil {
                     composition.initialFocus = navigation.prefersBackFocus ? footer.back : footer.primary
                 }
+            }
+            if let departing {
+                composition.landing.parts.append((footer, Motion.Brand.Leave.heading))
+                departing.land(on: composition.landing, lifetime: visit)
+                composition.departing = departing
             }
             return composition
         }

@@ -8,6 +8,8 @@ protocol OnboardingScreen: AnyObject {
 struct OnboardingScreenContext {
     let lifetime: ShowcaseLifetime
     let direction: OnboardingNavigation.Direction
+    // The welcome screen's cards land on this screen, so it makes no entrance of its own.
+    var isLanding = false
     let advance: () -> Void
 
     func placeholder(_ title: String, subtitle: String = "", action: ShowcaseAction? = nil)

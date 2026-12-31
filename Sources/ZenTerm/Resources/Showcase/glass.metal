@@ -10,6 +10,9 @@ struct Sheet {
     float side;
     float distance;
     float glow;
+    float halo;
+    float opacity;
+    float reach;
     uint firstCover;
     uint covers;
 };
@@ -25,6 +28,7 @@ struct Palette {
     float4 dim;
     float4 pool;
     float4 wash;
+    float4 halo;
     float4 shadow;
     float2 cast;
     float glowEdge;
@@ -33,7 +37,6 @@ struct Palette {
 // Mirrors GlassStage.Scene.
 struct Scene {
     float2 size;
-    float reach;
     uint count;
 };
 
@@ -83,7 +86,7 @@ vertex Corner glassVertex(
     Corner out;
     out.self = scene.count - 1 - instance;
     constant Sheet &sheet = sheets[out.self];
-    float2 local = (float2(corner & 1, corner >> 1) - 0.5) * (sheet.size + scene.reach * 2);
+    float2 local = (float2(corner & 1, corner >> 1) - 0.5) * (sheet.size + sheet.reach * 2);
     out.at = local + sheet.size * 0.5;
     out.seen = toStage(sheet, local);
     out.position = float4(out.seen.x * 2 / scene.size.x, -out.seen.y * 2 / scene.size.y, 0, 1);
@@ -139,10 +142,12 @@ fragment float4 glassFragment(
     lay(sum, clear, palette.wash.rgb, palette.wash.a * inside);
 
     float outside = (1 - inside) * smoothstep(-1.0, 1.0, edge);
+    float faded = 1 - smoothstep(sheet.reach - 60, sheet.reach, edge);
+    lay(sum, clear, palette.halo.rgb, palette.halo.a * sheet.halo * exp(-max(edge, 0.0) / 38) * outside * faded);
     float2 fall = float2(sheet.turn.y, sheet.turn.x) * palette.cast.x;
     float fallen = roundedBox(q - fall - extent * 0.5, extent * 0.5);
     lay(sum, clear, palette.shadow.rgb, palette.shadow.a * exp(-max(fallen, 0.0) / palette.cast.y) * outside);
 
     float grain = (noise(in.position.xy) - 0.5) / 255 * 1.5;
-    return float4(max(sum + grain * (1 - clear), 0.0), 1 - clear);
+    return float4(max(sum + grain * (1 - clear), 0.0), 1 - clear) * sheet.opacity;
 }
