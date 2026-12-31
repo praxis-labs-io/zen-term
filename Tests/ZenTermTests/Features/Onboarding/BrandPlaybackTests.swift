@@ -6,7 +6,7 @@ import ZenTermTestSupport
 @Suite(.leakChecked)
 struct BrandPlaybackTests {
     @Test func occlusionExcludesHiddenTimeAndCancellationIsFinal() {
-        var playback = BrandPlayback(.full)
+        var playback = BrandPlayback()
         playback.update(visible: false, reduced: false, at: 0)
         #expect(!playback.playing)
         playback.update(visible: true, reduced: false, at: 10)
@@ -22,15 +22,8 @@ struct BrandPlaybackTests {
         #expect(!playback.playing)
     }
 
-    @Test func finishSharesTheDismissalClocksTimeline() {
-        var playback = BrandPlayback(.finish)
-        playback.update(visible: true, reduced: false, at: 0)
-        #expect(playback.age(at: 0) == 0)
-        #expect(playback.age(at: Motion.Brand.resolution) == Motion.Brand.resolution)
-    }
-
     @Test func reduceMotionSettlesWithoutReplaying() {
-        var playback = BrandPlayback(.finish)
+        var playback = BrandPlayback()
         playback.update(visible: true, reduced: false, at: 0)
         #expect(playback.age(at: 1) == 1)
         playback.update(visible: true, reduced: true, at: 1)

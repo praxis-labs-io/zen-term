@@ -25,13 +25,8 @@ final class AgentOptIn {
         case existing(AgentSetupState)
     }
 
-    struct FinalAction: Equatable {
-        static let exitTitle = "Start Using ZenTerm"
-        static let connectTitle = "Connect and Start Using ZenTerm"
-        let title: String
-        var isEnabled = true
-        var offersExit = false
-    }
+    // What moving on does. A retry leaves a way past, so an agent that will not connect holds nobody here.
+    enum Advance { case proceed, connecting, retry }
 
     private let setup: Setup
     private var statuses: [ManagedAgent: Status] = [:]
@@ -55,13 +50,9 @@ final class AgentOptIn {
     }
     var isApplying: Bool { !connecting.isEmpty }
 
-    var finalAction: FinalAction {
-        if isApplying { return FinalAction(title: "Connecting…", isEnabled: false) }
-        let selected = selected
-        guard !selected.isEmpty else { return FinalAction(title: FinalAction.exitTitle) }
-        let failures = selected.filter(hasFailed).count
-        if failures == 0 { return FinalAction(title: FinalAction.connectTitle) }
-        return FinalAction(title: failures == selected.count ? "Try Again" : "Connect", offersExit: true)
+    var advance: Advance {
+        if isApplying { return .connecting }
+        return selected.contains(where: hasFailed) ? .retry : .proceed
     }
 
     func begin(onChange: @escaping () -> Void) {
@@ -103,16 +94,16 @@ final class AgentOptIn {
             attempted.formUnion(connecting)
             onChange?()
             connectNext(visit: visit, allCurrent: true) { navigate(.advance) }
-        case .skip:
-            if finalAction.offersExit { navigate(.advance) }
-        case .advance, .back, .dismiss:
+        case .skip where advance == .retry:
+            navigate(.advance)
+        case .advance, .back, .skip, .dismiss:
             navigate(action)
         }
     }
 
     private var selected: [ManagedAgent] { ManagedAgent.allCases.filter(isSelected) }
 
-    private func canSelect(_ agent: ManagedAgent) -> Bool { status(of: agent) == .available || hasFailed(agent) }
+    func canSelect(_ agent: ManagedAgent) -> Bool { status(of: agent) == .available || hasFailed(agent) }
 
     private func hasFailed(_ agent: ManagedAgent) -> Bool {
         if case .failed = status(of: agent) { true } else { false }

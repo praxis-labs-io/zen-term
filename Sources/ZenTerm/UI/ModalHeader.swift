@@ -11,8 +11,10 @@ final class ModalHeader: NSStackView, ThemeReapplying {
         titleLabel.font = ChromeType.font(.title)
         titleLabel.textColor = Theme.current.chrome.ink(.normal)
         titleLabel.stringValue = title
+        titleLabel.lineBreakMode = .byTruncatingTail
         addArrangedSubview(titleLabel)
         titleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }

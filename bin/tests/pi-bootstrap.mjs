@@ -41,7 +41,7 @@ function session(tools = ['bash']) {
     REQUIRED_DELAY: '',
   });
   const handlers = {}, warnings = [], commands = {}, statuses = new Map();
-  const registered = {}, waits = [], messages = [];
+  const registered = {}, waits = [], messages = [], prompts = [];
   const ctx = { mode: 'tui', hasUI: true, ui: {
     notify: text => warnings.push(text),
     setStatus: (key, text) => text ? statuses.set(key, text) : statuses.delete(key),
@@ -56,10 +56,12 @@ function session(tools = ['bash']) {
       return pending.promise;
     },
     sendMessage: (message, options) => messages.push({ message, options }),
+    sendUserMessage: (text, options) => prompts.push({ text, options }),
     getActiveTools: () => tools,
   });
   return {
-    warnings, statuses, waits, messages, ctx,
+    warnings, statuses, waits, messages, prompts, ctx,
+    startLesson: (args = '') => commands['zen-start'].handler(args, ctx),
     dialog: open => handlers[open ? 'ui_prompt_start' : 'ui_prompt_end']({}, ctx),
     watch: (page = 42, url = '/callback', signal) =>
       registered.zen_watch.execute('call', { page, url }, signal, undefined, ctx),
@@ -285,6 +287,22 @@ test('/zen refuses helpers, restricted sessions and noninteractive use', async (
   await pi.command('watch t2');
   assert.equal(calls().length, n);
   assert.equal(pi.statuses.size, 0);
+});
+
+test('/zen-start asks Pi for the lesson zen ships, and needs Bash to give it', async () => {
+  const pi = session();
+  await pi.startLesson();
+  assert.equal(pi.prompts.length, 1);
+  assert.match(pi.prompts[0].text, /`zen guide start`/);
+  assert.match(pi.prompts[0].text, /`\/zen-start`/);
+  assert.deepEqual(pi.prompts[0].options, { deliverAs: 'followUp' });
+  await pi.startLesson(' --pane t90 ');
+  assert.match(pi.prompts[1].text, /`\/zen-start --pane t90`/);
+
+  const restricted = session(['read']);
+  await restricted.startLesson();
+  assert.deepEqual(restricted.prompts, []);
+  assert.deepEqual(restricted.warnings, ['Enable Bash to take the ZenTerm lesson.']);
 });
 
 test('no lookup outside a pane or without bash', async () => {

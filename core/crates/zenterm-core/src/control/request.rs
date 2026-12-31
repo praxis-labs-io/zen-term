@@ -69,6 +69,8 @@ pub enum ControlCommand {
     WorktreeClose,
     #[serde(rename = "action")]
     Action,
+    #[serde(rename = "shortcut")]
+    Shortcut,
     #[serde(rename = "ssh.askpass")]
     SshAskpass,
 }
@@ -106,6 +108,7 @@ impl ControlCommand {
         Self::WorktreeOpen,
         Self::WorktreeClose,
         Self::Action,
+        Self::Shortcut,
         Self::SshAskpass,
     ];
 
@@ -142,6 +145,7 @@ impl ControlCommand {
             Self::WorktreeOpen => "worktree.open",
             Self::WorktreeClose => "worktree.close",
             Self::Action => "action",
+            Self::Shortcut => "shortcut",
             Self::SshAskpass => "ssh.askpass",
         }
     }

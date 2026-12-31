@@ -20,13 +20,17 @@ import WorktreeKit
             GallerySection(
                 title: "LitGlassView",
                 rows: [
-                    GallerySection.Row(label: "Glow at top left", samples: [glass(.topLeft)]),
-                    GallerySection.Row(label: "Glow at bottom left", samples: [glass(.bottomLeft)]),
+                    GallerySection.Row(label: "Glow at top left", samples: [glass(.corner(.topLeft))]),
+                    GallerySection.Row(label: "Glow at bottom left", samples: [glass(.corner(.bottomLeft))]),
+                    GallerySection.Row(
+                        label: "Shared light over a card and a tile",
+                        samples: [glass(.shared(.card)), glass(.shared(.tile))]),
                 ])
         }
 
-        private static func glass(_ glow: LitGlassView.GlowCorner) -> NSView {
-            let glass = LitGlassView(glow: glow)
+        private static func glass(_ lighting: LitGlassView.Lighting) -> NSView {
+            let glass = LitGlassView(lighting: lighting)
+            glass.placeLight(at: NSPoint(x: Self.sampleSize.width / 2, y: Self.sampleSize.height))
             glass.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([
                 glass.widthAnchor.constraint(equalToConstant: Self.sampleSize.width),

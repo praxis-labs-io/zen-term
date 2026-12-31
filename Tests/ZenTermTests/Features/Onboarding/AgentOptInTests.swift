@@ -46,7 +46,7 @@ struct AgentOptInTests {
 
     init() {
         optIn = AgentOptIn(setup: fake.setup)
-        while navigation.screen != .connect { navigation.send(.advance) }
+        while navigation.screen != .agents { navigation.send(.advance) }
         optIn.begin {}
     }
 
@@ -58,22 +58,18 @@ struct AgentOptInTests {
         #expect(fake.reads == ManagedAgent.allCases)
         #expect(fake.connects.isEmpty)
         for agent in ManagedAgent.allCases { #expect(!optIn.isSelected(agent)) }
-        #expect(optIn.finalAction == .init(title: "Start Using ZenTerm"))
+        #expect(optIn.advance == .proceed)
     }
 
-    @Test func nothingSelectedLeavesWithoutConnecting() {
-        send(.skip)
-        #expect(navigation.exit == nil)
+    @Test func nothingSelectedMovesOnWithoutConnecting() {
         send(.advance)
-        #expect(navigation.exit == .finished)
+        #expect(navigation.screen == .ready)
         #expect(fake.connects.isEmpty)
     }
 
-    @Test func skippingAnEarlierStepLeavesStagedChoicesUnapplied() {
+    @Test func skippingSetupLeavesStagedChoicesUnapplied() {
         optIn.select(.claude, true)
-        send(.back)
-        optIn.end()
-        navigation.send(.skip)
+        send(.skip)
         #expect(navigation.exit == .skipped)
         #expect(fake.connects.isEmpty)
     }
@@ -87,7 +83,7 @@ struct AgentOptInTests {
         #expect(!optIn.metConflict(.claude))
         #expect(!optIn.isSelected(.claude))
         send(.advance)
-        #expect(navigation.exit == .finished)
+        #expect(navigation.screen == .ready)
         #expect(fake.connects.isEmpty)
     }
 
@@ -102,7 +98,7 @@ struct AgentOptInTests {
     @Test func backKeepsStagedChoicesThroughAFreshRead() {
         optIn.select(.pi, true)
         send(.back)
-        #expect(navigation.screen == .pages)
+        #expect(navigation.screen == .pickers)
         optIn.end()
         fake.holdsReads = true
         navigation.send(.advance)
@@ -118,26 +114,25 @@ struct AgentOptInTests {
         optIn.select(.claude, true)
         optIn.select(.pi, true)
         optIn.select(.claude, false)
-        #expect(optIn.finalAction == .init(title: "Connect and Start Using ZenTerm"))
+        #expect(optIn.advance == .proceed)
         send(.advance)
         #expect(fake.connects == [.pi])
-        #expect(navigation.exit == .finished)
+        #expect(navigation.screen == .ready)
     }
 
     @Test func aPendingConnectionIgnoresEveryOtherAction() {
         fake.holdsConnects = true
         optIn.select(.claude, true)
         send(.advance)
-        #expect(!optIn.finalAction.isEnabled)
+        #expect(optIn.advance == .connecting)
         send(.advance)
         send(.back)
         send(.skip)
         optIn.select(.pi, true)
-        #expect(navigation.screen == .connect)
-        #expect(navigation.exit == nil)
+        #expect(navigation.screen == .agents)
         fake.release()
         #expect(fake.connects == [.claude])
-        #expect(navigation.exit == .finished)
+        #expect(navigation.screen == .ready)
     }
 
     @Test(arguments: [AgentSetupState.outdated, .edited, .newer, .conflict])
@@ -145,12 +140,12 @@ struct AgentOptInTests {
         fake.outcomes[.claude] = .success(state)
         optIn.select(.claude, true)
         send(.advance)
-        #expect(navigation.exit == nil)
+        #expect(navigation.screen == .agents)
         #expect(optIn.status(of: .claude) == .existing(state))
         #expect(optIn.metConflict(.claude))
-        #expect(optIn.finalAction == .init(title: "Start Using ZenTerm"))
+        #expect(optIn.advance == .proceed)
         send(.advance)
-        #expect(navigation.exit == .finished)
+        #expect(navigation.screen == .ready)
         #expect(fake.connects == [.claude])
     }
 
@@ -159,16 +154,16 @@ struct AgentOptInTests {
         for agent in ManagedAgent.allCases { optIn.select(agent, true) }
         send(.advance)
         #expect(fake.connects == [.claude, .pi, .agy])
-        #expect(navigation.exit == nil)
+        #expect(navigation.screen == .agents)
         #expect(optIn.status(of: .claude) == .existing(.current))
         #expect(optIn.status(of: .pi) == .failed(Self.error.message))
         #expect(optIn.status(of: .agy) == .existing(.current))
-        #expect(optIn.finalAction == .init(title: "Try Again", offersExit: true))
+        #expect(optIn.advance == .retry)
         fake.outcomes[.pi] = nil
         send(.advance)
         #expect(fake.connects == [.claude, .pi, .agy, .pi])
         #expect(fake.resumed == [false, false, false, true])
-        #expect(navigation.exit == .finished)
+        #expect(navigation.screen == .ready)
     }
 
     @Test func aFailureCanBeLeftWithoutARetry() {
@@ -176,20 +171,19 @@ struct AgentOptInTests {
         optIn.select(.pi, true)
         send(.advance)
         send(.skip)
-        #expect(navigation.exit == .finished)
+        #expect(navigation.screen == .ready)
         #expect(fake.connects == [.pi])
     }
 
-    @Test func addingAnAgentBesideAFailureNamesTheConnection() {
+    @Test func aFailureOffersARetryUntilItIsTurnedOff() {
         fake.outcomes[.pi] = .failure(Self.error)
         optIn.select(.pi, true)
         send(.advance)
         optIn.select(.claude, true)
-        #expect(optIn.finalAction == .init(title: "Connect", offersExit: true))
-        optIn.select(.claude, false)
+        #expect(optIn.advance == .retry)
         optIn.select(.pi, false)
         #expect(optIn.status(of: .pi) == .available)
-        #expect(optIn.finalAction == .init(title: "Start Using ZenTerm"))
+        #expect(optIn.advance == .proceed)
     }
 
     @Test func aFailureStaysRetryableAcrossBackUntilTheRetrySucceeds() {
@@ -205,7 +199,7 @@ struct AgentOptInTests {
         fake.outcomes[.claude] = nil
         send(.advance)
         #expect(fake.resumed == [false, true])
-        #expect(navigation.exit == .finished)
+        #expect(navigation.screen == .ready)
     }
 
     @Test func aFailureReselectedAfterBackStillResumes() {
@@ -220,7 +214,7 @@ struct AgentOptInTests {
         optIn.select(.claude, true)
         send(.advance)
         #expect(fake.resumed == [false, true])
-        #expect(navigation.exit == .finished)
+        #expect(navigation.screen == .ready)
     }
 
     @Test func aDeselectedFailureConnectedElsewhereReadsAsExisting() {
@@ -254,7 +248,7 @@ struct AgentOptInTests {
         optIn.end()
         fake.release()
         #expect(fake.connects == [.claude])
-        #expect(navigation.exit == nil)
+        #expect(navigation.screen == .agents)
     }
 
     @Test func aReadThatLandsLateKeepsTheConnectionResult() {

@@ -23,7 +23,7 @@ final class AgySetupToastsTests {
     }
 
     @Test func antigravityOffersOnceAndUpdatesAnOlderPluginOnNextLaunch() async throws {
-        let copies = ["digests", "skill", "script", "hooks", "manifest"].map { Data($0.utf8) }
+        let copies = ["digests", "skill", "script", "hooks", "manifest", "lesson"].map { Data($0.utf8) }
         let files = BundledAgentFiles(copies)
         let environment = ["HOME": root.path]
         let defaults = try TemporaryDefaults.make()

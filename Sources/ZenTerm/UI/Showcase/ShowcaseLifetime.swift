@@ -1,9 +1,6 @@
-import AppKit
-
 // One lifetime per mounted composition, not per fixture. A return visit starts fresh work.
 final class ShowcaseLifetime {
     let clock: MainClock
-    var onInput: ((NSEvent) -> (() -> Void)?)?
     private var cleanup: [() -> Void] = []
     private(set) var isCancelled = false
 
@@ -22,7 +19,6 @@ final class ShowcaseLifetime {
     func cancel() {
         guard !isCancelled else { return }
         isCancelled = true
-        onInput = nil
         while let cancel = cleanup.popLast() { cancel() }
     }
 

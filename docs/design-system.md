@@ -83,7 +83,7 @@ Accent is rare. It goes in these places only:
 - The outline symbol of the current page in the Settings nav.
 - Loading: `Spinner` and the update progress bar. An agent's spinner takes `working` instead.
 - The origami mark on the sidebar update card and in the update dialog. On the card a critical update takes `warning` instead. The dialog's stays accent.
-- The corner glow of a `LitGlassView`, a `tint` at `hairline` that fades to clear.
+- The light on a `LitGlassView`: a corner glow, a `tint` at `hairline` that fades to clear, or the shared light over the onboarding step cards (see [Lit glass](#lit-glass)). A step card's outline symbol takes accent too.
 - The live `StateDot`: a toolbar button's background dot, the collapsed sidebar's toggle while Keep Awake is on, the collapsed sidebar's update button, and the workspace form's opens-focused tab.
 - An on `ToggleSwitch`'s track, its knob in `onAccent`.
 - The Keep Awake cup while a hold is on, in the sidebar footer and the Keep Awake popover's header. In the footer the display glyph replaces the cup while the display is held on. Near the battery stop the footer's glyph takes `warning` instead.
@@ -182,8 +182,8 @@ none.
 ## Type
 
 Use `ChromeType.font(_:weight:face:)` for chrome. Showcase uses bundled Inter through
-`ChromeType.Showcase` for headings, supporting copy and dimensional actions. Examples
-keep their native fonts. Outside onboarding, only the update surfaces use Showcase: the dialog's heading in
+`ChromeType.Showcase` for headings, supporting copy and dimensional actions. An onboarding step's
+heading takes `Showcase.step`. The example pickers, rows and shortcuts keep their native fonts. Outside onboarding, only the update surfaces use Showcase: the dialog's heading in
 `Showcase.heading`, and one `ShowcaseAction` at `.sidebar` on the card or `.footer` in the dialog.
 
 | Role | For |
@@ -237,6 +237,8 @@ needs fixing, not a new step.
 | `ControlWidth.paneTitleMax` | The widest a page header's title grows |
 | `ControlWidth.paneTitleMin` | The narrowest a page header's title truncates to: with less room it hides |
 | `ControlWidth.paneAddressMin` | The narrowest a page header's address pill holds before controls collapse |
+| `StepCards` | An onboarding step's two cards: their size range, padding, rows and footer |
+| `GlassLight` | The light several pieces of glass share: the size of its glow and its glint, and how much each piece shows |
 | `PaneState.messageWidth` | Where a state shown in place of a pane's content, such as a failed page, wraps its message |
 | `Modal.compact`, `.standard`, `.palette`, `.wide` | A modal's or palette's width. `Modal.palette` also caps the page address picker. `Modal.settingsHeight` is the Settings card's height |
 
@@ -283,6 +285,14 @@ stay as they are. Palettes, menus and forms do not veil. A modal that sets `Moda
 dialog) dims the whole window behind it, sidebar and footer included, through `ModalDimView` at the same
 `paneVeil`.
 
+### Lit glass
+
+A `LitGlassView` is a lit surface: a gradient fill, a fine bright edge and a light. `.corner` puts a still accent
+glow in one corner. `.shared` puts one light over several pieces of glass, and whoever owns the light places it
+with `placeLight(at:)`. Onboarding's two step cards and the tile on the left one share theirs. It follows the
+pointer, and stays at rest with Reduce Motion. `LitGlassPalette` derives the colors of shared glass from the theme, with
+one set for dark themes and one for light.
+
 ## Motion
 
 Animation goes through `Motion`. Its helpers check Reduce Motion themselves, except
@@ -305,8 +315,8 @@ key inside a list and a switch between palettes answer at once, with no motion.
 | `hoverWarmth` | How long after a tooltip closes the next one still shows at once |
 | `dragHold` | How long a dragged pane or tab is held over a tab chip or a workspace row before that tab or workspace shows |
 | `Linger.ack`, `.readout`, `.notice`, `.toast` | How long a confirmation, a readout, a notice and a toast stay on screen |
-| `Sample.arrive` | An onboarding example's sidebar, panes and tabs assembling |
-| `Sample.blink` | A sample terminal's cursor. The one without the keyboard only dims, out of phase with the other |
+| `Steps` | One pair of onboarding cards giving way to the next, in the direction of travel. The leading card goes first and the other follows. With Reduce Motion they fade in place |
+| `Pickers.open` | One example picker taking another's place on its card |
 | `springScaleFade` | Modals, popovers, standalone page floats and float removal |
 | `floatFlight` | Window floats appearing or minimizing. Transforms the live card over the chrome without laying it out each frame. Scratch and tools travel from and to a compact origin above their visible toolbar button, or below it with the tab bar at the top. A helper's origin is just beyond the right edge of its own visible Agents row. The card arrives a little large and then sets down (`FramePath.touchdown`), and minimizes along a shallow curve. With no visible home it uses `springScaleFade`. A ready swap opens the incoming card as the old card recedes in place; a pending preflight does not hold the old card. |
 | `fade` | Plain opacity changes, tooltips, the link preview, and find in the header |
@@ -347,6 +357,11 @@ takes keyboard focus and its ring from it too.
 
 A scroll area is a `FadingScrollView`. A vertical one draws a `ChromeScroller`: overlay style whatever the Mac's scroll bar setting, no track, and a capsule knob (`ChromeMetrics.Scroller`) that rests at `fill(alpha:)` with `divider`, widens to `ink(.faint)` under the pointer and takes `ink(.muted)` while dragged. AppKit fades it in on scroll and out after.
 
+An onboarding step's content sits in a `StepPieceView`. A choice there is a `ListRow` in the Settings group
+fill, and a shortcut line is a `StepShortcutRow`. An unbound shortcut's line hides. A list with no fixed length
+scrolls above the note (`StepPieceView(scrolling:note:)`). A machine's state word takes the ink Settings gives it
+(`Machine.State.ink(in:)`).
+
 A row in a list is a `ListRow`: popover lists, menus, palettes (`SelectableRowView`), Settings lists, the Settings and sidebar nav (`NavRow`), and the sidebar's agent rows (`SidebarJumpRow`). A word about the row's state rides right after its title in muted caption ink (`ListRow.Content.titleSuffix`: the picker's Current); a control that belongs to the title follows that word (`ListRow.titleAccessory`); a `note` sits at the trailing edge. A keycap there sits as far from the trailing edge as from the top and bottom. A menu opened from a row or a button sits beside it; one opened from a view wider than a menu, such as a header or a terminal, opens at the pointer (`ListPopover.Placement.atPointer`) and fits its widest item, 180 pt at least and 320 pt at most. While a menu is open, a shortcut shown on an item runs that item and no other shortcut acts. A menu item that deletes something takes the `destructive` role for its title (`ListRow.Content.isDestructive`). A row's text lines up with its list's heading, and its fill bleeds `Spacing.controlInset` into the gutter: the Settings nav indents its heading, and a Settings list widens its stack (`SettingsDetail.listOutset`). In a persistent list (the sidebar, the Settings nav, a Settings list) and a palette, a `RowFillSlide` carries the current fill from the row that loses it to the row that gains it; hover, focus and a palette's cursor fill in place. The Settings nav keeps one highlight (`ListRow.focusStrengthensCurrent`): its current row takes `fill(.hover, over: .active)` while the nav holds keyboard focus and `fill(.active)` while focus is in the section, and it draws no focus fill of its own. A held arrow moves that mark in place, with no slide, and the section shows once the key lifts. Shortcuts waits for the selection to settle after an arrow release. Entering the detail or clicking the page bypasses that wait. When a list scrolls during a slide, the slide's start moves with it (`RowFillSlide.holdInViewport`), so the fill keeps its place on screen while the rows step under it. A sidebar title's ink says where it stands: `ink(.normal)` for what is current (the workspace or worktree you are in, the agent or helper on screen per `WindowController.shownSurface`), `.subtle` for what is here but not current, `.faint` for what is closed or unreachable. Muted ink is the sidebar's secondary text, never a title.
 
 Every `PaletteOverlay` picker shares a shell with a search field. Its top stays pinned where it would center at full height, so only its bottom moves with the results. Visible rows slide up and right as they fade in on open. A key, a scroll or a fold ends that motion at once. Switching pickers has no motion: the next one takes the card's place in one frame. The command palette builds the rows in view first and the rest once it has drawn. A command palette or workspace picker row leads with a process chip (`ListRow.Leading.process`) in its group's purpose tint. A workspace picker row is in the Workspaces tint while open or an action, and muted (`ProcessIcon.closedWorkspace`, `closedWorktree`) while nothing has opened it. A workspace a query keeps only for its worktree takes `ink(.muted)`. A workspace with something to unfold has a quiet-link chevron after its name and Current, right while folded and down while unfolded (`AppButton.Arrow.folded`, `.unfolded`), in a `Height.control` square that is its click target. A `Spinner` takes that square until the first worktrees load, and after a failed read a warning chip sits left of the branch and its git status. The New Workspace shortcut sits on the row for the machine in focus, never in the bar. A row's detail (the picker's branch beside a workspace or a renamed worktree, the palette's category while a query filters out the headers) sits in muted ink just left of its shortcut. Every header but the list's first leaves `PaletteSectionHeader.sectionGap` above it. The bar names the selected row's Return action, then Show Worktrees or Hide Worktrees where Tab does that, or the agent picker's Close, never ↑↓ or esc. Every other action is in the menu. It ends with Actions where the row has more than its Return action: a `RowMenu` above the bar, inset `Spacing.s8` from the card's trailing edge, under the row's name. A click on Actions opens it there too, and a right-click on a row opens that row's menu at the pointer. The command palette's shortcut recorder opens above the bar at its own width. In Settings and the tool float form it opens beside its control.
@@ -379,7 +394,7 @@ A form that opens beside the control that opened it, rather than in Settings, is
 
 A form or row's message line is a `FormErrorLabel`, in its destructive, warning or muted tone. A form that works in place leads the line with a `Spinner` while it runs (`FormMessageLine`). A connection a form edits sits in a `ConnectionBox`: a `fill(.rest)` box with its state word, its address in small mono, one muted `AppButton` that stacks its fill over the box's (`sitsOnFill`), and a message line that always holds the state's detail, progress, a result or a failure.
 
-A centered message that wraps is a `BalancedLabel`: its lines come out of similar width, and it never truncates.
+A centered message or an onboarding step's heading that wraps is a `BalancedLabel`: its lines come out of similar width, and it never truncates.
 
 An `AppButton` link that returns to a list leads with a left arrow (`AppButton.Arrow.back`). A forward link
 ends with an arrow: `.within` for a page in the app, `.outside` for the browser. A link that folds a list takes `.folded` or `.unfolded`. A link or button that starts a line in a text column sets

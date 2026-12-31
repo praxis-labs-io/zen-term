@@ -1,6 +1,6 @@
 import AppKit
 
-final class HostWindow: NSWindow {
+final class HostWindow: NSWindow, HoverCovering {
     static let minimumContentSize = NSSize(width: 480, height: 320)
     static let styleMask: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
 
@@ -32,6 +32,7 @@ final class HostWindow: NSWindow {
     // Captured before the first placement, since AppKit exposes no default to return the buttons to.
     private var defaultWindowButtonLayout: WindowButtonLayout?
 
+    var onUncovered: (() -> Void)?
     var hoverCover: NSView? {
         didSet {
             guard hoverCover !== oldValue else { return }
@@ -39,9 +40,8 @@ final class HostWindow: NSWindow {
                 paneFlights.cancel()
                 RowMenu.closeCovered(in: self)
             }
-            for host in contentView?.descendants(ofType: (any HoverSuppressing).self) ?? [] {
-                host.hoverCoverDidChange()
-            }
+            tellCoveredControls()
+            if hoverCover == nil { onUncovered?() }
         }
     }
 

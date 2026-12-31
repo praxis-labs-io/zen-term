@@ -55,11 +55,11 @@ final class ToggleSwitch: ControlView, ThemeReapplying {
 
     override var intrinsicContentSize: NSSize { NSSize(width: Self.trackWidth, height: Self.trackHeight) }
 
-    func setOn(_ on: Bool) {
+    func setOn(_ on: Bool, animated: Bool = false) {
         guard on != isOn else { return }
         isOn = on
         restyle()
-        placeKnob(animated: false)
+        placeKnob(animated: animated)
     }
 
     func reapplyTheme() { restyle() }

@@ -5,7 +5,7 @@ import XCTest
 
 final class SetupCommandTests: XCTestCase {
     private var root: URL!
-    private let files = BundledAgentFiles([Data("skill".utf8), Data("hook".utf8), Data("prompt".utf8)])
+    private let files = BundledAgentFiles(["skill", "hook", "prompt", "lesson"].map { Data($0.utf8) })
     private let piFiles = BundledAgentFiles([Data("extension".utf8)])
 
     override func setUpWithError() throws {
@@ -29,11 +29,11 @@ final class SetupCommandTests: XCTestCase {
     }
 
     func test_setupThenRerunThenRemove() throws {
-        XCTAssertEqual(try claude().changes(environment: environment, files: files).count, 5)
+        XCTAssertEqual(try claude().changes(environment: environment, files: files).count, 6)
         XCTAssertEqual(
             try claude().changes(environment: environment, files: files),
             ["Nothing to change: zen is set up for Claude Code."])
-        XCTAssertEqual(try claude(["--remove"]).changes(environment: environment, files: files).count, 5)
+        XCTAssertEqual(try claude(["--remove"]).changes(environment: environment, files: files).count, 6)
         XCTAssertEqual(
             try claude(["--remove"]).changes(environment: environment, files: files),
             ["Nothing to remove: zen isn't set up for Claude Code."])
@@ -53,15 +53,16 @@ final class SetupCommandTests: XCTestCase {
     }
 
     func test_antigravitySetupThenRerunThenRemove() throws {
-        let files = BundledAgentFiles(["skill", "script", "hooks", "digests", "manifest"].map { Data($0.utf8) })
+        let contents = ["skill", "script", "hooks", "digests", "manifest", "lesson"]
+        let files = BundledAgentFiles(contents.map { Data($0.utf8) })
         let environment = ["HOME": root.path]
         let install = try XCTUnwrap(try Zen.parseAsRoot(["setup", "agy"]) as? SetupCommands.Agy)
         let remove = try XCTUnwrap(try Zen.parseAsRoot(["setup", "agy", "--remove"]) as? SetupCommands.Agy)
-        XCTAssertEqual(try install.changes(environment: environment, files: files).count, 5)
+        XCTAssertEqual(try install.changes(environment: environment, files: files).count, 6)
         XCTAssertEqual(
             try install.changes(environment: environment, files: files),
             ["Nothing to change: zen is set up for Antigravity."])
-        XCTAssertEqual(try remove.changes(environment: environment, files: files).count, 5)
+        XCTAssertEqual(try remove.changes(environment: environment, files: files).count, 6)
         XCTAssertEqual(
             try remove.changes(environment: environment, files: files),
             ["Nothing to remove: zen isn't set up for Antigravity."])

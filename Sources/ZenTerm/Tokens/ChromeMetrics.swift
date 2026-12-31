@@ -24,20 +24,48 @@ enum ChromeMetrics {
     }
 
     enum Brand {
-        static let traceWidth: CGFloat = 14
         // The app icon's 430-unit mark in its 512px rendition, on the SVG's 18-unit grid.
         static let markScale: CGFloat = 215 / 18
         static let markWidth = markScale * 1.5
-        static let traceGlow: CGFloat = 8
-        static let sparkWidth: CGFloat = 1.7
+        static let traceGlow: CGFloat = 19
         static let haloLimit: CGFloat = 1150
-        static let minimumSilkWidth: CGFloat = 800
         static let iconRange: ClosedRange<CGFloat> = 126...190
         static let compactHeight: CGFloat = 460
         static let actionGap: CGFloat = 36
         static let compactActionGap: CGFloat = 18
         static let copyGap: CGFloat = 9
         static let titleInset: CGFloat = 20
+    }
+
+    // The light several pieces of glass share: its glow on the fill, its glint on the rim, and how much of it each piece shows.
+    enum GlassLight {
+        static let pool = CGSize(width: 520, height: 440)
+        static let shine = CGSize(width: 680, height: 520)
+        static let core = CGSize(width: 180, height: 140)
+        static let cardScale: CGFloat = 0.7
+        static let tileScale: CGFloat = 0.45
+    }
+
+    // The two cards of an onboarding step, which grow with the window up to a size that still reads as one pair.
+    enum StepCards {
+        static let width: ClosedRange<CGFloat> = 900...1040
+        static let height: ClosedRange<CGFloat> = 408...450
+        static let sideRoom: CGFloat = 140
+        static let heightRoom: CGFloat = 360
+        static let gap = Spacing.s12
+        // The left card's part of the width the two share.
+        static let ideaShare: CGFloat = 352.0 / 888
+        static let ideaPadding: CGFloat = 28
+        static let pieceInsets = NSEdgeInsets(top: 26, left: Spacing.s24, bottom: 22, right: Spacing.s24)
+        static let tile: CGFloat = 64
+        static let icon: CGFloat = 28
+        static let iconWeight: CGFloat = 1.6
+        static let row: CGFloat = 52
+        static let shortcutRow: CGFloat = 34
+        static let titleLine: CGFloat = 1.14
+        static let textLine: CGFloat = 22
+        static let footer: CGFloat = 78
+        static let footerInset: CGFloat = 40
     }
 
     enum ShowcaseAction {

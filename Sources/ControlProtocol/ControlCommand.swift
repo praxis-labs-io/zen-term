@@ -31,5 +31,6 @@ public enum ControlCommand: String, Codable, Sendable, CaseIterable {
     case worktreeOpen = "worktree.open"
     case worktreeClose = "worktree.close"
     case action
+    case shortcut
     case sshAskpass = "ssh.askpass"
 }

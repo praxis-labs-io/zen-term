@@ -22,7 +22,9 @@
                     guard source === NSApp.keyWindow, shared.canPresent else { return }
                     let window = ShowcaseWindow(title: "Welcome to ZenTerm", returningTo: source)
                     preview = window
-                    OnboardingCoordinator(window: window, agentSetup: AgentOptIn.previewSetup()).start()
+                    OnboardingCoordinator(
+                        window: window, agentSetup: AgentOptIn.previewSetup(), machines: .preview()
+                    ).start()
                 }
             })
 
