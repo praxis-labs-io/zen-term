@@ -437,6 +437,7 @@ impl GhosttyWidget {
         }
         surface.open(handle);
         unsafe { zt_ghostty_set_scroll_multiplier(handle, config.scroll_multiplier) };
+        imp.sync_visibility();
 
         widget.connect_realize(|w| {
             if let Some(native) = w.native()
