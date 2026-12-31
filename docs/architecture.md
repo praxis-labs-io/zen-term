@@ -97,7 +97,7 @@ TerminalKit          the only source target that imports GhosttyKit
   AgentSetup         Foundation + Digests: the zen skills, agent integrations and their installers, used by ZenTerm and zen
   WorktreeKit        Foundation + Digests + AppLog + ServerKit + ZenTermCore: git, worktrees, carry, commands on
                      a machine and the workspaces file, used by ZenTerm and zen
-  zen                the control CLI: ControlProtocol + AgentSetup + ServerKit + LayoutKit + WorktreeKit + swift-argument-parser
+  zen                the control CLI: ControlProtocol + AgentSetup + ServerKit + LayoutKit + WorktreeKit + ZenTermCore + swift-argument-parser
 ```
 
 **`zen` and every target it imports build for Linux too,** with the static Linux SDK, so a Linux
@@ -732,7 +732,7 @@ connected and no keyboard focus or open row menu in the sidebar.
   shown before it. `ReservedChord.worksOnEmptyMachine` lists the commands that run there. Closing a
   machine's last workspace stays on that machine. A workspace without a
   config entry is named for its active tab's focused terminal's folder, live, by
-  `PathDisplay.folderName` (so at home it reads as the home folder's name). It uses the
+  zenterm-core's `workspace_name` (so at home it reads as the home folder's name). It uses the
   workspace's own folder if the focused pane is a page or has no folder.
   New Workspace uses the ⌘P query when chosen with one (its row reads `New Workspace “<query>”`).
   Two can share a name. A name change re-reads every picker (`refreshWorkspaceNames`).
@@ -884,17 +884,21 @@ connected and no keyboard focus or open row menu in the sidebar.
   program) wears the shell chip, and its header names it by its OS name. A focused drawer does not
   change it, as it does not change the title. The title poll re-renders the tab bar when a
   tab's chip changes.
-- **A tab reads what its focused pane reports** (`PaneIdentity.tabTitle`): the terminal title,
+- **A tab reads what its focused pane reports**, by zenterm-core's `live_tab_name`: the terminal title,
   which ghostty's shell integration sets to the prompt path or the command line it runs, and a
   program may set itself. For an agent that reports OSC 7501 it is the task in that title
-  (`AgentPanes.reportedTask`), when it names one. Otherwise a leading status
-  glyph or `[ ! ] ` mark an agent adds is dropped, and a title that is a path reads as its
-  folder, so a tab never shows a full path. With no title, the folder. `PathDisplay.folderName`
-  is the one name for a folder, so the home folder reads as its own name, never a lone `~`.
+  (`reported_task`), when it names one. Otherwise a leading status
+  glyph or `[ ! ] ` mark an agent adds is dropped, and a title that is a path, or a shell's
+  `user@host:path`, reads as its folder, so a tab never shows a full path. With no title, the
+  folder. The home folder reads as its own name, never a lone `~`.
   Rename Tab's `pinnedTitle` outranks all of it.
-- **A pane's header says what runs there and where** (`PaneIdentity.header`): its process chip,
+- **A pane's header says what runs there and where**, by zenterm-core's `pane_program` and
+  `pane_header`: its process chip,
   its `zen pane run --name`, else the agent's own name, else its program, then its folder. A
   tool float reads as its float's title with no folder; a shell in Scratch shows its folder.
+- **The names both apps show live in zenterm-core's `naming`.** The core compares scalars and a Mac
+  folder can spell an accent in two, so `TerminalFacts.init(title:directory:foreground:agent:)`
+  composes what the Mac hands it.
 - **Inactive tabs and workspaces are detached but retained**, so shells keep running.
 - **Closing the last tab closes its workspace, and the last workspace closes the window.** A
   close that takes the window with it confirms first, so the window never goes unannounced.
@@ -996,7 +1000,7 @@ connected and no keyboard focus or open row menu in the sidebar.
   else, until the agent exits, the task in its pane title, else its name. Claude, Codex and Antigravity title
   their pane with their task with or without a report (`AgentRules.taskTitle`: Claude's and Antigravity's without
   a status glyph, Codex's between its prompt and its folder). Any other agent's title counts once it
-  reports OSC 7501 (`AgentTaskTitle`, which names no agent): the agent's name, program and folder and any path are
+  reports OSC 7501 (zenterm-core's `reported_task`, which names no agent): the agent's name, program and folder and any path are
   dropped from either end. In a working title (`⠸ - Thinking - Fix login - grok`) the separator after the spinner
   is the only one that divides it, and the first segment is activity. The task of the last title with no spinner
   (`AgentStateTracker.restingTitle`) is shown while a working title still ends with it, whole or cut. The

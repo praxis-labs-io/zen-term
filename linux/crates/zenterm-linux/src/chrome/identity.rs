@@ -1,10 +1,11 @@
-// How a pane is named in its header, as the Mac's `PaneIdentity`: what runs there, then where.
+// What runs in a pane, for its header and its tab: the icon this app draws beside the name the core gives it.
 
 use super::{
     brand::{Brand, SHELL},
+    names::foreground_facts,
     terminals::Foreground,
 };
-use zenterm_core::naming::{self, abbreviating_home};
+use zenterm_core::naming::pane_program;
 
 /// What runs in a pane: its chip and the name its header reads.
 #[derive(Clone, Debug, PartialEq)]
@@ -13,67 +14,17 @@ pub struct Running {
     pub name: String,
 }
 
-/// What runs where `front` is in front, as the Mac's `AgentPanes.running`: a reporting agent by its own name, since
-/// some run under a runtime, else the program by its arguments.
+/// What runs where `front` is in front: a reporting agent by its own name, else the program by its arguments.
 pub fn running(agent: Option<&str>, front: Option<&Foreground>) -> Running {
-    if let Some(app) = agent.filter(|app| !app.is_empty()) {
-        return Running {
-            brand: Brand::of_agent(app),
-            name: app.to_string(),
-        };
-    }
+    let agent = agent.filter(|app| !app.is_empty());
     let argv = front.map_or(&[][..], |front| front.argv.as_slice());
     Running {
-        brand: if argv.is_empty() {
-            SHELL
-        } else {
-            Brand::of_command(argv)
+        brand: match agent {
+            Some(app) => Brand::of_agent(app),
+            None if argv.is_empty() => SHELL,
+            None => Brand::of_command(argv),
         },
-        name: program_name(front),
-    }
-}
-
-fn program_name(front: Option<&Foreground>) -> String {
-    let Some(front) = front else {
-        return "shell".into();
-    };
-    let reported = naming::Foreground {
-        name: &front.name,
-        argv: &front.argv,
-        at_shell: front.shell,
-    };
-    let first = front
-        .argv
-        .first()
-        .and_then(|first| naming::program_name(first));
-    naming::running_program(&reported)
-        .or(first)
-        .unwrap_or_else(|| if front.shell { "shell" } else { "program" }.into())
-}
-
-/// What a pane's header reads: its name, the one it was given or what runs there, then its folder with `home` as `~`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Header {
-    pub name: String,
-    pub path: Option<String>,
-}
-
-pub fn header(
-    named: Option<&str>,
-    running: &Running,
-    folder: Option<&str>,
-    home: Option<&str>,
-) -> Header {
-    Header {
-        name: named
-            .filter(|name| !name.is_empty())
-            .map_or_else(|| running.name.clone(), str::to_string),
-        path: folder.map(|folder| {
-            home.map_or_else(
-                || folder.to_string(),
-                |home| abbreviating_home(folder, home),
-            )
-        }),
+        name: pane_program(agent.map(str::to_string), front.map(foreground_facts)),
     }
 }
 

@@ -122,7 +122,7 @@ enum AgentRules {
         return ask.isEmpty ? nil : ask
     }
 
-    // These agents title their pane with their task before any OSC 7501 report; `AgentTaskTitle` reads every reporting one.
+    // These agents title their pane with their task before any OSC 7501 report; zenterm-core's `reported_task` reads every reporting one.
     static func taskTitle(fromPane title: String, agentName: String?) -> String? {
         let task: String
         switch AgentKey.of(agentName) ?? agentName?.lowercased() {

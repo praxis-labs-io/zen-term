@@ -262,7 +262,7 @@ final class WorkspaceRow: SettingsFocusRow {
         gitBadge = badge
         super.init(
             Content(
-                title: workspace.title, subtitle: PathDisplay.abbreviatingHome(workspace.path.path),
+                title: workspace.title, subtitle: HomeFolder.abbreviating(workspace.path.path),
                 subtitleTruncation: .byTruncatingMiddle, subtitleFace: .mono,
                 leading: .process(.workspace), trailing: .chevron),
             accessories: [badge])

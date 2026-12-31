@@ -2,6 +2,7 @@ import AppKit
 import ControlProtocol
 import ServerKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import TerminalKit
@@ -86,7 +87,7 @@ final class LaunchedProgramShellTests: SurfaceHostSuite {
     }
 
     private static func foregroundProgram(of surface: GhosttySurface) -> String? {
-        surface.foreground?.argv.first.flatMap(ProcessArguments.programName(from:))
+        surface.foreground?.argv.first.flatMap(programName(argument:))
     }
 
     private func exitMarks(running command: String, in shell: String) throws -> [String] {

@@ -33,6 +33,7 @@ use zenterm_core::{
     config::{ConfigDiagnostic, GeneralConfig, TabBarPosition},
     keymap::{KeyAction as Action, KeyChord, Modifiers},
     layout::LayoutDocument,
+    naming::pane_header,
     panes::PaneRect,
     theme::TerminalTheme,
     xdg::XdgPaths,
@@ -754,7 +755,7 @@ impl Window {
             if workspace {
                 (
                     names.workspace(shell.space()),
-                    names.given_workspace(shell.space()),
+                    names.unpinned_workspace(shell.space()),
                 )
             } else {
                 (names.tab(shell.page()), names.live_tab(shell.page()))
@@ -996,11 +997,14 @@ impl Window {
                         continue;
                     };
                     let shown = running(page, pane.id, agent(pane.id), &reports);
-                    let named = terminal.record.as_ref().and_then(|r| r.name.as_deref());
-                    pane.show(
-                        &shown,
-                        &identity::header(named, &shown, terminal.cwd.as_deref(), home.as_deref()),
-                    )
+                    let named = terminal.record.as_ref().and_then(|r| r.name.clone());
+                    let header = pane_header(
+                        named,
+                        shown.name.clone(),
+                        terminal.cwd.clone(),
+                        home.clone(),
+                    );
+                    pane.show(&shown, &header)
                 }
             }
         }

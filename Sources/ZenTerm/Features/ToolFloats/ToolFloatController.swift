@@ -74,7 +74,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     // A float pane is named like any pane, from the tab that owns it.
     var paneHeaderContent: ((SurfaceID, TerminalSurface) -> PaneHeader.Content?)?
     // A float's program is read like a pane's, so an agent under a runtime shows as the agent.
-    var program: ((SurfaceID, TerminalSurface) -> PaneIdentity.Running?)?
+    var program: ((SurfaceID, TerminalSurface) -> RunningProgram?)?
     var onHeaderControl: ((PaneHeader.Control) -> Void)?
     var onEdit: ((String) -> Void)?
     // A page in Scratch still answers to its tab, which builds its header.

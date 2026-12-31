@@ -178,7 +178,7 @@ nonisolated enum ConfigWriter {
         ]
         if float.icon != ToolFloatConfig.defaultIcon { tokens.append("icon:\(quotedValue(float.icon))") }
         tokens.append("command:\(quotedValue(float.command))")
-        if let dir = float.dir { tokens.append("dir:\(quotedValue(PathDisplay.abbreviatingHome(dir.path)))") }
+        if let dir = float.dir { tokens.append("dir:\(quotedValue(HomeFolder.abbreviating(dir.path)))") }
         if float.widthFraction != ToolFloatConfig.defaultFraction {
             tokens.append("width:\(ToolFloatConfig.fractionText(float.widthFraction))")
         }

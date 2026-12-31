@@ -3,6 +3,7 @@ import LayoutKit
 import TabKit
 import TerminalKit
 import WorktreeKit
+import ZenTermCore
 
 /// One workspace's tabs, their controllers and their titles. It has no view: the window mounts a tab's own.
 final class WorkspaceController {
@@ -17,14 +18,15 @@ final class WorkspaceController {
     var isRecovered: Bool { key == Self.recoveredKey }
     // Nil for a session: an unconfigured workspace nobody named reads as its active tab's folder, as the tab does.
     private let chosenName: String?
-    var givenName: String {
-        if let chosenName { return chosenName }
-        let current = activeController?.paneFolder ?? folder
-        return PathDisplay.folderName(current) ?? current.standardizedFileURL.path
-    }
+    var givenName: String { name(pinned: nil) }
     // Session-only: a rename never reaches the workspaces file, so the config title stays the identity Settings edits.
     var pinnedName: String?
-    var name: String { pinnedName ?? givenName }
+    var name: String { name(pinned: pinnedName) }
+    private func name(pinned: String?) -> String {
+        let facts = WorkspaceFacts(
+            pinned: pinned, given: chosenName, paneFolder: activeController?.paneFolder?.path, folder: folder.path)
+        return workspaceName(facts: facts, home: HomeFolder.path)
+    }
     let folder: URL
     let origin: WorktreeOrigin?
     // A rename keeps the id, so the workspace still finds its machine after one.

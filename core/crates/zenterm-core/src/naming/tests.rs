@@ -3,25 +3,62 @@ use super::*;
 const HOME: &str = "/home/drew";
 const PROJECT: &str = "/home/drew/dev/zen-term";
 
-fn tab(title: &str) -> String {
-    tab_title(Some(title), Some(PROJECT), HOME)
-}
-
-fn task(title: &str, names: &[&str]) -> Option<String> {
-    agent_task(title, names, Some(PROJECT), &[], None, HOME)
-}
-
-fn task_after(title: &str, names: &[&str], resting: &str) -> Option<String> {
-    agent_task(title, names, Some(PROJECT), &[], Some(resting), HOME)
-}
-
-fn task_running(title: &str, names: &[&str], command: &[&str]) -> Option<String> {
-    let command: Vec<String> = command.iter().map(|word| word.to_string()).collect();
-    agent_task(title, names, Some(PROJECT), &command, None, HOME)
+fn text(words: &str) -> Option<String> {
+    Some(words.to_string())
 }
 
 fn argv(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| word.to_string()).collect()
+}
+
+fn front(name: &str, words: &[&str], at_shell: bool) -> ForegroundFacts {
+    ForegroundFacts {
+        name: name.into(),
+        argv: argv(words),
+        at_shell,
+    }
+}
+
+fn tab_in(title: &str, directory: &str, home: &str) -> String {
+    let facts = TerminalFacts {
+        title: text(title),
+        directory: text(directory),
+        ..TerminalFacts::default()
+    };
+    live_tab_name(&FocusedPane::Terminal { facts }, home)
+}
+
+fn tab(title: &str) -> String {
+    tab_in(title, PROJECT, HOME)
+}
+
+fn agent_pane(
+    title: &str,
+    names: &[&str],
+    command: &[&str],
+    resting: Option<&str>,
+) -> TerminalFacts {
+    TerminalFacts {
+        title: text(title),
+        directory: text(PROJECT),
+        foreground: (!command.is_empty()).then(|| front("", command, false)),
+        agent: Some(AgentFacts {
+            names: argv(names),
+            resting_title: resting.map(str::to_string),
+        }),
+    }
+}
+
+fn task(title: &str, names: &[&str]) -> Option<String> {
+    reported_task(&agent_pane(title, names, &[], None), HOME)
+}
+
+fn task_after(title: &str, names: &[&str], resting: &str) -> Option<String> {
+    reported_task(&agent_pane(title, names, &[], Some(resting)), HOME)
+}
+
+fn task_running(title: &str, names: &[&str], command: &[&str]) -> Option<String> {
+    reported_task(&agent_pane(title, names, command, None), HOME)
 }
 
 #[test]
@@ -42,28 +79,39 @@ fn a_user_at_host_prompt_reads_its_folder() {
 fn a_user_at_host_prompt_on_another_machine_reads_that_machines_home() {
     assert_eq!(tab("drucial@omakase-xps:~/.config/zen-term"), "zen-term");
     assert_eq!(tab("root@server:~"), "root");
-    assert_eq!(
-        tab_title(Some("ada@xps:~"), Some("/home/ada"), "/Users/drew"),
-        "ada"
-    );
+    assert_eq!(tab_in("ada@xps:~", "/home/ada", "/Users/drew"), "ada");
 }
 
 #[test]
 fn a_user_at_host_prompt_at_this_machines_home_reads_its_folder() {
     let home = "/home/drew.white";
-    assert_eq!(
-        tab_title(Some("drew@desk:~"), Some(home), home),
-        "drew.white"
-    );
+    assert_eq!(tab_in("drew@desk:~", home, home), "drew.white");
+}
+
+#[test]
+fn a_prompt_behind_a_program_is_another_machines_whatever_folder_the_pane_left() {
+    let home = "/home/drew.white";
+    let behind = |front: Option<ForegroundFacts>| {
+        let facts = TerminalFacts {
+            title: text("deploy@box: ~"),
+            directory: text(home),
+            foreground: front,
+            agent: None,
+        };
+        live_tab_name(&FocusedPane::Terminal { facts }, home)
+    };
+    let ssh = front("ssh", &["ssh", "deploy@box"], false);
+    assert_eq!(behind(Some(ssh)), "deploy");
+    assert_eq!(behind(Some(front("zsh", &["-zsh"], true))), "drew.white");
+    let nested = front("bash", &["bash"], false);
+    assert_eq!(behind(Some(nested)), "drew.white");
+    assert_eq!(behind(None), "drew.white");
 }
 
 #[test]
 fn a_user_at_host_prompt_in_a_folder_with_a_space_reads_its_folder() {
     let spaced = "/home/drew/My Projects/app";
-    assert_eq!(
-        tab_title(Some("drew@devbox:~/My Projects/app"), Some(spaced), HOME),
-        "app"
-    );
+    assert_eq!(tab_in("drew@devbox:~/My Projects/app", spaced, HOME), "app");
     assert_eq!(
         tab("drew@devbox:~/bin/deploy staging"),
         "drew@devbox:~/bin/deploy staging"
@@ -125,16 +173,13 @@ fn a_command_line_that_starts_with_a_path_stays_whole() {
 #[test]
 fn a_folder_with_a_space_still_reads_as_its_folder() {
     let spaced = "/home/drew/My Projects/app";
-    assert_eq!(
-        tab_title(Some("~/My Projects/app"), Some(spaced), HOME),
-        "app"
-    );
+    assert_eq!(tab_in("~/My Projects/app", spaced, HOME), "app");
 }
 
 #[test]
 fn a_blank_name_never_blanks_the_tab() {
-    assert_eq!(tab_name(Some("notes"), "zen-term".into()), "notes");
-    assert_eq!(tab_name(Some("  "), "zen-term".into()), "zen-term");
+    assert_eq!(tab_name(text("notes"), "zen-term".into()), "notes");
+    assert_eq!(tab_name(text("  "), "zen-term".into()), "zen-term");
     assert_eq!(tab_name(None, "zen-term".into()), "zen-term");
 }
 
@@ -142,20 +187,23 @@ fn a_blank_name_never_blanks_the_tab() {
 fn a_page_with_no_title_still_has_a_name() {
     assert_eq!(page_title(""), "Page");
     assert_eq!(page_title("ZenTerm"), "ZenTerm");
-    let page = FocusedPane::Page { title: "" };
+    let page = FocusedPane::Page { title: "".into() };
     assert_eq!(live_tab_name(&page, HOME), "Page");
 }
 
 #[test]
 fn a_tab_with_no_title_reads_its_folder() {
     assert_eq!(tab(""), "zen-term");
-    assert_eq!(tab_title(None, None, HOME), "shell");
+    let nothing = FocusedPane::Terminal {
+        facts: TerminalFacts::default(),
+    };
+    assert_eq!(live_tab_name(&nothing, HOME), "shell");
 }
 
 #[test]
 fn a_path_title_names_its_folder_when_the_folder_holds_a_line_break() {
     assert_eq!(
-        tab_title(Some("/tmp/two parts"), Some("/tmp/two\u{2028}parts"), HOME),
+        tab_in("/tmp/two parts", "/tmp/two\u{2028}parts", HOME),
         "two parts"
     );
 }
@@ -172,41 +220,43 @@ fn abbreviating_home_keeps_a_sibling_and_an_unrelated_path() {
         "/home/drew2/proj"
     );
     assert_eq!(abbreviating_home("/tmp/scratch", HOME), "/tmp/scratch");
+    let remote = "/home/deploy";
+    assert_eq!(abbreviating_home("/home/deploy/app", remote), "~/app");
+    assert_eq!(abbreviating_home(PROJECT, remote), PROJECT);
 }
 
 #[test]
 fn the_home_folder_reads_by_its_own_name_and_the_root_by_none() {
     assert_eq!(folder_name(HOME, HOME).as_deref(), Some("drew"));
     assert_eq!(folder_name("/home/drew/", HOME).as_deref(), Some("drew"));
-    assert_eq!(folder_name_from_title("~", HOME), "drew");
-    assert_eq!(folder_name_from_title("~", "/home/deploy"), "deploy");
+    assert_eq!(
+        folder_name("/home/drew/dev/..", HOME).as_deref(),
+        Some("drew")
+    );
+    assert_eq!(tab_in("~", "/home/deploy/app", "/home/deploy"), "deploy");
     assert_eq!(folder_name("/", HOME), None);
 }
 
 #[test]
 fn a_workspace_reads_its_focused_terminals_folder_until_it_is_named() {
-    assert_eq!(
-        workspace_name(None, None, Some(PROJECT), HOME, HOME),
-        "zen-term"
-    );
-    assert_eq!(workspace_name(None, None, None, "/srv/api", HOME), "api");
-    assert_eq!(
-        workspace_name(None, None, Some(HOME), "/srv/api", HOME),
-        "drew"
-    );
-    assert_eq!(workspace_name(None, None, Some("/"), HOME, HOME), "/");
-    assert_eq!(
-        workspace_name(None, Some("backend"), Some(PROJECT), HOME, HOME),
-        "backend"
-    );
-    assert_eq!(
-        workspace_name(Some("mine"), Some("backend"), None, HOME, HOME),
-        "mine"
-    );
-    assert_eq!(
-        workspace_name(Some(" "), Some("backend"), None, HOME, HOME),
-        "backend"
-    );
+    let named = |pinned: Option<&str>, given: Option<&str>, pane_folder: Option<&str>, folder| {
+        let facts = WorkspaceFacts {
+            pinned: pinned.map(str::to_string),
+            given: given.map(str::to_string),
+            pane_folder: pane_folder.map(str::to_string),
+            folder: String::from(folder),
+        };
+        workspace_name(&facts, HOME)
+    };
+    assert_eq!(named(None, None, Some(PROJECT), HOME), "zen-term");
+    assert_eq!(named(None, None, None, "/srv/api"), "api");
+    assert_eq!(named(None, None, Some(HOME), "/srv/api"), "drew");
+    assert_eq!(named(None, None, Some("/"), HOME), "/");
+    assert_eq!(named(None, None, Some("//"), HOME), "/");
+    let backend = Some("backend");
+    assert_eq!(named(None, backend, Some(PROJECT), HOME), "backend");
+    assert_eq!(named(Some("mine"), backend, None, HOME), "mine");
+    assert_eq!(named(Some(" "), backend, None, HOME), "backend");
 }
 
 #[test]
@@ -278,19 +328,109 @@ fn a_shell_started_at_a_prompt_is_interactive_but_a_script_or_inline_code_is_not
 
 #[test]
 fn a_running_program_is_named_and_a_prompt_is_not() {
-    let nvim = argv(&["nvim", "main.rs"]);
-    let running = |argv: &[String], name, at_shell| {
-        running_program(&Foreground {
-            name,
-            argv,
-            at_shell,
-        })
+    let running = |name, words: &[&str], at_shell| running_program(&front(name, words, at_shell));
+    let nvim = &["nvim", "main.rs"];
+    assert_eq!(running("nvim", nvim, false).as_deref(), Some("nvim"));
+    assert_eq!(running("nvim", nvim, true), None);
+    assert_eq!(running("zsh", &["zsh"], false), None);
+    assert_eq!(running("zsh", &[], false), None);
+    assert_eq!(running("sudo", &[], false).as_deref(), Some("sudo"));
+    assert_eq!(running("", &[], false), None);
+}
+
+#[test]
+fn a_pane_reads_its_agent_then_its_program_then_the_shell() {
+    let program =
+        |agent: Option<&str>, foreground| pane_program(agent.map(str::to_string), foreground);
+    let gemini = || Some(front("node", &["node", "/usr/lib/gemini/index.js"], false));
+    assert_eq!(program(None, gemini()), "index.js");
+    assert_eq!(program(Some("gemini"), gemini()), "gemini");
+    assert_eq!(program(Some(""), gemini()), "index.js");
+    assert_eq!(
+        program(None, Some(front("sleep", &["sleep", "60"], false))),
+        "sleep"
+    );
+    assert_eq!(program(None, Some(front("zsh", &["-zsh"], true))), "zsh");
+    assert_eq!(program(None, Some(front("zsh", &[], true))), "shell");
+    assert_eq!(program(None, Some(front("", &[], false))), "program");
+    assert_eq!(program(None, None), "shell");
+}
+
+#[test]
+fn a_header_leads_with_the_given_name_and_shortens_its_machines_home() {
+    let header = |given: Option<&str>, folder: Option<&str>, home: Option<&str>| {
+        let [given, folder, home] = [given, folder, home].map(|fact| fact.map(str::to_string));
+        let shown = pane_header(given, "nvim".into(), folder, home);
+        (shown.name, shown.path)
     };
-    assert_eq!(running(&nvim, "nvim", false).as_deref(), Some("nvim"));
-    assert_eq!(running(&nvim, "nvim", true), None);
-    assert_eq!(running(&argv(&["zsh"]), "zsh", false), None);
-    assert_eq!(running(&[], "sudo", false).as_deref(), Some("sudo"));
-    assert_eq!(running(&[], "", false), None);
+    assert_eq!(
+        header(None, Some(PROJECT), Some(HOME)),
+        ("nvim".into(), text("~/dev/zen-term"))
+    );
+    assert_eq!(
+        header(Some("tests"), Some(HOME), Some(HOME)),
+        ("tests".into(), text("~"))
+    );
+    assert_eq!(header(Some(""), None, Some(HOME)), ("nvim".into(), None));
+    assert_eq!(
+        header(None, Some("/Users/d/web"), Some(HOME)).1,
+        text("/Users/d/web")
+    );
+    assert_eq!(header(None, Some("/"), None).1, text("/"));
+}
+
+#[test]
+fn a_mark_makes_a_symbol_another_character() {
+    assert_eq!(program_name("a/\u{301}b").as_deref(), Some("a/\u{301}b"));
+    assert_eq!(program_name("-\u{301}x").as_deref(), Some("-\u{301}x"));
+    assert_eq!(
+        command_name(&argv(&["python3", "a.\u{301}b"])).as_deref(),
+        Some("python3")
+    );
+    assert_eq!(
+        command_name(&argv(&["perl5\u{301}", "x.pl"])).as_deref(),
+        Some("x.pl")
+    );
+    assert_eq!(
+        command_name(&argv(&["bash", "-\u{301}c", "./x"])).as_deref(),
+        Some("bash")
+    );
+    assert_eq!(without_version("perl5\u{301}"), "perl");
+    assert_eq!(tab("/\u{301}dev"), "/\u{301}dev");
+    let marked = task("foo:\t\u{200d}x", &["foo"]);
+    assert_eq!(marked.as_deref(), Some("foo: \u{200d}x"));
+    assert_eq!(tab("✳ \u{301}x"), "✳ \u{301}x");
+}
+
+#[test]
+fn a_name_with_an_accent_in_two_scalars_is_one_word() {
+    let found = task("Fix login - cafe\u{301}bar", &["cafe\u{301}bar"]);
+    assert_eq!(found.as_deref(), Some("Fix login"));
+    assert_eq!(
+        task("cafe\u{301} bar: Fix login", &["cafe\u{301}-bar"]).as_deref(),
+        Some("Fix login")
+    );
+}
+
+#[test]
+fn a_task_cut_inside_an_emoji_is_not_the_resting_one() {
+    let found = task_after(
+        "⠸ - Thinking - Add 👩… - foo",
+        &["foo"],
+        "Add 👩\u{200d}💻 icon - foo",
+    );
+    assert_eq!(found.as_deref(), Some("Add 👩…"));
+}
+
+#[test]
+fn a_zero_width_space_at_either_end_is_no_part_of_a_name() {
+    assert_eq!(tab("\u{200b}✳ Fix login \u{200b}"), "Fix login");
+    assert_eq!(tab("~/dev/zen-term \u{200b}"), "zen-term");
+    assert_eq!(tab("\u{200b}"), "zen-term");
+    assert_eq!(
+        task("Fix login \u{200b} - foo", &["foo"]).as_deref(),
+        Some("Fix login")
+    );
 }
 
 #[test]
@@ -499,48 +639,30 @@ fn a_name_of_several_words_is_dropped_before_a_colon() {
 
 #[test]
 fn a_working_title_is_told_apart_by_its_spinner() {
-    assert!(is_working("⠸ - Thinking - Fix login - foo"));
-    assert!(!is_working("Fix login - foo"));
+    assert!(is_working_title("⠸ - Thinking - Fix login - foo"));
+    assert!(!is_working_title("Fix login - foo"));
 }
 
-fn terminal<'a>(title: &'a str, agent: Option<Agent<'a>>) -> FocusedPane<'a> {
-    FocusedPane::Terminal(TerminalFacts {
-        title: Some(title),
-        directory: Some(PROJECT),
-        foreground: None,
-        agent,
-    })
+fn terminal(title: &str, names: &[&str]) -> String {
+    let mut facts = agent_pane(title, names, &[], None);
+    facts.agent.take_if(|agent| agent.names.is_empty());
+    live_tab_name(&FocusedPane::Terminal { facts }, HOME)
 }
 
 #[test]
 fn a_tab_takes_its_agents_task_before_its_title() {
-    let agent = Agent {
-        name: "claude",
-        app: "claude",
-        resting: None,
-    };
-    let reported = terminal("✳ Fix login - claude", Some(agent));
-    assert_eq!(live_tab_name(&reported, HOME), "Fix login");
-    let unreported = terminal("✳ Fix login - claude", None);
-    assert_eq!(live_tab_name(&unreported, HOME), "Fix login - claude");
-    let idle = terminal("✳ claude", Some(agent));
-    assert_eq!(live_tab_name(&idle, HOME), "claude");
-    assert_eq!(live_tab_name(&terminal("", None), HOME), "zen-term");
+    let claude = &["claude", "claude"];
+    assert_eq!(terminal("✳ Fix login - claude", claude), "Fix login");
+    assert_eq!(terminal("✳ Fix login - claude", &[]), "Fix login - claude");
+    assert_eq!(terminal("✳ claude", claude), "claude");
+    assert_eq!(terminal("", &[]), "zen-term");
 }
 
 #[test]
 fn an_agents_task_wins_over_a_user_at_host_prompt() {
-    let agent = Agent {
-        name: "claude",
-        app: "claude",
-        resting: None,
-    };
-    let reported = terminal("✳ Fix login | drew@devbox:~/dev/zen-term", Some(agent));
-    assert_eq!(live_tab_name(&reported, HOME), "Fix login");
-    let idle = terminal("drew@devbox:~/dev/zen-term", Some(agent));
-    assert_eq!(live_tab_name(&idle, HOME), "zen-term");
-    assert_eq!(
-        task("drew@devbox:~/dev/zen-term - claude", &["claude"]),
-        None
-    );
+    let claude = &["claude"];
+    let prompt = "✳ Fix login | drew@devbox:~/dev/zen-term";
+    assert_eq!(terminal(prompt, claude), "Fix login");
+    assert_eq!(terminal("drew@devbox:~/dev/zen-term", claude), "zen-term");
+    assert_eq!(task("drew@devbox:~/dev/zen-term - claude", claude), None);
 }

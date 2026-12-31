@@ -97,7 +97,7 @@ struct TabBarRenderTests {
     }
 
     @Test func chipTooltip_namesThatTabsDirectoryWithCommandShortcut() {
-        let home = PathDisplay.homePath
+        let home = HomeFolder.path
         let dirs = [TabID(1): URL(fileURLWithPath: home + "/Dev/one"), TabID(10): URL(fileURLWithPath: "/tmp/ten")]
         let tabBar = mounted(directory: { dirs[$0] })
         tabBar.render([item(1, "one", index: 1, active: true), item(10, "ten", index: 10)])

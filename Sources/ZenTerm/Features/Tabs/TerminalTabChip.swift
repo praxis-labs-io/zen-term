@@ -78,7 +78,7 @@ final class TerminalTabChip: TabChip {
         tooltip.show(from: self)
     }
 
-    private var directoryLabel: String? { directory().map { PathDisplay.abbreviatingHome($0.path) } }
+    private var directoryLabel: String? { directory().map { HomeFolder.abbreviating($0.path) } }
 
     override func mouseDown(with event: NSEvent) {
         guard !takesSecondaryClick(event) else { return }

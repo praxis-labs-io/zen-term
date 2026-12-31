@@ -1,7 +1,7 @@
 import AppKit
-import ControlProtocol
 import TerminalKit
 import WorktreeKit
+import ZenTermCore
 
 // The chip a pane's program shows, in its brand's colors or the theme's; a palette group's, in its purpose tint.
 struct ProcessIcon: Equatable {
@@ -156,12 +156,12 @@ struct ProcessIcon: Equatable {
 
     static func forProgram(_ program: String?) -> ProcessIcon {
         guard let program = program?.lowercased(), !program.isEmpty else { return shell }
-        return byProgram[program] ?? byProgram[ProcessArguments.withoutVersion(program)] ?? shell
+        return byProgram[program] ?? byProgram[withoutVersion(program: program)] ?? shell
     }
 
     static func forCommand(_ arguments: [String]) -> ProcessIcon {
-        guard let program = arguments.first.flatMap(ProcessArguments.programName(from:)) else { return shell }
-        if let script = ProcessArguments.scriptName(in: arguments), let icon = byProgram[script.lowercased()] {
+        guard let program = arguments.first.flatMap(programName(argument:)) else { return shell }
+        if let script = scriptName(arguments: arguments), let icon = byProgram[script.lowercased()] {
             return icon
         }
         return forProgram(program)

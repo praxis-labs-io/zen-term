@@ -5,6 +5,10 @@ import LayoutKit
 import PageKit
 import PaneKit
 import TerminalKit
+import struct ZenTermCore.AgentFacts
+import enum ZenTermCore.FocusedPane
+import struct ZenTermCore.TerminalFacts
+import func ZenTermCore.liveTabName
 
 final class PaneCanvasController: NSObject {
     let canvasView = NSView()
@@ -100,8 +104,8 @@ final class PaneCanvasController: NSObject {
     // The token is nil once the pane has gone, which ends its drag.
     var onHeaderDrag: ((Int?, DragHandle.Phase, NSPoint) -> Void)?
 
-    var running: (SurfaceID, TerminalSurface) -> PaneIdentity.Running = { PaneIdentity.running(in: $1) }
-    var reportedTask: (SurfaceID, TerminalSurface) -> String? = { _, _ in nil }
+    var running: (SurfaceID, TerminalSurface) -> RunningProgram = { RunningProgram(in: $1) }
+    var reportedAgent: (SurfaceID) -> AgentFacts? = { _ in nil }
 
     var onSurfaceStartFailed: ((_ retry: @escaping () -> Void, _ close: @escaping () -> Void) -> Void)?
     var onRequestToast: ((ToastContent) -> Void)?
@@ -154,27 +158,16 @@ final class PaneCanvasController: NSObject {
         return NavRegistry.shared.isVim(token: token)
     }
 
-    var title: String {
-        if let page = registry.page(for: tree.focusedLeaf) { return PaneIdentity.pageTitle(page.title) }
-        let surface = registry.surface(for: tree.focusedLeaf)
-        if let surface, let id = surfaceIDByLeaf[tree.focusedLeaf], let task = reportedTask(id, surface) { return task }
-        return PaneIdentity.tabTitle(
-            title: surface?.title, directory: surface?.currentDirectory ?? cwdByLeaf[tree.focusedLeaf])
-    }
+    var title: String { liveTabName(focused: focusedPane, home: HomeFolder.path) }
 
-    // The OS's name for a program names one whose arguments its machine would not show (`sudo`).
-    static func runningProgram(in surface: TerminalSurface) -> String? {
-        guard let foreground = surface.foreground, !foreground.atShell else { return nil }
-        let arguments = foreground.argv
-        if !arguments.isEmpty {
-            if ProcessArguments.isInteractiveShell(arguments) { return nil }
-            if let name = ProcessArguments.commandName(from: arguments) { return name }
-        }
-        return jobName(fromCommand: foreground.name)
-    }
-
-    static func jobName(fromCommand command: String) -> String? {
-        command.isEmpty || ProcessArguments.isInteractiveShell([command]) ? nil : command
+    private var focusedPane: FocusedPane {
+        let leaf = tree.focusedLeaf
+        if let page = registry.page(for: leaf) { return .page(title: page.title) }
+        let surface = registry.surface(for: leaf)
+        return .terminal(
+            facts: TerminalFacts(
+                title: surface?.title, directory: surface?.currentDirectory ?? cwdByLeaf[leaf],
+                foreground: surface?.foreground, agent: surfaceIDByLeaf[leaf].flatMap(reportedAgent)))
     }
 
     init(
@@ -464,8 +457,8 @@ final class PaneCanvasController: NSObject {
     }
 
     private func headerContent(of id: PaneID, _ surface: TerminalSurface) -> PaneHeader.Content {
-        let program = surfaceIDByLeaf[id].map { running($0, surface) } ?? PaneIdentity.running(in: surface)
-        return PaneIdentity.header(
+        let program = surfaceIDByLeaf[id].map { running($0, surface) } ?? RunningProgram(in: surface)
+        return PaneHeader.Content(
             named: recordByLeaf[id]?.name, running: program, directory: surface.currentDirectory ?? cwdByLeaf[id])
     }
 

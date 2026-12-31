@@ -5,7 +5,7 @@ final class DirectoryValidation {
     private var generation = 0
     private let isDirectory: @Sendable (URL) -> Bool
 
-    init(isDirectory: @escaping @Sendable (URL) -> Bool = PathDisplay.isDirectory) {
+    init(isDirectory: @escaping @Sendable (URL) -> Bool = DirectoryValidation.isDirectory) {
         self.isDirectory = isDirectory
     }
 
@@ -29,6 +29,12 @@ final class DirectoryValidation {
         generation += 1
         pending?.cancel()
         pending = nil
+    }
+
+    nonisolated static func isDirectory(_ url: URL) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+            && isDirectory.boolValue
     }
 
     isolated deinit { pending?.cancel() }

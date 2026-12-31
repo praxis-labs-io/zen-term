@@ -1,37 +1,57 @@
-// A program's name and role from its argv, as the Mac's `ProcessArguments` reads them.
+// A program's name and role from its argv, whichever machine it runs on.
+
+use super::pieces;
+use crate::characters::{clusters, find, lowercased, starts_with};
 
 /// The program an argv entry names: its last path part, without the `-` a login shell's argv[0] starts with.
+#[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn program_name(argument: &str) -> Option<String> {
-    let last = argument
-        .split('/')
-        .rfind(|part| !part.is_empty())
+    let last = pieces(argument, |cluster| cluster == "/")
+        .last()
         .unwrap_or("");
-    let name = last.strip_prefix('-').unwrap_or(last);
+    let name = if starts_with(last, "-") {
+        &last[1..]
+    } else {
+        last
+    };
     (!name.is_empty()).then(|| name.to_string())
 }
 
-/// The script an interpreter runs, else the program `arguments` start.
-pub fn command_name(arguments: &[String]) -> Option<String> {
+/// The script an interpreter runs, which is the first argument that is not a flag. `None` for any other program.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn script_name(arguments: &[String]) -> Option<String> {
     match invocation(arguments) {
         Invocation::Script(name) => Some(name),
-        _ => arguments.first().and_then(|first| program_name(first)),
+        _ => None,
     }
 }
 
+/// The script an interpreter runs, else the program `arguments` start.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn command_name(arguments: &[String]) -> Option<String> {
+    script_name(arguments).or_else(|| program_name(arguments.first()?))
+}
+
 /// Whether `arguments` start a shell at a prompt: a prompt too, not a job.
+#[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn is_interactive_shell(arguments: &[String]) -> bool {
     let Some(program) = arguments.first().and_then(|first| program_name(first)) else {
         return false;
     };
-    SHELLS.contains(&without_version(&program.to_lowercase()).as_str())
+    SHELLS.contains(&without_version(&lowercased(&program)).as_str())
         && invocation(arguments) == Invocation::Interactive
 }
 
 /// `program` without a version suffix: `python3.12` runs as `python`.
+#[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn without_version(program: &str) -> String {
-    program
-        .trim_end_matches(|c: char| c.is_numeric() || c == '.')
-        .to_string()
+    let is_version =
+        |cluster: &str| cluster == "." || cluster.chars().next().is_some_and(char::is_numeric);
+    let end = clusters(program)
+        .filter(|(_, cluster)| !is_version(cluster))
+        .last()
+        .map_or(0, |(at, cluster)| at + cluster.len());
+    program[..end].to_string()
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -47,12 +67,12 @@ const SHELLS: [&str; 8] = ["bash", "sh", "zsh", "dash", "fish", "ksh", "tcsh", "
 const INTERPRETERS: [&str; 4] = ["python", "node", "ruby", "perl"];
 const LONG_INLINE_CODE_FLAGS: [&str; 3] = ["--eval", "--print", "--command"];
 
-fn inline_code_letters(interpreter: &str) -> &'static [char] {
+fn inline_code_letters(interpreter: &str) -> &'static [&'static str] {
     match interpreter {
-        "bash" | "sh" | "zsh" | "dash" | "fish" | "ksh" | "tcsh" | "csh" | "python" => &['c'],
-        "perl" => &['e', 'E'],
-        "ruby" => &['e'],
-        "node" => &['e', 'p'],
+        "bash" | "sh" | "zsh" | "dash" | "fish" | "ksh" | "tcsh" | "csh" | "python" => &["c"],
+        "perl" => &["e", "E"],
+        "ruby" => &["e"],
+        "node" => &["e", "p"],
         _ => &[],
     }
 }
@@ -74,7 +94,7 @@ fn invocation(arguments: &[String]) -> Invocation {
     let Some(program) = arguments.first().and_then(|first| program_name(first)) else {
         return Invocation::NotAnInterpreter;
     };
-    let interpreter = without_version(&program.to_lowercase());
+    let interpreter = without_version(&lowercased(&program));
     let interpreter = interpreter.as_str();
     if !SHELLS.contains(&interpreter) && !INTERPRETERS.contains(&interpreter) {
         return Invocation::NotAnInterpreter;
@@ -98,22 +118,22 @@ fn invocation(arguments: &[String]) -> Invocation {
         if argument == "--" {
             continue;
         }
-        if argument.starts_with("--") {
-            let flag = argument.split('=').next().unwrap_or_default();
+        if starts_with(argument, "--") {
+            let flag = &argument[..find(argument, "=").unwrap_or(argument.len())];
             if LONG_INLINE_CODE_FLAGS.contains(&flag) {
                 return Invocation::InlineCode;
             }
             skips_value = takes_value.contains(&argument.as_str());
             continue;
         }
-        if argument.starts_with('-') && argument.chars().count() > 1 {
-            if argument[1..].chars().any(|c| code_letters.contains(&c)) {
+        if starts_with(argument, "-") && argument.len() > 1 {
+            if clusters(&argument[1..]).any(|(_, cluster)| code_letters.contains(&cluster)) {
                 return Invocation::InlineCode;
             }
             skips_value = takes_value.contains(&argument.as_str());
             continue;
         }
-        if !(argument.contains('/') || argument.contains('.')) {
+        if !clusters(argument).any(|(_, cluster)| matches!(cluster, "/" | ".")) {
             return Invocation::Unknown;
         }
         return program_name(argument).map_or(Invocation::Unknown, Invocation::Script);

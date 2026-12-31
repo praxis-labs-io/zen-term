@@ -13,24 +13,24 @@ struct RunningProgramTests {
         let surface = RecordingSurface()
         surface.foreground = .job("sleep", "30")
 
-        #expect(PaneCanvasController.runningProgram(in: surface) == "sleep")
+        #expect(surface.programInFront == "sleep")
     }
 
     @Test func theTerminalsOwnShellReadsAsNoProgram() {
         let surface = RecordingSurface()
         surface.foreground = .shell
 
-        #expect(PaneCanvasController.runningProgram(in: surface) == nil)
+        #expect(surface.programInFront == nil)
     }
 
     @Test func aProgramWhoseArgumentsAreHidden_readsAsItsName() {
         let surface = RecordingSurface()
         surface.foreground = ForegroundProgram(pid: 99_999, name: "sudo")
 
-        #expect(PaneCanvasController.runningProgram(in: surface) == "sudo")
+        #expect(surface.programInFront == "sudo")
     }
 
     @Test func noForegroundReadsAsNoProgram() {
-        #expect(PaneCanvasController.runningProgram(in: RecordingSurface()) == nil)
+        #expect(RecordingSurface().programInFront == nil)
     }
 }

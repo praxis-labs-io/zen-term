@@ -1,3 +1,5 @@
+internal import ZenTermCore
+
 /// Every window, its workspaces in sidebar order, their tabs in tab order, and each tab's panes, then drawers, then float panes.
 /// With no app, one window with no `id` or `key` holds every machine's workspaces, and no workspace or tab is `active`.
 public struct ListResult: ControlPayload, Equatable {
@@ -227,7 +229,7 @@ public struct ListResult: ControlPayload, Equatable {
 
         /// The foreground process `pid`, named for its argv[0], else its OS name `name`. Nil when both are empty.
         public static func named(pid: Int32, name: String, argv: [String]) -> Process? {
-            let program = argv.first.flatMap(ProcessArguments.programName(from:)) ?? name
+            let program = argv.first.flatMap(programName(argument:)) ?? name
             return program.isEmpty ? nil : Process(pid: pid, program: program)
         }
     }

@@ -64,7 +64,7 @@ final class PaneHeaderControlsTests {
         surface.delegate?.surface(surface, cwdDidChange: folder)
 
         #expect(
-            drawer.header?.pathForTesting == PathDisplay.abbreviatingHome(folder.path), "without waiting for a poll")
+            drawer.header?.pathForTesting == HomeFolder.abbreviating(folder.path), "without waiting for a poll")
     }
 
     @Test func aDrawersFocusModeButton_asksForFocusModeOnTheDrawer_whichStaysLit() throws {

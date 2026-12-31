@@ -136,7 +136,7 @@ final class ClaudeSetupToastsTests {
         claudeStarted()
 
         await waitUntil("the setup offer") { toast(titled: Self.offerTitle) != nil }
-        let folder = PathDisplay.abbreviatingHome(root.path)
+        let folder = HomeFolder.abbreviating(root.path)
         #expect(toastTexts.contains(AgentSetupToasts.setupPrompt(for: .claude, in: folder).message), "\(toastTexts)")
     }
 }
