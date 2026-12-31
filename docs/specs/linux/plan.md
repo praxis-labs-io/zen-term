@@ -119,7 +119,7 @@ Tracked under project **Linux client** (`P-ZEN-112`) in three dependency-ordered
 
 Phase 1 moved splits, tabs, layout merge and the control protocol. The core boundaries above also give `zenterm-core` workspace order, focus rules, attention state and page rules, and no phase scheduled them. During Phase 2, Linux wrote its own copies of several, and the core's theme, config and keymap code was adopted by Linux only (**verified** on `19f498fb`).
 
-**Order.** The Linux app becomes usable day to day first, on its own copies where it needs them. This phase replaces those copies, and it comes before Phase 3, so web page rules are never written twice. This is a deliberate exception to rule 1 of "Keeping both apps in step", and it ends when this phase starts. Until then, a new Linux rule goes in `zenterm-core` when it can, and never in GTK code.
+**Order.** The Linux app becomes usable day to day first, on its own copies where it needs them. This phase replaces those copies. Each page rule moves here before the Linux page that needs it, so web page rules are never written twice. This is a deliberate exception to rule 1 of "Keeping both apps in step", and it ends when this phase starts. Until then, a new Linux rule goes in `zenterm-core` when it can, and never in GTK code.
 
 **Each slice ends with both apps on the core.**
 
@@ -140,7 +140,12 @@ The tickets are in Linear under the **ZenTermCore** milestone of project **Linux
    - `zen` commands: `ZEN-1609`, `ZEN-1620`, `ZEN-1619`, `ZEN-1627`.
    - Tool floats: `ZEN-1647`.
    - Layout, last because a mistake there can lose tabs and panes: `ZEN-1608`, `ZEN-1610`, `ZEN-1628`, `ZEN-1622`, `ZEN-1621`.
-4. **Move the page rules** (`ZEN-1614`, `ZEN-1633`), then start Phase 3.
+4. **Web panes run beside steps 2 and 3, on a second track.** Linux has no page code to replace, so its pages wait only for the page rules, and the page rules wait for no other slice:
+   1. `ZEN-1614` moves the page address rules into the core.
+   2. `ZEN-1654` shows a website or a `localhost` page in a Linux pane.
+   3. `ZEN-1655` shows local files and agent pages.
+   4. `ZEN-1633` moves the page menu, link and download name rules into the core, then `ZEN-1656` adds the menu, downloads and find on Linux.
+   5. `ZEN-1657` opens pages from other machines.
 
 **Until this phase ends, Linux gets no new rules of its own.** A new rule goes in `zenterm-core`. A rule the Mac already has is ported from the Mac's Swift. `core/ownership.json` names each rule's ticket, core module and old copies, and `bin/check-rule-ownership` holds it: each ticket sets its row to `moved` when its copies are gone.
 
@@ -150,7 +155,7 @@ The tickets are in Linear under the **ZenTermCore** milestone of project **Linux
 
 ### Phase 3: Web panes and desktop integration
 
-Reach beta readiness by matching ZenTerm's page workflows on Linux.
+Reach beta readiness by matching ZenTerm's page workflows on Linux. The first web panes start during Phase 2.5, in the order given there. The rest of this phase comes after it.
 
 - `webkit6-rs` implementation of `PageKit` behavior: `PageAddress`, served local folders over `zen-server`, remote loopback SSH forwards, isolated website data stores per machine and agent, `window.zen.send` bridge, Markdown and Mermaid rendering, theme CSS variable injection, downloads, context menus, and engine-tagged session history.
 - Desktop adapters: Keep Awake via `systemd-inhibit` or D-Bus idle inhibit, `xdg-open` and file-manager reveal for `ProgramLinkPolicy`, Wayland and X11 clipboard and primary selection, and pane snapshots.
