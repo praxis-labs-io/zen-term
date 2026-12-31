@@ -325,7 +325,13 @@ impl SplitView {
         self.arrange(page);
         self.root.queue_allocate();
     }
-    pub fn update(&mut self, ui: &Rc<Window>, page: &Page, headers: bool) -> Result<(), String> {
+    pub fn update(
+        &mut self,
+        ui: &Rc<Window>,
+        page: &Page,
+        headers: bool,
+        workspace: &str,
+    ) -> Result<(), String> {
         self.arrange(page);
         let (w, h) = self.layout.borrow().minimum();
         self.root.set_size_request(w as i32, h as i32);
@@ -345,7 +351,7 @@ impl SplitView {
                     e.insert(view)
                 }
             };
-            view.update(page, headers);
+            view.update(page, headers, workspace);
         }
         let mut splits = vec![];
         collect(&page.tree.root, &mut splits);

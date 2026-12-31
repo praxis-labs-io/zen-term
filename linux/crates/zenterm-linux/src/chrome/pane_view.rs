@@ -364,7 +364,12 @@ impl PaneView {
             self.path.set_text(path)
         }
     }
-    pub fn update(&self, page: &Page, headers: bool) {
+    pub fn update(&self, page: &Page, headers: bool, workspace: &str) {
+        if let Content::Page(shown, header) = &self.content
+            && header.set_workspace(workspace)
+        {
+            header.refresh(shown, Some(&self.name), &self.path)
+        }
         let slot = page.slot(self.id);
         let float = page.is_float(self.id);
         let carded = page.in_float_slot(self.id);

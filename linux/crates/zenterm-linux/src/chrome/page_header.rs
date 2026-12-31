@@ -9,7 +9,7 @@ use super::{
 use gtk4::{gdk, glib, prelude::*};
 use std::{
     cell::{Cell, RefCell},
-    rc::{Rc, Weak},
+    rc::Rc,
 };
 use zenterm_core::pages::{AddressBadge, AddressGlyph, AddressLabel, file_label, site_label};
 
@@ -22,8 +22,7 @@ pub struct PageHeader {
     pill: gtk4::Box,
     layout: RefCell<Option<PageHeaderLayout>>,
     editing: Cell<bool>,
-    ui: Weak<Window>,
-    id: i64,
+    workspace: RefCell<Option<String>>,
 }
 
 impl PageHeader {
@@ -85,8 +84,7 @@ impl PageHeader {
             pill,
             layout: RefCell::default(),
             editing: Cell::new(false),
-            ui: Rc::downgrade(ui),
-            id,
+            workspace: RefCell::default(),
         });
         shown.listen(ui, id, page, path);
         shown
@@ -164,11 +162,7 @@ impl PageHeader {
         self.back.set_visible(page.can_go_back());
         let url = page.url();
         let file = url.as_deref().and_then(local_file);
-        let workspace = self.ui.upgrade().and_then(|ui| {
-            let shell = ui.shell.borrow();
-            let (space, _) = shell.place_of(self.id)?;
-            Some(shell.spaces[space].workspace.folder.clone())
-        });
+        let workspace = self.workspace.borrow().clone();
         let label = match &file {
             Some(file) => file_label(file, workspace, &glib::home_dir().to_string_lossy()),
             None => url.as_deref().map(address_label).unwrap_or_default(),
@@ -203,6 +197,13 @@ impl PageHeader {
         let badge = label.badge.map(|badge| AddressBadge::word(&badge));
         self.badge.set_text(badge.as_deref().unwrap_or_default());
         self.badge.set_visible(badge.is_some());
+    }
+
+    /// Names files under `folder`, the folder of the workspace that holds the page, by their place in it. Answers
+    /// whether the folder changed.
+    pub fn set_workspace(&self, folder: &str) -> bool {
+        let old = self.workspace.replace(Some(folder.to_string()));
+        old.as_deref() != Some(folder)
     }
 
     fn listen(

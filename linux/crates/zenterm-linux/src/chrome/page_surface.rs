@@ -79,11 +79,42 @@ pub struct PageSurface {
     drawing: Cell<bool>,
     themed: Cell<bool>,
     waiters: RefCell<Vec<Waiter>>,
-    changed: RefCell<Option<Box<dyn Fn()>>>,
+    changed: Rc<Changes>,
     served: Served,
     bridge: PageBridge,
     renderers: Renderers,
     folder: Option<String>,
+}
+
+// WebKit reports a change inside the call that made it, which may hold the window's shell, so the page's listener hears
+// it on the main loop's next turn, once for every change before then.
+#[derive(Default)]
+struct Changes {
+    listener: RefCell<Option<Rc<dyn Fn()>>>,
+    pending: Cell<bool>,
+}
+
+impl Changes {
+    fn listen(&self, listener: impl Fn() + 'static) {
+        self.listener.replace(Some(Rc::new(listener)));
+    }
+
+    fn tell(self: &Rc<Self>) {
+        if self.pending.replace(true) {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        glib::MainContext::ref_thread_default().spawn_local(async move {
+            let Some(changes) = weak.upgrade() else {
+                return;
+            };
+            changes.pending.set(false);
+            let listener = changes.listener.borrow().clone();
+            if let Some(listener) = listener {
+                listener()
+            }
+        });
+    }
 }
 
 impl PageSurface {
@@ -161,7 +192,7 @@ impl PageSurface {
             drawing: Cell::default(),
             themed: Cell::new(true),
             waiters: RefCell::default(),
-            changed: RefCell::default(),
+            changed: Rc::default(),
             served,
             bridge: PageBridge::default(),
             renderers: Renderers::default(),
@@ -175,7 +206,7 @@ impl PageSurface {
 
     /// Calls `changed` each time the page's address, title, history or failure changes.
     pub fn on_change(&self, changed: impl Fn() + 'static) {
-        self.changed.replace(Some(Box::new(changed)));
+        self.changed.listen(changed)
     }
 
     /// The page's messages, console and visits.
@@ -552,9 +583,7 @@ impl PageSurface {
     }
 
     fn changed(&self) {
-        if let Some(changed) = self.changed.borrow().as_ref() {
-            changed()
-        }
+        self.changed.tell()
     }
 
     fn clear_failure(&self) {
@@ -1049,3 +1078,7 @@ fn a_video_address_webkit_plays_itself_is_no_failed_load() {
         Reading::Kind(PageFailureKind::CannotConnect)
     ));
 }
+
+#[cfg(test)]
+#[path = "page_surface_tests.rs"]
+mod tests;

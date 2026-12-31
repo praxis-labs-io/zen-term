@@ -30,13 +30,18 @@ pub fn shown(id: i64) -> Option<Rc<PageSurface>> {
     SHOWN.with_borrow(|shown| shown.get(&id)?.upgrade())
 }
 
-/// The tabs of `shell` that hold a page `zen` waits on, which load before they show.
-pub fn awaited(shell: &Shell) -> Vec<(i64, &Page)> {
+/// The tabs of `shell` that hold a page `zen` waits on, which load before they show, with their workspace folder.
+pub fn awaited(shell: &Shell) -> Vec<(i64, &Page, &str)> {
     AWAITED.with_borrow(|awaited| {
-        let pages = shell.spaces.iter().flat_map(|space| space.pages.iter());
+        let pages = shell.spaces.iter().flat_map(|space| {
+            let folder = space.workspace.folder.as_str();
+            space
+                .pages
+                .iter()
+                .map(move |(tab, page)| (*tab, page, folder))
+        });
         pages
-            .filter(|(_, page)| page.terminals.keys().any(|id| awaited.contains_key(id)))
-            .map(|(tab, page)| (*tab, page))
+            .filter(|(_, page, _)| page.terminals.keys().any(|id| awaited.contains_key(id)))
             .collect()
     })
 }
@@ -181,9 +186,7 @@ pub fn keep_address(ui: &Rc<Window>, id: i64, page: &PageSurface) {
     let Some(address) = page.url().filter(|address| !address.starts_with("about:")) else {
         return;
     };
-    let Ok(mut shell) = ui.shell.try_borrow_mut() else {
-        return;
-    };
+    let mut shell = ui.shell.borrow_mut();
     if keep(&mut shell, id, &address) {
         ui.host.layout_changed(&shell)
     }
