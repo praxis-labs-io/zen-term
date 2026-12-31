@@ -1359,7 +1359,7 @@ final class TabController: NSObject {
         header.onDrag = { [weak self] in self?.dragDrawer(edge, $0, at: $1) }
         PaneMenu.attach(to: header) { [weak self, weak surface] header in
             PaneMenu.groups(
-                of: header, lead: [PaneMenu.copyPath(surface?.currentDirectory)],
+                of: header, lead: [PaneMenu.copyPath(of: surface)],
                 movePane: { [weak self] in self?.moveDrawerPane(at: edge) })
         }
         let panel = PanelHostView(

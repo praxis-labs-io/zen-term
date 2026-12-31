@@ -1,5 +1,7 @@
 import AppKit
 import PageKit
+import TerminalKit
+import ZenTermCore
 
 // The right-click menu of a pane's header, and the items the terminal's own menu shares with it. An item runs the
 // header's control, so it shows only while its button would and acts on that header's pane.
@@ -58,8 +60,10 @@ enum PaneMenu {
         Self.page(offering: page?.actions ?? []) { [weak page] in page?.perform($0) }
     }
 
-    static func copyPath(_ folder: URL?) -> [RowMenu.Item] {
-        guard let folder else { return [] }
+    // A pane keeps its last local folder behind `ssh`, which is not the folder its header shows.
+    static func copyPath(of surface: TerminalSurface?, openedIn opened: URL? = nil) -> [RowMenu.Item] {
+        if let foreground = surface?.foreground, isSsh(foreground: ForegroundFacts(foreground)) { return [] }
+        guard let folder = surface?.currentDirectory ?? opened else { return [] }
         return [RowMenu.Item(title: "Copy Path", shortcut: nil) { copy(folder.path) }]
     }
 

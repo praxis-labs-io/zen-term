@@ -172,10 +172,15 @@ pub fn running_program(foreground: &ForegroundFacts) -> Option<String> {
     (!name.is_empty() && !is_interactive_shell(std::slice::from_ref(name))).then(|| name.clone())
 }
 
+/// Whether a foreground runs `ssh`, behind which a pane's folder is still its last local one. False at a prompt.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn is_ssh(foreground: &ForegroundFacts) -> bool {
+    running_program(foreground).as_deref() == Some("ssh")
+}
+
 // A pane keeps its last local folder behind `ssh`, so nothing but the title says where it is there.
 fn header_folder(facts: &TerminalFacts, home: Option<String>) -> Option<String> {
-    let program = facts.foreground.as_ref().and_then(running_program);
-    if program.as_deref() == Some("ssh") {
+    if facts.foreground.as_ref().is_some_and(is_ssh) {
         let title = facts.title.as_deref().unwrap_or_default();
         let (user, folder) = prompt_folder(trimmed(title));
         return (user.is_some() && is_path(title, None, "")).then(|| folder.to_string());
