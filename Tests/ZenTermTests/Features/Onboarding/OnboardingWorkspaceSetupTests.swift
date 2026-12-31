@@ -10,6 +10,14 @@ struct OnboardingWorkspaceSetupTests {
     private typealias Row = OnboardingWorkspaceList.Row
     private typealias Address = OnboardingWorkspaceList.Address
 
+    @Test func folderValidationReturnsToMainBeforeOpeningTabs() async {
+        let access = OnboardingWorkspaceSetup.Access()
+        let onMain = await withCheckedContinuation { continuation in
+            access.validate([]) { _ in continuation.resume(returning: Thread.isMainThread) }
+        }
+        #expect(onMain)
+    }
+
     @Test func choicesKeepOrderAndUnchosenRowsCannotBeRemoved() {
         let a = URL(fileURLWithPath: "/test/a")
         let b = URL(fileURLWithPath: "/test/b")

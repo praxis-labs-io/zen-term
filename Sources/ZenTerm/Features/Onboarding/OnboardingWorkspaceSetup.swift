@@ -10,7 +10,7 @@ final class OnboardingWorkspaceSetup {
         var load: (@escaping ([Workspace]) -> Void) -> Void = { $0([]) }
         var loadRemote: (@escaping ([Row]) -> Void) -> Void = { $0([]) }
         var validate: ([URL], @escaping (Set<URL>) -> Void) -> Void = { folders, done in
-            Task { done(await Self.existingFolders(folders)) }
+            Task { @MainActor in done(await Self.existingFolders(folders)) }
         }
         var commit: ([URL], Set<URL>, [Workspace]) -> Bool = { _, _, _ in true }
         var start: (Launch, [URL], Set<URL>, [Workspace]) -> Bool = { _, _, _, _ in false }

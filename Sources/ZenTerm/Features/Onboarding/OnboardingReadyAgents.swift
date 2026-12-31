@@ -78,7 +78,7 @@ final class OnboardingReadyAgents {
 
     static func probe(_ done: @escaping (ProbeResult) -> Void) {
         let shell = ShellMachine.thisMac.shellArgv
-        Task { done(await installed(in: shell)) }
+        Task { @MainActor in done(await installed(in: shell)) }
     }
 
     @concurrent

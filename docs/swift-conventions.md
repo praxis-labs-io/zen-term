@@ -344,6 +344,10 @@ compiled in another file.** Mark the method `final` to keep it out of the class'
 how CPU and blocking work leaves main (`LayoutRecorder.encoded`, `ServerConnection.document`).
 Lint rejects `Task.detached`.
 
+**A task inside a stored closure can lack the main actor.** A closure in a property initializer
+can start a task with no actor even in a main-actor target. If it awaits `@concurrent` work and
+calls back into AppKit, use `Task { @MainActor in ... }` so the callback runs on main.
+
 **A deinit that reads main-actor state is `isolated deinit`.** On a main-actor class it compiles at
 the macOS 15.0 floor. From 15.4 the runtime runs it on main. Before 15.4 it runs inline when the last
 release is on the main thread, and in a main-actor task otherwise.
