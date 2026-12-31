@@ -14,8 +14,6 @@ final class AgentOptInRow: SettingsFocusRow {
         self.optIn = optIn
         super.init(Content(title: agent.displayName + (agent == .agy ? " (beta)" : "")))
         toggle.setAccessibilityElement(false)
-        setAccessibilityRole(.checkBox)
-        setAccessibilitySubrole(.switch)
         spinner.isSpinning = true
         onChoose = { [weak self] in self?.flip() }
         heightAnchor.constraint(greaterThanOrEqualToConstant: ChromeMetrics.StepCards.row).isActive = true
@@ -37,19 +35,27 @@ final class AgentOptInRow: SettingsFocusRow {
 
     func update() {
         let isConnecting = optIn.isConnecting(agent)
-        let isOn = optIn.isSelected(agent)
-        toggle.setOn(isOn, animated: window != nil)
+        toggle.setOn(optIn.isSelected(agent), animated: window != nil)
         toggle.isEnabled = !optIn.isApplying
         showWarning()
-        render(content(), accessories: isConnecting ? [spinner] : optIn.canSelect(agent) ? [toggle] : [])
-        setAccessibilityLabel("Connect \(title)")
-        setAccessibilityEnabled(canChoose)
-        setAccessibilityValue(isOn || optIn.status(of: agent) == .existing(.current))
+        render(currentContent(), accessories: isConnecting ? [spinner] : optIn.canSelect(agent) ? [toggle] : [])
+        describeForAccessibility()
         window?.invalidateCursorRects(for: self)
     }
 
+    // A row that shows no switch speaks as text, or VoiceOver reads a setup that has a state as a switch that is off.
+    private func describeForAccessibility() {
+        let isSwitch = optIn.canSelect(agent)
+        setAccessibilityRole(isSwitch ? .checkBox : .staticText)
+        setAccessibilitySubrole(isSwitch ? .switch : nil)
+        setAccessibilityLabel(
+            isSwitch ? "Connect \(title)" : [title, content.note].compactMap(\.self).joined(separator: ", "))
+        setAccessibilityValue(isSwitch ? toggle.isOn : nil)
+        setAccessibilityEnabled(canChoose || !isSwitch)
+        setAccessibilityHelp(warning ?? content.subtitle)
+    }
+
     private func showWarning() {
-        setAccessibilityHelp(warning)
         guard let warning else {
             message.clear()
             footnote = nil
@@ -73,10 +79,10 @@ final class AgentOptInRow: SettingsFocusRow {
     }
 
     // A warning takes the second line's place, and as many lines as it needs.
-    private func content() -> Content {
+    private func currentContent() -> Content {
         var content = Content(title: title, leading: .process(ProcessIcon.forAgent(agent.displayName)))
         if case .existing(let found) = optIn.status(of: agent) {
-            content.note = found == .edited ? "Edited" : "Connected"
+            content.note = Self.word(for: found)
             content.subtitle = Self.detail(for: agent, found)
         } else {
             content.subtitle = Self.adds(agent)
@@ -91,6 +97,17 @@ final class AgentOptInRow: SettingsFocusRow {
         case .claude: "Adds skills and hooks"
         case .pi: "Adds an extension"
         case .agy: "Adds a plugin"
+        }
+    }
+
+    private static func word(for found: AgentSetupState) -> String {
+        switch found {
+        case .current: "Connected"
+        case .outdated: "Needs Update"
+        case .edited: "Edited"
+        case .newer: "Newer Version"
+        case .conflict: "Conflict"
+        case .notInstalled: "Not Connected"
         }
     }
 
