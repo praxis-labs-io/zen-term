@@ -383,6 +383,7 @@ impl PageSurface {
                 self.view.grab_focus();
             }
             self.cover.set_visible(false);
+            self.view.set_opacity(1.0);
             self.changed();
         }
     }
@@ -460,6 +461,7 @@ impl PageSurface {
         self.title.set_text(&copy.title);
         show_message(&self.message, &copy.message);
         self.cover.set_visible(true);
+        self.view.set_opacity(0.0);
         self.failure.replace(Some(Failure {
             load: failed,
             error,
