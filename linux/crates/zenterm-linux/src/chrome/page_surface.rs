@@ -40,14 +40,27 @@ pub struct PageLoad {
 
 type Waiter = Box<dyn FnOnce(PageLoad)>;
 
+struct Failure {
+    load: FailedLoad,
+    error: String,
+    covers_committed: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Commits {
+    ever: bool,
+    this_load: bool,
+}
+
 pub struct PageSurface {
     pub root: gtk4::Overlay,
     view: webkit6::WebView,
     cover: gtk4::Box,
     title: gtk4::Label,
     message: gtk4::Label,
-    failure: RefCell<Option<(FailedLoad, String)>>,
+    failure: RefCell<Option<Failure>>,
     status: Cell<Option<i64>>,
+    committed: Cell<Commits>,
     awaiting: Cell<bool>,
     waiters: RefCell<Vec<Waiter>>,
     changed: RefCell<Option<Box<dyn Fn()>>>,
@@ -112,6 +125,7 @@ impl PageSurface {
             message,
             failure: RefCell::default(),
             status: Cell::default(),
+            committed: Cell::default(),
             awaiting: Cell::default(),
             waiters: RefCell::default(),
             changed: RefCell::default(),
@@ -136,7 +150,9 @@ impl PageSurface {
     /// The address that failed while a failure shows, else the one shown.
     pub fn url(&self) -> Option<String> {
         let failed = self.failure.borrow();
-        let failed = failed.as_ref().and_then(|(load, _)| load.address.as_ref());
+        let failed = failed
+            .as_ref()
+            .and_then(|failure| failure.load.address.as_ref());
         failed.map(|address| address.address.clone()).or_else(|| {
             self.view
                 .uri()
@@ -145,15 +161,24 @@ impl PageSurface {
         })
     }
 
+    /// The page's title, none while a failure covers it, as the Mac's `PageShown.covered(by:)`.
     pub fn title(&self) -> String {
+        if self.failure.borrow().is_some() {
+            return String::new();
+        }
         self.view.title().map(String::from).unwrap_or_default()
     }
 
     pub fn can_go_back(&self) -> bool {
-        self.view.can_go_back()
+        self.covers_committed() || self.view.can_go_back()
     }
 
+    /// Goes back a page. Back from a load that failed before it committed uncovers the page beneath, as on the Mac.
     pub fn back(&self) -> bool {
+        if self.covers_committed() {
+            self.clear_failure();
+            return true;
+        }
         let can = self.view.can_go_back();
         if can {
             self.awaiting.set(true);
@@ -177,7 +202,7 @@ impl PageSurface {
             .failure
             .borrow()
             .as_ref()
-            .and_then(|(failed, _)| failed.address.clone())
+            .and_then(|failure| failure.load.address.clone())
         {
             Some(failed) => self.view.load_uri(&failed.address),
             None => self.view.reload(),
@@ -185,17 +210,27 @@ impl PageSurface {
     }
 
     /// Loads the address a person or agent typed, as `TypedAddress` reads it. A file is not shown here yet.
-    pub fn load(&self, typed: &str) -> Result<(), String> {
+    pub fn load(self: &Rc<Self>, typed: &str) -> Result<(), String> {
         let address = typed_address(typed)?;
         self.load_address(&address);
         Ok(())
     }
 
-    /// Loads an address that was saved, as the layout holds it.
-    pub fn load_address(&self, address: &str) {
+    /// Loads an address that was saved, as the layout holds it. A file, which a Mac may have saved, says it is not
+    /// shown here yet.
+    pub fn load_address(self: &Rc<Self>, address: &str) {
         self.clear_failure();
+        if is_file(address) {
+            let error = format!("ZenTerm for Linux does not show files yet, such as {address}.");
+            return self.fail(address, None, error);
+        }
         self.awaiting.set(true);
         self.view.load_uri(address)
+    }
+
+    /// Shows `error` over the page in place of loading `address`, which stays the page's address.
+    pub fn refuse(self: &Rc<Self>, address: &str, error: String) {
+        self.fail(address, Some(PageFailureKind::Other), error)
     }
 
     pub fn copy(&self) {
@@ -244,7 +279,7 @@ impl PageSurface {
                 .failure
                 .borrow()
                 .as_ref()
-                .map(|(_, error)| error.clone()),
+                .map(|failure| failure.error.clone()),
         }
     }
 
@@ -265,6 +300,9 @@ impl PageSurface {
             None::<&gio::Cancellable>,
             move |read| {
                 let Some(page) = weak.upgrade() else { return };
+                if page.awaiting.get() {
+                    return;
+                }
                 let mut load = page.load_state();
                 let read = read.ok().map(|title| title.to_str());
                 if let Some(title) = DisplayName::shown(read.as_deref()) {
@@ -273,6 +311,26 @@ impl PageSurface {
                 page.answer(load)
             },
         );
+    }
+
+    // A load another one replaced still cancels and finishes, so a page settles only once WebKit is idle.
+    fn settle_when_idle(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        glib::idle_add_local_once(move || {
+            if let Some(page) = weak.upgrade()
+                && page.awaiting.get()
+                && !page.view.is_loading()
+            {
+                page.settle()
+            }
+        });
+    }
+
+    fn covers_committed(&self) -> bool {
+        self.failure
+            .borrow()
+            .as_ref()
+            .is_some_and(|failure| failure.covers_committed)
     }
 
     fn answer(&self, load: PageLoad) {
@@ -305,7 +363,12 @@ impl PageSurface {
         self.title.set_text(&copy.title);
         self.message.set_text(&copy.message);
         self.cover.set_visible(true);
-        self.failure.replace(Some((failed, error)));
+        let commits = self.committed.get();
+        self.failure.replace(Some(Failure {
+            load: failed,
+            error,
+            covers_committed: commits.ever && !commits.this_load,
+        }));
         self.settle();
         self.changed();
     }
@@ -320,7 +383,19 @@ impl PageSurface {
                 }
             }
         };
-        self.view.connect_uri_notify(on(Self::changed));
+        let weak = Rc::downgrade(self);
+        self.view.connect_uri_notify(move |_| {
+            if let Some(page) = weak.upgrade() {
+                page.settle_when_idle();
+                page.changed()
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.view.connect_is_loading_notify(move |_| {
+            if let Some(page) = weak.upgrade() {
+                page.settle_when_idle()
+            }
+        });
         self.view.connect_title_notify(on(Self::changed));
         let weak = Rc::downgrade(self);
         self.view.connect_load_changed(move |view, event| {
@@ -328,14 +403,24 @@ impl PageSurface {
             match event {
                 webkit6::LoadEvent::Started => {
                     page.status.set(None);
+                    page.committed.set(Commits {
+                        this_load: false,
+                        ..page.committed.get()
+                    });
                     page.clear_failure();
                 }
                 webkit6::LoadEvent::Committed => {
+                    page.committed.set(Commits {
+                        ever: true,
+                        this_load: true,
+                    });
                     let response = view.main_resource().and_then(|r| r.response());
                     page.status
                         .set(response.map(|r| i64::from(r.status_code())));
                 }
-                webkit6::LoadEvent::Finished if page.failure.borrow().is_none() => page.settle(),
+                webkit6::LoadEvent::Finished if page.failure.borrow().is_none() => {
+                    page.settle_when_idle()
+                }
                 _ => {}
             }
             page.changed()
@@ -346,7 +431,7 @@ impl PageSurface {
                 return true;
             };
             match failure_kind(error) {
-                Reading::Ignored => page.settle(),
+                Reading::Ignored => page.settle_when_idle(),
                 Reading::Kind(kind) => page.fail(address, Some(kind), error.message().to_string()),
             }
             true

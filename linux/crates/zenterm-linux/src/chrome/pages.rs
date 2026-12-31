@@ -40,6 +40,10 @@ pub fn awaited(shell: &Shell) -> Vec<(i64, &Page)> {
     })
 }
 
+/// Why a page in another machine's workspace does not load here.
+pub const LOCAL_ONLY: &str =
+    "ZenTerm for Linux shows a page only in this machine's workspaces yet.";
+
 /// Sends pane `id`'s first load to `done` once it settles, as soon as its page is made.
 pub fn await_first_load(id: i64, done: Sender<PageLoad>) {
     match shown(id) {
@@ -106,7 +110,7 @@ pub fn mount(ui: &Rc<Window>, id: i64, terminal: &Terminal) -> Rc<PageSurface> {
         shown.retain(|_, page| page.strong_count() > 0);
         shown.insert(id, Rc::downgrade(&page))
     });
-    let wanted = stored.and_then(|page| page.token).or(terminal.pane);
+    let wanted = claimed_token(terminal);
     let token = ui
         .host
         .claim_page_token(wanted, held_tokens(&ui.shell.borrow(), id));
@@ -116,13 +120,30 @@ pub fn mount(ui: &Rc<Window>, id: i64, terminal: &Terminal) -> Rc<PageSurface> {
             keep_token(&ui, id, token)
         }
     });
+    let remote = ui.shell.borrow().spaces.iter().any(|space| {
+        space.machine.is_some()
+            && space
+                .pages
+                .values()
+                .any(|page| page.terminals.contains_key(&id))
+    });
     if let Some(address) = stored.map(|page| &page.url).filter(|url| !url.is_empty()) {
-        page.load_address(address)
+        match remote {
+            true => page.refuse(address, LOCAL_ONLY.to_string()),
+            false => page.load_address(address),
+        }
     }
     for done in AWAITED.with_borrow_mut(|awaited| awaited.remove(&id).unwrap_or_default()) {
         page.when_settled(move |load| _ = done.send(load))
     }
     page
+}
+
+// The token a pane already holds wins over the one its page saved, which `claim_unshown` may have found taken.
+fn claimed_token(terminal: &Terminal) -> Option<i64> {
+    terminal
+        .pane
+        .or_else(|| terminal.page.as_ref().and_then(|page| page.token))
 }
 
 /// Keeps the address pane `id` shows in the layout, so a relaunch loads it again.
@@ -243,6 +264,16 @@ pub fn run(ui: &Rc<Window>, cmd: C) {
         C::NewPageDown => Some(Direction::Down),
         _ => None,
     };
+    if side.is_some() && ui.shown_tool().is_some() {
+        return;
+    }
+    if ui.shell.borrow().space().machine.is_some() {
+        return ui.notifier.notify(&super::notify::Notice {
+            pane: None,
+            summary: "Can't Open a Page".to_string(),
+            body: LOCAL_ONLY.to_string(),
+        });
+    }
     let rect = ui.rect();
     let mut shell = ui.shell.borrow_mut();
     let token = ui.host.claim_page_token(None, held_tokens(&shell, -1));
@@ -342,6 +373,16 @@ mod tests {
         assert_eq!(shell.page().terminals[&id].pane, None);
         claim_unshown(&mut shell, &super::super::pane_view::Preview);
         assert_eq!(shell.page().terminals[&id].pane, Some(12));
+    }
+
+    #[test]
+    fn a_page_shown_after_its_saved_token_was_taken_keeps_the_token_it_was_given() {
+        let mut shell = mac_shell();
+        let id = page_pane(&shell);
+        let terminal = shell.page_mut().terminals.get_mut(&id).unwrap();
+        assert_eq!(claimed_token(terminal), Some(12));
+        terminal.pane = Some(20);
+        assert_eq!(claimed_token(terminal), Some(20));
     }
 
     #[test]
