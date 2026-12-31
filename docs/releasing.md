@@ -107,7 +107,9 @@ now serves a hand-off appcast pointing here. **Never delete that repo** (the old
 `zen-term-web`'s `scripts/sync-docs.mjs` pulls the config references and the
 shipped third-party notices from `praxis-labs-io/zen-term`, and the release notes from
 this repo's Releases API. Run
-`pnpm sync-docs` on a branch there after a release, then commit and merge.
+`pnpm sync-docs` on a branch there after a release. For a major or minor release, also update
+the release banner, which the sync does not touch: follow "After a ZenTerm release" in that
+repo's `AGENTS.md`. Then commit and merge.
 
 **It reads published state, so ordering is the whole trap.** Run it before
 `bin/release` has published and it syncs the previous version, succeeds, and commits
