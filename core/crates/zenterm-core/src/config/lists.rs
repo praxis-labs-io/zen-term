@@ -30,6 +30,7 @@ pub(super) fn toolbar_buttons(value: &str) -> (HashSet<ToolbarButton>, Vec<Strin
 
 /// The commands a `favorite-commands` value names, once each in file order. `composed` is `value` in Unicode's
 /// composed form: two spellings of one float's id are one favorite, kept as first written.
+#[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn favorite_commands(value: &str, composed: &str) -> Vec<KeyAction> {
     favorites(value, composed).0
 }

@@ -3,6 +3,7 @@
 use crate::tool_float::{DEFAULT_FRACTION, FloatDrop, FloatFieldProblem, FractionField};
 
 /// What was wrong with a line. A line with a problem never stops the rest of the file.
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, PartialEq)]
 pub enum ConfigProblem {
     /// The setting keeps the value it had.
@@ -35,6 +36,7 @@ pub enum ConfigProblem {
     },
 }
 
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConfigDiagnostic {
     /// The setting the line names, `keybind` or `float`.
@@ -43,6 +45,7 @@ pub struct ConfigDiagnostic {
 }
 
 /// A problem in words. `headline` and `message` say it alone, `title` and `detail` say it in a list.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProblemWords {
     pub title: String,
@@ -51,7 +54,9 @@ pub struct ProblemWords {
     pub detail: String,
 }
 
+#[cfg_attr(feature = "ffi", uniffi::export)]
 impl ConfigDiagnostic {
+    /// This problem as both apps show it.
     pub fn words(&self) -> ProblemWords {
         let key = &self.key;
         match &self.problem {

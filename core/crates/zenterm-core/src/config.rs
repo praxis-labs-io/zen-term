@@ -31,6 +31,7 @@ pub use read::{
 
 /// The settings a config file sets, each holding its default until a valid line replaces it. The Linux app does not
 /// use every one yet: `parse_config` leaves those at their default and says nothing about their lines.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq)]
 pub struct GeneralConfig {
     pub theme_name: Option<String>,
@@ -164,6 +165,12 @@ impl GeneralConfig {
         let refused = RefusedChords::default();
         assemble_keymap(Platform::Linux, &floats, &self.keybinds, &refused)
     }
+}
+
+/// `GeneralConfig::defaults`.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn default_config(platform: Platform) -> GeneralConfig {
+    GeneralConfig::defaults(platform)
 }
 
 // 14pt on the Mac's 72 dpi. Ghostty sets Linux type at 96 dpi, so the same height is 10.5pt.

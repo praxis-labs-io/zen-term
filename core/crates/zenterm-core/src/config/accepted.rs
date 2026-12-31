@@ -3,6 +3,7 @@
 use crate::theme::AccentSlot;
 
 /// The numbers a setting takes. One outside is moved to the nearer end.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ConfigRange {
     pub min: f64,
@@ -25,6 +26,7 @@ const RANGES: [(&str, f64, f64); 12] = [
 ];
 
 /// The range of the numeric setting `key`; None for any other key.
+#[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn config_range(key: &str) -> Option<ConfigRange> {
     RANGES
         .iter()
@@ -33,7 +35,7 @@ pub fn config_range(key: &str) -> Option<ConfigRange> {
 }
 
 /// A setting that takes one of a few words, in the order Settings lists them.
-pub(super) trait Words: Copy + 'static {
+pub(super) trait Words: Copy + PartialEq + 'static {
     const WORDS: &'static [(&'static str, Self)];
 
     fn named(word: &str) -> Option<Self> {
@@ -43,11 +45,19 @@ pub(super) trait Words: Copy + 'static {
             .map(|(_, value)| *value)
     }
 
+    fn word(self) -> &'static str {
+        Self::WORDS
+            .iter()
+            .find(|(_, value)| *value == self)
+            .map_or("", |(name, _)| name)
+    }
+
     fn names() -> Vec<&'static str> {
         Self::WORDS.iter().map(|(name, _)| *name).collect()
     }
 }
 
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CursorStyle {
     Block,
@@ -63,6 +73,7 @@ impl Words for CursorStyle {
     ];
 }
 
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TabBarPosition {
     Bottom,
@@ -74,6 +85,7 @@ impl Words for TabBarPosition {
 }
 
 /// How a process chip paints when its program has no brand colors.
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum IconStyle {
     Solid,
@@ -90,6 +102,7 @@ impl Words for IconStyle {
 }
 
 /// Whether the chrome animates: `System` follows the desktop's setting.
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ReduceMotion {
     System,
@@ -106,6 +119,7 @@ impl Words for ReduceMotion {
 }
 
 /// Whether a notice shows, and whether it leaves on its own.
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ToastDismissal {
     Off,
@@ -122,6 +136,7 @@ impl Words for ToastDismissal {
 }
 
 /// A button `hide-toolbar-buttons` can hide.
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ToolbarButton {
     NewTab,
@@ -145,10 +160,31 @@ impl Words for ToolbarButton {
     ];
 }
 
+macro_rules! export_tokens {
+    ($($setting:ident),*) => {$(
+        #[cfg_attr(feature = "ffi", uniffi::export)]
+        impl $setting {
+            /// The word a config line names this with.
+            pub fn token(&self) -> String {
+                self.word().to_string()
+            }
+        }
+    )*};
+}
+export_tokens!(
+    CursorStyle,
+    TabBarPosition,
+    IconStyle,
+    ReduceMotion,
+    ToastDismissal,
+    ToolbarButton
+);
+
 const BATTERY_STOPS: [Option<u8>; 4] = [None, Some(5), Some(10), Some(20)];
 const NEVER: &str = "never";
 
 /// The battery percentages `keep-awake-battery-stop` takes, in the order Settings lists them. None is `never`.
+#[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn keep_awake_battery_stops() -> Vec<Option<u8>> {
     BATTERY_STOPS.to_vec()
 }

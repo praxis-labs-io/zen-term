@@ -9,6 +9,7 @@ use crate::theme::AccentSlot;
 use crate::tool_float::{FloatLine, FloatPlace, KeyedFloat, display_order};
 
 /// An action ZenTerm dropped from `keybind` lines when a tool float replaced it.
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RetiredAction {
     ToggleLazygit,
@@ -16,6 +17,7 @@ pub enum RetiredAction {
 }
 
 /// A `keybind` line that binds a retired action, with the chord it wrote, if any.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RetiredKeybind {
     pub action: RetiredAction,
@@ -23,6 +25,7 @@ pub struct RetiredKeybind {
 }
 
 /// A parsed config and what it reported, in the order an app shows it.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParsedConfig {
     pub config: GeneralConfig,
@@ -55,6 +58,7 @@ pub fn configured_shell(text: &str) -> ConfiguredShell {
 /// Reads a config over the app's defaults. An unknown key is skipped and a bad value keeps the one before it.
 /// `composed` is `text` in Unicode's composed form, for an app that compares text by it; None compares as written.
 /// `home` is the folder a float's `dir:~` names.
+#[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn parse_config(
     text: &str,
     composed: Option<String>,

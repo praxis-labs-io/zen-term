@@ -130,6 +130,7 @@ pub const DEFAULT_FRACTION: f64 = 0.85;
 pub const FRACTION_RANGE: (f64, f64) = (0.2, 1.0);
 
 /// A float an app can bind: its line and its `key:` as that app's chord.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq)]
 pub struct KeyedFloat {
     pub float: ConfigFloat,

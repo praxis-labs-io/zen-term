@@ -165,6 +165,47 @@ fn hexadecimal(text: &str) -> Option<f64> {
     Some(if negative { -value } else { value })
 }
 
+/// A config line cut where its `#` comment starts.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigLine {
+    pub text: String,
+    pub comment: Option<String>,
+}
+
+/// Cuts `line` at its comment. The two parts joined are the line.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn config_line(line: &str) -> ConfigLine {
+    let start = comment_start(line);
+    ConfigLine {
+        text: strip_comment(line).to_string(),
+        comment: start.map(|start| line[start..].to_string()),
+    }
+}
+
+/// A `key = value` line's key and value, trimmed, with its comment cut.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigEntry {
+    pub key: String,
+    pub value: String,
+}
+
+/// Reads a `key = value` line; None for a blank line, a comment or one with no `=`.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn config_entry(line: &str) -> Option<ConfigEntry> {
+    entry(line).map(|(key, value)| ConfigEntry {
+        key: key.to_string(),
+        value: value.to_string(),
+    })
+}
+
+/// `value` without one pair of surrounding quotes.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn config_unquoted(value: &str) -> String {
+    unquote(value).to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
