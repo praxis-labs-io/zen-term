@@ -68,6 +68,11 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
         updatePlayback()
     }
 
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout = true
+    }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let tracking { removeTrackingArea(tracking) }
