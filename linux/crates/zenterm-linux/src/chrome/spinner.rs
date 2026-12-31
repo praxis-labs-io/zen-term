@@ -57,13 +57,18 @@ pub fn spinner(look: Rc<Cell<Look>>) -> gtk4::DrawingArea {
     area
 }
 
-/// Redraws every spinner on screen and starts or stops the shared clock, after the look or desktop motion changed.
+/// Redraws every spinner on screen and starts or stops the shared clock, after the look changed.
 pub fn refresh() {
     CLOCK.with(|clock| clock.borrow_mut().refresh())
 }
 
 thread_local! {
-    static CLOCK: RefCell<Steps<Timer, Face>> = RefCell::new(Steps::new(Timer(None)));
+    static CLOCK: RefCell<Steps<Timer, Face>> = {
+        if let Some(settings) = gtk4::Settings::default() {
+            settings.connect_gtk_enable_animations_notify(|_| refresh());
+        }
+        RefCell::new(Steps::new(Timer(None)))
+    };
 }
 
 // The Mac's `Spinner.clock`: one timer steps every spinner together, and runs only while one on screen moves. GTK
