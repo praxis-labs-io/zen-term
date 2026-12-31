@@ -113,10 +113,10 @@ fn hold_appearance(theme: &ChromeTheme) {
     }
 }
 
-/// Whether the window asks the compositor to blur the desktop behind it: the shell is see-through and the running GTK
-/// can ask.
-pub fn requests_blur(config: &GeneralConfig, gtk_can_ask: bool) -> bool {
-    config.backdrop_alpha < 1.0 && gtk_can_ask
+/// Whether the window asks the compositor to blur the desktop behind it: the shell is see-through and both GTK and the
+/// compositor can blur.
+pub fn requests_blur(config: &GeneralConfig, blur_available: bool) -> bool {
+    config.backdrop_alpha < 1.0 && blur_available
 }
 
 pub fn stylesheet(
@@ -510,7 +510,7 @@ fn a_float_card_fills_at_full_alpha_since_gtk_cannot_blur_the_panes_under_it() {
 }
 
 #[test]
-fn only_a_translucent_shell_on_a_gtk_that_can_ask_requests_blur() {
+fn only_a_translucent_shell_where_blur_is_available_requests_it() {
     let at = |backdrop_alpha| GeneralConfig {
         backdrop_alpha,
         ..GeneralConfig::defaults(Platform::Linux)
