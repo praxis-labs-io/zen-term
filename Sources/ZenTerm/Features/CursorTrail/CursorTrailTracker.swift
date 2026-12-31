@@ -17,11 +17,10 @@ final class CursorTrailTracker {
         trail = CursorTrailView(frame: content.bounds)
         trail.autoresizingMask = [.width, .height]
         content.addSubview(trail)
-        window.onFocusChange = { [weak self] in self?.focusChanged() }
     }
 
     // Focus can pass through several responders in one turn, and a card just mounted has no layout until its end.
-    private func focusChanged() {
+    func focusChanged() {
         guard !hasPendingFocus else { return }
         hasPendingFocus = true
         DispatchQueue.main.async { [weak self] in

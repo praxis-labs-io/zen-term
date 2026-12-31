@@ -142,14 +142,21 @@ final class HostWindow: NSWindow {
     }
 
     var onPress: (() -> Void)?
-    var onFocusChange: (() -> Void)?
+    private var cursorTrail: CursorTrailTracker?
     let paneFlights = PaneFlights()
     private var paneFlightInput = PaneFlightInput()
 
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         let took = super.makeFirstResponder(responder)
-        if took { onFocusChange?() }
+        if took { cursorTrail?.focusChanged() }
         return took
+    }
+
+    // The trail goes over the container and under the cards mounted after it.
+    func mount(_ container: NSView) {
+        guard let contentView else { fatalError("HostWindow has no content view") }
+        contentView.addSubview(container)
+        if CursorTrailTracker.isEnabled { cursorTrail = CursorTrailTracker(window: self, content: contentView) }
     }
 
     override func sendEvent(_ event: NSEvent) {

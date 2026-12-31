@@ -622,7 +622,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
             return true
         case GHOSTTY_ACTION_COMMAND_FINISHED:
             delegate?.surface(
-                self, commandDidFinish: Self.commandResult(action.action.command_finished))
+                self, commandDidFinish: TerminalCommandResult(action.action.command_finished))
             return true
         case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
             let code = Self.certainExitCode(action.action.child_exited.exit_code)
@@ -670,7 +670,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
                     resized: bar.resized))
             return true
         case GHOSTTY_ACTION_CURSOR_MOVED:
-            hostView.cursorDrawn(action.action.cursor_moved)
+            hostView.canvas.cursorDrawn(action.action.cursor_moved)
             return true
         case GHOSTTY_ACTION_START_SEARCH:
             let needle = action.action.start_search.needle.map { String(cString: $0) } ?? ""
@@ -701,12 +701,6 @@ final class GhosttySurface: NSObject, TerminalSurface {
     // libxev reports a signal death as status 0, and on macOS every exit arrives as 0, so only nonzero is certain.
     static func certainExitCode(_ status: UInt32) -> Int32? {
         status == 0 ? nil : Int32(truncatingIfNeeded: status)
-    }
-
-    static func commandResult(_ finished: ghostty_action_command_finished_s) -> TerminalCommandResult {
-        TerminalCommandResult(
-            exitCode: finished.exit_code < 0 ? nil : Int(finished.exit_code),
-            duration: TimeInterval(finished.duration) / 1_000_000_000)
     }
 
     // Deferred scheme sync: this runs inside libghostty's mailbox drain, and an inline push would reorder colors.

@@ -40,28 +40,7 @@ final class GhosttyHostView: NSView {
     }
 
     // Each output can move the cursor below a pane shorter than the grid it draws.
-    func layoutCanvas() {
-        let frame = placement.canvasFrame
-        guard canvas.frame != frame else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        canvas.frame = frame
-        CATransaction.commit()
-    }
-
-    // In pixels from the drawing's top left, as the renderer reports it.
-    private(set) var cursorPixels: (rect: CGRect, color: TerminalColor)?
-    var onCursorMove: (() -> Void)?
-
-    func cursorDrawn(_ cursor: ghostty_action_cursor_moved_s) {
-        cursorPixels = (
-            CGRect(
-                x: CGFloat(cursor.x), y: CGFloat(cursor.y), width: CGFloat(cursor.width),
-                height: CGFloat(cursor.height)),
-            TerminalColor(red: cursor.r, green: cursor.g, blue: cursor.b)
-        )
-        onCursorMove?()
-    }
+    func layoutCanvas() { canvas.place(at: placement.canvasFrame) }
 
     var visibility: SurfaceVisibility?
     var surfacePtr: ghostty_surface_t?
@@ -508,7 +487,7 @@ final class GhosttyHostView: NSView {
         if isControlClick { return pressRight(event, holding: 0) }
         pressPointer(0, event)
         owner?.reportFocusWanted()
-        let point = canvasPoint(event.locationInWindow)
+        let point = canvas.point(event.locationInWindow)
         guard let surfacePtr, !linkPointer.press(event, at: point, buttonsDown: pressedMouseButtons()) else { return }
         GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT, event.ghosttyMods)
     }
@@ -517,8 +496,8 @@ final class GhosttyHostView: NSView {
         if isControlClick { return releaseRight(event, holding: 0) }
         pointerGate.release(0)
         guard let surfacePtr else { return }
-        let (point, overPane) = (canvasPoint(event.locationInWindow), pointerIsOverThisPane(at: event.locationInWindow))
-        if !linkPointer.release(event, at: point, overPane: overPane) {
+        let (point, isOver) = (canvas.point(event.locationInWindow), pointerIsOverThisPane(at: event.locationInWindow))
+        if !linkPointer.release(event, at: point, overPane: isOver) {
             GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, event.ghosttyMods)
         }
         settleSkippedExit(event)
@@ -534,7 +513,7 @@ final class GhosttyHostView: NSView {
         guard let surfacePtr else { return super.rightMouseDown(with: event) }
         guard !GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT, event.ghosttyMods)
         else { return }
-        let link = linkPointer.link(at: canvasPoint(event.locationInWindow), restoring: event.ghosttyMods)
+        let link = linkPointer.link(at: canvas.point(event.locationInWindow), restoring: event.ghosttyMods)
         owner?.reportMenuWanted(at: event.locationInWindow, link: link)
     }
 
@@ -603,7 +582,7 @@ final class GhosttyHostView: NSView {
     private func apply(_ push: PointerReportGate.Push?, at locationInWindow: NSPoint, mods: ghostty_input_mods_e) {
         switch push {
         case .report:
-            let pos = canvasPoint(locationInWindow)
+            let pos = canvas.point(locationInWindow)
             pushMousePos(x: pos.x, y: pos.y, mods: mods)
         case .retire: pushMousePos(x: -1, y: -1, mods: mods)
         case nil: break
@@ -619,11 +598,6 @@ final class GhosttyHostView: NSView {
         ghostty_surface_mouse_pos(surfacePtr, x, y, mods)
     }
 
-    private func canvasPoint(_ locationInWindow: NSPoint) -> CGPoint {
-        let pos = canvas.convert(locationInWindow, from: nil)
-        return CGPoint(x: pos.x, y: canvas.bounds.height - pos.y)
-    }
-
     override func resetCursorRects() { addCursorRect(bounds, cursor: desiredCursor) }
 
     func applyMouseShape(_ shape: ghostty_action_mouse_shape_e) {
@@ -634,9 +608,7 @@ final class GhosttyHostView: NSView {
     }
 
     // `setHiddenUntilMouseMoves` cannot strand a hidden cursor the way an unbalanced `hide()` can.
-    func setCursorVisible(_ visible: Bool) {
-        NSCursor.setHiddenUntilMouseMoves(!visible)
-    }
+    func setCursorVisible(_ visible: Bool) { NSCursor.setHiddenUntilMouseMoves(!visible) }
 
     // Sets only the precision bit: ghostty ignores momentum phase, and macOS's decaying deltas give the coast.
     override func scrollWheel(with event: NSEvent) {
