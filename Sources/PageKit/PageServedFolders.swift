@@ -1,4 +1,5 @@
 import Foundation
+import ZenTermCore
 
 // The folders a page loads files from, each with the URL that serves it, and the holds the page keeps on them.
 @MainActor
@@ -178,30 +179,26 @@ final class PageServedFolders {
     }
 
     private static func folder(of file: URL) -> URL {
-        let file = URL(fileURLWithPath: file.path, isDirectory: file.hasDirectoryPath)
-        return file.hasDirectoryPath ? file : file.deletingLastPathComponent()
+        let path = file.path(percentEncoded: false)
+        return URL(fileURLWithPath: servedFolderOf(path: path, isFolder: file.hasDirectoryPath), isDirectory: true)
     }
 
     private static func servingFolder(of file: URL, among folders: Dictionary<URL, URL>.Keys) -> URL? {
-        folders.filter { file.pathComponents.starts(with: $0.pathComponents) }
-            .max { $0.pathComponents.count < $1.pathComponents.count }
+        let paths = Dictionary(folders.map { ($0.path(percentEncoded: false), $0) }) { first, _ in first }
+        return ZenTermCore.servingFolder(path: file.path(percentEncoded: false), folders: Array(paths.keys))
+            .flatMap { paths[$0] }
     }
 
     nonisolated static func servedURL(of file: URL, in folder: URL, at base: URL) -> URL {
-        let served = file.pathComponents.dropFirst(folder.pathComponents.count).reduce(base) { url, component in
-            url.appending(component: component)
-        }
-        return served.withPlace(of: file)
+        let address = servedAddress(
+            path: file.path(percentEncoded: false), folder: folder.path(percentEncoded: false),
+            base: base.absoluteString, query: file.query(percentEncoded: true),
+            fragment: file.fragment(percentEncoded: true))
+        return URL(string: address) ?? base
     }
 
     nonisolated static func file(at url: URL, under base: URL, in folder: URL) -> URL? {
-        let shown = url.absoluteString
-        guard shown.hasPrefix(base.absoluteString) else { return nil }
-        let rest = shown.dropFirst(base.absoluteString.count).prefix { $0 != "?" && $0 != "#" }
-        guard let path = String(rest).removingPercentEncoding, !path.hasPrefix("/"), !path.contains("\0")
-        else { return nil }
-        let components = path.split(separator: "/")
-        guard components.allSatisfy({ $0 != "." && $0 != ".." }) else { return nil }
-        return components.reduce(folder) { $0.appending(component: String($1)) }
+        servedFile(address: url.absoluteString, base: base.absoluteString, folder: folder.path(percentEncoded: false))
+            .map { URL(filePath: $0, directoryHint: .inferFromPath) }
     }
 }

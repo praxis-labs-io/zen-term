@@ -1,4 +1,5 @@
 import WebKit
+import ZenTermCore
 
 /// Numbers and colors a text file a page shows, in a content world of its own so the page's scripts never see it. The
 /// host supplies the highlighter, the renderer and its stylesheet, which reads the theme's `--zen-*` variables.
@@ -22,37 +23,14 @@ public struct PageCode: Sendable {
     }
 
     // Whether the file at `url` may be sent as text, so a page of HTML, Markdown or a table carries no second renderer.
-    static func mayShow(_ url: URL) -> Bool {
-        !url.hasDirectoryPath && !["html", "htm"].contains(url.pathExtension.lowercased()) && !PageMarkdown.names(url)
-            && !PageTable.names(url)
-    }
+    static func mayShow(_ url: URL) -> Bool { pageMayShowCode(path: url.path(percentEncoded: false)) }
 
     static let world = WKContentWorld.world(name: "code")
 
-    static let marker = "zenCodeSetup"
-
-    // In characters. Past the first a file takes no colors, and past the second no numbers.
-    static let maxColored = 500_000
-    static let maxNumbered = 2_000_000
-
-    static let showsCode = """
-        ['text/plain', 'text/css', 'text/javascript', 'application/json'].includes(document.contentType)
-            && !(\(PageMarkdown.rendersDocument))
-        """
-
     var userScript: WKUserScript {
-        let setup: [String: Any] = [
-            "stylesheet": stylesheet, "maxColored": Self.maxColored, "maxNumbered": Self.maxNumbered,
-        ]
-        let json = (try? JSONSerialization.data(withJSONObject: setup)).flatMap { String(data: $0, encoding: .utf8) }
-        let source = """
-            if (\(Self.showsCode)) {
-            globalThis.\(Self.marker) = \(json ?? "null");
-            globalThis.Prism = { manual: true, disableWorkerMessageHandler: true };
-            \(highlighter)
-            \(renderer)
-            }
-            """
-        return WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.world)
+        let files = PageRendererFiles(parser: nil, highlighter: highlighter, renderer: renderer, stylesheet: stylesheet)
+        return WKUserScript(
+            source: pageRendererScript(renderer: .code, files: files), injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true, in: Self.world)
     }
 }

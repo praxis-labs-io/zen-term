@@ -8,7 +8,7 @@ use super::{
 use gtk4::glib;
 use std::{
     cell::RefCell,
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     rc::{Rc, Weak},
     sync::mpsc::Sender,
 };
@@ -16,6 +16,7 @@ use zenterm_core::{
     commands::CommandId as C,
     keymap::KeyAction as Action,
     layout::{self, Pane, Record, Terminal},
+    pages::{PageDeliveryRefusal, page_theme_variables},
     panes::{Direction, PaneFloor, SplitAxis},
 };
 
@@ -29,13 +30,18 @@ pub fn shown(id: i64) -> Option<Rc<PageSurface>> {
     SHOWN.with_borrow(|shown| shown.get(&id)?.upgrade())
 }
 
-/// The tabs of `shell` that hold a page `zen` waits on, which load before they show.
-pub fn awaited(shell: &Shell) -> Vec<(i64, &Page)> {
+/// The tabs of `shell` that hold a page `zen` waits on, which load before they show, with their workspace folder.
+pub fn awaited(shell: &Shell) -> Vec<(i64, &Page, &str)> {
     AWAITED.with_borrow(|awaited| {
-        let pages = shell.spaces.iter().flat_map(|space| space.pages.iter());
+        let pages = shell.spaces.iter().flat_map(|space| {
+            let folder = space.workspace.folder.as_str();
+            space
+                .pages
+                .iter()
+                .map(move |(tab, page)| (*tab, page, folder))
+        });
         pages
-            .filter(|(_, page)| page.terminals.keys().any(|id| awaited.contains_key(id)))
-            .map(|(tab, page)| (*tab, page))
+            .filter(|(_, page, _)| page.terminals.keys().any(|id| awaited.contains_key(id)))
             .collect()
     })
 }
@@ -104,7 +110,18 @@ fn axis(side: Direction) -> SplitAxis {
 /// Makes pane `id`'s page and loads the address its layout holds. A blank one waits for an address.
 pub fn mount(ui: &Rc<Window>, id: i64, terminal: &Terminal) -> Rc<PageSurface> {
     let stored = terminal.page.as_ref();
-    let page = PageSurface::new(stored.and_then(|page| page.agent_id.clone()));
+    let page = PageSurface::new(
+        stored.and_then(|page| page.agent_id.clone()),
+        ui.host.page_folders(),
+        terminal.cwd.clone(),
+    );
+    page.restyle(theme_of(&ui.shell.borrow()));
+    let opener = Rc::downgrade(ui);
+    page.bridge()
+        .on_message(move |json, answer| match opener.upgrade() {
+            Some(ui) => super::page_delivery::deliver(&ui, id, json, answer),
+            None => answer(Some(PageDeliveryRefusal::PageClosed.message().to_string())),
+        });
     SHOWN.with_borrow_mut(|shown| {
         shown.retain(|_, page| page.strong_count() > 0);
         shown.insert(id, Rc::downgrade(&page))
@@ -138,6 +155,25 @@ pub fn mount(ui: &Rc<Window>, id: i64, terminal: &Terminal) -> Rc<PageSurface> {
     page
 }
 
+/// The `--zen-*` variables a served page takes from the window's theme and the terminal's font.
+pub fn theme_of(shell: &Shell) -> BTreeMap<String, String> {
+    page_theme_variables(
+        &shell.theme,
+        &shell.config.font_name,
+        shell.config.font_size,
+    )
+}
+
+/// Gives every page the window's theme, as after the config or the terminal's theme changed.
+pub fn restyle(shell: &Shell) {
+    let theme = theme_of(shell);
+    let pages: Vec<_> =
+        SHOWN.with_borrow(|shown| shown.values().filter_map(Weak::upgrade).collect());
+    for page in pages {
+        page.restyle(theme.clone())
+    }
+}
+
 // The token a pane already holds wins over the one its page saved, which `claim_unshown` may have found taken.
 fn claimed_token(terminal: &Terminal) -> Option<i64> {
     terminal
@@ -150,9 +186,7 @@ pub fn keep_address(ui: &Rc<Window>, id: i64, page: &PageSurface) {
     let Some(address) = page.url().filter(|address| !address.starts_with("about:")) else {
         return;
     };
-    let Ok(mut shell) = ui.shell.try_borrow_mut() else {
-        return;
-    };
+    let mut shell = ui.shell.borrow_mut();
     if keep(&mut shell, id, &address) {
         ui.host.layout_changed(&shell)
     }

@@ -424,6 +424,7 @@ fn front(argv: &[&str], cwd: &str) -> Foreground {
         argv: argv.iter().map(|arg| arg.to_string()).collect(),
         cwd: cwd.into(),
         shell: false,
+        ..Foreground::default()
     }
 }
 

@@ -10,22 +10,6 @@ enum PageBridgeMessage {
         let value: JSONValue
     }
 
-    enum ValidationError: Error, Equatable {
-        case invalidType
-        case invalidJSON
-        case tooLarge
-        case carriesTag
-
-        var message: String {
-            switch self {
-            case .invalidType: "Message must be a JSON string."
-            case .invalidJSON: "Value cannot be serialized as JSON."
-            case .tooLarge: "Message exceeds 16 KiB."
-            case .carriesTag: "Message cannot contain a <zen or </zen tag."
-            }
-        }
-    }
-
     static func isAllowed(
         isMainFrame: Bool, originProtocol: String, originHost: String, requestURL: URL?,
         isServed: (URL) -> Bool
@@ -36,28 +20,18 @@ enum PageBridgeMessage {
         return false
     }
 
-    static func parse(_ body: Any) -> Result<Parsed, ValidationError> {
-        guard let json = body as? String else { return .failure(.invalidType) }
-        guard json.utf8.count <= ControlWire.maxPageMessageBytes else { return .failure(.tooLarge) }
-        guard !ZenEnvelope.carriesTag(json) else { return .failure(.carriesTag) }
-        guard let value = try? JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)) else {
-            return .failure(.invalidJSON)
-        }
-        guard !containsTag(value) else { return .failure(.carriesTag) }
-        return .success(Parsed(json: json, value: value))
+    enum Outcome: Equatable {
+        case message(Parsed)
+        case refused(PageMessageRefusal)
     }
 
-    private static func containsTag(_ value: JSONValue) -> Bool {
-        switch value {
-        case .null, .bool, .number:
-            return false
-        case .string(let text):
-            return ZenEnvelope.carriesTag(text)
-        case .array(let items):
-            return items.contains(where: containsTag)
-        case .object(let fields):
-            return fields.contains { ZenEnvelope.carriesTag($0.key) || containsTag($0.value) }
+    static func parse(_ body: Any) -> Outcome {
+        guard let json = body as? String else { return .refused(.invalidType) }
+        if let refusal = pageMessageRefusal(json: json) { return .refused(refusal) }
+        guard let value = try? JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)) else {
+            return .refused(.invalidJson)
         }
+        return .message(Parsed(json: json, value: value))
     }
 }
 
@@ -71,24 +45,10 @@ final class PageBridgeRelay: NSObject, WKScriptMessageHandlerWithReply {
             (() => {
                 const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.\(name);
                 if (!handler) return;
+                const encodes = (\(pageScriptSource(file: .bridge)))(\(ControlWire.maxPageMessageBytes));
                 window.zen = Object.freeze({
                     async send(value) {
-                        let json;
-                        try {
-                            json = JSON.stringify(value);
-                        } catch (error) {
-                            throw new TypeError(error && error.message ? error.message : 'Value cannot be serialized as JSON.');
-                        }
-                        if (json === undefined) {
-                            throw new TypeError('Value cannot be serialized as JSON.');
-                        }
-                        if (new TextEncoder().encode(json).length > \(ControlWire.maxPageMessageBytes)) {
-                            throw new RangeError('Message exceeds 16 KiB.');
-                        }
-                        if (/<\\/?zen/i.test(json)) {
-                            throw new Error('Message cannot contain a <zen or </zen tag.');
-                        }
-                        return await handler.postMessage(json);
+                        return await handler.postMessage(encodes(value));
                     },
                 });
             })();
@@ -110,9 +70,9 @@ final class PageBridgeRelay: NSObject, WKScriptMessageHandlerWithReply {
             return (nil, "Only a served or loopback main frame can send messages.")
         }
         switch PageBridgeMessage.parse(message.body) {
-        case .failure(let error):
-            return (nil, error.message)
-        case .success(let parsed):
+        case .refused(let refusal):
+            return (nil, pageMessageRefusalMessage(refusal: refusal))
+        case .message(let parsed):
             let error = await page.receiveBridgeMessage(json: parsed.json, value: parsed.value)
             return (nil, error)
         }

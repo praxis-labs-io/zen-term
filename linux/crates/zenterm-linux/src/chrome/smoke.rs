@@ -504,6 +504,7 @@ pub fn start(
                         argv: vec!["nvim".into(), "notes.md".into()],
                         cwd: notes,
                         shell: false,
+                        ..Foreground::default()
                     };
                     ui.server_facts(vec![
                         Fact::Foreground("program".into(), Some(nvim)),

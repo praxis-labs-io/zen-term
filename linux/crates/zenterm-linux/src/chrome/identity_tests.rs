@@ -7,6 +7,7 @@ fn front(name: &str, argv: &[&str], cwd: &str, shell: bool) -> Foreground {
         argv: argv.iter().map(|a| a.to_string()).collect(),
         cwd: cwd.into(),
         shell,
+        ..Foreground::default()
     }
 }
 

@@ -33,18 +33,6 @@ struct PageCallerScope {
         return ControlError(.notFound, "No page answers to that address.")
     }
 
-    // The caller's own tab shows that the place is taken, so saying so there reveals nothing. Another tab's stays hidden.
-    func replacementRefusal(
-        in container: SinglePaneContainer, owner: Ownership?, inCallersTab: Bool
-    ) -> ControlError? {
-        guard let hidden = refusal(of: .paneClose, owner: owner) else { return nil }
-        guard inCallersTab else { return hidden }
-        return ControlError(
-            .refused,
-            "A page this pane can't replace holds \(container.name). Open yours with --tab in place of "
-                + "\(container.isScratch ? "--scratch" : "--drawer").")
-    }
-
     @MainActor
     func refusal(of command: ControlCommand, targeting pane: PaneHandle) -> ControlError? {
         refusal(of: command, owner: Self.ownership(of: pane))

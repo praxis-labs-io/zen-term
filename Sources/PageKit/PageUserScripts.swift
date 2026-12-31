@@ -1,28 +1,18 @@
 import WebKit
+import ZenTermCore
 
 // The scripts each document of a page runs. The Markdown renderer is over 100 KB of source WebKit takes on every
 // load, so only a load of a Markdown file carries it. Only a served page or a rendered Markdown file takes the theme,
 // so a dev server's or a site's page never sees a `--zen-*` variable.
 @MainActor
 final class PageUserScripts {
-    struct Carried: Equatable {
-        var markdown = false
-        var served = false
-        var bridge = false
-        var code = false
-        var table = false
-
-        // The script expression a document must meet to take the theme, nil for a page that never takes it.
-        var themeCondition: String? { served ? "true" : markdown ? PageMarkdown.rendersDocument : nil }
-    }
-
     private let markdown: PageMarkdown?
     private let baseStylesheet: String?
     private let fileStylesheet: String?
     private let code: PageCode?
     private let table: PageTable?
     private(set) var theme: [String: String] = [:]
-    private(set) var carried = Carried()
+    private(set) var carried = PageScripts(markdown: false, served: false, bridge: false, code: false, table: false)
     var carriesMarkdown: Bool { carried.markdown }
 
     init(
@@ -40,9 +30,10 @@ final class PageUserScripts {
         scripts.addUserScript(PageConsoleRelay.forwardsConsole)
         scripts.addUserScript(PagePaintRelay.reportsPaint)
         if carried.bridge { scripts.addUserScript(PageBridgeRelay.installsBridge) }
-        if let condition = carried.themeCondition {
+        let themeWhen = pageThemeWhen(scripts: carried)
+        if themeWhen != .never {
             scripts.addUserScript(
-                PageThemeScript.userScript(theme: theme, base: baseStylesheet, file: fileStylesheet, when: condition))
+                PageThemeScript.userScript(theme: theme, base: baseStylesheet, file: fileStylesheet, when: themeWhen))
         }
         if carried.markdown, let markdown { scripts.addUserScript(markdown.userScript) }
         if carried.code, let code { scripts.addUserScript(code.userScript) }
@@ -57,12 +48,9 @@ final class PageUserScripts {
     }
 
     func carry(for url: URL?, served: Bool, loopback: Bool, in webView: WKWebView?) {
-        let next = Carried(
-            markdown: markdown != nil && url.map(PageMarkdown.names) == true,
-            served: served,
-            bridge: served || loopback,
-            code: code != nil && served && url.map(PageCode.mayShow) == true,
-            table: table != nil && served && url.map(PageTable.names) == true)
+        let renderers = PageRenderers(markdown: markdown != nil, code: code != nil, table: table != nil)
+        let next = pageScripts(
+            path: url?.path(percentEncoded: false), served: served, loopback: loopback, renderers: renderers)
         guard next != carried else { return }
         carried = next
         guard let webView else { return }
@@ -74,7 +62,7 @@ final class PageUserScripts {
         guard theme != self.theme else { return }
         self.theme = theme
         guard let webView else { return }
-        if carried.themeCondition != nil { reinstall(in: webView) }
+        if pageThemeWhen(scripts: carried) != .never { reinstall(in: webView) }
         reapply(in: webView)
     }
 

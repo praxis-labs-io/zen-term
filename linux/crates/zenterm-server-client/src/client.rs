@@ -62,6 +62,25 @@ pub struct RunRequest {
     pub on: Option<String>,
 }
 
+/// A served folder's stamp, as `folder.watch` answers it.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct FolderStamp {
+    pub stamp: String,
+    pub changed: bool,
+}
+
+/// The program in front of a terminal, as `terminal.get` reports it.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct Foreground {
+    /// The foreground process group's leader, which is also the group's id.
+    pub pid: i64,
+    #[serde(default)]
+    pub name: String,
+    /// The terminal's own shell is in front: not a job it runs.
+    #[serde(default)]
+    pub shell: bool,
+}
+
 /// A terminal zen-server runs, as `terminal.get` reports it.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct Terminal {
@@ -90,11 +109,18 @@ pub struct Terminal {
     pub exit_code: Option<i32>,
     #[serde(default)]
     pub signal: Option<i32>,
+    #[serde(default)]
+    pub foreground: Option<Foreground>,
 }
 
 impl Terminal {
     pub fn is_live(&self) -> bool {
         self.state == "live"
+    }
+
+    /// Whether a program other than the terminal's shell is in front of it.
+    pub fn is_busy(&self) -> bool {
+        self.is_live() && self.foreground.as_ref().is_some_and(|front| !front.shell)
     }
 
     pub(crate) fn ending(&self, reason: &str) -> Ending {
@@ -513,6 +539,24 @@ impl ServerClient {
         self.shared.terminal(address)
     }
 
+    /// Pastes `text` into the terminal at `address` and presses Enter, as a message no person typed. While a person
+    /// holds the prompt it is queued until they send or clear their draft, and `set_aside` names the key that sets the
+    /// draft aside. A program blocked on its person refuses it with kind `blocked`.
+    pub fn send_message(
+        &self,
+        address: &str,
+        text: &str,
+        set_aside: Option<&str>,
+    ) -> Result<(), ServerError> {
+        let mut params = json!({
+            "terminal": address, "text": text, "enter": true, "force": false, "queue": true,
+        });
+        if let Some(key) = set_aside {
+            params["set_aside"] = json!(key);
+        }
+        self.call("terminal.send", params).map(drop)
+    }
+
     /// Ends the terminal's program and returns its final record. `by_user` records that a person closed it.
     pub fn kill(&self, address: &str, by_user: bool) -> Result<Terminal, ServerError> {
         let params = json!({"terminal": address, "by_user": by_user});
@@ -568,6 +612,37 @@ impl ServerClient {
         let reply = self.call("doc.set", params)?;
         let version = reply["version"].as_u64();
         version.ok_or_else(|| ServerError::MalformedReply(format!("doc.set: {reply}")))
+    }
+
+    /// The address that serves `folder`, an absolute folder on this server's machine, over http on 127.0.0.1, ending
+    /// in `/`. Serving a folder already served answers its address again.
+    pub fn serve_folder(&self, folder: &str) -> Result<String, ServerError> {
+        let reply = self.call("folder.serve", json!({"folder": folder}))?;
+        let url = reply["url"].as_str();
+        url.map(str::to_string)
+            .ok_or_else(|| ServerError::MalformedReply(format!("folder.serve: {reply}")))
+    }
+
+    /// Waits up to `timeout` for the files of a served `folder` to change from `since`, and answers the folder's stamp
+    /// and whether it changed. With no `since` it answers the stamp at once. Refused with kind `not_found` once the
+    /// folder is no longer served.
+    pub fn watch_folder(
+        &self,
+        folder: &str,
+        since: Option<&str>,
+        timeout: Duration,
+    ) -> Result<FolderStamp, ServerError> {
+        let mut params = json!({"folder": folder, "timeout": timeout.as_secs_f64()});
+        if let Some(since) = since {
+            params["since"] = json!(since);
+        }
+        decode("folder.watch", self.call("folder.watch", params)?)
+    }
+
+    /// Stops serving `folder`, closing its port.
+    pub fn stop_serving(&self, folder: &str) -> Result<(), ServerError> {
+        self.call("folder.stop", json!({"folder": folder}))
+            .map(drop)
     }
 
     /// Tells the server this app takes control calls on `socket`, so a terminal on another machine reaches it.

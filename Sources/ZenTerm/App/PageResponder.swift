@@ -2,6 +2,7 @@ import ControlProtocol
 import Foundation
 import PageKit
 import TabKit
+import ZenTermCore
 
 struct PagePlace {
     let window: WindowController
@@ -159,14 +160,13 @@ struct PageResponder {
     }
 
     private static func unreadable(_ error: Error) -> ControlError {
-        switch error {
-        case PageScriptError.timedOut(let seconds):
-            ControlError(.refused, "The page did not answer within \(Int(seconds)) seconds.")
-        case PageScriptError.replaced:
-            ControlError(.refused, "The page loaded another document before its text was read.")
-        default:
-            ControlError(.refused, "The page's text could not be read: \(error.localizedDescription)")
-        }
+        let failure: PageScriptFailure =
+            switch error {
+            case PageScriptError.timedOut(let seconds): .timedOut(seconds: seconds)
+            case PageScriptError.replaced: .replaced
+            default: .threw(message: error.localizedDescription)
+            }
+        return ControlError(.refused, pageReadFailureMessage(failure: failure))
     }
 
     func resizePage(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
@@ -312,13 +312,10 @@ struct PageResponder {
     }
 
     static func messageWaitRefusal(for token: Int, parent: Int?, caller: Int?, parentExists: Bool) -> ControlError? {
-        guard let parent else {
-            return ControlError(.refused, "Page \(token) has no parent pane.")
-        }
-        guard caller == parent, parentExists else {
-            return ControlError(.refused, "Only page \(token)'s parent pane can wait for messages from it.")
-        }
-        return nil
+        pageMessageWaitRefusal(
+            token: Int64(token), parent: parent.map(Int64.init), caller: caller.map(Int64.init),
+            parentOpen: parentExists
+        ).map { ControlError(.refused, $0) }
     }
 
     static func messageWaitResult(_ outcome: PageMessages.Outcome, pane: ListResult.Pane) -> WaitResult? {
@@ -346,9 +343,11 @@ struct PageResponder {
         guard let place = page(request.args.pane, for: request) else {
             return .failure(ControlError(.notFound, "No page answers to that address."))
         }
-        let entries = place.page.console.entries(after: request.args.after ?? 0).map { entry in
+        let after = Int64(request.args.after ?? 0)
+        let entries = pageConsoleAfter(console: place.page.console, seq: after).map { entry in
             PageConsoleResult.Entry(
-                seq: entry.seq, kind: PageConsoleResult.Entry.Kind(entry.kind), text: entry.text, source: entry.source)
+                seq: Int(entry.seq), kind: PageConsoleResult.Entry.Kind(entry.kind), text: entry.text,
+                source: entry.source)
         }
         return .success(PageConsoleResult(pane: place.pane.token, entries: entries))
     }
@@ -366,12 +365,7 @@ struct PageResponder {
     }
 
     private static func describe(_ error: PageScriptError) -> String {
-        switch error {
-        case .threw(let message): "The script threw: \(message)"
-        case .unencodable(let reason): "The script's value cannot be returned as JSON: \(reason)"
-        case .timedOut(let seconds): "The script did not finish within \(Int(seconds)) seconds."
-        case .replaced: "The page loaded another document before the script finished."
-        }
+        pageEvalFailureMessage(failure: error.failure)
     }
 
     func focusPageIfAddressed(_ request: ControlRequest) -> ControlReply? {
@@ -442,12 +436,23 @@ extension ListResult.Size {
 }
 
 extension PageConsoleResult.Entry.Kind {
-    init(_ kind: PageConsole.Kind) {
+    init(_ kind: PageConsoleKind) {
         switch kind {
         case .warning: self = .warning
         case .error: self = .error
         case .exception: self = .exception
         case .load: self = .load
+        }
+    }
+}
+
+extension PageScriptError {
+    var failure: PageScriptFailure {
+        switch self {
+        case .threw(let message): .threw(message: message)
+        case .unencodable(let reason): .unencodable(reason: reason)
+        case .timedOut(let seconds): .timedOut(seconds: seconds)
+        case .replaced: .replaced
         }
     }
 }

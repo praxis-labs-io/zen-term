@@ -2,6 +2,7 @@ import AppLog
 import Foundation
 import PageKit
 import TerminalKit
+import ZenTermCore
 
 // One per app, so pages in every window share a folder's server and its origin.
 @MainActor
@@ -24,10 +25,9 @@ final class PageFolders: PageFolderServer {
     }
 
     // Each watch is one long call that the server answers early on a change.
-    static let watchTimeout: TimeInterval = 30
+    static let watchTimeout: TimeInterval = folderWatchTimeoutSeconds()
 
-    // A restarted server takes a moment to answer, and a folder held for good is worth asking for again and again.
-    var serveAgainDelays: [Duration] = [.milliseconds(250), .milliseconds(500), .seconds(1), .seconds(2), .seconds(5)]
+    var serveAgainDelay: (Int) -> Duration = { .milliseconds(Int(serveAgainDelayMs(attempt: UInt32($0)))) }
 
     var serveFolder: ((Folder) async throws -> URL)?
     var stopServing: ((Folder) async throws -> Void)?
@@ -139,7 +139,10 @@ final class PageFolders: PageFolderServer {
         for folder in Array(returning.keys) where !isHeld(folder) {
             returning.removeValue(forKey: folder)?.cancel()
         }
-        for folder in Set(served.keys).union(serving.keys) where !isHeld(folder) {
+        let held = requested.compactMap { canonicalByPath[$0]?.key }
+        let active = Dictionary(Set(served.keys).union(serving.keys).map { ($0.key, $0) }) { first, _ in first }
+        for key in unheldFolders(served: Array(active.keys), held: held) {
+            guard let folder = active[key] else { continue }
             served[folder] = nil
             watches.removeValue(forKey: folder)?.cancel()
             watchedFolders.remove(folder)
@@ -199,7 +202,7 @@ final class PageFolders: PageFolderServer {
                 _ = try await requestFolder(folder)
                 return !Task.isCancelled && isHeld(folder)
             } catch {
-                let delay = serveAgainDelays[min(attempt, serveAgainDelays.count - 1)]
+                let delay = serveAgainDelay(attempt)
                 attempt += 1
                 try? await Task.sleep(for: delay)
             }
@@ -241,4 +244,7 @@ final class PageFolders: PageFolderServer {
 
 extension PageFolders.Folder {
     fileprivate var described: String { machine.map { "\(path.path) on \($0)" } ?? path.path }
+
+    // One string per folder, as the core compares them.
+    fileprivate var key: String { "\(machine ?? "")\n\(path.path)" }
 }

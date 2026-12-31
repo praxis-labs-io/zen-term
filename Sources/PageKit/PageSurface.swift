@@ -49,7 +49,7 @@ public final class PageSurface: NSObject, ServedPage {
         failure != nil && failedBeforeCommit && made?.backForwardList.currentItem != nil
     }
     /// What the page has logged, kept across its loads.
-    public internal(set) var console = PageConsole()
+    public internal(set) var console = PageConsoleLog(entries: [], lastSeq: 0)
     /// The main-frame URLs WebKit reports the page going to, the machine's for a remote page, including one it could
     /// not load.
     public let visits = PageVisits()
@@ -435,10 +435,12 @@ public final class PageSurface: NSObject, ServedPage {
 
     /// Reloads the page when it shows a file in `folder`, as `reload()` does.
     public func servedFolderChanged(_ folder: URL) {
-        guard !hasEnded, !servedFolderSet.isServing, !tunnelLoads.isOpening, !coversCommittedPage,
-            let base = servedFolders[folder], let local = readyWebView?.url,
-            (tunnel?.remote(local) ?? local).absoluteString.hasPrefix(base.absoluteString)
-        else { return }
+        let shown = readyWebView?.url.map { tunnel?.remote($0) ?? $0 }
+        let facts = FolderChangeFacts(
+            ended: hasEnded, serving: servedFolderSet.isServing, opening: tunnelLoads.isOpening,
+            coversCommitted: coversCommittedPage, base: servedFolders[folder]?.absoluteString,
+            shown: shown?.absoluteString)
+        guard reloadsOnFolderChange(facts: facts) else { return }
         reloadShown()
     }
 
@@ -632,11 +634,11 @@ public final class PageSurface: NSObject, ServedPage {
         }
         var stillLoading =
             isNavigating || reads.webView.isLoading
-            ? "The page was still loading after \(Int(seconds)) seconds." : nil
+            ? pageUnsettledMessage(drawing: false, seconds: UInt32(seconds)) : nil
         if failure == nil, stillLoading == nil, userScripts.carriesMarkdown,
             await !reads.diagramsDrawn(within: ContinuousClock.now.duration(to: deadline))
         {
-            stillLoading = "The page's diagrams were still drawing after \(Int(seconds)) seconds."
+            stillLoading = pageUnsettledMessage(drawing: true, seconds: UInt32(seconds))
         }
         let shown = failure != nil ? nil : await reads.title()
         let error = failure?.message ?? stillLoading

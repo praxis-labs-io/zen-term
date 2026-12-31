@@ -5,6 +5,7 @@ mod design_lint;
 mod gtk_renderer;
 #[cfg(test)]
 mod icon_outline;
+mod instance_lock;
 mod live;
 mod live_host;
 mod machine_appearance;
