@@ -203,15 +203,23 @@ impl PageSurface {
         can
     }
 
+    /// Loads the page again, or the address that failed, adding no history entry for a page the history already holds.
     pub fn reload(self: &Rc<Self>) {
         let failed = self
             .failure
             .borrow()
             .as_ref()
             .and_then(|failure| failure.load.address.clone());
+        let current = self
+            .view
+            .back_forward_list()
+            .and_then(|list| list.current_item());
+        let current = current.and_then(|item| item.uri()).map(String::from);
         match failed {
-            Some(failed) => self.load_address(&failed.address),
-            None => {
+            Some(failed) if current.as_deref() != Some(failed.address.as_str()) => {
+                self.load_address(&failed.address)
+            }
+            _ => {
                 self.awaiting.set(true);
                 self.view.reload()
             }
