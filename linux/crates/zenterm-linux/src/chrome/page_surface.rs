@@ -77,6 +77,7 @@ pub struct PageSurface {
     loads: Cell<u64>,
     awaiting: Cell<bool>,
     drawing: Cell<bool>,
+    themed: Cell<bool>,
     waiters: RefCell<Vec<Waiter>>,
     changed: RefCell<Option<Box<dyn Fn()>>>,
     served: Served,
@@ -158,6 +159,7 @@ impl PageSurface {
             loads: Cell::default(),
             awaiting: Cell::default(),
             drawing: Cell::default(),
+            themed: Cell::new(true),
             waiters: RefCell::default(),
             changed: RefCell::default(),
             served,
@@ -165,6 +167,7 @@ impl PageSurface {
             renderers: Renderers::default(),
             folder,
         });
+        page.paint_behind();
         page.watch();
         crate::media_plugins::check();
         page
@@ -391,6 +394,16 @@ impl PageSurface {
         if self.served.restyle(&self.view, theme) {
             Renderers::redraw(&self.view)
         }
+    }
+
+    // WebKitGTK paints its background before a document's first frame, where the Mac's view shows what is behind it,
+    // so a themed document's view paints none and any other keeps WebKit's white.
+    fn paint_behind(&self) {
+        let color = match self.themed.get() {
+            true => gtk4::gdk::RGBA::TRANSPARENT,
+            false => gtk4::gdk::RGBA::WHITE,
+        };
+        self.view.set_background_color(&color);
     }
 
     /// Keeps the page from loading anything, saying `why` over each address it is asked for.
@@ -790,7 +803,9 @@ impl PageSurface {
             };
             if let Some(address) = address {
                 let served = page.served.serves(&address);
-                page.renderers.carry(&page.served.scripts, &address, served)
+                let renders = page.renderers.carry(&page.served.scripts, &address, served);
+                page.themed.set(served || renders);
+                page.paint_behind();
             }
             if let Some(moved) = page.moved_back_or_forward(decision) {
                 decision.ignore();

@@ -87,8 +87,14 @@ pub struct Renderers {
 }
 
 impl Renderers {
-    /// Carries the renderers the document at `address` runs, from the core's rule, before WebKit makes it.
-    pub fn carry(&self, scripts: &webkit6::UserContentManager, address: &str, served: bool) {
+    /// Carries the renderers the document at `address` runs, from the core's rule, before WebKit makes it, and answers
+    /// whether it runs any.
+    pub fn carry(
+        &self,
+        scripts: &webkit6::UserContentManager,
+        address: &str,
+        served: bool,
+    ) -> bool {
         let uri = gtk4::glib::Uri::parse(address, gtk4::glib::UriFlags::NONE).ok();
         let path = uri.as_ref().map(|uri| uri.path().to_string());
         let loopback = uri.as_ref().is_some_and(|uri| {
@@ -100,8 +106,9 @@ impl Renderers {
             table: true,
         };
         let next = page_scripts(path, served, loopback, renderers);
+        let renders = next.markdown || next.code || next.table;
         if next == self.carried.replace(next) {
-            return;
+            return renders;
         }
         for old in self.added.take() {
             scripts.remove_script(&old)
@@ -120,6 +127,7 @@ impl Renderers {
             scripts.add_script(script)
         }
         self.added.replace(added);
+        renders
     }
 
     pub fn carries_markdown(&self) -> bool {
