@@ -89,7 +89,7 @@ final class OnboardingWorkspaceSetup {
     }
 
     func remove(_ address: OnboardingWorkspaceList.Address) {
-        guard !isFinishing, list.rows.contains(where: { $0.address == address && $0.state == .pending }),
+        guard !isFinishing, list.rows.contains(where: { $0.address == address && $0.isChosen }),
             let index = folders.firstIndex(where: { $0.path == address.path })
         else { return }
         folders.remove(at: index)

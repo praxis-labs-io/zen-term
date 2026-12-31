@@ -1,6 +1,7 @@
 import AgentSetup
 import Foundation
 import Testing
+import WorktreeKit
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -75,12 +76,15 @@ struct OnboardingReadyTests {
 
     @Test(arguments: [true, false])
     func startPassesTheExactFolderAndProgramToOneNewTab(existing: Bool) {
-        let request = OnboardingAgentStart(agent: .agy, target: Target(folder: Self.local, name: "Local"))
+        let open = OnboardingWorkspaceList.OpenWorkspace(window: 42, id: WorkspaceID(raw: 1))
+        let target = Target(folder: Self.local, name: "Local", openWorkspace: existing ? open : nil)
+        let request = OnboardingAgentStart(agent: .agy, target: target)
         var tabs = existing ? ["keep", "keep"] : []
         let place = request.open(
-            find: { address in
+            find: { address, shown in
                 #expect(address == OnboardingWorkspaceList.Address(Self.local))
-                return existing ? "open" : nil
+                #expect(shown == (existing ? open : nil))
+                return shown == open ? "open" : nil
             },
             append: { place, folder, program in
                 #expect(place == "open")
@@ -95,6 +99,30 @@ struct OnboardingReadyTests {
             })
         #expect(place == (existing ? "open" : "new"))
         #expect(tabs == (existing ? ["keep", "keep", "zen agy"] : ["zen agy"]))
+    }
+
+    @Test func openWorkspacesAtTheSamePathDoNotReplaceTheOneShown() throws {
+        var first = OnboardingWorkspaceList.Row(folder: Self.local, name: "Project A", state: .open)
+        first.openWorkspace = .init(window: 42, id: WorkspaceID(raw: 1))
+        var second = OnboardingWorkspaceList.Row(folder: Self.local, name: "Project B", state: .open)
+        second.openWorkspace = .init(window: 43, id: WorkspaceID(raw: 1))
+        let session = OnboardingWorkspaceList.Session(rows: [first, second])
+        let target = try #require(Target.resolve(folders: [Self.local], in: session, known: session.rows))
+        #expect(target.name == first.name)
+        let place: Int? = OnboardingAgentStart(agent: .pi, target: target).open(
+            find: { _, shown in
+                #expect(shown == first.openWorkspace)
+                return nil
+            },
+            append: { _, _, _ in
+                Issue.record("Start added a tab to the wrong workspace")
+                return nil
+            },
+            create: { _, _ in
+                Issue.record("Start replaced the workspace it had named")
+                return 1
+            })
+        #expect(place == nil)
     }
 
     @Test(arguments: [true, false])
@@ -204,6 +232,11 @@ struct OnboardingReadyTests {
         #expect(setup.agentTarget == nil)
         setup.add([Self.local], includingOpen: true)
         #expect(setup.agentTarget == Target(folder: Self.local, name: "Local"))
+        #expect(setup.list.rows.first?.isChosen == true)
+        setup.remove(open.address)
+        #expect(setup.agentTarget == nil)
+        #expect(setup.list.rows == [open])
+        setup.add([Self.local], includingOpen: true)
         var finished = false
         setup.finish { finished = true }
         #expect(committed == [Self.local])

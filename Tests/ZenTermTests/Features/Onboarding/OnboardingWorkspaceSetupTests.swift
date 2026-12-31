@@ -10,7 +10,7 @@ struct OnboardingWorkspaceSetupTests {
     private typealias Row = OnboardingWorkspaceList.Row
     private typealias Address = OnboardingWorkspaceList.Address
 
-    @Test func choicesKeepOrderAndOnlyPendingRowsCanBeRemoved() {
+    @Test func choicesKeepOrderAndUnchosenRowsCannotBeRemoved() {
         let a = URL(fileURLWithPath: "/test/a")
         let b = URL(fileURLWithPath: "/test/b")
         let c = URL(fileURLWithPath: "/test/c")
@@ -53,8 +53,12 @@ struct OnboardingWorkspaceSetupTests {
         #expect(!setup.list.isLoading)
         #expect(setup.list.rows.map(\.name) == ["On Lab", "Restored"])
         #expect(setup.list.picker().list.map(\.name) == ["On Lab", "Restored"])
+        #expect(setup.list.rows.map(\.isChosen) == [false, true])
         setup.remove(Address(folder))
-        #expect(setup.folders == [folder])
+        #expect(setup.folders.isEmpty)
+        #expect(setup.list.rows.map(\.name) == ["On Lab", "Restored"])
+        #expect(setup.list.rows.map(\.state) == [.open, .open])
+        #expect(setup.list.rows.allSatisfy { !$0.isChosen })
     }
 
     @Test func anEmptySettledSessionUsesHomeButARealHomeIsAnOpenRow() {

@@ -85,7 +85,7 @@ final class OnboardingFoldersView: NSView {
         rendered = list.rows
         for view in column.arrangedSubviews { view.removeFromSuperview() }
         records = list.rows.map { row in
-            let button = row.state == .pending ? removeButton(for: row) : nil
+            let button = row.isChosen ? removeButton(for: row) : nil
             let content = Self.content(for: row)
             let view = FolderRow(content, accessories: [button].compactMap { $0 }) {}
             view.setAccessibilityLabel(
@@ -119,9 +119,10 @@ final class OnboardingFoldersView: NSView {
     }
 
     private func removeButton(for row: Row) -> AppButton {
-        let button = AppButton(title: "Remove", variant: .quietLink)
+        let isOpen = row.state == .open
+        let button = AppButton(title: isOpen ? "Undo Choice" : "Remove", variant: .quietLink)
         button.isKeyboardFocusable = true
-        button.setAccessibilityLabel("Remove \(row.name)")
+        button.setAccessibilityLabel(isOpen ? "Undo choice of \(row.name)" : "Remove \(row.name)")
         button.onTap = { [remove] in remove(row.address) }
         return button
     }

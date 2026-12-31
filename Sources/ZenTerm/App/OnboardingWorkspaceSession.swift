@@ -70,7 +70,7 @@ struct OnboardingWorkspaceSession {
         _ request: OnboardingAgentStart, in host: WindowController, configured: [Workspace]
     ) -> WorkspacePlace? {
         request.open(
-            find: openWorkspace,
+            find: displayedWorkspace,
             append: { place, folder, program in
                 guard let tab = place.window.openTab(in: place.id, cwd: folder, command: program) else { return nil }
                 place.window.reveal(tab)
@@ -87,14 +87,19 @@ struct OnboardingWorkspaceSession {
             })
     }
 
+    private func displayedWorkspace(
+        at address: OnboardingWorkspaceList.Address, matching shown: OnboardingWorkspaceList.OpenWorkspace?
+    ) -> WorkspacePlace? {
+        guard let shown else { return openWorkspace(at: address) }
+        guard let window = windows.first(where: { $0.windowID == shown.window }),
+            let workspace = window.workspace(id: shown.id),
+            OnboardingWorkspaceList.Address(workspace.folder, on: workspace.machineID) == address
+        else { return nil }
+        return WorkspacePlace(window: window, id: workspace.id)
+    }
+
     private func openWorkspace(at address: OnboardingWorkspaceList.Address) -> WorkspacePlace? {
-        if let target, let active = target.workspace(id: target.activeWorkspaceID),
-            OnboardingWorkspaceList.Address(active.folder, on: active.machineID) == address
-        {
-            return WorkspacePlace(window: target, id: active.id)
-        }
-        let ordered = [target].compactMap { $0 } + windows.filter { $0 !== target }
-        for window in ordered {
+        for window in windows {
             if let workspace = window.workspaces.first(where: {
                 OnboardingWorkspaceList.Address($0.folder, on: $0.machineID) == address
             }) {

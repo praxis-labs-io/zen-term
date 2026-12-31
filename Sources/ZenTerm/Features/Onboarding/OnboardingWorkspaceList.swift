@@ -12,6 +12,11 @@ struct OnboardingWorkspaceList {
         }
     }
 
+    struct OpenWorkspace: Equatable {
+        let window: Int
+        let id: WorkspaceID
+    }
+
     struct Row: Equatable {
         enum State { case open, closed, pending }
 
@@ -20,12 +25,15 @@ struct OnboardingWorkspaceList {
         let machine: String?
         var state: State
         var isCurrent = false
+        var openWorkspace: OpenWorkspace?
+        var isChosen = false
 
         init(_ workspace: RunningWorkspace, isCurrent: Bool = false) {
             address = Address(workspace.folder, on: workspace.machineID ?? workspace.machine)
             name = workspace.name
             machine = workspace.machine
             state = workspace.id == nil ? .closed : .open
+            openWorkspace = workspace.id.map { OpenWorkspace(window: workspace.window, id: $0) }
             self.isCurrent = isCurrent
         }
 
@@ -69,7 +77,12 @@ struct OnboardingWorkspaceList {
             order.append(key)
             byAddress[key] = Row(folder: folder, name: name, state: .pending)
         }
-        rows = order.compactMap { byAddress[$0] }
+        let chosen = Set(folders.map { Address($0) })
+        rows = order.compactMap { address in
+            guard var row = byAddress[address] else { return nil }
+            row.isChosen = chosen.contains(address)
+            return row
+        }
         isLoading = !session.isReady || configured == nil || readingRemote
     }
 
