@@ -87,6 +87,7 @@ TerminalKit          the only source target that imports GhosttyKit
   ZenTermCore        local SwiftPM package (`core/ZenTermCore`): UniFFI bindings over `core/crates/zenterm-core`, linking
                      `Frameworks/ZenTermCoreFFI.xcframework` on macOS and a musl `libzenterm_core.a` on Linux
 
+  PageKit            WebKit + ControlProtocol + ZenTermCore: a web page in a pane, used by PaneKit and ZenTerm
   TabKit             tab order leaf used by ZenTerm, delegating tab-list operations to ZenTermCore
   AppLog             Foundation leaf used by TerminalKit and ZenTerm, writing to os.Logger where os exists
   Digests            Foundation leaf: SHA-256 with CryptoKit's output, used by ServerKit, AgentSetup and WorktreeKit
@@ -420,8 +421,12 @@ children, so a nested split needs nothing extra. `launchByLeaf` keeps the spawn 
 for `retryStart`.
 
 **A leaf can be a page.** `PageKit` holds `PageSurface`, a `WKWebView` with its history, and
-`PageAddress`, which reads typed text as a URL, an existing file, a host (loopback over http) or a
-search. `PaneSurfaceRegistry` holds each leaf's `PaneContent`, a terminal surface or a page, made
+`TypedAddress`, which reads typed text as a URL, an existing file, a host (loopback over http) or a
+search. The rules are in `zenterm-core`'s `pages`, with how an address reads in a header, which pages are kept, and
+`is_loopback_page`, which decides what rides a forward and, besides a served folder, what may use `window.zen.send`. The core parses no URL and
+looks for no file: each app passes the scheme and host its own parser reads, and checks the file and the address the core
+hands back.
+`PaneSurfaceRegistry` holds each leaf's `PaneContent`, a terminal surface or a page, made
 from what the leaf opens as (`PaneContent.Opening`), so each call site that reads a leaf says what a
 page means there. `PaneHandle` carries the same content to the control socket. A page has a nav token and a
 `PaneRecord`, closes when its parent's terminal ends, and lists as `kind: page`. Its header holds back and
@@ -597,7 +602,7 @@ the machine's address. Remote panes restore that address through a new forward. 
 is saved for this Mac's panes only because it can contain ports assigned to forwards.
 `PageForwards` counts the panes riding each forward and calls
 `machine.unforward` when the last one ends. A subresource on another loopback port loads on this
-Mac. A file path in such a page is the machine's: `PageAddress` reads text shaped like a path
+Mac. A file path in such a page is the machine's: `TypedAddress` reads text shaped like a path
 without looking at this Mac's disk, `PageFolders` keys each folder by its machine and sends
 `folder.serve`, `folder.watch` and `folder.stop` with `on` naming it, and the page loads the
 served URL through its tunnel.
