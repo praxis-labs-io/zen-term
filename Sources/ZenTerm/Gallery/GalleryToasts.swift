@@ -155,8 +155,8 @@ import ZenTermCore
                         }
                     }),
                 row(
-                    "Shortcut conflict", Forms.conflictToast(conflict),
-                    Forms.conflictActions(conflict, revert: {}, accept: {}), showsClose: true),
+                    "Shortcut conflict", conflict.toast,
+                    conflict.toastActions(revert: {}, accept: {}), showsClose: true),
                 GallerySection.Row(
                     label: "Claude Code offers",
                     samples: [

@@ -599,7 +599,7 @@ mod tests {
             KeybindLine::Bind(action("new_tab"), chord("ctrl+shift+y"))
         );
         assert_eq!(
-            line("close_pane=none"),
+            line("close_pane=None"),
             KeybindLine::Unbind(action("close_pane"))
         );
         assert_eq!(
@@ -897,6 +897,7 @@ mod tests {
         assert_eq!(both.conflicts.len(), 1);
         assert_eq!(both.conflicts[0].chord, mac_chord("cmd+shift+="));
         assert_eq!(both.conflicts[0].displaced, action("increase_font_size"));
+        assert!(both.unbound.is_empty() && assembled.unbound.is_empty());
     }
 
     #[test]

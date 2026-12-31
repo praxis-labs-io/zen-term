@@ -14,6 +14,15 @@ extension KeymapConflict {
 
     var headline: String { "\(CommandCatalog.title(for: displaced)) Has No Shortcut" }
     var message: String { "\(chord.displayGlyph) goes to \(winner.token())." }
+
+    var toast: ToastContent { ToastContent(variant: .warning, title: headline, message: message) }
+
+    @MainActor func toastActions(revert: @escaping () -> Void, accept: @escaping () -> Void) -> [ToastAction] {
+        var actions: [ToastAction] = []
+        if canRevert() { actions.append(ToastAction(title: "Revert", kind: .cancel, run: revert)) }
+        if canAccept() { actions.append(ToastAction(title: "Accept", kind: .primary, run: accept)) }
+        return actions
+    }
 }
 
 extension KeymapOverrides {
