@@ -394,8 +394,10 @@ impl PageSurface {
     // Under a failure already shown, the crash took only the page beneath, so the words that name the failure stay.
     fn crash(self: &Rc<Self>, reason: webkit6::WebProcessTerminationReason) {
         self.committed.set(Commits::default());
-        if let Some(failure) = self.failure.borrow_mut().as_mut() {
+        let beneath = self.failure.borrow_mut().as_mut().map(|failure| {
             failure.covers_committed = false;
+        });
+        if beneath.is_some() {
             return self.changed();
         }
         let address = self.url().or_else(|| self.shown.borrow().clone());

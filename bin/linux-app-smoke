@@ -172,6 +172,12 @@ navigated=$?
 check "a wait on a load that crashes ends with the crash, before the page settles" \
     "[[ $navigated == 1 && \$((SECONDS - started)) -lt 15 ]] && grep -q 'web process crashed' '$work/slow.json'"
 check "a page that crashes while loading keeps the address it was loading" "[[ \$(page_field url) == '$site/slow' ]]"
+zen pane navigate "$page" --reload >/dev/null
+zen pane navigate "$page" "http://127.0.0.1:1/" >/dev/null 2>&1
+crash_page
+sleep 1
+check "a crash beneath a failed load keeps the app and the failure" \
+    "kill -0 $app_pid && [[ \$(page_field url) == 'http://127.0.0.1:1/' ]]"
 zen pane close "$page" >/dev/null
 kill "$pages_pid"
 wait "$pages_pid" 2>/dev/null
