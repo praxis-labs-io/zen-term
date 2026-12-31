@@ -1275,7 +1275,7 @@ pub fn run(options: Options) -> glib::ExitCode {
         }
         let layout = LayoutDocument {
             workspaces,
-            core: None,
+            core: viewed.core_id(),
         };
         let shell = Shell::load(layout, glib::home_dir().to_string_lossy().into_owned());
         match Window::open_with(app, Box::new(LiveHost(inner.clone())), shell, paths) {
