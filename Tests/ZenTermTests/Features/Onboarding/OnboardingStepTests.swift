@@ -36,6 +36,21 @@ struct OnboardingStepTests {
         #expect(piece.focusStops().isEmpty)
     }
 
+    @Test(arguments: [false, true])
+    func readyShortcutSectionFollowsLiveKeymap(startBound: Bool) {
+        let bound = [Chord(command: true, key: "j"): ReservedChord.toggleRepoPicker]
+        var config = GeneralConfig.builtIn
+        config.keymap = startBound ? bound : [:]
+        AppConfig.state.general = config
+        let list = StepShortcutList()
+        #expect(list.isHidden == !startBound)
+
+        config.keymap = startBound ? [:] : bound
+        AppConfig.state.general = config
+        NotificationCenter.default.post(name: .configDidChange, object: nil)
+        #expect(list.isHidden == startBound)
+    }
+
     @Test func leavingAStepFreesItsViews() {
         let agents = AgentsScreen(
             setup: .init(read: { $1(.success(.notInstalled)) }, connect: { $2(.success(.current)) }))

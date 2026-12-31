@@ -11,25 +11,13 @@ final class OnboardingReadyView: NSView, ThemeReapplying {
     var focusStops: [NSView] { row.isHidden || !action.isEnabled ? [] : [action] }
 
     init(activate: @escaping () -> Void) {
-        let rows = StepShortcut.allCases.map { StepShortcutRow($0) }
-        let list = NSStackView(views: rows)
-        list.orientation = .vertical
-        list.spacing = 0
-        for row in rows { row.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true }
-        let shortcuts = NSStackView(views: [SectionCaption("Shortcuts to know"), list])
-        shortcuts.orientation = .vertical
-        shortcuts.spacing = ChromeMetrics.Spacing.s6
-        for item in shortcuts.arrangedSubviews {
-            item.widthAnchor.constraint(equalTo: shortcuts.widthAnchor).isActive = true
-        }
-        shortcuts.isHidden = rows.allSatisfy(\.isHidden)
         start.orientation = .vertical
         start.spacing = ChromeMetrics.Spacing.s6
         for item in [caption, row, problem] {
             start.addArrangedSubview(item)
             item.widthAnchor.constraint(equalTo: start.widthAnchor).isActive = true
         }
-        let piece = StepPieceView([start], legend: shortcuts)
+        let piece = StepPieceView([start], legend: StepShortcutList())
         super.init(frame: .zero)
         addSubview(piece)
         piece.translatesAutoresizingMaskIntoConstraints = false
