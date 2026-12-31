@@ -638,7 +638,7 @@ class ListRow: ControlView, ThemeReapplying {
         TooltipPresenter.shared.dismiss()
         guard !takesSecondaryClick(event) else { return }
         isPressed = true
-        if focusesOnClick { window?.makeFirstResponder(self) }
+        if focusesOnClick, acceptsFirstResponder { window?.makeFirstResponder(self) }
     }
 
     // A press that became a drag is no click, wherever it is released.
