@@ -89,6 +89,20 @@ extension RetiredSettingNotice.Setting {
             message: "Remote hosts no longer open as workspaces.\nAdd one as a machine to work on it."),
         isHeld: { !FormerRemoteHosts.aliases(inConfig: $0).isEmpty })
 
+    static let cursorShader = Self(
+        shownKey: "RetiredCursorShaderNoticeShown",
+        toast: ToastContent(
+            variant: .info, title: "Cursor Shader Is Now Cursor Trail",
+            message: "The trail now crosses between panes.\nChange it in Settings → Appearance."),
+        isHeld: turnsOnTheTrailWithAShader)
+
+    // The trail is off by default, so one that no `cursor-trail` line names came from a former shader.
+    private nonisolated static func turnsOnTheTrailWithAShader(_ configText: String) -> Bool {
+        let named = configText.split(whereSeparator: \.isNewline).compactMap { configEntry(line: String($0))?.key }
+        return !named.contains("cursor-trail")
+            && parseConfig(text: configText, composed: nil, platform: .mac, home: "").config.cursorTrail
+    }
+
     private nonisolated static func turnsOffSessionPersistence(_ configText: String) -> Bool {
         var value: String?
         for rawLine in configText.split(whereSeparator: \.isNewline) {

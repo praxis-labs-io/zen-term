@@ -29,12 +29,6 @@ final class GhosttyConfigDiagnosticsTests: XCTestCase {
     }
 
     func test_generatedConfig_producesNoDiagnostics() throws {
-        let pid = ProcessInfo.processInfo.processIdentifier
-        let shaderPath = NSTemporaryDirectory() + "zenterm-diagnostics-test-shader-\(pid).glsl"
-        try "void mainImage(out vec4 c, in vec2 p) { c = vec4(0.0); }\n"
-            .write(toFile: shaderPath, atomically: true, encoding: .utf8)
-        defer { try? FileManager.default.removeItem(atPath: shaderPath) }
-
         let theme = TerminalTheme(
             fontName: "Menlo",
             fontSize: 13,
@@ -51,11 +45,10 @@ final class GhosttyConfigDiagnosticsTests: XCTestCase {
         )
         let behavior = TerminalBehavior(
             cursorStyle: .bar, cursorBlink: false, cursorThickness: 4, optionAsAlt: false,
-            cursorShader: shaderPath, backgroundAlpha: 0.7)
+            backgroundAlpha: 0.7)
         let path = try XCTUnwrap(
             GhosttyConfigWriter.writeConfig(
-                for: theme, behavior: behavior, shaderAnimation: .always,
-                variant: "diagnostics-test", fontSize: 15))
+                for: theme, behavior: behavior, variant: "diagnostics-test", fontSize: 15))
 
         let cfg = try XCTUnwrap(ghostty_config_new())
         defer { ghostty_config_free(cfg) }

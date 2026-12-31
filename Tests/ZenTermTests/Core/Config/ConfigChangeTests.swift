@@ -72,7 +72,6 @@ final class ConfigChangeTests: XCTestCase {
         XCTAssertEqual(change(from: { $0.general.cursorThickness += 1 }), .terminalBehavior)
         XCTAssertEqual(change(from: { $0.general.optionAsAlt.toggle() }), .terminalBehavior)
         XCTAssertEqual(change(from: { $0.general.scrollMultiplier += 0.5 }), .terminalBehavior)
-        XCTAssertEqual(change(from: { $0.general.cursorShader = "cursor_blaze" }), .terminalBehavior)
         XCTAssertEqual(change(from: { $0.general.backgroundAlpha = 0.6 }), .terminalBehavior)
     }
 
@@ -83,6 +82,7 @@ final class ConfigChangeTests: XCTestCase {
             persist: .ephemeral, toggle: KeyChord(command: true, shift: true, key: "n"))
         XCTAssertEqual(change(from: { $0.floats = [float] }), .floats)
         XCTAssertEqual(change(from: { $0.general.reduceMotion = .on }), .motion)
+        XCTAssertEqual(change(from: { $0.general.cursorTrail.toggle() }), .cursorTrail)
         XCTAssertEqual(change(from: { $0.general.automaticUpdateChecks.toggle() }), .updates)
         XCTAssertEqual(change(from: { $0.general.hiddenToolbarButtons = [.scratch] }), .toolbarButtons)
         XCTAssertEqual(change(from: { $0.general.toastDuration = 9 }), .toasts)

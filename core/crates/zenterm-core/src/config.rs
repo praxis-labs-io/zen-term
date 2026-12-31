@@ -42,7 +42,6 @@ pub struct GeneralConfig {
     pub cursor_style: CursorStyle,
     pub cursor_blink: bool,
     pub cursor_thickness: u8,
-    pub cursor_shader: Option<String>,
     pub option_as_alt: bool,
     pub background_alpha: f64,
     /// The window shell's opacity over the desktop.
@@ -72,6 +71,8 @@ pub struct GeneralConfig {
     /// Whether the sidebar lists an agent's processes, such as a dev server, under it.
     pub agent_processes: bool,
     pub icon_style: IconStyle,
+    /// Whether the cursor leaves a trail when it jumps. A bundled `cursor-shader` turns it on in a file without `cursor-trail`.
+    pub cursor_trail: bool,
     pub reduce_motion: ReduceMotion,
     pub agent_notifications: bool,
     pub attention_toast: ToastDismissal,
@@ -112,7 +113,6 @@ impl GeneralConfig {
             cursor_style: CursorStyle::Block,
             cursor_blink: true,
             cursor_thickness: 2,
-            cursor_shader: None,
             option_as_alt: true,
             background_alpha: 1.0,
             backdrop_alpha: 0.82,
@@ -131,6 +131,7 @@ impl GeneralConfig {
             machine_tile_titles: false,
             agent_processes: true,
             icon_style: IconStyle::Solid,
+            cursor_trail: false,
             reduce_motion: ReduceMotion::System,
             agent_notifications: true,
             attention_toast: ToastDismissal::Off,

@@ -56,7 +56,6 @@ let package = Package(
             ],
             resources: [
                 .copy("Resources/ghostty-resources"),
-                .copy("Resources/passthrough.glsl"),
             ],
             swiftSettings: warningsAsErrors,
             linkerSettings: [
@@ -164,7 +163,6 @@ let package = Package(
             resources: [
                 .copy("Resources"),
                 .copy("Themes"),
-                .copy("Shaders"),
             ],
             swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)]
         ),

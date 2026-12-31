@@ -11,8 +11,6 @@ public struct TerminalBehavior: Equatable, Sendable {
     /// Off by default: ghostty's thickening is at full strength and reads as permanent bold on Retina.
     public var fontThicken: Bool
     public var scrollMultiplier: Double
-    /// Absolute path to one GLSL cursor shader, or nil.
-    public var cursorShader: String?
     /// Terminal background opacity, 0 to 1. Below 1 the chrome shows through.
     public var backgroundAlpha: Double
 
@@ -23,7 +21,6 @@ public struct TerminalBehavior: Equatable, Sendable {
         optionAsAlt: Bool = true,
         fontThicken: Bool = false,
         scrollMultiplier: Double = 1.5,
-        cursorShader: String? = nil,
         backgroundAlpha: Double = 1
     ) {
         self.cursorStyle = cursorStyle
@@ -32,7 +29,6 @@ public struct TerminalBehavior: Equatable, Sendable {
         self.optionAsAlt = optionAsAlt
         self.fontThicken = fontThicken
         self.scrollMultiplier = scrollMultiplier
-        self.cursorShader = cursorShader
         self.backgroundAlpha = backgroundAlpha
     }
 

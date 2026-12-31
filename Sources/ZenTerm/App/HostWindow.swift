@@ -143,6 +143,7 @@ final class HostWindow: NSWindow {
     }
 
     var onPress: (() -> Void)?
+    private weak var container: NSView?
     private var cursorTrail: CursorTrailTracker?
     let paneFlights = PaneFlights()
     private var paneFlightInput = PaneFlightInput()
@@ -153,11 +154,27 @@ final class HostWindow: NSWindow {
         return took
     }
 
-    // The trail goes over the container and under the cards mounted after it.
     func mount(_ container: NSView) {
         guard let contentView else { fatalError("HostWindow has no content view") }
         contentView.addSubview(container)
-        if CursorTrailTracker.isEnabled { cursorTrail = CursorTrailTracker(window: self, content: contentView) }
+        self.container = container
+        applyCursorTrail()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(configChanged), name: .configDidChange, object: nil)
+    }
+
+    @objc private func configChanged(_ note: Notification) {
+        if ConfigChange.from(note).contains(.cursorTrail) { applyCursorTrail() }
+    }
+
+    private func applyCursorTrail() {
+        guard GeneralConfig.current.cursorTrail else {
+            cursorTrail?.remove()
+            cursorTrail = nil
+            return
+        }
+        guard cursorTrail == nil, let contentView, let container else { return }
+        cursorTrail = CursorTrailTracker(window: self, content: contentView, above: container)
     }
 
     override func sendEvent(_ event: NSEvent) {

@@ -15,7 +15,7 @@ extension GeneralConfig {
         TerminalBehavior(
             cursorStyle: TerminalBehavior.CursorStyle(cursorStyle), cursorBlink: cursorBlink,
             cursorThickness: Int(cursorThickness), optionAsAlt: optionAsAlt, fontThicken: fontThicken,
-            scrollMultiplier: scrollMultiplier, cursorShader: cursorShader, backgroundAlpha: backgroundAlpha)
+            scrollMultiplier: scrollMultiplier, backgroundAlpha: backgroundAlpha)
     }
 }
 

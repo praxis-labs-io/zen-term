@@ -1,7 +1,7 @@
 # Third-party notices
 
 ZenTerm is built on [Ghostty](https://ghostty.org) and ships the libraries,
-fonts, icons, themes, shaders, and shell integration below. This file carries their
+fonts, icons, themes, and shell integration below. This file carries their
 copyright and license text, which is what each of these licenses asks for.
 
 The library notices cover the macOS app and both builds of the command-line
@@ -7047,13 +7047,13 @@ License 2.0, reproduced in full below. Its LICENSE file leaves the template's
 no NOTICE file, so there is no copyright line to quote and no NOTICE content to
 carry forward.
 
-## Shaders
+## Cursor trail
 
 ### ghostty-cursor-shaders
 
 **MIT**
 
-The bundled cursor-trail shaders `cursor_warp.glsl` and `cursor_tail.glsl` (selectable in Settings → Terminal → Cursor shader), from Sahaj Bhatt's [ghostty-cursor-shaders](https://github.com/sahaj-b/ghostty-cursor-shaders). Adapted: the trail color is left in the cursor's sRGB space (an upstream sRGB-to-linear step darkened it in our pipeline), the timing tuned, the fade gradient along the trail turned on in both (ported into `cursor_tail`, which shipped without one), and `cursor_tail`'s cursor hole antialiased to match its trail. The distance-field technique follows Inigo Quilez's 2D distance functions article, credited in the shader source.
+The cursor trail (Settings → Appearance → Cursor trail) follows the shape and easing of `cursor_warp.glsl` from Sahaj Bhatt's [ghostty-cursor-shaders](https://github.com/sahaj-b/ghostty-cursor-shaders), rewritten in Swift. No shader ships.
 
 ```text
 MIT License

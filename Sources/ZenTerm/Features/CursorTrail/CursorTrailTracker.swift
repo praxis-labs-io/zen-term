@@ -3,20 +3,24 @@ import TerminalKit
 
 // Follows the cursor between terminals and text fields. A focused control has no cursor, so it ends the trail.
 final class CursorTrailTracker {
-    // A spike switch: with it on, no ghostty cursor shader is loaded.
-    static let isEnabled = ProcessInfo.processInfo.environment["ZENTERM_CURSOR_TRAIL"] == "1"
-
     private unowned let window: HostWindow
     private let trail: CursorTrailView
     private weak var terminal: (any TerminalCursorTracking)?
     private var isLeavingChrome = false
     private var hasPendingFocus = false
 
-    init(window: HostWindow, content: NSView) {
+    // The trail goes over the panes and under the cards.
+    init(window: HostWindow, content: NSView, above panes: NSView) {
         self.window = window
         trail = CursorTrailView(frame: content.bounds)
         trail.autoresizingMask = [.width, .height]
-        content.addSubview(trail)
+        content.addSubview(trail, positioned: .above, relativeTo: panes)
+        focusChanged()
+    }
+
+    func remove() {
+        terminal?.onCursorMove = nil
+        trail.removeFromSuperview()
     }
 
     // Focus can pass through several responders in one turn, and a card just mounted has no layout until its end.

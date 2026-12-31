@@ -19,7 +19,7 @@ unset ZEN_CONTROL_SOCK ZEN_PANE HC_TERMINAL_ID HC_SESSION
 readonly SECONDS_RECORDED=110
 readonly LAUNCH_TIMEOUT=600
 WORK="$(mktemp -d -t cursor-trail)"
-CONFIG="$HOME/.config/zen-term"
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 OUT="$ROOT/dist/cursor-trail-$(date +%Y%m%d-%H%M%S).mov"
 ZEN="$ROOT/.build/debug/zen"
 REPO="$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P)"
@@ -36,7 +36,6 @@ cleanup() {
         ! pgrep -f "$WORK/demo.txt" >/dev/null || echo "✗ the demo tab's programs are still running" >&2
     fi
     [[ -z "$APP_PID" ]] || kill "$APP_PID" 2>/dev/null || true
-    [[ ! -d "$WORK/config" ]] || diff -rq "$CONFIG" "$WORK/config" || echo "✗ your ZenTerm config changed. The copy from before is in $WORK/config" >&2
     exit "$status"
 }
 trap cleanup EXIT
@@ -60,7 +59,11 @@ if "$RECORD"; then
     "$WORK/screen" allowed || die "this terminal has no Screen Recording permission. Turn it on in System Settings > Privacy & Security, or pass --rehearse"
 fi
 bin/build-stamp verify
-[[ ! -d "$CONFIG" ]] || cp -Rp "$CONFIG" "$WORK/config"
+mkdir "$WORK/config"
+for entry in "$CONFIG_HOME"/*; do [[ "$entry" == "$CONFIG_HOME/zen-term" || ! -e "$entry" ]] || ln -s "$entry" "$WORK/config/"; done
+[[ ! -d "$CONFIG_HOME/zen-term" ]] || cp -RpL "$CONFIG_HOME/zen-term" "$WORK/config/zen-term"
+mkdir -p "$WORK/config/zen-term"
+printf '\ncursor-trail = true\n' >> "$WORK/config/zen-term/config"
 
 BIN="$(swift build --show-bin-path)"
 EXECUTABLE="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$BIN")/ZenTerm"
@@ -68,8 +71,8 @@ FLAVOR="build-$(printf '%s' "$EXECUTABLE" | shasum -a 256 | cut -c1-8)"
 SOCKET="$HOME/Library/Application Support/ZenTerm/control.$FLAVOR.sock"
 [[ ! -x "$ZEN" ]] || ! "$ZEN" hello --socket "$SOCKET" >/dev/null 2>&1 || die "this worktree's dev build is already running. Quit it first"
 
-note "building and launching with ZENTERM_CURSOR_TRAIL=1. Log: $WORK/run.log"
-ZENTERM_CURSOR_TRAIL=1 bin/run > "$WORK/run.log" 2>&1 &
+note "building and launching with the cursor trail on, in a copy of your config. Log: $WORK/run.log"
+XDG_CONFIG_HOME="$WORK/config" bin/run > "$WORK/run.log" 2>&1 &
 APP_PID=$!
 deadline=$((SECONDS + LAUNCH_TIMEOUT))
 local_workspace() {

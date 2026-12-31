@@ -58,11 +58,4 @@ final class BundleZenResourceTests: XCTestCase {
             "\(TerminalKitResources.bundleName).bundle",
             Bundle.module.bundleURL.lastPathComponent)
     }
-
-    func test_passthroughShaderIsBundled() throws {
-        let path = try XCTUnwrap(
-            TerminalKitResources.passthroughShaderPath, "passthrough.glsl missing from the bundle")
-        let source = try String(contentsOfFile: path, encoding: .utf8)
-        XCTAssertTrue(source.contains("void mainImage"), "must be a loadable shader")
-    }
 }

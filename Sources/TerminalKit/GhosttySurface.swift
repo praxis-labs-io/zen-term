@@ -41,17 +41,9 @@ final class GhosttySurface: NSObject, TerminalSurface {
 
     private var paneFocused = true
 
-    // ghostty runs the shader draw timer at 120fps while a surface believes it is focused.
     private var isAppActive = true
 
     private var appActiveObservers: [NSObjectProtocol] = []
-
-    private var shaderSettleWorkItem: DispatchWorkItem?
-
-    private var hasPerSurfaceShaderConfig = false
-
-    // Clears the bundled shaders' 0.35s and 0.15s cursor-tail decay with margin.
-    private static let shaderSettleDuration: TimeInterval = 0.5
 
     weak var delegate: TerminalSurfaceDelegate?
 
@@ -173,12 +165,6 @@ final class GhosttySurface: NSObject, TerminalSurface {
         ghostty_surface_set_focus(surfacePtr, bornFocused)
         lastFocused = bornFocused
         hostView.syncOcclusion()
-        if !bornFocused {
-            DispatchQueue.main.async { [weak self] in
-                guard let self, !self.lastFocused else { return }
-                self.startShaderSettle()
-            }
-        }
 
         applyLayerBacking(theme: config.theme, behavior: config.behavior ?? .default)
         syncColorScheme()
@@ -199,16 +185,6 @@ final class GhosttySurface: NSObject, TerminalSurface {
         externalIO?.themed(theme)
         lastBehavior = behavior
         GhosttyApp.shared.updateConfig(theme: theme, behavior: behavior)
-        if hasPerSurfaceShaderConfig {
-            if behavior.cursorShader == nil {
-                cancelShaderSettle()
-                hasPerSurfaceShaderConfig = false
-            } else if shaderSettleWorkItem != nil {
-                applyShaderConfig(behavior, animation: .always)
-            } else {
-                applyShaderConfig(stoodDownBehavior, animation: .whileFocused)
-            }
-        }
         applyLayerBacking(theme: theme, behavior: behavior)
         hostView.scrollMultiplier = behavior.scrollMultiplier
         syncColorScheme()
@@ -228,17 +204,8 @@ final class GhosttySurface: NSObject, TerminalSurface {
     // libghostty asks for this after `set_color_scheme`; only the config push carries the scheme into `Termio`.
     private func reapplySurfaceConfig() {
         guard let surfacePtr else { return }
-        let pushed: Bool
-        if hasPerSurfaceShaderConfig {
-            pushed =
-                shaderSettleWorkItem != nil
-                ? applyShaderConfig(lastBehavior, animation: .always)
-                : applyShaderConfig(stoodDownBehavior, animation: .whileFocused)
-        } else {
-            pushed = GhosttyApp.shared.updateSurfaceConfig(
-                surfacePtr, theme: lastTheme, behavior: lastBehavior,
-                shaderAnimation: .whileFocused, fontSize: lastFontSize)
-        }
+        let pushed = GhosttyApp.shared.updateSurfaceConfig(
+            surfacePtr, theme: lastTheme, behavior: lastBehavior, fontSize: lastFontSize)
         if !pushed { lastReportedScheme = nil }
     }
 
@@ -312,7 +279,6 @@ final class GhosttySurface: NSObject, TerminalSurface {
         guard focused != lastFocused else { return }
         lastFocused = focused
         if !focused { hostView.forgetHeldModifiers() }
-        if focused { restoreShader() } else { startShaderSettle() }
     }
 
     private func observeAppActive() {
@@ -332,50 +298,6 @@ final class GhosttySurface: NSObject, TerminalSurface {
         appActiveObservers = []
     }
 
-    // Stands down to a passthrough, not no shader: ghostty stops updating cursor uniforms with none loaded.
-    private func startShaderSettle() {
-        guard lastBehavior.cursorShader != nil, surfacePtr != nil else { return }
-        cancelShaderSettle()
-        applyShaderConfig(lastBehavior, animation: .always)
-        hasPerSurfaceShaderConfig = true
-
-        let settle = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.applyShaderConfig(self.stoodDownBehavior, animation: .whileFocused)
-            self.shaderSettleWorkItem = nil
-        }
-        shaderSettleWorkItem = settle
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.shaderSettleDuration, execute: settle)
-    }
-
-    private func restoreShader() {
-        cancelShaderSettle()
-        guard hasPerSurfaceShaderConfig else { return }
-        applyShaderConfig(lastBehavior, animation: .whileFocused)
-        hasPerSurfaceShaderConfig = false
-    }
-
-    private var stoodDownBehavior: TerminalBehavior {
-        var stoodDown = lastBehavior
-        stoodDown.cursorShader = TerminalKitResources.passthroughShaderPath
-        return stoodDown
-    }
-
-    @discardableResult
-    private func applyShaderConfig(
-        _ behavior: TerminalBehavior, animation: GhosttyConfigWriter.ShaderAnimation
-    ) -> Bool {
-        guard let surfacePtr else { return false }
-        return GhosttyApp.shared.updateSurfaceConfig(
-            surfacePtr, theme: lastTheme, behavior: behavior, shaderAnimation: animation,
-            fontSize: lastFontSize)
-    }
-
-    private func cancelShaderSettle() {
-        shaderSettleWorkItem?.cancel()
-        shaderSettleWorkItem = nil
-    }
-
     func terminate(by closer: TerminalCloser) {
         self.closer = closer
         releaseBackend()
@@ -386,7 +308,6 @@ final class GhosttySurface: NSObject, TerminalSurface {
     private func releaseBackend() {
         defer { externalIO?.end(by: closer ?? .agent) }
         SecureInput.shared.removeScoped(secureInputID)
-        cancelShaderSettle()
         removeAppActiveObservers()
         guard let surfacePtr else { return }
         let session = LocalForeground.session(of: surfacePtr)

@@ -14,9 +14,6 @@ final class SettingsTerminalSection: SettingsFormSection {
         .init(name: "Blink", group: "Cursor", settingKey: "cursor-style-blink", focusKey: "cursor-style-blink"),
         .init(name: "Thickness", group: "Cursor", settingKey: "cursor-thickness", focusKey: "cursor-thickness"),
         .init(
-            name: "Cursor shader", description: "GPU intensive", group: "Cursor", settingKey: "cursor-shader",
-            focusKey: "cursor-shader"),
-        .init(
             name: "Option as Alt", group: "Input", settingKey: "macos-option-as-alt", focusKey: "macos-option-as-alt"),
         .init(name: "Scroll speed", group: "Input", settingKey: "scroll-multiplier", focusKey: "scroll-multiplier"),
         .init(
@@ -36,8 +33,6 @@ final class SettingsTerminalSection: SettingsFormSection {
     private var installedFontFamilies: [String] = []
     private var fontChoices: [FontFamilyCatalog.Choice] = []
     private weak var fontDropdown: Dropdown?
-    private var shaderTokens: [String?] = []
-    private weak var shaderDropdown: Dropdown?
     private weak var fontPreview: SettingsFontPreview?
 
     override func populate() {
@@ -65,7 +60,6 @@ final class SettingsTerminalSection: SettingsFormSection {
             self.addStepperRow(
                 key: "cursor-thickness", caption: "Thickness", blurb: nil,
                 step: 1, unit: .pixels, read: { Double($0.cursorThickness) }, integer: true)
-            self.addShaderRow()
         }
         addGroup("Input") {
             self.addToggleRow(
@@ -147,52 +141,5 @@ final class SettingsTerminalSection: SettingsFormSection {
         guard fontChoices.indices.contains(index) else { return }
         let family = fontChoices[index].family
         writeOrRemove("font-family", family == GeneralConfig.builtIn.fontName ? nil : family, row: "font-family")
-    }
-
-    private func addShaderRow() {
-        registerScalarKey("cursor-shader")
-        shaderTokens = [nil] + ShaderCatalog.bundled.map { $0.token }
-        let selected = currentShaderIndex()
-        let dropdown = Dropdown(items: shaderItems(selected: selected), selectedIndex: selected) {
-            [weak self] index in self?.selectShader(index)
-        }
-        shaderDropdown = dropdown
-
-        addCustomRow(
-            key: "cursor-shader", caption: "Cursor shader", description: "GPU intensive",
-            control: dropdown, focusStop: dropdown, width: ChromeMetrics.ControlWidth.list,
-            refresh: { [weak self] in self?.refreshShaderRow() })
-    }
-
-    private func shaderItems(selected: Int) -> [DropdownItem] {
-        shaderTokens.enumerated().map { index, token in
-            DropdownItem(
-                title: token.map { ShaderCatalog.displayName(for: $0) } ?? "Off",
-                group: nil, note: nil, isSelected: index == selected)
-        }
-    }
-
-    private func currentShaderIndex() -> Int {
-        shaderTokens.firstIndex(of: Self.currentShaderToken()) ?? 0
-    }
-
-    private func selectShader(_ index: Int) {
-        guard shaderTokens.indices.contains(index) else { return }
-        if let token = shaderTokens[index] {
-            write("cursor-shader", token, row: "cursor-shader")
-        } else {
-            writeOrRemove("cursor-shader", nil, row: "cursor-shader")
-        }
-    }
-
-    private func refreshShaderRow() {
-        let selected = currentShaderIndex()
-        shaderDropdown?.setItems(shaderItems(selected: selected), selectedIndex: selected)
-    }
-
-    private static func currentShaderToken() -> String? {
-        GeneralConfig.current.cursorShader.map {
-            URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent
-        }
     }
 }
