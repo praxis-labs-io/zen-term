@@ -252,7 +252,12 @@ impl PageSurface {
         show_message(&self.message, &why)
     }
 
+    /// Copies the selection: the failure message's while a failure shows and has one, else the page's.
     pub fn copy(&self) {
+        if self.failure.borrow().is_some() && self.message.selection_bounds().is_some() {
+            _ = self.message.activate_action("clipboard.copy", None);
+            return;
+        }
         self.view
             .execute_editing_command(webkit6::EDITING_COMMAND_COPY)
     }
@@ -366,6 +371,9 @@ impl PageSurface {
 
     fn clear_failure(&self) {
         if self.failure.take().is_some() {
+            if self.message.has_focus() {
+                self.view.grab_focus();
+            }
             self.cover.set_visible(false);
             self.changed();
         }
@@ -383,13 +391,19 @@ impl PageSurface {
     }
 
     // A crash leaves no page beneath to uncover, so Back never lifts its cover, and Reload loads its address again.
+    // Under a failure already shown, the crash took only the page beneath, so the words that name the failure stay.
     fn crash(self: &Rc<Self>, reason: webkit6::WebProcessTerminationReason) {
+        self.committed.set(Commits::default());
+        if let Some(failure) = self.failure.borrow_mut().as_mut() {
+            failure.covers_committed = false;
+            return self.changed();
+        }
         let address = self.url().or_else(|| self.shown.borrow().clone());
-        let error = match reason {
-            webkit6::WebProcessTerminationReason::ExceededMemoryLimit => {
-                "The page's web process ran out of memory."
-            }
-            _ => "The page's web process crashed.",
+        let out_of_memory = reason == webkit6::WebProcessTerminationReason::ExceededMemoryLimit;
+        let error = if out_of_memory {
+            "The page's web process ran out of memory."
+        } else {
+            "The page's web process crashed."
         };
         let failed = FailedLoad {
             address: address.as_deref().and_then(failed_address),
@@ -398,6 +412,9 @@ impl PageSurface {
             missing: None,
         };
         self.cover(failed, error.to_string(), false);
+        if out_of_memory {
+            return;
+        }
         let load = self.loads.get();
         let weak = Rc::downgrade(self);
         crate::media_plugins::when_checked(move |lacking| {
@@ -585,8 +602,9 @@ fn refuse_what_a_page_may_not_open(
 // A word no longer than this keeps to one line, so a command such as `gst-libav` stays whole; a longer one may break.
 const UNBROKEN_WORD: usize = 40;
 
-// Joiners would keep words whole too, but they would ride along when a person copies the install command.
+// The core's word joiners would ride along when a person copies the message, so Pango keeps its words whole instead.
 fn show_message(label: &gtk4::Label, text: &str) {
+    let text = &text.replace('\u{2060}', "");
     label.set_text(text);
     let whole = gtk4::pango::AttrList::new();
     let mut at = 0;
