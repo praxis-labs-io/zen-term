@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="zen-theme" content="base">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone</title>
+<link rel="stylesheet" href="kit/theme.css">
+<link rel="stylesheet" href="phone.css">
+</head>
+<body>
+<main class="phone">
+  <i class="key action"></i>
+  <i class="key louder"></i>
+  <i class="key quieter"></i>
+  <i class="key power"></i>
+  <div class="screen">
+    <div class="status" aria-hidden="true">
+      <span class="time">9:41</span>
+      <span class="island"></span>
+      <svg class="signals" viewBox="0 0 78 14">
+        <rect x="0" y="8" width="3.2" height="5" rx="1"/>
+        <rect x="5" y="5.8" width="3.2" height="7.2" rx="1"/>
+        <rect x="10" y="3.2" width="3.2" height="9.8" rx="1"/>
+        <rect x="15" y=".8" width="3.2" height="12.2" rx="1"/>
+        <path d="M34 3.1c2.4 0 4.6.9 6.3 2.5l1.3-1.3A11 11 0 0 0 34 1.2a11 11 0 0 0-7.6 3.1l1.3 1.3A9 9 0 0 1 34 3.1Zm0 4.1c1.3 0 2.5.5 3.4 1.3l1.3-1.3A6.9 6.9 0 0 0 34 5.3a6.9 6.9 0 0 0-4.7 1.9l1.3 1.3c.9-.8 2.1-1.3 3.4-1.3Zm1.9 2.8a2.8 2.8 0 0 0-3.8 0l1.9 1.9 1.9-1.9Z"/>
+        <rect x="50.5" y="1" width="23" height="12" rx="3.8" fill="none" stroke="currentColor" opacity=".4"/>
+        <rect x="52" y="2.5" width="20" height="9" rx="2.5"/>
+        <path d="M75 5v4c.9-.3 1.5-1.1 1.5-2S75.9 5.3 75 5Z" opacity=".4"/>
+      </svg>
+    </div>
+    <iframe title="The page on the phone"></iframe>
+    <div class="bar">
+      <button class="glass round" data-do="back" aria-label="Back">
+        <svg viewBox="0 0 20 20"><path d="m12.5 4.5-6 5.5 6 5.5"/></svg>
+      </button>
+      <div class="glass address">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="2.5"/><path d="M3 8h14"/></svg>
+        <button class="domain" data-do="start"></button>
+        <button data-do="reload" aria-label="Reload">
+          <svg viewBox="0 0 20 20"><path d="M16.5 10a6.5 6.5 0 1 1-2-4.7L16.5 7.200M16.5 3v4.200h-4.2"/></svg>
+        </button>
+      </div>
+      <span class="glass round" aria-hidden="true">
+        <svg class="dots" viewBox="0 0 20 20"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg>
+      </span>
+    </div>
+    <span class="home" aria-hidden="true"></span>
+  </div>
+</main>
+<script type="module" src="phone.js"></script>
+</body>
+</html>

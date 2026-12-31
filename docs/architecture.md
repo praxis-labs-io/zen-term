@@ -1011,8 +1011,8 @@ connected and no keyboard focus or open row menu in the sidebar.
   `zen guide skill` prints, and one guide per kind of work, which the skill sends an agent to. `zen help` owns syntax.
   What differs by agent goes in `AgentContext`, never in a copy of the skill. Pi installs an extension and no skill.
 - **Page templates ship in the same bundle.** `Sources/AgentSetup/Pages` holds a folder for each `PageTemplate`
-  (`tracker`, `spec`, `designs`, `blank`), the `kit` they share and the Markdown renderer. `zen page new` copies a
-  template and the kit into a new folder, and the renderer into its `vendor` for a template that draws Markdown. It
+  (`tracker`, `spec`, `designs`, `phone`, `blank`), the `kit` they share and the Markdown renderer. `zen page new`
+  copies a template and the kit into a new folder, and the renderer into its `vendor` for a template that draws Markdown. It
   finds the bundle as `zen guide` does, so it works in the app and beside a Linux `zen`. A template is a starting
   point the agent changes. `zen guide show` says which to pick, and each template's `RECIPE.md` says what to edit.
 - **Managed agent integrations share one setup pipeline.** `AgentSetup` parameterizes
