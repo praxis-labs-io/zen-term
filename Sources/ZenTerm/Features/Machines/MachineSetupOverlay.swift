@@ -26,7 +26,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
 
     private let placement: Placement
     private let purpose: Purpose
-    private let makeSetup: (MachineSetup.Job) -> MachineSetup
+    private let makeSetup: (MachineSetup.Job) -> MachineSetup?
     private let onAdded: (AddedMachine) -> Void
     private let onClose: () -> Void
     private var setup: MachineSetup?
@@ -51,7 +51,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
     private let primaryButton = ModalShell.submitButton(title: "Add")
 
     init(
-        purpose: Purpose, placement: Placement = .standalone, makeSetup: @escaping (MachineSetup.Job) -> MachineSetup,
+        purpose: Purpose, placement: Placement = .standalone, makeSetup: @escaping (MachineSetup.Job) -> MachineSetup?,
         onAdded: @escaping (AddedMachine) -> Void, onCancel: @escaping () -> Void
     ) {
         self.placement = placement
@@ -342,7 +342,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
             return focus(targetField.field)
         }
         targetField.closeList()
-        let setup = makeSetup(job)
+        guard let setup = makeSetup(job) else { return }
         follow(setup)
         setup.start()
     }
@@ -400,8 +400,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
 
     private func copyLingerCommand() {
         guard let command = display.lingerCommand else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(command, forType: .string)
+        NSPasteboard.general.replaceContents(with: command)
     }
 
     private func show(_ state: MachineSetup.State) {

@@ -20,15 +20,38 @@ final class StepPieceView: NSView {
                 stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -insets.right),
                 stack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -insets.bottom),
             ] + rows.map { $0.widthAnchor.constraint(equalTo: stack.widthAnchor) })
-        guard let note else { return }
+        if let note { place(note) }
+    }
+
+    init(scrolling list: NSView, note: String) {
+        super.init(frame: .zero)
+        let insets = ChromeMetrics.StepCards.pieceInsets
+        let scroll = FadingScrollView(document: list)
+        list.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(scroll)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: topAnchor, constant: insets.top),
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: insets.left),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -insets.right),
+            scroll.bottomAnchor.constraint(equalTo: place(note).topAnchor, constant: -ChromeMetrics.Spacing.s12),
+            list.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+            list.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            list.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+        ])
+    }
+
+    @discardableResult
+    private func place(_ note: String) -> NSView {
         let label = EmptyStateLabel(note)
         addSubview(label)
+        let insets = ChromeMetrics.StepCards.pieceInsets
         let indent = ChromeMetrics.Spacing.controlInset
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: insets.left + indent),
             label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -insets.right - indent),
             label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -insets.bottom),
         ])
+        return label
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }

@@ -3,7 +3,7 @@ import AppKit
 final class OnboardingNavigation {
     // Saved by name, so a step added between two others leaves everyone's place alone.
     enum Screen: String, CaseIterable {
-        case welcome, pickers, agents, ready
+        case welcome, machines, pickers, agents, ready
 
         var place: Int { Self.allCases.firstIndex(of: self) ?? 0 }
         var next: Screen? { place + 1 < Self.allCases.count ? Self.allCases[place + 1] : nil }

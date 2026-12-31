@@ -38,6 +38,7 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
     }
 
     private let offers: AgentSetupOffer
+    private let machines: MachineAdds
     private let defaults: UserDefaults
     private let session: () -> WindowController?
     private let onDismiss: () -> Void
@@ -47,13 +48,15 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
     var isOpen: Bool { window != nil }
 
     init(
-        offers: AgentSetupOffer, defaults: UserDefaults, session: @escaping () -> WindowController?,
+        offers: AgentSetupOffer, machines: MachineAdds, defaults: UserDefaults,
+        session: @escaping () -> WindowController?,
         onDismiss: @escaping () -> Void
     ) {
         self.onDismiss = onDismiss
         self.session = session
         self.defaults = defaults
         self.offers = offers
+        self.machines = machines
     }
 
     func launch(frame: NSRect?, handoff: @escaping (NSRect, NSWindow?) -> Void) {
@@ -106,7 +109,7 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
             await ShowcaseResources.prepare()
             guard let self, let showcase, window === showcase else { return }
             let coordinator = OnboardingCoordinator(
-                window: showcase, navigation: navigation, agentSetup: .live(offers: offers),
+                window: showcase, navigation: navigation, agentSetup: .live(offers: offers), machines: machines,
                 workspaces: { [session] in
                     session().map { OpenWorkspaces($0.runningWorkspaces(), current: $0.activeWorkspaceID) } ?? .home
                 })

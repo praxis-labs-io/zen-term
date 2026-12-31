@@ -1674,6 +1674,12 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   declines ssh's question, and the install carries on. An ended setup stays held until its caller calls
   `release`: `start` retries one that failed or was cancelled, and a finished add keeps what its machine
   still needs.
+- **The app owns the adds onboarding starts.** `AppDelegate` holds one `MachineAdds`, so an add outlives
+  the Machines step and its window. Its prompts open over the `ShowcaseWindow` while onboarding is up, and
+  then in the window a control command would reach. A window with a card, a confirm or a sheet refuses, and
+  asks again when a window's card leaves or a window becomes key. A result the step showed is not told
+  again. Any other one is a toast, kept until a window is open. The step reads `TerminalServer.machines`
+  and never reconnects one.
 - **A retired setting gets one toast, at the first launch whose config still holds it.**
   `RetiredSettingNotice` reads the config off-main and shows its toast in the key terminal
   window, else the frontmost one, once the launch windows are open, or in the next window to open
@@ -2412,6 +2418,10 @@ reports none.
   `OnboardingPresentation` orders its own `ShowcaseWindow` before the launch windows, which
   open behind it. The launch tour gives its final frame to the session it reveals before
   the dissolve. Help replay leaves session frames alone.
+- **A card over the showcase takes its keyboard.** `ShowcaseWindow.presentCard` pins one `ModalOverlay` over
+  the content and the footer. Tab stays in the card, and Return and the arrows change no step. A step that
+  changes under it leaves the keyboard alone. When the card leaves, focus returns to where it was, or to the
+  footer if that view no longer takes it. Closing the window tears the card down, and its setup runs on.
 - **Showcase owns window focus and the lifetime of each mounted screen.** The onboarding
   coordinator owns navigation and consent. The example pickers bind `PaletteOverlay` to fixtures.
   They list the names of the open workspaces, and never act on a live workspace, shell or agent.

@@ -9,6 +9,7 @@ final class OnboardingCoordinator {
         send($0)
     }
     private let welcome = WelcomeScreen()
+    private let machines: MachinesScreen
     private let pickers: PickersScreen
     private let agents: AgentsScreen
     private let steps: [OnboardingNavigation.Screen: any OnboardingStep]
@@ -16,32 +17,67 @@ final class OnboardingCoordinator {
 
     init(
         window: ShowcaseWindow, navigation: OnboardingNavigation = OnboardingNavigation(),
-        agentSetup: AgentOptIn.Setup, workspaces: @escaping () -> OpenWorkspaces = { .home }
+        agentSetup: AgentOptIn.Setup, machines adds: MachineAdds, workspaces: @escaping () -> OpenWorkspaces = { .home }
     ) {
         self.navigation = navigation
         self.window = window
         agents = AgentsScreen(setup: agentSetup)
         pickers = PickersScreen(open: workspaces)
-        steps = [.pickers: pickers, .agents: agents, .ready: ReadyScreen()]
+        machines = MachinesScreen(adds: adds)
+        steps = [.machines: machines, .pickers: pickers, .agents: agents, .ready: ReadyScreen()]
         agents.onChange = { [weak self] in self?.agentsDidChange() }
+        machines.onChange = { [weak self] in self?.keepKeyboardInUse() }
+        machines.onEnterAddress = { [weak self] in self?.enterMachineAddress() }
     }
 
     func start(onDismiss: @escaping () -> Void = {}) {
         window.onDismiss = { [self] in
             navigation.send(.dismiss)
+            machines.adds.onboardingClosed()
             onDismiss()
         }
+        window.onUncovered = { [weak self] in
+            DispatchQueue.main.async { self?.machines.adds.windowIsFree() }
+        }
         present()
+        machines.adds.onboardingOpened(in: .showcase(window))
     }
 
     func workspacesDidChange() { pickers.refresh() }
 
-    // AppKit leaves the keyboard on the window or on a row that can no longer be turned on.
     private func agentsDidChange() {
         footer.update(.agents, agents.optIn.advance)
+        keepKeyboardInUse()
+    }
+
+    // AppKit leaves the keyboard on the window or on a row that no longer does anything.
+    private func keepKeyboardInUse() {
         let focused = window.firstResponder
-        guard footer.primary.isEnabled, focused === window || focused?.acceptsFirstResponder == false else { return }
+        guard window.card == nil, footer.primary.isEnabled,
+            focused === window || focused?.acceptsFirstResponder == false
+        else { return }
         window.makeFirstResponder(footer.primary)
+    }
+
+    // The card only takes the address. The add it starts is held with the others, so it outlives this window too.
+    private func enterMachineAddress() {
+        weak var shown: MachineSetupOverlay?
+        let adds = machines.adds
+        let close = { [weak window] in
+            window?.closeCard(shown)
+            return
+        }
+        let card = MachineSetupOverlay(
+            purpose: .add(taken: adds.taken, suggestions: { [] }),
+            makeSetup: { job in
+                guard case .add(let target, let name) = job else { return nil }
+                close()
+                adds.add(target, name: name)
+                return nil
+            },
+            onAdded: { _ in close() }, onCancel: close)
+        shown = card
+        _ = window.presentCard(card)
     }
 
     private func send(_ action: OnboardingNavigation.Action) {

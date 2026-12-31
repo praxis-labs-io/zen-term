@@ -28,8 +28,14 @@ struct OnboardingLaunchTests {
         #expect(OnboardingNavigation.begin(.launch, in: defaults)?.screen == .agents)
     }
 
-    @Test(arguments: [(-1, nil), (0, .welcome), (1, .pickers), (6, .pickers)] as [(Int, OnboardingNavigation.Screen?)])
-    func theFirstOnboardingsProgressCarriesOver(saved: Int, expected: OnboardingNavigation.Screen?) throws {
+    @Test(arguments: [-1, 0, 1, 6])
+    func theFirstOnboardingsProgressCarriesOver(saved: Int) throws {
+        let expected: OnboardingNavigation.Screen? =
+            switch saved {
+            case -1: nil
+            case 0: .welcome
+            default: OnboardingNavigation.Screen.welcome.next
+            }
         let defaults = try TemporaryDefaults.make()
         defaults.set(saved, forKey: "Onboarding.v1")
         let visit = OnboardingNavigation.begin(.launch, in: defaults)
@@ -37,6 +43,15 @@ struct OnboardingLaunchTests {
         visit?.send(.advance)
         visit?.send(.dismiss)
         #expect(OnboardingNavigation.begin(.launch, in: defaults)?.screen == expected?.next)
+    }
+
+    @Test func aStepAddedBeforeTheSavedOneLeavesItsPlaceAlone() throws {
+        let defaults = try TemporaryDefaults.make()
+        defaults.set("pickers", forKey: "Onboarding.step")
+        let visit = OnboardingNavigation.begin(.launch, in: defaults)
+        #expect(visit?.screen == .pickers)
+        visit?.send(.back)
+        #expect(visit?.screen == .machines)
     }
 
     @Test func aStepThisVersionDoesNotKnowStartsOver() throws {
@@ -140,8 +155,7 @@ struct OnboardingLaunchTests {
     @Test func replayStartsAtWelcomeAndLeavesProgressAndCompletionAlone() throws {
         let defaults = try TemporaryDefaults.make()
         let launch = try #require(OnboardingNavigation.begin(.launch, in: defaults))
-        launch.send(.advance)
-        launch.send(.advance)
+        while launch.screen != .agents { launch.send(.advance) }
         launch.send(.dismiss)
         for completed in [false, true] {
             let replay = try #require(OnboardingNavigation.begin(.replay, in: defaults))
