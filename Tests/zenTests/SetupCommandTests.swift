@@ -5,7 +5,7 @@ import XCTest
 
 final class SetupCommandTests: XCTestCase {
     private var root: URL!
-    private let files = BundledAgentFiles([Data("skill".utf8), Data("hook".utf8)])
+    private let files = BundledAgentFiles([Data("skill".utf8), Data("hook".utf8), Data("prompt".utf8)])
     private let piFiles = BundledAgentFiles([Data("extension".utf8)])
 
     override func setUpWithError() throws {
@@ -29,11 +29,11 @@ final class SetupCommandTests: XCTestCase {
     }
 
     func test_setupThenRerunThenRemove() throws {
-        XCTAssertEqual(try claude().changes(environment: environment, files: files).count, 3)
+        XCTAssertEqual(try claude().changes(environment: environment, files: files).count, 5)
         XCTAssertEqual(
             try claude().changes(environment: environment, files: files),
             ["Nothing to change: zen is set up for Claude Code."])
-        XCTAssertEqual(try claude(["--remove"]).changes(environment: environment, files: files).count, 3)
+        XCTAssertEqual(try claude(["--remove"]).changes(environment: environment, files: files).count, 5)
         XCTAssertEqual(
             try claude(["--remove"]).changes(environment: environment, files: files),
             ["Nothing to remove: zen isn't set up for Claude Code."])

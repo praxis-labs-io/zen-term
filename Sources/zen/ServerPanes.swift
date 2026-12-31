@@ -10,6 +10,8 @@ struct ServerPanes {
     var shown: ViewResult?
     // The caller's parent on a Mac that added this machine, answering only to its exact address.
     var awayParent: ServerTerminal?
+    // The name this machine's server calls itself.
+    var here: String?
 
     // Fetches the caller's parent on a Mac that added this machine only when `address` names it, so verbs on this
     // machine's panes never wait on that Mac.
@@ -27,7 +29,8 @@ struct ServerPanes {
         {
             away = try? await connection.terminal(parent)
         }
-        return ServerPanes(terminals: terminals, live: live, shown: shown, awayParent: away)
+        return ServerPanes(
+            terminals: terminals, live: live, shown: shown, awayParent: away, here: connection.machineName)
     }
 
     // A pane that ended answers to its token or name while no live one has it, the newest when several did.
@@ -62,6 +65,13 @@ struct ServerPanes {
             shown?.pane(address: terminal.address).map { ServerListing.pane($0, serving: terminal, in: live) }
             ?? ServerListing.served(terminal, in: live)
         return terminal.firstTask.map { pane.carrying(firstTask: FirstTask($0)) } ?? pane
+    }
+
+    // Nil when nobody has typed into it, or from a machine this server has not added.
+    func lastTyped(_ terminal: ServerTerminal, now: Date) -> LastTyped? {
+        guard let typed = terminal.lastTyped, let id = typed.machine else { return nil }
+        let elapsed = max(0, Int64(now.timeIntervalSince1970 * 1000) - typed.ms)
+        return LastTyped(machine: live.machineName(ofServer: id, here: here), secondsAgo: Int(elapsed / 1000))
     }
 
     // A pane the app reopened elsewhere keeps the label of a workspace that is gone, so the app's view goes first.
