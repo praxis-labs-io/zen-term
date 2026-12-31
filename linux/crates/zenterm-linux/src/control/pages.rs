@@ -1,4 +1,5 @@
-// zen's page verbs: page.open and page.navigate, and pane.close held to the pages its caller reaches.
+// zen's page verbs: page.open and page.navigate, pane.close held to the pages its caller reaches, and the route to
+// the reads.
 
 use super::{
     handler::{Handler, Main, Server, not_on_linux},
@@ -8,14 +9,16 @@ use super::{
 use crate::chrome::{
     page_surface::{PageLoad, SETTLE, typed_address},
     pages,
-    state::{Page, new_tab},
+    state::{Page, Slot, new_tab},
 };
 use serde_json::Value;
 use std::{sync::mpsc, time::Duration};
 use zenterm_core::{
     control::{
-        ControlCommand as Cmd, ControlError, ControlErrorCode as Code, ControlRequest,
-        PageNavigation, PageResult, PaneDirection, page_reach_refusal,
+        ControlCommand as Cmd, ControlError, ControlErrorCode as Code, ControlRequest, Drawer,
+        PageContainer, PageNavigation, PagePlaceRefusal, PageReplacementFacts, PageResult,
+        PaneAddress, PaneDirection, page_open_refusal, page_reach_refusal,
+        page_replacement_refusal,
     },
     layout::{Pane, Record, Terminal},
     panes::Direction,
@@ -24,7 +27,8 @@ use zenterm_core::{
 // The GTK thread answers within `SETTLE`, so this only bounds a page whose tab closed before it settled.
 const ANSWER: Duration = Duration::from_secs(SETTLE.as_secs() + 5);
 
-/// Runs page.open, page.navigate and pane.close, and refuses the commands ZenTerm for Linux does not have yet.
+/// Runs page.open, page.navigate, pane.close and the page reads, and refuses the commands ZenTerm for Linux does not
+/// have yet.
 pub fn handle<S: Server, M: Main>(
     handler: &Handler<S, M>,
     req: &ControlRequest,
@@ -39,11 +43,19 @@ pub fn handle<S: Server, M: Main>(
             handler.apply(req, facts, ops::pane_close)
         }
         Cmd::PageOpen => {
-            refuse_unsupported(req)?;
+            if let Some(refusal) = page_open_refusal(&req.args) {
+                return Err(refusal);
+            }
+            refuse_what_linux_lacks(req)?;
             let (req_held, token) = (req.clone(), handler.tokens.mint());
-            let (pane, settled) = handler
+            let (pane, settled, kill) = handler
                 .main
                 .call(Box::new(move |sc| open(sc, &req_held, &facts, token)))??;
+            for address in &kill {
+                if let Err(e) = handler.server.kill(address) {
+                    eprintln!("control: ending {address}: {e}");
+                }
+            }
             answer(pane, &settled)
         }
         Cmd::PageNavigate => {
@@ -53,6 +65,10 @@ pub fn handle<S: Server, M: Main>(
                 .call(Box::new(move |sc| navigate(sc, &req_held, &facts)))??;
             answer(pane, &settled)
         }
+        Cmd::PageRead => super::page_reads::read(handler, req, facts),
+        Cmd::PageEval => super::page_reads::eval(handler, req, facts),
+        Cmd::PageConsole => super::page_reads::console(handler, req, facts),
+        Cmd::PageWait => super::page_reads::wait(handler, req, facts),
         cmd => Err(not_on_linux(cmd)),
     }
 }
@@ -80,19 +96,13 @@ fn answer(pane: i64, settled: &mpsc::Receiver<PageLoad>) -> Result<Value, Contro
     serde_json::to_value(result).map_err(|e| error(Code::Failed, e.to_string()))
 }
 
-fn refuse_unsupported(req: &ControlRequest) -> Result<(), ControlError> {
+// Floats, sizes and waiting for a page's text are the Mac's alone so far.
+fn refuse_what_linux_lacks(req: &ControlRequest) -> Result<(), ControlError> {
     let args = &req.args;
-    if args
-        .address
-        .as_deref()
-        .is_none_or(|address| address.trim().is_empty())
-    {
-        return Err(error(Code::BadRequest, "page.open needs an address."));
-    }
-    if args.float == Some(true) || args.drawer.is_some() || args.scratch == Some(true) {
+    if args.float == Some(true) {
         return Err(error(
             Code::Refused,
-            "ZenTerm for Linux opens a page in a tab or a split, not yet in a float, a drawer or Scratch.",
+            "ZenTerm for Linux opens a page in a tab, a split, a drawer or Scratch, not yet in a float.",
         ));
     }
     if args.width.is_some()
@@ -108,12 +118,14 @@ fn refuse_unsupported(req: &ControlRequest) -> Result<(), ControlError> {
     Ok(())
 }
 
+type Opened = (i64, mpsc::Receiver<PageLoad>, Vec<String>);
+
 pub(super) fn open(
     sc: &mut Scene,
     req: &ControlRequest,
     facts: &Terminals,
     token: i64,
-) -> Result<(i64, mpsc::Receiver<PageLoad>), ControlError> {
+) -> Result<Opened, ControlError> {
     let caller = sc.caller(req.caller.as_ref(), facts)?;
     let anchor = match &req.args.pane {
         Some(address) => sc.find_pane(address, facts)?,
@@ -123,8 +135,14 @@ pub(super) fn open(
         return Err(error(Code::Refused, pages::LOCAL_ONLY));
     }
     sc.refuse_offline(anchor.space)?;
+    let folder = req
+        .caller
+        .as_ref()
+        .and_then(|caller| caller.cwd.clone())
+        .unwrap_or_else(|| sc.shell.spaces[anchor.space].workspace.folder.clone());
     let address = req.args.address.as_deref().unwrap_or_default();
-    let address = typed_address(address).map_err(|why| error(Code::BadRequest, why))?;
+    let address =
+        typed_address(address, Some(&folder)).map_err(|why| error(Code::BadRequest, why))?;
     let opener = caller.map(|at| opener_address(sc, at)).transpose()?;
     let parent = caller.and_then(|at| sc.binding(sc.page(at), at.pane).0);
     let record = Record {
@@ -134,9 +152,11 @@ pub(super) fn open(
     };
     let record = (record.name.is_some() || record.parent.is_some() || record.outlives_parent)
         .then_some(record);
-    let folder = sc.shell.spaces[anchor.space].workspace.folder.clone();
     let store = opener.as_ref().map(|opener| format!("server:{opener}"));
     let opened = pages::page_terminal(&address, &folder, token, record, (store, opener));
+    if let Some(container) = container_of(req) {
+        return contained(sc, req, facts, (anchor, caller), container, opened);
+    }
     let at = match req.args.dir.filter(|_| req.args.new_tab != Some(true)) {
         None => {
             let mut tab = new_tab(&folder);
@@ -176,7 +196,161 @@ pub(super) fn open(
     }
     let (done, settled) = mpsc::channel();
     pages::await_first_load(at.pane, done);
-    Ok((token, settled))
+    Ok((token, settled, vec![]))
+}
+
+fn container_of(req: &ControlRequest) -> Option<PageContainer> {
+    match (req.args.drawer, req.args.scratch) {
+        (Some(Drawer::Bottom), _) => Some(PageContainer::BottomDrawer),
+        (Some(Drawer::Right), _) => Some(PageContainer::RightDrawer),
+        (None, Some(true)) => Some(PageContainer::Scratch),
+        _ => None,
+    }
+}
+
+// A page takes the place of an idle shell in a drawer or Scratch, and of one running a program only with `force`. A
+// page there from the same store loads the new address in its place, as the Mac's `PaneHandle.takes` does.
+fn contained(
+    sc: &mut Scene,
+    req: &ControlRequest,
+    facts: &Terminals,
+    (anchor, caller): (At, Option<At>),
+    container: PageContainer,
+    opened: Terminal,
+) -> Result<Opened, ControlError> {
+    let slot = match container {
+        PageContainer::BottomDrawer => Slot::Bottom,
+        PageContainer::RightDrawer => Slot::Right,
+        PageContainer::Scratch => Slot::Scratch,
+    };
+    let token = opened.pane.unwrap_or_default();
+    let (space, tab) = (anchor.space, anchor.tab);
+    let shows_scratch = sc.page(anchor).toggled(Slot::Scratch);
+    let mut kill = vec![];
+    if let Some(held) = sc.page(anchor).panels[slot as usize] {
+        let at = At {
+            space,
+            tab,
+            pane: held,
+        };
+        let held_terminal = &sc.page(at).terminals[&held];
+        let holds_page = held_terminal.page.is_some();
+        let opener = held_terminal
+            .record
+            .as_ref()
+            .and_then(|record| record.parent);
+        let held_token = sc.binding(sc.page(at), held).0.unwrap_or(held);
+        let caller_token = caller.and_then(|c| sc.binding(sc.page(c), c.pane).0);
+        let parent_of = |token: i64| {
+            let at = sc.find_pane(&PaneAddress::Token(token), facts).ok()?;
+            sc.page(at).terminals[&at.pane].record.as_ref()?.parent
+        };
+        let reach_refuses = caller_token.is_some_and(|caller| {
+            page_reach_refusal(Cmd::PaneClose, caller, opener, parent_of).is_some()
+        });
+        let needs_force = !holds_page && ops::busy(sc, &[at], facts, &[]).is_some();
+        let facts_of_place = PageReplacementFacts {
+            container,
+            held: held_token,
+            holds_page,
+            opener,
+            caller: caller_token,
+            caller_is_remote: false,
+            names_pane: req.args.pane.is_some(),
+            reach_refuses,
+            in_callers_tab: caller.is_some_and(|c| (c.space, c.tab) == (space, tab)),
+            force: req.args.force == Some(true),
+            needs_force,
+        };
+        match page_replacement_refusal(facts_of_place) {
+            Some(PagePlaceRefusal::Refused { code, message }) => {
+                let code = serde_json::from_value(Value::String(code)).unwrap_or(Code::BadRequest);
+                return Err(error(code, message));
+            }
+            Some(PagePlaceRefusal::ProgramRuns) => {
+                let mut refusal = ops::busy(sc, &[at], facts, &[])
+                    .unwrap_or_else(|| error(Code::Refused, "Closing it would stop a program."));
+                refusal.message = refusal.message.replacen("it", container.name(), 1);
+                return Err(refusal);
+            }
+            None => {}
+        }
+        let stored = |terminal: &Terminal| terminal.page.as_ref().map(|page| page.agent_id.clone());
+        let same_store = holds_page && stored(held_terminal) == stored(&opened);
+        if same_store {
+            return reload_held(sc, at, held_token, opened, req.args.focus == Some(true));
+        }
+        kill = ops::release(sc, &[at]);
+        let page = sc.page_mut(space, tab);
+        page.hide(held);
+        page.panels[slot as usize] = None;
+        page.terminals.remove(&held);
+    }
+    let id = sc.shell.mint();
+    let page = sc.page_mut(space, tab);
+    page.terminals.insert(id, opened);
+    page.panels[slot as usize] = Some(id);
+    let at = At {
+        space,
+        tab,
+        pane: id,
+    };
+    if req.args.focus == Some(true) {
+        shown(sc, at, true)
+    } else if container != PageContainer::Scratch || shows_scratch {
+        reveal(sc, at)
+    }
+    sc.changes.push(Change::Render);
+    let (done, settled) = mpsc::channel();
+    pages::await_first_load(id, done);
+    Ok((token, settled, kill))
+}
+
+// A drawer opens, and Scratch shows only where it showed already, leaving the keyboard, a float and focus mode as
+// they were.
+fn reveal(sc: &mut Scene, at: At) {
+    let page = sc.page_mut(at.space, at.tab);
+    match page.slot(at.pane) {
+        Some(slot @ (Slot::Bottom | Slot::Right)) => page.shown[slot as usize] = true,
+        Some(Slot::Scratch) => page.floating = Some(at.pane),
+        None => {}
+    }
+}
+
+fn reload_held(
+    sc: &mut Scene,
+    at: At,
+    token: i64,
+    opened: Terminal,
+    focus: bool,
+) -> Result<Opened, ControlError> {
+    let address = opened
+        .page
+        .as_ref()
+        .map(|page| page.url.clone())
+        .unwrap_or_default();
+    let terminal = sc.page_mut(at.space, at.tab).terminals.get_mut(&at.pane);
+    if let Some(terminal) = terminal {
+        if let Some(page) = terminal.page.as_mut() {
+            page.url = address.clone();
+        }
+        terminal.record = opened.record;
+    }
+    if focus {
+        shown(sc, at, true)
+    } else if sc.page(at).slot(at.pane) != Some(Slot::Scratch) {
+        reveal(sc, at)
+    }
+    sc.changes.push(Change::Render);
+    let (done, settled) = mpsc::channel();
+    match pages::shown(at.pane) {
+        Some(page) => {
+            page.load_address(&address);
+            page.when_settled(move |load| _ = done.send(load));
+        }
+        None => pages::await_first_load(at.pane, done),
+    }
+    Ok((token, settled, vec![]))
 }
 
 // A page an agent opens never shares the person's sign-ins. ZenTerm for Linux can't tell an agent's pane from a
@@ -199,7 +373,7 @@ fn opener_address(sc: &Scene, caller: At) -> Result<String, ControlError> {
     }
 }
 
-fn find_page(
+pub(super) fn find_page(
     sc: &Scene,
     req: &ControlRequest,
     facts: &Terminals,
@@ -219,7 +393,11 @@ fn find_page(
 
 // Until ZenTerm for Linux tells agents from shells, a page verb from a pane acts only on a page it or a pane below it
 // opened, as the Mac's `PageCallerScope` holds an agent's pane.
-fn reach(sc: &Scene, req: &ControlRequest, facts: &Terminals) -> Result<(), ControlError> {
+pub(super) fn reach(
+    sc: &Scene,
+    req: &ControlRequest,
+    facts: &Terminals,
+) -> Result<(), ControlError> {
     let Some(target) = req
         .args
         .pane
@@ -239,9 +417,7 @@ fn reach(sc: &Scene, req: &ControlRequest, facts: &Terminals) -> Result<(), Cont
         return Ok(());
     };
     let parent_of = |token: i64| {
-        let at = sc
-            .find_pane(&zenterm_core::control::PaneAddress::Token(token), facts)
-            .ok()?;
+        let at = sc.find_pane(&PaneAddress::Token(token), facts).ok()?;
         sc.page(at).terminals[&at.pane].record.as_ref()?.parent
     };
     let opener = held.record.as_ref().and_then(|record| record.parent);
@@ -272,7 +448,9 @@ fn navigate(
     })?;
     match (req.args.address.as_deref(), req.args.navigation) {
         (Some(address), None) => {
-            let address = typed_address(address).map_err(|why| error(Code::BadRequest, why))?;
+            let folder = req.caller.as_ref().and_then(|caller| caller.cwd.as_deref());
+            let address =
+                typed_address(address, folder).map_err(|why| error(Code::BadRequest, why))?;
             page.load_address(&address)
         }
         (None, Some(PageNavigation::Back | PageNavigation::Forward)) => {

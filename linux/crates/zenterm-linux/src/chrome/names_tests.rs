@@ -41,6 +41,7 @@ fn reported(title: &str, cwd: &str) -> Fact {
                     argv: vec!["bash".into()],
                     cwd: cwd.into(),
                     shell: true,
+                    ..Front::default()
                 }),
                 ..Reported::default()
             },

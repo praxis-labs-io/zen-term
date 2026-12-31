@@ -3,6 +3,7 @@
 pub mod floats;
 pub mod handler;
 pub mod ops;
+mod page_reads;
 mod pages;
 pub mod scene;
 pub mod socket;
@@ -144,7 +145,27 @@ pub fn read_line(reader: &mut impl BufRead) -> std::io::Result<Option<Vec<u8>>> 
     Ok(Some(line))
 }
 
+thread_local! {
+    static CALLER: std::cell::Cell<Option<std::os::fd::RawFd>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether the caller this connection thread answers has closed its end, not only its writing half, as a long wait
+/// asks between checks.
+pub fn hung_up() -> bool {
+    let Some(fd) = CALLER.get() else {
+        return false;
+    };
+    let mut asked = libc::pollfd {
+        fd,
+        events: 0,
+        revents: 0,
+    };
+    let ready = unsafe { libc::poll(&mut asked, 1, 0) };
+    ready > 0 && asked.revents & (libc::POLLHUP | libc::POLLERR) != 0
+}
+
 fn serve<S: Server, M: Main>(stream: UnixStream, handler: &Handler<S, M>) {
+    CALLER.set(Some(stream.as_raw_fd()));
     let _ = stream.set_read_timeout(Some(IDLE));
     let Ok(mut out) = stream.try_clone() else {
         return;

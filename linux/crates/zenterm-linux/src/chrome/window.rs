@@ -503,6 +503,10 @@ impl Window {
             for pane in ui.attention.borrow_mut().retain(|_| false) {
                 ui.notifier.close(pane)
             }
+            if let Some(folders) = ui.host.page_folders() {
+                let hold = ui.window().application().unwrap().hold();
+                folders.end(move || drop(hold));
+            }
             let hold = ui.window().application().unwrap().hold();
             ui.host.closing(&ui.shell.borrow(), hold);
             let Some(kept) = &ui.kept else {
@@ -581,6 +585,7 @@ impl Window {
         );
         self.style.apply(&shell.theme, &shell.config, requests_blur);
         self.desktop_blur.set_blur(requests_blur);
+        super::pages::restyle(&shell);
         self.spin.set(super::spinner::Look {
             dark: shell.theme.is_dark,
             reduce_motion: shell.config.reduce_motion,
@@ -904,12 +909,21 @@ impl Window {
         });
         let page = s.page();
         let view = self.view(&mut views, s.space().active(), page);
-        view.update(self, page, s.config.pane_headers)?;
+        view.update(
+            self,
+            page,
+            s.config.pane_headers,
+            &s.space().workspace.folder,
+        )?;
         self.size_unshown(page, view);
         self.stack.set_visible_child(&view.root);
-        for (tab, page) in pages::awaited(&s) {
-            self.view(&mut views, tab, page)
-                .update(self, page, s.config.pane_headers)?;
+        for (tab, page, workspace) in pages::awaited(&s) {
+            self.view(&mut views, tab, page).update(
+                self,
+                page,
+                s.config.pane_headers,
+                workspace,
+            )?;
         }
         drop(views);
         self.host.rendered(&s);

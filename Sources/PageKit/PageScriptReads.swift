@@ -1,4 +1,5 @@
 import WebKit
+import ZenTermCore
 
 // The scripts an agent's reads run in a page, each raced against its deadline.
 @MainActor
@@ -10,22 +11,7 @@ struct PageScriptReads {
     let races: PageScriptRaces
     let tunnel: PageTunnel?
 
-    // Runs in the client world, so a page that patches the DOM's prototypes cannot change the list.
-    private static let collectsLinks = """
-        const loads = ['http:', 'https:', 'file:'];
-        const links = [];
-        for (const link of document.links) {
-            if (!link.checkVisibility({ visibilityProperty: true })) continue;
-            let url;
-            try { url = new URL(link.href); } catch { continue; }
-            if (!loads.includes(url.protocol)) continue;
-            const image = link.querySelector('img[alt]');
-            const text = (link.innerText || '').trim()
-                || link.getAttribute('aria-label') || link.title || (image ? image.alt : '') || '';
-            links.push({ text: text.replace(/\\s+/g, ' ').trim(), url: url.href });
-        }
-        return links;
-        """
+    private static let collectsLinks = pageScriptSource(file: .links)
 
     private static let collectsIconLinks = """
         return Array.from(document.querySelectorAll('link[rel][href]'), (link) => ({
@@ -36,11 +22,7 @@ struct PageScriptReads {
         }));
         """
 
-    // The scrolling element is the root in standards mode and the body in quirks mode; each reads the viewport's width.
-    private static let measuresWidths = """
-        const scroller = document.scrollingElement || document.documentElement;
-        return [scroller.scrollWidth, scroller.clientWidth];
-        """
+    private static let measuresWidths = pageScriptSource(file: .widths)
 
     // Read in one script, since a resize can reach a page's sizes one at a time.
     private static let measuresInnerSize = "return [innerWidth, innerHeight];"
@@ -60,14 +42,7 @@ struct PageScriptReads {
         return body.innerText.includes(target);
         """
 
-    // Follows the script's function, so a value that JSON cannot encode throws rather than answering null.
-    private static let returnsJSON = """
-        if (value === undefined) return 'null';
-        let json;
-        try { json = JSON.stringify(value); } catch (error) { return { unencodable: String(error.message) }; }
-        if (json === undefined) return { unencodable: `it is a ${typeof value}.` };
-        return json;
-        """
+    private static let returnsJSON = pageScriptSource(file: .returnsJson)
 
     func title() async -> String? {
         try? await races.race(within: Self.titleWait) { complete in

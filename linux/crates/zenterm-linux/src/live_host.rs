@@ -4,6 +4,7 @@ use crate::chrome::{
     Window,
     attention::Update,
     names::Names,
+    page_folders::PageFolders,
     pane_view::{PaneHost, ProbeDone},
     state::{Machine, Shell},
     store::{self, LayoutStore, LocalStore},
@@ -19,6 +20,7 @@ use crate::control::{
     scene::{Binding, Change, Scene},
     socket::{self, SocketChoice},
 };
+use crate::instance_lock::InstanceLock;
 use crate::sync::{self, Documents, LayoutSync, Peer, Reach, Shown, Stored, WriteError};
 use crate::terminal_host::{HostEvent, TerminalHost, surface_config};
 use gtk4::{glib, prelude::*};
@@ -166,6 +168,7 @@ struct Inner {
     held: RefCell<HashMap<i64, String>>,
     recording: RefCell<Recording>,
     starting: RefCell<HashSet<i64>>,
+    folders: Rc<PageFolders>,
 }
 
 thread_local! {
@@ -541,29 +544,6 @@ fn executed(reply: Result<Value, ServerError>) -> Option<Ran> {
     })
 }
 
-/// A shared hold on this flavor's instance file for the app's life, as the Mac's `FlavorInstances` keeps one.
-struct InstanceLock(std::fs::File);
-
-impl InstanceLock {
-    fn hold(path: &std::path::Path) -> std::io::Result<Self> {
-        let file = std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(path)?;
-        file.lock_shared()?;
-        Ok(Self(file))
-    }
-    // Back to shared after either answer, since flock drops the held lock before it tries a conversion.
-    fn alone(&self) -> bool {
-        let granted = self.0.try_lock().is_ok();
-        if let Err(e) = self.0.lock_shared() {
-            eprintln!("instance lock: {e}");
-        }
-        granted
-    }
-}
-
 // A tool float ends with the app that started it, so one this server still runs from an earlier run is a stray.
 fn end_stray_tool_floats(client: &ServerClient) {
     let Some(core) = client.core_id() else {
@@ -693,6 +673,10 @@ impl PaneHost for LiveHost {
             });
         }
         Ok(widget)
+    }
+
+    fn page_folders(&self) -> Option<Rc<PageFolders>> {
+        Some(self.0.folders.clone())
     }
 
     fn claim_page_token(&self, wanted: Option<i64>, held: Vec<i64>) -> i64 {
@@ -1243,6 +1227,7 @@ pub fn run(options: Options) -> glib::ExitCode {
         }
         let inner = Rc::new(Inner {
             client: viewed.clone(),
+            folders: PageFolders::new(Arc::new(viewed.clone())),
             control: handler.clone(),
             config: RefCell::new(SurfaceConfig::default()),
             socket: socket_path.clone(),

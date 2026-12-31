@@ -166,16 +166,6 @@ enum ChromeThemeDeriver {
         shifted(hue, toward: black, against: [whiteGlyph])
     }
 
-    static func calloutFill(_ hue: TerminalColor, on background: TerminalColor) -> TerminalColor {
-        blend(hue, background, Double(ChromeTheme.calloutTint))
-    }
-
-    // Toward black or white, not the theme's foreground, which misses the contrast itself on some themes.
-    static func legible(_ hue: TerminalColor, on surfaces: [TerminalColor]) -> TerminalColor {
-        let pole = lowestContrast(black, surfaces) > lowestContrast(whiteGlyph, surfaces) ? black : whiteGlyph
-        return shifted(hue, toward: pole, against: surfaces)
-    }
-
     private static func lowestContrast(_ color: TerminalColor, _ surfaces: [TerminalColor]) -> Double {
         surfaces.map { contrastRatio(color, $0) }.min() ?? .infinity
     }

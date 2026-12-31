@@ -4,35 +4,15 @@ import PageKit
 import PaneKit
 import TabKit
 
+import enum ZenTermCore.PagePlaceRefusal
+import func ZenTermCore.pageOpenArgsRefusal
+
 extension ControlResponder {
     func openPage(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
-        guard let address = request.args.address, !address.trimmingCharacters(in: .whitespaces).isEmpty else {
-            return reply(.failure(ControlError(.badRequest, "page.open needs an address.")))
-        }
+        if let refusal = Self.openRefusal(request.args) { return reply(.failure(refusal)) }
+        let address = request.args.address ?? ""
         let folder = request.caller?.cwd.map { URL(fileURLWithPath: $0, isDirectory: true) }
         let args = request.args
-        if args.float == true, args.waitFor != nil {
-            return reply(
-                .failure(ControlError(.badRequest, "A page float waits for its URL with page.wait.")))
-        }
-        if args.float == true, args.outliveParent == true {
-            return reply(
-                .failure(
-                    ControlError(
-                        .badRequest,
-                        "page.open takes float without outlive_parent: a page float closes with its tab and parent.")))
-        }
-        if args.float == true, args.dir != nil || args.newTab == true || args.width != nil || args.height != nil {
-            return reply(
-                .failure(
-                    ControlError(
-                        .badRequest,
-                        "page.open takes float without dir, new_tab, width or height: a float covers its tab at "
-                            + "the float's size.")))
-        }
-        if let refusal = Self.drawerRefusal(args) ?? Self.scratchRefusal(args) ?? Self.viewportRefusal(args) {
-            return reply(.failure(refusal))
-        }
         let sizing: (axis: SplitAxis, size: PaneExtent)?
         switch Self.pageSize(request.args) {
         case .failure(let error): return reply(.failure(error))
@@ -132,34 +112,16 @@ extension ControlResponder {
         }
     }
 
-    private static func drawerRefusal(_ args: ControlArgs) -> ControlError? {
-        guard args.drawer != nil,
-            args.dir != nil || args.newTab == true || args.float == true || args.width != nil || args.height != nil
-        else { return nil }
-        return ControlError(
-            .badRequest,
-            "page.open takes drawer without dir, new_tab, float, width or height: a drawer keeps its edge's size.")
-    }
-
-    private static func scratchRefusal(_ args: ControlArgs) -> ControlError? {
-        guard args.scratch == true,
-            args.dir != nil || args.newTab == true || args.drawer != nil || args.float == true || args.width != nil
-                || args.height != nil
-        else { return nil }
-        return ControlError(
-            .badRequest,
-            "page.open takes scratch without dir, new_tab, drawer, float, width or height: Scratch keeps its own size.")
-    }
-
-    private static func viewportRefusal(_ args: ControlArgs) -> ControlError? {
-        guard args.viewport != nil,
-            args.dir != nil || args.drawer != nil || args.scratch == true || args.float == true || args.width != nil
-                || args.height != nil
-        else { return nil }
-        return ControlError(
-            .badRequest,
-            "page.open takes viewport without dir, drawer, scratch, float, width or height: the page keeps its own size."
-        )
+    // The arguments that name no one place, in the core's words.
+    private static func openRefusal(_ args: ControlArgs) -> ControlError? {
+        guard let json = try? JSONEncoder().encode(args) else {
+            return ControlError(.badRequest, "page.open's arguments cannot be read.")
+        }
+        switch pageOpenArgsRefusal(argsJson: json) {
+        case nil, .programRuns?: return nil
+        case .refused(let code, let message)?:
+            return ControlError(ControlErrorCode(rawValue: code) ?? .badRequest, message)
+        }
     }
 
     // A page takes the place of an idle shell, and of one running a program only with `force`.

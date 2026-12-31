@@ -558,6 +558,7 @@ pub struct PageEvalResult {
     pub error: Option<String>,
 }
 
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PageConsoleKind {
@@ -567,6 +568,7 @@ pub enum PageConsoleKind {
     Load,
 }
 
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PageConsoleEntry {
     pub seq: i64,

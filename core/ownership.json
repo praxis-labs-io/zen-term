@@ -890,6 +890,110 @@
           "MachineAppearances"
         ]
       }
+    },
+    {
+      "ticket": "ZEN-1655",
+      "rule": "A page's theme: the `--zen-*` variables a served page or rendered Markdown takes, its reading sizes, and the callout and link colors that read on it",
+      "core": "pages",
+      "state": "moved",
+      "mac": {
+        "Sources/ZenTerm/Core/Theming/PageTheme.swift": [
+          "calloutHues",
+          "cssAlpha",
+          "cssString"
+        ],
+        "Sources/ZenTerm/Tokens/ChromeThemeDeriver.swift": [
+          "calloutFill",
+          "legible"
+        ],
+        "Sources/ZenTerm/Tokens/ChromeTheme.swift": [
+          "calloutTint"
+        ]
+      },
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1655",
+      "rule": "Which scripts a page carries, and the theme script both apps inject: the bridge, the theme, the Markdown, code and table renderers",
+      "core": "pages",
+      "state": "moved",
+      "mac": {
+        "Sources/PageKit/PageUserScripts.swift": [
+          "Carried",
+          "themeCondition"
+        ]
+      },
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1655",
+      "rule": "Served folders: the folder a file is served from, its served address and back, which folders a page still holds, the serve-again delays and the watch timeout, and when a folder change reloads a page",
+      "core": "pages",
+      "state": "moved",
+      "mac": {
+        "Sources/ZenTerm/Features/Panes/PageFolders.swift": [
+          "serveAgainDelays"
+        ]
+      },
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1655",
+      "rule": "Where `zen pane open` may put a page: the drawer, Scratch and float refusals, and when a page may replace what a drawer or Scratch holds",
+      "core": "control",
+      "state": "moved",
+      "mac": {
+        "Sources/ZenTerm/App/ControlResponder+Pages.swift": [
+          "drawerRefusal",
+          "scratchRefusal",
+          "viewportRefusal"
+        ],
+        "Sources/ZenTerm/App/PageCallerScope.swift": [
+          "replacementRefusal"
+        ]
+      },
+      "linux": {
+        "linux/crates/zenterm-linux/src/control/pages.rs": [
+          "refuse_unsupported"
+        ]
+      }
+    },
+    {
+      "ticket": "ZEN-1655",
+      "rule": "What a page may send its agent with `window.zen.send`, why an unwaited message does not reach the pane that opened the page, who may wait for one, which visit a URL wait takes, a page's console log, the words for a failed script, and the bridge, console, link, width and eval scripts both apps inject",
+      "core": "pages",
+      "state": "moved",
+      "mac": {
+        "Sources/PageKit/PageBridgeRelay.swift": [
+          "ValidationError",
+          "containsTag"
+        ],
+        "Sources/PageKit/PageVisits.swift": [
+          "capacity"
+        ]
+      },
+      "linux": {}
+    },
+    {
+      "ticket": "ZEN-1655",
+      "rule": "The Markdown, text and table renderers a page runs: which document each replaces, its setup and limits, and what a page that has not settled says",
+      "core": "pages",
+      "state": "moved",
+      "mac": {
+        "Sources/PageKit/PageCode.swift": [
+          "maxColored",
+          "maxNumbered",
+          "showsCode"
+        ],
+        "Sources/PageKit/PageTable.swift": [
+          "maxCells",
+          "showsTable"
+        ],
+        "Sources/PageKit/PageMarkdown.swift": [
+          "rendersDocument"
+        ]
+      },
+      "linux": {}
     }
   ],
   "platform": {
@@ -898,6 +1002,7 @@
     "linux/crates/zenterm-linux/src/chrome/mod.rs": "declares the chrome's modules",
     "linux/crates/zenterm-linux/src/chrome/names.rs": "hands what each terminal reports to the core's naming",
     "linux/crates/zenterm-linux/src/chrome/notify.rs": "sends desktop notifications over D-Bus",
+    "linux/crates/zenterm-linux/src/chrome/page_folders.rs": "runs the served folders' serve, watch and serve-again loop on GTK's main loop over zenterm-server's client. Its delays, timeout and hold set are the core's",
     "linux/crates/zenterm-linux/src/chrome/pages.rs": "makes and finds the WebKit page each page pane shows and keeps its address and token in the layout; where a page opens is the core's PaneTree and PaneFloor",
     "linux/crates/zenterm-linux/src/chrome/symbols.rs": "maps saved SF Symbol and brand names to the icons the Linux app bundles",
     "linux/crates/zenterm-linux/src/control/mod.rs": "listens on the control socket and runs each command on the GTK thread",
@@ -905,7 +1010,11 @@
     "linux/crates/zenterm-linux/src/control/socket.rs": "binds the control socket, its folder's mode and the caller's uid",
     "linux/crates/zenterm-linux/src/design_lint.rs": "a test that lints this crate's sources against the design system and copy rules",
     "linux/crates/zenterm-linux/src/icon_outline.rs": "outlines stroked icons, because GTK's symbolic icon loader drops strokes",
-    "linux/crates/zenterm-linux/src/media_plugins.rs": "asks this machine's GStreamer which media plugins it lacks and reads its os-release file"
+    "linux/crates/zenterm-linux/src/instance_lock.rs": "holds the flock on the flavor's instance file that tells the first instance from a later one",
+    "linux/crates/zenterm-linux/src/media_plugins.rs": "asks this machine's GStreamer which media plugins it lacks and reads its os-release file",
+    "linux/crates/zenterm-linux/src/chrome/page_waits.rs": "holds a page's `zen page wait`s on channels the control thread reads, as the Mac's PageMessages and PageVisits hold theirs on its tasks; which visit a wait takes is the core's pages::visits",
+    "linux/crates/zenterm-linux/src/chrome/page_delivery.rs": "reads the pane that opened a page from the window and sends it the page's message through zen-server, as the Mac's PageMessageDelivery does; which pane may take it and the envelope are the core's pages::bridge and control rules",
+    "linux/crates/zenterm-linux/src/control/page_reads.rs": "runs zen's page reads, eval, console and waits on the GTK thread's page and waits here for their answers, as the Mac's PageResponder does; what they refuse and the words for a failed script are the core's pages::bridge rules"
   },
   "mixed": {
     "linux/crates/zenterm-linux/src/chrome/palette.rs": "draws the palette card and holds the command catalog, scoring, ranking and the next waiting agent",

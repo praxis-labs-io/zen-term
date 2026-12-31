@@ -1,4 +1,5 @@
 import WebKit
+import ZenTermCore
 
 /// Renders a Markdown file a page shows as plain text, in a content world of its own so the page's scripts never
 /// see the renderer. The host supplies the parser, the code highlighter, the renderer and its stylesheet, which reads
@@ -26,32 +27,20 @@ public struct PageMarkdown: Sendable {
 
     static let world = WKContentWorld.world(name: "markdown")
 
+    // The setup the core's renderer script sets, which names the renderer among a page's scripts.
     static let marker = "zenMarkdownSetup"
 
     static let redraws = "globalThis.zenMarkdown?.redraw(); null"
 
     static let awaitsDiagrams = "await globalThis.zenMarkdown?.drawn(); return true;"
 
-    static func names(_ url: URL) -> Bool { ["md", "markdown"].contains(url.pathExtension.lowercased()) }
-
-    // A Markdown path a server answers with its own HTML keeps that page.
-    static let rendersDocument = """
-        /\\.(md|markdown)$/i.test(location.pathname)
-            && ['text/plain', 'text/markdown', 'text/x-markdown'].includes(document.contentType)
-        """
+    static func names(_ url: URL) -> Bool { pageNamesMarkdown(path: url.path(percentEncoded: false)) }
 
     var userScript: WKUserScript {
-        let setup: [String: Any] = ["stylesheet": stylesheet]
-        let json = (try? JSONSerialization.data(withJSONObject: setup)).flatMap { String(data: $0, encoding: .utf8) }
-        let source = """
-            if (\(Self.rendersDocument)) {
-            globalThis.zenMarkdownSetup = \(json ?? "null");
-            \(parser)
-            globalThis.Prism = { manual: true, disableWorkerMessageHandler: true };
-            \(highlighter)
-            \(renderer)
-            }
-            """
-        return WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.world)
+        let files = PageRendererFiles(
+            parser: parser, highlighter: highlighter, renderer: renderer, stylesheet: stylesheet)
+        return WKUserScript(
+            source: pageRendererScript(renderer: .markdown, files: files), injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true, in: Self.world)
     }
 }

@@ -436,10 +436,11 @@ reload, and clicking its read-only address pill opens the pane-width address pic
 `page.open`, `page.navigate`, `page.read`, `page.eval`, `page.console` and `page.wait`, which
 `PageResponder` answers, as it answers `pane.focus` and `pane.close` addressed to a page.
 `PageBridgeRelay` injects `window.zen.send(value)` on main frames under served folders or loopback
-hosts, validating JSON, a 16 KiB UTF-8 cap, and `<zen`/`</zen` tag safety; it resolves a held
-`PageMessages` wait for `page.wait` (`reason: "message"`), or else `PageMessageDelivery` wraps the
-JSON without a `reply` attribute and sends it through `TerminalServer.send` to the page's running,
-unblocked `PaneRecord.parent` agent.
+hosts. The checks on a message, JSON, a 16 KiB UTF-8 cap and no `<zen` or `</zen` tag, are `zenterm-core`'s
+`page_message_refusal` and the shared `bridge.js`. A message resolves a held `PageMessages` wait for `page.wait`
+(`reason: "message"`), or else `PageMessageDelivery` wraps the JSON without a `reply` attribute and sends it through
+`TerminalServer.send` to the page's running, unblocked `PaneRecord.parent` agent, refused in the order
+`page_delivery_refusal` gives.
 
 **A drawer can hold a page.** `TabController` keeps one `Drawer` per edge: its `PaneContent`, panel and
 token, and the record a pane brings when it moves in. `PagePanel` builds the header and host for a page in a pane or a drawer. A drawer's page runs no
@@ -552,7 +553,7 @@ forward need nothing of their own. A user script in the `markdown` content world
 scripts cannot reach, runs markdown-it over the text at `DOMContentLoaded` and replaces the body
 with the rendering. `PageSurface` adds that script only when a main-frame load's URL, or its
 response's, names a `.md` or `.markdown` file, so no other page carries it. The parser, the Prism code highlighter, the renderer and its stylesheet ship in
-`Pages/markdown` of the AgentSetup bundle, the one copy that `zen page new` also reads, and reach `PageSurface` as a `PageMarkdown`. Fenced code with a language Prism
+`Pages/markdown` of the AgentSetup bundle, the one copy that `zen page new` also reads, and reach `PageSurface` as a `PageMarkdown`. `zenterm-core`'s `page_renderer_script` builds the Markdown, text and table renderers' scripts from those files, with the document check and limits each runs under. Fenced code with a language Prism
 knows takes the terminal's ANSI palette. Its stylesheet is the page base stylesheet plus the
 Markdown-only rules, which set a centered reading column. A quote whose first line is only `[!NOTE]`, `[!TIP]`,
 `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` renders as a callout. HTML in the file shows as text.

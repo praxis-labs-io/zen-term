@@ -2,6 +2,7 @@ import ControlProtocol
 import Foundation
 import PageKit
 import TerminalKit
+import ZenTermCore
 
 @MainActor
 enum PageMessageDelivery {
@@ -23,7 +24,7 @@ enum PageMessageDelivery {
     }
 
     static func deliver(_ json: String, from page: PageSurface, in window: WindowController?) async -> String? {
-        guard let window else { return "The page is closed." }
+        guard let window else { return pageDeliveryRefusalMessage(refusal: .pageClosed) }
         let windows = window.controlCoordinator.familyWindows
         let pageInfo: (token: Int, name: String?, parent: Int?)? = {
             for candidate in windows {
@@ -72,24 +73,24 @@ enum PageMessageDelivery {
         findParent: (Int) -> ParentTarget?,
         send: (ParentTarget, String, String?) async throws -> Void
     ) async -> String? {
-        guard let pageInfo else { return "The page is closed." }
-        guard let parentToken = pageInfo.parent else { return "This page has no parent pane." }
-        guard let parent = findParent(parentToken) else { return "The parent pane is closed." }
-        guard parent.runsAgent, parent.surface.foreground?.atShell != true else {
-            return "The parent pane is at a shell, not running an agent."
-        }
-        guard !parent.isBlocked else { return "The parent agent is waiting on the user." }
+        let parent = pageInfo?.parent.flatMap(findParent)
+        let facts = PageDeliveryFacts(
+            pageShown: pageInfo != nil, parent: pageInfo?.parent.map(Int64.init), parentOpen: parent != nil,
+            runsAgent: parent?.runsAgent == true, atShell: parent?.surface.foreground?.atShell == true,
+            blocked: parent?.isBlocked == true)
+        if let refusal = pageDeliveryRefusal(facts: facts) { return pageDeliveryRefusalMessage(refusal: refusal) }
+        guard let pageInfo, let parent else { return pageDeliveryRefusalMessage(refusal: .parentClosed) }
         let envelope = ZenEnvelope.wrap(json, from: pageInfo.token, named: pageInfo.name, includeReply: false)
         let setAside = PaneSendRules.setAsideKey(text: envelope, enter: true, agent: parent.agentName)
         do {
             try await send(parent, envelope, setAside)
             return nil
         } catch TerminalServer.SendRefusal.blocked {
-            return "The parent agent is waiting on the user."
+            return pageDeliveryRefusalMessage(refusal: .blocked)
         } catch TerminalServer.SendRefusal.atShell {
-            return "The parent pane is at a shell, not running an agent."
+            return pageDeliveryRefusalMessage(refusal: .atShell)
         } catch is MissingServerTerminal {
-            return "The parent pane has no server terminal."
+            return pageDeliveryRefusalMessage(refusal: .noServerTerminal)
         } catch {
             return error.localizedDescription
         }

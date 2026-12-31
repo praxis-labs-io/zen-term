@@ -760,17 +760,40 @@ pub const SOLID_GLYPH_CONTRAST: f64 = 4.5;
 
 /// `hue` blended toward black in 1% steps until [`WHITE_GLYPH`] reaches [`SOLID_GLYPH_CONTRAST`] on it.
 pub fn deepened(hue: Rgb) -> Rgb {
-    shifted(hue, Rgb::BLACK, WHITE_GLYPH)
+    shifted(hue, Rgb::BLACK, &[WHITE_GLYPH])
 }
 
-fn shifted(hue: Rgb, pole: Rgb, surface: Rgb) -> Rgb {
-    if contrast_ratio(hue, surface) >= SOLID_GLYPH_CONTRAST {
+/// A callout's fill: its `hue` at [`ChromeTheme::CALLOUT_TINT`] over `background`.
+pub fn callout_fill(hue: Rgb, background: Rgb) -> Rgb {
+    blend(hue, background, ChromeTheme::CALLOUT_TINT)
+}
+
+/// `hue` shifted toward black or white until it holds [`SOLID_GLYPH_CONTRAST`] on every one of `surfaces`.
+pub fn legible(hue: Rgb, surfaces: &[Rgb]) -> Rgb {
+    let pole = if lowest_contrast(Rgb::BLACK, surfaces) > lowest_contrast(WHITE_GLYPH, surfaces) {
+        Rgb::BLACK
+    } else {
+        WHITE_GLYPH
+    };
+    shifted(hue, pole, surfaces)
+}
+
+fn lowest_contrast(color: Rgb, surfaces: &[Rgb]) -> f64 {
+    surfaces
+        .iter()
+        .map(|surface| contrast_ratio(color, *surface))
+        .fold(f64::INFINITY, f64::min)
+}
+
+fn shifted(hue: Rgb, pole: Rgb, surfaces: &[Rgb]) -> Rgb {
+    if lowest_contrast(hue, surfaces) >= SOLID_GLYPH_CONTRAST {
         return hue;
     }
     let (mut low, mut high) = (1, 100);
     while low < high {
         let mid = (low + high) / 2;
-        if contrast_ratio(blend(pole, hue, f64::from(mid) / 100.0), surface) < SOLID_GLYPH_CONTRAST
+        if lowest_contrast(blend(pole, hue, f64::from(mid) / 100.0), surfaces)
+            < SOLID_GLYPH_CONTRAST
         {
             low = mid + 1;
         } else {
