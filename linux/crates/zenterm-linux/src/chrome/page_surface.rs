@@ -77,6 +77,7 @@ pub struct PageSurface {
     loads: Cell<u64>,
     awaiting: Cell<bool>,
     drawing: Cell<bool>,
+    drawn: Cell<bool>,
     waiters: RefCell<Vec<Waiter>>,
     changed: Rc<Changes>,
     served: Served,
@@ -116,40 +117,13 @@ impl Changes {
     }
 }
 
-const BACKDROP_HANDLER: &str = "zenBackdrop";
+const DRAWN_HANDLER: &str = "zenDrawn";
 
-// The background alpha and image of the document's root and body, read a task after the document is parsed, once the
-// renderers that run then have added their stylesheet.
-const BACKDROP_SCRIPT: &str =
-    "() => JSON.stringify([document.documentElement, document.body].map((element) => {
-    if (!element) return [0, 'none'];
-    const style = getComputedStyle(element);
-    const channels = style.backgroundColor.match(/[0-9.]+/g) ?? [];
-    const alpha = channels.length > 3 ? Number(channels[3]) : Math.min(channels.length, 1);
-    return [alpha, style.backgroundImage];
-}))";
+// The second animation frame after a document is parsed runs once its first frame has drawn.
+const DRAWN_SCRIPT: &str = "requestAnimationFrame(() => requestAnimationFrame(() => webkit.messageHandlers.zenDrawn.postMessage(0)))";
 
-/// What a page's view paints behind its document.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Backdrop {
-    Clear,
-    White,
-}
-
-impl Backdrop {
-    // WebKit's white shows behind a document whose root and body paint no color and no image, as on the Mac. A
-    // reading that does not parse leaves the document shown over what is behind it.
-    fn of(read: &str) -> Self {
-        let Ok(parts) = serde_json::from_str::<Vec<(f64, String)>>(read) else {
-            return Self::Clear;
-        };
-        let paints = |(alpha, image): &(f64, String)| *alpha > 0.0 || image != "none";
-        match parts.iter().any(paints) {
-            true => Self::Clear,
-            false => Self::White,
-        }
-    }
-}
+// How long after a load finishes a page that never drew, such as one a hidden pane holds, waits to show.
+const REVEAL_AFTER: Duration = Duration::from_millis(500);
 
 impl PageSurface {
     /// A page that keeps its site data in agent `agent_id`'s store, or the person's without one, and calls `changed`
@@ -224,6 +198,7 @@ impl PageSurface {
             loads: Cell::default(),
             awaiting: Cell::default(),
             drawing: Cell::default(),
+            drawn: Cell::default(),
             waiters: RefCell::default(),
             changed: Rc::default(),
             served,
@@ -231,7 +206,7 @@ impl PageSurface {
             renderers: Renderers::default(),
             folder,
         });
-        page.paint_behind(Backdrop::Clear);
+        page.show_view();
         page.watch();
         crate::media_plugins::check();
         page
@@ -460,29 +435,37 @@ impl PageSurface {
         }
     }
 
-    // WebKitGTK paints its own background before a document's first frame, where the Mac's view shows what is behind
-    // it, so a page shows nothing behind it until its document is read, then WebKit's white if it paints nothing itself.
-    fn paint_behind(&self, backdrop: Backdrop) {
-        let color = match backdrop {
-            Backdrop::Clear => gtk4::gdk::RGBA::TRANSPARENT,
-            Backdrop::White => gtk4::gdk::RGBA::WHITE,
-        };
-        self.view.set_background_color(&color);
+    // WebKitGTK paints white before a page's first document draws, so the page shows the pane's fill until that document
+    // has drawn, failed or stopped. WebKit's own canvas stays as the document asks, as on the Mac.
+    fn reveal(&self) {
+        self.drawn.set(true);
+        self.show_view();
     }
 
-    fn read_backdrop(self: &Rc<Self>) {
+    fn reveal_soon(self: &Rc<Self>) {
+        if self.drawn.get() {
+            return;
+        }
         let weak = Rc::downgrade(self);
-        self.view.evaluate_javascript(
-            &format!("({BACKDROP_SCRIPT})()"),
-            Some(READ_WORLD),
-            None,
-            None::<&gio::Cancellable>,
-            move |read| {
-                if let (Some(page), Ok(read)) = (weak.upgrade(), read) {
-                    page.paint_behind(Backdrop::of(&read.to_str()))
-                }
-            },
-        );
+        glib::timeout_add_local_once(REVEAL_AFTER, move || {
+            if let Some(page) = weak.upgrade() {
+                page.reveal()
+            }
+        });
+    }
+
+    // A page that has not drawn shows the failure cover with nothing on it, over a view that stays visible, since WebKit
+    // runs no animation frame in a view it cannot see.
+    fn show_view(&self) {
+        let failed = self.failure.borrow().is_some();
+        let veiled = !failed && !self.drawn.get();
+        let mut part = self.cover.first_child();
+        while let Some(widget) = part {
+            widget.set_visible(!veiled);
+            part = widget.next_sibling();
+        }
+        self.cover.set_visible(failed || veiled);
+        self.view.set_opacity(if failed { 0.0 } else { 1.0 });
     }
 
     /// Keeps the page from loading anything, saying `why` over each address it is asked for.
@@ -639,8 +622,7 @@ impl PageSurface {
             if self.message.has_focus() {
                 self.view.grab_focus();
             }
-            self.cover.set_visible(false);
-            self.view.set_opacity(1.0);
+            self.show_view();
             self.changed();
         }
     }
@@ -748,13 +730,12 @@ impl PageSurface {
         let copy = page_failure_copy(&failed, Platform::Linux);
         self.title.set_text(&copy.title);
         show_message(&self.message, &copy.message);
-        self.cover.set_visible(true);
-        self.view.set_opacity(0.0);
         self.failure.replace(Some(Failure {
             load: failed,
             error,
             covers_committed,
         }));
+        self.show_view();
         self.settle();
         self.changed();
     }
@@ -805,30 +786,22 @@ impl PageSurface {
                 }
             },
         );
-        let read = Rc::downgrade(self);
-        self.served
-            .scripts
-            .register_script_message_handler(BACKDROP_HANDLER, Some(READ_WORLD));
-        self.served.scripts.connect_script_message_received(
-            Some(BACKDROP_HANDLER),
-            move |_, body| {
-                if let Some(page) = read.upgrade() {
-                    page.paint_behind(Backdrop::of(&body.to_str()))
-                }
-            },
-        );
-        self.served
-            .scripts
-            .add_script(&webkit6::UserScript::for_world(
-                &format!(
-                    "setTimeout(() => webkit.messageHandlers.{BACKDROP_HANDLER}.postMessage(({BACKDROP_SCRIPT})()))"
-                ),
-                webkit6::UserContentInjectedFrames::TopFrame,
-                webkit6::UserScriptInjectionTime::End,
-                READ_WORLD,
-                &[],
-                &[],
-            ));
+        let drawn = Rc::downgrade(self);
+        let scripts = &self.served.scripts;
+        scripts.register_script_message_handler(DRAWN_HANDLER, Some(READ_WORLD));
+        scripts.connect_script_message_received(Some(DRAWN_HANDLER), move |_, _| {
+            if let Some(page) = drawn.upgrade() {
+                page.reveal()
+            }
+        });
+        scripts.add_script(&webkit6::UserScript::for_world(
+            DRAWN_SCRIPT,
+            webkit6::UserContentInjectedFrames::TopFrame,
+            webkit6::UserScriptInjectionTime::End,
+            READ_WORLD,
+            &[],
+            &[],
+        ));
         let weak = Rc::downgrade(self);
         self.view.connect_load_changed(move |view, event| {
             let Some(page) = weak.upgrade() else { return };
@@ -843,7 +816,6 @@ impl PageSurface {
                     page.clear_failure();
                 }
                 webkit6::LoadEvent::Committed => {
-                    page.paint_behind(Backdrop::Clear);
                     page.bridge.committed();
                     page.committed.set(Commits {
                         ever: true,
@@ -862,7 +834,7 @@ impl PageSurface {
                         page.served.reapply(view)
                     }
                     Renderers::redraw(view);
-                    page.read_backdrop();
+                    page.reveal_soon();
                     page.settle_when_idle()
                 }
                 _ => {}
@@ -874,6 +846,7 @@ impl PageSurface {
             let Some(page) = weak.upgrade() else {
                 return true;
             };
+            page.reveal();
             match failure_kind(error) {
                 Reading::Ignored => page.settle_when_idle(),
                 Reading::Kind(kind) => page.fail(address, Some(kind), error.message().to_string()),
@@ -892,6 +865,7 @@ impl PageSurface {
         let weak = Rc::downgrade(self);
         self.view.connect_web_process_terminated(move |_, reason| {
             if let Some(page) = weak.upgrade() {
+                page.reveal();
                 page.crash(reason)
             }
         });
