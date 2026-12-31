@@ -248,14 +248,16 @@ mod imp {
                 .and_then(|surface| surface.dynamic_cast::<gdk::Toplevel>().ok())
                 .is_none_or(|toplevel| !toplevel.state().intersects(HIDDEN_TOPLEVEL));
             let shown = obj.is_mapped() && window_shown;
-            if self.shown.replace(Some(shown)) == Some(shown) || self.handle().is_null() {
+            let was_shown = self.shown.replace(Some(shown));
+            if was_shown == Some(shown) || self.handle().is_null() {
                 return;
             }
-            if shown {
+            let shown_again = shown && was_shown == Some(false);
+            if shown_again {
                 discard_waiting_frame(self.handle());
             }
             unsafe { zt_ghostty_set_visible(self.handle(), shown) };
-            if shown && self.total_frames.get() > 0 {
+            if shown_again {
                 self.awaiting_shown_frame.set(true);
                 obj.queue_draw();
             }
@@ -338,6 +340,11 @@ const HIDDEN_TOPLEVEL: gdk::ToplevelState =
 // Ghostty draws once it is told it is visible: a pane shown again waits up to a refresh for that frame, not the stale one.
 const SHOWN_FRAME_WAIT: std::time::Duration = std::time::Duration::from_millis(16);
 
+thread_local! {
+    // Panes shown in one paint share one wait, so showing a tab of many panes stalls at most one refresh.
+    static SHOWN_FRAME_DEADLINE: Cell<Option<std::time::Instant>> = const { Cell::new(None) };
+}
+
 // A frame rendered before the pane was hidden holds stale content, and would otherwise be the first one shown.
 fn discard_waiting_frame(handle: *mut ZtGhostty) {
     let mut info = ZtFrameInfo::default();
@@ -348,7 +355,15 @@ fn discard_waiting_frame(handle: *mut ZtGhostty) {
 }
 
 fn shown_frame(handle: *mut ZtGhostty, info: &mut ZtFrameInfo) -> *mut ZtFrame {
-    let deadline = std::time::Instant::now() + SHOWN_FRAME_WAIT;
+    let now = std::time::Instant::now();
+    let deadline = SHOWN_FRAME_DEADLINE.with(|shared| {
+        let deadline = shared
+            .get()
+            .filter(|deadline| *deadline > now)
+            .unwrap_or(now + SHOWN_FRAME_WAIT);
+        shared.set(Some(deadline));
+        deadline
+    });
     loop {
         let frame = unsafe { zt_ghostty_take_frame(handle, info) };
         if !frame.is_null() || std::time::Instant::now() >= deadline {
