@@ -10,10 +10,10 @@ use std::{
     time::Duration,
 };
 use zenterm_core::pages::{folder_watch_timeout_seconds, serve_again_delay, unheld_folders};
-use zenterm_server_client::{FolderStamp, ServerClient, ServerError};
+use zenterm_server_client::{FolderStamp, ServerClient, ServerError, Terminal};
 
-/// What serves a folder on this machine.
-pub trait FolderServer: Send + Sync {
+/// What serves a page's folders on this machine and carries its messages to the agent that opened it.
+pub trait PageServer: Send + Sync {
     /// The address that serves absolute `folder`, ending in `/`.
     fn serve(&self, folder: &str) -> Result<String, ServerError>;
     /// The folder's stamp once it differs from `since`, or after `timeout`, and whether it changed.
@@ -24,9 +24,18 @@ pub trait FolderServer: Send + Sync {
         timeout: Duration,
     ) -> Result<FolderStamp, ServerError>;
     fn stop(&self, folder: &str) -> Result<(), ServerError>;
+    /// The terminal at `address`, as the server reports it now.
+    fn terminal(&self, address: &str) -> Result<Terminal, ServerError>;
+    /// Pastes `text` into the terminal at `address` and presses Enter, queued behind a person's draft.
+    fn send_message(
+        &self,
+        address: &str,
+        text: &str,
+        set_aside: Option<&str>,
+    ) -> Result<(), ServerError>;
 }
 
-impl FolderServer for ServerClient {
+impl PageServer for ServerClient {
     fn serve(&self, folder: &str) -> Result<String, ServerError> {
         self.serve_folder(folder)
     }
@@ -40,6 +49,17 @@ impl FolderServer for ServerClient {
     }
     fn stop(&self, folder: &str) -> Result<(), ServerError> {
         self.stop_serving(folder)
+    }
+    fn terminal(&self, address: &str) -> Result<Terminal, ServerError> {
+        ServerClient::terminal(self, address)
+    }
+    fn send_message(
+        &self,
+        address: &str,
+        text: &str,
+        set_aside: Option<&str>,
+    ) -> Result<(), ServerError> {
+        ServerClient::send_message(self, address, text, set_aside)
     }
 }
 
@@ -90,18 +110,23 @@ struct State {
 
 /// One per app, so every page that shows a folder's files shares its server and its origin.
 pub struct PageFolders {
-    server: Arc<dyn FolderServer>,
+    server: Arc<dyn PageServer>,
     state: RefCell<State>,
     me: Weak<PageFolders>,
 }
 
 impl PageFolders {
-    pub fn new(server: Arc<dyn FolderServer>) -> Rc<Self> {
+    pub fn new(server: Arc<dyn PageServer>) -> Rc<Self> {
         Rc::new_cyclic(|me| Self {
             server,
             state: RefCell::default(),
             me: me.clone(),
         })
+    }
+
+    /// What serves the folders, which also carries a page's messages to its agent.
+    pub fn server(&self) -> Arc<dyn PageServer> {
+        self.server.clone()
     }
 
     /// Serves `folder` for page `id`, which holds it until a `keep` leaves it out, then hands `done` its address.
@@ -450,7 +475,8 @@ fn canonical_folder(folder: &str) -> String {
         .unwrap_or_else(|| folder.to_string())
 }
 
-fn off_main<R: Send + 'static>(
+/// Runs `work` on a blocking thread and hands its answer to `then` on the main loop.
+pub fn off_main<R: Send + 'static>(
     work: impl FnOnce() -> R + Send + 'static,
     then: impl FnOnce(R) + 'static,
 ) {

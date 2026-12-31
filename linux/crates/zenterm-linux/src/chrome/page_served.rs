@@ -30,6 +30,7 @@ pub struct Served {
     pending: RefCell<Option<(u64, String)>>,
     loads: Cell<u64>,
     theme: RefCell<BTreeMap<String, String>>,
+    themes: RefCell<Option<webkit6::UserScript>>,
 }
 
 impl Served {
@@ -42,6 +43,7 @@ impl Served {
             pending: RefCell::default(),
             loads: Cell::default(),
             theme: RefCell::default(),
+            themes: RefCell::default(),
         }
     }
 
@@ -196,7 +198,9 @@ impl Served {
 
     // WebKit reads a script's source when it is added, and runs it only on the served folders' addresses.
     fn install(&self) {
-        self.scripts.remove_all_scripts();
+        if let Some(old) = self.themes.take() {
+            self.scripts.remove_script(&old)
+        }
         let theme = self.theme.borrow();
         if theme.is_empty() {
             return;
@@ -224,7 +228,8 @@ impl Served {
             &allowed,
             &[],
         );
-        self.scripts.add_script(&script)
+        self.scripts.add_script(&script);
+        self.themes.replace(Some(script));
     }
 }
 

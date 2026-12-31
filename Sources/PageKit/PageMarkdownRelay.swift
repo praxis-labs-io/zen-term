@@ -1,4 +1,5 @@
 import WebKit
+import ZenTermCore
 
 // Answers the Markdown renderer. It loads Mermaid into a document that holds a diagram, and records a diagram Mermaid
 // could not draw. Runs in the renderer's world, so a page cannot post for it.
@@ -37,7 +38,9 @@ final class PageMarkdownRelay: NSObject, WKScriptMessageHandlerWithReply {
         }
         switch request {
         case .failure(let text, let source):
-            page?.console.append(.error, text, source: source)
+            if let page {
+                page.console = pageConsoleAppending(console: page.console, kind: .error, text: text, source: source)
+            }
             return (nil, nil)
         case .mermaid:
             return await load(into: message.frameInfo, of: message.webView)

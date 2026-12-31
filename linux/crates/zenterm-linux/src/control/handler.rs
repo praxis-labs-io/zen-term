@@ -111,11 +111,17 @@ pub(super) fn not_on_linux(cmd: Cmd) -> ControlError {
     )
 }
 
-// The Mac's `RelayedCallerScope` for an app with no pages, so a relayed request never acts on a pane here.
+// The Mac's `RelayedCallerScope` for an app whose pages no other machine opens, so a relayed request never acts on a
+// pane here.
 fn relayed_refusal(req: &ControlRequest) -> Option<ControlError> {
     req.caller.as_ref()?.terminal.as_ref()?;
     match req.cmd {
-        Cmd::PaneClose | Cmd::PageRead | Cmd::PageWait => {
+        Cmd::PaneClose
+        | Cmd::PageNavigate
+        | Cmd::PageRead
+        | Cmd::PageEval
+        | Cmd::PageConsole
+        | Cmd::PageWait => {
             let named = match &req.args.pane {
                 Some(PaneAddress::Token(token)) => format!("Pane {token}"),
                 Some(PaneAddress::Name(name)) => format!("Pane {name}"),
@@ -126,12 +132,7 @@ fn relayed_refusal(req: &ControlRequest) -> Option<ControlError> {
                 format!("{named} is not a page this pane opened."),
             ))
         }
-        Cmd::PageOpen
-        | Cmd::PageNavigate
-        | Cmd::PageEval
-        | Cmd::PageConsole
-        | Cmd::PaneSnapshot
-        | Cmd::PageResize => Some(not_on_linux(req.cmd)),
+        Cmd::PageOpen | Cmd::PaneSnapshot | Cmd::PageResize => Some(not_on_linux(req.cmd)),
         _ => Some(error(
             Code::Refused,
             "From another machine, zen reaches only the pages its pane opened: open, navigate, read, eval, console, \

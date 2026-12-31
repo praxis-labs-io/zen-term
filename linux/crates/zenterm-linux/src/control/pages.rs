@@ -1,4 +1,5 @@
-// zen's page verbs: page.open and page.navigate, and pane.close held to the pages its caller reaches.
+// zen's page verbs: page.open and page.navigate, pane.close held to the pages its caller reaches, and the route to
+// the reads.
 
 use super::{
     handler::{Handler, Main, Server, not_on_linux},
@@ -26,7 +27,8 @@ use zenterm_core::{
 // The GTK thread answers within `SETTLE`, so this only bounds a page whose tab closed before it settled.
 const ANSWER: Duration = Duration::from_secs(SETTLE.as_secs() + 5);
 
-/// Runs page.open, page.navigate and pane.close, and refuses the commands ZenTerm for Linux does not have yet.
+/// Runs page.open, page.navigate, pane.close and the page reads, and refuses the commands ZenTerm for Linux does not
+/// have yet.
 pub fn handle<S: Server, M: Main>(
     handler: &Handler<S, M>,
     req: &ControlRequest,
@@ -63,6 +65,10 @@ pub fn handle<S: Server, M: Main>(
                 .call(Box::new(move |sc| navigate(sc, &req_held, &facts)))??;
             answer(pane, &settled)
         }
+        Cmd::PageRead => super::page_reads::read(handler, req, facts),
+        Cmd::PageEval => super::page_reads::eval(handler, req, facts),
+        Cmd::PageConsole => super::page_reads::console(handler, req, facts),
+        Cmd::PageWait => super::page_reads::wait(handler, req, facts),
         cmd => Err(not_on_linux(cmd)),
     }
 }
@@ -364,7 +370,7 @@ fn opener_address(sc: &Scene, caller: At) -> Result<String, ControlError> {
     }
 }
 
-fn find_page(
+pub(super) fn find_page(
     sc: &Scene,
     req: &ControlRequest,
     facts: &Terminals,
@@ -384,7 +390,11 @@ fn find_page(
 
 // Until ZenTerm for Linux tells agents from shells, a page verb from a pane acts only on a page it or a pane below it
 // opened, as the Mac's `PageCallerScope` holds an agent's pane.
-fn reach(sc: &Scene, req: &ControlRequest, facts: &Terminals) -> Result<(), ControlError> {
+pub(super) fn reach(
+    sc: &Scene,
+    req: &ControlRequest,
+    facts: &Terminals,
+) -> Result<(), ControlError> {
     let Some(target) = req
         .args
         .pane

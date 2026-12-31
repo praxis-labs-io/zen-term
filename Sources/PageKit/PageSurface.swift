@@ -49,7 +49,7 @@ public final class PageSurface: NSObject, ServedPage {
         failure != nil && failedBeforeCommit && made?.backForwardList.currentItem != nil
     }
     /// What the page has logged, kept across its loads.
-    public internal(set) var console = PageConsole()
+    public internal(set) var console = PageConsoleLog(entries: [], lastSeq: 0)
     /// The main-frame URLs WebKit reports the page going to, the machine's for a remote page, including one it could
     /// not load.
     public let visits = PageVisits()

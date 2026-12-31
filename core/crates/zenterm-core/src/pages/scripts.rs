@@ -102,13 +102,28 @@ pub fn page_scripts(
 pub const DOCUMENTS_SCRIPT: &str = include_str!("scripts/documents.js");
 /// The script that gives a document the theme, run after [`DOCUMENTS_SCRIPT`] in a world of its own.
 pub const THEME_SCRIPT: &str = include_str!("scripts/theme.js");
+/// The checks `window.zen.send` makes: a function of the byte limit that answers a function from a value to its JSON.
+pub const BRIDGE_SCRIPT: &str = include_str!("scripts/bridge.js");
+/// A function of how a message reaches the app, which forwards what a page logs.
+pub const CONSOLE_SCRIPT: &str = include_str!("scripts/console.js");
+/// The body of a function that answers the links a page shows.
+pub const LINKS_SCRIPT: &str = include_str!("scripts/links.js");
+/// The body of a function that answers the page's scrolling width and its viewport's.
+pub const WIDTHS_SCRIPT: &str = include_str!("scripts/widths.js");
+/// The end of the function `page.eval` runs once its script set `value`.
+pub const RETURNS_JSON_SCRIPT: &str = include_str!("scripts/returns_json.js");
 
-/// A script both apps inject into a page, kept as one file.
+/// A script both apps run in a page, kept as one file.
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PageScriptFile {
     Documents,
     Theme,
+    Bridge,
+    Console,
+    Links,
+    Widths,
+    ReturnsJson,
 }
 
 /// The source of `file`.
@@ -117,6 +132,11 @@ pub fn page_script_source(file: PageScriptFile) -> String {
     match file {
         PageScriptFile::Documents => DOCUMENTS_SCRIPT,
         PageScriptFile::Theme => THEME_SCRIPT,
+        PageScriptFile::Bridge => BRIDGE_SCRIPT,
+        PageScriptFile::Console => CONSOLE_SCRIPT,
+        PageScriptFile::Links => LINKS_SCRIPT,
+        PageScriptFile::Widths => WIDTHS_SCRIPT,
+        PageScriptFile::ReturnsJson => RETURNS_JSON_SCRIPT,
     }
     .to_string()
 }

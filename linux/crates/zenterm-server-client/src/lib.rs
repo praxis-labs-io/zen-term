@@ -14,7 +14,7 @@ mod stream;
 
 pub use attachment::{AttachRequest, AttachmentEvent, Ending, SizeOwner, Stop, TerminalAttachment};
 pub use client::{
-    Document, FolderStamp, MachineInfo, RunRequest, STARTED_BY, ServerClient, ServerLaunch,
+    Document, FolderStamp, Foreground, MachineInfo, RunRequest, STARTED_BY, ServerClient, ServerLaunch,
     Terminal,
 };
 pub use display::{Color, ViewerDisplay};

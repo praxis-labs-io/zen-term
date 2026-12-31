@@ -147,6 +147,12 @@ fn calls_carry_their_params_and_decode_their_results() {
     )
     .unwrap();
     assert!(terminal.is_live());
+    assert!(!terminal.is_busy());
+    let mut busy = record.clone();
+    busy["foreground"] = json!({"pid": 50, "name": "claude", "shell": false});
+    assert!(serde_json::from_value::<crate::Terminal>(busy.clone()).unwrap().is_busy());
+    busy["foreground"]["shell"] = json!(true);
+    assert!(!serde_json::from_value::<crate::Terminal>(busy).unwrap().is_busy());
     assert_eq!(
         (terminal.pid, terminal.columns, terminal.rows),
         (Some(42), 80, 24)
@@ -269,6 +275,20 @@ fn calls_carry_their_params_and_decode_their_results() {
         },
     );
     assert_eq!(stopped, Ok(()));
+
+    let sent = serving(
+        || client.send_message("t7", "<zen from=\"4\">1</zen>", Some("ctrl+s")),
+        || {
+            let (id, params) = fake.request("terminal.send");
+            assert_eq!(
+                params,
+                json!({"terminal": "t7", "text": "<zen from=\"4\">1</zen>", "enter": true, "force": false,
+                       "queue": true, "set_aside": "ctrl+s"})
+            );
+            fake.refuse(id, "blocked", "waiting on its person", false);
+        },
+    );
+    assert!(matches!(sent, Err(ServerError::Refused { kind, .. }) if kind == "blocked"));
 
     let registered = serving(
         || client.register_app("/run/zen.sock"),

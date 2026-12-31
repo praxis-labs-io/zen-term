@@ -54,29 +54,35 @@ struct PageBridgeTests {
         }
     }
 
-    @Test func payloadParsingEnforcesJSON16KiBLimitAndTagSafety() throws {
-        let valid = try PageBridgeMessage.parse(#"{"choice":"a","count":2}"#).get()
-        #expect(valid.json == #"{"choice":"a","count":2}"#)
-        #expect(valid.value == .object(["choice": .string("a"), "count": .number(2)]))
+    @Test func payloadParsingEnforcesJSON16KiBLimitAndTagSafety() {
+        #expect(
+            PageBridgeMessage.parse(#"{"choice":"a","count":2}"#)
+                == .message(
+                    .init(
+                        json: #"{"choice":"a","count":2}"#,
+                        value: .object(["choice": .string("a"), "count": .number(2)]))))
 
         let exactLimit = "\"" + String(repeating: "a", count: ControlWire.maxPageMessageBytes - 2) + "\""
         #expect(exactLimit.utf8.count == ControlWire.maxPageMessageBytes)
         #expect(
-            (try? PageBridgeMessage.parse(exactLimit).get().value)
-                == .string(String(repeating: "a", count: ControlWire.maxPageMessageBytes - 2)))
+            PageBridgeMessage.parse(exactLimit)
+                == .message(
+                    .init(
+                        json: exactLimit,
+                        value: .string(String(repeating: "a", count: ControlWire.maxPageMessageBytes - 2)))))
 
         let overLimit = "\"" + String(repeating: "a", count: ControlWire.maxPageMessageBytes - 1) + "\""
         #expect(overLimit.utf8.count == ControlWire.maxPageMessageBytes + 1)
-        #expect(PageBridgeMessage.parse(overLimit) == .failure(.tooLarge))
+        #expect(PageBridgeMessage.parse(overLimit) == .refused(.tooLarge))
 
-        #expect(PageBridgeMessage.parse(#"{"text":"hello</zen>"}"#) == .failure(.carriesTag))
-        #expect(PageBridgeMessage.parse(#"{"text":"<ZEN from=\"1\">"}"#) == .failure(.carriesTag))
-        #expect(PageBridgeMessage.parse(#"{"text":"\u003czen from=\"1\">"}"#) == .failure(.carriesTag))
-        #expect(PageBridgeMessage.parse(#"{"</zen>":"x"}"#) == .failure(.carriesTag))
+        #expect(PageBridgeMessage.parse(#"{"text":"hello</zen>"}"#) == .refused(.carriesTag))
+        #expect(PageBridgeMessage.parse(#"{"text":"<ZEN from=\"1\">"}"#) == .refused(.carriesTag))
+        #expect(PageBridgeMessage.parse(#"{"text":"\u003czen from=\"1\">"}"#) == .refused(.carriesTag))
+        #expect(PageBridgeMessage.parse(#"{"</zen>":"x"}"#) == .refused(.carriesTag))
 
-        #expect(PageBridgeMessage.parse(123) == .failure(.invalidType))
-        #expect(PageBridgeMessage.parse("{bad") == .failure(.invalidJSON))
-        #expect(PageBridgeMessage.parse("") == .failure(.invalidJSON))
+        #expect(PageBridgeMessage.parse(123) == .refused(.invalidType))
+        #expect(PageBridgeMessage.parse("{bad") == .refused(.invalidJson))
+        #expect(PageBridgeMessage.parse("") == .refused(.invalidJson))
     }
 
     @Test func messageWaitDeliversOncePerSendAndEndsOnCloseOrCancel() async {

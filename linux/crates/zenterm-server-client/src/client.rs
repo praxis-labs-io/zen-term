@@ -69,6 +69,18 @@ pub struct FolderStamp {
     pub changed: bool,
 }
 
+/// The program in front of a terminal, as `terminal.get` reports it.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct Foreground {
+    /// The foreground process group's leader, which is also the group's id.
+    pub pid: i64,
+    #[serde(default)]
+    pub name: String,
+    /// The terminal's own shell is in front: not a job it runs.
+    #[serde(default)]
+    pub shell: bool,
+}
+
 /// A terminal zen-server runs, as `terminal.get` reports it.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct Terminal {
@@ -97,11 +109,18 @@ pub struct Terminal {
     pub exit_code: Option<i32>,
     #[serde(default)]
     pub signal: Option<i32>,
+    #[serde(default)]
+    pub foreground: Option<Foreground>,
 }
 
 impl Terminal {
     pub fn is_live(&self) -> bool {
         self.state == "live"
+    }
+
+    /// Whether a program other than the terminal's shell is in front of it.
+    pub fn is_busy(&self) -> bool {
+        self.is_live() && self.foreground.as_ref().is_some_and(|front| !front.shell)
     }
 
     pub(crate) fn ending(&self, reason: &str) -> Ending {
@@ -518,6 +537,24 @@ impl ServerClient {
 
     pub fn terminal(&self, address: &str) -> Result<Terminal, ServerError> {
         self.shared.terminal(address)
+    }
+
+    /// Pastes `text` into the terminal at `address` and presses Enter, as a message no person typed. While a person
+    /// holds the prompt it is queued until they send or clear their draft, and `set_aside` names the key that sets the
+    /// draft aside. A program blocked on its person refuses it with kind `blocked`.
+    pub fn send_message(
+        &self,
+        address: &str,
+        text: &str,
+        set_aside: Option<&str>,
+    ) -> Result<(), ServerError> {
+        let mut params = json!({
+            "terminal": address, "text": text, "enter": true, "force": false, "queue": true,
+        });
+        if let Some(key) = set_aside {
+            params["set_aside"] = json!(key);
+        }
+        self.call("terminal.send", params).map(drop)
     }
 
     /// Ends the terminal's program and returns its final record. `by_user` records that a person closed it.

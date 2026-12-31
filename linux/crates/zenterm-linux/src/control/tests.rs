@@ -333,9 +333,9 @@ fn requests_that_are_not_commands_get_errors() {
     assert_eq!(reply["error"]["code"], "bad_request");
     let unknown = rig.refused("tab.explode", json!({}));
     assert_eq!(unknown["code"], "unknown_command");
-    let page = rig.refused("page.eval", json!({"script": "1"}));
+    let page = rig.refused("page.resize", json!({"viewport": "fill"}));
     assert_eq!(page["code"], "refused");
-    assert!(page["message"].as_str().unwrap().contains("page.eval"));
+    assert!(page["message"].as_str().unwrap().contains("page.resize"));
 }
 
 #[test]
@@ -1591,4 +1591,59 @@ fn a_caller_no_pane_holds_still_closes_a_terminal() {
     rig.ok("pane.place", json!({"pane": "t8"}));
     let closed = rig.send_as(77, "pane.close", json!({"pane": 32}));
     assert_eq!(closed["ok"], true, "{closed}");
+}
+
+#[test]
+fn a_caller_that_closes_its_end_reads_as_hung_up() {
+    use std::os::fd::AsRawFd;
+    assert!(!super::hung_up(), "a thread that answers no caller");
+    let (ours, theirs) = UnixStream::pair().unwrap();
+    super::CALLER.set(Some(ours.as_raw_fd()));
+    assert!(!super::hung_up());
+    drop(theirs);
+    assert!(super::hung_up());
+    super::CALLER.set(None);
+}
+
+#[test]
+fn only_the_pane_that_opened_a_page_waits_for_its_messages() {
+    let mut rig = served_rig();
+    let args = json!({"address": "https://example.com/a", "drawer": "right"});
+    assert_eq!(page_open(&rig, None, args, 40), Ok(40));
+    let alone = rig.refused("page.wait", json!({"pane": 40}));
+    assert_eq!(alone["message"], "Page 40 has no parent pane.");
+    let args = json!({"address": "https://example.com/b", "drawer": "bottom"});
+    assert_eq!(page_open(&rig, Some(1), args, 41), Ok(41));
+    let stranger = rig.refused("page.wait", json!({"pane": 41}));
+    assert_eq!(
+        stranger["message"],
+        "Only page 41's parent pane can wait for messages from it."
+    );
+    let parent = rig.send_as(1, "page.wait", json!({"pane": 41}));
+    assert_eq!(
+        parent["error"]["message"], "Page 41 has not loaded yet. Show its tab, then wait on it.",
+        "the parent passes the refusal and reaches the page"
+    );
+    let empty = rig.refused("page.wait", json!({"pane": 41, "url": ""}));
+    assert_eq!(empty["code"], "bad_request");
+}
+
+#[test]
+fn a_relayed_caller_reaches_no_page_here() {
+    let mut rig = Rig::new();
+    for (cmd, args) in [
+        ("page.eval", json!({"pane": 1, "script": "1"})),
+        ("page.console", json!({"pane": 1})),
+        ("page.navigate", json!({"pane": 1, "navigation": "reload"})),
+    ] {
+        rig.next += 1;
+        let line = json!({"v": 1, "id": rig.next, "cmd": cmd, "args": args,
+            "caller": {"pane": 7, "terminal": "air/t7"}});
+        let reply: Value =
+            serde_json::from_slice(&rig.handler.respond(line.to_string().as_bytes())).unwrap();
+        assert_eq!(
+            reply["error"]["message"], "Pane 1 is not a page this pane opened.",
+            "{cmd}"
+        );
+    }
 }

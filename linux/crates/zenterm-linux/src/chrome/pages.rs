@@ -16,7 +16,7 @@ use zenterm_core::{
     commands::CommandId as C,
     keymap::KeyAction as Action,
     layout::{self, Pane, Record, Terminal},
-    pages::page_theme_variables,
+    pages::{PageDeliveryRefusal, page_theme_variables},
     panes::{Direction, PaneFloor, SplitAxis},
 };
 
@@ -110,6 +110,12 @@ pub fn mount(ui: &Rc<Window>, id: i64, terminal: &Terminal) -> Rc<PageSurface> {
         ui.host.page_folders(),
     );
     page.restyle(theme_of(&ui.shell.borrow()));
+    let opener = Rc::downgrade(ui);
+    page.bridge()
+        .on_message(move |json, answer| match opener.upgrade() {
+            Some(ui) => super::page_delivery::deliver(&ui, id, json, answer),
+            None => answer(Some(PageDeliveryRefusal::PageClosed.message().to_string())),
+        });
     SHOWN.with_borrow_mut(|shown| {
         shown.retain(|_, page| page.strong_count() > 0);
         shown.insert(id, Rc::downgrade(&page))

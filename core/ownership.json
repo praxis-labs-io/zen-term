@@ -957,6 +957,22 @@
           "refuse_unsupported"
         ]
       }
+    },
+    {
+      "ticket": "ZEN-1655",
+      "rule": "What a page may send its agent with `window.zen.send`, why an unwaited message does not reach the pane that opened the page, who may wait for one, which visit a URL wait takes, a page's console log, the words for a failed script, and the bridge, console, link, width and eval scripts both apps inject",
+      "core": "pages",
+      "state": "moved",
+      "mac": {
+        "Sources/PageKit/PageBridgeRelay.swift": [
+          "ValidationError",
+          "containsTag"
+        ],
+        "Sources/PageKit/PageVisits.swift": [
+          "capacity"
+        ]
+      },
+      "linux": {}
     }
   ],
   "platform": {
@@ -974,7 +990,10 @@
     "linux/crates/zenterm-linux/src/design_lint.rs": "a test that lints this crate's sources against the design system and copy rules",
     "linux/crates/zenterm-linux/src/icon_outline.rs": "outlines stroked icons, because GTK's symbolic icon loader drops strokes",
     "linux/crates/zenterm-linux/src/instance_lock.rs": "holds the flock on the flavor's instance file that tells the first instance from a later one",
-    "linux/crates/zenterm-linux/src/media_plugins.rs": "asks this machine's GStreamer which media plugins it lacks and reads its os-release file"
+    "linux/crates/zenterm-linux/src/media_plugins.rs": "asks this machine's GStreamer which media plugins it lacks and reads its os-release file",
+    "linux/crates/zenterm-linux/src/chrome/page_waits.rs": "holds a page's `zen page wait`s on channels the control thread reads, as the Mac's PageMessages and PageVisits hold theirs on its tasks; which visit a wait takes is the core's pages::visits",
+    "linux/crates/zenterm-linux/src/chrome/page_delivery.rs": "reads the pane that opened a page from the window and sends it the page's message through zen-server, as the Mac's PageMessageDelivery does; which pane may take it and the envelope are the core's pages::bridge and control rules",
+    "linux/crates/zenterm-linux/src/control/page_reads.rs": "runs zen's page reads, eval, console and waits on the GTK thread's page and waits here for their answers, as the Mac's PageResponder does; what they refuse and the words for a failed script are the core's pages::bridge rules"
   },
   "mixed": {
     "linux/crates/zenterm-linux/src/chrome/palette.rs": "draws the palette card and holds the command catalog, scoring, ranking and the next waiting agent",

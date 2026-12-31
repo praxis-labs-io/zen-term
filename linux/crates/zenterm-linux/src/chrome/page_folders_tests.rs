@@ -1,4 +1,4 @@
-use super::page_folders::{FolderServer, PageFolders, ServeFailure, ServedPage};
+use super::page_folders::{PageFolders, PageServer, ServeFailure, ServedPage};
 use gtk4::glib;
 use std::{
     cell::RefCell,
@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, Condvar, Mutex},
     time::Duration,
 };
-use zenterm_server_client::{FolderStamp, ServerError};
+use zenterm_server_client::{FolderStamp, ServerError, Terminal};
 
 #[derive(Default)]
 struct Calls {
@@ -35,7 +35,7 @@ impl FakeServer {
     }
 }
 
-impl FolderServer for FakeServer {
+impl PageServer for FakeServer {
     fn serve(&self, folder: &str) -> Result<String, ServerError> {
         let mut calls = self.calls.lock().unwrap();
         calls.serves.push(folder.to_string());
@@ -57,6 +57,12 @@ impl FolderServer for FakeServer {
     fn stop(&self, folder: &str) -> Result<(), ServerError> {
         self.calls.lock().unwrap().stops.push(folder.to_string());
         Ok(())
+    }
+    fn terminal(&self, _: &str) -> Result<Terminal, ServerError> {
+        Err(ServerError::Disconnected)
+    }
+    fn send_message(&self, _: &str, _: &str, _: Option<&str>) -> Result<(), ServerError> {
+        Err(ServerError::Disconnected)
     }
 }
 

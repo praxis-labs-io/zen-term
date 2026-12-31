@@ -4,6 +4,7 @@ use super::{
     brand::Brand,
     chip,
     failure_cover_layout::FailureCoverLayout,
+    page_bridge::PageBridge,
     page_folders::{PageFolders, ServeFailure, ServedPage},
     page_served::Served,
     page_store,
@@ -20,9 +21,9 @@ use zenterm_core::{
     control::DisplayName,
     keymap::Platform,
     pages::{
-        FailedAddress, FailedLoad, FolderChangeFacts, PageFailureKind, PageFallback, PageFiles,
-        PageMissing, PageRefusal, page_failure_copy, page_store_key, read_typed_page,
-        reloads_on_folder_change,
+        FailedAddress, FailedLoad, FolderChangeFacts, PageDeliveryRefusal, PageFailureKind,
+        PageFallback, PageFiles, PageMissing, PageRefusal, page_failure_copy, page_store_key,
+        read_typed_page, reloads_on_folder_change,
     },
     theme::AccentSlot,
     tokens::{IconBadgeSize, Spacing},
@@ -33,8 +34,8 @@ pub const WEB: Brand = super::brand::kind("Web", "globe", AccentSlot::Blue);
 /// The badge a page that failed to load shows, as the Mac's `ProcessIcon.notConnected`.
 pub const NOT_CONNECTED: Brand =
     super::brand::glyph("Not Connected", "server-off", super::brand::Look::Warning);
-// The script world zen's reads run in, apart from the page's own scripts.
-const READ_WORLD: &str = "zenterm-read";
+/// The script world zen's reads run in, apart from the page's own scripts.
+pub const READ_WORLD: &str = "zenterm-read";
 /// How long `zen` waits for a page to load before it answers with what has loaded, as the Mac's `Waits.settle`.
 pub const SETTLE: Duration = Duration::from_secs(15);
 
@@ -77,6 +78,7 @@ pub struct PageSurface {
     waiters: RefCell<Vec<Waiter>>,
     changed: RefCell<Option<Box<dyn Fn()>>>,
     served: Served,
+    bridge: PageBridge,
 }
 
 impl PageSurface {
@@ -93,6 +95,7 @@ impl PageSurface {
         settings.set_javascript_can_open_windows_automatically(false);
         settings.set_enable_back_forward_navigation_gestures(true);
         let served = Served::new(folders);
+        PageBridge::install(&served.scripts);
         let view = webkit6::WebView::builder()
             .network_session(&session)
             .settings(&settings)
@@ -149,6 +152,7 @@ impl PageSurface {
             waiters: RefCell::default(),
             changed: RefCell::default(),
             served,
+            bridge: PageBridge::default(),
         });
         page.watch();
         crate::media_plugins::check();
@@ -158,6 +162,15 @@ impl PageSurface {
     /// Calls `changed` each time the page's address, title, history or failure changes.
     pub fn on_change(&self, changed: impl Fn() + 'static) {
         self.changed.replace(Some(Box::new(changed)));
+    }
+
+    /// The page's messages, console and visits.
+    pub fn bridge(&self) -> &PageBridge {
+        &self.bridge
+    }
+
+    pub(super) fn view(&self) -> &webkit6::WebView {
+        &self.view
     }
 
     pub fn widget(&self) -> &gtk4::Overlay {
@@ -597,6 +610,7 @@ impl PageSurface {
         self.view.connect_uri_notify(move |view| {
             if let Some(page) = weak.upgrade() {
                 if let Some(uri) = view.uri().filter(|uri| !uri.is_empty()) {
+                    page.bridge.visited(&uri);
                     page.shown.replace(Some(uri.into()));
                 }
                 page.settle_when_idle();
@@ -610,6 +624,24 @@ impl PageSurface {
             }
         });
         self.view.connect_title_notify(on(Self::changed));
+        let (sent, logged) = (Rc::downgrade(self), Rc::downgrade(self));
+        PageBridge::connect(
+            &self.served.scripts,
+            move |body, answer| match sent.upgrade() {
+                Some(page) => {
+                    let shown = page.view.uri();
+                    let serves = |address: &str| page.served.serves(address);
+                    page.bridge
+                        .received(shown.as_deref(), &serves, &body, answer)
+                }
+                None => answer(Some(PageDeliveryRefusal::PageClosed.message().to_string())),
+            },
+            move |body| {
+                if let Some(page) = logged.upgrade() {
+                    page.bridge.logged(&body)
+                }
+            },
+        );
         let weak = Rc::downgrade(self);
         self.view.connect_load_changed(move |view, event| {
             let Some(page) = weak.upgrade() else { return };
@@ -624,6 +656,7 @@ impl PageSurface {
                     page.clear_failure();
                 }
                 webkit6::LoadEvent::Committed => {
+                    page.bridge.committed();
                     page.committed.set(Commits {
                         ever: true,
                         this_load: true,
@@ -743,6 +776,7 @@ impl ServedPage for PageSurface {
 
 impl Drop for PageSurface {
     fn drop(&mut self) {
+        self.bridge.end();
         self.served.end()
     }
 }
