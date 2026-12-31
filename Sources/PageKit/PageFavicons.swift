@@ -38,7 +38,7 @@ public final class PageFavicons {
             let host = url.host(percentEncoded: false)?.lowercased()
         else { return nil }
         let origin = "\(scheme)://\(host)" + (url.port.map { ":\($0)" } ?? "")
-        guard PageAddress.isLoopback(url), let machine else { return origin }
+        guard url.isLoopback, let machine else { return origin }
         return "\(origin) on \(machine)"
     }
 

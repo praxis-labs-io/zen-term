@@ -6,6 +6,7 @@ pub mod control;
 pub mod keymap;
 pub mod layout;
 pub mod naming;
+pub mod pages;
 pub mod panes;
 pub mod storage;
 pub mod tabs;

@@ -1,6 +1,7 @@
 import AppKit
 import PageKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -148,7 +149,7 @@ struct PageAddressListTests {
             let header = PaneHeader(
                 content: .init(
                     process: .web, name: "Getting Started",
-                    address: HeaderAddress.site(try #require(URL(string: fullURL)))),
+                    address: AddressLabel.site(try #require(URL(string: fullURL)))),
                 controls: [.back, .reload, .close], onControl: { _ in })
             var ended = 0
             var submitted: [String] = []
@@ -217,7 +218,7 @@ struct PageAddressListTests {
             let header = PaneHeader(
                 content: .init(
                     process: .web, name: "Getting Started",
-                    address: HeaderAddress.site(try #require(URL(string: fullURL)))),
+                    address: AddressLabel.site(try #require(URL(string: fullURL)))),
                 controls: [.back, .reload, .close], onControl: { _ in })
             var ended = 0
             header.onAddressSubmit = { _ in true }

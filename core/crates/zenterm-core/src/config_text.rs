@@ -12,7 +12,7 @@ fn is_newline(cluster: &str) -> bool {
 }
 
 // `CharacterSet.whitespaces`: the space separators, a tab and the zero-width space, not a line break.
-fn is_inline_space(character: char) -> bool {
+pub(crate) fn is_inline_space(character: char) -> bool {
     matches!(
         character,
         '\t' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'

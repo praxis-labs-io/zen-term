@@ -1,5 +1,6 @@
 import CoreGraphics
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -54,7 +55,7 @@ struct DragTooltipTests {
     }
 
     @Test func aPagesDetailLeavesOutTheNameItsTitleAlreadyShows() {
-        let address = HeaderAddress(full: "/w/docs/a.md", folder: "docs/", name: "a.md")
+        let address = AddressLabel(full: "/w/docs/a.md", folder: "docs/", name: "a.md")
         let content = PaneHeader.Content(process: .shell, name: "", address: address)
         #expect(DragTooltip.detail(of: content, after: "a.md") == "docs/")
         #expect(DragTooltip.detail(of: content, after: "Release Plan") == "docs/a.md")

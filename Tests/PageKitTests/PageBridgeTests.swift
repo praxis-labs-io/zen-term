@@ -40,6 +40,9 @@ struct PageBridgeTests {
         for (scheme, host) in [
             ("https", "example.com"),
             ("http", "example.com"),
+            ("http", "localhost.example.com"),
+            ("http", "127.0.0.1.example.com"),
+            ("ws", "localhost"),
             ("file", ""),
             ("about", ""),
             ("", ""),

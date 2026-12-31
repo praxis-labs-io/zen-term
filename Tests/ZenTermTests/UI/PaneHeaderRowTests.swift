@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -189,7 +190,7 @@ struct PaneHeaderRowTests {
         let header = PaneHeader(
             content: .init(
                 process: .web, name: "ZEN-1361 Hide unavailable pane header buttons",
-                address: HeaderAddress.site(url)),
+                address: AddressLabel.site(url)),
             controls: [.back, .reload, .splitHorizontal, .splitVertical, .focusMode, .close],
             onControl: { _ in })
         header.onAddressSubmit = { _ in true }
@@ -221,7 +222,7 @@ struct PaneHeaderRowTests {
     @Test func aPageHeader_hasReadOnlyAddressPill_noChevron_andNoTextFieldDelegate() throws {
         let url = try #require(URL(string: "https://linear.app/zenterm/issue/ZEN-1363"))
         let header = PaneHeader(
-            content: .init(process: .web, name: "ZEN-1363", address: HeaderAddress.site(url)),
+            content: .init(process: .web, name: "ZEN-1363", address: AddressLabel.site(url)),
             controls: [.back, .reload, .splitHorizontal, .splitVertical, .focusMode, .close],
             onControl: { _ in })
         header.onAddressSubmit = { _ in true }

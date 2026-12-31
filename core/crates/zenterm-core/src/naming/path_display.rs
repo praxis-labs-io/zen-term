@@ -27,3 +27,21 @@ pub fn abbreviating_home(path: &str, home: &str) -> String {
         _ => path.to_string(),
     }
 }
+
+/// `path` with a leading `~` as `home` and `~name` as `account_home(name)`. A `~name` with no account stays as written.
+pub(crate) fn expanding_home(
+    path: &str,
+    home: &str,
+    account_home: impl Fn(&str) -> Option<String>,
+) -> String {
+    let expanded = path.strip_prefix('~').and_then(|rest| {
+        let (name, inside) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+        let folder = if name.is_empty() {
+            Some(home.to_string())
+        } else {
+            account_home(name)
+        };
+        folder.map(|folder| format!("{folder}{inside}"))
+    });
+    expanded.unwrap_or_else(|| path.to_string())
+}

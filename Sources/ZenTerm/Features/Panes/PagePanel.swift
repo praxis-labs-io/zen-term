@@ -83,7 +83,7 @@ extension PageSurface {
 
     private func restore(_ address: String, folder: URL?, from stored: LayoutDocument.Page?) -> Bool {
         guard let stored, stored.sessionState != nil || stored.servedFolders != nil,
-            let url = try? PageAddress.url(from: address, folder: folder, local: tunnel == nil)
+            let url = try? TypedAddress.url(from: address, folder: folder, local: tunnel == nil)
         else { return false }
         restore(stored.sessionState, else: url, serving: stored.servedFolders ?? [:]) {
             Log.warning(

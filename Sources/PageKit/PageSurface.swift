@@ -1,6 +1,7 @@
 import AppKit
 import ControlProtocol
 import WebKit
+import ZenTermCore
 
 /// A page: a WKWebView, its history and the reads an agent makes of it. The WKWebView is made the first
 /// time `view` enters a window or a call reads the page, and a load asked for before then starts once it is.
@@ -243,10 +244,10 @@ public final class PageSurface: NSObject, ServedPage {
             ?? false
     }
 
-    /// Loads what was typed, as `PageAddress` reads it, with a path on the tunnel's machine for a page on another
+    /// Loads what was typed, as `TypedAddress` reads it, with a path on the tunnel's machine for a page on another
     /// machine. Throws, loading nothing, when it names nothing to load.
-    public func load(_ typed: String, folder: URL? = nil) throws(PageAddress.Refusal) {
-        load(try PageAddress.url(from: typed, folder: folder, local: tunnel == nil))
+    public func load(_ typed: String, folder: URL? = nil) throws(PageRefusal) {
+        load(try TypedAddress.url(from: typed, folder: folder, local: tunnel == nil))
     }
 
     public func load(_ url: URL) { load(url, downloadPolicy: .automatic) }
@@ -293,7 +294,7 @@ public final class PageSurface: NSObject, ServedPage {
         awaited = nil
         downloadSaver.forgetRequest()
         tunnelLoads.cancel()
-        if let tunnel, PageAddress.isLoopback(url) {
+        if let tunnel, url.isLoopback {
             tunnelLoads.open(request, through: tunnel, reloading: false, downloadPolicy: downloadPolicy)
         } else if url.isFileURL, servedFolderSet.serves {
             webView.stopLoading()
@@ -309,7 +310,7 @@ public final class PageSurface: NSObject, ServedPage {
 
     func loadRequest(_ request: URLRequest, in webView: WKWebView, downloadPolicy: PageDownloadPolicy) {
         guard let requested = request.url else { return }
-        let url = PageAddress.webKitForm(of: requested)
+        let url = requested.webKitForm
         var request = request
         request.url = url
         downloadSaver.requested(url, policy: downloadPolicy)
@@ -360,7 +361,7 @@ public final class PageSurface: NSObject, ServedPage {
     func carryScripts(for loaded: URL?) {
         let shown = loaded.map { tunnel?.remote($0) ?? $0 }
         let served = shown.map(servedFolderSet.serves) == true
-        let loopback = shown.map(PageAddress.isLoopback) == true
+        let loopback = shown?.isLoopback == true
         userScripts.carry(for: loaded, served: served, loopback: loopback, in: made)
     }
 
@@ -525,7 +526,7 @@ public final class PageSurface: NSObject, ServedPage {
         let earlier = reloadScroll.pending
         awaited = nil
         faviconFinder.forgetMiss(for: faviconSite)
-        if let tunnel, let url, PageAddress.isLoopback(url) {
+        if let tunnel, let url, url.isLoopback {
             tunnelLoads.cancel()
             tunnelLoads.open(URLRequest(url: url), through: tunnel, reloading: true, afterReload: earlier)
         } else if made.url == nil, let pendingURL {

@@ -111,10 +111,10 @@ extension ControlResponder {
 
     private static func pageAddress(_ address: String, in folder: URL?, local: Bool) -> Result<String, ControlError> {
         do {
-            let url = try PageAddress.url(from: address, folder: folder, local: local, requiringFile: true)
+            let url = try TypedAddress.url(from: address, folder: folder, local: local, requiringFile: true)
             return .success(url.isFileURL ? url.absoluteString : address)
         } catch {
-            return .failure(ControlError(.badRequest, error.message))
+            return .failure(ControlError(.badRequest, error.message()))
         }
     }
 

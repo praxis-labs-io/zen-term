@@ -238,7 +238,7 @@ enum CommandCatalog {
     }
 
     @concurrent private static func namesPage(_ address: String, folder: URL?, local: Bool) async -> Bool {
-        (try? PageAddress.page(from: address, folder: folder, local: local)) != nil
+        (try? TypedAddress.page(from: address, folder: folder, local: local)) != nil
     }
 
     private static func machineCommands(_ machines: [TerminalKit.Machine]) -> [PaletteCommand] {

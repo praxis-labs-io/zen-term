@@ -41,7 +41,7 @@ final class PageTunnelLoads {
         opening = Task { [weak self, weak page] in
             do {
                 var locals: [URL] = []
-                for url in urls { locals.append(PageAddress.webKitForm(of: try await tunnel.open(url))) }
+                for url in urls { locals.append(try await tunnel.open(url).webKitForm) }
                 guard let self, !Task.isCancelled else { return }
                 self.opening = nil
                 loads(locals)

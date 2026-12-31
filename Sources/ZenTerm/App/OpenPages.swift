@@ -96,7 +96,7 @@ enum OpenPages {
     }
 
     static func reaches(_ link: URL, on machine: String?, from machineID: String?) -> Bool {
-        !(link.isFileURL || PageAddress.isLoopback(link))
+        !(link.isFileURL || link.isLoopback)
             || machineID.map(MachineNames.name) == machine.map(MachineNames.name)
     }
 

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use crate::characters::{self, clusters, is_letter_or_number, is_whitespace, lowercased};
 use crate::config_text::{self, finite_number};
 use crate::keymap::{KeyChord, Platform, parse_chord};
+use crate::naming::expanding_home;
 
 /// How long a float's process lives: `none`, `dir` or `window` in a config.
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
@@ -323,16 +324,7 @@ pub fn resolved_dir(
     if trimmed.is_empty() {
         return None;
     }
-    let expanded = trimmed.strip_prefix('~').and_then(|rest| {
-        let (name, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
-        let folder = if name.is_empty() {
-            Some(home.to_string())
-        } else {
-            account_home(name)
-        };
-        folder.map(|folder| format!("{folder}{path}"))
-    });
-    Some(standardized(expanded.as_deref().unwrap_or(trimmed)))
+    Some(standardized(&expanding_home(trimmed, home, account_home)))
 }
 
 /// The home folder of the account `name`, from the system's user database.

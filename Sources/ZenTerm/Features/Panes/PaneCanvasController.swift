@@ -6,6 +6,7 @@ import PageKit
 import PaneKit
 import TerminalKit
 
+import struct ZenTermCore.AddressLabel
 import struct ZenTermCore.AgentFacts
 import enum ZenTermCore.FocusedPane
 import enum ZenTermCore.KeyAction
@@ -449,7 +450,7 @@ final class PaneCanvasController: NSObject {
     static func pageHeaderContent(
         title: String, url: URL?, file: URL?, contentType: String? = nil, favicon: NSImage? = nil, workspace: URL?
     ) -> PaneHeader.Content {
-        let address = HeaderAddress.of(url, file: file, workspace: workspace)
+        let address = AddressLabel.of(url, file: file, workspace: workspace)
         let repeatsName =
             file == nil
             ? title == address.name || title == url?.host(percentEncoded: false) : title.hasPrefix(address.name)
@@ -1314,7 +1315,7 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         }
         guard case .page(let address, _)? = registry.opening(for: id) else { return nil }
         let typed = (address as NSString).expandingTildeInPath
-        let named = try? PageAddress.page(from: typed, folder: cwdByLeaf[id], local: false)
+        let named = try? TypedAddress.page(from: typed, folder: cwdByLeaf[id], local: false)
         return .forPage(file: named.flatMap { $0.isFileURL ? $0 : nil }, contentType: nil)
     }
 

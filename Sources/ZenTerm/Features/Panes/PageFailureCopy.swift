@@ -41,7 +41,7 @@ nonisolated struct PageFailureCopy: Equatable {
         case .cannotConnectToHost?:
             title = "Can't Connect"
             message =
-                url.map(PageAddress.isLoopback) == true
+                url?.isLoopback == true
                 ? "Nothing is listening on \(place). Start its server, then reload."
                 : "The server at \(site) refused the connection."
         case .notConnectedToInternet?, .internationalRoamingOff?, .dataNotAllowed?:

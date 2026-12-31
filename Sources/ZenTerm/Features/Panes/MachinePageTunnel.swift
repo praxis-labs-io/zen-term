@@ -35,12 +35,12 @@ final class MachinePageTunnel: PageTunnel {
     }
 
     func remote(_ url: URL) -> URL {
-        guard PageAddress.isLoopback(url), let remote = remotePorts[Self.port(of: url)] else { return url }
+        guard url.isLoopback, let remote = remotePorts[Self.port(of: url)] else { return url }
         return Self.url(url, port: remote)
     }
 
     func carries(_ url: URL) -> Bool {
-        PageAddress.isLoopback(url) && remotePorts[Self.port(of: url)] != nil
+        url.isLoopback && remotePorts[Self.port(of: url)] != nil
     }
 
     func close() {

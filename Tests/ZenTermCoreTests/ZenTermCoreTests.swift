@@ -61,4 +61,17 @@ struct ZenTermCoreTests {
             try writeManagedFile(home: "", namespace: "comparisons", folders: [], name: "page.html", contents: contents)
         }
     }
+
+    @Test func pageRulesRoundTripAcrossUniFFI() {
+        let typed = readTypedPage(text: "~", files: .here(home: "/home/drew"), requiresFile: true)
+        #expect(
+            typed
+                == TypedPage(
+                    file: "/home/drew", address: nil, needsHost: false,
+                    otherwise: .refused(refusal: .UnresolvedFile(path: "~"))))
+        #expect(PageRefusal.UnresolvedFile(path: "~").message() == "No file at ~.")
+        let label = siteLabel(address: "http://[::1]:80", scheme: "http", host: "::1", port: 80)
+        #expect(label == AddressLabel(full: "http://[::1]:80", name: "localhost:80", glyph: .loopback))
+        #expect(label.shorter().isEmpty)
+    }
 }
