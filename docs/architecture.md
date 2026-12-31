@@ -472,7 +472,7 @@ to its own empty drawer or Scratch starts that place's shell first, then swaps w
 own connections, Sparkle's among them, keep it. `PageFavicons` fetches through its own session, so a
 plain-http site other than bare `localhost` shows the Web chip. A `swift run` build has no bundle, so ATS never
 applies to it, and only a packaged app shows the policy. A load that fails records a `PageFailure`,
-and `PageFailureView` covers the page with the chrome's words for it, while `page.open`
+and `PageFailureView` covers the page with the words `zenterm-core`'s `page_failure_copy` gives it, while `page.open`
 and `page.navigate` answer with WebKit's message. While it covers the page, `PageSurface` reports the
 failed address and none of the page's title, status or favicon (`PageShown`), and Back from a load
 that failed before it committed uncovers the page beneath. A page opened from a file also fails when
@@ -613,7 +613,9 @@ default store for the person's pages on this Mac. The person's remote pages use 
 store identified by the page's machine and the nearest live agent's terminal identity at open.
 This lets a sign-in in the agent's float carry to its split, tab and drawer pages. The layout
 keeps that identity, so a restored page reopens its store. A terminal run without ZenTerm Server
-uses its pane token with an app instance ID.
+uses its pane token with an app instance ID. `zenterm-core`'s `page_store_key` names each store. The Mac hashes
+the key into the store's identifier, and the Linux app keeps it in a folder named for the key's
+bytes under its data folder's `zen-term/pages`.
 
 `PageCallerScope` limits page commands and page snapshots and closes made by local
 agent callers. It checks that a page belongs to the caller's agent and that its recorded

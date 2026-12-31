@@ -679,7 +679,7 @@ pub struct Shell {
     pub appearances: MachineAppearances,
     pub(super) ids: Ids,
     pub(super) folder: String,
-    core: Option<String>,
+    pub core: Option<String>,
     /// The window's tool floats, which no layout document holds.
     pub tools: super::tool_floats::ToolFloats,
 }
@@ -1101,15 +1101,7 @@ impl Shell {
                 | C::FlipHorizontal
                 | C::FlipVertical => page.arrange(cmd, rect, &mut self.ids, &s.workspace.folder),
                 C::ReloadConfig => return Effect::Reload,
-                C::NewWindow
-                | C::CloseWindow
-                | C::RenameTab
-                | C::RenameWorkspace
-                | C::FillScreen
-                | C::ToggleCommandPalette
-                | C::ToggleWorkspacePicker
-                | C::ToggleAgentPicker
-                | C::NextWaitingAgent => return Effect::Window(cmd),
+                cmd if super::window::runs_in_window(cmd) => return Effect::Window(cmd),
                 _ => return Effect::Host(action),
             },
             _ => return Effect::Host(action),

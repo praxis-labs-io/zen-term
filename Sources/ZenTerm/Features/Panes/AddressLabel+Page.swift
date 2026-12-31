@@ -32,9 +32,7 @@ extension AddressLabel {
         return fileLabel(path: path, workspace: workspace.map(spelled), home: spelled(home))
     }
 
-    func fitted(within width: CGFloat, measure: (String) -> CGFloat) -> AddressLabel {
-        guard measure(shown()) > width else { return self }
-        let shorter = shorter()
-        return shorter.first { measure($0.shown()) <= width } ?? shorter.last ?? self
+    func fitting(within width: CGFloat, measure: (String) -> CGFloat) -> AddressLabel {
+        fitted(within: Double(width), widths: ([self] + shorter()).map { Double(measure($0.shown())) })
     }
 }

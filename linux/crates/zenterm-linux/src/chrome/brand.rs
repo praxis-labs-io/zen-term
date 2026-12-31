@@ -99,7 +99,7 @@ const LUCIDE_SCALE: u16 = 1050;
 // A brand mark fills its box edge to edge, so it sits a touch inside it to keep air around it in the chip.
 const BRAND_SCALE: u16 = 900;
 
-const fn glyph(name: &'static str, mark: &'static str, look: Look) -> Brand {
+pub(super) const fn glyph(name: &'static str, mark: &'static str, look: Look) -> Brand {
     Brand {
         name,
         mark: Mark::Glyph(mark),
@@ -109,7 +109,7 @@ const fn glyph(name: &'static str, mark: &'static str, look: Look) -> Brand {
     }
 }
 
-const fn kind(name: &'static str, mark: &'static str, hue: AccentSlot) -> Brand {
+pub(super) const fn kind(name: &'static str, mark: &'static str, hue: AccentSlot) -> Brand {
     Brand {
         hue: Some(hue),
         ..glyph(name, mark, Look::Neutral)
@@ -551,7 +551,11 @@ mod tests {
         let manifest = fs::read_to_string(root.join("icons.gresource.xml")).unwrap();
         let marks = root.join("../../../Sources/ZenTerm/Resources");
         let mut entries = std::collections::BTreeSet::new();
-        for brand in Brand::all() {
+        let pages = [
+            super::super::page_surface::WEB,
+            super::super::page_surface::NOT_CONNECTED,
+        ];
+        for brand in Brand::all().chain(pages) {
             let file = brand.resource();
             let folder = if matches!(brand.mark, Mark::Glyph(_)) {
                 "chips"
