@@ -984,6 +984,13 @@ missing or outdated integrations. The command reports why it skipped an edited,
 newer, or current integration and exits successfully. Without it, the command replaces
 an unedited copy from any build. `zen setup pi` removes an untouched `skills/zen/SKILL.md` that an earlier build
 installed, names one it keeps, and says to run `/reload` in open Pi sessions after a change.
+`/zen-learn` alone asks, then opens a new workspace for the lesson and hands it to a new session there.
+`/zen-learn --pane <address>` is that handoff, for `zen guide learn` and for any other caller that starts a lesson. The
+caller opens one new workspace per lesson, with the user's consent, and starts the agent in its pane with the pane's
+terminal address written out, as in `claude '/zen-learn --pane t90'`, `pi '/zen-learn --pane t90'` or
+`zen agy -i '/zen-learn --pane t90'`. The agent starts the lesson there, without asking again, only when its own pane has
+that address, the pane's `$HC_TERMINAL_ID`. The same text in any other pane reads as `/zen-learn` alone. Passing the
+variable instead of its value would match in every pane.
 Antigravity discovers the `zen` plugin under `~/.gemini/config/plugins/zen`. The plugin's
 `hooks.json` registers the SessionStart hook, and `skills/zen/SKILL.md` and `skills/zen-learn/SKILL.md` register the `zen` and `zen-learn` skills.
 `zen agy [arguments...]` launches Antigravity from a pane and allows `zen` commands without

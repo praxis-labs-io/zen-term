@@ -249,12 +249,13 @@ export default function zenTerm(pi) {
 	});
 	pi.registerCommand("zen-learn", {
 		description: "Take a hands-on lesson in ZenTerm, one step at a time",
-		async handler(_, ctx) {
+		async handler(args, ctx) {
 			if (!pi.getActiveTools().includes("bash")) {
 				ctx.ui.notify("Enable Bash to take the ZenTerm lesson.", "warning");
 				return;
 			}
-			pi.sendUserMessage("Teach me ZenTerm. Run `zen guide learn` and give the lesson it describes, from its first step.",
+			const command = ["/zen-learn", args.trim()].filter(Boolean).join(" ");
+			pi.sendUserMessage(`I ran \`${command}\`. Run \`zen guide learn\` and give the lesson it describes, from its first step.`,
 				{ deliverAs: "followUp" });
 		},
 	});

@@ -61,7 +61,7 @@ function session(tools = ['bash']) {
   });
   return {
     warnings, statuses, waits, messages, prompts, ctx,
-    learn: () => commands['zen-learn'].handler('', ctx),
+    learn: (args = '') => commands['zen-learn'].handler(args, ctx),
     dialog: open => handlers[open ? 'ui_prompt_start' : 'ui_prompt_end']({}, ctx),
     watch: (page = 42, url = '/callback', signal) =>
       registered.zen_watch.execute('call', { page, url }, signal, undefined, ctx),
@@ -294,7 +294,10 @@ test('/zen-learn asks Pi for the lesson zen ships, and needs Bash to give it', a
   await pi.learn();
   assert.equal(pi.prompts.length, 1);
   assert.match(pi.prompts[0].text, /`zen guide learn`/);
+  assert.match(pi.prompts[0].text, /`\/zen-learn`/);
   assert.deepEqual(pi.prompts[0].options, { deliverAs: 'followUp' });
+  await pi.learn(' --pane t90 ');
+  assert.match(pi.prompts[1].text, /`\/zen-learn --pane t90`/);
 
   const restricted = session(['read']);
   await restricted.learn();

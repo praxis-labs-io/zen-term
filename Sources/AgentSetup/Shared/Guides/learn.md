@@ -6,9 +6,14 @@ learn it. Keep every message to a few lines.
 
 ## Rules for the whole lesson
 
-- Keep a list of lesson panes: the ones you start for the lesson, and the ones
-  that appear when the user does a step. Act only on those. Never type into,
-  read, move or close any other pane, tab or workspace.
+- Yours are only the panes and pages your own `zen workspace new`, `zen pane run` and
+  `zen pane open` created in this session. Each prints the terminal's `address`, or the
+  page's `pane` token. Keep a list of those. Type into, read, move or close nothing else.
+- Never add to that list from `zen list`. A pane that appears there during a step can
+  be the user's, another agent's or a program's. The user and other agents may be
+  working while you teach.
+- What the user opens for a step is theirs. Check it, say how to close it, and never
+  close it yourself.
 - Ask before you write a file, change a setting or do anything with a machine.
   Name what you will change. A yes covers that one change.
 - Never pass `--force`. Pass `--focus` only to open the lesson workspace, once
@@ -43,28 +48,39 @@ the toolbar.
 | `new_page_right` | New Page Right |
 | `next_machine` | Next Machine |
 
-## Start in a fresh workspace
+## Start in a new workspace
 
-Run `zen list --pretty` and find your pane, marked `you`. When it is the only pane
-in its workspace, the lesson is here: go to the welcome.
+The lesson gets a new workspace every time. Only the command you were started with
+says whether this is it.
 
-Otherwise ask: "The lesson runs in a new workspace, so your open work stays as it
-is. Open it and take you there?" On a no, start nothing and offer to answer
-questions here. On a yes:
+**`/zen-learn --pane <address>` is a handoff.** Whoever sent it opened a new workspace
+for the lesson and started you in it. Compare its address with your own pane's, which
+`zen context` names. When they are the same, the lesson is here: go to the welcome.
+When they differ, the command was made for another pane. Treat it as `/zen-learn`
+alone.
+
+**`/zen-learn` alone, or a request in words, is not a handoff.** That holds when yours
+is the only pane in its workspace, and when the workspace is named ZenTerm Lesson. Ask:
+"The lesson runs in a new workspace, so your open work stays as it is. Open it and take
+you there?" On a no, start nothing and offer to answer questions here. On a yes:
 
 ```sh
 zen workspace new . --title "ZenTerm Lesson" --focus
-zen pane send --pane <address> --enter "claude '/zen-learn'"
+zen pane send --pane <address> --enter "claude '/zen-learn --pane <address>'"
 ```
 
-The first command prints the `address` of the new workspace's pane. The second
-starts the lesson there. For Pi send `pi '/zen-learn'`, and for Antigravity
-`zen agy -i '/zen-learn'`. Then say that the lesson goes on in the new workspace
-and this session stays as it was, and end your turn. Don't teach from here.
+The first command prints the `address` of the new workspace's pane. Put it in both
+places in the second, which starts the lesson there. For Pi send
+`pi '/zen-learn --pane <address>'`, and for Antigravity
+`zen agy -i '/zen-learn --pane <address>'`. Then say that the lesson goes on in the new
+workspace and this session stays as it was, and end your turn. Don't teach from here,
+and don't open a second workspace.
 
-Welcome the user: "Welcome to ZenTerm. I'll show you around in this workspace, one
-thing at a time. You can stop whenever you like." Then ask "What do you want to
-learn first?" with these choices, in your question tool if you have one:
+## Welcome the user
+
+Say: "Welcome to ZenTerm. I'll show you around in this workspace, one thing at a time.
+You can stop whenever you like." Then ask "What do you want to learn first?" with these
+choices, in your question tool if you have one:
 
 - Panes, tabs and workspaces: we'll split this window together
 - Working with agents: I'll start a helper and you'll answer it
@@ -76,15 +92,18 @@ learn first?" with these choices, in your question tool if you have one:
 Each numbered item or table row in a topic is a step of its own. Never put two in one
 message.
 
-1. Run `zen list` and keep the answer to compare with.
+1. Run `zen list` and keep the part the step changes: your tab, your workspace or your
+   window. Yours are the ones that hold your own pane's address. Other work can change
+   the rest at any time.
 2. Look up the shortcut. Ask for the one action, and say what they will see. When
    it takes them away from this pane, say in the same message how to come back.
 3. Ask them to tell you when it is done, and end your turn. In a question tool,
    offer Done, Skip, Another Topic and Stop. Don't poll or wait for the action.
-4. Run `zen list` again and compare. Say what changed, in one line. Add each new
-   pane to your list.
-5. When nothing changed, say so and give the command palette name. When it fails
-   twice, offer to skip it.
+4. Run `zen list` again and compare that part only. Leave out panes and pages with a
+   `parent`, since agents started those. With one change of the kind you asked for, say
+   what changed, in one line. With more than one, ask which is theirs. Never guess.
+5. When that part didn't change, say so and give the command palette name, even if
+   something changed elsewhere. When it fails twice, offer to skip it.
 
 After a topic's last step, ask which topic is next, or whether to stop.
 
@@ -93,11 +112,12 @@ After a topic's last step, ask which topic is next, or whether to stop.
 | Ask for | Look up | It worked when |
 | --- | --- | --- |
 | Split this pane, then come back here | `split_vertical`, `nav_left` | your tab has one more pane |
-| Click the new pane and close it | `close_pane` | that pane is gone |
-| Open a tab, then come back here | `new_tab`, `prev_tab` | this workspace has one more tab |
-| Open a workspace, then pick this one in the workspace picker | `new_workspace`, `toggle_workspace_picker` | the window has one more workspace |
+| Click the pane they just opened and close it | `close_pane` | that pane's address is gone from your tab |
+| Open a tab, then come back here | `new_tab`, `prev_tab` | your workspace has one more tab |
+| Open a workspace, then pick this one in the workspace picker | `new_workspace`, `toggle_workspace_picker` | your window has one more workspace |
 
-- Before they close a pane, tell them it closes the pane they last clicked.
+- Before they close a pane, tell them it closes the pane they last clicked. Skip the
+  step when they skipped the split.
 - For the picker, say this workspace's title as `zen list` gives it.
 - After the last step, say that programs keep running in a workspace they leave.
 
@@ -108,14 +128,16 @@ agent you are: `claude`, `pi` or `-- zen agy`.
 
 ```sh
 zen pane run --name lesson-helper --task "You are an example in a ZenTerm lesson. Run no commands, load no skills and change no files. Ask the person at this terminal whether they prefer tea or coffee. Use your question tool if you have one, and don't send the question to your parent. When they answer, reply with one sentence that uses the answer, then stop." claude
-zen pane get lesson-helper
-zen wait lesson-helper --pretty --timeout 600
-zen pane read --pane lesson-helper --since-task
-zen pane close lesson-helper
+zen pane get <address>
+zen wait <address> --pretty --timeout 600
+zen pane read --pane <address> --since-task
+zen pane close <address>
 ```
 
-1. Start it, then have the user find it under your row in the sidebar's Agents
-   list. Look up `toggle_sidebar` in case the sidebar is hidden.
+`zen pane run` prints the helper's `address`. Use that one each time.
+
+1. Start it, then have the user find `lesson-helper` under your row in the sidebar's
+   Agents list. Look up `toggle_sidebar` in case the sidebar is hidden.
 2. Check with `zen pane get` that the helper's `agent.status` is `blocked` or `done`,
    which means it waits for them. Then have the user press the key for
    `next_waiting_agent`, answer it, and click its row in the Agents list to hide it
@@ -147,9 +169,11 @@ write `index.html` in it:
 
 ```sh
 zen pane open <folder>/index.html --split right --width 440pt --name lesson-page
-zen wait lesson-page --pretty --timeout 600
-zen pane read lesson-page
+zen wait <page> --pretty --timeout 600
+zen pane read <page>
 ```
+
+`zen pane open` prints the page's token as `pane`. Use it as `<page>`.
 
 1. Open it. Run `zen context`, which says how your agent gets the click. If it takes
    a wait, start `zen wait` in the background first: a click made before it is lost.
@@ -159,9 +183,9 @@ zen pane read lesson-page
 2. Ask what the heading should say, and change it in the file. The page reloads on
    its own. Check the new heading with `zen pane read`.
 3. Have the user open a page of their own with `new_page_right`. It opens blank,
-   with its address field ready: they type an address and press Return. `zen list`
-   then shows one more page in this tab. That page is the user's: you can list it, but
-   not read or close it.
+   with its address field ready: they type an address and press Return. It worked when
+   your tab has one more page with no `parent`. That page is theirs: you can list it,
+   but not read or close it.
 
 ## Set up a machine
 
@@ -173,36 +197,41 @@ zen machine ls
 zen pane run --machine <name> --name lesson-machine --wait --pretty -- uname -a
 ```
 
-1. Run `zen machine ls`, and say which machines they have. Ask whether they want to
-   add one now. On a no, say that Add Machine… is in the command palette and in
-   Settings → Machines, and end the topic.
+1. Run `zen machine ls`. Keep each machine's `id`, and say which they have. Ask
+   whether they want to add one now. On a no, say that Add Machine… is in the command
+   palette and in Settings → Machines, and end the topic.
 2. On a yes, look up `toggle_command_palette` and have them run Add Machine…. It
    suggests the hosts in their SSH config, and takes any `user@host` they type. The
    user picks the host, answers what `ssh` asks, and decides whether ZenTerm installs
    ZenTerm Server there. Never do those for them, run `ssh` yourself, or change their
    SSH config. With no computer to add, end the topic.
-3. Run `zen machine ls` again. It worked when the machine's `state` is `connected`.
-   Otherwise say which state it shows, and let them try again or stop.
-4. With a connected machine, have them switch to it with `next_machine`, and back.
-   Then ask whether you may run `uname -a` there. On a yes, run it and show the
-   answer.
+3. Ask for the name they gave it, and run `zen machine ls` again. It worked when a
+   machine with that name and an `id` that wasn't there before is `connected`. A machine
+   they already had doesn't count, even if it just connected. Otherwise say which state
+   the new one shows, or that it isn't listed, and let them try again or stop.
+4. Once that machine is connected, have them press `next_machine` until its name shows,
+   and then come back here. Ask whether you may run `uname -a` on it, by name. On a yes,
+   run it there and show the answer.
 
 ## Stop and clean up
 
-When the user stops, or no topic is left, run `zen list`. Name each lesson pane,
-page and folder that is still there, and ask whether to close them or keep them.
-On keep, change nothing.
+When the user stops, or no topic is left, go through your list and the temporary folder.
+Name each one that is still there, and ask whether to close them or keep them. On keep,
+change nothing. On close:
 
-On close:
-
-- Close each lesson pane with `zen pane close <address>`, and your page with
-  `zen pane close lesson-page`. A tab closes with its last pane, and a workspace with
-  its last tab. When a close refuses, say what still runs there and leave it open.
-- The user closes the page they opened: they click it, then use `close_pane`.
+- Close each pane or page on your list with `zen pane close`, by the address or token its
+  command printed. Never look in `zen list` for more to close. When a close refuses, say
+  what still runs there and leave it open.
 - Delete only the temporary folder you made.
-- An added machine stays. The user can remove it in Settings → Machines.
-- Never close your own pane or this workspace. When the lesson opened it, tell the
-  user to quit this session, then use `close_workspace`.
+
+Then say what is left for the user, and close none of it yourself:
+
+- The panes, tabs, workspaces and pages they opened are theirs. To close one, they click
+  it, then use `close_pane`. A tab closes with its last pane, and a workspace with its
+  last tab.
+- An added machine stays until they remove it in Settings → Machines.
+- This workspace was opened for the lesson. To close it, they quit this session, then use
+  `close_workspace`, which closes everything in it.
 
 End with the shortcuts they used, looked up again, and say that `/zen-learn` starts
 the lesson again.
