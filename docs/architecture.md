@@ -1025,6 +1025,8 @@ connected and no keyboard focus or open row menu in the sidebar.
   short skill with the rules an agent must know before it acts, which Claude and Antigravity install and
   `zen guide skill` prints, and one guide per kind of work, which the skill sends an agent to. `zen help` owns syntax.
   What differs by agent goes in `AgentContext`, never in a copy of the skill. Pi installs an extension and no skill.
+  `/zen-start` is a second skill for Claude and Antigravity and a command in Pi's extension. Each one only sends the
+  agent to `zen guide start`, which holds the lesson.
 - **Page templates ship in the same bundle.** `Sources/AgentSetup/Pages` holds a folder for each `PageTemplate`
   (`tracker`, `spec`, `designs`, `phone`, `blank`), the `kit` they share and the Markdown renderer. `zen page new`
   copies a template and the kit into a new folder, and the renderer into its `vendor` for a template that draws Markdown. It
@@ -1034,18 +1036,24 @@ connected and no keyboard focus or open row menu in the sidebar.
   `ManagedAgent` (`claude`, `pi`, `agy`) by owned files, edit policy
   and optional JSON hook registration (`HookRegistration`). Each integration tracks
   ownership with shipped SHA-256 digests (`shipped-digests.txt`) and a build stamp so auto-updates
-  never overwrite local edits or downgrade a newer build. Pi's setup also removes the skill earlier builds
+  never overwrite local edits or downgrade a newer build. An install that lacks a file added since reads as outdated, and
+  one whose file the user removed reads as edited. For a hook, its missing settings entry tells them apart. For a skill,
+  `ManagedAgent.OwnedFile.skillMention` does: a phrase the zen skill gained in the same build, which an older install's
+  skill lacks. Claude's stamp leaves added files out, so an older build still recognizes the install. Pi's setup also
+  removes the skill earlier builds
   installed (`ManagedAgent.retiredSkillPath`), once the extension and stamp are in place and only when its digest
   shipped. It keeps an edited or linked one, which reads as `.conflict` beside a current extension.
   `AgentCodeSetup`, `AgentSetupOffer`,
   `AgentSetupToasts` and `SettingsAgentsSection` drive Settings rows, once-per-launch offers and
   silent updates for untouched outdated installs across all three agents. In `zen`, `AgentLauncher`
-  puts the folder `zen` runs from first on `PATH` and replaces `zen` with the agent for `zen agy`.
+  puts the folder `zen` runs from first on `PATH` and replaces `zen` with the agent for `zen agy` and
+  `zen lesson`.
   `zen setup <agent> --keep-edits` applies the same rule from the CLI: it installs a missing or
   untouched outdated integration, skips an edited, newer or current one with a line saying why,
   and exits 0 when it skips. Without the flag, the command replaces an untouched copy from any
   build. Nothing that runs on its own does, so two builds never replace each other's copies in turn.
-  Onboarding's Connect step stages its choices in `AgentOptIn` and applies them through
+  Onboarding's Agents step reads each agent's state every time it opens. It stages its choices in
+  `AgentOptIn` and applies them on Continue through
   `AgentSetup.installIfMissing`, which rechecks the state and installs in one pass on `AgentCodeSetup`'s queue. It installs
   only where nothing is set up, or on a retry finishes its own install that stopped partway, and leaves every other
   state alone.
@@ -1697,6 +1705,24 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   question. The add's target is a `SuggestionField` listing the config's leftover `ssh-host`
   aliases (`FormerRemoteHosts`), then the ssh config's Hosts (`MachineTargets`, read off-main),
   leaving out targets already added.
+- **A machine setup can outlive its card.** `MachineSetups` holds setups its caller starts, and lines up
+  the ones waiting on a person, for ssh's question or an install's yes. Its `Host` is the window that
+  shows them, one `MachineSetupOverlay(answering:)` at a time. `move(to:)` hands the open question to
+  another window, or to none, and the run carries on. A host whose window is busy refuses the card, and
+  calls `showNext` once it is free. That card names its target, closes when its question is answered,
+  and leaves the setup running when it leaves its window. Its Cancel reaches only its own setup: it stops
+  a login or an add's connect, and turns down an install offer. While an install runs, Cancel only
+  declines ssh's question, and the install carries on. An ended setup stays held until its caller calls
+  `release`: `start` retries one that failed or was cancelled, and a finished add keeps what its machine
+  still needs.
+- **The app owns the adds onboarding starts.** `AppDelegate` holds one `MachineAdds`, so an add outlives
+  the Machines step and its window. Its prompts open over the `ShowcaseWindow` while onboarding is up, and
+  then in the window a control command would reach. A window with a card, a confirm or a sheet refuses, and
+  asks again when a window's card leaves or a window becomes key. A result the step showed is not told
+  again. Any other one is a toast, kept until a window is open. The step reads `TerminalServer.machines`
+  and never reconnects one. A failed or cancelled add opens its target and name for editing.
+  The server gets a lowercase name. After success, the Mac keeps the entered capitalization
+  in the machine's appearance, keyed by its server ID.
 - **A retired setting gets one toast, at the first launch whose config still holds it.**
   `RetiredSettingNotice` reads the config off-main and shows its toast in the key terminal
   window, else the frontmost one, once the launch windows are open, or in the next window to open
@@ -2429,15 +2455,45 @@ reports none.
   document, or copy, has a newer schema is in `newerLayouts` until it is removed, and
   `AppDelegate` renders every window's sidebar when that set changes.
 - **The GUI launch owns onboarding, not session restoration.** `OnboardingNavigation` records the
-  current screen on entry and completion on Skip or finish under one defaults key per tour
-  version. Help brings an open tour forward or starts a replay without that store.
+  current screen by name on entry, and completion on Skip or finish. `OnboardingProgressStore`
+  keeps the two under separate defaults keys, so a late step write never undoes completion. With
+  no name saved, it reads the number the first onboarding kept. Folder choices are staged
+  in order in the launch store. Help brings an open tour forward or starts a replay without
+  that store. Finish and Skip wait for a session window. With staged folders they also wait
+  for restoration, recheck the local paths and reuse open workspaces across windows. Canceling
+  the wait keeps the choices. New workspaces use a matching configuration if it exists,
+  without writing one. Only the untouched launch Home can be retired. Agents starts the local
+  executable check off the main actor. Ready reuses that check, even while it runs, and reads
+  integration state after Continue. A visit that resumes at Ready starts its own check.
+  A failed probe offers a retry. Start rechecks the displayed agent and local path. It keeps a
+  configured workspace's tab layout and adds an agent tab, and uses the first pane for a new
+  unconfigured workspace. The lesson needs a connected agent, and its row leads to Agents without
+  one. Start opens the staged folders, then one local workspace whose first program is the app's own
+  `zen lesson <agent>`, by path, because an older `zen` can come first on `PATH`. It checks the pane's
+  `HC_TERMINAL_ID` and replaces itself with the agent, passing `/zen-start --pane` with that address
+  written out. Nothing is typed into the pane, so a question the user's shell asks at startup waits for
+  the user. Their shell follows when the agent exits. Home stays when the lesson opens no folder. The footer completes setup without starting an agent.
   `OnboardingPresentation` orders its own `ShowcaseWindow` before the launch windows, which
-  open behind it. The launch tour gives its final frame to the session it reveals before
-  the dissolve. Help replay leaves session frames alone.
+  open behind it. It uses the remembered frame, or a centered 3:2 window if none exists.
+  The launch tour gives its final frame to the session it reveals before the dissolve.
+  Quitting during setup saves the frame for resume. Help replay takes its frame from the
+  source window and leaves session frames alone.
+- **A card over the showcase takes its keyboard.** `ShowcaseWindow.presentCard` pins one `ModalOverlay` over
+  the content and the footer. Tab stays in the card, and Return and the arrows change no step. A step that
+  changes under it leaves the keyboard alone. When the card leaves, focus returns to where it was, or to the
+  footer if that view no longer takes it. Closing the window tears the card down, and its setup runs on.
 - **Showcase owns window focus and the lifetime of each mounted screen.** The onboarding
-  coordinator owns navigation and consent. Examples bind native views to isolated fixtures
-  and local `PageSurface` content, never to a live workspace, shell or agent. Input stays
-  in the tour window. Unmounting cancels the screen's timers and observations.
+  coordinator owns navigation and consent. The example pickers bind `PaletteOverlay` to fixtures.
+  The workspace sample shares the setup list of open workspaces, closed configurations and
+  staged folders, deduplicated by machine and path. Samples never act on a live workspace, shell or agent.
+  Input stays in the tour window. Unmounting cancels the screen's timers and observations. The
+  welcome screen's stage outlives its own screen: it draws under the first step until its cards land
+  on that step's two cards, which are the panels of its `BrandLanding`, or until that step unmounts.
+- **Every step after the welcome is two cards on one `StepStage`.** An `OnboardingStep` gives the
+  left card's words and mounts the right card's view. The stage stays up across steps. It swaps one
+  `StepPair` for the next, and holds a pair on its way out until that pair's animation ends. A press during a
+  move starts the next one from where the cards are drawn. Motion and the pool of light only
+  move layers, so neither lays a card out.
 - **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window
   and never reads or writes the document. Otherwise `AppDelegate` waits for `TerminalServer.loadDocument` or its time budget before opening a terminal window, and makes the
   `LayoutSync` only after the restore, so its first write never replaces a layout it has

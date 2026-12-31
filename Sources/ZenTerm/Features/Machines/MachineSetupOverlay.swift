@@ -8,6 +8,8 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
     enum Purpose {
         case add(taken: Set<String>, suggestions: () async -> [String])
         case run(MachineSetup.Job)
+        // A setup its caller started and holds, which outlives the card.
+        case answer(MachineSetup)
     }
 
     enum Placement {
@@ -25,10 +27,12 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
 
     private let placement: Placement
     private let purpose: Purpose
-    private let makeSetup: (MachineSetup.Job) -> MachineSetup
+    private let editsAttempt: Bool
+    private let makeSetup: (MachineSetup.Job) -> MachineSetup?
     private let onAdded: (AddedMachine) -> Void
     private let onClose: () -> Void
     private var setup: MachineSetup?
+    private var observation: MachineSetup.Observation?
     private var display = MachineSetupDisplay()
     private lazy var loginProgress = MachineLoginProgress()
 
@@ -49,18 +53,25 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
     private let primaryButton = ModalShell.submitButton(title: "Add")
 
     init(
-        purpose: Purpose, placement: Placement = .standalone, makeSetup: @escaping (MachineSetup.Job) -> MachineSetup,
+        purpose: Purpose, placement: Placement = .standalone, draft: MachineAdd? = nil,
+        makeSetup: @escaping (MachineSetup.Job) -> MachineSetup?,
         onAdded: @escaping (AddedMachine) -> Void, onCancel: @escaping () -> Void
     ) {
         self.placement = placement
         self.purpose = purpose
+        editsAttempt = draft != nil
         self.makeSetup = makeSetup
         self.onAdded = onAdded
         onClose = onCancel
-        super.init(width: ChromeMetrics.Modal.compact, onCancel: onCancel, onDismiss: nil)
+        super.init(
+            width: ChromeMetrics.Modal.compact, onCancel: Self.leaving(purpose, through: onCancel), onDismiss: nil)
         buildContent()
         switch purpose {
         case .add(_, let suggestions):
+            if let draft {
+                targetField.setText(draft.target)
+                nameField.setText(draft.name ?? "")
+            }
             show(.idle)
             Task { [weak self] in
                 let found = await suggestions()
@@ -68,7 +79,15 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
             }
         case .run:
             start()
+        case .answer(let setup):
+            follow(setup)
+            show(setup.state)
         }
+    }
+
+    convenience init(answering setup: MachineSetup, onClose: @escaping () -> Void) {
+        self.init(
+            purpose: .answer(setup), makeSetup: { _ in setup }, onAdded: { _ in onClose() }, onCancel: onClose)
     }
 
     convenience init(
@@ -118,11 +137,25 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
     // The window can take the card down another way, such as another card taking its place.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil, setup?.canStop == true { setup?.cancel() }
+        guard window == nil else { return }
+        if isAnswering { return onClose() }
+        if setup?.canStop == true { setup?.cancel() }
+    }
+
+    // Reported before the card is gone, so nobody closes what takes its place.
+    override func animateOut(completion: @escaping () -> Void) {
+        super.animateOut(completion: completion)
+        if isAnswering { onClose() }
+    }
+
+    override func windowWillTearDown() {
+        super.windowWillTearDown()
+        if isAnswering { onClose() }
     }
 
     func focusInitialResponder() {
         if let card = confirm.card { return card.focusInitialResponder() }
+        if display.asksSecret { return focus(answerField.field) }
         focus(isAdding ? targetField.field : cancelButton)
     }
 
@@ -136,17 +169,56 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         applyInk()
     }
 
+    static func nameProblem(_ name: String) -> String? {
+        guard !name.isEmpty else { return nil }
+        guard name.range(of: "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$", options: .regularExpression) != nil else {
+            return "Use 1–32 letters (A–Z), numbers, periods, hyphens or underscores. Start with a letter or number."
+        }
+        if name.lowercased().range(of: "^t[1-9][0-9bcdfghjkmnpqrstvwxyz]*$", options: .regularExpression) != nil {
+            return "Names like t7 are reserved for panes. Choose another name."
+        }
+        return nil
+    }
+
     static func targetProblem(_ target: String, taken: Set<String>) -> String? {
         if target.isEmpty { return "Enter a target." }
         if target.contains(where: \.isWhitespace) { return "Can't contain spaces." }
         if target.hasPrefix("-") { return "Can't start with -." }
+        let address = target.hasPrefix("ssh://") ? target.dropFirst("ssh://".count) : target[...]
+        let host = address.lastIndex(of: "@").map { address[address.index(after: $0)...] } ?? address
+        if host.isEmpty || (host.hasPrefix(":") && !host.hasPrefix("::")) {
+            return address.contains("@") ? "Enter a hostname after @." : "Enter a hostname."
+        }
+        if let problem = portProblem(host) { return problem }
         return taken.contains(MachineAdd.storedTarget(target)) ? "Already added." : nil
+    }
+
+    private static func portProblem(_ host: Substring) -> String? {
+        // Only a colon outside an IPv6 literal introduces a port.
+        let suffix = host.lastIndex(of: "]").map { host[host.index(after: $0)...] } ?? host
+        guard let colon = suffix.firstIndex(of: ":"), colon == suffix.lastIndex(of: ":") else { return nil }
+        let port = suffix[suffix.index(after: colon)...]
+        guard !port.isEmpty, port.allSatisfy({ $0.isASCII && $0.isNumber }) else {
+            return "The port must be a number."
+        }
+        guard let number = UInt16(port), number > 0 else { return "Enter a port between 1 and 65535." }
+        return nil
     }
 
     private static func job(for purpose: Purpose, target: String, name: String = "") -> MachineSetup.Job {
         switch purpose {
         case .add: .add(target: target, name: name.isEmpty ? nil : name)
         case .run(let job): job
+        case .answer(let setup): setup.job
+        }
+    }
+
+    // An install offer has no run to stop, so a setup that outlives the card is told no before the card closes.
+    private static func leaving(_ purpose: Purpose, through exit: @escaping () -> Void) -> () -> Void {
+        guard case .answer(let setup) = purpose else { return exit }
+        return {
+            if setup.state.needsPerson { setup.cancel() }
+            exit()
         }
     }
 
@@ -155,12 +227,16 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         return false
     }
 
+    private var isAnswering: Bool {
+        if case .answer = purpose { return true }
+        return false
+    }
+
+    private var offersInstallInline: Bool { placement.page != nil || isAnswering }
+
     // An add always reads the fields, so a retry after an edit asks for what the fields now say.
     private var job: MachineSetup.Job {
-        guard case .run(let job) = purpose else {
-            return Self.job(for: purpose, target: enteredTarget, name: enteredName)
-        }
-        return job
+        Self.job(for: purpose, target: enteredTarget, name: enteredName)
     }
 
     private var enteredTarget: String { targetField.text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -240,8 +316,8 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
             return
         case .standalone: break
         }
-        let title = MachineSetupDisplay.title(of: Self.job(for: purpose, target: ""))
-        let header = ModalHeader(title: title)
+        let title = MachineSetupDisplay.title(of: Self.job(for: purpose, target: ""), namingTarget: isAnswering)
+        let header = ModalHeader(title: editsAttempt ? "Edit Machine" : title)
         let content = NSStackView(views: [header] + fields + [footer])
         content.orientation = .vertical
         content.alignment = .leading
@@ -280,8 +356,12 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
     }
 
     private func edited(_ group: LabeledField?) {
-        group?.setMessage(nil)
         guard setup?.isRunning != true else { return }
+        if group === targetGroup {
+            targetGroup.setMessage(enteredTarget.isEmpty ? nil : Self.targetProblem(enteredTarget, taken: taken))
+        } else if group === nameGroup {
+            nameGroup.setMessage(Self.nameProblem(enteredName))
+        }
         show(.idle)
     }
 
@@ -302,15 +382,24 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
             targetGroup.setMessage(problem)
             return focus(targetField.field)
         }
+        if isAdding, let problem = Self.nameProblem(enteredName) {
+            nameGroup.setMessage(problem)
+            return focus(nameField.field)
+        }
         targetField.closeList()
-        let setup = makeSetup(job)
-        setup.onChange = { [weak self] state in
-            guard let self else { return }
+        guard let setup = makeSetup(job) else { return }
+        follow(setup)
+        setup.start()
+    }
+
+    // A card on its way out would take the keyboard from the one after it.
+    private func follow(_ setup: MachineSetup) {
+        observation = setup.observe { [weak self] state in
+            guard let self, !self.isDismissing else { return }
             guard case .connection = self.placement else { return self.show(state) }
             self.loginProgress.receive(state) { [weak self] in self?.show($0) }
         }
         self.setup = setup
-        setup.start()
     }
 
     private var installTarget: String {
@@ -356,13 +445,12 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
 
     private func copyLingerCommand() {
         guard let command = display.lingerCommand else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(command, forType: .string)
+        NSPasteboard.general.replaceContents(with: command)
     }
 
     private func show(_ state: MachineSetup.State) {
         let wasEditing = display.editsFields
-        display = MachineSetupDisplay.of(state, job: job, inline: placement.page != nil)
+        display = MachineSetupDisplay.of(state, job: job, inline: offersInstallInline)
         if case .done = state, isAdding { placement.page?.owner?.cancelPendingQuestion() }
         if display.closes, case .done(let outcome) = state {
             guard case .added(let machine) = outcome else { return onClose() }
@@ -394,10 +482,10 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         }
         cancelButton.isHidden = !display.offersCancel
         cancelButton.isEnabled = display.cancelEnabled
-        primaryButton.setTitle(display.primary.title)
+        primaryButton.setTitle(editsAttempt && display.editsFields ? "Save & Retry" : display.primary.title)
         primaryButton.isEnabled = display.primaryEnabled
         primaryButton.keyEquivalent = display.primary.takesReturn ? "\r" : ""
-        if case .offeringInstall(let refused) = state, placement.page == nil { offerInstall(refused) }
+        if case .offeringInstall(let refused) = state, !offersInstallInline { offerInstall(refused) }
         guard placement.page?.owner?.isShowingOverlaidCard != true else { return }
         refocus(after: state, wasEditing: wasEditing)
     }
@@ -405,7 +493,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
     private func refocus(after state: MachineSetup.State, wasEditing: Bool) {
         switch state {
         case .asking: focus(display.asksSecret ? answerField.field : cancelButton)
-        case .offeringInstall where placement.page != nil: focus(cancelButton)
+        case .offeringInstall where offersInstallInline: focus(cancelButton)
         case .done: focus(primaryButton)
         case .failed: focus(isAdding ? targetField.field : primaryButton)
         case .idle where !wasEditing: focus(isAdding ? targetField.field : primaryButton)

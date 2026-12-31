@@ -98,9 +98,10 @@ struct MachineSetupDisplay: Equatable {
         return display
     }
 
-    static func title(of job: MachineSetup.Job) -> String {
+    // A card with no Target field names the target, since ssh's own question may not.
+    static func title(of job: MachineSetup.Job, namingTarget: Bool = false) -> String {
         switch job {
-        case .add: MachineAction.addName
+        case .add(let target, _): namingTarget ? "Add \(target)" : MachineAction.addName
         case .logIn(let machine): MachineAction.logIn(machine: machine).title
         case .update(let machine): MachineAction.update(machine: machine).title
         }

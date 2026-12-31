@@ -15,6 +15,7 @@ struct ControlResponder {
     var loadWorkspaces: (@escaping ([Workspace]) -> Void) -> Void = { ConfigLoader.loadWorkspaces(completion: $0) }
     var worktreeRemovals = WorktreeRemovalTracker()
     var runAction: (KeyAction) -> Void = { _ in }
+    var shortcutKeymap: () -> Keymap = { LoadedConfig.current.keymap }
     var machineLogins = MachineLogins()
     var terminalAddress: (TerminalSurface) -> String? = { _ in nil }
     var placeTerminal: (String, @escaping () -> Void) -> Void = { $1() }
@@ -72,6 +73,7 @@ struct ControlResponder {
         case .worktreeOpen: openWorktree(request, reply: reply)
         case .worktreeClose: reply(closeWorktree(request))
         case .action: reply(performAction(request))
+        case .shortcut: reply(lookupShortcut(request))
         case .sshAskpass: machineLogins.answer(request, hangup: hangup, reply: reply)
         }
     }

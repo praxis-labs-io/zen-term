@@ -43,6 +43,7 @@ enum ChromeType {
 
     enum Showcase {
         static var heading: NSFont { inter(30, weight: .semibold) }
+        static var step: NSFont { inter(28, weight: .semibold) }
         static var supporting: NSFont { inter(Role.title.pointSize, weight: .regular) }
 
         static func welcomeTitle(_ width: CGFloat) -> NSFont {

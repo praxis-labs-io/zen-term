@@ -4,7 +4,8 @@ import XCTest
 
 final class ClaudeSetupTests: XCTestCase {
     private var root: URL!
-    private let files = BundledAgentFiles([Data("skill v1\n".utf8), Data("hook v1\n".utf8), Data("prompt v1\n".utf8)])
+    private let files = BundledAgentFiles(
+        ["skill v1\n", "hook v1\n", "prompt v1\n", "lesson v1\n"].map { Data($0.utf8) })
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -24,11 +25,14 @@ final class ClaudeSetupTests: XCTestCase {
     private var stampURL: URL { root.appendingPathComponent("hooks/zenterm-context.build") }
     private var hookCommand: String { HookRegistration.command(for: hookURL) }
     private var promptURL: URL { root.appendingPathComponent("hooks/zenterm-prompt.sh") }
+    private var lessonURL: URL { root.appendingPathComponent("skills/zen-start/SKILL.md") }
     private var promptCommand: String { HookRegistration.command(for: promptURL) }
 
     private func newer(skill: Data? = nil, hook: Data? = nil, prompt: Data? = nil) -> AgentSetup {
         let shipped = Set(files.contents.map(BundledAgentFiles.digest(of:)))
-        let contents = [skill ?? files.contents[0], hook ?? files.contents[1], prompt ?? files.contents[2]]
+        let contents = [
+            skill ?? files.contents[0], hook ?? files.contents[1], prompt ?? files.contents[2], files.contents[3],
+        ]
         return AgentSetup(
             .claude, files: BundledAgentFiles(contents, shippedDigests: shipped),
             environment: ["CLAUDE_CONFIG_DIR": root.path])
@@ -63,13 +67,14 @@ final class ClaudeSetupTests: XCTestCase {
         }
         """
 
-    func test_installIntoAnEmptyConfigWritesTheSkillHooksAndEntries() throws {
+    func test_installIntoAnEmptyConfigWritesTheSkillsHooksAndEntries() throws {
         let changes = try setup.install()
 
-        XCTAssertEqual(changes.count, 5)
+        XCTAssertEqual(changes.count, 6)
         XCTAssertEqual(try Data(contentsOf: skillURL), files.contents[0])
         XCTAssertEqual(try Data(contentsOf: hookURL), files.contents[1])
         XCTAssertEqual(try Data(contentsOf: promptURL), files.contents[2])
+        XCTAssertEqual(try Data(contentsOf: lessonURL), files.contents[3])
         XCTAssertEqual(try sessionStartCommands(), [hookCommand])
         XCTAssertEqual(try commands(of: "UserPromptSubmit"), [promptCommand])
         XCTAssertEqual(try setup.state(), .current)
@@ -154,6 +159,7 @@ final class ClaudeSetupTests: XCTestCase {
                 "Removed the UserPromptSubmit entry from \(settingsURL.path)",
                 "Removed the zen skill from \(skillURL.path)", "Removed the session hook from \(hookURL.path)",
                 "Removed the prompt hook from \(promptURL.path)",
+                "Removed the zen-start skill from \(lessonURL.path)",
             ])
         XCTAssertNil(try settings()["hooks"])
     }
@@ -372,7 +378,8 @@ final class ClaudeSetupTests: XCTestCase {
     private func build(_ number: Int, skill: String, hook: String = "hook v1\n") -> AgentSetup {
         AgentSetup(
             .claude,
-            files: BundledAgentFiles([Data(skill.utf8), Data(hook.utf8), Data("prompt v1\n".utf8)], build: number),
+            files: BundledAgentFiles(
+                [Data(skill.utf8), Data(hook.utf8), files.contents[2], files.contents[3]], build: number),
             environment: ["CLAUDE_CONFIG_DIR": root.path])
     }
 
@@ -427,11 +434,12 @@ final class ClaudeSetupTests: XCTestCase {
         try writeSettings(unrelated)
         _ = try setup.install()
 
-        XCTAssertEqual(try setup.remove().count, 5)
+        XCTAssertEqual(try setup.remove().count, 6)
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: skillURL.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: hookURL.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: promptURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: lessonURL.deletingLastPathComponent().path))
         XCTAssertEqual(try sessionStartCommands(), ["bash $HOME/.claude/hooks/other.sh"])
         XCTAssertNil((try settings()["hooks"] as? [String: Any])?["UserPromptSubmit"])
         XCTAssertEqual(try settings()["model"] as? String, "opus")

@@ -23,6 +23,9 @@ final class ClaudeSetupFilesTests: XCTestCase {
         let shared = claude.deletingLastPathComponent().appendingPathComponent("Shared")
         try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
         try Data("skill".utf8).write(to: shared.appendingPathComponent("SKILL.md"))
+        let lesson = shared.appendingPathComponent("zen-start")
+        try FileManager.default.createDirectory(at: lesson, withIntermediateDirectories: true)
+        try Data("lesson".utf8).write(to: lesson.appendingPathComponent("SKILL.md"))
         try Data("hook".utf8).write(to: claude.appendingPathComponent("zenterm-context.sh"))
         try Data("prompt".utf8).write(to: claude.appendingPathComponent("zenterm-prompt.sh"))
         try Data("aaa\nbbb\n".utf8).write(to: claude.appendingPathComponent(BundledAgentFiles.shippedDigestsFileName))
@@ -51,7 +54,7 @@ final class ClaudeSetupFilesTests: XCTestCase {
         XCTAssertEqual(
             files,
             BundledAgentFiles(
-                [Data("skill".utf8), Data("hook".utf8), Data("prompt".utf8)], shippedDigests: ["aaa", "bbb"],
+                ["skill", "hook", "prompt", "lesson"].map { Data($0.utf8) }, shippedDigests: ["aaa", "bbb"],
                 build: 412))
     }
 
@@ -76,9 +79,10 @@ final class ClaudeSetupFilesTests: XCTestCase {
         XCTAssertTrue(String(decoding: files.contents[2], as: UTF8.self).hasPrefix("#!/bin/bash\n"))
     }
 
-    func test_theShippedListNamesTheSkillAndHooksThisBuildShips() throws {
+    func test_theShippedListNamesTheSkillsAndHooksThisBuildShips() throws {
         let files = try XCTUnwrap(shipped)
-        let named = zip(["SKILL.md", "zenterm-context.sh", "zenterm-prompt.sh"], files.contents)
+        let named = zip(
+            ["SKILL.md", "zenterm-context.sh", "zenterm-prompt.sh", "zen-start/SKILL.md"], files.contents)
 
         for (name, data) in named {
             let digest = BundledAgentFiles.digest(of: data)
@@ -107,7 +111,7 @@ final class ClaudeSetupFilesTests: XCTestCase {
     }
 
     func test_shippedHooksReadNoJSON() throws {
-        for data in try XCTUnwrap(shipped).contents.dropFirst() {
+        for data in try XCTUnwrap(shipped).contents[1...2] {
             let hook = String(decoding: data, as: UTF8.self)
 
             XCTAssertFalse(hook.contains("plutil"))

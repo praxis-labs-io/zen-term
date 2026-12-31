@@ -1,16 +1,11 @@
 import Foundation
 
 struct BrandPlayback {
-    enum Entrance { case full, finish }
-
-    let entrance: Entrance
     private var resumed: TimeInterval?
     private var elapsed: TimeInterval = 0
     private(set) var settled = false
     private(set) var cancelled = false
     var playing: Bool { resumed != nil }
-
-    init(_ entrance: Entrance) { self.entrance = entrance }
 
     func age(at now: TimeInterval) -> TimeInterval {
         let active = resumed.map { max(0, now - $0) } ?? 0

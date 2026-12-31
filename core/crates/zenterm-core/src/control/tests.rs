@@ -104,6 +104,7 @@ fn golden_wire_command_and_error_code_lists() {
             "worktree.open",
             "worktree.close",
             "action",
+            "shortcut",
             "ssh.askpass",
         ]
     );

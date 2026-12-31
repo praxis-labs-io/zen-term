@@ -186,6 +186,7 @@ final class SocketDiscoveryTests: XCTestCase {
         let app = try listen("control.101.sock")
         let fd = listeners[listeners.count - 1]
         let view = ViewResult(windows: [], server: ViewResult.Server(executable: "/Apps/server", session: "z1123"))
+        let shortcut = ShortcutResult(name: "toggle_workspace_picker", shortcut: nil)
         var stop: [Int32] = [0, 0]
         XCTAssertEqual(pipe(&stop), 0)
         let stopped = DispatchSemaphore(value: 0)
@@ -208,18 +209,18 @@ final class SocketDiscoveryTests: XCTestCase {
                 var line = Data()
                 var byte: UInt8 = 0
                 while read(conn, &byte, 1) == 1, byte != 0x0A { line.append(byte) }
-                if let request = try? ControlRequest.decode(line).get(),
-                    let reply = try? view.responseLine(id: request.id)
-                {
-                    _ = UnixSocket.writeAll(reply, to: conn)
+                if let request = try? ControlRequest.decode(line).get() {
+                    let reply =
+                        request.cmd == .shortcut
+                        ? try? shortcut.responseLine(id: request.id) : try? view.responseLine(id: request.id)
+                    if let reply { _ = UnixSocket.writeAll(reply, to: conn) }
                 }
                 close(conn)
             }
         }
 
-        let verbs = try ServerPaneVerbs.showing(
-            ConnectionOptions.parse([]), environment: ["HC_SESSION": "z1123", "HC_TERMINAL_ID": "t7"],
-            sockets: directory)
+        let pane = ["HC_SESSION": "z1123", "HC_TERMINAL_ID": "t7"]
+        let verbs = try ServerPaneVerbs.showing(ConnectionOptions.parse([]), environment: pane, sockets: directory)
 
         XCTAssertEqual(verbs.app?.path, app)
         XCTAssertNil(verbs.app?.caller, "the app shows no pane for t7")
@@ -235,5 +236,11 @@ final class SocketDiscoveryTests: XCTestCase {
             ConnectionOptions.parse(["--socket", app]), environment: elsewhere, sockets: directory)
         XCTAssertEqual(chosen.app?.path, app, "--socket picks the app")
         XCTAssertNil(chosen.server.caller, "t7 means another terminal on the app's session")
+
+        let lookup = try ShortcutCommand.parse(["toggle_workspace_picker"])
+        XCTAssertEqual(try lookup.lookup(environment: pane, directory: directory), shortcut)
+        XCTAssertThrowsError(try lookup.lookup(environment: elsewhere, directory: directory)) { error in
+            XCTAssertEqual((error as? ZenFailure)?.exitCode, 3)
+        }
     }
 }

@@ -21,8 +21,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let layoutViews: LayoutViewMemory
     private let layoutCopies: LayoutCopies
     private let agentSetupOffer = AgentSetupOffer()
+    private lazy var machineAdds = makeMachineAdds()
     private lazy var onboarding = OnboardingPresentation(
-        offers: agentSetupOffer, defaults: .standard, session: { [weak self] in self?.controlTarget() },
+        offers: agentSetupOffer, machines: machineAdds, defaults: .standard,
+        session: { [weak self] in self?.controlTarget() },
+        workspaceSession: { [weak self] launch in self?.onboardingWorkspaceSession(launch: launch) },
+        loadRemoteWorkspaces: { [weak self] done in
+            let server = self?.terminalServer
+            OnboardingWorkspaceSession.loadRemote(among: server?.machines ?? [], through: server, then: done)
+        },
         onDismiss: { [weak self] in self?.onboardingClosed() })
     private lazy var retiredNotices = [
         notice(of: .sessionPersistence),
@@ -335,6 +342,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
         }
 
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(windowIsFree), name: NSWindow.didBecomeKeyNotification, object: nil)
+
         // swiftlint:disable:next discarded_notification_center_observer - lives as long as the app
         NotificationCenter.default.addObserver(
             forName: .configDidChange, object: nil, queue: .main
@@ -620,6 +630,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     // owns the layout document.
     private var ownsServerTerminals = true
 
+    private func onboardingWorkspaceSession(launch: Bool) -> OnboardingWorkspaceSession {
+        let target = controlTarget() ?? windows.first
+        let fallback = freshLaunchWindow.flatMap { window -> WindowController? in
+            !window.didTearDown && window.isUntouched ? window : nil
+        }
+        let untouched = fallback.flatMap { window in
+            launch && window.window.frame == freshLaunchFrame.untouchedFrame ? window : nil
+        }
+        return OnboardingWorkspaceSession(
+            windows: windows, target: target,
+            untouchedHome: untouched.map { WorkspacePlace(window: $0, id: $0.activeWorkspaceID) },
+            isRestoring: isRestoringLayout, fallbackHome: fallback)
+    }
+
     private func onboardingClosed() {
         guard !isQuitting else { return }
         guard let target = controlTarget() else {
@@ -636,7 +660,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func openLaunchWindows() {
         guard let server = terminalServer, ownsServerTerminals else {
-            newWindow(initialCWD: nil, atLaunch: true)
+            openFreshLaunchWindow()
             for notice in retiredNotices { notice.launchWindowsOpened() }
             reportBackendShadow()
             return
@@ -747,6 +771,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         newWindow(initialCWD: nil, atLaunch: true)
         freshLaunchWindow = windows.last
         freshLaunchFrame = LaunchWindowFrame(windows.last?.window.frame ?? .zero)
+        onboarding.workspacesDidChange()
     }
 
     // Runs after the orphans are placed, so a fresh window that took one stays.
@@ -810,6 +835,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func machinesChanged() {
         for window in windows { window.machinesChanged() }
+        onboarding.refreshWorkspaceEntries()
+        machineAdds.machinesChanged()
     }
 
     private func closePages(ofEnded parents: Set<String>) {
@@ -832,6 +859,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         sync.layoutChanged()
         pageParentCheck.run()
         orphanPlacer.placeAppeared()
+        onboarding.workspacesDidChange()
     }
 
     private func machineActions() -> MachineFormOverlay.Actions? {
@@ -849,7 +877,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     runner: MachineSetup.Runner(
                         add: { add, askpass, deadline in
                             guard let server else { throw MachineSetup.ServerGone() }
-                            return try await server.add(add, askpass: askpass, deadline: deadline)
+                            let added = try await server.add(add, askpass: askpass, deadline: deadline)
+                            MachineAppearance.remember(add, added: added)
+                            return added
                         },
                         change: { change, name, deadline in
                             guard let server else { throw MachineSetup.ServerGone() }
@@ -858,6 +888,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                         claim: { target in inFlightAdds.map { $0.claim(target) } ?? .untracked }),
                     logins: machineLogins)
             })
+    }
+
+    private func makeMachineAdds() -> MachineAdds {
+        let configRoot = ConfigLoader.defaultRoot
+        return MachineAdds(
+            access: MachineAdds.Access(
+                machines: { [weak self] in
+                    guard let server = self?.terminalServer, server.hasListedMachines else { return nil }
+                    return MachineOrder().arranged(server.machines)
+                },
+                makeSetup: { [weak self] in self?.machineActions()?.setup },
+                hosts: { await MachineTargets.load(added: [], configRoot: configRoot) }),
+            session: MachineAdds.Session { [weak self] in self?.controlTarget() })
+    }
+
+    // On the next turn, since the window is still putting its own focus in place.
+    @objc private func windowIsFree() {
+        DispatchQueue.main.async { [weak self] in self?.machineAdds.windowIsFree() }
     }
 
     private func newWindow(initialCWD: URL?, atLaunch: Bool, restoring: LayoutRestore.Window? = nil) {
@@ -875,6 +923,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         wc.keepAwake = keepAwake
         wc.clipboardPaste = clipboardPaste
         wc.window.fileDrop = FileDrop(window: wc)
+        wc.window.onUncovered = { [weak self] in self?.windowIsFree() }
         wc.remoteFileOpener = remoteFileOpener
         wc.frameMemory = windowFrames
         wc.updateFlow = updateFlow
@@ -905,6 +954,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         wc.onLayoutChanged = { [weak self] in
             self?.layoutSync?.layoutChanged()
             self?.menuBar?.refresh()
+            self?.onboarding.workspacesDidChange()
         }
         wc.isWorkspaceOpenInAnotherWindow = { [weak self, weak wc] path in
             self?.otherWindow(holding: path, asking: wc) != nil
@@ -935,6 +985,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         wc.onClosed = { [weak self, weak wc] in
             guard let self, let wc else { return }
             self.windows.removeAll { $0 === wc }
+            self.onboarding.workspacesDidChange()
             self.layoutSync?.layoutChanged()
             self.keepAwake.activityChanged()
             if self.windows.isEmpty, !self.isQuitting {
@@ -957,6 +1008,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         } else {
             wc.window.makeKeyAndOrderFront(nil)
         }
+        onboarding.workspacesDidChange()
         if endsWindowless { configApplier.resurfaceConfigNotices() }
         for notice in retiredNotices { notice.windowOpened() }
         if let origin = endProgramsAskOnOpen {
@@ -1145,7 +1197,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func beginQuit() {
         isQuitting = true
         agentSetupOffer.stop()
-        onboarding.close()
+        machineAdds.stop()
+        onboarding.close(rememberingLaunchIn: windowFrames)
     }
 
     func applicationWillTerminate(_ notification: Notification) {

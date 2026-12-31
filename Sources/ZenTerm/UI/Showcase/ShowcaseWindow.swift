@@ -1,40 +1,57 @@
 import AppKit
 
 // Its own responder chain keeps samples out of the host window's panes and menu targets.
-final class ShowcaseWindow: NSWindow {
+final class ShowcaseWindow: NSWindow, HoverCovering {
     struct Composition {
+        // Content already up stays where it is, and shows its own change.
         let content: NSView
-        var scrolls = false
         var controls: NSView?
-        var leadingFocusStops: (() -> [NSView])?
-        var focusStops: [NSView] = []
-        var orderedFocusStops: () -> [NSView] {
-            { [leadingFocusStops, focusStops] in (leadingFocusStops?() ?? []) + focusStops }
-        }
+        // Read at each Tab, since a view inside the content can take another's place.
+        var focusStops: () -> [NSView] = { [] }
         var initialFocus: NSView?
-        var transitionDuration = Motion.Showcase.departure
+        // A key nothing in the composition took. False hands it back to the window.
+        var onKey: (NSEvent) -> Bool = { _ in false }
+        var landing = BrandLanding()
+        // It keeps its superview until it removes itself, since moving a Metal layer can block its next drawable.
+        var departing: NSView?
     }
 
-    private static let presentationSize = NSSize(width: 1040, height: 768)
+    private typealias Size = ChromeMetrics.ShowcaseWindow
     private weak var returnWindow: NSWindow?
     weak var fallbackWindow: NSWindow?
     private let clock: MainClock
     private let stage = NSView()
     private var controls: NSView?
     private var bottom: NSLayoutConstraint?
+    private var pins: [NSLayoutConstraint] = []
     private var lifetime: ShowcaseLifetime?
     private(set) var isDismissing = false
     // A button can replace the composition during dispatch. Don't carry that input into a later presentation.
     private var dispatchingKeyDown = false
     private var focusStops: () -> [NSView] = { [] }
+    private var onKey: (NSEvent) -> Bool = { _ in false }
     private lazy var editor = ChromeTextView.makeFieldEditor()
+    private(set) var card: (any ModalOverlay)? {
+        didSet {
+            guard card !== oldValue else { return }
+            tellCoveredControls()
+            if card == nil { onUncovered?() }
+        }
+    }
+    private weak var focusUnderCard: NSView?
+    var hoverCover: NSView? { card }
+    var onUncovered: (() -> Void)?
     var onWillDismiss: ((ShowcaseWindow) -> Void)?
     var onDismiss: (() -> Void)?
 
     init(title: String, returningTo source: NSWindow?, openingFrame: NSRect? = nil, clock: MainClock = TimerClock()) {
         returnWindow = source
         self.clock = clock
-        let size = Self.presentationSize
+        let preferred = source?.frame ?? openingFrame
+        let initial = Size.initialSize
+        let room = NSScreen.main?.visibleFrame.size ?? initial
+        let scale = min(1, room.width / initial.width, room.height / initial.height)
+        let size = NSSize(width: (initial.width * scale).rounded(), height: (initial.height * scale).rounded())
         super.init(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -45,9 +62,9 @@ final class ShowcaseWindow: NSWindow {
         isMovableByWindowBackground = true
         isReleasedWhenClosed = false
         tabbingMode = .disallowed
-        let preferred = source?.frame ?? openingFrame
         if preferred == nil { center() }
-        setFrame(HostWindow.frameWithinLimits(preferred ?? frame, for: self, minimumSize: size), display: false)
+        setFrame(
+            HostWindow.frameWithinLimits(preferred ?? frame, for: self, minimumSize: Size.minimumSize), display: false)
         updateMinimumSize()
         NotificationCenter.default.addObserver(
             self, selector: #selector(updateMinimumSize), name: NSWindow.didChangeScreenNotification, object: self)
@@ -71,7 +88,7 @@ final class ShowcaseWindow: NSWindow {
     }
 
     @objc private func updateMinimumSize() {
-        let size = Self.presentationSize
+        let size = Size.minimumSize
         let available = (screen ?? NSScreen.main)?.visibleFrame.size ?? size
         contentMinSize = NSSize(width: min(size.width, available.width), height: min(size.height, available.height))
     }
@@ -88,21 +105,27 @@ final class ShowcaseWindow: NSWindow {
         let visit = ShowcaseLifetime(clock: clock)
         lifetime = visit
         let composition = build(visit)
-        makeFirstResponder(nil)
-        if replacing, let layer = stage.layer {
-            Motion.crossfade(layer, duration: composition.transitionDuration)
-        }
-        for view in stage.subviews { view.removeFromSuperview() }
+        if card == nil { makeFirstResponder(nil) }
         let content = composition.content
-        content.translatesAutoresizingMaskIntoConstraints = false
-        pin(composition.scrolls ? scrolling(content) : content, in: stage)
+        let isUp = content.superview === stage
+        if let departing = composition.departing {
+            NSLayoutConstraint.deactivate(pins)
+            NSLayoutConstraint.activate(edges(of: departing, on: root))
+        } else if replacing, !isUp, let layer = root.layer {
+            Motion.crossfade(layer, duration: Motion.Showcase.departure, whenReduced: true)
+        }
+        if !isUp {
+            for view in stage.subviews where view !== composition.departing { view.removeFromSuperview() }
+            content.translatesAutoresizingMaskIntoConstraints = false
+            pins = pin(content, in: stage)
+        }
         if bottom == nil || composition.controls !== controls {
             bottom?.isActive = false
             controls?.removeFromSuperview()
             controls = composition.controls
             if let controls {
                 controls.translatesAutoresizingMaskIntoConstraints = false
-                root.addSubview(controls)
+                root.addSubview(controls, positioned: .above, relativeTo: stage)
                 NSLayoutConstraint.activate([
                     controls.leadingAnchor.constraint(equalTo: root.leadingAnchor),
                     controls.trailingAnchor.constraint(equalTo: root.trailingAnchor),
@@ -112,40 +135,58 @@ final class ShowcaseWindow: NSWindow {
             bottom = stage.bottomAnchor.constraint(equalTo: controls?.topAnchor ?? root.bottomAnchor)
             bottom?.isActive = true
         }
-        focusStops = composition.orderedFocusStops
+        if composition.departing != nil { root.layoutSubtreeIfNeeded() }
+        focusStops = composition.focusStops
+        onKey = composition.onKey
         if !replacing && !isVisible && !isMiniaturized && !NSApp.isHidden { makeKeyAndOrderFront(nil) }
         let target = composition.initialFocus ?? focusStops().first
-        if makeFirstResponder(target), dispatchingKeyDown {
+        if card != nil {
+            focusUnderCard = target
+        } else if makeFirstResponder(target), dispatchingKeyDown {
             (target as? ShowcaseAction)?.showKeyboardFocus()
         }
     }
 
-    private func scrolling(_ content: NSView) -> NSView {
-        let document = FlippedView()
-        document.translatesAutoresizingMaskIntoConstraints = false
-        pin(content, in: document)
-        let scroll = FadingScrollView(document: document)
-        let clip = scroll.contentView
-        let fit = document.heightAnchor.constraint(equalTo: clip.heightAnchor)
-        fit.priority = .defaultLow
-        NSLayoutConstraint.activate([
-            document.topAnchor.constraint(equalTo: clip.topAnchor),
-            document.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
-            document.widthAnchor.constraint(equalTo: clip.widthAnchor),
-            document.heightAnchor.constraint(greaterThanOrEqualTo: clip.heightAnchor),
-            fit,
-        ])
-        return scroll
+    func presentCard(_ card: any ModalOverlay) -> Bool {
+        guard !isDismissing, lifetime != nil, self.card == nil, let root = contentView else { return false }
+        focusUnderCard = KeyboardFocus.focusedView(in: self)
+        card.translatesAutoresizingMaskIntoConstraints = false
+        _ = pin(card, in: root)
+        self.card = card
+        card.focusInitialResponder()
+        card.animateIn()
+        return true
     }
 
-    private func pin(_ child: NSView, in parent: NSView) {
+    func closeCard(_ card: (any ModalOverlay)?) {
+        guard let card, card === self.card else { return }
+        let focus = focusUnderCard
+        focusUnderCard = nil
+        self.card = nil
+        card.animateOut { card.removeFromSuperview() }
+        guard !isDismissing, self.card == nil else { return }
+        let target = focus.flatMap { canFocus($0) ? $0 : nil } ?? focusStops().last(where: canFocus)
+        if makeFirstResponder(target), dispatchingKeyDown { (target as? ShowcaseAction)?.showKeyboardFocus() }
+    }
+
+    private func canFocus(_ view: NSView) -> Bool {
+        view.window === self && !view.isHiddenOrHasHiddenAncestor && view.acceptsFirstResponder
+    }
+
+    private func pin(_ child: NSView, in parent: NSView) -> [NSLayoutConstraint] {
         parent.addSubview(child)
-        NSLayoutConstraint.activate([
-            child.leadingAnchor.constraint(equalTo: parent.leadingAnchor),
-            child.trailingAnchor.constraint(equalTo: parent.trailingAnchor),
-            child.topAnchor.constraint(equalTo: parent.topAnchor),
-            child.bottomAnchor.constraint(equalTo: parent.bottomAnchor),
-        ])
+        let edges = edges(of: child, on: parent)
+        NSLayoutConstraint.activate(edges)
+        return edges
+    }
+
+    private func edges(of child: NSView, on other: NSView) -> [NSLayoutConstraint] {
+        [
+            child.leadingAnchor.constraint(equalTo: other.leadingAnchor),
+            child.trailingAnchor.constraint(equalTo: other.trailingAnchor),
+            child.topAnchor.constraint(equalTo: other.topAnchor),
+            child.bottomAnchor.constraint(equalTo: other.bottomAnchor),
+        ]
     }
 
     override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
@@ -176,17 +217,21 @@ final class ShowcaseWindow: NSWindow {
 
     override func sendEvent(_ event: NSEvent) {
         if isDismissing && event.type == .keyDown { return }
-        let afterInput = lifetime?.onInput?(event)
-        defer { afterInput?() }
         if event.type == .keyDown, case .tab(let shift) = KeyboardFocus.key(for: event),
             event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
-            !focusStops().isEmpty
+            card.map({ KeyboardFocus.focusedView(in: self)?.isDescendant(of: $0) != true }) ?? !focusStops().isEmpty
         {
+            if let card { return card.focusInitialResponder() }
             if let next = Self.nextStop(in: focusStops(), window: self, shift: shift) {
                 guard makeFirstResponder(next) else { return }
-                (next as? ShowcaseAction)?.showKeyboardFocus()
                 (next.enclosingScrollView as? FadingScrollView)?.reveal(next)
+                (next as? ShowcaseAction)?.showKeyboardFocus()
             }
+            return
+        }
+        if event.type == .keyDown, KeyboardFocus.key(for: event) == .escape,
+            card?.performKeyEquivalent(with: event) == true
+        {
             return
         }
         let previous = dispatchingKeyDown
@@ -195,19 +240,30 @@ final class ShowcaseWindow: NSWindow {
         super.sendEvent(event)
     }
 
-    override func cancelOperation(_ sender: Any?) { close() }
+    // The content under a card would take its Escape, as a picker does.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        card.map { $0.performKeyEquivalent(with: event) } ?? super.performKeyEquivalent(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if card != nil || !onKey(event) { super.keyDown(with: event) }
+    }
+
+    // Escape backs out of a search and never out of setup, where one press too many would close the window.
+    override func cancelOperation(_ sender: Any?) {}
 
     private func beginDismissal() {
         isDismissing = true
+        card?.windowWillTearDown()
         let prepare = onWillDismiss
         onWillDismiss = nil
         prepare?(self)
     }
 
-    func dismiss(keepingPlayback: Bool = false) {
+    func dismiss() {
         guard !isDismissing else { return }
         beginDismissal()
-        if !keepingPlayback { lifetime?.cancel() }
+        lifetime?.cancel()
         Motion.Showcase.dissolve(self) { [weak self] in
             guard self?.lifetime != nil else { return }
             self?.close()
@@ -220,6 +276,11 @@ final class ShowcaseWindow: NSWindow {
         if let source, isVisible(source) { return source }
         if let fallback, isVisible(fallback) { return fallback }
         return nil
+    }
+
+    func returnFocus(to target: NSWindow) {
+        returnWindow = target
+        fallbackWindow = target
     }
 
     func closeWithoutRestoringFocus() {
@@ -240,10 +301,13 @@ final class ShowcaseWindow: NSWindow {
         center.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
         makeFirstResponder(nil)
         focusStops = { [] }
+        onKey = { _ in false }
         stage.layer?.removeAllAnimations()
         for view in stage.subviews { view.removeFromSuperview() }
         controls?.removeFromSuperview()
         controls = nil
+        card?.removeFromSuperview()
+        card = nil
         super.close()
         if restore {
             Self.focusTarget(returningTo: returnWindow, fallback: fallbackWindow, isVisible: \.isVisible)?

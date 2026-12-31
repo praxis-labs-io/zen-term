@@ -9,6 +9,7 @@ public struct AgentSetup: Sendable {
         let pruneParent: Bool
         let hookEvent: String?
         let stamped: Bool
+        let skillMention: String?
     }
 
     private struct PluginStamp {
@@ -51,7 +52,7 @@ public struct AgentSetup: Sendable {
             OwnedCopy(
                 path: file.path, url: root.appendingPathComponent(file.path), contents: data,
                 label: file.label, pruneParent: file.pruneParent, hookEvent: file.hook?.event,
-                stamped: file.stamped)
+                stamped: file.stamped, skillMention: file.skillMention)
         }
         stampURL = root.appendingPathComponent(agent.stampPath)
         retiredSkillURL = agent.retiredSkillPath.map(root.appendingPathComponent)
@@ -81,7 +82,7 @@ public struct AgentSetup: Sendable {
         let retired = try retiredSkill()
         let plugin = try readPluginStamp()
         let protectEdits = !agent.permitsReplacingEdits
-        let added = hooksAddedSince(installed, registration)
+        let added = hooksAddedSince(installed, registration).union(skillsAddedSince(installed))
         let recognized = zip(installed, copies).map { data, copy in
             recognizes(data, copy, plugin: plugin.stamp) || data == nil && added.contains(copy.path)
         }
@@ -127,9 +128,20 @@ public struct AgentSetup: Sendable {
     private func hooksAddedSince(_ installed: [Data?], _ registration: HookRegistration?) -> Set<String> {
         guard let registration, registration.hasOwnEntry() else { return [] }
         let hooks = Dictionary(registration.hooks.map { ($0.script.path, $0) }) { first, _ in first }
-        let added = zip(installed, copies).reversed().prefix { data, copy in
+        let scripts = zip(installed, copies).filter { hooks[$1.url.path] != nil }
+        let added = scripts.reversed().prefix { data, copy in
             guard let hook = hooks[copy.url.path], !registration.hasOwnEntry(hook) else { return false }
             return data == nil || recognizes(data, copy)
+        }
+        return Set(added.map(\.1.path))
+    }
+
+    // A missing skill the installed zen skill doesn't mention was added since. One it mentions, the user removed.
+    private func skillsAddedSince(_ installed: [Data?]) -> Set<String> {
+        let skill = zip(installed, copies).first { $1.path == ManagedAgent.skillPath }?.0
+        guard let text = skill.map({ String(decoding: $0, as: UTF8.self) }) else { return [] }
+        let added = zip(installed, copies).filter { data, copy in
+            data == nil && copy.skillMention.map(text.contains) == false
         }
         return Set(added.map(\.1.path))
     }
@@ -210,7 +222,7 @@ public struct AgentSetup: Sendable {
         let registration = try agent.readRegistration(in: configRoot)
         if !agent.permitsReplacingEdits { try checkProtectedCopies(replacingAnyBuild: replacingAnyBuild) }
         var changes: [String] = []
-        for copy in copies {
+        for copy in installOrder {
             if let verb = try place(copy.contents, at: copy.url) {
                 guard try contents(of: copy.url) == copy.contents else { throw .unverified(copy.url) }
                 changes.append("\(verb) \(copy.label) at \(copy.url.path)")
@@ -298,6 +310,11 @@ public struct AgentSetup: Sendable {
         if installed == copy.contents { return true }
         let entry = BundledAgentFiles.digestEntry(of: installed, at: agent == .agy ? copy.path : nil)
         return files.shippedDigests.contains(entry) || plugin?.digests.contains(entry) == true
+    }
+
+    // Added skills go in before the zen skill that mentions them, or an interrupted update reads as a user's removal.
+    private var installOrder: [OwnedCopy] {
+        copies.filter { $0.skillMention != nil } + copies.filter { $0.skillMention == nil }
     }
 
     private func stamped(_ installed: [Data?]) -> [Data]? {

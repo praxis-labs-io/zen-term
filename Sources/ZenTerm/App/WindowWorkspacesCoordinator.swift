@@ -64,8 +64,10 @@ final class WindowWorkspacesCoordinator {
         appendWorkspace(named: ws.title, at: ws.path, config: ws, origin: origin).id
     }
 
-    func openUnconfiguredWorkspace(at folder: URL, named name: String? = nil) -> WorkspaceID {
-        appendWorkspace(named: name, at: folder, config: nil).id
+    func openUnconfiguredWorkspace(
+        at folder: URL, named name: String? = nil, firstProgram: PaneProgram? = nil
+    ) -> WorkspaceID {
+        appendWorkspace(named: name, at: folder, config: nil, firstProgram: firstProgram).id
     }
 
     func openWorkspace(_ ws: Workspace, origin: WorktreeOrigin? = nil) {
@@ -265,7 +267,7 @@ final class WindowWorkspacesCoordinator {
 
     private func appendWorkspace(
         named name: String?, at folder: URL, config: Workspace?, origin: WorktreeOrigin? = nil,
-        on machineID: String? = nil
+        on machineID: String? = nil, firstProgram: PaneProgram? = nil
     ) -> WorkspaceController {
         Log.info("workspace opened", category: .workspace)
         let tabs = (0..<(config?.tabs.count ?? 1)).map { _ in owner.mintTabID() }
@@ -275,7 +277,9 @@ final class WindowWorkspacesCoordinator {
         owner.appendWorkspace(workspace)
         for (index, tab) in tabs.enumerated() {
             if index > 0 { workspace.append(tab) }
-            owner.installController(id: tab, in: workspace, cwd: folder, config: config, tab: index)
+            owner.installController(
+                id: tab, in: workspace, cwd: folder, command: index == 0 ? firstProgram : nil,
+                config: config, tab: index)
         }
         if let config { workspace.select(tabs[config.focus.tab]) }
         owner.renderTabBar()

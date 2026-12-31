@@ -886,6 +886,18 @@ never ends an agent the person has only selected. The aliases a `keybind` line a
 too. `toggle_float:<id>` takes the id of a configured float. A name that is not an action is
 `not_found`, and its message lists every action.
 
+### `shortcut`
+
+`args`: `name` (required), the same action token as for `action`.
+
+Reads the macOS app's current keymap without running the action or requiring a key window.
+The result is `{"name":"toggle_sidebar","shortcut":"⌘⌃S"}`: `name` is the canonical
+action token, even when the request uses an alias. `shortcut` is the display text the app
+uses, or `null` when the keymap has no chord for the action. Where several chords are bound,
+the app picks the same one it displays, by the lowest keybind chord token. An unknown action
+is `not_found`. The lookup does not read terminal shortcuts or macOS menu shortcuts outside
+the app keymap.
+
 ### `ssh.askpass`
 
 `args`: `token`, `prompt` (both required), `ssh_pid`.
@@ -924,7 +936,13 @@ Each command is `zen <noun> <verb>`: `zen workspace open|new|switch|rename|close
 `zen machine ls` prints the server's `machine.list` JSON with `here` set to the local machine name
 from the server handshake when available. `machines` lists added machines with their names, states
 and facts. Add Machine in the app adds and removes them.
-`zen action <name>` runs a keymap action. `zen awake on [--for <duration>]|off|status` goes to this
+`zen action <name>` runs a keymap action. `zen shortcut <name>` prints the `shortcut` result
+as JSON. It exits 0 for a bound or unbound action, 1 for an app error such as an unknown action,
+and 3 when no app is reachable for the session. On error it prints no JSON. `--socket` can
+name the app to query. In a pane, discovery does not substitute an unrelated app's keymap.
+The lookup does not fall back to a server or to default shortcuts.
+
+`zen awake on [--for <duration>]|off|status` goes to this
 machine's server, never the app: `on` and `off` hold and release the machine the caller's pane runs on,
 and need a pane. Each prints `{"on":…,"pane":…,"panes":[{"pane":"t5","name":"build","remaining":2700}],
 "batteryStop":10}`, with `pane` the caller's own hold. `--for` takes hours, minutes and seconds in that
@@ -967,7 +985,7 @@ It ends with how that agent should run a wait, and without `--agent`, how any ag
 the extension and skill earlier builds installed, and leaves that out, since that skill has it. `zen context --agent pi --native` is for an extension that adds
 `zen guide skill` itself: it carries addresses and Pi's facts, with no names and no step to load the skill.
 `zen guide [<topic>]` prints Markdown that ships with `zen`: how to do one kind of work (`run`, `helpers`, `pages`,
-`show`, `machines`, `awake`, `layout`), the zen skill (`skill`), or how to set up an agent `zen setup` doesn't cover
+`show`, `machines`, `awake`, `layout`, `move`), how to teach the user ZenTerm (`start`), the zen skill (`skill`), or how to set up an agent `zen setup` doesn't cover
 (`harness`). Without a topic it lists them. An unknown topic is a usage error that names them. It reads no socket.
 `zen page new <template> <folder>` copies a page template that ships with `zen` (`tracker`, `spec`, `designs`,
 `phone` or `blank`) into a new folder, and prints the path of its `index.html` and a line that names its `RECIPE.md`.
@@ -978,13 +996,21 @@ JSON: `{"injectSteps":[{"systemMessage":{"systemMessage":"..."}}]}`. It reads th
 stdin and prints nothing when `rootConversationId` differs from `conversationId`, a built-in subagent.
 Input without both ids gets the message.
 `zen setup claude`, `zen setup pi`, and `zen setup agy` install zen's integration for
-their agent: a skill and a session hook, for Claude Code also a prompt hook, or for Pi an extension alone. Each takes `--remove`. Use `--keep-edits` to install
+their agent: the `zen` and `zen-start` skills and a session hook, for Claude Code also a prompt hook, or for Pi an
+extension alone, which adds `/zen-start` as a command. Each takes `--remove`. Use `--keep-edits` to install
 missing or outdated integrations. The command reports why it skipped an edited,
 newer, or current integration and exits successfully. Without it, the command replaces
 an unedited copy from any build. `zen setup pi` removes an untouched `skills/zen/SKILL.md` that an earlier build
 installed, names one it keeps, and says to run `/reload` in open Pi sessions after a change.
+`/zen-start` alone asks, then opens a new workspace for the lesson and hands it to a new session there.
+`/zen-start --pane <address>` is that handoff, for `zen guide start` and for any other caller that starts a lesson. The
+caller opens one new workspace per lesson, with the user's consent, and starts the agent in its pane with the pane's
+terminal address written out, as in `claude '/zen-start --pane t90'`, `pi '/zen-start --pane t90'` or
+`zen agy -i '/zen-start --pane t90'`. The agent starts the lesson there, without asking again, only when its own pane has
+that address, the pane's `$HC_TERMINAL_ID`. The same text in any other pane reads as `/zen-start` alone. Passing the
+variable instead of its value would match in every pane.
 Antigravity discovers the `zen` plugin under `~/.gemini/config/plugins/zen`. The plugin's
-`hooks.json` registers the SessionStart hook, and `skills/zen/SKILL.md` registers the `zen` skill.
+`hooks.json` registers the SessionStart hook, and `skills/zen/SKILL.md` and `skills/zen-start/SKILL.md` register the `zen` and `zen-start` skills.
 `zen agy [arguments...]` launches Antigravity from a pane and allows `zen` commands without
 prompting. Antigravity replaces each permission list that `--settings` names and keeps the others,
 so the launcher passes the `allow` rules from `~/.gemini/antigravity-cli/settings.json` plus
@@ -996,6 +1022,9 @@ shell's permissions; Antigravity's own sandbox setting stays unchanged. It forwa
 at `HC_TERMINAL_SOCKET` for the pane's `terminal.get`, over a plain socket call that never starts a server and
 gives up after 2 seconds. With no answer it exits 3, and with a refusal 1, and starts no Antigravity. Either
 message names plain `agy` as the way on without `zen`. A closed app doesn't stop the launch.
+`zen lesson <claude|pi|agy>` is internal and left out of `zen --help`. Onboarding runs it as the lesson pane's first
+program. It reads `HC_TERMINAL_ID`, exits 1 unless that is a terminal on the pane's own server, such as `t90`, and
+replaces itself with the agent, given `/zen-start --pane t90` as one argument. Antigravity starts as `zen agy -i` does.
 A command that returns something prints it as JSON, except `zen pane read`, which prints text. `zen pane read --since-task` sends `since: "task"`, and says on stderr when the
 answer is `truncated`. Every `zen pane` verb but `run`, and `zen wait`, takes its pane as an
 argument or as `--pane`, and both is a usage error. `split`, `send`, `read` and `get` act on this

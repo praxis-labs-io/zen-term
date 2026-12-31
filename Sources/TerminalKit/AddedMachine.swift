@@ -2,6 +2,7 @@ import Foundation
 
 /// A machine the server just added, with what it still needs from a person.
 public struct AddedMachine: Sendable, Equatable {
+    public let id: String?
     public let name: String
     public let target: String
     /// Its OS as its server reports it, such as `macos` or `linux`; nil from a server too old to say.
@@ -12,9 +13,10 @@ public struct AddedMachine: Sendable, Equatable {
     public let lingerUser: String?
 
     public init(
-        name: String, target: String, os: String? = nil, keepsRunningAfterLogout: Bool? = nil,
+        id: String? = nil, name: String, target: String, os: String? = nil, keepsRunningAfterLogout: Bool? = nil,
         lingerUser: String? = nil
     ) {
+        self.id = id
         self.name = name
         self.target = target
         self.os = os
@@ -27,7 +29,8 @@ public struct AddedMachine: Sendable, Equatable {
             let name = object["name"] as? String, !name.isEmpty
         else { return nil }
         self.init(
-            name: name, target: object["target"] as? String ?? "", os: object["os"] as? String,
+            id: object["id"] as? String, name: name, target: object["target"] as? String ?? "",
+            os: object["os"] as? String,
             keepsRunningAfterLogout: object["keeps_running_after_logout"] as? Bool,
             lingerUser: object["logout_linger_user"] as? String)
     }

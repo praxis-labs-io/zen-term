@@ -96,20 +96,6 @@ final class HeldKeyTests {
         try expectOnePerPress(form, .space)
     }
 
-    @Test func onboardingSamples() throws {
-        let sidebar = SampleSidebar(
-            [SampleSidebar.Section(title: "", rows: .plain([.workspace(id: 0, name: "alpha")]))],
-            selection: 0)
-        sidebar.onSelect = { [unowned self] _ in activations += 1 }
-        _ = sidebar.becomeFirstResponder()
-        try expectOnePerPress(sidebar, .returnKey)
-
-        let page = SamplePageResult(file: "")
-        page.onInteraction = { [unowned self] in activations += 1 }
-        try expectOnePerPress(page, .space)
-        page.end()
-    }
-
     @Test func theKeyThatStartsAShortcutRecording_isNotRecorded() throws {
         for key in [TypedKey.returnKey, .space] {
             #expect(ShortcutCapture.judge(try key.event(isARepeat: true), ownAction: nil, keymap: [:]) == nil)

@@ -13,6 +13,7 @@ struct RunningWorkspace: Equatable {
     var originName: String?
     // The machine's current name. Nil is this Mac. Another machine's folder is a path there, never one on this Mac.
     var machine: String?
+    var machineID: String?
     var isConfigured = false
     // The title its machine's file gives it, so a search still finds it once renamed.
     var configuredTitle: String?
@@ -29,18 +30,18 @@ struct RunningWorkspace: Equatable {
                     return RunningWorkspace(
                         window: window, id: id, name: workspace.name, folder: workspace.folder,
                         isWorktree: false, removedWorktreeName: nil, machine: section.machineName,
-                        isConfigured: workspace.isConfigured)
+                        machineID: section.machine, isConfigured: workspace.isConfigured)
                 case .worktree(let id):
                     guard let workspace = byID[id] else { return nil }
                     return RunningWorkspace(
                         window: window, id: id, name: workspace.name, folder: workspace.folder, isWorktree: true,
                         removedWorktreeName: workspace.isWorktreeRemoved ? workspace.origin?.name : nil,
                         pinnedName: workspace.pinnedName, originName: workspace.origin?.name,
-                        machine: section.machineName)
+                        machine: section.machineName, machineID: section.machine)
                 case .ghost(let parent):
                     return RunningWorkspace(
                         window: window, id: nil, name: parent.title, folder: parent.path, isWorktree: false,
-                        removedWorktreeName: nil, machine: section.machineName)
+                        removedWorktreeName: nil, machine: section.machineName, machineID: section.machine)
                 }
             }
         }

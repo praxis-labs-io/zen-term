@@ -25,6 +25,7 @@ final class RepoPickerOverlay: PaletteOverlay {
     private var open: [RunningWorkspace]
     private var elsewhere: [RunningWorkspace]
     private var current: WorkspaceID?
+    private var sample: OpenWorkspaces?
     private let worktrees: WorkspacePickerWorktrees
 
     /// Cancelled per picker, not queue-wide: another window's picker shares the queue.
@@ -372,6 +373,15 @@ final class RepoPickerOverlay: PaletteOverlay {
         rebuild()
     }
 
+    @discardableResult
+    func refreshSample(_ listing: OpenWorkspaces) -> Bool {
+        guard presentsSample, sample != listing else { return false }
+        sample = listing
+        machineEntries = listing.closedElsewhere
+        refreshOpen(listing.open, elsewhere: [], current: listing.current)
+        return true
+    }
+
     func dropWorktree(at path: URL, open running: [RunningWorkspace]) {
         open = running
         elsewhere = WorkspacePickerList.droppingOrphanedGhosts(
@@ -423,7 +433,7 @@ final class RepoPickerOverlay: PaletteOverlay {
 
     override func applyFilter(query: String) {
         let machines = WorkspacePickerList.machines(
-            open: open, elsewhere: elsewhere, entries: entries, listings: worktrees.listings,
+            open: open, elsewhere: elsewhere, entries: sample?.closedHere ?? entries, listings: worktrees.listings,
             configured: configuredPaths, owners: worktrees.owners, reads: worktrees.reads, machines: machineEntries)
         let name = newWorkspaceName(query)
         folds.follow(query: name)
