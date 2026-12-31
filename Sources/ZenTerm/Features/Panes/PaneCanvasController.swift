@@ -385,7 +385,7 @@ final class PaneCanvasController: NSObject {
         header.sizeOwner = surface.sizeOwner
         PaneMenu.attach(to: header) { [weak self, weak surface] header in
             PaneMenu.groups(
-                of: header, lead: [PaneMenu.copyPath(surface?.currentDirectory ?? self?.cwdByLeaf[id])],
+                of: header, lead: [PaneMenu.copyPath(of: surface, openedIn: self?.cwdByLeaf[id])],
                 movePane: { [weak self] in self?.movePane(id) })
         }
         host.backgroundOverride = surface.backgroundOverride
