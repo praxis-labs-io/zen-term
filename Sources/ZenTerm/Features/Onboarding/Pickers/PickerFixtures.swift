@@ -3,7 +3,7 @@ import Foundation
 // The app's own pickers. Every action they can take reports what it names and does nothing else.
 enum PickerFixtures {
     static func picker(
-        _ example: PickerExample, open: OpenWorkspaces, report: @escaping (String) -> Void,
+        _ example: PickerExample, open: @escaping () -> OpenWorkspaces, report: @escaping (String) -> Void,
         onCancel: @escaping () -> Void
     ) -> PaletteOverlay {
         switch example {
@@ -14,13 +14,14 @@ enum PickerFixtures {
     }
 
     private static func workspaces(
-        _ open: OpenWorkspaces, report: @escaping (String) -> Void, onCancel: @escaping () -> Void
+        _ open: @escaping () -> OpenWorkspaces, report: @escaping (String) -> Void, onCancel: @escaping () -> Void
     ) -> PaletteOverlay {
-        RepoPickerOverlay(
-            entries: [], open: open.list, current: open.current, readsGit: false,
+        let listed = open()
+        return RepoPickerOverlay(
+            entries: [], open: listed.list, current: listed.current, readsGit: false,
             onChoose: { workspace, _ in report("Open \(workspace.title)") },
             onSwitch: { id in
-                guard let workspace = open.list.first(where: { $0.id == id }) else { return }
+                guard let workspace = open().list.first(where: { $0.id == id }) else { return }
                 report("Switch to \(WorkspacePickerList.title(of: workspace, branch: nil))")
             },
             onAddWorkspace: { report("Add Workspace") },

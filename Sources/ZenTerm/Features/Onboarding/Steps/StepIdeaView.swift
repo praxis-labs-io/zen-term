@@ -8,6 +8,7 @@ final class StepIdeaView: NSView, ThemeReapplying {
     private let title = BalancedLabel(font: TypeScale.step, wrapWidth: 0, alignment: .natural)
     private let text = NSTextField(wrappingLabelWithString: "")
     private let purpose = NSTextField(labelWithString: "")
+    private let shortcut = NSStackView()
     private(set) lazy var tile = StepCard(.tile, content: icon)
 
     init(_ idea: StepIdea) {
@@ -19,17 +20,12 @@ final class StepIdeaView: NSView, ThemeReapplying {
         icon.setAccessibilityElement(false)
         text.isSelectable = false
         purpose.font = ChromeType.font(.body)
-        let words = NSStackView(views: [title, text])
+        shortcut.spacing = ChromeMetrics.Spacing.s8
+        let words = NSStackView(views: [title, text, shortcut])
         words.orientation = .vertical
         words.alignment = .leading
         words.spacing = ChromeMetrics.Spacing.s12
-        if let shortcut = idea.shortcut, let keys = shortcut.keys {
-            purpose.stringValue = shortcut.does
-            let line = NSStackView(views: [KeycapView(shortcut: keys), purpose])
-            line.spacing = ChromeMetrics.Spacing.s8
-            words.addArrangedSubview(line)
-            words.setCustomSpacing(ChromeMetrics.Spacing.s20, after: text)
-        }
+        words.setCustomSpacing(ChromeMetrics.Spacing.s20, after: text)
         for view in [tile, words] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
@@ -61,12 +57,20 @@ final class StepIdeaView: NSView, ThemeReapplying {
         let chrome = Theme.current.chrome
         icon.contentTintColor = chrome.accent.nsColor
         purpose.textColor = chrome.ink(.muted)
+        showShortcut()
         title.attributedStringValue = Self.styled(
             idea.title, font: TypeScale.step, tracking: TypeScale.titleTracking,
             line: (TypeScale.step.pointSize * Size.titleLine).rounded(), ink: chrome.ink(.normal))
         text.attributedStringValue = Self.styled(
             idea.text, font: TypeScale.supporting, tracking: TypeScale.actionTracking, line: Size.textLine,
             ink: chrome.ink(.subtle))
+    }
+
+    private func showShortcut() {
+        let keys = idea.shortcut?.keys
+        shortcut.isHidden = keys == nil
+        purpose.stringValue = idea.shortcut?.does ?? ""
+        shortcut.setViews(keys.map { [KeycapView(shortcut: $0), purpose] } ?? [], in: .leading)
     }
 
     private static func styled(

@@ -40,7 +40,7 @@ struct AgentOptInRowTests {
     @Test func anAgentAlreadyConnectedSaysSoAndTakesNoFocus() {
         let row = AgentOptInRow(agent: .pi, optIn: Self.optIn(.success(.current)))
         #expect(row.content.note == "Connected")
-        #expect(!row.content.subtitleIsWarning)
+        #expect(row.warning == nil)
         #expect(!row.acceptsFirstResponder)
     }
 
@@ -50,18 +50,20 @@ struct AgentOptInRowTests {
         optIn.select(.claude, true)
         optIn.handle(.advance) { _ in Issue.record("moved on past a failure") }
         let row = AgentOptInRow(agent: .claude, optIn: optIn)
-        #expect(row.content.subtitle == "Couldn't write settings.json")
-        #expect(row.content.subtitleIsWarning)
+        #expect(row.warning == "Couldn't write settings.json")
+        #expect((row.footnote as? FormErrorLabel)?.stringValue == row.warning)
         #expect(row.acceptsFirstResponder)
         row.keyDown(with: try TypedKey.space.event())
         #expect(!optIn.isSelected(.claude))
         #expect(optIn.advance == .proceed)
+        row.update()
+        #expect(row.footnote == nil)
     }
 
     @Test func anUnreadableSetupTakesNoFocus() {
         let row = AgentOptInRow(
             agent: .claude, optIn: Self.optIn(.failure(AgentSetupError(message: "Couldn't read settings.json"))))
-        #expect(row.content.subtitleIsWarning)
+        #expect(row.warning == "Couldn't read settings.json")
         #expect(!row.acceptsFirstResponder)
     }
 }

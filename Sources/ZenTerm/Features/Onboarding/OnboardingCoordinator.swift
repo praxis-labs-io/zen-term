@@ -9,6 +9,7 @@ final class OnboardingCoordinator {
         send($0)
     }
     private let welcome = WelcomeScreen()
+    private let pickers: PickersScreen
     private let agents: AgentsScreen
     private let steps: [OnboardingNavigation.Screen: any OnboardingStep]
     private let stage = StepStage()
@@ -20,7 +21,8 @@ final class OnboardingCoordinator {
         self.navigation = navigation
         self.window = window
         agents = AgentsScreen(setup: agentSetup)
-        steps = [.pickers: PickersScreen(open: workspaces), .agents: agents, .ready: ReadyScreen()]
+        pickers = PickersScreen(open: workspaces)
+        steps = [.pickers: pickers, .agents: agents, .ready: ReadyScreen()]
         agents.onChange = { [weak self] in self?.agentsDidChange() }
     }
 
@@ -32,10 +34,14 @@ final class OnboardingCoordinator {
         present()
     }
 
-    // AppKit takes the keyboard off a button as it is disabled, and gives it back to nobody.
+    func workspacesDidChange() { pickers.refresh() }
+
+    // AppKit leaves the keyboard on the window or on a row that can no longer be turned on.
     private func agentsDidChange() {
         footer.update(.agents, agents.optIn.advance)
-        if window.firstResponder === window, footer.primary.isEnabled { window.makeFirstResponder(footer.primary) }
+        let focused = window.firstResponder
+        guard footer.primary.isEnabled, focused === window || focused?.acceptsFirstResponder == false else { return }
+        window.makeFirstResponder(footer.primary)
     }
 
     private func send(_ action: OnboardingNavigation.Action) {

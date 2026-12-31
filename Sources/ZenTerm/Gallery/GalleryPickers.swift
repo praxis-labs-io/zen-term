@@ -63,13 +63,7 @@
                         label: "Current", samples: [row(ListRow.Content(title: "Selected", trailing: .check)), current]),
                     GallerySection.Row(
                         label: "Subtitle",
-                        samples: [
-                            row(ListRow.Content(title: "zen-term", subtitle: "~/Dev/zen-term")),
-                            row(
-                                ListRow.Content(
-                                    title: "Claude Code", subtitle: "Can't write to ~/.claude", subtitleIsWarning: true)
-                            ),
-                        ]),
+                        samples: [row(ListRow.Content(title: "zen-term", subtitle: "~/Dev/zen-term"))]),
                     GallerySection.Row(
                         label: "Icon on the title line",
                         samples: [

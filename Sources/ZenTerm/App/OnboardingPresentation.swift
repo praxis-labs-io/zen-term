@@ -42,6 +42,7 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
     private let session: () -> WindowController?
     private let onDismiss: () -> Void
     private let recovery = Recovery<ShowcaseWindow>()
+    private weak var coordinator: OnboardingCoordinator?
     private var window: ShowcaseWindow? { recovery.window }
     var isOpen: Bool { window != nil }
 
@@ -109,6 +110,7 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
                 workspaces: { [session] in
                     session().map { OpenWorkspaces($0.runningWorkspaces(), current: $0.activeWorkspaceID) } ?? .home
                 })
+            self.coordinator = coordinator
             coordinator.start(onDismiss: dismissed)
         }
     }
@@ -116,6 +118,7 @@ final class OnboardingPresentation: NSObject, NSMenuItemValidation {
     func orderLaunchWindow(_ session: NSWindow) {
         guard let window else { return session.makeKeyAndOrderFront(nil) }
         window.fallbackWindow = session
+        coordinator?.workspacesDidChange()
         if window.isVisible {
             session.order(.below, relativeTo: window.windowNumber)
         } else {

@@ -14,7 +14,7 @@ struct PickerExampleTests {
 
         init(_ example: PickerExample, open: OpenWorkspaces = .home) {
             picker = PickerFixtures.picker(
-                example, open: open, report: { [unowned self] in reports.append($0) },
+                example, open: { open }, report: { [unowned self] in reports.append($0) },
                 onCancel: { [unowned self] in cancels += 1 })
         }
 
@@ -158,7 +158,7 @@ struct PickerExampleTests {
     }
 
     @Test func tabReachesTheFieldOfThePickerOnShow() throws {
-        let view = PickersView(selected: .workspaces, open: .home) { _ in }
+        let view = PickersView(selected: .workspaces, open: { .home }, onSelect: { _ in })
         let first = view.picker.queryField
         #expect(view.focusStops.last === first)
         view.select(.agents)
@@ -166,8 +166,27 @@ struct PickerExampleTests {
         #expect(view.picker.queryField !== first)
     }
 
+    @Test func aWindowThatOpensLateBringsItsWorkspaces() {
+        var open = OpenWorkspaces.home
+        let view = PickersView(selected: .workspaces, open: { open }, onSelect: { _ in })
+        let rows = view.picker.numberOfRows()
+        open = OpenWorkspaces([Self.workspace(1, "Pulse"), Self.workspace(2, "Docs")])
+        view.refresh()
+        #expect(view.picker.numberOfRows() == rows + 1)
+    }
+
+    @Test func aRebindReachesAStepOnShow() {
+        let row = StepShortcutRow(.switchWorkspace)
+        #expect(!row.isHidden)
+        var config = GeneralConfig.builtIn
+        config.keymap = [:]
+        AppConfig.state.general = config
+        row.reapplyTheme()
+        #expect(row.isHidden)
+    }
+
     @Test func escapeClearsTheSearchAndNothingElse() {
-        let view = PickersView(selected: .commands, open: .home) { _ in }
+        let view = PickersView(selected: .commands, open: { .home }, onSelect: { _ in })
         view.picker.queryField.stringValue = "awake"
         view.picker.cancel()
         #expect(view.picker.currentQuery.isEmpty)

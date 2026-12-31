@@ -3,7 +3,7 @@ import AppKit
 final class PickersView: NSView, ThemeReapplying {
     private typealias Size = ChromeMetrics.StepCards
     private(set) var selected: PickerExample
-    private let open: OpenWorkspaces
+    private let open: () -> OpenWorkspaces
     private let onSelect: (PickerExample) -> Void
     private(set) lazy var picker = build(selected)
     private let shortcut = NSStackView()
@@ -16,7 +16,9 @@ final class PickersView: NSView, ThemeReapplying {
 
     var focusStops: [NSView] { [selector, picker.queryField] }
 
-    init(selected: PickerExample, open: OpenWorkspaces, onSelect: @escaping (PickerExample) -> Void) {
+    init(
+        selected: PickerExample, open: @escaping () -> OpenWorkspaces, onSelect: @escaping (PickerExample) -> Void
+    ) {
         self.selected = selected
         self.open = open
         self.onSelect = onSelect
@@ -89,6 +91,12 @@ final class PickersView: NSView, ThemeReapplying {
     }
 
     func focusQuery() { picker.focusQuery() }
+
+    // The window behind setup can open after this does, and brings the person's workspaces with it.
+    func refresh() {
+        let open = open()
+        (picker as? RepoPickerOverlay)?.refreshOpen(open.list, elsewhere: [], current: open.current)
+    }
 
     @objc private func clearReceipt() { receipt.stringValue = "" }
 
