@@ -65,6 +65,22 @@ nonisolated struct CursorTrailFlight {
             bottomLeft: corner(start.bottomLeft, end.bottomLeft, facing: -1, -1))
     }
 
+    // The middle of the blunt edge behind a straight move, or nil for a diagonal one, whose tail is a point.
+    func bluntTail(at time: TimeInterval) -> CGPoint? {
+        let end = Quad(target).center
+        let quad = quad(at: time)
+        func middle(_ one: CGPoint, _ other: CGPoint) -> CGPoint {
+            CGPoint(x: (one.x + other.x) / 2, y: (one.y + other.y) / 2)
+        }
+        switch (Self.sign(end.x - start.center.x), Self.sign(end.y - start.center.y)) {
+        case (1, 0): return middle(quad.topLeft, quad.bottomLeft)
+        case (-1, 0): return middle(quad.topRight, quad.bottomRight)
+        case (0, 1): return middle(quad.bottomLeft, quad.bottomRight)
+        case (0, -1): return middle(quad.topLeft, quad.topRight)
+        default: return nil
+        }
+    }
+
     // The share of the duration a corner takes, from how far it faces along the move.
     private static func lag(_ facing: CGFloat) -> Double {
         if facing > 0 { return 0 }

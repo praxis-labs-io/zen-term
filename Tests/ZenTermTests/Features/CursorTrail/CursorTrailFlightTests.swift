@@ -21,6 +21,19 @@ struct CursorTrailFlightTests {
         #expect(quad.bottomLeft == Quad(from).bottomLeft)
     }
 
+    @Test func aStraightMoveHasABluntTailThatCatchesUp_andADiagonalOneHasNone() throws {
+        let sideways = try #require(CursorTrailFlight(from: Quad(from), to: right, at: 0, duration: 1))
+        let up = from.offsetBy(dx: 0, dy: 100)
+        let rising = try #require(CursorTrailFlight(from: Quad(from), to: up, at: 0, duration: 1))
+        let away = try #require(
+            CursorTrailFlight(from: Quad(from), to: from.offsetBy(dx: 90, dy: 90), at: 0, duration: 1))
+
+        #expect(sideways.bluntTail(at: 0) == CGPoint(x: from.minX, y: from.midY))
+        #expect(sideways.bluntTail(at: 1) == CGPoint(x: right.minX, y: right.midY))
+        #expect(rising.bluntTail(at: 0) == CGPoint(x: from.midX, y: from.minY))
+        #expect(away.bluntTail(at: 0) == nil)
+    }
+
     @Test func aFlightEndsOnTheCursor() throws {
         let up = CGRect(x: 40, y: 200, width: 4, height: 30)
         let flight = try #require(CursorTrailFlight(from: Quad(from), to: up, at: 5, duration: 1))

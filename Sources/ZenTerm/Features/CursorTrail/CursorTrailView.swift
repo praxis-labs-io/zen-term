@@ -6,21 +6,15 @@ final class CursorTrailView: NSView {
     enum Runner { case displayLink, coreAnimation }
     enum Destination { case cursor, row }
 
-    // The fade from the cursor back along its path, close to the fifth power the bundled shader fades by.
-    private static let fade: [(location: Double, alpha: CGFloat)] = [
-        (0, 1), (0.15, 0.44), (0.3, 0.17), (0.5, 0.03), (1, 0),
-    ]
-    // Clear where it meets a row, whose rounded highlight a hard edge would not fit.
-    private static let rowFade: [(location: Double, alpha: CGFloat)] = [
-        (0, 0), (0.15, 0.35), (0.3, 0.17), (0.5, 0.03), (1, 0),
-    ]
-
+    private static let stops: [Double] = [0, 0.15, 0.3, 0.5, 0.75, 1]
     private static let framesPerSecond = 120.0
     private static let flightKey = "cursorTrail.flight"
 
     private let fill = CAGradientLayer()
     private let shape = CAShapeLayer()
     private var flight: CursorTrailFlight?
+    private var ink = CGColor.clear
+    private var destination = Destination.cursor
     private var link: CADisplayLink?
     private(set) var resting: CGRect?
 
@@ -29,6 +23,7 @@ final class CursorTrailView: NSView {
         wantsLayer = true
         fill.mask = shape
         fill.isHidden = true
+        fill.locations = Self.stops.map { NSNumber(value: $0) }
         layer?.addSublayer(fill)
     }
 
@@ -62,12 +57,8 @@ final class CursorTrailView: NSView {
             let next = CursorTrailFlight(from: from, to: rect, at: now, duration: Motion.cursorTrailDuration)
         else { return }
         flight = next
-        let ink = color.cgColor
-        let fade = destination == .row ? Self.rowFade : Self.fade
-        withoutActions {
-            fill.locations = fade.map { NSNumber(value: $0.location) }
-            fill.colors = fade.compactMap { ink.copy(alpha: $0.alpha) }
-        }
+        ink = color.cgColor
+        self.destination = destination
         switch runner {
         case .displayLink: runOnDisplayLink(next, from: now)
         case .coreAnimation: runInCoreAnimation(next)
@@ -86,6 +77,7 @@ final class CursorTrailView: NSView {
         link?.invalidate()
         link = nil
         flight = nil
+        fill.removeAnimation(forKey: Self.flightKey)
         shape.removeAnimation(forKey: Self.flightKey)
         withoutActions {
             fill.isHidden = true
@@ -109,47 +101,81 @@ final class CursorTrailView: NSView {
     private func draw(_ flight: CursorTrailFlight, at time: TimeInterval) {
         let outline = outline(of: flight, at: time)
         withoutActions {
-            guard var toBox = place(flight, in: outline.boundingBoxOfPath) else { return }
+            guard var toBox = place(flight, at: time, in: outline.boundingBoxOfPath) else { return }
             shape.path = outline.copy(using: &toBox)
         }
     }
 
     private func runInCoreAnimation(_ flight: CursorTrailFlight) {
         let count = max(1, Int((flight.duration * Self.framesPerSecond).rounded()))
-        let outlines = (0..<count).map { frame in
-            outline(of: flight, at: flight.began + flight.duration * Double(frame) / Double(count))
-        }
+        let times = (0..<count).map { flight.began + flight.duration * Double($0) / Double(count) }
+        let outlines = times.map { outline(of: flight, at: $0) }
         let box = outlines.reduce(CGRect.null) { $0.union($1.boundingBoxOfPath) }
         withoutActions {
-            guard var toBox = place(flight, in: box) else { return }
-            let flying = CAKeyframeAnimation(keyPath: "path")
-            flying.calculationMode = .discrete
-            flying.values = outlines.compactMap { $0.copy(using: &toBox) }
-            flying.duration = flight.duration
+            guard var toBox = place(flight, at: flight.began, in: box) else { return }
+            func frames(_ keyPath: String, _ values: [Any]) -> CAKeyframeAnimation {
+                let frames = CAKeyframeAnimation(keyPath: keyPath)
+                frames.calculationMode = .discrete
+                frames.values = values
+                frames.duration = flight.duration
+                return frames
+            }
+            let flying = frames("path", outlines.compactMap { $0.copy(using: &toBox) })
+            let fading = CAAnimationGroup()
+            fading.animations = [
+                frames("colors", times.map { fade(of: flight, at: $0).colors }),
+                frames("endPoint", times.map { NSValue(point: unit(fade(of: flight, at: $0).end, in: box)) }),
+            ]
+            fading.duration = flight.duration
             let landed: () -> Void = { [weak self] in
                 guard let self, self.flight?.began == flight.began else { return }
                 self.land()
             }
-            Motion.run(completion: landed) { shape.add(flying, forKey: Self.flightKey) }
+            Motion.run(completion: landed) {
+                shape.add(flying, forKey: Self.flightKey)
+                if flight.bluntTail(at: flight.began) != nil { fill.add(fading, forKey: Self.flightKey) }
+            }
         }
     }
 
     // Returns the transform into the box, or nil with the trail hidden when there is nothing to draw.
-    private func place(_ flight: CursorTrailFlight, in box: CGRect) -> CGAffineTransform? {
+    private func place(_ flight: CursorTrailFlight, at time: TimeInterval, in box: CGRect) -> CGAffineTransform? {
         guard box.width > 0, box.height > 0 else {
             fill.isHidden = true
             return nil
         }
-        func unit(_ point: CGPoint) -> CGPoint {
-            CGPoint(x: (point.x - box.minX) / box.width, y: (point.y - box.minY) / box.height)
-        }
+        let fade = fade(of: flight, at: time)
         fill.frame = box
-        fill.startPoint = unit(CGPoint(x: flight.target.midX, y: flight.target.midY))
-        fill.endPoint = unit(flight.start.center)
+        fill.colors = fade.colors
+        fill.startPoint = unit(CGPoint(x: flight.target.midX, y: flight.target.midY), in: box)
+        fill.endPoint = unit(fade.end, in: box)
         fill.isHidden = false
         shape.frame = fill.bounds
         shape.contentsScale = window?.backingScaleFactor ?? shape.contentsScale
         return CGAffineTransform(translationX: -box.minX, y: -box.minY)
+    }
+
+    private func unit(_ point: CGPoint, in box: CGRect) -> CGPoint {
+        CGPoint(x: (point.x - box.minX) / box.width, y: (point.y - box.minY) / box.height)
+    }
+
+    // Fades by the fifth power along the whole path, as the bundled shader does. A blunt tail fades out as well.
+    private func fade(of flight: CursorTrailFlight, at time: TimeInterval) -> (colors: [CGColor], end: CGPoint) {
+        let head = CGPoint(x: flight.target.midX, y: flight.target.midY)
+        let start = flight.start.center
+        let tail = flight.bluntTail(at: time)
+        let end = tail ?? start
+        let reach = min(1, hypot(end.x - head.x, end.y - head.y) / hypot(start.x - head.x, start.y - head.y))
+        let colors = Self.stops.compactMap { stop in
+            let alpha = pow(1 - stop * reach, 5) * (tail == nil ? 1 : 1 - stop * stop)
+            return ink.copy(alpha: alpha * nearRow(stop))
+        }
+        return (colors, end)
+    }
+
+    // Clear where it meets a row, whose rounded highlight a hard edge would not fit.
+    private func nearRow(_ stop: Double) -> Double {
+        destination == .row ? min(1, stop * 5.3) : 1
     }
 
     // The cursor's own cell is cut out, so the trail never covers the character under it.
