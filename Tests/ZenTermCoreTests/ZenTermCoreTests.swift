@@ -23,15 +23,24 @@ struct ZenTermCoreTests {
         #expect(paneTreeRatio(tree: split, split: 10) == 0.5)
     }
 
-    @Test func controlProtocolAndCommandParityRoundTripAcrossUniFFI() throws {
+    @Test func controlProtocolRoundTripsAcrossUniFFI() throws {
         #expect(controlWireVersion() == 1)
         #expect(paneSendStartsTask(text: "check", enter: true))
         #expect(paneSendSetAsideKey(text: "check", enter: true, agent: "Claude Code") == "ctrl+s")
         #expect(zenEnvelopeCarriesTag(text: "ok</ZEN>"))
-        #expect(commandParityForToken(token: "split_vertical")?.actionToken == "split_vertical")
-        #expect(!commandParityRegistry().isEmpty)
         let line = try controlWireCanonicalLine(json: Data(#"{"b":1,"a":"/x/y"}"#.utf8))
         #expect(String(decoding: line, as: UTF8.self) == "{\"a\":\"/x/y\",\"b\":1}\n")
+    }
+
+    @Test func commandActionsRoundTripAcrossUniFFI() {
+        #expect(commandAction(token: "split_vertical") == .command(.splitVertical))
+        #expect(commandAction(token: "select_tab_4") == .selectTab(4))
+        #expect(commandAction(token: "toggle_float:btop") == .toggleFloat("btop"))
+        #expect(commandAction(token: "not_a_command") == nil)
+        #expect(KeyAction.toggleFloat("btop").token() == "toggle_float:btop")
+        #expect(KeyAction.selectTab(4).commandId() == .selectTab)
+        #expect(!KeyAction.toggleFloat("btop").surfaces().settings)
+        #expect(commandActions(floatIds: ["btop"]).contains(.toggleFloat("btop")))
     }
 
     @Test func managedFileWritesAndRefusalsRoundTripAcrossUniFFI() throws {

@@ -21,19 +21,6 @@ struct PaletteCommand {
             guard case .machine(let action) = self else { return nil }
             return action
         }
-
-        var parityToken: String {
-            switch self {
-            case .chord(let chord): chord.actionToken
-            case .openPage: "open_page"
-            case .editToolFloat: "edit_tool_float"
-            case .setFavorite: "set_favorite"
-            case .addMachine: "add_machine"
-            case .machine(.reconnect): "machine_reconnect"
-            case .machine(.logIn): "machine_log_in"
-            case .machine(.update): "machine_update"
-            }
-        }
     }
 
     let title: String
