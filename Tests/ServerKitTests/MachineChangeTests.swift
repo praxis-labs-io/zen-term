@@ -31,6 +31,12 @@ struct MachineChangeTests {
         #expect(MachineChange.update.environment.isEmpty)
     }
 
+    @Test func aDisplayNameKeepsItsCaseButTheServerGetsALowercaseName() {
+        let add = MachineAdd(target: "me@Desk", name: "Desk")
+        #expect(add.name == "Desk")
+        #expect(add.arguments(session: nil) == ["add", "me@Desk", "--name", "desk", "--askpass", "--json"])
+    }
+
     @Test func anAdd_alwaysLogsInThroughAskpass_andInstallsOnlyWhenAsked() {
         #expect(
             MachineAdd(target: "drew@air.local").arguments(session: nil) == [
@@ -80,13 +86,14 @@ struct MachineChangeTests {
 
     @Test func anAddedMachine_readsWhatItStillNeeds_fromThePrintedRecord() {
         let printed = Data(
-            #"{"name":"box","target":"me@box","os":"linux","keeps_running_after_logout":false,"logout_linger_user":"me","version":"0.1"}"#
+            #"{"id":"abc","name":"box","target":"me@box","os":"linux","keeps_running_after_logout":false,"logout_linger_user":"me","version":"0.1"}"#
                 .utf8)
 
         #expect(
             AddedMachine(printed: printed)
                 == AddedMachine(
-                    name: "box", target: "me@box", os: "linux", keepsRunningAfterLogout: false, lingerUser: "me"))
+                    id: "abc", name: "box", target: "me@box", os: "linux", keepsRunningAfterLogout: false,
+                    lingerUser: "me"))
         #expect(
             AddedMachine(printed: Data(#"{"name":"air","target":"air","keeps_running_after_logout":null}"#.utf8))
                 == AddedMachine(name: "air", target: "air"))

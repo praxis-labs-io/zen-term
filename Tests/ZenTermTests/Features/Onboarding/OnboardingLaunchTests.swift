@@ -6,14 +6,13 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 struct OnboardingLaunchTests {
-    @Test func aNewOnboardingVersionDoesNotDependOnAppLaunchHistory() throws {
+    @Test func skippingEndsSetupForGood() throws {
         let defaults = try TemporaryDefaults.make()
         let first = try #require(OnboardingNavigation.begin(.launch, in: defaults))
         #expect(first.screen == .welcome)
         first.send(.advance)
         first.send(.skip)
         #expect(OnboardingNavigation.begin(.launch, in: defaults) == nil)
-        #expect(OnboardingNavigation.begin(.launch, in: defaults, version: 2)?.screen == .welcome)
     }
 
     @Test func quitAndCloseKeepTheStepOnEntryIncludingBack() throws {
@@ -24,12 +23,40 @@ struct OnboardingLaunchTests {
             visit.send(.dismiss)
             let resumed = try #require(OnboardingNavigation.begin(.launch, in: defaults))
             #expect(resumed.screen == step)
-            resumed.send(step == .connect ? .back : .advance)
+            resumed.send(step == .ready ? .back : .advance)
         }
-        #expect(OnboardingNavigation.begin(.launch, in: defaults)?.screen == .pages)
+        #expect(OnboardingNavigation.begin(.launch, in: defaults)?.screen == .agents)
     }
 
-    @Test func finishPersistsBeforeTheOutroAndCannotBeUndoneByAnotherCopy() throws {
+    @Test(
+        arguments: [(-1, nil), (0, .welcome), (1, .workspaces), (6, .workspaces)]
+            as [(Int, OnboardingNavigation.Screen?)])
+    func theFirstOnboardingsProgressCarriesOver(saved: Int, expected: OnboardingNavigation.Screen?) throws {
+        let defaults = try TemporaryDefaults.make()
+        defaults.set(saved, forKey: "Onboarding.v1")
+        let visit = OnboardingNavigation.begin(.launch, in: defaults)
+        #expect(visit?.screen == expected)
+        visit?.send(.advance)
+        visit?.send(.dismiss)
+        #expect(OnboardingNavigation.begin(.launch, in: defaults)?.screen == expected?.next)
+    }
+
+    @Test func aStepAddedBeforeTheSavedOneLeavesItsPlaceAlone() throws {
+        let defaults = try TemporaryDefaults.make()
+        defaults.set("pickers", forKey: "Onboarding.step")
+        let visit = OnboardingNavigation.begin(.launch, in: defaults)
+        #expect(visit?.screen == .pickers)
+        visit?.send(.back)
+        #expect(visit?.screen == .machines)
+    }
+
+    @Test func aStepThisVersionDoesNotKnowStartsOver() throws {
+        let defaults = try TemporaryDefaults.make()
+        defaults.set("a step from a newer version", forKey: "Onboarding.step")
+        #expect(OnboardingNavigation.begin(.launch, in: defaults)?.screen == .welcome)
+    }
+
+    @Test func anotherCopyStillOnAStepCannotUndoCompletion() throws {
         let defaults = try TemporaryDefaults.make()
         let other = try #require(OnboardingNavigation.begin(.launch, in: defaults))
         let visit = try #require(OnboardingNavigation.begin(.launch, in: defaults))
@@ -121,20 +148,41 @@ struct OnboardingLaunchTests {
         #expect(moved.replacementFrame == nil)
     }
 
-    @Test func replayStartsAtWelcomeAndLeavesProgressAndCompletionAlone() throws {
+    @Test func chosenFoldersResumeInOrderWithoutLeakingIntoReplay() throws {
         let defaults = try TemporaryDefaults.make()
         let launch = try #require(OnboardingNavigation.begin(.launch, in: defaults))
         launch.send(.advance)
+        let folders = [URL(fileURLWithPath: "/test/second"), URL(fileURLWithPath: "/test/first")]
+        launch.saveFolders(folders)
         launch.send(.advance)
+        launch.send(.back)
+        launch.send(.dismiss)
+
+        let replay = try #require(OnboardingNavigation.begin(.replay, in: defaults))
+        #expect(replay.folders.isEmpty)
+        replay.saveFolders([URL(fileURLWithPath: "/test/replay")])
+        replay.send(.dismiss)
+
+        let resumed = try #require(OnboardingNavigation.begin(.launch, in: defaults))
+        #expect(resumed.screen == .workspaces)
+        #expect(resumed.folders == folders)
+        resumed.send(.skip)
+        #expect(OnboardingNavigation.begin(.launch, in: defaults) == nil)
+    }
+
+    @Test func replayStartsAtWelcomeAndLeavesProgressAndCompletionAlone() throws {
+        let defaults = try TemporaryDefaults.make()
+        let launch = try #require(OnboardingNavigation.begin(.launch, in: defaults))
+        while launch.screen != .agents { launch.send(.advance) }
         launch.send(.dismiss)
         for completed in [false, true] {
             let replay = try #require(OnboardingNavigation.begin(.replay, in: defaults))
             #expect(replay.screen == .welcome)
             replay.send(.advance)
             let next = OnboardingNavigation.begin(.launch, in: defaults)
-            #expect(next?.screen == (completed ? nil : .tools))
+            #expect(next?.screen == (completed ? nil : .agents))
             replay.send(.skip)
-            #expect(OnboardingNavigation.begin(.launch, in: defaults)?.screen == (completed ? nil : .tools))
+            #expect(OnboardingNavigation.begin(.launch, in: defaults)?.screen == (completed ? nil : .agents))
             next?.send(.skip)
         }
     }

@@ -52,13 +52,18 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
         var resourceFolder: String?
         // The Claude Code event settings.json runs it for, with the seconds the agent waits on it.
         var hook: (event: String, timeout: Int)?
-        // Builds before the prompt hook check the stamp's version over the files they own, so it covers only those.
+        // Builds before an added file check the stamp's version over the files they own, so it covers only those.
         var stamped = true
+        // For a skill added since: what the zen skill says from the first build that installs it.
+        var skillMention: String?
     }
 
     var ownedFiles: [OwnedFile] {
         let skill = OwnedFile(
             path: Self.skillPath, label: "the zen skill", pruneParent: true, resourceFolder: ZenGuide.resourceFolder)
+        let lesson = OwnedFile(
+            path: "skills/zen-start/SKILL.md", label: "the zen-start skill", pruneParent: true,
+            resourceFolder: "\(ZenGuide.resourceFolder)/zen-start", stamped: false, skillMention: "zen guide start")
         switch self {
         case .claude:
             return [
@@ -67,6 +72,7 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
                 OwnedFile(
                     path: "hooks/zenterm-prompt.sh", label: "the prompt hook", hook: ("UserPromptSubmit", 2),
                     stamped: false),
+                lesson,
             ]
         case .pi: return [OwnedFile(path: "extensions/zenterm.js", label: "the Pi extension")]
         case .agy:
@@ -76,13 +82,14 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
                 OwnedFile(path: "hooks/zenterm-agy-context.sh", label: "the session hook", pruneParent: true),
                 OwnedFile(path: "hooks.json", label: "the hook manifest"),
                 OwnedFile(path: "plugin.json", label: "the plugin manifest"),
+                lesson,
             ]
         }
     }
 
     var retiredSkillPath: String? { self == .pi ? Self.skillPath : nil }
 
-    private static let skillPath = "skills/zen/SKILL.md"
+    static let skillPath = "skills/zen/SKILL.md"
 
     var stampPath: String {
         switch self {

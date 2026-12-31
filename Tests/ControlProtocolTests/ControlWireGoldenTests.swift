@@ -40,6 +40,19 @@ struct ControlWireGoldenTests {
         #expect(try ControlRequest.decode(evalWire).get() == evalAnimate)
     }
 
+    @Test func shortcutRequestAndUnboundReplyRoundTrip() throws {
+        let request = ControlRequest(id: 5, cmd: .shortcut, args: ControlArgs(name: "toggle_sidebar"))
+        let wire = try ControlWire.line(request)
+        #expect(text(wire) == #"{"args":{"name":"toggle_sidebar"},"cmd":"shortcut","id":5,"v":1}"# + "\n")
+        #expect(try ControlRequest.decode(wire).get() == request)
+
+        let unbound = ShortcutResult(name: "toggle_sidebar", shortcut: nil)
+        let reply = try unbound.responseLine(id: 5)
+        #expect(
+            text(reply) == #"{"id":5,"ok":true,"result":{"name":"toggle_sidebar","shortcut":null},"v":1}"# + "\n")
+        #expect(try JSONDecoder().decode(ControlResponse<ShortcutResult>.self, from: reply).result == unbound)
+    }
+
     @Test func rejectsTrailingDataTaggedEnumObjectsAndDeeplyNestedLines() {
         let trailing = ControlRequest.decode(Data(#"{"v":1,"id":1,"cmd":"view"} trailing"#.utf8))
         guard case .failure(let trailingRejection) = trailing else {

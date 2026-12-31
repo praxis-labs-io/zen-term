@@ -21,8 +21,8 @@ struct SetupKeepEditsTests {
         let configKey = try #require(agent.configEnvironmentKey)
         let environment = ["HOME": root.path, configKey: root.path]
         let digests: Set<String> = ["b224258cadb71bea5d4c8648012906c0670e4e0a7ef5a60ad7d546306b42fb13"]
-        let contents =
-            agent == .pi ? [skill] : [skill, Data("session integration".utf8), Data("prompt integration".utf8)]
+        let rest = ["session integration", "prompt integration", "lesson"].map { Data($0.utf8) }
+        let contents = agent == .pi ? [skill] : [skill] + rest
         let files = BundledAgentFiles(contents, shippedDigests: digests, build: build)
         let command = try #require(
             try Zen.parseAsRoot(["setup", agent.rawValue] + arguments) as? any AgentSetupCommand)
@@ -61,7 +61,7 @@ struct SetupKeepEditsTests {
         switch state {
         case .notInstalled, .outdated:
             let verb = state == .notInstalled ? "Installed" : "Updated"
-            #expect(result.first == "\(verb) \(mainFile(of: agent).label) at \(skillPath.path)")
+            #expect(result.contains("\(verb) \(mainFile(of: agent).label) at \(skillPath.path)"))
             #expect(try Data(contentsOf: skillPath) == skill)
         case .edited, .newer, .conflict, .current:
             #expect(result.count == 1)
@@ -97,7 +97,7 @@ struct SetupKeepEditsTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let path = root.appendingPathComponent(".gemini/config/plugins/zen/skills/zen/SKILL.md")
         func setup(build: Int, skill: Data, _ arguments: String...) throws -> String? {
-            let rest = ["script", "hooks", "manifest"].map { Data($0.utf8) }
+            let rest = ["script", "hooks", "manifest", "lesson"].map { Data($0.utf8) }
             let files = BundledAgentFiles([Data("digests".utf8), skill] + rest, build: build)
             let command = try #require(
                 try Zen.parseAsRoot(["setup", "agy"] + arguments) as? any AgentSetupCommand)
@@ -167,7 +167,7 @@ struct SetupKeepEditsTests {
 
         let result = try setup(.claude, in: config, build: 10, skill: skill, arguments: ["--keep-edits"])
 
-        #expect(result.first?.hasPrefix("Installed the zen skill") == true)
+        #expect(result.contains { $0.hasPrefix("Installed the zen skill at ") })
         #expect(try Data(contentsOf: root.appendingPathComponent("config/skills/zen/SKILL.md")) == skill)
     }
 
@@ -181,7 +181,7 @@ struct SetupKeepEditsTests {
 
             let result = try setup(.claude, in: config, build: 10, skill: skill, arguments: ["--keep-edits"])
 
-            #expect(result.first?.hasPrefix("Installed the zen skill") == true)
+            #expect(result.contains { $0.hasPrefix("Installed the zen skill at ") })
             #expect(try Data(contentsOf: root.appendingPathComponent("skills/zen/SKILL.md")) == skill)
         }
     #endif

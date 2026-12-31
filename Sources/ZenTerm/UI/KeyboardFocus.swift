@@ -49,12 +49,12 @@ enum KeyboardFocus {
         event.modifierFlags.intersection(reservableModifiers) == .option
     }
 
-    static func isFocused(_ view: NSView, in window: NSWindow?) -> Bool {
-        guard let responder = window?.firstResponder else { return false }
-        if let editor = responder as? NSTextView, let field = editor.delegate as? NSTextField {
-            return field === view
-        }
-        return responder === view
+    static func isFocused(_ view: NSView, in window: NSWindow?) -> Bool { focusedView(in: window) === view }
+
+    static func focusedView(in window: NSWindow?) -> NSView? {
+        let responder = window?.firstResponder
+        if let editor = responder as? NSTextView, let field = editor.delegate as? NSTextField { return field }
+        return responder as? NSView
     }
 
     static func step(from: Int?, delta: Int, count: Int, wrap: Bool = false) -> Int? {

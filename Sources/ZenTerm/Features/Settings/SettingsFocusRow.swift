@@ -43,7 +43,7 @@ class SettingsFocusRow: ListRow {
         case .up: onArrowUp?()
         case .down: onArrowDown?()
         case .right where onArrowRight != nil: onArrowRight?()
-        case .left: onExitToNav?()
+        case .left where onExitToNav != nil: onExitToNav?()
         case .tab(let shift) where onTab != nil || onBacktab != nil:
             shift ? onBacktab?() : onTab?()
         default: super.keyDown(with: event)

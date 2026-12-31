@@ -47,7 +47,7 @@ final class MachineLogins {
     }
 
     static func loginAskpass(
-        for askpass: MachineAskpass, program: URL? = askpassProgram(), socketPath: String = ControlServer.socketPath
+        for askpass: MachineAskpass, program: URL? = ZenProgram.url(), socketPath: String = ControlServer.socketPath
     ) -> LoginAskpass? {
         program.map {
             LoginAskpass(
@@ -56,13 +56,5 @@ final class MachineLogins {
                     ControlEndpoint.askpassTokenKey: askpass.token, ControlEndpoint.environmentKey: socketPath,
                 ])
         }
-    }
-
-    // `zen` ships beside the app binary, and `bin/run` builds it beside the dev one.
-    static func askpassProgram(beside executable: URL? = Bundle.main.executableURL) -> URL? {
-        guard let program = executable?.deletingLastPathComponent().appendingPathComponent("zen"),
-            FileManager.default.isExecutableFile(atPath: program.path)
-        else { return nil }
-        return program
     }
 }

@@ -1,33 +1,26 @@
 import AppKit
 
 extension Motion {
+    // Onboarding's example pickers.
     enum Pickers {
         static let opening: CFTimeInterval = 0.18
-        static let stagger: CFTimeInterval = 0.054
-        static let arrival: CFTimeInterval = 0.38
-        private static let key = "pickers.arrival"
+        private static let openingScale: CGFloat = 0.98
 
-        static func arrive(_ view: NSView, order: Int, after delay: CFTimeInterval) {
-            settle(view)
-            guard !Motion.isReduceMotionEnabled() else { return }
+        // One picker taking another's place on the same card, which stays where it is.
+        static func open(_ view: NSView) {
             view.wantsLayer = true
-            guard let layer = view.layer else { return }
-            let below: CGFloat = view.superview?.isFlipped == true ? 1 : -1
-            let rise = CABasicAnimation(keyPath: "transform.translation.y")
-            rise.fromValue = below * ChromeMetrics.Spacing.s8
-            rise.toValue = 0
+            guard !Motion.isReduceMotionEnabled(), let layer = view.layer else { return }
+            let grow = CABasicAnimation(keyPath: "transform")
+            grow.fromValue = NSValue(caTransform3D: Motion.centeredScale(openingScale, in: layer.bounds))
+            grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = 0
             fade.toValue = 1
-            let group = CAAnimationGroup()
-            group.animations = [rise, fade]
-            group.duration = arrival
-            group.timingFunction = Motion.landingTiming
-            group.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + delay + Double(order) * stagger
-            group.fillMode = .backwards
-            layer.add(group, forKey: key)
+            for animation in [grow, fade] {
+                animation.duration = opening
+                animation.timingFunction = Motion.landingTiming
+                layer.add(animation, forKey: Motion.key("pickers.\(animation.keyPath ?? "")"))
+            }
         }
-
-        static func settle(_ view: NSView) { view.layer?.removeAnimation(forKey: key) }
     }
 }

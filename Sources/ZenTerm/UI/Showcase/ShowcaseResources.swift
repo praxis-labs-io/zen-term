@@ -11,14 +11,13 @@ struct ShowcaseResources {
 
     let icon: Artwork?
     let softIcon: Artwork?
-    let clearance: BrandForge.Clearance
+    let glass: GlassStage.Pipeline?
 
     private(set) static var current: Self?
 
     static func prepare() async {
         guard current == nil else { return }
-        async let clearance = BrandForge.Clearance.prepare(
-            scale: ChromeMetrics.Brand.markScale, width: ChromeMetrics.Brand.markWidth)
+        async let glass = pipeline()
         let (regular, semibold, icon, softIcon) = await load(
             scale: ChromeMetrics.Brand.markScale, width: ChromeMetrics.Brand.markWidth)
         func font(_ data: Data?) -> CGFont? {
@@ -26,23 +25,30 @@ struct ShowcaseResources {
             return CGFont(provider)
         }
         current = await Self(
-            regular: font(regular), semibold: font(semibold), icon: icon, softIcon: softIcon, clearance: clearance)
+            regular: font(regular), semibold: font(semibold), icon: icon, softIcon: softIcon, glass: glass)
+    }
+
+    nonisolated private static func resource(_ name: String, _ type: String) -> URL? {
+        ZenTermResources.bundle.url(forResource: name, withExtension: type, subdirectory: "Resources/Showcase")
+    }
+
+    @concurrent private static func pipeline() async -> GlassStage.Pipeline? {
+        guard let url = resource("glass", "metal"), let source = try? String(contentsOf: url, encoding: .utf8) else {
+            return nil
+        }
+        return GlassStage.Pipeline(source: source)
     }
 
     @concurrent private static func load(
         scale: CGFloat, width: CGFloat
     ) async -> (Data?, Data?, Artwork?, Artwork?) {
-        func resource(_ name: String, _ type: String) -> CFURL? {
-            ZenTermResources.bundle.url(forResource: name, withExtension: type, subdirectory: "Resources/Showcase")
-                as CFURL?
-        }
         func font(_ name: String) -> Data? {
             guard let url = resource(name, "ttf") else { return nil }
-            return try? Data(contentsOf: url as URL)
+            return try? Data(contentsOf: url)
         }
         let regular = font("inter-regular")
         let semibold = font("inter-semibold")
-        guard let url = resource("app-icon", "png"), let source = CGImageSourceCreateWithURL(url, nil),
+        guard let url = resource("app-icon", "png"), let source = CGImageSourceCreateWithURL(url as CFURL, nil),
             let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
         else {
             return (regular, semibold, nil, nil)

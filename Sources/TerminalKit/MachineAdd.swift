@@ -14,7 +14,7 @@ public struct MachineAdd: Sendable, Equatable {
     }
 
     func arguments(session: String?) -> [String] {
-        ["add", target] + (name.map { ["--name", $0] } ?? []) + (session.map { ["--session", $0] } ?? [])
+        ["add", target] + (name.map { ["--name", $0.lowercased()] } ?? []) + (session.map { ["--session", $0] } ?? [])
             + ["--askpass"] + (installs ? ["--install"] : []) + ["--json"]
     }
 

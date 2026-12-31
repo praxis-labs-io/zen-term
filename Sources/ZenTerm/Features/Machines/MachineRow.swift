@@ -15,8 +15,7 @@ final class MachineRow: SettingsFocusRow {
         label.setContentHuggingPriority(.required, for: .horizontal)
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
         statusLabel = label
-        let title =
-            GeneralConfig.current.machineTiles ? MachineAppearance.load(machine.id).title(machine.name) : machine.name
+        let title = MachineAppearance.title(of: machine)
         super.init(
             Content(
                 title: title,
@@ -49,13 +48,7 @@ final class MachineRow: SettingsFocusRow {
 
     private func showState() {
         statusLabel.stringValue = state.word
-        let chrome = Theme.current.chrome
-        statusLabel.textColor =
-            switch state {
-            case .connected: chrome.positive.nsColor
-            case .needsLogin, .needsUpdate: chrome.warning.nsColor
-            case .connecting, .unreachable: chrome.ink(.muted)
-            }
+        statusLabel.textColor = state.ink(in: Theme.current.chrome)
         setAccessibilityValue(state.word)
     }
 }

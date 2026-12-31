@@ -8,91 +8,6 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 struct OnboardingTests {
-    @Test func claudeTypesEachCommandBeforeItsEffect() throws {
-        var demo = CollaborationDemo()
-        let actions: [(CollaborationDemo.Step, String)] = [
-            (.server, "zen pane run --split down --wait --output Ready pnpm dev"),
-            (.preview, "zen pane run --name ping --wait curl localhost:3000/health"),
-            (.checking, #"zen pane run --name qa --task "GET localhost:3000" pi"#),
-            (.reviewing, "zen pane run --name diff -- codex review --base main"),
-            (.checkingDocs, #"zen pane run --name docs --task "Check API docs" -- zen agy"#),
-            (.received, #"zen pane send --pane qa --enter "Test a timeout""#),
-            (.report, "zen pane read --pane qa --since-task"),
-        ]
-        for (effect, command) in actions {
-            for _ in 0..<12 where demo.step.instruction == nil { demo.advance() }
-            try #require(demo.command.isEmpty)
-            for count in 1...command.count {
-                demo.advance()
-                #expect(demo.command == String(command.prefix(count)))
-                #expect(!demo.reached(effect))
-            }
-            #expect((demo.delay ?? 0) > Motion.Sample.keystroke)
-            demo.advance()
-            #expect(demo.step == effect)
-        }
-    }
-
-    @Test func piDoesNotReceiveTheFollowUpWhileClaudeIsTypingIt() throws {
-        var demo = CollaborationDemo()
-        for _ in 0..<500 where demo.step != .send { demo.advance() }
-        try #require(demo.step == .send)
-        for _ in 0..<10 { demo.advance() }
-        try #require(demo.step == .send && !demo.command.isEmpty)
-        #expect(demo.history == "Antigravity is checking the docs…")
-        #expect(demo.jobs.first?.summary == "Pi · API check")
-        for _ in 0..<50 where demo.step == .send { demo.advance() }
-        #expect(demo.step == .received && demo.history == "To Pi (qa): Test a timeout")
-    }
-
-    @Test func piChecksTheLiveAppThenAnswersTheTimeoutQuestionWithAReport() throws {
-        var demo = CollaborationDemo()
-        func reach(_ step: CollaborationDemo.Step) throws {
-            for _ in 0..<300 where !demo.reached(step) { demo.advance() }
-            try #require(demo.step == step)
-        }
-        try reach(.checking)
-        #expect(demo.showsServer && !demo.showsPreview && demo.showsHelper)
-        #expect(demo.jobs.map(\.program) == [.pi])
-        try reach(.reviewing)
-        #expect(demo.jobs.map(\.program) == [.pi, .codex])
-        try reach(.checkingDocs)
-        #expect(demo.jobs.map(\.program) == [.pi, .codex, .agy])
-        try reach(.received)
-        #expect(demo.history == "To Pi (qa): Test a timeout")
-        #expect(demo.jobs.first?.summary == "Pi · Timeout")
-        #expect(demo.jobs.map(\.done) == [false, true, false])
-        try reach(.passed)
-        #expect(demo.jobs.map(\.done) == [true, true, false])
-        try reach(.reply)
-        #expect(demo.history == "From Pi: Both checks complete.")
-        #expect(demo.showsServer && !demo.showsReport)
-        try reach(.read)
-        #expect(demo.showsServer && !demo.showsReport)
-        try reach(.report)
-        #expect(demo.showsHelper && demo.showsReport && !demo.showsServer)
-        try reach(.finished)
-        #expect(demo.delay == nil && demo.jobs.allSatisfy(\.done))
-        var reduced = CollaborationDemo()
-        reduced.finish()
-        #expect(!reduced.showsPreview && reduced.showsReport && reduced.showsHelper && !reduced.showsServer)
-        #expect(reduced.command == demo.command && reduced.jobs == demo.jobs && reduced.delay == nil)
-    }
-
-    @Test func quotedTasksWrapAsAUnitBeforeTypingAndNeverJumpBack() {
-        var demo = CollaborationDemo()
-        for _ in 0..<500 where demo.delay != nil {
-            demo.advance()
-            guard let command = demo.step.instruction else { continue }
-            let rows = demo.inputRows(columns: 44)
-            #expect(rows.joined(separator: " ") == CollaborationDemo.prompt + demo.command)
-            #expect(rows.allSatisfy { $0.count < 44 })
-            if command == demo.command && command.contains("\"") {
-                #expect(rows.contains { $0.filter { $0 == "\"" }.count == 2 })
-            }
-        }
-    }
-
     @Test func previewRechecksTerminalModesAfterMenuValidation() {
         var modes = (find: false, scroll: false)
         var presentations = 0
@@ -115,7 +30,7 @@ struct OnboardingTests {
         #expect(navigation.screen == .welcome)
         #expect(!navigation.send(.skip))
         #expect(!navigation.send(.back))
-        let steps: [OnboardingNavigation.Screen] = [.workspaces, .tools, .pickers, .agents, .pages, .connect]
+        let steps: [OnboardingNavigation.Screen] = [.workspaces, .machines, .pickers, .agents, .ready]
         for step in steps {
             #expect(navigation.send(.advance))
             #expect(navigation.screen == step)
@@ -133,7 +48,7 @@ struct OnboardingTests {
 
     @Test func backKeepsFocusUntilTheFirstStep() {
         let navigation = OnboardingNavigation()
-        for _ in 0..<4 {
+        for _ in 0..<OnboardingNavigation.Screen.ready.place {
             navigation.send(.advance)
             #expect(!navigation.prefersBackFocus)
         }
@@ -142,24 +57,43 @@ struct OnboardingTests {
         navigation.send(.back)
         #expect(navigation.prefersBackFocus)
         navigation.send(.back)
+        #expect(navigation.screen == .machines)
+        navigation.send(.back)
         #expect(navigation.screen == .workspaces)
         #expect(!navigation.prefersBackFocus)
         navigation.send(.advance)
         #expect(!navigation.prefersBackFocus)
     }
 
+    @Test func returnAndTheArrowsMoveBetweenSteps() throws {
+        let navigation = OnboardingNavigation()
+        func action(_ key: TypedKey) throws -> OnboardingNavigation.Action? { navigation.action(for: try key.event()) }
+        navigation.send(.advance)
+        #expect(try action(.returnKey) == .advance)
+        #expect(try action(.arrowRight) == .advance)
+        #expect(try action(.arrowLeft) == nil)
+        #expect(try action(.space) == nil)
+        #expect(try action(.escape) == nil)
+        #expect(try action(.chord("\r", .command, keyCode: 36)) == nil)
+        navigation.send(.advance)
+        #expect(try action(.arrowLeft) == .back)
+        for _ in navigation.screen.place..<OnboardingNavigation.Screen.ready.place { navigation.send(.advance) }
+        #expect(try action(.returnKey) == .advance)
+        #expect(try action(.arrowRight) == nil)
+    }
+
     @Test func exitsOnce() {
         for screen in OnboardingNavigation.Screen.allCases {
             let navigation = OnboardingNavigation()
-            for _ in 0..<screen.rawValue { navigation.send(.advance) }
+            while navigation.screen != screen { navigation.send(.advance) }
             switch screen {
             case .welcome:
                 navigation.send(.dismiss)
                 #expect(navigation.exit == .dismissed)
-            case .connect:
+            case .ready:
                 navigation.send(.advance)
                 #expect(navigation.exit == .finished)
-            default:
+            case .workspaces, .machines, .pickers, .agents:
                 navigation.send(.skip)
                 #expect(navigation.exit == .skipped)
             }

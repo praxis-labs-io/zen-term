@@ -9,34 +9,43 @@ final class LitGlassView: NSView, ThemeReapplying {
         var end: CGPoint { CGPoint(x: 0.7, y: self == .topLeft ? 0.1 : 0.9) }
     }
 
+    enum Lighting {
+        case corner(GlowCorner)
+        // One light over several pieces of glass, placed by whoever owns it (`placeLight`).
+        case shared(LitGlassLight.Reach)
+    }
+
     private let radius: CGFloat
-    // The rim interpolates RGB as well as alpha. Light glass fades from its own hue to avoid gray sides.
-    private let shadesLightBackground: Bool
     private let glass = CAGradientLayer()
-    private let glow = CAGradientLayer()
     private let edge = CAGradientLayer()
     private let edgeShape = CAShapeLayer()
+    private let rim = CALayer()
+    private let glow = CAGradientLayer()
+    private let light: LitGlassLight?
 
-    init(
-        radius: CGFloat = ChromeMetrics.Radius.surface, glow corner: GlowCorner = .topLeft,
-        translucency: Float = 1, shadesLightBackground: Bool = false
-    ) {
+    init(radius: CGFloat = ChromeMetrics.Radius.surface, lighting: Lighting = .corner(.topLeft)) {
         self.radius = radius
-        self.shadesLightBackground = shadesLightBackground
+        if case .shared(let reach) = lighting { light = LitGlassLight(reach) } else { light = nil }
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = radius
         layer?.masksToBounds = true
-        glass.opacity = translucency
-        glow.type = .radial
-        glow.startPoint = corner.start
-        glow.endPoint = corner.end
         edgeShape.fillColor = nil
         edgeShape.strokeColor = CGColor(gray: 1, alpha: 1)
         edgeShape.lineWidth = ChromeMetrics.Border.width
-        edge.locations = [0.4, 1]
-        edge.mask = edgeShape
-        for sublayer in [glass, glow, edge] { layer?.addSublayer(sublayer) }
+        layer?.addSublayer(glass)
+        if case .corner(let corner) = lighting {
+            glow.type = .radial
+            glow.startPoint = corner.start
+            glow.endPoint = corner.end
+            edge.locations = [0.4, 1]
+            layer?.addSublayer(glow)
+        }
+        if let light { layer?.addSublayer(light.pool) }
+        rim.addSublayer(edge)
+        if let light { rim.addSublayer(light.shine) }
+        rim.mask = edgeShape
+        layer?.addSublayer(rim)
         reapplyTheme()
     }
 
@@ -46,36 +55,47 @@ final class LitGlassView: NSView, ThemeReapplying {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for sublayer in [glass, glow, edge, edgeShape] { sublayer.frame = bounds }
+        for sublayer in [glass, glow, rim, edge, edgeShape] { sublayer.frame = bounds }
         let inset = ChromeMetrics.Border.width / 2
         let line = bounds.insetBy(dx: inset, dy: inset)
         edgeShape.path = NSBezierPath(roundedRect: line, xRadius: radius, yRadius: radius).cgPath
+        if light != nil { slantFromTopRight() }
         CATransaction.commit()
+    }
+
+    // In this view's own coordinates.
+    func placeLight(at point: CGPoint) { light?.place(at: point) }
+
+    private func slantFromTopRight() {
+        guard !bounds.isEmpty else { return }
+        let (across, up) = (LitGlassLight.slant.dx, LitGlassLight.slant.dy)
+        let reach = (bounds.width * across + bounds.height * up) / 2
+        let run = CGVector(dx: across * reach / bounds.width, dy: up * reach / bounds.height)
+        for gradient in [glass, edge] {
+            gradient.startPoint = CGPoint(x: 0.5 + run.dx, y: 0.5 + run.dy)
+            gradient.endPoint = CGPoint(x: 0.5 - run.dx, y: 0.5 - run.dy)
+        }
     }
 
     func reapplyTheme() {
         let chrome = Theme.current.chrome
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let gradient = ShowcaseGradient(chrome, enabled: shadesLightBackground)
-        let light: NSColor
-        let clear: NSColor
-        if shadesLightBackground && !chrome.background.isDark {
-            let (start, end) = gradient.stops(
-                chrome.fill(alpha: ChromeTheme.border), chrome.fill(alpha: ChromeTheme.hairline))
-            glass.colors = [start.cgColor, end.cgColor]
-            light = gradient.highlight(chrome.background.nsColor)
-            clear = chrome.tint(chrome.background, alpha: 0)
-        } else {
-            clear = chrome.fill(alpha: 0)
-            glass.colors = [chrome.raised(.modal).cgColor, chrome.raised(.overlay).cgColor]
-            light = chrome.background.isDark ? chrome.fill(alpha: ChromeTheme.divider) : chrome.raised(.overlay)
+        defer { CATransaction.commit() }
+        if let light {
+            let palette = LitGlassPalette(chrome, isTile: light.reach == .tile)
+            layer?.backgroundColor = palette.fill.cgColor
+            glass.colors = palette.sheen.map(\.cgColor)
+            edge.colors = palette.edge.map(\.cgColor)
+            light.tint(palette)
+            return
         }
+        glass.colors = [chrome.raised(.modal).cgColor, chrome.raised(.overlay).cgColor]
         glow.colors = [
-            chrome.tint(chrome.accent, alpha: ChromeTheme.hairline * gradient.contrast).cgColor,
+            chrome.tint(chrome.accent, alpha: ChromeTheme.hairline).cgColor,
             chrome.tint(chrome.accent, alpha: 0).cgColor,
         ]
-        edge.colors = [clear.cgColor, light.cgColor]
-        CATransaction.commit()
+        let light = chrome.background.isDark ? chrome.fill(alpha: ChromeTheme.divider) : chrome.raised(.overlay)
+        edge.colors = [chrome.fill(alpha: 0).cgColor, light.cgColor]
     }
 }
