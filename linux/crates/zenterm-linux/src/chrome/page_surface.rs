@@ -105,6 +105,7 @@ impl PageSurface {
         message.set_wrap(true);
         message.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         message.set_justify(gtk4::Justification::Center);
+        message.set_selectable(true);
         for part in [
             badge.upcast_ref::<gtk4::Widget>(),
             title.upcast_ref(),
@@ -248,7 +249,7 @@ impl PageSurface {
     // The failure copy names the site, which would hide why ZenTerm itself did not load it.
     fn refuse(self: &Rc<Self>, address: &str, why: String) {
         self.fail(address, Some(PageFailureKind::Other), why.clone());
-        self.message.set_text(&why)
+        show_message(&self.message, &why)
     }
 
     pub fn copy(&self) {
@@ -424,13 +425,13 @@ impl PageSurface {
         failure.load.missing = Some(missing);
         let copy = page_failure_copy(&failure.load, Platform::Linux);
         self.title.set_text(&copy.title);
-        self.message.set_text(&copy.message);
+        show_message(&self.message, &copy.message);
     }
 
     fn cover(self: &Rc<Self>, failed: FailedLoad, error: String, covers_committed: bool) {
         let copy = page_failure_copy(&failed, Platform::Linux);
         self.title.set_text(&copy.title);
-        self.message.set_text(&copy.message);
+        show_message(&self.message, &copy.message);
         self.cover.set_visible(true);
         self.failure.replace(Some(Failure {
             load: failed,
@@ -579,6 +580,27 @@ fn refuse_what_a_page_may_not_open(
         decision.ignore()
     }
     refused
+}
+
+// A word no longer than this keeps to one line, so a command such as `gst-libav` stays whole; a longer one may break.
+const UNBROKEN_WORD: usize = 40;
+
+// Joiners would keep words whole too, but they would ride along when a person copies the install command.
+fn show_message(label: &gtk4::Label, text: &str) {
+    label.set_text(text);
+    let whole = gtk4::pango::AttrList::new();
+    let mut at = 0;
+    for part in text.split_inclusive(char::is_whitespace) {
+        let word = part.trim_end();
+        if word.len() <= UNBROKEN_WORD {
+            let mut keep = gtk4::pango::AttrInt::new_allow_breaks(false);
+            keep.set_start_index(at as u32);
+            keep.set_end_index((at + word.len()) as u32);
+            whole.insert(keep);
+        }
+        at += part.len();
+    }
+    label.set_attributes(Some(&whole));
 }
 
 fn is_file(uri: &str) -> bool {
