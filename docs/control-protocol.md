@@ -948,16 +948,17 @@ those verbs naming it fetch it from that Mac. It reads this machine's server alo
 without an app, unless `--socket` names one, and fails with exit 1 outside a pane.
 The session hooks `zen setup` installs print it, gated on `$HC_TERMINAL_ID`. When `pane get` has a
 `last_typed` for the pane, the first line also names that machine and how long ago, rounded down
-to whole minutes, hours or days.
+to whole minutes, hours or days. For a machine with no name it says so, and to ask which it is.
 `zen context --agent claude --hook-input` reads Claude Code's SessionStart input from stdin and remembers,
 under its `session_id`, the server id of the machine the person last typed from, or this machine's
 when nobody has. Each session has its own file under the user's cache folder, `ZenTerm/told-machines`,
-and the newest 64 stay.
+and the 64 used last stay.
 `zen context --agent claude --prompt-hook` is the UserPromptSubmit hook. It reads `terminal.get`
 for `$HC_TERMINAL_ID` straight from `$HC_TERMINAL_SOCKET`, a plain call that never starts a server,
 and prints one line when `last_typed.machine` differs from the session's record:
 ``The person now types from the machine `air`, not `desk`. Open pages and give steps for `air`.``
-It then records the new machine. It prints nothing and records it when the session has no record,
+For a machine this server has not added, it says the person types from a machine zen has no name
+for, and to ask which it is. It then records the new machine. It prints nothing and records it when the session has no record,
 and prints nothing and keeps the record when the server is too old to report `last_typed`, a relay
 names no machine, or a call fails. `server.status` and `machine.list` name the machines only on a
 change, and every call shares one 1 second deadline. It always exits 0. A `send`, `keys` or
@@ -1099,8 +1100,8 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   carries `canvas`, its tab's `size`.
   A terminal pane a person has typed into carries `last_typed`: `{"machine": "air", "seconds_ago": 41}`,
   from the server's `last_typed`. `machine` is this server's own name for its machine, or the name it
-  added the machine under. It is absent when nobody typed there, when the server is too old to say,
-  and for a machine this server has not added.
+  added the machine under, and absent for a machine this server has not added. `last_typed` is
+  absent when nobody typed there and when the server is too old to say.
 - `zen pane read` sends `terminal.read`: the rows the server's screen shows, or with `--lines`
   the last that many lines of the screen and the history above it. When `how` says a full-screen
   program is showing, only rows with text count, and the blank rows between them still print.

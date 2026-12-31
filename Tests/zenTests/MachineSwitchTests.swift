@@ -110,13 +110,37 @@ final class MachineSwitchTests: XCTestCase {
         XCTAssertNotNil(line(server), "the next prompt names the switch the failed one missed")
     }
 
-    func test_aMachineThisServerHasNotAddedSwitchesQuietly() {
+    func test_aMachineThisServerHasNotAddedIsASwitchToAMachineWithNoName() {
         let server = FakeServer()
         ToldMachines(folder: folder).remember("desk-core", told: "s1")
         server.typed = "far-core"
 
-        XCTAssertNil(line(server))
+        XCTAssertEqual(
+            line(server),
+            "The person now types from a machine zen has no name for, not `desk`. "
+                + "Ask which machine it is before you open a page or give steps.")
         XCTAssertEqual(ToldMachines(folder: folder).machine(told: "s1"), "far-core")
+        server.typed = "desk-core"
+        XCTAssertEqual(
+            line(server), "The person now types from the machine `desk`. Open pages and give steps for `desk`.")
+    }
+
+    func test_aSessionThatStaysOnOneMachineOutlivesNewerSessions() throws {
+        let told = ToldMachines(folder: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for index in 0..<ToldMachines.kept {
+            let old = Date(timeIntervalSinceNow: TimeInterval(index - 1000))
+            XCTAssertTrue(
+                FileManager.default.createFile(
+                    atPath: folder.appendingPathComponent("s\(index)").path, contents: Data("desk-core".utf8),
+                    attributes: [.modificationDate: old]))
+        }
+
+        XCTAssertEqual(told.machine(told: "s0"), "desk-core")
+        told.remember("desk-core", told: "newest")
+
+        XCTAssertEqual(told.machine(told: "s0"), "desk-core")
+        XCTAssertNil(told.machine(told: "s1"))
     }
 
     func test_aSessionIdThatCouldNameAnotherPathIsRefused() {
@@ -184,7 +208,7 @@ final class MachineSwitchTests: XCTestCase {
         XCTAssertEqual(
             panes.lastTyped(try typed("air-core"), now: now), LastTyped(machine: "air", secondsAgo: 41))
         XCTAssertEqual(panes.lastTyped(try typed("desk-core"), now: now)?.machine, "desk")
-        XCTAssertNil(panes.lastTyped(try typed("far-core"), now: now))
+        XCTAssertEqual(panes.lastTyped(try typed("far-core"), now: now), LastTyped(machine: nil, secondsAgo: 41))
         XCTAssertNil(panes.lastTyped(try typed(nil), now: now))
         XCTAssertNil(panes.lastTyped(try ServerTerminal.fixture(["address": "t7"]), now: now))
     }
@@ -196,6 +220,17 @@ final class MachineSwitchTests: XCTestCase {
         XCTAssertTrue(
             String(decoding: try ControlWire.line(pane), as: UTF8.self)
                 .contains(#""last_typed":{"machine":"air","seconds_ago":41}"#))
+    }
+
+    func test_theContextSaysWhenThePersonsMachineHasNoName() {
+        let pane = ListResult.Pane(token: 31, address: "t7", drawer: nil, title: "", cwd: nil, busy: false, agent: nil)
+            .carrying(lastTyped: LastTyped(machine: nil, secondsAgo: 125))
+        let context = AgentContext(pane: pane, machine: "desk") { _ in true }
+
+        XCTAssertTrue(
+            context.text(for: .claude).contains(
+                "controls it. The person last typed into this pane 2 minutes ago, from a machine zen has no name "
+                    + "for. Ask which machine it is before you open a page or give steps.\n"))
     }
 
     func test_theContextNamesThePersonsMachine() {

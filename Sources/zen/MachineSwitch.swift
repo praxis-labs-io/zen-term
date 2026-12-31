@@ -10,6 +10,8 @@ struct MachineSwitch {
     let call: Call
     let told: ToldMachines
 
+    static let unnamed = "a machine zen has no name for"
+
     // Nil when nothing changed, when no machine is known, and when the server is too old, slow or gone. A call that
     // fails leaves the record as it was, so the next prompt names the switch.
     func line(terminal: String, session: String) -> String? {
@@ -24,12 +26,17 @@ struct MachineSwitch {
         }
         guard let layout = try? layout() else { return nil }
         told.remember(typed, told: session)
-        guard let now = layout.live.machineName(ofServer: typed, here: layout.here) else { return nil }
-        return Self.text(now: now, before: layout.live.machineName(ofServer: before, here: layout.here))
+        return Self.text(
+            now: layout.live.machineName(ofServer: typed, here: layout.here),
+            before: layout.live.machineName(ofServer: before, here: layout.here))
     }
 
-    static func text(now: String, before: String?) -> String {
+    static func text(now: String?, before: String?) -> String {
         let was = before.map { ", not `\(AgentContext.quotable($0))`" } ?? ""
+        guard let now else {
+            return
+                "The person now types from \(unnamed)\(was). Ask which machine it is before you open a page or give steps."
+        }
         let machine = AgentContext.quotable(now)
         return "The person now types from the machine `\(machine)`\(was). Open pages and give steps for `\(machine)`."
     }

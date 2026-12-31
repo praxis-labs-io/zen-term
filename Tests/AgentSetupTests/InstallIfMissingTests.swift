@@ -62,7 +62,8 @@ final class InstallIfMissingTests: XCTestCase {
         XCTAssertEqual(try setup.installIfMissing(), .current)
         XCTAssertFalse(FileManager.default.fileExists(atPath: stamp.path))
         XCTAssertEqual(try setup.installIfMissing(resuming: true), .current)
-        XCTAssertEqual(try String(contentsOf: stamp, encoding: .utf8), "20 \(files.version)\n")
+        let olderBuildsOwn = BundledAgentFiles.version(of: Array(files.contents.prefix(2)))
+        XCTAssertEqual(try String(contentsOf: stamp, encoding: .utf8), "20 \(olderBuildsOwn)\n")
     }
 
     func test_leavesAnEditedFileInAnUnfinishedInstall() throws {

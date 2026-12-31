@@ -66,6 +66,14 @@ test('hook passes zen the hook input, which names the session', () => {
   assert.equal(JSON.parse(readFileSync(env.stdinFile, 'utf8')).session_id, 's1');
 });
 
+test('hook falls back to a zen older than --hook-input, still passing it the hook input', () => {
+  const env = { ...stubZen('This session runs in ZenTerm pane t7.', 'context --agent claude'), HC_TERMINAL_ID: 't7' };
+  const { status, stdout } = runHook(env);
+  assert.equal(status, 0);
+  assert.equal(stdout, 'This session runs in ZenTerm pane t7.\n');
+  assert.equal(JSON.parse(readFileSync(env.stdinFile, 'utf8')).session_id, 's1');
+});
+
 const promptArgs = 'context --agent claude --prompt-hook';
 
 test('prompt hook prints the line zen gives', () => {

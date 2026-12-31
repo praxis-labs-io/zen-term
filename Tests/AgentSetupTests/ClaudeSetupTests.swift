@@ -108,6 +108,29 @@ final class ClaudeSetupTests: XCTestCase {
         XCTAssertEqual(try newer.state(), .current)
     }
 
+    func test_aPromptHookAnUpdateCopiedBeforeItsEntryFailedReadsAsOutdated() throws {
+        _ = try setup.install()
+        let script = try Data(contentsOf: promptURL)
+        try removePromptHook()
+        try script.write(to: promptURL)
+
+        XCTAssertEqual(try setup.state(), .outdated)
+        XCTAssertEqual(try setup.install(), ["Added the UserPromptSubmit entry in \(settingsURL.path)"])
+        XCTAssertEqual(try setup.state(), .current)
+    }
+
+    func test_aRemovedSessionHookBesideThePromptHookReadsAsEdited() throws {
+        _ = try setup.install()
+        try FileManager.default.removeItem(at: hookURL)
+        var settings = try settings()
+        var hooks = try XCTUnwrap(settings["hooks"] as? [String: Any])
+        hooks["SessionStart"] = nil
+        settings["hooks"] = hooks
+        try Data(JSONSerialization.data(withJSONObject: settings)).write(to: settingsURL)
+
+        XCTAssertEqual(try setup.state(), .edited)
+    }
+
     func test_aRemovedPromptHookWhoseEntryStaysReadsAsEdited() throws {
         _ = try setup.install()
         try FileManager.default.removeItem(at: promptURL)

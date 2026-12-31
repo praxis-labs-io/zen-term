@@ -69,11 +69,9 @@ struct ServerPanes {
 
     // Nil when nobody has typed into it, or from a machine this server has not added.
     func lastTyped(_ terminal: ServerTerminal, now: Date) -> LastTyped? {
-        guard let typed = terminal.lastTyped, let id = typed.machine,
-            let machine = live.machineName(ofServer: id, here: here)
-        else { return nil }
+        guard let typed = terminal.lastTyped, let id = typed.machine else { return nil }
         let elapsed = max(0, Int64(now.timeIntervalSince1970 * 1000) - typed.ms)
-        return LastTyped(machine: machine, secondsAgo: Int(elapsed / 1000))
+        return LastTyped(machine: live.machineName(ofServer: id, here: here), secondsAgo: Int(elapsed / 1000))
     }
 
     // A pane the app reopened elsewhere keeps the label of a workspace that is gone, so the app's view goes first.

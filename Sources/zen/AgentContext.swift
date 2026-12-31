@@ -29,7 +29,7 @@ struct AgentContext: Equatable {
     init(pane: ListResult.Pane, machine: String?, parentAddressResolves: (String) -> Bool) {
         self.pane = pane.argument
         self.machine = machine.map(Self.quotable)
-        typed = pane.lastTyped.map { LastTyped(machine: Self.quotable($0.machine), secondsAgo: $0.secondsAgo) }
+        typed = pane.lastTyped.map { LastTyped(machine: $0.machine.map(Self.quotable), secondsAgo: $0.secondsAgo) }
         let address = pane.parentAddress.flatMap { address in
             pane.parent == nil || parentAddressResolves(address) ? address : nil
         }
@@ -115,7 +115,11 @@ struct AgentContext: Equatable {
     private var typedLine: String {
         guard let typed else { return "" }
         let ago = Self.ago(typed.secondsAgo)
-        return " The person last typed into this pane from the machine `\(typed.machine)`, \(ago)."
+        guard let machine = typed.machine else {
+            return " The person last typed into this pane \(ago), from \(MachineSwitch.unnamed)."
+                + " Ask which machine it is before you open a page or give steps."
+        }
+        return " The person last typed into this pane from the machine `\(machine)`, \(ago)."
     }
 
     static func ago(_ seconds: Int) -> String {

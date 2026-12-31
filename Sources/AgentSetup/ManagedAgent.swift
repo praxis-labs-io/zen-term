@@ -52,6 +52,8 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
         var resourceFolder: String?
         // The Claude Code event settings.json runs it for, with the seconds the agent waits on it.
         var hook: (event: String, timeout: Int)?
+        // Builds before the prompt hook check the stamp's version over the files they own, so it covers only those.
+        var stamped = true
     }
 
     var ownedFiles: [OwnedFile] {
@@ -62,7 +64,9 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
             return [
                 skill,
                 OwnedFile(path: "hooks/zenterm-context.sh", label: "the session hook", hook: ("SessionStart", 5)),
-                OwnedFile(path: "hooks/zenterm-prompt.sh", label: "the prompt hook", hook: ("UserPromptSubmit", 2)),
+                OwnedFile(
+                    path: "hooks/zenterm-prompt.sh", label: "the prompt hook", hook: ("UserPromptSubmit", 2),
+                    stamped: false),
             ]
         case .pi: return [OwnedFile(path: "extensions/zenterm.js", label: "the Pi extension")]
         case .agy:

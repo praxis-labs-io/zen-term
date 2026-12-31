@@ -16,8 +16,10 @@ struct ToldMachines {
         self.folder = folder
     }
 
+    // Reading a record marks it used, so pruning keeps a session that stays on one machine.
     func machine(told session: String) -> String? {
         guard let file = file(for: session), let data = try? Data(contentsOf: file) else { return nil }
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
         let machine = String(decoding: data, as: UTF8.self)
         return machine.isEmpty ? nil : machine
     }
