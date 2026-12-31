@@ -167,6 +167,24 @@ pub fn accent_slot(value: &str) -> Option<AccentSlot> {
     AccentSlot::parse(value)
 }
 
+/// Whether the app's menus and pages are held light or follow the system's light or dark.
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThemeAppearance {
+    Light,
+    System,
+}
+
+/// A theme whose background `#rrggbb` reads as light holds menus and pages light, so a dark system never greys it. A dark
+/// theme, or a background that is no color, follows the system.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn theme_appearance(background: &str) -> ThemeAppearance {
+    match Rgb::from_hex(background) {
+        Some(color) if !color.is_dark() => ThemeAppearance::Light,
+        _ => ThemeAppearance::System,
+    }
+}
+
 /// The colors a Ghostty theme file sets.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TerminalTheme {
@@ -963,6 +981,17 @@ mod tests {
                 "{name} drifted from the app's theme file"
             );
         }
+    }
+
+    #[test]
+    fn a_light_theme_holds_menus_and_pages_light_and_a_dark_one_follows_the_system() {
+        let paper = TerminalTheme::zen_paper().background.hex();
+        let ink = TerminalTheme::zen_ink().background.hex();
+        assert_eq!(theme_appearance(&paper), ThemeAppearance::Light);
+        assert_eq!(theme_appearance(&ink), ThemeAppearance::System);
+        assert_eq!(theme_appearance("#7f7f7f"), ThemeAppearance::System);
+        assert_eq!(theme_appearance("#808080"), ThemeAppearance::Light);
+        assert_eq!(theme_appearance("not a color"), ThemeAppearance::System);
     }
 
     #[test]

@@ -1,8 +1,11 @@
 use super::{brand::Brand, chip};
-use gtk4::gdk;
+use gtk4::{gdk, glib, prelude::*};
 use zenterm_core::{
     config::{GeneralConfig, ReduceMotion},
-    theme::{ChromeTheme, FillLevel, InkLevel, Rgb, ShadowTier, StructuralFill},
+    theme::{
+        ChromeTheme, FillLevel, InkLevel, Rgb, ShadowTier, StructuralFill, ThemeAppearance,
+        theme_appearance,
+    },
     tokens::{
         Border, Height, Icon, IconBadgeSize, Radius, SECTION_LABEL, Spacing, TypeRole, Weight,
         motion::Motion,
@@ -13,6 +16,8 @@ use zenterm_core::{
 pub(super) const DOT: i32 = 6;
 // GTK asks the compositor for blur only under a backdrop-filter blur; the compositor's own settings decide its strength.
 const WINDOW_BLUR: i32 = 20;
+// GTK 4.20 added this setting, so it is set by name: an older GTK has none, and pages there follow the desktop.
+const COLOR_SCHEME: &str = "gtk-interface-color-scheme";
 
 /// An icon button's hit area and glyph, as the Mac's `IconButton` callers size them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,10 +85,31 @@ impl Style {
     pub fn apply(&self, theme: &ChromeTheme, config: &GeneralConfig) {
         self.provider
             .load_from_string(&stylesheet(theme, config, &self.scope));
+        hold_appearance(theme);
     }
 
     pub fn uninstall(&self, display: &gdk::Display) {
         gtk4::style_context_remove_provider_for_display(display, &self.provider);
+    }
+}
+
+// The light or dark a page's `prefers-color-scheme` reads, as the Mac sets `NSApp.appearance`.
+fn hold_appearance(theme: &ChromeTheme) {
+    let Some(settings) = gtk4::Settings::default() else {
+        return;
+    };
+    let Some(spec) = settings.find_property(COLOR_SCHEME) else {
+        return;
+    };
+    match theme_appearance(&theme.background.hex()) {
+        ThemeAppearance::System => settings.reset_property(COLOR_SCHEME),
+        ThemeAppearance::Light => {
+            let light = glib::EnumClass::with_type(spec.value_type())
+                .and_then(|schemes| schemes.to_value_by_nick("light"));
+            if let Some(light) = light {
+                settings.set_property_from_value(COLOR_SCHEME, &light)
+            }
+        }
     }
 }
 
