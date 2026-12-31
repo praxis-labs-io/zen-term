@@ -45,7 +45,7 @@ struct PageFoldersTests {
 
     private func folders(_ server: Server) -> PageFolders {
         let folders = PageFolders()
-        folders.serveAgainDelays = [.zero]
+        folders.serveAgainDelay = { _ in .zero }
         folders.serveFolder = { folder in
             server.served.append(folder)
             let name = "\(folder.machine ?? "here")/\(folder.path.lastPathComponent)"
@@ -168,7 +168,7 @@ struct PageFoldersTests {
 
     @Test func anotherRefusalIsNotAskedForAgain() async {
         let folders = PageFolders()
-        folders.serveAgainDelays = [.zero]
+        folders.serveAgainDelay = { _ in .zero }
         var asked = 0
         folders.serveFolder = { _ in
             asked += 1

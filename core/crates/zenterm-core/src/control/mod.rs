@@ -1,3 +1,6 @@
+mod page_place;
+#[cfg(test)]
+mod page_place_tests;
 mod page_reach;
 mod request;
 mod response;
@@ -7,6 +10,10 @@ mod wire;
 #[cfg(test)]
 mod tests;
 
+pub use page_place::{
+    PageContainer, PagePlaceRefusal, PageReplacementFacts, page_open_args_refusal,
+    page_open_refusal, page_replacement_refusal,
+};
 pub use page_reach::{PAGE_COMMANDS, page_reach_refusal};
 pub use request::{
     ControlAddress, ControlArgs, ControlCaller, ControlCommand, ControlRequest,

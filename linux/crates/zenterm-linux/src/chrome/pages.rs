@@ -8,7 +8,7 @@ use super::{
 use gtk4::glib;
 use std::{
     cell::RefCell,
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     rc::{Rc, Weak},
     sync::mpsc::Sender,
 };
@@ -16,6 +16,7 @@ use zenterm_core::{
     commands::CommandId as C,
     keymap::KeyAction as Action,
     layout::{self, Pane, Record, Terminal},
+    pages::page_theme_variables,
     panes::{Direction, PaneFloor, SplitAxis},
 };
 
@@ -104,7 +105,11 @@ fn axis(side: Direction) -> SplitAxis {
 /// Makes pane `id`'s page and loads the address its layout holds. A blank one waits for an address.
 pub fn mount(ui: &Rc<Window>, id: i64, terminal: &Terminal) -> Rc<PageSurface> {
     let stored = terminal.page.as_ref();
-    let page = PageSurface::new(stored.and_then(|page| page.agent_id.clone()));
+    let page = PageSurface::new(
+        stored.and_then(|page| page.agent_id.clone()),
+        ui.host.page_folders(),
+    );
+    page.restyle(theme_of(&ui.shell.borrow()));
     SHOWN.with_borrow_mut(|shown| {
         shown.retain(|_, page| page.strong_count() > 0);
         shown.insert(id, Rc::downgrade(&page))
@@ -136,6 +141,25 @@ pub fn mount(ui: &Rc<Window>, id: i64, terminal: &Terminal) -> Rc<PageSurface> {
         page.when_settled(move |load| _ = done.send(load))
     }
     page
+}
+
+/// The `--zen-*` variables a served page takes from the window's theme and the terminal's font.
+pub fn theme_of(shell: &Shell) -> BTreeMap<String, String> {
+    page_theme_variables(
+        &shell.theme,
+        &shell.config.font_name,
+        shell.config.font_size,
+    )
+}
+
+/// Gives every page the window's theme, as after the config or the terminal's theme changed.
+pub fn restyle(shell: &Shell) {
+    let theme = theme_of(shell);
+    let pages: Vec<_> =
+        SHOWN.with_borrow(|shown| shown.values().filter_map(Weak::upgrade).collect());
+    for page in pages {
+        page.restyle(theme.clone())
+    }
 }
 
 // The token a pane already holds wins over the one its page saved, which `claim_unshown` may have found taken.

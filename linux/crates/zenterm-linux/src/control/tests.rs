@@ -1269,14 +1269,144 @@ fn a_helper_whose_leaf_has_no_record_moves_to_its_agents_float_by_its_servers_pa
 }
 
 fn page_open(rig: &Rig, caller: Option<i64>, args: Value, token: i64) -> Result<i64, ControlError> {
+    page_open_ending(rig, caller, args, token).map(|(pane, _)| pane)
+}
+
+// The pane the page opened in, and the terminals it ended to take a drawer's or Scratch's place.
+fn page_open_ending(
+    rig: &Rig,
+    caller: Option<i64>,
+    args: Value,
+    token: i64,
+) -> Result<(i64, Vec<String>), ControlError> {
     let mut line = json!({"v": 1, "id": 1, "cmd": "page.open", "args": args});
     if let Some(pane) = caller {
         line["caller"] = json!({"pane": pane, "cwd": "/work"});
     }
     let req = zenterm_core::control::ControlRequest::decode(line.to_string().as_bytes()).unwrap();
+    let facts: super::ops::Terminals = rig
+        .server
+        .terminals
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(super::scene::Facts::read)
+        .collect();
     rig.handler.main.call(Box::new(move |sc| {
-        super::pages::open(sc, &req, &HashMap::new(), token).map(|(pane, _)| pane)
+        super::pages::open(sc, &req, &facts, token).map(|(pane, _, kill)| (pane, kill))
     }))?
+}
+
+// A rig whose server named its core, so a page a pane opens has a store of its own.
+fn served_rig() -> Rig {
+    let rig = Rig::new();
+    rig.world.lock().unwrap().shell.core = Some("core-1".into());
+    rig
+}
+
+fn right_drawer(rig: &Rig) -> Option<zenterm_core::layout::Terminal> {
+    let world = rig.world.lock().unwrap();
+    let page = world.shell.page();
+    page.panels[1].map(|id| page.terminals[&id].clone())
+}
+
+#[test]
+fn a_page_opens_in_an_empty_drawer_and_shows_it_without_taking_the_keyboard() {
+    let rig = served_rig();
+    let focus = rig.world.lock().unwrap().shell.page().focus;
+    let args = json!({"address": "https://example.com/a", "drawer": "right"});
+    assert_eq!(page_open(&rig, Some(1), args, 40), Ok(40));
+    let held = right_drawer(&rig).unwrap();
+    assert_eq!(held.page.unwrap().url, "https://example.com/a");
+    let world = rig.world.lock().unwrap();
+    assert!(world.shell.page().shown[1]);
+    assert_eq!(world.shell.page().focus, focus);
+}
+
+#[test]
+fn a_page_takes_an_idle_shells_drawer_and_ends_its_terminal() {
+    let mut rig = served_rig();
+    rig.ok("pane.drawer", json!({"edge": "right"}));
+    let args = json!({"address": "https://example.com/a", "drawer": "right"});
+    let (pane, ended) = page_open_ending(&rig, Some(1), args, 40).unwrap();
+    assert_eq!(pane, 40);
+    assert_eq!(ended, ["t101"]);
+    assert!(right_drawer(&rig).unwrap().page.is_some());
+}
+
+#[test]
+fn a_page_takes_a_drawer_whose_program_runs_only_with_force() {
+    let mut rig = served_rig();
+    rig.ok("pane.drawer", json!({"edge": "right"}));
+    rig.server.terminals.lock().unwrap()[1]["foreground"] =
+        json!({"pid": 9, "name": "htop", "shell": false});
+    let args = json!({"address": "https://example.com/a", "drawer": "right"});
+    let refused = page_open(&rig, Some(1), args.clone(), 40).unwrap_err();
+    assert_eq!(
+        refused.code,
+        zenterm_core::control::ControlErrorCode::Refused
+    );
+    assert_eq!(refused.message, "Closing the right drawer would stop htop.");
+    assert!(right_drawer(&rig).unwrap().page.is_none());
+    let mut forced = args;
+    forced["force"] = json!(true);
+    assert_eq!(page_open(&rig, Some(1), forced, 41), Ok(41));
+    assert!(right_drawer(&rig).unwrap().page.is_some());
+}
+
+#[test]
+fn a_page_never_ends_the_pane_that_asked_for_it() {
+    let mut rig = served_rig();
+    let opened = rig.ok("pane.drawer", json!({"edge": "right"}));
+    let drawer = opened["pane"].as_i64().unwrap();
+    let args = json!({"address": "https://example.com/a", "drawer": "right"});
+    let refused = page_open(&rig, Some(drawer), args, 40).unwrap_err();
+    assert_eq!(
+        refused.message,
+        "This pane is the right drawer, so a page there would end it. Open the page in the other drawer."
+    );
+}
+
+#[test]
+fn a_page_from_outside_a_pane_names_the_tab_whose_drawer_it_takes() {
+    let mut rig = served_rig();
+    rig.ok("pane.drawer", json!({"edge": "bottom"}));
+    let args = json!({"address": "https://example.com/a", "drawer": "bottom"});
+    let refused = page_open(&rig, None, args, 40).unwrap_err();
+    assert_eq!(
+        refused.code,
+        zenterm_core::control::ControlErrorCode::BadRequest
+    );
+    assert!(
+        refused
+            .message
+            .contains("Name a pane of the tab with --pane")
+    );
+}
+
+#[test]
+fn a_page_from_the_same_store_loads_in_the_drawer_page_it_finds() {
+    let rig = served_rig();
+    let first = json!({"address": "https://example.com/a", "drawer": "right"});
+    assert_eq!(page_open(&rig, Some(1), first, 40), Ok(40));
+    let second = json!({"address": "https://example.com/b", "drawer": "right"});
+    assert_eq!(page_open(&rig, Some(1), second, 41), Ok(40));
+    assert_eq!(
+        right_drawer(&rig).unwrap().page.unwrap().url,
+        "https://example.com/b"
+    );
+}
+
+#[test]
+fn a_page_opens_in_scratch_without_showing_it() {
+    let rig = served_rig();
+    let args = json!({"address": "https://example.com/a", "scratch": true});
+    assert_eq!(page_open(&rig, Some(1), args, 40), Ok(40));
+    let world = rig.world.lock().unwrap();
+    let page = world.shell.page();
+    let held = page.panels[2].unwrap();
+    assert!(page.terminals[&held].page.is_some());
+    assert_eq!(page.floating, None);
 }
 
 fn page_with(rig: &Rig, token: i64) -> zenterm_core::layout::Terminal {
@@ -1288,8 +1418,7 @@ fn page_with(rig: &Rig, token: i64) -> zenterm_core::layout::Terminal {
 
 #[test]
 fn a_page_a_pane_opens_keeps_its_own_store_and_names_its_opener() {
-    let rig = Rig::new();
-    rig.world.lock().unwrap().shell.core = Some("core-1".into());
+    let rig = served_rig();
     let args = json!({"address": "https://example.com/a", "dir": "right"});
     assert_eq!(page_open(&rig, Some(1), args, 40), Ok(40));
     let opened = page_with(&rig, 40);
@@ -1308,7 +1437,7 @@ fn a_page_a_pane_opens_keeps_its_own_store_and_names_its_opener() {
 
 #[test]
 fn a_page_with_no_calling_pane_shares_the_person_store_in_a_new_tab() {
-    let rig = Rig::new();
+    let rig = served_rig();
     assert_eq!(
         page_open(&rig, None, json!({"address": "http://localhost:3000"}), 40),
         Ok(40)
@@ -1332,6 +1461,17 @@ fn a_page_open_refuses_an_address_that_names_no_page_and_a_place_linux_lacks() {
         json!({"address": "example.com", "float": true}),
     );
     assert_eq!(float["code"], "refused");
+    let sized = rig.refused(
+        "page.open",
+        json!({"address": "example.com", "drawer": "right", "dir": "right"}),
+    );
+    assert_eq!(sized["code"], "bad_request");
+    assert!(
+        sized["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("page.open takes drawer without dir")
+    );
     let unread = page_open(&rig, None, json!({"address": "http://"}), 40).unwrap_err();
     assert_eq!(
         unread.code,

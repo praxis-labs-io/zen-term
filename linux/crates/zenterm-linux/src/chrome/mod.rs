@@ -14,8 +14,12 @@ mod machine_menu;
 pub mod names;
 mod notify;
 pub mod offline_gate;
+pub mod page_folders;
+#[cfg(test)]
+mod page_folders_tests;
 mod page_header;
 mod page_header_layout;
+mod page_served;
 mod page_store;
 pub mod page_surface;
 pub mod pages;

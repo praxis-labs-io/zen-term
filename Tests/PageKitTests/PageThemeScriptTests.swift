@@ -1,6 +1,7 @@
 import JavaScriptCore
 import Testing
 import WebKit
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import PageKit
@@ -29,10 +30,10 @@ struct PageThemeScriptTests {
 
     private let context = JSContext()!
 
-    private func start(base: String? = "BASE", when condition: String = "true", before setup: String = "") {
+    private func start(base: String? = "BASE", when: PageThemeWhen = .always, before setup: String = "") {
         run(Self.document)
         run(setup)
-        run(PageThemeScript.userScript(theme: ["--zen-a": "1"], base: base, when: condition).source)
+        run(PageThemeScript.userScript(theme: ["--zen-a": "1"], base: base, when: when).source)
     }
 
     @discardableResult
@@ -80,11 +81,11 @@ struct PageThemeScriptTests {
     }
 
     @Test func aMarkdownPathTakesTheThemeOnlyWhenItHoldsText() {
-        start(when: PageMarkdown.rendersDocument)
+        start(when: .rendersMarkdown)
         #expect(adopted == "")
 
         run("document.contentType = 'text/plain';")
-        run(PageThemeScript.userScript(theme: ["--zen-a": "1"], base: nil, when: PageMarkdown.rendersDocument).source)
+        run(PageThemeScript.userScript(theme: ["--zen-a": "1"], base: nil, when: .rendersMarkdown).source)
 
         #expect(adopted == ":root { --zen-a: 1; }")
     }

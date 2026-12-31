@@ -121,13 +121,6 @@ enum ChromeMetrics {
         static let settingsHeight: CGFloat = 440
     }
 
-    enum Reading {
-        static let column: CGFloat = 700
-        static let diagram: CGFloat = 1040
-        static let sectionGap: CGFloat = 40
-        static let cell: CGFloat = 160
-    }
-
     enum Radius {
         static let inline: CGFloat = 4
         static let control: CGFloat = 8

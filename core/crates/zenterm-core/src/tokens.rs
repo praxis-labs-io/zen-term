@@ -260,6 +260,21 @@ impl TypeRole {
 /// A section heading or field caption: caption size at medium weight.
 pub const SECTION_LABEL: (TypeRole, Weight) = (TypeRole::Caption, Weight::Medium);
 
+/// A rendered Markdown page's type and measures, which only a page's stylesheet reads.
+pub struct Reading;
+
+impl Reading {
+    pub const HEADING: i32 = 30;
+    pub const SUBHEADING: i32 = 17;
+    pub const TABLE: i32 = 14;
+    /// Letter spacing, in em.
+    pub const TRACKING: f64 = -0.02;
+    pub const COLUMN: i32 = 700;
+    pub const DIAGRAM: i32 = 1040;
+    pub const SECTION_GAP: i32 = 40;
+    pub const CELL: i32 = 160;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

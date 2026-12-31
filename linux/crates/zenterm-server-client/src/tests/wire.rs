@@ -3,8 +3,8 @@ use super::fake::{
 };
 use crate::frame::{Frame, Kind, MAX_PAYLOAD};
 use crate::{
-    AttachmentEvent, Document, Ending, RunRequest, ServerClient, ServerError, ServerEvent,
-    SizeOwner, Stop, TerminalAttachment, ViewerDisplay,
+    AttachmentEvent, Document, Ending, FolderStamp, RunRequest, ServerClient, ServerError,
+    ServerEvent, SizeOwner, Stop, TerminalAttachment, ViewerDisplay,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -230,6 +230,45 @@ fn calls_carry_their_params_and_decode_their_results() {
             removed: false
         })
     );
+
+    let served = serving(
+        || client.serve_folder("/srv/site"),
+        || {
+            let (id, params) = fake.request("folder.serve");
+            assert_eq!(params, json!({"folder": "/srv/site"}));
+            fake.reply(id, json!({"url": "http://127.0.0.1:4000/tok/"}));
+        },
+    );
+    assert_eq!(served.as_deref(), Ok("http://127.0.0.1:4000/tok/"));
+
+    let watched = serving(
+        || client.watch_folder("/srv/site", Some("s1"), Duration::from_secs(30)),
+        || {
+            let (id, params) = fake.request("folder.watch");
+            assert_eq!(
+                params,
+                json!({"folder": "/srv/site", "since": "s1", "timeout": 30.0})
+            );
+            fake.reply(id, json!({"stamp": "s2", "changed": true}));
+        },
+    );
+    assert_eq!(
+        watched,
+        Ok(FolderStamp {
+            stamp: "s2".into(),
+            changed: true
+        })
+    );
+
+    let stopped = serving(
+        || client.stop_serving("/srv/site"),
+        || {
+            let (id, params) = fake.request("folder.stop");
+            assert_eq!(params, json!({"folder": "/srv/site"}));
+            fake.reply(id, json!({}));
+        },
+    );
+    assert_eq!(stopped, Ok(()));
 
     let registered = serving(
         || client.register_app("/run/zen.sock"),

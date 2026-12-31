@@ -1,4 +1,5 @@
 import WebKit
+import ZenTermCore
 
 /// Numbers and colors a text file a page shows, in a content world of its own so the page's scripts never see it. The
 /// host supplies the highlighter, the renderer and its stylesheet, which reads the theme's `--zen-*` variables.
@@ -22,10 +23,7 @@ public struct PageCode: Sendable {
     }
 
     // Whether the file at `url` may be sent as text, so a page of HTML, Markdown or a table carries no second renderer.
-    static func mayShow(_ url: URL) -> Bool {
-        !url.hasDirectoryPath && !["html", "htm"].contains(url.pathExtension.lowercased()) && !PageMarkdown.names(url)
-            && !PageTable.names(url)
-    }
+    static func mayShow(_ url: URL) -> Bool { pageMayShowCode(path: url.path(percentEncoded: false)) }
 
     static let world = WKContentWorld.world(name: "code")
 
@@ -46,6 +44,7 @@ public struct PageCode: Sendable {
         ]
         let json = (try? JSONSerialization.data(withJSONObject: setup)).flatMap { String(data: $0, encoding: .utf8) }
         let source = """
+            \(PageThemeScript.documents)
             if (\(Self.showsCode)) {
             globalThis.\(Self.marker) = \(json ?? "null");
             globalThis.Prism = { manual: true, disableWorkerMessageHandler: true };

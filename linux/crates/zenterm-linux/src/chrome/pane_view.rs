@@ -47,6 +47,10 @@ pub trait PaneHost {
     fn dock(&self, _id: i64) -> bool {
         false
     }
+    /// What serves the folders of the files pages show, none for a host with no server.
+    fn page_folders(&self) -> Option<Rc<super::page_folders::PageFolders>> {
+        None
+    }
     /// The pane token a page pane takes: `wanted` unless a pane in `held` has it, else a new one.
     fn claim_page_token(&self, wanted: Option<i64>, held: Vec<i64>) -> i64 {
         wanted

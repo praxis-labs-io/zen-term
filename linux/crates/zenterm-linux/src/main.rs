@@ -4,6 +4,7 @@ mod control;
 mod design_lint;
 #[cfg(test)]
 mod icon_outline;
+mod instance_lock;
 mod live;
 mod live_host;
 mod machine_appearance;

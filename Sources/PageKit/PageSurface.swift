@@ -435,10 +435,12 @@ public final class PageSurface: NSObject, ServedPage {
 
     /// Reloads the page when it shows a file in `folder`, as `reload()` does.
     public func servedFolderChanged(_ folder: URL) {
-        guard !hasEnded, !servedFolderSet.isServing, !tunnelLoads.isOpening, !coversCommittedPage,
-            let base = servedFolders[folder], let local = readyWebView?.url,
-            (tunnel?.remote(local) ?? local).absoluteString.hasPrefix(base.absoluteString)
-        else { return }
+        let shown = readyWebView?.url.map { tunnel?.remote($0) ?? $0 }
+        let facts = FolderChangeFacts(
+            ended: hasEnded, serving: servedFolderSet.isServing, opening: tunnelLoads.isOpening,
+            coversCommitted: coversCommittedPage, base: servedFolders[folder]?.absoluteString,
+            shown: shown?.absoluteString)
+        guard reloadsOnFolderChange(facts: facts) else { return }
         reloadShown()
     }
 

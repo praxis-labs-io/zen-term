@@ -62,6 +62,13 @@ pub struct RunRequest {
     pub on: Option<String>,
 }
 
+/// A served folder's stamp, as `folder.watch` answers it.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct FolderStamp {
+    pub stamp: String,
+    pub changed: bool,
+}
+
 /// A terminal zen-server runs, as `terminal.get` reports it.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct Terminal {
@@ -568,6 +575,37 @@ impl ServerClient {
         let reply = self.call("doc.set", params)?;
         let version = reply["version"].as_u64();
         version.ok_or_else(|| ServerError::MalformedReply(format!("doc.set: {reply}")))
+    }
+
+    /// The address that serves `folder`, an absolute folder on this server's machine, over http on 127.0.0.1, ending
+    /// in `/`. Serving a folder already served answers its address again.
+    pub fn serve_folder(&self, folder: &str) -> Result<String, ServerError> {
+        let reply = self.call("folder.serve", json!({"folder": folder}))?;
+        let url = reply["url"].as_str();
+        url.map(str::to_string)
+            .ok_or_else(|| ServerError::MalformedReply(format!("folder.serve: {reply}")))
+    }
+
+    /// Waits up to `timeout` for the files of a served `folder` to change from `since`, and answers the folder's stamp
+    /// and whether it changed. With no `since` it answers the stamp at once. Refused with kind `not_found` once the
+    /// folder is no longer served.
+    pub fn watch_folder(
+        &self,
+        folder: &str,
+        since: Option<&str>,
+        timeout: Duration,
+    ) -> Result<FolderStamp, ServerError> {
+        let mut params = json!({"folder": folder, "timeout": timeout.as_secs_f64()});
+        if let Some(since) = since {
+            params["since"] = json!(since);
+        }
+        decode("folder.watch", self.call("folder.watch", params)?)
+    }
+
+    /// Stops serving `folder`, closing its port.
+    pub fn stop_serving(&self, folder: &str) -> Result<(), ServerError> {
+        self.call("folder.stop", json!({"folder": folder}))
+            .map(drop)
     }
 
     /// Tells the server this app takes control calls on `socket`, so a terminal on another machine reaches it.

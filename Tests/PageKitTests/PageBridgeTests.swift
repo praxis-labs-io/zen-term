@@ -2,6 +2,7 @@ import ControlProtocol
 import Foundation
 import Testing
 import WebKit
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import PageKit
@@ -159,14 +160,14 @@ struct PageBridgeTests {
         let loopbackController = WKUserContentController()
         scripts.install(in: loopbackController)
         #expect(scripts.carried.bridge)
-        #expect(scripts.carried.themeCondition == nil)
+        #expect(pageThemeWhen(scripts: scripts.carried) == .never)
         #expect(loopbackController.userScripts.contains { $0.source.contains(PageBridgeRelay.name) })
 
         scripts.carry(for: served, served: true, loopback: true, in: nil)
         let servedController = WKUserContentController()
         scripts.install(in: servedController)
         #expect(scripts.carried.bridge)
-        #expect(scripts.carried.themeCondition == "true")
+        #expect(pageThemeWhen(scripts: scripts.carried) == .always)
         #expect(servedController.userScripts.contains { $0.source.contains(PageBridgeRelay.name) })
 
         scripts.carry(for: remote, served: false, loopback: false, in: nil)

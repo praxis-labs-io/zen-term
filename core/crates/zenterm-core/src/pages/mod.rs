@@ -1,5 +1,6 @@
 //! How a web pane reads an address: what typed text names, how an address reads in a header, which pages are kept,
-//! where a page keeps its site data, what a failed load says, and which media plugins a Linux page needs.
+//! where a page keeps its site data, what a failed load says, which media plugins a Linux page needs, which folder
+//! serves a file, which scripts a page runs and the theme it takes.
 
 mod failure;
 #[cfg(test)]
@@ -9,9 +10,16 @@ mod media;
 #[cfg(test)]
 mod media_tests;
 mod recent;
+mod scripts;
+mod served;
+#[cfg(test)]
+mod served_tests;
 mod store;
 #[cfg(test)]
 mod tests;
+mod theme;
+#[cfg(test)]
+mod theme_tests;
 mod typed;
 
 pub use failure::{
@@ -20,7 +28,18 @@ pub use failure::{
 pub use label::{AddressBadge, AddressGlyph, AddressLabel, file_label, site_label};
 pub use media::{LinuxSystem, MediaPlugins, linux_system, missing_media_notice};
 pub use recent::{keeps_recent_page, recent_page_id};
+pub use scripts::{
+    DOCUMENTS_SCRIPT, PageRenderers, PageScriptFile, PageScripts, PageThemeWhen, THEME_SCRIPT,
+    page_may_show_code, page_names_markdown, page_names_table, page_script_source, page_scripts,
+    page_theme_when,
+};
+pub use served::{
+    FOLDER_WATCH_TIMEOUT, FolderChangeFacts, folder_watch_timeout_seconds,
+    reloads_on_folder_change, serve_again_delay, serve_again_delay_ms, served_address, served_file,
+    served_folder_of, serving_folder, unheld_folders,
+};
 pub use store::page_store_key;
+pub use theme::{PageThemeFacts, page_theme, page_theme_variables};
 pub use typed::{PageFallback, PageFiles, PageRefusal, TypedPage, is_path_shaped, read_typed_page};
 
 use crate::characters::{ends_with, lowercased};

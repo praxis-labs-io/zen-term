@@ -1,4 +1,5 @@
 import WebKit
+import ZenTermCore
 
 /// Renders a Markdown file a page shows as plain text, in a content world of its own so the page's scripts never
 /// see the renderer. The host supplies the parser, the code highlighter, the renderer and its stylesheet, which reads
@@ -32,18 +33,16 @@ public struct PageMarkdown: Sendable {
 
     static let awaitsDiagrams = "await globalThis.zenMarkdown?.drawn(); return true;"
 
-    static func names(_ url: URL) -> Bool { ["md", "markdown"].contains(url.pathExtension.lowercased()) }
+    static func names(_ url: URL) -> Bool { pageNamesMarkdown(path: url.path(percentEncoded: false)) }
 
-    // A Markdown path a server answers with its own HTML keeps that page.
-    static let rendersDocument = """
-        /\\.(md|markdown)$/i.test(location.pathname)
-            && ['text/plain', 'text/markdown', 'text/x-markdown'].includes(document.contentType)
-        """
+    // Holds after `PageThemeScript.documents` runs in the same world.
+    static let rendersDocument = "zenDocument.rendersMarkdown()"
 
     var userScript: WKUserScript {
         let setup: [String: Any] = ["stylesheet": stylesheet]
         let json = (try? JSONSerialization.data(withJSONObject: setup)).flatMap { String(data: $0, encoding: .utf8) }
         let source = """
+            \(PageThemeScript.documents)
             if (\(Self.rendersDocument)) {
             globalThis.zenMarkdownSetup = \(json ?? "null");
             \(parser)

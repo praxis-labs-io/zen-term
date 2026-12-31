@@ -1,10 +1,18 @@
 // A pane's web page: WebKitGTK's view, and what a load that failed says over it. The Mac's is `PageSurface`.
 
-use super::{brand::Brand, chip, failure_cover_layout::FailureCoverLayout, page_store};
+use super::{
+    brand::Brand,
+    chip,
+    failure_cover_layout::FailureCoverLayout,
+    page_folders::{PageFolders, ServeFailure, ServedPage},
+    page_served::Served,
+    page_store,
+};
 use gtk4::{gio, glib, prelude::*};
 use std::{
     cell::{Cell, RefCell},
-    rc::Rc,
+    collections::BTreeMap,
+    rc::{Rc, Weak},
     time::Duration,
 };
 use webkit6::prelude::*;
@@ -12,8 +20,9 @@ use zenterm_core::{
     control::DisplayName,
     keymap::Platform,
     pages::{
-        FailedAddress, FailedLoad, PageFailureKind, PageFallback, PageFiles, PageMissing,
-        PageRefusal, page_failure_copy, page_store_key, read_typed_page,
+        FailedAddress, FailedLoad, FolderChangeFacts, PageFailureKind, PageFallback, PageFiles,
+        PageMissing, PageRefusal, page_failure_copy, page_store_key, read_typed_page,
+        reloads_on_folder_change,
     },
     theme::AccentSlot,
     tokens::{IconBadgeSize, Spacing},
@@ -67,12 +76,14 @@ pub struct PageSurface {
     awaiting: Cell<bool>,
     waiters: RefCell<Vec<Waiter>>,
     changed: RefCell<Option<Box<dyn Fn()>>>,
+    served: Served,
 }
 
 impl PageSurface {
     /// A page that keeps its site data in agent `agent_id`'s store, or the person's without one, and calls `changed`
-    /// each time its address, title, history or failure changes.
-    pub fn new(agent_id: Option<String>) -> Rc<Self> {
+    /// each time its address, title, history or failure changes. `folders` serves the folder of a file it loads;
+    /// without it a file is refused.
+    pub fn new(agent_id: Option<String>, folders: Option<Rc<PageFolders>>) -> Rc<Self> {
         let key = page_store_key(None, agent_id);
         let session = page_store::session(key.as_deref());
         let settings = webkit6::Settings::new();
@@ -81,9 +92,11 @@ impl PageSurface {
         settings.set_allow_universal_access_from_file_urls(false);
         settings.set_javascript_can_open_windows_automatically(false);
         settings.set_enable_back_forward_navigation_gestures(true);
+        let served = Served::new(folders);
         let view = webkit6::WebView::builder()
             .network_session(&session)
             .settings(&settings)
+            .user_content_manager(&served.scripts)
             .build();
         view.set_hexpand(true);
         view.set_vexpand(true);
@@ -135,6 +148,7 @@ impl PageSurface {
             awaiting: Cell::default(),
             waiters: RefCell::default(),
             changed: RefCell::default(),
+            served,
         });
         page.watch();
         crate::media_plugins::check();
@@ -161,11 +175,19 @@ impl PageSurface {
             .as_ref()
             .and_then(|failure| failure.load.address.as_ref());
         failed.map(|address| address.address.clone()).or_else(|| {
-            self.view
+            let shown = self
+                .view
                 .uri()
                 .map(String::from)
-                .filter(|uri| !uri.is_empty())
+                .filter(|uri| !uri.is_empty())?;
+            Some(self.file_address(&shown).unwrap_or(shown))
         })
+    }
+
+    // A served file reads as the file a person asked for, so the layout never keeps a served address and its token.
+    fn file_address(&self, shown: &str) -> Option<String> {
+        let file = self.served.file_at(shown)?;
+        glib::filename_to_uri(file, None).ok().map(String::from)
     }
 
     /// The page's title, none while a failure covers it, as the Mac's `PageShown.covered(by:)`.
@@ -182,6 +204,7 @@ impl PageSurface {
 
     /// Goes back a page. Back from a load that failed before it committed uncovers the page beneath, as on the Mac.
     pub fn back(&self) -> bool {
+        self.served.cancel();
         if self.covers_committed() {
             self.clear_failure();
             return true;
@@ -195,6 +218,7 @@ impl PageSurface {
     }
 
     pub fn forward(&self) -> bool {
+        self.served.cancel();
         let can = self.view.can_go_forward();
         if can {
             self.awaiting.set(true);
@@ -205,6 +229,7 @@ impl PageSurface {
 
     /// Loads the page again, or the address that failed, adding no history entry for a page the history already holds.
     pub fn reload(self: &Rc<Self>) {
+        self.served.cancel();
         let failed = self
             .failure
             .borrow()
@@ -226,27 +251,114 @@ impl PageSurface {
         }
     }
 
-    /// Loads the address a person or agent typed, as `TypedAddress` reads it. A file is not shown here yet.
+    /// Loads the address a person or agent typed, as `TypedAddress` reads it.
     pub fn load(self: &Rc<Self>, typed: &str) -> Result<(), String> {
-        let address = typed_address(typed)?;
+        let address = typed_address(typed, None)?;
         self.load_address(&address);
         Ok(())
     }
 
-    /// Loads an address that was saved, as the layout holds it. A file, which a Mac may have saved, says it is not
-    /// shown here yet.
+    /// Loads an address, as the layout holds it. A file loads from its folder, which zenterm-server serves.
     pub fn load_address(self: &Rc<Self>, address: &str) {
+        self.served.cancel();
         self.clear_failure();
         let held = self.held.borrow().clone();
         if let Some(why) = held {
             return self.refuse(address, why);
         }
         if is_file(address) {
-            let error = format!("ZenTerm for Linux does not show files yet, such as {address}.");
-            return self.refuse(address, error);
+            return self.serve_file(address);
         }
         self.awaiting.set(true);
         self.view.load_uri(address)
+    }
+
+    fn serve_file(self: &Rc<Self>, address: &str) {
+        let Some(folders) = self.served.folders.clone() else {
+            let error = format!(
+                "ZenTerm for Linux shows a file only from zenterm-server, such as {address}."
+            );
+            return self.refuse(address, error);
+        };
+        let parsed = glib::Uri::parse(address, glib::UriFlags::ENCODED).ok();
+        let path = glib::filename_from_uri(address)
+            .ok()
+            .and_then(|(path, _)| path.to_str().map(str::to_string));
+        let (Some(parsed), Some(path)) = (parsed, path) else {
+            return self.fail(
+                address,
+                Some(PageFailureKind::BadAddress),
+                format!("{address} names no file."),
+            );
+        };
+        let query = parsed.query().map(String::from);
+        let fragment = parsed.fragment().map(String::from);
+        let folder = Served::folder_of(&path);
+        let load = self.served.begin(&folder);
+        self.awaiting.set(true);
+        self.view.stop_loading();
+        let weak = Rc::downgrade(self);
+        let asked = address.to_string();
+        let holder: Weak<dyn ServedPage> = weak.clone();
+        let waiting = folder.clone();
+        folders.serve(&folder, self.served.id, holder, move |served| {
+            let Some(page) = weak.upgrade().filter(|page| page.served.finish(load)) else {
+                return;
+            };
+            match served {
+                Ok(base) => {
+                    let served = page.served.served(&waiting, &base, &path, query, fragment);
+                    page.view.load_uri(&served)
+                }
+                Err(failure) => page.failed_to_serve(&asked, &waiting, &failure),
+            }
+        });
+        self.keep_served();
+    }
+
+    fn failed_to_serve(self: &Rc<Self>, address: &str, folder: &str, failure: &ServeFailure) {
+        let message = format!(
+            "ZenTerm Server could not serve {folder}: {}",
+            failure.message()
+        );
+        let failed = FailedLoad {
+            address: failed_address(address),
+            kind: None,
+            message: message.clone(),
+            missing: matches!(failure, ServeFailure::Missing(_)).then_some(PageMissing::Folder),
+        };
+        let commits = self.committed.get();
+        self.cover(failed, message, commits.ever && !commits.this_load);
+        self.keep_served();
+    }
+
+    // A folder stays served while the page shows, or can go back or forward to, one of its files.
+    fn keep_served(&self) {
+        let list = self.view.back_forward_list();
+        let history = list
+            .iter()
+            .flat_map(|list| list.back_list().into_iter().chain(list.forward_list()));
+        let needed: Vec<String> = self
+            .view
+            .uri()
+            .into_iter()
+            .chain(history.filter_map(|item| item.uri()))
+            .map(String::from)
+            .collect();
+        let failed = self.failure.borrow().as_ref().and_then(|failure| {
+            let address = failure.load.address.as_ref()?;
+            let missing = failure.load.missing == Some(PageMissing::Folder);
+            let path = glib::filename_from_uri(&address.address).ok()?.0;
+            missing
+                .then(|| path.to_str().map(Served::folder_of))
+                .flatten()
+        });
+        self.served.keep(&needed, failed.as_deref())
+    }
+
+    /// Gives a served document the theme's `--zen-*` variables, now and on each later load.
+    pub fn restyle(&self, theme: BTreeMap<String, String>) {
+        self.served.restyle(&self.view, theme)
     }
 
     /// Keeps the page from loading anything, saying `why` over each address it is asked for.
@@ -516,11 +628,15 @@ impl PageSurface {
                         ever: true,
                         this_load: true,
                     });
+                    page.keep_served();
                     let response = view.main_resource().and_then(|r| r.response());
                     page.status
                         .set(response.map(|r| i64::from(r.status_code())));
                 }
                 webkit6::LoadEvent::Finished if page.failure.borrow().is_none() => {
+                    if view.uri().is_some_and(|uri| page.served.serves(&uri)) {
+                        page.served.reapply(view)
+                    }
                     page.settle_when_idle()
                 }
                 _ => {}
@@ -575,6 +691,59 @@ impl PageSurface {
             }
             menu.items().is_empty()
         });
+    }
+}
+
+impl ServedPage for PageSurface {
+    fn folder_changed(self: Rc<Self>, folder: &str) {
+        let facts = FolderChangeFacts {
+            ended: false,
+            serving: self.served.is_serving(),
+            opening: false,
+            covers_committed: self.covers_committed(),
+            base: self.served.base(folder),
+            shown: self.view.uri().map(String::from),
+        };
+        if reloads_on_folder_change(facts) {
+            self.awaiting.set(true);
+            self.view.reload()
+        }
+    }
+
+    fn folder_moved(self: Rc<Self>, folder: &str, base: &str) {
+        let shown = self.view.uri().map(String::from);
+        let Some(file) = self.served.moved(folder, base, shown.as_deref()) else {
+            return;
+        };
+        if self.served.is_serving() {
+            return;
+        }
+        let uri = shown.and_then(|shown| glib::Uri::parse(&shown, glib::UriFlags::ENCODED).ok());
+        let query = uri.as_ref().and_then(|uri| uri.query()).map(String::from);
+        let fragment = uri
+            .as_ref()
+            .and_then(|uri| uri.fragment())
+            .map(String::from);
+        let served = self.served.served(folder, base, &file, query, fragment);
+        self.awaiting.set(true);
+        self.view.load_uri(&served)
+    }
+
+    fn folder_returned(self: Rc<Self>, _folder: &str) {
+        let failed = self.failure.borrow().as_ref().and_then(|failure| {
+            let address = failure.load.address.as_ref()?.address.clone();
+            (failure.load.missing == Some(PageMissing::Folder)).then_some(address)
+        });
+        let Some(address) = failed.filter(|_| !self.served.is_serving()) else {
+            return;
+        };
+        self.load_address(&address)
+    }
+}
+
+impl Drop for PageSurface {
+    fn drop(&mut self) {
+        self.served.end()
     }
 }
 
@@ -681,28 +850,25 @@ fn failure_kind(error: &glib::Error) -> Reading {
     })
 }
 
-/// The address `typed` names, as the Mac's `TypedAddress` reads it, or why it names none. A file is not shown here yet.
-pub fn typed_address(typed: &str) -> Result<String, String> {
+/// The address `typed` names, as the Mac's `TypedAddress` reads it from `folder`, or why it names none. A file on this
+/// machine answers its `file:` address, which `load_address` serves from its folder.
+pub fn typed_address(typed: &str, folder: Option<&str>) -> Result<String, String> {
     let home = glib::home_dir().to_string_lossy().into_owned();
     let read = read_typed_page(typed, &PageFiles::Here { home }, true);
-    if let Some(file) = read
-        .file
-        .filter(|path| std::path::Path::new(path).is_file())
-    {
-        return Err(format!(
-            "ZenTerm for Linux does not show files yet, such as {file}."
-        ));
+    let file = read.file.map(|path| match folder {
+        Some(folder) if !path.starts_with('/') => std::path::Path::new(folder).join(path),
+        _ => std::path::PathBuf::from(path),
+    });
+    if let Some(file) = file.filter(|path| path.is_file()) {
+        return glib::filename_to_uri(&file, None)
+            .map(String::from)
+            .map_err(|e| e.message().to_string());
     }
     if let Some(address) = read.address
         && let Ok(uri) = glib::Uri::parse(&address, glib::UriFlags::NONE)
     {
         if read.needs_host && uri.host().is_none_or(|host| host.is_empty()) {
             return Err(PageRefusal::NoHost.message());
-        }
-        if uri.scheme().eq_ignore_ascii_case("file") {
-            return Err(format!(
-                "ZenTerm for Linux does not show files yet, such as {address}."
-            ));
         }
         return Ok(address);
     }

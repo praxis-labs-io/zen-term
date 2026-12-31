@@ -34,13 +34,6 @@ enum ChromeType {
         }
     }
 
-    enum Reading {
-        static let heading: CGFloat = 30
-        static let subheading: CGFloat = 17
-        static let table: CGFloat = 14
-        static let tracking: CGFloat = -0.02
-    }
-
     enum Showcase {
         static var heading: NSFont { inter(30, weight: .semibold) }
         static var supporting: NSFont { inter(Role.title.pointSize, weight: .regular) }

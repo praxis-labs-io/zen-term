@@ -63,7 +63,7 @@ pub fn shown(sc: &mut Scene, at: At, present: bool) {
     }
 }
 
-fn busy(sc: &Scene, panes: &[At], facts: &Terminals, spared: &[i64]) -> Option<ControlError> {
+pub fn busy(sc: &Scene, panes: &[At], facts: &Terminals, spared: &[i64]) -> Option<ControlError> {
     let running: Vec<_> = panes
         .iter()
         .filter(|at| !spared.contains(&at.pane))
@@ -92,7 +92,7 @@ fn busy(sc: &Scene, panes: &[At], facts: &Terminals, spared: &[i64]) -> Option<C
     ))
 }
 
-fn release(sc: &mut Scene, panes: &[At]) -> Vec<String> {
+pub fn release(sc: &mut Scene, panes: &[At]) -> Vec<String> {
     let mut kill = vec![];
     for &at in panes {
         let (_, address) = sc.binding(sc.page(at), at.pane);

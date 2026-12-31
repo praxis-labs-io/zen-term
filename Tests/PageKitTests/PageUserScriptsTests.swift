@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import PageKit
@@ -18,11 +19,13 @@ struct PageUserScriptsTests {
     }
 
     @Test func onlyAServedPageOrRenderedMarkdownTakesTheTheme() {
-        typealias Carried = PageUserScripts.Carried
-        #expect(Carried().themeCondition == nil)
-        #expect(Carried(served: true).themeCondition == "true")
-        #expect(Carried(markdown: true).themeCondition == PageMarkdown.rendersDocument)
-        #expect(Carried(markdown: true, served: true).themeCondition == "true")
+        func carried(markdown: Bool = false, served: Bool = false) -> PageScripts {
+            PageScripts(markdown: markdown, served: served, bridge: served, code: false, table: false)
+        }
+        #expect(pageThemeWhen(scripts: carried()) == .never)
+        #expect(pageThemeWhen(scripts: carried(served: true)) == .always)
+        #expect(pageThemeWhen(scripts: carried(markdown: true)) == .rendersMarkdown)
+        #expect(pageThemeWhen(scripts: carried(markdown: true, served: true)) == .always)
     }
 
     @Test func onlyAServedFileThatCanBeTextCarriesTheCodeRenderer() throws {

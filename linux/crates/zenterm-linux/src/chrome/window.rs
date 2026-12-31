@@ -572,6 +572,7 @@ impl Window {
     fn style(&self) {
         let shell = self.shell.borrow();
         self.style.apply(&shell.theme, &shell.config);
+        super::pages::restyle(&shell);
         self.spin.set(super::spinner::Look {
             dark: shell.theme.is_dark,
             reduce_motion: shell.config.reduce_motion,
