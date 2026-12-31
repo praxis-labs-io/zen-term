@@ -18,7 +18,9 @@ final class ControlState {
 
     // A popover opened from inside the cover mounts on the content view, above the cover rather than in it.
     private var isUnderHoverCover: Bool {
-        guard let cover = (host.window as? HostWindow)?.hoverCover, !host.isDescendant(of: cover) else { return false }
+        guard let cover = (host.window as? HoverCovering)?.hoverCover, !host.isDescendant(of: cover) else {
+            return false
+        }
         guard let shared = host.ancestorShared(with: cover),
             let hostBranch = Self.branch(of: host, under: shared),
             let coverBranch = Self.branch(of: cover, under: shared),

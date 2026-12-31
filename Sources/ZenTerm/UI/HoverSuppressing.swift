@@ -11,6 +11,17 @@ protocol HoverSuppressing: NSView {
     func refreshHover()
 }
 
+protocol HoverCovering: NSWindow {
+    var hoverCover: NSView? { get }
+    var onUncovered: (() -> Void)? { get set }
+}
+
+extension HoverCovering {
+    func tellCoveredControls() {
+        for host in contentView?.descendants(ofType: (any HoverSuppressing).self) ?? [] { host.hoverCoverDidChange() }
+    }
+}
+
 extension NSView {
     func descendants<T>(ofType type: T.Type) -> [T] {
         let own = (self as? T).map { [$0] } ?? []

@@ -178,11 +178,7 @@ class ModalShell: NSView, ThemeReapplying {
         card.refocus(held, selecting: selection)
     }
 
-    var focusedView: NSView? {
-        let responder = window?.firstResponder
-        if let editor = responder as? NSTextView, let field = editor.delegate as? NSTextField { return field }
-        return responder as? NSView
-    }
+    var focusedView: NSView? { KeyboardFocus.focusedView(in: window) }
 
     func animateIn() {
         superview?.layoutSubtreeIfNeeded()
