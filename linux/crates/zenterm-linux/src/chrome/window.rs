@@ -368,6 +368,9 @@ impl Window {
         window.add_css_class(&scope);
         let display = gtk4::prelude::WidgetExt::display(&window);
         register_icons(&display);
+        window
+            .settings()
+            .connect_gtk_enable_animations_notify(|_| super::spinner::refresh());
         let root = gtk4::Box::new(Horizontal, 0);
         for set in [
             gtk4::Box::set_margin_top,
