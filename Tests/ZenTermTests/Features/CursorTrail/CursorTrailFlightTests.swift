@@ -25,8 +25,7 @@ struct CursorTrailFlightTests {
         let up = CGRect(x: 40, y: 200, width: 4, height: 30)
         let flight = try #require(CursorTrailFlight(from: Quad(from), to: up, at: 5, duration: 1))
 
-        #expect(!flight.isOver(at: 5.9))
-        #expect(flight.isOver(at: 6))
+        #expect(flight.quad(at: 5.9) != Quad(up))
         #expect(flight.quad(at: 6) == Quad(up))
     }
 

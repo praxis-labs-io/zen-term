@@ -49,8 +49,6 @@ nonisolated struct CursorTrailFlight {
         self.duration = duration
     }
 
-    func isOver(at time: TimeInterval) -> Bool { time - began >= duration }
-
     func quad(at time: TimeInterval) -> Quad {
         let end = Quad(target)
         let dx = Self.sign(end.center.x - start.center.x)

@@ -1,15 +1,17 @@
 import AppKit
 
-// Draws the trail over the whole window. It holds no layer content and no display link while the cursor is still.
+// Draws the trail over the whole window. Core Animation runs each flight, so a busy main thread drops none of its frames.
 final class CursorTrailView: NSView {
     // The fade from the cursor back along its path, close to the fifth power the bundled shader fades by.
     private static let fade: [(location: Double, alpha: CGFloat)] = [
         (0, 1), (0.15, 0.44), (0.3, 0.17), (0.5, 0.03), (1, 0),
     ]
 
+    private static let framesPerSecond = 120.0
+    private static let flightKey = "cursorTrail.flight"
+
     private let fill = CAGradientLayer()
     private let shape = CAShapeLayer()
-    private var link: CADisplayLink?
     private var flight: CursorTrailFlight?
     private var resting: CGRect?
 
@@ -45,60 +47,66 @@ final class CursorTrailView: NSView {
     func move(to rect: CGRect, color: NSColor) {
         guard rect != resting else { return }
         let now = CACurrentMediaTime()
-        let from = flight?.quad(at: now) ?? resting.map(CursorTrailFlight.Quad.init)
+        let from = shownQuad(at: now) ?? resting.map(CursorTrailFlight.Quad.init)
         resting = rect
         guard let from, !Motion.isReduceMotionEnabled(), window?.occlusionState.contains(.visible) == true,
             let next = CursorTrailFlight(from: from, to: rect, at: now, duration: Motion.cursorTrailDuration)
         else { return land() }
-        flight = next
-        let ink = color.cgColor
-        fill.colors = Self.fade.compactMap { ink.copy(alpha: $0.alpha) }
-        render(next, at: now)
-        guard link == nil else { return }
-        let display = displayLink(target: self, selector: #selector(tick))
-        display.add(to: .main, forMode: .common)
-        link = display
+        fly(next, color: color.cgColor)
     }
 
-    @objc private func tick() {
-        let now = CACurrentMediaTime()
-        guard let flight, !flight.isOver(at: now) else { return land() }
-        render(flight, at: now)
+    // Core Animation starts a flight at the next commit, which a busy main thread can hold back past `began`.
+    private func shownQuad(at now: TimeInterval) -> CursorTrailFlight.Quad? {
+        guard let flight else { return nil }
+        guard let started = shape.animation(forKey: Self.flightKey)?.beginTime, started > 0 else { return flight.start }
+        return flight.quad(at: flight.began + shape.convertTime(now, from: nil) - started)
     }
 
     private func land() {
-        link?.invalidate()
-        link = nil
         flight = nil
-        withoutActions {
-            fill.isHidden = true
-            shape.path = nil
+        shape.removeAnimation(forKey: Self.flightKey)
+        withoutActions { fill.isHidden = true }
+    }
+
+    private func fly(_ next: CursorTrailFlight, color: CGColor) {
+        flight = next
+        let outlines = outlines(of: next)
+        let box = outlines.reduce(CGRect.null) { $0.union($1.boundingBoxOfPath) }
+        guard !box.isEmpty else { return land() }
+        func unit(_ point: CGPoint) -> CGPoint {
+            CGPoint(x: (point.x - box.minX) / box.width, y: (point.y - box.minY) / box.height)
         }
+        var toBox = CGAffineTransform(translationX: -box.minX, y: -box.minY)
+        withoutActions {
+            fill.frame = box
+            fill.colors = Self.fade.compactMap { color.copy(alpha: $0.alpha) }
+            fill.startPoint = unit(CGPoint(x: next.target.midX, y: next.target.midY))
+            fill.endPoint = unit(next.start.center)
+            fill.isHidden = false
+            shape.frame = fill.bounds
+            shape.contentsScale = window?.backingScaleFactor ?? shape.contentsScale
+        }
+        let flying = CAKeyframeAnimation(keyPath: "path")
+        flying.calculationMode = .discrete
+        flying.values = outlines.compactMap { $0.copy(using: &toBox) }
+        flying.duration = next.duration
+        let landed: () -> Void = { [weak self] in
+            guard let self, self.flight?.began == next.began else { return }
+            self.land()
+        }
+        Motion.run(completion: landed) { shape.add(flying, forKey: Self.flightKey) }
     }
 
     // The cursor's own cell is cut out, so the trail never covers the character under it.
-    private func render(_ flight: CursorTrailFlight, at time: TimeInterval) {
-        let quad = CGMutablePath()
-        quad.addLines(between: flight.quad(at: time).corners)
-        quad.closeSubpath()
-        let trail = quad.subtracting(CGPath(rect: flight.target, transform: nil))
-        let box = trail.boundingBoxOfPath
-        withoutActions {
-            guard !trail.isEmpty, box.width > 0, box.height > 0 else {
-                fill.isHidden = true
-                return
-            }
-            func unit(_ point: CGPoint) -> CGPoint {
-                CGPoint(x: (point.x - box.minX) / box.width, y: (point.y - box.minY) / box.height)
-            }
-            var toBox = CGAffineTransform(translationX: -box.minX, y: -box.minY)
-            fill.frame = box
-            fill.startPoint = unit(CGPoint(x: flight.target.midX, y: flight.target.midY))
-            fill.endPoint = unit(flight.start.center)
-            shape.frame = fill.bounds
-            shape.contentsScale = window?.backingScaleFactor ?? shape.contentsScale
-            shape.path = trail.copy(using: &toBox)
-            fill.isHidden = false
+    private func outlines(of flight: CursorTrailFlight) -> [CGPath] {
+        let cell = CGPath(rect: flight.target, transform: nil)
+        let count = max(1, Int((flight.duration * Self.framesPerSecond).rounded()))
+        return (0..<count).map { frame in
+            let quad = CGMutablePath()
+            quad.addLines(
+                between: flight.quad(at: flight.began + flight.duration * Double(frame) / Double(count)).corners)
+            quad.closeSubpath()
+            return quad.subtracting(cell)
         }
     }
 
