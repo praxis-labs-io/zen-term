@@ -7,6 +7,7 @@ mod icon_outline;
 mod live;
 mod live_host;
 mod machine_appearance;
+mod media_plugins;
 mod smoke;
 mod sync;
 mod terminal_host;
@@ -15,13 +16,15 @@ use std::{cell::Cell, path::PathBuf, rc::Rc};
 
 const USAGE: &str = "usage: zenterm-linux [--session NAME] [--socket PATH]\n       \
                      zenterm-linux [--smoke OUT.png | --chrome-smoke OUT.png | --live-smoke OUT.png]\n       \
-                     zenterm-linux --live [--attach TERMINAL] [--session NAME]";
+                     zenterm-linux --live [--attach TERMINAL] [--session NAME]\n       \
+                     zenterm-linux --media-check";
 
 enum Mode {
     App(live_host::Options),
     Chrome(String),
     Fixture(String),
     Live(live::Options),
+    MediaCheck,
 }
 
 type OpenWindow = Box<dyn Fn(&gtk4::Application, Rc<Cell<bool>>)>;
@@ -35,6 +38,7 @@ fn mode(args: &[String]) -> Option<Mode> {
     let mut socket = None;
     let mut viewer = false;
     match args {
+        [flag] if flag == "--media-check" => return Some(Mode::MediaCheck),
         [flag, path] if flag == "--chrome-smoke" => return Some(Mode::Chrome(path.clone())),
         [flag, path] if flag == "--smoke" => return Some(Mode::Fixture(path.clone())),
         [flag, path] if flag == "--live-smoke" => {
@@ -107,6 +111,8 @@ fn arguments_choose_one_mode() {
         mode(&["--live", "--session", "s"]),
         Some(Mode::Live(live)) if live.session.as_deref() == Some("s") && live.attach.is_none()
     ));
+    assert!(matches!(mode(&["--media-check"]), Some(Mode::MediaCheck)));
+    assert!(mode(&["--media-check", "--live"]).is_none());
     assert!(mode(&["--attach"]).is_none());
     assert!(mode(&["--live", "--socket", "/x.sock"]).is_none());
     assert!(mode(&["--smoke", "a.png", "--attach", "t3"]).is_none());
@@ -126,6 +132,10 @@ fn main() -> glib::ExitCode {
     let open: OpenWindow = match mode {
         Mode::App(options) => return live_host::run(options),
         Mode::Live(options) => return live::run(options),
+        Mode::MediaCheck => {
+            media_plugins::print_notice();
+            return glib::ExitCode::SUCCESS;
+        }
         Mode::Fixture(path) => Box::new(move |app, result| smoke::start(app, path.clone(), result)),
         Mode::Chrome(path) => Box::new(move |app, result| {
             if let Err(e) = chrome::Window::open(app, Some(path.clone()), result) {

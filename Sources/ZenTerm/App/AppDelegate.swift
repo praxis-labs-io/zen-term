@@ -357,7 +357,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     // Unset, the window blur, menus and pages follow the Mac, and a dark Mac greys a light theme.
     private func applyThemeAppearance() {
-        NSApp.appearance = Theme.current.chrome.background.isDark ? nil : NSAppearance(named: .aqua)
+        let appearance = themeAppearance(background: Theme.current.chrome.background.hex)
+        NSApp.appearance = appearance == .light ? NSAppearance(named: .aqua) : nil
     }
 
     private func notice(of setting: RetiredSettingNotice.Setting) -> RetiredSettingNotice {
