@@ -23,7 +23,8 @@
                     let window = ShowcaseWindow(title: "Welcome to ZenTerm", returningTo: source)
                     preview = window
                     OnboardingCoordinator(
-                        window: window, agentSetup: AgentOptIn.previewSetup(), machines: .preview()
+                        window: window, agentSetup: AgentOptIn.previewSetup(), machines: .preview(),
+                        probeAgents: { $0(.found([.pi])) }
                     ).start()
                 }
             })

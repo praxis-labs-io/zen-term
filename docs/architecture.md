@@ -2457,8 +2457,9 @@ reports none.
   that store. Finish and Skip wait for a session window. With staged folders they also wait
   for restoration, recheck the local paths and reuse open workspaces across windows. Canceling
   the wait keeps the choices. New workspaces use a matching configuration if it exists,
-  without writing one. Only the untouched launch Home can be retired. Ready reads the current
-  integration state and probes local agent executables off the main actor on launch and replay.
+  without writing one. Only the untouched launch Home can be retired. Agents starts the local
+  executable check off the main actor. Ready reuses that check, even while it runs, and reads
+  integration state after Continue. A visit that resumes at Ready starts its own check.
   A failed probe offers a retry. Start rechecks the displayed agent and local path. It keeps a
   configured workspace's tab layout and adds an agent tab, and uses the first pane for a new
   unconfigured workspace. The lesson needs a connected agent, and its row leads to Agents without

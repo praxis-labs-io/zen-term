@@ -10,6 +10,7 @@ final class ReadyScreen: OnboardingStep {
     private let setup: OnboardingWorkspaceSetup
     private let read: (ManagedAgent, @escaping AgentOptIn.Setup.Completion) -> Void
     private let probe: OnboardingReadyAgents.Probe
+    private var preparedProbe: OnboardingReadyAgents.Probe?
     private let agents = OnboardingReadyAgents()
     private weak var view: OnboardingReadyView?
     private var shown: OnboardingAgentStart.Target?
@@ -52,11 +53,27 @@ final class ReadyScreen: OnboardingStep {
         problem = nil
     }
 
+    // Start the shell check on Agents, but read connection state after Continue applies the choices.
+    func prepareAgents() {
+        var result: OnboardingReadyAgents.ProbeResult?
+        var waiting: ((OnboardingReadyAgents.ProbeResult) -> Void)?
+        preparedProbe = { done in
+            if let result { done(result) } else { waiting = done }
+        }
+        probe { checked in
+            result = checked
+            waiting?(checked)
+            waiting = nil
+        }
+    }
+
     func cancelStart() { agents.cancelConfirmation() }
 
     func refreshAgents() {
         guard view != nil, !agents.isChecking, !setup.isFinishing else { return }
-        agents.refresh(read: read, probe: probe)
+        let check = preparedProbe ?? probe
+        preparedProbe = nil
+        agents.refresh(read: read, probe: check)
     }
 
     func render() {

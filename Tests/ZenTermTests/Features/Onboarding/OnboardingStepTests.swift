@@ -22,6 +22,28 @@ struct OnboardingStepTests {
         }
     }
 
+    @Test(arguments: [true, false])
+    func readyUsesTheAgentsStepProbeAndReadsTheConnectionAfterContinue(completed: Bool) throws {
+        var checks: [(OnboardingReadyAgents.ProbeResult) -> Void] = []
+        var connected = false
+        let ready = ReadyScreen(
+            read: { _, done in done(.success(connected ? .current : .notInstalled)) },
+            probe: { checks.append($0) })
+        ready.prepareAgents()
+        let finish = try #require(checks.first)
+        if completed { finish(.found([.pi])) }
+        connected = true
+        let visit = ShowcaseLifetime(clock: ManualClock())
+        defer { visit.cancel() }
+        let piece = ready.mount(OnboardingStepContext(lifetime: visit, direction: .forward))
+        if !completed { finish(.found([.pi])) }
+        #expect(checks.count == 1)
+        #expect(piece.focusStops().count == 2)
+        let lesson = try #require(piece.focusStops().last as? AppButton)
+        lesson.onTap()
+        #expect(checks.count == 2)
+    }
+
     @Test func aFailedReadyCheckOffersRetryWhileAnEmptyCheckHasNoAgentAction() throws {
         var attempts = 0
         let ready = ReadyScreen(probe: { done in

@@ -22,7 +22,7 @@ final class OnboardingCoordinator {
         window: ShowcaseWindow, navigation: OnboardingNavigation = OnboardingNavigation(),
         agentSetup: AgentOptIn.Setup, machines adds: MachineAdds,
         workspaceAccess: OnboardingWorkspaceSetup.Access = .init(),
-        probeAgents: @escaping OnboardingReadyAgents.Probe = { $0(.found([])) }
+        probeAgents: @escaping OnboardingReadyAgents.Probe
     ) {
         self.navigation = navigation
         self.window = window
@@ -175,6 +175,7 @@ final class OnboardingCoordinator {
         let departing = fromWelcome ? welcome.leave() : nil
         window.present { visit in
             let direction = navigation.direction
+            if step === agents { ready.prepareAgents() }
             let piece = step.mount(OnboardingStepContext(lifetime: visit, direction: direction))
             let pair = StepPair(step.idea, piece: piece.view)
             if step === ready { ready.onText = { [weak pair] in pair?.setText($0) } }
