@@ -3,7 +3,7 @@
 use super::{
     handler::{Handler, Main, Server, not_on_linux},
     ops::{self, Terminals, axis, room, shown, tiled},
-    scene::{At, Change, Scene, error},
+    scene::{At, Change, Facts, Scene, error},
 };
 use crate::chrome::{
     page_surface::{PageLoad, SETTLE, typed_address},
@@ -17,7 +17,7 @@ use zenterm_core::{
         ControlCommand as Cmd, ControlError, ControlErrorCode as Code, ControlRequest,
         PageNavigation, PageResult, PaneDirection, page_reach_refusal,
     },
-    layout::{Pane, Record},
+    layout::{Pane, Record, Terminal},
     panes::Direction,
 };
 
@@ -295,4 +295,26 @@ fn navigate(
     let (done, settled) = mpsc::channel();
     page.when_settled(move |load| _ = done.send(load));
     Ok((token, settled))
+}
+
+/// The title `zen list` gives a pane: its terminal's, or a page's, as the Mac lists `page.title`.
+pub(super) fn listed_title(fact: Option<&Facts>, id: i64) -> String {
+    match fact {
+        Some(fact) => fact.title.clone().unwrap_or_default(),
+        None => pages::shown(id)
+            .map(|page| page.title())
+            .unwrap_or_default(),
+    }
+}
+
+/// The folder `zen list` gives a pane: its terminal's, or the saved one, and none for a page, as on the Mac.
+pub(super) fn listed_cwd(fact: Option<&Facts>, terminal: &Terminal) -> Option<String> {
+    let saved = || {
+        terminal
+            .page
+            .is_none()
+            .then(|| terminal.cwd.clone())
+            .flatten()
+    };
+    fact.and_then(|fact| fact.cwd.clone()).or_else(saved)
 }

@@ -383,10 +383,8 @@ impl Scene<'_> {
             address,
             drawer,
             float: page.in_float_slot(at.pane).then_some(true),
-            title: fact.and_then(|f| f.title.clone()).unwrap_or_default(),
-            cwd: fact
-                .and_then(|f| f.cwd.clone())
-                .or_else(|| page.terminals[&at.pane].cwd.clone()),
+            title: super::pages::listed_title(fact, at.pane),
+            cwd: super::pages::listed_cwd(fact, &page.terminals[&at.pane]),
             busy: fact.is_some_and(|f| f.busy),
             process: fact.and_then(|f| f.process.clone()),
             agent: fact.and_then(|f| f.agent.clone()),

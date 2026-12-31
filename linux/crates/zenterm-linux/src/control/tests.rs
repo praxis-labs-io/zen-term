@@ -1394,3 +1394,30 @@ fn a_pane_reaches_only_the_pages_it_or_a_pane_below_it_opened() {
             .any(|t| t.page.is_some())
     );
 }
+
+#[test]
+fn a_page_lists_no_folder_and_a_terminal_lists_its_saved_one_until_the_server_reports() {
+    let page =
+        crate::chrome::pages::page_terminal("https://example.com/", "/repo", 4, None, (None, None));
+    assert_eq!(super::pages::listed_cwd(None, &page), None);
+    let shell = zenterm_core::layout::Terminal {
+        cwd: Some("/repo".into()),
+        ..page.clone()
+    };
+    let shell = zenterm_core::layout::Terminal {
+        page: None,
+        ..shell
+    };
+    assert_eq!(
+        super::pages::listed_cwd(None, &shell).as_deref(),
+        Some("/repo")
+    );
+    let reported = super::scene::Facts {
+        cwd: Some("/repo/src".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        super::pages::listed_cwd(Some(&reported), &shell).as_deref(),
+        Some("/repo/src")
+    );
+}
