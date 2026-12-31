@@ -39,7 +39,7 @@ value that does nothing. Read the parser/default, not the ticket.
 | `docs/release-notes/vX.Y.Z.md` | per-version notes | curated at release. One file per version; never edit a shipped one |
 | `README.md` | this repo's readme | not mirrored; the website's own copy is separate and hand-kept |
 
-**Never hand-edit downstream.** `zen-term-website/content/reference/*` is synced
+**Never hand-edit downstream.** `zen-term-web/content/reference/*` is synced
 verbatim from this repo and its drift check reverts hand edits. Editing it by hand
 is overwritten.
 
@@ -53,7 +53,7 @@ not carry it:
 |---|---|---|
 | A theme concept | the example theme file syncs on its own, but the website `theming` Guide is authored MDX | edit the website `theming` Guide |
 | A **new** `docs/config/<file>` | `sync-docs` FILES is `config`, `workspaces`, `themes/zen-ink`, so a new file is never fetched and no reference page exists | add it to `sync-docs.mjs` FILES + a website reference page |
-| Behavior a Guide narrates (install, panes, shortcuts, workspaces, tool-floats, neovim) | those are authored MDX (`app/docs/*/page.mdx`), not parsed from facts | edit that website Guide |
+| Behavior a Guide narrates (install, panes, shortcuts, workspaces, tool-floats, neovim) | those are authored MDX (`content/docs/*.mdx`), not parsed from facts | edit that website Guide |
 | Install steps, download link, or positioning copy | this repo's README and the website's are hand-kept, separately | flag it |
 
 **A flag is a Linear ticket (ZenTerm team) plus a line in your ship summary.**
