@@ -39,6 +39,17 @@ struct CursorTrailFlightTests {
         #expect(quad.topLeft == Quad(from).topLeft)
     }
 
+    @Test func aVerticalMoveDrawsItsTailToAPoint() throws {
+        let up = from.offsetBy(dx: 0, dy: 100)
+        let rising = try #require(CursorTrailFlight(from: Quad(from), to: up, at: 0, duration: 1)).quad(at: 0.5)
+        let falling = try #require(CursorTrailFlight(from: Quad(up), to: from, at: 0, duration: 1)).quad(at: 0.5)
+
+        #expect(rising.bottomLeft == rising.bottomRight)
+        #expect(rising.topLeft == Quad(up).topLeft)
+        #expect(falling.topLeft == falling.topRight)
+        #expect(falling.bottomLeft == Quad(from).bottomLeft)
+    }
+
     @Test func aFlightEndsOnTheCursor() throws {
         let up = CGRect(x: 40, y: 200, width: 4, height: 30)
         let flight = try #require(CursorTrailFlight(from: Quad(from), to: up, at: 5, duration: 1))
