@@ -25,7 +25,13 @@ final class FakeMachineCLI {
         let target: String
         let existing: Set<String>
     }
-    private var waiting: [CheckedContinuation<Result<AddedMachine, Error>, Never>] = []
+    private struct Run {
+        let subject: String
+        let end: CheckedContinuation<Result<AddedMachine, Error>, Never>
+    }
+    private var waiting: [Run] = []
+    private var runsBegun = 0
+    private var awaitingRuns: [(count: Int, resume: CheckedContinuation<Void, Never>)] = []
 
     var isWaiting: Bool { !waiting.isEmpty }
 
@@ -34,12 +40,12 @@ final class FakeMachineCLI {
             add: { [self] add, askpass, deadline in
                 calls.append(.add(add, token: askpass?.environment[ControlEndpoint.askpassTokenKey]))
                 deadlines.append(deadline)
-                return try await next().get()
+                return try await next(add.target).get()
             },
             change: { [self] change, machine, deadline in
                 deadlines.append(deadline)
                 calls.append(.change(change, machine: machine))
-                _ = try await next().get()
+                _ = try await next(machine).get()
             },
             claim: { [self] target in
                 guard !targetTaken else { return nil }
@@ -51,8 +57,20 @@ final class FakeMachineCLI {
             })
     }
 
-    private func next() async -> Result<AddedMachine, Error> {
-        await withCheckedContinuation { waiting.append($0) }
+    private func next(_ subject: String) async -> Result<AddedMachine, Error> {
+        await withCheckedContinuation { end in
+            waiting.append(Run(subject: subject, end: end))
+            runsBegun += 1
+            let due = awaitingRuns.filter { $0.count <= runsBegun }
+            awaitingRuns.removeAll { $0.count <= runsBegun }
+            for run in due { run.resume.resume() }
+        }
+    }
+
+    // Returns once this many runs have begun, ended ones included.
+    func begun(_ count: Int) async {
+        guard runsBegun < count else { return }
+        await withCheckedContinuation { awaitingRuns.append((count, $0)) }
     }
 
     func finish(_ result: Result<AddedMachine, Error>) {
@@ -60,11 +78,38 @@ final class FakeMachineCLI {
             Issue.record("nothing is running")
             return
         }
-        waiting.removeFirst().resume(returning: result)
+        waiting.removeFirst().end.resume(returning: result)
+    }
+
+    func finish(_ subject: String, _ result: Result<AddedMachine, Error>) {
+        guard let index = waiting.firstIndex(where: { $0.subject == subject }) else {
+            Issue.record("nothing is running for \(subject)")
+            return
+        }
+        waiting.remove(at: index).end.resume(returning: result)
+    }
+
+    func token(for target: String) -> String? {
+        calls.reversed().lazy.compactMap { call in
+            guard case .add(let add, let token) = call, add.target == target else { return nil }
+            return token
+        }.first
     }
 }
 
 extension MachineSetup {
+    func nextChange() async {
+        var listening: Observation?
+        await withCheckedContinuation { continuation in
+            var waiting: CheckedContinuation<Void, Never>? = continuation
+            listening = observe { _ in
+                waiting?.resume()
+                waiting = nil
+            }
+        }
+        withExtendedLifetime(listening) {}
+    }
+
     static func neverRuns(_ job: Job) -> MachineSetup {
         MachineSetup(
             job: job,
