@@ -1,6 +1,7 @@
 import AppKit
 import PageKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm

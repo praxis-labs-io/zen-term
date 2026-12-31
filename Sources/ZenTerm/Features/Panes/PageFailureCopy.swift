@@ -3,13 +3,13 @@ import PageKit
 import ZenTermCore
 
 extension PageFailureCopy {
-    init(_ failure: PageFailure) {
+    nonisolated init(_ failure: PageFailure) {
         self = pageFailureCopy(failure: FailedLoad(failure), platform: .mac)
     }
 }
 
 extension FailedLoad {
-    fileprivate init(_ failure: PageFailure) {
+    nonisolated fileprivate init(_ failure: PageFailure) {
         let address = failure.url.map {
             FailedAddress(
                 address: $0.absoluteString, scheme: $0.scheme ?? "", host: $0.host(percentEncoded: false),
@@ -22,7 +22,7 @@ extension FailedLoad {
 }
 
 extension PageFailureKind {
-    fileprivate init(_ code: URLError.Code) {
+    nonisolated fileprivate init(_ code: URLError.Code) {
         switch code {
         case .cannotFindHost, .dnsLookupFailed: self = .cannotFindHost
         case .cannotConnectToHost: self = .cannotConnect
@@ -41,7 +41,7 @@ extension PageFailureKind {
 }
 
 extension PageMissing {
-    fileprivate init(_ missing: PageFailure.Missing) {
+    nonisolated fileprivate init(_ missing: PageFailure.Missing) {
         switch missing {
         case .file: self = .file
         case .folder: self = .folder
