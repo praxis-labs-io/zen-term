@@ -2,6 +2,7 @@ import ArgumentParser
 import ControlProtocol
 import Foundation
 import ServerKit
+import ZenTermCore
 
 #if canImport(Darwin)
     import Darwin

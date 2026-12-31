@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 class SettingsFormSection: ResettableSettingsSection {
     var landing: SettingsLanding { .top }
@@ -146,14 +147,14 @@ class SettingsFormSection: ResettableSettingsSection {
     }
 
     func addStepperRow(
-        key: String, caption: String, blurb: String?, range: ClosedRange<Double>, step: Double, unit: String,
-        read: @escaping (GeneralConfig) -> Double,
-        writeValue: @escaping (Double) -> String = { LayoutFormat.number(CGFloat($0)) },
-        integer: Bool = false, accessibilityLabel: String? = nil
+        key: String, caption: String, blurb: String?, step: Double, unit: SettingsUnit,
+        read readSetting: @escaping (GeneralConfig) -> Double, integer: Bool = false, accessibilityLabel: String? = nil
     ) {
         scalarKeys.append(key)
+        let read = { (config: GeneralConfig) in unit.shown(readSetting(config)) }
+        let range = unit.shown(ConfigRange.of(key))
         let stepper = NumberStepper(
-            range: range, step: step, unit: unit, value: read(GeneralConfig.current),
+            range: range, step: step, unit: unit.symbol, value: read(GeneralConfig.current),
             accessibilityLabel: accessibilityLabel ?? caption)
         let commit: (Double) -> Void = { [weak self, weak stepper] value in
             guard let self, let stepper else { return }
@@ -166,7 +167,7 @@ class SettingsFormSection: ResettableSettingsSection {
             self.invalidStepperKeys.remove(key)
             self.rowFor(key)?.showMessage(nil)
             self.write(
-                key, writeValue(value), row: key,
+                key, LayoutFormat.number(CGFloat(unit.written(value))), row: key,
                 onSuccess: { [weak self] in _ = self?.stepperWrites.settle(key, generation: generation) },
                 onFailure: { [weak self] in
                     guard let self, self.stepperWrites.settle(key, generation: generation) else { return false }
@@ -434,7 +435,7 @@ class SettingsFormSection: ResettableSettingsSection {
     /// Skips a row showing a `.failure`: an unrelated write does not resolve what the user just did.
     private func refreshRows() {
         for refresher in refreshers { refresher() }
-        let diagnostics = GeneralConfig.current.configDiagnostics
+        let diagnostics = LoadedConfig.current.diagnostics
         for key in scalarKeys {
             guard let row = rowFor(key), row.messageKind != .failure else { continue }
             row.showMessage(diagnostics.first { $0.scope == .setting(key: key) }?.message, kind: .diagnostic)

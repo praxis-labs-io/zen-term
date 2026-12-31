@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class HostWindow: NSWindow, HoverCovering {
     static let minimumContentSize = NSSize(width: 480, height: 320)

@@ -67,7 +67,6 @@
 {"file":"Sources/ZenTerm/Core/Config/ConfigLoader.swift","text":"            if let defaultRootOverrideForTesting { return defaultRootOverrideForTesting }","character":20},
 {"file":"Sources/ZenTerm/Core/Config/ConfigLoader.swift","text":"            if let defaultRootOverrideForTesting { return defaultRootOverrideForTesting }","character":59},
 {"file":"Sources/ZenTerm/Core/Config/ConfigLoader.swift","text":"        static var defaultRootOverrideForTesting: URL? {","character":20},
-{"file":"Sources/ZenTerm/Core/Config/GeneralConfig.swift","text":"        static func setCurrentForTesting(_ config: GeneralConfig) { AppConfig.state.general = config }","character":21},
 {"file":"Sources/ZenTerm/Core/Git/GitRepoStatus.swift","text":"            if let isRemoved = WorktreeStore.isRemovedOverrideForTesting {","character":46},
 {"file":"Sources/ZenTerm/Core/Git/GitRepoStatus.swift","text":"            let override = gitEntryWalkOverrideForTesting.withLock { $0 }","character":28},
 {"file":"Sources/ZenTerm/Core/Git/GitRepoStatus.swift","text":"            var isSettledForTesting: Bool { operations.allObjects.allSatisfy(\\.isFinished) }","character":17},

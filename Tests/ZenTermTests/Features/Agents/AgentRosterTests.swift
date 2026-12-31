@@ -63,6 +63,12 @@ final class AgentRosterTests: XCTestCase {
         XCTAssertEqual(AgentRoster.agentName(launching: "pi --session abc", listed: []), "pi")
         XCTAssertEqual(AgentRoster.agentName(launching: "opencode --yolo", listed: ["opencode"]), "opencode")
         XCTAssertEqual(AgentRoster.agentName(launching: "OpenCode", listed: ["opencode"]), "OpenCode")
+        for listed in ["caf\u{e9}", "cafe\u{301}"] {
+            XCTAssertNotNil(AgentRoster.agentName(launching: "/bin/cafe\u{301}", listed: [listed]))
+            XCTAssertNotNil(AgentRoster.agentName(launching: "/bin/caf\u{e9}", listed: [listed]))
+            XCTAssertNotNil(AgentRoster.agentName(notifying: "Cafe\u{301} is done", listed: [listed]))
+            XCTAssertNotNil(AgentRoster.agentName(notifying: "Caf\u{e9} is done", listed: [listed]))
+        }
         XCTAssertNil(AgentRoster.agentName(launching: "vim", listed: ["opencode"]))
     }
 

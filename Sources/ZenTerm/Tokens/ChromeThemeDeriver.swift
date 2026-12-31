@@ -1,5 +1,6 @@
 import CoreGraphics
 import TerminalKit
+import ZenTermCore
 
 enum ChromeThemeDeriver {
     static func derive(from terminal: TerminalTheme, accent: AccentSlot? = nil) -> ChromeTheme {

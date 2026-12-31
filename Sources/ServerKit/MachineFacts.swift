@@ -1,4 +1,5 @@
 import Foundation
+import ZenTermCore
 
 /// What a terminal's launch takes from the machine it runs on, as that machine's server reports it.
 public struct MachineFacts: Equatable, Sendable {

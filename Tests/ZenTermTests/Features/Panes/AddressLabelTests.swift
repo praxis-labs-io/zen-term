@@ -48,15 +48,15 @@ struct AddressLabelTests {
     @Test func aPathTooLongForItsRoom_keepsItsFirstFolderAndName_andAsManyFoldersBeforeTheNameAsFit() {
         let long = file("/Applications/ZenTerm.app/Contents/Resources/docs/index.html")
         let byCharacter: (String) -> CGFloat = { CGFloat($0.count) }
-        #expect(long.fitted(within: 100, measure: byCharacter) == long)
-        #expect(long.fitted(within: 35, measure: byCharacter).shown() == "/Applications/…/docs/index.html")
-        #expect(long.fitted(within: 41, measure: byCharacter).shown() == "/Applications/…/Resources/docs/index.html")
-        #expect(long.fitted(within: 15, measure: byCharacter).shown() == "/…/index.html")
-        #expect(long.fitted(within: 4, measure: byCharacter).shown() == "index.html")
+        #expect(long.fitting(within: 100, measure: byCharacter) == long)
+        #expect(long.fitting(within: 35, measure: byCharacter).shown() == "/Applications/…/docs/index.html")
+        #expect(long.fitting(within: 41, measure: byCharacter).shown() == "/Applications/…/Resources/docs/index.html")
+        #expect(long.fitting(within: 15, measure: byCharacter).shown() == "/…/index.html")
+        #expect(long.fitting(within: 4, measure: byCharacter).shown() == "index.html")
         let twoFolders = file("/Applications/LongFolder/index.html")
-        #expect(twoFolders.fitted(within: 27, measure: byCharacter).shown() == "/Applications/…/index.html")
+        #expect(twoFolders.fitting(within: 27, measure: byCharacter).shown() == "/Applications/…/index.html")
         let oneFolder = file("/Applications/index.html")
-        #expect(oneFolder.fitted(within: 15, measure: byCharacter).shown() == "/…/index.html")
+        #expect(oneFolder.fitting(within: 15, measure: byCharacter).shown() == "/…/index.html")
     }
 
     @MainActor @Test func aFilesTitleThatIsItsName_givesTheRowToTheAddress_andAnyOtherTitleStays() {

@@ -2,6 +2,7 @@ import Foundation
 import ServerKit
 import TerminalKit
 import WorktreeKit
+import ZenTermCore
 
 enum ShellLaunch {
     static var userShell: String {
@@ -13,7 +14,7 @@ enum ShellLaunch {
     static func newSessionCWD(focused: URL?, configured: URL? = nil) -> URL? {
         let config = GeneralConfig.current
         if config.tabStartsInWorkspace, let configured { return configured }
-        return config.tabInheritCWD ? focused : nil
+        return config.tabInheritCwd ? focused : nil
     }
 
     static func shell(cwd: URL?, env: [String: String] = [:], on machine: ShellMachine = .thisMac)
@@ -61,6 +62,6 @@ enum ShellLaunch {
 
     // Only an agent's or a run pane's exit is tracked, and marking every program would toast when nvim quits.
     private static func isAgent(_ command: String) -> Bool {
-        AgentRoster.agentName(launching: command, listed: GeneralConfig.current.listedAgents) != nil
+        AgentRoster.agentName(launching: command, listed: GeneralConfig.current.agents) != nil
     }
 }

@@ -140,16 +140,16 @@ struct PickerExampleTests {
     }
 
     @Test func theUsersFavoritesStayOutOfTheSample() {
-        var config = GeneralConfig.builtIn
-        config.favoriteCommands = [.command(.toggleAgentPicker)]
-        AppConfig.state.general = config
+        var config = LoadedConfig.builtIn
+        config.general.favoriteCommands = [.command(.toggleAgentPicker)]
+        AppConfig.state.config = config
         #expect(Sample(.commands).offers().first == "Run Open Workspace Picker")
     }
 
     @Test func shortcutsFollowTheKeymap() {
-        var config = GeneralConfig.builtIn
+        var config = LoadedConfig.builtIn
         config.keymap = [KeyChord(command: true, key: "j"): .command(.toggleWorkspacePicker)]
-        AppConfig.state.general = config
+        AppConfig.state.config = config
         #expect(PickerExample.workspaces.shortcut == KeyChord(command: true, key: "j").displayGlyph)
         #expect(PickerExample.agents.shortcut.isEmpty)
         #expect(StepShortcut.allCases.map(\.keys) == [KeyChord(command: true, key: "j").displayGlyph, nil, nil, nil])
@@ -191,9 +191,9 @@ struct PickerExampleTests {
     @Test func aRebindReachesAStepOnShow() {
         let row = StepShortcutRow(.switchWorkspace)
         #expect(!row.isHidden)
-        var config = GeneralConfig.builtIn
+        var config = LoadedConfig.builtIn
         config.keymap = [:]
-        AppConfig.state.general = config
+        AppConfig.state.config = config
         NotificationCenter.default.post(name: .configDidChange, object: nil)
         #expect(row.isHidden)
     }

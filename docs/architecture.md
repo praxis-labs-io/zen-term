@@ -93,7 +93,7 @@ TerminalKit          the only source target that imports GhosttyKit
   Digests            Foundation leaf: SHA-256 with CryptoKit's output, used by ServerKit, AgentSetup and WorktreeKit
   ControlProtocol    Foundation + ZenTermCore: the control socket's wire types and the one-line rule for names, used by TerminalKit,
                      PageKit, ServerKit, LayoutKit, ZenTerm and zen
-  ServerKit          Foundation + Digests: the zen-server client and the pane launch script, used by TerminalKit, ZenTerm and zen
+  ServerKit          Foundation + Digests + ZenTermCore: the zen-server client and the pane launch script, used by TerminalKit, ZenTerm and zen
   LayoutKit          Foundation + AppLog + ControlProtocol + ZenTermCore: the layout document's schema, used by ZenTerm and zen
   AgentSetup         Foundation + Digests: the zen skills, agent integrations and their installers, used by ZenTerm and zen
   WorktreeKit        Foundation + Digests + AppLog + ServerKit + ZenTermCore: git, worktrees, carry, commands on
@@ -472,7 +472,7 @@ to its own empty drawer or Scratch starts that place's shell first, then swaps w
 own connections, Sparkle's among them, keep it. `PageFavicons` fetches through its own session, so a
 plain-http site other than bare `localhost` shows the Web chip. A `swift run` build has no bundle, so ATS never
 applies to it, and only a packaged app shows the policy. A load that fails records a `PageFailure`,
-and `PageFailureView` covers the page with the chrome's words for it, while `page.open`
+and `PageFailureView` covers the page with the words `zenterm-core`'s `page_failure_copy` gives it, while `page.open`
 and `page.navigate` answer with WebKit's message. While it covers the page, `PageSurface` reports the
 failed address and none of the page's title, status or favicon (`PageShown`), and Back from a load
 that failed before it committed uncovers the page beneath. A page opened from a file also fails when
@@ -613,7 +613,9 @@ default store for the person's pages on this Mac. The person's remote pages use 
 store identified by the page's machine and the nearest live agent's terminal identity at open.
 This lets a sign-in in the agent's float carry to its split, tab and drawer pages. The layout
 keeps that identity, so a restored page reopens its store. A terminal run without ZenTerm Server
-uses its pane token with an app instance ID.
+uses its pane token with an app instance ID. `zenterm-core`'s `page_store_key` names each store. The Mac hashes
+the key into the store's identifier, and the Linux app keeps it in a folder named for the key's
+bytes under its data folder's `zen-term/pages`.
 
 `PageCallerScope` limits page commands and page snapshots and closes made by local
 agent callers. It checks that a page belongs to the caller's agent and that its recorded
@@ -989,7 +991,7 @@ connected and no keyboard focus or open row menu in the sidebar.
 - **`AgentRoster` says which surfaces run an agent**, per window: its name, where the name
   came from (`Source`, ranked so a stronger source renames, a weaker one never does, and a
   missing name yields to any real name), and what it last said. `identify` is the one way
-  in. A launch whose program is a known or listed agent (`GeneralConfig.listedAgents`: `agents` plus the `ai` program) joins at launch, idle included; any
+  in. A launch whose program is a known or listed agent (`GeneralConfig.agents`, which holds the `ai` line's program too) joins at launch, idle included; any
   surface that sends an OSC 7501 report joins on it, named by its `app`, as does one that
   sends indeterminate OSC 9;4, an OSC 777 whose title names a known or listed agent as a
   whole token, and a title an agent's identification pattern recognises. Title patterns
@@ -1443,7 +1445,7 @@ and passes; a chord resolves; whatever is left goes to `modeHandler`, then the P
   Its `Platform` value says which app a rule is for, because the two differ in defaults, in the
   keys they accept and in how they spell a chord. It is passed, never compiled in, so one test run
   covers both.
-- **A key press makes no core call.** `GeneralConfig.keymap` is a Swift dictionary, and
+- **A key press makes no core call.** `LoadedConfig.keymap` is a Swift dictionary, and
   `KeyChord(event:)` reads tables loaded once.
 - **A Mac chord folds a shifted glyph onto its base key only when Shift is set.** The fold
   table is US-only; a non-US layout can mislabel a chord but never invent one. Keys that
@@ -1605,20 +1607,27 @@ Bundled themes carry an `nvim-colorscheme` key.
 Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `workspaces`,
 `theme`, `themes/<name>`. A fresh install writes nothing until the user saves a change in the app.
 
+- **zenterm-core's `config` reads the file for both apps.** `parse_config` holds each setting's
+  default, range and words, chosen by the `Platform` it is passed. It returns a `GeneralConfig` and
+  the problems it found, and logs nothing. `configRange` gives a Settings stepper the same range.
+- **`LoadedConfig` is what the Mac runs on:** the core's `GeneralConfig`, plus the floats, the keymap
+  and the `ConfigWarning`s that need this Mac's keyboard, menu and folders. It crosses to the core
+  once per read, so reading a setting makes no core call. `ConfigLog` writes the log lines.
 - **Nothing here can crash the app.** Missing, unreadable, typo'd and out-of-range values
-  fall back per key, log once, and collect a `ConfigDiagnostic` shown on the owning
-  Settings row and in a reload toast.
+  fall back per key, log once, and collect a `ConfigWarning` shown on the owning
+  Settings row and in a reload toast. The core words every problem both apps can have
+  (`ConfigDiagnostic.words`). The Mac words the ones that name a command, a key glyph or a menu item.
 - `docs/config/config` ships fully commented out; `ReferenceConfigTests` asserts it
   parses to `.builtIn`.
-- **`ToolFloatCatalog.all` is `builtIns + GeneralConfig.current.floats`.** Scratch (⌘;)
+- **`ToolFloatCatalog.all` is `builtIns + LoadedConfig.current.floats`.** Scratch (⌘;)
   is the one built-in, one per tab. `scratch` is a reserved id, and its chord is edited on
   the Shortcuts card or in the palette. `ShortcutWriter` saves a config float's chord by replacing the `key:` field on its
   `float =` line, and every other command's to a `keybind =` line. A shortcut recorder names a command that holds a captured shortcut and Return takes it in the same config write; menu shortcuts, unwritable keys and config tool-float shortcuts remain refused.
 - **`SessionFontSize.points`** is the running size, never persisted, bounded by
   `SessionFontSize.range`. It re-seeds inside `AppConfig.reload()` before the broadcast,
   only when `font-size` moved, and new surfaces are spawned with it.
-- **Live reload works because call sites re-read** `GeneralConfig.current` and
-  `Theme.current`. Built constraints and live surfaces are fixed up by
+- **Live reload works because call sites re-read** `GeneralConfig.current`, `LoadedConfig.current`
+  and `Theme.current`. Built constraints and live surfaces are fixed up by
   `reapplyChromeLayout` and `applyAppearance`, a view that bakes in a shortcut by
   `reapplyKeymap`, and a pane's fill by `reapplyTerminalBehavior`. A surface's shell is
   fixed for its life.

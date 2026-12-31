@@ -2,6 +2,7 @@ import AppKit
 import TabKit
 import TerminalKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm

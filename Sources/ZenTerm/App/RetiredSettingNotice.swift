@@ -1,5 +1,6 @@
 import Foundation
 import ServerKit
+import ZenTermCore
 
 // Tells a config that still holds a retired setting or default, once, what replaced it.
 @MainActor
@@ -91,7 +92,7 @@ extension RetiredSettingNotice.Setting {
     private nonisolated static func turnsOffSessionPersistence(_ configText: String) -> Bool {
         var value: String?
         for rawLine in configText.split(whereSeparator: \.isNewline) {
-            let line = ConfigText.stripComment(String(rawLine))
+            let line = configLine(line: String(rawLine)).text
             guard let equals = line.firstIndex(of: "="),
                 line[..<equals].trimmingCharacters(in: .whitespaces) == "session-persistence"
             else { continue }

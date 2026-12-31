@@ -1,5 +1,6 @@
 import Foundation
 import ServerKit
+import ZenTermCore
 
 // The `ssh-host` lines an older ZenTerm kept as remote hosts, which machines replace. Read only to suggest them.
 nonisolated enum FormerRemoteHosts {
@@ -8,7 +9,7 @@ nonisolated enum FormerRemoteHosts {
     static func aliases(inConfig text: String) -> [String] {
         var aliases: [String] = []
         for rawLine in text.split(whereSeparator: \.isNewline) {
-            let line = ConfigText.stripComment(String(rawLine))
+            let line = configLine(line: String(rawLine)).text
             guard let equals = line.firstIndex(of: "="),
                 line[..<equals].trimmingCharacters(in: .whitespaces) == key,
                 let alias = alias(of: line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces)),

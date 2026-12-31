@@ -1,10 +1,12 @@
 // Finds the task in the pane title of any agent that reports OSC 7501, whatever its name.
 
 use super::{
-    TerminalFacts, is_path, path_display::folder_name, pieces, process_arguments, running_program,
+    TerminalFacts, is_path, path_display::folder_name, process_arguments, running_program,
     without_status,
 };
-use crate::characters::{clusters, is_letter_or_number, is_whitespace, lowercased, starts_with};
+use crate::characters::{
+    clusters, is_letter_or_number, is_whitespace, lowercased, pieces_where, starts_with,
+};
 use std::collections::HashSet;
 use std::ops::Range;
 
@@ -123,7 +125,7 @@ impl<'a> Parts<'a> {
 }
 
 fn words(text: &str) -> Vec<&str> {
-    pieces(text, is_whitespace).collect()
+    pieces_where(text, is_whitespace).collect()
 }
 
 fn split(
@@ -173,7 +175,7 @@ fn is_command_line(title: &str, command: &[String]) -> bool {
         .iter()
         .position(|argument| process_arguments::program_name(argument) == name)
         .unwrap_or(0);
-    let unquoted: String = pieces(title, |mark| matches!(mark, "\"" | "'")).collect();
+    let unquoted: String = pieces_where(title, |mark| matches!(mark, "\"" | "'")).collect();
     let whole = words(&unquoted);
     let chained_text = unquoted.replace(';', " && ");
     let chained = words(&chained_text);
@@ -259,6 +261,7 @@ fn is_separator(word: &str) -> bool {
 // `Claude Code` and `claude-code` are one name, and a spinner is none.
 fn plain(text: &str) -> String {
     let lowered = lowercased(text);
-    let words: Vec<&str> = pieces(&lowered, |cluster| !is_letter_or_number(cluster)).collect();
+    let words: Vec<&str> =
+        pieces_where(&lowered, |cluster| !is_letter_or_number(cluster)).collect();
     words.join(" ")
 }

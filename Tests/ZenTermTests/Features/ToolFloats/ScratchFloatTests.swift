@@ -24,7 +24,8 @@ final class ScratchFloatTests: XCTestCase {
     }
 
     func test_aConfiguredFloat_cannotReachTabScope() {
-        let float = ToolFloatConfig.parse("title:x command:c key:cmd+shift+j scope:tab persist:tab")
+        let float = LoadedConfig(reading: "float = title:x command:c key:cmd+shift+y scope:tab persist:tab").floats
+            .first
         XCTAssertEqual(float?.scope, .window)
     }
 
@@ -71,7 +72,7 @@ final class ScratchFloatTests: XCTestCase {
         try ConfigWriter.apply(keybinds: overrides, configRoot: dir)
         XCTAssertEqual(scratchLines(try read(dir)), ["keybind = toggle_float:scratch=none"])
 
-        let parsed = GeneralConfigParser.parse(try read(dir), fallback: .builtIn)
+        let parsed = LoadedConfig(reading: try read(dir))
 
         XCTAssertNil(parsed.keymap[KeyChord(command: true, key: ";")])
         XCTAssertTrue(parsed.unboundActions.contains(.toggleFloat("scratch")))
@@ -81,20 +82,17 @@ final class ScratchFloatTests: XCTestCase {
     }
 
     func test_aUserFloatNamedScratch_isRefused_andTheBuiltInSurvives() {
-        let parsed = GeneralConfigParser.parse(
-            "float = title:Scratch command:\"echo hi\" key:cmd+shift+y\n", fallback: .builtIn)
+        let parsed = LoadedConfig(reading: "float = title:Scratch command:\"echo hi\" key:cmd+shift+y\n")
 
         XCTAssertTrue(parsed.floats.isEmpty, "the line must not shadow the built-in")
-        XCTAssertEqual(
-            parsed.configDiagnostics.map(\.problem), [.floatReservedID("scratch")])
-        XCTAssertEqual(parsed.configDiagnostics.first?.scope, .toolFloat(label: "Scratch"))
+        XCTAssertEqual(parsed.diagnostics.map(\.detail), ["scratch is reserved"])
+        XCTAssertEqual(parsed.diagnostics.first?.scope, .toolFloat(label: "Scratch"))
     }
 
     func test_aUserFloatWithADifferentName_isUnaffected() {
-        let parsed = GeneralConfigParser.parse(
-            "float = title:\"Scratch Pad\" command:\"echo hi\" key:cmd+shift+y\n", fallback: .builtIn)
+        let parsed = LoadedConfig(reading: "float = title:\"Scratch Pad\" command:\"echo hi\" key:cmd+shift+y\n")
 
         XCTAssertEqual(parsed.floats.map(\.id), ["scratch-pad"])
-        XCTAssertEqual(parsed.configDiagnostics, [])
+        XCTAssertEqual(parsed.diagnostics, [])
     }
 }

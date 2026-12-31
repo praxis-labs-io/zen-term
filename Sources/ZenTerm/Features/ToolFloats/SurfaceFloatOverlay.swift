@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
     private let onDismiss: () -> Void

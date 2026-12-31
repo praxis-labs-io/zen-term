@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // Pins the tab bar and toolbar under or over the panes, and the area floats, modals and toasts share with them.
 @MainActor
@@ -34,7 +35,7 @@ final class TabBarPlacement {
         apply(GeneralConfig.current.tabBarPosition)
     }
 
-    func apply(_ position: GeneralConfig.TabBarPosition) {
+    func apply(_ position: TabBarPosition) {
         NSLayoutConstraint.deactivate(pins)
         tabBar.position = position
         switch position {

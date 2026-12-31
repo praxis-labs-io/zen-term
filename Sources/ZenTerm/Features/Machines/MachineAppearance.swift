@@ -1,5 +1,6 @@
 import Foundation
 import TerminalKit
+import ZenTermCore
 
 struct MachineAppearance: Equatable {
     static let didChange = Notification.Name("ZenTerm.machineAppearanceDidChange")

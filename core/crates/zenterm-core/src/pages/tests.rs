@@ -616,3 +616,71 @@ fn the_same_address_on_two_machines_is_two_pages() {
     assert_eq!(id(None), "\nhttp://localhost/");
     assert_eq!(id(Some("c1")), "c1\nhttp://localhost/");
 }
+
+#[test]
+fn a_persons_page_here_takes_the_default_store() {
+    assert_eq!(page_store_key(None, None), None);
+}
+
+#[test]
+fn store_keys_are_the_strings_the_mac_hashes() {
+    let agent = || Some("server:abc/t7".to_string());
+    assert_eq!(
+        page_store_key(Some("air".into()), None).as_deref(),
+        Some("zen.page-store:air")
+    );
+    assert_eq!(
+        page_store_key(None, agent()).as_deref(),
+        Some("zen.agent-page-store:13:server:abc/t7:local")
+    );
+    assert_eq!(
+        page_store_key(Some("air".into()), agent()).as_deref(),
+        Some("zen.agent-page-store:13:server:abc/t7:remote:air")
+    );
+}
+
+#[test]
+fn an_agents_key_counts_its_id_in_bytes() {
+    assert_eq!(
+        page_store_key(None, Some("é".into())).as_deref(),
+        Some("zen.agent-page-store:2:é:local")
+    );
+}
+
+#[test]
+fn a_path_too_long_for_its_room_keeps_its_first_folder_and_name_and_as_many_folders_before_the_name_as_fit()
+ {
+    let fitted = |path: &str, within: f64| {
+        let label = file(path);
+        let widths = std::iter::once(label.clone())
+            .chain(label.shorter())
+            .map(|form| form.shown().chars().count() as f64)
+            .collect();
+        label.fitted(within, widths).shown()
+    };
+    let long = "/Applications/ZenTerm.app/Contents/Resources/docs/index.html";
+    assert_eq!(fitted(long, 100.), long);
+    assert_eq!(fitted(long, 35.), "/Applications/…/docs/index.html");
+    assert_eq!(
+        fitted(long, 41.),
+        "/Applications/…/Resources/docs/index.html"
+    );
+    assert_eq!(fitted(long, 15.), "/…/index.html");
+    assert_eq!(fitted(long, 4.), "index.html");
+    assert_eq!(
+        fitted("/Applications/LongFolder/index.html", 27.),
+        "/Applications/…/index.html"
+    );
+    assert_eq!(fitted("/Applications/index.html", 15.), "/…/index.html");
+}
+
+#[test]
+fn a_site_too_long_for_its_room_keeps_its_whole_address_for_the_view_to_cut() {
+    let site = site_label(
+        "https://example.com/a/very/long/path",
+        "https",
+        Some("example.com".into()),
+        None,
+    );
+    assert_eq!(site.fitted(4., vec![30.]), site);
+}

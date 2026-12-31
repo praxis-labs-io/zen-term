@@ -1,6 +1,7 @@
 import AppKit
 import TerminalKit
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -8,15 +9,15 @@ import ZenTermTestSupport
 @MainActor
 final class ScrollAndFindChordTests: WindowTestCase {
     private var originalOverride: (() -> TerminalSurface)?
-    private var originalConfig: GeneralConfig!
+    private var originalConfig: LoadedConfig!
     private var controllers: [WindowController] = []
     private var root = FileManager.default.temporaryDirectory
 
     override func setUpWithError() throws {
         try super.setUpWithError()
         originalOverride = TerminalSurfaceFactory.makeOverride
-        originalConfig = GeneralConfig.current
-        GeneralConfig.setCurrentForTesting(GeneralConfig.builtIn)
+        originalConfig = LoadedConfig.current
+        AppConfig.state.config = .builtIn
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-chords-\(UUID().uuidString)", isDirectory: true)
@@ -29,7 +30,7 @@ final class ScrollAndFindChordTests: WindowTestCase {
         }
         controllers = []
         TerminalSurfaceFactory.makeOverride = originalOverride
-        GeneralConfig.setCurrentForTesting(originalConfig)
+        AppConfig.state.config = originalConfig
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()
     }

@@ -25,7 +25,7 @@ enum ShortcutWriter {
     // A tool float from the config requires a shortcut and has no default.
     static func canRemove(_ action: KeyAction) -> Bool { configFloatID(action) == nil }
 
-    static func canReset(_ action: KeyAction, in config: GeneralConfig) -> Bool {
+    static func canReset(_ action: KeyAction, in config: LoadedConfig) -> Bool {
         guard configFloatID(action) == nil else { return false }
         let conflict = KeymapConflict.all(in: config).first { $0.displaced == action }
         return conflict?.canRevert() ?? !isAtDefault(action, in: config)
@@ -34,7 +34,7 @@ enum ShortcutWriter {
     /// A reset takes a default chord another command holds, since refusing would deadlock a swapped pair. It cannot take
     /// one a tool float's line names, so a command whose `keybind =` beats that float keeps it.
     static func applying(
-        _ edit: Edit, to action: KeyAction, in config: GeneralConfig
+        _ edit: Edit, to action: KeyAction, in config: LoadedConfig
     ) throws(Failure) -> (overrides: KeymapOverrides, displaced: Displacement?) {
         let overrides = KeymapOverrides(config: config)
         switch edit {
@@ -79,7 +79,7 @@ enum ShortcutWriter {
         }
     }
 
-    static func floatChord(for edit: Edit, of id: String, in config: GeneralConfig) throws(Failure) -> KeyChord {
+    static func floatChord(for edit: Edit, of id: String, in config: LoadedConfig) throws(Failure) -> KeyChord {
         guard config.floats.contains(where: { $0.id == id }) else { throw floatGone }
         guard case .bind(let chord) = edit else { throw Failure(message: ShortcutCapture.requiredMessage) }
         guard chord.key != "\"" else { throw Failure(message: ShortcutCapture.unwritableMessage) }
@@ -144,18 +144,18 @@ enum ShortcutWriter {
     }
 
     // Reads the float's own line: a `keybind =` that beats it now may be gone once the reset is written.
-    private static func floatHolding(_ chord: KeyChord, in config: GeneralConfig) -> KeyAction? {
+    private static func floatHolding(_ chord: KeyChord, in config: LoadedConfig) -> KeyAction? {
         if let owner = config.keymap[chord], configFloatID(owner) != nil { return owner }
         return config.floats.first { $0.toggle == chord }.map { .toggleFloat($0.id) }
     }
 
-    private static func isAtDefault(_ action: KeyAction, in config: GeneralConfig) -> Bool {
+    private static func isAtDefault(_ action: KeyAction, in config: LoadedConfig) -> Bool {
         !config.unboundActions.contains(action)
             && config.keymap.chords(of: action) == DefaultShortcuts.map.chords(of: action)
     }
 
     private static func defaultChordConflict(
-        for action: KeyAction, in config: GeneralConfig
+        for action: KeyAction, in config: LoadedConfig
     ) -> Displacement? {
         DefaultShortcuts.map.chords(of: action)
             .lazy

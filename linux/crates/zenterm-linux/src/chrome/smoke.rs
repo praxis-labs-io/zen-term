@@ -36,7 +36,8 @@ fn reported(state: &str, app: &str, message: &str, title: &str) -> Fact {
 fn active(ui: &Window) -> GhosttyWidget {
     let s = ui.shell.borrow();
     ui.views.borrow()[&s.space().active()].panes[&s.page().focus]
-        .widget
+        .terminal()
+        .expect("a terminal in focus")
         .clone()
 }
 fn capture(window: &gtk4::ApplicationWindow, path: &str) -> Result<(), String> {

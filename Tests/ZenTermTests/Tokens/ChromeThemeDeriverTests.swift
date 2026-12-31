@@ -1,6 +1,7 @@
 import AppKit
 import TerminalKit
 import XCTest
+import ZenTermCore
 
 @testable import ZenTerm
 
@@ -76,7 +77,7 @@ final class ChromeThemeDeriverTests: XCTestCase {
             XCTAssertEqual(
                 ChromeThemeDeriver.derive(from: Theme.zenInk, accent: slot).accent,
                 Theme.zenInk.ansi[slot.ansiIndex],
-                "\(slot.rawValue) resolved to the wrong palette entry")
+                "\(slot.token()) resolved to the wrong palette entry")
         }
     }
 
@@ -371,7 +372,7 @@ final class ChromeThemeDeriverTests: XCTestCase {
         for (accent, slots) in slotsByAccent {
             for (token, terminal) in terminals {
                 let chrome = ChromeThemeDeriver.derive(from: terminal, accent: accent)
-                let tiles = [("warning", chrome.deepenedWarning)] + slots.map { ($0.rawValue, chrome.deepened($0)) }
+                let tiles = [("warning", chrome.deepenedWarning)] + slots.map { ($0.token(), chrome.deepened($0)) }
                 for (slot, tile) in tiles {
                     let ratio = ChromeThemeDeriver.contrastRatio(white, tile)
                     XCTAssertGreaterThanOrEqual(

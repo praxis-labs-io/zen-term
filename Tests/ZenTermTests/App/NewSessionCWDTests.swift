@@ -3,6 +3,7 @@ import TabKit
 import TerminalKit
 import Testing
 import WorktreeKit
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -17,8 +18,8 @@ final class NewSessionCWDTests {
     private func startTabs(inWorkspace: Bool, inheriting: Bool) {
         var config = GeneralConfig.builtIn
         config.tabStartsInWorkspace = inWorkspace
-        config.tabInheritCWD = inheriting
-        GeneralConfig.setCurrentForTesting(config)
+        config.tabInheritCwd = inheriting
+        AppConfig.state.general = config
     }
 
     @Test func newSessionCWD_isHomeByDefault_andTheFocusedFolderWhenInherited() {

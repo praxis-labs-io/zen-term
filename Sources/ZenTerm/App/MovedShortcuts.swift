@@ -28,7 +28,7 @@ nonisolated enum MovedShortcuts {
         var named: Set<KeyAction> = []
         var claimed: Set<KeyChord> = []
         for line in configText.split(whereSeparator: \.isNewline) {
-            guard let entry = ConfigText.entry(String(line)) else { continue }
+            guard let entry = configEntry(line: String(line)) else { continue }
             switch entry.key {
             case "keybind":
                 switch KeybindLine.parse(entry.value) {
@@ -82,7 +82,7 @@ nonisolated enum MovedShortcuts {
                 review: {
                     guard let window, window.modal == nil, !window.isConfirmOpen else { return NSSound.beep() }
                     let changes = changes(
-                        for: configText, typeable: typeableChords(), keymap: GeneralConfig.current.keymap)
+                        for: configText, typeable: typeableChords(), keymap: LoadedConfig.current.keymap)
                     let prompt = prompt(changes) {
                         dismiss()
                         keepFormer { failure in

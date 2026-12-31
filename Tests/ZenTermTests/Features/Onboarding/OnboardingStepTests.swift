@@ -78,14 +78,14 @@ struct OnboardingStepTests {
     @Test(arguments: [false, true])
     func readyShortcutSectionFollowsLiveKeymap(startBound: Bool) {
         let bound = [KeyChord(command: true, key: "j"): KeyAction.command(.toggleWorkspacePicker)]
-        var config = GeneralConfig.builtIn
+        var config = LoadedConfig.builtIn
         config.keymap = startBound ? bound : [:]
-        AppConfig.state.general = config
+        AppConfig.state.config = config
         let list = StepShortcutList()
         #expect(list.isHidden == !startBound)
 
         config.keymap = startBound ? [:] : bound
-        AppConfig.state.general = config
+        AppConfig.state.config = config
         NotificationCenter.default.post(name: .configDidChange, object: nil)
         #expect(list.isHidden == startBound)
     }

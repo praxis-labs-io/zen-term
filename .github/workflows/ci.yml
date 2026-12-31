@@ -534,10 +534,11 @@ jobs:
       - uses: jdx/mise-action@v5
         with:
           install_args: rust
-      - name: Install GTK and EGL
+      - name: Install GTK, EGL and WebKitGTK
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev libegl-dev
+          sudo apt-get install -y libgtk-4-dev libegl-dev libwebkitgtk-6.0-dev
+          pkg-config --modversion webkitgtk-6.0
       - id: ghostty
         run: echo "pin=$(git rev-parse HEAD:vendor/ghostty)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4

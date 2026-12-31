@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 final class SettingsAppearanceSection: SettingsFormSection {
     override var landing: SettingsLanding { .appearance }
@@ -47,7 +48,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
     private weak var iconStyleSegmented: SegmentedControl?
     private weak var tabBarPositionSegmented: SegmentedControl?
 
-    static let iconStyleOptions = GeneralConfig.IconStyle.allCases.map(\.displayName)
+    static let iconStyleOptions = IconStyle.allCases.map(\.displayName)
 
     override func populate() {
         addGroup("Theme") {
@@ -72,46 +73,42 @@ final class SettingsAppearanceSection: SettingsFormSection {
         addGroup("Layout") {
             self.addStepperRow(
                 key: "backdrop-alpha", caption: "Backdrop alpha", blurb: "Tint strength over the window blur",
-                range: 82...100, step: 1, unit: "%",
-                read: { SettingsNumberConversion.percent(Double($0.backdropAlpha)) },
-                writeValue: { LayoutFormat.number(CGFloat(SettingsNumberConversion.fraction($0))) })
+                step: 1, unit: .percent,
+                read: { $0.backdropAlpha })
             self.addStepperRow(
                 key: "pane-gap", caption: "Pane gap", blurb: nil,
-                range: 8...24, step: 1, unit: "px", read: { Double($0.panelGap) })
+                step: 1, unit: .pixels, read: { $0.paneGap })
             self.addStepperRow(
                 key: "bottom-drawer-fraction", caption: "Default bottom drawer height",
-                blurb: "Applies to new tabs", range: 10...90, step: 1, unit: "%",
-                read: { SettingsNumberConversion.percent(Double($0.bottomDrawerFraction)) },
-                writeValue: { LayoutFormat.number(CGFloat(SettingsNumberConversion.fraction($0))) })
+                blurb: "Applies to new tabs", step: 1, unit: .percent,
+                read: { $0.bottomDrawerFraction })
             self.addStepperRow(
                 key: "right-drawer-fraction", caption: "Default right drawer width",
-                blurb: "Applies to new tabs", range: 10...90, step: 1, unit: "%",
-                read: { SettingsNumberConversion.percent(Double($0.rightDrawerFraction)) },
-                writeValue: { LayoutFormat.number(CGFloat(SettingsNumberConversion.fraction($0))) })
+                blurb: "Applies to new tabs", step: 1, unit: .percent,
+                read: { $0.rightDrawerFraction })
             self.addStepperRow(
                 key: "drawer-resize-step", caption: "Drawer resize step",
-                blurb: "Amount per resize shortcut", range: 4...400, step: 1, unit: "px",
-                read: { Double($0.drawerResizeStep) })
+                blurb: "Amount per resize shortcut", step: 1, unit: .pixels,
+                read: { $0.drawerResizeStep })
             self.addStepperRow(
                 key: "max-drawer-fraction", caption: "Max drawer width/height",
-                blurb: nil, range: 30...95, step: 1, unit: "%",
-                read: { SettingsNumberConversion.percent(Double($0.maxDrawerFraction)) },
-                writeValue: { LayoutFormat.number(CGFloat(SettingsNumberConversion.fraction($0))) })
+                blurb: nil, step: 1, unit: .percent,
+                read: { $0.maxDrawerFraction })
         }
         addGroup("Motion") {
             self.addToggleRow(
                 key: "reduce-motion", caption: "Reduce motion", blurb: nil, read: { Self.reducesMotion($0) },
-                token: { LayoutFormat.reduceMotionToken($0 ? .on : .off) })
+                token: { ($0 ? ReduceMotion.on : .off).token() })
         }
     }
 
     private func addTabBarPositionRow() {
         registerScalarKey("tab-bar-position")
-        let positions = GeneralConfig.TabBarPosition.allCases
+        let positions = TabBarPosition.allCases
         let segmented = SegmentedControl(
             options: positions.map(\.displayName), selectedIndex: Self.currentTabBarPositionIndex()
         ) { [weak self] index in
-            self?.write("tab-bar-position", positions[index].rawValue, row: "tab-bar-position")
+            self?.write("tab-bar-position", positions[index].token(), row: "tab-bar-position")
         }
         tabBarPositionSegmented = segmented
         addCustomRow(
@@ -123,7 +120,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
     }
 
     private static func currentTabBarPositionIndex() -> Int {
-        GeneralConfig.TabBarPosition.allCases.firstIndex(of: GeneralConfig.current.tabBarPosition) ?? 0
+        TabBarPosition.allCases.firstIndex(of: GeneralConfig.current.tabBarPosition) ?? 0
     }
 
     private weak var toolbarList: CheckboxDropdown?
@@ -259,7 +256,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
 
     private func selectAccent(_ name: String) {
         guard let slot = AccentSlot.allCases.first(where: { $0.displayName == name }) else { return }
-        let value = slot == Theme.current.themeAccent ? nil : slot.rawValue
+        let value = slot == Theme.current.themeAccent ? nil : slot.token()
         writeOrRemove("accent-color", value, row: "accent-color")
     }
 
@@ -276,7 +273,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
         let segmented = SegmentedControl(
             options: Self.iconStyleOptions, selectedIndex: selected,
             preview: { index in
-                IconBadge(process: .workspace, size: .small, style: GeneralConfig.IconStyle.allCases[index])
+                IconBadge(process: .workspace, size: .small, style: IconStyle.allCases[index])
             },
             onChange: { [weak self] index in self?.selectIconStyle(index) })
         iconStyleSegmented = segmented
@@ -288,13 +285,13 @@ final class SettingsAppearanceSection: SettingsFormSection {
     }
 
     private static func currentIconStyleIndex() -> Int {
-        GeneralConfig.IconStyle.allCases.firstIndex(of: GeneralConfig.current.iconStyle) ?? 0
+        IconStyle.allCases.firstIndex(of: GeneralConfig.current.iconStyle) ?? 0
     }
 
     private func selectIconStyle(_ index: Int) {
-        let styles = GeneralConfig.IconStyle.allCases
+        let styles = IconStyle.allCases
         guard styles.indices.contains(index) else { return }
-        write("icon-style", styles[index].rawValue, row: "icon-style")
+        write("icon-style", styles[index].token(), row: "icon-style")
     }
 
     private func refreshIconStyleRow() {

@@ -14,11 +14,11 @@ struct CommandPaletteActionsTests {
         toggle: KeyChord(command: true, control: true, key: "p"))
 
     private func withProbeConfigured(_ body: () -> Void) {
-        let original = GeneralConfig.current
-        defer { GeneralConfig.setCurrentForTesting(original) }
-        var config = GeneralConfig.builtIn
+        let original = LoadedConfig.current
+        defer { AppConfig.state.config = original }
+        var config = LoadedConfig.builtIn
         config.floats = [probe]
-        GeneralConfig.setCurrentForTesting(config)
+        AppConfig.state.config = config
         body()
     }
 

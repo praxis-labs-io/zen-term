@@ -89,6 +89,21 @@ impl AddressLabel {
             })
             .collect()
     }
+
+    /// The widest of the label and its `shorter` forms whose text fits `within`, or the narrowest when none does.
+    /// `widths` holds each form's `shown` width in that order, the label first.
+    pub fn fitted(&self, within: f64, widths: Vec<f64>) -> AddressLabel {
+        let forms: Vec<AddressLabel> = std::iter::once(self.clone())
+            .chain(self.shorter())
+            .collect();
+        let fits = forms
+            .iter()
+            .zip(&widths)
+            .find(|(_, width)| **width <= within)
+            .map(|(form, _)| form.clone());
+        fits.or_else(|| forms.last().cloned())
+            .unwrap_or_else(|| self.clone())
+    }
 }
 
 /// How a web address reads: its host without `www.`, its port, then its path. `scheme`, `host` and `port` are what the

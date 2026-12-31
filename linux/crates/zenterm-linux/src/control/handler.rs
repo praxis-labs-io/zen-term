@@ -104,7 +104,7 @@ pub struct Handler<S, M> {
     pub view: ViewServer,
 }
 
-fn not_on_linux(cmd: Cmd) -> ControlError {
+pub(super) fn not_on_linux(cmd: Cmd) -> ControlError {
     error(
         Code::Refused,
         format!("ZenTerm for Linux does not have {} yet.", cmd.wire_name()),
@@ -167,7 +167,7 @@ impl<S: Server, M: Main> Handler<S, M> {
         }
     }
 
-    fn apply(
+    pub(super) fn apply(
         &self,
         request: &ControlRequest,
         facts: Terminals,
@@ -211,7 +211,6 @@ impl<S: Server, M: Main> Handler<S, M> {
             Cmd::TabClose => self.apply(req, facts, ops::tab_close),
             Cmd::PaneCanSplit => self.apply(req, facts, ops::pane_can_split),
             Cmd::PaneFocus => self.apply(req, facts, ops::pane_focus),
-            Cmd::PaneClose => self.apply(req, facts, ops::pane_close),
             Cmd::PaneResize => self.apply(req, facts, ops::pane_resize),
             Cmd::PaneMove if req.args.float == Some(true) => self.float_back(req, facts),
             Cmd::PaneMove => self.apply(req, facts, ops::pane_move),
@@ -220,7 +219,7 @@ impl<S: Server, M: Main> Handler<S, M> {
             Cmd::Action => self.apply(req, facts, ops::action),
             Cmd::PanePlace => self.place(req, facts),
             Cmd::PaneDrawer | Cmd::PaneScratch => self.slot(req, facts),
-            cmd => Err(not_on_linux(cmd)),
+            _ => super::pages::handle(self, req, facts),
         }
     }
 

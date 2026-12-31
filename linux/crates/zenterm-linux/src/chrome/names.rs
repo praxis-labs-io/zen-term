@@ -56,8 +56,9 @@ impl<'a> Names<'a> {
             };
         };
         if terminal.page.is_some() {
+            let shown = super::pages::shown(pane);
             return FocusedPane::Page {
-                title: String::new(),
+                title: shown.map(|page| page.title()).unwrap_or_default(),
             };
         }
         FocusedPane::Terminal {

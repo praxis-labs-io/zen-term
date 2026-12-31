@@ -6,16 +6,16 @@ import ZenTermCore
 @testable import ZenTerm
 
 final class CommandCatalogTests: XCTestCase {
-    private var originalConfig = GeneralConfig.current
+    private var originalConfig = LoadedConfig.current
 
     override func setUp() {
         super.setUp()
-        originalConfig = GeneralConfig.current
-        GeneralConfig.setCurrentForTesting(.builtIn)
+        originalConfig = LoadedConfig.current
+        AppConfig.state.config = .builtIn
     }
 
     override func tearDown() {
-        GeneralConfig.setCurrentForTesting(originalConfig)
+        AppConfig.state.config = originalConfig
         super.tearDown()
     }
 
@@ -337,9 +337,7 @@ final class CommandCatalogTests: XCTestCase {
     }
 
     func test_aPageCommand_showsTheShortcutTheKeymapBindsIt() {
-        var config = GeneralConfig.builtIn
-        config.keymap[KeyChord(command: true, option: true, key: "w")] = .command(.newPageRight)
-        GeneralConfig.setCurrentForTesting(config)
+        AppConfig.state.config.keymap[KeyChord(command: true, option: true, key: "w")] = .command(.newPageRight)
 
         let right = CommandCatalog.commands(tabCount: 1, workspaceCount: 1).first {
             $0.chord == .command(.newPageRight)

@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 extension ChromeTheme {
     var backdropTint: NSColor {

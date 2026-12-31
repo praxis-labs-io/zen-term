@@ -1,11 +1,12 @@
 import AppKit
+import ZenTermCore
 
 class ListRow: ControlView, ThemeReapplying {
     enum Leading: Equatable {
         case symbol(String)
         case swatch(NSColor)
         case spinner
-        case process(ProcessIcon, style: GeneralConfig.IconStyle? = nil)
+        case process(ProcessIcon, style: IconStyle? = nil)
         case checkbox(Bool)
     }
 

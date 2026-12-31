@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 final class MachineRow: SettingsFocusRow {
     let machineID: String

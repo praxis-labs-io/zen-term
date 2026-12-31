@@ -1,4 +1,5 @@
 import XCTest
+import ZenTermCore
 
 @testable import ZenTerm
 
@@ -10,17 +11,17 @@ final class AppConfigTests: XCTestCase {
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-appconfig-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        originalConfig = GeneralConfig.current
+        originalConfig = LoadedConfig.current
         originalTheme = Theme.current
         originalFontSize = SessionFontSize.points
         ConfigLoader.defaultRootOverrideForTesting = root
-        GeneralConfig.setCurrentForTesting(.builtIn)
+        AppConfig.state.config = .builtIn
         Theme.setCurrentForTesting(Theme.builtIn)
     }
 
     override func tearDown() {
         ConfigLoader.defaultRootOverrideForTesting = nil
-        GeneralConfig.setCurrentForTesting(originalConfig)
+        AppConfig.state.config = originalConfig
         Theme.setCurrentForTesting(originalTheme)
         var seed = GeneralConfig.builtIn
         seed.fontSize = originalFontSize
@@ -30,7 +31,7 @@ final class AppConfigTests: XCTestCase {
         super.tearDown()
     }
 
-    private var originalConfig = GeneralConfig.builtIn
+    private var originalConfig = LoadedConfig.builtIn
     private var originalTheme = Theme.builtIn
     private var originalFontSize = GeneralConfig.builtIn.fontSize
 

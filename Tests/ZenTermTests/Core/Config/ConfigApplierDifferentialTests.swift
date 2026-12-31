@@ -6,18 +6,18 @@ import ZenTermCore
 @testable import ZenTerm
 
 final class ConfigApplierDifferentialTests: XCTestCase {
-    private var originalConfig: GeneralConfig!
+    private var originalConfig: LoadedConfig!
     private var originalTheme: AppTheme!
     private var tempRoots: [URL] = []
 
     override func setUp() {
         super.setUp()
-        originalConfig = GeneralConfig.current
+        originalConfig = LoadedConfig.current
         originalTheme = Theme.current
     }
 
     override func tearDownWithError() throws {
-        GeneralConfig.setCurrentForTesting(originalConfig)
+        AppConfig.state.config = originalConfig
         Theme.setCurrentForTesting(originalTheme)
         for dir in tempRoots { try? FileManager.default.removeItem(at: dir) }
         tempRoots = []
@@ -27,7 +27,7 @@ final class ConfigApplierDifferentialTests: XCTestCase {
     private final class SinkDoubles {
         var keymap: Keymap
         var shadowKeymap: Keymap
-        var motion: GeneralConfig.ReduceMotion
+        var motion: ReduceMotion
         var autoChecks: Bool
         var menuBarWithWindows: Bool
         var announced: [ToastContent] = []
@@ -36,19 +36,19 @@ final class ConfigApplierDifferentialTests: XCTestCase {
         var canDeliver = true
         var published: ThemePublisher.Payload
 
-        init(old: GeneralConfig) {
-            published = ThemePublisher.payload(for: Theme.current, themeName: old.themeName)
+        init(old: LoadedConfig) {
+            published = ThemePublisher.payload(for: Theme.current, themeName: old.general.themeName)
             keymap = old.keymap
             shadowKeymap = old.keymap
-            motion = old.reduceMotion
-            autoChecks = old.automaticUpdateChecks
-            menuBarWithWindows = old.menuBarWithWindows
+            motion = old.general.reduceMotion
+            autoChecks = old.general.automaticUpdateChecks
+            menuBarWithWindows = old.general.menuBarWithWindows
         }
 
         var sinks: ConfigApplier.Sinks {
             ConfigApplier.Sinks(
                 setKeymap: { [unowned self] in self.keymap = $0 },
-                reportBackendShadow: { [unowned self] in self.shadowKeymap = GeneralConfig.current.keymap },
+                reportBackendShadow: { [unowned self] in self.shadowKeymap = LoadedConfig.current.keymap },
                 applyMotion: { [unowned self] in self.motion = $0 },
                 announceDiagnostics: { [unowned self] content, _ in
                     guard self.canDeliver else { return false }
@@ -76,7 +76,7 @@ final class ConfigApplierDifferentialTests: XCTestCase {
     private struct AppFingerprint: Equatable {
         var keymap: [String]
         var shadowKeymap: [String]
-        var motion: GeneralConfig.ReduceMotion
+        var motion: ReduceMotion
         var autoChecks: Bool
         var menuBarWithWindows: Bool
         var announced: [ToastContent]
@@ -127,19 +127,19 @@ final class ConfigApplierDifferentialTests: XCTestCase {
 
     private struct Scenario {
         var name: String
-        var old: GeneralConfig = .builtIn
-        var new: GeneralConfig
+        var old: LoadedConfig = .builtIn
+        var new: LoadedConfig
         var oldTheme: AppTheme?
         var newTheme: AppTheme?
     }
 
     private func run(_ scenario: Scenario, applying change: ConfigChange) -> AppFingerprint {
-        GeneralConfig.setCurrentForTesting(scenario.old)
+        AppConfig.state.config = scenario.old
         if let oldTheme = scenario.oldTheme { Theme.setCurrentForTesting(oldTheme) }
         let doubles = SinkDoubles(old: scenario.old)
         let applier = ConfigApplier(sinks: doubles.sinks)
 
-        GeneralConfig.setCurrentForTesting(scenario.new)
+        AppConfig.state.config = scenario.new
         if let newTheme = scenario.newTheme { Theme.setCurrentForTesting(newTheme) }
         applier.apply(change)
         return fingerprint(doubles)
@@ -163,33 +163,33 @@ final class ConfigApplierDifferentialTests: XCTestCase {
     }
 
     func test_keymapRebind_leavesTheAppWhereTheUngatedFanOutWould() {
-        var new = GeneralConfig.builtIn
+        var new = LoadedConfig.builtIn
         new.keymap[KeyChord(command: true, shift: true, option: true, key: "u")] = .command(.checkForUpdates)
         assertGateSkipsNothing(Scenario(name: "bind Check for Updates", new: new))
     }
 
     func test_motionChange_leavesTheAppWhereTheUngatedFanOutWould() {
-        var new = GeneralConfig.builtIn
-        new.reduceMotion = .on
+        var new = LoadedConfig.builtIn
+        new.general.reduceMotion = .on
         assertGateSkipsNothing(Scenario(name: "reduce-motion on", new: new))
     }
 
     func test_autoUpdateToggle_leavesTheAppWhereTheUngatedFanOutWould() {
-        var new = GeneralConfig.builtIn
-        new.automaticUpdateChecks = !GeneralConfig.builtIn.automaticUpdateChecks
+        var new = LoadedConfig.builtIn
+        new.general.automaticUpdateChecks = !GeneralConfig.builtIn.automaticUpdateChecks
         assertGateSkipsNothing(Scenario(name: "auto-update toggle", new: new))
     }
 
     func test_menuBarToggle_leavesTheAppWhereTheUngatedFanOutWould() {
-        var new = GeneralConfig.builtIn
-        new.menuBarWithWindows = false
+        var new = LoadedConfig.builtIn
+        new.general.menuBarWithWindows = false
         assertGateSkipsNothing(Scenario(name: "menu bar only with no window", new: new))
     }
 
     func test_diagnosticAppearing_leavesTheAppWhereTheUngatedFanOutWould() {
-        var new = GeneralConfig.builtIn
-        new.configDiagnostics = [
-            ConfigDiagnostic(scope: .keybindLine, problem: .unparseableLine("keybind = nonsense"))
+        var new = LoadedConfig.builtIn
+        new.diagnostics = [
+            ConfigWarning(ConfigDiagnostic(key: "keybind", problem: .unparseableKeybind(line: "keybind = nonsense")))
         ]
         assertGateSkipsNothing(Scenario(name: "a config problem appears", new: new))
     }
@@ -206,26 +206,26 @@ final class ConfigApplierDifferentialTests: XCTestCase {
     }
 
     func test_severalKindsAtOnce_leaveTheAppWhereTheUngatedFanOutWould() {
-        var new = GeneralConfig.builtIn
+        var new = LoadedConfig.builtIn
         new.keymap[KeyChord(command: true, shift: true, option: true, key: "u")] = .command(.checkForUpdates)
-        new.reduceMotion = .off
-        new.automaticUpdateChecks = !GeneralConfig.builtIn.automaticUpdateChecks
+        new.general.reduceMotion = .off
+        new.general.automaticUpdateChecks = !GeneralConfig.builtIn.automaticUpdateChecks
         assertGateSkipsNothing(Scenario(name: "rebind + motion + updates", new: new))
     }
 
     func test_theFingerprintIsDeterministic() {
-        var new = GeneralConfig.builtIn
+        var new = LoadedConfig.builtIn
         new.keymap[KeyChord(command: true, shift: true, option: true, key: "u")] = .command(.checkForUpdates)
         let scenario = Scenario(name: "control", new: new)
         XCTAssertEqual(run(scenario, applying: .all), run(scenario, applying: .all))
     }
 
     func test_anUndeliveredDiagnosticIsRetriedOnTheNextReload() {
-        var config = GeneralConfig.builtIn
-        config.configDiagnostics = [
-            ConfigDiagnostic(scope: .keybindLine, problem: .unparseableLine("keybind = nonsense"))
+        var config = LoadedConfig.builtIn
+        config.diagnostics = [
+            ConfigWarning(ConfigDiagnostic(key: "keybind", problem: .unparseableKeybind(line: "keybind = nonsense")))
         ]
-        GeneralConfig.setCurrentForTesting(config)
+        AppConfig.state.config = config
 
         let doubles = SinkDoubles(old: config)
         doubles.canDeliver = false
@@ -242,18 +242,18 @@ final class ConfigApplierDifferentialTests: XCTestCase {
     }
 
     func test_fixingTheConfig_retractsTheNoticeAlreadyOnScreen() {
-        var broken = GeneralConfig.builtIn
-        broken.configDiagnostics = [
-            ConfigDiagnostic(scope: .keybindLine, problem: .unparseableLine("keybind = nonsense"))
+        var broken = LoadedConfig.builtIn
+        broken.diagnostics = [
+            ConfigWarning(ConfigDiagnostic(key: "keybind", problem: .unparseableKeybind(line: "keybind = nonsense")))
         ]
-        GeneralConfig.setCurrentForTesting(broken)
+        AppConfig.state.config = broken
 
         let doubles = SinkDoubles(old: broken)
         let applier = ConfigApplier(sinks: doubles.sinks)
         applier.apply(.diagnostics)
         XCTAssertNotNil(doubles.showing, "expected the problem notice up")
 
-        GeneralConfig.setCurrentForTesting(.builtIn)
+        AppConfig.state.config = .builtIn
         applier.apply(.diagnostics)
         XCTAssertNil(
             doubles.showing,
@@ -262,17 +262,17 @@ final class ConfigApplierDifferentialTests: XCTestCase {
     }
 
     func test_aChangedProblemSet_replacesTheNoticeRatherThanStacking() {
-        var broken = GeneralConfig.builtIn
-        broken.configDiagnostics = [
-            ConfigDiagnostic(scope: .keybindLine, problem: .unparseableLine("keybind = nonsense"))
+        var broken = LoadedConfig.builtIn
+        broken.diagnostics = [
+            ConfigWarning(ConfigDiagnostic(key: "keybind", problem: .unparseableKeybind(line: "keybind = nonsense")))
         ]
-        GeneralConfig.setCurrentForTesting(broken)
+        AppConfig.state.config = broken
 
         let doubles = SinkDoubles(old: broken)
         let applier = ConfigApplier(sinks: doubles.sinks)
         applier.apply(.diagnostics)
 
-        GeneralConfig.setCurrentForTesting(Self.worsened(broken))
+        AppConfig.state.config = Self.worsened(broken)
         applier.apply(.diagnostics)
 
         XCTAssertEqual(doubles.announced.count, 2, "the new set should have been announced")
@@ -280,11 +280,11 @@ final class ConfigApplierDifferentialTests: XCTestCase {
     }
 
     func test_aReplacementThatCannotBeDelivered_keepsTheCurrentNoticeUntilRetrySucceeds() {
-        var broken = GeneralConfig.builtIn
-        broken.configDiagnostics = [
-            ConfigDiagnostic(scope: .keybindLine, problem: .unparseableLine("keybind = nonsense"))
+        var broken = LoadedConfig.builtIn
+        broken.diagnostics = [
+            ConfigWarning(ConfigDiagnostic(key: "keybind", problem: .unparseableKeybind(line: "keybind = nonsense")))
         ]
-        GeneralConfig.setCurrentForTesting(broken)
+        AppConfig.state.config = broken
 
         let doubles = SinkDoubles(old: broken)
         let applier = ConfigApplier(sinks: doubles.sinks)
@@ -292,7 +292,7 @@ final class ConfigApplierDifferentialTests: XCTestCase {
         let firstNotice = doubles.showing
         XCTAssertNotNil(firstNotice, "expected the first problem notice up")
 
-        GeneralConfig.setCurrentForTesting(Self.worsened(broken))
+        AppConfig.state.config = Self.worsened(broken)
         doubles.canDeliver = false
         applier.apply(.diagnostics)
 
@@ -305,21 +305,20 @@ final class ConfigApplierDifferentialTests: XCTestCase {
         XCTAssertEqual(doubles.showing, doubles.announced.last, "retry did not replace the notice on screen")
     }
 
-    private static func worsened(_ config: GeneralConfig) -> GeneralConfig {
+    private static func worsened(_ config: LoadedConfig) -> LoadedConfig {
         var worse = config
-        worse.configDiagnostics.append(
-            ConfigDiagnostic(
-                scope: .setting(key: "font-size"),
-                problem: .invalidValue(got: "x", expected: "a number")))
+        worse.diagnostics.append(
+            ConfigWarning(
+                ConfigDiagnostic(key: "font-size", problem: .invalidValue(got: "x", expected: "a number"))))
         return worse
     }
 
     func test_aDeliveredDiagnosticIsNotReannouncedOnTheNextReload() {
-        var config = GeneralConfig.builtIn
-        config.configDiagnostics = [
-            ConfigDiagnostic(scope: .keybindLine, problem: .unparseableLine("keybind = nonsense"))
+        var config = LoadedConfig.builtIn
+        config.diagnostics = [
+            ConfigWarning(ConfigDiagnostic(key: "keybind", problem: .unparseableKeybind(line: "keybind = nonsense")))
         ]
-        GeneralConfig.setCurrentForTesting(config)
+        AppConfig.state.config = config
 
         let doubles = SinkDoubles(old: config)
         let applier = ConfigApplier(sinks: doubles.sinks)
