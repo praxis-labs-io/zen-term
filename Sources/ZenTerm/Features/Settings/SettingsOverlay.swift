@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class SettingsOverlay: ModalShell, ModalOverlay {
     private let sections: [SettingsSection]
@@ -74,8 +75,8 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             || chord == ModalShell.submitChord && (section.landing == .support || section.protectsDraftOnNavigation)
     }
 
-    func handle(_ chord: ReservedChord) -> Bool {
-        if chord == .openSettings {
+    func handle(_ chord: KeyAction) -> Bool {
+        if chord == .command(.openSettings) {
             cancel()
             return true
         }
@@ -83,7 +84,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             if !isBusy, !isShowingOverlaidCard { focusSearch() }
             return true
         }
-        if chord == .reportIssue, !isShowingOverlaidCard {
+        if chord == .command(.reportIssue), !isShowingOverlaidCard {
             show(landing: .support)
             return true
         }

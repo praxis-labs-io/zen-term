@@ -74,7 +74,7 @@ final class PaneHeaderControlsTests {
 
         try press(.focusMode, on: drawer)
 
-        #expect(mounted.headerChords == [.toggleZoom])
+        #expect(mounted.headerChords == [.command(.toggleFocusMode)])
         #expect(mounted.focused === drawer, "the press focuses the drawer it sits on")
         run { tab.toggleZoom() }
         #expect(drawer.isZoomed)
@@ -190,7 +190,7 @@ final class PaneHeaderControlsTests {
         #expect(drawer.header?.buttonForTesting(.hideBottomDrawer)?.isHidden == false)
 
         try press(.hideBottomDrawer, on: drawer)
-        #expect(mounted.headerChords == [.toggleBottomDrawer])
+        #expect(mounted.headerChords == [.command(.toggleBottomDrawer)])
         run { tab.toggleDrawer(.bottom) }
 
         #expect(!mounted.isShown(drawer), "the drawer is still on screen")

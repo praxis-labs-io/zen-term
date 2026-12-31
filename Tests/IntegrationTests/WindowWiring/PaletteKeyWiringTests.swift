@@ -71,11 +71,11 @@ final class PaletteKeyWiringTests: WindowTestCase {
         controller.mountAndStart()
         let keys = KeyInterceptor()
         keys.setKeymap(KeymapDefaults.map)
-        keys.onReservedChord = { controller.handle($0) }
+        keys.onKeyAction = { controller.handle($0) }
         keys.passThroughGuard = { [weak window = controller.window] in
             controller.passesThrough($0, as: $1, firstResponder: window?.firstResponder)
         }
-        controller.handle(.toggleCommandPalette)
+        controller.handle(.command(.toggleCommandPalette))
         let palette = try XCTUnwrap(controller.modal?.overlay as? CommandPaletteOverlay)
         let editor = try XCTUnwrap(controller.window.firstResponder as? NSTextView)
         editor.insertText("Probe", replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -206,7 +206,7 @@ final class PaletteKeyWiringTests: WindowTestCase {
 
     func test_clicksThatOpenNoMenu_andTheActionsHintThatTogglesIt() throws {
         let runOnly = PaletteCommand(title: "Add Machine…", shortcut: "", category: .app, action: .addMachine)
-        let commands = [CommandCatalog.spec(for: .newTab), runOnly]
+        let commands = [CommandCatalog.spec(for: .command(.newTab)), runOnly]
         for isSample in [true, false] {
             let overlay = CommandPaletteOverlay(
                 commands: { commands }, onRun: { _ in XCTFail("ran a command") }, presentsSample: isSample,

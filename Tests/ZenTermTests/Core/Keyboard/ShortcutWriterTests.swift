@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -17,65 +18,65 @@ struct ShortcutWriterTests {
 
     @Test func bind_replacesEveryChordOfTheAction_andNothingElse() throws {
         let start = config()
-        let change = try ShortcutWriter.applying(.bind(Self.unused), to: .newTab, in: start)
+        let change = try ShortcutWriter.applying(.bind(Self.unused), to: .command(.newTab), in: start)
 
         var expected = KeymapOverrides(config: start)
-        expected.bind(.newTab, to: [Self.unused])
+        expected.bind(.command(.newTab), to: [Self.unused])
         #expect(change.overrides == expected)
-        #expect(change.overrides.chords(of: .newTab) == [Self.unused])
+        #expect(change.overrides.chords(of: .command(.newTab)) == [Self.unused])
         #expect(change.displaced == nil)
     }
 
     @Test func bind_toAChordAnotherCommandHolds_isRefusedByName() {
-        let title = CommandCatalog.title(for: .splitVertical)
+        let title = CommandCatalog.title(for: .command(.splitVertical))
         #expect(throws: ShortcutWriter.Failure(message: "⌘D is already bound to \(title).")) {
-            try ShortcutWriter.applying(.bind(Self.splitVerticalDefault), to: .newTab, in: config())
+            try ShortcutWriter.applying(.bind(Self.splitVerticalDefault), to: .command(.newTab), in: config())
         }
     }
 
     @Test func take_movesTheChordAndUnbindsItsPreviousOwner() throws {
         let change = try ShortcutWriter.applying(
-            .take(Self.splitVerticalDefault, from: .splitVertical), to: .newTab, in: config())
+            .take(Self.splitVerticalDefault, from: .command(.splitVertical)), to: .command(.newTab), in: config())
 
-        #expect(change.overrides.binds[Self.splitVerticalDefault] == .newTab)
-        #expect(change.overrides.chords(of: .splitVertical).isEmpty)
-        #expect(change.overrides.unbound.contains(.splitVertical))
-        #expect(change.displaced == .init(chord: Self.splitVerticalDefault, owner: .splitVertical))
+        #expect(change.overrides.binds[Self.splitVerticalDefault] == .command(.newTab))
+        #expect(change.overrides.chords(of: .command(.splitVertical)).isEmpty)
+        #expect(change.overrides.unbound.contains(.command(.splitVertical)))
+        #expect(change.displaced == .init(chord: Self.splitVerticalDefault, owner: .command(.splitVertical)))
     }
 
     @Test func take_doesNotUnbindAStaleOwner_whenTheChordIsNowFreeOrOwnedByTheTarget() throws {
         let free = config("keybind = split_vertical=cmd+shift+p\n")
         let freeChange = try ShortcutWriter.applying(
-            .take(Self.splitVerticalDefault, from: .splitVertical), to: .newTab, in: free)
-        #expect(freeChange.overrides.chords(of: .splitVertical) == [Self.paletteDefault])
+            .take(Self.splitVerticalDefault, from: .command(.splitVertical)), to: .command(.newTab), in: free)
+        #expect(freeChange.overrides.chords(of: .command(.splitVertical)) == [Self.paletteDefault])
         #expect(freeChange.displaced == nil)
 
         let target = config("keybind = split_vertical=cmd+shift+p\nkeybind = new_tab=cmd+d\n")
         let targetChange = try ShortcutWriter.applying(
-            .take(Self.splitVerticalDefault, from: .splitVertical), to: .newTab, in: target)
-        #expect(targetChange.overrides.chords(of: .splitVertical) == [Self.paletteDefault])
+            .take(Self.splitVerticalDefault, from: .command(.splitVertical)), to: .command(.newTab), in: target)
+        #expect(targetChange.overrides.chords(of: .command(.splitVertical)) == [Self.paletteDefault])
         #expect(targetChange.displaced == nil)
     }
 
     @Test func take_preservesThePreviousOwnersOtherShortcuts() throws {
         let start = config("keybind = split_vertical=cmd+d\nkeybind = split_vertical=cmd+shift+p\n")
         let change = try ShortcutWriter.applying(
-            .take(Self.splitVerticalDefault, from: .splitVertical), to: .newTab, in: start)
-        #expect(change.overrides.binds[Self.splitVerticalDefault] == .newTab)
-        #expect(change.overrides.chords(of: .splitVertical) == [Self.paletteDefault])
-        #expect(change.displaced == .init(chord: Self.splitVerticalDefault, owner: .splitVertical))
+            .take(Self.splitVerticalDefault, from: .command(.splitVertical)), to: .command(.newTab), in: start)
+        #expect(change.overrides.binds[Self.splitVerticalDefault] == .command(.newTab))
+        #expect(change.overrides.chords(of: .command(.splitVertical)) == [Self.paletteDefault])
+        #expect(change.displaced == .init(chord: Self.splitVerticalDefault, owner: .command(.splitVertical)))
     }
 
     @Test func clear_recordsADeliberateUnbind() throws {
-        let change = try ShortcutWriter.applying(.clear, to: .newTab, in: config())
+        let change = try ShortcutWriter.applying(.clear, to: .command(.newTab), in: config())
 
-        #expect(change.overrides.chords(of: .newTab).isEmpty)
-        #expect(change.overrides.unbound.contains(.newTab))
+        #expect(change.overrides.chords(of: .command(.newTab)).isEmpty)
+        #expect(change.overrides.unbound.contains(.command(.newTab)))
         #expect(change.displaced == nil)
     }
 
     @Test func reset_putsTheDefaultBack_fromAnUnbind() throws {
-        let change = try ShortcutWriter.applying(.reset, to: .newTab, in: config("keybind = new_tab=none\n"))
+        let change = try ShortcutWriter.applying(.reset, to: .command(.newTab), in: config("keybind = new_tab=none\n"))
 
         #expect(change.overrides == KeymapOverrides(config: config()))
         #expect(change.displaced == nil)
@@ -84,26 +85,29 @@ struct ShortcutWriterTests {
     @Test func reset_takesAnOccupiedDefault_andNamesTheCommandThatLostIt() throws {
         let swapped = config("keybind = split_vertical=cmd+shift+p\nkeybind = toggle_command_palette=cmd+d\n")
 
-        let change = try ShortcutWriter.applying(.reset, to: .toggleCommandPalette, in: swapped)
+        let change = try ShortcutWriter.applying(.reset, to: .command(.toggleCommandPalette), in: swapped)
 
-        #expect(change.overrides.binds[Self.paletteDefault] == .toggleCommandPalette)
-        #expect(change.overrides.chords(of: .splitVertical).isEmpty)
-        #expect(change.displaced == .init(chord: Self.paletteDefault, owner: .splitVertical))
+        #expect(change.overrides.binds[Self.paletteDefault] == .command(.toggleCommandPalette))
+        #expect(change.overrides.chords(of: .command(.splitVertical)).isEmpty)
+        #expect(change.displaced == .init(chord: Self.paletteDefault, owner: .command(.splitVertical)))
     }
 
     @Test func reset_isOfferedOnlyWhenItWouldChangeSomething() {
-        #expect(!ShortcutWriter.canReset(.newTab, in: config()), "at its default")
-        #expect(ShortcutWriter.canReset(.newTab, in: config("keybind = new_tab=cmd+shift+opt+ctrl+y\n")), "changed")
-        #expect(ShortcutWriter.canReset(.newTab, in: config("keybind = new_tab=none\n")), "unbound")
+        #expect(!ShortcutWriter.canReset(.command(.newTab), in: config()), "at its default")
+        #expect(
+            ShortcutWriter.canReset(.command(.newTab), in: config("keybind = new_tab=cmd+shift+opt+ctrl+y\n")),
+            "changed")
+        #expect(ShortcutWriter.canReset(.command(.newTab), in: config("keybind = new_tab=none\n")), "unbound")
     }
 
     @Test func reset_inAConflict_isOfferedOnlyWhenTheWinnerCanGiveTheChordBack() {
         #expect(
-            ShortcutWriter.canReset(.toggleCommandPalette, in: config("keybind = split_vertical=cmd+shift+p\n")),
+            ShortcutWriter.canReset(
+                .command(.toggleCommandPalette), in: config("keybind = split_vertical=cmd+shift+p\n")),
             "a keybind line took it")
         #expect(
             !ShortcutWriter.canReset(
-                .scrollToSelection, in: config("float = title:lazygit command:lazygit key:cmd+j\n")),
+                .command(.scrollToSelection), in: config("float = title:lazygit command:lazygit key:cmd+j\n")),
             "a tool float's key is required, so it keeps the chord")
     }
 
@@ -113,15 +117,17 @@ struct ShortcutWriterTests {
 
         let results = await withCheckedContinuation { finished in
             var first: Result<ShortcutWriter.Displacement?, ShortcutWriter.Failure>?
-            ShortcutWriter.save(.bind(Self.unused), to: .newTab) { first = $0 }
-            ShortcutWriter.save(.bind(Self.unused), to: .closePane) { finished.resume(returning: (first, $0)) }
+            ShortcutWriter.save(.bind(Self.unused), to: .command(.newTab)) { first = $0 }
+            ShortcutWriter.save(.bind(Self.unused), to: .command(.closePane)) {
+                finished.resume(returning: (first, $0))
+            }
         }
 
         #expect(results.0 == .success(nil))
-        let title = CommandCatalog.title(for: .newTab)
+        let title = CommandCatalog.title(for: .command(.newTab))
         #expect(
             results.1 == .failure(.init(message: "\(Self.unused.displayGlyph) is already bound to \(title).")))
-        #expect(GeneralConfig.current.keymap[Self.unused] == .newTab)
+        #expect(GeneralConfig.current.keymap[Self.unused] == .command(.newTab))
     }
 
     @Test func save_reachesTheConfigFile_andResetAllTakesItBackOut() async throws {
@@ -129,7 +135,7 @@ struct ShortcutWriterTests {
         defer { try? FileManager.default.removeItem(at: root) }
 
         let cleared = await withCheckedContinuation { finished in
-            ShortcutWriter.save(.clear, to: .newTab) { finished.resume(returning: $0) }
+            ShortcutWriter.save(.clear, to: .command(.newTab)) { finished.resume(returning: $0) }
         }
         #expect(cleared == .success(nil))
         #expect(try text(in: root).contains("keybind = new_tab=none"))
@@ -151,7 +157,8 @@ struct ShortcutWriterTests {
         ConfigLoader.defaultRootOverrideForTesting = file
 
         let result = await withCheckedContinuation { finished in
-            ShortcutWriter.save(.take(Self.splitVerticalDefault, from: .splitVertical), to: .newTab) {
+            ShortcutWriter.save(.take(Self.splitVerticalDefault, from: .command(.splitVertical)), to: .command(.newTab))
+            {
                 finished.resume(returning: $0)
             }
         }
@@ -168,17 +175,17 @@ struct ShortcutWriterTests {
         let held = config(
             "float = title:lazygit command:lazygit key:cmd+j\nkeybind = scroll_to_selection=cmd+shift+opt+ctrl+y\n")
         #expect(throws: ShortcutWriter.Failure(message: "⌘J is already bound to lazygit.")) {
-            try ShortcutWriter.applying(.reset, to: .scrollToSelection, in: held)
+            try ShortcutWriter.applying(.reset, to: .command(.scrollToSelection), in: held)
         }
         let beaten = config(
             "float = title:lazygit command:lazygit key:cmd+j\nkeybind = new_tab=cmd+j\n"
                 + "keybind = scroll_to_selection=cmd+shift+opt+ctrl+y\n")
-        #expect(beaten.keymap[Chord(command: true, key: "j")] == .newTab)
+        #expect(beaten.keymap[Chord(command: true, key: "j")] == .command(.newTab))
         #expect(
             throws: ShortcutWriter.Failure(message: "⌘J is already bound to lazygit."),
             "the reset frees it for the float"
         ) {
-            try ShortcutWriter.applying(.reset, to: .scrollToSelection, in: beaten)
+            try ShortcutWriter.applying(.reset, to: .command(.scrollToSelection), in: beaten)
         }
     }
 
@@ -187,32 +194,33 @@ struct ShortcutWriterTests {
             "float = title:lazygit command:lazygit key:cmd+=\nkeybind = new_tab=cmd+=\n"
                 + "keybind = increase_font_size=cmd+shift+opt+ctrl+y\n")
         let equals = Chord(command: true, key: "=")
-        let change = try ShortcutWriter.applying(.reset, to: .increaseFontSize, in: start)
+        let change = try ShortcutWriter.applying(.reset, to: .command(.increaseFontSize), in: start)
 
-        #expect(change.overrides.binds[equals] == .newTab)
-        #expect(change.overrides.chords(of: .increaseFontSize) == [Chord(command: true, shift: true, key: "=")])
+        #expect(change.overrides.binds[equals] == .command(.newTab))
+        #expect(
+            change.overrides.chords(of: .command(.increaseFontSize)) == [Chord(command: true, shift: true, key: "=")])
         #expect(change.displaced == nil)
     }
 
     @Test func bind_toAKeyTheLoadIgnores_isRefused() {
         let functionKey = Chord(command: true, key: "\u{F704}")
         #expect(throws: ShortcutWriter.Failure(message: "This key can't be a shortcut.")) {
-            try ShortcutWriter.applying(.bind(functionKey), to: .newTab, in: config())
+            try ShortcutWriter.applying(.bind(functionKey), to: .command(.newTab), in: config())
         }
     }
 
     @Test func aToolFloat_hasNoRemoveOrReset_andScratchHasBoth() {
         let floats = config("float = title:lazygit command:lazygit key:cmd+shift+opt+ctrl+y\n")
-        #expect(!ShortcutWriter.canRemove(.toggleToolFloat("lazygit")))
-        #expect(!ShortcutWriter.canReset(.toggleToolFloat("lazygit"), in: floats))
+        #expect(!ShortcutWriter.canRemove(.toggleFloat("lazygit")))
+        #expect(!ShortcutWriter.canReset(.toggleFloat("lazygit"), in: floats))
         let beaten = config(
             "float = title:lazygit command:lazygit key:cmd+shift+opt+ctrl+y\nkeybind = new_tab=cmd+shift+opt+ctrl+y\n")
-        #expect(KeybindConflict.all(in: beaten).map(\.loser) == [.toggleToolFloat("lazygit")])
-        #expect(!ShortcutWriter.canReset(.toggleToolFloat("lazygit"), in: beaten))
-        #expect(ShortcutWriter.canRemove(.toggleToolFloat(ToolFloat.scratch.id)))
+        #expect(KeybindConflict.all(in: beaten).map(\.loser) == [.toggleFloat("lazygit")])
+        #expect(!ShortcutWriter.canReset(.toggleFloat("lazygit"), in: beaten))
+        #expect(ShortcutWriter.canRemove(.toggleFloat(ToolFloat.scratch.id)))
         #expect(
             ShortcutWriter.canReset(
-                .toggleToolFloat(ToolFloat.scratch.id), in: config("keybind = toggle_float:scratch=none\n")))
+                .toggleFloat(ToolFloat.scratch.id), in: config("keybind = toggle_float:scratch=none\n")))
     }
 
     @Test(arguments: [ShortcutWriter.Edit.clear, .reset])
@@ -225,7 +233,7 @@ struct ShortcutWriterTests {
 
     @Test func aToolFloat_refusesAShortcutAnotherCommandHolds() {
         let floats = config("float = title:lazygit command:lazygit key:cmd+shift+opt+ctrl+y\n")
-        let title = CommandCatalog.title(for: .splitVertical)
+        let title = CommandCatalog.title(for: .command(.splitVertical))
         #expect(throws: ShortcutWriter.Failure(message: "⌘D is already bound to \(title).")) {
             try ShortcutWriter.floatChord(for: .bind(Self.splitVerticalDefault), of: "lazygit", in: floats)
         }
@@ -243,11 +251,11 @@ struct ShortcutWriterTests {
         let root = try makeRoot(config: before)
         defer { try? FileManager.default.removeItem(at: root) }
 
-        let result = await save(.bind(Self.unused), to: .toggleToolFloat("my-tool"))
+        let result = await save(.bind(Self.unused), to: .toggleFloat("my-tool"))
 
         #expect(result == .success(nil))
         #expect(try text(in: root) == before.replacingOccurrences(of: "ctrl+u", with: "ctrl+y"))
-        #expect(GeneralConfig.current.keymap[Self.unused] == .toggleToolFloat("my-tool"))
+        #expect(GeneralConfig.current.keymap[Self.unused] == .toggleFloat("my-tool"))
     }
 
     @Test func save_onAToolFloatThatIsGone_fails_andNeverAddsItBack() async throws {
@@ -255,7 +263,7 @@ struct ShortcutWriterTests {
         let root = try makeRoot(config: before)
         defer { try? FileManager.default.removeItem(at: root) }
 
-        let result = await save(.bind(Self.unused), to: .toggleToolFloat("gone"))
+        let result = await save(.bind(Self.unused), to: .toggleFloat("gone"))
 
         #expect(result == .failure(.init(message: "This tool float is no longer in the config.")))
         #expect(try text(in: root) == before)
@@ -267,7 +275,7 @@ struct ShortcutWriterTests {
         let edited = "font-size = 15"
         try edited.write(to: root.appendingPathComponent("config"), atomically: true, encoding: .utf8)
 
-        let result = await save(.bind(Self.unused), to: .toggleToolFloat("lazygit"))
+        let result = await save(.bind(Self.unused), to: .toggleFloat("lazygit"))
 
         #expect(result == .failure(.init(message: "This tool float is no longer in the config.")))
         #expect(try text(in: root) == edited)
@@ -276,13 +284,13 @@ struct ShortcutWriterTests {
     @Test func everyPaletteCommand_savesAShortcutTheConfigReadsBack() throws {
         for command in CommandCatalog.commands(tabCount: 9, workspaceCount: 9, agentsWorking: true) {
             let action = try #require(command.chord)
-            let line = "keybind = \(action.actionToken)=\(Self.unused.configToken)\n"
+            let line = "keybind = \(action.token())=\(Self.unused.configToken)\n"
             #expect(config(line).keymap[Self.unused] == action, "\(command.title)")
         }
     }
 
     private func save(
-        _ edit: ShortcutWriter.Edit, to action: ReservedChord
+        _ edit: ShortcutWriter.Edit, to action: KeyAction
     ) async -> Result<ShortcutWriter.Displacement?, ShortcutWriter.Failure> {
         await withCheckedContinuation { finished in
             ShortcutWriter.save(edit, to: action) { finished.resume(returning: $0) }

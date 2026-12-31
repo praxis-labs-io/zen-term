@@ -186,9 +186,9 @@ struct OnboardingTests {
 
     @Test func localKeysBypassSessionChordsModesAndCapture() throws {
         let keys = KeyInterceptor(keepsLocal: { _ in true })
-        keys.setKeymap([Chord(command: true, key: "t"): .newTab])
+        keys.setKeymap([Chord(command: true, key: "t"): .command(.newTab)])
         var routed = 0
-        keys.onReservedChord = { _ in routed += 1 }
+        keys.onKeyAction = { _ in routed += 1 }
         keys.onModifierChange = { _ in routed += 1 }
         keys.modeHandler = { _ in
             routed += 1

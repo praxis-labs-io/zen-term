@@ -85,7 +85,7 @@ final class HeldReturnInFieldTests: XCTestCase {
 
     func test_returnInAPalette() throws {
         let palette = CommandPaletteOverlay(
-            commands: { [PaletteCommand(title: "New Tab", shortcut: "", category: .tabs, chord: .newTab)] },
+            commands: { [PaletteCommand(title: "New Tab", shortcut: "", category: .tabs, chord: .command(.newTab))] },
             onRun: { [unowned self] _ in activations += 1 }, onDismiss: {})
         try expectOnePerPress { palette.control(NSTextField(), textView: NSTextView(), doCommandBy: newline) }
     }

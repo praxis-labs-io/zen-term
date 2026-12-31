@@ -1,11 +1,12 @@
 import AppLog
 import TerminalKit
+import ZenTermCore
 
 /// Logs chords a user rebind freed that libghostty still acts on.
 enum BackendShadow {
     struct FreedChord: Equatable {
         let chord: Chord
-        let action: ReservedChord
+        let action: KeyAction
         let disposition: ChordDisposition
     }
 
@@ -15,7 +16,7 @@ enum BackendShadow {
     }
 
     static func check(
-        assembled: [Chord: ReservedChord],
+        assembled: [Chord: KeyAction],
         probe: @MainActor (TerminalKey) -> ChordDisposition
     ) -> Finding {
         guard answers(probe) else { return .backendSilent }
@@ -33,7 +34,7 @@ enum BackendShadow {
     }
 
     private static func freedChords(
-        assembled: [Chord: ReservedChord],
+        assembled: [Chord: KeyAction],
         probe: @MainActor (TerminalKey) -> ChordDisposition
     ) -> [FreedChord] {
         KeymapDefaults.map
@@ -48,7 +49,7 @@ enum BackendShadow {
     }
 
     static func report(
-        assembled: [Chord: ReservedChord],
+        assembled: [Chord: KeyAction],
         probe: @MainActor (TerminalKey) -> ChordDisposition
     ) {
         switch check(assembled: assembled, probe: probe) {
@@ -62,9 +63,9 @@ enum BackendShadow {
     }
 
     static func line(
-        for freed: FreedChord, in keymap: [Chord: ReservedChord]
+        for freed: FreedChord, in keymap: [Chord: KeyAction]
     ) -> String {
-        let token = freed.action.actionToken
+        let token = freed.action.token()
         let moved =
             Chord.displayed(freed.action, in: keymap)
             .map { "\(token) moved to \($0.configToken)" } ?? "\(token) has no shortcut"

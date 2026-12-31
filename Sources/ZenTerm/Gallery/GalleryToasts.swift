@@ -134,7 +134,8 @@ import WorktreeKit
 
         private static func stickyCards() -> GallerySection {
             let conflict = KeybindConflict(
-                loser: .toggleZoom, chord: Chord(command: true, key: "⏎"), winner: .toggleSidebar)
+                loser: .command(.toggleFocusMode), chord: Chord(command: true, key: "⏎"),
+                winner: .command(.toggleSidebar))
             let diagnostics = [
                 ConfigDiagnostic(
                     scope: .setting(key: "toast-duration"), problem: .invalidValue(got: "soon", expected: "seconds")),

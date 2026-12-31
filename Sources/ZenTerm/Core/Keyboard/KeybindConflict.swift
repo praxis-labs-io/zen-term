@@ -1,9 +1,10 @@
 import AppLog
+import ZenTermCore
 
 struct KeybindConflict: Equatable {
-    let loser: ReservedChord
+    let loser: KeyAction
     let chord: Chord
-    let winner: ReservedChord
+    let winner: KeyAction
 
     /// Only a `keybind =` winner has a line to back out; a float's `key:` is required.
     var isRevertable: Bool {
@@ -43,7 +44,7 @@ struct KeybindConflict: Equatable {
 
     var headline: String { "\(CommandCatalog.title(for: loser)) Has No Shortcut" }
 
-    var message: String { "\(chord.displayGlyph) goes to \(winner.actionToken)." }
+    var message: String { "\(chord.displayGlyph) goes to \(winner.token())." }
 }
 
 enum KeybindConflictResolver {

@@ -70,13 +70,13 @@ final class KeepAwakeToastTests: XCTestCase {
     }
 
     func test_paletteCommands_startTheHoldTheirTitlesName() {
-        XCTAssertEqual(AppDelegate.keepAwakeStart(for: .keepAwake)?.until, .turnedOff)
-        XCTAssertEqual(AppDelegate.keepAwakeStart(for: .keepAwakeUntilAgentsFinish)?.until, .agentsFinish)
-        XCTAssertEqual(AppDelegate.keepAwakeStart(for: .keepAwakeForOneHour)?.until, .duration(60 * 60))
-        let display = AppDelegate.keepAwakeStart(for: .keepAwakeWithDisplay)
+        XCTAssertEqual(AppDelegate.keepAwakeStart(for: .command(.keepAwake))?.until, .turnedOff)
+        XCTAssertEqual(AppDelegate.keepAwakeStart(for: .command(.keepAwakeUntilAgentsFinish))?.until, .agentsFinish)
+        XCTAssertEqual(AppDelegate.keepAwakeStart(for: .command(.keepAwakeForOneHour))?.until, .duration(60 * 60))
+        let display = AppDelegate.keepAwakeStart(for: .command(.keepAwakeDisplay))
         XCTAssertNotNil(display)
         XCTAssertNil(display?.until, "keeps the hold's end")
         XCTAssertEqual(display?.display, true)
-        XCTAssertNil(AppDelegate.keepAwakeStart(for: .turnOffKeepAwake))
+        XCTAssertNil(AppDelegate.keepAwakeStart(for: .command(.keepAwakeOff)))
     }
 }

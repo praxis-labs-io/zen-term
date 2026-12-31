@@ -1,6 +1,7 @@
 import AppKit
 import TabKit
 import TerminalKit
+import ZenTermCore
 
 // Shows the machine a sidebar tile names: its last workspace here, or its empty state.
 @MainActor
@@ -32,7 +33,7 @@ final class MachineSwitcher {
         owner.workspaces.first { $0.id == lastShown } ?? owner.workspaces.first
     }
 
-    func blocks(_ chord: ReservedChord) -> Bool {
+    func blocks(_ chord: KeyAction) -> Bool {
         guard isOnEmptyMachine, !chord.worksOnEmptyMachine else { return false }
         return !(owner.floats.isOpen && chord.acts(onShownFloat: owner.floats.activeID))
     }

@@ -1,11 +1,12 @@
 import AppLog
 import Foundation
+import ZenTermCore
 
 enum KeymapAssembler {
     struct Assembled {
-        let map: [Chord: ReservedChord]
+        let map: [Chord: KeyAction]
         /// Excludes actions a displacement left chordless, so the writer never turns a conflict into an unbind.
-        let unbound: Set<ReservedChord>
+        let unbound: Set<KeyAction>
         let diagnostics: [ConfigDiagnostic]
     }
 
@@ -22,8 +23,8 @@ enum KeymapAssembler {
         var displacements: [Displacement] = []
         let menuChords = protected()
 
-        var requestedUnbinds: [ReservedChord] = []
-        var binds: [(Chord, ReservedChord)] = []
+        var requestedUnbinds: [KeyAction] = []
+        var binds: [(Chord, KeyAction)] = []
         for line in keybinds {
             switch line {
             case .bind(let chord, let action): binds.append((chord, action))
@@ -38,9 +39,9 @@ enum KeymapAssembler {
             }
         }
 
-        var typeable: [(Chord, ReservedChord)] = []
-        var untypeable: [(Chord, ReservedChord)] = []
-        var menuOwned: [(Chord, ReservedChord)] = []
+        var typeable: [(Chord, KeyAction)] = []
+        var untypeable: [(Chord, KeyAction)] = []
+        var menuOwned: [(Chord, KeyAction)] = []
         for bind in binds {
             if menuChords.contains(bind.0) {
                 menuOwned.append(bind)
@@ -52,12 +53,12 @@ enum KeymapAssembler {
         }
         for (chord, action) in untypeable {
             Log.warning(
-                "GeneralConfig: keybind \(action.actionToken)=\(chord.configToken) can't be typed: ignored",
+                "GeneralConfig: keybind \(action.token())=\(chord.configToken) can't be typed: ignored",
                 category: .keybinds)
         }
         for (chord, action) in menuOwned {
             Log.warning(
-                "GeneralConfig: keybind \(action.actionToken)=\(chord.configToken) is a menu shortcut: ignored",
+                "GeneralConfig: keybind \(action.token())=\(chord.configToken) is a menu shortcut: ignored",
                 category: .keybinds)
         }
 
@@ -66,11 +67,11 @@ enum KeymapAssembler {
             !reboundActions.contains(entry.value) && !requestedUnbinds.contains(entry.value)
         }
 
-        func set(_ chord: Chord, _ action: ReservedChord) {
+        func set(_ chord: Chord, _ action: KeyAction) {
             if let existing = map[chord], existing != action {
                 Log.info(
-                    "GeneralConfig: chord \(chord.displayGlyph) rebound from \(existing.actionToken) "
-                        + "to \(action.actionToken)", category: .keybinds)
+                    "GeneralConfig: chord \(chord.displayGlyph) rebound from \(existing.token()) "
+                        + "to \(action.token())", category: .keybinds)
                 displacements.append(Displacement(chord: chord, loser: existing))
             }
             map[chord] = action
@@ -85,7 +86,7 @@ enum KeymapAssembler {
                     category: .keybinds)
                 continue
             }
-            set(float.toggle, .toggleToolFloat(float.id))
+            set(float.toggle, .toggleFloat(float.id))
         }
         for (chord, action) in typeable {
             if case .toggleFloat(let id) = action, !floatIDs.contains(id) {
@@ -105,7 +106,7 @@ enum KeymapAssembler {
     }
 
     private static func menuDiagnostics(
-        _ binds: [(Chord, ReservedChord)], floats: [ToolFloat],
+        _ binds: [(Chord, KeyAction)], floats: [ToolFloat],
         owner: @MainActor (Chord) -> String?
     ) -> [ConfigDiagnostic] {
         binds.map { chord, action in
@@ -121,7 +122,7 @@ enum KeymapAssembler {
     }
 
     private static func untypeableDiagnostics(
-        _ untypeable: [(Chord, ReservedChord)]
+        _ untypeable: [(Chord, KeyAction)]
     ) -> [ConfigDiagnostic] {
         untypeable.map { chord, action in
             ConfigDiagnostic(scope: .keybind(action), problem: .unusableBind(chord))
@@ -131,13 +132,13 @@ enum KeymapAssembler {
     /// Omits the winner: a later write can retake the chord, so it's read from the finished map.
     private struct Displacement {
         let chord: Chord
-        let loser: ReservedChord
+        let loser: KeyAction
     }
 
     private static func diagnostics(
-        for displacements: [Displacement], in map: [Chord: ReservedChord]
+        for displacements: [Displacement], in map: [Chord: KeyAction]
     ) -> [ConfigDiagnostic] {
-        var seen: [ReservedChord] = []
+        var seen: [KeyAction] = []
         return displacements.compactMap { displacement in
             guard !map.values.contains(displacement.loser), !seen.contains(displacement.loser),
                 let winner = map[displacement.chord]

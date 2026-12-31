@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 // The strip atop a terminal pane, drawer or float: its process chip, name and path, then its controls.
 final class PaneHeader: ControlView, ThemeReapplying {
@@ -35,18 +36,18 @@ final class PaneHeader: ControlView, ThemeReapplying {
             }
         }
 
-        var chord: ReservedChord? {
+        var chord: KeyAction? {
             switch self {
-            case .splitHorizontal: return .splitHorizontal
-            case .splitVertical: return .splitVertical
-            case .focusMode: return .toggleZoom
-            case .dock: return .dockFloat
-            case .moveToLayout: return .movePaneToLayout
-            case .moveToFloat: return .movePaneToFloat
-            case .close, .minimize: return .closePane
+            case .splitHorizontal: return .command(.splitHorizontal)
+            case .splitVertical: return .command(.splitVertical)
+            case .focusMode: return .command(.toggleFocusMode)
+            case .dock: return .command(.dockFloat)
+            case .moveToLayout: return .command(.movePaneToLayout)
+            case .moveToFloat: return .command(.movePaneToFloat)
+            case .close, .minimize: return .command(.closePane)
             case .hideBottomDrawer: return DrawerEdge.bottom.toggleChord
             case .hideRightDrawer: return DrawerEdge.right.toggleChord
-            case .hideScratch: return .toggleToolFloat(ToolFloat.scratch.id)
+            case .hideScratch: return .toggleFloat(ToolFloat.scratch.id)
             case .end, .back, .reload: return nil
             }
         }

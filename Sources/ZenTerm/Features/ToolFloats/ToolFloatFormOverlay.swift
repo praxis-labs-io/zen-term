@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
 
@@ -324,7 +325,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
         toolbarSegment.setSelection(float.showsInToolbar ? 0 : 1)
     }
 
-    private var ownAction: ReservedChord? { editingFloat.map { .toggleToolFloat($0.id) } }
+    private var ownAction: KeyAction? { editingFloat.map { .toggleFloat($0.id) } }
 
     private func beginCapture() {
         guard capture.isAvailable else {

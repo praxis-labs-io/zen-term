@@ -35,8 +35,8 @@ final class KeybindConflictTests: XCTestCase {
         let conflicts = KeybindConflict.all(in: config)
 
         XCTAssertEqual(conflicts.count, 1, "\(conflicts)")
-        XCTAssertEqual(conflicts[0].loser, .toggleCommandPalette)
-        XCTAssertEqual(conflicts[0].winner, .splitVertical)
+        XCTAssertEqual(conflicts[0].loser, .command(.toggleCommandPalette))
+        XCTAssertEqual(conflicts[0].winner, .command(.splitVertical))
         XCTAssertEqual(conflicts[0].chord, Chord(command: true, shift: true, key: "p"))
         XCTAssertTrue(conflicts[0].isRevertable)
     }
@@ -47,7 +47,7 @@ final class KeybindConflictTests: XCTestCase {
         let conflicts = KeybindConflict.all(in: config)
 
         XCTAssertEqual(conflicts.count, 1, "\(conflicts)")
-        XCTAssertEqual(conflicts[0].loser, .scrollToSelection)
+        XCTAssertEqual(conflicts[0].loser, .command(.scrollToSelection))
         XCTAssertFalse(conflicts[0].isRevertable)
     }
 
@@ -61,7 +61,7 @@ final class KeybindConflictTests: XCTestCase {
 
         XCTAssertEqual(
             Set(KeybindConflict.all(in: config).map(\.loser)),
-            [.scrollToSelection, .clearScreen, .searchSelection])
+            [.command(.scrollToSelection), .command(.clearScreen), .command(.searchSelection)])
     }
 
     func test_aPlainRebind_isNoConflict() throws {
@@ -91,8 +91,8 @@ final class KeybindConflictTests: XCTestCase {
         XCTAssertFalse(text.contains("split_vertical"), text)
         XCTAssertFalse(text.contains("toggle_command_palette"), text)
         let reloaded = ConfigLoader.loadGeneralConfig(configRoot: tempRoot)
-        XCTAssertEqual(reloaded.keymap[Chord(command: true, shift: true, key: "p")], .toggleCommandPalette)
-        XCTAssertEqual(reloaded.keymap[Chord(command: true, key: "d")], .splitVertical)
+        XCTAssertEqual(reloaded.keymap[Chord(command: true, shift: true, key: "p")], .command(.toggleCommandPalette))
+        XCTAssertEqual(reloaded.keymap[Chord(command: true, key: "d")], .command(.splitVertical))
         XCTAssertEqual(KeybindConflict.all(in: reloaded), [])
     }
 
@@ -103,12 +103,12 @@ final class KeybindConflictTests: XCTestCase {
             float = order:2 title:nvim command:nvim key:cmd+e
             """)
         let viewer = try XCTUnwrap(
-            KeybindConflict.all(in: config).first { $0.loser == .scrollToSelection })
+            KeybindConflict.all(in: config).first { $0.loser == .command(.scrollToSelection) })
 
         _ = try write(viewer.accepting(KeymapOverrides(config: config)))
 
         let reloaded = ConfigLoader.loadGeneralConfig(configRoot: tempRoot)
-        XCTAssertEqual(KeybindConflict.all(in: reloaded).map(\.loser), [.searchSelection])
+        XCTAssertEqual(KeybindConflict.all(in: reloaded).map(\.loser), [.command(.searchSelection)])
     }
 
     func test_aFloatAsTheLoser_cannotBeAccepted() throws {
@@ -116,7 +116,7 @@ final class KeybindConflictTests: XCTestCase {
 
         let conflict = try XCTUnwrap(KeybindConflict.all(in: config).first)
 
-        XCTAssertEqual(conflict.winner, .newTab)
+        XCTAssertEqual(conflict.winner, .command(.newTab))
         XCTAssertFalse(conflict.isAcceptable, "there is no line Accept could write that survives")
         XCTAssertTrue(conflict.isRevertable, "but the keybind line that took it can go")
     }
@@ -131,22 +131,22 @@ final class KeybindConflictTests: XCTestCase {
     func test_revert_leavesAnUnrelatedBindingAlone() throws {
         let config = try load("keybind = toggle_zoom=cmd+shift+p\nkeybind = new_tab=cmd+f\n")
         let conflict = try XCTUnwrap(KeybindConflict.all(in: config).first)
-        XCTAssertEqual(conflict.loser, .toggleCommandPalette)
+        XCTAssertEqual(conflict.loser, .command(.toggleCommandPalette))
 
         let text = try write(conflict.reverting(KeymapOverrides(config: config)))
 
         XCTAssertTrue(text.contains("keybind = new_tab=cmd+f"), text)
         XCTAssertFalse(text.contains("toggle_zoom"), text)
         let reloaded = ConfigLoader.loadGeneralConfig(configRoot: tempRoot)
-        XCTAssertEqual(reloaded.keymap[Chord(command: true, shift: true, key: "p")], .toggleCommandPalette)
-        XCTAssertEqual(reloaded.keymap[Chord(command: true, key: "f")], .newTab, "still the user's")
+        XCTAssertEqual(reloaded.keymap[Chord(command: true, shift: true, key: "p")], .command(.toggleCommandPalette))
+        XCTAssertEqual(reloaded.keymap[Chord(command: true, key: "f")], .command(.newTab), "still the user's")
     }
 
     func test_theCardAndTheRow_useTheSameSentence() throws {
         let config = try load("keybind = split_vertical=cmd+shift+p\n")
         let conflict = try XCTUnwrap(KeybindConflict.all(in: config).first)
 
-        let rowMessage = config.configDiagnostics.first { $0.scope == .keybind(.toggleCommandPalette) }?
+        let rowMessage = config.configDiagnostics.first { $0.scope == .keybind(.command(.toggleCommandPalette)) }?
             .message
         XCTAssertEqual(conflict.message, rowMessage)
     }

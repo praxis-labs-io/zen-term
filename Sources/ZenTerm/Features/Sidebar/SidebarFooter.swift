@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // On the window beside the toggle, not in the sidebar, so these fade instead of sliding with it.
 final class SidebarFooter: NSStackView {
@@ -13,7 +14,7 @@ final class SidebarFooter: NSStackView {
     let keepAwakeIndicator = KeepAwakeIndicator {}
 
     static func button(
-        _ symbol: String, _ label: String, _ action: ReservedChord, _ onClick: @escaping () -> Void
+        _ symbol: String, _ label: String, _ action: KeyAction, _ onClick: @escaping () -> Void
     ) -> IconButton {
         IconButton(
             symbol: symbol, size: buttonSize, pointSize: ChromeMetrics.Icon.sm,
@@ -21,7 +22,7 @@ final class SidebarFooter: NSStackView {
     }
 
     init(onPalette: @escaping () -> Void) {
-        paletteButton = Self.button("command", "Command palette", .toggleCommandPalette, onPalette)
+        paletteButton = Self.button("command", "Command palette", .command(.toggleCommandPalette), onPalette)
         super.init(frame: .zero)
         orientation = .horizontal
         alignment = .centerY

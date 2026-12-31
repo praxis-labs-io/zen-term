@@ -1,4 +1,5 @@
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -50,12 +51,14 @@ struct MachineOpeningsTests {
     }
 
     @Test func commandsThatNeedAPaneTabOrWorkspace_areOffOnAnEmptyMachine() {
-        let off: [ReservedChord] = [
-            .splitVertical, .closePane, .closeTab, .closeWorkspace, .renameWorkspace, .toggleBottomDrawer,
-            .toggleToolFloat("lazygit"), .moveTabTo,
+        let off: [KeyAction] = [
+            .command(.splitVertical), .command(.closePane), .command(.closeTab), .command(.closeWorkspace),
+            .command(.renameWorkspace), .command(.toggleBottomDrawer),
+            .toggleFloat("lazygit"), .command(.moveTabTo),
         ]
-        let on: [ReservedChord] = [
-            .newTab, .newWorkspace, .navLeft, .navRight, .toggleRepoPicker, .toggleCommandPalette, .openSettings,
+        let on: [KeyAction] = [
+            .command(.newTab), .command(.newWorkspace), .command(.navLeft), .command(.navRight),
+            .command(.toggleWorkspacePicker), .command(.toggleCommandPalette), .command(.openSettings),
             .selectMachine(1),
         ]
 
@@ -64,11 +67,11 @@ struct MachineOpeningsTests {
     }
 
     @Test func aFloatOverAnEmptyMachine_takesItsOwnCommands_andNoOtherTools() {
-        #expect(ReservedChord.closePane.acts(onShownFloat: "lazygit"))
-        #expect(ReservedChord.toggleSearch.acts(onShownFloat: "lazygit"))
-        #expect(ReservedChord.toggleToolFloat("lazygit").acts(onShownFloat: "lazygit"))
-        #expect(!ReservedChord.toggleToolFloat("btop").acts(onShownFloat: "lazygit"))
-        #expect(!ReservedChord.closeWorkspace.acts(onShownFloat: "lazygit"))
-        #expect(!ReservedChord.dockFloat.acts(onShownFloat: "lazygit"))
+        #expect(KeyAction.command(.closePane).acts(onShownFloat: "lazygit"))
+        #expect(KeyAction.command(.toggleSearch).acts(onShownFloat: "lazygit"))
+        #expect(KeyAction.toggleFloat("lazygit").acts(onShownFloat: "lazygit"))
+        #expect(!KeyAction.toggleFloat("btop").acts(onShownFloat: "lazygit"))
+        #expect(!KeyAction.command(.closeWorkspace).acts(onShownFloat: "lazygit"))
+        #expect(!KeyAction.command(.dockFloat).acts(onShownFloat: "lazygit"))
     }
 }

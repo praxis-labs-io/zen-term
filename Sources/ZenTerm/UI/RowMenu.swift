@@ -1,15 +1,16 @@
 import AppKit
+import ZenTermCore
 
 final class RowMenu {
     struct Item {
         enum Shortcut: Equatable {
-            case command(ReservedChord)
+            case command(KeyAction)
             // The key equivalent of the main menu item that sends this action.
             case mainMenu(Selector)
             case returnKey
             case tab
 
-            func isTyped(by event: NSEvent, boundTo command: ReservedChord?) -> Bool {
+            func isTyped(by event: NSEvent, boundTo command: KeyAction?) -> Bool {
                 switch self {
                 case .command(let shown): shown == command
                 case .mainMenu(let action):
@@ -46,7 +47,7 @@ final class RowMenu {
     // The open menu that holds the keyboard. `KeyInterceptor` asks it before a chord, a mode or a pane.
     private static weak var keyHolder: RowMenu?
 
-    static func takesKey(_ event: NSEvent, boundTo command: ReservedChord?) -> Bool {
+    static func takesKey(_ event: NSEvent, boundTo command: KeyAction?) -> Bool {
         keyHolder?.takes(event, boundTo: command) ?? false
     }
 
@@ -137,7 +138,7 @@ final class RowMenu {
     }
 
     // Takes every key typed in its window, the ones it has no use for too, so none acts on the view behind it.
-    private func takes(_ event: NSEvent, boundTo command: ReservedChord?) -> Bool {
+    private func takes(_ event: NSEvent, boundTo command: KeyAction?) -> Bool {
         guard isOpen, let window = anchor?.window, event.windowNumber == window.windowNumber else { return false }
         switch KeyboardFocus.isUnmodified(event) ? KeyboardFocus.key(for: event) : nil {
         case .up: moveHighlight(-1)

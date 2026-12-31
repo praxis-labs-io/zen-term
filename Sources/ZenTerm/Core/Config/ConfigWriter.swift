@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ServerKit
+import ZenTermCore
 
 nonisolated enum ConfigWriter {
     /// Takes the value the file holds and returns the one to write. Nil is no line.
@@ -68,8 +69,8 @@ nonisolated enum ConfigWriter {
 
     private static func serializeKeybind(_ line: KeybindParser.Line) -> String {
         switch line {
-        case .bind(let chord, let action): "keybind = \(action.actionToken)=\(chord.configToken)"
-        case .unbind(let action): "keybind = \(action.actionToken)=none"
+        case .bind(let chord, let action): "keybind = \(action.token())=\(chord.configToken)"
+        case .unbind(let action): "keybind = \(action.token())=none"
         }
     }
 
@@ -154,7 +155,7 @@ nonisolated enum ConfigWriter {
     }
 
     private static func chords(
-        of action: ReservedChord, in map: [Chord: ReservedChord]
+        of action: KeyAction, in map: [Chord: KeyAction]
     ) -> Set<Chord> {
         Set(map.filter { $0.value == action }.map(\.key))
     }

@@ -20,8 +20,8 @@ struct ToolsDemo {
 
         var shortcut: String {
             switch self {
-            case .lazygit: CommandCatalog.spec(for: .openSettings).shortcut
-            case .scratch: CommandCatalog.spec(for: .toggleToolFloat(ToolFloat.scratch.id)).shortcut
+            case .lazygit: CommandCatalog.spec(for: .command(.openSettings)).shortcut
+            case .scratch: CommandCatalog.spec(for: .toggleFloat(ToolFloat.scratch.id)).shortcut
             case .dock: ""
             }
         }

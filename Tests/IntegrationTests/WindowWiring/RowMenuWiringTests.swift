@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -19,7 +20,7 @@ struct RowMenuWiringTests {
 
     private func items(into chosen: Chosen = Chosen()) -> [[RowMenu.Item]] {
         let shown: [(String, RowMenu.Item.Shortcut?)] = [
-            ("Copy", nil), ("Paste", nil), ("Close Workspace", .command(.closeWorkspace)),
+            ("Copy", nil), ("Paste", nil), ("Close Workspace", .command(.command(.closeWorkspace))),
         ]
         return [shown.map { item in RowMenu.Item(title: item.0, shortcut: item.1) { chosen.titles.append(item.0) } }]
     }
@@ -30,10 +31,12 @@ struct RowMenuWiringTests {
             window.contentView?.addSubview(view)
             window.makeFirstResponder(view)
             let keys = KeyInterceptor()
-            var ran: [ReservedChord] = []
-            keys.onReservedChord = { ran.append($0) }
+            var ran: [KeyAction] = []
+            keys.onKeyAction = { ran.append($0) }
             let newTab = Chord(command: true, key: "t")
-            keys.setKeymap([newTab: .newTab, Chord(command: true, control: true, key: "w"): .closeWorkspace])
+            keys.setKeymap([
+                newTab: .command(.newTab), Chord(command: true, control: true, key: "w"): .command(.closeWorkspace),
+            ])
             let typedClose = TypedKey.chord("w", [.command, .control], keyCode: 13)
             let typedNewTab = TypedKey.chord("t", .command, keyCode: 17)
             @MainActor func type(_ key: TypedKey, isARepeat: Bool = false) throws {
@@ -73,7 +76,7 @@ struct RowMenuWiringTests {
             try type(.character("x"))
             try type(typedNewTab)
             #expect(view.typed == ["x"])
-            #expect(ran == [.newTab])
+            #expect(ran == [.command(.newTab)])
         }
     }
 

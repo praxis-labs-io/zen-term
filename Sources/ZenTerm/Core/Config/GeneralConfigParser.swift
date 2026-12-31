@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 import ServerKit
 import TerminalKit
+import ZenTermCore
 
 enum GeneralConfigParser {
     static func parse(_ text: String, fallback: GeneralConfig) -> GeneralConfig {
@@ -288,7 +289,7 @@ enum GeneralConfigParser {
 
     private static func parseFavoriteCommands(
         _ value: String, _ diagnostics: inout [ConfigDiagnostic]
-    ) -> [ReservedChord] {
+    ) -> [KeyAction] {
         let (favorites, ignored) = FavoriteCommands.parse(value)
         for token in ignored {
             Log.warning(

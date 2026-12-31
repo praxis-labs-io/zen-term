@@ -150,7 +150,7 @@ final class ChordTests: XCTestCase {
     func test_liveShiftedEvent_resolvesToTheBindingSpelledWithTheBaseKey() {
         let plus = Chord(event: shiftedKeyDown("+"))
         XCTAssertEqual(plus, Chord(command: true, shift: true, key: "="))
-        XCTAssertEqual(KeymapDefaults.map[plus!], .increaseFontSize)
+        XCTAssertEqual(KeymapDefaults.map[plus!], .command(.increaseFontSize))
 
         XCTAssertEqual(Chord(event: shiftedKeyDown("_")), Chord(command: true, shift: true, key: "-"))
         XCTAssertEqual(Chord(event: shiftedKeyDown("|")), Chord(command: true, shift: true, key: "\\"))
@@ -162,7 +162,7 @@ final class ChordTests: XCTestCase {
             context: nil, characters: "-", charactersIgnoringModifiers: "-", isARepeat: false, keyCode: 0)!
         let chord = Chord(event: event)
         XCTAssertEqual(chord, Chord(command: true, key: "-"))
-        XCTAssertEqual(KeymapDefaults.map[chord!], .decreaseFontSize)
+        XCTAssertEqual(KeymapDefaults.map[chord!], .command(.decreaseFontSize))
     }
 
     func test_liveShiftedEquals_isIncreaseFontSize() {
@@ -172,7 +172,7 @@ final class ChordTests: XCTestCase {
             isARepeat: false, keyCode: 24)!
         let chord = Chord(event: event)
         XCTAssertEqual(chord, Chord(command: true, shift: true, key: "="))
-        XCTAssertEqual(KeymapDefaults.map[chord!], .increaseFontSize)
+        XCTAssertEqual(KeymapDefaults.map[chord!], .command(.increaseFontSize))
     }
 
     func test_configToken_arrowGlyph_roundTrips() {

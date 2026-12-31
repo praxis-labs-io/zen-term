@@ -1,6 +1,7 @@
 import AppKit
 import ControlProtocol
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -28,17 +29,17 @@ struct WindowlessAppTests {
     }
 
     @Test func theNewWindowActionRunsWithNoWindowOpen() {
-        var ran: [ReservedChord] = []
+        var ran: [KeyAction] = []
         let reply = respond(.action, ControlArgs(name: "new_window")) { ran.append($0) }
         guard case .success = reply else {
             Issue.record("new_window failed: \(reply)")
             return
         }
-        #expect(ran == [.newWindow])
+        #expect(ran == [.command(.newWindow)])
     }
 
     @Test func anyOtherActionWithNoWindowOpenIsNotFound() {
-        var ran: [ReservedChord] = []
+        var ran: [KeyAction] = []
         let reply = respond(.action, ControlArgs(name: "toggle_sidebar")) { ran.append($0) }
         guard case .failure(let error) = reply else {
             Issue.record("toggle_sidebar ran: \(reply)")
@@ -216,7 +217,7 @@ struct WindowlessAppTests {
 
     private func respond(
         _ cmd: ControlCommand, _ args: ControlArgs = ControlArgs(),
-        runAction: @escaping (ReservedChord) -> Void = { _ in }
+        runAction: @escaping (KeyAction) -> Void = { _ in }
     ) -> ControlReply? {
         var responder = ControlResponder(windows: { [] }, keyWindow: { nil })
         responder.runAction = runAction

@@ -93,7 +93,7 @@ final class ConfigWriterTests: XCTestCase {
         let dir = tempDirPath()
         try seed("# ─── Keybinds ───\n", in: dir)
         var desired = KeymapOverrides(binds: KeymapDefaults.map)
-        desired.bind(.toggleCommandPalette, to: [Chord(command: true, shift: true, key: "o")])
+        desired.bind(.command(.toggleCommandPalette), to: [Chord(command: true, shift: true, key: "o")])
         try ConfigWriter.apply(keybinds: desired, configRoot: dir)
         let text = try read(dir)
         XCTAssertTrue(text.contains("keybind = toggle_command_palette=cmd+shift+o"), text)
@@ -124,7 +124,7 @@ final class ConfigWriterTests: XCTestCase {
         let dir = tempDirPath()
         try seed("float = title:dev command:\"npm run dev\" key:cmd+shift+d\n", in: dir)
         var desired = KeymapOverrides(binds: KeymapDefaults.map)
-        desired.bind(.toggleZoom, to: [Chord(command: true, shift: true, key: "z")])
+        desired.bind(.command(.toggleFocusMode), to: [Chord(command: true, shift: true, key: "z")])
         try ConfigWriter.apply(keybinds: desired, configRoot: dir)
         let text = try read(dir)
         XCTAssertTrue(text.contains("float = title:dev command:\"npm run dev\" key:cmd+shift+d"), text)
@@ -133,7 +133,7 @@ final class ConfigWriterTests: XCTestCase {
     func test_keybind_unboundAction_emitsANoneLine() throws {
         let dir = tempDirPath()
         var desired = KeymapOverrides(binds: KeymapDefaults.map)
-        desired.unbind(.findNext)
+        desired.unbind(.command(.searchNext))
         try ConfigWriter.apply(keybinds: desired, configRoot: dir)
         let text = try read(dir)
         XCTAssertTrue(text.contains("keybind = search_next=none"), text)
@@ -143,12 +143,12 @@ final class ConfigWriterTests: XCTestCase {
     func test_keybind_unboundAction_survivesAReadAndRewrite() throws {
         let dir = tempDirPath()
         var desired = KeymapOverrides(binds: KeymapDefaults.map)
-        desired.unbind(.findNext)
+        desired.unbind(.command(.searchNext))
         try ConfigWriter.apply(keybinds: desired, configRoot: dir)
 
         let reloaded = ConfigLoader.loadGeneralConfig(configRoot: dir)
-        XCTAssertEqual(reloaded.unboundActions, [.findNext])
-        XCTAssertFalse(reloaded.keymap.values.contains(.findNext))
+        XCTAssertEqual(reloaded.unboundActions, [.command(.searchNext)])
+        XCTAssertFalse(reloaded.keymap.values.contains(.command(.searchNext)))
         try ConfigWriter.apply(
             keybinds: KeymapOverrides(binds: reloaded.keymap, unbound: reloaded.unboundActions),
             configRoot: dir)
@@ -163,7 +163,7 @@ final class ConfigWriterTests: XCTestCase {
         let loaded = ConfigLoader.loadGeneralConfig(configRoot: dir)
 
         var desired = KeymapOverrides(binds: loaded.keymap, unbound: loaded.unboundActions)
-        desired.bind(.splitVertical, to: [Chord(command: true, shift: true, key: "u")])
+        desired.bind(.command(.splitVertical), to: [Chord(command: true, shift: true, key: "u")])
         try ConfigWriter.apply(keybinds: desired, configRoot: dir)
 
         let text = try read(dir)
@@ -177,23 +177,23 @@ final class ConfigWriterTests: XCTestCase {
         let loaded = ConfigLoader.loadGeneralConfig(configRoot: dir)
 
         var desired = KeymapOverrides(binds: loaded.keymap, unbound: loaded.unboundActions)
-        desired.bind(.clearScreen, to: [Chord(command: true, key: "k")])
+        desired.bind(.command(.clearScreen), to: [Chord(command: true, key: "k")])
         try ConfigWriter.apply(keybinds: desired, configRoot: dir)
 
         let text = try read(dir)
         XCTAssertFalse(text.contains("clear_screen"), text)
         XCTAssertEqual(
             ConfigLoader.loadGeneralConfig(configRoot: dir).keymap[Chord(command: true, key: "k")],
-            .clearScreen)
+            .command(.clearScreen))
     }
 
     func test_keybind_roundTripsThroughAssembler() throws {
         let dir = tempDirPath()
         var desired = KeymapOverrides(binds: KeymapDefaults.map)
-        desired.bind(.toggleZoom, to: [Chord(command: true, shift: true, key: "z")])
+        desired.bind(.command(.toggleFocusMode), to: [Chord(command: true, shift: true, key: "z")])
         try ConfigWriter.apply(keybinds: desired, configRoot: dir)
         let keymap = ConfigLoader.loadGeneralConfig(configRoot: dir).keymap
-        XCTAssertEqual(keymap[Chord(command: true, shift: true, key: "z")], .toggleZoom)
+        XCTAssertEqual(keymap[Chord(command: true, shift: true, key: "z")], .command(.toggleFocusMode))
         XCTAssertNil(keymap[Chord(command: true, shift: true, key: "⏎")])
     }
 
@@ -461,7 +461,7 @@ final class ConfigWriterTests: XCTestCase {
             "a default claimed the fixture's extra chord; move the fixture to a free one")
         var desired = KeymapOverrides(binds: KeymapDefaults.map)
         desired.bind(
-            .splitVertical,
+            .command(.splitVertical),
             to: [
                 Chord(command: true, shift: true, key: "\\"),
                 Chord(command: true, shift: true, key: "u"),
@@ -472,14 +472,14 @@ final class ConfigWriterTests: XCTestCase {
         XCTAssertTrue(text.contains("keybind = split_vertical=cmd+shift+u"), text)
         XCTAssertEqual(
             ConfigLoader.loadGeneralConfig(configRoot: dir).keymap[Chord(command: true, shift: true, key: "u")],
-            .splitVertical)
+            .command(.splitVertical))
 
-        desired.bind(.splitVertical, to: [Chord(command: true, shift: true, key: "\\")])
+        desired.bind(.command(.splitVertical), to: [Chord(command: true, shift: true, key: "\\")])
         try ConfigWriter.apply(keybinds: desired, configRoot: dir)
         text = try read(dir)
         XCTAssertFalse(text.contains("split_vertical=cmd+shift+u"), text)
         let keymap = ConfigLoader.loadGeneralConfig(configRoot: dir).keymap
-        XCTAssertEqual(keymap[Chord(command: true, shift: true, key: "\\")], .splitVertical)
+        XCTAssertEqual(keymap[Chord(command: true, shift: true, key: "\\")], .command(.splitVertical))
         XCTAssertNil(keymap[Chord(command: true, shift: true, key: "u")])
     }
 

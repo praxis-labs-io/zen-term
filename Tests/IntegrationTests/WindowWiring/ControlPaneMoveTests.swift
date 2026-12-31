@@ -75,8 +75,8 @@ final class ControlPaneMoveTests: WindowTestCase {
         let c = makeWindow()
         let source = try api(in: c)
         let from = try XCTUnwrap(source.activeID)
-        c.handle(.splitVertical)
-        c.handle(.newTab)
+        c.handle(.command(.splitVertical))
+        c.handle(.command(.newTab))
         let to = try XCTUnwrap(source.activeID)
         let pane = try XCTUnwrap(c.controller(from)?.paneHandles.last)
         let surface = try XCTUnwrap(pane.surfaceID)
@@ -104,7 +104,7 @@ final class ControlPaneMoveTests: WindowTestCase {
         let source = try api(in: c)
         let target = try home(in: c)
         let first = try XCTUnwrap(source.activeID)
-        c.handle(.newTab)
+        c.handle(.command(.newTab))
         let second = try XCTUnwrap(source.activeID)
         let (a, b) = (
             try XCTUnwrap(tiled(c.controller(first)).first), try XCTUnwrap(tiled(c.controller(second)).first)
@@ -131,10 +131,10 @@ final class ControlPaneMoveTests: WindowTestCase {
         let c = makeWindow()
         let id = try XCTUnwrap(try api(in: c).activeID)
         let tab = try XCTUnwrap(c.controller(id))
-        c.handle(.splitVertical)
+        c.handle(.command(.splitVertical))
         let pane = try XCTUnwrap(tab.focusedPaneToken)
         let surface = try XCTUnwrap(c.pane(token: pane)?.pane.surface)
-        c.handle(.movePaneToScratch)
+        c.handle(.command(.movePaneToScratch))
 
         try pressMoveToLayout(in: c)
 
@@ -148,7 +148,7 @@ final class ControlPaneMoveTests: WindowTestCase {
         let page = try XCTUnwrap(
             c.openPage(PageLaunch(address: "about:blank"), beside: pane, in: id, toward: .right, cwd: nil))
         _ = try move(c, ControlArgs(pane: .token(page), scratch: true)).get()
-        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        c.handle(.toggleFloat(ToolFloat.scratch.id))
 
         try pressMoveToLayout(in: c)
 
@@ -204,7 +204,7 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertEqual(PageResponder.floatRefusal(signingIn)?.code, .refused)
         XCTAssertEqual(try code(c, ControlArgs(pane: .token(login), scratch: true)), .badRequest)
 
-        hidingScratchButton { c.handle(.newTab) }
+        hidingScratchButton { c.handle(.command(.newTab)) }
         XCTAssertTrue(scratchButton.isHidden, "another tab's page kept the button up")
         let other = try XCTUnwrap(source.activeID)
         _ = try move(c, ControlArgs(tab: address(other, in: c), pane: .token(token))).get()
@@ -290,9 +290,9 @@ final class ControlPaneMoveTests: WindowTestCase {
     func test_theMoveGuidesWorkedExampleLandsInTheLayoutItDraws() throws {
         let c = makeWindow()
         let tab = try XCTUnwrap(try api(in: c).activeController)
-        c.handle(.splitVertical)
-        c.handle(.splitVertical)
-        c.handle(.splitHorizontal)
+        c.handle(.command(.splitVertical))
+        c.handle(.command(.splitVertical))
+        c.handle(.command(.splitHorizontal))
         let tokens = Dictionary(uniqueKeysWithValues: zip(["a", "b", "c", "d"], tiled(tab)))
         func token(_ address: ControlAddress.Pane?) throws -> ControlAddress.Pane? {
             guard case .name(let name)? = address else { return address }

@@ -57,7 +57,7 @@ final class ConfigApplierDiagnosticFilterTests: XCTestCase {
         applier.surfaceConfigNotices()
 
         XCTAssertEqual(announced, [], "nothing joins the shared list")
-        XCTAssertEqual(carded.map(\.loser), [.scrollToSelection])
+        XCTAssertEqual(carded.map(\.loser), [.command(.scrollToSelection)])
         XCTAssertFalse(carded[0].isRevertable, "a float's key: has nothing to back out to")
     }
 
@@ -81,7 +81,7 @@ final class ConfigApplierDiagnosticFilterTests: XCTestCase {
 
         applier.surfaceConfigNotices()
 
-        XCTAssertEqual(carded.map(\.loser), [.toggleCommandPalette])
+        XCTAssertEqual(carded.map(\.loser), [.command(.toggleCommandPalette)])
         XCTAssertTrue(carded[0].isRevertable)
     }
 

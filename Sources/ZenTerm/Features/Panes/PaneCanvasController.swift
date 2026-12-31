@@ -5,8 +5,10 @@ import LayoutKit
 import PageKit
 import PaneKit
 import TerminalKit
+
 import struct ZenTermCore.AgentFacts
 import enum ZenTermCore.FocusedPane
+import enum ZenTermCore.KeyAction
 import struct ZenTermCore.TerminalFacts
 import func ZenTermCore.liveTabName
 
@@ -99,7 +101,7 @@ final class PaneCanvasController: NSObject {
 
     var onZoomEnded: (() -> Void)?
 
-    var onHeaderControl: ((ReservedChord) -> Void)?
+    var onHeaderControl: ((KeyAction) -> Void)?
     var movesToFloat: ((Int) -> Bool)?
     // The token is nil once the pane has gone, which ends its drag.
     var onHeaderDrag: ((Int?, DragHandle.Phase, NSPoint) -> Void)?
@@ -397,7 +399,7 @@ final class PaneCanvasController: NSObject {
 
     private func movePane(_ id: PaneID) {
         focus(id)
-        onHeaderControl?(.movePaneTo)
+        onHeaderControl?(.command(.movePaneTo))
     }
 
     private func pageHostView(for id: PaneID, _ page: PageSurface) -> NSView {

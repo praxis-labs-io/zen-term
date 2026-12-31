@@ -1,6 +1,7 @@
 import AppKit
 import Testing
 import WorktreeKit
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -90,13 +91,14 @@ final class PaletteInteractionTests {
     private static let moveUp = #selector(NSResponder.moveUp(_:))
 
     private func makeCommandPalette(
-        onRun: @escaping (ReservedChord) -> Void = { _ in },
+        onRun: @escaping (KeyAction) -> Void = { _ in },
         onDismiss: @escaping () -> Void = {}
     ) -> CommandPaletteOverlay {
         let commands = [
-            PaletteCommand(title: "Split Vertically", shortcut: "⌘D", category: .panes, chord: .splitVertical),
-            PaletteCommand(title: "Close Pane", shortcut: "⌘W", category: .panes, chord: .closePane),
-            PaletteCommand(title: "New Tab", shortcut: "⌘T", category: .tabs, chord: .newTab),
+            PaletteCommand(
+                title: "Split Vertically", shortcut: "⌘D", category: .panes, chord: .command(.splitVertical)),
+            PaletteCommand(title: "Close Pane", shortcut: "⌘W", category: .panes, chord: .command(.closePane)),
+            PaletteCommand(title: "New Tab", shortcut: "⌘T", category: .tabs, chord: .command(.newTab)),
         ]
         return CommandPaletteOverlay(
             commands: { commands },
@@ -135,24 +137,24 @@ final class PaletteInteractionTests {
     }
 
     @Test func commandPalette_returnRunsFirstCommandSkippingHeader() {
-        var ran: ReservedChord?
+        var ran: KeyAction?
         let overlay = makeCommandPalette(onRun: { ran = $0 })
         mount(overlay)
         pressReturn(on: overlay)
-        #expect(ran == .splitVertical)
+        #expect(ran == .command(.splitVertical))
     }
 
     @Test func commandPalette_singleClickRunsTheRow() {
-        var ran: ReservedChord?
+        var ran: KeyAction?
         let overlay = makeCommandPalette(onRun: { ran = $0 })
         mount(overlay)
         overlay.layoutSubtreeIfNeeded()
         click(rows(in: overlay)[0])
-        #expect(ran == .splitVertical, "a single click must run the row, no double-click")
+        #expect(ran == .command(.splitVertical), "a single click must run the row, no double-click")
     }
 
     @Test func commandPalette_theArrowStopsAtTheEnds() {
-        var ran: [ReservedChord] = []
+        var ran: [KeyAction] = []
         let overlay = makeCommandPalette(onRun: { ran.append($0) })
         mount(overlay)
 
@@ -161,11 +163,11 @@ final class PaletteInteractionTests {
         for _ in 0..<4 { send(Self.moveDown, to: overlay) }
         pressReturn(on: overlay)
 
-        #expect(ran == [.splitVertical, .newTab])
+        #expect(ran == [.command(.splitVertical), .command(.newTab)])
     }
 
     @Test func commandPalette_pressThenDragOff_doesNotRun() {
-        var ran: ReservedChord?
+        var ran: KeyAction?
         let overlay = makeCommandPalette(onRun: { ran = $0 })
         mount(overlay)
         overlay.layoutSubtreeIfNeeded()
@@ -174,23 +176,23 @@ final class PaletteInteractionTests {
     }
 
     @Test func commandPalette_arrowDownSkipsTheHeaderBetweenGroups() {
-        var ran: ReservedChord?
+        var ran: KeyAction?
         let overlay = makeCommandPalette(onRun: { ran = $0 })
         mount(overlay)
         send(Self.moveDown, to: overlay)
         send(Self.moveDown, to: overlay)
         pressReturn(on: overlay)
-        #expect(ran == .newTab)
+        #expect(ran == .command(.newTab))
     }
 
     @Test func commandPalette_filterFlattensAndFuzzyRanks() {
-        var ran: ReservedChord?
+        var ran: KeyAction?
         let overlay = makeCommandPalette(onRun: { ran = $0 })
         mount(overlay)
         type("close", into: overlay)
         #expect(overlay.numberOfRows() == 1)
         pressReturn(on: overlay)
-        #expect(ran == .closePane)
+        #expect(ran == .command(.closePane))
     }
 
     @Test func commandPalette_anAddressLeadsWithItsOpenRows_andReturnOpensItInANewTab() async {
@@ -302,7 +304,7 @@ final class PaletteInteractionTests {
         #expect(ProcessIcon.toolFloat(typo) == nil)
         #expect(ProcessIcon.toolFloat(.scratch) != nil)
         let command = PaletteCommand(
-            title: typo.title, shortcut: "", category: .tools, chord: .toggleToolFloat(typo.id),
+            title: typo.title, shortcut: "", category: .tools, chord: .toggleFloat(typo.id),
             ownIcon: ProcessIcon.toolFloat(typo))
         #expect(command.icon == CommandCategory.tools.icon)
     }
@@ -321,11 +323,12 @@ final class PaletteInteractionTests {
     }
 
     @Test func commandPalette_titleMatchOutranksCategoryOnlyMatch() {
-        var ran: ReservedChord?
+        var ran: KeyAction?
         let commands = [
-            PaletteCommand(title: "Open Settings", shortcut: "⌘,", category: .app, chord: .openSettings),
+            PaletteCommand(title: "Open Settings", shortcut: "⌘,", category: .app, chord: .command(.openSettings)),
             PaletteCommand(
-                title: "Write Screen to File and Open", shortcut: "", category: .terminal, chord: .openScreenFile),
+                title: "Write Screen to File and Open", shortcut: "", category: .terminal,
+                chord: .command(.writeScreenFileOpen)),
         ]
         let overlay = CommandPaletteOverlay(
             commands: { commands },
@@ -334,7 +337,7 @@ final class PaletteInteractionTests {
         type("ap", into: overlay)
         #expect(overlay.numberOfRows() == 2, "Write Screen to File and Open by title, Open Settings by category")
         pressReturn(on: overlay)
-        #expect(ran == .openScreenFile)
+        #expect(ran == .command(.writeScreenFileOpen))
     }
 
     private func workspace(_ title: String, path: URL = FileManager.default.temporaryDirectory) -> Workspace {
@@ -442,15 +445,15 @@ final class PaletteInteractionTests {
     }
 
     @Test func commandPalette_commandsSharingATitle_keepTheirOwnShortcut() {
-        var ran: ReservedChord?
-        let shortcuts: [ReservedChord: String] = [.newTab: "⌘T", .toggleToolFloat("nt"): "⌘⇧J"]
+        var ran: KeyAction?
+        let shortcuts: [KeyAction: String] = [.command(.newTab): "⌘T", .toggleFloat("nt"): "⌘⇧J"]
         let overlay = CommandPaletteOverlay(
             commands: {
                 [
-                    PaletteCommand(title: "New Tab", shortcut: "⌘T", category: .tabs, chord: .newTab),
+                    PaletteCommand(title: "New Tab", shortcut: "⌘T", category: .tabs, chord: .command(.newTab)),
                     PaletteCommand(
                         title: "New Tab", shortcut: "⌘⇧J", category: .tools,
-                        chord: .toggleToolFloat("nt")),
+                        chord: .toggleFloat("nt")),
                 ]
             },
             onRun: { if case .chord(let chord) = $0 { ran = chord } }, onDismiss: {})
@@ -526,7 +529,7 @@ final class PaletteInteractionTests {
 
     @Test func commandPalette_refreshCommands_preservesSelectionAndDropsStaleEntries() {
         var workspaceCount = 3
-        var ran: ReservedChord?
+        var ran: KeyAction?
         let overlay = CommandPaletteOverlay(
             commands: { CommandCatalog.commands(tabCount: 1, workspaceCount: workspaceCount) },
             onRun: { if case .chord(let chord) = $0 { ran = chord } }, onDismiss: {})

@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class KeybindRow: NSView, ThemeReapplying {
     enum MessageKind: Equatable {
@@ -8,14 +9,14 @@ final class KeybindRow: NSView, ThemeReapplying {
         case failure
     }
 
-    let action: ReservedChord
+    let action: KeyAction
     private(set) var chip: KeybindChip?
     private var titleLabel: NSTextField?
     private var messageLabel: FormErrorLabel?
     private(set) var messageKind: MessageKind?
     private var lastShortcut = ""
 
-    init(action: ReservedChord) {
+    init(action: KeyAction) {
         self.action = action
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false

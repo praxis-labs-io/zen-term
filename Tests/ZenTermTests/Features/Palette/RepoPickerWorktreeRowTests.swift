@@ -2,6 +2,7 @@ import AppKit
 import TerminalKit
 import Testing
 import WorktreeKit
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -127,7 +128,7 @@ final class RepoPickerWorktreeRowTests {
     }
 
     @Test func newWorktree_readsItsShortcutFromTheLiveKeymap() {
-        setKeymap([Chord(command: true, shift: true, key: "n"): .createWorktree])
+        setKeymap([Chord(command: true, shift: true, key: "n"): .command(.createWorktree)])
         let overlay = makeRepoPicker(entries: [workspace("alpha")])
         mount(overlay)
         overlay.stepOntoAWorkspace()
@@ -598,7 +599,7 @@ final class RepoPickerWorktreeRowTests {
     }
 
     @Test func removeWorktree_isInAClosedWorktreesMenu_inTheDestructiveColor_withItsShortcut() {
-        setKeymap([Chord(option: true, key: "⌫"): .removeWorktree])
+        setKeymap([Chord(option: true, key: "⌫"): .command(.removeWorktree)])
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
         mount(overlay)
@@ -782,10 +783,10 @@ final class RepoPickerWorktreeRowTests {
         choose("Remove Worktree…", in: overlay)
         #expect((created, removed) == (1, 1))
 
-        #expect(overlay.handle(.createWorktree))
-        #expect(overlay.handle(.removeWorktree))
+        #expect(overlay.handle(.command(.createWorktree)))
+        #expect(overlay.handle(.command(.removeWorktree)))
         #expect((created, removed) == (2, 2))
-        #expect(!overlay.handle(.newTab))
+        #expect(!overlay.handle(.command(.newTab)))
     }
 
     @Test func theReturnHint_namesWhatTheSelectedRowDoes() {
@@ -1506,7 +1507,7 @@ final class RepoPickerWorktreeRowTests {
     }
 
     @Test func withAnotherMachineInFocus_newOnThisMacOpensOnThisMac_andOnlyTheFocusedRowCarriesTheShortcut() throws {
-        setKeymap([Chord(command: true, control: true, key: "t"): .newWorkspace])
+        setKeymap([Chord(command: true, control: true, key: "t"): .command(.newWorkspace)])
         var opened: [String?] = []
         let overlay = makeMachinePicker(
             open: [running(window: 1, name: "site", folder: path("site"), isWorktree: false, machine: "air")],
@@ -1752,7 +1753,7 @@ final class RepoPickerWorktreeRowTests {
         Workspace(title: title, path: path, tabs: [], env: [:])
     }
 
-    private func setKeymap(_ map: [Chord: ReservedChord]) {
+    private func setKeymap(_ map: [Chord: KeyAction]) {
         var overridden = originalKeymap
         overridden.keymap = map
         GeneralConfig.setCurrentForTesting(overridden)

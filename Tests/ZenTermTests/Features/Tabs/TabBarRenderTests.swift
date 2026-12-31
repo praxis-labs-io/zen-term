@@ -151,7 +151,7 @@ struct TabBarRenderTests {
 
         #expect(
             bar.menuItems(for: TabID(1)).flatMap { $0.map(\.shortcut) }
-                == [.command(.renameTab), .command(.moveTabTo), .command(.closeTab), nil])
+                == [.command(.command(.renameTab)), .command(.command(.moveTabTo)), .command(.command(.closeTab)), nil])
         #expect(bar.menuItems(for: TabID(2)).flatMap { $0 }.allSatisfy { $0.shortcut == nil })
     }
 

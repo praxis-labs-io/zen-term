@@ -18,8 +18,8 @@ final class TerminalMenu {
             case .showInFinder: "Show in Finder"
             case .copy: "Copy"
             case .paste: "Paste"
-            case .findSelection: CommandCatalog.title(for: .searchSelection)
-            case .clearScreen: CommandCatalog.title(for: .clearScreen)
+            case .findSelection: CommandCatalog.title(for: .command(.searchSelection))
+            case .clearScreen: CommandCatalog.title(for: .command(.clearScreen))
             }
         }
 
@@ -27,8 +27,8 @@ final class TerminalMenu {
             switch self {
             case .copy: .mainMenu(#selector(NSText.copy(_:)))
             case .paste: .mainMenu(#selector(NSText.paste(_:)))
-            case .findSelection: .command(.searchSelection)
-            case .clearScreen: .command(.clearScreen)
+            case .findSelection: .command(.command(.searchSelection))
+            case .clearScreen: .command(.command(.clearScreen))
             default: nil
             }
         }
@@ -104,8 +104,8 @@ final class TerminalMenu {
         case .showInFinder: link?.file.map(showInFinder)
         case .copy: window.copy(nil)
         case .paste: window.paste(nil)
-        case .findSelection: window.handle(.searchSelection)
-        case .clearScreen: window.handle(.clearScreen)
+        case .findSelection: window.handle(.command(.searchSelection))
+        case .clearScreen: window.handle(.command(.clearScreen))
         }
     }
 

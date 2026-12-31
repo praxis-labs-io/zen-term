@@ -42,10 +42,10 @@
         private static func groups(first title: String) -> [[RowMenu.Item]] {
             [
                 [
-                    RowMenu.Item(title: title, shortcut: .command(.createWorktree)) {},
+                    RowMenu.Item(title: title, shortcut: .command(.command(.createWorktree))) {},
                     RowMenu.Item(title: "Rename Workspace", shortcut: nil) {},
                 ],
-                [RowMenu.Item(title: "Close Workspace", shortcut: .command(.closeWorkspace)) {}],
+                [RowMenu.Item(title: "Close Workspace", shortcut: .command(.command(.closeWorkspace))) {}],
             ]
         }
     }

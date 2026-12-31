@@ -1,6 +1,7 @@
 import AppKit
 import TerminalKit
 import XCTest
+import ZenTermCore
 
 @testable import ZenTerm
 
@@ -24,8 +25,8 @@ final class ConfigApplierDifferentialTests: XCTestCase {
     }
 
     private final class SinkDoubles {
-        var keymap: [Chord: ReservedChord]
-        var shadowKeymap: [Chord: ReservedChord]
+        var keymap: [Chord: KeyAction]
+        var shadowKeymap: [Chord: KeyAction]
         var motion: GeneralConfig.ReduceMotion
         var autoChecks: Bool
         var menuBarWithWindows: Bool
@@ -163,7 +164,7 @@ final class ConfigApplierDifferentialTests: XCTestCase {
 
     func test_keymapRebind_leavesTheAppWhereTheUngatedFanOutWould() {
         var new = GeneralConfig.builtIn
-        new.keymap[Chord(command: true, shift: true, option: true, key: "u")] = .checkForUpdates
+        new.keymap[Chord(command: true, shift: true, option: true, key: "u")] = .command(.checkForUpdates)
         assertGateSkipsNothing(Scenario(name: "bind Check for Updates", new: new))
     }
 
@@ -206,7 +207,7 @@ final class ConfigApplierDifferentialTests: XCTestCase {
 
     func test_severalKindsAtOnce_leaveTheAppWhereTheUngatedFanOutWould() {
         var new = GeneralConfig.builtIn
-        new.keymap[Chord(command: true, shift: true, option: true, key: "u")] = .checkForUpdates
+        new.keymap[Chord(command: true, shift: true, option: true, key: "u")] = .command(.checkForUpdates)
         new.reduceMotion = .off
         new.automaticUpdateChecks = !GeneralConfig.builtIn.automaticUpdateChecks
         assertGateSkipsNothing(Scenario(name: "rebind + motion + updates", new: new))
@@ -214,7 +215,7 @@ final class ConfigApplierDifferentialTests: XCTestCase {
 
     func test_theFingerprintIsDeterministic() {
         var new = GeneralConfig.builtIn
-        new.keymap[Chord(command: true, shift: true, option: true, key: "u")] = .checkForUpdates
+        new.keymap[Chord(command: true, shift: true, option: true, key: "u")] = .command(.checkForUpdates)
         let scenario = Scenario(name: "control", new: new)
         XCTAssertEqual(run(scenario, applying: .all), run(scenario, applying: .all))
     }

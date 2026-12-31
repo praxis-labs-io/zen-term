@@ -89,10 +89,10 @@ final class IncomingLayoutMoveTests: WindowTestCase {
     func test_anotherMacsPaneMoveBetweenOpenTabs_keepsItsSurfaceItsTokenAndItsWait() throws {
         let c = makeWindow()
         let from = try XCTUnwrap(c.activeWorkspace.activeID)
-        c.handle(.splitVertical)
+        c.handle(.command(.splitVertical))
         let pane = try XCTUnwrap(c.controller(from)?.paneHandles.last)
         let id = try XCTUnwrap(pane.surfaceID)
-        c.handle(.newTab)
+        c.handle(.command(.newTab))
         let to = try XCTUnwrap(c.activeWorkspace.activeID)
         ask(id, in: c)
         XCTAssertEqual(c.attentionCoordinator.agentListing(for: id)?.state, .waiting)
@@ -128,9 +128,9 @@ final class IncomingLayoutMoveTests: WindowTestCase {
         let id = try XCTUnwrap(c.activeWorkspace.activeID)
         let tab = try XCTUnwrap(c.controller(id))
         tab.split(.vertical)
-        c.handle(.toggleBottomDrawer)
-        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
-        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        c.handle(.command(.toggleBottomDrawer))
+        c.handle(.toggleFloat(ToolFloat.scratch.id))
+        c.handle(.toggleFloat(ToolFloat.scratch.id))
         XCTAssertNotNil(c.openFloatPane(in: id, running: nil, cwd: nil))
         let panes = c.controlCoordinator.panes(in: id, of: tab)
         return MovedTab(
@@ -152,7 +152,7 @@ final class IncomingLayoutMoveTests: WindowTestCase {
 
     func test_anotherMacsTabMoveBetweenTwoWindows_keepsEachPanesTokenAndItsScratch() throws {
         let (first, second) = (makeWindow(), makeWindow())
-        first.handle(.newTab)
+        first.handle(.command(.newTab))
         let moved = try fillTab(in: first)
 
         try applyDocument { $0[1].tabs.append($0[0].tabs.removeLast()) }

@@ -2,6 +2,7 @@ import AppKit
 import AppLog
 import TerminalKit
 import WorktreeKit
+import ZenTermCore
 
 final class RepoPickerOverlay: PaletteOverlay {
     private let onChoose: (Workspace, WorktreeOrigin?) -> Void
@@ -326,7 +327,7 @@ final class RepoPickerOverlay: PaletteOverlay {
 
     // The shortcut makes a workspace on the machine in focus, so only that machine's row carries it.
     private func newRow(_ title: String, showsShortcut: Bool) -> WorkspacePickerActionRowView {
-        let chord = showsShortcut ? Chord.displayed(.newWorkspace, in: GeneralConfig.current.keymap) : nil
+        let chord = showsShortcut ? Chord.displayed(.command(.newWorkspace), in: GeneralConfig.current.keymap) : nil
         return WorkspacePickerActionRowView(
             icon: .newWorkspace, title: title, shortcut: chord?.displayGlyph, emphasis: .listed)
     }
@@ -450,7 +451,13 @@ final class RepoPickerOverlay: PaletteOverlay {
 
     override func menuGroups(at index: Int) -> [[RowMenu.Item]] {
         guard removedWorkspace(at: index) == nil else {
-            return [[item("Close Workspace", .command(.removeWorktree)) { _ = $0.handle(.removeWorktree) }]]
+            return [
+                [
+                    item("Close Workspace", .command(.command(.removeWorktree))) {
+                        _ = $0.handle(.command(.removeWorktree))
+                    }
+                ]
+            ]
         }
         let row = lines[index].row
         guard row.unreadWorkspace == nil else { return [] }
@@ -461,13 +468,17 @@ final class RepoPickerOverlay: PaletteOverlay {
                     item($0.actionTitle, .tab) { _ = $0.toggleFold(at: $0.selected) }
                 },
                 createTarget(at: index).map { _ in
-                    item("New Worktree…", .command(.createWorktree)) { _ = $0.handle(.createWorktree) }
+                    item("New Worktree…", .command(.command(.createWorktree))) {
+                        _ = $0.handle(.command(.createWorktree))
+                    }
                 },
             ].compactMap { $0 }
         ]
         if removableWorktree(at: index) != nil {
-            let shortcut = RowMenu.Item.Shortcut.command(.removeWorktree)
-            groups.append([item("Remove Worktree…", shortcut, isDestructive: true) { _ = $0.handle(.removeWorktree) }])
+            let shortcut = RowMenu.Item.Shortcut.command(.command(.removeWorktree))
+            groups.append([
+                item("Remove Worktree…", shortcut, isDestructive: true) { _ = $0.handle(.command(.removeWorktree)) }
+            ])
         }
         var workspace =
             editableWorkspace(at: index).map { entry in
@@ -488,10 +499,10 @@ final class RepoPickerOverlay: PaletteOverlay {
         RowMenu.Item(title: title, shortcut: shortcut, isDestructive: isDestructive) { [weak self] in self.map(run) }
     }
 
-    override func handle(_ chord: ReservedChord) -> Bool {
-        guard chord == .createWorktree || chord == .removeWorktree else { return false }
+    override func handle(_ chord: KeyAction) -> Bool {
+        guard chord == .command(.createWorktree) || chord == .command(.removeWorktree) else { return false }
         closeActionsMenu()
-        if chord == .createWorktree { onCreateWorktree() } else { onRemoveWorktree() }
+        if chord == .command(.createWorktree) { onCreateWorktree() } else { onRemoveWorktree() }
         return true
     }
 

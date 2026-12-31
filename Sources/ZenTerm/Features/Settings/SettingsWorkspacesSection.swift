@@ -1,5 +1,6 @@
 import AppKit
 import WorktreeKit
+import ZenTermCore
 
 final class SettingsWorkspacesSection: EditingSettingsSection {
     var landing: SettingsLanding { .workspaces }
@@ -93,7 +94,7 @@ final class SettingsWorkspacesSection: EditingSettingsSection {
     }
 
     func owns(_ chord: Chord) -> Bool { editor?.owns(chord) == true }
-    func handle(_ chord: ReservedChord) -> Bool { editor?.handle(chord) == true }
+    func handle(_ chord: KeyAction) -> Bool { editor?.handle(chord) == true }
     func performKeyEquivalent(with event: NSEvent) -> Bool {
         editor?.performKeyEquivalent(with: event) == true
     }

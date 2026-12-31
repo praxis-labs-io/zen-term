@@ -106,7 +106,7 @@ final class SidebarMenuActionTests: WindowTestCase {
             toggle: Chord(command: true, control: true, key: "p"))
         let tab = try XCTUnwrap(c.activeWorkspace.activeID)
         let tiled = try XCTUnwrap(spawned.first)
-        c.handle(.toggleBottomDrawer)
+        c.handle(.command(.toggleBottomDrawer))
         let drawer = try XCTUnwrap(spawned.last)
         let drawerID = try XCTUnwrap(
             c.controller(tab)?.paneHandles.first { $0.drawer == .bottom }?.surfaceID)

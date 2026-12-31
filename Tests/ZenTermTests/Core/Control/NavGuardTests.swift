@@ -1,10 +1,11 @@
 import XCTest
+import ZenTermCore
 
 @testable import ZenTerm
 
 final class NavGuardTests: XCTestCase {
     func test_ctrlNavOverVimPane_passesThrough() {
-        for action in [ReservedChord.navLeft, .navRight, .navUp, .navDown] {
+        for action in [KeyAction.command(.navLeft), .command(.navRight), .command(.navUp), .command(.navDown)] {
             XCTAssertTrue(
                 NavGuard.shouldPassThrough(
                     chord: Chord(control: true, key: "h"), action: action, focusedPaneIsVim: true,
@@ -16,33 +17,33 @@ final class NavGuardTests: XCTestCase {
     func test_ctrlNavOverNonVimPane_consumed() {
         XCTAssertFalse(
             NavGuard.shouldPassThrough(
-                chord: Chord(control: true, key: "h"), action: .navLeft, focusedPaneIsVim: false,
+                chord: Chord(control: true, key: "h"), action: .command(.navLeft), focusedPaneIsVim: false,
                 toolFloatIsOpen: false))
     }
 
     func test_cmdNavOverVimPane_consumed() {
         XCTAssertFalse(
             NavGuard.shouldPassThrough(
-                chord: Chord(command: true, key: "h"), action: .navLeft, focusedPaneIsVim: true,
+                chord: Chord(command: true, key: "h"), action: .command(.navLeft), focusedPaneIsVim: true,
                 toolFloatIsOpen: false))
     }
 
     func test_ctrlCmdNav_consumed() {
         XCTAssertFalse(
             NavGuard.shouldPassThrough(
-                chord: Chord(command: true, control: true, key: "h"), action: .navLeft,
+                chord: Chord(command: true, control: true, key: "h"), action: .command(.navLeft),
                 focusedPaneIsVim: true, toolFloatIsOpen: false))
     }
 
     func test_ctrlNonNavOverVimPane_consumed() {
         XCTAssertFalse(
             NavGuard.shouldPassThrough(
-                chord: Chord(control: true, key: "w"), action: .closePane, focusedPaneIsVim: true,
+                chord: Chord(control: true, key: "w"), action: .command(.closePane), focusedPaneIsVim: true,
                 toolFloatIsOpen: false))
     }
 
     func test_ctrlNavOverToolFloat_passesThrough() {
-        for action in [ReservedChord.navLeft, .navRight, .navUp, .navDown] {
+        for action in [KeyAction.command(.navLeft), .command(.navRight), .command(.navUp), .command(.navDown)] {
             XCTAssertTrue(
                 NavGuard.shouldPassThrough(
                     chord: Chord(control: true, key: "h"), action: action, focusedPaneIsVim: false,
@@ -54,26 +55,26 @@ final class NavGuardTests: XCTestCase {
     func test_cmdNavOverToolFloat_consumed() {
         XCTAssertFalse(
             NavGuard.shouldPassThrough(
-                chord: Chord(command: true, key: "h"), action: .navLeft, focusedPaneIsVim: false,
+                chord: Chord(command: true, key: "h"), action: .command(.navLeft), focusedPaneIsVim: false,
                 toolFloatIsOpen: true))
     }
 
     func test_ctrlNonNavOverToolFloat_consumed() {
         XCTAssertFalse(
             NavGuard.shouldPassThrough(
-                chord: Chord(control: true, key: "w"), action: .closePane, focusedPaneIsVim: false,
+                chord: Chord(control: true, key: "w"), action: .command(.closePane), focusedPaneIsVim: false,
                 toolFloatIsOpen: true))
     }
 }
 
 final class KeyInterceptorResolveTests: XCTestCase {
-    private func interceptor(guard g: ((Chord, ReservedChord) -> Bool)? = nil)
+    private func interceptor(guard g: ((Chord, KeyAction) -> Bool)? = nil)
         -> KeyInterceptor
     {
         let interceptor = KeyInterceptor()
         interceptor.setKeymap([
-            Chord(control: true, key: "h"): .navLeft,
-            Chord(command: true, key: "h"): .navLeft,
+            Chord(control: true, key: "h"): .command(.navLeft),
+            Chord(command: true, key: "h"): .command(.navLeft),
         ])
         interceptor.passThroughGuard = g
         return interceptor
@@ -88,7 +89,7 @@ final class KeyInterceptorResolveTests: XCTestCase {
     }
 
     func test_boundChord_noGuard_consumes() {
-        XCTAssertEqual(interceptor().resolve(Chord(control: true, key: "h")), .consume(.navLeft))
+        XCTAssertEqual(interceptor().resolve(Chord(control: true, key: "h")), .consume(.command(.navLeft)))
     }
 
     func test_guardVeto_passesThrough() {
@@ -97,6 +98,6 @@ final class KeyInterceptorResolveTests: XCTestCase {
                 chord: chord, action: action, focusedPaneIsVim: true, toolFloatIsOpen: false)
         }
         XCTAssertEqual(interceptor.resolve(Chord(control: true, key: "h")), .deferToTerminal)
-        XCTAssertEqual(interceptor.resolve(Chord(command: true, key: "h")), .consume(.navLeft))
+        XCTAssertEqual(interceptor.resolve(Chord(command: true, key: "h")), .consume(.command(.navLeft)))
     }
 }

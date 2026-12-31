@@ -32,8 +32,8 @@ struct SettingsSearchTests {
     }
 
     @Test func findRoutingAndEscapeDecisionsAreBoundToSearchState() {
-        #expect(SettingsSearch.handles(.toggleSearch))
-        #expect(!SettingsSearch.handles(.openSettings))
+        #expect(SettingsSearch.handles(.command(.toggleSearch)))
+        #expect(!SettingsSearch.handles(.command(.openSettings)))
         #expect(SettingsSearchEscape.decision(for: "font") == .clear)
         #expect(SettingsSearchEscape.decision(for: "  ") == .close)
     }

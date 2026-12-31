@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -87,8 +88,8 @@ struct AgentPickerOverlayTests {
             items: family, onScreen: SurfaceID(raw: 1), onFocus: { _ in }, onClose: { closed.append($0) },
             onDismiss: {})
 
-        #expect(press(.closePane, in: picker))
-        #expect(!press(.closeTab, in: picker))
+        #expect(press(.command(.closePane), in: picker))
+        #expect(!press(.command(.closeTab), in: picker))
 
         #expect(closed == [SurfaceID(raw: 2)])
     }
@@ -182,14 +183,14 @@ struct AgentPickerOverlayTests {
 
         picker.reapplyKeymap()
 
-        #expect(press(.closePane, in: picker))
+        #expect(press(.command(.closePane), in: picker))
         #expect(closed == [family[1].id])
     }
 
     @Test func aConfirm_leavesWithTheAgentItAsksAbout_andStaysWhenAnotherLeaves() {
         let picker = AgentPickerOverlay(items: family, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
         picker.activateRow(at: 1)
-        #expect(press(.closePane, in: picker))
+        #expect(press(.command(.closePane), in: picker))
         picker.presentConfirm(CloseWarning.prompt(closing: .tab)) {}
 
         picker.show(Array(family.dropLast()), machines: [], onScreen: nil)
@@ -200,19 +201,19 @@ struct AgentPickerOverlayTests {
     }
 
     @Test func aCommandFromZen_neverClosesTheSelectedAgent() {
-        #expect(ModalKind.agentPicker.ignoresFromZen(.closePane))
-        #expect(!ModalKind.agentPicker.ignoresFromZen(.toggleAgentPicker))
-        #expect(!ModalKind.commandPalette.ignoresFromZen(.closePane))
+        #expect(ModalKind.agentPicker.ignoresFromZen(.command(.closePane)))
+        #expect(!ModalKind.agentPicker.ignoresFromZen(.command(.toggleAgentPicker)))
+        #expect(!ModalKind.commandPalette.ignoresFromZen(.command(.closePane)))
     }
 
-    private func press(_ chord: ReservedChord, in overlay: any ModalOverlay) -> Bool {
+    private func press(_ chord: KeyAction, in overlay: any ModalOverlay) -> Bool {
         overlay.handle(chord)
     }
 
     private func bindClosePane(to chords: [Chord]) {
         var config = GeneralConfig.builtIn
-        config.keymap = KeymapDefaults.map.filter { $0.value != .closePane }
-        for chord in chords { config.keymap[chord] = .closePane }
+        config.keymap = KeymapDefaults.map.filter { $0.value != .command(.closePane) }
+        for chord in chords { config.keymap[chord] = .command(.closePane) }
         GeneralConfig.setCurrentForTesting(config)
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import ZenTermCore
 
 struct SettingsSearchDestination: Equatable {
     let page: SettingsLanding
@@ -31,7 +32,7 @@ enum SettingsSearchEscape: Equatable {
 }
 
 enum SettingsSearch {
-    static func handles(_ chord: ReservedChord) -> Bool { chord == .toggleSearch }
+    static func handles(_ chord: KeyAction) -> Bool { chord == .command(.toggleSearch) }
 
     static func results(for query: String) -> [SettingsSearchResult] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)

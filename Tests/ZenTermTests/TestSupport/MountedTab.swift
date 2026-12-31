@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -15,7 +16,7 @@ final class MountedTab {
     private let spawns = Spawns()
     private let originalReduceMotion = Motion.isReduceMotionEnabled
     private(set) var toasts: [ToastContent] = []
-    private(set) var headerChords: [ReservedChord] = []
+    private(set) var headerChords: [KeyAction] = []
 
     init(key: UUID = UUID(), size: NSSize = NSSize(width: 1200, height: 700)) {
         Motion.isReduceMotionEnabled = { true }

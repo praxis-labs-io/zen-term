@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import TerminalKit
+import ZenTermCore
 
 /// Reads nothing from `Theme`, so the dependency on it stays one-way.
 struct GeneralConfig: Equatable {
@@ -61,7 +62,7 @@ struct GeneralConfig: Equatable {
     var maxDrawerFraction: CGFloat
     var hiddenToolbarButtons: Set<ToolbarButton> = []
     // Holds names the palette cannot list now, such as a deleted tool float's, so they come back in place.
-    var favoriteCommands: [ReservedChord] = []
+    var favoriteCommands: [KeyAction] = []
     var paneHeaders = true
     var tabBarPosition: TabBarPosition = .bottom
     var machineTiles = true
@@ -98,9 +99,9 @@ struct GeneralConfig: Equatable {
     var agents: [String] = []
 
     var floats: [ToolFloat]
-    var keymap: [Chord: ReservedChord]
+    var keymap: [Chord: KeyAction]
     /// Carried beside `keymap`: an action missing from it is either unbound or a collision.
-    var unboundActions: Set<ReservedChord> = []
+    var unboundActions: Set<KeyAction> = []
     var configDiagnostics: [ConfigDiagnostic] = []
 
     static let builtIn = GeneralConfig(

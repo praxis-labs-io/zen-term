@@ -36,20 +36,20 @@ final class ConfigChangeTests: XCTestCase {
     func test_keybindRebind_yieldsKeymapOnly() {
         let result = change(from: {
             $0.keymap[Chord(command: true, shift: true, option: true, control: true, key: "q")] =
-                .splitHorizontal
+                .command(.splitHorizontal)
         })
         XCTAssertEqual(result, .keymap)
     }
 
     func test_unboundActionAlone_yieldsKeymap() {
-        let result = change(from: { $0.unboundActions = [.checkForUpdates] })
+        let result = change(from: { $0.unboundActions = [.command(.checkForUpdates)] })
         XCTAssertEqual(result, .keymap)
     }
 
     func test_keybindRebind_doesNotYieldChromeLayout() {
         let result = change(from: {
             $0.keymap[Chord(command: true, shift: true, option: true, control: true, key: "q")] =
-                .splitHorizontal
+                .command(.splitHorizontal)
         })
         XCTAssertFalse(result.contains(.chromeLayout))
         XCTAssertFalse(result.contains(.theme))
