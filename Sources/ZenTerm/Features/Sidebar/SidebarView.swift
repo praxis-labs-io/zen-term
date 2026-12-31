@@ -134,8 +134,8 @@ final class SidebarView: NSView, ThemeReapplying {
     ) {
         self.onActivate = onActivate
         self.onRowAction = onRowAction
-        addButton = SidebarFooter.button("plus", "New workspace", .newWorkspace, onAdd)
-        settingsButton = SidebarFooter.button("gearshape", "Settings", .openSettings, onSettings)
+        addButton = SidebarFooter.button("plus", "New workspace", .command(.newWorkspace), onAdd)
+        settingsButton = SidebarFooter.button("gearshape", "Settings", .command(.openSettings), onSettings)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
 
@@ -277,7 +277,7 @@ final class SidebarView: NSView, ThemeReapplying {
     // Only ⌘⌃1…9 exist, so a row numbered past nine has no shortcut to show.
     private static func selectShortcut(_ number: Int?) -> String? {
         guard let number, number <= 9 else { return nil }
-        return CommandCatalog.spec(for: .selectWorkspace(number)).shortcut
+        return CommandCatalog.spec(for: .selectWorkspace(UInt8(number))).shortcut
     }
 
     private func arrangeAgents() {
@@ -588,7 +588,7 @@ final class SidebarView: NSView, ThemeReapplying {
             IconButton(
                 symbol: "plus", size: Self.newWorktreeSize, pointSize: ChromeMetrics.Icon.sm,
                 accessibilityLabel: "New worktree",
-                shortcut: { CommandCatalog.spec(for: .createWorktree).shortcut }
+                shortcut: { CommandCatalog.spec(for: .command(.createWorktree)).shortcut }
             ) { [weak self] in self?.onRowAction(.newWorktree, id) })
     }
 

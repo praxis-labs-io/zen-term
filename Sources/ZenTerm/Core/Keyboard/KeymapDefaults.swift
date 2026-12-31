@@ -1,94 +1,95 @@
 import Foundation
+import ZenTermCore
 
 /// One chord per action, except increase font size, which also needs ⌘⇧= for the US ⌘+ keypress.
 nonisolated enum KeymapDefaults {
-    static func chords(of action: ReservedChord) -> [Chord] {
+    static func chords(of action: KeyAction) -> [Chord] {
         map.filter { $0.value == action }.map(\.key)
     }
 
     /// Avoids ⌘⌥D, ⌃⌘D, ⌘↑ and ⌘↓, which macOS claims before any app-level monitor runs.
-    static let map: [Chord: ReservedChord] = {
-        var map: [Chord: ReservedChord] = [:]
+    static let map: [Chord: KeyAction] = {
+        var map: [Chord: KeyAction] = [:]
 
-        map[Chord(command: true, key: "d")] = .splitVertical
-        map[Chord(command: true, shift: true, key: "d")] = .splitHorizontal
-        map[Chord(command: true, key: "⏎")] = .splitBestFit
-        map[Chord(command: true, option: true, key: "←")] = .navLeft
-        map[Chord(command: true, option: true, key: "→")] = .navRight
-        map[Chord(command: true, option: true, key: "↑")] = .navUp
-        map[Chord(command: true, option: true, key: "↓")] = .navDown
-        map[Chord(command: true, control: true, key: "←")] = .resizeLeft
-        map[Chord(command: true, control: true, key: "→")] = .resizeRight
-        map[Chord(command: true, control: true, key: "↑")] = .resizeUp
-        map[Chord(command: true, control: true, key: "↓")] = .resizeDown
-        map[Chord(command: true, shift: true, option: true, key: "←")] = .rearrangePanes(.moveLeft)
-        map[Chord(command: true, shift: true, option: true, key: "→")] = .rearrangePanes(.moveRight)
-        map[Chord(command: true, shift: true, option: true, key: "↑")] = .rearrangePanes(.moveUp)
-        map[Chord(command: true, shift: true, option: true, key: "↓")] = .rearrangePanes(.moveDown)
-        map[Chord(command: true, key: "[")] = .prevPane
-        map[Chord(command: true, key: "]")] = .nextPane
-        map[Chord(command: true, key: "w")] = .closePane
-        map[Chord(command: true, option: true, key: "w")] = .closeTab
-        map[Chord(command: true, shift: true, key: "w")] = .closeWindow
-        map[Chord(command: true, shift: true, key: "s")] = .toggleScrollMode
+        map[Chord(command: true, key: "d")] = .command(.splitVertical)
+        map[Chord(command: true, shift: true, key: "d")] = .command(.splitHorizontal)
+        map[Chord(command: true, key: "⏎")] = .command(.splitBestFit)
+        map[Chord(command: true, option: true, key: "←")] = .command(.navLeft)
+        map[Chord(command: true, option: true, key: "→")] = .command(.navRight)
+        map[Chord(command: true, option: true, key: "↑")] = .command(.navUp)
+        map[Chord(command: true, option: true, key: "↓")] = .command(.navDown)
+        map[Chord(command: true, control: true, key: "←")] = .command(.resizeLeft)
+        map[Chord(command: true, control: true, key: "→")] = .command(.resizeRight)
+        map[Chord(command: true, control: true, key: "↑")] = .command(.resizeUp)
+        map[Chord(command: true, control: true, key: "↓")] = .command(.resizeDown)
+        map[Chord(command: true, shift: true, option: true, key: "←")] = .command(.movePaneLeft)
+        map[Chord(command: true, shift: true, option: true, key: "→")] = .command(.movePaneRight)
+        map[Chord(command: true, shift: true, option: true, key: "↑")] = .command(.movePaneUp)
+        map[Chord(command: true, shift: true, option: true, key: "↓")] = .command(.movePaneDown)
+        map[Chord(command: true, key: "[")] = .command(.prevPane)
+        map[Chord(command: true, key: "]")] = .command(.nextPane)
+        map[Chord(command: true, key: "w")] = .command(.closePane)
+        map[Chord(command: true, option: true, key: "w")] = .command(.closeTab)
+        map[Chord(command: true, shift: true, key: "w")] = .command(.closeWindow)
+        map[Chord(command: true, shift: true, key: "s")] = .command(.toggleScrollMode)
 
-        map[Chord(command: true, shift: true, key: "[")] = .prevTab
-        map[Chord(command: true, shift: true, key: "]")] = .nextTab
-        map[Chord(command: true, key: "t")] = .newTab
-        map[Chord(command: true, shift: true, key: "n")] = .newWindow
-        for n in 1...9 { map[Chord(command: true, key: "\(n)")] = .selectTab(n) }
+        map[Chord(command: true, shift: true, key: "[")] = .command(.prevTab)
+        map[Chord(command: true, shift: true, key: "]")] = .command(.nextTab)
+        map[Chord(command: true, key: "t")] = .command(.newTab)
+        map[Chord(command: true, shift: true, key: "n")] = .command(.newWindow)
+        for n in UInt8(1)...9 { map[Chord(command: true, key: "\(n)")] = .selectTab(n) }
 
-        map[Chord(command: true, shift: true, key: "⏎")] = .toggleZoom
-        map[Chord(command: true, control: true, key: "s")] = .toggleSidebar
-        map[Chord(command: true, key: "s")] = .peekSidebar
+        map[Chord(command: true, shift: true, key: "⏎")] = .command(.toggleFocusMode)
+        map[Chord(command: true, control: true, key: "s")] = .command(.toggleSidebar)
+        map[Chord(command: true, key: "s")] = .command(.peekSidebar)
 
-        map[Chord(command: true, key: "f")] = .toggleSearch
-        map[Chord(command: true, key: "l")] = .editAddress
+        map[Chord(command: true, key: "f")] = .command(.toggleSearch)
+        map[Chord(command: true, key: "l")] = .command(.editAddress)
 
-        map[Chord(command: true, shift: true, key: "p")] = .toggleCommandPalette
-        map[Chord(command: true, key: "p")] = .toggleRepoPicker
-        map[Chord(command: true, key: "n")] = .newWorkspace
-        map[Chord(option: true, key: "⏎")] = .createWorktree
-        map[Chord(command: true, shift: true, key: "⌫")] = .removeWorktree
-        map[Chord(command: true, key: "\\")] = .toggleRightDrawer
-        map[Chord(command: true, key: "b")] = .toggleBottomDrawer
-        map[ToolFloat.scratch.toggle] = .toggleToolFloat(ToolFloat.scratch.id)
-        map[Chord(command: true, key: ",")] = .openSettings
-        map[Chord(command: true, shift: true, key: ",")] = .reloadConfig
+        map[Chord(command: true, shift: true, key: "p")] = .command(.toggleCommandPalette)
+        map[Chord(command: true, key: "p")] = .command(.toggleWorkspacePicker)
+        map[Chord(command: true, key: "n")] = .command(.newWorkspace)
+        map[Chord(option: true, key: "⏎")] = .command(.createWorktree)
+        map[Chord(command: true, shift: true, key: "⌫")] = .command(.removeWorktree)
+        map[Chord(command: true, key: "\\")] = .command(.toggleRightDrawer)
+        map[Chord(command: true, key: "b")] = .command(.toggleBottomDrawer)
+        map[ToolFloat.scratch.toggle] = .toggleFloat(ToolFloat.scratch.id)
+        map[Chord(command: true, key: ",")] = .command(.openSettings)
+        map[Chord(command: true, shift: true, key: ",")] = .command(.reloadConfig)
 
-        map[Chord(command: true, key: "=")] = .increaseFontSize
-        map[Chord(command: true, shift: true, key: "=")] = .increaseFontSize
-        map[Chord(command: true, key: "-")] = .decreaseFontSize
-        map[Chord(command: true, key: "0")] = .resetFontSize
+        map[Chord(command: true, key: "=")] = .command(.increaseFontSize)
+        map[Chord(command: true, shift: true, key: "=")] = .command(.increaseFontSize)
+        map[Chord(command: true, key: "-")] = .command(.decreaseFontSize)
+        map[Chord(command: true, key: "0")] = .command(.resetFontSize)
 
-        map[Chord(command: true, key: "↖")] = .scrollToTop
-        map[Chord(command: true, key: "↘")] = .scrollToBottom
-        map[Chord(command: true, key: "⇞")] = .scrollPageUp
-        map[Chord(command: true, key: "⇟")] = .scrollPageDown
-        map[Chord(command: true, key: "e")] = .searchSelection
+        map[Chord(command: true, key: "↖")] = .command(.scrollToTop)
+        map[Chord(command: true, key: "↘")] = .command(.scrollToBottom)
+        map[Chord(command: true, key: "⇞")] = .command(.scrollPageUp)
+        map[Chord(command: true, key: "⇟")] = .command(.scrollPageDown)
+        map[Chord(command: true, key: "e")] = .command(.searchSelection)
 
-        map[Chord(command: true, key: "k")] = .clearScreen
-        map[Chord(command: true, key: "j")] = .scrollToSelection
-        map[Chord(command: true, shift: true, key: "j")] = .writeScreenFile
-        map[Chord(command: true, shift: true, control: true, key: "j")] = .copyScreenFilePath
-        map[Chord(command: true, shift: true, option: true, key: "j")] = .openScreenFile
+        map[Chord(command: true, key: "k")] = .command(.clearScreen)
+        map[Chord(command: true, key: "j")] = .command(.scrollToSelection)
+        map[Chord(command: true, shift: true, key: "j")] = .command(.writeScreenFile)
+        map[Chord(command: true, shift: true, control: true, key: "j")] = .command(.writeScreenFileCopy)
+        map[Chord(command: true, shift: true, option: true, key: "j")] = .command(.writeScreenFileOpen)
 
-        map[Chord(command: true, shift: true, key: "v")] = .pasteSelection
-        map[Chord(command: true, shift: true, key: "↑")] = .jumpToPreviousPrompt
-        map[Chord(command: true, shift: true, key: "↓")] = .jumpToNextPrompt
+        map[Chord(command: true, shift: true, key: "v")] = .command(.pasteSelection)
+        map[Chord(command: true, shift: true, key: "↑")] = .command(.jumpToPreviousPrompt)
+        map[Chord(command: true, shift: true, key: "↓")] = .command(.jumpToNextPrompt)
 
-        map[Chord(command: true, shift: true, key: ".")] = .dismissToast
-        map[Chord(command: true, shift: true, option: true, key: ".")] = .dismissAllToasts
+        map[Chord(command: true, shift: true, key: ".")] = .command(.dismissToast)
+        map[Chord(command: true, shift: true, option: true, key: ".")] = .command(.dismissAllToasts)
 
-        for n in 0...9 { map[Chord(command: true, option: true, key: "\((n + 1) % 10)")] = .selectMachine(n) }
-        for n in 1...9 { map[Chord(command: true, control: true, key: "\(n)")] = .selectWorkspace(n) }
-        map[Chord(command: true, control: true, key: "[")] = .prevWorkspace
-        map[Chord(command: true, control: true, key: "]")] = .nextWorkspace
-        map[Chord(command: true, option: true, key: "[")] = .prevMachine
-        map[Chord(command: true, option: true, key: "]")] = .nextMachine
-        map[Chord(command: true, control: true, key: "w")] = .closeWorkspace
-        map[Chord(command: true, shift: true, key: "a")] = .nextWaitingAgent
-        map[Chord(command: true, shift: true, key: "o")] = .toggleAgentPicker
+        for n in UInt8(0)...9 { map[Chord(command: true, option: true, key: "\((n + 1) % 10)")] = .selectMachine(n) }
+        for n in UInt8(1)...9 { map[Chord(command: true, control: true, key: "\(n)")] = .selectWorkspace(n) }
+        map[Chord(command: true, control: true, key: "[")] = .command(.prevWorkspace)
+        map[Chord(command: true, control: true, key: "]")] = .command(.nextWorkspace)
+        map[Chord(command: true, option: true, key: "[")] = .command(.prevMachine)
+        map[Chord(command: true, option: true, key: "]")] = .command(.nextMachine)
+        map[Chord(command: true, control: true, key: "w")] = .command(.closeWorkspace)
+        map[Chord(command: true, shift: true, key: "a")] = .command(.nextWaitingAgent)
+        map[Chord(command: true, shift: true, key: "o")] = .command(.toggleAgentPicker)
 
         return map
     }()

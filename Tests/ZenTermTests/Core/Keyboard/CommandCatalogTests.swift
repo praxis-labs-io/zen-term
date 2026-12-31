@@ -1,6 +1,7 @@
 import TerminalKit
 import WorktreeKit
 import XCTest
+import ZenTermCore
 
 @testable import ZenTerm
 
@@ -20,15 +21,17 @@ final class CommandCatalogTests: XCTestCase {
 
     func test_title_matchesTheSpecsTitle_forEveryShortcutRow() {
         let actions = SettingsKeybindsSection.groups.flatMap(\.1)
-        XCTAssertTrue(actions.contains(.toggleToolFloat(ToolFloat.scratch.id)), "a tool float is among them")
+        XCTAssertTrue(actions.contains(.toggleFloat(ToolFloat.scratch.id)), "a tool float is among them")
         for action in actions {
             XCTAssertEqual(
-                CommandCatalog.title(for: action), CommandCatalog.spec(for: action).title, action.actionToken)
+                CommandCatalog.title(for: action), CommandCatalog.spec(for: action).title, action.token())
         }
     }
 
     func test_renameWorkspace_isListedUnbound() {
-        let entry = CommandCatalog.commands(tabCount: 1, workspaceCount: 1).first { $0.chord == .renameWorkspace }
+        let entry = CommandCatalog.commands(tabCount: 1, workspaceCount: 1).first {
+            $0.chord == .command(.renameWorkspace)
+        }
 
         XCTAssertEqual(entry?.title, "Rename Workspace")
         XCTAssertEqual(entry?.shortcut, "", "Rename Workspace has no default binding")
@@ -36,7 +39,7 @@ final class CommandCatalogTests: XCTestCase {
 
     func test_baseCommands_orderAndCount() {
         let names = CommandCatalog.commands(tabCount: 0, workspaceCount: 0)
-            .filter { if case .toggleToolFloat = $0.chord { return false } else { return true } }
+            .filter { if case .toggleFloat = $0.chord { return false } else { return true } }
             .map(\.title)
         XCTAssertEqual(
             names,
@@ -126,19 +129,19 @@ final class CommandCatalogTests: XCTestCase {
             $0.title == "Open Workspace Picker"
         }
         XCTAssertNotNil(entry)
-        if case .toggleRepoPicker = entry!.chord {} else { XCTFail("expected .toggleRepoPicker") }
+        if case .command(.toggleWorkspacePicker) = entry!.chord {} else { XCTFail("expected .toggleRepoPicker") }
     }
 
     func test_reloadConfig_mapsToReloadConfigChord() {
         let entry = CommandCatalog.commands(tabCount: 0, workspaceCount: 0).first { $0.title == "Reload Config" }
         XCTAssertNotNil(entry)
-        if case .reloadConfig = entry!.chord {} else { XCTFail("expected .reloadConfig") }
+        if case .command(.reloadConfig) = entry!.chord {} else { XCTFail("expected .reloadConfig") }
     }
 
     func test_checkForUpdates_isPresent_andUnboundByDefault() {
         let entry = CommandCatalog.commands(tabCount: 0, workspaceCount: 0).first { $0.title == "Check for Updates" }
         XCTAssertNotNil(entry)
-        if case .checkForUpdates = entry!.chord {} else { XCTFail("expected .checkForUpdates") }
+        if case .command(.checkForUpdates) = entry!.chord {} else { XCTFail("expected .checkForUpdates") }
         XCTAssertEqual(entry!.shortcut, "", "Check for Updates has no default binding")
     }
 
@@ -155,41 +158,41 @@ final class CommandCatalogTests: XCTestCase {
 
     func test_everyEntry_hasTitle_andShortcut() {
         let listed: Set<String> = [
-            ReservedChord.checkForUpdates.actionToken,
-            ReservedChord.reportIssue.actionToken,
-            ReservedChord.clearPageHistory.actionToken,
-            ReservedChord.newTool.actionToken,
-            ReservedChord.renameTab.actionToken,
-            ReservedChord.rearrangePanes(.flipVertical).actionToken,
-            ReservedChord.rearrangePanes(.flipHorizontal).actionToken,
-            ReservedChord.rearrangePanes(.equalize).actionToken,
-            ReservedChord.rearrangePanes(.equalizeAll).actionToken,
-            ReservedChord.renameWorkspace.actionToken,
-            ReservedChord.moveWorkspaceUp.actionToken,
-            ReservedChord.moveWorkspaceDown.actionToken,
-            ReservedChord.focusSidebar.actionToken,
-            ReservedChord.fillScreen.actionToken,
-            ReservedChord.keepAwake.actionToken,
-            ReservedChord.turnOffKeepAwake.actionToken,
-            ReservedChord.keepAwakeUntilAgentsFinish.actionToken,
-            ReservedChord.keepAwakeForOneHour.actionToken,
-            ReservedChord.keepAwakeWithDisplay.actionToken,
-            ReservedChord.movePaneTo.actionToken,
-            ReservedChord.moveTabTo.actionToken,
-            ReservedChord.movePaneToNewTab.actionToken,
-            ReservedChord.movePaneToDrawer(.bottom).actionToken,
-            ReservedChord.movePaneToDrawer(.right).actionToken,
-            ReservedChord.movePaneToScratch.actionToken,
-            ReservedChord.movePaneToLayout.actionToken,
-            ReservedChord.movePaneToFloat.actionToken,
+            KeyAction.command(.checkForUpdates).token(),
+            KeyAction.command(.reportIssue).token(),
+            KeyAction.command(.clearPageHistory).token(),
+            KeyAction.command(.newToolFloat).token(),
+            KeyAction.command(.renameTab).token(),
+            KeyAction.command(.flipVertical).token(),
+            KeyAction.command(.flipHorizontal).token(),
+            KeyAction.command(.equalizePanes).token(),
+            KeyAction.command(.equalizeAllPanes).token(),
+            KeyAction.command(.renameWorkspace).token(),
+            KeyAction.command(.moveWorkspaceUp).token(),
+            KeyAction.command(.moveWorkspaceDown).token(),
+            KeyAction.command(.focusSidebar).token(),
+            KeyAction.command(.fillScreen).token(),
+            KeyAction.command(.keepAwake).token(),
+            KeyAction.command(.keepAwakeOff).token(),
+            KeyAction.command(.keepAwakeUntilAgentsFinish).token(),
+            KeyAction.command(.keepAwakeForOneHour).token(),
+            KeyAction.command(.keepAwakeDisplay).token(),
+            KeyAction.command(.movePaneTo).token(),
+            KeyAction.command(.moveTabTo).token(),
+            KeyAction.command(.movePaneToNewTab).token(),
+            KeyAction.command(.movePaneToBottomDrawer).token(),
+            KeyAction.command(.movePaneToRightDrawer).token(),
+            KeyAction.command(.movePaneToScratch).token(),
+            KeyAction.command(.movePaneToLayout).token(),
+            KeyAction.command(.movePaneToFloat).token(),
         ]
         let unbound = listed.union(
-            PagePlacement.allCases.map { ReservedChord.newPage($0).actionToken })
+            PagePlacement.allCases.map { KeyAction.command($0.command).token() })
         for command in CommandCatalog.commands(
             tabCount: 9, workspaceCount: 9, keepAwakeIsOn: true, agentsWorking: true)
         {
             XCTAssertFalse(command.title.isEmpty)
-            guard let chord = command.chord, !unbound.contains(chord.actionToken) else { continue }
+            guard let chord = command.chord, !unbound.contains(chord.token()) else { continue }
             XCTAssertFalse(command.shortcut.isEmpty, "\(command.title) should show a shortcut")
         }
     }
@@ -200,14 +203,14 @@ final class CommandCatalogTests: XCTestCase {
                 CommandCatalog.commands(tabCount: 9, workspaceCount: 9, keepAwakeIsOn: $0, agentsWorking: true)
             }
             .compactMap(\.chord))
-        let claimed = Set(ReservedChord.everyAction.filter { $0.surfaces.contains(.palette) })
+        let claimed = Set(commandActions(floatIds: ToolFloatCatalog.all.map(\.id)).filter { $0.surfaces().palette })
 
         XCTAssertEqual(
-            claimed.subtracting(listed).map(\.actionToken).sorted(), [],
+            claimed.subtracting(listed).map { $0.token() }.sorted(), [],
             "these say they are in the palette and commands(tabCount:) has no entry, so nothing on screen runs them")
         XCTAssertEqual(
-            listed.subtracting(claimed).map(\.actionToken).sorted(), [],
-            "these have a palette entry and their family says they are not in the palette")
+            listed.subtracting(claimed).map { $0.token() }.sorted(), [],
+            "these have a palette entry and the core says they are not in the palette")
     }
 
     func test_withAServer_thePaletteAddsAMachine_andOffersEachMachineItsAction() {
@@ -244,72 +247,77 @@ final class CommandCatalogTests: XCTestCase {
     }
 
     func test_keepAwake_listsOnWhileOff_offWhileOn_andUntilAgentsFinishOnlyWhileOneWorks() {
-        func chords(on: Bool, working: Bool) -> [ReservedChord] {
+        func chords(on: Bool, working: Bool) -> [KeyAction] {
             CommandCatalog.commands(tabCount: 1, workspaceCount: 1, keepAwakeIsOn: on, agentsWorking: working)
                 .compactMap(\.chord)
         }
-        let always: [ReservedChord] = [.keepAwakeForOneHour, .keepAwakeWithDisplay]
+        let always: [KeyAction] = [.command(.keepAwakeForOneHour), .command(.keepAwakeDisplay)]
 
         XCTAssertTrue(Set(always).isSubset(of: chords(on: false, working: false)))
         XCTAssertTrue(Set(always).isSubset(of: chords(on: true, working: false)))
-        XCTAssertTrue(chords(on: false, working: false).contains(.keepAwake))
-        XCTAssertFalse(chords(on: true, working: false).contains(.keepAwake), "Keep Awake only turns it on")
-        XCTAssertFalse(chords(on: false, working: false).contains(.turnOffKeepAwake))
-        XCTAssertFalse(chords(on: false, working: false).contains(.keepAwakeUntilAgentsFinish))
-        XCTAssertTrue(chords(on: true, working: false).contains(.turnOffKeepAwake))
-        XCTAssertTrue(chords(on: false, working: true).contains(.keepAwakeUntilAgentsFinish))
+        XCTAssertTrue(chords(on: false, working: false).contains(.command(.keepAwake)))
+        XCTAssertFalse(chords(on: true, working: false).contains(.command(.keepAwake)), "Keep Awake only turns it on")
+        XCTAssertFalse(chords(on: false, working: false).contains(.command(.keepAwakeOff)))
+        XCTAssertFalse(chords(on: false, working: false).contains(.command(.keepAwakeUntilAgentsFinish)))
+        XCTAssertTrue(chords(on: true, working: false).contains(.command(.keepAwakeOff)))
+        XCTAssertTrue(chords(on: false, working: true).contains(.command(.keepAwakeUntilAgentsFinish)))
     }
 
     func test_keepAwakeCommands_areAppCommands_withNoDefaultShortcut() {
-        let chords: [ReservedChord] = [
-            .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour, .keepAwakeWithDisplay,
+        let chords: [KeyAction] = [
+            .command(.keepAwake), .command(.keepAwakeOff), .command(.keepAwakeUntilAgentsFinish),
+            .command(.keepAwakeForOneHour), .command(.keepAwakeDisplay),
         ]
         for chord in chords {
             let spec = CommandCatalog.spec(for: chord)
             XCTAssertEqual(spec.category, .app, spec.title)
             XCTAssertEqual(spec.shortcut, "", spec.title)
-            XCTAssertTrue(chord.isEditableInSettings, spec.title)
-            XCTAssertEqual(ReservedChord(token: chord.actionToken), chord, spec.title)
+            XCTAssertTrue(chord.surfaces().settings, spec.title)
+            XCTAssertEqual(commandAction(token: chord.token()), chord, spec.title)
         }
     }
 
     func test_pageCommands_arePageCommands_withNoDefaultShortcut() {
         for placement in PagePlacement.allCases {
-            let chord = ReservedChord.newPage(placement)
+            let chord = KeyAction.command(placement.command)
             let spec = CommandCatalog.spec(for: chord)
             XCTAssertEqual(spec.category, .pages, spec.title)
             XCTAssertEqual(spec.icon, .web, spec.title)
             XCTAssertEqual(spec.shortcut, "", spec.title)
-            XCTAssertTrue(chord.isEditableInSettings, spec.title)
-            XCTAssertEqual(ReservedChord(token: chord.actionToken), chord, spec.title)
+            XCTAssertTrue(chord.surfaces().settings, spec.title)
+            XCTAssertEqual(commandAction(token: chord.token()), chord, spec.title)
         }
     }
 
     func test_theMoveCommandsShipOnArrows_andTheLayoutCommandsShipUnbound() {
-        let shortcuts = PaneRearrangement.allCases.map { CommandCatalog.spec(for: .rearrangePanes($0)).shortcut }
+        let shortcuts = PaneRearrangement.allCases.map { CommandCatalog.spec(for: .command($0.command)).shortcut }
         XCTAssertEqual(shortcuts, ["⌘⇧⌥←", "⌘⇧⌥→", "⌘⇧⌥↑", "⌘⇧⌥↓", "", "", "", ""])
         for change in PaneRearrangement.allCases {
-            let chord = ReservedChord.rearrangePanes(change)
-            XCTAssertTrue(chord.isEditableInSettings, change.commandTitle)
-            XCTAssertEqual(ReservedChord(token: chord.actionToken), chord, change.commandTitle)
+            let chord = KeyAction.command(change.command)
+            XCTAssertTrue(chord.surfaces().settings, chord.token())
+            XCTAssertEqual(commandAction(token: chord.token()), chord, chord.token())
         }
     }
 
     func test_clearPageHistory_isAPaletteCommand_withNoDefaultShortcut() {
-        let entry = CommandCatalog.commands(tabCount: 1, workspaceCount: 1).first { $0.chord == .clearPageHistory }
+        let entry = CommandCatalog.commands(tabCount: 1, workspaceCount: 1).first {
+            $0.chord == .command(.clearPageHistory)
+        }
 
         XCTAssertEqual(entry?.category, .pages)
         XCTAssertEqual(entry?.title, "Page: Clear History")
         XCTAssertEqual(entry?.shortcut, "")
-        XCTAssertEqual(ReservedChord(token: "clear_page_history"), .clearPageHistory)
+        XCTAssertEqual(commandAction(token: "clear_page_history"), .command(.clearPageHistory))
     }
 
     func test_aPageCommand_showsTheShortcutTheKeymapBindsIt() {
         var config = GeneralConfig.builtIn
-        config.keymap[Chord(command: true, option: true, key: "w")] = .newPage(.right)
+        config.keymap[Chord(command: true, option: true, key: "w")] = .command(.newPageRight)
         GeneralConfig.setCurrentForTesting(config)
 
-        let right = CommandCatalog.commands(tabCount: 1, workspaceCount: 1).first { $0.chord == .newPage(.right) }
+        let right = CommandCatalog.commands(tabCount: 1, workspaceCount: 1).first {
+            $0.chord == .command(.newPageRight)
+        }
         XCTAssertEqual(right?.shortcut, "⌘⌥W")
     }
 

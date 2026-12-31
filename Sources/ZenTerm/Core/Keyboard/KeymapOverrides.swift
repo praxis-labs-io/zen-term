@@ -43,7 +43,7 @@ nonisolated struct KeymapOverrides: Equatable, Sendable {
         in map: [Chord: ReservedChord]
     ) -> [Chord: ReservedChord] {
         map.filter {
-            if case .toggleToolFloat(let id) = $0.value { return ToolFloat.isBuiltIn(id) }
+            if case .toggleFloat(let id) = $0.value { return ToolFloat.isBuiltIn(id) }
             return true
         }
     }

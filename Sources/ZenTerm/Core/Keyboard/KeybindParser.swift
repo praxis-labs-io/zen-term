@@ -1,9 +1,10 @@
 import Foundation
+import ZenTermCore
 
 nonisolated enum KeybindParser {
     enum Line: Equatable {
-        case bind(Chord, ReservedChord)
-        case unbind(ReservedChord)
+        case bind(Chord, KeyAction)
+        case unbind(KeyAction)
     }
 
     /// `unbind` is ghostty's word; its trigger-first line shape stays unsupported.
@@ -14,7 +15,7 @@ nonisolated enum KeybindParser {
         guard let equals = value.firstIndex(of: "=") else { return nil }
         let lhs = value[..<equals].trimmingCharacters(in: .whitespaces)
         let rhs = value[value.index(after: equals)...].trimmingCharacters(in: .whitespaces)
-        guard let action = ReservedChord(token: lhs) else { return nil }
+        guard let action = commandAction(token: lhs) else { return nil }
         if unbindWords.contains(rhs.lowercased()) { return .unbind(action) }
         guard let chord = Chord.parse(rhs) else { return nil }
         return .bind(chord, action)

@@ -57,7 +57,6 @@
 {"file":"Sources/ZenTerm/App/ToggleDock.swift","text":"    var toolFloatButtonIDsForTesting: [String] {","character":9},
 {"file":"Sources/ZenTerm/App/ToggleDock.swift","text":"    var visibleLayoutForTesting: [String] {","character":9},
 {"file":"Sources/ZenTerm/App/WindowController.swift","text":"    func controllerForTesting(tab id: TabID) -> TabController? { controller(id) }","character":10},
-{"file":"Sources/ZenTerm/App/WindowController.swift","text":"    func newTabForTesting() { handle(.newTab) }","character":10},
 {"file":"Sources/ZenTerm/App/WindowController.swift","text":"    func openWorkspaceForTesting(_ ws: Workspace, origin: WorktreeOrigin? = nil) {","character":10},
 {"file":"Sources/ZenTerm/App/WindowController.swift","text":"    var dockForTesting: ToggleDock { dock }","character":9},
 {"file":"Sources/ZenTerm/App/WindowController.swift","text":"    var floatsForTesting: ToolFloatController { floats }","character":9},

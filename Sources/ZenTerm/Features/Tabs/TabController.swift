@@ -6,7 +6,9 @@ import PageKit
 import PaneKit
 import TerminalKit
 import WorktreeKit
+
 import struct ZenTermCore.AgentFacts
+import enum ZenTermCore.KeyAction
 import func ZenTermCore.tabName
 
 nonisolated enum DrawerEdge: CaseIterable {
@@ -26,10 +28,10 @@ nonisolated enum DrawerEdge: CaseIterable {
         }
     }
 
-    var toggleChord: ReservedChord {
+    var toggleChord: KeyAction {
         switch self {
-        case .bottom: return .toggleBottomDrawer
-        case .right: return .toggleRightDrawer
+        case .bottom: return .command(.toggleBottomDrawer)
+        case .right: return .command(.toggleRightDrawer)
         }
     }
 }
@@ -129,7 +131,7 @@ final class TabController: NSObject {
         set { paneCanvas.onLastPaneClosed = newValue }
     }
 
-    var onHeaderControl: ((ReservedChord) -> Void)? {
+    var onHeaderControl: ((KeyAction) -> Void)? {
         didSet { paneCanvas.onHeaderControl = onHeaderControl }
     }
     var movesToFloat: ((Int) -> Bool)? {
@@ -636,7 +638,7 @@ final class TabController: NSObject {
         if isZoomed { return toastZoomBlocked(change.verb) }
         if isDrawerFocused, change != .equalizeAll { return toastRearrangeRefused(.drawer, change) }
         switch paneCanvas.rearrange(change, focusing: !isDrawerFocused) {
-        case nil: Log.info("panes rearranged (\(change.actionToken))", category: .panes)
+        case nil: Log.info("panes rearranged (\(KeyAction.command(change.command).token()))", category: .panes)
         case .nothingToChange?: NSSound.beep()
         case let refusal?: toastRearrangeRefused(refusal, change)
         }
@@ -1242,7 +1244,7 @@ final class TabController: NSObject {
 
     private func moveDrawerPane(at edge: DrawerEdge) {
         focusDrawer(edge)
-        onHeaderControl?(.movePaneTo)
+        onHeaderControl?(.command(.movePaneTo))
     }
 
     private func makeDrawerPagePanel(edge: DrawerEdge, page: PageSurface) -> PanelHostView {
@@ -1552,7 +1554,7 @@ final class TabController: NSObject {
     private var noNeighborToasts = ToastThrottle<Direction>()
 
     private static var focusModeChord: String {
-        Chord.displayed(.toggleZoom, in: GeneralConfig.current.keymap)?.displayGlyph ?? "Focus Mode"
+        Chord.displayed(.command(.toggleFocusMode), in: GeneralConfig.current.keymap)?.displayGlyph ?? "Focus Mode"
     }
 
     private func toastZoomBlocked(_ verb: String) {
@@ -1574,7 +1576,8 @@ final class TabController: NSObject {
             refusal == .tooSmall
             ? "The panes don't fit that way.\nEach needs \(Int(PaneFloor.width)) × \(Int(PaneFloor.height)) pt."
             : "A drawer is not part of the layout.\nFocus a pane first."
-        return ToastContent(variant: .info, title: change.commandTitle, message: message)
+        return ToastContent(
+            variant: .info, title: CommandCatalog.title(for: .command(change.command)), message: message)
     }
 
     private func toastFocusModeUnavailable() {
@@ -1591,20 +1594,20 @@ final class TabController: NSObject {
     }
 
     static func noNeighborToast(_ direction: Direction, hint: String?) -> ToastContent {
-        let action: ReservedChord
+        let action: KeyAction
         let word: String
         switch direction {
         case .left:
-            action = .navLeft
+            action = .command(.navLeft)
             word = "left"
         case .right:
-            action = .navRight
+            action = .command(.navRight)
             word = "right"
         case .up:
-            action = .navUp
+            action = .command(.navUp)
             word = "up"
         case .down:
-            action = .navDown
+            action = .command(.navDown)
             word = "down"
         }
         return ToastContent(

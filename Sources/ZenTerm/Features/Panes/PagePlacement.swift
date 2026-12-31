@@ -1,5 +1,7 @@
 import PaneKit
 
+import enum ZenTermCore.CommandId
+
 nonisolated enum PagePlacement: CaseIterable, Hashable, Sendable {
     case newTab, left, right, up, down
 
@@ -13,23 +15,13 @@ nonisolated enum PagePlacement: CaseIterable, Hashable, Sendable {
         }
     }
 
-    var actionToken: String {
+    var command: CommandId {
         switch self {
-        case .newTab: return "new_page_tab"
-        case .left: return "new_page_left"
-        case .right: return "new_page_right"
-        case .up: return "new_page_up"
-        case .down: return "new_page_down"
-        }
-    }
-
-    var commandTitle: String {
-        switch self {
-        case .newTab: return "New Page in New Tab"
-        case .left: return "New Page Left"
-        case .right: return "New Page Right"
-        case .up: return "New Page Up"
-        case .down: return "New Page Down"
+        case .newTab: return .newPageTab
+        case .left: return .newPageLeft
+        case .right: return .newPageRight
+        case .up: return .newPageUp
+        case .down: return .newPageDown
         }
     }
 

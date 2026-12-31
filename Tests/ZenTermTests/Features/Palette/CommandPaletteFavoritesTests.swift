@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -9,9 +10,11 @@ import ZenTermTestSupport
 struct CommandPaletteFavoritesTests {
     private final class Runs { var actions: [PaletteCommand.Action] = [] }
 
-    private static let chords: [ReservedChord] = [.newTab, .renameTab, .closeTab, .closePane, .newTool]
+    private static let chords: [KeyAction] = [
+        .command(.newTab), .command(.renameTab), .command(.closeTab), .command(.closePane), .command(.newToolFloat),
+    ]
 
-    private func setFavorites(_ favorites: [ReservedChord]) {
+    private func setFavorites(_ favorites: [KeyAction]) {
         var config = GeneralConfig.builtIn
         config.favoriteCommands = favorites
         GeneralConfig.setCurrentForTesting(config)
@@ -42,7 +45,7 @@ struct CommandPaletteFavoritesTests {
     }
 
     @Test func favoritesLead_inTheirOrder_andLeaveTheirGroups() {
-        setFavorites([.closePane, .selectWorkspace(5), .renameTab])
+        setFavorites([.command(.closePane), .selectWorkspace(5), .command(.renameTab)])
         #expect(
             titles(palette()) == [
                 "# Favorites", "Close Pane", "Rename Tab", "# Tabs", "New Tab", "Close Tab", "# Tools",
@@ -50,8 +53,8 @@ struct CommandPaletteFavoritesTests {
             ])
     }
 
-    @Test(arguments: [[], [ReservedChord.selectWorkspace(5)]])
-    func withNoFavoriteAvailable_thereIsNoHeading(_ favorites: [ReservedChord]) {
+    @Test(arguments: [[], [KeyAction.selectWorkspace(5)]])
+    func withNoFavoriteAvailable_thereIsNoHeading(_ favorites: [KeyAction]) {
         setFavorites(favorites)
         #expect(titles(palette()).filter { $0.hasPrefix("#") } == ["# Tabs", "# Panes", "# Tools"])
     }
@@ -62,19 +65,19 @@ struct CommandPaletteFavoritesTests {
         let expected = titles(plain)
         #expect(expected.count > 2)
 
-        setFavorites([.newTool, .closeTab])
+        setFavorites([.command(.newToolFloat), .command(.closeTab)])
         let favored = palette()
         favored.applyFilter(query: "t")
         #expect(titles(favored) == expected)
     }
 
     @Test func theMenu_offersTheOppositeOfWhatTheCommandIs() throws {
-        setFavorites([.closeTab])
+        setFavorites([.command(.closeTab)])
         let runs = Runs()
         let overlay = palette(runs: runs)
         for (title, item, action) in [
-            ("Close Tab", "Unfavorite", PaletteCommand.Action.setFavorite(.closeTab, false)),
-            ("New Tab", "Favorite", .setFavorite(.newTab, true)),
+            ("Close Tab", "Unfavorite", PaletteCommand.Action.setFavorite(.command(.closeTab), false)),
+            ("New Tab", "Favorite", .setFavorite(.command(.newTab), true)),
         ] {
             try select(title, in: overlay)
             let items = Array(overlay.menuGroups(at: overlay.selected).joined())
@@ -85,11 +88,11 @@ struct CommandPaletteFavoritesTests {
     }
 
     @Test func aCommandMadeAFavorite_staysSelectedInItsNewPlace() throws {
-        setFavorites([.newTool])
+        setFavorites([.command(.newToolFloat)])
         let overlay = palette()
         try select("Close Pane", in: overlay)
 
-        setFavorites([.newTool, .closePane])
+        setFavorites([.command(.newToolFloat), .command(.closePane)])
         overlay.reapply(.favorites)
 
         #expect(overlay.menuTitle(at: overlay.selected) == "Close Pane")
@@ -97,18 +100,18 @@ struct CommandPaletteFavoritesTests {
     }
 
     @Test(arguments: [
-        ([ReservedChord.newTool, .closePane, .renameTab], "Rename Tab"),
-        ([.newTool, .renameTab, .closePane], "Rename Tab"),
-        ([.closePane], "New Tab"),
+        ([KeyAction.command(.newToolFloat), .command(.closePane), .command(.renameTab)], "Rename Tab"),
+        ([.command(.newToolFloat), .command(.renameTab), .command(.closePane)], "Rename Tab"),
+        ([.command(.closePane)], "New Tab"),
     ])
     func anUnfavoritedCommand_leavesTheSelectionWhereItWas(
-        _ favorites: [ReservedChord], _ selected: String
+        _ favorites: [KeyAction], _ selected: String
     ) throws {
         setFavorites(favorites)
         let overlay = palette()
         try select("Close Pane", in: overlay)
 
-        setFavorites(favorites.filter { $0 != .closePane })
+        setFavorites(favorites.filter { $0 != .command(.closePane) })
         overlay.reapply(.favorites)
 
         #expect(overlay.menuTitle(at: overlay.selected) == selected)

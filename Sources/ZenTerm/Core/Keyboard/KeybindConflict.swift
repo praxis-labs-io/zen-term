@@ -7,13 +7,13 @@ struct KeybindConflict: Equatable {
 
     /// Only a `keybind =` winner has a line to back out; a float's `key:` is required.
     var isRevertable: Bool {
-        if case .toggleToolFloat(let id) = winner { return ToolFloat.isBuiltIn(id) }
+        if case .toggleFloat(let id) = winner { return ToolFloat.isBuiltIn(id) }
         return true
     }
 
     /// A user float can't accept: `toggle_float:<id>=none` is refused by the assembler.
     var isAcceptable: Bool {
-        if case .toggleToolFloat(let id) = loser { return ToolFloat.isBuiltIn(id) }
+        if case .toggleFloat(let id) = loser { return ToolFloat.isBuiltIn(id) }
         return true
     }
 

@@ -142,7 +142,7 @@ enum ShortcutWriter {
     }
 
     private static func configFloatID(_ action: ReservedChord) -> String? {
-        guard case .toggleToolFloat(let id) = action, !ToolFloat.isBuiltIn(id) else { return nil }
+        guard case .toggleFloat(let id) = action, !ToolFloat.isBuiltIn(id) else { return nil }
         return id
     }
 

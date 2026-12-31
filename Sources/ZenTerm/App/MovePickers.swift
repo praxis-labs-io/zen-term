@@ -24,7 +24,7 @@ final class MovePickers {
 
     func noteShown(_ tab: TabID?) { recent.noteShown(tab) }
 
-    func toggle(_ command: ReservedChord) {
+    func toggle(_ command: CommandId) {
         let kind: ModalKind = command == .moveTabTo ? .moveTab : .movePane
         if owner.modal?.kind == kind { return owner.closeModal() }
         let workspace = owner.activeWorkspace

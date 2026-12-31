@@ -205,11 +205,11 @@ final class WindowAttentionCoordinator {
             title: { [weak self] in tabOwner == nil ? spec.title : self?.attentionTitle(of: target) ?? spec.title },
             titleTail: tabOwner == nil ? nil : ": \(spec.title)",
             destination: CardDestination(
-                shortcut: { CommandCatalog.spec(for: .toggleToolFloat(spec.id)).shortcut },
+                shortcut: { CommandCatalog.spec(for: .toggleFloat(spec.id)).shortcut },
                 open: { [weak owner] in
                     guard let owner else { return }
                     tabOwner.map { owner.reveal($0) }
-                    if owner.floats.activeID != spec.id { owner.handle(.toggleToolFloat(spec.id)) }
+                    if owner.floats.activeID != spec.id { owner.handle(.toggleFloat(spec.id)) }
                 }))
     }
 
@@ -521,15 +521,14 @@ final class WindowAttentionCoordinator {
 
     // Switch on a drawer's card opens the drawer, in its own tab: selecting a tab you are already in does nothing.
     private func drawerDestination(_ edge: DrawerEdge, in id: TabID) -> CardDestination {
-        let chord: ReservedChord = edge == .right ? .toggleRightDrawer : .toggleBottomDrawer
-        return CardDestination(
-            shortcut: { CommandCatalog.spec(for: chord).shortcut },
+        CardDestination(
+            shortcut: { CommandCatalog.spec(for: edge.toggleChord).shortcut },
             open: { [weak owner] in
                 guard let owner else { return }
                 owner.reveal(id)
                 let overlay = owner.controller(id)?.overlayState
                 let isOpen = edge == .right ? overlay?.isRightOpen : overlay?.isBottomOpen
-                if isOpen != true { owner.handle(chord) }
+                if isOpen != true { owner.handle(edge.toggleChord) }
             })
     }
 
@@ -919,10 +918,10 @@ final class WindowAttentionCoordinator {
             guard workspace.activeID == id,
                 let number = owner.workspacesCoordinator.position(of: workspace.id).map({ $0 + 1 }), number <= 9
             else { return "" }
-            return CommandCatalog.spec(for: .selectWorkspace(number)).shortcut
+            return CommandCatalog.spec(for: .selectWorkspace(UInt8(number))).shortcut
         }
         guard let index = workspace.tabIDs.firstIndex(of: id).map({ $0 + 1 }), index <= 9 else { return "" }
-        return CommandCatalog.spec(for: .selectTab(index)).shortcut
+        return CommandCatalog.spec(for: .selectTab(UInt8(index))).shortcut
     }
 
     func renderDock() {

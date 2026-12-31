@@ -344,14 +344,11 @@
       "ticket": "ZEN-1612",
       "rule": "Command identities, groups and config names",
       "core": "commands",
-      "state": "pending",
+      "state": "moved",
       "mac": {
         "Sources/ZenTerm/Core/Keyboard/ReservedChord+Family.swift": [
           "Family",
           "everyAction"
-        ],
-        "Sources/ZenTerm/Core/Keyboard/ReservedChord+Actions.swift": [
-          "actionToken"
         ]
       },
       "linux": {}

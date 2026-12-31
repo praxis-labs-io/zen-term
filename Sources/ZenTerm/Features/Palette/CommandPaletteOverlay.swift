@@ -213,7 +213,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
                 RowMenu.Item(title: "Change Shortcut…", shortcut: nil) { [weak self] in self?.changeShortcut(of: chord)
                 })
         }
-        if case .toggleToolFloat(let id) = command.chord,
+        if case .toggleFloat(let id) = command.chord,
             let float = ToolFloatCatalog.userDefined.first(where: { $0.id == id })
         {
             items.append(

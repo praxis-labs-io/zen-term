@@ -4,6 +4,7 @@ import ServerKit
 import TabKit
 import TerminalKit
 import WorktreeKit
+import ZenTermCore
 
 @MainActor
 struct ControlResponder {
@@ -13,7 +14,7 @@ struct ControlResponder {
     var isInFront: (WindowController) -> Bool = { _ in false }
     var loadWorkspaces: (@escaping ([Workspace]) -> Void) -> Void = { ConfigLoader.loadWorkspaces(completion: $0) }
     var worktreeRemovals = WorktreeRemovalTracker()
-    var runAction: (ReservedChord) -> Void = { _ in }
+    var runAction: (KeyAction) -> Void = { _ in }
     var machineLogins = MachineLogins()
     var terminalAddress: (TerminalSurface) -> String? = { _ in nil }
     var placeTerminal: (String, @escaping () -> Void) -> Void = { $1() }
@@ -240,12 +241,12 @@ struct ControlResponder {
         guard let name = request.args.name else {
             return .failure(ControlError(.badRequest, "action needs the name of a keymap action."))
         }
-        let actions = ReservedChord.everyAction.filter { $0.surfaces.contains(.zen) }
-        guard let action = ReservedChord(token: name), actions.contains(action) else {
-            let names = actions.map(\.actionToken).joined(separator: ", ")
+        let actions = commandActions(floatIds: ToolFloatCatalog.all.map(\.id))
+        guard let action = commandAction(token: name), actions.contains(action) else {
+            let names = actions.map { $0.token() }.joined(separator: ", ")
             return .failure(ControlError(.notFound, "There is no action named \(name). The actions are \(names)."))
         }
-        guard keyWindow() != nil || action == .newWindow else { return .failure(.noWindow) }
+        guard keyWindow() != nil || action == .command(.newWindow) else { return .failure(.noWindow) }
         if keyWindow()?.modal?.kind.ignoresFromZen(action) != true { runAction(action) }
         return .success(NoPayload())
     }

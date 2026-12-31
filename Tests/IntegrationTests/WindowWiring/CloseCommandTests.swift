@@ -89,13 +89,13 @@ final class CloseCommandTests: WindowTestCase {
     func test_cmdW_throughTheInterceptor_endsThePaneAsAPersonsClose() throws {
         let c = onScreen()
         let kept = try firstPane()
-        c.handle(.splitVertical)
+        c.handle(.command(.splitVertical))
         c.window.contentView?.layoutSubtreeIfNeeded()
         XCTAssertEqual(spawned.count, 2)
         let closing = try XCTUnwrap(spawned.last, "the split focuses its new pane")
         let keys = KeyInterceptor()
         keys.setKeymap(KeymapDefaults.map)
-        keys.onReservedChord = { c.handle($0) }
+        keys.onKeyAction = { c.handle($0) }
         let event = try TypedKey.chord("w", .command, keyCode: 13).event(in: c.window)
 
         XCTAssertNil(keys.route(event), "⌘W is claimed, not passed to the pane")
@@ -105,7 +105,7 @@ final class CloseCommandTests: WindowTestCase {
 
     func test_closingAnIdleParentWithAChildPage_asksAndClosesOnConfirm() throws {
         let c = onScreen()
-        c.newTabForTesting()
+        c.handle(.command(.newTab))
         let tab = try XCTUnwrap(c.activeTabIDs.last)
         let parent = try XCTUnwrap(c.firstPaneToken(of: tab))
         let child = try XCTUnwrap(
@@ -114,7 +114,7 @@ final class CloseCommandTests: WindowTestCase {
                 beside: parent, in: tab, toward: .right, cwd: root))
         c.window.contentView?.layoutSubtreeIfNeeded()
 
-        c.handle(.closePane)
+        c.handle(.command(.closePane))
 
         XCTAssertTrue(c.isConfirmOpen)
         XCTAssertNotNil(c.page(token: child))
@@ -124,7 +124,7 @@ final class CloseCommandTests: WindowTestCase {
         XCTAssertNotNil(c.pane(token: parent))
         XCTAssertNotNil(c.page(token: child))
 
-        c.handle(.closePane)
+        c.handle(.command(.closePane))
         XCTAssertTrue(c.isConfirmOpen)
         try pressClose(c)
         drainMainQueue()
@@ -135,8 +135,8 @@ final class CloseCommandTests: WindowTestCase {
 
     func test_closeOtherTabs_asksOnceForEveryBusyTab_andKeepsTheClickedOne() throws {
         let c = onScreen()
-        c.handle(.newTab)
-        c.handle(.newTab)
+        c.handle(.command(.newTab))
+        c.handle(.command(.newTab))
         c.window.contentView?.layoutSubtreeIfNeeded()
         let tabs = c.activeTabIDs
         XCTAssertEqual(tabs.count, 3)

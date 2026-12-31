@@ -1,35 +1,24 @@
 import CoreGraphics
 import PaneKit
 
+import enum ZenTermCore.CommandId
+
 // A change to the layout of the panes already in a tab. Flip Vertical mirrors a column, Flip Horizontal a row.
 nonisolated enum PaneRearrangement: CaseIterable, Hashable, Sendable {
     case moveLeft, moveRight, moveUp, moveDown
     case flipVertical, flipHorizontal
     case equalize, equalizeAll
 
-    var actionToken: String {
+    var command: CommandId {
         switch self {
-        case .moveLeft: return "move_pane_left"
-        case .moveRight: return "move_pane_right"
-        case .moveUp: return "move_pane_up"
-        case .moveDown: return "move_pane_down"
-        case .flipVertical: return "flip_vertical"
-        case .flipHorizontal: return "flip_horizontal"
-        case .equalize: return "equalize_panes"
-        case .equalizeAll: return "equalize_all_panes"
-        }
-    }
-
-    var commandTitle: String {
-        switch self {
-        case .moveLeft: return "Move Pane Left"
-        case .moveRight: return "Move Pane Right"
-        case .moveUp: return "Move Pane Up"
-        case .moveDown: return "Move Pane Down"
-        case .flipVertical: return "Flip Vertical"
-        case .flipHorizontal: return "Flip Horizontal"
-        case .equalize: return "Equalize Panes"
-        case .equalizeAll: return "Equalize All Panes"
+        case .moveLeft: return .movePaneLeft
+        case .moveRight: return .movePaneRight
+        case .moveUp: return .movePaneUp
+        case .moveDown: return .movePaneDown
+        case .flipVertical: return .flipVertical
+        case .flipHorizontal: return .flipHorizontal
+        case .equalize: return .equalizePanes
+        case .equalizeAll: return .equalizeAllPanes
         }
     }
 

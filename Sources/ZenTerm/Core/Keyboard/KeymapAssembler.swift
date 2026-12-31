@@ -28,7 +28,7 @@ enum KeymapAssembler {
             switch line {
             case .bind(let chord, let action): binds.append((chord, action))
             case .unbind(let action):
-                if case .toggleToolFloat(let id) = action, !ToolFloat.isBuiltIn(id) {
+                if case .toggleFloat(let id) = action, !ToolFloat.isBuiltIn(id) {
                     Log.warning(
                         "GeneralConfig: keybind toggle_float:\(id)=none can't unbind a float. Its "
                             + "chord is the `key:` on its float line: ignored", category: .keybinds)
@@ -88,7 +88,7 @@ enum KeymapAssembler {
             set(float.toggle, .toggleToolFloat(float.id))
         }
         for (chord, action) in typeable {
-            if case .toggleToolFloat(let id) = action, !floatIDs.contains(id) {
+            if case .toggleFloat(let id) = action, !floatIDs.contains(id) {
                 Log.warning(
                     "GeneralConfig: keybind action toggle_float:\(id) names no configured float: ignored",
                     category: .keybinds)
