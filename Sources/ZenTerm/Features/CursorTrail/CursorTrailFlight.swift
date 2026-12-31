@@ -74,6 +74,25 @@ nonisolated struct CursorTrailFlight {
             bottomLeft: corner(start.bottomLeft, end.bottomLeft, facing: -1, -1))
     }
 
+    // A turn keeps only the trail's length along the new path, so a tall trail does not sweep a wide shape sideways.
+    func handoff(of shown: Quad, to next: CGRect) -> Quad {
+        let cursor = Quad(target)
+        let end = Quad(next).center
+        let path = CGVector(dx: end.x - cursor.center.x, dy: end.y - cursor.center.y)
+        let length = hypot(path.dx, path.dy)
+        guard length > next.height * Self.shortestMove else { return shown }
+        func trailing(_ shown: CGPoint, _ corner: CGPoint) -> CGPoint {
+            let along = (shown.x - corner.x) * path.dx + (shown.y - corner.y) * path.dy
+            let behind = min(0, along / (length * length))
+            return CGPoint(x: corner.x + path.dx * behind, y: corner.y + path.dy * behind)
+        }
+        return Quad(
+            topLeft: trailing(shown.topLeft, cursor.topLeft),
+            topRight: trailing(shown.topRight, cursor.topRight),
+            bottomRight: trailing(shown.bottomRight, cursor.bottomRight),
+            bottomLeft: trailing(shown.bottomLeft, cursor.bottomLeft))
+    }
+
     // The middle of the blunt edge behind a straight move, or nil for a diagonal one, whose tail is a point.
     func bluntTail(at time: TimeInterval) -> CGPoint? {
         let end = Quad(target).center

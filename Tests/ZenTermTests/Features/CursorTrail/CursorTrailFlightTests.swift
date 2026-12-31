@@ -65,6 +65,29 @@ struct CursorTrailFlightTests {
         #expect(down.bottomRight == Quad(steep).bottomRight)
     }
 
+    @Test func aTurnMidFlightStartsAsWideAsTheCursor() throws {
+        let up = from.offsetBy(dx: 0, dy: 300)
+        let flight = try #require(CursorTrailFlight(from: Quad(from), to: up, at: 0, duration: 1))
+
+        #expect(flight.handoff(of: flight.quad(at: 0), to: up.offsetBy(dx: 300, dy: 0)) == Quad(up))
+        #expect(flight.handoff(of: flight.quad(at: 0), to: from) == Quad(up))
+    }
+
+    @Test func aMoveOnTheSameWayContinuesTheTrailAsDrawn() throws {
+        let flight = try #require(CursorTrailFlight(from: Quad(from), to: right, at: 0, duration: 1))
+        let shown = flight.quad(at: 0)
+
+        #expect(flight.handoff(of: shown, to: right.offsetBy(dx: 200, dy: 0)) == shown)
+    }
+
+    @Test func typingRightAfterAJumpLeavesTheTrailAsDrawn() throws {
+        let up = from.offsetBy(dx: 0, dy: 300)
+        let flight = try #require(CursorTrailFlight(from: Quad(from), to: up, at: 0, duration: 1))
+        let shown = flight.quad(at: 0)
+
+        #expect(flight.handoff(of: shown, to: up.offsetBy(dx: 10, dy: 0)) == shown)
+    }
+
     @Test func typingACharacterDrawsNoTrail_andAJumpDoes() {
         #expect(CursorTrailFlight(from: Quad(from), to: from.offsetBy(dx: 10, dy: 0), at: 0, duration: 1) == nil)
         #expect(CursorTrailFlight(from: Quad(from), to: from.offsetBy(dx: 40, dy: 0), at: 0, duration: 1) != nil)

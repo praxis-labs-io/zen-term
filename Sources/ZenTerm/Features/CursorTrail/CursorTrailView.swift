@@ -48,7 +48,8 @@ final class CursorTrailView: NSView {
     func move(to rect: CGRect, color: NSColor, runner: Runner) {
         guard rect != resting else { return }
         let now = CACurrentMediaTime()
-        let from = shownQuad(at: now) ?? resting.map(CursorTrailFlight.Quad.init)
+        let interrupted = flight.flatMap { flight in shownQuad(at: now).map { flight.handoff(of: $0, to: rect) } }
+        let from = interrupted ?? resting.map(CursorTrailFlight.Quad.init)
         land()
         resting = rect
         guard let from, !Motion.isReduceMotionEnabled(), window?.occlusionState.contains(.visible) == true,
