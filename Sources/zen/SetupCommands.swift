@@ -25,7 +25,7 @@ struct SetupCommands: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Install or update the zen skills and hooks for Claude Code, and print what changed.",
             discussion: """
-                Writes skills/zen/SKILL.md, skills/zen-learn/SKILL.md, hooks/zenterm-context.sh and \
+                Writes skills/zen/SKILL.md, skills/zen-start/SKILL.md, hooks/zenterm-context.sh and \
                 hooks/zenterm-prompt.sh in $CLAUDE_CONFIG_DIR, or ~/.claude when it is unset, and adds the \
                 hooks under hooks.SessionStart and hooks.UserPromptSubmit in settings.json. Every other entry \
                 in settings.json stays. ZenTerm updates them when Claude starts after an app update, and asks \

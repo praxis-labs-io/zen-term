@@ -1016,8 +1016,8 @@ connected and no keyboard focus or open row menu in the sidebar.
   short skill with the rules an agent must know before it acts, which Claude and Antigravity install and
   `zen guide skill` prints, and one guide per kind of work, which the skill sends an agent to. `zen help` owns syntax.
   What differs by agent goes in `AgentContext`, never in a copy of the skill. Pi installs an extension and no skill.
-  `/zen-learn` is a second skill for Claude and Antigravity and a command in Pi's extension. Each one only sends the
-  agent to `zen guide learn`, which holds the lesson.
+  `/zen-start` is a second skill for Claude and Antigravity and a command in Pi's extension. Each one only sends the
+  agent to `zen guide start`, which holds the lesson.
 - **Page templates ship in the same bundle.** `Sources/AgentSetup/Pages` holds a folder for each `PageTemplate`
   (`tracker`, `spec`, `designs`, `phone`, `blank`), the `kit` they share and the Markdown renderer. `zen page new`
   copies a template and the kit into a new folder, and the renderer into its `vendor` for a template that draws Markdown. It

@@ -7,7 +7,7 @@ final class LessonSkillUpgradeTests: XCTestCase {
         .appendingPathComponent("zt-lesson-\(UUID().uuidString)")
     private let agents: [ManagedAgent] = [.claude, .agy]
     private let oldSkill = "skill v1\n"
-    private let newSkill = "skill v2, which names `zen guide learn`\n"
+    private let newSkill = "skill v2, which names `zen guide start`\n"
 
     override func tearDownWithError() throws {
         try? FileManager.default.removeItem(at: home)
@@ -18,7 +18,7 @@ final class LessonSkillUpgradeTests: XCTestCase {
         let contents = agent.ownedFiles.map { file in
             switch file.path {
             case ManagedAgent.skillPath: Data(skill.utf8)
-            case "skills/zen-learn/SKILL.md": Data(lesson.utf8)
+            case "skills/zen-start/SKILL.md": Data(lesson.utf8)
             default: Data("\(file.label)\n".utf8)
             }
         }
@@ -37,7 +37,7 @@ final class LessonSkillUpgradeTests: XCTestCase {
         agent.configRoot(environment: ["HOME": home.path]).appendingPathComponent(path)
     }
 
-    private func lessonURL(for agent: ManagedAgent) -> URL { url("skills/zen-learn/SKILL.md", for: agent) }
+    private func lessonURL(for agent: ManagedAgent) -> URL { url("skills/zen-start/SKILL.md", for: agent) }
 
     private func installFromBeforeTheLesson(_ agent: ManagedAgent, skill: String? = nil, build: Int = 10) throws {
         _ = try setup(agent, skill: skill ?? oldSkill, build: build).install()
@@ -45,7 +45,7 @@ final class LessonSkillUpgradeTests: XCTestCase {
         guard agent == .agy else { return }
         let stamp = url(agent.stampPath, for: agent)
         let lines = try String(contentsOf: stamp, encoding: .utf8).split(separator: "\n")
-        try Data((lines.filter { !$0.hasSuffix("zen-learn/SKILL.md") }.joined(separator: "\n") + "\n").utf8)
+        try Data((lines.filter { !$0.hasSuffix("zen-start/SKILL.md") }.joined(separator: "\n") + "\n").utf8)
             .write(to: stamp)
     }
 
@@ -57,7 +57,7 @@ final class LessonSkillUpgradeTests: XCTestCase {
             XCTAssertEqual(try current.startupState(), .outdated, agent.rawValue)
             XCTAssertEqual(try current.startupState(preservingLinks: true), .outdated, agent.rawValue)
             XCTAssertTrue(
-                try current.install().contains("Installed the zen-learn skill at \(lessonURL(for: agent).path)"))
+                try current.install().contains("Installed the zen-start skill at \(lessonURL(for: agent).path)"))
             XCTAssertEqual(try current.state(), .current, agent.rawValue)
         }
     }
@@ -78,7 +78,7 @@ final class LessonSkillUpgradeTests: XCTestCase {
         XCTAssertEqual(
             try current.install().filter { !$0.hasPrefix("Updated") },
             [
-                "Installed the zen-learn skill at \(lessonURL(for: .claude).path)",
+                "Installed the zen-start skill at \(lessonURL(for: .claude).path)",
                 "Installed the prompt hook at \(url("hooks/zenterm-prompt.sh", for: .claude).path)",
                 "Added the UserPromptSubmit entry in \(settings.path)",
             ])

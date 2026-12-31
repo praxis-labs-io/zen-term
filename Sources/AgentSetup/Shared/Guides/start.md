@@ -53,26 +53,26 @@ the toolbar.
 The lesson gets a new workspace every time. Only the command you were started with
 says whether this is it.
 
-**`/zen-learn --pane <address>` is a handoff.** Whoever sent it opened a new workspace
+**`/zen-start --pane <address>` is a handoff.** Whoever sent it opened a new workspace
 for the lesson and started you in it. Compare its address with your own pane's, which
 `zen context` names. When they are the same, the lesson is here: go to the welcome.
-When they differ, the command was made for another pane. Treat it as `/zen-learn`
+When they differ, the command was made for another pane. Treat it as `/zen-start`
 alone.
 
-**`/zen-learn` alone, or a request in words, is not a handoff.** That holds when yours
+**`/zen-start` alone, or a request in words, is not a handoff.** That holds when yours
 is the only pane in its workspace, and when the workspace is named ZenTerm Lesson. Ask:
 "The lesson runs in a new workspace, so your open work stays as it is. Open it and take
 you there?" On a no, start nothing and offer to answer questions here. On a yes:
 
 ```sh
 zen workspace new . --title "ZenTerm Lesson" --focus
-zen pane send --pane <address> --enter "claude '/zen-learn --pane <address>'"
+zen pane send --pane <address> --enter "claude '/zen-start --pane <address>'"
 ```
 
 The first command prints the `address` of the new workspace's pane. Put it in both
 places in the second, which starts the lesson there. For Pi send
-`pi '/zen-learn --pane <address>'`, and for Antigravity
-`zen agy -i '/zen-learn --pane <address>'`. Then say that the lesson goes on in the new
+`pi '/zen-start --pane <address>'`, and for Antigravity
+`zen agy -i '/zen-start --pane <address>'`. Then say that the lesson goes on in the new
 workspace and this session stays as it was, and end your turn. Don't teach from here,
 and don't open a second workspace.
 
@@ -233,5 +233,5 @@ Then say what is left for the user, and close none of it yourself:
 - This workspace was opened for the lesson. To close it, they quit this session, then use
   `close_workspace`, which closes everything in it.
 
-End with the shortcuts they used, looked up again, and say that `/zen-learn` starts
+End with the shortcuts they used, looked up again, and say that `/zen-start` starts
 the lesson again.

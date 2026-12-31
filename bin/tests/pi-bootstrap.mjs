@@ -61,7 +61,7 @@ function session(tools = ['bash']) {
   });
   return {
     warnings, statuses, waits, messages, prompts, ctx,
-    learn: (args = '') => commands['zen-learn'].handler(args, ctx),
+    startLesson: (args = '') => commands['zen-start'].handler(args, ctx),
     dialog: open => handlers[open ? 'ui_prompt_start' : 'ui_prompt_end']({}, ctx),
     watch: (page = 42, url = '/callback', signal) =>
       registered.zen_watch.execute('call', { page, url }, signal, undefined, ctx),
@@ -289,18 +289,18 @@ test('/zen refuses helpers, restricted sessions and noninteractive use', async (
   assert.equal(pi.statuses.size, 0);
 });
 
-test('/zen-learn asks Pi for the lesson zen ships, and needs Bash to give it', async () => {
+test('/zen-start asks Pi for the lesson zen ships, and needs Bash to give it', async () => {
   const pi = session();
-  await pi.learn();
+  await pi.startLesson();
   assert.equal(pi.prompts.length, 1);
-  assert.match(pi.prompts[0].text, /`zen guide learn`/);
-  assert.match(pi.prompts[0].text, /`\/zen-learn`/);
+  assert.match(pi.prompts[0].text, /`zen guide start`/);
+  assert.match(pi.prompts[0].text, /`\/zen-start`/);
   assert.deepEqual(pi.prompts[0].options, { deliverAs: 'followUp' });
-  await pi.learn(' --pane t90 ');
-  assert.match(pi.prompts[1].text, /`\/zen-learn --pane t90`/);
+  await pi.startLesson(' --pane t90 ');
+  assert.match(pi.prompts[1].text, /`\/zen-start --pane t90`/);
 
   const restricted = session(['read']);
-  await restricted.learn();
+  await restricted.startLesson();
   assert.deepEqual(restricted.prompts, []);
   assert.deepEqual(restricted.warnings, ['Enable Bash to take the ZenTerm lesson.']);
 });

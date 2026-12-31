@@ -148,7 +148,7 @@ printf '%s\n' "$claude" "$pi"
 test "$claude" = "Skipped Claude Code setup: current. The installed integration matches this build."
 test "$pi" = "Skipped Pi setup: current. The installed integration matches this build."
 test -s /root/.claude/hooks/zenterm-context.sh
-test -s /root/.claude/skills/zen-learn/SKILL.md
+test -s /root/.claude/skills/zen-start/SKILL.md
 test -s /root/.pi/agent/extensions/zenterm.js
 test ! -e /root/.pi/agent/skills/zen
 zen page new spec /root/page

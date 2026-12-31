@@ -62,8 +62,8 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
         let skill = OwnedFile(
             path: Self.skillPath, label: "the zen skill", pruneParent: true, resourceFolder: ZenGuide.resourceFolder)
         let lesson = OwnedFile(
-            path: "skills/zen-learn/SKILL.md", label: "the zen-learn skill", pruneParent: true,
-            resourceFolder: "\(ZenGuide.resourceFolder)/zen-learn", stamped: false, skillMention: "zen guide learn")
+            path: "skills/zen-start/SKILL.md", label: "the zen-start skill", pruneParent: true,
+            resourceFolder: "\(ZenGuide.resourceFolder)/zen-start", stamped: false, skillMention: "zen guide start")
         switch self {
         case .claude:
             return [

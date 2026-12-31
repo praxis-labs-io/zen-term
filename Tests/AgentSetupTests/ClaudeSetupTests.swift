@@ -25,7 +25,7 @@ final class ClaudeSetupTests: XCTestCase {
     private var stampURL: URL { root.appendingPathComponent("hooks/zenterm-context.build") }
     private var hookCommand: String { HookRegistration.command(for: hookURL) }
     private var promptURL: URL { root.appendingPathComponent("hooks/zenterm-prompt.sh") }
-    private var lessonURL: URL { root.appendingPathComponent("skills/zen-learn/SKILL.md") }
+    private var lessonURL: URL { root.appendingPathComponent("skills/zen-start/SKILL.md") }
     private var promptCommand: String { HookRegistration.command(for: promptURL) }
 
     private func newer(skill: Data? = nil, hook: Data? = nil, prompt: Data? = nil) -> AgentSetup {
@@ -159,7 +159,7 @@ final class ClaudeSetupTests: XCTestCase {
                 "Removed the UserPromptSubmit entry from \(settingsURL.path)",
                 "Removed the zen skill from \(skillURL.path)", "Removed the session hook from \(hookURL.path)",
                 "Removed the prompt hook from \(promptURL.path)",
-                "Removed the zen-learn skill from \(lessonURL.path)",
+                "Removed the zen-start skill from \(lessonURL.path)",
             ])
         XCTAssertNil(try settings()["hooks"])
     }

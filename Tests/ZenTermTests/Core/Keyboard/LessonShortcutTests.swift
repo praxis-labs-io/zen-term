@@ -12,7 +12,7 @@ struct LessonShortcutTests {
         let guide = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/AgentSetup/Shared/Guides/learn.md")
+            .appendingPathComponent("Sources/AgentSetup/Shared/Guides/start.md")
         return try String(contentsOf: guide, encoding: .utf8)
     }
 

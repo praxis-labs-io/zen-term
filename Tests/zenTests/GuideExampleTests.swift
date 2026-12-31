@@ -44,7 +44,7 @@ struct GuideExampleTests {
         return words.filter { !$0.isEmpty }
     }
 
-    @Test(arguments: [("move", 30), ("learn", 10)])
+    @Test(arguments: [("move", 30), ("start", 10)])
     func everyCommandInTheGuideParses(guide: String, atLeast count: Int) throws {
         let commands = try Self.commands(in: guide)
 

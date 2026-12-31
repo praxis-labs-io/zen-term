@@ -23,7 +23,7 @@ final class ClaudeSetupFilesTests: XCTestCase {
         let shared = claude.deletingLastPathComponent().appendingPathComponent("Shared")
         try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
         try Data("skill".utf8).write(to: shared.appendingPathComponent("SKILL.md"))
-        let lesson = shared.appendingPathComponent("zen-learn")
+        let lesson = shared.appendingPathComponent("zen-start")
         try FileManager.default.createDirectory(at: lesson, withIntermediateDirectories: true)
         try Data("lesson".utf8).write(to: lesson.appendingPathComponent("SKILL.md"))
         try Data("hook".utf8).write(to: claude.appendingPathComponent("zenterm-context.sh"))
@@ -82,7 +82,7 @@ final class ClaudeSetupFilesTests: XCTestCase {
     func test_theShippedListNamesTheSkillsAndHooksThisBuildShips() throws {
         let files = try XCTUnwrap(shipped)
         let named = zip(
-            ["SKILL.md", "zenterm-context.sh", "zenterm-prompt.sh", "zen-learn/SKILL.md"], files.contents)
+            ["SKILL.md", "zenterm-context.sh", "zenterm-prompt.sh", "zen-start/SKILL.md"], files.contents)
 
         for (name, data) in named {
             let digest = BundledAgentFiles.digest(of: data)

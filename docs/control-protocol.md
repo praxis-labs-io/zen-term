@@ -967,7 +967,7 @@ It ends with how that agent should run a wait, and without `--agent`, how any ag
 the extension and skill earlier builds installed, and leaves that out, since that skill has it. `zen context --agent pi --native` is for an extension that adds
 `zen guide skill` itself: it carries addresses and Pi's facts, with no names and no step to load the skill.
 `zen guide [<topic>]` prints Markdown that ships with `zen`: how to do one kind of work (`run`, `helpers`, `pages`,
-`show`, `machines`, `awake`, `layout`, `move`), how to teach the user ZenTerm (`learn`), the zen skill (`skill`), or how to set up an agent `zen setup` doesn't cover
+`show`, `machines`, `awake`, `layout`, `move`), how to teach the user ZenTerm (`start`), the zen skill (`skill`), or how to set up an agent `zen setup` doesn't cover
 (`harness`). Without a topic it lists them. An unknown topic is a usage error that names them. It reads no socket.
 `zen page new <template> <folder>` copies a page template that ships with `zen` (`tracker`, `spec`, `designs`,
 `phone` or `blank`) into a new folder, and prints the path of its `index.html` and a line that names its `RECIPE.md`.
@@ -978,21 +978,21 @@ JSON: `{"injectSteps":[{"systemMessage":{"systemMessage":"..."}}]}`. It reads th
 stdin and prints nothing when `rootConversationId` differs from `conversationId`, a built-in subagent.
 Input without both ids gets the message.
 `zen setup claude`, `zen setup pi`, and `zen setup agy` install zen's integration for
-their agent: the `zen` and `zen-learn` skills and a session hook, for Claude Code also a prompt hook, or for Pi an
-extension alone, which adds `/zen-learn` as a command. Each takes `--remove`. Use `--keep-edits` to install
+their agent: the `zen` and `zen-start` skills and a session hook, for Claude Code also a prompt hook, or for Pi an
+extension alone, which adds `/zen-start` as a command. Each takes `--remove`. Use `--keep-edits` to install
 missing or outdated integrations. The command reports why it skipped an edited,
 newer, or current integration and exits successfully. Without it, the command replaces
 an unedited copy from any build. `zen setup pi` removes an untouched `skills/zen/SKILL.md` that an earlier build
 installed, names one it keeps, and says to run `/reload` in open Pi sessions after a change.
-`/zen-learn` alone asks, then opens a new workspace for the lesson and hands it to a new session there.
-`/zen-learn --pane <address>` is that handoff, for `zen guide learn` and for any other caller that starts a lesson. The
+`/zen-start` alone asks, then opens a new workspace for the lesson and hands it to a new session there.
+`/zen-start --pane <address>` is that handoff, for `zen guide start` and for any other caller that starts a lesson. The
 caller opens one new workspace per lesson, with the user's consent, and starts the agent in its pane with the pane's
-terminal address written out, as in `claude '/zen-learn --pane t90'`, `pi '/zen-learn --pane t90'` or
-`zen agy -i '/zen-learn --pane t90'`. The agent starts the lesson there, without asking again, only when its own pane has
-that address, the pane's `$HC_TERMINAL_ID`. The same text in any other pane reads as `/zen-learn` alone. Passing the
+terminal address written out, as in `claude '/zen-start --pane t90'`, `pi '/zen-start --pane t90'` or
+`zen agy -i '/zen-start --pane t90'`. The agent starts the lesson there, without asking again, only when its own pane has
+that address, the pane's `$HC_TERMINAL_ID`. The same text in any other pane reads as `/zen-start` alone. Passing the
 variable instead of its value would match in every pane.
 Antigravity discovers the `zen` plugin under `~/.gemini/config/plugins/zen`. The plugin's
-`hooks.json` registers the SessionStart hook, and `skills/zen/SKILL.md` and `skills/zen-learn/SKILL.md` register the `zen` and `zen-learn` skills.
+`hooks.json` registers the SessionStart hook, and `skills/zen/SKILL.md` and `skills/zen-start/SKILL.md` register the `zen` and `zen-start` skills.
 `zen agy [arguments...]` launches Antigravity from a pane and allows `zen` commands without
 prompting. Antigravity replaces each permission list that `--settings` names and keeps the others,
 so the launcher passes the `allow` rules from `~/.gemini/antigravity-cli/settings.json` plus
