@@ -585,6 +585,7 @@ impl Window {
             dark: shell.theme.is_dark,
             reduce_motion: shell.config.reduce_motion,
         });
+        super::spinner::refresh();
         let gap = shell.config.pane_gap as i32;
         self.root.set_spacing(gap);
         self.body.set_spacing(gap);

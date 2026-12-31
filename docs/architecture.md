@@ -1421,7 +1421,10 @@ New modal surfaces compose the existing primitives.
 - **Every `Spinner` steps on one shared clock.** One main-thread timer moves every spinning
   `Spinner` to its next dot together, and runs only while a spinner in a window spins, so a
   window redraws at the spinner's step rate however many spin. A Core Animation keyframe
-  animation here redraws the window far more often than its keyframes change.
+  animation here redraws the window far more often than its keyframes change. Linux steps its
+  spinners on one GLib timer the same way, and also stops it once a spinner's draw stops
+  landing, as GTK draws nothing in a window the compositor hides. A GTK tick callback per
+  spinner would wake the frame clock at the screen's rate.
 
 ## Key handling
 
