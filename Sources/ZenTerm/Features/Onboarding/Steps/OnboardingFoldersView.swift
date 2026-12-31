@@ -1,6 +1,6 @@
 import AppKit
 
-final class OnboardingFoldersView: NSView, ThemeReapplying {
+final class OnboardingFoldersView: NSView {
     private typealias Address = OnboardingWorkspaceList.Address
     private typealias Row = OnboardingWorkspaceList.Row
     private let caption = SectionCaption("Your projects")
@@ -18,7 +18,7 @@ final class OnboardingFoldersView: NSView, ThemeReapplying {
 
     init(choose pick: @escaping (NSWindow?) -> Void, remove: @escaping (OnboardingWorkspaceList.Address) -> Void) {
         self.remove = remove
-        addRow = ListRow(Self.addContent(hasFolders: false)) {}
+        addRow = FolderRow(Self.addContent(hasFolders: false)) {}
         super.init(frame: .zero)
         choose.isKeyboardFocusable = true
         choose.onTap = { [weak self] in pick(self?.window) }
@@ -83,15 +83,21 @@ final class OnboardingFoldersView: NSView, ThemeReapplying {
         let focused = records.first { $0.remove != nil && $0.remove === window?.firstResponder }?.address
         let origin = scroll.contentView.bounds.origin
         rendered = list.rows
-        column.setViews([], in: .top)
+        for view in column.arrangedSubviews { view.removeFromSuperview() }
         records = list.rows.map { row in
             let button = row.state == .pending ? removeButton(for: row) : nil
-            let view = ListRow(Self.content(for: row), accessories: [button].compactMap { $0 }) {}
+            let content = Self.content(for: row)
+            let view = FolderRow(content, accessories: [button].compactMap { $0 }) {}
+            view.setAccessibilityLabel(
+                [content.title, content.titleSuffix, content.subtitle, content.note].compactMap { $0 }
+                    .joined(separator: ", "))
             if let button {
                 view.onChoose = { [weak button] in
                     guard button?.isEnabled == true else { return }
                     button?.onTap()
                 }
+            } else {
+                view.setAccessibilityRole(.staticText)
             }
             return (row.address, view, button)
         }
@@ -101,7 +107,6 @@ final class OnboardingFoldersView: NSView, ThemeReapplying {
             column.addArrangedSubview(view)
             view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         }
-        reapplyTheme()
         layoutSubtreeIfNeeded()
         scroll.contentView.scroll(to: origin)
         scroll.reflectScrolledClipView(scroll.contentView)
@@ -140,10 +145,11 @@ final class OnboardingFoldersView: NSView, ThemeReapplying {
             subtitle: "It opens as a workspace.", leading: .symbol("plus"))
     }
 
-    func reapplyTheme() {
-        let fill = Theme.current.chrome.fill(alpha: ChromeTheme.settingsGroup).cgColor
-        for row in records.map(\.row) + [addRow] {
-            row.layer?.backgroundColor = fill
-        }
+}
+
+private final class FolderRow: ListRow {
+    override var restingFill: NSColor {
+        let fill = super.restingFill
+        return fill.alphaComponent > 0 ? fill : Theme.current.chrome.fill(alpha: ChromeTheme.settingsGroup)
     }
 }

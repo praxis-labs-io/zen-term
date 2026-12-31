@@ -1,7 +1,7 @@
 import Foundation
 import WorktreeKit
 
-// The workspaces open in the window behind setup, for the example picker to list.
+// The example picker shows the same list as setup, including folders that have not opened.
 struct OpenWorkspaces: Equatable {
     // What a window with nothing else open holds, before the person adds a folder of their own.
     static let home = OpenWorkspaces([
