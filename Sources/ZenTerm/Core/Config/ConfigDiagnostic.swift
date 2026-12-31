@@ -1,7 +1,9 @@
+import ZenTermCore
+
 /// Stores facts, not phrasing: keybind diagnostics are built while `GeneralConfig.current` still holds the old config.
 struct ConfigDiagnostic: Hashable {
     enum Scope: Hashable {
-        case keybind(ReservedChord)
+        case keybind(KeyAction)
         case setting(key: String)
         case toolFloat(label: String)
         case toolFloatField(id: String, label: String)
@@ -9,7 +11,7 @@ struct ConfigDiagnostic: Hashable {
     }
 
     enum Problem: Hashable {
-        case chordTaken(Chord, by: ReservedChord)
+        case chordTaken(Chord, by: KeyAction)
         case menuBind(Chord, menuItem: String?)
         case floatMenuKey(Chord, menuItem: String?)
         case unusableBind(Chord)
@@ -37,7 +39,7 @@ struct ConfigDiagnostic: Hashable {
     }
 
     private var keybindActionToken: String {
-        if case .keybind(let action) = scope { return action.actionToken }
+        if case .keybind(let action) = scope { return action.token() }
         return ""
     }
 
@@ -69,7 +71,7 @@ struct ConfigDiagnostic: Hashable {
     var message: String {
         switch problem {
         case .chordTaken(let chord, let winner):
-            return "\(chord.displayGlyph) goes to \(winner.actionToken)."
+            return "\(chord.displayGlyph) goes to \(winner.token())."
         case .menuBind(let chord, let menuItem):
             return "\(keybindActionToken)=\(chord.configToken) is \(Self.owner(menuItem)) menu shortcut. Ignoring it."
         case .floatMenuKey(let chord, let menuItem):
@@ -102,7 +104,7 @@ struct ConfigDiagnostic: Hashable {
     var detail: String {
         switch problem {
         case .chordTaken(let chord, let winner):
-            return "\(chord.displayGlyph) → \(winner.actionToken)"
+            return "\(chord.displayGlyph) → \(winner.token())"
         case .menuBind(let chord, let menuItem), .floatMenuKey(let chord, let menuItem):
             return "\(chord.configToken) → \(menuItem ?? "the menu")"
         case .unusableBind(let chord):

@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 // Each shortcut's name, with its old and new keys in columns, scrolling in a window too short for them.
 final class ConfirmCardShortcuts: NSView, ThemeReapplying {
@@ -53,7 +54,7 @@ final class ConfirmCardShortcuts: NSView, ThemeReapplying {
         for (label, level) in inks { label.textColor = Theme.current.chrome.ink(level) }
     }
 
-    private func name(of action: ReservedChord) -> NSView {
+    private func name(of action: KeyAction) -> NSView {
         let name = label(CommandCatalog.title(for: action), .normal)
         name.setContentHuggingPriority(.fittingSizeCompression, for: .horizontal)
         return name

@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -77,14 +78,14 @@ final class PaneCycleRingTests {
     }
 
     @Test func theShippedChordsAreTheBareBrackets() {
-        #expect(KeymapDefaults.map[Chord(command: true, key: "[")] == .prevPane)
-        #expect(KeymapDefaults.map[Chord(command: true, key: "]")] == .nextPane)
-        #expect(KeymapDefaults.map[Chord(command: true, shift: true, key: "[")] == .prevTab, "⌘⇧[ is tabs")
-        #expect(KeymapDefaults.map[Chord(command: true, shift: true, key: "]")] == .nextTab)
+        #expect(KeymapDefaults.map[Chord(command: true, key: "[")] == .command(.prevPane))
+        #expect(KeymapDefaults.map[Chord(command: true, key: "]")] == .command(.nextPane))
+        #expect(KeymapDefaults.map[Chord(command: true, shift: true, key: "[")] == .command(.prevTab), "⌘⇧[ is tabs")
+        #expect(KeymapDefaults.map[Chord(command: true, shift: true, key: "]")] == .command(.nextTab))
     }
 
     @Test func neitherRepeatsOnAHeldKey() {
-        #expect(!ReservedChord.prevPane.shouldRepeat)
-        #expect(!ReservedChord.nextPane.shouldRepeat)
+        #expect(!KeyAction.command(.prevPane).shouldRepeat)
+        #expect(!KeyAction.command(.nextPane).shouldRepeat)
     }
 }

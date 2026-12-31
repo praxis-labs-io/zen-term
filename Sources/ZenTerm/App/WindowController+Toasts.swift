@@ -15,7 +15,7 @@ extension WindowController {
 
     static func sidebarHint(for direction: Direction, sidebarDocked: Bool) -> String? {
         guard direction == .left, !sidebarDocked else { return nil }
-        let chord = CommandCatalog.spec(for: .toggleSidebar).shortcut
+        let chord = CommandCatalog.spec(for: .command(.toggleSidebar)).shortcut
         return chord.isEmpty ? nil : "Press \(chord) to show the sidebar."
     }
 

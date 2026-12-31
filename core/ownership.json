@@ -344,13 +344,25 @@
       "ticket": "ZEN-1612",
       "rule": "Command identities, groups and config names",
       "core": "commands",
-      "state": "pending",
+      "state": "moved",
       "mac": {
+        "Sources/ZenTerm/Core/Keyboard/ReservedChord.swift": [
+          "ReservedChord"
+        ],
         "Sources/ZenTerm/Core/Keyboard/ReservedChord+Family.swift": [
           "Family",
           "everyAction"
         ],
         "Sources/ZenTerm/Core/Keyboard/ReservedChord+Actions.swift": [
+          "actionToken"
+        ],
+        "Sources/ZenTerm/Core/Keyboard/CommandCatalog.swift": [
+          "parityToken"
+        ],
+        "Sources/ZenTerm/Features/Panes/PagePlacement.swift": [
+          "actionToken"
+        ],
+        "Sources/ZenTerm/Features/Panes/PaneRearrangement.swift": [
           "actionToken"
         ]
       },

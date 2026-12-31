@@ -1,10 +1,11 @@
 import AppKit
+import ZenTermCore
 
 final class ShortcutRecorder {
-    typealias Save = (ShortcutWriter.Edit, ReservedChord, @escaping ShortcutWriter.Completion) -> Void
+    typealias Save = (ShortcutWriter.Edit, KeyAction, @escaping ShortcutWriter.Completion) -> Void
 
     private struct Session {
-        let action: ReservedChord
+        let action: KeyAction
         let namesDisplaced: Bool
         let onSaved: (ShortcutWriter.Edit, ShortcutWriter.Displacement?) -> Void
         let onFailedAfterClose: (ShortcutWriter.Failure) -> Void
@@ -27,7 +28,7 @@ final class ShortcutRecorder {
 
     func begin(
         over host: NSView?, near anchor: NSView, placement: ListPopover.Placement = .besideAnchor,
-        action: ReservedChord, namesDisplaced: Bool = false,
+        action: KeyAction, namesDisplaced: Bool = false,
         onSaved: @escaping (ShortcutWriter.Edit, ShortcutWriter.Displacement?) -> Void,
         onFailedAfterClose: @escaping (ShortcutWriter.Failure) -> Void,
         onClose: @escaping () -> Void
@@ -64,7 +65,7 @@ final class ShortcutRecorder {
     }
 
     func save(
-        _ edit: ShortcutWriter.Edit, to action: ReservedChord,
+        _ edit: ShortcutWriter.Edit, to action: KeyAction,
         completion: @escaping ShortcutWriter.Completion
     ) {
         saving({ write(edit, action, $0) }, completion: completion)

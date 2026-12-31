@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import TerminalKit
@@ -12,17 +13,17 @@ final class BackendShadowTests {
         KeyboardLayout.layoutOverrideForTesting = nil
     }
 
-    private func keymapRebindingNavUp() -> [Chord: ReservedChord] {
-        keymapRebinding(.navUp, to: Chord(control: true, key: "k"))
+    private func keymapRebindingNavUp() -> [Chord: KeyAction] {
+        keymapRebinding(.command(.navUp), to: Chord(control: true, key: "k"))
     }
 
-    private func keymapRebindingClosePane() -> [Chord: ReservedChord] {
-        keymapRebinding(.closePane, to: Chord(control: true, key: "w"))
+    private func keymapRebindingClosePane() -> [Chord: KeyAction] {
+        keymapRebinding(.command(.closePane), to: Chord(control: true, key: "w"))
     }
 
     private func keymapRebinding(
-        _ action: ReservedChord, to chord: Chord
-    ) -> [Chord: ReservedChord] {
+        _ action: KeyAction, to chord: Chord
+    ) -> [Chord: KeyAction] {
         KeymapAssembler.assemble(
             floats: [], keybinds: [.bind(chord, action)],
             canType: { _ in true }, protected: { [] }, menuOwner: { _ in nil }
@@ -51,7 +52,7 @@ final class BackendShadowTests {
             return
         }
         #expect(Set(freed.map(\.chord)) == [Chord(command: true, option: true, key: "↑")])
-        #expect(freed.allSatisfy { $0.action == .navUp && $0.disposition == .claims })
+        #expect(freed.allSatisfy { $0.action == .command(.navUp) && $0.disposition == .claims })
     }
 
     @Test func aConfigThatRebindsNothingHandsOverNothing() {
@@ -77,7 +78,7 @@ final class BackendShadowTests {
 
     @Test func theLineNamesTheChordThatFellThroughAndTheOneTheActionMovedTo() {
         let freed = BackendShadow.FreedChord(
-            chord: Chord(command: true, key: "k"), action: .navUp, disposition: .mayClaim)
+            chord: Chord(command: true, key: "k"), action: .command(.navUp), disposition: .mayClaim)
 
         #expect(
             BackendShadow.line(for: freed, in: keymapRebindingNavUp())
@@ -87,7 +88,7 @@ final class BackendShadowTests {
 
     @Test func theLineSaysSoWhenTheActionWasLeftWithNoChordAtAll() {
         let freed = BackendShadow.FreedChord(
-            chord: Chord(command: true, key: "k"), action: .navUp, disposition: .claims)
+            chord: Chord(command: true, key: "k"), action: .command(.navUp), disposition: .claims)
 
         #expect(
             BackendShadow.line(for: freed, in: [:])

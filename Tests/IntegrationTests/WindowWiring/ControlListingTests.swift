@@ -74,7 +74,7 @@ final class ControlListingTests: WindowTestCase {
     func test_viewOfOnePane_holdsOnlyThePathToIt() throws {
         let c = makeWindow()
         openWorktree(in: c)
-        c.handle(.toggleBottomDrawer)
+        c.handle(.command(.toggleBottomDrawer))
         let drawer = try token(of: try XCTUnwrap(spawned.last))
 
         let shown = try view(c, of: .token(drawer))
@@ -119,9 +119,9 @@ final class ControlListingTests: WindowTestCase {
 
         let firstID = try XCTUnwrap(before.first)
         c.activateWorkspace(firstID)
-        c.handle(.moveWorkspaceUp)
+        c.handle(.command(.moveWorkspaceUp))
         XCTAssertEqual(c.order.navigableWorkspaces, before)
-        c.handle(.moveWorkspaceDown)
+        c.handle(.command(.moveWorkspaceDown))
         XCTAssertEqual(c.order.navigableWorkspaces, before.reversed())
     }
 }

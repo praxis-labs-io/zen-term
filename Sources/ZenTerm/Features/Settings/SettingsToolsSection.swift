@@ -228,14 +228,14 @@ final class ToolFloatRow: SettingsFocusRow {
     func reapplyKeymap() { render(Self.content(for: float), accessories: Self.accessories(for: float)) }
 
     private static func content(for float: ToolFloat) -> Content {
-        let shortcut = CommandCatalog.spec(for: .toggleToolFloat(float.id)).shortcut
+        let shortcut = CommandCatalog.spec(for: .toggleFloat(float.id)).shortcut
         return Content(
             title: float.title, subtitle: float.command, note: shortcut.isEmpty ? "Not Set" : nil,
             leading: .symbol(float.icon), trailing: .chevron)
     }
 
     private static func accessories(for float: ToolFloat) -> [NSView] {
-        let shortcut = CommandCatalog.spec(for: .toggleToolFloat(float.id)).shortcut
+        let shortcut = CommandCatalog.spec(for: .toggleFloat(float.id)).shortcut
         return shortcut.isEmpty ? [] : [KeycapView(shortcut: shortcut)]
     }
 

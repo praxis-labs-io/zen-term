@@ -1,5 +1,6 @@
 import AppKit
 import TabKit
+import ZenTermCore
 
 final class ToggleDock: NSView {
     private let bottomBtn: IconButton
@@ -26,19 +27,19 @@ final class ToggleDock: NSView {
         self.onToolFloat = onToolFloat
         visibility = ToolbarButtonVisibility(hidden: hiddenButtons)
         func button(
-            _ symbol: String, _ label: String, _ action: ReservedChord,
+            _ symbol: String, _ label: String, _ action: KeyAction,
             _ onClick: @escaping () -> Void
         ) -> IconButton {
             IconButton(
                 symbol: symbol, pointSize: ChromeMetrics.Icon.sm, accessibilityLabel: label,
                 shortcut: { CommandCatalog.spec(for: action).shortcut }, onClick: onClick)
         }
-        let newTab = button("plus", "New tab", .newTab, onNewTab)
+        let newTab = button("plus", "New tab", .command(.newTab), onNewTab)
         bottomBtn = button(DrawerEdge.bottom.symbol, "Toggle bottom drawer", DrawerEdge.bottom.toggleChord, onBottom)
         rightBtn = button(DrawerEdge.right.symbol, "Toggle right drawer", DrawerEdge.right.toggleChord, onRight)
         let scratch = ToolFloat.scratch
         scratchBtn = button(
-            scratch.icon, scratch.title, .toggleToolFloat(scratch.id), { onToolFloat(scratch) })
+            scratch.icon, scratch.title, .toggleFloat(scratch.id), { onToolFloat(scratch) })
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         fixedButtons = [
@@ -112,7 +113,7 @@ final class ToggleDock: NSView {
         for spec in toolFloats {
             let btn = IconButton(
                 symbol: spec.icon, pointSize: ChromeMetrics.Icon.sm, accessibilityLabel: spec.title,
-                shortcut: { CommandCatalog.spec(for: .toggleToolFloat(spec.id)).shortcut },
+                shortcut: { CommandCatalog.spec(for: .toggleFloat(spec.id)).shortcut },
                 onClick: { [weak self] in self?.onToolFloat(spec) }
             )
             btn.onSecondaryClick = { [weak self, weak btn] point in

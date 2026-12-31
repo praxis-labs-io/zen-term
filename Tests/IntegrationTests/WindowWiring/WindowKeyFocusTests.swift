@@ -63,7 +63,7 @@ final class WindowKeyFocusTests: WindowTestCase {
 
     func test_aFocusedDrawer_losesFocusWithItsWindow() throws {
         let c = makeWindow()
-        c.handle(.toggleRightDrawer)
+        c.handle(.command(.toggleRightDrawer))
         c.window.contentView?.layoutSubtreeIfNeeded()
         let drawer = try XCTUnwrap(c.focusedSurfaceForTesting as? RecordingSurface)
         XCTAssertEqual(drawer.focusRenders.last, true, "precondition: the drawer holds focus")

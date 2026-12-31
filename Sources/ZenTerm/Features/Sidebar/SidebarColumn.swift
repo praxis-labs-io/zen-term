@@ -24,7 +24,7 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
         rows = SidebarView(
             onSettings: onSettings, onActivate: onActivate, onRowAction: onRowAction, onAdd: onAdd)
         footer = SidebarFooter(onPalette: onPalette)
-        toggle = SidebarFooter.button("sidebar.left", "Toggle sidebar", .toggleSidebar, onToggle)
+        toggle = SidebarFooter.button("sidebar.left", "Toggle sidebar", .command(.toggleSidebar), onToggle)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         updateSlot.orientation = .vertical

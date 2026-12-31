@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 protocol SettingsSection: AnyObject {
     var landing: SettingsLanding { get }
@@ -29,7 +30,7 @@ protocol EditingSettingsSection: SettingsSection {
     func finishEditing()
     func openAddFromSearch()
     func owns(_ chord: Chord) -> Bool
-    func handle(_ chord: ReservedChord) -> Bool
+    func handle(_ chord: KeyAction) -> Bool
     func performKeyEquivalent(with event: NSEvent) -> Bool
     var blocksEditorInput: Bool { get }
     func cancelActiveStep() -> Bool
@@ -42,7 +43,7 @@ extension EditingSettingsSection {
     var protectsDraftOnNavigation: Bool { page != nil }
 
     func owns(_ chord: Chord) -> Bool { false }
-    func handle(_ chord: ReservedChord) -> Bool { false }
+    func handle(_ chord: KeyAction) -> Bool { false }
     func performKeyEquivalent(with event: NSEvent) -> Bool { false }
     var blocksEditorInput: Bool { false }
 

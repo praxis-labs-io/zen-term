@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class SettingsKeybindsSection: ResettableSettingsSection {
     var landing: SettingsLanding { .shortcuts }
@@ -12,66 +13,62 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
     var onExitToNav: (() -> Void)?
     var onReset: ((ConfirmPrompt, @escaping (Bool) -> Void, NSView) -> Void)?
 
-    static let groups: [(String, [ReservedChord])] = [
-        ("Panes", [.splitHorizontal, .splitVertical, .splitBestFit, .closePane, .toggleZoom, .dockFloat]),
-        ("Pages", PagePlacement.allCases.map { .newPage($0) } + [.editAddress]),
+    static let groups: [(String, [KeyAction])] = [
+        ("Panes", .commands(.splitHorizontal, .splitVertical, .splitBestFit, .closePane, .toggleFocusMode, .dockFloat)),
+        ("Pages", PagePlacement.allCases.map { .command($0.command) } + .commands(.editAddress)),
         (
             "Scrollback",
-            [
+            .commands(
                 .toggleScrollMode, .scrollToTop, .scrollToBottom, .scrollPageUp, .scrollPageDown,
-                .jumpToPreviousPrompt, .jumpToNextPrompt, .scrollToSelection,
-            ]
+                .jumpToPreviousPrompt, .jumpToNextPrompt, .scrollToSelection)
         ),
-        ("Find", [.toggleSearch, .searchSelection, .findNext, .findPrevious]),
+        ("Find", .commands(.toggleSearch, .searchSelection, .searchNext, .searchPrevious)),
         (
             "Screen",
-            [
-                .clearScreen, .pasteSelection, .writeScreenFile, .copyScreenFilePath,
-                .openScreenFile,
-            ]
+            .commands(.clearScreen, .pasteSelection, .writeScreenFile, .writeScreenFileCopy, .writeScreenFileOpen)
         ),
-        ("Navigation", [.navLeft, .navDown, .navUp, .navRight, .prevPane, .nextPane]),
-        ("Resize", [.resizeLeft, .resizeDown, .resizeUp, .resizeRight]),
+        ("Navigation", .commands(.navLeft, .navDown, .navUp, .navRight, .prevPane, .nextPane)),
+        ("Resize", .commands(.resizeLeft, .resizeDown, .resizeUp, .resizeRight)),
         (
             "Layout",
-            PaneRearrangement.allCases.map { .rearrangePanes($0) } + [.movePaneTo, .movePaneToNewTab]
-                + DrawerEdge.allCases.map { .movePaneToDrawer($0) } + [
-                    .movePaneToScratch, .movePaneToLayout, .movePaneToFloat,
-                ]
+            PaneRearrangement.allCases.map { .command($0.command) }
+                + .commands(
+                    .movePaneTo, .movePaneToNewTab, .movePaneToBottomDrawer, .movePaneToRightDrawer,
+                    .movePaneToScratch, .movePaneToLayout, .movePaneToFloat)
         ),
-        (
-            "Machines", [.prevMachine, .nextMachine] + (0...9).map { .selectMachine($0) }
-        ),
+        ("Machines", .commands(.prevMachine, .nextMachine) + (0...9).map { .selectMachine($0) }),
         (
             "Workspaces",
-            [.toggleRepoPicker, .newWorkspace, .createWorktree, .removeWorktree, .prevWorkspace, .nextWorkspace]
-                + (1...9).map { .selectWorkspace($0) } + [
+            .commands(
+                .toggleWorkspacePicker, .newWorkspace, .createWorktree, .removeWorktree, .prevWorkspace,
+                .nextWorkspace)
+                + (1...9).map { .selectWorkspace($0) }
+                + .commands(
                     .moveWorkspaceUp, .moveWorkspaceDown, .renameWorkspace, .closeWorkspace, .nextWaitingAgent,
-                    .toggleAgentPicker,
-                ]
+                    .toggleAgentPicker)
         ),
         (
             "Tabs",
-            [
+            .commands(
                 .newTab, .newWindow, .prevTab, .nextTab, .moveTabLeft, .moveTabRight, .moveTabTo, .renameTab,
-                .closeTab,
-            ]
+                .closeTab)
                 + (1...9).map { .selectTab($0) }
         ),
         (
             "Window",
-            [.toggleSidebar, .focusSidebar, .peekSidebar, .fillScreen, .closeWindow, .dismissToast, .dismissAllToasts]
+            .commands(
+                .toggleSidebar, .focusSidebar, .peekSidebar, .fillScreen, .closeWindow, .dismissToast,
+                .dismissAllToasts)
         ),
-        ("Drawers", [.toggleBottomDrawer, .toggleRightDrawer]),
+        ("Drawers", .commands(.toggleBottomDrawer, .toggleRightDrawer)),
         (
             "Keep Awake",
-            [.keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour, .keepAwakeWithDisplay]
+            .commands(
+                .keepAwake, .keepAwakeOff, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour, .keepAwakeDisplay)
         ),
         (
             "Surfaces & Tools",
-            [
-                .toggleToolFloat(ToolFloat.scratch.id), .toggleCommandPalette, .newTool, .openSettings,
-            ]
+            [.toggleFloat(ToolFloat.scratch.id)] + .commands(.toggleCommandPalette, .newToolFloat, .openSettings)
         ),
     ]
 
@@ -302,7 +299,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
 
     /// Runs after `showSavedRows`, whose row refresh would clear the message.
     private func reportDisplacement(
-        _ displaced: ShortcutWriter.Displacement, to winner: ReservedChord
+        _ displaced: ShortcutWriter.Displacement, to winner: KeyAction
     ) {
         guard let ownerRow = renderedRows.first(where: { $0.action == displaced.owner }) else { return }
         prepare(ownerRow)
@@ -338,7 +335,7 @@ final class SettingsKeybindsSection: ResettableSettingsSection {
             diagnostic?.message, kind: (diagnostic?.isChordConflict ?? false) ? .explanation : .diagnostic)
     }
 
-    private func displayedChord(for action: ReservedChord) -> Chord? {
+    private func displayedChord(for action: KeyAction) -> Chord? {
         Chord.displayed(action, in: desired.binds)
     }
 

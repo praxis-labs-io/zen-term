@@ -1,9 +1,10 @@
 import Foundation
+import ZenTermCore
 
 final class ConfigApplier {
     /// `@MainActor` closure types, because a plain closure erases isolation and lets off-main work compile.
     struct Sinks {
-        var setKeymap: @MainActor ([Chord: ReservedChord]) -> Void
+        var setKeymap: @MainActor ([Chord: KeyAction]) -> Void
         var reportBackendShadow: @MainActor () -> Void
         var applyMotion: @MainActor (GeneralConfig.ReduceMotion) -> Void
         var announceDiagnostics: @MainActor (ToastContent, ConfigDiagnostic.Scope) -> Bool

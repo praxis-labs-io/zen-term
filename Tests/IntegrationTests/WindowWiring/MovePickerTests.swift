@@ -3,6 +3,7 @@ import TabKit
 import TerminalKit
 import WorktreeKit
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -40,13 +41,13 @@ final class MovePickerTests: WindowTestCase {
             c.workspacesCoordinator.openWorkspace(
                 Workspace(title: name, path: URL(fileURLWithPath: "/tmp/\(name)"), tabs: [], env: [:]))
         }
-        c.handle(.newTab)
-        c.handle(.splitVertical)
+        c.handle(.command(.newTab))
+        c.handle(.command(.splitVertical))
         c.window.contentView?.layoutSubtreeIfNeeded()
         return c
     }
 
-    private func picker(_ c: WindowController, _ command: ReservedChord) throws -> MovePickerOverlay {
+    private func picker(_ c: WindowController, _ command: KeyAction) throws -> MovePickerOverlay {
         c.handle(command)
         return try XCTUnwrap(c.modal?.overlay as? MovePickerOverlay)
     }
@@ -83,36 +84,36 @@ final class MovePickerTests: WindowTestCase {
         let staying = try XCTUnwrap(tab.paneHandles.first { $0.token != token }?.surfaceID)
         let web = try XCTUnwrap(c.workspaces.first { $0.name == "web" })
 
-        try choose("Bottom Drawer", in: picker(c, .movePaneTo))
+        try choose("Bottom Drawer", in: picker(c, .command(.movePaneTo)))
         XCTAssertEqual(try assertFocusFollowed(token, in: c).pane.drawer, .bottom)
-        try choose("Right Drawer", in: picker(c, .movePaneTo))
+        try choose("Right Drawer", in: picker(c, .command(.movePaneTo)))
         XCTAssertEqual(try assertFocusFollowed(token, in: c).pane.drawer, .right)
         tab.updateRecord(pane: token) { $0.name = "tests" }
         tab.focus(surface: staying)
-        let swapping = try picker(c, .movePaneTo)
+        let swapping = try picker(c, .command(.movePaneTo))
         XCTAssertEqual(destinations(swapping).first { $0.title == "Right Drawer" }?.detail, "Swaps With tests")
         swapping.cancel()
         tab.focus(surface: moving)
-        try choose("Tab Layout", in: picker(c, .movePaneTo))
+        try choose("Tab Layout", in: picker(c, .command(.movePaneTo)))
         XCTAssertNil(try assertFocusFollowed(token, in: c).pane.drawer)
 
-        try choose("Scratch", in: picker(c, .movePaneTo))
+        try choose("Scratch", in: picker(c, .command(.movePaneTo)))
         XCTAssertEqual(c.floats.scratch(in: home)?.token, token)
         XCTAssertTrue(c.floats.showsScratch(in: home))
         c.floats.close()
-        let overScratch = try picker(c, .movePaneTo)
+        let overScratch = try picker(c, .command(.movePaneTo))
         XCTAssertEqual(destinations(overScratch).first { $0.title == "Scratch" }?.detail, "Swaps With tests")
         overScratch.cancel()
         XCTAssertNoThrow(try c.workspacesCoordinator.movePane(token, to: .tab(home), following: true).get())
 
-        try choose("New Tab", in: picker(c, .movePaneTo))
+        try choose("New Tab", in: picker(c, .command(.movePaneTo)))
         let alone = try assertFocusFollowed(token, in: c).tab
         XCTAssertNotEqual(alone, home)
         XCTAssertEqual(c.workspaceID(of: alone), c.workspaceID(of: home))
-        try choose("New Tab in web", in: picker(c, .movePaneTo))
+        try choose("New Tab in web", in: picker(c, .command(.movePaneTo)))
         XCTAssertEqual(c.workspaceID(of: try assertFocusFollowed(token, in: c).tab), web.id)
 
-        let back = try picker(c, .movePaneTo)
+        let back = try picker(c, .command(.movePaneTo))
         let shownLast = try XCTUnwrap(destinations(back).first { !$0.detail.isEmpty })
         XCTAssertEqual(shownLast.target, .pane(.tab(home)))
         try choose(shownLast, in: back)
@@ -122,7 +123,7 @@ final class MovePickerTests: WindowTestCase {
     func test_aTabRow_movesTheShowingTabThere_andFocusFollows() throws {
         let c = try makeWindow()
         let tab = try XCTUnwrap(c.activeWorkspace.activeID)
-        let open = try picker(c, .moveTabTo)
+        let open = try picker(c, .command(.moveTabTo))
         XCTAssertFalse(destinations(open).map(\.title).contains("api"))
 
         try choose("web", in: open)
@@ -139,7 +140,7 @@ final class MovePickerTests: WindowTestCase {
         let move = try XCTUnwrap(
             c.tabBar.menuItems(for: clicked).flatMap { $0 }.first { $0.title == "Move Tab To…" })
 
-        c.handle(.openSettings)
+        c.handle(.command(.openSettings))
         let settings = try XCTUnwrap(c.modal?.overlay as? SettingsOverlay)
         move.run()
         XCTAssertTrue(settings.isDismissing, "the picker takes the place of an open card")

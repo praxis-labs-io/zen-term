@@ -232,7 +232,7 @@ struct ToolsDemoTests {
         let settings = Chord(command: true, option: true, key: "s")
         let scratch = Chord(command: true, shift: true, key: "j")
         var config = GeneralConfig.builtIn
-        config.keymap = [settings: .openSettings, scratch: .toggleToolFloat(ToolFloat.scratch.id)]
+        config.keymap = [settings: .command(.openSettings), scratch: .toggleFloat(ToolFloat.scratch.id)]
         AppConfig.state.general = config
         #expect(ToolsDemo.Choice.lazygit.shortcut == settings.displayGlyph)
         #expect(ToolsDemo.Choice.scratch.shortcut == scratch.displayGlyph)
@@ -241,7 +241,7 @@ struct ToolsDemoTests {
         AppConfig.state.general = config
         #expect(ToolsDemo.Choice.lazygit.shortcut.isEmpty)
         #expect(ToolsDemo.Choice.scratch.shortcut == scratch.displayGlyph)
-        config.keymap = [settings: .openSettings]
+        config.keymap = [settings: .command(.openSettings)]
         AppConfig.state.general = config
         #expect(ToolsDemo.Choice.scratch.shortcut.isEmpty)
         #expect(ToolsDemo.Choice.dock.shortcut.isEmpty)
@@ -251,7 +251,7 @@ struct ToolsDemoTests {
     @Test(.scopedAppConfig) func theScratchKeycapFollowsTheKeymapAndFallsBackToTheToolbar() {
         let chord = Chord(command: true, shift: true, key: "j")
         var config = GeneralConfig.builtIn
-        config.keymap = [chord: .toggleToolFloat(ToolFloat.scratch.id)]
+        config.keymap = [chord: .toggleFloat(ToolFloat.scratch.id)]
         AppConfig.state.general = config
         #expect(ToolsDemo.Choice.scratch.shortcut == chord.displayGlyph)
         #expect(!ToolsDemo.Choice.scratch.explanation.contains(chord.displayGlyph))

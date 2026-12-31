@@ -26,13 +26,13 @@ final class AgentPickerFloatTests: WindowTestCase {
         }
         for helper in helpers { report(.blocked(.permission), from: helper, in: c) }
 
-        c.handle(.toggleAgentPicker)
+        c.handle(.command(.toggleAgentPicker))
         XCTAssertEqual(try selected(in: c), helpers[0])
         let picker = try XCTUnwrap(c.modal?.overlay as? AgentPickerOverlay)
         picker.activate(index: picker.selected, modifiers: [])
         XCTAssertEqual(c.shownSurface, helpers[0])
 
-        c.handle(.toggleAgentPicker)
+        c.handle(.command(.toggleAgentPicker))
         XCTAssertEqual(try selected(in: c), helpers[1])
         report(.working, from: helpers[0], in: c)
         XCTAssertEqual(try selected(in: c), helpers[1])

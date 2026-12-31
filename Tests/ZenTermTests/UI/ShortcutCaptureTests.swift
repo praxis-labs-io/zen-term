@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -7,13 +8,13 @@ import ZenTermTestSupport
 @Suite(.leakChecked)
 @MainActor
 struct ShortcutCaptureTests {
-    private let keymap: [Chord: ReservedChord] = [
-        Chord(command: true, key: "t"): .newTab,
-        Chord(command: true, shift: true, key: "="): .increaseFontSize,
+    private let keymap: [Chord: KeyAction] = [
+        Chord(command: true, key: "t"): .command(.newTab),
+        Chord(command: true, shift: true, key: "="): .command(.increaseFontSize),
     ]
 
     private func judge(
-        _ key: TypedKey, ownAction: ReservedChord? = nil
+        _ key: TypedKey, ownAction: KeyAction? = nil
     ) throws -> ShortcutCapture.Verdict? {
         ShortcutCapture.judge(try key.event(), ownAction: ownAction, keymap: keymap)
     }
@@ -65,47 +66,48 @@ struct ShortcutCaptureTests {
 
     @Test func anOccupiedChord_isPending_namingItsOwner() throws {
         #expect(
-            try judge(.chord("t", .command, keyCode: 17), ownAction: .closePane)
-                == .conflict(Chord(command: true, key: "t"), .newTab))
+            try judge(.chord("t", .command, keyCode: 17), ownAction: .command(.closePane))
+                == .conflict(Chord(command: true, key: "t"), .command(.newTab)))
     }
 
     @Test func aFloatCannotTakeACommandShortcut() throws {
         let chord = Chord(command: true, key: "t")
-        for action: ReservedChord? in [nil, .toggleToolFloat("external")] {
+        for action: KeyAction? in [nil, .toggleFloat("external")] {
             #expect(
                 try judge(.chord("t", .command, keyCode: 17), ownAction: action)
-                    == .refuse(ShortcutCapture.takenMessage(chord, by: .newTab)))
+                    == .refuse(ShortcutCapture.takenMessage(chord, by: .command(.newTab))))
         }
     }
 
     @Test func return_takesAPendingChord() throws {
-        let pending = (Chord(command: true, key: "t"), ReservedChord.newTab)
+        let pending = (Chord(command: true, key: "t"), KeyAction.command(.newTab))
         #expect(
             try ShortcutCapture.judge(
-                try TypedKey.returnKey.event(), ownAction: .closePane, keymap: keymap, pending: pending)
+                try TypedKey.returnKey.event(), ownAction: .command(.closePane), keymap: keymap, pending: pending)
                 == .take(pending.0, pending.1))
     }
 
     @Test func aConfigToolFloat_staysRefused() throws {
-        let owner: ReservedChord = .toggleToolFloat("external")
+        let owner: KeyAction = .toggleFloat("external")
         let chord = Chord(command: true, key: "t")
         #expect(
             ShortcutCapture.judge(
-                try TypedKey.chord("t", .command, keyCode: 17).event(), ownAction: .closePane,
+                try TypedKey.chord("t", .command, keyCode: 17).event(), ownAction: .command(.closePane),
                 keymap: [chord: owner]) == .refuse(ShortcutCapture.takenMessage(chord, by: owner)))
     }
 
     @Test func anOccupiedShiftedSymbol_isPending() throws {
-        let verdict = try judge(.chord("+", [.command, .shift], keyCode: 24), ownAction: .closePane)
+        let verdict = try judge(.chord("+", [.command, .shift], keyCode: 24), ownAction: .command(.closePane))
         #expect(
             verdict
                 == .conflict(
-                    Chord(command: true, shift: true, key: "="), .increaseFontSize))
+                    Chord(command: true, shift: true, key: "="), .command(.increaseFontSize)))
     }
 
     @Test func theActionsOwnChord_isAccepted() throws {
         #expect(
-            try judge(.chord("t", .command, keyCode: 17), ownAction: .newTab) == .accept(Chord(command: true, key: "t"))
+            try judge(.chord("t", .command, keyCode: 17), ownAction: .command(.newTab))
+                == .accept(Chord(command: true, key: "t"))
         )
     }
 

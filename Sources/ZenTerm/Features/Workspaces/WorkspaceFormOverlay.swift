@@ -1,6 +1,7 @@
 import AppKit
 import LayoutKit
 import WorktreeKit
+import ZenTermCore
 
 final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
     // Taller than `FormCard.maxHeight` so the tab drawing and a few env rows fit before the body scrolls.
@@ -139,18 +140,18 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
 
     func cancelActiveStep() -> Bool { tabStrip.cancelRename() }
 
-    func handle(_ chord: ReservedChord) -> Bool {
+    func handle(_ chord: KeyAction) -> Bool {
         guard !isBusy else { return true }
-        if chord != .renameTab { tabStrip.commitRename() }
+        if chord != .command(.renameTab) { tabStrip.commitRename() }
         switch chord {
-        case .newTab: addTab()
-        case .closeTab: removeTab(at: form.selected, focusingStrip: isStripFocused)
-        case .moveTabLeft: moveSelectedTab(by: -1)
-        case .moveTabRight: moveSelectedTab(by: 1)
-        case .prevTab: selectTab(cycling: -1)
-        case .nextTab: selectTab(cycling: 1)
-        case .selectTab(let n): selectTab(n - 1)
-        case .renameTab: tabStrip.beginRenamingSelected()
+        case .command(.newTab): addTab()
+        case .command(.closeTab): removeTab(at: form.selected, focusingStrip: isStripFocused)
+        case .command(.moveTabLeft): moveSelectedTab(by: -1)
+        case .command(.moveTabRight): moveSelectedTab(by: 1)
+        case .command(.prevTab): selectTab(cycling: -1)
+        case .command(.nextTab): selectTab(cycling: 1)
+        case .selectTab(let n): selectTab(Int(n) - 1)
+        case .command(.renameTab): tabStrip.beginRenamingSelected()
         default: return false
         }
         return true

@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermCore
 
 @testable import ZenTerm
 
@@ -16,7 +17,7 @@ final class KeyInterceptorRouteTests: XCTestCase {
 
     private func interceptor() -> KeyInterceptor {
         let keys = KeyInterceptor()
-        keys.setKeymap([Chord(command: true, key: "t"): .newTab])
+        keys.setKeymap([Chord(command: true, key: "t"): .command(.newTab)])
         return keys
     }
 
@@ -50,7 +51,7 @@ final class KeyInterceptorRouteTests: XCTestCase {
             typed += 1
             return false
         }
-        keys.onReservedChord = { _ in }
+        keys.onKeyAction = { _ in }
 
         XCTAssertNil(keys.route(try keyDown("t", flags: .command)))
 
@@ -83,39 +84,41 @@ final class KeyInterceptorRouteTests: XCTestCase {
 
     func test_aReservedChordFiresAndNeverReachesTheMode() throws {
         let keys = interceptor()
-        var fired: [ReservedChord] = []
+        var fired: [KeyAction] = []
         var reachedMode = false
-        keys.onReservedChord = { fired.append($0) }
+        keys.onKeyAction = { fired.append($0) }
         keys.modeHandler = { _ in
             reachedMode = true
             return true
         }
         XCTAssertNil(keys.route(try keyDown("t", flags: .command)))
-        XCTAssertEqual(fired, [.newTab])
+        XCTAssertEqual(fired, [.command(.newTab)])
         XCTAssertFalse(reachedMode, "chord routing must win, so ⌘T still opens a tab in scroll mode")
     }
 
     func test_aKeyThatTypesNoCharacterStillFiresItsShippedDefault() throws {
         let keys = KeyInterceptor()
-        var fired: [ReservedChord] = []
-        keys.onReservedChord = { fired.append($0) }
+        var fired: [KeyAction] = []
+        keys.onKeyAction = { fired.append($0) }
 
         XCTAssertNil(keys.route(try functionKeyDown(keyCode: 115, character: "\u{F729}")))
         XCTAssertNil(keys.route(try functionKeyDown(keyCode: 119, character: "\u{F72B}")))
         XCTAssertNil(keys.route(try functionKeyDown(keyCode: 116, character: "\u{F72C}")))
         XCTAssertNil(keys.route(try functionKeyDown(keyCode: 121, character: "\u{F72D}")))
 
-        XCTAssertEqual(fired, [.scrollToTop, .scrollToBottom, .scrollPageUp, .scrollPageDown])
+        XCTAssertEqual(
+            fired,
+            [.command(.scrollToTop), .command(.scrollToBottom), .command(.scrollPageUp), .command(.scrollPageDown)])
     }
 
     func test_aUserBoundCtrlTab_fires() throws {
         let keys = KeyInterceptor()
-        keys.setKeymap([Chord.parse("ctrl+tab")!: .nextTab])
-        var fired: [ReservedChord] = []
-        keys.onReservedChord = { fired.append($0) }
+        keys.setKeymap([Chord.parse("ctrl+tab")!: .command(.nextTab)])
+        var fired: [KeyAction] = []
+        keys.onKeyAction = { fired.append($0) }
 
         XCTAssertNil(keys.route(try tabKeyDown(flags: .control)))
-        XCTAssertEqual(fired, [.nextTab])
+        XCTAssertEqual(fired, [.command(.nextTab)])
     }
 
     func test_ctrlTab_isNotAShippedDefault() throws {
@@ -140,30 +143,30 @@ final class KeyInterceptorRouteTests: XCTestCase {
 
     func test_aHeldPageKeyRepeatsAndAHeldHomeKeyDoesNot() throws {
         let keys = KeyInterceptor()
-        var fired: [ReservedChord] = []
-        keys.onReservedChord = { fired.append($0) }
+        var fired: [KeyAction] = []
+        keys.onKeyAction = { fired.append($0) }
 
         XCTAssertNil(keys.route(try functionKeyDown(keyCode: 121, character: "\u{F72D}", isARepeat: true)))
         XCTAssertNil(keys.route(try functionKeyDown(keyCode: 115, character: "\u{F729}", isARepeat: true)))
 
-        XCTAssertEqual(fired, [.scrollPageDown])
+        XCTAssertEqual(fired, [.command(.scrollPageDown)])
     }
 
     func test_theShiftedArrowSpellingOfAPromptJumpFires() throws {
         let keys = KeyInterceptor()
-        var fired: [ReservedChord] = []
-        keys.onReservedChord = { fired.append($0) }
+        var fired: [KeyAction] = []
+        keys.onKeyAction = { fired.append($0) }
 
         XCTAssertNil(keys.route(try arrowKeyDown(keyCode: 126, character: "\u{F700}", shift: true)))
         XCTAssertNil(keys.route(try arrowKeyDown(keyCode: 125, character: "\u{F701}", shift: true)))
 
-        XCTAssertEqual(fired, [.jumpToPreviousPrompt, .jumpToNextPrompt])
+        XCTAssertEqual(fired, [.command(.jumpToPreviousPrompt), .command(.jumpToNextPrompt)])
     }
 
     func test_theBareArrowSpellingIsNotClaimed() throws {
         let keys = KeyInterceptor()
-        var fired: [ReservedChord] = []
-        keys.onReservedChord = { fired.append($0) }
+        var fired: [KeyAction] = []
+        keys.onKeyAction = { fired.append($0) }
 
         let up = try arrowKeyDown(keyCode: 126, character: "\u{F700}")
         let down = try arrowKeyDown(keyCode: 125, character: "\u{F701}")
@@ -175,15 +178,15 @@ final class KeyInterceptorRouteTests: XCTestCase {
 
     func test_aHeldPromptJumpRepeats() throws {
         let keys = KeyInterceptor()
-        var fired: [ReservedChord] = []
-        keys.onReservedChord = { fired.append($0) }
+        var fired: [KeyAction] = []
+        keys.onKeyAction = { fired.append($0) }
 
         XCTAssertNil(
             keys.route(
                 try arrowKeyDown(
                     keyCode: 126, character: "\u{F700}", shift: true, isARepeat: true)))
 
-        XCTAssertEqual(fired, [.jumpToPreviousPrompt])
+        XCTAssertEqual(fired, [.command(.jumpToPreviousPrompt)])
     }
 
     private func functionKeyDown(keyCode: UInt16, character: String, isARepeat: Bool = false) throws
@@ -203,17 +206,17 @@ final class KeyInterceptorRouteTests: XCTestCase {
         keys.passThroughGuard = { _, action in
             PickerChordGuard.shouldPassThrough(action: action, repoPickerIsOpen: pickerIsOpen, sidebarHasFocus: false)
         }
-        var fired: [ReservedChord] = []
-        keys.onReservedChord = { fired.append($0) }
+        var fired: [KeyAction] = []
+        keys.onKeyAction = { fired.append($0) }
         let event = try optionReturn()
 
         XCTAssertNil(keys.route(event), "consumed while the picker is up")
-        XCTAssertEqual(fired, [.createWorktree])
+        XCTAssertEqual(fired, [.command(.createWorktree)])
 
         pickerIsOpen = false
         XCTAssertNotNil(
             keys.route(event), "handed back to the terminal, where ⌥⏎ is a newline in a TUI")
-        XCTAssertEqual(fired, [.createWorktree], "no second dispatch")
+        XCTAssertEqual(fired, [.command(.createWorktree)], "no second dispatch")
     }
 
     private func optionReturn() throws -> NSEvent {
@@ -241,8 +244,8 @@ final class KeyInterceptorRouteTests: XCTestCase {
 
     func test_theNavResizeAndMoveArrowsFireThroughTheRealEventShape() throws {
         let keys = KeyInterceptor()
-        var fired: [ReservedChord] = []
-        keys.onReservedChord = { fired.append($0) }
+        var fired: [KeyAction] = []
+        keys.onKeyAction = { fired.append($0) }
 
         for (keyCode, character) in [(123, "\u{F702}"), (124, "\u{F703}"), (126, "\u{F700}"), (125, "\u{F701}")] {
             XCTAssertNil(keys.route(try arrowKeyDown(keyCode: UInt16(keyCode), character: character, option: true)))
@@ -255,10 +258,10 @@ final class KeyInterceptorRouteTests: XCTestCase {
         XCTAssertEqual(
             fired,
             [
-                .navLeft, .resizeLeft, .rearrangePanes(.moveLeft),
-                .navRight, .resizeRight, .rearrangePanes(.moveRight),
-                .navUp, .resizeUp, .rearrangePanes(.moveUp),
-                .navDown, .resizeDown, .rearrangePanes(.moveDown),
+                .command(.navLeft), .command(.resizeLeft), .command(.movePaneLeft),
+                .command(.navRight), .command(.resizeRight), .command(.movePaneRight),
+                .command(.navUp), .command(.resizeUp), .command(.movePaneUp),
+                .command(.navDown), .command(.resizeDown), .command(.movePaneDown),
             ])
     }
 
@@ -275,11 +278,11 @@ final class KeyInterceptorRouteTests: XCTestCase {
 
     func test_aChordTheGuardVetoedGoesToTheTerminalNotTheMode() throws {
         let keys = KeyInterceptor()
-        keys.setKeymap([Chord(control: true, key: "j"): .navDown])
+        keys.setKeymap([Chord(control: true, key: "j"): .command(.navDown)])
         keys.passThroughGuard = { _, _ in true }
-        var fired: [ReservedChord] = []
+        var fired: [KeyAction] = []
         var reachedMode = false
-        keys.onReservedChord = { fired.append($0) }
+        keys.onKeyAction = { fired.append($0) }
         keys.modeHandler = { _ in
             reachedMode = true
             return true
@@ -320,8 +323,8 @@ final class KeyInterceptorRouteTests: XCTestCase {
 
     func test_aHeldChordWhoseActionDoesNotRepeatFiresOnce() throws {
         let keys = interceptor()
-        var fired: [ReservedChord] = []
-        keys.onReservedChord = { fired.append($0) }
+        var fired: [KeyAction] = []
+        keys.onKeyAction = { fired.append($0) }
 
         XCTAssertNil(keys.route(try keyDown("t", flags: .command)))
         XCTAssertNil(
@@ -329,14 +332,14 @@ final class KeyInterceptorRouteTests: XCTestCase {
             "the chord is still ours while it is held, so the raw ⌘T must not fall to the program")
         XCTAssertNil(keys.route(try keyDown("t", flags: .command, isARepeat: true)))
 
-        XCTAssertEqual(fired, [.newTab], "a held ⌘T opens one tab, not one per repeat")
+        XCTAssertEqual(fired, [.command(.newTab)], "a held ⌘T opens one tab, not one per repeat")
     }
 
     func test_aHeldChordWhoseActionRepeatsFiresOnEveryRepeat() throws {
         let keys = KeyInterceptor()
-        keys.setKeymap([Chord(command: true, key: "h"): .navLeft])
+        keys.setKeymap([Chord(command: true, key: "h"): .command(.navLeft)])
         var fired = 0
-        keys.onReservedChord = { _ in fired += 1 }
+        keys.onKeyAction = { _ in fired += 1 }
 
         _ = keys.route(try keyDown("h", flags: .command))
         _ = keys.route(try keyDown("h", flags: .command, isARepeat: true))
@@ -347,7 +350,7 @@ final class KeyInterceptorRouteTests: XCTestCase {
 
     func test_aVetoedChordStillRepeatsIntoTheProgram() throws {
         let keys = KeyInterceptor()
-        keys.setKeymap([Chord(control: true, key: "h"): .navLeft])
+        keys.setKeymap([Chord(control: true, key: "h"): .command(.navLeft)])
         keys.passThroughGuard = { _, _ in true }
 
         let event = try keyDown("h", flags: .control, isARepeat: true)

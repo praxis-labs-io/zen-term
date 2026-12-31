@@ -31,7 +31,8 @@ enum PaneMenu {
         of header: PaneHeader, lead: [[RowMenu.Item]], movePane: @escaping () -> Void
     ) -> [[RowMenu.Item]] {
         let move = RowMenu.Item(
-            title: CommandCatalog.title(for: .movePaneTo), shortcut: .command(.movePaneTo), run: movePane)
+            title: CommandCatalog.title(for: .command(.movePaneTo)), shortcut: .command(.command(.movePaneTo)),
+            run: movePane)
         let hide = items(hidingDrawer, of: header)
         let arrange = items(arranging, of: header)
         let panes = hide.isEmpty ? [arrange, [move]] : [arrange + [move]]

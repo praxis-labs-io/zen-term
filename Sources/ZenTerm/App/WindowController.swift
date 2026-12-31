@@ -10,6 +10,9 @@ import TabKit
 import TerminalKit
 import WorktreeKit
 
+import enum ZenTermCore.CommandId
+import enum ZenTermCore.KeyAction
+
 @MainActor
 final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay {
     let window: HostWindow
@@ -184,7 +187,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     lazy var search = SearchController(scrollMode: scrollMode, clock: Self.clock)
 
     // A palette pick reaches `handle` directly, past `AppDelegate.route`, so app-global chords come back through here.
-    var onAppGlobalCommand: ((ReservedChord) -> Void)?
+    var onAppGlobalCommand: ((KeyAction) -> Void)?
 
     var onClosedByRemovalAtPath: ((URL) -> ClosedByRemoval)?
 
@@ -287,13 +290,15 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func modalOwns(_ chord: Chord) -> Bool { modal?.overlay.owns(chord) == true }
 
     func passesThrough(
-        _ chord: Chord, as action: ReservedChord, firstResponder: NSResponder?
+        _ chord: Chord, as action: KeyAction, firstResponder: NSResponder?
     ) -> Bool {
         if TextEditingChords.owns(chord, firstResponder: firstResponder) { return true }
         if modalOwns(chord) { return true }
-        if case .peekSidebar = action, !canPeekSidebar { return true }
-        if case .editAddress = action, isToolFloatOpen || activeController?.focusedPageHeader == nil { return true }
-        if case .selectMachine(let n) = action, !sidebar.view.machineViews.canSelect(n) { return true }
+        if action == .command(.peekSidebar), !canPeekSidebar { return true }
+        if action == .command(.editAddress), isToolFloatOpen || activeController?.focusedPageHeader == nil {
+            return true
+        }
+        if case .selectMachine(let n) = action, !sidebar.view.machineViews.canSelect(Int(n)) { return true }
         return PickerChordGuard.shouldPassThrough(
             action: action, repoPickerIsOpen: isRepoPickerOpen, sidebarHasFocus: isSidebarFocused)
             || NavGuard.shouldPassThrough(
@@ -403,9 +408,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             canMove: { [weak self] in self?.movePickers.canMove($0) == true })
         directoryOf = { [weak self] id in self?.workspace(of: id)?.controller(id)?.focusedCWD }
         onNewTab = { [weak self] in self?.newTab() }
-        onPalette = { [weak self] in self?.handle(.toggleCommandPalette) }
-        onSettings = { [weak self] in self?.handle(.openSettings) }
-        onToggleSidebar = { [weak self] in self?.handle(.toggleSidebar) }
+        onPalette = { [weak self] in self?.handle(.command(.toggleCommandPalette)) }
+        onSettings = { [weak self] in self?.handle(.command(.openSettings)) }
+        onToggleSidebar = { [weak self] in self?.handle(.command(.toggleSidebar)) }
         sidebar.onMachinePicked = { [weak self] in self?.machines.pick($0) }
         sidebar.onLeave = { [weak self] in self?.restoreFocusToActive() }
         sidebar.onFocusChanged = { [weak self] in
@@ -438,9 +443,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         sidebar.onOpenUpdate = { [weak self] in self?.updatePresenter?.openDialog() }
         sidebar.bindMenus(to: self)
         onNewWorkspace = { [weak self] in self?.workspacesCoordinator.openWorkspaceOnThisMac() }
-        onBottom = { [weak self] in self?.handle(.toggleBottomDrawer) }
-        onRight = { [weak self] in self?.handle(.toggleRightDrawer) }
-        onToolFloat = { [weak self] spec in self?.handle(.toggleToolFloat(spec.id)) }
+        onBottom = { [weak self] in self?.handle(.command(.toggleBottomDrawer)) }
+        onRight = { [weak self] in self?.handle(.command(.toggleRightDrawer)) }
+        onToolFloat = { [weak self] spec in self?.handle(.toggleFloat(spec.id)) }
         dock.toolFloatMenu = { [weak self] in self.map(ToolFloatActions.init(owner:))?.menu(of: $0) ?? [] }
         firstWorkspace.setController(makeController(cwd: initialCWD, in: firstWorkspace), for: firstID)
 
@@ -1241,14 +1246,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         show(successor, transition: successor === next ? transition : .crossfade)
     }
 
-    private func togglesRunningFloat(_ chord: ReservedChord) -> Bool {
-        guard case .toggleToolFloat(let id) = chord else { return false }
+    private func togglesRunningFloat(_ chord: KeyAction) -> Bool {
+        guard case .toggleFloat(let id) = chord else { return false }
         return floats.surfaceID(id) != nil
             && (floats.activeID == id || attentionCoordinator.floatAttention(id) >= .completed)
     }
 
     private func toggleRunningFloat(_ id: String) -> Bool {
-        guard togglesRunningFloat(.toggleToolFloat(id)), let surface = floats.surfaceID(id) else { return false }
+        guard togglesRunningFloat(.toggleFloat(id)), let surface = floats.surfaceID(id) else { return false }
         if floats.activeID == id { floats.close() } else { floats.reveal(surface) }
         return true
     }
@@ -1492,7 +1497,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         controlCoordinator.layoutView(address: address)
     }
 
-    func handle(_ chord: ReservedChord) {
+    func handle(_ chord: KeyAction) {
         markUsed()
         if activeWorkspace.activeID == nil, !machines.isOnEmptyMachine { return }
         forms.closingModalKind = nil
@@ -1501,11 +1506,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             if modal.overlay.isShowingOverlaidCard { return }
             if modal.kind.selfToggle == chord { return closeModal() }
             if modal.overlay.handle(chord) { return }
-            if modal.kind == .repoPicker, chord == .newWorkspace {
+            if modal.kind == .repoPicker, chord == .command(.newWorkspace) {
                 workspacesCoordinator.newWorkspace(named: (modal.overlay as? RepoPickerOverlay)?.newWorkspaceName)
                 return
             }
-            if chord == .toggleSidebar { return toggleSidebar() }
+            if chord == .command(.toggleSidebar) { return toggleSidebar() }
             guard modal.kind.canReplace(with: chord), !machines.blocks(chord) else { return }
             if let settings = modal.overlay as? SettingsOverlay {
                 return settings.leave { [weak self] in
@@ -1519,49 +1524,44 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         performAfterModal(chord, closing: nil)
     }
 
-    private func performAfterModal(_ chord: ReservedChord, closing: ModalKind?) {
+    private func performAfterModal(_ chord: KeyAction, closing: ModalKind?) {
         if machines.blocks(chord) { return }
         forms.closingModalKind = closing
         let (active, leaving) = (activeController, shownSurface)
         if floats.isOpen {
-            switch chord {
-            case .closePane:
-                floats.close()
-                return
-            case let move where floats.showsScratch && move.movesShownScratch: break
-            case .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane, .focusSidebar,
-                .splitVertical, .splitHorizontal, .splitBestFit,
-                .resizeLeft, .resizeRight, .resizeUp, .resizeDown, .rearrangePanes,
-                .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .movePaneTo, .movePaneToNewTab, .movePaneToDrawer,
-                .movePaneToScratch, .movePaneToLayout, .movePaneToFloat:
-                toastFloatBlocked()
-                return
-            case .toggleCommandPalette, .toggleRepoPicker, .toggleAgentPicker, .openSettings, .reportIssue, .newTool,
-                .renameTab, .renameWorkspace, .moveTabTo:
-                floats.removePresentation()
-            case .toggleToolFloat, .newTab, .newWindow, .closeTab, .closeWindow,
-                .selectTab, .prevTab, .nextTab,
-                .moveTabLeft, .moveTabRight, .moveWorkspaceUp, .moveWorkspaceDown, .fillScreen, .toggleSidebar,
-                .peekSidebar, .increaseFontSize, .decreaseFontSize, .resetFontSize, .selectAll,
-                .toggleScrollMode, .toggleSearch, .searchSelection, .findNext, .findPrevious,
-                .scrollToTop, .scrollToBottom, .scrollPageUp, .scrollPageDown, .scrollToSelection,
-                .jumpToPreviousPrompt, .jumpToNextPrompt, .pasteSelection, .clearScreen,
-                .writeScreenFile, .copyScreenFilePath, .openScreenFile,
-                .dismissToast, .dismissAllToasts,
-                .selectMachine, .selectWorkspace, .prevWorkspace, .nextWorkspace, .prevMachine, .nextMachine,
-                .closeWorkspace, .newWorkspace,
-                .nextWaitingAgent, .newPage, .dockFloat:
-                break
-            default:
-                return
+            switch chord.overFloat(showingScratch: floats.showsScratch) {
+            case .closesFloat: return floats.close()
+            case .refused: return toastFloatBlocked()
+            case .hidesFloat: floats.removePresentation()
+            case .runs: break
+            case .ignored: return
             }
         }
         switch chord {
-        case .newPage(let placement): openPage("", at: placement)
+        case .command(let command): perform(command, in: active, leaving: leaving)
+        case .selectTab(let n):
+            let index = Int(n) - 1
+            if activeTabIDs.indices.contains(index) { select(activeTabIDs[index]) }
+        case .selectMachine(let n): sidebar.view.machineViews.select(Int(n))
+        case .selectWorkspace(let n): workspacesCoordinator.selectWorkspace(Int(n))
+        case .toggleFloat(let id):
+            forms.cancelPendingModal()
+            if let spec = ToolFloatCatalog.byID(id) { floats.toggle(spec) }
+        case .copyToClipboard, .pasteFromClipboard: break
+        }
+    }
+
+    private func perform(_ command: CommandId, in active: TabController?, leaving: SurfaceID?) {
+        switch command {
+        case .newPageTab: openPage("", at: .newTab)
+        case .newPageLeft: openPage("", at: .left)
+        case .newPageRight: openPage("", at: .right)
+        case .newPageUp: openPage("", at: .up)
+        case .newPageDown: openPage("", at: .down)
         case .editAddress: active?.focusedPageHeader?.editAddress()
         case .splitVertical, .splitHorizontal, .splitBestFit:
-            Log.info("pane split (\(chord.actionToken))", category: .panes)
-            let axis: SplitAxis? = chord == .splitBestFit ? nil : chord == .splitVertical ? .vertical : .horizontal
+            Log.info("pane split (\(KeyAction.command(command).token()))", category: .panes)
+            let axis: SplitAxis? = command == .splitBestFit ? nil : command == .splitVertical ? .vertical : .horizontal
             if !offline.refuses(activeWorkspace, .split) { active?.split(axis) }
         case .prevPane: active?.cyclePane(-1)
         case .nextPane: active?.cyclePane(1)
@@ -1573,15 +1573,19 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .resizeRight: active?.resize(.right)
         case .resizeUp: active?.resize(.up)
         case .resizeDown: active?.resize(.down)
-        case .rearrangePanes(let change): workspacesCoordinator.rearrangeFocusedRun(change)
-        case .movePaneTo, .moveTabTo: movePickers.toggle(chord)
-        case .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch, .movePaneToLayout, .movePaneToFloat:
-            workspacesCoordinator.moveFocusedPane(chord)
+        case .movePaneLeft: workspacesCoordinator.rearrangeFocusedRun(.moveLeft)
+        case .movePaneRight: workspacesCoordinator.rearrangeFocusedRun(.moveRight)
+        case .movePaneUp: workspacesCoordinator.rearrangeFocusedRun(.moveUp)
+        case .movePaneDown: workspacesCoordinator.rearrangeFocusedRun(.moveDown)
+        case .flipVertical: workspacesCoordinator.rearrangeFocusedRun(.flipVertical)
+        case .flipHorizontal: workspacesCoordinator.rearrangeFocusedRun(.flipHorizontal)
+        case .equalizePanes: workspacesCoordinator.rearrangeFocusedRun(.equalize)
+        case .equalizeAllPanes: workspacesCoordinator.rearrangeFocusedRun(.equalizeAll)
+        case .movePaneTo, .moveTabTo: movePickers.toggle(command)
+        case .movePaneToNewTab, .movePaneToBottomDrawer, .movePaneToRightDrawer, .movePaneToScratch, .movePaneToLayout,
+            .movePaneToFloat:
+            workspacesCoordinator.moveFocusedPane(command)
         case .newTab: newTab()
-        case .selectTab(let n):
-            let idx = n - 1
-            let ids = activeTabIDs
-            if idx >= 0 && idx < ids.count { select(ids[idx]) }
         case .prevTab: cycleTab(-1)
         case .nextTab: cycleTab(1)
         case .moveTabLeft: moveActiveTab(-1)
@@ -1602,8 +1606,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             requestCloseWindow()
         case .newWindow, .reloadConfig, .checkForUpdates,
             .increaseFontSize, .decreaseFontSize, .resetFontSize, .clearPageHistory,
-            .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour, .keepAwakeWithDisplay:
-            onAppGlobalCommand?(chord)
+            .keepAwake, .keepAwakeOff, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour, .keepAwakeDisplay:
+            onAppGlobalCommand?(.command(command))
         case .toggleBottomDrawer:
             if active?.drawerStartsTerminal(.bottom) == true, offline.refuses(activeWorkspace, .openDrawer) { break }
             Log.info("bottom drawer toggled", category: .drawers)
@@ -1612,7 +1616,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             if active?.drawerStartsTerminal(.right) == true, offline.refuses(activeWorkspace, .openDrawer) { break }
             Log.info("right drawer toggled", category: .drawers)
             active?.toggleDrawer(.right)
-        case .toggleZoom:
+        case .toggleFocusMode:
             Log.info("zoom toggled", category: .panes)
             search.end()
             active?.toggleZoom()
@@ -1622,8 +1626,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .toggleScrollMode: toggleScrollMode()
         case .toggleSearch: toggleSearch()
         case .searchSelection: searchSelection()
-        case .findNext: search.step(.next)
-        case .findPrevious: search.step(.previous)
+        case .searchNext: search.step(.next)
+        case .searchPrevious: search.step(.previous)
         case .scrollToTop: scrollFocusedPane(.top)
         case .scrollToBottom: scrollFocusedPane(.bottom)
         case .scrollPageUp: scrollFocusedPane(.pageFraction(-1))
@@ -1634,8 +1638,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .clearScreen: modeTarget?.surface.clearScreen()
         case .selectAll: selectAll(nil)
         case .writeScreenFile: modeTarget?.surface.writeScreenToFile(.paste)
-        case .copyScreenFilePath: modeTarget?.surface.writeScreenToFile(.copy)
-        case .openScreenFile: modeTarget?.surface.writeScreenToFile(.open)
+        case .writeScreenFileCopy: modeTarget?.surface.writeScreenToFile(.copy)
+        case .writeScreenFileOpen: modeTarget?.surface.writeScreenToFile(.open)
         case .pasteSelection: pasteSelection()
         case .fillScreen: toggleFillScreen()
         case .toggleSidebar: toggleSidebar()
@@ -1649,10 +1653,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             }
         case .peekSidebar:
             if canPeekSidebar { sidebar.togglePeek() }
-        case .toggleToolFloat(let id):
-            forms.cancelPendingModal()
-            if let spec = ToolFloatCatalog.byID(id) { floats.toggle(spec) }
-        case .toggleRepoPicker: forms.toggleRepoPicker()
+        case .toggleWorkspacePicker: forms.toggleRepoPicker()
         case .createWorktree:
             if let row = sidebar.focusedWorktreeParent {
                 forms.createWorktreeFromSidebar(row)
@@ -1663,9 +1664,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .toggleCommandPalette: forms.toggleCommandPalette()
         case .openSettings: forms.openSettings()
         case .reportIssue: forms.openReportIssue()
-        case .newTool: forms.openNewToolForm()
-        case .selectMachine(let n): sidebar.view.machineViews.select(n)
-        case .selectWorkspace(let n): workspacesCoordinator.selectWorkspace(n)
+        case .newToolFloat: forms.openNewToolForm()
         case .prevWorkspace: workspacesCoordinator.cycleWorkspace(-1)
         case .nextWorkspace: workspacesCoordinator.cycleWorkspace(1)
         case .prevMachine: sidebar.view.machineViews.cycle(-1)
@@ -1676,6 +1675,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             Log.info("close workspace", category: .workspace)
             requestCloseWorkspace(activeWorkspace)
         case .newWorkspace: workspacesCoordinator.newWorkspace()
+        case .selectTab, .selectWorkspace, .selectMachine, .toggleToolFloat, .openPage, .editToolFloat, .setFavorite,
+            .addMachine, .machineReconnect, .machineLogIn, .machineUpdate:
+            break
         }
     }
 
@@ -1960,8 +1962,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var anyTerminalSurface: TerminalSurface? { activeController?.allSurfaces.first }
 
     var dockForTesting: ToggleDock { dock }
-
-    func newTabForTesting() { handle(.newTab) }
 
     var floatsForTesting: ToolFloatController { floats }
 

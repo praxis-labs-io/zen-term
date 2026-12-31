@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // The sidebar's Agents list as a palette panel, grouped under each row's place.
 final class AgentPickerOverlay: PaletteOverlay {
@@ -108,13 +109,13 @@ final class AgentPickerOverlay: PaletteOverlay {
 
     override func shortcutHints(at index: Int) -> [HintFooter.Hint] {
         guard closableAgent(at: index) != nil,
-            let chord = Chord.displayed(.closePane, in: GeneralConfig.current.keymap)
+            let chord = Chord.displayed(.command(.closePane), in: GeneralConfig.current.keymap)
         else { return [] }
         return [HintFooter.Hint(keys: chord.displayGlyph, label: Self.closeAction)]
     }
 
-    override func handle(_ chord: ReservedChord) -> Bool {
-        guard chord == .closePane, let agent = closableAgent(at: selected) else { return false }
+    override func handle(_ chord: KeyAction) -> Bool {
+        guard chord == .command(.closePane), let agent = closableAgent(at: selected) else { return false }
         closing = agent
         onClose(agent)
         return true

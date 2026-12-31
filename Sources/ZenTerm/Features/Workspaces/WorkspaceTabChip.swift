@@ -34,7 +34,7 @@ final class WorkspaceTabChip: TabChip, NSTextFieldDelegate {
     override var showsClose: Bool { super.showsClose && !isRenaming }
 
     init() {
-        super.init(closeLabel: "Remove tab", closeShortcut: { CommandCatalog.spec(for: .closeTab).shortcut })
+        super.init(closeLabel: "Remove tab", closeShortcut: { CommandCatalog.spec(for: .command(.closeTab)).shortcut })
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         onCloseButton = { [weak self] in self?.onRemove?() }

@@ -1,6 +1,7 @@
 import AppKit
 import TerminalKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -10,14 +11,14 @@ import ZenTermTestSupport
 struct AppKeyRoutingTests {
     private final class RecordingKeyTarget: KeyTarget {
         var passesEveryChord = false
-        var handled: [ReservedChord] = []
+        var handled: [KeyAction] = []
         var reachedFocus: [NSEvent] = []
 
         var isModalOverlayOpen: Bool { false }
         var isConfirmOpen: Bool { false }
         var sessionCWD: URL? { nil }
-        func handle(_ chord: ReservedChord) { handled.append(chord) }
-        func passesThrough(_ chord: Chord, as action: ReservedChord, firstResponder: NSResponder?)
+        func handle(_ chord: KeyAction) { handled.append(chord) }
+        func passesThrough(_ chord: Chord, as action: KeyAction, firstResponder: NSResponder?)
             -> Bool
         {
             passesEveryChord
@@ -33,7 +34,8 @@ struct AppKeyRoutingTests {
     private func wiredKeys(of delegate: AppDelegate, to target: RecordingKeyTarget) throws -> KeyInterceptor {
         _ = NSApplication.shared
         try #require(
-            GeneralConfig.builtIn.keymap[try #require(Chord(event: try Self.commandD.event()))] == .splitVertical)
+            GeneralConfig.builtIn.keymap[try #require(Chord(event: try Self.commandD.event()))]
+                == .command(.splitVertical))
         return delegate.wireKeysForTesting(to: target)
     }
 
@@ -45,7 +47,7 @@ struct AppKeyRoutingTests {
 
         #expect(keys.route(event) == nil, "the chrome did not claim ⌘D")
 
-        #expect(target.handled == [.splitVertical])
+        #expect(target.handled == [.command(.splitVertical)])
         #expect(target.reachedFocus.isEmpty)
         withExtendedLifetime(delegate) {}
     }

@@ -50,7 +50,7 @@ struct SettingsLandingTests {
         #expect(landing(.setting(key: "agents")) == "Agents")
         #expect(landing(.setting(key: "agent-processes")) == "Agents")
         #expect(landing(.setting(key: "menu-bar-with-windows")) == "General")
-        #expect(landing(.keybind(.splitVertical)) == "Shortcuts")
+        #expect(landing(.keybind(.command(.splitVertical))) == "Shortcuts")
         #expect(landing(.keybindLine) == "Shortcuts")
         #expect(landing(.toolFloat(label: "x")) == "Tools")
         #expect(landing(.setting(key: "debug")) == nil)

@@ -34,7 +34,7 @@ final class FileDropWiringTests: WindowTestCase {
         controller.window.fileDrop = FileDrop(window: controller)
         controller.mountAndStart()
         let target = try XCTUnwrap(controller.modeTarget?.surface as? RecordingSurface)
-        controller.handle(.splitVertical)
+        controller.handle(.command(.splitVertical))
         controller.window.contentView?.layoutSubtreeIfNeeded()
         let other = try XCTUnwrap(controller.modeTarget?.surface as? RecordingSurface)
         XCTAssertFalse(other === target)
@@ -52,7 +52,7 @@ final class FileDropWiringTests: WindowTestCase {
         XCTAssertEqual(other.pastes, [])
         XCTAssertTrue(controller.modeTarget?.surface === target)
 
-        controller.handle(.toggleScrollMode)
+        controller.handle(.command(.toggleScrollMode))
         XCTAssertTrue(controller.scrollMode.isActive)
         XCTAssertTrue(controller.window.performDragOperation(drag))
         XCTAssertTrue(controller.scrollMode.isActive)

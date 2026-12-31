@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -26,7 +27,11 @@ struct CommandPaletteShortcutTests {
             onRun: { _ in }, onShortcutFailed: { [weak self] in self?.toasts.append($0) },
             onDismiss: { [weak self] in self?.dismissals += 1 })
 
-        init(_ chords: [ReservedChord] = [.newTab, .renameTab, .closeTab, .closePane]) {
+        init(
+            _ chords: [KeyAction] = [
+                .command(.newTab), .command(.renameTab), .command(.closeTab), .command(.closePane),
+            ]
+        ) {
             commands = chords.map { CommandCatalog.spec(for: $0) }
             overlay.translatesAutoresizingMaskIntoConstraints = true
             overlay.frame = NSRect(x: 0, y: 0, width: 900, height: 700)
@@ -59,7 +64,7 @@ struct CommandPaletteShortcutTests {
             answers.removeFirst()(result)
         }
 
-        func rebind(_ chord: ReservedChord, to shortcut: String) {
+        func rebind(_ chord: KeyAction, to shortcut: String) {
             commands = commands.map { command in
                 guard command.chord == chord else { return command }
                 return PaletteCommand(
@@ -92,9 +97,10 @@ struct CommandPaletteShortcutTests {
         config.floats = [probe]
         GeneralConfig.setCurrentForTesting(config)
         let capturer = FakeKeybindCapturer()
-        let editable: [ReservedChord] = [
-            .renameTab, .reloadConfig, .increaseFontSize, .decreaseFontSize, .resetFontSize, .checkForUpdates,
-            .reportIssue, .clearPageHistory, .toggleToolFloat(ToolFloat.scratch.id),
+        let editable: [KeyAction] = [
+            .command(.renameTab), .command(.reloadConfig), .command(.increaseFontSize), .command(.decreaseFontSize),
+            .command(.resetFontSize), .command(.checkForUpdates),
+            .command(.reportIssue), .command(.clearPageHistory), .toggleFloat(ToolFloat.scratch.id),
         ]
         for chord in editable {
             let command = CommandCatalog.spec(for: chord)
@@ -102,7 +108,7 @@ struct CommandPaletteShortcutTests {
             #expect(items(command, capturer: nil) == ["Run", "Favorite"], "\(command.title)")
         }
         #expect(
-            items(CommandCatalog.spec(for: .toggleToolFloat("probe")), capturer: capturer)
+            items(CommandCatalog.spec(for: .toggleFloat("probe")), capturer: capturer)
                 == ["Run", "Favorite", "Change Shortcut…", "Edit Tool Float…"])
         let runOnly = [
             PaletteCommand(title: "Add Machine…", shortcut: "", category: .app, action: .addMachine),
@@ -119,7 +125,7 @@ struct CommandPaletteShortcutTests {
         palette.type(query)
         palette.select("Rename Tab")
 
-        palette.rebind(.renameTab, to: "⌘Y")
+        palette.rebind(.command(.renameTab), to: "⌘Y")
         palette.overlay.reapplyKeymap()
 
         #expect(palette.selectedTitle == "Rename Tab")
@@ -145,7 +151,7 @@ struct CommandPaletteShortcutTests {
         palette.capturer.feed(try Self.chordKey.event())
         #expect(palette.saved == [.bind(Self.chord)])
 
-        palette.rebind(.renameTab, to: Self.chord.displayGlyph)
+        palette.rebind(.command(.renameTab), to: Self.chord.displayGlyph)
         palette.overlay.reapplyKeymap()
         palette.answer(.success(nil))
 
@@ -158,7 +164,7 @@ struct CommandPaletteShortcutTests {
 
     @Test func aReload_whileRecording_keepsACommandThatLooksLikeAnother() throws {
         let palette = Palette()
-        palette.commands = [ReservedChord.renameTab, .closeTab].map {
+        palette.commands = [KeyAction.command(.renameTab), .command(.closeTab)].map {
             PaletteCommand(title: "Twin", shortcut: "", category: .tabs, chord: $0)
         }
         palette.overlay.refreshCommands()
@@ -179,7 +185,7 @@ struct CommandPaletteShortcutTests {
     @Test func aCommandThatLeavesTheList_endsItsRecording() throws {
         let palette = Palette()
         try palette.record("Rename Tab")
-        palette.commands.removeAll { $0.chord == .renameTab }
+        palette.commands.removeAll { $0.chord == .command(.renameTab) }
 
         palette.overlay.refreshCommands()
 

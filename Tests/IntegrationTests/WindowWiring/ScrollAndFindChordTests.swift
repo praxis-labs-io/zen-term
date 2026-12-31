@@ -52,7 +52,7 @@ final class ScrollAndFindChordTests: WindowTestCase {
 
         let keys = KeyInterceptor()
         keys.setKeymap(KeymapDefaults.map)
-        keys.onReservedChord = { controller.handle($0) }
+        keys.onKeyAction = { controller.handle($0) }
         let scrollKeys: [TypedKey] = [
             .chord("\u{F729}", [.command, .function], keyCode: 115),
             .chord("\u{F72B}", [.command, .function], keyCode: 119),
@@ -73,7 +73,7 @@ final class ScrollAndFindChordTests: WindowTestCase {
 
         let keys = KeyInterceptor()
         keys.setKeymap(KeymapDefaults.map)
-        keys.onReservedChord = { controller.handle($0) }
+        keys.onKeyAction = { controller.handle($0) }
         let event = try TypedKey.chord("e", .command, keyCode: 14).event(in: controller.window)
 
         XCTAssertNil(keys.route(event))

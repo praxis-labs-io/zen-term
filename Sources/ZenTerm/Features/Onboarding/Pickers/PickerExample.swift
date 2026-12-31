@@ -1,3 +1,5 @@
+import ZenTermCore
+
 enum PickerExample: CaseIterable {
     case commands, workspaces, agents
 
@@ -19,11 +21,11 @@ enum PickerExample: CaseIterable {
 
     // Empty when the keymap binds nothing to the picker.
     var shortcut: String {
-        let chord: ReservedChord =
+        let chord: KeyAction =
             switch self {
-            case .workspaces: .toggleRepoPicker
-            case .agents: .toggleAgentPicker
-            case .commands: .toggleCommandPalette
+            case .workspaces: .command(.toggleWorkspacePicker)
+            case .agents: .command(.toggleAgentPicker)
+            case .commands: .command(.toggleCommandPalette)
             }
         return CommandCatalog.spec(for: chord).shortcut
     }

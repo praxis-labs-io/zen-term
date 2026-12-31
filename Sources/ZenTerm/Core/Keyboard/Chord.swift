@@ -1,4 +1,5 @@
 import Foundation
+import ZenTermCore
 
 nonisolated struct Chord: Hashable, Sendable {
     var command: Bool
@@ -76,7 +77,7 @@ nonisolated struct Chord: Hashable, Sendable {
 
     /// Picks the lowest `configToken`, so every surface names the same chord across launches.
     static func displayed(
-        _ action: ReservedChord, in keymap: [Chord: ReservedChord]
+        _ action: KeyAction, in keymap: [Chord: KeyAction]
     ) -> Chord? {
         let chords = keymap.filter { $0.value == action }.keys
         return chords.min { $0.configToken < $1.configToken }

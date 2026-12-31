@@ -68,7 +68,7 @@ struct PaneMenuTests {
 
     @Test func minimizeShowsTheShortcutThatHidesAFloat() {
         let items = PaneMenu.items([.minimize, .end], of: header(ToolFloat.toolHeaderControls))
-        #expect(items.map(\.shortcut) == [.command(.closePane), nil])
+        #expect(items.map(\.shortcut) == [.command(.command(.closePane)), nil])
     }
 
     @Test func anItemPressesTheHeadersControl() {

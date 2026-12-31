@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -9,11 +10,11 @@ import ZenTermTestSupport
 @MainActor
 final class TextEditingChordRoutingTests {
     private var firstResponder: NSResponder?
-    private var fired: [ReservedChord] = []
+    private var fired: [KeyAction] = []
 
     private func interceptor(inRepoPicker: Bool = false) -> KeyInterceptor {
         let keys = KeyInterceptor.passingTextEdits(to: { [unowned self] in firstResponder }, inRepoPicker: inRepoPicker)
-        keys.onReservedChord = { [unowned self] in fired.append($0) }
+        keys.onKeyAction = { [unowned self] in fired.append($0) }
         return keys
     }
 
@@ -28,7 +29,7 @@ final class TextEditingChordRoutingTests {
         firstResponder = NSTextView()
 
         #expect(interceptor().route(try TypedKey.chord("t", .command, keyCode: 17).event()) == nil)
-        #expect(fired == [.newTab])
+        #expect(fired == [.command(.newTab)])
     }
 
     @Test func commandReturnReachesTheComposersOwnDecoder() throws {
@@ -52,7 +53,7 @@ final class TextEditingChordRoutingTests {
 
         #expect(keys.route(try Self.commandReturn.event()) == nil)
         #expect(keys.route(try Self.commandShiftReturn.event()) == nil)
-        #expect(fired == [.splitBestFit, .toggleZoom])
+        #expect(fired == [.command(.splitBestFit), .command(.toggleFocusMode)])
     }
 
     @Test func commandShiftDeleteInThePickersField_removesTheWorktree() throws {
@@ -62,7 +63,7 @@ final class TextEditingChordRoutingTests {
             try TypedKey.chord("\u{7f}", [.command, .shift], keyCode: 51).event())
 
         #expect(routed == nil, "the field must not get the event")
-        #expect(fired == [.removeWorktree])
+        #expect(fired == [.command(.removeWorktree)])
     }
 
     @Test func theArrowsFireThePromptJumpWhenNoTextViewHasTheKeyboard() throws {
@@ -70,7 +71,7 @@ final class TextEditingChordRoutingTests {
 
         #expect(keys.route(try Self.commandShiftUp.event()) == nil)
         #expect(keys.route(try Self.commandShiftDown.event()) == nil)
-        #expect(fired == [.jumpToPreviousPrompt, .jumpToNextPrompt])
+        #expect(fired == [.command(.jumpToPreviousPrompt), .command(.jumpToNextPrompt)])
     }
 
     @Test func theArrowsAreOwnedByATextViewAndNotByAnythingElse() {

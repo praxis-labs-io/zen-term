@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
     private static let insets = ChromeMetrics.Spacing.modalInsets
@@ -198,7 +199,7 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
         showNote(text)
     }
 
-    func showConflict(chord: Chord, owner: ReservedChord, keepsOtherShortcuts: Bool) {
+    func showConflict(chord: Chord, owner: KeyAction, keepsOtherShortcuts: Bool) {
         let note =
             keepsOtherShortcuts
             ? "\(CommandCatalog.title(for: owner)) will lose \(chord.displayGlyph)."

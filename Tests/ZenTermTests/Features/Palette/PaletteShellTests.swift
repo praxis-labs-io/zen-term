@@ -148,7 +148,7 @@ struct PaletteShellTests {
         #expect(emptyState(in: stub) == "No stubs", "no match")
 
         let palette = CommandPaletteOverlay(
-            commands: { [PaletteCommand(title: "New Tab", shortcut: "", category: .tabs, chord: .newTab)] },
+            commands: { [PaletteCommand(title: "New Tab", shortcut: "", category: .tabs, chord: .command(.newTab))] },
             onRun: { _ in }, onDismiss: {})
         mount(palette)
         try type("zzz", into: palette)

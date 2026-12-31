@@ -42,7 +42,7 @@ final class ScratchFloatTests: XCTestCase {
     func test_rebindingScratch_writesOneLine_andASecondWriteDoesNotDuplicateIt() throws {
         let dir = tempDirPath()
         var overrides = KeymapOverrides(defaults: KeymapDefaults.map)
-        overrides.bind(.toggleToolFloat("scratch"), to: [Chord(command: true, key: "y")])
+        overrides.bind(.toggleFloat("scratch"), to: [Chord(command: true, key: "y")])
 
         try ConfigWriter.apply(keybinds: overrides, configRoot: dir)
         XCTAssertEqual(scratchLines(try read(dir)), ["keybind = toggle_float:scratch=cmd+y"])
@@ -66,16 +66,16 @@ final class ScratchFloatTests: XCTestCase {
     func test_unbindingScratch_roundTripsThroughTheFile() throws {
         let dir = tempDirPath()
         var overrides = KeymapOverrides(defaults: KeymapDefaults.map)
-        overrides.unbind(.toggleToolFloat("scratch"))
+        overrides.unbind(.toggleFloat("scratch"))
         try ConfigWriter.apply(keybinds: overrides, configRoot: dir)
         XCTAssertEqual(scratchLines(try read(dir)), ["keybind = toggle_float:scratch=none"])
 
         let parsed = GeneralConfigParser.parse(try read(dir), fallback: .builtIn)
 
         XCTAssertNil(parsed.keymap[Chord(command: true, key: ";")])
-        XCTAssertTrue(parsed.unboundActions.contains(.toggleToolFloat("scratch")))
+        XCTAssertTrue(parsed.unboundActions.contains(.toggleFloat("scratch")))
         XCTAssertEqual(
-            KeymapOverrides(config: parsed).unbound, [.toggleToolFloat("scratch")],
+            KeymapOverrides(config: parsed).unbound, [.toggleFloat("scratch")],
             "the next write must still know the unbind was deliberate")
     }
 

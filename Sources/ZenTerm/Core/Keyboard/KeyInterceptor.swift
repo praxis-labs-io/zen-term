@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 protocol KeybindCapturing: AnyObject {
     var isCapturing: Bool { get }
@@ -17,14 +18,14 @@ final class KeyInterceptor {
         self.keepsLocal = keepsLocal
     }
 
-    var onReservedChord: ((ReservedChord) -> Void)?
+    var onKeyAction: ((KeyAction) -> Void)?
 
-    var passThroughGuard: ((Chord, ReservedChord) -> Bool)?
+    var passThroughGuard: ((Chord, KeyAction) -> Bool)?
     private var monitor: Any?
 
-    private var keymap: [Chord: ReservedChord] = KeymapDefaults.map
+    private var keymap: [Chord: KeyAction] = KeymapDefaults.map
 
-    func setKeymap(_ map: [Chord: ReservedChord]) { keymap = map }
+    func setKeymap(_ map: [Chord: KeyAction]) { keymap = map }
 
     private var captureHandler: ((NSEvent) -> Void)?
 
@@ -77,7 +78,7 @@ final class KeyInterceptor {
         if !event.modifierFlags.intersection(reservableModifiers).isEmpty {
             switch resolve(Chord(event: event)) {
             case .consume(let action):
-                if !event.isARepeat || action.shouldRepeat { onReservedChord?(action) }
+                if !event.isARepeat || action.shouldRepeat { onKeyAction?(action) }
                 return nil
             case .deferToTerminal:
                 return onKeyToFocus?(event) == true ? nil : event
@@ -99,7 +100,7 @@ final class KeyInterceptor {
     enum Route: Equatable {
         case passThrough
         case deferToTerminal
-        case consume(ReservedChord)
+        case consume(KeyAction)
     }
 
     func stop() {

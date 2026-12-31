@@ -1,8 +1,11 @@
-//! Linux shortcuts: chords, the actions they run, the default layer and `keybind` rebinding.
+//! The actions a chord runs, read by both apps, and Linux's chords, default layer and `keybind` rebinding.
 
 use std::collections::BTreeMap;
 
-use crate::commands::CommandId;
+use crate::{
+    characters::starts_with,
+    commands::{CommandId, CommandSurfaces},
+};
 
 /// The modifiers a chord holds. Linux has no Command key; `cmd` in a config reads as Super.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -131,10 +134,12 @@ fn is_function_key(key: &str) -> bool {
         .is_some_and(|n| (1..=24).contains(&n))
 }
 
-/// What a chord runs: a ZenTerm command, a parameterized one, or a terminal clipboard action.
+/// What a chord runs: a ZenTerm command, a parameterized one, or a terminal clipboard action, which only Linux binds.
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum KeyAction {
-    /// A command with no parameter. `parse` never builds one for an indexed or float command.
+    /// A command with no parameter. `parse` never builds one for an indexed or float command, or for one only the
+    /// palette lists.
     Command(CommandId),
     SelectTab(u8),
     SelectWorkspace(u8),
@@ -150,6 +155,13 @@ pub const SCRATCH_FLOAT_ID: &str = "scratch";
 const COPY_TOKEN: &str = "copy_to_clipboard";
 const PASTE_TOKEN: &str = "paste_from_clipboard";
 
+type IndexedAction = fn(u8) -> KeyAction;
+const INDEXED: [(CommandId, IndexedAction); 3] = [
+    (CommandId::SelectTab, KeyAction::SelectTab),
+    (CommandId::SelectWorkspace, KeyAction::SelectWorkspace),
+    (CommandId::SelectMachine, KeyAction::SelectMachine),
+];
+
 impl KeyAction {
     pub fn command(id: CommandId) -> Self {
         Self::Command(id)
@@ -158,31 +170,25 @@ impl KeyAction {
     /// Reads an action token as `keybind` lines spell it, aliases included.
     pub fn parse(token: &str) -> Option<Self> {
         match token {
-            COPY_TOKEN => return Some(Self::CopyToClipboard),
-            PASTE_TOKEN => return Some(Self::PasteFromClipboard),
-            _ => {}
+            COPY_TOKEN => Some(Self::CopyToClipboard),
+            PASTE_TOKEN => Some(Self::PasteFromClipboard),
+            _ => command_action(token),
         }
-        let id = CommandId::from_action_token(token)?;
-        let index = |prefix: &str| token.strip_prefix(prefix).and_then(|n| n.parse().ok());
-        Some(match id {
-            CommandId::SelectTab => Self::SelectTab(index("select_tab_")?),
-            CommandId::SelectWorkspace => Self::SelectWorkspace(index("select_workspace_")?),
-            CommandId::SelectMachine => Self::SelectMachine(index("select_machine_")?),
-            CommandId::ToggleToolFloat => {
-                Self::ToggleFloat(token.strip_prefix("toggle_float:")?.to_string())
-            }
-            id => Self::command(id),
-        })
     }
+}
 
+#[cfg_attr(feature = "ffi", uniffi::export)]
+impl KeyAction {
     /// The canonical token, which `parse` reads back.
     pub fn token(&self) -> String {
+        let prefix = self.command_id().and_then(CommandId::token_prefix);
+        let prefix = prefix.unwrap_or_default();
         match self {
             Self::Command(id) => id.action_token().to_string(),
-            Self::SelectTab(n) => format!("select_tab_{n}"),
-            Self::SelectWorkspace(n) => format!("select_workspace_{n}"),
-            Self::SelectMachine(n) => format!("select_machine_{n}"),
-            Self::ToggleFloat(id) => format!("toggle_float:{id}"),
+            Self::SelectTab(n) | Self::SelectWorkspace(n) | Self::SelectMachine(n) => {
+                format!("{prefix}{n}")
+            }
+            Self::ToggleFloat(id) => format!("{prefix}{id}"),
             Self::CopyToClipboard => COPY_TOKEN.to_string(),
             Self::PasteFromClipboard => PASTE_TOKEN.to_string(),
         }
@@ -199,6 +205,63 @@ impl KeyAction {
             Self::CopyToClipboard | Self::PasteFromClipboard => None,
         }
     }
+
+    /// Where the action appears. Settings lists Scratch and no other float, whose shortcut is its own `key:`.
+    pub fn surfaces(&self) -> CommandSurfaces {
+        let command = self.command_id().map(CommandId::surfaces);
+        let mut surfaces = command.unwrap_or(CommandSurfaces {
+            settings: false,
+            palette: false,
+            zen: false,
+        });
+        if let Self::ToggleFloat(id) = self {
+            surfaces.settings &= id == SCRATCH_FLOAT_ID;
+        }
+        surfaces
+    }
+}
+
+/// Reads the token of a command `zen` can run, aliases included; nil for a clipboard action or a command only the
+/// palette lists.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn command_action(token: &str) -> Option<KeyAction> {
+    if let Some(id) = CommandId::from_plain_token(token) {
+        return id.surfaces().zen.then_some(KeyAction::Command(id));
+    }
+    let after_prefix = |id: CommandId| {
+        let prefix = id.token_prefix()?;
+        starts_with(token, prefix).then(|| &token[prefix.len()..])
+    };
+    if let Some(float) = after_prefix(CommandId::ToggleToolFloat) {
+        return (!float.is_empty()).then(|| KeyAction::ToggleFloat(float.to_string()));
+    }
+    INDEXED.iter().find_map(|&(id, action)| {
+        let number: i64 = after_prefix(id)?.parse().ok()?;
+        let number = u8::try_from(number).ok()?;
+        id.numbers()?.contains(&number).then(|| action(number))
+    })
+}
+
+/// Every action `command_action` reads, in registry order: one for each number an indexed command takes, and one for
+/// each float in `float_ids`.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn command_actions(float_ids: Vec<String>) -> Vec<KeyAction> {
+    let actions = |&id: &CommandId| match id {
+        CommandId::ToggleToolFloat => float_ids
+            .iter()
+            .cloned()
+            .map(KeyAction::ToggleFloat)
+            .collect(),
+        _ => match INDEXED.iter().find(|(indexed, _)| *indexed == id) {
+            Some((_, action)) => id.numbers().into_iter().flatten().map(action).collect(),
+            None => vec![KeyAction::Command(id)],
+        },
+    };
+    CommandId::ALL
+        .iter()
+        .filter(|id| id.surfaces().zen)
+        .flat_map(actions)
+        .collect()
 }
 
 /// One `keybind = <action>=<chord>` line, or `<action>=none` / `<action>=unbind`.
@@ -420,6 +483,7 @@ fn linux_default_bindings() -> Vec<(String, KeyAction)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     fn chord(spec: &str) -> KeyChord {
         KeyChord::parse(spec).unwrap()
@@ -478,41 +542,157 @@ mod tests {
 
     #[test]
     fn actions_parse_tokens_aliases_and_parameters() {
-        assert_eq!(
-            action("split_vertical"),
-            KeyAction::command(CommandId::SplitVertical)
-        );
-        assert_eq!(
-            action("toggle_zoom"),
-            KeyAction::command(CommandId::ToggleFocusMode)
-        );
-        assert_eq!(action("select_tab_3"), KeyAction::SelectTab(3));
-        assert_eq!(action("select_machine_0"), KeyAction::SelectMachine(0));
-        assert_eq!(
-            action("toggle_float:scratch"),
-            KeyAction::ToggleFloat("scratch".into())
-        );
-        assert_eq!(action("copy_to_clipboard"), KeyAction::CopyToClipboard);
-        assert_eq!(KeyAction::parse("select_tab_0"), None);
-        assert_eq!(KeyAction::parse("select_tab_<n>"), None);
-        assert_eq!(
-            KeyAction::parse("toggle_float:<id>"),
-            Some(KeyAction::ToggleFloat("<id>".into()))
-        );
-        assert_eq!(KeyAction::parse("nope"), None);
-        for token in [
-            "select_workspace_9",
-            "toggle_float:lazygit",
-            "paste_from_clipboard",
-            "close_pane",
+        for (token, expected) in [
+            (
+                "split_vertical",
+                KeyAction::Command(CommandId::SplitVertical),
+            ),
+            (
+                "toggle_zoom",
+                KeyAction::Command(CommandId::ToggleFocusMode),
+            ),
+            (
+                "toggle_repo_picker",
+                KeyAction::Command(CommandId::ToggleWorkspacePicker),
+            ),
+            ("start_search", KeyAction::Command(CommandId::ToggleSearch)),
+            ("find_next", KeyAction::Command(CommandId::SearchNext)),
+            (
+                "find_previous",
+                KeyAction::Command(CommandId::SearchPrevious),
+            ),
+            ("select_tab_3", KeyAction::SelectTab(3)),
+            ("select_workspace_9", KeyAction::SelectWorkspace(9)),
+            ("select_machine_0", KeyAction::SelectMachine(0)),
+            (
+                "toggle_float:scratch",
+                KeyAction::ToggleFloat("scratch".into()),
+            ),
+            ("toggle_float:<id>", KeyAction::ToggleFloat("<id>".into())),
         ] {
-            assert_eq!(action(token).token(), token);
+            assert_eq!(command_action(token), Some(expected), "{token}");
+            assert_eq!(KeyAction::parse(token), command_action(token), "{token}");
+        }
+    }
+
+    #[test]
+    fn a_number_may_carry_a_sign_or_leading_zeros() {
+        for (token, expected) in [
+            ("select_tab_01", KeyAction::SelectTab(1)),
+            ("select_tab_+9", KeyAction::SelectTab(9)),
+            (
+                "select_workspace_0000000000000000000001",
+                KeyAction::SelectWorkspace(1),
+            ),
+            ("select_machine_-0", KeyAction::SelectMachine(0)),
+        ] {
+            assert_eq!(command_action(token), Some(expected), "{token}");
+        }
+    }
+
+    #[test]
+    fn a_token_that_names_no_action_is_refused() {
+        for token in [
+            "",
+            "nope",
+            "Split_Vertical",
+            " split_vertical",
+            "split_vertical ",
+            "select_tab_",
+            "select_tab_0",
+            "select_tab_10",
+            "select_tab_-1",
+            "select_tab_257",
+            "select_tab_<n>",
+            "select_tab_\u{661}",
+            "SELECT_TAB_1",
+            "select_workspace_0",
+            "select_machine_10",
+            "toggle_float:",
+            "toggle_float",
+        ] {
+            assert_eq!(KeyAction::parse(token), None, "{token}");
+        }
+    }
+
+    #[test]
+    fn a_mark_after_the_colon_leaves_no_float_prefix() {
+        for id in [
+            "\u{301}x",
+            "\u{903}x",
+            "\u{200d}",
+            "\u{fe0f}x",
+            "\u{1f3fb}x",
+        ] {
+            let token = format!("toggle_float:{id}");
+            assert_eq!(command_action(&token), None, "{token}");
         }
         assert_eq!(
-            action("select_tab_2").command_id(),
-            Some(CommandId::SelectTab)
+            command_action("toggle_float:\u{200b}x"),
+            Some(KeyAction::ToggleFloat("\u{200b}x".into()))
         );
-        assert_eq!(KeyAction::CopyToClipboard.command_id(), None);
+    }
+
+    #[test]
+    fn a_command_only_the_palette_lists_has_no_key_action() {
+        for token in [
+            "open_page",
+            "edit_tool_float",
+            "set_favorite",
+            "add_machine",
+            "machine_reconnect",
+            "machine_log_in",
+            "machine_update",
+        ] {
+            assert_eq!(KeyAction::parse(token), None, "{token}");
+        }
+    }
+
+    #[test]
+    fn the_clipboard_actions_are_key_actions_and_no_command() {
+        for (token, clipboard) in [
+            ("copy_to_clipboard", KeyAction::CopyToClipboard),
+            ("paste_from_clipboard", KeyAction::PasteFromClipboard),
+        ] {
+            assert_eq!(command_action(token), None);
+            assert_eq!(KeyAction::parse(token), Some(clipboard.clone()));
+            assert_eq!(clipboard.token(), token);
+            assert_eq!(clipboard.command_id(), None);
+        }
+    }
+
+    #[test]
+    fn every_command_action_is_listed_once_and_reads_back() {
+        let floats = ["scratch".to_string(), "lazygit".to_string()];
+        let actions = command_actions(floats.to_vec());
+        let tokens: HashSet<String> = actions.iter().map(KeyAction::token).collect();
+        assert_eq!(tokens.len(), actions.len());
+        for action in &actions {
+            assert_eq!(command_action(&action.token()).as_ref(), Some(action));
+            assert!(action.surfaces().zen, "{action:?}");
+        }
+        for token in [
+            "select_tab_1",
+            "select_tab_9",
+            "select_machine_0",
+            "select_machine_9",
+            "select_workspace_9",
+            "toggle_float:lazygit",
+        ] {
+            assert!(tokens.contains(token), "{token}");
+        }
+        let listed: Vec<CommandId> = actions.iter().filter_map(KeyAction::command_id).collect();
+        for id in CommandId::ALL {
+            assert_eq!(listed.contains(id), id.surfaces().zen, "{id:?}");
+        }
+    }
+
+    #[test]
+    fn settings_lists_scratch_and_no_other_float() {
+        let scratch = KeyAction::ToggleFloat(SCRATCH_FLOAT_ID.into()).surfaces();
+        assert!(scratch.settings && scratch.palette && scratch.zen);
+        let other = KeyAction::ToggleFloat("btop".into()).surfaces();
+        assert!(!other.settings && other.palette && other.zen);
     }
 
     #[test]

@@ -35,7 +35,7 @@ final class NavDragWiringTests: WindowTestCase {
             c.workspacesCoordinator.openWorkspace(
                 Workspace(title: name, path: URL(fileURLWithPath: "/tmp/\(name)"), tabs: [], env: [:]))
         }
-        c.handle(.newTab)
+        c.handle(.command(.newTab))
         c.window.contentView?.layoutSubtreeIfNeeded()
         return c
     }

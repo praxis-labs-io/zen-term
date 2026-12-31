@@ -1,16 +1,17 @@
 import Foundation
+import ZenTermCore
 
 enum ShortcutWriter {
     enum Edit: Equatable {
         case bind(Chord)
-        case take(Chord, from: ReservedChord)
+        case take(Chord, from: KeyAction)
         case clear
         case reset
     }
 
     struct Displacement: Equatable {
         let chord: Chord
-        let owner: ReservedChord
+        let owner: KeyAction
     }
 
     nonisolated struct Failure: Error, Equatable {
@@ -22,9 +23,9 @@ enum ShortcutWriter {
     typealias Completion = (Result<Displacement?, Failure>) -> Void
 
     // A tool float from the config requires a shortcut and has no default.
-    static func canRemove(_ action: ReservedChord) -> Bool { configFloatID(action) == nil }
+    static func canRemove(_ action: KeyAction) -> Bool { configFloatID(action) == nil }
 
-    static func canReset(_ action: ReservedChord, in config: GeneralConfig) -> Bool {
+    static func canReset(_ action: KeyAction, in config: GeneralConfig) -> Bool {
         guard configFloatID(action) == nil else { return false }
         let conflict = KeybindConflict.all(in: config).first { $0.loser == action }
         return conflict.map(\.isRevertable) ?? !isAtDefault(action, in: KeymapOverrides(config: config))
@@ -33,7 +34,7 @@ enum ShortcutWriter {
     /// A reset takes a default chord another command holds, since refusing would deadlock a swapped pair. It cannot take
     /// one a tool float's line names, so a command whose `keybind =` beats that float keeps it.
     static func applying(
-        _ edit: Edit, to action: ReservedChord, in config: GeneralConfig
+        _ edit: Edit, to action: KeyAction, in config: GeneralConfig
     ) throws(Failure) -> (overrides: KeymapOverrides, displaced: Displacement?) {
         var overrides = KeymapOverrides(config: config)
         switch edit {
@@ -87,7 +88,7 @@ enum ShortcutWriter {
         guard case .bind(let chord) = edit else { throw Failure(message: ShortcutCapture.requiredMessage) }
         guard chord.key != "\"" else { throw Failure(message: ShortcutCapture.unwritableMessage) }
         if let reason = ShortcutCapture.refusal(
-            of: chord, ownAction: .toggleToolFloat(id), keymap: config.keymap)
+            of: chord, ownAction: .toggleFloat(id), keymap: config.keymap)
         {
             throw Failure(message: reason)
         }
@@ -95,7 +96,7 @@ enum ShortcutWriter {
     }
 
     static func save(
-        _ edit: Edit, to action: ReservedChord, completion: @escaping Completion
+        _ edit: Edit, to action: KeyAction, completion: @escaping Completion
     ) {
         var displaced: Displacement?
         write {
@@ -141,26 +142,26 @@ enum ShortcutWriter {
         }
     }
 
-    private static func configFloatID(_ action: ReservedChord) -> String? {
-        guard case .toggleToolFloat(let id) = action, !ToolFloat.isBuiltIn(id) else { return nil }
+    private static func configFloatID(_ action: KeyAction) -> String? {
+        guard case .toggleFloat(let id) = action, !ToolFloat.isBuiltIn(id) else { return nil }
         return id
     }
 
     // Reads the float's own line: a `keybind =` that beats it now may be gone once the reset is written.
-    private static func floatHolding(_ chord: Chord, in config: GeneralConfig) -> ReservedChord? {
+    private static func floatHolding(_ chord: Chord, in config: GeneralConfig) -> KeyAction? {
         if let owner = config.keymap[chord], configFloatID(owner) != nil { return owner }
-        return config.floats.first { $0.toggle == chord }.map { .toggleToolFloat($0.id) }
+        return config.floats.first { $0.toggle == chord }.map { .toggleFloat($0.id) }
     }
 
     private static func isAtDefault(
-        _ action: ReservedChord, in overrides: KeymapOverrides
+        _ action: KeyAction, in overrides: KeymapOverrides
     ) -> Bool {
         !overrides.unbound.contains(action)
             && overrides.chords(of: action) == Set(KeymapDefaults.chords(of: action))
     }
 
     private static func defaultChordConflict(
-        for action: ReservedChord, in config: GeneralConfig
+        for action: KeyAction, in config: GeneralConfig
     ) -> Displacement? {
         KeymapDefaults.chords(of: action)
             .sorted { $0.configToken < $1.configToken }

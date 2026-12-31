@@ -2,6 +2,7 @@ import AppKit
 import ServerKit
 import TerminalKit
 import XCTest
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -58,7 +59,7 @@ final class MachineSwitcherTests: WindowTestCase {
         return c
     }
 
-    private func press(_ chord: ReservedChord, _ c: WindowController) {
+    private func press(_ chord: KeyAction, _ c: WindowController) {
         c.handle(chord)
         drainMainQueue()
     }
@@ -74,7 +75,7 @@ final class MachineSwitcherTests: WindowTestCase {
         let home = c.activeWorkspace.id
         let keys = KeyInterceptor()
         c.keyModeHost = keys
-        press(.toggleScrollMode, c)
+        press(.command(.toggleScrollMode), c)
         XCTAssertNotNil(keys.modeHandler)
 
         press(.selectMachine(2), c)
@@ -87,8 +88,8 @@ final class MachineSwitcherTests: WindowTestCase {
         XCTAssertFalse(c.machines.isOnEmptyMachine)
         let first = c.activeWorkspace.id
         XCTAssertEqual(c.activeWorkspace.machineID, "desk")
-        press(.newWorkspace, c)
-        press(.prevWorkspace, c)
+        press(.command(.newWorkspace), c)
+        press(.command(.prevWorkspace), c)
         XCTAssertEqual(c.activeWorkspace.id, first)
 
         press(.selectMachine(1), c)
@@ -101,7 +102,7 @@ final class MachineSwitcherTests: WindowTestCase {
         XCTAssertTrue(c.machines.isOnEmptyMachine)
         XCTAssertEqual(c.activeWorkspace.machineID, "desk")
 
-        for chord: ReservedChord in [.newTab, .newWorkspace] {
+        for chord: KeyAction in [.command(.newTab), .command(.newWorkspace)] {
             press(chord, c)
             XCTAssertFalse(c.machines.isOnEmptyMachine)
             XCTAssertEqual(c.activeWorkspace.machineID, "desk")
@@ -126,16 +127,19 @@ final class MachineSwitcherTests: WindowTestCase {
         press(.selectMachine(2), c)
         let started = spawned.count
 
-        for chord: ReservedChord in [.splitVertical, .toggleBottomDrawer, .closePane, .closeWorkspace, .closeTab] {
+        for chord: KeyAction in [
+            .command(.splitVertical), .command(.toggleBottomDrawer), .command(.closePane), .command(.closeWorkspace),
+            .command(.closeTab),
+        ] {
             press(chord, c)
         }
         XCTAssertEqual(spawned.count, started)
         XCTAssertEqual(c.workspaces.map(\.id), [home.id])
         XCTAssertTrue(CommandCatalog.commands(for: c).allSatisfy { $0.chord?.worksOnEmptyMachine ?? true })
-        if !c.sidebar.isDocked { press(.toggleSidebar, c) }
-        press(.navLeft, c)
+        if !c.sidebar.isDocked { press(.command(.toggleSidebar), c) }
+        press(.command(.navLeft), c)
         XCTAssertTrue(c.sidebar.hasFocus)
-        press(.navRight, c)
+        press(.command(.navRight), c)
         XCTAssertEqual((c.window.firstResponder as? AppButton)?.title, "New Workspace")
 
         c.sidebar.beginRename(home.id, placeholder: "") { _ in }
@@ -143,11 +147,11 @@ final class MachineSwitcherTests: WindowTestCase {
         drainMainQueue()
         XCTAssertTrue(c.machines.isOnEmptyMachine, "a rename on another machine leaves the empty one showing")
 
-        press(.toggleCommandPalette, c)
+        press(.command(.toggleCommandPalette), c)
         XCTAssertEqual(c.modal?.kind, .commandPalette)
-        press(.splitVertical, c)
+        press(.command(.splitVertical), c)
         XCTAssertEqual(c.modal?.kind, .commandPalette, "a command with nothing to act on leaves the card open")
-        press(.toggleCommandPalette, c)
+        press(.command(.toggleCommandPalette), c)
         XCTAssertNil(c.modal)
 
         let saved = c.layoutView { _ in nil }
@@ -168,7 +172,7 @@ final class MachineSwitcherTests: WindowTestCase {
             heightFraction: 0.6, requiresGitRepo: false, persist: .window,
             toggle: Chord(command: true, control: true, key: "9"))
         c.floats.toggle(float)
-        press(.closePane, c)
+        press(.command(.closePane), c)
         XCTAssertFalse(c.floats.isOpen)
         c.floats.toggle(float)
         let link = try XCTUnwrap(URL(string: "https://page.invalid"))

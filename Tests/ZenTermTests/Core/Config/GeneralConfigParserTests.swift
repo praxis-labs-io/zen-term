@@ -225,8 +225,8 @@ final class GeneralConfigParserTests: XCTestCase {
             keybind = toggle_command_palette=cmd+f
             """)
         XCTAssertEqual(config.floats.map(\.id), ["gitdash"])
-        XCTAssertEqual(config.keymap[Chord(command: true, key: "f")], .toggleCommandPalette)
-        XCTAssertEqual(config.keymap[Chord(command: true, shift: true, key: "g")], .toggleToolFloat("gitdash"))
+        XCTAssertEqual(config.keymap[Chord(command: true, key: "f")], .command(.toggleCommandPalette))
+        XCTAssertEqual(config.keymap[Chord(command: true, shift: true, key: "g")], .toggleFloat("gitdash"))
     }
 
     func test_duplicateFloatID_lastWins() {
@@ -419,6 +419,17 @@ final class GeneralConfigParserTests: XCTestCase {
         XCTAssertEqual(
             parse("keybind = totally bogus\n").configDiagnostics,
             [ConfigDiagnostic(scope: .keybindLine, problem: .unparseableLine("totally bogus"))])
+    }
+
+    func test_anActionOnlyLinuxHas_isReportedAsUnparseable() {
+        for action in ["copy_to_clipboard", "paste_from_clipboard"] {
+            let config = parse("keybind = \(action)=cmd+shift+9\n")
+            XCTAssertEqual(
+                config.configDiagnostics,
+                [ConfigDiagnostic(scope: .keybindLine, problem: .unparseableLine("\(action)=cmd+shift+9"))])
+            XCTAssertNil(config.keymap[Chord(command: true, shift: true, key: "9")], action)
+            XCTAssertEqual(parse("keybind = \(action)=none\n").unboundActions, parse("").unboundActions, action)
+        }
     }
 
     func test_retiredKeybindAction_takesNoDiagnostic() {

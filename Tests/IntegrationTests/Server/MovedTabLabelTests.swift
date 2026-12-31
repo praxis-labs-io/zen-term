@@ -27,13 +27,13 @@ final class MovedTabLabelTests: ServedSurfaceSuite {
         let target = try #require(window.workspaces.first { $0.id != source.id })
         let tab = try #require(source.activeID)
         window.activateWorkspace(source.id)
-        window.handle(.newTab)
+        window.handle(.command(.newTab))
         await expectPanes(2, labeled: source)
 
         window.workspacesCoordinator.moveTab(tab, to: target.id, following: true)
 
         await expectPanes(2, labeled: target)
-        window.handle(.splitVertical)
+        window.handle(.command(.splitVertical))
         await expectPanes(3, labeled: target)
     }
 

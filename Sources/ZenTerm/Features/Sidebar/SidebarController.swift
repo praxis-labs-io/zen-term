@@ -126,7 +126,7 @@ final class SidebarController {
         column = SidebarColumn(
             onPalette: onPalette, onSettings: onSettings, onToggle: onToggle, onActivate: onActivate,
             onRowAction: onRowAction, onAdd: onAdd)
-        collapsedToggle = SidebarFooter.button("sidebar.left", "Toggle sidebar", .toggleSidebar, onToggle)
+        collapsedToggle = SidebarFooter.button("sidebar.left", "Toggle sidebar", .command(.toggleSidebar), onToggle)
         lead.onActivate = onActivate
         lead.onRowAction = onRowAction
         updateButton.isHidden = true
@@ -736,8 +736,8 @@ final class SidebarController {
         }
 
         var message: String {
-            let chord = CommandCatalog.spec(for: .createWorktree).shortcut
-            let picker = CommandCatalog.spec(for: .toggleRepoPicker).shortcut
+            let chord = CommandCatalog.spec(for: .command(.createWorktree)).shortcut
+            let picker = CommandCatalog.spec(for: .command(.toggleWorkspacePicker)).shortcut
             switch self {
             case .worktree: return "A worktree starts from its workspace.\nPress \(chord) on the workspace above it."
             case .unconfigured: return "This workspace isn't configured.\nSet one up with Add Workspace… in \(picker)."

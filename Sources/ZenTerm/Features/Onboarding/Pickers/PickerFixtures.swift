@@ -1,4 +1,5 @@
 import Foundation
+import ZenTermCore
 
 // The app's own pickers over sample rows. Every action they can take reports what it names and does nothing else.
 enum PickerFixtures {
@@ -82,12 +83,13 @@ enum PickerFixtures {
     private static func commands(
         report: @escaping (String) -> Void, onCancel: @escaping () -> Void
     ) -> PaletteOverlay {
-        let chords: [ReservedChord] = [
-            .toggleRepoPicker, .toggleAgentPicker, .nextWaitingAgent, .createWorktree,
-            .splitVertical, .splitHorizontal, .toggleZoom, .movePaneTo,
-            .newTab, .toggleRightDrawer,
-            .newPage(.newTab),
-            .openSettings, .keepAwake,
+        let chords: [KeyAction] = [
+            .command(.toggleWorkspacePicker), .command(.toggleAgentPicker), .command(.nextWaitingAgent),
+            .command(.createWorktree),
+            .command(.splitVertical), .command(.splitHorizontal), .command(.toggleFocusMode), .command(.movePaneTo),
+            .command(.newTab), .command(.toggleRightDrawer),
+            .command(.newPageTab),
+            .command(.openSettings), .command(.keepAwake),
         ]
         let listed = { chords.map { CommandCatalog.spec(for: $0) } }
         return CommandPaletteOverlay(

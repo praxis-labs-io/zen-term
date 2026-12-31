@@ -1,4 +1,5 @@
 import XCTest
+import ZenTermCore
 
 @testable import ZenTerm
 
@@ -12,7 +13,7 @@ final class KeymapAssemblyTests: XCTestCase {
 
     private func assemble(
         floats: [ToolFloat] = [], keybinds: [KeybindParser.Line] = []
-    ) -> [Chord: ReservedChord] {
+    ) -> [Chord: KeyAction] {
         KeymapAssembler.assemble(floats: floats, keybinds: keybinds).map
     }
 
@@ -20,79 +21,79 @@ final class KeymapAssemblyTests: XCTestCase {
         var spec = float(id: "dev", key: "cmd+shift+j")
         spec.showsInToolbar = false
         let map = assemble(floats: [spec])
-        XCTAssertEqual(map[Chord.parse("cmd+shift+j")!], .toggleToolFloat("dev"))
+        XCTAssertEqual(map[Chord.parse("cmd+shift+j")!], .toggleFloat("dev"))
     }
 
     func test_machineViewShortcuts_startAtOneForAll() {
         let map = assemble()
         for (index, key) in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"].enumerated() {
-            XCTAssertEqual(map[Chord(command: true, option: true, key: key)], .selectMachine(index))
+            XCTAssertEqual(map[Chord(command: true, option: true, key: key)], .selectMachine(UInt8(index)))
             XCTAssertNil(map[Chord(command: true, shift: true, key: key)], "macOS screenshots use ⌘⇧3 to 5")
         }
     }
 
     func test_commandN_opensAWorkspace_andShiftAWindow() {
         let map = assemble()
-        XCTAssertEqual(map[Chord(command: true, key: "n")], .newWorkspace)
-        XCTAssertEqual(map[Chord(command: true, shift: true, key: "n")], .newWindow)
+        XCTAssertEqual(map[Chord(command: true, key: "n")], .command(.newWorkspace))
+        XCTAssertEqual(map[Chord(command: true, shift: true, key: "n")], .command(.newWindow))
         XCTAssertNil(map[Chord(command: true, control: true, key: "t")])
-        XCTAssertEqual(map[Chord(command: true, shift: true, key: ".")], .dismissToast)
-        XCTAssertEqual(map[Chord(command: true, shift: true, option: true, key: ".")], .dismissAllToasts)
+        XCTAssertEqual(map[Chord(command: true, shift: true, key: ".")], .command(.dismissToast))
+        XCTAssertEqual(map[Chord(command: true, shift: true, option: true, key: ".")], .command(.dismissAllToasts))
     }
 
     func test_fillScreen_shipsNoChord() {
-        XCTAssertEqual(assemble().filter { $0.value == .fillScreen }, [:])
+        XCTAssertEqual(assemble().filter { $0.value == .command(.fillScreen) }, [:])
     }
 
     func test_defaultsPresent() {
         let map = assemble()
-        XCTAssertEqual(map[Chord(command: true, key: "f")], .toggleSearch)
-        XCTAssertEqual(map[Chord(command: true, key: "⏎")], .splitBestFit)
-        XCTAssertEqual(map[Chord(command: true, control: true, key: "s")], .toggleSidebar)
-        XCTAssertEqual(map[Chord(command: true, key: "d")], .splitVertical)
-        XCTAssertEqual(map[Chord(command: true, shift: true, key: ",")], .reloadConfig)
+        XCTAssertEqual(map[Chord(command: true, key: "f")], .command(.toggleSearch))
+        XCTAssertEqual(map[Chord(command: true, key: "⏎")], .command(.splitBestFit))
+        XCTAssertEqual(map[Chord(command: true, control: true, key: "s")], .command(.toggleSidebar))
+        XCTAssertEqual(map[Chord(command: true, key: "d")], .command(.splitVertical))
+        XCTAssertEqual(map[Chord(command: true, shift: true, key: ",")], .command(.reloadConfig))
     }
 
     func test_theMovedChords_areOnlyAtTheirNewHomes() {
         let map = assemble()
-        XCTAssertEqual(map[Chord(command: true, shift: true, key: "d")], .splitHorizontal)
-        XCTAssertEqual(map[Chord(command: true, key: "j")], .scrollToSelection)
-        XCTAssertEqual(map[Chord(command: true, shift: true, key: "⏎")], .toggleZoom)
-        XCTAssertEqual(map[Chord(command: true, key: "p")], .toggleRepoPicker)
-        XCTAssertEqual(map[Chord(command: true, shift: true, key: "p")], .toggleCommandPalette)
+        XCTAssertEqual(map[Chord(command: true, shift: true, key: "d")], .command(.splitHorizontal))
+        XCTAssertEqual(map[Chord(command: true, key: "j")], .command(.scrollToSelection))
+        XCTAssertEqual(map[Chord(command: true, shift: true, key: "⏎")], .command(.toggleFocusMode))
+        XCTAssertEqual(map[Chord(command: true, key: "p")], .command(.toggleWorkspacePicker))
+        XCTAssertEqual(map[Chord(command: true, shift: true, key: "p")], .command(.toggleCommandPalette))
 
         XCTAssertNil(map[Chord(command: true, shift: true, key: "\\")], "⌘⇧\\ retired with the split")
         XCTAssertNil(map[Chord(command: true, shift: true, key: "-")], "and so did ⌘⇧-")
         XCTAssertNil(map[Chord(command: true, shift: true, key: "f")], "⌘⇧F retired with Fill Screen")
-        XCTAssertEqual(map[Chord(command: true, key: "-")], .decreaseFontSize, "⌘- was never a split")
+        XCTAssertEqual(map[Chord(command: true, key: "-")], .command(.decreaseFontSize), "⌘- was never a split")
     }
 
     func test_paneDirectionals_areOnGhosttysArrowsAlone() {
         let map = assemble()
-        XCTAssertEqual(map[Chord(command: true, option: true, key: "↑")], .navUp)
-        XCTAssertEqual(map[Chord(command: true, control: true, key: "←")], .resizeLeft)
+        XCTAssertEqual(map[Chord(command: true, option: true, key: "↑")], .command(.navUp))
+        XCTAssertEqual(map[Chord(command: true, control: true, key: "←")], .command(.resizeLeft))
 
         XCTAssertNil(map[Chord(command: true, shift: true, key: "h")], "⌘⇧hjkl resize retired")
-        XCTAssertNotEqual(map[Chord(command: true, key: "k")], .navUp, "and ⌘hjkl nav with it")
+        XCTAssertNotEqual(map[Chord(command: true, key: "k")], .command(.navUp), "and ⌘hjkl nav with it")
     }
 
     func test_theScreenActions_tookTheChordsNavAndResizeGaveUp() {
         let map = assemble()
-        XCTAssertEqual(map[Chord(command: true, key: "k")], .clearScreen)
-        XCTAssertEqual(map[Chord(command: true, key: "j")], .scrollToSelection)
-        XCTAssertEqual(map[Chord(command: true, shift: true, key: "j")], .writeScreenFile)
+        XCTAssertEqual(map[Chord(command: true, key: "k")], .command(.clearScreen))
+        XCTAssertEqual(map[Chord(command: true, key: "j")], .command(.scrollToSelection))
+        XCTAssertEqual(map[Chord(command: true, shift: true, key: "j")], .command(.writeScreenFile))
     }
 
     func test_selectAll_shipsNoChord() {
         let map = assemble()
         XCTAssertNil(map[Chord(command: true, key: "a")], "⌘A is the Edit menu's")
-        XCTAssertEqual(map.filter { $0.value == .selectAll }, [:])
+        XCTAssertEqual(map.filter { $0.value == .command(.selectAll) }, [:])
     }
 
     func test_findStepping_holdsNoChord() {
         let map = assemble()
-        XCTAssertEqual(map.filter { $0.value == .findNext }, [:])
-        XCTAssertEqual(map.filter { $0.value == .findPrevious }, [:])
+        XCTAssertEqual(map.filter { $0.value == .command(.searchNext) }, [:])
+        XCTAssertEqual(map.filter { $0.value == .command(.searchPrevious) }, [:])
     }
 
     func test_commandG_isLeftFree() {
@@ -109,116 +110,120 @@ final class KeymapAssemblyTests: XCTestCase {
     }
 
     func test_everyActionShipsOneChord_exceptIncrease() {
-        var counts: [ReservedChord: Int] = [:]
+        var counts: [KeyAction: Int] = [:]
         for action in assemble().values { counts[action, default: 0] += 1 }
         XCTAssertEqual(
             Set(counts.filter { $0.value > 1 }.map(\.key)),
-            [.increaseFontSize],
+            [.command(.increaseFontSize)],
             "a second default chord needs a reason at the call site, and a line in this test")
     }
 
     func test_bothIncreaseChords_areBound() {
         let map = assemble()
-        XCTAssertEqual(map[Chord(command: true, key: "=")], .increaseFontSize)
-        XCTAssertEqual(map[Chord(command: true, shift: true, key: "=")], .increaseFontSize)
-        XCTAssertEqual(map[Chord(command: true, shift: true, key: "+")], .increaseFontSize)
-        XCTAssertEqual(map[Chord(command: true, key: "0")], .resetFontSize)
+        XCTAssertEqual(map[Chord(command: true, key: "=")], .command(.increaseFontSize))
+        XCTAssertEqual(map[Chord(command: true, shift: true, key: "=")], .command(.increaseFontSize))
+        XCTAssertEqual(map[Chord(command: true, shift: true, key: "+")], .command(.increaseFontSize))
+        XCTAssertEqual(map[Chord(command: true, key: "0")], .command(.resetFontSize))
     }
 
     func test_selectTab_doesNotClaimCmdZero() {
         let map = assemble()
         XCTAssertEqual(map[Chord(command: true, key: "1")], .selectTab(1))
-        XCTAssertEqual(map[Chord(command: true, key: "0")], .resetFontSize)
+        XCTAssertEqual(map[Chord(command: true, key: "0")], .command(.resetFontSize))
     }
 
     func test_workspaceChords_areTheTabChordsPlusControl() {
         let map = assemble()
-        for n in 1...9 { XCTAssertEqual(map[Chord(command: true, control: true, key: "\(n)")], .selectWorkspace(n)) }
-        XCTAssertEqual(map[Chord(command: true, control: true, key: "[")], .prevWorkspace)
-        XCTAssertEqual(map[Chord(command: true, control: true, key: "]")], .nextWorkspace)
-        XCTAssertEqual(map[Chord(command: true, control: true, key: "w")], .closeWorkspace)
-        XCTAssertEqual(map[Chord(command: true, shift: true, key: "[")], .prevTab)
-        XCTAssertEqual(map[Chord(command: true, option: true, key: "←")], .navLeft)
+        for n in UInt8(1)...9 {
+            XCTAssertEqual(map[Chord(command: true, control: true, key: "\(n)")], .selectWorkspace(n))
+        }
+        XCTAssertEqual(map[Chord(command: true, control: true, key: "[")], .command(.prevWorkspace))
+        XCTAssertEqual(map[Chord(command: true, control: true, key: "]")], .command(.nextWorkspace))
+        XCTAssertEqual(map[Chord(command: true, control: true, key: "w")], .command(.closeWorkspace))
+        XCTAssertEqual(map[Chord(command: true, shift: true, key: "[")], .command(.prevTab))
+        XCTAssertEqual(map[Chord(command: true, option: true, key: "←")], .command(.navLeft))
     }
 
     func test_tabCloseChord_takesOption() {
         let map = assemble()
-        XCTAssertEqual(map[Chord(command: true, option: true, key: "w")], .closeTab)
+        XCTAssertEqual(map[Chord(command: true, option: true, key: "w")], .command(.closeTab))
     }
 
     func test_machineCycleChords_takeOptionBrackets() {
         let map = assemble()
-        XCTAssertEqual(map[Chord(command: true, option: true, key: "[")], .prevMachine)
-        XCTAssertEqual(map[Chord(command: true, option: true, key: "]")], .nextMachine)
+        XCTAssertEqual(map[Chord(command: true, option: true, key: "[")], .command(.prevMachine))
+        XCTAssertEqual(map[Chord(command: true, option: true, key: "]")], .command(.nextMachine))
     }
 
     func test_rebindingIncrease_freesBothDefaultChords() {
-        let map = assemble(keybinds: [.bind(Chord(command: true, option: true, key: "="), .increaseFontSize)])
-        XCTAssertEqual(map[Chord(command: true, option: true, key: "=")], .increaseFontSize)
+        let map = assemble(keybinds: [.bind(Chord(command: true, option: true, key: "="), .command(.increaseFontSize))])
+        XCTAssertEqual(map[Chord(command: true, option: true, key: "=")], .command(.increaseFontSize))
         XCTAssertNil(map[Chord(command: true, key: "=")])
         XCTAssertNil(map[Chord(command: true, shift: true, key: "=")])
     }
 
     func test_theShiftedSymbolDefault_holdsOneEntryNotTwo() {
         let map = assemble()
-        XCTAssertEqual(map[Chord(command: true, shift: true, key: "+")], .increaseFontSize)
-        XCTAssertEqual(map.filter { $0.value == .increaseFontSize }.count, 2)
+        XCTAssertEqual(map[Chord(command: true, shift: true, key: "+")], .command(.increaseFontSize))
+        XCTAssertEqual(map.filter { $0.value == .command(.increaseFontSize) }.count, 2)
     }
 
     func test_floatChord_overridesBuiltin() {
         let map = assemble(floats: [float(id: "x", key: "cmd+f")])
-        XCTAssertEqual(map[Chord(command: true, key: "f")], .toggleToolFloat("x"))
+        XCTAssertEqual(map[Chord(command: true, key: "f")], .toggleFloat("x"))
     }
 
     func test_userKeybind_overridesFloatChord() {
         let map = assemble(
             floats: [float(id: "x", key: "cmd+shift+l")],
-            keybinds: [.bind(Chord(command: true, shift: true, key: "l"), .toggleZoom)])
-        XCTAssertEqual(map[Chord(command: true, shift: true, key: "l")], .toggleZoom)
+            keybinds: [.bind(Chord(command: true, shift: true, key: "l"), .command(.toggleFocusMode))])
+        XCTAssertEqual(map[Chord(command: true, shift: true, key: "l")], .command(.toggleFocusMode))
     }
 
     func test_rebind_freesActionsDefaultChord() {
-        let map = assemble(keybinds: [.bind(Chord(command: true, key: "y"), .newTab)])
-        XCTAssertEqual(map[Chord(command: true, key: "y")], .newTab)
+        let map = assemble(keybinds: [.bind(Chord(command: true, key: "y"), .command(.newTab))])
+        XCTAssertEqual(map[Chord(command: true, key: "y")], .command(.newTab))
         XCTAssertNil(map[Chord(command: true, key: "t")])
     }
 
     func test_rebindingShiftedSymbol_landsOnOneCanonicalChord() {
         let map = assemble(keybinds: [KeybindParser.parse("split_vertical=cmd+shift+-")!])
-        XCTAssertEqual(map[Chord(command: true, shift: true, key: "-")], .splitVertical)
-        XCTAssertEqual(map[Chord(command: true, shift: true, key: "_")], .splitVertical)
-        XCTAssertEqual(map.filter { $0.value == .splitVertical }.count, 1)
+        XCTAssertEqual(map[Chord(command: true, shift: true, key: "-")], .command(.splitVertical))
+        XCTAssertEqual(map[Chord(command: true, shift: true, key: "_")], .command(.splitVertical))
+        XCTAssertEqual(map.filter { $0.value == .command(.splitVertical) }.count, 1)
     }
 
     func test_lastKeybindWins() {
         let chord = Chord(command: true, key: "f")
-        let map = assemble(keybinds: [.bind(chord, .toggleBottomDrawer), .bind(chord, .toggleRightDrawer)])
-        XCTAssertEqual(map[chord], .toggleRightDrawer)
+        let map = assemble(keybinds: [
+            .bind(chord, .command(.toggleBottomDrawer)), .bind(chord, .command(.toggleRightDrawer)),
+        ])
+        XCTAssertEqual(map[chord], .command(.toggleRightDrawer))
     }
 
     func test_toggleFloatKeybind_forUnknownID_isDropped() {
-        let map = assemble(keybinds: [.bind(Chord(command: true, key: "y"), .toggleToolFloat("ghost"))])
+        let map = assemble(keybinds: [.bind(Chord(command: true, key: "y"), .toggleFloat("ghost"))])
         XCTAssertNil(map[Chord(command: true, key: "y")])
     }
 
     func test_scratchShipsOnCmdSemicolon() {
-        XCTAssertEqual(assemble()[Chord(command: true, key: ";")], .toggleToolFloat("scratch"))
+        XCTAssertEqual(assemble()[Chord(command: true, key: ";")], .toggleFloat("scratch"))
     }
 
     func test_scratchKeybind_isNotDroppedWithNoConfiguredFloats() {
         let map = assemble(
-            floats: [], keybinds: [.bind(Chord(command: true, key: "y"), .toggleToolFloat("scratch"))])
+            floats: [], keybinds: [.bind(Chord(command: true, key: "y"), .toggleFloat("scratch"))])
 
-        XCTAssertEqual(map[Chord(command: true, key: "y")], .toggleToolFloat("scratch"))
+        XCTAssertEqual(map[Chord(command: true, key: "y")], .toggleFloat("scratch"))
         XCTAssertNil(map[Chord(command: true, key: ";")], "a rebind moves it, leaving the default free")
     }
 
     func test_unbindingScratch_isHonored() {
         let assembled = KeymapAssembler.assemble(
-            floats: [], keybinds: [.unbind(.toggleToolFloat("scratch"))])
+            floats: [], keybinds: [.unbind(.toggleFloat("scratch"))])
 
         XCTAssertNil(assembled.map[Chord(command: true, key: ";")])
-        XCTAssertEqual(assembled.unbound, [.toggleToolFloat("scratch")])
+        XCTAssertEqual(assembled.unbound, [.toggleFloat("scratch")])
         XCTAssertEqual(assembled.diagnostics, [], "a config written on purpose says nothing")
     }
 
@@ -226,81 +231,81 @@ final class KeymapAssemblyTests: XCTestCase {
         let assembled = KeymapAssembler.assemble(
             floats: [float(id: "x", key: "cmd+;")], keybinds: [])
 
-        XCTAssertEqual(assembled.map[Chord(command: true, key: ";")], .toggleToolFloat("x"))
+        XCTAssertEqual(assembled.map[Chord(command: true, key: ";")], .toggleFloat("x"))
         XCTAssertEqual(assembled.diagnostics.count, 1)
-        XCTAssertEqual(assembled.diagnostics.first?.scope, .keybind(.toggleToolFloat("scratch")))
+        XCTAssertEqual(assembled.diagnostics.first?.scope, .keybind(.toggleFloat("scratch")))
     }
 
     func test_scratchConflict_isAcceptableAndRevertable() {
         let taken = KeybindConflict(
-            loser: .toggleToolFloat("scratch"), chord: Chord(command: true, key: ";"),
-            winner: .newTab)
+            loser: .toggleFloat("scratch"), chord: Chord(command: true, key: ";"),
+            winner: .command(.newTab))
         XCTAssertTrue(taken.isAcceptable)
 
         let holding = KeybindConflict(
-            loser: .newTab, chord: Chord(command: true, key: "t"),
-            winner: .toggleToolFloat("scratch"))
+            loser: .command(.newTab), chord: Chord(command: true, key: "t"),
+            winner: .toggleFloat("scratch"))
         XCTAssertTrue(holding.isRevertable)
     }
 
     func test_unbindLine_leavesTheActionChordless_andSaysNothing() {
         let assembled = KeymapAssembler.assemble(
-            floats: [float(id: "x", key: "cmd+j")], keybinds: [.unbind(.scrollToSelection)])
+            floats: [float(id: "x", key: "cmd+j")], keybinds: [.unbind(.command(.scrollToSelection))])
 
-        XCTAssertEqual(assembled.map[Chord(command: true, key: "j")], .toggleToolFloat("x"))
-        XCTAssertFalse(assembled.map.values.contains(.scrollToSelection))
+        XCTAssertEqual(assembled.map[Chord(command: true, key: "j")], .toggleFloat("x"))
+        XCTAssertFalse(assembled.map.values.contains(.command(.scrollToSelection)))
         XCTAssertEqual(assembled.diagnostics, [], "an unbind the user asked for is not a problem")
-        XCTAssertEqual(assembled.unbound, [.scrollToSelection])
+        XCTAssertEqual(assembled.unbound, [.command(.scrollToSelection)])
     }
 
     func test_theSameCollisionWithoutTheLine_stillRecordsTheFact() {
         let assembled = KeymapAssembler.assemble(floats: [float(id: "x", key: "cmd+j")], keybinds: [])
 
-        XCTAssertEqual(assembled.diagnostics.map(\.scope), [.keybind(.scrollToSelection)])
+        XCTAssertEqual(assembled.diagnostics.map(\.scope), [.keybind(.command(.scrollToSelection))])
         XCTAssertEqual(assembled.unbound, [], "a displacement is not an intentional unbind")
     }
 
     func test_displacementLeavingNothing_isNotReportedAsUnbound() {
         let assembled = KeymapAssembler.assemble(floats: [float(id: "x", key: "cmd+t")], keybinds: [])
 
-        XCTAssertFalse(assembled.map.values.contains(.newTab))
+        XCTAssertFalse(assembled.map.values.contains(.command(.newTab)))
         XCTAssertEqual(assembled.unbound, [])
     }
 
     func test_unbindPlusABind_bindsAndIsNotUnbound() {
         let assembled = KeymapAssembler.assemble(
             floats: [],
-            keybinds: [.unbind(.findNext), .bind(Chord(command: true, key: "9"), .findNext)])
+            keybinds: [.unbind(.command(.searchNext)), .bind(Chord(command: true, key: "9"), .command(.searchNext))])
 
-        XCTAssertEqual(assembled.map[Chord(command: true, key: "9")], .findNext)
+        XCTAssertEqual(assembled.map[Chord(command: true, key: "9")], .command(.searchNext))
         XCTAssertEqual(assembled.unbound, [])
     }
 
     func test_unbindingAFloat_isRefused() {
         let live = KeymapAssembler.assemble(
-            floats: [float(id: "x", key: "cmd+shift+j")], keybinds: [.unbind(.toggleToolFloat("x"))])
-        XCTAssertEqual(live.map[Chord(command: true, shift: true, key: "j")], .toggleToolFloat("x"))
+            floats: [float(id: "x", key: "cmd+shift+j")], keybinds: [.unbind(.toggleFloat("x"))])
+        XCTAssertEqual(live.map[Chord(command: true, shift: true, key: "j")], .toggleFloat("x"))
         XCTAssertEqual(live.unbound, [])
 
-        let ghost = KeymapAssembler.assemble(floats: [], keybinds: [.unbind(.toggleToolFloat("ghost"))])
+        let ghost = KeymapAssembler.assemble(floats: [], keybinds: [.unbind(.toggleFloat("ghost"))])
         XCTAssertEqual(ghost.unbound, [], "a float action must never reach the set the writer emits")
     }
 
     func test_unbindOnItsOwn_dropsOnlyThatActionsDefaults() {
-        let assembled = KeymapAssembler.assemble(floats: [], keybinds: [.unbind(.increaseFontSize)])
+        let assembled = KeymapAssembler.assemble(floats: [], keybinds: [.unbind(.command(.increaseFontSize))])
 
         XCTAssertNil(assembled.map[Chord(command: true, key: "=")])
         XCTAssertNil(assembled.map[Chord(command: true, shift: true, key: "=")], "both defaults go")
-        XCTAssertEqual(assembled.map[Chord(command: true, key: "-")], .decreaseFontSize)
+        XCTAssertEqual(assembled.map[Chord(command: true, key: "-")], .command(.decreaseFontSize))
         XCTAssertEqual(assembled.diagnostics, [])
     }
 
     func test_floatStealingActionsOnlyChord_reportsDiagnostic() {
         let assembled = KeymapAssembler.assemble(floats: [float(id: "x", key: "cmd+t")], keybinds: [])
-        XCTAssertEqual(assembled.map[Chord(command: true, key: "t")], .toggleToolFloat("x"))
-        XCTAssertFalse(assembled.map.values.contains(.newTab))
+        XCTAssertEqual(assembled.map[Chord(command: true, key: "t")], .toggleFloat("x"))
+        XCTAssertFalse(assembled.map.values.contains(.command(.newTab)))
         XCTAssertEqual(assembled.diagnostics.count, 1)
-        XCTAssertEqual(assembled.diagnostics.first?.scope, .keybind(.newTab))
+        XCTAssertEqual(assembled.diagnostics.first?.scope, .keybind(.command(.newTab)))
         XCTAssertTrue(
             assembled.diagnostics.first!.message.contains("toggle_float:x"), assembled.diagnostics.first!.message)
         XCTAssertTrue(assembled.diagnostics.first!.message.contains("⌘T"), assembled.diagnostics.first!.message)
@@ -309,7 +314,7 @@ final class KeymapAssemblyTests: XCTestCase {
     func test_userKeybindStealingAnotherActionsChord_reportsDiagnostic() {
         let assembled = KeymapAssembler.assemble(
             floats: [], keybinds: [KeybindParser.parse("toggle_zoom=cmd+d")!])
-        XCTAssertEqual(assembled.diagnostics.map(\.scope), [.keybind(.splitVertical)])
+        XCTAssertEqual(assembled.diagnostics.map(\.scope), [.keybind(.command(.splitVertical))])
     }
 
     func test_diagnostic_namesTheActionThatActuallyHoldsTheChord() {
@@ -319,8 +324,8 @@ final class KeymapAssemblyTests: XCTestCase {
                 KeybindParser.parse("toggle_zoom=cmd+d")!,
                 KeybindParser.parse("new_window=cmd+d")!,
             ])
-        XCTAssertEqual(assembled.map[Chord(command: true, key: "d")], .newWindow)
-        let message = assembled.diagnostics.first { $0.scope == .keybind(.splitVertical) }?.message
+        XCTAssertEqual(assembled.map[Chord(command: true, key: "d")], .command(.newWindow))
+        let message = assembled.diagnostics.first { $0.scope == .keybind(.command(.splitVertical)) }?.message
         XCTAssertEqual(message, "⌘D goes to new_window.")
     }
 
@@ -334,7 +339,7 @@ final class KeymapAssemblyTests: XCTestCase {
                 KeybindParser.parse("split_vertical=cmd+shift+u")!,
                 KeybindParser.parse("toggle_zoom=cmd+d")!,
             ])
-        XCTAssertEqual(assembled.map[Chord(command: true, shift: true, key: "u")], .splitVertical)
+        XCTAssertEqual(assembled.map[Chord(command: true, shift: true, key: "u")], .command(.splitVertical))
         XCTAssertEqual(assembled.diagnostics, [])
     }
 
@@ -353,12 +358,12 @@ final class KeymapAssemblyTests: XCTestCase {
         let assembled = KeymapAssembler.assemble(floats: [], keybinds: [user], canType: usLayout)
 
         XCTAssertEqual(
-            assembled.map[Chord(command: true, key: "d")], .splitVertical,
+            assembled.map[Chord(command: true, key: "d")], .command(.splitVertical),
             "an unusable line must not cost the action its default")
         XCTAssertNil(assembled.map[Chord(command: true, key: "|")], "and the dead chord isn't bound")
         XCTAssertEqual(assembled.diagnostics.count, 1)
         let diagnostic = assembled.diagnostics[0]
-        XCTAssertEqual(diagnostic.scope, .keybind(.splitVertical))
+        XCTAssertEqual(diagnostic.scope, .keybind(.command(.splitVertical)))
         XCTAssertTrue(diagnostic.headline.contains("Unusable"), diagnostic.headline)
         XCTAssertTrue(diagnostic.message.contains("split_vertical=cmd+|"), diagnostic.message)
     }
@@ -368,14 +373,14 @@ final class KeymapAssemblyTests: XCTestCase {
         let azerty: @MainActor (Chord) -> Bool = { _ in true }
         let assembled = KeymapAssembler.assemble(floats: [], keybinds: [user], canType: azerty)
 
-        XCTAssertEqual(assembled.map[Chord(command: true, key: "_")], .splitVertical)
+        XCTAssertEqual(assembled.map[Chord(command: true, key: "_")], .command(.splitVertical))
         XCTAssertEqual(assembled.diagnostics, [])
     }
 
     func test_typeableBinds_areUnaffectedByTheCheck() {
         let assembled = KeymapAssembler.assemble(
             floats: [], keybinds: [KeybindParser.parse("new_tab=cmd+shift+opt+_")!], canType: usLayout)
-        XCTAssertEqual(assembled.map[Chord(command: true, shift: true, option: true, key: "-")], .newTab)
+        XCTAssertEqual(assembled.map[Chord(command: true, shift: true, option: true, key: "-")], .command(.newTab))
         XCTAssertEqual(assembled.diagnostics, [])
     }
 }

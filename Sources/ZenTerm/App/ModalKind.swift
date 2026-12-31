@@ -1,16 +1,17 @@
 import Foundation
+import ZenTermCore
 
 enum ModalKind {
     case repoPicker, commandPalette, agentPicker, movePane, moveTab, workspaceForm, settings, toolFloatForm
     case worktreeForm, machineForm, updateDialog
 
-    var selfToggle: ReservedChord? {
+    var selfToggle: KeyAction? {
         switch self {
-        case .repoPicker: return .toggleRepoPicker
-        case .commandPalette: return .toggleCommandPalette
-        case .agentPicker: return .toggleAgentPicker
-        case .movePane: return .movePaneTo
-        case .moveTab: return .moveTabTo
+        case .repoPicker: return .command(.toggleWorkspacePicker)
+        case .commandPalette: return .command(.toggleCommandPalette)
+        case .agentPicker: return .command(.toggleAgentPicker)
+        case .movePane: return .command(.movePaneTo)
+        case .moveTab: return .command(.moveTabTo)
         case .settings: return nil
         case .workspaceForm, .toolFloatForm, .worktreeForm, .machineForm, .updateDialog:
             return nil
@@ -18,16 +19,14 @@ enum ModalKind {
     }
 
     // Over the agent picker it would end an agent the person has only selected.
-    func ignoresFromZen(_ action: ReservedChord) -> Bool {
-        self == .agentPicker && action == .closePane
+    func ignoresFromZen(_ action: KeyAction) -> Bool {
+        self == .agentPicker && action == .command(.closePane)
     }
 
-    func canReplace(with chord: ReservedChord) -> Bool {
+    func canReplace(with chord: KeyAction) -> Bool {
         switch chord {
-        case .toggleRepoPicker, .toggleCommandPalette, .toggleAgentPicker, .movePaneTo, .moveTabTo, .openSettings,
-            .toggleToolFloat, .reportIssue, .newTool:
-            return !isForm
-        default: return false
+        case .toggleFloat, .command(.openSettings), .command(.reportIssue), .command(.newToolFloat): return !isForm
+        default: return chord.opensPalette && !isForm
         }
     }
 

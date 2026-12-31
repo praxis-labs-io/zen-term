@@ -65,7 +65,6 @@
 {"file":"Tests/IntegrationTests/Server/TerminalServerRelaunchLogTests.swift","text":"            (server.linkForTesting(of: surface)?.attemptsForTesting ?? 0) > 0","character":50},
 {"file":"Tests/IntegrationTests/WindowWiring/CloseCommandTests.swift","text":"        GeneralConfig.setCurrentForTesting(.builtIn)","character":23},
 {"file":"Tests/IntegrationTests/WindowWiring/CloseCommandTests.swift","text":"        GeneralConfig.setCurrentForTesting(originalConfig)","character":23},
-{"file":"Tests/IntegrationTests/WindowWiring/CloseCommandTests.swift","text":"        c.newTabForTesting()","character":11},
 {"file":"Tests/IntegrationTests/WindowWiring/ControlActionTests.swift","text":"        GeneralConfig.setCurrentForTesting(.builtIn)","character":23},
 {"file":"Tests/IntegrationTests/WindowWiring/ControlActionTests.swift","text":"        GeneralConfig.setCurrentForTesting(originalConfig)","character":23},
 {"file":"Tests/IntegrationTests/WindowWiring/ControlActionTests.swift","text":"        delegate.addWindowForTesting()","character":18},

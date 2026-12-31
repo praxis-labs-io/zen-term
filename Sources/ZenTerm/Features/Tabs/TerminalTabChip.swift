@@ -25,7 +25,7 @@ final class TerminalTabChip: TabChip {
     override var showsClose: Bool { super.showsClose && !isRenaming }
     private lazy var tooltip = TooltipHost(label: "") { [weak self] in
         guard let self, self.tabIndex <= 9 else { return nil }
-        return CommandCatalog.spec(for: .selectTab(self.tabIndex)).shortcut
+        return CommandCatalog.spec(for: .selectTab(UInt8(self.tabIndex))).shortcut
     }
 
     var tooltipLabelForTesting: String? { directoryLabel }

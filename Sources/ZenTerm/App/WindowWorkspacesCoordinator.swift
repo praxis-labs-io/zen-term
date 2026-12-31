@@ -7,6 +7,8 @@ import TabKit
 import TerminalKit
 import WorktreeKit
 
+import enum ZenTermCore.CommandId
+
 @MainActor
 final class WindowWorkspacesCoordinator {
     unowned let owner: WindowController
@@ -286,7 +288,7 @@ final class WindowWorkspacesCoordinator {
     }
 
     // While Scratch shows, its pane is the focused one.
-    func moveFocusedPane(_ command: ReservedChord) {
+    func moveFocusedPane(_ command: CommandId) {
         let workspace = owner.activeWorkspace
         guard !owner.offline.refuses(workspace, .move), let id = workspace.activeID,
             let tab = workspace.activeController
@@ -294,7 +296,8 @@ final class WindowWorkspacesCoordinator {
         let inScratch = owner.floats.showsScratch(in: id) ? owner.floats.scratch(in: id)?.token : nil
         guard let pane = inScratch ?? tab.focusedPaneToken else { return }
         switch command {
-        case .movePaneToDrawer(let edge): movePaneByHand(pane, to: .drawer(edge, of: nil))
+        case .movePaneToBottomDrawer: movePaneByHand(pane, to: .drawer(.bottom, of: nil))
+        case .movePaneToRightDrawer: movePaneByHand(pane, to: .drawer(.right, of: nil))
         case .movePaneToScratch: movePaneByHand(pane, to: .scratch(of: nil))
         case .movePaneToLayout: movePaneByHand(pane, to: .tab(id))
         case .movePaneToFloat: movePaneByHand(pane, to: .float(over: nil))

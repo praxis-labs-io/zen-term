@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class ShortcutCapture {
     enum Verdict: Equatable {
@@ -6,8 +7,8 @@ final class ShortcutCapture {
         case cancel
         case clear
         case refuse(String)
-        case conflict(Chord, ReservedChord)
-        case take(Chord, ReservedChord)
+        case conflict(Chord, KeyAction)
+        case take(Chord, KeyAction)
         case accept(Chord)
     }
 
@@ -15,7 +16,7 @@ final class ShortcutCapture {
     static let requiredMessage = "A tool float needs a shortcut."
     static let unwritableMessage = "This key can't be a shortcut."
 
-    static func takenMessage(_ chord: Chord, by owner: ReservedChord) -> String {
+    static func takenMessage(_ chord: Chord, by owner: KeyAction) -> String {
         "\(chord.displayGlyph) is already bound to \(CommandCatalog.title(for: owner))."
     }
 
@@ -27,7 +28,7 @@ final class ShortcutCapture {
     private var listen: (() -> Void)?
     /// Every window shares one capturer, so a capture ends only listening it started.
     private var isListening = false
-    private var pendingConflict: (Chord, ReservedChord)?
+    private var pendingConflict: (Chord, KeyAction)?
 
     init(capturer: KeybindCapturing?) {
         self.capturer = capturer
@@ -37,8 +38,8 @@ final class ShortcutCapture {
 
     // Forward-delete always clears: `Chord` has no name for ⌦, so a recorded one could not reach the config.
     static func judge(
-        _ event: NSEvent, ownAction: ReservedChord?, keymap: [Chord: ReservedChord],
-        canRemove: Bool = true, canTake: Bool = true, pending: (Chord, ReservedChord)? = nil
+        _ event: NSEvent, ownAction: KeyAction?, keymap: [Chord: KeyAction],
+        canRemove: Bool = true, canTake: Bool = true, pending: (Chord, KeyAction)? = nil
     ) -> Verdict? {
         if event.type == .flagsChanged { return .preview(Chord.modifierGlyph(event.modifierFlags)) }
         switch KeyboardFocus.key(for: event) {
@@ -63,7 +64,7 @@ final class ShortcutCapture {
     private static let forwardDeleteKeyCode: UInt16 = 117
 
     static func refusal(
-        of chord: Chord, ownAction: ReservedChord?, keymap: [Chord: ReservedChord]
+        of chord: Chord, ownAction: KeyAction?, keymap: [Chord: KeyAction]
     ) -> String? {
         guard chord.command || chord.shift || chord.option || chord.control else {
             return "Add at least one modifier (⌘ ⇧ ⌥ ⌃)."
@@ -80,7 +81,7 @@ final class ShortcutCapture {
 
     func begin(
         over host: NSView?, near anchor: NSView, placement: ListPopover.Placement = .besideAnchor,
-        ownAction: ReservedChord?, canRemove: Bool = true, canTake: Bool = true,
+        ownAction: KeyAction?, canRemove: Bool = true, canTake: Bool = true,
         configure: (KeybindHintBubble) -> Void = { _ in }, onDismiss: @escaping () -> Void,
         onVerdict: @escaping (Verdict) -> Void
     ) {

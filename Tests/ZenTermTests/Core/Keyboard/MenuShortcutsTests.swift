@@ -98,7 +98,7 @@ final class MenuShortcutsTests: XCTestCase {
 
     func test_aUserBindOnAMenuChordIsDroppedAndReported() {
         let result = KeymapAssembler.assemble(
-            floats: [], keybinds: [.bind(Chord(command: true, key: "q"), .newTab)],
+            floats: [], keybinds: [.bind(Chord(command: true, key: "q"), .command(.newTab))],
             canType: { _ in true },
             protected: { [Chord(command: true, key: "q")] },
             menuOwner: { _ in "Quit ZenTerm" })
@@ -108,20 +108,20 @@ final class MenuShortcutsTests: XCTestCase {
             result.diagnostics,
             [
                 ConfigDiagnostic(
-                    scope: .keybind(.newTab),
+                    scope: .keybind(.command(.newTab)),
                     problem: .menuBind(Chord(command: true, key: "q"), menuItem: "Quit ZenTerm"))
             ])
     }
 
     func test_aRefusedBindLeavesTheActionsDefaultAlone() {
         let result = KeymapAssembler.assemble(
-            floats: [], keybinds: [.bind(Chord(command: true, key: "q"), .newTab)],
+            floats: [], keybinds: [.bind(Chord(command: true, key: "q"), .command(.newTab))],
             canType: { _ in true },
             protected: { [Chord(command: true, key: "q")] },
             menuOwner: { _ in "Quit ZenTerm" })
 
         XCTAssertEqual(
-            result.map[Chord(command: true, key: "t")], .newTab,
+            result.map[Chord(command: true, key: "t")], .command(.newTab),
             "new_tab keeps ⌘T; only the refused line is dropped")
     }
 
@@ -178,19 +178,19 @@ final class MenuShortcutsTests: XCTestCase {
             persist: .ephemeral, toggle: Chord(command: true, key: "q"))
 
         let result = KeymapAssembler.assemble(
-            floats: [float], keybinds: [.bind(Chord(command: true, option: true, key: "n"), .toggleToolFloat("notes"))],
+            floats: [float], keybinds: [.bind(Chord(command: true, option: true, key: "n"), .toggleFloat("notes"))],
             canType: { _ in true },
             protected: { [Chord(command: true, key: "q")] },
             menuOwner: { _ in "Quit ZenTerm" })
 
         XCTAssertEqual(
-            result.map[Chord(command: true, option: true, key: "n")], .toggleToolFloat("notes"),
+            result.map[Chord(command: true, option: true, key: "n")], .toggleFloat("notes"),
             "a keybind naming the float still resolves, so the float is still configured")
     }
 
     func test_aRefusedBindWithNoNamedOwnerStillReadsAsASentence() {
         let result = KeymapAssembler.assemble(
-            floats: [], keybinds: [.bind(Chord(command: true, key: "q"), .newTab)],
+            floats: [], keybinds: [.bind(Chord(command: true, key: "q"), .command(.newTab))],
             canType: { _ in true },
             protected: { [Chord(command: true, key: "q")] },
             menuOwner: { _ in nil })
@@ -202,12 +202,12 @@ final class MenuShortcutsTests: XCTestCase {
 
     func test_aBindOnAFreeChordIsUnaffected() {
         let result = KeymapAssembler.assemble(
-            floats: [], keybinds: [.bind(Chord(command: true, option: true, key: "n"), .newTab)],
+            floats: [], keybinds: [.bind(Chord(command: true, option: true, key: "n"), .command(.newTab))],
             canType: { _ in true },
             protected: { [Chord(command: true, key: "q")] },
             menuOwner: { _ in nil })
 
-        XCTAssertEqual(result.map[Chord(command: true, option: true, key: "n")], .newTab)
+        XCTAssertEqual(result.map[Chord(command: true, option: true, key: "n")], .command(.newTab))
         XCTAssertEqual(result.diagnostics, [])
     }
 }

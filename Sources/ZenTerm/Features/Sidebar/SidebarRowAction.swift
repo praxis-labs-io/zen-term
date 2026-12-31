@@ -17,9 +17,9 @@ enum SidebarRowAction {
     // Rename and Close run on the active workspace from the keyboard, so only its menu names their shortcuts.
     func shortcut(isActive: Bool) -> RowMenu.Item.Shortcut? {
         switch self {
-        case .newWorktree: .command(.createWorktree)
-        case .rename where isActive: .command(.renameWorkspace)
-        case .close where isActive: .command(.closeWorkspace)
+        case .newWorktree: .command(.command(.createWorktree))
+        case .rename where isActive: .command(.command(.renameWorkspace))
+        case .close where isActive: .command(.command(.closeWorkspace))
         case .rename, .close, .edit, .showInFinder, .copyPath, .removeWorktree: nil
         }
     }

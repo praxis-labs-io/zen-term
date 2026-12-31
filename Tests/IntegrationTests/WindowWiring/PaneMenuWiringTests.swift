@@ -31,7 +31,7 @@ final class PaneMenuWiringTests: WindowTestCase {
         controller.mountAndStart()
         let keys = KeyInterceptor()
         keys.setKeymap(KeymapDefaults.map)
-        keys.onReservedChord = { controller.handle($0) }
+        keys.onKeyAction = { controller.handle($0) }
         func type(_ key: TypedKey) throws {
             XCTAssertNil(keys.route(try key.event(in: controller.window)))
         }
@@ -39,7 +39,7 @@ final class PaneMenuWiringTests: WindowTestCase {
 
         let clicked = try XCTUnwrap(focused() as? RecordingSurface)
         let header = try XCTUnwrap(controller.modeTarget?.host.header)
-        controller.handle(.splitVertical)
+        controller.handle(.command(.splitVertical))
         let other = try XCTUnwrap(focused() as? RecordingSurface)
         XCTAssertFalse(other === clicked)
 

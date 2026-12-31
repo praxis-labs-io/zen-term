@@ -187,7 +187,7 @@ final class ControlPaneTests: WindowTestCase {
         XCTAssertEqual(
             try error(send(.paneMove, ControlArgs(pane: .token(second), toward: .right))).code, .refused)
 
-        c.handle(.rearrangePanes(.moveLeft))
+        c.handle(.command(.movePaneLeft))
         XCTAssertEqual(panes(c).map(\.token), [second, first])
     }
 
@@ -197,7 +197,7 @@ final class ControlPaneTests: WindowTestCase {
         let caller = try token(of: first)
         let second = try split(c, caller)
         first.selectionText = "needle"
-        c.handle(.searchSelection)
+        c.handle(.command(.searchSelection))
         func editor() -> NSTextView? {
             guard let editor = c.window.firstResponder as? NSTextView,
                 editor.delegate as? NSTextField is FocusReportingField
@@ -219,7 +219,7 @@ final class ControlPaneTests: WindowTestCase {
     func test_aCloseWithNoTarget_closesTheCallersTabOrWorkspace_andNothingOutsideAPane() throws {
         let c = makeWindow()
         let callers = ControlCaller(pane: try token(of: XCTUnwrap(spawned.first)))
-        c.handle(.newTab)
+        c.handle(.command(.newTab))
         let front = try XCTUnwrap(panes(c).first?.token)
         XCTAssertNotEqual(front, callers.pane, "the caller's tab must sit behind the one showing")
 

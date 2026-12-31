@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 protocol PaletteRowView: NSView {
     var isSelected: Bool { get set }
@@ -254,7 +255,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     // Declared on the class: the protocol extension's default would otherwise answer for a panel that overrides it.
-    func handle(_ chord: ReservedChord) -> Bool { false }
+    func handle(_ chord: KeyAction) -> Bool { false }
 
     func focusQuery() {
         window?.makeFirstResponder(searchField)

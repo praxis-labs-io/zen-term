@@ -10,8 +10,8 @@ struct SidebarHintTests {
     private func withSidebarToggle(on chord: Chord, _ body: () throws -> Void) rethrows {
         let saved = GeneralConfig.current
         var config = saved
-        var map = KeymapDefaults.map.filter { $0.value != .toggleSidebar }
-        map[chord] = .toggleSidebar
+        var map = KeymapDefaults.map.filter { $0.value != .command(.toggleSidebar) }
+        map[chord] = .command(.toggleSidebar)
         config.keymap = map
         GeneralConfig.setCurrentForTesting(config)
         try body()

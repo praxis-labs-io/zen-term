@@ -370,7 +370,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     private func wireKeys() {
-        keys.onReservedChord = { [weak self] chord in self?.route(chord, in: self?.keyTarget()) }
+        keys.onKeyAction = { [weak self] chord in self?.route(chord, in: self?.keyTarget()) }
         keys.onKeyToFocus = { [weak self] event in
             let target = self?.keyTarget()
             let pasted = self?.clipboardPaste.controlV(event, at: NSApp.keyWindow?.firstResponder) { [weak target] in
@@ -395,21 +395,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         keys.setKeymap(GeneralConfig.current.keymap)
     }
 
-    private func route(_ chord: ReservedChord, in target: (any KeyTarget)?) {
+    private func route(_ chord: KeyAction, in target: (any KeyTarget)?) {
         target?.markUsed()
-        if windows.isEmpty, [.newWindow, .newWorkspace].contains(chord) { return reopenWindows() }
-        if case .newWindow = chord {
+        if windows.isEmpty, [.command(.newWindow), .command(.newWorkspace)].contains(chord) { return reopenWindows() }
+        if case .command(.newWindow) = chord {
             if let target, target.isModalOverlayOpen || target.isConfirmOpen { return }
             newWindow(
                 initialCWD: ShellLaunch.newSessionCWD(focused: target?.sessionCWD),
                 atLaunch: false)
             return
         }
-        if case .reloadConfig = chord {
+        if case .command(.reloadConfig) = chord {
             AppConfig.reload(force: true)
             return
         }
-        if case .checkForUpdates = chord {
+        if case .command(.checkForUpdates) = chord {
             guard let updateController else {
                 announce(UpdateController.inertNotice)
                 return
@@ -417,7 +417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             updateController.checkForUpdates()
             return
         }
-        if case .clearPageHistory = chord {
+        if case .command(.clearPageHistory) = chord {
             let history = PageHistory.shared
             history.clear()
             Task {
@@ -426,23 +426,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             return
         }
-        if case .keepAwake = chord, keepAwake.hold != nil { return }
+        if case .command(.keepAwake) = chord, keepAwake.hold != nil { return }
         if let start = Self.keepAwakeStart(for: chord) {
             if let refusal = keepAwake.start(start.until, keepsDisplayOn: start.display) {
                 announce(KeepAwakeToasts.refused(refusal))
             }
             return
         }
-        if case .turnOffKeepAwake = chord {
+        if case .command(.keepAwakeOff) = chord {
             keepAwake.turnOff()
             return
         }
         switch chord {
-        case .increaseFontSize, .decreaseFontSize, .resetFontSize:
+        case .command(.increaseFontSize), .command(.decreaseFontSize), .command(.resetFontSize):
             if let target, target.isModalOverlayOpen || target.isConfirmOpen { return }
             switch chord {
-            case .increaseFontSize: applyFontSize(showingOn: target) { SessionFontSize.step(by: 1) }
-            case .decreaseFontSize: applyFontSize(showingOn: target) { SessionFontSize.step(by: -1) }
+            case .command(.increaseFontSize): applyFontSize(showingOn: target) { SessionFontSize.step(by: 1) }
+            case .command(.decreaseFontSize): applyFontSize(showingOn: target) { SessionFontSize.step(by: -1) }
             default: applyFontSize(showingOn: target) { SessionFontSize.reset() }
             }
         default: target?.handle(chord)
@@ -450,13 +450,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     static func keepAwakeStart(
-        for chord: ReservedChord
+        for chord: KeyAction
     ) -> (until: KeepAwake.Until?, display: Bool?)? {
         switch chord {
-        case .keepAwake: return (.turnedOff, nil)
-        case .keepAwakeUntilAgentsFinish: return (.agentsFinish, nil)
-        case .keepAwakeForOneHour: return (.duration(60 * 60), nil)
-        case .keepAwakeWithDisplay: return (nil, true)
+        case .command(.keepAwake): return (.turnedOff, nil)
+        case .command(.keepAwakeUntilAgentsFinish): return (.agentsFinish, nil)
+        case .command(.keepAwakeForOneHour): return (.duration(60 * 60), nil)
+        case .command(.keepAwakeDisplay): return (nil, true)
         default: return nil
         }
     }
@@ -1034,7 +1034,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         keyController()?.exportDiagnostics()
     }
 
-    @objc func clearPageHistory(_ sender: Any?) { route(.clearPageHistory, in: keyTarget()) }
+    @objc func clearPageHistory(_ sender: Any?) { route(.command(.clearPageHistory), in: keyTarget()) }
 
     @objc func reportAnIssue(_ sender: Any?) {
         keyController()?.forms.openReportIssue()
@@ -1098,7 +1098,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .settings:
             guard let target = controlTarget() else { return }
             Self.bringForward(target)
-            if target.modal?.kind != .settings { target.handle(.openSettings) }
+            if target.modal?.kind != .settings { target.handle(.command(.openSettings)) }
         case .workspace(let token):
             guard let (wc, place) = window(holdingPane: token), let id = wc.workspaceID(of: place.tab) else { return }
             wc.activateWorkspace(id)

@@ -133,7 +133,7 @@ final class SidebarMachineViews: NSView {
         let index = buttons.count
         let shortcut: () -> String? = { [weak self] in
             guard index <= 9, self?.canSelect(index) == true else { return nil }
-            return CommandCatalog.spec(for: .selectMachine(index)).shortcut
+            return CommandCatalog.spec(for: .selectMachine(UInt8(index))).shortcut
         }
         let button = IconButton(
             symbol: symbol, size: size, accessibilityLabel: title, shortcut: shortcut,

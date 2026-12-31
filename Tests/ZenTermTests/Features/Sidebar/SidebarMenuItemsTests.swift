@@ -156,8 +156,11 @@ struct SidebarMenuItemsTests {
         }
 
         #expect(
-            shortcuts(alpha) == [.command(.createWorktree), .command(.renameWorkspace), .command(.closeWorkspace)])
-        #expect(shortcuts(beta) == [.command(.createWorktree)])
+            shortcuts(alpha) == [
+                .command(.command(.createWorktree)), .command(.command(.renameWorkspace)),
+                .command(.command(.closeWorkspace)),
+            ])
+        #expect(shortcuts(beta) == [.command(.command(.createWorktree))])
     }
 
     @Test func theCollapsedNamesMenu_isTheActiveWorkspaces() {
@@ -187,10 +190,11 @@ struct SidebarMenuItemsTests {
     }
 
     @Test func aMenuItemsKeycap_isItsShortcutFromTheKeymap() {
-        let close = RowMenu.Item(title: "Close Workspace", shortcut: .command(.closeWorkspace)) {}
+        let close = RowMenu.Item(title: "Close Workspace", shortcut: .command(.command(.closeWorkspace))) {}
         let rename = RowMenu.Item(title: "Rename Workspace", shortcut: nil) {}
 
-        #expect(RowMenu.content(close).trailing == .keycap(CommandCatalog.spec(for: .closeWorkspace).shortcut))
+        #expect(
+            RowMenu.content(close).trailing == .keycap(CommandCatalog.spec(for: .command(.closeWorkspace)).shortcut))
         #expect(RowMenu.content(rename).trailing == nil)
         #expect(
             RowMenu.content(RowMenu.Item(title: "Run", shortcut: .returnKey) {}).trailing == .keycap("⏎"),

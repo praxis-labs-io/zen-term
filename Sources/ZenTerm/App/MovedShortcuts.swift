@@ -1,20 +1,21 @@
 import AppKit
 import ServerKit
+import ZenTermCore
 
 // Offers a config from v2.1.0 or earlier the default shortcuts moved since.
 nonisolated enum MovedShortcuts {
-    private static let former: [(action: ReservedChord, chord: Chord)] = [
-        (.prevTab, Chord(command: true, key: "[")),
-        (.nextTab, Chord(command: true, key: "]")),
-        (.prevPane, Chord(command: true, shift: true, key: "[")),
-        (.nextPane, Chord(command: true, shift: true, key: "]")),
-        (.moveTabLeft, Chord(command: true, option: true, key: "[")),
-        (.moveTabRight, Chord(command: true, option: true, key: "]")),
-        (.newWorkspace, Chord(command: true, control: true, key: "t")),
-        (.newWindow, Chord(command: true, key: "n")),
-        (.fillScreen, Chord(command: true, key: "⏎")),
-        (.dismissToast, Chord(command: true, shift: true, key: "n")),
-        (.dismissAllToasts, Chord(command: true, shift: true, option: true, key: "n")),
+    private static let former: [(action: KeyAction, chord: Chord)] = [
+        (.command(.prevTab), Chord(command: true, key: "[")),
+        (.command(.nextTab), Chord(command: true, key: "]")),
+        (.command(.prevPane), Chord(command: true, shift: true, key: "[")),
+        (.command(.nextPane), Chord(command: true, shift: true, key: "]")),
+        (.command(.moveTabLeft), Chord(command: true, option: true, key: "[")),
+        (.command(.moveTabRight), Chord(command: true, option: true, key: "]")),
+        (.command(.newWorkspace), Chord(command: true, control: true, key: "t")),
+        (.command(.newWindow), Chord(command: true, key: "n")),
+        (.command(.fillScreen), Chord(command: true, key: "⏎")),
+        (.command(.dismissToast), Chord(command: true, shift: true, key: "n")),
+        (.command(.dismissAllToasts), Chord(command: true, shift: true, option: true, key: "n")),
     ]
 
     @MainActor
@@ -24,7 +25,7 @@ nonisolated enum MovedShortcuts {
 
     // A default that loses its chord is unbound, or each launch would report the conflict.
     static func linesKeepingFormer(in configText: String, typeable: Set<Chord>) -> [KeybindParser.Line] {
-        var named: Set<ReservedChord> = []
+        var named: Set<KeyAction> = []
         var claimed: Set<Chord> = []
         for line in configText.split(whereSeparator: \.isNewline) {
             guard let entry = ConfigText.entry(String(line)) else { continue }
@@ -51,7 +52,7 @@ nonisolated enum MovedShortcuts {
     }
 
     static func changes(
-        for configText: String, typeable: Set<Chord>, keymap: [Chord: ReservedChord]
+        for configText: String, typeable: Set<Chord>, keymap: [Chord: KeyAction]
     ) -> [ShortcutChange] {
         linesKeepingFormer(in: configText, typeable: typeable).map { line in
             switch line {

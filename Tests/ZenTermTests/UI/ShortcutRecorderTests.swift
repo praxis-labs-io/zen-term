@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -20,7 +21,7 @@ struct ShortcutRecorderTests {
         }
 
         init(
-            capturer: FakeKeybindCapturer = FakeKeybindCapturer(), action: ReservedChord = .newTab,
+            capturer: FakeKeybindCapturer = FakeKeybindCapturer(), action: KeyAction = .command(.newTab),
             namesDisplaced: Bool = false
         ) {
             self.capturer = capturer
@@ -28,11 +29,11 @@ struct ShortcutRecorderTests {
             begin(action: action, namesDisplaced: namesDisplaced)
         }
 
-        func begin(action: ReservedChord = .newTab, namesDisplaced: Bool = false) {
+        func begin(action: KeyAction = .command(.newTab), namesDisplaced: Bool = false) {
             recorder.begin(
                 over: host, near: anchor, action: action, namesDisplaced: namesDisplaced,
                 onSaved: { [weak self] _, displaced in
-                    self?.events.append(displaced.map { "saved, displacing \($0.owner)" } ?? "saved")
+                    self?.events.append(displaced.map { "saved, displacing \($0.owner.token())" } ?? "saved")
                 },
                 onFailedAfterClose: { [weak self] in self?.events.append("failed: \($0.message)") },
                 onClose: { [weak self] in self?.events.append("closed") })
@@ -79,30 +80,30 @@ struct ShortcutRecorderTests {
     }
 
     @Test func aTakenChord_waitsForReturn_thenTakesIt() throws {
-        let recording = Recording(action: .closePane)
+        let recording = Recording(action: .command(.closePane))
         try recording.press(Self.takenChordKey)
         #expect(recording.written.isEmpty)
         #expect(recording.recorder.bubble?.errorText == "New Tab will have no shortcut.")
 
         try recording.press(Self.returnKey)
-        #expect(recording.written == [.take(Chord(command: true, key: "t"), from: .newTab)])
-        recording.answer(.success(.init(chord: Chord(command: true, key: "t"), owner: .newTab)))
-        #expect(recording.events == ["saved, displacing newTab"])
+        #expect(recording.written == [.take(Chord(command: true, key: "t"), from: .command(.newTab))])
+        recording.answer(.success(.init(chord: Chord(command: true, key: "t"), owner: .command(.newTab))))
+        #expect(recording.events == ["saved, displacing new_tab"])
         recording.recorder.end()
     }
 
     @Test func releasingAModifier_keepsThePendingChordVisible() throws {
-        let recording = Recording(action: .closePane)
+        let recording = Recording(action: .command(.closePane))
         try recording.press(Self.takenChordKey)
         recording.capturer.feed(try TypedKey.commandUp.event())
         #expect(recording.recorder.bubble?.errorText == "New Tab will have no shortcut.")
         try recording.press(Self.returnKey)
-        #expect(recording.written == [.take(Chord(command: true, key: "t"), from: .newTab)])
+        #expect(recording.written == [.take(Chord(command: true, key: "t"), from: .command(.newTab))])
         recording.recorder.end()
     }
 
     @Test func aRefusedReplacement_dropsThePendingTake() throws {
-        let recording = Recording(action: .closePane)
+        let recording = Recording(action: .command(.closePane))
         try recording.press(Self.takenChordKey)
         try recording.press(.chord(" ", .option, keyCode: 49))
         #expect(recording.recorder.bubble?.errorText == "This key can't be a shortcut.")
@@ -112,7 +113,7 @@ struct ShortcutRecorderTests {
     }
 
     @Test func anotherChord_replacesAPendingTakenChord() throws {
-        let recording = Recording(action: .closePane)
+        let recording = Recording(action: .command(.closePane))
         try recording.press(Self.takenChordKey)
         try recording.press(Self.chordKey)
         #expect(recording.written == [.bind(Self.chord)])
@@ -121,7 +122,7 @@ struct ShortcutRecorderTests {
     }
 
     @Test func escape_cancelsAPendingTakenChord() throws {
-        let recording = Recording(action: .closePane)
+        let recording = Recording(action: .command(.closePane))
         try recording.press(Self.takenChordKey)
         try recording.press(.escape)
         #expect(recording.written.isEmpty)
@@ -129,7 +130,7 @@ struct ShortcutRecorderTests {
     }
 
     @Test func aFailedTake_showsItsReason_andListensAgain() throws {
-        let recording = Recording(action: .closePane)
+        let recording = Recording(action: .command(.closePane))
         try recording.press(Self.takenChordKey)
         try recording.press(Self.returnKey)
         recording.answer(.failure(Self.failure))
@@ -168,24 +169,24 @@ struct ShortcutRecorderTests {
         let recording = Recording()
         try make(.reset, in: recording)
         #expect(recording.recorder.bubble != nil, "it waits for the write")
-        recording.answer(.success(.init(chord: Self.chord, owner: .closePane)))
+        recording.answer(.success(.init(chord: Self.chord, owner: .command(.closePane))))
 
         #expect(recording.recorder.bubble == nil)
-        #expect(recording.events == ["closed", "saved, displacing closePane"])
+        #expect(recording.events == ["closed", "saved, displacing close_pane"])
     }
 
     @Test func aSavedReset_staysOpenToNameTheCommandThatLostItsShortcut_whenAsked() throws {
         let recording = Recording(namesDisplaced: true)
         try make(.reset, in: recording)
-        recording.answer(.success(.init(chord: Self.chord, owner: .closePane)))
+        recording.answer(.success(.init(chord: Self.chord, owner: .command(.closePane))))
 
         #expect(recording.recorder.bubble != nil)
         #expect(
-            ShortcutRecorder.displacementNote(.init(chord: Self.chord, owner: .closePane))
-                == "Took \(Self.chord.displayGlyph) from \(CommandCatalog.title(for: .closePane)).")
+            ShortcutRecorder.displacementNote(.init(chord: Self.chord, owner: .command(.closePane)))
+                == "Took \(Self.chord.displayGlyph) from \(CommandCatalog.title(for: .command(.closePane))).")
         #expect(!recording.capturer.isArmed)
         recording.recorder.end()
-        #expect(recording.events == ["saved, displacing closePane", "closed"])
+        #expect(recording.events == ["saved, displacing close_pane", "closed"])
     }
 
     @Test func aFailureAfterTheRecorderClosed_isReported_andNeverListensAgain() throws {
@@ -205,7 +206,7 @@ struct ShortcutRecorderTests {
         var failures: [String] = []
         var recorder: ShortcutRecorder? = ShortcutRecorder(capturer: capturer) { answer = $2 }
         recorder?.begin(
-            over: nil, near: NSView(), action: .newTab, onSaved: { _, _ in },
+            over: nil, near: NSView(), action: .command(.newTab), onSaved: { _, _ in },
             onFailedAfterClose: { failures.append($0.message) }, onClose: {})
         capturer.feed(try Self.chordKey.event())
         recorder?.end()
@@ -239,7 +240,7 @@ struct ShortcutRecorderTests {
         let recording = Recording()
         try recording.press(Self.chordKey)
 
-        recording.recorder.save(.clear, to: .newTab) { _ in }
+        recording.recorder.save(.clear, to: .command(.newTab)) { _ in }
         recording.recorder.bubble?.onResetToDefault?()
         #expect(recording.written == [.bind(Self.chord)])
 
