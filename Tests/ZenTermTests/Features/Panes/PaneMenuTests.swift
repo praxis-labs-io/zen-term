@@ -1,5 +1,6 @@
 import AppKit
 import PageKit
+import TerminalKit
 import Testing
 import ZenTermTestSupport
 
@@ -22,7 +23,7 @@ struct PaneMenuTests {
 
     @Test func aTiledPanesMenu() {
         let pane = header([.moveToFloat, .splitHorizontal, .splitVertical, .focusMode, .close])
-        let lead = [PaneMenu.copyPath(URL(fileURLWithPath: "/work"))]
+        let lead = [PaneMenu.copyPath(of: nil, openedIn: URL(fileURLWithPath: "/work"))]
         #expect(
             titles(PaneMenu.groups(of: pane, lead: lead, movePane: {})) == [
                 ["Copy Path"], ["Split Vertically", "Split Horizontally", "Focus Mode"], ["Move Pane To…"],
@@ -34,9 +35,22 @@ struct PaneMenuTests {
     func aDrawersMenuHasNoSplitAndHidesTheDrawerAboveClose(hide: PaneHeader.Control) {
         let drawer = header([hide, .focusMode, .close])
         #expect(
-            titles(PaneMenu.groups(of: drawer, lead: [PaneMenu.copyPath(nil)], movePane: {})) == [
+            titles(PaneMenu.groups(of: drawer, lead: [PaneMenu.copyPath(of: nil)], movePane: {})) == [
                 ["Focus Mode", "Move Pane To…"], ["Hide Drawer", "Close Pane"],
             ])
+    }
+
+    @Test func copyPathIsLeftOutBehindSSH() {
+        func offered(_ foreground: ForegroundProgram?) -> [String] {
+            let surface = RecordingSurface()
+            surface.currentDirectory = URL(fileURLWithPath: "/work")
+            surface.foreground = foreground
+            return PaneMenu.copyPath(of: surface, openedIn: URL(fileURLWithPath: "/opened")).map(\.title)
+        }
+        #expect(offered(.job("/usr/bin/ssh", "devbox")) == [])
+        #expect(offered(.job("nvim", "main.rs")) == ["Copy Path"])
+        #expect(offered(.shell) == ["Copy Path"])
+        #expect(offered(nil) == ["Copy Path"])
     }
 
     @Test func aPagesMenuLeadsWithWhatThePageOffers_andLeavesItsFileExtrasOut() {

@@ -339,6 +339,19 @@ fn a_running_program_is_named_and_a_prompt_is_not() {
 }
 
 #[test]
+fn only_ssh_in_front_is_ssh() {
+    let ssh = |name, words: &[&str], at_shell| is_ssh(&front(name, words, at_shell));
+    assert!(ssh("ssh", &["/usr/bin/ssh", "devbox"], false));
+    assert!(ssh("ssh", &[], false));
+    assert!(!ssh("ssh", &["ssh", "devbox"], true));
+    assert!(!ssh("zsh", &["-zsh"], true));
+    assert!(!ssh("", &[], false));
+    for other in ["nvim", "mosh", "autossh", "ssh-add", "sshd"] {
+        assert!(!ssh(other, &[other, "devbox"], false), "{other}");
+    }
+}
+
+#[test]
 fn a_pane_reads_its_agent_then_its_program_then_the_shell() {
     let program =
         |agent: Option<&str>, foreground| pane_program(agent.map(str::to_string), foreground);
