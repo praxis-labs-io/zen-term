@@ -90,8 +90,13 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
 
     override func mouseExited(with event: NSEvent) { pointerY = nil }
 
-    // Set before the screen changes, so the end of its lifetime leaves the cards moving.
-    func leave() { landing = BrandLanding() }
+    // False once Reduce Motion has stilled the cards, since no clock is left to land them.
+    func leave() -> Bool {
+        updatePlayback()
+        guard !playback.settled else { return false }
+        landing = BrandLanding()
+        return true
+    }
 
     func land(on landing: BrandLanding, lifetime: ShowcaseLifetime) {
         self.landing = landing

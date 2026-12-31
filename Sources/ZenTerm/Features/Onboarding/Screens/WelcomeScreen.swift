@@ -13,8 +13,7 @@ final class WelcomeScreen: OnboardingScreen {
     }
 
     func leave() -> ShowcaseBrandStage? {
-        guard !Motion.isReduceMotionEnabled() else { return nil }
-        stage?.leave()
+        guard let stage, stage.leave() else { return nil }
         return stage
     }
 }
