@@ -27,14 +27,13 @@ final class PageReloadScroll {
         if restoring === navigation { restoring = nil }
     }
 
-    // The page being left still shows here, and WebKit runs this script before it commits the reload.
-    func responded(in webView: WKWebView) {
+    // WebKit can commit the reload before the answer arrives, so the caller holds the response until this returns.
+    func responded(in webView: WKWebView) async {
         guard let reload = pending, reload.positions == nil else { return }
-        webView.callAsyncJavaScript(PageScrollScripts.reads, arguments: [:], in: nil, in: .defaultClient) {
-            [weak self] answer in
-            guard let self, self.pending?.url == reload.url, self.pending?.positions == nil else { return }
-            self.pending?.positions = (try? answer.get()) as? String
-        }
+        let answer = try? await webView.callAsyncJavaScript(
+            PageScrollScripts.reads, arguments: [:], in: nil, contentWorld: .defaultClient)
+        guard pending?.url == reload.url, pending?.positions == nil else { return }
+        pending?.positions = answer as? String
     }
 
     func committed(_ navigation: WKNavigation?, in webView: WKWebView) {
