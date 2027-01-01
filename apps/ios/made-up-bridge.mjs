@@ -215,8 +215,11 @@ function answer(address, key) {
   screens[address] = box("⏺ Answered");
   work(address, "⏺ Going on");
 }
+// One with a picture stays in the queue. Its upload takes as long as the Mac is busy, so no clock here can be right for it.
+const hasPicture = (text) => text.startsWith("[Image #");
 function takeIn(address, text) {
   tell(address, { type: "queue-operation", operation: "enqueue", content: text, timestamp: `${Date.now()}` });
+  if (hasPicture(text)) return;
   setTimeout(() => {
     if (!queueIn(transcripts[address] ?? []).waiting.some(({ content }) => content === text)) return;
     tell(address, { type: "queue-operation", operation: "remove", content: text }, mine(text));
@@ -254,7 +257,7 @@ const server = {
     if (text === REFUSED_LATE) await pause(3_000);
     if (address === "t6" || text === REFUSED_LATE) throw serverError("exited", "This agent has ended.");
     const isHeld = Boolean(claudeInput(screens[address]));
-    await pause(isHeld ? 500 : 3_000);
+    if (!hasPicture(text)) await pause(isHeld ? 500 : 3_000);
     if (isHeld) setTimeout(() => takeIn(address, text), 4_000);
     else takeIn(address, text);
     if (text === LOSE_THE_MAC) setTimeout(loseTheMac, 500);
