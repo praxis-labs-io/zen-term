@@ -292,8 +292,8 @@ const oldProof = proof({ host: `localhost:${port}`, "zenterm-challenge": newRun(
 // Another program on the bridge's port. It keeps what it hears, and answers as if it let the app in, or with an old proof.
 const heard = [];
 function stranger(request, response) {
-  if (request.url === "/heard") return response.end(JSON.stringify(heard));
-  if (request.url === "/registrations") return response.end(`${registrations}`);
+  const told = { "/heard": heard, "/registrations": registrations }[request.url];
+  if (told !== undefined) return response.writeHead(200, { "content-type": "application/json", "x-content-type-options": "nosniff" }).end(JSON.stringify(told));
   heard.push({ url: request.url, headers: request.headers });
   const [status, headers] = [[401], [200], [200, oldProof]][heard.length % 3];
   response.writeHead(status, headers);
