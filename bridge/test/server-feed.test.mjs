@@ -33,7 +33,8 @@ function fakeServer(socketPath, snapshot, { folder = "/code/app", early = [], st
         }
         const following = method === "events.subscribe" ? early : [];
         if (method === "events.subscribe") subscribers.add(socket);
-        socket.write([{ id, result: results[method](params) }, ...following].map(line).join(""));
+        const [, result] = Object.entries(results).find(([name]) => name === method);
+        socket.write([{ id, result: result(params) }, ...following].map(line).join(""));
       }
     };
     socket.on("data", (chunk) => answer(chunk.toString().trim().split("\n")));

@@ -100,7 +100,7 @@ export function createBridge({
     for (const [name, value] of Object.entries(HEADERS)) response.setHeader(name, value);
     const refused = refusal(request.headers, access);
     if (refused) return answer(response, refused, { message: "Not allowed" });
-    const route = routes[`${request.method} ${request.url}`];
+    const [, route] = Object.entries(routes).find(([name]) => name === `${request.method} ${request.url}`) ?? [];
     return route ? route(request, response) : answer(response, 404, { message: "Not found" });
   };
 
