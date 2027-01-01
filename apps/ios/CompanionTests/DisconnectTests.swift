@@ -27,11 +27,9 @@ import Testing
         #expect(bridge == Bridge(code: #"{"address":"https://mac.example.ts.net","token":"secret"}"#))
     }
 
-    @Test func aPhoneThatScansANewCodeEndsItsAlertsBeforeItsCodeGoesAndGetsThemAgainFromTheSameBridge() async throws {
-        let hadCode = Mutex<Bool?>(nil)
-        let made = try await MadeUpBridge { request in
-            if request.method == "DELETE" { hadCode.withLock { $0 = KeptBridge.read() != nil } }
-            return .init(
+    @Test func aPhoneThatScansANewCodeEndsItsAlertsAndGetsThemAgainFromTheSameBridge() async throws {
+        let made = try await MadeUpBridge { _ in
+            .init(
                 body: Data(
                     "\(#"{"app":false,"serverConnected":true,"theme":"","rows":[],"waiting":[],"places":[]}"#)\n".utf8))
         }
@@ -45,7 +43,6 @@ import Testing
         companion.connect(with: try code(of: made.bridge))
         let following = Task { await companion.follow() }
         try await until { companion.list != nil }
-        #expect(hadCode.withLock { $0 } == true)
         await alerts.check(made.bridge)
         await alerts.named(device)
         following.cancel()
@@ -55,15 +52,21 @@ import Testing
         #expect(told.allSatisfy { $0.text == #"{"device":"\#(name)"}"# })
     }
 
-    @Test func theCodeGoesWhenTheMacIsAway() async throws {
-        let program = try await StandIn { _ in .init(hangsUp: true) }
+    @Test func anAppClosedRightAfterTheTapOpensWithoutItsOldMac() async throws {
+        let (answers, mac) = AsyncStream<Void>.makeStream()
+        let program = try await StandIn { _ in
+            for await _ in answers { break }
+            return .init(hangsUp: true)
+        }
         KeptBridge.write(MadeUpBridge.bridge(at: program.port))
         let companion = Companion()
         let alerts = Alerts()
         await alerts.named(device)
         companion.disconnect(from: alerts)
-        try await until { KeptBridge.read() == nil }
+        #expect(Companion().bridge == nil)
+        try await until { !program.heard.isEmpty }
         #expect(program.heard.map(\.method) == ["DELETE"])
+        mac.finish()
     }
 
     private func code(of bridge: Bridge) throws -> String {

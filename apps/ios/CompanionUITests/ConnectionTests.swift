@@ -38,6 +38,9 @@ final class ConnectionTests: CompanionTestCase {
         keep("away")
         app.buttons["Scan a New Code"].tap()
         XCTAssertTrue(app.staticTexts["Connect to Your Mac"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Connect to Your Mac"].waitForExistence(timeout: 5))
     }
 
     func testTheListOpensAnAgentAndIsKeptForTheNextLaunch() throws {

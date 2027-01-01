@@ -64,18 +64,17 @@ final class Companion {
         if !terminal.holdsMessage { terminals[terminal.address] = nil }
     }
 
-    /// Lets the bridge go once it knows that this phone wants no more alerts from it, or does not answer.
+    /// Lets the bridge go, then tells it that this phone wants no more alerts. The next bridge is followed once that one
+    /// knows, or does not answer.
     func disconnect(from alerts: Alerts) {
         guard let old = bridge else { return }
+        KeptBridge.write(nil)
         bridge = nil
         list = nil
         away = nil
         returned = nil
         terminals = [:]
-        leaving = Task {
-            await alerts.end(on: old)
-            KeptBridge.write(nil)
-        }
+        leaving = Task { await alerts.end(on: old) }
     }
 
     private func show(_ list: RunningList) {
