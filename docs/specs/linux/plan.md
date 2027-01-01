@@ -129,7 +129,7 @@ Phase 1 moved splits, tabs, layout merge and the control protocol. The core boun
 
 The tickets are in Linear under the **ZenTermCore** milestone of project **Linux client**, `ZEN-1603` to `ZEN-1633` without `ZEN-1626`, plus `ZEN-1647` and `ZEN-1648`. Each gets its own planning session.
 
-**The order, decided on 30 December 2026.**
+**The order, decided on 30 December 2026.** Work already started finishes. The rest waits until after step 6 of the [house move](../house-move.md).
 
 1. **Link `zenterm-core` into the Swift `zen` on Linux** (`ZEN-1613`). `bin/linux-zen` builds the core as a static library for each musl target and links it into the static `zen` for `aarch64` and `x86_64` (**verified** on x86_64). `ControlProtocol`, `LayoutKit` and `WorktreeKit` import `ZenTermCore` on both systems, and their Swift copies behind `#if canImport(ZenTermCore)` are deleted. A later ticket deletes a Swift copy by calling the core from it, with no Linux condition.
 2. **Switch the Mac to rules the core already has and Linux already uses:** naming (`ZEN-1603`), command identities (`ZEN-1612`), shortcuts (`ZEN-1618`), config (`ZEN-1630`), theme (`ZEN-1611`). The Mac's tests decide whether the core's version is right.
@@ -182,7 +182,7 @@ Parity means the same user result, the same saved layout state, and the same `ze
 1. Shared behavior and its tests land in `zenterm-core` in one pull request alongside the macOS view change. Phase 2 has a temporary exception, described in Phase 2.5.
 2. Required CI checks compile both macOS and Linux, run `zenterm-core` tests on Linux, and run the same `zen` control-socket integration suite against both apps.
 3. The Linux view follows within 14 days, with at most 10 open parity items. Both numbers are judgment.
-4. A shared command parity registry lives in `zenterm-core`. Every command marks its Linux state as shipped, pending, or never with a reason. A command with no entry fails compilation. No minor release ships while either limit is exceeded.
+4. A shared command parity registry lives in `zenterm-core`. Every command marks its Linux state as shipped, pending, or never with a reason. A command with no entry fails compilation. No minor release ships while either limit is exceeded. The release before the [house move](../house-move.md) is the one exception, because new Mac features are paused until 10 or fewer commands are pending.
 
 ## Risks
 

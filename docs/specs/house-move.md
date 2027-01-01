@@ -164,6 +164,8 @@ This table goes in root `AGENTS.md`.
 
 Deleted docs stay in git history. The pull request lists every warning it drops from `docs/architecture.md`, so a maintainer can scan the list before it merges.
 
+Before `docs/specs/linux/plan.md` is deleted, `AGENTS.md` states the rule about shared code itself, without naming Phase 2.5, and what is left of Phase 2.5 moves to a spec in `planning/`.
+
 ### Checks for the docs
 
 These ship in the docs pull request, so the docs pass them on the first day.
@@ -280,7 +282,7 @@ bin/
 ## Not part of this
 
 - **The Ghostty fork.** It is agreed, and it replaces both patch folders. It gets its own plan, because it changes what all three builds run on.
-- **The rest of the core move.** It picks up again after step 6.
+- **The rest of the core move.** It picks up again after step 6. One question is open for it: does the server client go in `zenterm-core`, or in a crate of its own? The [Linux plan](linux/plan.md) puts `ServerKit` in `zenterm-core`. This spec says the core runs nothing, and its end structure suggests a separate `zenterm-server-client`.
 - **Bringing `zen-server` into this repo,** renaming anything users see, and replacing Linear.
 
 ## Risks
@@ -302,4 +304,4 @@ bin/
 - Specs and ideas have no word limit.
 - Pages live in `~/.zenterm/workspaces/<workspace>/pages/`.
 
-The limits marked *proposed* get settled in step 5. Nothing else is open.
+The limits marked *proposed* get settled in step 5. The server client question under "Not part of this" belongs to the core move. Nothing else is open.
