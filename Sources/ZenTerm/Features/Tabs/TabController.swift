@@ -10,6 +10,7 @@ import WorktreeKit
 import struct ZenTermCore.AgentFacts
 import struct ZenTermCore.GeneralConfig
 import enum ZenTermCore.KeyAction
+import struct ZenTermCore.Rgb
 import func ZenTermCore.tabName
 
 nonisolated enum DrawerEdge: CaseIterable {
@@ -2180,7 +2181,7 @@ extension TabController: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, sizeOwnerDidChange owner: TerminalSizeOwner?) {
         drawerPanel(showing: s)?.header?.sizeOwner = owner
     }
-    func surface(_ s: TerminalSurface, backgroundDidChange color: TerminalColor) {
+    func surface(_ s: TerminalSurface, backgroundDidChange color: Rgb) {
         drawerPanel(showing: s)?.backgroundOverride = color
     }
     func surface(_ s: TerminalSurface, hoveredLinkDidChange url: String?) {

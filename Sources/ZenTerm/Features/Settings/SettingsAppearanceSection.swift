@@ -250,9 +250,9 @@ final class SettingsAppearanceSection: SettingsFormSection {
     }
 
     private func accentSwatches() -> [ColorSwatch] {
-        let theme = Theme.current
+        let chrome = Theme.current.chrome
         return AccentSlot.allCases.map { slot in
-            ColorSwatch(name: slot.displayName, color: slot.color(in: theme.terminal).nsColor)
+            ColorSwatch(name: slot.displayName, color: chrome.hue(slot).nsColor)
         }
     }
 

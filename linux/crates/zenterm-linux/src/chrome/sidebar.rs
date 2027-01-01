@@ -496,7 +496,7 @@ mod tests {
         assert_eq!(shell.filter, MachineFilter::Peer("core-air".into()));
         let mut config = shell.config.clone();
         config.machine_tiles = false;
-        shell.configure(config, zenterm_core::theme::TerminalTheme::zen_ink());
+        shell.configure(config, zenterm_core::theme::ThemeFile::zen_ink());
         assert_eq!(shell.filter, MachineFilter::All);
         run(&mut shell, Action::SelectMachine(3));
         assert_eq!(shell.filter, MachineFilter::All);

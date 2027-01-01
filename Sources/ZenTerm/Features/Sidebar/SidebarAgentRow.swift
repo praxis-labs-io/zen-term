@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 struct SidebarAgentItem: Equatable {
     enum Role: Equatable {
@@ -130,7 +131,7 @@ final class SidebarAgentRow: SidebarJumpRow {
 
     private func renderContent(_ item: SidebarAgentItem) {
         stateGlyph.isHidden = !item.showsState
-        let ink: ChromeTheme.InkLevel = item.offlineState != nil ? .faint : isShown ? .normal : .subtle
+        let ink: InkLevel = item.offlineState != nil ? .faint : isShown ? .normal : .subtle
         let process = ink == .faint ? item.process.faded : item.process
         switch item.role {
         case .agent:

@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class SegmentedControl: ControlView, ThemeReapplying {
     private(set) var selectedIndex: Int
@@ -249,7 +250,7 @@ private final class Segment: ControlView {
         setAccessibilityEnabled(isEnabled)
         let chrome = Theme.current.chrome
         let hovered = showsHover && isEnabled && !isSelected
-        let ink: ChromeTheme.InkLevel = !isEnabled ? .faint : (isSelected || hovered ? .normal : .subtle)
+        let ink: InkLevel = !isEnabled ? .faint : (isSelected || hovered ? .normal : .subtle)
         label.textColor = chrome.ink(ink)
         easeFill(hovered ? chrome.fill(.hover) : .clear)
     }

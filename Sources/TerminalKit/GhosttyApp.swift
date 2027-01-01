@@ -1,6 +1,7 @@
 import AppKit
 import AppLog
 internal import GhosttyKit
+import ZenTermCore
 
 // One `ghostty_app_t` per process. C callbacks use `shared`, since `userdata` would need `self` before init.
 final class GhosttyApp {
@@ -141,7 +142,7 @@ final class GhosttyApp {
 
     // A new surface's child can ask for the scheme before `ghostty_surface_set_color_scheme` lands.
     func adoptColorScheme(for theme: TerminalTheme?) {
-        guard let background = theme?.background else { return }
+        guard let background = theme?.colors.background else { return }
         let scheme = Self.colorScheme(of: background)
         guard scheme != colorScheme else { return }
         colorScheme = scheme
@@ -149,8 +150,8 @@ final class GhosttyApp {
     }
 
     // From the background, not `effectiveAppearance`, which reads light for a dark theme on a light system.
-    static func colorScheme(of background: TerminalColor) -> ghostty_color_scheme_e {
-        background.isDark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT
+    static func colorScheme(of background: Rgb) -> ghostty_color_scheme_e {
+        background.isDark() ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT
     }
 
     @discardableResult

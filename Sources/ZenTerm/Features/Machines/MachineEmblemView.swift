@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // A machine's emblem: its signature as a dot matrix on a rounded tile, raining while it connects.
 final class MachineEmblemView: NSView, ThemeReapplying {
@@ -115,7 +116,7 @@ final class MachineEmblemView: NSView, ThemeReapplying {
     func reapplyTheme() {
         let chrome = Theme.current.chrome
         layer?.backgroundColor = chrome.background.nsColor.cgColor
-        layer?.borderColor = chrome.fill(alpha: ChromeTheme.border).cgColor
+        layer?.borderColor = chrome.structural(.border).cgColor
         let off = chrome.fill(.active).cgColor
         for cell in cells { cell.backgroundColor = off }
         if let run {

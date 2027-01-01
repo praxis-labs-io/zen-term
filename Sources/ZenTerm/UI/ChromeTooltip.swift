@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class ChromeTooltip: HoverCardView {
     enum Style {

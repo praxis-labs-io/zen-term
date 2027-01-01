@@ -18,7 +18,7 @@ enum ToolFloatLaunch {
         let argv = loginShell(running: { _ in spec.command }, on: machine)
         return TerminalSurfaceConfig(
             command: argv[0], args: Array(argv.dropFirst()),
-            workingDirectory: cwd ?? machine.home, fontSize: SessionFontSize.points, theme: Theme.current.terminal,
+            workingDirectory: cwd ?? machine.home, fontSize: SessionFontSize.points, theme: .current,
             behavior: GeneralConfig.current.terminalBehavior, restartsWhenLost: false, machine: machine.name)
     }
 

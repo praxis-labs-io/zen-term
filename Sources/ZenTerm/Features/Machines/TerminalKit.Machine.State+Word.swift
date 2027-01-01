@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 extension TerminalKit.Machine.State {
     var word: String {

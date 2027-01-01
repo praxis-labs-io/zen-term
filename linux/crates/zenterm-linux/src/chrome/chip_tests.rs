@@ -1,13 +1,13 @@
 use super::*;
 use crate::chrome::brand::{self, Purpose};
-use zenterm_core::theme::{AccentSlot, TerminalTheme};
+use zenterm_core::theme::{AccentSlot, ThemeFile};
 
 fn ink() -> ChromeTheme {
-    ChromeTheme::derive(&TerminalTheme::zen_ink(), None)
+    ChromeTheme::derive(&ThemeFile::zen_ink(), None)
 }
 
 fn paper() -> ChromeTheme {
-    ChromeTheme::derive(&TerminalTheme::zen_paper(), None)
+    ChromeTheme::derive(&ThemeFile::zen_paper(), None)
 }
 
 fn look(look: Look) -> Brand {
@@ -103,7 +103,7 @@ fn neutral_drops_every_hue_but_a_warning_or_running_modes_glyph() {
 
 #[test]
 fn a_group_hue_follows_a_themes_own_accent() {
-    let terminal = TerminalTheme::zen_ink();
+    let terminal = ThemeFile::zen_ink();
     let theme = ChromeTheme::derive(&terminal, Some(AccentSlot::Cyan));
     let tab = paint(&look(Look::Purpose(Purpose::Tab)), IconStyle::Solid, &theme);
     assert_eq!(tab.fill, theme.deepened(AccentSlot::Magenta).with_alpha(1.));

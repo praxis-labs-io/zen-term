@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 // libghostty has no copy mode, so the chrome draws scroll mode's cursor and yank pulse; ghostty draws the selection.
 final class ScrollCursorView: NSView {
@@ -7,7 +8,7 @@ final class ScrollCursorView: NSView {
         var row: Int
         var columns: ClosedRange<Int>
         var glyph: String
-        var ink: TerminalColor
+        var ink: Rgb
     }
 
     struct State: Equatable {
@@ -66,7 +67,7 @@ final class ScrollCursorView: NSView {
 
     // Terminal text, not chrome type: the glyph has to match the cell libghostty drew under it.
     private static var terminalFont: NSFont {
-        TerminalFont.resolve(Theme.current.terminal.fontName, size: SessionFontSize.points)
+        TerminalFont.resolve(GeneralConfig.current.fontName, size: SessionFontSize.points)
     }
 
     private func fill(_ rects: [CGRect]) {

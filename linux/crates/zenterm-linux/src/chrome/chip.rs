@@ -4,7 +4,7 @@ use super::brand::{Brand, Look};
 use gtk4::prelude::*;
 use zenterm_core::{
     config::IconStyle,
-    theme::{ChromeTheme, InkLevel, Rgb, Rgba, StructuralFill, WHITE_GLYPH},
+    theme::{ChromeTheme, InkLevel, Rgb, Rgba, StructuralFill, WHITE_GLYPH, stands_off_shell},
     tokens::IconBadgeSize,
 };
 
@@ -38,7 +38,7 @@ pub fn paint(brand: &Brand, style: IconStyle, theme: &ChromeTheme) -> Paint {
             fill.with_alpha(1.),
             glyph,
             alpha,
-            theme.stands_off_shell(fill),
+            stands_off_shell(fill, theme.frame),
         )
     };
     let look = brand.look;

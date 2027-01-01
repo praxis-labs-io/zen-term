@@ -507,10 +507,10 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     func surfaceThemed(_ theme: TerminalTheme) {
         updateDisplay {
-            $0.background = theme.background.hex
-            $0.foreground = theme.foreground.hex
-            $0.cursor = theme.cursor.hex
-            $0.palette = theme.ansi.map(\.hex)
+            $0.background = theme.colors.background.hex()
+            $0.foreground = theme.colors.foreground.hex()
+            $0.cursor = theme.colors.cursor.hex()
+            $0.palette = theme.colors.palette.map { $0.hex() }
         }
     }
 

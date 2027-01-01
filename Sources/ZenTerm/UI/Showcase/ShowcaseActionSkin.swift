@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 struct ShowcaseActionSkin {
     typealias Size = ChromeMetrics.ShowcaseAction
@@ -34,10 +35,10 @@ struct ShowcaseActionSkin {
         let path = NSBezierPath(roundedRect: face, xRadius: size.radius, yRadius: size.radius)
         let glow = chrome.tint(chrome.accent, alpha: state == .rest ? ChromeTheme.hairline : ChromeTheme.border)
         shadow(path, color: glow, blur: state.glowBlur, drop: state == .press ? Size.depth : Space.s10)
-        let ground = chrome.background.isDark ? chrome.background.nsColor : FloatShadow.color(.overlay)
+        let ground = chrome.isDark ? chrome.background.nsColor : FloatShadow.color(.overlay)
         shadow(path, color: ground, blur: state == .hover ? Space.s12 : Space.s10, drop: Space.s6)
         path.transform(using: AffineTransform(translationByX: 0, byY: -Size.depth))
-        surface(chrome.tint(chrome.accent, alpha: ChromeTheme.FillLevel.rest.alpha)).setFill()
+        surface(chrome.tint(chrome.accent, alpha: ChromeTheme.restFill)).setFill()
         path.fill()
     }
 
@@ -75,7 +76,7 @@ struct ShowcaseActionSkin {
         let below = bounds.offsetBy(dx: 0, dy: -ChromeMetrics.Border.width)
         path.append(NSBezierPath(roundedRect: below, xRadius: size.radius, yRadius: size.radius))
         path.windingRule = .evenOdd
-        chrome.fill(alpha: ChromeTheme.divider).setFill()
+        chrome.structural(.divider).setFill()
         path.fill()
         let text = label.size()
         label.draw(at: NSPoint(x: bounds.midX - text.width / 2, y: bounds.midY - text.height / 2))

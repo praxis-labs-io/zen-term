@@ -1,5 +1,6 @@
 import AppKit
 import AppLog
+import ZenTermCore
 
 // The update's entry point above the sidebar footer: a click anywhere on it opens the dialog.
 final class UpdateCardView: ControlView, ThemeReapplying {
@@ -98,7 +99,7 @@ final class UpdateCardView: ControlView, ThemeReapplying {
 
     override func hoverDidChange() {
         guard let layer = chrome.layer else { return }
-        let edge = showsHover ? Theme.current.chrome.fill(alpha: ChromeTheme.divider) : FloatShadow.edge
+        let edge = showsHover ? Theme.current.chrome.structural(.divider) : FloatShadow.edge
         Motion.ease(layer, keyPath: "borderColor", to: edge.cgColor)
     }
 

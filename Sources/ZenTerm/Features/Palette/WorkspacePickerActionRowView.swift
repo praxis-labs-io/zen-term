@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class WorkspacePickerActionRowView: SelectableRowView {
     enum Emphasis {
@@ -6,7 +7,7 @@ final class WorkspacePickerActionRowView: SelectableRowView {
         case listed
         case quiet
 
-        var ink: ChromeTheme.InkLevel { self == .listed ? .normal : .muted }
+        var ink: InkLevel { self == .listed ? .normal : .muted }
     }
 
     init(icon: ProcessIcon, title: String, shortcut: String?, emphasis: Emphasis = .quiet) {

@@ -59,7 +59,7 @@ pub use served::{
     served_folder_of, serving_folder, unheld_folders,
 };
 pub use store::page_store_key;
-pub use theme::{PageThemeFacts, page_theme, page_theme_variables};
+pub use theme::{page_theme, page_theme_variables};
 pub use typed::{PageFallback, PageFiles, PageRefusal, TypedPage, is_path_shaped, read_typed_page};
 pub use visits::{
     PageVisit, PageVisitLog, page_visit_first_match, page_visit_matches, page_visits_recording,

@@ -10,7 +10,7 @@ a number.
 
 Everything in the chrome resolves from `Theme.current`. Chrome UI takes
 `Theme.current.chrome` (`ChromeTheme`); a terminal surface takes
-`TerminalSurfaceConfig(theme: Theme.current.terminal)`.
+`TerminalSurfaceConfig(theme: .current)`, which adds the config's font to `Theme.current.terminal`.
 
 ### Roles
 
@@ -31,8 +31,9 @@ Everything in the chrome resolves from `Theme.current`. Chrome UI takes
 
 Agent state roles are their own and never borrow `info`, `positive`, `warning` or `destructive`.
 
-A role the chrome needs and `ChromeTheme` lacks gets added to `ChromeTheme` and derived
-in `ChromeThemeDeriver`. Never a literal.
+`ChromeTheme` and the rules that derive it live in `zenterm-core`'s `theme` module, for both apps. A role
+the chrome needs and it lacks is added there. Never a literal. `ChromeTheme+Mac` turns its values into
+`NSColor`.
 
 ### Ink
 
@@ -46,7 +47,7 @@ Text and icons take `chrome.ink(_:)`, never an alpha. Four weights, no fifth:
 | `.faint` | Quieter than what it sits beside: a disabled label, a hint opposite a caption |
 
 A site that wants a weight between two of these has too many tiers. The one exception is
-`chrome.readingInk`, for the paragraphs of a rendered Markdown page and nothing else: long text sits a
+`--zen-ink-reading`, for the paragraphs of a rendered Markdown page and nothing else: long text sits a
 step under its headings and bold words, which take `.normal`.
 
 On a light theme each weight is stronger than its dark alpha, solved per theme so it holds
@@ -60,17 +61,17 @@ Three ways in, never a raw alpha:
 
 - **A control's interactive states** take a tier, `chrome.fill(.rest / .hover / .active)`.
   A light theme draws them lighter than a dark one, since dark ink reads heavier on paper.
-- **Structural fills** (a divider, a border, a swatch ring) take `chrome.fill(alpha:)`
-  with `ChromeTheme.hairline`, `.border`, `.divider` (the toolbar's group dividers) or `.swatchRing`.
+- **Structural fills** (a divider, a border, a swatch ring) take `chrome.structural(_:)`
+  with `.hairline`, `.border`, `.divider` (the toolbar's group dividers) or `.swatchRing`.
 - **A role-toned surface behind text** takes `chrome.tint(_:alpha:)` with `ChromeTheme.badgeTint`
   or `.flashTint`. It sits outside the per-theme fill scale, so it never goes next to a
   sibling `fill(_:)`.
 - **The Settings nav** uses `chrome.background` from Search through the version footer. The detail page keeps the raised modal fill. Search and the first nav row are separated by `s8`.
-- **A Settings group** fills with `chrome.fill(alpha: ChromeTheme.settingsGroup)`, a quiet surface lighter than a resting control fill. It has no border or dividers. The fill extends `s10` past the content on both sides so page titles, section captions and row text share a leading edge. Vertical insets are `s4`. Machines, Workspaces and Tools use the same fill on each row with `s6` between rows. Hover and focus cover the row from edge to edge.
-- **A Markdown callout** (`PageTheme.calloutHues`) fills with its ANSI hue at `calloutTint` over the page. Its title
-  is that hue, blended toward black or white in 1% steps until it reaches `solidGlyphContrast` on the fill
-  (`ChromeThemeDeriver.legible`).
-- **A Markdown link** (`--zen-link`) is the accent, blended the same way until it reaches `solidGlyphContrast` on the
+- **A Settings group** fills with `chrome.structural(.settingsGroup)`, a quiet surface lighter than a resting control fill. It has no border or dividers. The fill extends `s10` past the content on both sides so page titles, section captions and row text share a leading edge. Vertical insets are `s4`. Machines, Workspaces and Tools use the same fill on each row with `s6` between rows. Hover and focus cover the row from edge to edge.
+- **A Markdown callout** (`CALLOUT_HUES` in `zenterm-core`) fills with its ANSI hue at `CALLOUT_TINT` over the page. Its title
+  is that hue, blended toward black or white in 1% steps until it reaches `SOLID_GLYPH_CONTRAST` on the fill
+  (`legible` in `zenterm-core`).
+- **A Markdown link** (`--zen-link`) is the accent, blended the same way until it reaches `SOLID_GLYPH_CONTRAST` on the
   page and on all five callout fills. An accent that already does is unchanged. Code in a link (`--zen-link-code`)
   does the same against the code fill over each of them.
 
@@ -105,7 +106,7 @@ follow the macOS appearance, not the theme.
   editor; a field calls `applyThemedEditor()` on a theme change.
 - The exceptions are the shadow's black in `FloatShadow`, whose strength is solved per
   theme, the white a light theme's raised fill lifts toward, a process chip's brand
-  colors (below), and the white glyph of the solid icon style (`ChromeThemeDeriver.whiteGlyph`). Any other theme-independent value (an alpha mask) carries a one-line why.
+  colors (below), and the white glyph of the solid icon style (`ChromeTheme.whiteGlyph`). Any other theme-independent value (an alpha mask) carries a one-line why.
 
 ### Process chips
 
@@ -113,7 +114,7 @@ A process chip (`IconBadge(process:size:)`) is a small app icon for what runs in
 brand's fill and glyph colors belong to the brand, not the theme, so they stay the same on
 every theme. They live in `ProcessIcon`'s registry and nowhere else; no call site names
 one. Everything else comes from the system: the shape (`Radius.icon(_:)`, continuous
-corners), the size and mark box (`IconBadge.Size`), the edge (`fill(alpha:)` with `border`,
+corners), the size and mark box (`IconBadge.Size`), the edge (`structural(.border)`,
 at `Border.width`) and the sheen (`ChipSheen`), a fixed alpha mask lit from 12° left of straight above that every chip shares, and a machine emblem's tile in a longer, lighter spread.
 On a light theme a fill that stands off the window shell (`chrome.standsOffShell(_:)`) takes no edge and the lightest foot shade, since dark ink over a brand hue reads as dirt. A chip near the shell's own color keeps its edge and a foot shade between that and a dark theme's.
 A pane header's link chips (`ProcessIcon.disconnected`, `.reconnecting`, `.waiting`, `.notConnected`), a failed page's badge (`.notConnected`, `.missingFile`, `.missingFolder`) and a workspace picker row whose worktrees could not be read (`.unreadableWorktrees`) take a soft `tint(_:alpha:)` of `warning` at `badgeTint` over `chipRaised`, behind the glyph in `warning`. A chip with no brand (a shell, a generic program, a worktree in a tab) takes `chipRaised`, a lift a
@@ -149,8 +150,8 @@ and Editor green, and Search, Reader and Database cyan. Shell and Tool have none
 kind takes red. A kind steps aside to neutral when the accent shares its hue family
 (`ProcessIcon.solidHue(beside:)`). Every other chip, muted and faint included, draws as in
 `tinted`. The deepened hues are tokens on `ChromeTheme` (`deepened(_:)` for each ANSI slot,
-`deepenedWarning`): `ChromeThemeDeriver.deepened` blends each theme hue toward black in 1%
-steps until `whiteGlyph` reaches `solidGlyphContrast` (4.5:1) on the flat tile, before the
+`deepenedWarning`): `zenterm-core` blends each theme hue toward black in 1%
+steps until `whiteGlyph` reaches `SOLID_GLYPH_CONTRAST` (4.5:1) on the flat tile, before the
 shared chip sheen, and a hue that already does is used as is.
 
 ## Empty lists
@@ -260,13 +261,13 @@ Every float has a 1pt `FloatShadow.edge`, a shadow tier applied with
 applies all three. Never build an `NSShadow` by hand, and never paint a float `background`.
 
 The raised fill steps the window color lighter by the tier's `lightening` in L\*, solved per
-theme in `ChromeThemeDeriver`: toward the foreground on a dark theme, toward white on a light one,
+theme in `zenterm-core`: toward the foreground on a dark theme, toward white on a light one,
 clamping where there is no room left. A dark float stops halfway to its ink, so text on it stays legible. The overlay lifts most, since it opens on other floats. A
 tool float's terminal host keeps the terminal background.
 
 On a light theme the window shell (`chrome.frame`) sits a step darker than `background`, so
 a pane reads as a sheet lying on it, and a shadow takes the shape macOS casts: wide, soft
-and falling well below its card (`FloatShadow.cast(_:on:)`), since a light window shows it
+and falling well below its card (`chrome.shadow(_:)`), since a light window shows it
 whole. A dark theme's shell is its background, and its 1pt edge carries the depth.
 
 | Tier | For |
@@ -276,7 +277,7 @@ whole. A dark theme's shell is its background, and its 1pt edge carries the dept
 | `.modal` | Modals. `CardChrome`'s default |
 
 A drawn shadow (one outside a see-through card) is an `OutsideShadowView(tier:)`, pinned
-around its card with `surround(_:)`. The room it paints into is `FloatShadow.room(_:on:)`:
+around its card with `surround(_:)`. The room it paints into is `chrome.shadow(_:).room`:
 the tier's `reach` on a dark theme, more on a light one.
 
 While a tool float or float pane is up, each pane under it fades toward its own background
@@ -355,7 +356,7 @@ A control's hover and eased fill come from `ControlView`, or from `ControlState`
 cannot subclass it (`AppButton`). A control's right-click menu opens from `ControlView.onSecondaryClick`. A control never keeps its own tracking area. A control on that base
 takes keyboard focus and its ring from it too.
 
-A scroll area is a `FadingScrollView`. A vertical one draws a `ChromeScroller`: overlay style whatever the Mac's scroll bar setting, no track, and a capsule knob (`ChromeMetrics.Scroller`) that rests at `fill(alpha:)` with `divider`, widens to `ink(.faint)` under the pointer and takes `ink(.muted)` while dragged. AppKit fades it in on scroll and out after.
+A scroll area is a `FadingScrollView`. A vertical one draws a `ChromeScroller`: overlay style whatever the Mac's scroll bar setting, no track, and a capsule knob (`ChromeMetrics.Scroller`) that rests at `structural(.divider)`, widens to `ink(.faint)` under the pointer and takes `ink(.muted)` while dragged. AppKit fades it in on scroll and out after.
 
 An onboarding step's content sits in a `StepPieceView`. A choice there is a `ListRow` in the Settings group
 fill, and a shortcut line is a `StepShortcutRow`. An unbound shortcut's line hides. A list with no fixed length
@@ -404,13 +405,13 @@ A mark on a rounded chip is an `IconBadge`: tinted by one role, or a process chi
 [Process chips](#process-chips)).
 
 A modal's title row is `ModalHeader` and its button row is `ModalActionBar`. A title has no icon or chip. A `FormCard` footer sits `FormCard.footerInset` from its rule and the card's edge. A keyboard-only card uses
-`HintFooter` in its place: right aligned, each hint its Title Case label then its key. The shortcut recorder's hints sit left (`side: .leading`), and its input row runs their exact length. The shared hairline rule is `Divider`, whose `strength` picks `ChromeTheme.hairline` or the toolbar's `divider`, and the shared muted "nothing here"
+`HintFooter` in its place: right aligned, each hint its Title Case label then its key. The shortcut recorder's hints sit left (`side: .leading`), and its input row runs their exact length. The shared hairline rule is `Divider`, whose `strength` picks the structural `.hairline` or the toolbar's `.divider`, and the shared muted "nothing here"
 line is `EmptyStateLabel`.
 
 ## Extending the system
 
 Ask before adding a role, a token, a tier or a primitive. A new role is derived in
-`ChromeThemeDeriver`; a new token goes in its token file; a new primitive goes in
+`zenterm-core`'s `theme` module; a new token goes in its token file; a new primitive goes in
 `UI/` and shows its states in the Component Gallery.
 
 ## Enforcement

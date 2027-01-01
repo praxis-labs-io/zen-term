@@ -99,7 +99,7 @@ Tracked under project **Linux client** (`P-ZEN-112`) in three dependency-ordered
    - Adds top-level `linux/Cargo.toml` (`zenterm-ghostty`, `zenterm-linux` depending on `zenterm-core`), `linux/patches/ghostty-linux-embedded-frame.patch`, `bin/build-linux-ghostty`, `GhosttyWidget` (DMA-BUF + CPU fallback + fractional scale + GDK keyboard and `GtkIMMulticontext` IME), minimal bootable `zenterm-linux` with `--smoke`, and an Ubuntu CI check.
    - Done when: `bin/build-linux-ghostty` builds pinned `vendor/ghostty` cleanly and skips rebuilds when its stamp matches, `cargo test --manifest-path linux/Cargo.toml` passes, `zenterm-linux --smoke` renders a DMA-BUF frame with zero warnings, macOS `bin/build-stamp` fingerprints are unchanged, and CI passes.
 2. **ZEN-1577 (Wave 1): Add Linux XDG paths, config and theme derivation, Linux keymap defaults, and `zen` socket discovery.** zen-term, Feature, M, `Model › Opus`.
-   - Adds `xdg`, `theme` (`ChromeTheme` derivation matching `ChromeThemeDeriver.swift` with embedded Zen Ink and Zen Paper defaults), `config`, and `keymap` (Linux `Ctrl+Shift` and `Alt` defaults plus user rebinding) to `zenterm-core` with zero new Cargo dependencies, and updates `Sources/ControlProtocol/ControlEndpoint.swift` under `#if os(Linux)` to resolve `$XDG_RUNTIME_DIR/zen-term`.
+   - Adds `xdg`, `theme` (`ChromeTheme` derivation matching the Mac's, with embedded Zen Ink and Zen Paper defaults), `config`, and `keymap` (Linux `Ctrl+Shift` and `Alt` defaults plus user rebinding) to `zenterm-core` with zero new Cargo dependencies, and updates `Sources/ControlProtocol/ControlEndpoint.swift` under `#if os(Linux)` to resolve `$XDG_RUNTIME_DIR/zen-term`.
    - Done when: Rust unit tests cover XDG paths, Ghostty theme parsing, `ChromeTheme` contrast, general config parsing, and Linux keymap rebinding; Swift tests verify Linux XDG socket discovery and unchanged macOS paths; `cargo test`, `bin/lint`, and CI pass.
 3. **ZEN-1578 (Wave 2): Implement `zenterm-server` attachment transport and live Ghostty terminal host in `zenterm-linux`.** zen-term, Feature, L, `Model › Fable`. Blocked by `ZEN-1576`.
    - Adds `linux/crates/zenterm-server-client` implementing the `zen-server` binary frame protocol, channel-0 JSON-RPC calls, per-terminal streams with credit flow control, size ownership, and automatic-reply framing, and wires `GhosttyWidget` into a live `zenterm-server` shell host with off-GTK delivery, replay, mouse/selection/clipboard, and OSC 7501 callbacks.
@@ -129,7 +129,7 @@ Phase 1 moved splits, tabs, layout merge and the control protocol. The core boun
 
 The tickets are in Linear under the **ZenTermCore** milestone of project **Linux client**, `ZEN-1603` to `ZEN-1633` without `ZEN-1626`, plus `ZEN-1647` and `ZEN-1648`. Each gets its own planning session.
 
-**The order, decided on 30 December 2026.**
+**The order, decided on 30 December 2026.** Work already started finishes. The rest waits until after step 6 of the [house move](../house-move.md).
 
 1. **Link `zenterm-core` into the Swift `zen` on Linux** (`ZEN-1613`). `bin/linux-zen` builds the core as a static library for each musl target and links it into the static `zen` for `aarch64` and `x86_64` (**verified** on x86_64). `ControlProtocol`, `LayoutKit` and `WorktreeKit` import `ZenTermCore` on both systems, and their Swift copies behind `#if canImport(ZenTermCore)` are deleted. A later ticket deletes a Swift copy by calling the core from it, with no Linux condition.
 2. **Switch the Mac to rules the core already has and Linux already uses:** naming (`ZEN-1603`), command identities (`ZEN-1612`), shortcuts (`ZEN-1618`), config (`ZEN-1630`), theme (`ZEN-1611`). The Mac's tests decide whether the core's version is right.
@@ -182,7 +182,7 @@ Parity means the same user result, the same saved layout state, and the same `ze
 1. Shared behavior and its tests land in `zenterm-core` in one pull request alongside the macOS view change. Phase 2 has a temporary exception, described in Phase 2.5.
 2. Required CI checks compile both macOS and Linux, run `zenterm-core` tests on Linux, and run the same `zen` control-socket integration suite against both apps.
 3. The Linux view follows within 14 days, with at most 10 open parity items. Both numbers are judgment.
-4. A shared command parity registry lives in `zenterm-core`. Every command marks its Linux state as shipped, pending, or never with a reason. A command with no entry fails compilation. No minor release ships while either limit is exceeded.
+4. A shared command parity registry lives in `zenterm-core`. Every command marks its Linux state as shipped, pending, or never with a reason. A command with no entry fails compilation. No minor release ships while either limit is exceeded. The release before the [house move](../house-move.md) is the one exception, because new Mac features are paused until 10 or fewer commands are pending.
 
 ## Risks
 

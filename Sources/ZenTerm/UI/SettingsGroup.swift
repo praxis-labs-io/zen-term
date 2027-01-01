@@ -56,7 +56,7 @@ final class SettingsGroup: NSView, ThemeReapplying {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     func reapplyTheme() {
-        box.layer?.backgroundColor = Theme.current.chrome.fill(alpha: ChromeTheme.settingsGroup).cgColor
+        box.layer?.backgroundColor = Theme.current.chrome.structural(.settingsGroup).cgColor
         box.layer?.cornerRadius = ChromeMetrics.Radius.control
     }
 }

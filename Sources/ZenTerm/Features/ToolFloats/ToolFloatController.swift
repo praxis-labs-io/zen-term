@@ -5,6 +5,7 @@ import PaneKit
 import TabKit
 import TerminalKit
 import WorktreeKit
+import ZenTermCore
 
 import struct ZenTermCore.GeneralConfig
 
@@ -837,7 +838,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         if liveFloats.values.contains(where: { $0.surface === s && $0.pane != nil }) { onScratchChanged?() }
     }
 
-    func surface(_ s: TerminalSurface, backgroundDidChange color: TerminalColor) {
+    func surface(_ s: TerminalSurface, backgroundDidChange color: Rgb) {
         guard let active = activeFloat, s === shownSurface else { return }
         active.overlay.backgroundOverride = color
     }

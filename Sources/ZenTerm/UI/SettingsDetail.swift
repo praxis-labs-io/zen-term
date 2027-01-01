@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 enum SettingsDetail {
     static let scrollInsets = NSEdgeInsets(
@@ -38,7 +39,7 @@ enum SettingsDetail {
     }
 
     // A row's text truncates before it widens Settings past its pane or window.
-    static func rowLabel(_ text: String, role: ChromeType.Role, ink: ChromeTheme.InkLevel) -> NSTextField {
+    static func rowLabel(_ text: String, role: ChromeType.Role, ink: InkLevel) -> NSTextField {
         let label = NSTextField(labelWithString: text)
         label.font = ChromeType.font(role)
         label.textColor = Theme.current.chrome.ink(ink)

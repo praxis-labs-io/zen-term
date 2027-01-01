@@ -1,14 +1,15 @@
 import AppKit
+import ZenTermCore
 
 // A layer shadow fills `shadowPath` under the card, which washes a see-through card, so the card is clipped out at draw time.
 final class OutsideShadowView: NSView {
-    private let tier: FloatShadow.Tier
+    private let tier: ShadowTier
     private(set) var color: NSColor
     var outset: CGFloat = 0 { didSet { needsDisplay = true } }
     private var edges: [NSLayoutConstraint] = []
     var cornerRadius: CGFloat = 0 { didSet { needsDisplay = true } }
 
-    init(tier: FloatShadow.Tier) {
+    init(tier: ShadowTier) {
         self.tier = tier
         color = FloatShadow.color(tier)
         super.init(frame: .zero)
@@ -19,7 +20,7 @@ final class OutsideShadowView: NSView {
     // Pins the view around `card` with the room the theme's shadow needs, and again after a theme change.
     func surround(_ card: NSView) {
         NSLayoutConstraint.deactivate(edges)
-        outset = FloatShadow.room(tier, on: Theme.current.chrome.background)
+        outset = Theme.current.chrome.shadow(tier).room
         edges = [
             leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: -outset),
             trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: outset),
@@ -48,7 +49,7 @@ final class OutsideShadowView: NSView {
         context.addRect(bounds)
         context.addPath(path)
         context.clip(using: .evenOdd)
-        let cast = FloatShadow.cast(tier, on: Theme.current.chrome.background)
+        let cast = Theme.current.chrome.shadow(tier)
         context.setShadow(offset: cast.offset, blur: cast.blur * FloatShadow.contextBlurScale, color: color.cgColor)
         // swiftlint:disable:next raw_alpha - the card is clipped out, so only the fill's full opacity sets the shadow strength
         context.setFillColor(color.withAlphaComponent(1).cgColor)

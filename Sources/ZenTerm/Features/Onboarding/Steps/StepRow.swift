@@ -4,6 +4,6 @@ import AppKit
 final class StepRow: ListRow {
     override var restingFill: NSColor {
         let fill = super.restingFill
-        return fill.alphaComponent > 0 ? fill : Theme.current.chrome.fill(alpha: ChromeTheme.settingsGroup)
+        return fill.alphaComponent > 0 ? fill : Theme.current.chrome.structural(.settingsGroup)
     }
 }

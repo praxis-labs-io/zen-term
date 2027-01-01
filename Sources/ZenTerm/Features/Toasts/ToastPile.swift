@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // Every toast and card, folded behind one in front by default and unfolded into a list on a click.
 final class ToastPile: NSView, HoverSuppressing {

@@ -1167,7 +1167,7 @@ mod tests {
                     float = title:Top command:btop key:ctrl+alt+t icon:htop";
         let config =
             zenterm_core::config::parse_config(text, None, Platform::Linux, "/home/d").config;
-        s.configure(config, zenterm_core::theme::TerminalTheme::zen_ink());
+        s.configure(config, zenterm_core::theme::ThemeFile::zen_ink());
         let items = commands(&s);
         let entry = |title: &str| items.iter().find(|i| i.title == title).unwrap();
         let git = entry("Lazygit");

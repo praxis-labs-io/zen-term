@@ -1,5 +1,6 @@
 #if DEBUG
     import AppKit
+    import ZenTermCore
 
     enum GalleryType {
         private static let sample = "Open a pane in 12 workspaces"
@@ -46,7 +47,7 @@
 
         private static let balancedWidth: CGFloat = 360
 
-        private static func balanced(_ label: String, _ text: String, _ font: NSFont, ink: ChromeTheme.InkLevel)
+        private static func balanced(_ label: String, _ text: String, _ font: NSFont, ink: InkLevel)
             -> GallerySection.Row
         {
             let sample = BalancedLabel(font: font, wrapWidth: balancedWidth)
@@ -55,7 +56,7 @@
             return GallerySection.Row(label: label, samples: [sample])
         }
 
-        private static func row(_ label: String, _ fonts: [NSFont], ink: ChromeTheme.InkLevel = .normal)
+        private static func row(_ label: String, _ fonts: [NSFont], ink: InkLevel = .normal)
             -> GallerySection.Row
         {
             GallerySection.Row(

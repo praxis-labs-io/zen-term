@@ -1,10 +1,11 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 final class ConfirmCardList: NSView, ThemeReapplying {
     enum Tone: Equatable {
-        case ink(ChromeTheme.InkLevel)
-        case role(KeyPath<ChromeTheme, TerminalColor>)
+        case ink(InkLevel)
+        case role(KeyPath<ChromeTheme, Rgb>)
     }
 
     struct Run: Equatable {
@@ -56,7 +57,7 @@ final class ConfirmCardList: NSView, ThemeReapplying {
     }
 
     func reapplyTheme() {
-        layer?.borderColor = Theme.current.chrome.fill(alpha: ChromeTheme.border).cgColor
+        layer?.borderColor = Theme.current.chrome.structural(.border).cgColor
     }
 
     private final class RowView: NSView, ThemeReapplying {

@@ -321,7 +321,9 @@ fn a_former_cursor_shader_turns_the_trail_on_until_cursor_trail_says_otherwise()
     assert!(trails("cursor-shader = cursor_tail"));
     assert!(trails("cursor-shader = cursor_warp\ncursor-shader ="));
     assert!(!trails("cursor-shader = cursor_blaze"));
-    assert!(!trails("cursor-shader = cursor_warp\ncursor-shader = cursor_blaze"));
+    assert!(!trails(
+        "cursor-shader = cursor_warp\ncursor-shader = cursor_blaze"
+    ));
     assert!(!trails("cursor-trail = false\ncursor-shader = cursor_warp"));
     assert!(!trails("cursor-shader = cursor_warp\ncursor-trail = false"));
     assert!(trails("cursor-shader = cursor_warp\ncursor-trail = maybe"));

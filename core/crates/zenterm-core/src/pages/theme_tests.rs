@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 
-use super::{PageThemeFacts, page_theme, page_theme_variables};
+use super::{page_theme, page_theme_variables};
 use crate::theme::{
-    AccentSlot, ChromeTheme, Rgb, SOLID_GLYPH_CONTRAST, TerminalTheme, blend, contrast_ratio,
+    AccentSlot, ChromeTheme, Rgb, SOLID_GLYPH_CONTRAST, ThemeFile, blend, contrast_ratio,
 };
 
 const CALLOUTS: [&str; 5] = ["note", "tip", "important", "warning", "caution"];
 
-fn bundled() -> Vec<(String, TerminalTheme)> {
+fn bundled() -> Vec<(String, ThemeFile)> {
     let folder = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../../Sources/ZenTerm/Themes"
@@ -19,7 +19,7 @@ fn bundled() -> Vec<(String, TerminalTheme)> {
         .map(|path| {
             let text = std::fs::read_to_string(&path).unwrap();
             let name = path.file_stem().unwrap().to_string_lossy().into_owned();
-            (name, TerminalTheme::parse(&text, &TerminalTheme::zen_ink()))
+            (name, ThemeFile::parse(&text))
         })
         .collect();
     themes.sort_by(|a, b| a.0.cmp(&b.0));
@@ -27,7 +27,7 @@ fn bundled() -> Vec<(String, TerminalTheme)> {
     themes
 }
 
-fn variables(theme: &TerminalTheme, accent: Option<AccentSlot>) -> BTreeMap<String, String> {
+fn variables(theme: &ThemeFile, accent: Option<AccentSlot>) -> BTreeMap<String, String> {
     page_theme_variables(&ChromeTheme::derive(theme, accent), "Menlo", 12.0)
 }
 
@@ -96,7 +96,7 @@ fn a_link_reads_on_the_page_and_in_every_callout_in_every_bundled_theme_and_acce
 
 #[test]
 fn the_variables_come_from_the_theme_given_in_the_text_both_apps_write() {
-    let mut theme = TerminalTheme::zen_ink();
+    let mut theme = ThemeFile::zen_ink();
     theme.background = Rgb::new(250, 248, 240);
     theme.foreground = Rgb::new(20, 20, 30);
     let values = variables(&theme, None);
@@ -119,7 +119,7 @@ fn the_variables_come_from_the_theme_given_in_the_text_both_apps_write() {
 
 #[test]
 fn a_font_name_is_quoted_so_it_cannot_end_the_declaration() {
-    let chrome = ChromeTheme::derive(&TerminalTheme::zen_ink(), None);
+    let chrome = ChromeTheme::derive(&ThemeFile::zen_ink(), None);
     let values = page_theme_variables(&chrome, r#"Odd "Mono\"#, 13.0);
     assert_eq!(
         values["--zen-font-mono"],
@@ -128,29 +128,13 @@ fn a_font_name_is_quoted_so_it_cannot_end_the_declaration() {
 }
 
 #[test]
-fn the_facts_an_app_passes_give_the_variables_its_theme_derives() {
-    let theme = TerminalTheme::zen_paper();
-    let facts = PageThemeFacts {
-        background: theme.background.hex(),
-        foreground: theme.foreground.hex(),
-        palette: theme.palette.iter().map(|c| c.hex()).collect(),
-        accent: AccentSlot::Magenta,
-        font_name: "Menlo".into(),
-        font_size: 12.0,
-    };
-    let given = page_theme(facts.clone()).unwrap();
-    let derived = variables(&theme, Some(AccentSlot::Magenta));
-    assert_eq!(given.into_iter().collect::<BTreeMap<_, _>>(), derived);
-    let short = PageThemeFacts {
-        palette: facts.palette[..15].to_vec(),
-        ..facts.clone()
-    };
-    assert_eq!(page_theme(short), None);
-    let unreadable = PageThemeFacts {
-        background: "dark".into(),
-        ..facts
-    };
-    assert_eq!(page_theme(unreadable), None);
+fn the_variables_handed_over_ffi_are_the_ones_linux_reads() {
+    let chrome = ChromeTheme::derive(&ThemeFile::zen_paper(), Some(AccentSlot::Magenta));
+    let given = page_theme(&chrome, "Menlo", 12.0);
+    assert_eq!(
+        given.into_iter().collect::<BTreeMap<_, _>>(),
+        page_theme_variables(&chrome, "Menlo", 12.0)
+    );
 }
 
 #[test]
@@ -163,7 +147,7 @@ fn the_theme_carries_every_variable_the_page_stylesheets_read() {
         "Sources/ZenTerm/Resources/page/code.css",
         "Sources/ZenTerm/Resources/page/table.css",
     ];
-    let values = variables(&TerminalTheme::zen_ink(), None);
+    let values = variables(&ThemeFile::zen_ink(), None);
     for sheet in sheets {
         let text = std::fs::read_to_string(format!("{root}/{sheet}")).unwrap();
         for read in text.split("var(").skip(1) {
