@@ -66,3 +66,8 @@ test("a written theme is read again, and says so only when a color changed", () 
   written();
   assert.deepEqual(theme.colors(), themeColors({}));
 });
+
+test("without a folder to follow, the theme is Zen Ink", () => {
+  const theme = followTheme({ file: "/no such folder/theme.json", onChange: () => {} });
+  assert.deepEqual(theme.colors(), themeColors({}));
+});

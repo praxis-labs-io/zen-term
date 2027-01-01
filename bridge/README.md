@@ -1,14 +1,33 @@
 # Bridge
 
-The phone apps connect to this program. It runs on your Mac, lists the agents and programs ZenTerm runs, and passes on what
-you answer. It reads a running ZenTerm Server and never starts one. Neither the Mac app nor the Linux app includes it.
+The phone apps connect to this program. It runs on your Mac or Linux computer, lists the agents and programs ZenTerm runs, and
+passes on what you answer. It reads a running ZenTerm Server and never starts one. Neither the Mac app nor the Linux app
+includes it.
 
-**Whoever holds its token can run commands on your Mac.** It can message your agents, and an agent can run anything. The short
+**Whoever holds its token can run commands on your computer.** It can message your agents, and an agent can run anything. The short
 list of actions below prevents mistakes. It is not a sandbox.
 
-## Run it
+## On your phone
 
-It needs Node.js 22 or newer and a running ZenTerm. There is nothing to install.
+```sh
+bin/phone-bridge
+```
+
+It runs the bridge and the Tailscale forward to it, and Ctrl-C stops both. Each start checks what it needs, and gives the next
+step when something is missing. `--help` lists it all. `apps/ios/README.md` puts the app on a phone.
+
+The phone and this computer sign in to one tailnet with the same Tailscale login. HTTPS puts this computer's tailnet name in a
+public certificate log. Never use `tailscale funnel`, which is public.
+
+`npm run code` in `bridge/` shows the code the app scans. For a bridge with a `--state` of its own, add `-- --state <folder>`.
+
+**If you run `tailscale serve` by hand, never leave it running without the bridge.** Another program on this computer that
+takes the port gets what the app asks. It never gets the token, and the app believes nothing it answers, but a message on its
+way to an agent at that moment can be read.
+
+## Run it alone
+
+Without a phone, it needs Node.js 22 or newer and a running ZenTerm. There is nothing to install.
 
 ```sh
 cd bridge
@@ -18,7 +37,7 @@ npm test
 
 | Option | Default | Sets |
 | --- | --- | --- |
-| `--session` | `dev-app` | whose server to read: `app` is ZenTerm, and `dev-app` is ZenTerm Dev |
+| `--session` | `dev-app` | whose server to read: `app` is ZenTerm, and `dev-app` is ZenTerm Dev. `bin/phone-bridge` takes the one it runs in, or the one that runs |
 | `--socket` | that session's socket | a server at another path |
 | `--port` | `4180` | the port on `127.0.0.1` |
 | `--tailnet` | off | whether your phone may reach it through Tailscale |
@@ -37,24 +56,6 @@ curl -N -H 'Authorization: Bearer x' http://localhost:4184/api/home
 To try a change on your own agents beside a bridge your phone uses, give it another port and another folder:
 `npm start -- --port 4181 --state ~/.local/state/zenterm-bridge-try`.
 
-## On your phone
-
-The phone and this Mac sign in to one tailnet with the same Tailscale login, and HTTPS is on for the tailnet.
-
-```sh
-npm start -- --session app --tailnet
-tailscale serve 4180            # in another pane. Stop it whenever you stop the bridge
-npm run code                    # in a third, shows the code the app scans
-```
-
-For a bridge with a `--state` of its own, `npm run code -- --state <folder>` shows its code.
-
-HTTPS puts this Mac's tailnet name in a public certificate log. Never use `tailscale funnel`, which is public.
-
-**Don't leave `tailscale serve` running without the bridge.** Another program on this Mac that takes the port gets what the
-app asks. It never gets the token, and the app believes nothing it answers, but a message on its way to an agent at that
-moment can be read.
-
 ## Who gets in
 
 - It listens on `127.0.0.1` alone. Tailscale Serve carries a phone's requests to it.
@@ -66,9 +67,9 @@ moment can be read.
   app makes the pass from the token and the run, so a pass ends with the bridge that takes it. Each is the HMAC-SHA256, keyed
   with the token, of lines joined by a line break: `proof`, the run, the host name and the challenge, or `pass`, the run and
   the host name. All of them are in base64.
-- **Serve has to forward to the port the bridge is on.** With a bridge that runs with `--tailnet` on another port, a program on
-  the port Serve forwards to could pass a phone's requests on to it, and use the pass it is sent. So give a second bridge its
-  own state folder. A bridge without `--tailnet`, and one on another Mac with a copy of the token, give a proof for another
+- **Serve has to forward to the port the bridge is on,** which `bin/phone-bridge` sees to. With a bridge that runs with
+  `--tailnet` on another port, a program on the port Serve forwards to could pass a phone's requests on to it, and use the
+  pass it is sent. So give a second bridge its own state folder. A bridge without `--tailnet`, and one on another Mac with a copy of the token, give a proof for another
   host name, and the phone refuses that.
 - The first start writes a random token to `token` in the state folder, in a file only you can read. To replace it, stop the
   bridge, delete the file, start again, and scan a new code. That also ends alerts on each phone that had the old one.
@@ -84,7 +85,8 @@ They need a push key from your Apple developer account. One key serves every app
 1. At developer.apple.com, open Certificates, Identifiers & Profiles, then Keys. Add a key with Apple Push Notifications
    service on, for the sandbox. Apple lets you download the file once.
 2. Move `AuthKey_<id>.p8` to the state folder, and keep its name. `chmod 600` it.
-3. Start the bridge with `--apple-team <id>` too. The app then offers alerts.
+3. Start the bridge again. `bin/phone-bridge` takes the team from `apps/ios/Config/Local.xcconfig`, or from `--apple-team <id>`.
+   The app then offers alerts.
 
 **Apple can read an alert.** It holds the agent's name, its state and workspace, and what it asks, why it failed or the first
 words of its last message. A keyed hash stands for the terminal, and a title that holds `user@machine`, a path or a command
@@ -103,8 +105,9 @@ ended and how long it took. For an alert it keeps what Apple answered. It holds 
 
 ## The files
 
-- `start.mjs` reads the options and wires the parts. `bridge.mjs` has the routes, `access.mjs` decides who gets in, and
-  `tailnet.mjs` reads this Mac's tailnet name and login.
+- `start.mjs` wires the parts, and `options.mjs` reads the options and finds ZenTerm's server. `bridge.mjs` has the routes,
+  `access.mjs` decides who gets in, and `tailnet.mjs` reads this computer's tailnet name and login.
+- `connect-code.mjs` shows the code the app scans, and `qr-code.mjs` draws it.
 - The list: `server-feed.mjs` follows the server, `server-records.mjs` leaves out what a machine
   describes wrongly, `model.mjs` turns the rest into rows, and `home.mjs` lays them out.
   `row-text.mjs` picks a row's words, `row-actions.mjs` what it takes, `program-icons.mjs` its icon, and `latest.mjs` what an
@@ -130,6 +133,7 @@ ended and how long it took. For an alert it keeps what Apple answered. It holds 
 - **`terminal.keys` waits** until nobody has typed in that terminal for 3 seconds, and cannot be called off. So the bridge
   refuses a key in the 4 seconds after one.
 - **Codex reports no state.** It shows as No Status and raises no alert.
+- **On Linux the app is in Zen Ink,** because ZenTerm for Linux publishes no theme. Machines go by their server's names there.
 - **Claude Code does not document the files and screens this reads.** When they change, an agent opens on its terminal.
 - **Reading an agent that is done clears its unseen label,** because a person has its screen open.
 
