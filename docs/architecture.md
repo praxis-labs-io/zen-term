@@ -2426,7 +2426,10 @@ reports none.
   connected reread that slot, and a machine coming back then writes what changed here while it
   was away. An event at the slot's version is the echo of its own write. A reread that changes the
   stored copy, or a write that merged onto another writer's change, shows that copy live through
-  `AppDelegate.applyLayout`, one document at a time. `IncomingLayout`
+  `AppDelegate.applyLayout`, one document at a time. A pane, drawer, Scratch or float that names no terminal yet is
+  its writer's to start, so the copy shown leaves it out until that app names one, keeping what this app shows there
+  (`LayoutDocument.withholdingUnnamed`, `withholding_unnamed` in `zenterm-core`). The Linux app applies it to every
+  document but a machine's first after its launch, which it restores whole as a launch does. `IncomingLayout`
   first hands over what moved: `LayoutRelocation` plans, from the document and what every window shows, each open tab,
   tiled pane, drawer pane, Scratch pane and float the document lists in another container and no longer in its own. Then every window
   releases, places and closes in turn (`WindowLayoutChange`), so nothing closes before its new container holds it. A
