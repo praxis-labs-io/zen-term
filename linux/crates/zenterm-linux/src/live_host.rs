@@ -88,6 +88,7 @@ struct Recording {
     jobs: mpsc::Sender<Job>,
     sent: HashMap<sync::Machine, Vec<Workspace>>,
     edits: HashMap<sync::Machine, u64>,
+    restored: HashSet<sync::Machine>,
     settling: bool,
     waits: u8,
 }
@@ -137,7 +138,7 @@ impl Recording {
             id,
             name: shown.name.unwrap_or_default(),
         });
-        let launching = !self.sent.contains_key(&shown.machine);
+        let launching = self.restored.insert(shown.machine.clone());
         self.sent.entry(shown.machine.clone()).or_default();
         let shown_here = shell.workspaces_of(shown.machine.as_deref());
         let named = LayoutDocument {
@@ -1227,6 +1228,7 @@ pub fn run(options: Options) -> glib::ExitCode {
                 jobs: edited.clone(),
                 sent: HashMap::from([(None, stored.clone())]),
                 edits: HashMap::new(),
+                restored: HashSet::from([None]),
                 settling: false,
                 waits: 0,
             }),
@@ -1305,7 +1307,7 @@ mod tests {
         refusal_ended_for_good,
     };
     use serde_json::json;
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     use std::sync::mpsc;
     use zenterm_core::layout::{LayoutDocument, Workspace};
     use zenterm_core::{commands::CommandId, keymap::KeyAction, panes::PaneRect};
@@ -1336,6 +1338,7 @@ mod tests {
             jobs,
             sent: HashMap::from([(None, shell.workspaces_of(None))]),
             edits: HashMap::new(),
+            restored: HashSet::from([None]),
             settling: false,
             waits: 0,
         };
@@ -1416,7 +1419,8 @@ mod tests {
     }
 
     #[test]
-    fn a_machines_first_document_after_launch_restores_its_unnamed_panes() {
+    fn a_machines_first_document_after_launch_restores_its_unnamed_panes_and_a_readded_machine_waits()
+     {
         let layout = LayoutDocument {
             workspaces: vec![],
             core: None,
@@ -1427,7 +1431,10 @@ mod tests {
         workspace.tabs[0].panes =
             serde_json::from_value(json!({"leaf": {"cwd": "/Users/d/web"}})).unwrap();
         recording.take(&mut shell, shown(Some(vec![workspace.clone()]), 0));
-        assert_eq!(shell.workspaces_of(air().as_deref()), [workspace]);
+        assert_eq!(shell.workspaces_of(air().as_deref()), [workspace.clone()]);
+        recording.take(&mut shell, shown(None, 0));
+        recording.take(&mut shell, shown(Some(vec![workspace]), 0));
+        assert_eq!(shell.workspaces_of(air().as_deref()), []);
     }
 
     #[test]
