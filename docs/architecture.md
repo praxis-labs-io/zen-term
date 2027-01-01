@@ -1766,7 +1766,7 @@ key in `config` overrides it, and moves the search highlight when the theme sets
   at that alpha on a dark theme. `inkBoost` lifts fills and tints, never ink.
 - **A light theme is translated, a dark one never is.** Every rule here is gated on
   `chrome.isDark`, and a dark theme derives exactly the token values:
-  - `frame`, the window shell, is the background shaded `frameShade` L\* toward black. A
+  - `frame`, the window shell, is the background shaded `FRAME_SHADE` L\* toward black. A
     dark theme's is its background. `backdropTint` paints it.
   - Each ink alpha is solved against `frame` to the contrast that level holds on Zen Ink,
     as a power of the theme's full ink contrast, raised to WCAG's 3, 4.5 and 7 where the
