@@ -9,6 +9,8 @@ final class PageReloadScroll {
         var positions: String?
     }
 
+    private static let readWait = Duration.seconds(2)
+
     private(set) var pending: Pending?
     private var restoring: WKNavigation?
 
@@ -28,12 +30,15 @@ final class PageReloadScroll {
     }
 
     // WebKit can commit the reload before the answer arrives, so the caller holds the response until this returns.
-    func responded(in webView: WKWebView) async {
+    func responded(in webView: WKWebView, races: PageScriptRaces) async {
         guard let reload = pending, reload.positions == nil else { return }
-        let answer = try? await webView.callAsyncJavaScript(
-            PageScrollScripts.reads, arguments: [:], in: nil, contentWorld: .defaultClient)
-        guard pending?.url == reload.url, pending?.positions == nil else { return }
-        pending?.positions = answer as? String
+        let answer = try? await races.race(within: Self.readWait) { complete in
+            webView.callAsyncJavaScript(PageScrollScripts.reads, arguments: [:], in: nil, in: .defaultClient) {
+                complete($0.map { $0 as? String })
+            }
+        }
+        guard let answer, pending?.url == reload.url, pending?.positions == nil else { return }
+        pending?.positions = answer
     }
 
     func committed(_ navigation: WKNavigation?, in webView: WKWebView) {

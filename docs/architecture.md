@@ -571,11 +571,12 @@ error, and reaches `PageConsole` through the same handler. `PageSurface.settled`
 page again after it, since drawing changes the page's height.
 
 **A reload keeps the page and its panels where they are scrolled.** `PageSurface.reload` and a change in a served
-folder share `PageReloadScroll`. It reads the offsets when the reload's response arrives, and the response is held
-until they answer, so WebKit still shows the old document. It places each area again as the new one grows, until 5
-seconds after the load. A click, touch, wheel or key ends it, and an area something else moved is left there. A panel
-is matched by an id only it has, or by the tag and class of each element down to it, with like siblings told apart by
-how their text starts. A panel with no certain match is skipped. Panels in shadow roots and frames are not kept.
+folder share `PageReloadScroll`. It reads the offsets when the reload's response arrives, and holds the response for
+the answer, at most 2 seconds, so WebKit still shows the old document. It places each area again as the new one grows,
+until 5 seconds after the load. A click, touch, wheel or key ends it, and an area something else moved is left there.
+A panel is matched by an id only it has, or by the tag and class of each element down to it, with like siblings told
+apart by how their text starts. A panel with no certain match is skipped. Panels in shadow roots and frames are not
+kept.
 
 **A served page takes the theme.** `PageTheme.variables` builds `--zen-*` CSS variables from
 `Theme.current` and the chrome's tokens, and `PageSurface.theme` holds them. A user script in the

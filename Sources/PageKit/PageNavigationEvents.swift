@@ -63,7 +63,9 @@ extension PageNavigationEvents: WKNavigationDelegate {
             page.carryScripts(for: navigationResponse.response.url)
         }
         let policy = page.downloadSaver.policy(for: navigationResponse)
-        if navigationResponse.isForMainFrame, policy == .allow { await page.reloadScroll.responded(in: webView) }
+        if navigationResponse.isForMainFrame, policy == .allow {
+            await page.reloadScroll.responded(in: webView, races: page.races)
+        }
         return policy
     }
 
