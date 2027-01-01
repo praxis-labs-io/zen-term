@@ -137,6 +137,20 @@ final class PageTemplateTests: XCTestCase {
         }
     }
 
+    func test_aCopyFromAReadOnlyInstallCanBeEdited() throws {
+        let zen = try makeZen(at: "linux/bin/zen")
+        try makeBundle(in: root.appendingPathComponent("linux/bin"))
+        let page = root.appendingPathComponent("linux/bin/\(BundledAgentFiles.bundleName).bundle/Pages/spec/index.html")
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: page.path)
+        let folder = root.appendingPathComponent("page")
+
+        try PageTemplate.spec.copy(to: folder, beside: zen)
+
+        let copied = folder.appendingPathComponent("index.html").path
+        let mode = try FileManager.default.attributesOfItem(atPath: copied)[.posixPermissions] as? Int
+        XCTAssertEqual(try XCTUnwrap(mode) & 0o200, 0o200)
+    }
+
     func test_anExistingFolderIsRefusedAndLeftAsItWas() throws {
         let folder = root.appendingPathComponent("mine")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

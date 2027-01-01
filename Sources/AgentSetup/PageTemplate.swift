@@ -37,15 +37,15 @@ public enum PageTemplate: String, CaseIterable, Sendable {
             .appendingPathComponent(".\(folder.lastPathComponent).\(UUID().uuidString)")
         do {
             try files.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try files.copyItem(at: pages.appendingPathComponent(rawValue), to: staged)
-            try files.copyItem(
-                at: pages.appendingPathComponent(Self.kitFolder), to: staged.appendingPathComponent(Self.kitFolder))
+            try Self.write(pages.appendingPathComponent(rawValue), to: staged, isPrivate: isPrivate)
+            try Self.write(
+                pages.appendingPathComponent(Self.kitFolder), to: staged.appendingPathComponent(Self.kitFolder),
+                isPrivate: isPrivate)
             if drawsMarkdown {
-                try files.copyItem(
-                    at: pages.appendingPathComponent(Self.rendererFolder),
-                    to: staged.appendingPathComponent(Self.copiedRendererFolder))
+                try Self.write(
+                    pages.appendingPathComponent(Self.rendererFolder),
+                    to: staged.appendingPathComponent(Self.copiedRendererFolder), isPrivate: isPrivate)
             }
-            if isPrivate { try Self.makePrivate(staged) }
             try files.moveItem(at: staged, to: folder)
         } catch {
             try? files.removeItem(at: staged)
@@ -54,13 +54,20 @@ public enum PageTemplate: String, CaseIterable, Sendable {
         }
     }
 
-    private static func makePrivate(_ folder: URL) throws {
+    // Writes each file anew. On Linux Foundation's copy keeps the owner too, and only root may set one.
+    private static func write(_ source: URL, to folder: URL, isPrivate: Bool) throws {
         let files = FileManager.default
-        for path in [folder.path] + (try files.subpathsOfDirectory(atPath: folder.path)).map({ "\(folder.path)/\($0)" })
-        {
-            var isDirectory: ObjCBool = false
-            _ = files.fileExists(atPath: path, isDirectory: &isDirectory)
-            try files.setAttributes([.posixPermissions: isDirectory.boolValue ? 0o700 : 0o600], ofItemAtPath: path)
+        try files.createDirectory(
+            at: folder, withIntermediateDirectories: false, attributes: isPrivate ? [.posixPermissions: 0o700] : nil)
+        for name in try files.contentsOfDirectory(atPath: source.path) {
+            let original = source.appendingPathComponent(name)
+            let copy = folder.appendingPathComponent(name)
+            if try original.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
+                try write(original, to: copy, isPrivate: isPrivate)
+            } else {
+                try Data(contentsOf: original).write(to: copy)
+                if isPrivate { try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: copy.path) }
+            }
         }
     }
 }
