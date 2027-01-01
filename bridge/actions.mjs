@@ -1,4 +1,5 @@
 import { reportedState, takesReply } from "./model.mjs";
+import { isPicturePath } from "./pictures.mjs";
 import { comesBack, withoutPasteTags } from "./queue.mjs";
 import { claudeInput, readScreen } from "./screen.mjs";
 import { serverError } from "./server-link.mjs";
@@ -175,7 +176,7 @@ function turnedDown(rest) {
 
 async function send(call, { terminal, text, lastTyped, isClaude }, now) {
   await forgetClearedDraft(call, { terminal, lastTyped }, now);
-  const isCommand = /^\/.*$/.test(text);
+  const isCommand = /^\/.*$/.test(text) && !isPicturePath(text);
   const setsAside = isClaude && !isCommand;
   const { queued } = await call("terminal.send", { terminal, text, queue: true, ...(setsAside && { set_aside: CLAUDE_STASH }) });
   if (queued !== true) return { queued: false, said: "Sent.", isBrief: true };

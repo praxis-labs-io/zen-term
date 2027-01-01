@@ -10,6 +10,11 @@ const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 /** How many bytes one picture may have. */
 export const MAX_PICTURE_BYTES = 8 * 1024 * 1024;
 
+/** Whether all of `text` is the path of a picture `createPictures` kept. */
+export function isPicturePath(text) {
+  return path.isAbsolute(text) && !text.includes("\n") && NAME.test(path.basename(text));
+}
+
 /**
  * The pictures a phone sent, as files in `folder` that an agent on this Mac can open. `keep(bytes)` answers a JPEG's name,
  * and lets go of those older than 30 days. `inText(request)` is an action's request with its `pictures` as paths at the end

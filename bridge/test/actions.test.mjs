@@ -470,9 +470,10 @@ test("a draft cleared at the Mac holds no message back, because Ctrl+U has the s
 test("a draft at the Mac is set aside for a message, and a command waits for it", async () => {
   const agent = drafting("half a thought", { queued: true });
   assert.deepEqual(await agent.act({ action: "message", text: "go on" }), { queued: true, said: "Queued. It goes in once nobody has typed at the Mac for a minute." });
-  assert.match((await agent.act({ action: "message", text: "/compact" })).said, /once the draft at the Mac is sent or cleared/);
+  for (const text of ["/compact", "/apps/web:deploy the site"]) assert.match((await agent.act({ action: "message", text })).said, /once the draft at the Mac is sent or cleared/);
+  assert.match((await agent.act({ action: "message", text: "/state/pictures/picture-0123456789abcdef.jpg" })).said, /nobody has typed at the Mac for a minute/);
   await agent.act({ action: "message", text: "/code is where it lives\nlook there" });
-  assert.deepEqual(agent.did.map(({ set_aside: key }) => key), ["ctrl+s", undefined, "ctrl+s"]);
+  assert.deepEqual(agent.did.map(({ set_aside: key }) => key), ["ctrl+s", undefined, undefined, "ctrl+s", "ctrl+s"]);
   assert.equal(agent.left(), "half a thought");
 });
 
