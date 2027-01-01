@@ -9,7 +9,7 @@ export function refusal(headers, { hosts, tailnet, token }) {
     if (headers.host !== tailnet?.host) return 421;
     if (headers["tailscale-user-login"] !== tailnet.login) return 403;
   } else if (!hosts.has(headers.host)) return 421;
-  if (headers.origin === "") return 403;
+  if (headers.origin !== undefined) return 403;
   if (!isToken(headers.authorization, token)) return 401;
   return null;
 }
