@@ -14,6 +14,7 @@ public nonisolated struct WorkspaceStore: Sendable {
         case newerRecord(String)
         case unreadableRecord(String)
         case heldByAnother(String)
+        case checkoutUnread(String, reason: String)
         case notWritten(String, reason: String)
 
         public var errorDescription: String? {
@@ -28,6 +29,9 @@ public nonisolated struct WorkspaceStore: Sendable {
                 return "\(path) doesn't say which workspace its folder belongs to. Fix or delete that file."
             case .heldByAnother(let path):
                 return "\(path) belongs to another workspace."
+            case .checkoutUnread(let path, let reason):
+                return
+                    "\(path) is in a git checkout that git can't read, so zen can't tell whose pages to use: \(reason)"
             case .notWritten(let path, let reason):
                 return "zen couldn't write \(path): \(reason)"
             }
@@ -50,6 +54,7 @@ public nonisolated struct WorkspaceStore: Sendable {
     static let namespace = "workspaces"
     static let recordName = "workspace.json"
     private static let pagesName = "pages"
+    private static let lockName = ".lock"
     private static let privateFolder: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
 
     private let owner: URL
@@ -69,12 +74,31 @@ public nonisolated struct WorkspaceStore: Sendable {
     }
 
     private static func mainCheckout(holding folder: URL) throws -> URL? {
-        guard GitCommand.isAvailable else { return nil }
         let probe = GitRepo.probe(at: folder, on: .thisMac)
-        if case .notARepo = probe { return nil }
-        if let main = WorktreeStore.checkouts(of: folder, on: .thisMac).first { return main }
-        if case .failed(let error) = probe { throw error }
-        throw WorktreeStore.WorktreeError.notARepo(folder)
+        var reason = "its repository is missing or out of reach."
+        switch probe {
+        case .notARepo: break
+        case .repo, .failed:
+            if let main = WorktreeStore.checkouts(of: folder, on: .thisMac).first { return main }
+            if case .failed(let error) = probe { reason = error.localizedDescription }
+        }
+        guard !isInCheckout(folder) else { throw StoreError.checkoutUnread(folder.path, reason: reason) }
+        return nil
+    }
+
+    // Git calls a worktree whose repo it can't reach "not a repository" too. A repo at home never holds a folder below it.
+    private static func isInCheckout(_ folder: URL) -> Bool {
+        let home = MachineCommand.home(of: .thisMac).map(FolderSpelling.resolvedFolder)
+        let start = FolderSpelling.resolvedFolder(folder)
+        var parent = URL(fileURLWithPath: start, isDirectory: true)
+        while true {
+            let isHomeAbove = parent.path == home && parent.path != start
+            if !isHomeAbove, FileManager.default.fileExists(atPath: parent.appendingPathComponent(".git").path) {
+                return true
+            }
+            guard parent.path != "/" else { return false }
+            parent.deleteLastPathComponent()
+        }
     }
 
     private static func deepest(of entries: [Workspace], holding folder: URL) -> URL? {
@@ -91,11 +115,11 @@ public nonisolated struct WorkspaceStore: Sendable {
         let pages = try folder(in: namespaceFolder(in: store)).appendingPathComponent(Self.pagesName)
         guard try isFolder(pages) else { return [] }
         return try FileManager.default.contentsOfDirectory(atPath: pages.path).sorted()
-            .filter { !$0.hasPrefix(".") && kind(of: pages.appendingPathComponent($0)) == .typeDirectory }
+            .filter { try !$0.hasPrefix(".") && kind(of: pages.appendingPathComponent($0)) == .typeDirectory }
             .map { name in
                 let page = pages.appendingPathComponent(name)
                 let index = page.appendingPathComponent("index.html")
-                return Page(name: name, path: kind(of: index) == .typeRegular ? index.path : page.path)
+                return Page(name: name, path: try kind(of: index) == .typeRegular ? index.path : page.path)
             }
     }
 
@@ -138,7 +162,7 @@ public nonisolated struct WorkspaceStore: Sendable {
 
     private func holder(of folder: URL) throws -> Holder {
         let file = folder.appendingPathComponent(Self.recordName)
-        guard try isFolder(folder), let kind = kind(of: file) else { return .nobody }
+        guard try isFolder(folder), let kind = try kind(of: file) else { return .nobody }
         guard kind == .typeRegular else { throw StoreError.blocked(file.path) }
         let recorded = try recordedFolder(in: file)
         if recorded.path == owner.path { return .owner }
@@ -159,21 +183,16 @@ public nonisolated struct WorkspaceStore: Sendable {
         return URL(fileURLWithPath: record.folder, isDirectory: true)
     }
 
+    // An unmounted disk can leave its mount folder behind, empty, so an empty or unreadable parent proves nothing.
     private func isGone(_ folder: URL) -> Bool {
-        !FileManager.default.fileExists(atPath: folder.path)
-            && WorktreeStore.isOnAPresentVolume(folder, on: .thisMac) && !mayBeUnmounted(folder)
+        guard WorktreeStore.isOnAPresentVolume(folder, on: .thisMac), isMissing(folder) else { return false }
+        var parent = folder.deletingLastPathComponent()
+        while parent.path != "/", isMissing(parent) { parent.deleteLastPathComponent() }
+        return (try? FileManager.default.contentsOfDirectory(atPath: parent.path).isEmpty) == false
     }
 
-    // Linux keeps the folder a disk mounts on, empty, once the disk is unmounted. macOS removes it from /Volumes.
-    private func mayBeUnmounted(_ folder: URL) -> Bool {
-        #if os(Linux)
-            let files = FileManager.default
-            var parent = folder.deletingLastPathComponent()
-            while parent.path != "/", !files.fileExists(atPath: parent.path) { parent.deleteLastPathComponent() }
-            return (try? files.contentsOfDirectory(atPath: parent.path).isEmpty) != false
-        #else
-            return false
-        #endif
+    private func isMissing(_ file: URL) -> Bool {
+        do { return try kind(of: file) == nil } catch { return false }
     }
 
     private func record(in folder: URL) throws {
@@ -196,13 +215,14 @@ public nonisolated struct WorkspaceStore: Sendable {
         }
     }
 
-    // Two workspaces of one name can claim it at once, and the record's writer lets the last one win.
-    private func locking<Answer>(_ folder: URL, _ work: () throws -> Answer) throws -> Answer {
-        let lock = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard lock >= 0 else { throw StoreError.notWritten(folder.path, reason: String(cString: strerror(errno))) }
+    // Locks a file, not the folder: NFS gives an exclusive lock only to a descriptor open for writing.
+    private func locking<Answer>(_ namespace: URL, _ work: () throws -> Answer) throws -> Answer {
+        let file = namespace.appendingPathComponent(Self.lockName)
+        let lock = open(file.path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard lock >= 0 else { throw StoreError.notWritten(file.path, reason: String(cString: strerror(errno))) }
         defer { close(lock) }
         guard flock(lock, LOCK_EX) == 0 else {
-            throw StoreError.notWritten(folder.path, reason: String(cString: strerror(errno)))
+            throw StoreError.notWritten(file.path, reason: String(cString: strerror(errno)))
         }
         return try work()
     }
@@ -220,16 +240,21 @@ public nonisolated struct WorkspaceStore: Sendable {
 
     // False when nothing is there. Only `~/.zenterm` itself may be a link, so the store can be on another volume.
     private func isFolder(_ folder: URL, mayBeLink: Bool = false) throws -> Bool {
-        switch kind(of: folder) {
+        switch try kind(of: folder) {
         case nil: return false
         case .typeDirectory: return true
-        case .typeSymbolicLink where mayBeLink && kind(of: folder.resolvingSymlinksInPath()) == .typeDirectory:
+        case .typeSymbolicLink where try mayBeLink && kind(of: folder.resolvingSymlinksInPath()) == .typeDirectory:
             return true
         default: throw StoreError.blocked(folder.path)
         }
     }
 
-    private func kind(of file: URL) -> FileAttributeType? {
-        (try? FileManager.default.attributesOfItem(atPath: file.path))?[.type] as? FileAttributeType
+    // Nil only when nothing is there, so a folder that can't be read never looks free to take.
+    private func kind(of file: URL) throws -> FileAttributeType? {
+        do {
+            return try FileManager.default.attributesOfItem(atPath: file.path)[.type] as? FileAttributeType
+        } catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile {
+            return nil
+        }
     }
 }

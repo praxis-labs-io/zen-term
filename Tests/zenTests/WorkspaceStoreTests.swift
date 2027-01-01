@@ -101,7 +101,6 @@ final class WorkspaceStoreTests {
             _ = try? WorkspaceStore(owner: owners[index], home: home).claimPagesFolder()
         }
 
-        #expect(try files.contentsOfDirectory(atPath: namespace.path).count == owners.count)
         #expect(Set(try owners.map { try store($0).claimPagesFolder() }).count == owners.count)
     }
 
@@ -118,17 +117,27 @@ final class WorkspaceStoreTests {
         #expect(try store(second).pages() == [])
     }
 
-    @Test func theNextRepoOfTheNameTakesOverWhenTheRecordedOneIsGone_butNotOnAnAbsentVolume() throws {
-        let gone = root.appendingPathComponent("one/app").path
-        let next = try repo("two/app")
-        _ = try record(#"{"folder": "\#(gone)", "version": 1}"#, in: "app")
-        _ = try record(#"{"folder": "/Volumes/\#(UUID().uuidString)/away", "version": 1}"#, in: "away")
-        let away = try repo("two/away")
+    @Test func theNextRepoOfTheNameTakesOverOnceTheRecordedOneIsGone() throws {
+        _ = try record(#"{"folder": "\#(root.path)/one/app", "version": 1}"#, in: "app")
 
-        #expect(try store(next).claimPagesFolder().path == namespace.appendingPathComponent("app/pages").path)
         #expect(
-            try store(away).claimPagesFolder().path
-                == namespace.appendingPathComponent("\(WorktreeStore.directoryName(for: away))/pages").path)
+            try store(try repo("two/app")).claimPagesFolder().path == namespace.appendingPathComponent("app/pages").path
+        )
+    }
+
+    @Test(arguments: ["/Volumes/zen-test-no-such-disk/app", "empty-mount/app", "locked/app"])
+    func aRecordedRepoThatMayOnlyBeOutOfReachKeepsItsFolder(_ away: String) throws {
+        _ = try repo("empty-mount")
+        let locked = try repo("locked")
+        try files.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked.path) }
+        let next = try repo("two/app")
+        let recorded = away.hasPrefix("/") ? away : "\(root.path)/\(away)"
+        _ = try record(#"{"folder": "\#(recorded)", "version": 1}"#, in: "app")
+
+        #expect(
+            try store(next).claimPagesFolder().path
+                == namespace.appendingPathComponent("\(WorktreeStore.directoryName(for: next))/pages").path)
     }
 
     @Test func aRepoThatTookASuffixKeepsItOnceThePlainNameIsFree() throws {

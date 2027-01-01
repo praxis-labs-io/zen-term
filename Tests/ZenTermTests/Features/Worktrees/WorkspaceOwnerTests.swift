@@ -21,6 +21,7 @@ nonisolated final class WorkspaceOwnerTests {
         linked = root.appendingPathComponent("worktrees/feat-a", isDirectory: true)
         for folder in [repo, linked] {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data().write(to: folder.appendingPathComponent(".git"))
         }
     }
 
@@ -66,16 +67,28 @@ nonisolated final class WorkspaceOwnerTests {
         #expect(try owner(of: daily, among: [repo, root.appendingPathComponent("note")]) == daily.path)
     }
 
-    @Test @concurrent func aGitThatCannotAnswerIsAnError_notAFolderOfItsOwn() async throws {
+    @Test @concurrent func aCheckoutGitCannotPlaceIsAnError_notAFolderOfItsOwn() async throws {
+        let shell = linked.appendingPathComponent("Sources", isDirectory: true)
+
+        #expect(
+            throws: WorkspaceStore.StoreError.checkoutUnread(
+                shell.path, reason: "its repository is missing or out of reach.")
+        ) { try owner(of: shell) }
+
         git.fail(FakeRunner.factsArgv, with: Subprocess.TimedOut())
         git.fail(WorktreePorcelain.argv, with: Subprocess.TimedOut())
-
-        #expect(throws: GitCommand.TimedOut.self) { try owner(of: repo) }
+        #expect(
+            throws: WorkspaceStore.StoreError.checkoutUnread(shell.path, reason: "git timed out after 30 seconds.")
+        ) { try owner(of: shell) }
     }
 
-    @Test @concurrent func aMachineWithNoGitReadsEveryFolderAsOutsideARepo() async throws {
+    @Test @concurrent func aMachineWithNoGitStillPlacesAFolderOutsideACheckout_andRefusesOneInside() async throws {
         git.reply(["xcode-select", "-p"], exitingWith: 2)
+        let notes = root.appendingPathComponent("notes", isDirectory: true)
 
-        #expect(try owner(of: linked) == linked.path)
+        #expect(try owner(of: notes) == notes.path)
+        #expect(
+            throws: WorkspaceStore.StoreError.checkoutUnread(linked.path, reason: "git is not available.")
+        ) { try owner(of: linked) }
     }
 }

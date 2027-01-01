@@ -1846,9 +1846,11 @@ reads them. `WorkspaceStore` in `WorktreeKit` picks the folder. It runs in `zen`
 - **`workspace.json` records which folder it belongs to**, as `{"version": 1, "folder": "<path>"}`. When another
   workspace has the plain name, the next one takes the name with the suffix its worktrees' folder has, and keeps it. A
   folder with no record belongs to the first workspace that keeps a page there. So does one whose recorded folder is
-  gone, unless its disk may be unmounted. A record from a newer version, or one `zen` can't read, is refused and left
-  alone.
-- **A claim holds a lock on `workspaces`**, because the last of two writers to a record wins.
+  gone, unless it may be out of reach, such as on an unmounted disk. A record from a newer version, or one `zen` can't
+  read, is refused and left alone.
+- **A checkout git can't read is refused**, such as a worktree whose repo a sandbox hides. Its own folder would name the
+  wrong workspace.
+- **A claim holds a lock on `workspaces/.lock`**, because the last of two writers to a record wins.
 - New folders are 0700 and a new page's files are 0600. A link at `workspaces` or below is refused, and `zen page list`
   leaves one out.
 - **ZenTerm deletes no kept page.** Removing a worktree, a workspace or the repo leaves them. A person deletes the
