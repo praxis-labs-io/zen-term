@@ -318,20 +318,14 @@ impl Pane {
         }
     }
 
-    pub fn removing(&self, addresses: &HashSet<String>) -> Option<Pane> {
+    /// The tree with only the leaves `keep` accepts, in order, a split collapsing to its other side. `None` when no
+    /// leaf is left.
+    pub fn retaining(&self, keep: &mut impl FnMut(&Terminal) -> bool) -> Option<Pane> {
         match self {
-            Self::Leaf(t) => {
-                if t.terminal
-                    .as_ref()
-                    .is_some_and(|addr| addresses.contains(addr))
-                {
-                    None
-                } else {
-                    Some(self.clone())
-                }
-            }
+            Self::Leaf(t) => keep(t).then(|| self.clone()),
             Self::Split { axis, ratio, a, b } => {
-                match (a.removing(addresses), b.removing(addresses)) {
+                let a = a.retaining(keep);
+                match (a, b.retaining(keep)) {
                     (Some(a), Some(b)) => Some(Self::Split {
                         axis: *axis,
                         ratio: *ratio,
@@ -689,7 +683,7 @@ impl LayoutDocument {
                         .tabs
                         .iter()
                         .filter_map(|tab| {
-                            let panes = tab.panes.removing(addresses)?;
+                            let panes = tab.panes.retaining(&mut |t| !ended(Some(t)))?;
                             let mut kept = tab.clone();
                             kept.panes = panes;
                             if ended(kept.drawers.bottom.as_ref()) {

@@ -994,6 +994,14 @@
         ]
       },
       "linux": {}
+    },
+    {
+      "ticket": "ZEN-1671",
+      "rule": "Which panes of another app's layout a running app shows: one that names no terminal yet is its writer's to start",
+      "core": "layout",
+      "state": "moved",
+      "mac": {},
+      "linux": {}
     }
   ],
   "platform": {

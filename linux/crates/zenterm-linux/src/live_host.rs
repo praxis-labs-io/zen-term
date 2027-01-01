@@ -138,7 +138,13 @@ impl Recording {
             name: shown.name.unwrap_or_default(),
         });
         self.sent.entry(shown.machine.clone()).or_default();
-        let change = shell.reconcile(owner, workspaces);
+        let shown_here = shell.workspaces_of(shown.machine.as_deref());
+        let named = LayoutDocument {
+            workspaces,
+            core: None,
+        }
+        .withholding_unnamed(&shown_here);
+        let change = shell.reconcile(owner, named.workspaces);
         let mut showing = change.displaced;
         showing.push(shown.machine);
         for machine in showing {
@@ -332,6 +338,7 @@ impl Inner {
 
     fn start(self: &Rc<Self>, id: i64, token: i64, cwd: Option<String>) {
         if !self.panes.borrow().contains_key(&id) {
+            self.starting.borrow_mut().remove(&id);
             return;
         }
         let keys = self
@@ -344,7 +351,6 @@ impl Inner {
         });
         let request = pane_run(&self.socket, token, cwd, &keys.0, &keys.1, vec![], on);
         let client = self.client.clone();
-        self.starting.borrow_mut().insert(id);
         std::thread::spawn(move || match client.run(&request) {
             Ok(started) => on_gtk(move |inner| inner.started(id, token, started.address)),
             Err(e) => {
@@ -665,6 +671,7 @@ impl PaneHost for LiveHost {
             glib::idle_add_local_once(move || inner.record(id, token, None));
         }
         if address.is_none() {
+            inner.starting.borrow_mut().insert(id);
             let cwd = terminal.cwd.clone();
             let inner = Rc::downgrade(inner);
             glib::idle_add_local_once(move || {
@@ -1370,6 +1377,36 @@ mod tests {
         assert!(!recording.unsent(&shell));
         recording.send(&shell);
         assert!(sent(&queue).is_empty());
+    }
+
+    #[test]
+    fn another_apps_unnamed_pane_waits_until_that_app_names_its_terminal() {
+        let layout = LayoutDocument {
+            workspaces: vec![],
+            core: None,
+        };
+        let mut shell = Shell::load(layout, "/work".into());
+        let (mut recording, queue) = recording(&shell);
+        let unnamed = |split: bool| {
+            let mut workspace = peer_workspace("web");
+            let fresh = json!({"leaf": {"cwd": "/Users/d/web"}});
+            workspace.tabs[0].panes = serde_json::from_value(match split {
+                true => json!({"split": {"axis": "vertical", "ratio": 0.5,
+                    "a": {"leaf": {"terminal": "air/t13yn"}}, "b": fresh}}),
+                false => fresh,
+            })
+            .unwrap();
+            workspace
+        };
+        recording.take(&mut shell, shown(Some(vec![unnamed(false)]), 0));
+        assert_eq!(shell.spaces.len(), 1);
+        assert_eq!(sent(&queue), [("showing", air(), vec![])]);
+        recording.take(&mut shell, shown(Some(vec![peer_workspace("web")]), 0));
+        recording.take(&mut shell, shown(Some(vec![unnamed(true)]), 0));
+        assert_eq!(
+            shell.workspaces_of(air().as_deref()),
+            [peer_workspace("web")]
+        );
     }
 
     #[test]
