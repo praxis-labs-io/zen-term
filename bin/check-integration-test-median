@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+# Judges growth of the integration tier: fails when the median of its summed test durations over the last 10 runs on main passes the limit.
+# It reads the sum bin/check-test-times printed in each run's log, and fails when it cannot read 10 of them.
+import argparse
+import json
+import re
+import statistics
+import subprocess
+import sys
+
+MEDIAN_LIMIT = 135
+RUNS_JUDGED = 10
+RUNS_LISTED = 100
+TIER = "Integration Tests"
+SUM = re.compile(
+    r"^\S+Z +(?:\d+ timed tests, longest [\d.]+ / [\d.]+ s, sum (?P<under>[\d.]+) / [\d.]+ s"
+    r"|✗ summed test durations: (?P<over>[\d.]+) s exceeds the [\d.]+ s limit)\s*$",
+    re.MULTILINE,
+)
+
+ADVICE = """  Half of those runs took longer than that, so one slow machine is not the cause. Cut or speed up integration tests.
+  The median falls once faster runs fill half of the 10."""
+
+
+def github(path, *flags):
+    result = subprocess.run(["gh", "api", *flags, path], capture_output=True)
+    if result.returncode != 0:
+        sys.exit(f"✗ could not read {path}, so the median judged nothing: {result.stderr.decode(errors='replace').strip()}")
+    return result.stdout.decode("utf-8", errors="replace")
+
+
+def runs_on_main(repo, through):
+    query = f"branch=main&event=push&per_page={RUNS_LISTED}"
+    runs = json.loads(github(f"repos/{repo}/actions/workflows/ci.yml/runs?{query}"))["workflow_runs"]
+    if through is None:
+        return runs
+    ids = [run["id"] for run in runs]
+    if through not in ids:
+        sys.exit(f"✗ run {through} is not in the newest {RUNS_LISTED} runs on main, so the median judged nothing")
+    return runs[ids.index(through):]
+
+
+def tier_sum(repo, run):
+    jobs = json.loads(github(f"repos/{repo}/actions/runs/{run['id']}/jobs?per_page=100"))["jobs"]
+    job = next((job for job in jobs if job["name"] == TIER), None)
+    step = next((step for step in job["steps"] if step["name"] == TIER), None) if job else None
+    outcome = step["conclusion"] if step else None
+    if job and job["status"] != "completed":
+        return None, "its tests have not finished"
+    if outcome == "skipped":
+        return None, "its tests were skipped"
+    if outcome in ("success", "failure"):
+        log = github(f"repos/{repo}/actions/jobs/{job['id']}/logs", "--allow-escape-sequences")
+        sums = [float(found["under"] or found["over"]) for found in SUM.finditer(log)]
+        if len(sums) == 1:
+            return sums[0], None
+    if "success" in (run["conclusion"], outcome):
+        sys.exit(f"✗ run {run['id']} passed, but its {TIER} job has no single sum to read, so the median judged nothing.\n"
+                 f"  The job, its step or the summary line of bin/check-test-times may have changed.")
+    return None, f"its tests ended before a sum: {outcome or run['conclusion'] or run['status']}"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=f"Judge the median {TIER} sum of the last {RUNS_JUDGED} runs on main.")
+    parser.add_argument("--repo", default="{owner}/{repo}", help="GitHub owner/name (default: this checkout's).")
+    parser.add_argument("--through", type=int, help="Newest run to judge, by ID (default: the newest on main).")
+    args = parser.parse_args()
+
+    sums = []
+    for run in runs_on_main(args.repo, args.through):
+        seconds, skipped = tier_sum(args.repo, run)
+        if skipped:
+            print(f"  {run['id']}  left out, {skipped}")
+            continue
+        print(f"  {run['id']}  {seconds:.3f} s")
+        sums.append(seconds)
+        if len(sums) == RUNS_JUDGED:
+            break
+    sys.stdout.flush()
+    if len(sums) < RUNS_JUDGED:
+        sys.exit(f"✗ read {len(sums)} of the {RUNS_JUDGED} sums the median needs, so it judged nothing")
+    median = statistics.median(sums)
+    if median > MEDIAN_LIMIT:
+        sys.exit(f"✗ median {TIER} sum of {RUNS_JUDGED} runs on main: {median:.1f} s exceeds the {MEDIAN_LIMIT} s limit\n{ADVICE}")
+    print(f"  median {TIER} sum of {RUNS_JUDGED} runs on main: {median:.1f} / {MEDIAN_LIMIT} s")
+
+
+main()

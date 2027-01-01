@@ -62,7 +62,7 @@ The CI Lint job runs `bin/lint` and the script tests. A pull request needs the
 `zenterm-core (Linux)` checks. `Linux app` is skipped when a change touches no
 Linux input, and a skipped check counts as passed. `Bridge` runs the bridge's tests and
 `iPhone app` builds the app when a change touches `bridge/`, `apps/ios` or a file of the
-Mac app's they read.
+Mac app's they read. `Integration Tests Median` runs on `main` only and is not required.
 Pull requests that change only docs,
 skills, `apps/ios` or `bridge/` satisfy the `Unit Tests` and `Integration Tests` checks with skip steps
 on Ubuntu. Changes under `docs/config/` run the macOS builds and tests because
@@ -96,6 +96,7 @@ musl targets and links it into each `zen`.
 | `bin/lint --move <old> <new>` | keeps a moved file's or folder's baseline entries |
 | `bin/check-warnings` | fails on any compiler warning, and names its file and line. Run it after `swift build --build-tests` |
 | `bin/check-test-times <log>` | checks durations in a `swift test --no-parallel` log. Pass `--unit` or `--integration` before the log path to apply tier limits |
+| `bin/check-integration-test-median` | reads the integration tier's summed duration from the last 10 runs on `main` and fails when their median passes 135 s, or when it cannot read 10. Needs `gh`, signed in |
 | `bin/run` | build and launch |
 | `swift test` | tests alone. `bin/check` and CI also set `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, which fails a Swift Testing test on an XCTest assertion |
 | `bin/package-app` | a "ZenTerm Dev.app" in `~/Applications`, signed with your Apple Development identity or ad hoc. It builds the Linux `zen` too, so it needs the pinned swift.org toolchain and static Linux SDK |
@@ -200,8 +201,11 @@ Use one or two smoke tests per external contract.
 **Tests use deterministic timing.** Drive an injected clock or drain queued work.
 Reserve `waitUntil` for integration tests that await an external event. The unit tier
 has a 5 s per-test limit and a 90 s summed duration limit. The integration tier has a
-10 s per-test limit and a 150 s summed duration limit. `bin/check-test-times` enforces
+10 s per-test limit and a 180 s summed duration limit. `bin/check-test-times` enforces
 both limits per tier. `bin/check` uses the default 10 s per-test limit for the combined run.
+The 180 s is a ceiling for one run, which a slow machine can reach. The median judges growth:
+on `main`, `bin/check-integration-test-median` fails when the median sum of the last 10 runs
+passes 135 s. Then cut or speed up integration tests.
 
 **The event has to be real too.** AppKit puts `.function` and `.numericPad` on
 every arrow `keyDown`, so a synthesized `modifierFlags: .option` is a keystroke

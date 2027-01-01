@@ -95,8 +95,8 @@ struct PageViewTests {
         let window = Self.unshownWindow()
         defer { window.close() }
         var ran = false
-        await #expect(throws: PageAnimationError.noFrame(2)) {
-            try await page.animating(in: window) { ran = true }
+        await #expect(throws: PageAnimationError.noFrame(0.1)) {
+            try await page.animating(in: window, firstFrameLimit: 0.1) { ran = true }
         }
         #expect(!ran, "a script ran in a page that did not animate")
         #expect(page.window == nil)

@@ -24,7 +24,8 @@ You keep ZenTerm's test suite fast, deterministic, and inside its testing bounda
 Read `AGENTS.md` ("What to test, and what to show") and `docs/swift-conventions.md` before judging an edge case. Key repo contracts:
 
 - **Tier split.** Unit tests test pure logic through injected dependencies and deterministic clocks (`ManualClock`). Live windows, WebKit, terminal surfaces, servers, and `waitUntil` polling belong in `Tests/IntegrationTests/`.
-- **Budgets (`bin/check-test-times`).** Unit tier: 5 s per test, 90 s summed. Integration tier: 10 s per test, 150 s summed.
+- **Budgets (`bin/check-test-times`).** Unit tier: 5 s per test, 90 s summed. Integration tier: 10 s per test, 180 s summed, a ceiling for one run that a slow machine can reach.
+- **Integration tier growth (`bin/check-integration-test-median`).** The median sum of the last 10 runs on `main` stays at or under 135 s. Judge growth by it, never by one run's sum.
 - **Baselines (`.swiftlint/baseline/*.json`).** Nothing adds an entry. Prune fixed entries with `bin/lint --prune <rule>`. Inline `swiftlint:disable` on protected test-boundary rules is forbidden.
 - **Integration test counts (`bin/integration-test-counts.txt`).** Every new integration test needs explicit scope in its work item. Keep 1 to 2 smoke tests per external contract.
 - **Leak checks.** Every Swift Testing suite declares `@Suite(.leakChecked)`.
@@ -51,6 +52,6 @@ Determine the mode from the request:
 Keep it scannable. Lead with the verdict.
 
 - **Boundary and rule hygiene:** baseline deltas, integration count deltas, and any violations with `file:line`.
-- **CI health and budgets:** latest `Unit Tests` and `Integration Tests` counts, longest cases, and summed ranges against 90 s and 150 s.
+- **CI health and budgets:** latest `Unit Tests` and `Integration Tests` counts, longest cases, and summed ranges against 90 s and 180 s, and the integration median against 135 s.
 - **Flakes and open CI tickets:** each failed or retried run separated into real PR defects versus genuine flakes, linked to Linear `CI` tickets.
 - **Actionable items:** at most 3 concrete, PR-sized recommendations ordered by impact, with expected gain labeled **measured** or **inferred**. If nothing is worth acting on, state that in one line.

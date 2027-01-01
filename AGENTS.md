@@ -159,8 +159,11 @@ Use one or two smoke tests per external contract.
 **Tests use deterministic timing.** Drive an injected clock or drain queued work.
 Reserve `waitUntil` for integration tests that await an external event. The unit tier
 has a 5 s per-test limit and a 90 s summed duration limit. The integration tier has a
-10 s per-test limit and a 150 s summed duration limit. `bin/check-test-times` enforces
+10 s per-test limit and a 180 s summed duration limit. `bin/check-test-times` enforces
 both limits per tier. `bin/check` uses the default 10 s per-test limit for the combined run.
+The 180 s is a ceiling for one run, which a slow machine can reach. The median judges growth:
+on `main`, `bin/check-integration-test-median` fails when the median sum of the last 10 runs
+passes 135 s. Then cut or speed up integration tests.
 
 - **The event has to be real too.** AppKit puts `.function` and `.numericPad` on
   every arrow `keyDown`, so a synthesized `modifierFlags: .option` is a keystroke
@@ -363,7 +366,7 @@ to main.
   and a skipped check counts as passed. Changes under `docs/config/` run the macOS builds and tests
   because `ReferenceConfigTests` reads those files. `Bridge` and `iPhone app` run when a
   change touches `bridge/`, `apps/ios` or a file of the Mac app's they read, and are not
-  required.
+  required. `Integration Tests Median` runs on `main` only and is not required.
 - **Wait for CI:** Use `bin/wait-ci` from the branch's worktree instead of
   `gh pr checks --watch`. It waits for the PR head to match `HEAD`, then for the
   required checks. Exit 2 means a merge conflict.

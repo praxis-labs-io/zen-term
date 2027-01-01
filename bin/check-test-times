@@ -8,7 +8,7 @@ import sys
 import time
 
 DEFAULT_TEST_LIMIT = 10
-TIER_LIMITS = {"--unit": (5, 90), "--integration": (10, 150)}
+TIER_LIMITS = {"--unit": (5, 90), "--integration": (10, 180)}
 ALLOWLIST = os.path.join(os.path.dirname(os.path.realpath(__file__)), "slow-tests.txt")
 XCTEST = re.compile(r"^Test Case '-\[(?P<name>[^\]]+)\]' (?:passed|failed|skipped) \((?P<seconds>[\d.]+) seconds\)")
 # The leading symbol differs by terminal. A parameterized test's line counts its cases after the name.
@@ -19,6 +19,7 @@ XCTEST_START = re.compile(r"^Test Case '-\[(?P<name>[^\]]+)\]' started\.")
 SWIFT_TESTING_START = re.compile(r"^\S+ +Test (?!run |case )(?P<name>.+?) started\.")
 
 ADVICE = """  Drive an injected clock, test the logic below the window or server, or use less data."""
+ONE_RUN = """  That is a ceiling for one run, which a slow machine can reach. The median of the last 10 runs on main judges growth: bin/check-integration-test-median."""
 
 
 def allowed():
@@ -65,9 +66,10 @@ def watch(log, pid, seconds, listed):
 
 def main():
     args = sys.argv[1:]
-    test_limit, sum_limit = DEFAULT_TEST_LIMIT, None
+    tier, test_limit, sum_limit = None, DEFAULT_TEST_LIMIT, None
     if args and args[0] in TIER_LIMITS:
-        test_limit, sum_limit = TIER_LIMITS[args.pop(0)]
+        tier = args.pop(0)
+        test_limit, sum_limit = TIER_LIMITS[tier]
     listed = allowed() if sum_limit is None else set()
     if len(args) in (3, 4) and args[0] == "--running-past":
         watch(args[1], int(args[2]), float(args[3]) if len(args) == 4 else test_limit, listed)
@@ -98,13 +100,15 @@ def main():
             print(f"    {seconds:.3f} s  {name}", file=sys.stderr)
     if over_sum:
         print(f"✗ summed test durations: {total:.3f} s exceeds the {sum_limit:g} s limit", file=sys.stderr)
+        if tier == "--integration":
+            print(ONE_RUN, file=sys.stderr)
+    elif sum_limit is not None:
+        longest = max(seconds for seconds, _ in results)
+        print(f"  {len(results)} timed tests, longest {longest:.3f} / {test_limit:g} s, sum {total:.3f} / {sum_limit:g} s")
     if slow or over_sum:
         sys.exit(ADVICE)
     if sum_limit is None:
         print(f"  {len(results)} timed tests, none over {test_limit:g} seconds outside bin/slow-tests.txt")
-    else:
-        longest = max(seconds for seconds, _ in results)
-        print(f"  {len(results)} timed tests, longest {longest:.3f} / {test_limit:g} s, sum {total:.3f} / {sum_limit:g} s")
 
 
 main()

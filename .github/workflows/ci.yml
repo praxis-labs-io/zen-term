@@ -360,6 +360,23 @@ jobs:
 
       - *test-timing-summary
 
+  # Runs after a failed Integration Tests too, since a sum over the ceiling for one run counts in the median. Not a required check.
+  integration-tests-median:
+    name: Integration Tests Median
+    needs: integration-tests
+    if: "!cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main'"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Median of the last 10 runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bin/check-integration-test-median --repo "$GITHUB_REPOSITORY" --through "$GITHUB_RUN_ID"
+
   # Keeps the 4 newest SwiftPM caches on main so ~600 MB entries never crowd out ghosttykit or zenterm-server against the 10 GB quota.
   # Runs on main pushes only so fork PRs never receive actions: write, and in parallel with the test jobs so cancelled test runs still prune.
   prune-caches:
@@ -533,7 +550,7 @@ jobs:
       - name: Script tests
         run: |
           node --version
-          node --test bin/tests/agent-eval.mjs bin/tests/build-stamp.mjs bin/tests/claude-context-hook.mjs bin/tests/install-linux-dev.mjs bin/tests/linux-zen.mjs bin/tests/pi-bootstrap.mjs bin/tests/release-appcast.mjs bin/tests/rule-ownership.mjs bin/tests/set-core-times.mjs
+          node --test bin/tests/agent-eval.mjs bin/tests/build-stamp.mjs bin/tests/claude-context-hook.mjs bin/tests/install-linux-dev.mjs bin/tests/integration-test-times.mjs bin/tests/linux-zen.mjs bin/tests/pi-bootstrap.mjs bin/tests/release-appcast.mjs bin/tests/rule-ownership.mjs bin/tests/set-core-times.mjs
 
   linux-app:
     name: Linux app
