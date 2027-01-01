@@ -9,10 +9,15 @@ final class Companion {
     /// Why the list on screen may be old, or nothing while it is live.
     private(set) var away: String?
     private(set) var refusal: String?
+    /// A message that came back after its screen was left.
+    var returned: ReturnedMessage?
 
     var isLive: Bool { list != nil && away == nil }
 
     private var shownTheme: String?
+    private var leaving: Task<Void, Never>?
+    /// Those opened since the app started that hold something a person wrote, and the one on screen.
+    @ObservationIgnored private var terminals: [String: OpenTerminal] = [:]
 
     func connect(with code: String) {
         guard let bridge = Bridge(code: code) else {
@@ -26,19 +31,18 @@ final class Companion {
     /// Reads the list until the task is cancelled, and connects again when the line drops.
     func follow() async {
         guard let bridge else { return }
+        await leaving?.value
         while !Task.isCancelled {
             do {
                 for try await list in bridge.lists() {
+                    guard self.bridge == bridge else { return }
                     KeptBridge.write(bridge)
                     show(list)
                     await readTheme(list.theme, from: bridge)
                 }
-            } catch BridgeError.refused {
-                forget(because: "Your Mac did not accept that code. Scan a new one.")
-                return
             } catch {
                 guard !Task.isCancelled else { return }
-                away = "Your Mac is not answering. Check that it is awake and Tailscale is on."
+                away = Self.why(error)
             }
             try? await Task.sleep(for: .seconds(2))
         }
@@ -48,8 +52,30 @@ final class Companion {
         list?.row(address)
     }
 
-    func disconnect() {
-        forget(because: nil)
+    /// The terminal at an address, with what was written to it and not sent when its screen was left.
+    func terminal(_ address: String) -> OpenTerminal {
+        if let terminal = terminals[address] { return terminal }
+        let terminal = OpenTerminal(address: address)
+        terminals[address] = terminal
+        return terminal
+    }
+
+    func left(_ terminal: OpenTerminal) {
+        if !terminal.holdsMessage { terminals[terminal.address] = nil }
+    }
+
+    /// Lets the bridge go once it knows that this phone wants no more alerts from it, or does not answer.
+    func disconnect(from alerts: Alerts) {
+        guard let old = bridge else { return }
+        bridge = nil
+        list = nil
+        away = nil
+        returned = nil
+        terminals = [:]
+        leaving = Task {
+            await alerts.end(on: old)
+            KeptBridge.write(nil)
+        }
     }
 
     private func show(_ list: RunningList) {
@@ -57,12 +83,14 @@ final class Companion {
         away = list.serverConnected ? nil : "ZenTerm Server is not running. Open ZenTerm on your Mac to start it."
     }
 
-    private func forget(because why: String?) {
-        KeptBridge.write(nil)
-        bridge = nil
-        list = nil
-        away = nil
-        refusal = why
+    private static func why(_ error: any Error) -> String {
+        switch error as? BridgeError {
+        case .unproven:
+            "What answers at your Mac does not show that it is ZenTerm's bridge. If the bridge is running there, it needs an update."
+        case .anotherBridge:
+            "What answers at your Mac is not the bridge this phone connected to. If its token was replaced, scan a new code."
+        default: "Your Mac is not answering. Check that it is awake and Tailscale is on."
+        }
     }
 
     private func readTheme(_ id: String, from bridge: Bridge) async {
@@ -70,4 +98,10 @@ final class Companion {
         shownTheme = id
         self.theme = theme
     }
+}
+
+struct ReturnedMessage: Equatable {
+    let address: String
+    let name: String
+    let why: String
 }

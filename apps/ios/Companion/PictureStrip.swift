@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The pictures a message will carry, each with a button that takes it out.
+/// The pictures a message will carry, and those still on their way, each with a button that takes it out.
 struct PictureStrip: View {
     let draft: Draft
 
@@ -11,7 +11,14 @@ struct PictureStrip: View {
             HStack(spacing: 8) {
                 ForEach(draft.pictures) { picture in
                     Thumbnail(picture: picture)
-                        .overlay(alignment: .topTrailing) { removal(of: picture) }
+                        .overlay(alignment: .topTrailing) {
+                            removal { draft.pictures.removeAll { $0.id == picture.id } }
+                        }
+                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                }
+                ForEach(draft.awaited, id: \.self) { place in
+                    ProgressView().accessibilityLabel("Loading Picture").modifier(Thumbnail.Frame())
+                        .overlay(alignment: .topTrailing) { removal { draft.awaited.removeAll { $0 == place } } }
                         .transition(.scale(scale: 0.9).combined(with: .opacity))
                 }
             }
@@ -20,8 +27,8 @@ struct PictureStrip: View {
         .scrollClipDisabled()
     }
 
-    private func removal(of picture: Picture) -> some View {
-        Button("Remove Picture", systemImage: "xmark") { draft.pictures.removeAll { $0.id == picture.id } }
+    private func removal(_ remove: @escaping () -> Void) -> some View {
+        Button("Remove Picture", systemImage: "xmark", action: remove)
             .labelStyle(.iconOnly)
             .buttonStyle(.plain)
             .font(.caption2.weight(.bold))

@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 // Serves the app a list of made-up agents that react to an answer, for the simulator: `node made-up-bridge.mjs [port] [light]`.
 import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
+import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
+import { proof } from "../../bridge/access.mjs";
 import { createBridge } from "../../bridge/bridge.mjs";
 import { contextIn, conversation } from "../../bridge/conversation.mjs";
 import { screenGrid } from "../../bridge/grid.mjs";
@@ -239,7 +242,8 @@ const server = {
   },
   "terminal.send": async (address, { text: sent }) => {
     const text = asClaudeWrites(sent);
-    if (address === "t6") throw serverError("exited", "This agent has ended.");
+    if (text === REFUSED_LATE) await pause(3_000);
+    if (address === "t6" || text === REFUSED_LATE) throw serverError("exited", "This agent has ended.");
     const isHeld = Boolean(claudeInput(screens[address]));
     await pause(isHeld ? 500 : 3_000);
     if (isHeld) setTimeout(() => takeIn(address, text), 4_000);
@@ -257,26 +261,54 @@ const server = {
   "terminal.label": (address) => change(address, "labels", { labels: { "zen.workspace": "login" } }),
 };
 
-// A message that has the bridge go away and come back, as a restart does.
+// Long enough to leave the agent's screen before it is refused.
+const REFUSED_LATE = "Refuse this late";
+
+const newRun = () => randomBytes(32).toString("base64");
+const access = { token: "x", hosts: new Set([`localhost:${port}`]), tailnet: null, run: newRun() };
+const oldProof = proof({ host: `localhost:${port}`, "zenterm-challenge": newRun() }, access);
+
+// Another program on the bridge's port. It keeps what it hears, and answers as if it let the app in, or with an old proof.
+const heard = [];
+function stranger(request, response) {
+  if (request.url === "/heard") return response.end(JSON.stringify(heard));
+  heard.push({ url: request.url, headers: request.headers });
+  const [status, headers] = [[401], [200], [200, oldProof]][heard.length % 3];
+  response.writeHead(status, headers);
+  response.end("{}");
+}
+const strangerPort = Number(port) + 1;
+http.createServer(stranger).listen(strangerPort, "127.0.0.1", () => console.log(`Another program on http://localhost:${strangerPort}`));
+
+// A message that has the bridge go away and come back, as a restart does. Another program has its port meanwhile.
 const LOSE_THE_MAC = "Lose the Mac";
 function loseTheMac() {
   bridge.server.close();
   bridge.server.closeAllConnections();
-  setTimeout(() => bridge.server.listen(Number(port), "127.0.0.1"), 6_000);
+  const other = http.createServer(stranger).listen(Number(port), "127.0.0.1");
+  setTimeout(() => {
+    access.run = newRun();
+    other.close(() => bridge.server.listen(Number(port), "127.0.0.1"));
+    other.closeAllConnections();
+  }, 6_000);
 }
 
 // Long enough to close the app or open another agent before it comes.
 const ALERT_MS = 10_000;
-// The simulator takes an alert from this Mac, so none goes through Apple.
+// The simulator takes an alert from this Mac, so none goes through Apple. `SIMULATOR` names one when several are booted.
+const { SIMULATOR: simulator = "booted" } = process.env;
 const alerts = {
   async allow({ device }) {
     console.log("alerts allowed on a phone with a name of", device.length, "characters");
     const message = appMessage({ title: "Pick a color", subtitle: "Needs You · Zen Term", body: "Question: Which color: red or blue?", agent: alertID("x", "t10") });
-    setTimeout(() => execFile("xcrun", ["simctl", "push", "booted", "com.drucial.ZenTerm.companion", "-"], (error) => console.log(error?.message ?? "alert sent")).stdin.end(message), ALERT_MS);
+    setTimeout(() => execFile("xcrun", ["simctl", "push", simulator, "com.drucial.ZenTerm.companion", "-"], (error) => console.log(error?.message ?? "alert sent")).stdin.end(message), ALERT_MS);
+  },
+  async end() {
+    console.log("alerts ended on a phone");
   },
 };
 const bridge = createBridge({
-  access: { token: "x", hosts: new Set([`localhost:${port}`]), tailnet: null },
+  access,
   home: () => ({ ...home(listView(state, workspaces, { connected: true, here: "air", hereID: "a", now: Date.now() }), new Map(), latest()), theme: look }),
   call: async (method, { terminal: address, ...params }) => {
     if (method !== "terminal.read" && method !== "terminal.get") console.log(method, address, JSON.stringify(params));

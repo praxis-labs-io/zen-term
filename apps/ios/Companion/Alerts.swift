@@ -16,6 +16,7 @@ final class Alerts: NSObject {
     var watched: String?
 
     private var bridge: Bridge?
+    private static let keptName = "nameAtApple"
 
     /// Run once the bridge has answered. Apple can give a phone another name, so the bridge hears it at each launch.
     func check(_ bridge: Bridge) async {
@@ -44,20 +45,33 @@ final class Alerts: NSObject {
     }
 
     func named(_ device: Data) async {
+        let name = device.map { String(format: "%02x", $0) }.joined()
+        UserDefaults.standard.set(name, forKey: Self.keptName)
         do {
-            try await bridge?.allowAlerts(on: device.map { String(format: "%02x", $0) }.joined())
+            try await bridge?.allowAlerts(on: name)
             refusal = nil
         } catch {
             refusal = "Your Mac did not take this phone for alerts. Open ZenTerm again to retry."
         }
     }
 
+    /// Ends this phone's alerts at Apple, which works while the Mac is away, and has the bridge forget the phone when it
+    /// answers.
+    func end(on bridge: Bridge) async {
+        self.bridge = nil
+        isOffered = false
+        refusal = nil
+        UIApplication.shared.unregisterForRemoteNotifications()
+        guard let name = UserDefaults.standard.string(forKey: Self.keptName) else { return }
+        try? await bridge.endAlerts(on: name)
+    }
+
     func failed(_ error: Error) {
         refusal = "Apple did not turn on alerts. \(error.localizedDescription)"
     }
 
-    /// The row a tapped alert is about, once, when the list holds it.
-    func opened(in list: RunningList?) -> Row? {
+    /// The row a tapped alert is about, once, when the list `bridge` sent holds it.
+    func opened(in list: RunningList?, from bridge: Bridge?) -> Row? {
         guard let tapped, let bridge else { return nil }
         guard let row = list?.rows.first(where: { tapped.isAbout($0.address, bridge) }) else { return nil }
         self.tapped = nil

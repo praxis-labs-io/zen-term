@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import VisionKit
 
@@ -6,6 +7,7 @@ struct ConnectScreen: View {
     @Environment(\.theme) private var theme
     @State private var code = ""
     @State private var isScanning = false
+    @State private var cameraRefusal: String?
 
     var body: some View {
         VStack(spacing: 16) {
@@ -16,12 +18,12 @@ struct ConnectScreen: View {
             )
             .foregroundStyle(theme.subtle)
             .multilineTextAlignment(.center)
-            if let refusal = companion.refusal {
+            if let refusal = cameraRefusal ?? companion.refusal {
                 Text(refusal).foregroundStyle(theme.blocked).multilineTextAlignment(.center)
             }
             Spacer()
             if DataScannerViewController.isSupported {
-                Button("Scan Code") { isScanning = true }
+                Button("Scan Code") { Task { await scan() } }
                     .buttonStyle(WideButton(isMain: true))
             }
             HStack {
@@ -29,9 +31,9 @@ struct ConnectScreen: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.go)
-                    .onSubmit { companion.connect(with: code) }
+                    .onSubmit { connect(with: code) }
                     .padding(.leading, 20)
-                Button("Connect", systemImage: "arrow.up") { companion.connect(with: code) }
+                Button("Connect", systemImage: "arrow.up") { connect(with: code) }
                     .buttonStyle(RoundButton(isMain: true))
                     .disabled(code.isEmpty)
             }
@@ -44,9 +46,24 @@ struct ConnectScreen: View {
         .sheet(isPresented: $isScanning) {
             CodeScanner { found in
                 isScanning = false
-                companion.connect(with: found)
+                connect(with: found)
+            } onFailed: {
+                isScanning = false
+                cameraRefusal = "The camera stopped. Scan again, or paste the code."
             }
             .ignoresSafeArea()
         }
+    }
+
+    private func scan() async {
+        let isAllowed = await AVCaptureDevice.requestAccess(for: .video) && DataScannerViewController.isAvailable
+        cameraRefusal =
+            isAllowed ? nil : "ZenTerm needs the camera to scan. Turn it on for ZenTerm in Settings, or paste the code."
+        isScanning = isAllowed
+    }
+
+    private func connect(with code: String) {
+        cameraRefusal = nil
+        companion.connect(with: code)
     }
 }

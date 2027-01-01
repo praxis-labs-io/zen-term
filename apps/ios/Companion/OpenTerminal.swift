@@ -20,6 +20,9 @@ final class OpenTerminal {
     /// What the list said the agent asks when its screen was last read for it. The list knows first.
     private var lookedFor: String?
     private(set) var draft = Draft()
+    /// Why a picture that was picked is not in the draft.
+    private(set) var pictureRefusal = ""
+    var isOnScreen = false
     /// The size this phone lends the program while it shows it.
     private(set) var fit: GridSize?
     /// A draft someone left in the agent's message box at the Mac.
@@ -37,6 +40,8 @@ final class OpenTerminal {
     }
 
     var canAnswer: Bool { running == nil && isSettled }
+    /// Whether it has a message that was not sent, or is not known to have arrived.
+    var holdsMessage: Bool { running != nil || !draft.isBlank }
 
     func isAsking(_ row: Row) -> Bool {
         row.actions.key && !isPastPrompt && (screen?.prompt != nil || lookedFor == asked(row))
@@ -84,30 +89,49 @@ final class OpenTerminal {
     }
 
     /// Sends the draft and empties it, so the next one can be typed meanwhile. A message that may not have arrived goes back
-    /// in front of it. A prompt that came during typing is shown first, since a reply would turn that prompt down.
-    func send(to row: Row, on bridge: Bridge) async {
-        guard canAct(on: row), let action = row.actions.text else { return }
+    /// in front of it. A prompt that came during typing is shown first, since a reply would turn that prompt down. Answers
+    /// why the message came back, when it did.
+    @discardableResult func send(to row: Row, on bridge: Bridge) async -> String? {
+        guard canAct(on: row), draft.awaited.isEmpty, let action = row.actions.text else { return nil }
         if action == "reply", asked(row) != askedWhenTypingBegan {
             askedWhenTypingBegan = asked(row)
             said = "This agent asked something while you typed. Read it, then send again."
-            return
+            return nil
         }
         let message = draft
         draft = Draft()
+        pictureRefusal = ""
         outgoing = OutgoingMessage(message, after: conversation?.items ?? [])
         let mark = screen?.mark
         let request = TerminalAction(terminal: address, action: action, text: message.text, mark: mark)
-        let answer = await run(request, with: message.pictures, by: "send", saying: "Sending…", on: bridge) {
+        let end = await run(request, with: message.pictures, by: "send", saying: "Sending…", on: bridge) {
             self.outgoing?.news = self.said
             if action == "reply", let mark { _ = await self.screenMovesOn(from: mark, bridge) }
         }
         outgoing?.isSent = true
-        if answer == nil {
-            outgoing = nil
-            let back = Draft(message.text)
-            back.pictures = message.pictures
-            back.takeOn(draft)
-            draft = back
+        if case .answered = end { return nil }
+        outgoing = nil
+        let back = Draft(message.text)
+        back.pictures = message.pictures
+        back.takeOn(draft)
+        draft = back
+        return said
+    }
+
+    /// Adds what a person picked to the draft, each once `fetch` has it. The draft cannot be sent before.
+    func add(_ picks: [() async -> Picture?]) async {
+        pictureRefusal = ""
+        let places = picks.map { _ in UUID() }
+        draft.awaited += places
+        for (place, fetch) in zip(places, picks) where draft.awaited.contains(place) {
+            let picture = await fetch()
+            guard let index = draft.awaited.firstIndex(of: place) else { continue }
+            draft.awaited.remove(at: index)
+            if let picture {
+                draft.pictures.append(picture)
+            } else {
+                pictureRefusal = "This phone could not read a picture, so it is not in your message."
+            }
         }
     }
 
@@ -119,15 +143,21 @@ final class OpenTerminal {
     func end(_ draft: String, by end: MacDraftEnd, on bridge: Bridge) async {
         guard running == nil else { return }
         let request = TerminalAction(terminal: address, action: end.rawValue, typed: draft)
-        await run(request, by: end.rawValue, on: bridge) {}
-        macDraft = nil
+        if case .answered = await run(request, by: end.rawValue, on: bridge, landed: {}) { macDraft = nil }
     }
 
-    /// Takes a queued message back to be edited, in front of what was written since.
+    /// Takes a queued message back to be edited, in front of what was written since. Without an answer it may be out of the
+    /// queue already, so what the phone shows of it comes back.
     func takeBack(_ message: Conversation.Item, on bridge: Bridge) async {
         guard running == nil else { return }
         let request = TerminalAction(terminal: address, action: "take_back", id: message.id)
-        guard let text = await run(request, by: "take_back", on: bridge, landed: {})?.text else { return }
+        let text: String? =
+            switch await run(request, by: "take_back", on: bridge, landed: {}) {
+            case .answered(let answer): answer.text
+            case .declined: nil
+            case .unknown: message.text
+            }
+        guard let text else { return }
         let back = Draft(text, opensKeyboard: true)
         back.takeOn(draft)
         draft = back
@@ -148,33 +178,40 @@ final class OpenTerminal {
         await run(TerminalAction(terminal: address, action: "stop", mark: screen?.mark), by: "stop", on: bridge) {}
     }
 
+    private enum End {
+        case answered(ActionAnswer)
+        case declined
+        case unknown
+    }
+
     /// Holds every control until the action and `landed` are done, so a second tap cannot follow the first to the next prompt.
     @discardableResult private func run(
         _ action: TerminalAction, with pictures: [Picture] = [], by control: String, saying progress: String = "",
         on bridge: Bridge,
         landed: @MainActor () async -> Void
-    ) async -> ActionAnswer? {
+    ) async -> End {
         fading?.cancel()
         running = control
         said = progress
         isBrief = true
         defer { running = nil }
-        var done: ActionAnswer?
+        var end = End.unknown
         do {
             var action = action
             if !pictures.isEmpty { action.pictures = try await sent(pictures, on: bridge) }
             let answer = try await bridge.act(action)
-            done = answer
+            end = .answered(answer)
             say(answer.said ?? "", isBrief: answer.isBrief ?? false)
             await landed()
         } catch BridgeError.declined(let why) {
+            end = .declined
             say(why, isBrief: false)
         } catch {
             say(Self.unsure, isBrief: false)
             if let mark = action.mark { _ = await screenMovesOn(from: mark, bridge) }
         }
         await read(bridge)
-        return done
+        return end
     }
 
     private func sent(_ pictures: [Picture], on bridge: Bridge) async throws -> [String] {

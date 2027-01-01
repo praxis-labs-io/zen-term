@@ -21,9 +21,9 @@ struct AgentScreen: View {
 
     private enum Look { case messages, terminal }
 
-    init(address: String, open: @escaping (String) -> Void) {
+    init(terminal: OpenTerminal, open: @escaping (String) -> Void) {
         self.open = open
-        _terminal = State(initialValue: OpenTerminal(address: address))
+        _terminal = State(initialValue: terminal)
     }
 
     var body: some View {
@@ -49,6 +49,8 @@ struct AgentScreen: View {
                 AnswerPanel(
                     row: row, terminal: terminal, bridge: bridge, isAway: companion.away != nil,
                     isUnderMessages: look == .messages, isTyping: $isTyping)
+            } else if companion.list != nil, !terminal.draft.text.isEmpty {
+                unsent
             }
         }
         .background(theme.background)
@@ -72,6 +74,11 @@ struct AgentScreen: View {
         .onChange(of: row, initial: true) { lastRow = $1 ?? lastRow }
         .moves(with: look)
         .onChange(of: needsTerminal) { if needsTerminal { picked = nil } }
+        .onAppear { terminal.isOnScreen = true }
+        .onDisappear {
+            terminal.isOnScreen = false
+            companion.left(terminal)
+        }
         .task(id: companion.bridge) {
             if let bridge = companion.bridge { await terminal.follow(bridge) }
         }
@@ -100,6 +107,17 @@ struct AgentScreen: View {
         .moves(with: isAboveEnd)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .onChange(of: terminal.outgoing?.text) { if $1 != nil { position.scrollTo(edge: .bottom) } }
+    }
+
+    /// What was written to an agent that has ended since, which has no field any more.
+    private var unsent: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if !terminal.said.isEmpty { Text(terminal.said).foregroundStyle(theme.subtle) }
+            Text("Not sent: \(terminal.draft.text)").textSelection(.enabled)
+        }
+        .font(.subheadline)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var toEnd: some View {

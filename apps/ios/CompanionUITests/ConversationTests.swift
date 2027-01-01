@@ -135,7 +135,7 @@ final class ConversationTests: CompanionTestCase {
         XCTAssertFalse(app.staticTexts["Done"].exists)
     }
 
-    func testWhatIsWrittenStaysWhileTheMacIsAway() throws {
+    func testWhatIsWrittenStaysWhileAnotherProgramHasTheBridgesPort() async throws {
         try open("Onboarding")
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -144,7 +144,8 @@ final class ConversationTests: CompanionTestCase {
         tapWhenReady(app.buttons["Send"])
         field.tap()
         field.typeText("Half a thought")
-        let away = app.staticTexts["Your Mac is not answering. Check that it is awake and Tailscale is on."]
+        let away = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'What answers at your Mac'"))
+            .firstMatch
         XCTAssertTrue(away.waitForExistence(timeout: 10))
         XCTAssertEqual(field.value as? String, "Half a thought")
         XCTAssertTrue(app.keyboards.firstMatch.exists)
@@ -152,7 +153,28 @@ final class ConversationTests: CompanionTestCase {
         keep("writing while the Mac is away")
         XCTAssertTrue(away.waitForNonExistence(timeout: 15))
         XCTAssertEqual(field.value as? String, "Half a thought")
+        let heard = try await heardByAnotherProgram()
+        XCTAssertTrue(heard.contains("/api/home"))
+        XCTAssertFalse(heard.contains("Bearer x"), "It gets the pass of the run that ended, and never the token")
         tapWhenReady(app.buttons["Send"])
+        XCTAssertTrue(app.staticTexts["Sending…"].waitForExistence(timeout: 2))
+    }
+
+    func testAMessageThatComesBackAfterItsScreenWasLeftSaysSo() throws {
+        try open("Onboarding")
+        let field = app.textFields.firstMatch
+        field.tap()
+        field.typeText("Refuse this late")
+        tapWhenReady(app.buttons["Send"])
+        app.navigationBars.buttons.firstMatch.tap()
+        let news = app.alerts["Your Message Came Back"]
+        XCTAssertTrue(news.waitForExistence(timeout: 8))
+        XCTAssertTrue(news.staticTexts["Onboarding: This agent has ended."].exists)
+        keep("came back")
+        news.buttons["Open"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "Refuse this late")
+        XCTAssertTrue(app.staticTexts["This agent has ended."].exists)
     }
 
     func testAPictureGoesWithAMessage() throws {

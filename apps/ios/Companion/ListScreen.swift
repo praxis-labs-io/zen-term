@@ -40,7 +40,9 @@ struct ListScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(removing: .title)
             .toolbar { heading }
-            .navigationDestination(for: String.self) { AgentScreen(address: $0, open: open).id($0) }
+            .navigationDestination(for: String.self) {
+                AgentScreen(terminal: companion.terminal($0), open: open).id($0)
+            }
             .background(theme.background)
             .foregroundStyle(theme.ink)
         }
@@ -49,6 +51,20 @@ struct ListScreen: View {
         .onChange(of: alerts.tapped, initial: true) { openTapped() }
         .onChange(of: companion.list?.rows) { openTapped() }
         .onChange(of: path) { alerts.watched = path.last }
+        .alert("Your Message Came Back", isPresented: hasReturned, presenting: companion.returned) { message in
+            Button("Open") { open(message.address) }
+            Button("Dismiss", role: .cancel) {}
+        } message: {
+            Text("\($0.name): \($0.why)")
+        }
+    }
+
+    private var hasReturned: Binding<Bool> {
+        Binding {
+            companion.returned != nil
+        } set: {
+            if !$0 { companion.returned = nil }
+        }
     }
 
     private var place: Place? {
@@ -87,7 +103,7 @@ struct ListScreen: View {
     }
 
     private func openTapped() {
-        if let row = alerts.opened(in: companion.list) { path = [row.address] }
+        if let row = alerts.opened(in: companion.list, from: companion.bridge) { path = [row.address] }
     }
 }
 
@@ -95,12 +111,13 @@ private struct Away: View {
     let why: String
 
     @Environment(Companion.self) private var companion
+    @Environment(Alerts.self) private var alerts
     @Environment(\.theme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(why).foregroundStyle(theme.subtle)
-            Button("Scan a New Code") { companion.disconnect() }.fontWeight(.medium).frame(minHeight: 44)
+            Button("Scan a New Code") { companion.disconnect(from: alerts) }.fontWeight(.medium).frame(minHeight: 44)
         }
         .font(.subheadline)
     }
