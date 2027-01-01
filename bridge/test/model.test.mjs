@@ -1,0 +1,174 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { applyEvent, blockedStatus, fromSnapshot, listView, workspacesIn } from "../model.mjs";
+
+const terminal = (address, more = {}) => ({
+  address,
+  argv: ["/bin/zsh"],
+  cwd: "/code",
+  labels: {},
+  state: "live",
+  created_ms: 1,
+  reported: false,
+  ...more,
+});
+const agent = (address, state, more = {}) =>
+  terminal(address, { reported: true, status: { state }, foreground: { name: "claude", argv: ["claude"], cwd: "/code" }, ...more });
+const stateOf = (...terminals) => fromSnapshot({ seq: 10, terminals, machines: [] });
+const NOW = 10_000_000;
+const view = (state) => listView(state, new Map(), { connected: true, here: "air", now: NOW });
+
+test("an event at or below the snapshot's seq changes nothing", () => {
+  const state = stateOf(terminal("t1"));
+  assert.equal(applyEvent(state, { seq: 10, type: "removed", terminal: "t1", data: {} }), state);
+});
+
+test("a finished event ends the terminal and drops its foreground", () => {
+  const state = applyEvent(stateOf(agent("t1", "working")), {
+    seq: 11, type: "finished", terminal: "t1", data: { reason: "exited", exit_code: 2 },
+  });
+  const ended = state.terminals.get("t1");
+  assert.equal(ended.state, "finished");
+  assert.equal(ended.foreground, null);
+  assert.equal(ended.exit_code, 2);
+});
+
+test("only live terminals and failures from the last hour are listed", () => {
+  const ended = (address, more) =>
+    terminal(address, { state: "finished", reason: "exited", exit_code: 1, finished_ms: NOW - 60_000, ...more });
+  const { processes, agents, shells } = view(stateOf(
+    ended("t1"),
+    ended("t2", { exit_code: 0 }),
+    ended("t3", { exit_code: 130 }),
+    ended("t4", { reason: "killed" }),
+    ended("t5", { ended_by_user: "keys" }),
+    ended("t6", { finished_ms: NOW - 2 * 60 * 60 * 1000 }),
+    ended("t7", { reported: true }),
+    ended("t8", { exit_code: null, signal: 11 }),
+    ended("t9", { exit_code: null, signal: 15 }),
+  ));
+  assert.deepEqual(processes.map(({ address, failed }) => [address, failed.exitCode, failed.signal]), [
+    ["t1", 1, null], ["t7", 1, null], ["t8", null, 11],
+  ]);
+  assert.deepEqual([...agents, ...shells], []);
+});
+
+test("a state's age starts when its word changes, not at each report", () => {
+  const report = (seq, state) => ({ seq, type: "status", terminal: "t1", data: { status: { state } } });
+  let state = applyEvent(stateOf(agent("t1", "working", { status_ms: 5 })), report(11, "working"), 50);
+  assert.equal(state.terminals.get("t1").status_ms, 5);
+  state = applyEvent(state, report(12, "blocked"), 60);
+  assert.equal(state.terminals.get("t1").status_ms, 60);
+});
+
+test("rows from a machine that is not connected are offline", () => {
+  const state = fromSnapshot({
+    seq: 1,
+    terminals: [terminal("t1"), terminal("desk/t1"), terminal("laptop/t1")],
+    machines: [{ id: "a", name: "desk", state: "connected" }, { id: "b", name: "laptop", state: "unreachable" }],
+  });
+  assert.deepEqual(view(state).processes.map(({ address, offline }) => [address, offline]),
+    [["t1", false], ["desk/t1", false], ["laptop/t1", true]]);
+});
+
+test("a state on another machine has no age until it changes here", () => {
+  const state = stateOf(agent("desk/t1", "working", { status_ms: 5 }), agent("t1", "working", { status_ms: 5 }));
+  assert.deepEqual([...state.terminals.values()].map((each) => each.status_ms), [null, 5]);
+  const changed = applyEvent(state, { seq: 11, type: "status", terminal: "desk/t1", data: { status: { state: "blocked" } } }, 60);
+  assert.equal(changed.terminals.get("desk/t1").status_ms, 60);
+});
+
+test("a removed machine leaves by its id after a rename", () => {
+  let state = fromSnapshot({ seq: 1, terminals: [], machines: [{ id: "m", name: "air", state: "connected" }] });
+  state = applyEvent(state, { seq: 2, type: "machine", machine: "desk", data: { id: "m", name: "desk", state: "connected" } });
+  assert.deepEqual([...state.machines.values()].map((machine) => machine.name), ["desk"]);
+  state = applyEvent(state, { seq: 3, type: "machine", machine: "desk", data: { id: "m", name: "desk", state: "removed" } });
+  assert.equal(state.machines.size, 0);
+});
+
+test("a finished turn is done only until someone sees it", () => {
+  const { agents } = view(stateOf(
+    agent("t1", "done"),
+    agent("t2", "done", { labels: { "zen.turn-unseen": "true" } }),
+  ));
+  assert.deepEqual(agents.map(({ address, state }) => [address, state]), [["t1", "idle"], ["t2", "done"]]);
+});
+
+test("Codex is an agent with no state, and a shell is not a process", () => {
+  const shown = view(stateOf(
+    terminal("t1", { foreground: { name: "codex", argv: ["codex"], cwd: "/" } }),
+    terminal("t2", { foreground: { name: "zsh", argv: ["zsh"], cwd: "/", shell: true } }),
+    terminal("t3", { foreground: { name: "pnpm", argv: ["pnpm", "dev"], cwd: "/" } }),
+  ));
+  assert.deepEqual(shown.agents.map(({ state }) => state), ["unknown"]);
+  assert.deepEqual(shown.shells.map(({ address }) => address), ["t2"]);
+  assert.deepEqual(shown.processes.map(({ program }) => program), ["pnpm"]);
+});
+
+test("a pane whose agent quit is what runs in it now", () => {
+  const quit = { reported: true, status: null, records: {} };
+  const shown = view(stateOf(
+    terminal("t1", { ...quit, foreground: { name: "zsh", argv: ["zsh"], cwd: "/", shell: true } }),
+    terminal("t2", { ...quit, foreground: { name: "vim", argv: ["vim"], cwd: "/" } }),
+  ));
+  assert.deepEqual([shown.agents, shown.shells.length, shown.processes.length], [[], 1, 1]);
+});
+
+test("a blocked child record blocks only a terminal with no report of its own", () => {
+  const records = { a: { state: "blocked", kind: "question" }, b: { state: "blocked", kind: "permission" } };
+  assert.equal(blockedStatus({ records }).kind, "permission");
+  assert.equal(blockedStatus({ status: { state: "working" }, records }), null);
+});
+
+test("a workspace takes its given name, then its worktree's, then its folder's", () => {
+  const workspaces = workspacesIn([null, { workspaces: [
+    { key: "1", folder: "/code/app", pinnedName: "Mine", name: "app" },
+    { key: "2", folder: "/code/app-x", worktree: { parentTitle: "App", name: "x" } },
+    { key: "3", folder: "/code/site" },
+  ] }]);
+  assert.deepEqual([...workspaces.values()], [
+    { key: "1", name: "Mine", isWorktree: false }, { key: "2", name: "App: x", isWorktree: true }, { key: "3", name: "site", isWorktree: false },
+  ]);
+});
+
+test("a parent on another machine has the address its own row has here", () => {
+  const parents = ["d/t1", "a/t1", "gone/t1", "desk/t1", "t1", null];
+  const state = fromSnapshot({ seq: 1, terminals: parents.map((parent, index) => agent(`t${index}`, "idle", { parent })), machines: [{ id: "d", name: "desk", state: "connected" }] });
+  const { agents } = listView(state, new Map(), { connected: true, here: "air", hereID: "a", now: NOW });
+  assert.deepEqual(agents.map(({ parent }) => parent), ["desk/t1", "t1", "gone/t1", "desk/t1", "t1", null]);
+});
+
+test("a row says whether it ends with its parent", () => {
+  const { agents } = listView(stateOf(agent("t1", "idle"), agent("t2", "idle", { parent: "t1", die_with_parent: true })), new Map(), { connected: true, now: 0 });
+  assert.deepEqual(agents.map(({ address, endsWithParent }) => [address, endsWithParent]), [["t1", false], ["t2", true]]);
+});
+
+test("a row names its workspace, and the view lists them in ZenTerm's order", () => {
+  const workspaces = workspacesIn([{ workspaces: [{ key: "2", folder: "/b" }, { key: "1", folder: "/a" }] }]);
+  const state = stateOf(agent("t1", "idle", { labels: { "zen.workspace": "1" } }), agent("t2", "idle", { labels: { "zen.workspace": "gone" } }));
+  const shown = listView(state, workspaces, { connected: true, now: NOW });
+  assert.deepEqual(shown.workspaces.map(({ name }) => name), ["b", "a"]);
+  assert.deepEqual(shown.agents.map(({ address, workspace, workspaceKey }) => [address, workspace, workspaceKey]).sort(), [
+    ["t1", "a", "1"], ["t2", null, null],
+  ]);
+});
+
+test("a row names the tool whose float it is in", () => {
+  const { agents } = listView(stateOf(agent("t1", "idle", { labels: { "zen.tool": "btop" } }), agent("t2", "idle")), new Map(), { connected: true, here: "air", now: 0 });
+  assert.deepEqual(agents.map(({ tool }) => tool), ["btop", null]);
+});
+
+test("only a Claude Code prompt that Escape turns down takes a reply", () => {
+  const takes = (status) => view(stateOf(agent("t1", "", { status }))).agents[0].takesReply;
+  assert.equal(takes({ state: "blocked", kind: "permission", app: "claude-code" }), true);
+  assert.equal(takes({ state: "blocked", kind: "question", app: "claude-code" }), true);
+  assert.equal(takes({ state: "blocked", kind: "login", app: "claude-code" }), false);
+  assert.equal(takes({ state: "blocked", app: "claude-code" }), false);
+  assert.equal(takes({ state: "blocked", kind: "permission", app: "pi" }), false);
+  assert.equal(takes({ state: "working", kind: "permission", app: "claude-code" }), false);
+});
+
+test("each row names the machine it runs on, and the server's own goes by its real name", () => {
+  const { agents } = view(stateOf(agent("t1", "idle"), agent("desk/t1", "idle")));
+  assert.deepEqual(agents.map(({ machine, machineName }) => [machine, machineName]), [[null, "air"], ["desk", "desk"]]);
+});
