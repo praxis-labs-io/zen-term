@@ -171,6 +171,7 @@ impl ThemeFile {
 }
 
 /// The colorscheme a theme file's first `nvim-colorscheme` line names. None when there is no such line or it is empty.
+#[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn nvim_colorscheme(text: &str) -> Option<String> {
     let (_, value) = entries(text).find(|(key, _)| *key == "nvim-colorscheme")?;
     (!value.is_empty()).then(|| value.to_string())

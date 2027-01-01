@@ -3,6 +3,7 @@
 use super::{AccentSlot, ChromeTheme, Palette, Rgb, ThemeFile, blend};
 
 /// The colors a terminal draws in, each resolved for the accent in use.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq)]
 pub struct TerminalColors {
     pub background: Rgb,
@@ -20,6 +21,7 @@ pub struct TerminalColors {
 }
 
 /// A theme file's colors with the accent in use laid over them.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq)]
 pub struct AppTheme {
     pub terminal: TerminalColors,
@@ -60,6 +62,7 @@ impl AppTheme {
 }
 
 /// A theme file as an app uses it, and what its `accent-color` said when that names no slot.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ThemeReading {
     pub theme: AppTheme,
@@ -67,6 +70,7 @@ pub struct ThemeReading {
 }
 
 /// Reads a theme file's `text` over Zen Ink, or Zen Ink itself for no text. `accent` is the config's `accent-color`.
+#[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn read_theme(text: Option<String>, accent: Option<AccentSlot>) -> ThemeReading {
     let file = text.map_or_else(ThemeFile::zen_ink, |text| ThemeFile::parse(&text));
     ThemeReading {

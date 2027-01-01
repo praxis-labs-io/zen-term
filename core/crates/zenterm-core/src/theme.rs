@@ -15,6 +15,7 @@ use std::ops::{Deref, DerefMut};
 use std::sync::LazyLock;
 
 /// An opaque sRGB color.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Rgb {
     pub r: u8,
@@ -55,6 +56,7 @@ impl Rgb {
     }
 }
 
+#[cfg_attr(feature = "ffi", uniffi::export)]
 impl Rgb {
     /// `#rrggbb`.
     pub fn hex(&self) -> String {
@@ -98,6 +100,9 @@ impl TryFrom<Vec<Rgb>> for Palette {
         colors.as_slice().try_into().map(Self)
     }
 }
+
+#[cfg(feature = "ffi")]
+uniffi::custom_type!(Palette, Vec<Rgb>);
 
 /// An sRGB color at an alpha in 0 to 1.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -198,9 +203,7 @@ impl AccentSlot {
     pub fn token(&self) -> String {
         self.name().to_string()
     }
-}
 
-impl AccentSlot {
     /// The slot's normal shade: a bright slot shares its hue family with its normal one.
     pub fn family(&self) -> AccentSlot {
         Self::ALL[self.ansi_index() % 8]
@@ -232,6 +235,7 @@ pub fn theme_appearance(background: &str) -> ThemeAppearance {
 }
 
 /// A text weight, from quietest to full strength.
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum InkLevel {
     Faint,
@@ -272,6 +276,7 @@ impl InkLevel {
 }
 
 /// A control's interactive state fill.
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FillLevel {
     Rest,
@@ -292,6 +297,7 @@ impl FillLevel {
 }
 
 /// A structural fill: an edge, a rule or a quiet group surface, outside the interactive tiers.
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StructuralFill {
     SettingsGroup,
@@ -314,6 +320,7 @@ impl StructuralFill {
 }
 
 /// A float's elevation.
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShadowTier {
     Overlay,
@@ -404,6 +411,7 @@ impl ShadowTier {
 }
 
 /// A float's cast shadow on one theme: black at `alpha`, blurred and dropped below the card.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FloatShadow {
     pub alpha: f64,
@@ -445,6 +453,7 @@ impl FloatShadow {
 }
 
 /// The chrome's color roles for one terminal theme and accent.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChromeTheme {
     pub background: Rgb,
@@ -660,11 +669,13 @@ impl ChromeTheme {
 }
 
 /// Whether `fill` holds [`ChromeTheme::UNEDGED_CONTRAST`] against the window shell, `frame`, so it needs no edge.
+#[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn stands_off_shell(fill: Rgb, frame: Rgb) -> bool {
     contrast_ratio(fill, frame) >= ChromeTheme::UNEDGED_CONTRAST
 }
 
 /// The chrome's strengths and the glyph color that no theme changes.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChromeTokens {
     pub white_glyph: Rgb,
@@ -681,6 +692,7 @@ pub struct ChromeTokens {
 }
 
 /// The chrome's tokens, for an app to read once and paint with.
+#[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn chrome_tokens() -> ChromeTokens {
     ChromeTokens {
         white_glyph: WHITE_GLYPH,
@@ -900,6 +912,7 @@ pub fn contrast_ratio(first: Rgb, second: Rgb) -> f64 {
 }
 
 /// `a` laid over `b` at `t`, rounded to whole channel values.
+#[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn blend(a: Rgb, b: Rgb, t: f64) -> Rgb {
     let mix = |ca: u8, cb: u8| (f64::from(ca) * t + f64::from(cb) * (1.0 - t)).round() as u8;
     Rgb::new(mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b))
