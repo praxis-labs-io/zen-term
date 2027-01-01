@@ -80,6 +80,7 @@ public nonisolated struct WorkspaceStore: Sendable {
         case .notARepo: break
         case .repo, .failed:
             if let main = WorktreeStore.checkouts(of: folder, on: .thisMac).first { return main }
+            reason = "git didn't list its checkouts."
             if case .failed(let error) = probe { reason = error.localizedDescription }
         }
         guard !isInCheckout(folder) else { throw StoreError.checkoutUnread(folder.path, reason: reason) }

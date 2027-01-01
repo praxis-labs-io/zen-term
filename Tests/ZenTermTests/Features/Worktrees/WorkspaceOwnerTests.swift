@@ -82,6 +82,15 @@ nonisolated final class WorkspaceOwnerTests {
         ) { try owner(of: shell) }
     }
 
+    @Test @concurrent func aRepoGitFindsButCannotListIsNotCalledMissing() async throws {
+        git.repo(at: linked)
+        git.fail(WorktreePorcelain.argv, with: Subprocess.TimedOut())
+
+        #expect(
+            throws: WorkspaceStore.StoreError.checkoutUnread(linked.path, reason: "git didn't list its checkouts.")
+        ) { try owner(of: linked) }
+    }
+
     @Test @concurrent func aMachineWithNoGitStillPlacesAFolderOutsideACheckout_andRefusesOneInside() async throws {
         git.reply(["xcode-select", "-p"], exitingWith: 2)
         let notes = root.appendingPathComponent("notes", isDirectory: true)
