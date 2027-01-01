@@ -94,7 +94,8 @@ bridge.server.listen(Number(port), "127.0.0.1", () => {
   console.log(`ZenTerm's bridge is ready on http://127.0.0.1:${port}`);
   if (access.tailnet) console.log(`On your phone, once \`tailscale serve ${port}\` runs: https://${access.tailnet.host}`);
   console.log(`Its token is in ${tokenFile}`);
-  console.log(alerts ? "Alerts are on" : "Alerts are off. --apple-team turns them on");
+  console.log(alerts ? "Alerts are on" : "Alerts are off. bridge/README.md says how to turn them on");
+  process.send?.("listening");
 });
 feed.run();
 setInterval(() => bridge.isWatched() && latest.look(feed.view().agents), LATEST_MS);

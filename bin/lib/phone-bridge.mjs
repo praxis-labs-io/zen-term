@@ -1,0 +1,159 @@
+// Checks what the phone app needs on this computer, then runs the bridge and `tailscale serve` until one of them ends.
+import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import net from "node:net";
+import { constants } from "node:os";
+import path from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { readOptions, serverSocket } from "../../bridge/options.mjs";
+import { appleKey } from "../../bridge/push/apple-app.mjs";
+import { askTailscale, readTailnet } from "../../bridge/tailnet.mjs";
+import { hasPhoneOpened } from "../../bridge/usage-log.mjs";
+
+const inRepo = (file) => fileURLToPath(new URL(`../../${file}`, import.meta.url));
+const SESSIONS = ["app", "dev-app"];
+const HTTPS_PORT = 443;
+const STOP_MS = 5_000;
+const LOOK_MS = 20;
+// The signal Ctrl-C sends, which both programs are used to ending on.
+const STOP_SIGNAL = "SIGINT";
+// Reads the groups to end, one to a line, and ends the newest first once this script is gone and its pipe closes.
+const CLEAN_UP = 'while read -r group; do groups="-$group $groups"; done; kill -s INT -- $groups';
+
+const running = [];
+let isStopping = false;
+let cleanUp;
+
+// A closed pane takes the terminal with it, and writing to it then would end this script before the programs it runs.
+process.stderr.on("error", () => {});
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => stop(128 + constants.signals[signal]));
+
+const options = await check(process.argv.slice(2)).catch((error) => {
+  console.error(`✗ ${error.message}\n  Then run this again.`);
+  process.exit(1);
+});
+run(options);
+
+async function check(args) {
+  const given = readOptions(args);
+  const isNamed = args.some((argument) => /^--(session|socket)(=|$)/.test(argument));
+  const session = isNamed ? given.session : await sessionHere();
+  const socket = isNamed ? given.socket : serverSocket(session);
+  if (!(await answers({ path: socket }))) throw new Error(`No ZenTerm answers at ${socket}. Open it, or leave out --session and --socket.`);
+  await readTailnet();
+  const port = Number(given.port);
+  if (await answers({ port, host: "127.0.0.1" })) {
+    throw new Error(`Port ${port} is taken. Stop the program that has it, which may be another bridge, or name a free port with --port.`);
+  }
+  const { stdout } = await askTailscale("serve", "status", "--json");
+  refuseOtherForward(JSON.parse(stdout) ?? {});
+  const team = given["apple-team"] ?? (await teamInXcode());
+  const hasAlerts = team && (await appleKey(given.state));
+  return { ...given, session, socket, tailnet: true, "apple-team": hasAlerts ? team : undefined };
+}
+
+// A server keeps running after its app quits, so two can answer, and the pane this runs in tells which one is meant.
+async function sessionHere() {
+  const paneSession = process.env.HC_SESSION || "app";
+  if (process.env.HC_TERMINAL_SOCKET === serverSocket(paneSession)) return paneSession;
+  const answering = [];
+  for (const session of SESSIONS) if (await answers({ path: serverSocket(session) })) answering.push(session);
+  if (answering.length === 0) throw new Error("ZenTerm is not running. Open it.");
+  if (answering.length > 1) throw new Error("ZenTerm and ZenTerm Dev both run here. Name one: --session app, or --session dev-app.");
+  return answering[0];
+}
+
+function answers(where) {
+  return new Promise((resolve) => {
+    const socket = net.connect(where);
+    socket.once("error", () => resolve(false));
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve(true);
+    });
+  });
+}
+
+function refuseOtherForward({ Foreground: foreground, ...background }) {
+  const isForward = ({ TCP: ports }) => ports?.[HTTPS_PORT] !== undefined;
+  const shown = Object.values(foreground ?? {}).find(isForward);
+  if (!shown && !isForward(background)) return;
+  const [, site] = Object.entries((shown ?? background).Web ?? {}).find(([host]) => host.endsWith(`:${HTTPS_PORT}`)) ?? [];
+  const { Proxy: target = "something else" } = Object.values(site?.Handlers ?? {})[0] ?? {};
+  const step = shown
+    ? "Press Ctrl-C where `tailscale serve` runs."
+    : `\`tailscale serve status\` shows it. Turn it off: tailscale serve --https=${HTTPS_PORT} off`;
+  throw new Error(`Another Tailscale forward sends this computer's HTTPS address to ${target}. ${step}`);
+}
+
+async function teamInXcode() {
+  const text = await readFile(inRepo("apps/ios/Config/Local.xcconfig"), "utf8").catch(() => "");
+  return /^[ \t]*DEVELOPMENT_TEAM[ \t]*=[ \t]*(\w+)/m.exec(text)?.[1];
+}
+
+function run(options) {
+  cleanUp = spawn("/bin/sh", ["-c", CLEAN_UP], { detached: true, stdio: ["pipe", "ignore", "ignore"] });
+  const args = Object.entries(options).flatMap(([name, value]) => {
+    if (value === undefined) return [];
+    return value === true ? [`--${name}`] : [`--${name}=${value}`];
+  });
+  const bridge = start("The bridge", process.execPath, [inRepo("bridge/start.mjs"), ...args], ["ignore", "inherit", "inherit", "ipc"]);
+  bridge.once("message", async () => {
+    if (!(await hasPhoneOpened(path.join(options.state, "usage.ndjson")))) offerCode(options.state);
+    if (!isStopping) forward(options.port);
+  });
+}
+
+function forward(port) {
+  const serve = start("`tailscale serve`", "tailscale", ["serve", port], ["ignore", "inherit", "pipe"]);
+  serve.stderr.on("data", (text) => {
+    process.stderr.write(text);
+    if (/access denied/i.test(text)) console.error("\nTailscale takes this from its operator alone. Become it once: sudo tailscale set --operator=$USER");
+  });
+}
+
+function offerCode(state) {
+  const more = state === readOptions([]).state ? [] : ["--state", path.resolve(state)];
+  const command = ["node", inRepo("bridge/connect-code.mjs"), ...more].map(quoted).join(" ");
+  console.log("\nNo phone has connected yet. On the phone, sign in to Tailscale with the login this computer uses, and open the app.");
+  console.log("apps/ios/README.md says how to put it there.");
+  console.log(`To show the code it scans, run this in another pane:\n  ${command}\n`);
+}
+
+const quoted = (word) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
+
+// In a group of its own, a program is out of reach of the terminal's Ctrl-C, so this script decides the order they end in.
+function start(name, command, args, stdio) {
+  const program = spawn(command, args, { detached: true, stdio });
+  cleanUp.stdin.write(`${program.pid}\n`);
+  running.unshift(program.pid);
+  program.once("exit", (code, signal) => stop(1, `✗ ${name} ended with ${signal ?? `exit code ${code}`}, so both are stopped.`));
+  return program;
+}
+
+async function stop(exitCode, why) {
+  if (isStopping) return;
+  isStopping = true;
+  if (why) console.error(why);
+  for (const group of running) await end(group);
+  process.exit(exitCode);
+}
+
+async function end(group) {
+  for (const signal of [STOP_SIGNAL, "SIGKILL"]) {
+    send(group, signal);
+    for (let waited = 0; waited < STOP_MS; waited += LOOK_MS) {
+      if (!send(group, 0)) return;
+      await pause(LOOK_MS);
+    }
+  }
+}
+
+function send(group, signal) {
+  try {
+    return process.kill(-group, signal);
+  } catch {
+    return false;
+  }
+}

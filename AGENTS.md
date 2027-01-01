@@ -365,7 +365,7 @@ to main.
   `zenterm-core (Linux)`. `Linux app` is skipped when a change touches no Linux input,
   and a skipped check counts as passed. Changes under `docs/config/` run the macOS builds and tests
   because `ReferenceConfigTests` reads those files. `Bridge` and `iPhone app` run when a
-  change touches `bridge/`, `apps/ios` or a file of the Mac app's they read, and are skipped
+  change touches `bridge/`, `bin/phone-bridge`, `apps/ios` or a file of the Mac app's they read, and are skipped
   otherwise. `Integration Tests Median` runs on `main` only and is not required.
 - **Wait for CI:** Use `bin/wait-ci` from the branch's worktree instead of
   `gh pr checks --watch`. It waits for the PR head to match `HEAD`, then for the

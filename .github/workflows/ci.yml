@@ -70,7 +70,7 @@ jobs:
             echo 'linux_app=false' >> "$GITHUB_OUTPUT"
           fi
           # The bridge holds a copy of ZenTerm's program icons, and the app takes its icons from ZenTerm's.
-          if grep -Eq '^(bridge/|Sources/ZenTerm/UI/ProcessIcon\.swift$|Sources/ZenTerm/Resources/.*\.svg$|\.github/workflows/ci\.yml$)' <<<"$files"; then
+          if grep -Eq '^(bridge/|bin/(lib/|tests/)?phone-bridge(\.mjs)?$|Sources/ZenTerm/UI/ProcessIcon\.swift$|Sources/ZenTerm/Resources/.*\.svg$|\.github/workflows/ci\.yml$)' <<<"$files"; then
             echo 'bridge=true' >> "$GITHUB_OUTPUT"
           else
             echo 'bridge=false' >> "$GITHUB_OUTPUT"
@@ -550,7 +550,7 @@ jobs:
       - name: Script tests
         run: |
           node --version
-          node --test bin/tests/agent-eval.mjs bin/tests/build-stamp.mjs bin/tests/claude-context-hook.mjs bin/tests/install-linux-dev.mjs bin/tests/integration-test-times.mjs bin/tests/linux-zen.mjs bin/tests/pi-bootstrap.mjs bin/tests/release-appcast.mjs bin/tests/rule-ownership.mjs bin/tests/set-core-times.mjs
+          node --test bin/tests/agent-eval.mjs bin/tests/build-stamp.mjs bin/tests/claude-context-hook.mjs bin/tests/install-linux-dev.mjs bin/tests/integration-test-times.mjs bin/tests/linux-zen.mjs bin/tests/phone-bridge.mjs bin/tests/pi-bootstrap.mjs bin/tests/release-appcast.mjs bin/tests/rule-ownership.mjs bin/tests/set-core-times.mjs
 
   linux-app:
     name: Linux app
@@ -601,6 +601,8 @@ jobs:
           node-version: 22
       - run: npm test
         working-directory: bridge
+      # The Lint job runs this on macOS.
+      - run: node --test bin/tests/phone-bridge.mjs
 
   ios-app:
     name: iPhone app

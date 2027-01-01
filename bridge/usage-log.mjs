@@ -1,4 +1,4 @@
-import { appendFile } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
 
 const SAME_VISIT_MS = 60_000;
 
@@ -27,4 +27,10 @@ export function createUsageLog({ file, append = appendFile, now = Date.now }) {
     /** `ms` is how long Apple took to answer, from the change the alert is about. */
     alerted: ({ outcome, why, ms }) => write({ kind: "alert", result: outcome, ...(why && { why }), ms }),
   };
+}
+
+/** Whether a phone has ever opened the app, by the log kept in `file`. */
+export async function hasPhoneOpened(file) {
+  const text = await readFile(file, "utf8").catch(() => "");
+  return text.includes('"kind":"open","from":"phone"');
 }

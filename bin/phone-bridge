@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Runs what ZenTerm's phone app needs on this computer: the bridge, and the Tailscale forward to it.
+set -euo pipefail
+
+usage() {
+    cat <<'HELP'
+Runs what ZenTerm's phone app needs on this computer: the bridge, and `tailscale serve`, which carries the phone's
+requests to it. Ctrl-C stops both, and when one ends the other is stopped.
+
+Usage: bin/phone-bridge [options]
+
+Each start checks what it needs, in this order, and stops at the first thing missing with the step to take:
+  Node.js 22 or newer
+  ZenTerm, running
+  Tailscale: installed, connected as you, with HTTPS on for your tailnet
+  A free port, and no other Tailscale forward of this computer's HTTPS address
+It changes no setting, signs in to nothing and installs nothing.
+
+Options:
+  --session <name>     whose agents to show: app for ZenTerm, dev-app for ZenTerm Dev. Without it, the ZenTerm this
+                       runs in, or the one that runs
+  --socket <path>      a ZenTerm Server at another path
+  --port <number>      the bridge's port on this computer. 4180 without it
+  --state <folder>     where the token and the phones are kept. ~/.local/state/zenterm-companion without it
+  --apple-team <id>    your Apple team's ID, for alerts. Without it, DEVELOPMENT_TEAM in
+                       apps/ios/Config/Local.xcconfig. Alerts are off without a team or a push key
+
+bridge/README.md says who gets in and how to turn on alerts. apps/ios/README.md puts the app on a phone.
+HELP
+}
+
+for argument in "$@"; do
+    case "$argument" in -h | --help) usage && exit 0 ;; esac
+done
+
+node_version=$(node -p 'parseInt(process.versions.node)' 2>/dev/null || echo 0)
+if ((node_version < 22)); then
+    echo "✗ This needs Node.js 22 or newer. Install it, then run this again: https://nodejs.org/en/download" >&2
+    exit 1
+fi
+exec node "$(dirname "$0")/lib/phone-bridge.mjs" "$@"

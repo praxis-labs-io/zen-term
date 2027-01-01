@@ -61,7 +61,7 @@ The CI Lint job runs `bin/lint` and the script tests. A pull request needs the
 `Unit Tests`, `Integration Tests`, `Lint`, `Linux zen`, `Linux app`,
 `zenterm-core (Linux)`, `Bridge` and `iPhone app` checks. `Linux app` is skipped when a change touches no
 Linux input, and a skipped check counts as passed. `Bridge` runs the bridge's tests and
-`iPhone app` builds the app when a change touches `bridge/`, `apps/ios` or a file of the
+`iPhone app` builds the app when a change touches `bridge/`, `bin/phone-bridge`, `apps/ios` or a file of the
 Mac app's they read, and both are skipped otherwise. `Integration Tests Median` runs on `main` only and is not required.
 Pull requests that change only docs,
 skills, `apps/ios` or `bridge/` satisfy the `Unit Tests` and `Integration Tests` checks with skip steps

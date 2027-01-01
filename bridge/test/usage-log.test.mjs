@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { appendFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
-import { createUsageLog } from "../usage-log.mjs";
+import { createUsageLog, hasPhoneOpened } from "../usage-log.mjs";
 
 function log() {
   const lines = [];
@@ -42,4 +45,19 @@ test("an alert's line says how it ended and how long it took, and nothing about 
     { kind: "alert", result: "accepted", ms: 310 },
     { kind: "alert", result: "failed", why: "BadJwtToken", ms: 90 },
   ]);
+});
+
+test("a log tells whether a phone ever opened the app, by the lines this writes", async (t) => {
+  const folder = await mkdtemp(path.join(tmpdir(), "usage-log-"));
+  t.after(() => rm(folder, { recursive: true }));
+  const file = path.join(folder, "usage.ndjson");
+  let kept;
+  const usage = createUsageLog({ file, append: (...line) => (kept = appendFile(...line)) });
+  assert.equal(await hasPhoneOpened(file), false);
+  usage.opened("mac");
+  await kept;
+  assert.equal(await hasPhoneOpened(file), false);
+  usage.opened("phone");
+  await kept;
+  assert.equal(await hasPhoneOpened(file), true);
 });
