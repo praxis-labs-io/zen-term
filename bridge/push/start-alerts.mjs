@@ -28,6 +28,8 @@ export async function startAlerts({ folder, team, token, log, lastWords, origin 
       });
       if (isNew) notify(ALLOWED, [phone]);
     },
+    /** Forgets a phone, which is sent nothing more. */
+    end: (phone) => phones.remove(phone),
     follow: (view) => rule.after(view).forEach(tell),
     /** Run once a phone has sent something to an agent, so that it hears of the end of that turn. */
     followTurn: (address) => rule.followTurn(address),

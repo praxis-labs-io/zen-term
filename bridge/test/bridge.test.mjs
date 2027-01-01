@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import http from "node:http";
 import { after, before, test } from "node:test";
 import { gunzipSync } from "node:zlib";
@@ -10,8 +11,9 @@ let left = () => {};
 const calls = [];
 let shown = { rows: [] };
 const allowed = [];
+const ended = [];
 const turns = [];
-const alerts = { allow: async (phone) => void allowed.push(phone), followTurn: (terminal) => turns.push(terminal) };
+const alerts = { allow: async (phone) => void allowed.push(phone), end: async (phone) => void ended.push(phone), followTurn: (terminal) => turns.push(terminal) };
 let onScreen = "$ ls";
 let record = {};
 const opened = [];
@@ -183,11 +185,13 @@ test("a picture is taken with the token, up to its size, and goes in with a mess
   assert.deepEqual(kept, [100_000]);
 });
 
-test("a phone hears whether it can get alerts, and allows them, with the token", async () => {
+test("a phone hears whether it can get alerts, allows them and ends them, with the token", async () => {
   assert.deepEqual(await json(await send("GET", "/api/alerts")), { app: true });
   assert.equal((await send("POST", "/api/alerts", { body: `{"device":"d"}` })).statusCode, 200);
   assert.deepEqual(allowed, [{ device: "d" }]);
-  for (const method of ["GET", "POST"]) assert.equal((await send(method, "/api/alerts", { headers: { authorization: "" }, body: "{}" })).statusCode, 401, method);
+  assert.equal((await send("DELETE", "/api/alerts", { headers: { "content-length": "14" }, body: `{"device":"d"}` })).statusCode, 200);
+  assert.deepEqual(ended, [{ device: "d" }]);
+  for (const method of ["GET", "POST", "DELETE"]) assert.equal((await send(method, "/api/alerts", { headers: { authorization: "" }, body: "{}" })).statusCode, 401, method);
 });
 
 test("a picture of a message comes as the picture itself, and only with the token", async () => {
@@ -220,4 +224,38 @@ test("what a phone sends to an agent is a turn to follow, and an app on the Mac 
   await acted("end", {}, phone);
   await acted("message", { text: "" }, phone);
   assert.deepEqual(turns, ["t7"]);
+});
+
+test("every route shows that it is the bridge, whether it lets the request in or not", async () => {
+  const challenge = Buffer.alloc(32, 7).toString("base64");
+  const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
+  const routes = [...readme.matchAll(/^\| `([A-Z]+) (\/\S+)` \|/gm)].map(([, ...route]) => route);
+  assert.equal(routes.length, 9);
+  const proofs = [];
+  for (const [method, path] of [...routes, ["GET", "/nowhere"]]) {
+    const body = method === "GET" ? "" : "{}";
+    for (const authorization of ["Bearer secret", "", "Bearer wrong!"]) {
+      const response = await send(method, path, { headers: { authorization, "zenterm-challenge": challenge, "content-length": body.length }, body });
+      response.destroy();
+      if (authorization !== "Bearer secret") assert.equal(response.statusCode, 401, path);
+      proofs.push(response.headers["zenterm-proof"]);
+    }
+  }
+  assert.match(proofs[0], /^[A-Za-z0-9+/]{43}=$/);
+  assert.deepEqual(new Set(proofs).size, 1);
+  assert.equal((await send("GET", "/theme.json")).headers["zenterm-proof"], undefined);
+});
+
+test("neither the token, a pass nor a challenge is logged", async (t) => {
+  const challenge = Buffer.alloc(32, 7).toString("base64");
+  const logged = [];
+  for (const way of ["log", "error", "warn"]) t.mock.method(console, way, (...words) => logged.push(...words));
+  const before = used.length;
+  talk = async () => { throw new Error("no transcript"); };
+  await send("POST", "/api/act", { headers: { "zenterm-challenge": challenge }, body: "{}" });
+  await send("POST", "/api/read", { headers: { authorization: "Bearer a-pass", "zenterm-challenge": challenge }, body: "{}" });
+  await send("POST", "/api/read", { headers: { "zenterm-challenge": challenge }, body: `{"terminal":"t1","seen":""}` });
+  talk = async () => null;
+  const text = JSON.stringify([...logged.map(String), ...used.slice(before)]);
+  for (const secret of ["secret", "a-pass", challenge]) assert.ok(!text.includes(secret), secret);
 });

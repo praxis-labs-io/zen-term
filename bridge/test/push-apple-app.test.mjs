@@ -98,7 +98,7 @@ test("alerts start once the folder holds one push key and the team is known", as
   await assert.rejects(appleKey(made), /more than one/);
 });
 
-test("a new phone gets its first alert once, and each change after that goes to every phone", { timeout: 5_000 }, async (t) => {
+test("a new phone gets its first alert once, and each change after that goes to every phone until it ends them", { timeout: 5_000 }, async (t) => {
   const { origin, requests } = await apple(t);
   const made = await folder(t);
   await writeFile(path.join(made, "AuthKey_ABCDE12345.p8"), PEM, { mode: 0o600 });
@@ -117,5 +117,10 @@ test("a new phone gets its first alert once, and each change after that goes to 
   const view = (state) => ({ serverConnected: true, agents: [{ ...agent, state }], processes: [], shells: [] });
   for (const state of ["working", "blocked", "blocked"]) alerts.follow(view(state));
   assert.deepEqual(await sent(4), ["0a", "0b"]);
+  await alerts.end(phone("0a"));
+  for (const state of ["working", "blocked"]) alerts.follow(view(state));
+  assert.deepEqual(await sent(5), ["0b"]);
+  await alerts.allow(phone("0a"));
+  assert.deepEqual(await sent(6), ["0a"]);
   assert.ok(logged.every(({ outcome }) => outcome === "accepted"));
 });
