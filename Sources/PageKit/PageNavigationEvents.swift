@@ -61,9 +61,12 @@ extension PageNavigationEvents: WKNavigationDelegate {
         if navigationResponse.isForMainFrame {
             page.records.received(navigationResponse.response)
             page.carryScripts(for: navigationResponse.response.url)
-            page.reloadScroll.responded(in: webView)
         }
-        return page.downloadSaver.policy(for: navigationResponse)
+        let policy = page.downloadSaver.policy(for: navigationResponse)
+        if navigationResponse.isForMainFrame, policy == .allow {
+            await page.reloadScroll.responded(in: webView, races: page.races)
+        }
+        return policy
     }
 
     func webView(
