@@ -349,7 +349,14 @@ def fetch_job_log(repo_slug, run_id, job_name):
     return None, None, None
 
 
-def audit_ci(repo_slug, since_iso, ci_runs, baseline_run, new_suite_names):
+def print_integration_median(repo, repo_slug):
+    script = os.path.join(repo, "bin/check-integration-test-median")
+    result = subprocess.run([script, "--repo", repo_slug], capture_output=True, text=True)
+    print("\n=== Integration Tests median on main ===")
+    print((result.stdout + result.stderr).rstrip())
+
+
+def audit_ci(repo, repo_slug, since_iso, ci_runs, baseline_run, new_suite_names):
     in_window, truncated = fetch_workflow_runs(repo_slug, since_iso)
     flagged = [r for r in in_window if r.get("conclusion") == "failure" or r.get("run_attempt", 1) > 1]
     trunc_note = " (reached 10-page cap)" if truncated else ""
@@ -402,6 +409,8 @@ def audit_ci(repo_slug, since_iso, ci_runs, baseline_run, new_suite_names):
                 earliest_unit = (rid, totals, counts, tests)
             if tier == "Integration Tests" and jconc == "success" and tests and latest_int is None:
                 latest_int = (rid, totals, counts, tests)
+
+    print_integration_median(repo, repo_slug)
 
     if baseline_run:
         _, b_conc, b_log = fetch_job_log(repo_slug, baseline_run, "Unit Tests")
@@ -478,7 +487,7 @@ def main():
     since = resolve_since(repo, args.since, args.head)
     since_iso, new_suite_names = audit_git(repo, since, args.head)
     if args.ci:
-        audit_ci(args.ci_repo, since_iso, args.ci_runs, args.baseline_run, new_suite_names)
+        audit_ci(repo, args.ci_repo, since_iso, args.ci_runs, args.baseline_run, new_suite_names)
 
 
 if __name__ == "__main__":

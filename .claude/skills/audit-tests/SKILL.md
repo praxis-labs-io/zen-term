@@ -24,7 +24,7 @@ Pick the baseline commit `<since>`:
 
 ## Step 2: Run the audit script
 
-Run [audit-tests.py](./scripts/audit-tests.py) against `origin/main`. It checks git diffs, SwiftLint baselines, integration test counts, boundary patterns, recent CI runs, `check-test-times` summaries, slowest suites, and deltas against a baseline CI run.
+Run [audit-tests.py](./scripts/audit-tests.py) against `origin/main`. It checks git diffs, SwiftLint baselines, integration test counts, boundary patterns, recent CI runs, `check-test-times` summaries, the integration tier's median from `bin/check-integration-test-median`, slowest suites, and deltas against a baseline CI run.
 
 ```sh
 python3 .claude/skills/audit-tests/scripts/audit-tests.py --since <since> --ci
@@ -44,7 +44,8 @@ For every failed or retried (`attempt > 1`) run reported by the script:
 1. Inspect each failing attempt with `gh run view <run-id> --attempt <n> --log-failed` (checking attempts `1..attempt` when `attempt > 1`, not only attempt 1).
 2. Classify each failure:
    - **Pre-merge PR defect:** a real compile, lint, or assertion failure in code the PR touched, fixed before merge. Note and move on.
-   - **Budget breach:** `summed test durations: X s exceeds the 90 s limit` (or `150 s`), or a per-test limit breach (`tests over the ... limit`). Compare per-suite times against a clean run to separate noisy-runner slowdown from genuine suite growth.
+   - **Budget breach:** `summed test durations: X s exceeds the 90 s limit` (or `180 s`), or a per-test limit breach (`tests over the ... limit`). Compare per-suite times against a clean run to separate noisy-runner slowdown from genuine suite growth.
+   - **Integration tier growth:** `median Integration Tests sum of 10 runs on main: X s exceeds the 135 s limit`, from the `Integration Tests Median` job. Half of the runs took longer than the limit, so look for added or slower tests, not for a slow machine.
    - **Genuine flake:** an intermittent failure (for example, failed on one attempt and passed on another with no code change). Read the surrounding test durations in the same job log before concluding "slow runner". If surrounding tests were fast, inspect the test and production code for a race (async ordering, shell hook order, `cfprefsd`, `WKWebView`, socket framing).
    - **Repeatable regression or unknown:** if an unchanged test fails consistently across runs, treat it as a repeatable bug rather than a flake; if logs do not establish the cause, mark it **unknown**.
 3. Check open Linear issues under the `CI` label (via `linear-zen-term` MCP). Confirm every genuine flake has an issue or comment naming the PR, run ID, test name, and failing line.
@@ -68,7 +69,7 @@ Present a concise report with every claim labeled (**verified**, **measured**, *
 
 1. **Scope:** commit count, range `<since>..origin/main`, test files touched and added.
 2. **Boundary and rule hygiene:** baseline entry deltas, integration test count deltas, new-test CI time total, and any rule regressions.
-3. **CI runs and timing budgets:** `Unit Tests` and `Integration Tests` timed counts, longest single case, and summed range across recent runs against `90 s` and `150 s`.
+3. **CI runs and timing budgets:** `Unit Tests` and `Integration Tests` timed counts, longest single case, and summed range across recent runs against `90 s` and `180 s`, and the integration median against `135 s`.
 4. **Flakes and open `CI` tickets:** every active flake and open `CI`-labeled Linear ticket, with root cause or diagnostic status.
 5. **Items worth acting on:** 1 to 3 concrete, PR-sized fixes with expected impact, or one line saying nothing needs action.
 
