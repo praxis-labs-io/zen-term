@@ -137,13 +137,18 @@ impl Recording {
             id,
             name: shown.name.unwrap_or_default(),
         });
+        let launching = !self.sent.contains_key(&shown.machine);
         self.sent.entry(shown.machine.clone()).or_default();
         let shown_here = shell.workspaces_of(shown.machine.as_deref());
         let named = LayoutDocument {
             workspaces,
             core: None,
-        }
-        .withholding_unnamed(&shown_here);
+        };
+        let named = if launching {
+            named
+        } else {
+            named.withholding_unnamed(&shown_here)
+        };
         let change = shell.reconcile(owner, named.workspaces);
         let mut showing = change.displaced;
         showing.push(shown.machine);
@@ -1398,15 +1403,31 @@ mod tests {
             .unwrap();
             workspace
         };
+        recording.take(&mut shell, shown(Some(vec![]), 0));
         recording.take(&mut shell, shown(Some(vec![unnamed(false)]), 0));
         assert_eq!(shell.spaces.len(), 1);
-        assert_eq!(sent(&queue), [("showing", air(), vec![])]);
+        assert_eq!(sent(&queue).last(), Some(&("showing", air(), vec![])));
         recording.take(&mut shell, shown(Some(vec![peer_workspace("web")]), 0));
         recording.take(&mut shell, shown(Some(vec![unnamed(true)]), 0));
         assert_eq!(
             shell.workspaces_of(air().as_deref()),
             [peer_workspace("web")]
         );
+    }
+
+    #[test]
+    fn a_machines_first_document_after_launch_restores_its_unnamed_panes() {
+        let layout = LayoutDocument {
+            workspaces: vec![],
+            core: None,
+        };
+        let mut shell = Shell::load(layout, "/work".into());
+        let (mut recording, _queue) = recording(&shell);
+        let mut workspace = peer_workspace("web");
+        workspace.tabs[0].panes =
+            serde_json::from_value(json!({"leaf": {"cwd": "/Users/d/web"}})).unwrap();
+        recording.take(&mut shell, shown(Some(vec![workspace.clone()]), 0));
+        assert_eq!(shell.workspaces_of(air().as_deref()), [workspace]);
     }
 
     #[test]

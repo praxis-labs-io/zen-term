@@ -666,10 +666,9 @@ final class WindowControlCoordinator {
     }
 
     // A tab in `moved`, by tab key, comes from the workspace holding it, still running.
-    // Another app's workspace adopts its terminals, so one gone meanwhile closes its pane instead of starting a shell.
     func restoreWorkspace(
         _ restored: LayoutRestore.RestoredWorkspace, receiving moved: [UUID: TabID] = [:],
-        transit: LayoutTransit = LayoutTransit(), adopts: Bool = false
+        transit: LayoutTransit = LayoutTransit()
     ) -> WorkspaceController {
         let layout = restored.layout
         let tabs = layout.tabs.map { moved[$0.key] ?? owner.mintTabID() }
@@ -691,8 +690,7 @@ final class WindowControlCoordinator {
             }
             restoreTab(
                 tab, as: id, in: workspace, config: restored.config, recipeTab: restored.recipeTab(of: tab),
-                focusedPane: restored.focusedPane(of: tab), view: restored.view(of: tab), transit: transit,
-                adopts: adopts)
+                focusedPane: restored.focusedPane(of: tab), view: restored.view(of: tab), transit: transit)
         }
         workspace.select(tabs[restored.activeTab])
         return workspace
@@ -701,12 +699,9 @@ final class WindowControlCoordinator {
     // A pane `transit` holds arrives still running.
     func restoreTab(
         _ layout: LayoutDocument.Tab, as id: TabID, in workspace: WorkspaceController, config: Workspace?,
-        recipeTab: Int?, focusedPane: Int = 0, view: LayoutViewMemory.Tab? = nil, transit: LayoutTransit,
-        adopts: Bool = false
+        recipeTab: Int?, focusedPane: Int = 0, view: LayoutViewMemory.Tab? = nil, transit: LayoutTransit
     ) {
-        let tab = layout.mapTerminals {
-            adopts && !transit.holds($0) ? adopting($0, from: transit) : reattaching($0, from: transit)
-        }
+        let tab = layout.mapTerminals { reattaching($0, from: transit) }
         let c = owner.makeController(
             cwd: workspace.folder, key: tab.key, in: workspace, config: config, tab: tab.recipe?.tab,
             restoring: tab.panes, focusedPane: focusedPane, mainPane: tab.recipe?.mainPane,
