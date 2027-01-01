@@ -267,27 +267,63 @@ test("a reply is only for a Claude Code agent at a prompt Escape was seen to tur
   }
 });
 
-/** A Claude Code whose queue is `waiting`: Up fills its box with it, and Ctrl+U empties the box a line at a time. */
-function queueing(waiting, { record, box = "", taken = false, unsent = [], stuck = false, typing = false, late = 0 } = {}) {
+/**
+ * A Claude Code whose queue is `waiting`: Up fills its box with it, and Ctrl+U empties the box a line at a time. Its transcript
+ * says so once it was read `transcriptLate` times, and the server goes away once it has pressed the key `breaksAt`.
+ */
+function queueing(waiting, { record, box = "", taken = false, unsent = [], stuck = false, typing = false, late = 0, transcriptLate = 0, unreadable = false, breaksAt = null, typesAfterUp = false } = {}) {
   let typed = box;
   let readsUntilDrawn = 0;
-  let now = { waiting: waiting.map((content, index) => ({ id: `q${index}`, content })), takenBack: [{ content: "before", timestamp: "1" }], canTakeBack: !waiting.includes(null) };
+  let readsUntilWritten = 0;
+  let isTyping = typing;
+  let cutUnwritten = false;
+  const queued = (list) => list.map((content, index) => ({ id: `q${index}`, content }));
+  const before = { waiting: queued(waiting), takenBack: [{ content: "before", timestamp: "1" }], canTakeBack: !waiting.includes(null) };
+  let after = before;
   const did = [];
+  let isGone = false;
   const call = async (method, params) => {
-    if (method === "terminal.get") return { argv: ["claude"], status: { state: "working" }, last_typed: { ms: typing ? NOW - 1_000 : 0 }, ...record };
+    if (isGone) throw Object.assign(new Error("Gone"), { kind: "disconnected" });
+    if (method === "terminal.get") return { argv: ["claude"], status: { state: "working" }, last_typed: { ms: isTyping ? NOW - 1_000 : 0 }, ...record };
     if (method === "terminal.read") return { text: `⏺ Working\n${EDGE}\n❯ ${readsUntilDrawn-- > 0 ? "" : typed}\n${EDGE}\n  auto mode on`, complete: true };
     did.push(method === "terminal.send" ? `send ${params.text}` : [...new Set(params.keys)].join(" "));
     if (method === "terminal.send" && unsent.includes(params.text)) throw Object.assign(new Error("No"), { kind: "exited" });
     if (params.keys?.[0] === "up") {
       readsUntilDrawn = late;
-      typed = taken ? "an old prompt" : waiting.join("\n");
-      now = { ...now, waiting: [], takenBack: [...now.takenBack, ...(taken ? [] : waiting.map((content) => ({ content, timestamp: "2" })))] };
+      readsUntilWritten = transcriptLate;
+      isTyping ||= typesAfterUp;
+      const back = waiting.filter((content) => !content.startsWith("<task-notification>"));
+      typed = taken ? "an old prompt" : back.join("\n");
+      after = { ...before, waiting: before.waiting.filter(({ content }) => !taken && !back.includes(content)), takenBack: [...before.takenBack, ...(taken ? [] : back.map((content) => ({ content, timestamp: "2" })))] };
     }
-    if (params.keys?.[0] === "ctrl+u" && !stuck) typed = "";
+    if (params.keys?.[0] === "ctrl+u") {
+      cutUnwritten ||= readsUntilWritten > 0;
+      if (!stuck) typed = "";
+    }
+    isGone = breaksAt !== null && params.keys?.[0] === breaksAt;
+    if (isGone) throw Object.assign(new Error("Gone"), { kind: "disconnected" });
     return {};
   };
-  const take = (id) => act(call, { action: "take_back", terminal: "t1", id }, { now: NOW, queue: async () => now });
-  return { did, take };
+  const queue = async () => {
+    if (isGone) throw Object.assign(new Error("Gone"), { kind: "disconnected" });
+    if (unreadable) return null;
+    return after !== before && readsUntilWritten-- > 0 ? before : after;
+  };
+  const take = (id, more = {}) => act(call, { action: "take_back", terminal: "t1", id }, { now: NOW, queue, ...more });
+  return { did, take, cutUnwritten: () => cutUnwritten };
+}
+
+/** Runs `taking` to its end on a clock that moves only as it waits. */
+async function sped(t, taking) {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
+  let isOver = false;
+  const done = taking().finally(() => { isOver = true; });
+  done.catch(() => {});
+  for (let waits = 0; waits < 400 && !isOver; waits++) {
+    for (let turns = 0; turns < 8; turns++) await turn();
+    t.mock.timers.tick(50);
+  }
+  return done;
 }
 
 test("a queued message is taken back, and the others wait again in their order", async () => {
@@ -340,12 +376,61 @@ test("a message that cannot wait again comes back with the one taken back", asyn
   assert.deepEqual(await agent.take("q0"), { text: "one\n\ntwo", said: "Another queued message could not be queued again, so it is here too." });
 });
 
-test("messages that stay in the box are said to be there", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: 0 });
-  const agent = queueing(["one"], { stuck: true });
-  const taking = agent.take("q0");
-  setTimeout(() => t.mock.timers.setTime(5_000), 120);
-  await assert.rejects(taking, { kind: "input", message: /are in the agent's input box at the Mac/ });
+test("when the transcript is late, every queued message comes back to the phone and none is queued twice", async (t) => {
+  const agent = queueing(["one", '<pasted_content id="a">\ntwo\n</pasted_content>', "three"], { transcriptLate: Infinity });
+  const { text, said } = await sped(t, () => agent.take("q1"));
+  assert.equal(text, "one\n\ntwo\n\n\nthree");
+  assert.match(said, /may already have/);
+  assert.deepEqual(agent.did, ["up", "ctrl+u"]);
+});
+
+test("nothing is cut from the box before the transcript says what came back", async (t) => {
+  const agent = queueing(["one", "two"], { transcriptLate: 20 });
+  assert.deepEqual(await sped(t, () => agent.take("q0")), { text: "one" });
+  assert.deepEqual(agent.did, ["up", "ctrl+u", "send two"]);
+  assert.equal(agent.cutUnwritten(), false);
+});
+
+test("a background notice stays queued, so it neither holds a message back nor comes with it", async (t) => {
+  const notice = "<task-notification>\n<task-id>b1</task-id>\n</task-notification>";
+  assert.deepEqual(await queueing([notice, "one"]).take("q1"), { text: "one" });
+  const late = queueing([notice, "one"], { transcriptLate: Infinity });
+  assert.equal((await sped(t, () => late.take("q1"))).text, "one");
+});
+
+test("messages that stay in the box at the Mac come to the phone too", async (t) => {
+  for (const more of [{ stuck: true }, { breaksAt: "ctrl+u" }, { breaksAt: "up" }, { typesAfterUp: true }]) {
+    const agent = queueing(["one", "two"], more);
+    const { text, said } = await sped(t, () => agent.take("q0"));
+    assert.equal(text, "one\n\ntwo", JSON.stringify(more));
+    assert.match(said, /input box at the Mac/);
+    assert.ok(!agent.did.some((each) => each.startsWith("send")), "a message sent now would join the text in the box");
+    t.mock.timers.reset();
+  }
+});
+
+test("what someone types at the Mac after Up is not cut", async (t) => {
+  const agent = queueing(["one"], { typesAfterUp: true });
+  await sped(t, () => agent.take("q0"));
+  assert.deepEqual(agent.did, ["up"]);
+});
+
+test("a queue that cannot be read is not called empty, and nothing is pressed", async () => {
+  const agent = queueing(["one"], { unreadable: true });
+  await assert.rejects(agent.take("q0"), { kind: "unread" });
+  assert.deepEqual(agent.did, []);
+});
+
+test("a message taken back for a phone that has gone waits again", async () => {
+  const agent = queueing(["one", "two"]);
+  await agent.take("q0", { isHeard: () => false });
+  assert.deepEqual(agent.did, ["up", "ctrl+u", "send two", "send one"]);
+});
+
+test("when the phone has gone and the transcript is late, the messages stay in the box at the Mac", async (t) => {
+  const agent = queueing(["one", "two"], { transcriptLate: Infinity });
+  await sped(t, () => agent.take("q0", { isHeard: () => false }));
+  assert.deepEqual(agent.did, ["up"]);
 });
 
 /** A Claude Code with `draft` in its box, the cursor at `cursor`, and the keys that send it or cut a line of it. */

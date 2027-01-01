@@ -31,6 +31,11 @@ export function queueIn(entries) {
   return { waiting, takenBack, canTakeBack: waiting.every(({ content }) => content !== null && content.search(PICTURE_MARK) === -1) };
 }
 
+/** Whether a message that waits goes to the message box when the queue is taken back. A notice of background work stays queued. */
+export function comesBack({ content }) {
+  return !content?.startsWith("<task-notification>");
+}
+
 /** What was pasted, without the tags Claude Code puts around it. */
 export function withoutPasteTags(text) {
   return text.replace(PASTE_TAGS, "");

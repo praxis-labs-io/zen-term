@@ -1,5 +1,5 @@
 import { reportedState, takesReply } from "./model.mjs";
-import { withoutPasteTags } from "./queue.mjs";
+import { comesBack, withoutPasteTags } from "./queue.mjs";
 import { claudeInput, readScreen } from "./screen.mjs";
 import { serverError } from "./server-link.mjs";
 
@@ -13,6 +13,8 @@ const BOX_MS = 3_000;
 const CUTS = { before: "ctrl+u", after: "ctrl+k" };
 const UNSURE = "No answer came back, so this may have arrived. Check the screen before you try again.";
 const ALREADY_TAKEN = "The agent already has this message.";
+const MAY_HAVE_TAKEN = "Your Mac did not say which queued messages came back, so here they all are. The agent may already have some of them.";
+const STILL_IN_BOX = "All your queued messages are here. They may still be in the agent's input box at the Mac too.";
 const OUTCOMES = {
   stopped: "Stopped.",
   exited: "It ended.",
@@ -28,12 +30,13 @@ export const ACTION_NAMES = new Set(Object.keys(ACTIONS));
 
 /**
  * Runs one action on a terminal, and answers what it `said`, and whether that `isBrief`: news for a moment. Refuses
- * anything that could answer a prompt the person has not read. `queue(terminal)` is what waits for an agent.
+ * anything that could answer a prompt the person has not read. `queue(terminal)` is what waits for an agent, and `isHeard()`
+ * whether the one who asked is still there for the answer.
  */
-export async function act(call, { action, ...request }, { now = Date.now(), queue = async () => null } = {}) {
+export async function act(call, { action, ...request }, { now = Date.now(), queue = async () => null, isHeard = () => true } = {}) {
   if (!ACTION_NAMES.has(action)) throw serverError("invalid", "Unknown action");
   if (typeof request.terminal !== "string" || !request.terminal) throw serverError("invalid", "Name a terminal");
-  return ACTIONS[action](call, request, now, queue).catch((error) => {
+  return ACTIONS[action](call, request, now, { queue, isHeard }).catch((error) => {
     throw error.kind && UNANSWERED.has(error.kind) ? serverError(error.kind, UNSURE) : error;
   });
 }
@@ -77,54 +80,75 @@ async function reply(call, { terminal, text, mark }, now) {
   return { ...sent, said: `The prompt was turned down. ${said}` };
 }
 
-// Claude Code takes back every queued message at once, into its message box, so the others are sent again.
-async function takeBack(call, { terminal, id }, now, queue) {
+// Claude Code takes back every queued message at once, into its message box, so the others are sent again. Cutting them from
+// the box is what could lose them, so that waits until it is known what came back, and from then on each way out gives the text.
+async function takeBack(call, { terminal, id }, now, { queue, isHeard }) {
   const before = await queue(terminal);
-  const wanted = before?.waiting.find((each) => each.id === id);
+  if (!before) throw serverError("unread", "Your Mac could not read what waits for this agent. Try again.");
+  const wanted = before.waiting.find((each) => each.id === id);
   if (!wanted) return { said: ALREADY_TAKEN, isBrief: true };
   if (!before.canTakeBack) throw serverError("picture", "A picture is queued too, and it would be lost.");
   const { state, lastTyped } = await agent(call, terminal);
   if (state === "blocked") throw serverError("blocked", "This agent is waiting for an answer. Answer it first.");
   notTyping(lastTyped, now);
   if ((await boxed(call, terminal)) !== "") throw serverError("input", "The agent's input box has other text in it, which your message would join. Send or clear that text first.");
-  await call("terminal.keys", { terminal, keys: ["up"] });
-  await emptyBox(call, terminal, "Your queued messages are in the agent's input box at the Mac, and did not come out of it.");
-  const back = await takenBackSince(before, { id, queue: () => queue(terminal) });
-  const place = back.indexOf(wanted.content);
+  await call("terminal.keys", { terminal, keys: ["up"] }).catch((error) => {
+    if (!UNANSWERED.has(error.kind)) throw error;
+  });
+  const box = await filledBox(call, terminal);
+  const { messages, isSure } = await takenBackSince(before, () => queue(terminal));
+  if (!isSure && box === "") throw serverError("input", "The agent did not give the message back.");
+  const isEmptied = (isSure || isHeard()) && (await emptyBox(call, terminal, { now, stuck: STILL_IN_BOX }).then(() => true, () => false));
+  if (messages.length === 0) return { said: ALREADY_TAKEN, isBrief: true };
+  if (!isSure || !isEmptied) return { text: messages.map(withoutPasteTags).join("\n\n"), said: isEmptied ? MAY_HAVE_TAKEN : STILL_IN_BOX };
+  const queueAgain = (text) => call("terminal.send", { terminal, text, queue: true });
+  const place = messages.indexOf(wanted.content);
   const unsent = [];
-  for (const other of back.filter((_, index) => index !== place).map(withoutPasteTags)) {
-    await call("terminal.send", { terminal, text: other, queue: true }).catch(() => unsent.push(other));
-  }
+  for (const other of messages.filter((_, index) => index !== place).map(withoutPasteTags)) await queueAgain(other).catch(() => unsent.push(other));
   const text = [...(place === -1 ? [] : [withoutPasteTags(wanted.content)]), ...unsent].join("\n\n");
+  if (text && !isHeard()) await queueAgain(text);
   if (unsent.length) return { text, said: "Another queued message could not be queued again, so it is here too." };
   return text ? { text } : { said: ALREADY_TAKEN, isBrief: true };
 }
 
-// Claude Code writes to its transcript a moment after its screen. The file is read from its end, so older ones can be gone.
-async function takenBackSince(before, { id, queue }) {
+// Claude Code writes to its transcript a moment after its screen. When that takes too long, all that waited may have come back.
+async function takenBackSince(before, queue) {
   const last = before.takenBack.at(-1)?.timestamp ?? "";
+  const mayComeBack = new Set(before.waiting.filter(comesBack).map(({ id }) => id));
   const until = Date.now() + BOX_MS;
+  let now = before;
   for (;;) {
-    const { waiting, takenBack } = await queue();
-    const isGone = !waiting.some((each) => each.id === id);
-    if (isGone) return takenBack.filter(({ timestamp }) => timestamp > last).map(({ content }) => content);
-    if (Date.now() > until) throw serverError("input", "The agent did not give the message back.");
+    now = (await queue().catch(() => null)) ?? now;
+    const back = now.takenBack.filter(({ timestamp }) => timestamp > last);
+    const isSure = !now.waiting.some(({ id }) => mayComeBack.has(id));
+    if (isSure || Date.now() > until) return { isSure, messages: [...back, ...(isSure ? [] : now.waiting.filter(comesBack))].map(({ content }) => content).filter(Boolean) };
     await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS));
   }
 }
 
-async function emptyBox(call, terminal, stuck) {
+async function filledBox(call, terminal) {
   const until = Date.now() + BOX_MS;
-  let before = null;
+  let text = null;
+  while (!text && Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS));
+    text = await boxed(call, terminal).catch(() => null);
+  }
+  return text;
+}
+
+async function emptyBox(call, terminal, { now, stuck }) {
+  const until = Date.now() + BOX_MS;
+  let before;
   while (Date.now() < until) {
     await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS));
     const text = await boxed(call, terminal);
-    if (text === "" && before) return;
-    if (!text) continue;
+    if (text === "") return;
+    if (text === null) continue;
+    notTyping((await agent(call, terminal)).lastTyped, now);
     await call("terminal.keys", { terminal, keys: Array(text.split("\n").length * 2).fill(text === before ? CUTS.after : CUTS.before) });
     before = text;
   }
-  throw serverError("input", before ? stuck : "The agent did not give the message back.");
+  throw serverError("input", stuck);
 }
 
 async function boxed(call, terminal) {
@@ -177,7 +201,7 @@ async function sendTyped(call, { terminal, typed }, now) {
 
 async function clearTyped(call, { terminal, typed }, now) {
   await stillTyped(call, { terminal, typed }, now);
-  await emptyBox(call, terminal, "Some of the draft is still there.");
+  await emptyBox(call, terminal, { now, stuck: "Some of the draft is still there." });
   return { said: "Cleared.", isBrief: true };
 }
 

@@ -221,3 +221,39 @@ test("what a phone sends to an agent is a turn to follow, and an app on the Mac 
   await acted("message", { text: "" }, phone);
   assert.deepEqual(turns, ["t7"]);
 });
+
+test("a message taken back for a phone that went away is queued again", { timeout: 5_000 }, async (t) => {
+  const edge = "─".repeat(20);
+  const wrote = [];
+  let box = "";
+  let leave = () => {};
+  let waiting = [{ id: "q1", content: "Look at the tests" }];
+  const sentAgain = new Promise((resolve) => {
+    const call = async (method, { text: sent, keys }) => {
+      if (method === "terminal.get") return { status: { state: "working" } };
+      if (method === "terminal.read") return { text: `${edge}\n❯ ${box}\n${edge}` };
+      wrote.push(sent ?? keys[0]);
+      if (sent) resolve();
+      if (keys?.[0] === "up") {
+        const closed = new Promise((gone) => heard.once("close", gone));
+        leave();
+        await closed;
+        [box, waiting] = ["Look at the tests", []];
+      } else box = "";
+      return {};
+    };
+    const queue = async () => ({ waiting, takenBack: waiting.length ? [] : [{ content: "Look at the tests", timestamp: "2" }], canTakeBack: true });
+    const other = createBridge({ access: { token: "secret", hosts: new Set(["test"]), tailnet: null }, home: () => ({}), call, queue, pictures, theme: {}, usage: { acted() {} } });
+    let heard;
+    other.server.on("request", (_, response) => { heard = response; });
+    t.after(() => other.server.close());
+    other.server.listen(0, "127.0.0.1", () => {
+      const request = http.request({ host: "127.0.0.1", port: other.server.address().port, method: "POST", path: "/api/act", headers: { host: "test", authorization: "Bearer secret" } });
+      request.on("error", () => {});
+      leave = () => request.destroy();
+      request.end(`{"action":"take_back","terminal":"t1","id":"q1"}`);
+    });
+  });
+  await sentAgain;
+  assert.deepEqual(wrote, ["up", "ctrl+u", "Look at the tests"]);
+});
