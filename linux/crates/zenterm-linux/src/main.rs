@@ -2,6 +2,7 @@ mod chrome;
 mod control;
 #[cfg(test)]
 mod design_lint;
+mod gtk_renderer;
 #[cfg(test)]
 mod icon_outline;
 mod instance_lock;
@@ -129,6 +130,15 @@ fn main() -> glib::ExitCode {
     if let Err(error) = zenterm_ghostty::init_ghostty() {
         eprintln!("{error}");
         return glib::ExitCode::FAILURE;
+    }
+    if !matches!(mode, Mode::MediaCheck) {
+        if let Err(error) = gtk4::init() {
+            eprintln!("{error}");
+            return glib::ExitCode::FAILURE;
+        }
+        if let Some(display) = gtk4::gdk::Display::default() {
+            gtk_renderer::prefer_gl(&display);
+        }
     }
     let open: OpenWindow = match mode {
         Mode::App(options) => return live_host::run(options),
