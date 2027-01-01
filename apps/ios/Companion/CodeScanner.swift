@@ -3,7 +3,7 @@ import VisionKit
 
 /// The camera, until it reads a QR code.
 struct CodeScanner: UIViewControllerRepresentable {
-    let onFound: (String) -> Void
+    let onFound: (Int) -> Void
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
         let scanner = DataScannerViewController(
