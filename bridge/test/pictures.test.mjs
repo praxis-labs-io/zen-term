@@ -3,7 +3,7 @@ import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promise
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { createPictures } from "../pictures.mjs";
+import { createPictures, isPicturePath } from "../pictures.mjs";
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -44,6 +44,22 @@ test("a picture older than 30 days goes, and nothing else does", async (t) => {
   await keep(JPEG);
   const left = await readdir(folder);
   assert.deepEqual([left.includes(old), left.includes("notes.txt")], [false, true]);
+});
+
+test("pictures that come at once do not trip over the same old one", async (t) => {
+  let now = Date.now();
+  const { folder, keep } = await pictures(t, () => now);
+  for (let index = 0; index < 20; index += 1) await keep(JPEG);
+  now += 31 * DAY_MS;
+  await Promise.all(Array.from({ length: 8 }, () => keep(JPEG)));
+  assert.equal((await readdir(folder)).length, 8);
+});
+
+test("only the path of a picture it kept is a picture's", async (t) => {
+  const { keep, inText } = await pictures(t);
+  const sent = (text, ...names) => inText({ action: "message", terminal: "t1", text, pictures: names }).text;
+  assert.equal(isPicturePath(sent("", await keep(JPEG))), true);
+  for (const text of [sent("/compact"), sent("/compact", await keep(JPEG)), "/apps/web:deploy", "/picture-1.jpg"]) assert.equal(isPicturePath(text), false, text);
 });
 
 test("a message carries its pictures as paths after its text", async (t) => {

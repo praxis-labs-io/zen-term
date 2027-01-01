@@ -8,9 +8,9 @@ export const FRAMES = { data: 0, sizedBy: 8 };
 
 /**
  * Attaches to a terminal with `params`, and answers how to `close` the stream. `onFrame` gets each frame's `kind` and `payload`, and `onEnd` the error
- * that ended it, once. A reply to the attach itself is not a frame.
+ * that ended it, once. The reply to the attach itself is not a frame, and goes to `onReply`.
  */
-export function openStream(socketPath, params, { onFrame, onEnd }) {
+export function openStream(socketPath, params, { onFrame, onEnd, onReply = () => {} }) {
   const socket = net.connect(socketPath);
   let left = Buffer.alloc(0);
   let isFramed = false;
@@ -36,8 +36,9 @@ export function openStream(socketPath, params, { onFrame, onEnd }) {
     for (let next = firstFrame(left); next && !isOver; next = firstFrame(left)) {
       left = left.subarray(next.size);
       if (next.channel === 0) {
-        const { error } = JSON.parse(next.payload);
+        const { error, result } = JSON.parse(next.payload);
         if (error) end(serverError(error.data?.kind ?? "server", error.message));
+        else onReply(result);
         continue;
       }
       if (next.kind === FRAMES.data) socket.write(frame(next.channel, CREDIT, count(next.payload.length)));

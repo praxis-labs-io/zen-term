@@ -12,6 +12,11 @@ test("only a full-screen program has a grid", () => {
   assert.deepEqual(grid("CPU 4%", "", "  MEM", "", ""), { columns: 6, rows: [[run("CPU 4%")], [], [run("  MEM")]] });
 });
 
+test("a grid is as wide as its terminal, whatever its rows hold", () => {
+  const wide = (...rows) => screenGrid(`\x1b[8;24;80t\x1b[H$ top\x1b[?1049h${rows.join("\r\n")}`, colors).columns;
+  assert.deepEqual([wide("CPU 4%"), wide("CPU 4%", "x".repeat(50)), wide("x".repeat(90))], [80, 80, 90]);
+});
+
 test("each run starts at its column with its own colors, and plain space is left out", () => {
   const { rows: [row], columns } = grid("a\x1b[31mb\x1b[0m   \x1b[48;5;21mc\x1b[1;38;2;1;2;3md\x1b[4:3me\x1b[24;22;39;49mf\x1b[95mg\x1b[38:2::9:8:7mh\x1b[38:5:244mi\x1b[104mj");
   assert.equal(columns, 13);

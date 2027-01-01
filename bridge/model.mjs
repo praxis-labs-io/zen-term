@@ -73,7 +73,8 @@ export function workspacesIn(documents) {
 }
 
 const FAILURE_SHOWN_MS = 60 * 60 * 1000;
-const INTERRUPTED_EXIT = 130;
+// The codes the Mac app's CommandResultMessage takes as someone stopping a program.
+const STOPPED_EXITS = new Set([130, 143]);
 // Far more than people nest. A machine can name parents that go round in a circle or go on for thousands.
 const MOST_ABOVE = 32;
 const ASKED_TO_STOP = new Set([1, 2, 15]);
@@ -87,8 +88,12 @@ export function listView(state, workspaces, { connected, here, hereID, now }) {
   const offline = new Set(
     [...state.machines.values()].filter((machine) => machine.state !== "connected").map((machine) => machine.name),
   );
+  const isLive = (address) => state.terminals.get(address)?.state === "live";
+  const hasRunAgain = reruns([...state.terminals.values()]);
+  const isFailure = (terminal) =>
+    failedLately(terminal, now) && !hasRunAgain(terminal) && (terminal.reported || !terminal.parent || isLive(addressHere(terminal.parent, names)));
   const rows = withParentsThatEnd([...state.terminals.values()]
-    .filter((terminal) => terminal.state === "live" || failedLately(terminal, now))
+    .filter((terminal) => terminal.state === "live" || isFailure(terminal))
     .map((terminal) => row(terminal, { workspaces, offline, here, names })));
   return {
     serverConnected: connected,
@@ -112,12 +117,24 @@ function withParentsThatEnd(rows) {
 }
 
 function failedLately({ reason, exit_code: code, signal, ended_by_user: endedByUser, finished_ms: finished }, now) {
-  const failed = code ? code !== INTERRUPTED_EXIT : Boolean(signal) && !ASKED_TO_STOP.has(signal);
+  const failed = code ? !STOPPED_EXITS.has(code) : Boolean(signal) && !ASKED_TO_STOP.has(signal);
   return failed && reason === "exited" && !endedByUser && now - finished < FAILURE_SHOWN_MS;
 }
 
+// A name is one program's only under one parent, or in one workspace when nothing started it.
+function reruns(terminals) {
+  const run = ({ address, parent, name, labels }) => {
+    const called = labels?.["zen.name"] || name;
+    return called ? JSON.stringify([called, machineOf(address), parent ?? labels?.["zen.workspace"]]) : null;
+  };
+  const latest = new Map();
+  for (const terminal of terminals) latest.set(run(terminal), Math.max(terminal.created_ms, latest.get(run(terminal)) ?? 0));
+  return (terminal) => run(terminal) !== null && terminal.created_ms < latest.get(run(terminal));
+}
+
 function row(terminal, { workspaces, offline, here, names }) {
-  const { address, labels = {}, foreground, status } = terminal;
+  const { address, foreground, status } = terminal;
+  const labels = terminal.labels ?? {};
   const program = programOf(terminal);
   const kind = kindOf(terminal);
   const blocked = blockedStatus(terminal);

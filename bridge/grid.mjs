@@ -2,12 +2,14 @@ import { isFullScreen, paintedRows } from "./painted.mjs";
 import { mixed } from "./theme.mjs";
 
 const DIM = 0.6;
+const SIZE = /^\x1b\[8;\d+;(\d+)t/;
 const STEPS = [0, 95, 135, 175, 215, 255];
 const WIDE = /^(?:[\u1100-\u115f\u2e80-\u303e\u3041-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]|\p{Emoji_Presentation}|.\ufe0f)/u;
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 
 /**
- * A full-screen program's screen for a phone to draw as it is, or null for any other. It is `columns` wide. Each of its `rows`
+ * A full-screen program's screen for a phone to draw as it is, or null for any other. It is `columns` wide: its
+ * terminal's width when `paint` begins with its size, else its widest row's. Each of its `rows`
  * holds runs of text that start at a `column` and are `width` columns wide, with the color of their `ink`, and of their `fill` where it is not the terminal's
  * own. Only the last character of a run can be two columns wide.
  */
@@ -15,7 +17,7 @@ export function screenGrid(paint, colors) {
   if (!isFullScreen(paint)) return null;
   const rows = paintedRows(paint).map((pieces) => runsIn(pieces, colors));
   const end = rows.findLastIndex((row) => row.length > 0);
-  const columns = Math.max(1, ...rows.flat().map(({ column, width }) => column + width));
+  const columns = Math.max(Number(SIZE.exec(paint)?.[1] ?? 1), ...rows.flat().map(({ column, width }) => column + width));
   return { columns, rows: rows.slice(0, end + 1) };
 }
 

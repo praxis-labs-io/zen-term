@@ -54,6 +54,38 @@ test("only live terminals and failures from the last hour are listed", () => {
   assert.deepEqual([...agents, ...shells], []);
 });
 
+test("a failure is listed while it still says something: not a stop, a run whose helper is gone, or one that ran again", () => {
+  const ended = (address, more) =>
+    terminal(address, { state: "finished", reason: "exited", exit_code: 1, finished_ms: NOW - 60_000, ...more });
+  const named = (name, created, more) => ({ name, created_ms: created, ...more });
+  const listed = (...terminals) => view(stateOf(agent("t1", "working"), ...terminals)).processes.filter(({ failed }) => failed).map(({ address }) => address);
+  assert.deepEqual(listed(ended("t2", { exit_code: 143 }), ended("t3", { exit_code: 139 })), ["t3"]);
+  assert.deepEqual(listed(ended("t2", { parent: "t1" }), ended("t3", { parent: "t9" }), ended("t4", { parent: "t2" })), ["t2"]);
+  assert.deepEqual(listed(ended("t3", { parent: "t9", reported: true })), ["t3"], "an agent that outlived its parent still crashed");
+  assert.deepEqual(listed(ended("t2", named("tests", 1, { parent: "t1" })), ended("t3", named("tests", 2, { parent: "t1" }))), ["t3"]);
+  assert.deepEqual(listed(ended("t2", named("tests", 1)), ended("t3", named("tests", 2, { exit_code: 0 }))), []);
+  assert.deepEqual(listed(ended("t2", named("server", 1)), terminal("t3", named("server", 2))), []);
+  assert.deepEqual(listed(ended("t2", named("tests", 1, { parent: "t1" })), ended("t3", named("tests", 2))), ["t2", "t3"], "another program's run");
+  assert.deepEqual(listed(ended("t2", named("tests", 1, { labels: { "zen.workspace": "a" } })), ended("t3", named("tests", 2, { labels: { "zen.workspace": "b" } }))), ["t2", "t3"]);
+  assert.deepEqual(listed(ended("t2", named("tests", 1)), ended("desk/t3", named("tests", 2))), ["t2", "desk/t3"]);
+  assert.deepEqual(listed(ended("t2", { created_ms: 1 }), ended("t3", { created_ms: 2 })), ["t2", "t3"], "no name to run again under");
+});
+
+test("a terminal with no labels at all does not take the list down", () => {
+  const bare = { labels: null, name: "tests" };
+  const { processes } = view(stateOf(terminal("t1", bare), terminal("desk/t2", { ...bare, state: "finished", reason: "exited", exit_code: 0, finished_ms: NOW })));
+  assert.deepEqual(processes.map(({ address }) => address), ["t1"]);
+});
+
+test("a run on another machine is listed while the helper there runs", () => {
+  const state = fromSnapshot({
+    seq: 1,
+    terminals: [agent("desk/t1", "working"), terminal("desk/t2", { parent: "a/t1", state: "finished", reason: "exited", exit_code: 1, finished_ms: NOW })],
+    machines: [{ id: "a", name: "desk", state: "connected" }],
+  });
+  assert.deepEqual(view(state).processes.map(({ address }) => address), ["desk/t2"]);
+});
+
 test("a state's age starts when its word changes, not at each report", () => {
   const report = (seq, state) => ({ seq, type: "status", terminal: "t1", data: { status: { state } } });
   let state = applyEvent(stateOf(agent("t1", "working", { status_ms: 5 })), report(11, "working"), 50);

@@ -10,7 +10,7 @@ expected=${2:-}
 [[ -n $pr ]] || expected=$(git rev-parse HEAD)
 stale_reads=0
 empty_reads=0
-required='["Unit Tests","Integration Tests","Lint","Linux zen","Linux app","zenterm-core (Linux)"]'
+required='["Unit Tests","Integration Tests","Lint","Linux zen","Linux app","zenterm-core (Linux)","Bridge","iPhone app"]'
 required_count=$(jq length <<<"$required")
 
 # The newest CI run's required checks. A push to a draft starts a run that skips every job, and marking the pull request
