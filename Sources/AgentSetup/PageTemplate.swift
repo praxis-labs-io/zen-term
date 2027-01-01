@@ -22,8 +22,9 @@ public enum PageTemplate: String, CaseIterable, Sendable {
     var drawsMarkdown: Bool { self == .tracker || self == .spec }
 
     /// Copies the template, the kit and the Markdown renderer it draws with into `folder`, which must not exist.
+    /// With `isPrivate`, only the user can read the copy.
     public func copy(
-        to folder: URL, beside executable: URL? = Bundle.main.executableURL
+        to folder: URL, isPrivate: Bool = false, beside executable: URL? = Bundle.main.executableURL
     ) throws(PageTemplateError) {
         let files = FileManager.default
         guard !files.fileExists(atPath: folder.path) else { throw .folderExists(folder.path) }
@@ -44,11 +45,22 @@ public enum PageTemplate: String, CaseIterable, Sendable {
                     at: pages.appendingPathComponent(Self.rendererFolder),
                     to: staged.appendingPathComponent(Self.copiedRendererFolder))
             }
+            if isPrivate { try Self.makePrivate(staged) }
             try files.moveItem(at: staged, to: folder)
         } catch {
             try? files.removeItem(at: staged)
             if files.fileExists(atPath: folder.path) { throw .folderExists(folder.path) }
             throw .copyFailed(folder.path, error.localizedDescription)
+        }
+    }
+
+    private static func makePrivate(_ folder: URL) throws {
+        let files = FileManager.default
+        for path in [folder.path] + (try files.subpathsOfDirectory(atPath: folder.path)).map({ "\(folder.path)/\($0)" })
+        {
+            var isDirectory: ObjCBool = false
+            _ = files.fileExists(atPath: path, isDirectory: &isDirectory)
+            try files.setAttributes([.posixPermissions: isDirectory.boolValue ? 0o700 : 0o600], ofItemAtPath: path)
         }
     }
 }

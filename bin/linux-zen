@@ -156,6 +156,8 @@ test -s /root/page/index.html
 test -s /root/page/kit/zen-kit.js
 test -s /root/page/vendor/mermaid.min.js
 if zen page new spec /root/page 2>/dev/null; then exit 1; fi
+test -s "$(zen page new tracker smoke | head -n 1)"
+zen page list | grep -q '/root/.zenterm/workspaces/.*/pages/smoke/index.html'
 answer="$(zen pane run --wait --timeout 30 --cwd /root -- printf zen-smoke)"
 printf '%s\n' "$answer"
 printf '%s\n' "$answer" | grep -Eq '"text"[[:space:]]*:[[:space:]]*"zen-smoke"'

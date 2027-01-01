@@ -214,6 +214,21 @@ final class PageTemplateTests: XCTestCase {
         }
     }
 
+    func test_aPrivateCopyIsReadableByTheUserAlone() throws {
+        let page = root.appendingPathComponent("page")
+
+        try PageTemplate.spec.copy(to: page, isPrivate: true, beside: builtZen)
+
+        let files = FileManager.default
+        func mode(_ path: String) throws -> Int? {
+            try files.attributesOfItem(atPath: page.appendingPathComponent(path).path)[.posixPermissions] as? Int
+        }
+        for folder in ["", "kit", "vendor"] { XCTAssertEqual(try mode(folder), 0o700, folder) }
+        for file in ["index.html", "kit/zen-kit.js", "vendor/mermaid.min.js"] {
+            XCTAssertEqual(try mode(file), 0o600, file)
+        }
+    }
+
     func test_theShowGuideNamesEveryTemplate_andSaysATemplateIsNotRequired() throws {
         let guide = try XCTUnwrap(ZenGuide.show.text(beside: builtZen))
 

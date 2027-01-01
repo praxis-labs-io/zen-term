@@ -987,10 +987,15 @@ the extension and skill earlier builds installed, and leaves that out, since tha
 `zen guide [<topic>]` prints Markdown that ships with `zen`: how to do one kind of work (`run`, `helpers`, `pages`,
 `show`, `machines`, `awake`, `layout`, `move`), how to teach the user ZenTerm (`start`), the zen skill (`skill`), or how to set up an agent `zen setup` doesn't cover
 (`harness`). Without a topic it lists them. An unknown topic is a usage error that names them. It reads no socket.
-`zen page new <template> <folder>` copies a page template that ships with `zen` (`tracker`, `spec`, `designs`,
+`zen page new <template> <name>` copies a page template that ships with `zen` (`tracker`, `spec`, `designs`,
 `phone` or `blank`) into a new folder, and prints the path of its `index.html` and a line that names its `RECIPE.md`.
-It opens nothing and reads no socket. An unknown template is a usage error that lists them. It exits 1 when the folder exists,
-and writes nothing there.
+A bare name makes the folder among the pages the workspace keeps in `~/.zenterm`
+([Kept pages](architecture.md#kept-pages)). Text that holds a `/` or starts with `.` or `~` is the path of the folder
+to create. It opens nothing and reads no socket. An unknown template is a usage error that lists them. It exits 1 when
+the folder exists, and writes nothing there. For a name, it says to update the page that has it.
+`zen page list` prints the workspace's kept pages by name, as `{"pages":[{"name":"release","path":"/..."}]}`. `path` is
+the page's `index.html`, or its folder when it has none. With no pages it prints an empty list and creates nothing. It
+reads no socket.
 `zen context --agent agy --hook-json` returns the same message as Antigravity SessionStart
 JSON: `{"injectSteps":[{"systemMessage":{"systemMessage":"..."}}]}`. It reads the hook's input from
 stdin and prints nothing when `rootConversationId` differs from `conversationId`, a built-in subagent.

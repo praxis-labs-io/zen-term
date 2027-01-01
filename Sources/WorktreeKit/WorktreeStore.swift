@@ -146,7 +146,7 @@ public nonisolated enum WorktreeStore {
             .appendingPathComponent("worktrees", isDirectory: true)
     }
 
-    private static func zenTermHome(under home: URL) -> URL? {
+    static func zenTermHome(under home: URL) -> URL? {
         zentermHome(home: home.path).map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 

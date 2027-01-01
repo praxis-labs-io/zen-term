@@ -1031,7 +1031,8 @@ connected and no keyboard focus or open row menu in the sidebar.
   agent to `zen guide start`, which holds the lesson.
 - **Page templates ship in the same bundle.** `Sources/AgentSetup/Pages` holds a folder for each `PageTemplate`
   (`tracker`, `spec`, `designs`, `phone`, `blank`), the `kit` they share and the Markdown renderer. `zen page new`
-  copies a template and the kit into a new folder, and the renderer into its `vendor` for a template that draws Markdown. It
+  copies a template and the kit into a new folder, and the renderer into its `vendor` for a template that draws Markdown.
+  A name puts the folder among the workspace's [kept pages](#kept-pages), and a path puts it there. It
   finds the bundle as `zen guide` does, so it works in the app and beside a Linux `zen`. A template is a starting
   point the agent changes. `zen guide show` says which to pick, and each template's `RECIPE.md` says what to edit.
 - **Managed agent integrations share one setup pipeline.** `AgentSetup` parameterizes
@@ -1791,15 +1792,15 @@ do not. It is per user, on the machine that owns the files, and nothing copies i
 | Sockets, caches, search indexes | Runtime and cache folders. Losing an index loses no work. |
 | Credentials and live capabilities | Never in the store. |
 
-`worktrees` is the one namespace ZenTerm writes, and `WorktreeStore` owns it.
+ZenTerm writes two namespaces. `WorktreeStore` owns `worktrees`, and `WorkspaceStore` owns `workspaces`, which holds
+[kept pages](#kept-pages).
 
 - **`zenterm_home` in `zenterm-core` derives the path** from the owning machine's absolute home. It
   reads no disk and no environment, so it answers for another machine's home too. A home that is
   unknown or not absolute has no ZenTerm home: the caller reports that and writes nowhere else.
 - **`write_managed_file` in `zenterm-core` writes a file ZenTerm owns** at
   `~/.zenterm/<namespace>/<folders>/<name>`, on this machine only. It blocks on disk, so it never
-  runs on the UI thread. No `zen` command reaches it, git's files never go through it, and the
-  Linux `zen` does not have it.
+  runs on the UI thread. Git's files and the files of a page never go through it.
   - Every component is one name. Traversal, a link below `~/.zenterm`, and a file or folder of the
     wrong kind are refused. `~/.zenterm` itself may be a link, so a user can keep the store on
     another volume.
@@ -1833,6 +1834,27 @@ A feature that keeps work there:
 - Treats what it reads as untrusted, also after a restore from backup. A file's presence runs
   nothing, grants no permission and proves no answer. The store is not a sandbox against other
   programs running as the user.
+
+### Kept pages
+
+`zen page new <template> <name>` keeps a page in `~/.zenterm/workspaces/<workspace>/pages/<name>`, and `zen page list`
+reads them. `WorkspaceStore` in `WorktreeKit` picks the folder. It runs in `zen`, on the machine `zen` runs on.
+
+- **The main checkout's folder names the workspace**, through `WorktreeStore.slug`, so every worktree of a repo shares
+  one folder. Outside git it is the deepest configured workspace that holds the current folder, else the current
+  folder.
+- **`workspace.json` records which folder it belongs to**, as `{"version": 1, "folder": "<path>"}`. When another
+  workspace has the plain name, the next one takes the name with the suffix its worktrees' folder has, and keeps it. A
+  folder with no record belongs to the first workspace that keeps a page there. So does one whose recorded folder is
+  gone, unless its disk may be unmounted. A record from a newer version, or one `zen` can't read, is refused and left
+  alone.
+- **A claim holds a lock on `workspaces`**, because the last of two writers to a record wins.
+- New folders are 0700 and a new page's files are 0600. A link at `workspaces` or below is refused, and `zen page list`
+  leaves one out.
+- **ZenTerm deletes no kept page.** Removing a worktree, a workspace or the repo leaves them. A person deletes the
+  page's folder.
+- A repo whose folder is renamed starts a new folder, and its pages stay in the old one. So does one that moves while it
+  has the suffix, which comes from its path.
 
 ## Worktrees
 
