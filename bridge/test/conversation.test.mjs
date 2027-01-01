@@ -6,6 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { contextIn, conversation, createMessages } from "../conversation.mjs";
+import { createQueue } from "../queue.mjs";
 
 const HUMAN = { kind: "human" };
 /** Entries in a row, each the child of the one before unless it says otherwise. */
@@ -200,7 +201,7 @@ async function claude(t, { pid = 71, sessionId = SESSION, entries = thread(mine(
     return { status: { app: "claude-code" }, foreground: { pid: 71 }, ...record };
   };
   const messages = createMessages({ call, folder });
-  return { file, asked, looks, breakDown: () => (isUp = false), messages, texts: async (terminal = "t7") => (await messages(terminal))?.items.map(words) ?? null };
+  return { queue: createQueue({ call, folder }), file, asked, looks, breakDown: () => (isUp = false), messages, texts: async (terminal = "t7") => (await messages(terminal))?.items.map(words) ?? null };
 }
 
 test("an agent's messages come from the transcript its process writes, and again when it grows", async (t) => {
@@ -249,6 +250,15 @@ test("a terminal without a transcript has no messages", async (t) => {
     { record: { status: { app: "codex" } } }, { record: { status: null } }, { record: { foreground: null } }, { record: { foreground: { pid: 72 } } },
     { pid: 70 }, { sessionId: `../../projects/-code-app/${SESSION}` }, { sessionId: SESSION.replace("1", "2") }, { entries: [{ type: "system" }] },
   ]) assert.equal(await (await claude(t, other)).texts(), null, JSON.stringify(other));
+});
+
+test("a message that waits is found however much came after it, here and on another machine", async (t) => {
+  const queue = (operation, content, timestamp) => ({ type: "queue-operation", operation, content, timestamp });
+  const long = Array.from({ length: 3 }, () => ({ type: "api-request", padding: "x".repeat(1024 * 1024) }));
+  const agent = await claude(t, { entries: [queue("enqueue", "One", "1"), queue("enqueue", "Two", "2"), ...long, queue("dequeue"), queue("enqueue", "Three", "3")] });
+  for (const terminal of ["t7", "desk/t7"]) assert.deepEqual((await agent.queue(terminal)).waiting.map(({ content }) => content), ["Two", "Three"], terminal);
+  agent.breakDown();
+  assert.equal(await agent.queue("studio/t7"), null);
 });
 
 test("a huge transcript is read from its end, back to enough messages", async (t) => {

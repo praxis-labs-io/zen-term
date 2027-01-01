@@ -6,11 +6,11 @@ const PASTE_TAGS = /<\/?pasted_content[^<>]*>\n?/g;
 export const PICTURE_MARK = /\[Image #\d+\] ?/g;
 
 /**
- * `queue(terminal)`: what waits for a Claude Code, as `queueIn` has it, or null for any other terminal.
- * `folder` is `~/.claude`.
+ * `queue(terminal)`: what waits for a Claude Code, as `queueIn` has it, or null for any other terminal and for a transcript
+ * that cannot be read. `folder` is `~/.claude`. It looks back as far as it can, since nothing later says that a message waits.
  */
 export function createQueue({ call, folder }) {
-  const transcripts = openTranscripts({ call, folder }, { read: queueIn, isEnough: () => true });
+  const transcripts = openTranscripts({ call, folder }, { read: queueIn, isEnough: () => false });
   return async (terminal) => transcripts.end(await claudeIn(call, terminal));
 }
 
