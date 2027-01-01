@@ -292,6 +292,15 @@ test('of two ZenTerms, a server with no terminals gives way to one that has some
   assert.match(await refused(t, await clone(t, { zenterm: ['app', 'dev-app'], empty: ['app', 'dev-app'] })), /--session app, or/);
 });
 
+test('of two ZenTerms, one that goes away between the two questions gives way to the other', LIMIT, async (t) => {
+  const co = await clone(t, { zenterm: ['dev-app'] });
+  const leaving = await listening(co.socket('default'), () => leaving.close());
+  t.after(() => leaving.close());
+  const { args } = await startedWith(t, co);
+  assert.equal(leaving.listening, false);
+  assert.ok(args.includes('--session=dev-app'), args.join(' '));
+});
+
 test('a server at a path of its own is taken from its pane, and from --socket, as the installed ZenTerm', LIMIT, async (t) => {
   const co = await clone(t, { zenterm: ['mine'] });
   const taken = [`--session=app`, `--socket=${co.socket('mine')}`];

@@ -68,10 +68,10 @@ async function serverFor(given, isNamed) {
 
 // `zen` can start a server for an app nobody uses here, and that one stays empty.
 async function hasTerminals(session) {
-  const link = await ServerLink.open(serverSocket(session));
-  const { terminals } = await link.call("events.subscribe", {}, ANSWER_MS).catch(() => ({ terminals: [] }));
-  link.close();
-  return terminals.length > 0;
+  const link = await ServerLink.open(serverSocket(session)).catch(() => null);
+  const answer = await link?.call("events.subscribe", {}, ANSWER_MS).catch(() => null);
+  link?.close();
+  return Boolean(answer?.terminals.length);
 }
 
 async function thoseThat(all, isKept) {
