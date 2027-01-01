@@ -37,9 +37,14 @@ export function createPictures({ folder, now = Date.now }) {
 
   async function letGoOfOld() {
     for (const name of (await readdir(folder)).filter((each) => NAME.test(each))) {
-      const file = path.join(folder, name);
-      const { mtimeMs } = await stat(file);
-      if (now() - mtimeMs > KEPT_MS) await unlink(file);
+      await letGoIfOld(path.join(folder, name)).catch((error) => {
+        if (error.code !== "ENOENT") throw error;
+      });
     }
+  }
+
+  async function letGoIfOld(file) {
+    const { mtimeMs } = await stat(file);
+    if (now() - mtimeMs > KEPT_MS) await unlink(file);
   }
 }

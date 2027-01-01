@@ -46,6 +46,15 @@ test("a picture older than 30 days goes, and nothing else does", async (t) => {
   assert.deepEqual([left.includes(old), left.includes("notes.txt")], [false, true]);
 });
 
+test("pictures that come at once do not trip over the same old one", async (t) => {
+  let now = Date.now();
+  const { folder, keep } = await pictures(t, () => now);
+  for (let index = 0; index < 20; index += 1) await keep(JPEG);
+  now += 31 * DAY_MS;
+  await Promise.all(Array.from({ length: 8 }, () => keep(JPEG)));
+  assert.equal((await readdir(folder)).length, 8);
+});
+
 test("a message carries its pictures as paths after its text", async (t) => {
   const { folder, keep, inText } = await pictures(t);
   const names = [await keep(JPEG), await keep(JPEG)];
