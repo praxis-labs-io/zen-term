@@ -10,6 +10,9 @@ struct ListScreen: View {
     @State private var position = ScrollPosition()
     @State private var isTelling = false
 
+    /// How long an alert takes to close. SwiftUI never shows one that is asked for meanwhile.
+    private static let closing = Duration.milliseconds(600)
+
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
@@ -56,7 +59,10 @@ struct ListScreen: View {
             alerts.watched = path.last
             companion.open = path
         }
-        .onChange(of: companion.returned.first, initial: true) { isTelling = $1 != nil }
+        .task(id: companion.returned.first) {
+            try? await Task.sleep(for: Self.closing)
+            if !Task.isCancelled { isTelling = companion.returned.first != nil }
+        }
         .onChange(of: isTelling) { if !isTelling { companion.toldOfReturned() } }
         .alert("Your Message Came Back", isPresented: $isTelling, presenting: companion.returned.first) { message in
             if let address = message.address { Button("Open") { open(address) } }
