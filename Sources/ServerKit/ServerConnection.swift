@@ -573,7 +573,8 @@ public final class ServerConnection: @unchecked Sendable {
         public var onAwake: @Sendable (_ address: String, _ held: Bool) -> Void
         /// A terminal's program ended for any reason. Its server never restarts it at that address.
         public var onFinished: @Sendable (_ address: String) -> Void
-        /// A terminal's labels, all of them, whenever one changes and at each connection.
+        /// All of a terminal's labels, when one changes, when it starts or restarts, and when this connection or its
+        /// machine's comes back.
         public var onLabels: @Sendable (_ address: String, _ labels: [String: String]) -> Void
         /// A terminal started, restarted or changed labels, or a connection started.
         public var onAppearance: @Sendable () -> Void

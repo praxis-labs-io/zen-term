@@ -87,6 +87,25 @@ final class TerminalWatchTests: XCTestCase {
             changes.all, [#"t1=["a:1", "b:2"]"#, #"air/t1=["a:3"]"#, "air/t1=[]", "t1=[]"])
     }
 
+    func test_aMachineThatReconnects_andARestart_sayTheLabelsHeldThen() {
+        let changes = Changes()
+        let watch = TerminalWatch(
+            .init(onLabels: { address, labels in changes.append("\(address)=\(labels.keys.sorted())") }))
+        func event(_ seq: Int, _ type: String, _ labels: String) -> Data {
+            let data = #"{"address":"air/t1","state":"live","labels":\#(labels)}"#
+            return line(
+                #"{"method":"event","params":{"seq":\#(seq),"type":"\#(type)","terminal":"air/t1","data":\#(data)}}"#)
+        }
+
+        watch.subscribed(
+            Data(#"{"seq":1,"terminals":[{"address":"air/t1","labels":{"mark":"true","name":"lead"}}]}"#.utf8), at: 0)
+        watch.receive(event(2, "created", #"{"name":"lead"}"#), at: 0) {}
+        watch.receive(event(3, "restarted", "{}"), at: 0) {}
+        drain(watch)
+
+        XCTAssertEqual(changes.all, [#"air/t1=["mark", "name"]"#, #"air/t1=["name"]"#, "air/t1=[]"])
+    }
+
     func test_onlyAFinishedEventReportsAnEnding_notALossARemovalOrASnapshotWithoutTheTerminal() {
         let finished = Changes()
         let watch = TerminalWatch(.init(onFinished: { finished.append($0) }))

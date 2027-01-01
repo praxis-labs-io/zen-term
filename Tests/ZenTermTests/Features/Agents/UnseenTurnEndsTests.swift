@@ -89,16 +89,42 @@ struct UnseenTurnEndsTests {
         #expect(!fixture.isWaiting)
     }
 
-    @Test func aLabelChangeOnAPaneThatAsks_answersNothing() {
+    @Test func aReconnectThatResendsTheLabels_neitherClearsNorBringsBackATurnEnd() {
         let fixture = Fixture()
+        fixture.serverHolds(turnUnseen: true)
+        #expect(!fixture.isWaiting, "another Mac's mark on a pane with nothing to see")
+
+        fixture.store.endTurn(fixture.pane, seen: false)
+        fixture.serverHolds(turnUnseen: false)
+        #expect(fixture.isWaiting, "a snapshot the server took before this app's mark landed")
+        fixture.serverHolds(turnUnseen: true)
+        fixture.serverHolds(turnUnseen: true)
+        #expect(fixture.isWaiting)
+
+        fixture.store.markSeen(fixture.pane)
+        fixture.serverHolds(turnUnseen: true)
+        #expect(!fixture.isWaiting)
+        #expect(fixture.written == [true, false])
+        #expect(fixture.seenElsewhere == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func anAskOnAMarkedPane_outlivesTheMark(restoredAtRelaunch: Bool) {
+        let fixture = Fixture()
+        if restoredAtRelaunch {
+            fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
+        } else {
+            fixture.store.endTurn(fixture.pane, seen: false)
+            fixture.serverHolds(turnUnseen: true)
+        }
         fixture.store.ask(fixture.pane, seen: false)
 
-        fixture.serverHolds(turnUnseen: true)
         fixture.serverHolds(turnUnseen: false)
 
         #expect(fixture.store.agentWait(of: fixture.pane) == .ask)
+        #expect(fixture.store.state(tab: TabID(1)) == .waiting)
+        #expect(fixture.store.unseenAsks == [fixture.pane])
         #expect(fixture.seenElsewhere == 0)
-        #expect(fixture.written.isEmpty)
     }
 
     @Test func aMarkedPane_waitsAgainOnceItsAgentReportsRest() {

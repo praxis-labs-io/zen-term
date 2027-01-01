@@ -156,7 +156,7 @@ final class TerminalWatch: Sendable {
             out += change(record.address, record.foreground, in: &stream)
             out += change(record.address, record.status, in: &stream)
             out += change(record.address, held: record.awake, in: &stream)
-            out += record.labels.map { [.labels(record.address, $0)] } ?? []
+            out += held(record.labels, by: record.address)
         }
         let listed = Set(snapshot.records.map(\.address))
         for gone in stream.foregrounds.subtracting(listed) {
@@ -198,6 +198,10 @@ final class TerminalWatch: Sendable {
         return [.awake(address, held)]
     }
 
+    private static func held(_ labels: [String: String]?, by address: String) -> [Delivery] {
+        labels.map { [.labels(address, $0)] } ?? []
+    }
+
     // A removed machine and a renamed one send `removed` for terminals that still run, so only `finished` is an ending.
     private static func apply(event params: [String: Any], to stream: inout Stream) -> [Delivery] {
         guard ((params["seq"] as? NSNumber)?.uint64Value ?? .max) > stream.snapshotSeq else { return [] }
@@ -221,14 +225,16 @@ final class TerminalWatch: Sendable {
         case "created":
             return change(address, TerminalForeground(json: data?["foreground"]), in: &stream)
                 + change(address, Snapshot.status(of: data), in: &stream)
-                + change(address, held: Snapshot.awake(of: data), in: &stream) + [.appearance]
+                + change(address, held: Snapshot.awake(of: data), in: &stream)
+                + held(Snapshot.labels(of: data), by: address) + [.appearance]
         case "awake": return change(address, held: data?["awake"] is [String: Any], in: &stream)
-        case "labels": return (Snapshot.labels(of: data).map { [.labels(address, $0)] } ?? []) + [.appearance]
+        case "labels": return held(Snapshot.labels(of: data), by: address) + [.appearance]
         case "restarted":
             return [.log("server terminal \(address) restarted in place")]
                 + change(address, TerminalForeground(json: data?["foreground"]), in: &stream)
                 + change(address, Snapshot.status(of: data), in: &stream)
-                + change(address, held: Snapshot.awake(of: data), in: &stream) + [.appearance]
+                + change(address, held: Snapshot.awake(of: data), in: &stream)
+                + held(Snapshot.labels(of: data), by: address) + [.appearance]
         case "lost":
             let reason = data?["reason"] as? String ?? "unknown"
             return [.log("server terminal \(address) lost its program (\(reason)), kept for a restart")]
