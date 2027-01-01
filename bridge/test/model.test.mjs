@@ -71,6 +71,12 @@ test("a failure is listed while it still says something: not a stop, a run whose
   assert.deepEqual(listed(ended("t2", { created_ms: 1 }), ended("t3", { created_ms: 2 })), ["t2", "t3"], "no name to run again under");
 });
 
+test("a terminal with no labels at all does not take the list down", () => {
+  const bare = { labels: null, name: "tests" };
+  const { processes } = view(stateOf(terminal("t1", bare), terminal("desk/t2", { ...bare, state: "finished", reason: "exited", exit_code: 0, finished_ms: NOW })));
+  assert.deepEqual(processes.map(({ address }) => address), ["t1"]);
+});
+
 test("a run on another machine is listed while the helper there runs", () => {
   const state = fromSnapshot({
     seq: 1,

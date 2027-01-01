@@ -123,9 +123,9 @@ function failedLately({ reason, exit_code: code, signal, ended_by_user: endedByU
 
 // A name is one program's only under one parent, or in one workspace when nothing started it.
 function reruns(terminals) {
-  const run = ({ address, parent, name, labels = {} }) => {
-    const called = labels["zen.name"] || name;
-    return called ? JSON.stringify([called, machineOf(address), parent ?? labels["zen.workspace"]]) : null;
+  const run = ({ address, parent, name, labels }) => {
+    const called = labels?.["zen.name"] || name;
+    return called ? JSON.stringify([called, machineOf(address), parent ?? labels?.["zen.workspace"]]) : null;
   };
   const latest = new Map();
   for (const terminal of terminals) latest.set(run(terminal), Math.max(terminal.created_ms, latest.get(run(terminal)) ?? 0));
@@ -133,7 +133,8 @@ function reruns(terminals) {
 }
 
 function row(terminal, { workspaces, offline, here, names }) {
-  const { address, labels = {}, foreground, status } = terminal;
+  const { address, foreground, status } = terminal;
+  const labels = terminal.labels ?? {};
   const program = programOf(terminal);
   const kind = kindOf(terminal);
   const blocked = blockedStatus(terminal);
