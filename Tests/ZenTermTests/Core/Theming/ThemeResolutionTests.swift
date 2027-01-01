@@ -29,7 +29,7 @@ final class ThemeResolutionTests: XCTestCase {
     func test_bundledName_resolvesToBundledColors() throws {
         let root = try makeTempRoot()
         let theme = ConfigLoader.loadAppTheme(configRoot: root, general: config(themeName: "catppuccin-mocha"))
-        XCTAssertNotEqual(theme.terminal.background, Theme.zenInk.background)
+        XCTAssertNotEqual(theme.terminal.background, Theme.builtIn.terminal.background)
     }
 
     func test_userFile_winsOverBundled() throws {
@@ -40,15 +40,13 @@ final class ThemeResolutionTests: XCTestCase {
             to: themes.appendingPathComponent("catppuccin-mocha"), atomically: true, encoding: .utf8)
 
         let theme = ConfigLoader.loadAppTheme(configRoot: root, general: config(themeName: "catppuccin-mocha"))
-        XCTAssertEqual(theme.terminal.background.red, 0x01)
-        XCTAssertEqual(theme.terminal.background.green, 0x02)
-        XCTAssertEqual(theme.terminal.background.blue, 0x03)
+        XCTAssertEqual(theme.terminal.background.hex(), "#010203")
     }
 
     func test_unknownName_fallsBackToBuiltIn() throws {
         let root = try makeTempRoot()
         let theme = ConfigLoader.loadAppTheme(configRoot: root, general: config(themeName: "does-not-exist"))
-        XCTAssertEqual(theme.terminal.background, Theme.zenInk.background)
+        XCTAssertEqual(theme.terminal.background, Theme.builtIn.terminal.background)
     }
 
     func test_directoryNamedLikeATheme_fallsBackToBuiltIn() throws {
@@ -58,12 +56,12 @@ final class ThemeResolutionTests: XCTestCase {
             at: themes.appendingPathComponent("dir-theme"), withIntermediateDirectories: true)
 
         let theme = ConfigLoader.loadAppTheme(configRoot: root, general: config(themeName: "dir-theme"))
-        XCTAssertEqual(theme.terminal.background, Theme.zenInk.background)
+        XCTAssertEqual(theme.terminal.background, Theme.builtIn.terminal.background)
     }
 
     func test_nilName_isBuiltIn() throws {
         let root = try makeTempRoot()
         let theme = ConfigLoader.loadAppTheme(configRoot: root, general: config(themeName: nil))
-        XCTAssertEqual(theme.terminal.background, Theme.zenInk.background)
+        XCTAssertEqual(theme.terminal.background, Theme.builtIn.terminal.background)
     }
 }

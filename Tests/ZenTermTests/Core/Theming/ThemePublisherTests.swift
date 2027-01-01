@@ -22,33 +22,28 @@ final class ThemePublisherTests: XCTestCase {
         return root
     }
 
-    private func theme(background: TerminalColor) -> AppTheme {
-        let color = TerminalColor(red: 0x11, green: 0x22, blue: 0x33)
-        return AppTheme(
-            terminal: TerminalTheme(
-                fontName: "Menlo", fontSize: 12, background: background, foreground: color,
-                cursor: color, selectionBackground: color,
-                ansi: (0..<16).map { TerminalColor(red: UInt8($0), green: 0, blue: 0) }))
+    private func theme(background: String) -> AppTheme {
+        readTheme(text: "background = \(background)\nforeground = #112233", accent: nil).theme
     }
 
     func test_anAbsentThemeKey_publishesTheDefaultToken() {
-        let payload = ThemePublisher.payload(for: theme(background: .init(red: 0, green: 0, blue: 0)), themeName: nil)
+        let payload = ThemePublisher.payload(for: theme(background: "#000000"), themeName: nil)
 
         XCTAssertEqual(payload.name, ThemeCatalog.defaultThemeName)
     }
 
     func test_aNamedTheme_publishesThatToken() {
         let payload = ThemePublisher.payload(
-            for: theme(background: .init(red: 0, green: 0, blue: 0)), themeName: "nord")
+            for: theme(background: "#000000"), themeName: "nord")
 
         XCTAssertEqual(payload.name, "nord")
     }
 
     func test_dark_followsTheResolvedBackground() {
         let dark = ThemePublisher.payload(
-            for: theme(background: .init(red: 0x19, green: 0x17, blue: 0x24)), themeName: "rose-pine")
+            for: theme(background: "#191724"), themeName: "rose-pine")
         let light = ThemePublisher.payload(
-            for: theme(background: .init(red: 0xfa, green: 0xf4, blue: 0xed)), themeName: "rose-pine-dawn")
+            for: theme(background: "#faf4ed"), themeName: "rose-pine-dawn")
 
         XCTAssertTrue(dark.dark)
         XCTAssertFalse(light.dark, "a light theme has to flip `background` in the editor too")
@@ -56,7 +51,7 @@ final class ThemePublisherTests: XCTestCase {
 
     func test_colors_areHashPrefixedSixDigitHex() {
         let payload = ThemePublisher.payload(
-            for: theme(background: .init(red: 0x2e, green: 0x34, blue: 0x40)), themeName: "nord")
+            for: theme(background: "#2e3440"), themeName: "nord")
 
         XCTAssertEqual(payload.background, "#2e3440")
         XCTAssertEqual(payload.ansi.count, 16)
@@ -77,7 +72,7 @@ final class ThemePublisherTests: XCTestCase {
 
         let payload = ThemePublisher.resolvingColorscheme(
             ThemePublisher.payload(
-                for: theme(background: .init(red: 0x10, green: 0x10, blue: 0x10)),
+                for: theme(background: "#101010"),
                 themeName: "my-theme"),
             configRoot: root, themeName: "my-theme")
 
@@ -91,7 +86,7 @@ final class ThemePublisherTests: XCTestCase {
 
         let payload = ThemePublisher.resolvingColorscheme(
             ThemePublisher.payload(
-                for: theme(background: .init(red: 0x10, green: 0x10, blue: 0x10)),
+                for: theme(background: "#101010"),
                 themeName: "my-theme"),
             configRoot: root, themeName: "my-theme")
 
@@ -124,21 +119,6 @@ final class ThemePublisherTests: XCTestCase {
         }
     }
 
-    func test_theKey_doesNotDisturbTheParsedPalette() throws {
-        let magenta = TerminalColor(red: 0xFF, green: 0x00, blue: 0xFF)
-        let fallback = TerminalTheme(
-            fontName: "Menlo", fontSize: 12, background: magenta, foreground: magenta,
-            cursor: magenta, selectionBackground: magenta, ansi: Array(repeating: magenta, count: 16))
-
-        let withKey = GhosttyThemeParser.parse(
-            "background = #2e3440\nnvim-colorscheme = nord\n", fontName: "Menlo", fontSize: 12,
-            fallback: fallback)
-        let without = GhosttyThemeParser.parse(
-            "background = #2e3440\n", fontName: "Menlo", fontSize: 12, fallback: fallback)
-
-        XCTAssertEqual(withKey, without)
-    }
-
     @MainActor
     func test_publish_leavesAReadableFileWhereTheReaderLooks() throws {
         let root = try makeRoot()
@@ -147,7 +127,7 @@ final class ThemePublisherTests: XCTestCase {
         config.themeName = "nord"
 
         ThemePublisher.publish(
-            theme: theme(background: .init(red: 0x2e, green: 0x34, blue: 0x40)), general: config,
+            theme: theme(background: "#2e3440"), general: config,
             configRoot: root, to: url)
         ThemePublisher.waitForPendingWritesForTesting()
 
@@ -161,7 +141,7 @@ final class ThemePublisherTests: XCTestCase {
     func test_theEncodedPayload_carriesTheContractsKeys() throws {
         let payload = ThemePublisher.resolvingColorscheme(
             ThemePublisher.payload(
-                for: theme(background: .init(red: 0x2e, green: 0x34, blue: 0x40)),
+                for: theme(background: "#2e3440"),
                 themeName: "nord"),
             configRoot: try makeRoot(), themeName: "nord")
 

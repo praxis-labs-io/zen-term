@@ -53,6 +53,7 @@ let package = Package(
                 "AppLog",
                 "ControlProtocol",
                 "ServerKit",
+                .product(name: "ZenTermCore", package: "ZenTermCore"),
             ],
             resources: [
                 .copy("Resources/ghostty-resources"),
@@ -190,13 +191,19 @@ let package = Package(
         ),
         .target(
             name: "ZenTermTestSupport",
-            dependencies: ["TerminalKit", "ServerKit", "TestProcessDefaults", "WorktreeKit"],
+            dependencies: [
+                "TerminalKit", "ServerKit", "TestProcessDefaults", "WorktreeKit",
+                .product(name: "ZenTermCore", package: "ZenTermCore"),
+            ],
             path: "Tests/ZenTermTestSupport",
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "TerminalKitTests",
-            dependencies: ["TerminalKit", "ServerKit", "ZenTermTestSupport"],
+            dependencies: [
+                "TerminalKit", "ServerKit", "ZenTermTestSupport",
+                .product(name: "ZenTermCore", package: "ZenTermCore"),
+            ],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(

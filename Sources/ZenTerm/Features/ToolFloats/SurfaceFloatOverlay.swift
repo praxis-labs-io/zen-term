@@ -24,7 +24,7 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
         container: card, content: content, padding: contentInset, header: header,
         onStripsChanged: { [weak self] in self?.stripsMoved() })
 
-    var backgroundOverride: TerminalColor? {
+    var backgroundOverride: Rgb? {
         didSet {
             guard oldValue != backgroundOverride else { return }
             applyBackground()

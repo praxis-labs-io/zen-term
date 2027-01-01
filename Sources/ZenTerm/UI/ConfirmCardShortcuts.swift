@@ -4,7 +4,7 @@ import ZenTermCore
 
 // Each shortcut's name, with its old and new keys in columns, scrolling in a window too short for them.
 final class ConfirmCardShortcuts: NSView, ThemeReapplying {
-    private var inks: [(label: NSTextField, level: ChromeTheme.InkLevel)] = []
+    private var inks: [(label: NSTextField, level: InkLevel)] = []
 
     init(changes: [ShortcutChange]) {
         super.init(frame: .zero)
@@ -66,7 +66,7 @@ final class ConfirmCardShortcuts: NSView, ThemeReapplying {
         return keys
     }
 
-    private func label(_ text: String, _ level: ChromeTheme.InkLevel) -> NSTextField {
+    private func label(_ text: String, _ level: InkLevel) -> NSTextField {
         let label = NSTextField(labelWithString: text)
         label.font = ChromeType.font(.small)
         label.lineBreakMode = .byTruncatingTail

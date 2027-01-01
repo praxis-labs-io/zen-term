@@ -38,10 +38,10 @@ final class CardView: ShadowCardView {
 }
 
 enum CardChrome {
-    static func fill(_ tier: FloatShadow.Tier) -> NSColor { Theme.current.chrome.raised(tier) }
+    static func fill(_ tier: ShadowTier) -> NSColor { Theme.current.chrome.raised(tier) }
 
     static func apply(
-        to card: NSView, cornerRadius: CGFloat = ChromeMetrics.Radius.surface, tier: FloatShadow.Tier = .modal
+        to card: NSView, cornerRadius: CGFloat = ChromeMetrics.Radius.surface, tier: ShadowTier = .modal
     ) {
         applyEdge(to: card, cornerRadius: cornerRadius)
         card.layer?.backgroundColor = fill(tier).cgColor
@@ -54,7 +54,7 @@ enum CardChrome {
         card.layer?.masksToBounds = false
     }
 
-    static func reapplyTheme(to card: NSView, tier: FloatShadow.Tier = .modal) {
+    static func reapplyTheme(to card: NSView, tier: ShadowTier = .modal) {
         card.layer?.backgroundColor = fill(tier).cgColor
         card.layer?.borderColor = FloatShadow.edge.cgColor
         FloatShadow.apply(tier, to: card)

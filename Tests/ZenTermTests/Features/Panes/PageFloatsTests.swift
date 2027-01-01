@@ -3,6 +3,7 @@ import PageKit
 import PaneKit
 import TerminalKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -22,14 +23,11 @@ final class PageFloatsTests {
         let token = floats.open(.init(address: "about:blank"), cwd: nil)
         let page = try #require(floats.handles.first { $0.token == token }?.content.page)
         #expect(page.theme == PageTheme.variables(), "a new page float took no theme")
-        var terminal = Theme.zenInk
-        terminal.background = TerminalColor(red: 250, green: 248, blue: 240)
-        terminal.foreground = TerminalColor(red: 20, green: 20, blue: 30)
-        Theme.setCurrentForTesting(AppTheme(terminal: terminal))
+        AppConfig.state.theme = readTheme(text: "background = #faf8f0\nforeground = #14141e", accent: nil).theme
 
         host.reapplyThemeTree()
 
-        #expect(page.theme["--zen-background"] == Theme.current.chrome.background.hex)
+        #expect(page.theme["--zen-background"] == Theme.current.chrome.background.hex())
         #expect(page.theme == PageTheme.variables(), "the theme change never reached the page float")
     }
 

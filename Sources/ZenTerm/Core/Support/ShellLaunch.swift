@@ -25,7 +25,7 @@ enum ShellLaunch {
         return TerminalSurfaceConfig(
             command: named ? argv[0] : nil, args: named ? Array(argv.dropFirst()) : [],
             workingDirectory: cwd ?? machine.home, environment: env, fontSize: SessionFontSize.points,
-            theme: Theme.current.terminal, behavior: GeneralConfig.current.terminalBehavior, restartShell: argv,
+            theme: .current, behavior: GeneralConfig.current.terminalBehavior, restartShell: argv,
             machine: machine.name)
     }
 
@@ -52,7 +52,7 @@ enum ShellLaunch {
             workingDirectory: cwd ?? machine.home,
             environment: env,
             fontSize: SessionFontSize.points,
-            theme: Theme.current.terminal,
+            theme: .current,
             behavior: GeneralConfig.current.terminalBehavior,
             restartsWhenLost: true,
             restartShell: shellArgv,

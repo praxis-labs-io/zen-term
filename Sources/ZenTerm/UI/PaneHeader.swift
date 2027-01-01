@@ -541,7 +541,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         let chrome = Theme.current.chrome
         let shown = NSMutableAttributedString()
         for (part, ink) in [
-            (fitted.folder, ChromeTheme.InkLevel.faint), (fitted.name, .normal), (fitted.detail, .faint),
+            (fitted.folder, InkLevel.faint), (fitted.name, .normal), (fitted.detail, .faint),
         ] {
             shown.append(Self.text(part, font: font, ink: chrome.ink(ink), truncation: .byTruncatingTail))
         }

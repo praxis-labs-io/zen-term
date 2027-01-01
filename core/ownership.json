@@ -324,16 +324,18 @@
       "ticket": "ZEN-1611",
       "rule": "Theme parsing and the chrome's derived colors",
       "core": "theme",
-      "state": "pending",
+      "state": "moved",
       "mac": {
-        "Sources/ZenTerm/Tokens/ChromeThemeDeriver.swift": [
+        "Sources/ZenTerm/Tokens/ChromeTheme+Mac.swift": [
+          "ChromeTheme",
           "ChromeThemeDeriver"
         ],
-        "Sources/ZenTerm/Core/Theming/GhosttyThemeParser.swift": [
+        "Sources/ZenTerm/Core/Theming/Theme.swift": [
+          "AppTheme",
           "GhosttyThemeParser"
         ],
-        "Sources/ZenTerm/Core/Theming/AppTheme.swift": [
-          "AppTheme"
+        "Sources/TerminalKit/Rgb+NSColor.swift": [
+          "TerminalColor"
         ]
       },
       "linux": {}
@@ -902,12 +904,10 @@
           "cssAlpha",
           "cssString"
         ],
-        "Sources/ZenTerm/Tokens/ChromeThemeDeriver.swift": [
+        "Sources/ZenTerm/Tokens/ChromeTheme+Mac.swift": [
           "calloutFill",
+          "calloutTint",
           "legible"
-        ],
-        "Sources/ZenTerm/Tokens/ChromeTheme.swift": [
-          "calloutTint"
         ]
       },
       "linux": {}

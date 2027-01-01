@@ -10,8 +10,8 @@ final class ConfigLoaderTests: XCTestCase {
     func test_missingFileYieldsBuiltInDefault() throws {
         let root = try makeTempDir()
         let app = ConfigLoader.loadAppTheme(configRoot: root, general: .builtIn)
-        XCTAssertEqual(app.terminal.background, Theme.zenInk.background)
-        XCTAssertEqual(app.chrome.destructive, TerminalColor(hex: "#f2707a"))
+        XCTAssertEqual(app.terminal.background, Theme.builtIn.terminal.background)
+        XCTAssertEqual(app.chrome.destructive.hex(), "#f2707a")
     }
 
     func test_validThemeFileIsLoadedAndDrivesChrome() throws {
@@ -19,9 +19,9 @@ final class ConfigLoaderTests: XCTestCase {
         try "background = #010101\npalette = 1=#020202\n"
             .write(to: root.appendingPathComponent("theme"), atomically: true, encoding: .utf8)
         let app = ConfigLoader.loadAppTheme(configRoot: root, general: .builtIn)
-        XCTAssertEqual(app.terminal.background, TerminalColor(hex: "#010101"))
-        XCTAssertEqual(app.chrome.background, TerminalColor(hex: "#010101"))
-        XCTAssertEqual(app.chrome.destructive, TerminalColor(hex: "#020202"))
+        XCTAssertEqual(app.terminal.background.hex(), "#010101")
+        XCTAssertEqual(app.chrome.background.hex(), "#010101")
+        XCTAssertEqual(app.chrome.destructive.hex(), "#020202")
     }
 
     func test_unreadableFileFallsBackWithoutCrashing() throws {
@@ -29,7 +29,7 @@ final class ConfigLoaderTests: XCTestCase {
         try FileManager.default.createDirectory(
             at: root.appendingPathComponent("theme"), withIntermediateDirectories: true)
         let app = ConfigLoader.loadAppTheme(configRoot: root, general: .builtIn)
-        XCTAssertEqual(app.terminal.background, Theme.zenInk.background)
+        XCTAssertEqual(app.terminal.background, Theme.builtIn.terminal.background)
     }
 
     func test_loadConfig_missingFileYieldsBuiltIn() throws {
@@ -51,16 +51,6 @@ final class ConfigLoaderTests: XCTestCase {
         try FileManager.default.createDirectory(
             at: root.appendingPathComponent("config"), withIntermediateDirectories: true)
         XCTAssertEqual(ConfigLoader.loadConfig(configRoot: root), .builtIn)
-    }
-
-    func test_loadAppTheme_appliesConfigFontEvenWithNoThemeFile() throws {
-        let root = try makeTempDir()
-        var general = GeneralConfig.builtIn
-        general.fontName = "Menlo"
-        general.fontSize = 18
-        let app = ConfigLoader.loadAppTheme(configRoot: root, general: general)
-        XCTAssertEqual(app.terminal.fontName, "Menlo")
-        XCTAssertEqual(app.terminal.fontSize, 18)
     }
 
     func test_loadWorkspaces_missingFileYieldsEmpty() throws {
@@ -126,7 +116,7 @@ final class ConfigLoaderTests: XCTestCase {
         var general = GeneralConfig.builtIn
         general.themeName = "ocean"
         let app = ConfigLoader.loadAppTheme(configRoot: root, general: general)
-        XCTAssertEqual(app.terminal.background, TerminalColor(hex: "#010203"))
+        XCTAssertEqual(app.terminal.background.hex(), "#010203")
     }
 
     func test_namedTheme_missing_fallsBackToBuiltInWithoutCrashing() throws {
@@ -134,7 +124,7 @@ final class ConfigLoaderTests: XCTestCase {
         var general = GeneralConfig.builtIn
         general.themeName = "nope"
         let app = ConfigLoader.loadAppTheme(configRoot: root, general: general)
-        XCTAssertEqual(app.terminal.background, Theme.zenInk.background)
+        XCTAssertEqual(app.terminal.background, Theme.builtIn.terminal.background)
     }
 
     func test_namedTheme_winsOverLegacyThemeFile() throws {
@@ -145,6 +135,6 @@ final class ConfigLoaderTests: XCTestCase {
         var general = GeneralConfig.builtIn
         general.themeName = "ocean"
         let app = ConfigLoader.loadAppTheme(configRoot: root, general: general)
-        XCTAssertEqual(app.terminal.background, TerminalColor(hex: "#010203"))
+        XCTAssertEqual(app.terminal.background.hex(), "#010203")
     }
 }

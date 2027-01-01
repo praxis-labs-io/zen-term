@@ -473,7 +473,7 @@ mod in_the_shell {
         keymap::{KeyAction, Platform, SCRATCH_FLOAT_ID},
         layout::LayoutDocument,
         panes::PaneRect,
-        theme::TerminalTheme,
+        theme::ThemeFile,
     };
 
     fn rect() -> PaneRect {
@@ -489,7 +489,7 @@ mod in_the_shell {
             "/work".into(),
         );
         let config = parse_config(text, None, Platform::Linux, "/home/d").config;
-        s.configure(config, TerminalTheme::zen_ink());
+        s.configure(config, ThemeFile::zen_ink());
         s
     }
 

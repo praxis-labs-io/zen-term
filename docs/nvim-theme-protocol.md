@@ -68,8 +68,8 @@ Every bundled theme carries one. Add the line to your theme file in
 `~/.config/zen-term/themes/` and your own theme is mapped too, in the same file that
 holds its colors. A shared ZenTerm theme carries its Neovim mapping with it.
 
-The key is inert to everything else. `GhosttyThemeParser` reads the color keys and
-drops the rest, so the line changes no color, raises no config problem, and leaves
+The key is inert to everything else. `read_theme` in `zenterm-core` reads the color keys
+and drops the rest, so the line changes no color, raises no config problem, and leaves
 the file a valid ghostty theme.
 
 ## Plugin behavior (reference)

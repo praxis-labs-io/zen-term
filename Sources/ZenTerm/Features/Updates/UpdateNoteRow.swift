@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // One release note: a mark beside a title and its sentence, or an older feed's bullet as it was written.
 final class UpdateNoteRow: NSView, ThemeReapplying {

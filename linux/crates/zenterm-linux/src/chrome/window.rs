@@ -36,7 +36,7 @@ use zenterm_core::{
     layout::LayoutDocument,
     naming::pane_header,
     panes::PaneRect,
-    theme::TerminalTheme,
+    theme::ThemeFile,
     xdg::XdgPaths,
 };
 
@@ -73,7 +73,7 @@ pub struct Window {
     pub(super) tiles: RefCell<Vec<gtk4::Button>>,
     chips: RefCell<Vec<(i64, gtk4::Image)>>,
     config_watch: RefCell<Option<gtk4::gio::FileMonitor>>,
-    saved: RefCell<Option<(GeneralConfig, TerminalTheme)>>,
+    saved: RefCell<Option<(GeneralConfig, ThemeFile)>>,
     announced: RefCell<Vec<ConfigDiagnostic>>,
     tab_names: RefCell<Vec<(i64, gtk4::Button, gtk4::Label)>>,
     pub(super) row_names: RefCell<Vec<(usize, gtk4::Button, gtk4::Label)>>,
@@ -615,7 +615,7 @@ impl Window {
         });
     }
     pub fn theme(&self, name: &str) {
-        if let Some(theme) = TerminalTheme::embedded(name) {
+        if let Some(theme) = ThemeFile::embedded(name) {
             let mut shell = self.shell.borrow_mut();
             let mut config = shell.config.clone();
             config.theme_name = Some(name.into());

@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class BrandForge {
     private typealias Beat = Motion.Brand

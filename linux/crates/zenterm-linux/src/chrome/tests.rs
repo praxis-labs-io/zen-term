@@ -14,7 +14,7 @@ use zenterm_core::{
     keymap::{KeyAction as Action, Platform, SCRATCH_FLOAT_ID, parse_chord},
     layout::{LayoutDocument, Workspace},
     panes::{Direction, PaneFloor, PaneNode, PanePoint, PaneRect, PaneSize, PaneSlot, SplitAxis},
-    theme::{AccentSlot, ChromeTheme, TerminalTheme, ZEN_PAPER_SOURCE},
+    theme::{AccentSlot, ChromeTheme, ThemeFile, ZEN_PAPER_SOURCE},
     xdg::XdgPaths,
 };
 
@@ -250,7 +250,7 @@ fn config_rebinds_base_keys_and_reloads_user_palette() {
     fs::write(paths.config_file(),"theme = custom\npane-headers = false\ntab-bar-position = top\nkeybind = new_tab=ctrl+shift+1\nkeybind = close_tab=none\n").unwrap();
     let (cfg, theme, _) = settings(&paths).unwrap();
     s.configure(cfg, theme);
-    assert_eq!(s.theme.background, TerminalTheme::zen_paper().background);
+    assert_eq!(s.theme.background, ThemeFile::zen_paper().background);
     assert_eq!(s.config.tab_bar_position, TabBarPosition::Top);
     assert!(!s.config.pane_headers);
     assert!(
@@ -269,7 +269,7 @@ fn config_rebinds_base_keys_and_reloads_user_palette() {
     fs::remove_file(paths.config.join("themes/custom.ghostty")).unwrap();
     let (cfg, theme, _) = settings(&paths).unwrap();
     assert_eq!(cfg, s.config);
-    assert_eq!(theme, TerminalTheme::zen_ink());
+    assert_eq!(theme, ThemeFile::zen_ink());
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -866,7 +866,7 @@ fn the_right_drawer_opens_to_the_configured_fraction_and_resizes_from_its_left_e
     let mut s = shell();
     let mut config = s.config.clone();
     config.right_drawer_fraction = 0.4;
-    s.configure(config, TerminalTheme::zen_ink());
+    s.configure(config, ThemeFile::zen_ink());
     run(&mut s, C::ToggleRightDrawer);
     let right = s.page().focus;
     let width = |s: &Shell| split_view::frame(s.page(), right, size()).unwrap().width;
@@ -890,7 +890,7 @@ fn the_right_drawer_opens_to_the_configured_fraction_and_resizes_from_its_left_e
 
     let mut config = s.config.clone();
     config.right_drawer_fraction = 0.5;
-    s.configure(config, TerminalTheme::zen_ink());
+    s.configure(config, ThemeFile::zen_ink());
     run(&mut s, C::ToggleRightDrawer);
     run(&mut s, C::ToggleRightDrawer);
     assert_eq!(s.page().right_ratio, Some(0.1));
@@ -902,7 +902,7 @@ fn the_right_drawer_opens_to_the_configured_fraction_and_resizes_from_its_left_e
     let mut restored = Shell::load(saved, "/work".into());
     let mut config = restored.config.clone();
     config.right_drawer_fraction = 0.6;
-    restored.configure(config, TerminalTheme::zen_ink());
+    restored.configure(config, ThemeFile::zen_ink());
     assert_eq!(restored.page().right_ratio, None);
     restored.size_new_drawers();
     let sized = restored.spaces[0]
@@ -951,7 +951,7 @@ fn a_press_beside_scratch_hides_it_and_keeps_its_terminal() {
 
 #[test]
 fn the_chrome_takes_the_themes_accent_unless_the_config_names_one() {
-    let ink = TerminalTheme::zen_ink();
+    let ink = ThemeFile::zen_ink();
     let mint = ChromeTheme::derive(&ink, ink.accent).accent;
     assert_eq!(mint.hex(), "#6ee6b8");
     let mut s = shell();
@@ -965,7 +965,7 @@ fn the_chrome_takes_the_themes_accent_unless_the_config_names_one() {
     };
     s.configure(config, ink.clone());
     assert_eq!(s.theme.accent_slot, AccentSlot::Magenta);
-    let paper = TerminalTheme::zen_paper();
+    let paper = ThemeFile::zen_paper();
     s.configure(GeneralConfig::defaults(Platform::Linux), paper.clone());
     assert_eq!(s.theme.accent, ChromeTheme::derive(&paper, None).accent);
 }

@@ -65,7 +65,7 @@ final class ThemeCatalogTests: XCTestCase {
             var general = GeneralConfig.builtIn
             general.themeName = name
             let drawn = ConfigLoader.loadAppTheme(configRoot: root, general: general).terminal.background
-            XCTAssertEqual(notes[name], drawn.isDark ? "Dark" : "Light", name)
+            XCTAssertEqual(notes[name], drawn.isDark() ? "Dark" : "Light", name)
         }
     }
 
@@ -134,74 +134,46 @@ final class ThemeCatalogTests: XCTestCase {
         XCTAssertFalse(entries.contains { $0.name == "a-folder" })
     }
 
-    private var sentinelFallback: TerminalTheme {
-        let magenta = TerminalColor(red: 0xFF, green: 0x00, blue: 0xFF)
-        return TerminalTheme(
-            fontName: "Menlo", fontSize: 12, background: magenta, foreground: magenta,
-            cursor: magenta, selectionBackground: magenta, ansi: Array(repeating: magenta, count: 16))
+    private func bundledText(_ token: String) throws -> String {
+        let url = try XCTUnwrap(ThemeCatalog.bundledURL(for: token), "missing bundled theme \(token)")
+        return try String(contentsOf: url, encoding: .utf8)
     }
 
-    private func parseBundled(_ token: String) throws -> TerminalTheme {
-        let url = try XCTUnwrap(ThemeCatalog.bundledURL(for: token), "missing bundled theme \(token)")
-        let fallback = sentinelFallback
-        return GhosttyThemeParser.parse(
-            try String(contentsOf: url, encoding: .utf8),
-            fontName: fallback.fontName, fontSize: fallback.fontSize, fallback: fallback)
+    private func readBundled(_ token: String) throws -> AppTheme {
+        readTheme(text: try bundledText(token), accent: nil).theme
     }
 
     func test_everyBundledTheme_declaresTheLightnessItsBackgroundReports() throws {
         for entry in ThemeCatalog.bundled {
-            let theme = try parseBundled(entry.token)
-            XCTAssertEqual(
-                entry.isDark, theme.background.isDark,
-                "\(entry.token) is catalogued as \(entry.isDark ? "Dark" : "Light") "
-                    + "but its background \(theme.background.hex) reads as "
-                    + "\(theme.background.isDark ? "Dark" : "Light")")
+            XCTAssertEqual(entry.isDark, try readBundled(entry.token).chrome.isDark, entry.token)
         }
     }
 
     func test_everyBundledTheme_setsEveryColorItShips() throws {
-        let sentinel = sentinelFallback
+        let keys = ["background", "foreground", "selection-background"]
+        let magenta = keys.map { "\($0) = #ff00ff\n" } + (0..<16).map { "palette = \($0)=#ff00ff\n" }
         for entry in ThemeCatalog.bundled {
-            let theme = try parseBundled(entry.token)
-            XCTAssertNotEqual(theme.background, sentinel.background, "\(entry.token) bg not set")
-            XCTAssertNotEqual(theme.foreground, sentinel.foreground, "\(entry.token) fg not set")
-            XCTAssertNotEqual(theme.cursor, sentinel.cursor, "\(entry.token) cursor not set")
-            XCTAssertNotEqual(
-                theme.selectionBackground, sentinel.selectionBackground, "\(entry.token) selection not set")
-            XCTAssertNotEqual(theme.ansi, sentinel.ansi, "\(entry.token) palette not set")
-            XCTAssertEqual(theme.ansi.count, 16)
+            let text = try bundledText(entry.token)
+            XCTAssertEqual(
+                readTheme(text: magenta.joined() + text, accent: nil), readTheme(text: text, accent: nil),
+                "\(entry.token) leaves a color to the app's default")
         }
     }
 
-    func test_bundledDefault_matchesTheCompiledInFallback() throws {
-        let fromFile = AppTheme(terminal: try parseBundled(ThemeCatalog.defaultThemeName)).terminal
-        let compiled = AppTheme(terminal: Theme.zenInk).terminal
-        XCTAssertEqual(fromFile.background, compiled.background)
-        XCTAssertEqual(fromFile.foreground, compiled.foreground)
-        XCTAssertEqual(fromFile.selectionBackground, compiled.selectionBackground)
-        XCTAssertEqual(fromFile.selectionForeground, compiled.selectionForeground)
-        XCTAssertEqual(fromFile.searchBackground, compiled.searchBackground)
-        XCTAssertEqual(fromFile.ansi, compiled.ansi)
-        XCTAssertEqual(try parseBundled(ThemeCatalog.defaultThemeName).cursor, Theme.zenInk.cursor)
-    }
-
-    func test_bundledDefault_picksTheCompiledInAccent() throws {
-        let url = try XCTUnwrap(ThemeCatalog.bundledURL(for: ThemeCatalog.defaultThemeName))
-        XCTAssertEqual(
-            GhosttyThemeParser.accentSlot(in: try String(contentsOf: url, encoding: .utf8)), Theme.zenInkAccent)
-    }
-
     func test_theRosePines_carryTheirOwnUpstreamValues() throws {
-        let main = try parseBundled("rose-pine")
-        let moon = try parseBundled("rose-pine-moon")
-        let zen = try parseBundled("rose-pine-zen")
+        let main = try readBundled("rose-pine").terminal
+        let moon = try readBundled("rose-pine-moon").terminal
+        let zen = try readBundled("rose-pine-zen").terminal
 
-        XCTAssertEqual(main.background, TerminalColor(red: 0x19, green: 0x17, blue: 0x24))
-        XCTAssertEqual(main.ansi[2], TerminalColor(red: 0x31, green: 0x74, blue: 0x8F))
-        XCTAssertEqual(moon.background, TerminalColor(red: 0x23, green: 0x21, blue: 0x36))
-        XCTAssertEqual(moon.ansi[2], TerminalColor(red: 0x3E, green: 0x8F, blue: 0xB0))
+        XCTAssertEqual(main.background.hex(), "#191724")
+        XCTAssertEqual(main.palette[2].hex(), "#31748f")
+        XCTAssertEqual(moon.background.hex(), "#232136")
+        XCTAssertEqual(moon.palette[2].hex(), "#3e8fb0")
         XCTAssertEqual(zen.background, main.background)
-        XCTAssertEqual(zen.ansi, moon.ansi)
+        XCTAssertEqual(zen.palette, moon.palette)
+    }
+
+    func test_bundledDefault_isTheThemeTheAppFallsBackTo() throws {
+        XCTAssertEqual(try readBundled(ThemeCatalog.defaultThemeName), Theme.builtIn)
     }
 }

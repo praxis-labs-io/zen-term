@@ -85,8 +85,8 @@ final class ProcessIconTests: XCTestCase {
         XCTAssertEqual(
             icon.look,
             .brand(
-                fill: TerminalColor(red: 15, green: 17, blue: 23),
-                glyph: TerminalColor(red: 255, green: 255, blue: 255)))
+                fill: Rgb(r: 15, g: 17, b: 23),
+                glyph: Rgb(r: 255, g: 255, b: 255)))
         for name in ["agy", "antigravity"] {
             XCTAssertEqual(ProcessIcon.forAgent(name), icon)
             XCTAssertEqual(ProcessIcon.forProgram(name), icon)
@@ -106,7 +106,7 @@ final class ProcessIconTests: XCTestCase {
     func test_geminiUsesItsColorArtwork() {
         let icon = ProcessIcon.forAgent("Gemini CLI")
         XCTAssertEqual(icon.mark, "gemini-color")
-        XCTAssertEqual(icon.look, .artwork(fill: TerminalColor(red: 255, green: 255, blue: 255)))
+        XCTAssertEqual(icon.look, .artwork(fill: Rgb(r: 255, g: 255, b: 255)))
         XCTAssertEqual(ProcessIcon.forProgram("gemini"), icon)
         XCTAssertEqual(ProcessIcon.forCommand(["node", "/opt/bin/gemini"]), icon)
     }
@@ -185,7 +185,7 @@ final class ProcessIconTests: XCTestCase {
         XCTAssertEqual(ProcessIcon.tab.solidHue(beside: .cyan), .magenta, "a purpose chip keeps its purpose hue")
         for accent in AccentSlot.allCases {
             for icon in ProcessIcon.allForTesting {
-                XCTAssertNotEqual(icon.solidHue(beside: accent)?.family, .red, "\(icon.name) takes blocked's red")
+                XCTAssertNotEqual(icon.solidHue(beside: accent)?.hueFamily, .red, "\(icon.name) takes blocked's red")
             }
         }
     }

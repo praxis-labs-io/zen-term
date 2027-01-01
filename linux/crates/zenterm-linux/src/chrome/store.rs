@@ -9,7 +9,7 @@ use zenterm_core::{
     config::{ConfigDiagnostic, GeneralConfig, parse_config},
     keymap::Platform,
     layout::{LayoutDocument, merge_layouts},
-    theme::{TerminalTheme, ZEN_INK_NAME},
+    theme::{ThemeFile, ZEN_INK_NAME},
     xdg::XdgPaths,
 };
 
@@ -36,9 +36,7 @@ pub fn saves_config(
     }
 }
 /// The config file's settings and theme, and the problems its lines reported.
-pub fn settings(
-    paths: &XdgPaths,
-) -> io::Result<(GeneralConfig, TerminalTheme, Vec<ConfigDiagnostic>)> {
+pub fn settings(paths: &XdgPaths) -> io::Result<(GeneralConfig, ThemeFile, Vec<ConfigDiagnostic>)> {
     let text = match fs::read_to_string(paths.config_file()) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
         result => result?,
@@ -49,7 +47,7 @@ pub fn settings(
         eprintln!("config: {diagnostic:?}");
     }
     let name = parsed.config.theme_name.as_deref().unwrap_or(ZEN_INK_NAME);
-    let theme = match TerminalTheme::embedded(name) {
+    let theme = match ThemeFile::embedded(name) {
         Some(theme) => theme,
         None => {
             let file = paths.config.join("themes").join(name);
@@ -60,10 +58,10 @@ pub fn settings(
                 result => result,
             };
             match text {
-                Ok(text) => TerminalTheme::parse(&text, &TerminalTheme::zen_ink()),
+                Ok(text) => ThemeFile::parse(&text),
                 Err(error) => {
                     eprintln!("Theme {name}: {error}");
-                    TerminalTheme::zen_ink()
+                    ThemeFile::zen_ink()
                 }
             }
         }

@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class BrandIcon {
     private typealias Beat = Motion.Brand
@@ -14,7 +15,7 @@ final class BrandIcon {
     }
 
     func tint(_ chrome: ChromeTheme) {
-        if chrome.background.isDark {
+        if chrome.isDark {
             guard let light else { return }
             light.soft.face.removeFromSuperlayer()
             light.sharp.face.removeFromSuperlayer()

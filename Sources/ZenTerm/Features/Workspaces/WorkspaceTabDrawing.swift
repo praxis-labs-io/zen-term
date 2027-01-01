@@ -84,7 +84,7 @@ final class WorkspaceTabDrawing: NSView, ThemeReapplying {
 
     func reapplyTheme() {
         let chrome = Theme.current.chrome
-        layer?.borderColor = chrome.fill(alpha: ChromeTheme.hairline).cgColor
+        layer?.borderColor = chrome.structural(.hairline).cgColor
     }
 
     override func layout() {

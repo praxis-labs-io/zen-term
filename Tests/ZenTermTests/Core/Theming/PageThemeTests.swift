@@ -10,15 +10,12 @@ import ZenTermTestSupport
 @MainActor
 struct PageThemeTests {
     @Test func theVariablesComeFromTheThemeGiven() {
-        var terminal = Theme.zenInk
-        terminal.background = TerminalColor(red: 250, green: 248, blue: 240)
-        terminal.foreground = TerminalColor(red: 20, green: 20, blue: 30)
-        let theme = AppTheme(terminal: terminal)
+        let theme = readTheme(text: "background = #faf8f0\nforeground = #14141e", accent: nil).theme
 
         let variables = PageTheme.variables(theme)
 
-        #expect(variables["--zen-background"] == theme.chrome.background.hex)
-        #expect(variables["--zen-accent"] == theme.chrome.accent.hex)
+        #expect(variables["--zen-background"] == theme.chrome.background.hex())
+        #expect(variables["--zen-accent"] == theme.chrome.accent.hex())
         #expect(variables["--zen-color-scheme"] == "light")
     }
 

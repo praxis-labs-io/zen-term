@@ -65,9 +65,9 @@ final class ToastPresenter {
     func reapplyDuration(_ seconds: TimeInterval) { dismissAfter = seconds }
 
     private func reapplyTheme() {
-        let background = Theme.current.chrome.background
-        shadowRoom.constant = FloatShadow.room(.float, on: background)
-        shadowFall.constant = shadowRoom.constant - FloatShadow.cast(.float, on: background).offset.height
+        let shadow = Theme.current.chrome.shadow(.float)
+        shadowRoom.constant = shadow.room
+        shadowFall.constant = shadow.room + shadow.drop
     }
 
     func show(_ content: ToastContent) {

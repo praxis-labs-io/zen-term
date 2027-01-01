@@ -1,4 +1,5 @@
 import XCTest
+import ZenTermCore
 
 @testable import TerminalKit
 
@@ -6,11 +7,13 @@ final class GhosttyConfigWriterTests: XCTestCase {
     private let theme = TerminalTheme(
         fontName: "JetBrainsMono Nerd Font Mono",
         fontSize: 14,
-        background: TerminalColor(red: 0x19, green: 0x17, blue: 0x24),
-        foreground: TerminalColor(red: 0xE0, green: 0xDE, blue: 0xF4),
-        cursor: TerminalColor(red: 0xEA, green: 0x9A, blue: 0x97),
-        selectionBackground: TerminalColor(red: 0x39, green: 0x35, blue: 0x52),
-        ansi: (0..<16).map { TerminalColor(red: UInt8($0), green: UInt8($0), blue: UInt8($0)) }
+        colors: TerminalColors(
+            background: Rgb(r: 0x19, g: 0x17, b: 0x24), foreground: Rgb(r: 0xE0, g: 0xDE, b: 0xF4),
+            cursor: Rgb(r: 0xEA, g: 0x9A, b: 0x97), selectionBackground: Rgb(r: 0x39, g: 0x35, b: 0x52),
+            selectionForeground: Rgb(r: 0xE1, g: 0xDF, b: 0xF5), searchForeground: Rgb(r: 0xE2, g: 0xE0, b: 0xF6),
+            searchBackground: Rgb(r: 0x55, g: 0x49, b: 0x68), searchSelectedForeground: Rgb(r: 0x1A, g: 0x18, b: 0x25),
+            searchSelectedBackground: Rgb(r: 0xC4, g: 0xA7, b: 0xE7),
+            palette: (0..<16).map { Rgb(r: UInt8($0), g: UInt8($0), b: UInt8($0)) })
     )
 
     func test_themeColorsAndFontEmitted() {
@@ -21,6 +24,11 @@ final class GhosttyConfigWriterTests: XCTestCase {
         XCTAssertTrue(text.contains("foreground = #e0def4\n"))
         XCTAssertTrue(text.contains("cursor-color = #ea9a97\n"))
         XCTAssertTrue(text.contains("selection-background = #393552\n"))
+        XCTAssertTrue(text.contains("selection-foreground = #e1dff5\n"))
+        XCTAssertTrue(text.contains("search-foreground = #e2e0f6\n"))
+        XCTAssertTrue(text.contains("search-background = #554968\n"))
+        XCTAssertTrue(text.contains("search-selected-foreground = #1a1825\n"))
+        XCTAssertTrue(text.contains("search-selected-background = #c4a7e7\n"))
     }
 
     func test_all16PaletteEntriesEmitted() {

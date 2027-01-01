@@ -3,7 +3,7 @@ use gtk4::{gdk, glib, prelude::*};
 use zenterm_core::{
     config::{GeneralConfig, ReduceMotion},
     theme::{
-        ChromeTheme, FillLevel, InkLevel, Rgb, ShadowTier, StructuralFill, ThemeAppearance,
+        ChromeTheme, FillLevel, InkLevel, ShadowTier, StructuralFill, ThemeAppearance,
         theme_appearance,
     },
     tokens::{
@@ -140,7 +140,7 @@ pub fn stylesheet(
     let accent = theme.accent.hex();
     let on_accent = theme.on_accent.hex();
     let [working, done, blocked, refusal] =
-        [theme.working, theme.done, theme.blocked, theme.destructive].map(Rgb::hex);
+        [theme.working, theme.done, theme.blocked, theme.destructive].map(|color| color.hex());
     let [landing, refused] = [theme.accent, theme.destructive]
         .map(|role| theme.tint(role, ChromeTheme::BADGE_TINT).css());
     let [faint, muted, subtle, normal] = InkLevel::ALL.map(|l| theme.ink(l).css());
@@ -359,12 +359,12 @@ fn chip_rules(theme: &ChromeTheme, config: &GeneralConfig, scope: &str) -> Strin
 }
 
 #[cfg(test)]
-use zenterm_core::{config::IconStyle, keymap::Platform};
+use zenterm_core::{config::IconStyle, keymap::Platform, theme::Rgb};
 
 #[cfg(test)]
 fn sheets() -> Vec<(ChromeTheme, String)> {
-    use zenterm_core::theme::TerminalTheme;
-    [TerminalTheme::zen_ink(), TerminalTheme::zen_paper()]
+    use zenterm_core::theme::ThemeFile;
+    [ThemeFile::zen_ink(), ThemeFile::zen_paper()]
         .iter()
         .map(|palette| {
             let theme = ChromeTheme::derive(palette, None);
@@ -407,7 +407,7 @@ fn a_tooltip_draws_no_shadow_since_gtk_clips_one_to_its_card() {
 
 #[test]
 fn a_button_eases_its_fill_on_the_fade_tokens_and_snaps_under_reduce_motion() {
-    let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
+    let theme = ChromeTheme::derive(&zenterm_core::theme::ThemeFile::zen_ink(), None);
     let eased = stylesheet(
         &theme,
         &GeneralConfig::defaults(Platform::Linux),
@@ -483,7 +483,7 @@ fn an_icon_button_shows_active_over_hover_and_disabled_with_no_fill() {
 
 #[test]
 fn the_shell_takes_the_backdrop_alpha_and_panes_the_background_alpha() {
-    let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
+    let theme = ChromeTheme::derive(&zenterm_core::theme::ThemeFile::zen_ink(), None);
     let config = GeneralConfig {
         backdrop_alpha: 0.9,
         background_alpha: 0.5,
@@ -499,7 +499,7 @@ fn the_shell_takes_the_backdrop_alpha_and_panes_the_background_alpha() {
 
 #[test]
 fn a_float_card_fills_at_full_alpha_since_gtk_cannot_blur_the_panes_under_it() {
-    let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_paper(), None);
+    let theme = ChromeTheme::derive(&zenterm_core::theme::ThemeFile::zen_paper(), None);
     let config = GeneralConfig {
         background_alpha: 0.6,
         ..GeneralConfig::defaults(Platform::Linux)
@@ -522,7 +522,7 @@ fn only_a_translucent_shell_where_blur_is_available_requests_it() {
 
 #[test]
 fn only_a_window_that_requests_blur_drops_its_shadow_for_the_request_to_copy() {
-    let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
+    let theme = ChromeTheme::derive(&zenterm_core::theme::ThemeFile::zen_ink(), None);
     let window = |requests_blur| {
         stylesheet(
             &theme,
@@ -541,7 +541,7 @@ fn only_a_window_that_requests_blur_drops_its_shadow_for_the_request_to_copy() {
 
 #[test]
 fn the_stylesheet_never_blurs_since_gtk_redraws_a_css_blur_on_every_frame() {
-    let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
+    let theme = ChromeTheme::derive(&zenterm_core::theme::ThemeFile::zen_ink(), None);
     for backdrop_alpha in [0.5, 0.92, 1.0] {
         let config = GeneralConfig {
             backdrop_alpha,
@@ -573,7 +573,7 @@ fn a_resting_pane_takes_a_hairline_and_only_focus_takes_the_accent() {
 #[test]
 fn a_float_keeps_the_panes_background_and_header_ink_under_its_own_shadow() {
     for (theme, css) in sheets() {
-        let black = Rgb::BLACK.with_alpha(theme.float_shadow_alpha).css();
+        let black = Rgb::BLACK.with_alpha(theme.float_shadow.alpha).css();
         let float = css
             .lines()
             .find(|l| l.starts_with(".zen .pane.scratch {"))
@@ -621,7 +621,7 @@ fn agent_and_drop_marks_take_their_own_roles_and_no_literal_color() {
             theme.overlay_raised,
             theme.modal_raised,
         ]
-        .map(Rgb::hex)
+        .map(|color| color.hex())
         .into();
         derived.extend([
             theme.frame.with_alpha(0.82).css(),
@@ -629,7 +629,9 @@ fn agent_and_drop_marks_take_their_own_roles_and_no_literal_color() {
             theme.focus_ring().css(),
             theme.fill_over(FillLevel::Hover, FillLevel::Active).css(),
         ]);
-        derived.extend(ShadowTier::ALL.map(|tier| theme.shadow(tier).color.css()));
+        derived.extend(
+            ShadowTier::ALL.map(|tier| Rgb::BLACK.with_alpha(theme.shadow(tier).alpha).css()),
+        );
         derived.extend(InkLevel::ALL.map(|level| theme.ink(level).css()));
         derived.extend(FillLevel::ALL.map(|level| theme.fill(level).css()));
         derived.extend(
@@ -729,7 +731,7 @@ fn floats_take_their_mac_tier() {
 
 #[test]
 fn the_icon_style_repaints_every_chip_but_a_brand() {
-    let theme = ChromeTheme::derive(&zenterm_core::theme::TerminalTheme::zen_ink(), None);
+    let theme = ChromeTheme::derive(&zenterm_core::theme::ThemeFile::zen_ink(), None);
     let sheet = |style| {
         let config = GeneralConfig {
             icon_style: style,

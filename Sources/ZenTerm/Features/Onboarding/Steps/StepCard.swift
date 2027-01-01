@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // One piece of onboarding's glass, a card or the icon tile on it, with the light they share.
 final class StepCard: ShadowCardView, ThemeReapplying {

@@ -1,3 +1,4 @@
+import TerminalKit
 import XCTest
 import ZenTermCore
 
@@ -36,15 +37,17 @@ final class AppConfigTests: XCTestCase {
     private var originalFontSize = GeneralConfig.builtIn.fontSize
 
     func test_loadAtLaunch_resolvesBothStaticsFromDisk_generalFirst() throws {
-        try "font-family = Menlo\n"
+        try "font-family = Menlo\nfont-size = 18\naccent-color = magenta\n"
             .write(to: root.appendingPathComponent("config"), atomically: true, encoding: .utf8)
 
         AppConfig.loadAtLaunch()
 
         XCTAssertEqual(GeneralConfig.current.fontName, "Menlo", "the general config never resolved")
         XCTAssertEqual(
-            Theme.current.terminal.fontName, "Menlo",
-            "the theme resolved before the general config, so it took the built-in font")
+            Theme.current.chrome.accentSlot, .magenta,
+            "the theme resolved before the general config, so it took its own accent")
+        XCTAssertEqual(TerminalTheme.current.fontName, "Menlo")
+        XCTAssertEqual(TerminalTheme.current.fontSize, 18)
     }
 
     func test_loadAtLaunch_seedsTheSessionFontSize() throws {

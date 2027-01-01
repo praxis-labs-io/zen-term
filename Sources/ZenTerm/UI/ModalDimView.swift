@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // The whole-window dim behind a modal that asks for one, at the pane veil.
 final class ModalDimView: NSView, ThemeReapplying {

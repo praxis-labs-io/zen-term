@@ -2,6 +2,7 @@ import AppKit
 import TerminalKit
 import Testing
 import WorktreeKit
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -22,11 +23,9 @@ struct NewWorktreeOverlayThemeTests {
             descendants(of: overlay).compactMap { $0 as? FieldBox }.first { $0.placeholder == "feature/name" })
         branchField.setText("feature/zen-473")
 
-        var recolored = original.terminal
-        recolored.background = TerminalColor(
-            red: 255 - recolored.background.red, green: 255 - recolored.background.green,
-            blue: 255 - recolored.background.blue)
-        Theme.setCurrentForTesting(AppTheme(terminal: recolored))
+        let recolored = readTheme(text: "background = #faf8f0\nforeground = #14141e", accent: nil).theme
+        #expect(recolored != original)
+        AppConfig.state.theme = recolored
         overlay.reapplyThemeTree()
 
         #expect(branchField.text == "feature/zen-473", "the typed branch survives the recolor")

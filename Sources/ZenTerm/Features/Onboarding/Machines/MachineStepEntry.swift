@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 struct MachineStepEntry: Equatable {
     enum Word: Equatable {

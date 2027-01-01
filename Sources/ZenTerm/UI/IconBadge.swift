@@ -96,12 +96,12 @@ final class IconBadge: NSView, ThemeReapplying {
         alphaValue = paint.alpha
         layer?.backgroundColor = paint.fill.cgColor
         let chrome = Theme.current.chrome
-        let isEdged = chrome.background.isDark || !paint.standsAlone
-        layer?.borderColor = chrome.fill(alpha: ChromeTheme.border).cgColor
+        let isEdged = chrome.isDark || !paint.standsAlone
+        layer?.borderColor = chrome.structural(.border).cgColor
         layer?.borderWidth = isEdged ? ChromeMetrics.Border.width : 0
         let lightFoot = isEdged ? ChipSheen.lightPaleChipFoot : ChipSheen.lightHueChipFoot
         sheenLayer.colors = ChipSheen.colors(
-            .chip, chipFoot: chrome.background.isDark ? ChipSheen.chipFoot : lightFoot)
+            .chip, chipFoot: chrome.isDark ? ChipSheen.chipFoot : lightFoot)
     }
 
     private static func paint(_ process: ProcessIcon, style: IconStyle) -> Paint {
@@ -121,12 +121,12 @@ final class IconBadge: NSView, ThemeReapplying {
             break
         }
         let alpha = look == .faint ? chrome.inkAlpha(.faint) : 1
-        let white = ChromeThemeDeriver.whiteGlyph.nsColor
-        let hue: TerminalColor? =
+        let white = ChromeTheme.whiteGlyph.nsColor
+        let hue: Rgb? =
             switch look {
             case .warning: chrome.warning
             case .purpose, .accent:
-                look.hue(beside: chrome.accentSlot).map { $0.color(in: Theme.current.terminal) }
+                look.hue(beside: chrome.accentSlot).map(chrome.hue)
             default: nil
             }
         switch style {

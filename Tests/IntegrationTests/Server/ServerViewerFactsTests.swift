@@ -1,6 +1,7 @@
 import AppKit
 import ServerTestSupport
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ServerKit
@@ -17,9 +18,8 @@ final class ServerViewerFactsTests: ServedSurfaceSuite {
     }
 
     private func answerFromTheDetachedTheme() async throws {
-        let dark = Self.theme(background: TerminalColor(red: 0x10, green: 0x20, blue: 0x30))
-        var light = Self.theme(background: TerminalColor(red: 0xf0, green: 0xf0, blue: 0xe0))
-        light.ansi[1] = TerminalColor(red: 0xa1, green: 0xb2, blue: 0xc3)
+        let dark = Self.theme("background = #102030")
+        let light = Self.theme("background = #f0f0e0\npalette = 1=#a1b2c3")
         let (surface, grid) = try await served(
             "printf 'READY\\n'; while [ ! -e go ]; do sleep 0.1; done; stty raw -echo min 1 time 0; "
                 + "printf '\\033]11;?\\033\\\\\\033]4;1;?\\033\\\\\\033[?996n'; IFS= read -r -d n ANSWERS; "
@@ -76,12 +76,7 @@ final class ServerViewerFactsTests: ServedSurfaceSuite {
         try? await connection.terminal(terminal.address).columns
     }
 
-    private static func theme(background: TerminalColor) -> TerminalTheme {
-        let gray = TerminalColor(red: 0x80, green: 0x80, blue: 0x80)
-        return TerminalTheme(
-            fontName: "Menlo", fontSize: 13, background: background,
-            foreground: TerminalColor(red: 0xee, green: 0xee, blue: 0xee),
-            cursor: TerminalColor(red: 0xff, green: 0x00, blue: 0x80), selectionBackground: gray,
-            ansi: Array(repeating: gray, count: 16))
+    private static func theme(_ text: String) -> TerminalTheme {
+        TerminalTheme(fontName: "Menlo", fontSize: 13, colors: readTheme(text: text, accent: nil).theme.terminal)
     }
 }

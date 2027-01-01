@@ -64,7 +64,7 @@ final class ShowcaseAction: NSButton, HoverSuppressing, ThemeReapplying {
     private var label: NSAttributedString {
         let font = ChromeType.Showcase.action(size)
         let chrome = Theme.current.chrome
-        let ink = isEnabled ? ChromeThemeDeriver.showcaseInk(chrome).nsColor : chrome.ink(.faint)
+        let ink = isEnabled ? chrome.showcaseInk.nsColor : chrome.ink(.faint)
         return NSAttributedString(
             string: title,
             attributes: [
@@ -153,7 +153,7 @@ final class ShowcaseAction: NSButton, HoverSuppressing, ThemeReapplying {
     private func updateFocus() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        ring.borderColor = ChromeThemeDeriver.showcaseInk(Theme.current.chrome).nsColor.cgColor
+        ring.borderColor = Theme.current.chrome.showcaseInk.nsColor.cgColor
         ring.isHidden = !isEnabled || !controlState.hasKeyboardFocus
         CATransaction.commit()
     }

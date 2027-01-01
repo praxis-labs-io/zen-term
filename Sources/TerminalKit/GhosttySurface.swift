@@ -2,6 +2,7 @@ import AppKit
 import AppLog
 import ControlProtocol
 internal import GhosttyKit
+import ZenTermCore
 
 final class GhosttySurface: NSObject, TerminalSurface {
     typealias MakeSurface =
@@ -27,7 +28,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
     // libghostty passes on only this Mac's OSC 7, so a served pane on another machine takes its server's cwd.
     private var reportsOSC7 = false
 
-    private(set) var backgroundOverride: TerminalColor?
+    private(set) var backgroundOverride: Rgb?
     var linkState = TerminalLinkState.connected
     var sizeOwner: TerminalSizeOwner?
 
@@ -192,7 +193,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
     }
 
     private func syncColorScheme() {
-        guard let surfacePtr, let background = backgroundOverride ?? lastTheme?.background else {
+        guard let surfacePtr, let background = backgroundOverride ?? lastTheme?.colors.background else {
             return
         }
         let scheme = GhosttyApp.colorScheme(of: background)
@@ -242,7 +243,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
     private func applyLayerBacking(theme: TerminalTheme?, behavior: TerminalBehavior) {
         guard let layer = hostView.canvas.layer else { return }
         let isSolid = behavior.isBackgroundSolid
-        let fill = backgroundOverride ?? theme?.background
+        let fill = backgroundOverride ?? theme?.colors.background
         layer.isOpaque = isSolid
         layer.backgroundColor = isSolid ? (fill?.nsColor ?? .black).cgColor : nil
         layer.contentsGravity = isSolid ? .topLeft : .resize
@@ -626,22 +627,11 @@ final class GhosttySurface: NSObject, TerminalSurface {
 
     // Deferred scheme sync: this runs inside libghostty's mailbox drain, and an inline push would reorder colors.
     private func applyColorChange(_ change: ghostty_action_color_change_s) {
-        guard case .background(let color) = Self.effect(of: change) else { return }
+        guard case .background(let color) = ColorChangeEffect(change) else { return }
         backgroundOverride = color
         applyLayerBacking(theme: lastTheme, behavior: lastBehavior)
         delegate?.surface(self, backgroundDidChange: color)
         DispatchQueue.main.async { [weak self] in self?.syncColorScheme() }
-    }
-
-    // A reset is carried as a color: libghostty's `DynamicRGB.reset` pins `override = default`, never null.
-    static func effect(of change: ghostty_action_color_change_s) -> ColorChangeEffect {
-        guard change.kind == GHOSTTY_ACTION_COLOR_KIND_BACKGROUND else { return .ignored }
-        return .background(TerminalColor(red: change.r, green: change.g, blue: change.b))
-    }
-
-    enum ColorChangeEffect: Equatable {
-        case background(TerminalColor)
-        case ignored
     }
 
     static func hoveredLink(_ link: ghostty_action_mouse_over_link_s) -> String? {

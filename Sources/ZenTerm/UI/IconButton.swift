@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class IconButton: ControlView, ThemeReapplying {
     var onClick: () -> Void
@@ -77,13 +78,13 @@ final class IconButton: ControlView, ThemeReapplying {
     private let tooltip: TooltipHost
 
     private let restsFilled: Bool
-    private let restInk: ChromeTheme.InkLevel
+    private let restInk: InkLevel
 
     init(
         symbol: String, size: NSSize = NSSize(width: ChromeMetrics.Height.sm, height: ChromeMetrics.Height.sm),
         pointSize: CGFloat = ChromeMetrics.Icon.sm, weight: NSFont.Weight = .medium,
         accessibilityLabel label: String, shortcut: (() -> String?)? = nil, visibleTitle: String? = nil,
-        restsFilled: Bool = false, restInk: ChromeTheme.InkLevel = .subtle,
+        restsFilled: Bool = false, restInk: InkLevel = .subtle,
         onClick: @escaping () -> Void
     ) {
         restingImage = IconCatalog.image(symbol, pointSize: pointSize, weight: weight)

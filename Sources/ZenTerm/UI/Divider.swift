@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class Divider: NSView, ThemeReapplying {
     enum Orientation {
@@ -26,7 +27,7 @@ final class Divider: NSView, ThemeReapplying {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     func reapplyTheme() {
-        let alpha = strength == .hairline ? ChromeTheme.hairline : ChromeTheme.divider
-        layer?.backgroundColor = Theme.current.chrome.fill(alpha: alpha).cgColor
+        let fill: StructuralFill = strength == .hairline ? .hairline : .divider
+        layer?.backgroundColor = Theme.current.chrome.structural(fill).cgColor
     }
 }

@@ -164,7 +164,7 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
 
     var isVeiledForTesting: Bool { veil.isRaised }
 
-    var backgroundOverride: TerminalColor? {
+    var backgroundOverride: Rgb? {
         didSet {
             guard oldValue != backgroundOverride else { return }
             applyBackground()
@@ -188,7 +188,7 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
         super.mouseDown(with: event)
     }
 
-    private static var idleBorder: NSColor { Theme.current.chrome.fill(alpha: ChromeTheme.hairline) }
+    private static var idleBorder: NSColor { Theme.current.chrome.structural(.hairline) }
 
     func reapplyTheme() {
         applyBackground()

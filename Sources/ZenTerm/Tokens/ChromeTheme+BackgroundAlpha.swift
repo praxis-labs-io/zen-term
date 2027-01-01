@@ -7,7 +7,7 @@ extension ChromeTheme {
         frame.nsColor.withAlphaComponent(GeneralConfig.current.backdropAlpha)
     }
 
-    func translucentBackground(over override: TerminalColor?) -> NSColor {
+    func translucentBackground(over override: Rgb?) -> NSColor {
         (override ?? background).nsColor.withAlphaComponent(CGFloat(GeneralConfig.current.backgroundAlpha))
     }
 }

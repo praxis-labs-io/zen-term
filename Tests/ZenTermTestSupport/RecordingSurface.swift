@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 public final class RecordingSurface: NSObject, TerminalSurface {
     public final class ResizingView: NSView {
@@ -35,7 +36,7 @@ public final class RecordingSurface: NSObject, TerminalSurface {
         interruptCount += 1
         done(interruptSucceeds)
     }
-    public var backgroundOverride: TerminalColor?
+    public var backgroundOverride: Rgb?
     public var linkState = TerminalLinkState.connected
     public var sizeOwner: TerminalSizeOwner?
     public var terminated = false

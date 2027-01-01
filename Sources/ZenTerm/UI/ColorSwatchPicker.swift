@@ -126,7 +126,7 @@ final class ColorSwatchPicker: PickerAnchor {
                 path.lineWidth = ChromeMetrics.Border.width
                 path.stroke()
             }
-            ring(chrome.fill(alpha: ChromeTheme.swatchRing), outset: -ChromeMetrics.Border.width / 2)
+            ring(chrome.structural(.swatchRing), outset: -ChromeMetrics.Border.width / 2)
             if selected { ring(chrome.foreground.nsColor, outset: ChromeMetrics.Spacing.s2) }
         }
     }
