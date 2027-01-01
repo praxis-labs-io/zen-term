@@ -9,12 +9,14 @@ import { fileURLToPath } from "node:url";
 import { readOptions, serverSocket } from "../../bridge/options.mjs";
 import { appleKey } from "../../bridge/push/apple-app.mjs";
 import { alertKey } from "../../bridge/push/start-alerts.mjs";
+import { ServerLink } from "../../bridge/server-link.mjs";
 import { askTailscale, readTailnet } from "../../bridge/tailnet.mjs";
 import { hasPhoneOpened } from "../../bridge/usage-log.mjs";
 
 const inRepo = (file) => fileURLToPath(new URL(`../../${file}`, import.meta.url));
 const SESSIONS = ["app", "dev-app"];
 const HTTPS_PORT = 443;
+const ANSWER_MS = 3_000;
 const STOP_MS = 5_000;
 const LOOK_MS = 20;
 // The signal Ctrl-C sends, which both programs are used to ending on.
@@ -56,11 +58,24 @@ async function serverFor(given, isNamed) {
   if (isNamed("--session")) return given;
   if (isNamed("--socket")) return { session: paneSession || "app", socket: given.socket };
   if (pane && paneSocket) return { session: paneSession || "app", socket: paneSocket };
-  const answering = [];
-  for (const session of SESSIONS) if (await answers({ path: serverSocket(session) })) answering.push(session);
+  const answering = await thoseThat(SESSIONS, (session) => answers({ path: serverSocket(session) }));
   if (answering.length === 0) throw new Error("ZenTerm is not running. Open it.");
-  if (answering.length > 1) throw new Error("ZenTerm and ZenTerm Dev both run here. Name one: --session app, or --session dev-app.");
-  return { session: answering[0], socket: serverSocket(answering[0]) };
+  const inUse = answering.length > 1 ? await thoseThat(answering, hasTerminals) : answering;
+  if (inUse.length !== 1) throw new Error("ZenTerm and ZenTerm Dev both run here. Name one: --session app, or --session dev-app.");
+  return { session: inUse[0], socket: serverSocket(inUse[0]) };
+}
+
+// `zen` can start a server for an app nobody uses here, and that one stays empty.
+async function hasTerminals(session) {
+  const link = await ServerLink.open(serverSocket(session));
+  const { terminals } = await link.call("events.subscribe", {}, ANSWER_MS).catch(() => ({ terminals: [] }));
+  link.close();
+  return terminals.length > 0;
+}
+
+async function thoseThat(all, isKept) {
+  const kept = await Promise.all(all.map(isKept));
+  return all.filter((_, at) => kept[at]);
 }
 
 function answers(where) {

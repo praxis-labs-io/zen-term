@@ -70,16 +70,22 @@ function tools(dir, names) {
   }
 }
 
-async function listening(where) {
-  const server = net.createServer();
+async function listening(where, onConnection) {
+  const server = net.createServer(onConnection);
   server.listen(where);
   await once(server, 'listening');
   return server;
 }
 
+// Answers any call as ZenTerm's server does a subscription: with its terminals.
+const serverWith = (terminals) => (socket) => {
+  socket.on('error', () => {});
+  socket.on('data', (line) => socket.write(`${JSON.stringify({ id: JSON.parse(line).id, result: { terminals } })}\n`));
+};
+
 // A clone with stand-ins for both programs, a home of its own and a server that answers on ZenTerm's socket.
 let clones = 0;
-async function clone(t, { node = true, tailscale = true, status = CONNECTED, forwards = {}, zenterm = ['app'], real = false } = {}) {
+async function clone(t, { node = true, tailscale = true, status = CONNECTED, forwards = {}, zenterm = ['app'], empty = [], real = false } = {}) {
   const dir = join(root, String(clones++));
   const home = join(dir, 'home');
   const stubs = join(dir, 'stubs');
@@ -93,7 +99,7 @@ async function clone(t, { node = true, tailscale = true, status = CONNECTED, for
   for (const session of zenterm) {
     const socket = join(dir, 'run/zenterm-server', `${session === 'app' ? 'default' : session}.sock`);
     mkdirSync(dirname(socket), { recursive: true });
-    const server = await listening(socket);
+    const server = await listening(socket, real ? undefined : serverWith(empty.includes(session) ? [] : [{ address: 't1' }]));
     t.after(() => server.close());
   }
   const free = await listening({ port: 0, host: '127.0.0.1' });
@@ -276,6 +282,14 @@ test('of two ZenTerms it takes the one whose pane it runs in, and the one that i
   assert.ok((await startedWith(t, co, { more })).args.includes('--session=dev-app'));
   const { args } = await startedWith(t, co, { more, args: ['--session', 'app'] });
   assert.ok(args.includes('--session=app') && args.includes(`--socket=${co.socket('default')}`), args.join(' '));
+});
+
+test('of two ZenTerms, a server with no terminals gives way to one that has some', LIMIT, async (t) => {
+  for (const [empty, taken] of [['app', 'dev-app'], ['dev-app', 'app']]) {
+    const { args } = await startedWith(t, await clone(t, { zenterm: ['app', 'dev-app'], empty: [empty] }));
+    assert.ok(args.includes(`--session=${taken}`), args.join(' '));
+  }
+  assert.match(await refused(t, await clone(t, { zenterm: ['app', 'dev-app'], empty: ['app', 'dev-app'] })), /--session app, or/);
 });
 
 test('a server at a path of its own is taken from its pane, and from --socket, as the installed ZenTerm', LIMIT, async (t) => {
