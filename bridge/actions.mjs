@@ -98,7 +98,7 @@ async function takeBack(call, { terminal, id }, now, { queue, isHeard }) {
   const box = await filledBox(call, terminal);
   const { messages, isSure } = await takenBackSince(before, () => queue(terminal));
   if (!isSure && box === "") throw serverError("input", "The agent did not give the message back.");
-  const mayEmpty = isSure || (isHeard() && showsOnly(await boxed(call, terminal).catch(() => null), messages));
+  const mayEmpty = isSure || (isHeard() && showsOnly(await filledBox(call, terminal), messages));
   const isEmptied = mayEmpty && (await emptyBox(call, terminal, { now, stuck: STILL_IN_BOX }).then(() => true, () => false));
   if (messages.length === 0) return { said: ALREADY_TAKEN, isBrief: true };
   const texts = messages.map(withoutPasteTags);

@@ -270,9 +270,9 @@ test("a reply is only for a Claude Code agent at a prompt Escape was seen to tur
 /**
  * A Claude Code whose queue is `waiting`: Up fills its box with it, and Ctrl+U empties the box a line at a time. Its transcript
  * says so once it was read `transcriptLate` times, and never names those `unwritten`. The server goes away once it has pressed
- * the key `breaksAt`.
+ * the key `breaksAt`, and every other read finds no box while it `isRedrawing`.
  */
-function queueing(waiting, { record, box = "", taken = false, unsent = [], stuck = false, typing = false, late = 0, transcriptLate = 0, unreadable = false, breaksAt = null, typesAfterUp = false, unwritten = [], isUpLost = false } = {}) {
+function queueing(waiting, { record, box = "", taken = false, unsent = [], stuck = false, typing = false, late = 0, transcriptLate = 0, unreadable = false, breaksAt = null, typesAfterUp = false, unwritten = [], isUpLost = false, isRedrawing = false } = {}) {
   let typed = box;
   let readsUntilDrawn = 0;
   let readsUntilWritten = 0;
@@ -283,8 +283,11 @@ function queueing(waiting, { record, box = "", taken = false, unsent = [], stuck
   let after = before;
   const did = [];
   let isGone = false;
+  let hasBox = true;
   const call = async (method, params) => {
     if (isGone) throw Object.assign(new Error("Gone"), { kind: "disconnected" });
+    if (method === "terminal.read" && isRedrawing && did.length) hasBox = !hasBox;
+    if (method === "terminal.read" && !hasBox) return { text: "⏺ Working", complete: true };
     if (method === "terminal.get") return { argv: ["claude"], status: { state: "working" }, last_typed: { ms: isTyping ? NOW - 1_000 : 0 }, ...record };
     if (method === "terminal.read") return { text: `⏺ Working\n${EDGE}\n❯ ${readsUntilDrawn-- > 0 ? "" : typed}\n${EDGE}\n  auto mode on`, complete: true };
     did.push(method === "terminal.send" ? `send ${params.text}` : [...new Set(params.keys)].join(" "));
@@ -294,7 +297,7 @@ function queueing(waiting, { record, box = "", taken = false, unsent = [], stuck
       readsUntilWritten = transcriptLate;
       isTyping ||= typesAfterUp;
       const back = waiting.filter((content) => !/^<(task-notification|agent-message|cross-session-message)[ >]/.test(content));
-      typed = taken ? "an old prompt" : [...back, ...unwritten].join("\n").replace(/<pasted_content[^]*?<\/pasted_content[^>]*>/g, "[Pasted text #1 +1 lines]");
+      typed = taken ? "an old prompt" : [...back, ...unwritten].join("\n").replace(/<pasted_content[^]*?<\/pasted_content[^>]*>/g, "[Pasted text #1]");
       after = { ...before, waiting: before.waiting.filter(({ content }) => !taken && !back.includes(content)), takenBack: [...before.takenBack, ...(taken ? [] : back.map((content) => ({ content, timestamp: "2" })))] };
     }
     if (params.keys?.[0] === "ctrl+u") {
@@ -422,6 +425,12 @@ test("a message the transcript does not name yet stays in the box at the Mac", a
   assert.equal(text, "one\n\ntwo\n");
   assert.match(said, /so may a newer one/);
   assert.deepEqual(agent.did, ["up"]);
+});
+
+test("a box that is drawn again while it is read is still emptied", async (t) => {
+  const agent = queueing(["one", "two"], { transcriptLate: Infinity, isRedrawing: true });
+  assert.match((await sped(t, () => agent.take("q0"))).said, /may already have/);
+  assert.deepEqual(agent.did, ["up", "ctrl+u"]);
 });
 
 test("messages that stay in the box at the Mac come to the phone too", async (t) => {
