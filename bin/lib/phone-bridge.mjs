@@ -8,6 +8,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { readOptions, serverSocket } from "../../bridge/options.mjs";
 import { appleKey } from "../../bridge/push/apple-app.mjs";
+import { alertKey } from "../../bridge/push/start-alerts.mjs";
 import { askTailscale, readTailnet } from "../../bridge/tailnet.mjs";
 import { hasPhoneOpened } from "../../bridge/usage-log.mjs";
 
@@ -37,9 +38,7 @@ run(options);
 
 async function check(args) {
   const given = readOptions(args);
-  const isNamed = args.some((argument) => /^--(session|socket)(=|$)/.test(argument));
-  const session = isNamed ? given.session : await sessionHere();
-  const socket = isNamed ? given.socket : serverSocket(session);
+  const { session, socket } = await serverFor(given, (name) => args.some((word) => word === name || word.startsWith(`${name}=`)));
   if (!(await answers({ path: socket }))) throw new Error(`No ZenTerm answers at ${socket}. Open it, or leave out --session and --socket.`);
   await readTailnet();
   const port = Number(given.port);
@@ -48,20 +47,20 @@ async function check(args) {
   }
   const { stdout } = await askTailscale("serve", "status", "--json");
   refuseOtherForward(JSON.parse(stdout) ?? {});
-  const team = given["apple-team"] ?? (await teamInXcode());
-  const hasAlerts = team && (await appleKey(given.state));
-  return { ...given, session, socket, tailnet: true, "apple-team": hasAlerts ? team : undefined };
+  return { ...given, session, socket, tailnet: true, "apple-team": await alertTeam(given) };
 }
 
-// A server keeps running after its app quits, so two can answer, and the pane this runs in tells which one is meant.
-async function sessionHere() {
-  const paneSession = process.env.HC_SESSION || "app";
-  if (process.env.HC_TERMINAL_SOCKET === serverSocket(paneSession)) return paneSession;
+// A server keeps running after its app quits, so two can answer, and the ZenTerm pane this runs in tells which is meant.
+async function serverFor(given, isNamed) {
+  const { ZEN_PANE: pane, HC_TERMINAL_SOCKET: paneSocket, HC_SESSION: paneSession } = process.env;
+  if (isNamed("--session")) return given;
+  if (isNamed("--socket")) return { session: paneSession || "app", socket: given.socket };
+  if (pane && paneSocket) return { session: paneSession || "app", socket: paneSocket };
   const answering = [];
   for (const session of SESSIONS) if (await answers({ path: serverSocket(session) })) answering.push(session);
   if (answering.length === 0) throw new Error("ZenTerm is not running. Open it.");
   if (answering.length > 1) throw new Error("ZenTerm and ZenTerm Dev both run here. Name one: --session app, or --session dev-app.");
-  return answering[0];
+  return { session: answering[0], socket: serverSocket(answering[0]) };
 }
 
 function answers(where) {
@@ -87,7 +86,13 @@ function refuseOtherForward({ Foreground: foreground, ...background }) {
   throw new Error(`Another Tailscale forward sends this computer's HTTPS address to ${target}. ${step}`);
 }
 
-async function teamInXcode() {
+// A team in Xcode's file is there to build the app, so without a push key it asks for no alerts. One given here does.
+async function alertTeam({ "apple-team": team, state }) {
+  if (team !== undefined) {
+    await alertKey(state);
+    return team;
+  }
+  if (!(await appleKey(state))) return undefined;
   const text = await readFile(inRepo("apps/ios/Config/Local.xcconfig"), "utf8").catch(() => "");
   return /^[ \t]*DEVELOPMENT_TEAM[ \t]*=[ \t]*(\w+)/m.exec(text)?.[1];
 }

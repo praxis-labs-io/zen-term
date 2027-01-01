@@ -42,6 +42,18 @@ console.log('forward', process.pid, 'to', process.argv[2]);
 setInterval(() => {}, 1000);
 `;
 
+// It stays between the script and the program it starts, as the command of some installs of the Tailscale app does.
+const tailscaleIn = (dir) => `#!/bin/sh
+case "$*" in
+'status --json') [ -z "$DOWN" ] || { echo 'failed to connect to local Tailscale service' >&2; exit 1; }
+  cat '${dir}/status.json' ;;
+'serve status --json') cat '${dir}/forwards.json' ;;
+'serve '*) [ -z "$REFUSE" ] || { echo 'error: Access denied: serve config denied' >&2; exit 1; }
+  echo 'serve asked'; node '${dir}/forward.mjs' "$2"; exit $? ;;
+*) echo "unexpected: $*" >&2; exit 1 ;;
+esac
+`;
+
 function write(file, text, mode = 0o600) {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
@@ -77,16 +89,7 @@ async function clone(t, { node = true, tailscale = true, status = CONNECTED, for
   write(join(dir, 'status.json'), JSON.stringify(status));
   write(join(dir, 'forwards.json'), JSON.stringify(forwards));
   tools(stubs, ['bash', 'cat', 'dirname', ...(node ? ['node'] : [])]);
-  // A wrapper that stays between the script and the program, as some installs of the Tailscale app have.
-  if (tailscale) write(join(stubs, 'tailscale'), `#!/bin/sh
-case "$*" in
-'status --json') cat '${dir}/status.json' ;;
-'serve status --json') cat '${dir}/forwards.json' ;;
-'serve '*) [ -z "$REFUSE" ] || { echo 'error: Access denied: serve config denied' >&2; exit 1; }
-  echo 'serve asked'; node '${dir}/forward.mjs' "$2"; exit $? ;;
-*) echo "unexpected: $*" >&2; exit 1 ;;
-esac
-`, 0o755);
+  if (tailscale) write(join(stubs, 'tailscale'), tailscaleIn(dir), 0o755);
   for (const session of zenterm) {
     const socket = join(dir, 'run/zenterm-server', `${session === 'app' ? 'default' : session}.sock`);
     mkdirSync(dirname(socket), { recursive: true });
@@ -101,6 +104,7 @@ esac
   return { dir, port, env, state, socket: (name) => join(dir, 'run/zenterm-server', `${name}.sock`) };
 }
 
+// Its `ended` waits for the output to close, which takes the end of every program that holds it, not only the script's.
 function start(t, { dir, port, env }, { args = [], more = {} } = {}) {
   const script = spawn(join(dir, 'bin/phone-bridge'), ['--port', String(port), ...args], {
     env: { ...env, ...more }, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
@@ -118,7 +122,6 @@ function start(t, { dir, port, env }, { args = [], more = {} } = {}) {
     script.kill('SIGKILL');
     pids().filter(isAlive).forEach((pid) => process.kill(pid, 'SIGKILL'));
   });
-  // Its output closes once every program that holds it is gone, not only the script.
   const ended = once(script, 'close').then(([code, signal]) => ({ code, signal, text }));
   return {
     script, ended, pids,
@@ -269,15 +272,29 @@ async function startedWith(t, co, options) {
 
 test('of two ZenTerms it takes the one whose pane it runs in, and the one that is named before that', LIMIT, async (t) => {
   const co = await clone(t, { zenterm: ['app', 'dev-app'] });
-  const more = { HC_SESSION: 'dev-app', HC_TERMINAL_SOCKET: co.socket('dev-app') };
+  const more = { ZEN_PANE: '7', HC_SESSION: 'dev-app', HC_TERMINAL_SOCKET: co.socket('dev-app') };
   assert.ok((await startedWith(t, co, { more })).args.includes('--session=dev-app'));
   const { args } = await startedWith(t, co, { more, args: ['--session', 'app'] });
   assert.ok(args.includes('--session=app') && args.includes(`--socket=${co.socket('default')}`), args.join(' '));
 });
 
+test('a server at a path of its own is taken from its pane, and from --socket, as the installed ZenTerm', LIMIT, async (t) => {
+  const co = await clone(t, { zenterm: ['mine'] });
+  const taken = [`--session=app`, `--socket=${co.socket('mine')}`];
+  const inPane = await startedWith(t, co, { more: { ZEN_PANE: '7', HC_TERMINAL_SOCKET: co.socket('mine') } });
+  const named = await startedWith(t, co, { args: ['--socket', co.socket('mine')] });
+  for (const { args } of [inPane, named]) assert.deepEqual(args.filter((word) => /^--(session|socket)=/.test(word)).sort(), taken);
+  assert.match(await refused(t, co, { args: ['--socket', co.socket('none')] }), /No ZenTerm answers at .*none\.sock/);
+});
+
 test('the one ZenTerm that answers is taken, and the phone may always reach the bridge', LIMIT, async (t) => {
   const { args } = await startedWith(t, await clone(t, { zenterm: ['dev-app'] }));
   assert.ok(args.includes('--session=dev-app') && args.includes('--tailnet'), args.join(' '));
+});
+
+test('when Tailscale does not answer, its own words are shown with the way to start it', LIMIT, async (t) => {
+  const text = await refused(t, await clone(t), { more: { DOWN: '1' } });
+  assert.match(text, /did not answer: failed to connect to local Tailscale service\n.*start it: /);
 });
 
 test('the team comes from Xcode, and alerts need a push key too', LIMIT, async (t) => {
@@ -286,6 +303,7 @@ test('the team comes from Xcode, and alerts need a push key too', LIMIT, async (
   const xcode = join(co.dir, 'apps/ios/Config/Local.xcconfig');
   write(xcode, `// Mine\nDEVELOPMENT_TEAM = ${TEAM} // for a phone\n`);
   assert.deepEqual(team(await startedWith(t, co)), []);
+  assert.match(await refused(t, co, { args: ['--apple-team', 'OTHER12345'] }), /holds no push key\. Move the AuthKey_<id>\.p8/);
   write(join(co.state, 'AuthKey_ABCDE12345.p8'), PUSH_KEY);
   assert.deepEqual(team(await startedWith(t, co)), [`--apple-team=${TEAM}`]);
   assert.deepEqual(team(await startedWith(t, co, { args: ['--apple-team', 'OTHER12345'] })), ['--apple-team=OTHER12345']);
