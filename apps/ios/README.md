@@ -37,10 +37,10 @@ starts without a code, so delete the app from the simulator first.
 ```sh
 TEST_RUNNER_COMPANION_CODE='{"address":"http://localhost:4184","token":"x"}' \
   xcodebuild test -scheme Companion -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath .build \
-  -skip-testing:CompanionUITests/AlertTests
+  -skip-testing:CompanionUITests/AlertTests -skip-testing:CompanionUITests/HiddenAlertTests
 ```
 
-iOS asks about alerts once for each install. Run `AlertTests` by itself after
+iOS asks about alerts once for each install. Run `AlertTests` and `HiddenAlertTests` each by itself after
 `xcrun simctl uninstall booted com.drucial.ZenTerm.companion`. With more than one simulator booted, give its ID in place of
 `booted`, and to the made-up bridge as `SIMULATOR=<id>`.
 

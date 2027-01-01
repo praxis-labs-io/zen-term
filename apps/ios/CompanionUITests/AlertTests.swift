@@ -5,29 +5,6 @@ import XCTest
 final class AlertTests: CompanionTestCase {
     private let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
-    /// Runs first, and leaves alerts on for the others.
-    func testAlertsThatAreOffSaySoUntilTheyAreTurnedOnInSettings() throws {
-        try connect()
-        let offer = app.buttons["Allow Alerts"]
-        XCTAssertTrue(offer.waitForExistence(timeout: 10), "The app was not deleted before this run")
-        offer.tap()
-        let refuse = phone.alerts.buttons["Don’t Allow"]
-        XCTAssertTrue(refuse.waitForExistence(timeout: 5))
-        refuse.tap()
-        let news = app.staticTexts["This phone's settings keep ZenTerm's alerts from showing when they come."]
-        XCTAssertTrue(news.waitForExistence(timeout: 5))
-        let toSettings = app.buttons["Open Settings"]
-        for _ in 0..<4 where !toSettings.isHittable { app.swipeUp() }
-        keep("alerts are off")
-        toSettings.tap()
-        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
-        let isAllowed = settings.switches["Allow Notifications"].firstMatch
-        XCTAssertTrue(isAllowed.waitForExistence(timeout: 10))
-        isAllowed.switches.firstMatch.tap()
-        app.activate()
-        XCTAssertTrue(news.waitForNonExistence(timeout: 5), "It looks again when it comes back to the screen")
-    }
-
     func testATappedAlertOpensItsAgent() throws {
         try allowAlerts()
         XCUIDevice.shared.press(.home)
@@ -51,6 +28,29 @@ final class AlertTests: CompanionTestCase {
         XCTAssertTrue(question.waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Onboarding"].exists)
         keep("over another agent")
+    }
+
+    func testThePhoneRegistersEachTimeTheAppComesBack() async throws {
+        try allowAlerts()
+        try await registers(after: 0)
+        let before = try await registrations()
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 15))
+        app.activate()
+        try await registers(after: before)
+    }
+
+    private func registers(after count: Int) async throws {
+        for _ in 0..<20 {
+            if try await registrations() > count { return }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        XCTFail("It did not register again")
+    }
+
+    private func registrations() async throws -> Int {
+        let (data, _) = try await URLSession.shared.data(from: anotherProgram().appending(path: "registrations"))
+        return try JSONDecoder().decode(Int.self, from: data)
     }
 
     private var question: XCUIElement { app.staticTexts["Which color: red or blue?"].firstMatch }

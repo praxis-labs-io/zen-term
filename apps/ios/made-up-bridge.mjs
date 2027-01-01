@@ -284,6 +284,7 @@ const oldProof = proof({ host: `localhost:${port}`, "zenterm-challenge": newRun(
 const heard = [];
 function stranger(request, response) {
   if (request.url === "/heard") return response.end(JSON.stringify(heard));
+  if (request.url === "/registrations") return response.end(`${registrations}`);
   heard.push({ url: request.url, headers: request.headers });
   const [status, headers] = [[401], [200], [200, oldProof]][heard.length % 3];
   response.writeHead(status, headers);
@@ -309,8 +310,10 @@ function loseTheMac() {
 const ALERT_MS = 10_000;
 // The simulator takes an alert from this Mac, so none goes through Apple. `SIMULATOR` names one when several are booted.
 const { SIMULATOR: simulator = "booted" } = process.env;
+let registrations = 0;
 const alerts = {
   async allow({ device }) {
+    registrations += 1;
     console.log("alerts allowed on a phone with a name of", device.length, "characters");
     const message = appMessage({ title: "Pick a color", subtitle: "Needs You · Zen Term", body: "Question: Which color: red or blue?", agent: alertID("x", "t10") });
     setTimeout(() => execFile("xcrun", ["simctl", "push", simulator, "com.drucial.ZenTerm.companion", "-"], (error) => console.log(error?.message ?? "alert sent")).stdin.end(message), ALERT_MS);
