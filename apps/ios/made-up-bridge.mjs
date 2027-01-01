@@ -169,7 +169,7 @@ const work = (address, shown) => {
   change(address, "status", { status: { app: "claude-code", state: "working" } });
 };
 function takeBack(address) {
-  const back = queueIn(transcripts[address] ?? []).waiting.map(({ content }) => content);
+  const back = waitingAt(address);
   tell(address, ...back.map((content) => ({ type: "queue-operation", operation: "popAll", content, timestamp: `${Date.now()}` })));
   screens[address] = screens[address].replace(/❯ \n/, `❯ ${back.join("\n  ")}\n`);
 }
@@ -215,14 +215,17 @@ function answer(address, key) {
   screens[address] = box("⏺ Answered");
   work(address, "⏺ Going on");
 }
-// One with a picture stays in the queue. Its upload takes as long as the Mac is busy, so no clock here can be right for it.
+// One with a picture stays in the queue until the next message. Its upload takes as long as the Mac is busy, so no clock here
+// can be right for it.
 const hasPicture = (text) => text.startsWith("[Image #");
+const waitingAt = (address) => queueIn(transcripts[address] ?? []).waiting.map(({ content }) => content);
+const taken = (text) => [{ type: "queue-operation", operation: "remove", content: text }, mine(text)];
 function takeIn(address, text) {
-  tell(address, { type: "queue-operation", operation: "enqueue", content: text, timestamp: `${Date.now()}` });
+  tell(address, ...waitingAt(address).filter(hasPicture).flatMap(taken), { type: "queue-operation", operation: "enqueue", content: text, timestamp: `${Date.now()}` });
   if (hasPicture(text)) return;
   setTimeout(() => {
-    if (!queueIn(transcripts[address] ?? []).waiting.some(({ content }) => content === text)) return;
-    tell(address, { type: "queue-operation", operation: "remove", content: text }, mine(text));
+    if (!waitingAt(address).includes(text)) return;
+    tell(address, ...taken(text));
     work(address, `❯ ${text}`);
     if (text.startsWith("Ask me")) ask(address);
   }, 4_000);
