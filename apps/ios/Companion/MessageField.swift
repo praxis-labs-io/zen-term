@@ -18,11 +18,6 @@ struct MessageField: View {
     /// Whether the round button just changed what it does, when a second tap is still meant for what it did.
     @State private var hasJustTurned = false
 
-    private enum Job: Equatable {
-        case send, stop
-        case fill(String)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !terminal.draft.pictures.isEmpty || !terminal.draft.awaited.isEmpty {
@@ -66,18 +61,14 @@ struct MessageField: View {
 
     private var isOpen: Bool { isTyping || !terminal.draft.text.isEmpty }
 
-    private var job: Job {
-        guard terminal.draft.isBlank else { return .send }
-        if let suggestion = terminal.suggestion(for: row) { return dictation.state == .off ? .fill(suggestion) : .send }
-        return row.actions.stop && !terminal.isAsking(row) ? .stop : .send
-    }
+    private var job: OpenTerminal.Job { terminal.job(for: row, isDictating: dictation.state != .off) }
 
     private var end: some View {
         Button(name, systemImage: symbol, action: act)
             .buttonStyle(RoundButton(isMain: job == .send))
             .disabled(
                 isAway || hasJustTurned || !terminal.canAct(on: row)
-                    || (job == .send && (terminal.draft.isBlank || !terminal.draft.awaited.isEmpty)))
+                    || (job == .send && (terminal.draft.isEmpty || !terminal.draft.awaited.isEmpty)))
     }
 
     private var microphone: some View {

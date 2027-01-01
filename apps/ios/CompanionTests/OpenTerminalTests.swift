@@ -11,12 +11,12 @@ import UIKit
         StandIn.Response(status: 409, body: Data(#"{"message":"This agent has ended."}"#.utf8))
     }
 
-    private func row(text: String? = "message", note: String = "") throws -> Row {
+    private func row(text: String? = "message", note: String = "", stops: Bool = false) throws -> Row {
         let text = text.map { "\"\($0)\"" } ?? "null"
         let row = """
             {"address":"t1","kind":"agent","name":"Docs","icon":{"mark":"claude"},"machineName":"air","word":"Working",
             "note":"\(note)","latest":"","offline":false,"endWarning":"","refusal":"",
-            "actions":{"key":false,"text":\(text),"picture":true,"stop":false,"end":true}}
+            "actions":{"key":false,"text":\(text),"picture":true,"stop":\(stops),"end":true}}
             """
         return try JSONDecoder().decode(Row.self, from: Data(row.utf8))
     }
@@ -105,6 +105,33 @@ import UIKit
         photos.yield()
         await adding.value
         #expect(terminal.draft.pictures.map(\.preview) == [slow.preview, quick.preview])
+    }
+
+    @Test func aPictureOfALaterPickStaysBehindOneThatIsSlow() async throws {
+        let (fetched, photos) = AsyncStream<Void>.makeStream()
+        let (slow, quick) = (try #require(await picture()), try #require(await picture()))
+        let adding = Task {
+            await terminal.add([
+                {
+                    for await _ in fetched { break }
+                    return slow
+                }
+            ])
+        }
+        try await until { !terminal.draft.awaited.isEmpty }
+        await terminal.add([{ quick }])
+        photos.yield()
+        await adding.value
+        #expect(terminal.draft.pictures.map(\.preview) == [slow.preview, quick.preview])
+    }
+
+    @Test func stopKeepsItsPlaceWhileAPictureIsOnItsWay() throws {
+        let working = try row(stops: true)
+        #expect(terminal.job(for: working, isDictating: false) == .stop)
+        terminal.draft.expect([UUID()])
+        #expect(terminal.job(for: working, isDictating: false) == .stop)
+        terminal.draft.text = "Look"
+        #expect(terminal.job(for: working, isDictating: false) == .send)
     }
 
     @Test func aReplyGoesAtTheFirstSendOnceItsPromptWasSeenAndNotToOneThatCameSince() async throws {

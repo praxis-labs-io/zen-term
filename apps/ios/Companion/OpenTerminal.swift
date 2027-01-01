@@ -32,6 +32,12 @@ final class OpenTerminal {
     private var fading: Task<Void, Never>?
     private var askedWhenTypingBegan: String?
 
+    /// What the round button at the end of the message field does.
+    enum Job: Equatable {
+        case send, stop
+        case fill(String)
+    }
+
     private static let unsure = "No answer came back, so this may have arrived. Check the screen before you try again."
 
     init(address: String) {
@@ -47,6 +53,13 @@ final class OpenTerminal {
 
     /// What the agent suggests to send, when it takes a message.
     func suggestion(for row: Row) -> String? { row.actions.text == "message" ? screen?.suggestion : nil }
+
+    /// Stop keeps its place while a picture is on its way, which can take long.
+    func job(for row: Row, isDictating: Bool) -> Job {
+        guard draft.isEmpty else { return .send }
+        if let suggestion = suggestion(for: row) { return isDictating ? .send : .fill(suggestion) }
+        return row.actions.stop && !isAsking(row) ? .stop : .send
+    }
 
     func isAsking(_ row: Row) -> Bool {
         row.actions.key && !isPastPrompt && (screen?.prompt != nil || lookedFor == asked(row))
@@ -127,14 +140,14 @@ final class OpenTerminal {
     func add(_ picks: [() async -> Picture?]) async {
         pictureRefusal = ""
         let places = picks.map { _ in UUID() }
-        draft.awaited += places
+        draft.expect(places)
         let arrivals = zip(places, picks).map { place, fetch in
-            Task { put(await fetch(), at: place, among: places) }
+            Task { put(await fetch(), at: place) }
         }
         for arrival in arrivals { await arrival.value }
     }
 
-    private func put(_ picture: Picture?, at place: UUID, among places: [UUID]) {
+    private func put(_ picture: Picture?, at place: UUID) {
         guard let index = draft.awaited.firstIndex(of: place) else { return }
         draft.awaited.remove(at: index)
         guard var picture else {
@@ -142,9 +155,7 @@ final class OpenTerminal {
             return
         }
         picture.id = place
-        let later = places.drop { $0 != place }
-        let next = draft.pictures.firstIndex { later.contains($0.id) }
-        draft.pictures.insert(picture, at: next ?? draft.pictures.endIndex)
+        draft.add(picture)
     }
 
     enum MacDraftEnd: String {

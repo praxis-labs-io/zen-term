@@ -65,12 +65,14 @@ final class Companion {
     }
 
     /// Keeps the news of a message that came back out of sight. One to a bridge that was let go has no screen to come back to,
-    /// so the news holds its text.
+    /// so the news holds its text and counts its pictures.
     func cameBack(to terminal: OpenTerminal, named name: String, because why: String) {
         let isKept = terminals[terminal.address] === terminal
         guard !isKept || terminal.address != open.last else { return }
-        let words = isKept || terminal.draft.text.isEmpty ? why : "\(why)\n\n\(terminal.draft.text)"
-        let message = ReturnedMessage(address: isKept ? terminal.address : nil, name: name, why: words)
+        let pictures = terminal.draft.pictures.count
+        let counted = pictures == 0 ? "" : "It had \(pictures == 1 ? "a picture" : "\(pictures) pictures")."
+        let words = [why, terminal.draft.text, counted].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let message = ReturnedMessage(address: isKept ? terminal.address : nil, name: name, why: isKept ? why : words)
         if !returned.contains(message) { returned.append(message) }
     }
 

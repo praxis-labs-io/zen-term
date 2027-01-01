@@ -24,7 +24,8 @@ final class Alerts: NSObject {
     /// can change the phone's settings meanwhile.
     func check(_ bridge: Bridge) async {
         self.bridge = bridge
-        guard let isOn = try? await bridge.sendsAppAlerts(), isOn else {
+        guard let isOn = try? await bridge.sendsAppAlerts() else { return }
+        guard isOn else {
             isOffered = false
             isHidden = false
             return

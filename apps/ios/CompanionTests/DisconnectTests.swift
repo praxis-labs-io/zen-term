@@ -2,6 +2,7 @@ import Foundation
 import Security
 import Synchronization
 import Testing
+import UIKit
 
 @testable import Companion
 
@@ -69,15 +70,34 @@ import Testing
         mac.finish()
     }
 
+    @Test func whatAlertsSayStaysWhileTheMacDoesNotAnswer() async throws {
+        let isAway = Mutex(false)
+        let made = try await MadeUpBridge { _ in
+            .init(body: Data(#"{"app":true}"#.utf8), hangsUp: isAway.withLock { $0 })
+        }
+        let alerts = Alerts()
+        await alerts.check(made.bridge)
+        let (isOffered, isHidden) = (alerts.isOffered, alerts.isHidden)
+        #expect(isOffered || isHidden, "Delete the app first. Its alerts are on, so it has nothing to say")
+        isAway.withLock { $0 = true }
+        await alerts.check(made.bridge)
+        #expect((alerts.isOffered, alerts.isHidden) == (isOffered, isHidden))
+    }
+
     @Test func aMessageToAMacThatWasLetGoComesBackInItsNews() async throws {
         let made = try await MadeUpBridge()
         let companion = Companion()
         companion.connect(with: try code(of: made.bridge))
         let terminal = companion.terminal("t1")
         terminal.draft.text = "Use blue"
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { _ in }
+        terminal.draft.pictures = [try #require(await Picture(from: image.pngData() ?? Data()))]
         companion.disconnect(from: Alerts())
         companion.cameBack(to: terminal, named: "Docs", because: "No answer came back.")
-        #expect(companion.returned == [.init(address: nil, name: "Docs", why: "No answer came back.\n\nUse blue")])
+        #expect(
+            companion.returned == [
+                .init(address: nil, name: "Docs", why: "No answer came back.\n\nUse blue\n\nIt had a picture.")
+            ])
     }
 
     private func code(of bridge: Bridge) throws -> String {
