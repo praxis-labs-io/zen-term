@@ -1,0 +1,6 @@
+.build/
+Config/Local.xcconfig
+Companion/Assets.xcassets/
+xcuserdata/
+project.xcworkspace/
+!Companion.xcodeproj/

@@ -5,9 +5,10 @@ libghostty (the sole backend, embedded as `GhosttyKit`).
 
 ## The docs
 
-**Every doc lives in `docs/`.** No other top-level folder holds docs, and only `README.md`,
-`SECURITY.md` and this file sit at the root. Where a doc sits says what it is and how long it
-stays true:
+**Every doc lives in `docs/`,** except the READMEs of `apps/ios`, the iPhone app, and `bridge/`, which
+phone apps connect to. Each says how to run it and see a change. No other top-level folder holds
+docs, and only `README.md`, `SECURITY.md` and this file sit at the root. Where a doc sits says what
+it is and how long it stays true:
 
 | Folder                 | Holds                                                    | Kept true by                              |
 | ---------------------- | -------------------------------------------------------- | ----------------------------------------- |
@@ -356,11 +357,13 @@ to main.
 - **Local checks:** Run `bin/lint` and the suites the change covers. CI runs the
   rest. Agents never run `bin/check`; it is for Drew and `bin/release`.
 - **Required checks:** `Unit Tests`, `Integration Tests`, `Lint`, `Linux zen`,
-  `Linux app` and `zenterm-core (Linux)`. Docs and skills alone use Ubuntu skip
-  steps for the macOS tests and skip `Linux zen` and `zenterm-core (Linux)`.
-  `Linux app` is skipped when a change touches no Linux input, and a skipped check
-  counts as passed. Changes under `docs/config/` run the macOS builds and tests
-  because `ReferenceConfigTests` reads those files.
+  `Linux app` and `zenterm-core (Linux)`. Docs, skills, `apps/ios` and
+  `bridge/` alone use Ubuntu skip steps for the macOS tests and skip `Linux zen` and
+  `zenterm-core (Linux)`. `Linux app` is skipped when a change touches no Linux input,
+  and a skipped check counts as passed. Changes under `docs/config/` run the macOS builds and tests
+  because `ReferenceConfigTests` reads those files. `Bridge` and `iPhone app` run when a
+  change touches `bridge/`, `apps/ios` or a file of the Mac app's they read, and are not
+  required.
 - **Wait for CI:** Use `bin/wait-ci` from the branch's worktree instead of
   `gh pr checks --watch`. It waits for the PR head to match `HEAD`, then for the
   required checks. Exit 2 means a merge conflict.

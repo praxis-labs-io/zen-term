@@ -25,7 +25,7 @@ env:
   SWIFT_TESTING_XCTEST_INTEROP_MODE: complete
 
 jobs:
-  # Classifies whether a PR touches anything outside docs and skills.
+  # Classifies whether a PR touches anything outside docs, skills, the iPhone app and its bridge.
   # docs/config/* still runs macOS tests because ReferenceConfigTests reads it.
   changes:
     name: Detect Changes
@@ -34,6 +34,8 @@ jobs:
     outputs:
       code: ${{ steps.check.outputs.code }}
       linux_app: ${{ steps.check.outputs.linux_app }}
+      bridge: ${{ steps.check.outputs.bridge }}
+      ios_app: ${{ steps.check.outputs.ios_app }}
     steps:
       - uses: actions/checkout@v4
         if: github.event_name == 'pull_request'
@@ -67,11 +69,23 @@ jobs:
           else
             echo 'linux_app=false' >> "$GITHUB_OUTPUT"
           fi
+          # The bridge holds a copy of ZenTerm's program icons, and the app takes its icons from ZenTerm's.
+          if grep -Eq '^(bridge/|Sources/ZenTerm/UI/ProcessIcon\.swift$|Sources/ZenTerm/Resources/.*\.svg$|\.github/workflows/ci\.yml$)' <<<"$files"; then
+            echo 'bridge=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'bridge=false' >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Eq '^(apps/ios/|bridge/|icon/zen-term-avatar-1024\.png$|Sources/ZenTerm/Resources/.*\.svg$|\.github/workflows/ci\.yml$)' <<<"$files"; then
+            echo 'ios_app=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'ios_app=false' >> "$GITHUB_OUTPUT"
+          fi
           code=false
           while IFS= read -r file; do
             case "$file" in
               docs/config|docs/config/*) code=true; break ;;
               docs/*|.agents/*|README.md|AGENTS.md|CLAUDE.md|LICENSE) ;;
+              apps/ios/*|bridge/*) ;;
               *) code=true; break ;;
             esac
           done <<<"$files"
@@ -83,15 +97,15 @@ jobs:
     needs: changes
     # Skip draft PRs; fail closed and run on xcode-27 if Detect Changes fails so required checks never skip on failure.
     if: &mac-tests-condition always() && !cancelled() && needs.changes.result != 'cancelled' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
-    # Docs-only PRs pass the required check on ubuntu-latest with zero macOS minutes.
+    # PRs with nothing for these tests pass the required check on ubuntu-latest with zero macOS minutes.
     runs-on: &mac-tests-runner ${{ (needs.changes.result == 'success' && needs.changes.outputs.code == 'false') && 'ubuntu-latest' || 'xcode-27' }}
     env:
       TEST_LABEL: Unit Tests
     steps:
       - &skip-mac-tests
-        name: Skip macOS tests (docs-only PR)
+        name: Skip macOS tests (nothing they cover changed)
         if: needs.changes.result == 'success' && needs.changes.outputs.code == 'false'
-        run: echo "Only docs, specs, or skills changed; skipping macOS tests."
+        run: echo "Only docs, skills, the iPhone app or its bridge changed; skipping macOS tests."
 
       - &start-test-timer
         name: Start job timer
@@ -551,6 +565,33 @@ jobs:
       - run: bin/build-linux-ghostty
       - run: cargo test --locked --manifest-path linux/Cargo.toml
       - run: cargo build --locked --manifest-path linux/Cargo.toml
+
+  bridge:
+    name: Bridge
+    needs: changes
+    if: needs.changes.outputs.bridge != 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+        working-directory: bridge
+
+  ios-app:
+    name: iPhone app
+    needs: changes
+    if: needs.changes.outputs.ios_app != 'false'
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - run: node apps/ios/make-assets.mjs
+      # The simulator takes a build nobody signed, so this needs no team.
+      - name: Build the app and its UI tests
+        run: >-
+          xcodebuild build-for-testing -project apps/ios/Companion.xcodeproj -scheme Companion
+          -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios CODE_SIGNING_ALLOWED=NO
 
   zenterm-core-linux:
     name: zenterm-core (Linux)

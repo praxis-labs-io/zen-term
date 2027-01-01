@@ -1,0 +1,245 @@
+import SwiftUI
+
+/// The terminal on screen: what it shows, and at most one action on it at a time.
+@MainActor @Observable
+final class OpenTerminal {
+    let address: String
+    private(set) var screen: TerminalScreen?
+    private(set) var conversation: Conversation?
+    /// What came of the last action, or why it was refused.
+    private(set) var said = ""
+    /// Whether `said` is news for a moment, which the conversation tells too.
+    private(set) var isBrief = false
+    private(set) var outgoing: OutgoingMessage?
+    /// The control whose action is under way.
+    private(set) var running: String?
+    /// Whether the screen has been in view long enough for a tap to be meant for it.
+    private(set) var isSettled = false
+    /// Whether a prompt just left the screen. The list still names it for a moment.
+    private var isPastPrompt = false
+    /// What the list said the agent asks when its screen was last read for it. The list knows first.
+    private var lookedFor: String?
+    private(set) var draft = Draft()
+    /// The size this phone lends the program while it shows it.
+    private(set) var fit: GridSize?
+    /// A draft someone left in the agent's message box at the Mac.
+    private(set) var macDraft: String?
+    private var fetched: [String: Picture] = [:]
+
+    private var settling: Task<Void, Never>?
+    private var fading: Task<Void, Never>?
+    private var askedWhenTypingBegan: String?
+
+    private static let unsure = "No answer came back, so this may have arrived. Check the screen before you try again."
+
+    init(address: String) {
+        self.address = address
+    }
+
+    var canAnswer: Bool { running == nil && isSettled }
+
+    func isAsking(_ row: Row) -> Bool {
+        row.actions.key && !isPastPrompt && (screen?.prompt != nil || lookedFor == asked(row))
+    }
+
+    /// A row that waits takes text and Stop as answers. Any other takes them whatever its screen shows.
+    func canAct(on row: Row) -> Bool { row.actions.key ? canAnswer : running == nil }
+
+    func follow(_ bridge: Bridge) async {
+        while !Task.isCancelled {
+            await read(bridge)
+            try? await Task.sleep(for: .seconds(2))
+        }
+        if fit != nil { Task { _ = try? await bridge.read(address, seen: nil, fit: nil) } }
+    }
+
+    /// Has the program draw for `size`, or for its pane on the Mac again.
+    func fit(to size: GridSize?, on bridge: Bridge) async {
+        fit = size
+        said = ""
+        await read(bridge)
+    }
+
+    /// Reads what an agent asks as soon as the list says it does. Its prompt can take a moment to be drawn.
+    func look(at row: Row, on bridge: Bridge) async {
+        for _ in 0..<5 {
+            await read(bridge)
+            guard row.actions.key, screen?.prompt == nil, !Task.isCancelled else { break }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        if !Task.isCancelled { lookedFor = asked(row) }
+    }
+
+    func beganTyping(at row: Row) {
+        askedWhenTypingBegan = asked(row)
+    }
+
+    func press(_ key: String, _ label: String, on bridge: Bridge) async {
+        guard canAnswer, let mark = screen?.mark else { return }
+        await run(TerminalAction(terminal: address, action: "key", key: key, mark: mark), by: key, on: bridge) {
+            if await !self.screenMovesOn(from: mark, bridge) {
+                self.said = "\(label) was pressed. The screen has not changed."
+            }
+        }
+    }
+
+    /// Sends the draft and empties it, so the next one can be typed meanwhile. A message that may not have arrived goes back
+    /// in front of it. A prompt that came during typing is shown first, since a reply would turn that prompt down.
+    func send(to row: Row, on bridge: Bridge) async {
+        guard canAct(on: row), let action = row.actions.text else { return }
+        if action == "reply", asked(row) != askedWhenTypingBegan {
+            askedWhenTypingBegan = asked(row)
+            said = "This agent asked something while you typed. Read it, then send again."
+            return
+        }
+        let message = draft
+        draft = Draft()
+        outgoing = OutgoingMessage(message, after: conversation?.items ?? [])
+        let mark = screen?.mark
+        let request = TerminalAction(terminal: address, action: action, text: message.text, mark: mark)
+        let answer = await run(request, with: message.pictures, by: "send", saying: "Sending…", on: bridge) {
+            self.outgoing?.news = self.said
+            if action == "reply", let mark { _ = await self.screenMovesOn(from: mark, bridge) }
+        }
+        outgoing?.isSent = true
+        if answer == nil {
+            outgoing = nil
+            let back = Draft(message.text)
+            back.pictures = message.pictures
+            back.takeOn(draft)
+            draft = back
+        }
+    }
+
+    enum MacDraftEnd: String {
+        case send = "send_typed"
+        case clear = "clear_typed"
+    }
+
+    func end(_ draft: String, by end: MacDraftEnd, on bridge: Bridge) async {
+        guard running == nil else { return }
+        let request = TerminalAction(terminal: address, action: end.rawValue, typed: draft)
+        await run(request, by: end.rawValue, on: bridge) {}
+        macDraft = nil
+    }
+
+    /// Takes a queued message back to be edited, in front of what was written since.
+    func takeBack(_ message: Conversation.Item, on bridge: Bridge) async {
+        guard running == nil else { return }
+        let request = TerminalAction(terminal: address, action: "take_back", id: message.id)
+        guard let text = await run(request, by: "take_back", on: bridge, landed: {})?.text else { return }
+        let back = Draft(text, opensKeyboard: true)
+        back.takeOn(draft)
+        draft = back
+    }
+
+    /// A picture of an earlier message. It is fetched once.
+    func picture(_ index: Int, of message: Conversation.Item, on bridge: Bridge) async -> Picture? {
+        let place = "\(message.id) \(index)"
+        if let picture = fetched[place] { return picture }
+        guard let data = try? await bridge.picture(index, of: message.id, in: address) else { return nil }
+        let picture = await Picture(from: data)
+        fetched[place] = picture
+        return picture
+    }
+
+    func stop(_ row: Row, on bridge: Bridge) async {
+        guard canAct(on: row) else { return }
+        await run(TerminalAction(terminal: address, action: "stop", mark: screen?.mark), by: "stop", on: bridge) {}
+    }
+
+    /// Holds every control until the action and `landed` are done, so a second tap cannot follow the first to the next prompt.
+    @discardableResult private func run(
+        _ action: TerminalAction, with pictures: [Picture] = [], by control: String, saying progress: String = "",
+        on bridge: Bridge,
+        landed: @MainActor () async -> Void
+    ) async -> ActionAnswer? {
+        fading?.cancel()
+        running = control
+        said = progress
+        isBrief = true
+        defer { running = nil }
+        var done: ActionAnswer?
+        do {
+            var action = action
+            if !pictures.isEmpty { action.pictures = try await sent(pictures, on: bridge) }
+            let answer = try await bridge.act(action)
+            done = answer
+            say(answer.said ?? "", isBrief: answer.isBrief ?? false)
+            await landed()
+        } catch BridgeError.declined(let why) {
+            say(why, isBrief: false)
+        } catch {
+            say(Self.unsure, isBrief: false)
+            if let mark = action.mark { _ = await screenMovesOn(from: mark, bridge) }
+        }
+        await read(bridge)
+        return done
+    }
+
+    private func sent(_ pictures: [Picture], on bridge: Bridge) async throws -> [String] {
+        var names: [String] = []
+        for picture in pictures {
+            guard let name = try? await bridge.send(picture) else {
+                throw BridgeError.declined("The picture did not reach your Mac. Try again.")
+            }
+            names.append(name)
+        }
+        return names
+    }
+
+    /// A message the conversation never shows, such as a command with a screen of its own, is let go along with the news.
+    private func say(_ news: String, isBrief: Bool) {
+        said = news
+        self.isBrief = isBrief
+        guard isBrief else { return }
+        fading = Task {
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            said = ""
+            outgoing = nil
+        }
+    }
+
+    private func screenMovesOn(from mark: String, _ bridge: Bridge) async -> Bool {
+        for _ in 0..<16 {
+            await read(bridge)
+            if screen?.mark != mark { return true }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return false
+    }
+
+    private func read(_ bridge: Bridge) async {
+        let asked = fit
+        guard let reading = try? await bridge.read(address, seen: conversation?.version, fit: asked) else { return }
+        if asked != nil, asked == fit, !reading.screen.isFitted {
+            fit = nil
+            said = "Its pane on the Mac has its own size again."
+        }
+        if reading.conversation == nil || reading.conversation?.items != nil { conversation = reading.conversation }
+        if let items = conversation?.items, let message = outgoing, message.isIn(items) {
+            outgoing = nil
+            if said == message.news { said = "" }
+        }
+        macDraft = reading.typed
+        let now = reading.screen
+        guard now != screen else { return }
+        let isOther = now.mark != screen?.mark && now.prompt?.asksTheSame(as: screen?.prompt) != true
+        if screen?.prompt != nil, now.prompt == nil { isPastPrompt = true }
+        screen = now
+        guard isOther else { return }
+        isSettled = false
+        settling?.cancel()
+        settling = Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            isSettled = true
+            isPastPrompt = false
+        }
+    }
+
+    func asked(_ row: Row) -> String {
+        "\(row.word) \(row.since ?? 0) \(row.note)"
+    }
+}

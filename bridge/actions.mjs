@@ -1,0 +1,228 @@
+import { reportedState, takesReply } from "./model.mjs";
+import { withoutPasteTags } from "./queue.mjs";
+import { claudeInput, readScreen } from "./screen.mjs";
+import { serverError } from "./server-link.mjs";
+
+const KEYS = new Set(["enter", "esc", "tab", "up", "down", "left", "right", "space", "y", "n", ..."0123456789", "right enter"]);
+const TYPING_MS = 4_000;
+const UNANSWERED = new Set(["timed_out", "disconnected", undefined]);
+const LOOK_AGAIN_MS = 50;
+const ESCAPE_MS = 4_000;
+const BOX_MS = 3_000;
+/** Cut one line of a message box up to the cursor, or from it on. The next press joins what is left to the line beside it. */
+const CUTS = { before: "ctrl+u", after: "ctrl+k" };
+const UNSURE = "No answer came back, so this may have arrived. Check the screen before you try again.";
+const ALREADY_TAKEN = "The agent already has this message.";
+const OUTCOMES = {
+  stopped: "Stopped.",
+  exited: "It ended.",
+  still_working: "It is still working. Stop it again, or end it.",
+  unknown: "The stop key was pressed. ZenTerm cannot tell whether it stopped.",
+};
+// What ZenTerm presses for the same: Claude Code sets its draft aside, and its next submit puts it back.
+const CLAUDE_STASH = "ctrl+s";
+const ACTIONS = { key, message, reply, take_back: takeBack, send_typed: sendTyped, clear_typed: clearTyped, stop, end };
+
+/** The names of the actions `act` runs. */
+export const ACTION_NAMES = new Set(Object.keys(ACTIONS));
+
+/**
+ * Runs one action on a terminal, and answers what it `said`, and whether that `isBrief`: news for a moment. Refuses
+ * anything that could answer a prompt the person has not read. `queue(terminal)` is what waits for an agent.
+ */
+export async function act(call, { action, ...request }, { now = Date.now(), queue = async () => null } = {}) {
+  if (!ACTION_NAMES.has(action)) throw serverError("invalid", "Unknown action");
+  if (typeof request.terminal !== "string" || !request.terminal) throw serverError("invalid", "Name a terminal");
+  return ACTIONS[action](call, request, now, queue).catch((error) => {
+    throw error.kind && UNANSWERED.has(error.kind) ? serverError(error.kind, UNSURE) : error;
+  });
+}
+
+async function key(call, { terminal, key: name, mark }, now) {
+  if (!KEYS.has(name)) throw serverError("invalid", "That key is not available here");
+  const { state, lastTyped } = await agent(call, terminal);
+  if (state !== "blocked" && state !== "unknown") throw serverError("not_waiting", "This agent is not waiting for a key");
+  const screen = await untouched(call, { terminal, mark, lastTyped }, now);
+  const goesToBox = state === "blocked" && name !== "esc" && claudeInput(screen);
+  if (goesToBox) throw serverError("input", "The agent's input box has other text in it, and that key would go there. Send or clear that text first.");
+  await call("terminal.keys", { terminal, keys: name.split(" "), force: state === "blocked" });
+  return {};
+}
+
+async function message(call, { terminal, text, mark }, now) {
+  needText(text);
+  const { state, ...to } = await agent(call, terminal);
+  if (state === "blocked") throw serverError("blocked", "This agent is waiting for an answer. Use the keys.");
+  if (state === "unknown") await sameScreen(call, terminal, mark);
+  return send(call, { terminal, text, ...to }, now);
+}
+
+async function reply(call, { terminal, text, mark }, now) {
+  needText(text);
+  const { state, repliable, ...to } = await agent(call, terminal);
+  if (state !== "blocked") throw serverError("not_waiting", "This agent is not waiting for an answer");
+  if (!repliable) throw serverError("blocked", "This agent is waiting for an answer. Use the keys.");
+  const screen = await untouched(call, { terminal, mark, lastTyped: to.lastTyped }, now);
+  if (claudeInput(screen)) throw serverError("input", "The agent's input box has other text in it, which your message would join. Send or clear that text first.");
+  await call("terminal.keys", { terminal, keys: ["esc"], force: true });
+  await waitForEmptyInput(call, terminal).catch((error) => {
+    if (error.kind === "still_waiting") throw error;
+    throw turnedDown(`your message was not sent. ${error.message}`);
+  });
+  const { said, ...sent } = await send(call, { terminal, text, ...to }, now).catch((error) => {
+    if (error.kind === "blocked") throw turnedDown("your message was not sent. The agent is waiting for another answer.");
+    if (UNANSWERED.has(error.kind)) throw turnedDown("no answer came back for your message, so it may have arrived. Check the screen before you send it again.");
+    throw turnedDown(`your message was not sent. ${error.message}`);
+  });
+  return { ...sent, said: `The prompt was turned down. ${said}` };
+}
+
+// Claude Code takes back every queued message at once, into its message box, so the others are sent again.
+async function takeBack(call, { terminal, id }, now, queue) {
+  const before = await queue(terminal);
+  const wanted = before?.waiting.find((each) => each.id === id);
+  if (!wanted) return { said: ALREADY_TAKEN, isBrief: true };
+  if (!before.canTakeBack) throw serverError("picture", "A picture is queued too, and it would be lost.");
+  const { state, lastTyped } = await agent(call, terminal);
+  if (state === "blocked") throw serverError("blocked", "This agent is waiting for an answer. Answer it first.");
+  notTyping(lastTyped, now);
+  if ((await boxed(call, terminal)) !== "") throw serverError("input", "The agent's input box has other text in it, which your message would join. Send or clear that text first.");
+  await call("terminal.keys", { terminal, keys: ["up"] });
+  await emptyBox(call, terminal, "Your queued messages are in the agent's input box at the Mac, and did not come out of it.");
+  const back = await takenBackSince(before, { id, queue: () => queue(terminal) });
+  const place = back.indexOf(wanted.content);
+  const unsent = [];
+  for (const other of back.filter((_, index) => index !== place).map(withoutPasteTags)) {
+    await call("terminal.send", { terminal, text: other, queue: true }).catch(() => unsent.push(other));
+  }
+  const text = [...(place === -1 ? [] : [withoutPasteTags(wanted.content)]), ...unsent].join("\n\n");
+  if (unsent.length) return { text, said: "Another queued message could not be queued again, so it is here too." };
+  return text ? { text } : { said: ALREADY_TAKEN, isBrief: true };
+}
+
+// Claude Code writes to its transcript a moment after its screen. The file is read from its end, so older ones can be gone.
+async function takenBackSince(before, { id, queue }) {
+  const last = before.takenBack.at(-1)?.timestamp ?? "";
+  const until = Date.now() + BOX_MS;
+  for (;;) {
+    const { waiting, takenBack } = await queue();
+    const isGone = !waiting.some((each) => each.id === id);
+    if (isGone) return takenBack.filter(({ timestamp }) => timestamp > last).map(({ content }) => content);
+    if (Date.now() > until) throw serverError("input", "The agent did not give the message back.");
+    await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS));
+  }
+}
+
+async function emptyBox(call, terminal, stuck) {
+  const until = Date.now() + BOX_MS;
+  let before = null;
+  while (Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS));
+    const text = await boxed(call, terminal);
+    if (text === "" && before) return;
+    if (!text) continue;
+    await call("terminal.keys", { terminal, keys: Array(text.split("\n").length * 2).fill(text === before ? CUTS.after : CUTS.before) });
+    before = text;
+  }
+  throw serverError("input", before ? stuck : "The agent did not give the message back.");
+}
+
+async function boxed(call, terminal) {
+  return claudeInput((await readScreen(call, terminal)).text);
+}
+
+async function waitForEmptyInput(call, terminal) {
+  const until = Date.now() + ESCAPE_MS;
+  let blocked = true;
+  let input = null;
+  while (Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS));
+    blocked = (await agent(call, terminal)).state === "blocked";
+    input = blocked ? null : await boxed(call, terminal);
+    if (input === "") return;
+  }
+  if (blocked) throw serverError("still_waiting", "Escape was pressed, but the agent is still waiting for an answer. Your message was not sent.");
+  throw serverError("input", input ? "The agent's input box has other text in it." : "The agent's input box did not come back.");
+}
+
+function turnedDown(rest) {
+  return serverError("turned_down", `The prompt was turned down, but ${rest}`);
+}
+
+async function send(call, { terminal, text, lastTyped, isClaude }, now) {
+  await forgetClearedDraft(call, { terminal, lastTyped }, now);
+  const isCommand = /^\/.*$/.test(text);
+  const setsAside = isClaude && !isCommand;
+  const { queued } = await call("terminal.send", { terminal, text, queue: true, ...(setsAside && { set_aside: CLAUDE_STASH }) });
+  if (queued !== true) return { queued: false, said: "Sent.", isBrief: true };
+  const when = setsAside ? "nobody has typed at the Mac for a minute" : "the draft at the Mac is sent or cleared";
+  return { queued: true, said: `Queued. It goes in once ${when}.` };
+}
+
+// zen-server counts keys and never reads the box, so a draft cleared with Escape at the Mac would still hold every message.
+async function forgetClearedDraft(call, { terminal, lastTyped }, now) {
+  if (now - lastTyped >= TYPING_MS && (await boxed(call, terminal)) === "") await call("terminal.keys", { terminal, keys: [CUTS.before] });
+}
+
+async function sendTyped(call, { terminal, typed }, now) {
+  await stillTyped(call, { terminal, typed }, now);
+  await call("terminal.keys", { terminal, keys: ["enter"] });
+  const until = Date.now() + BOX_MS;
+  while (Date.now() < until) {
+    if ((await boxed(call, terminal)) !== typed) return { said: "Sent.", isBrief: true };
+    await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS));
+  }
+  throw serverError("input", "Enter was pressed, and the draft is still there.");
+}
+
+async function clearTyped(call, { terminal, typed }, now) {
+  await stillTyped(call, { terminal, typed }, now);
+  await emptyBox(call, terminal, "Some of the draft is still there.");
+  return { said: "Cleared.", isBrief: true };
+}
+
+async function stillTyped(call, { terminal, typed }, now) {
+  const { state, lastTyped } = await agent(call, terminal);
+  if (state === "blocked") throw serverError("blocked", "This agent is waiting for an answer. Answer it first.");
+  notTyping(lastTyped, now);
+  if (typeof typed !== "string" || !typed || typed !== (await boxed(call, terminal))) throw serverError("changed", "The draft at the Mac changed. Read it again first.");
+}
+
+function needText(text) {
+  if (typeof text !== "string" || !text.trim()) throw serverError("invalid", "Write a message");
+}
+
+async function untouched(call, { terminal, mark, lastTyped }, now) {
+  notTyping(lastTyped, now);
+  return sameScreen(call, terminal, mark);
+}
+
+function notTyping(lastTyped, now) {
+  if (now - lastTyped < TYPING_MS) throw serverError("typing", "Someone is typing there. Try again when they stop.");
+}
+
+// The stop key is Escape in most agents, and Escape answers a prompt.
+async function stop(call, { terminal, mark }) {
+  if (reportedState(await call("terminal.get", { terminal })) === "blocked") await sameScreen(call, terminal, mark);
+  const { outcome } = await call("terminal.interrupt", { terminal });
+  return { outcome, said: OUTCOMES[outcome] ?? OUTCOMES.unknown, isBrief: outcome === "stopped" };
+}
+
+async function end(call, { terminal }) {
+  await call("terminal.kill", { terminal, by_user: true });
+  return {};
+}
+
+async function agent(call, terminal) {
+  const record = await call("terminal.get", { terminal });
+  const state = reportedState(record);
+  if (!state) throw serverError("not_agent", "Only an agent takes keys and messages from here");
+  if (record.foreground?.password_input) throw serverError("password", "Enter passwords at the Mac");
+  return { state, lastTyped: record.last_typed?.ms ?? 0, repliable: takesReply(record), isClaude: record.foreground?.name === "claude" || record.status?.app === "claude-code" };
+}
+
+async function sameScreen(call, terminal, mark) {
+  const now = await readScreen(call, terminal);
+  if (mark !== now.mark) throw serverError("changed", "The screen changed. Read it again before you answer.");
+  return now.text;
+}
