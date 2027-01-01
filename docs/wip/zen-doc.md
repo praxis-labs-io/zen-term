@@ -48,8 +48,8 @@ The app already gives a page opened from a file the theme, and `zen page new` al
 ## The starters
 
 Each opens in a web pane and has a recipe. They ship with the app, in `Sources/AgentSetup/Pages`, and
-`zen page new <template> <folder>` copies one. `zen guide show` tells an agent which to pick from what the person
-asked for, and that the copy is theirs to change.
+`zen page new <template> <name>` copies one into the workspace's kept pages. `zen guide show` tells an agent which to
+pick from what the person asked for, and that the copy is theirs to change.
 
 - **Tracker.** The live state of a piece of work: counts, what needs the person, and items in groups with one status
   each. The work can come from an issue tracker, a Markdown list or the conversation. A Spec or a Designs tab appears

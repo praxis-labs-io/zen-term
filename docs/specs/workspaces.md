@@ -58,12 +58,16 @@ Use distinct fields for `session` (the existing live layout key), `recipe` and t
 
 ## Storage: workspace work and personal assets
 
-`~/.zenterm` is a **user home**, not a folder that belongs to one workspace. The split below is by ownership. Only `worktrees/` is an existing namespace. Other paths illustrate the proposal, not a schema to create at startup.
+`~/.zenterm` is a **user home**, not a folder that belongs to one workspace. The split below is by ownership. `worktrees/` and the `pages/` of a workspace exist ([Kept pages](../architecture.md#kept-pages)). Other paths illustrate the proposal, not a schema to create at startup.
+
+A workspace's folder has its plain name, so a person can find it, and a short suffix when another workspace has that name. `workspace.json` in it records which folder it belongs to. A workspace ID goes in that file when IDs exist, and does not rename the folder.
 
 ```text
 ~/.zenterm/
   worktrees/                            Git checkouts
-  workspaces/<workspace-id>/            work kept for one workspace
+  workspaces/<workspace-name>/          work kept for one workspace
+    workspace.json                      which workspace it belongs to
+    pages/release/                      a page an agent keeps, with zen page new
     comparisons/release/                source and selected inputs
   library/                              assets available across workspaces
     templates/comparison/               reusable Page starting point
@@ -96,6 +100,7 @@ The rows are milestones, not tickets. Split each into reviewable changes using t
 | Order | Owner and scope | Done when |
 | --- | --- | --- |
 | 0. Shipped | Durable storage | Worktree locations are unchanged. Managed local writes have a tested contract on macOS and Linux. |
+| 0. Shipped | Kept pages, by workspace name and before workspace IDs | `zen page new` keeps a page every worktree of the repo finds with `zen page list`. Two repos of one name keep theirs apart. |
 | 1. Model | Workspaces & Sessions: identity, roots, association, list, detach and remove | An ad hoc shell, a recipe and a linked worktree find the same workspace. Verify nested roots, ambiguity, opt-out, `cd`, restart and removal. |
 | 2A. Launch and recover | Workspaces & Sessions: recipes, exact targeting, close journal, resume, agents and Pages (Sessions 1–8) | Fresh launch and resume produce different, predictable results. A failed restore is retryable. Old config and scripts work. |
 | 2B. Keep and decide | Workspace Context: observe a real handoff, keep one source, bind revisions, record and retrieve a choice (Context 1–3) | Close the Page, restart, verify the builds and answer once. A stale request, offline source or replacement agent cannot receive an invalid answer. |

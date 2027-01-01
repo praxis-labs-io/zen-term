@@ -24,13 +24,19 @@ Pick by what the user asked for, in their words:
 | see anything else laid out: a dashboard, a comparison, a report, a timeline | `blank`, or a themed HTML page you write |
 
 ```sh
-zen page new tracker .build/release-tracker   # prints the page, and the recipe to read first
-zen help page new                             # the templates, one line each
+zen page list                  # the pages this workspace keeps, each with its path
+zen page new tracker release   # keeps a new one there, and prints the page and the recipe to read first
+zen help page new              # the templates, one line each
 ```
 
+- Run `zen page list` before you start a page. When one is for the same work, update that page and open it instead of
+  starting another.
+- Give a new page a short name for the work, such as `release`, so the next agent can tell what it is for. ZenTerm
+  keeps it in `~/.zenterm`, where every worktree of the repo finds it and no build or cleanup deletes it.
+- Pass a path in place of the name only for a page that does not belong there: a temporary folder for a throwaway, or
+  a folder in the repo for what the team needs in git.
 - Read `RECIPE.md` in the new folder, replace every example, then open the page with the `zen pane open` line the
   recipe gives. The command opens nothing.
-- Name a folder that does not exist, where git ignores it or in a temporary folder.
 - Each template sets its own page padding. Don’t add padding to `body`, `main` or a wrapper around the page.
   Use `gap` between sections and padding inside components.
 - A template is a starting point, never a required format. What the user describes wins. When they ask for
@@ -50,8 +56,10 @@ zen help page new                             # the templates, one line each
 
 - Favor themed HTML (`<meta name="zen-theme" content="base">`) for generated
   user-consumable views, such as trackers, dashboards, status boards,
-  comparisons and interactive reviews. Write them in a temporary folder, laid
-  out for scanning with tables, color for state and the conclusion first.
+  comparisons and interactive reviews. Start one with
+  `zen page new blank <name>` and replace its `index.html`, so it is kept with
+  the workspace's other pages. Write a throwaway in a temporary folder. Lay
+  each out for scanning with tables, color for state and the conclusion first.
 - Style a page you write to a file in the theme, so it matches ZenTerm. Put
   `<meta name="zen-theme" content="base">` in its `<head>` for themed body
   text, headings, tables, code and buttons with no stylesheet of your own.

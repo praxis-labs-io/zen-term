@@ -137,6 +137,20 @@ final class PageTemplateTests: XCTestCase {
         }
     }
 
+    func test_aCopyFromAReadOnlyInstallCanBeEdited() throws {
+        let zen = try makeZen(at: "linux/bin/zen")
+        try makeBundle(in: root.appendingPathComponent("linux/bin"))
+        let page = root.appendingPathComponent("linux/bin/\(BundledAgentFiles.bundleName).bundle/Pages/spec/index.html")
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: page.path)
+        let folder = root.appendingPathComponent("page")
+
+        try PageTemplate.spec.copy(to: folder, beside: zen)
+
+        let copied = folder.appendingPathComponent("index.html").path
+        let mode = try FileManager.default.attributesOfItem(atPath: copied)[.posixPermissions] as? Int
+        XCTAssertEqual(try XCTUnwrap(mode) & 0o200, 0o200)
+    }
+
     func test_anExistingFolderIsRefusedAndLeftAsItWas() throws {
         let folder = root.appendingPathComponent("mine")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -211,6 +225,21 @@ final class PageTemplateTests: XCTestCase {
         let guide = try XCTUnwrap(ZenGuide.show.text(beside: builtZen))
         for word in assumed {
             XCTAssertFalse(guide.contains(word), "zen guide show says \(word)")
+        }
+    }
+
+    func test_aPrivateCopyIsReadableByTheUserAlone() throws {
+        let page = root.appendingPathComponent("page")
+
+        try PageTemplate.spec.copy(to: page, isPrivate: true, beside: builtZen)
+
+        let files = FileManager.default
+        func mode(_ path: String) throws -> Int? {
+            try files.attributesOfItem(atPath: page.appendingPathComponent(path).path)[.posixPermissions] as? Int
+        }
+        for folder in ["", "kit", "vendor"] { XCTAssertEqual(try mode(folder), 0o700, folder) }
+        for file in ["index.html", "kit/zen-kit.js", "vendor/mermaid.min.js"] {
+            XCTAssertEqual(try mode(file), 0o600, file)
         }
     }
 

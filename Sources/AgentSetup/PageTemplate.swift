@@ -22,8 +22,9 @@ public enum PageTemplate: String, CaseIterable, Sendable {
     var drawsMarkdown: Bool { self == .tracker || self == .spec }
 
     /// Copies the template, the kit and the Markdown renderer it draws with into `folder`, which must not exist.
+    /// With `isPrivate`, only the user can read the copy.
     public func copy(
-        to folder: URL, beside executable: URL? = Bundle.main.executableURL
+        to folder: URL, isPrivate: Bool = false, beside executable: URL? = Bundle.main.executableURL
     ) throws(PageTemplateError) {
         let files = FileManager.default
         guard !files.fileExists(atPath: folder.path) else { throw .folderExists(folder.path) }
@@ -36,19 +37,37 @@ public enum PageTemplate: String, CaseIterable, Sendable {
             .appendingPathComponent(".\(folder.lastPathComponent).\(UUID().uuidString)")
         do {
             try files.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try files.copyItem(at: pages.appendingPathComponent(rawValue), to: staged)
-            try files.copyItem(
-                at: pages.appendingPathComponent(Self.kitFolder), to: staged.appendingPathComponent(Self.kitFolder))
+            try Self.write(pages.appendingPathComponent(rawValue), to: staged, isPrivate: isPrivate)
+            try Self.write(
+                pages.appendingPathComponent(Self.kitFolder), to: staged.appendingPathComponent(Self.kitFolder),
+                isPrivate: isPrivate)
             if drawsMarkdown {
-                try files.copyItem(
-                    at: pages.appendingPathComponent(Self.rendererFolder),
-                    to: staged.appendingPathComponent(Self.copiedRendererFolder))
+                try Self.write(
+                    pages.appendingPathComponent(Self.rendererFolder),
+                    to: staged.appendingPathComponent(Self.copiedRendererFolder), isPrivate: isPrivate)
             }
             try files.moveItem(at: staged, to: folder)
         } catch {
             try? files.removeItem(at: staged)
             if files.fileExists(atPath: folder.path) { throw .folderExists(folder.path) }
             throw .copyFailed(folder.path, error.localizedDescription)
+        }
+    }
+
+    // Writes each file anew. On Linux Foundation's copy keeps the owner too, and only root may set one.
+    private static func write(_ source: URL, to folder: URL, isPrivate: Bool) throws {
+        let files = FileManager.default
+        try files.createDirectory(
+            at: folder, withIntermediateDirectories: false, attributes: isPrivate ? [.posixPermissions: 0o700] : nil)
+        for name in try files.contentsOfDirectory(atPath: source.path) {
+            let original = source.appendingPathComponent(name)
+            let copy = folder.appendingPathComponent(name)
+            if try original.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
+                try write(original, to: copy, isPrivate: isPrivate)
+            } else {
+                try Data(contentsOf: original).write(to: copy)
+                if isPrivate { try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: copy.path) }
+            }
         }
     }
 }
