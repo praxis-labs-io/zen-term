@@ -1,7 +1,7 @@
 import AppKit
 
 extension PageSurface {
-    /// The window the page is drawn or animated in now, nil for a hidden page outside `animating(in:_:)`.
+    /// The window the page is drawn or animated in now, nil for a hidden page outside `animating(in:firstFrameLimit:_:)`.
     public var window: NSWindow? { made?.window }
 
     /// Runs `body` while the page animates, though its view may be in no window. `window` holds a hidden page then,
