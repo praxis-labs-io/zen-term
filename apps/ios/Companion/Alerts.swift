@@ -1,0 +1,105 @@
+import CryptoKit
+import UIKit
+import UserNotifications
+
+/// Alerts for this phone: whether to offer them, and the agent a tapped one is about.
+@MainActor @Observable
+final class Alerts: NSObject {
+    static let shared = Alerts()
+
+    private(set) var isOffered = false
+    /// Why alerts are not on, after a person asked for them.
+    private(set) var refusal: String?
+    /// The agent of the alert that was tapped, until its screen opens.
+    private(set) var tapped: AlertedAgent?
+    /// The agent on screen, which needs no alert.
+    var watched: String?
+
+    private var bridge: Bridge?
+
+    /// Run once the bridge has answered. Apple can give a phone another name, so the bridge hears it at each launch.
+    func check(_ bridge: Bridge) async {
+        self.bridge = bridge
+        guard let isOn = try? await bridge.sendsAppAlerts(), isOn else {
+            isOffered = false
+            return
+        }
+        switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+        case .notDetermined: isOffered = true
+        case .denied: isOffered = false
+        default:
+            isOffered = false
+            UIApplication.shared.registerForRemoteNotifications()
+        }
+    }
+
+    func allow() async {
+        do {
+            let isAllowed = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+            isOffered = false
+            if isAllowed { UIApplication.shared.registerForRemoteNotifications() }
+        } catch {
+            refusal = "Alerts did not turn on. \(error.localizedDescription)"
+        }
+    }
+
+    func named(_ device: Data) async {
+        do {
+            try await bridge?.allowAlerts(on: device.map { String(format: "%02x", $0) }.joined())
+            refusal = nil
+        } catch {
+            refusal = "Your Mac did not take this phone for alerts. Open ZenTerm again to retry."
+        }
+    }
+
+    func failed(_ error: Error) {
+        refusal = "Apple did not turn on alerts. \(error.localizedDescription)"
+    }
+
+    /// The row a tapped alert is about, once, when the list holds it.
+    func opened(in list: RunningList?) -> Row? {
+        guard let tapped, let bridge else { return nil }
+        guard let row = list?.rows.first(where: { tapped.isAbout($0.address, bridge) }) else { return nil }
+        self.tapped = nil
+        return row
+    }
+
+    private func isWatching(_ agent: AlertedAgent) -> Bool {
+        guard let bridge, let watched else { return false }
+        return agent.isAbout(watched, bridge)
+    }
+}
+
+// The async forms of these answer off the main thread, and UIKit stops the app for it.
+extension Alerts: @MainActor UNUserNotificationCenterDelegate {
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler show: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        show(AlertedAgent(notification).map(isWatching) == true ? [] : [.banner, .sound])
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler done: @escaping () -> Void
+    ) {
+        tapped = AlertedAgent(response.notification)
+        done()
+    }
+}
+
+/// Which agent an alert is about. Apple can read an alert, so it holds a keyed hash of the address and not the address.
+struct AlertedAgent: Equatable, Sendable {
+    private let id: String
+
+    init?(_ notification: UNNotification) {
+        guard let id = notification.request.content.userInfo["agent"] as? String else { return nil }
+        self.id = id
+    }
+
+    func isAbout(_ address: String, _ bridge: Bridge) -> Bool {
+        let key = SymmetricKey(data: Data(bridge.token.utf8))
+        let hash = HMAC<SHA256>.authenticationCode(for: Data(address.utf8), using: key)
+        return hash.map { String(format: "%02x", $0) }.joined() == id
+    }
+}
