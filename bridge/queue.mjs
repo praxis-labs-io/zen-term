@@ -16,13 +16,14 @@ export function createQueue({ call, folder }) {
 
 /**
  * The messages a transcript has still `waiting`, oldest first, and those `takenBack` to the message box. Taking one back
- * takes them all, and a picture does not survive it, so `canTakeBack` is false while one waits with a picture.
+ * takes them all, and a picture does not survive it, so `canTakeBack` is false while one waits with a picture. What an
+ * earlier process left in its queue ended with it, so nothing from before `startedAt` counts.
  */
-export function queueIn(entries) {
+export function queueIn(entries, startedAt = 0) {
   const waiting = [];
   const takenBack = [];
   for (const { type, operation, content = null, timestamp } of entries) {
-    if (type !== "queue-operation") continue;
+    if (type !== "queue-operation" || Date.parse(timestamp) < startedAt) continue;
     if (operation === "enqueue") waiting.push({ id: `queued-${timestamp}`, content });
     if (operation === "dequeue") waiting.shift();
     if (operation === "remove" || operation === "popAll") letGo(waiting, content);
@@ -31,11 +32,16 @@ export function queueIn(entries) {
   return { waiting, takenBack, canTakeBack: waiting.every(({ content }) => content !== null && content.search(PICTURE_MARK) === -1) };
 }
 
-// One with a picture can wait without its words. One from before the entries began is in none of them.
+// Claude Code can reword a tagged message before it takes it. Other words that match nothing were queued before the entries began.
 function letGo(waiting, content) {
-  const same = waiting.findIndex((each) => each.content === content);
-  const place = same === -1 ? waiting.findIndex((each) => each.content === null) : same;
-  if (place !== -1) waiting.splice(place, 1);
+  const tag = tagOf(content);
+  const rules = [(each) => each === content, (each) => tag && tagOf(each) === tag, (each) => each === null, () => content === null];
+  const place = rules.map((isIt) => waiting.findIndex((each) => isIt(each.content))).find((at) => at !== -1);
+  if (place !== undefined) waiting.splice(place, 1);
+}
+
+function tagOf(content) {
+  return /^\s*<([a-z-]+)[\s>]/.exec(content ?? "")?.[1];
 }
 
 /** Whether a message that waits goes to the message box when the queue is taken back. A notice of background work stays queued. */

@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { contextIn, conversation, createMessages } from "../conversation.mjs";
-import { createQueue } from "../queue.mjs";
+import { createQueue, queueIn } from "../queue.mjs";
 
 const HUMAN = { kind: "human" };
 /** Entries in a row, each the child of the one before unless it says otherwise. */
@@ -74,6 +74,9 @@ test("a message waits as queued until the agent takes it", () => {
   assert.deepEqual(states(mine("Hi"), ...waiting, queue("dequeue"), queue("dequeue"), mine("One")), ["Hi", "One", "Two (Queued)"]);
   assert.deepEqual(states(queue("enqueue", "Two"), queue("remove", "One")), ["Two (Queued)"], "One was queued before these entries");
   assert.deepEqual(states(queue("enqueue", "One"), queue("enqueue", undefined), queue("remove", "[Image #1] Two")), ["One (Queued)"]);
+  assert.deepEqual(states(queue("enqueue", "One"), queue("enqueue", "Two"), queue("remove", undefined)), ["Two (Queued)"]);
+  const left = queueIn([queue("enqueue", "One"), queue("enqueue", "<zen from=\"tests\">Done: 3</zen>"), queue("remove", "<zen from=\"tests\">Done</zen>")]);
+  assert.deepEqual(left.waiting.map(({ content }) => content), ["One"], "Claude Code can reword a tagged message before it takes it");
   assert.deepEqual(states(queue("enqueue", '<pasted_content id="a">\nlog\n</pasted_content>')), ["log (Queued)"]);
 });
 
@@ -176,7 +179,7 @@ test("the context is all the agent's last answer read and wrote, in words", () =
 });
 
 const SESSION = "0a1b2c3d-0000-4000-8000-000000000001";
-async function claude(t, { pid = 71, sessionId = SESSION, entries = thread(mine("Hi"), agent(text("Hello."))), record = {} } = {}) {
+async function claude(t, { pid = 71, sessionId = SESSION, startedAt, entries = thread(mine("Hi"), agent(text("Hello."))), record = {} } = {}) {
   const home = await mkdtemp(path.join(tmpdir(), "claude-"));
   t.after(() => rm(home, { recursive: true }));
   const folder = path.join(home, ".claude");
@@ -184,7 +187,7 @@ async function claude(t, { pid = 71, sessionId = SESSION, entries = thread(mine(
   await mkdir(path.join(folder, "projects/-code-other"), { recursive: true });
   await mkdir(path.dirname(file));
   await mkdir(path.join(folder, "sessions"));
-  await writeFile(path.join(folder, "sessions/71.json"), JSON.stringify({ pid, sessionId }));
+  await writeFile(path.join(folder, "sessions/71.json"), JSON.stringify({ pid, sessionId, startedAt }));
   await writeFile(file, entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
   const asked = [];
   const looks = [];
@@ -261,6 +264,16 @@ test("a message that waits is found however much came after it, here and on anot
   for (const terminal of ["t7", "desk/t7"]) assert.deepEqual((await agent.queue(terminal)).waiting.map(({ content }) => content), ["Two", "Three"], terminal);
   agent.breakDown();
   assert.equal(await agent.queue("studio/t7"), null);
+});
+
+test("a message left in the queue of a Claude Code that ended does not wait in the one that resumed it", async (t) => {
+  const queue = (operation, content, timestamp) => ({ type: "queue-operation", operation, content, timestamp });
+  const entries = [...thread(mine("Hi")), queue("enqueue", "Left", "2027-01-01T10:00:00.000Z"), queue("enqueue", "Now", "2027-01-01T12:00:00.000Z")];
+  const agent = await claude(t, { startedAt: Date.parse("2027-01-01T11:00:00.000Z"), entries });
+  for (const terminal of ["t7", "desk/t7"]) {
+    assert.deepEqual((await agent.queue(terminal)).waiting.map(({ content }) => content), ["Now"], terminal);
+    assert.deepEqual(await agent.texts(terminal), ["Hi", "Now"], terminal);
+  }
 });
 
 test("a huge transcript is read from its end, back to enough messages", async (t) => {

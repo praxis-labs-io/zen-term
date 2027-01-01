@@ -9,7 +9,8 @@ const LONGEST_LOOK_BYTES = 8 * 1024 * 1024;
 
 /**
  * The transcripts Claude Code writes, on this Mac under `folder`, which is `~/.claude`, and on other machines through
- * `call`. `end(claude)` answers what `read` makes of the last entries of one that `claudeIn` found, or null without any.
+ * `call`. `end(claude)` answers what `read` makes of the last entries of one that `claudeIn` found, and of when its process
+ * started, or null without any.
  * It looks further back until `isEnough` or 8 MB. `entry(claude, uuid)` looks as far for one entry, and answers null
  * without it.
  */
@@ -40,7 +41,7 @@ export function openTranscripts({ call, folder }, { read, isEnough }) {
     for (let length = FIRST_LOOK_BYTES; ; length *= 4) {
       const found = await (claude.machine ? there : here)(claude, length, known);
       if (!found?.bytes) return found;
-      const end = read(entriesIn(found.bytes));
+      const end = read(entriesIn(found.bytes), found.startedAt);
       if (length >= found.size || length >= LONGEST_LOOK_BYTES || isEnough(end)) return { version: found.version, end };
     }
   }
@@ -49,16 +50,16 @@ export function openTranscripts({ call, folder }, { read, isEnough }) {
 function createLocalLook(folder) {
   const files = new Map();
   return async function look({ pid }, length, known) {
-    const file = await fileOf(pid);
+    const { session, startedAt } = (await sessionOf(folder, pid)) ?? {};
+    const file = session ? await fileOf(session) : null;
     const { size, mtimeMs } = (file && (await stat(file).catch(() => null))) ?? {};
     if (size === undefined) return null;
     const version = `${file} ${size} ${mtimeMs}`;
-    return version === known ? { isKnown: true } : { version, size, bytes: await bytesFrom(file, Math.max(0, size - length), size) };
+    return version === known ? { isKnown: true } : { version, size, startedAt, bytes: await bytesFrom(file, Math.max(0, size - length), size) };
   };
 
-  async function fileOf(pid) {
-    const session = await sessionOf(folder, pid);
-    if (session && !files.has(session)) {
+  async function fileOf(session) {
+    if (!files.has(session)) {
       const found = await find(path.join(folder, "projects"), `${session}.jsonl`);
       if (found) files.set(session, found);
     }
@@ -98,10 +99,9 @@ function parsedJSON(line) {
   }
 }
 
-/** The session a Claude Code process on this Mac is in, or null for any other process. `folder` is `~/.claude`. */
 async function sessionOf(folder, pid) {
-  const session = parsedJSON(await readFile(path.join(folder, "sessions", `${pid}.json`), "utf8").catch(() => ""));
-  return session?.pid === pid && SESSION_ID.test(session.sessionId) ? session.sessionId : null;
+  const known = parsedJSON(await readFile(path.join(folder, "sessions", `${pid}.json`), "utf8").catch(() => ""));
+  return known?.pid === pid && SESSION_ID.test(known.sessionId) ? { session: known.sessionId, startedAt: known.startedAt } : null;
 }
 
 /** The Claude Code in a terminal, as its `machine`, null for this Mac, and its `pid` there. Null for any other terminal. */
