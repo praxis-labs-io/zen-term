@@ -8,6 +8,8 @@ final class Alerts: NSObject {
     static let shared = Alerts()
 
     private(set) var isOffered = false
+    /// Whether this phone's settings keep an alert from showing when it comes.
+    private(set) var isHidden = false
     /// Why alerts are not on, after a person asked for them.
     private(set) var refusal: String?
     /// The agent of the alert that was tapped, until its screen opens.
@@ -18,18 +20,19 @@ final class Alerts: NSObject {
     private var bridge: Bridge?
     private static let keptName = "nameAtApple"
 
-    /// Run once the bridge has answered. Apple can give a phone another name, so the bridge hears it at each launch.
+    /// Run each time the app comes to the screen and the bridge answers. Apple can give a phone another name, and a person
+    /// can change the phone's settings meanwhile.
     func check(_ bridge: Bridge) async {
         self.bridge = bridge
         guard let isOn = try? await bridge.sendsAppAlerts(), isOn else {
             isOffered = false
+            isHidden = false
             return
         }
-        switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
-        case .notDetermined: isOffered = true
-        case .denied: isOffered = false
-        default:
-            isOffered = false
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        isOffered = settings.authorizationStatus == .notDetermined
+        isHidden = settings.hidesAlerts
+        if !isOffered, settings.authorizationStatus != .denied {
             UIApplication.shared.registerForRemoteNotifications()
         }
     }
@@ -38,6 +41,7 @@ final class Alerts: NSObject {
         do {
             let isAllowed = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
             isOffered = false
+            isHidden = !isAllowed
             if isAllowed { UIApplication.shared.registerForRemoteNotifications() }
         } catch {
             refusal = "Alerts did not turn on. \(error.localizedDescription)"
@@ -60,6 +64,7 @@ final class Alerts: NSObject {
     func end(on bridge: Bridge) async {
         self.bridge = nil
         isOffered = false
+        isHidden = false
         refusal = nil
         UIApplication.shared.unregisterForRemoteNotifications()
         guard let name = UserDefaults.standard.string(forKey: Self.keptName) else { return }
@@ -99,6 +104,14 @@ extension Alerts: @MainActor UNUserNotificationCenterDelegate {
     ) {
         tapped = AlertedAgent(response.notification)
         done()
+    }
+}
+
+extension UNNotificationSettings {
+    /// Whether an alert is turned off, goes to Notification Center alone, or waits for a summary.
+    fileprivate var hidesAlerts: Bool {
+        authorizationStatus == .denied || scheduledDeliverySetting == .enabled
+            || (authorizationStatus == .authorized && alertStyle == .none && lockScreenSetting != .enabled)
     }
 }
 

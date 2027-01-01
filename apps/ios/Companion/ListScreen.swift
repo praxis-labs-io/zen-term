@@ -18,6 +18,7 @@ struct ListScreen: View {
                     if let list = companion.list, let place {
                         PlaceSections(list: list, place: place, isByWorkspace: isByWorkspace)
                             .opacity(companion.away == nil ? 1 : 0.5)
+                        if alerts.isHidden { HiddenAlerts() }
                     } else if companion.away == nil {
                         ProgressView().frame(maxWidth: .infinity)
                     }
@@ -120,6 +121,26 @@ private struct Away: View {
             Button("Scan a New Code") { companion.disconnect(from: alerts) }.fontWeight(.medium).frame(minHeight: 44)
         }
         .font(.subheadline)
+    }
+}
+
+/// Says that this phone keeps alerts from showing, which looks the same as having none.
+private struct HiddenAlerts: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("This phone's settings keep ZenTerm's alerts from showing when they come.")
+                .foregroundStyle(theme.subtle)
+            Button("Open Settings") {
+                if let page = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(page) }
+            }
+            .fontWeight(.medium)
+            .frame(minHeight: 44)
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 6)
     }
 }
 
