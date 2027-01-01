@@ -72,6 +72,8 @@ test("a message waits as queued until the agent takes it", () => {
   assert.deepEqual(states(mine("Hi"), ...waiting), ["Hi", "One (Queued)", "Two (Queued)"]);
   assert.deepEqual(states(mine("Hi"), ...waiting, queue("remove", "Two"), taken("Two")), ["Hi", "Two", "One (Queued)"]);
   assert.deepEqual(states(mine("Hi"), ...waiting, queue("dequeue"), queue("dequeue"), mine("One")), ["Hi", "One", "Two (Queued)"]);
+  assert.deepEqual(states(queue("enqueue", "Two"), queue("remove", "One")), ["Two (Queued)"], "One was queued before these entries");
+  assert.deepEqual(states(queue("enqueue", "One"), queue("enqueue", undefined), queue("remove", "[Image #1] Two")), ["One (Queued)"]);
   assert.deepEqual(states(queue("enqueue", '<pasted_content id="a">\nlog\n</pasted_content>')), ["log (Queued)"]);
 });
 
