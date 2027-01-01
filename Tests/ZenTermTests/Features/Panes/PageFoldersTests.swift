@@ -38,9 +38,17 @@ struct PageFoldersTests {
         var changed: [URL] = []
         var moved: [URL] = []
         var returned: [URL] = []
+        private let returns = AsyncStream<Void>.makeStream()
         func servedFolderChanged(_ folder: URL) { changed.append(folder) }
         func servedFolderMoved(_ folder: URL, to base: URL) { moved.append(base) }
-        func servedFolderReturned(_ folder: URL) { returned.append(folder) }
+        func servedFolderReturned(_ folder: URL) {
+            returned.append(folder)
+            returns.continuation.yield()
+        }
+
+        func awaitReturn() async {
+            for await _ in returns.stream { return }
+        }
     }
 
     private func folders(_ server: Server) -> PageFolders {
@@ -100,9 +108,11 @@ struct PageFoldersTests {
         #expect(folders.servedFolders == [otherHere])
     }
 
-    @Test(arguments: [
-        (TerminalServer.FolderRefusal.missing, PageFolderRefusal.missing), (.unreachable, .unreachable),
-    ])
+    @Test(
+        .timeLimit(.minutes(1)),
+        arguments: [
+            (TerminalServer.FolderRefusal.missing, PageFolderRefusal.missing), (.unreachable, .unreachable),
+        ])
     func aRefusedFolderIsAskedForAgain_andItsPageHearsWhenItIsServed(
         thrown: TerminalServer.FolderRefusal, refusal: PageFolderRefusal
     ) async throws {
@@ -120,13 +130,14 @@ struct PageFoldersTests {
         let page = Page()
 
         await #expect(throws: refusal) { try await folders.serve(site, on: nil, for: page) }
-        for _ in 0..<50 where page.returned.isEmpty { await Task.yield() }
+        await page.awaitReturn()
         #expect(page.returned == [site])
         #expect(folders.servedFolders == [siteHere])
         #expect(try await folders.serve(site, on: nil, for: page) == URL(string: "http://127.0.0.1:4001/here/site/"))
     }
 
-    @Test func aRefusedFolderIsAskedForAgainForALaterPage_afterTheFirstWentAway() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func aRefusedFolderIsAskedForAgainForALaterPage_afterTheFirstWentAway() async throws {
         let server = Server()
         let folders = folders(server)
         let serves = folders.serveFolder
@@ -143,7 +154,7 @@ struct PageFoldersTests {
         let later = Page()
         await #expect(throws: PageFolderRefusal.missing) { try await folders.serve(site, on: nil, for: later) }
         refusing = false
-        for _ in 0..<50 where later.returned.isEmpty { await Task.yield() }
+        await later.awaitReturn()
         #expect(later.returned == [site])
     }
 
