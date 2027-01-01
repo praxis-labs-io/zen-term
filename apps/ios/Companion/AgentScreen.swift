@@ -21,9 +21,9 @@ struct AgentScreen: View {
 
     private enum Look { case messages, terminal }
 
-    init(address: String, open: @escaping (String) -> Void) {
+    init(terminal: OpenTerminal, open: @escaping (String) -> Void) {
         self.open = open
-        _terminal = State(initialValue: OpenTerminal(address: address))
+        _terminal = State(initialValue: terminal)
     }
 
     var body: some View {
@@ -45,10 +45,13 @@ struct AgentScreen: View {
         .simultaneousGesture(TapGesture().onEnded { isTyping = false })
         .safeAreaBar(edge: .top, spacing: 0) { WaitingBar(rows: othersWaiting, open: open) }
         .safeAreaBar(edge: .bottom, spacing: 0) {
-            if let row, let bridge = companion.bridge {
-                AnswerPanel(
-                    row: row, terminal: terminal, bridge: bridge, isAway: companion.away != nil,
-                    isUnderMessages: look == .messages, isTyping: $isTyping)
+            VStack(spacing: 0) {
+                if companion.list != nil, terminal.isStranded(at: row) { unsent }
+                if let row, let bridge = companion.bridge {
+                    AnswerPanel(
+                        row: row, terminal: terminal, bridge: bridge, isAway: companion.away != nil,
+                        isUnderMessages: look == .messages, isTyping: $isTyping)
+                }
             }
         }
         .background(theme.background)
@@ -100,6 +103,23 @@ struct AgentScreen: View {
         .moves(with: isAboveEnd)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .onChange(of: terminal.outgoing?.text) { if $1 != nil { position.scrollTo(edge: .bottom) } }
+    }
+
+    /// What was written to an agent that takes no message any more. The panel under it says what came of the last one, while
+    /// the agent has a row.
+    private var unsent: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if row == nil, !terminal.said.isEmpty { Text(terminal.said).foregroundStyle(theme.subtle) }
+            if terminal.draft.text.isEmpty {
+                Text("Not sent:")
+            } else {
+                Text("Not sent: \(terminal.draft.text)").textSelection(.enabled)
+            }
+            if !terminal.draft.pictures.isEmpty { PictureStrip(draft: terminal.draft).padding(.top, 10) }
+        }
+        .font(.subheadline)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var toEnd: some View {

@@ -1,8 +1,8 @@
 import PhotosUI
 import SwiftUI
 
-/// Where a message is written. The round button at its end stops a working agent, fills in what an agent suggests, and
-/// sends once there is something to send.
+/// Where a message is written. The round button at its end fills in what an agent suggests, and sends once there is
+/// something to send. It stops a working agent only while neither is so.
 struct MessageField: View {
     let row: Row
     let terminal: OpenTerminal
@@ -10,6 +10,7 @@ struct MessageField: View {
     let isAway: Bool
     @Binding var isTyping: Bool
 
+    @Environment(Companion.self) private var companion
     @Environment(\.theme) private var theme
     @Environment(\.scenePhase) private var phase
     @State private var picked: [PhotosPickerItem] = []
@@ -17,18 +18,13 @@ struct MessageField: View {
     /// Whether the round button just changed what it does, when a second tap is still meant for what it did.
     @State private var hasJustTurned = false
 
-    private enum Job: Equatable {
-        case send, stop
-        case fill(String)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if row.actions.picture, !terminal.draft.pictures.isEmpty {
+            if !terminal.draft.pictures.isEmpty || !terminal.draft.awaited.isEmpty {
                 PictureStrip(draft: terminal.draft).padding(.top, 14).padding(.horizontal, 14)
             }
-            if !dictation.refusal.isEmpty {
-                Text(dictation.refusal)
+            ForEach(refusals, id: \.self) { refusal in
+                Text(refusal)
                     .font(.footnote)
                     .foregroundStyle(theme.subtle)
                     .padding(.top, 14)
@@ -47,10 +43,11 @@ struct MessageField: View {
         }
         .modifier(Field())
         .moves(with: terminal.draft.pictures)
+        .moves(with: terminal.draft.awaited)
         .moves(with: job)
         .moves(with: isOpen)
         .moves(with: dictation.state)
-        .moves(with: dictation.refusal)
+        .moves(with: refusals)
         .onDisappear { Task { await dictation.stop() } }
         .onChange(of: phase) { if phase == .background { Task { await dictation.stop() } } }
         .task(id: job) {
@@ -60,19 +57,18 @@ struct MessageField: View {
         }
     }
 
+    private var refusals: [String] { [terminal.pictureRefusal, dictation.refusal].filter { !$0.isEmpty } }
+
     private var isOpen: Bool { isTyping || !terminal.draft.text.isEmpty }
 
-    private var job: Job {
-        guard terminal.draft.isBlank else { return .send }
-        if row.actions.stop, !terminal.isAsking(row) { return .stop }
-        return suggestion.map(Job.fill) ?? .send
-    }
+    private var job: OpenTerminal.Job { terminal.job(for: row, isDictating: dictation.state != .off) }
 
     private var end: some View {
         Button(name, systemImage: symbol, action: act)
             .buttonStyle(RoundButton(isMain: job == .send))
             .disabled(
-                isAway || hasJustTurned || !terminal.canAct(on: row) || (job == .send && terminal.draft.isBlank))
+                isAway || hasJustTurned || !terminal.canAct(on: row)
+                    || (job == .send && (terminal.draft.isEmpty || !terminal.draft.awaited.isEmpty)))
     }
 
     private var microphone: some View {
@@ -81,6 +77,7 @@ struct MessageField: View {
             systemImage: dictation.state == .off ? "mic" : "waveform"
         ) {
             if dictation.state == .off {
+                terminal.beganTyping(at: row)
                 dictation.start(into: terminal.draft)
             } else {
                 Task { await dictation.stop() }
@@ -113,7 +110,8 @@ struct MessageField: View {
             isTyping = false
             Task {
                 await dictation.stop()
-                await terminal.send(to: row, on: bridge)
+                guard let why = await terminal.send(to: row, on: bridge) else { return }
+                companion.cameBack(to: terminal, named: row.name, because: why)
             }
         case .stop: Task { await terminal.stop(row, on: bridge) }
         case .fill(let suggestion): terminal.draft.text = suggestion
@@ -129,20 +127,20 @@ struct MessageField: View {
             let chosen = picked
             guard !chosen.isEmpty else { return }
             picked = []
-            Task { await add(chosen, to: terminal.draft) }
-        }
-    }
-
-    private func add(_ chosen: [PhotosPickerItem], to draft: Draft) async {
-        for item in chosen {
-            guard let data = try? await item.loadTransferable(type: Data.self), let picture = await Picture(from: data)
-            else { continue }
-            draft.pictures.append(picture)
+            Task {
+                await terminal.add(
+                    chosen.map { item in
+                        {
+                            guard let data = try? await item.loadTransferable(type: Data.self) else { return nil }
+                            return await Picture(from: data)
+                        }
+                    })
+            }
         }
     }
 
     private var suggestion: String? {
-        row.actions.text == "message" && dictation.state == .off ? terminal.screen?.suggestion : nil
+        dictation.state == .off ? terminal.suggestion(for: row) : nil
     }
 
     private var placeholder: String {

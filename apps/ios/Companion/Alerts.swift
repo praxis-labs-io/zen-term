@@ -8,6 +8,8 @@ final class Alerts: NSObject {
     static let shared = Alerts()
 
     private(set) var isOffered = false
+    /// Whether this phone's settings keep an alert from showing when it comes.
+    private(set) var isHidden = false
     /// Why alerts are not on, after a person asked for them.
     private(set) var refusal: String?
     /// The agent of the alert that was tapped, until its screen opens.
@@ -16,19 +18,27 @@ final class Alerts: NSObject {
     var watched: String?
 
     private var bridge: Bridge?
+    private let readSettings: () async -> AlertSettings
+    private static let keptName = "nameAtApple"
 
-    /// Run once the bridge has answered. Apple can give a phone another name, so the bridge hears it at each launch.
+    init(readSettings: @escaping () async -> AlertSettings = AlertSettings.ofThisPhone) {
+        self.readSettings = readSettings
+    }
+
+    /// Run each time the app comes to the screen and the bridge answers. Apple can give a phone another name, and a person
+    /// can change the phone's settings meanwhile.
     func check(_ bridge: Bridge) async {
         self.bridge = bridge
-        guard let isOn = try? await bridge.sendsAppAlerts(), isOn else {
+        guard let isOn = try? await bridge.sendsAppAlerts() else { return }
+        guard isOn else {
             isOffered = false
+            isHidden = false
             return
         }
-        switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
-        case .notDetermined: isOffered = true
-        case .denied: isOffered = false
-        default:
-            isOffered = false
+        let settings = await readSettings()
+        isOffered = settings.status == .notDetermined
+        isHidden = settings.hidesAlerts
+        if !isOffered, settings.status != .denied {
             UIApplication.shared.registerForRemoteNotifications()
         }
     }
@@ -37,6 +47,7 @@ final class Alerts: NSObject {
         do {
             let isAllowed = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
             isOffered = false
+            isHidden = !isAllowed
             if isAllowed { UIApplication.shared.registerForRemoteNotifications() }
         } catch {
             refusal = "Alerts did not turn on. \(error.localizedDescription)"
@@ -44,20 +55,34 @@ final class Alerts: NSObject {
     }
 
     func named(_ device: Data) async {
+        let name = device.map { String(format: "%02x", $0) }.joined()
+        UserDefaults.standard.set(name, forKey: Self.keptName)
         do {
-            try await bridge?.allowAlerts(on: device.map { String(format: "%02x", $0) }.joined())
+            try await bridge?.allowAlerts(on: name)
             refusal = nil
         } catch {
             refusal = "Your Mac did not take this phone for alerts. Open ZenTerm again to retry."
         }
     }
 
+    /// Ends this phone's alerts at Apple, which works while the Mac is away, and has the bridge forget the phone when it
+    /// answers.
+    func end(on bridge: Bridge) async {
+        self.bridge = nil
+        isOffered = false
+        isHidden = false
+        refusal = nil
+        UIApplication.shared.unregisterForRemoteNotifications()
+        guard let name = UserDefaults.standard.string(forKey: Self.keptName) else { return }
+        try? await bridge.endAlerts(on: name)
+    }
+
     func failed(_ error: Error) {
         refusal = "Apple did not turn on alerts. \(error.localizedDescription)"
     }
 
-    /// The row a tapped alert is about, once, when the list holds it.
-    func opened(in list: RunningList?) -> Row? {
+    /// The row a tapped alert is about, once, when the list `bridge` sent holds it.
+    func opened(in list: RunningList?, from bridge: Bridge?) -> Row? {
         guard let tapped, let bridge else { return nil }
         guard let row = list?.rows.first(where: { tapped.isAbout($0.address, bridge) }) else { return nil }
         self.tapped = nil
@@ -85,6 +110,21 @@ extension Alerts: @MainActor UNUserNotificationCenterDelegate {
     ) {
         tapped = AlertedAgent(response.notification)
         done()
+    }
+}
+
+struct AlertSettings {
+    let status: UNAuthorizationStatus
+    /// Whether an alert is turned off, goes to Notification Center alone, or waits for a summary.
+    let hidesAlerts: Bool
+
+    static func ofThisPhone() async -> Self {
+        let now = await UNUserNotificationCenter.current().notificationSettings()
+        let isQuiet = now.alertStyle == .none && now.lockScreenSetting != .enabled
+        return .init(
+            status: now.authorizationStatus,
+            hidesAlerts: now.authorizationStatus == .denied || now.scheduledDeliverySetting == .enabled
+                || (now.authorizationStatus == .authorized && isQuiet))
     }
 }
 

@@ -30,6 +30,29 @@ final class AlertTests: CompanionTestCase {
         keep("over another agent")
     }
 
+    func testThePhoneRegistersEachTimeTheAppComesBack() async throws {
+        try allowAlerts()
+        try await registers(after: 0)
+        let before = try await registrations()
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 15))
+        app.activate()
+        try await registers(after: before)
+    }
+
+    private func registers(after count: Int) async throws {
+        for _ in 0..<20 {
+            if try await registrations() > count { return }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        XCTFail("It did not register again")
+    }
+
+    private func registrations() async throws -> Int {
+        let (data, _) = try await URLSession.shared.data(from: anotherProgram().appending(path: "registrations"))
+        return try JSONDecoder().decode(Int.self, from: data)
+    }
+
     private var question: XCUIElement { app.staticTexts["Which color: red or blue?"].firstMatch }
 
     private func allowAlerts() throws {

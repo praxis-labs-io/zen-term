@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Where a message is typed. A new draft gets a field of its own, and the last one stays, hidden, until the keyboard has
-/// moved over.
+/// Where a message is typed. A tap anywhere in it opens the keyboard, since the text field alone is one line high. A new
+/// draft gets a field of its own, and the last one stays, hidden, until the keyboard has moved over.
 struct MessageText: View {
     let draft: Draft
     let placeholder: String
@@ -37,6 +37,8 @@ struct MessageText: View {
         }
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .contentShape(.rect)
+        .onTapGesture { focused = draft.id }
         .onChange(of: draft.id, initial: true) {
             if focused == nil, !draft.opensKeyboard { shown = draft } else { focused = draft.id }
         }

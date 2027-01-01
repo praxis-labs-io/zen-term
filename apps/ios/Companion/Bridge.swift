@@ -1,14 +1,17 @@
 import Foundation
 
-enum BridgeError: Error {
-    case refused
+enum BridgeError: Error, Equatable {
     case away
+    /// Something answered without showing that it is the bridge: another program, or a bridge too old to show it.
+    case unproven
+    /// What answered does not hold this phone's token.
+    case anotherBridge
     /// The bridge answered, and says why it did not act.
     case declined(String)
 }
 
-/// The program on the Mac that the app talks to, and the token it asks for.
-struct Bridge: Codable, Equatable, Sendable {
+/// The program on the Mac that the app talks to, and the token that only the two of them hold.
+struct Bridge: Codable, Hashable, Sendable {
     let address: URL
     let token: String
 
@@ -26,10 +29,16 @@ struct Bridge: Codable, Equatable, Sendable {
         AsyncThrowingStream { continuation in
             let reading = Task {
                 do {
-                    let (bytes, response) = try await URLSession.shared.bytes(for: request("api/home", quietFor: 20))
+                    let (bytes, response) = try await line.bytes(for: request("api/home", quietFor: 20))
                     try check(response)
-                    for try await line in bytes.lines where !line.isEmpty {
-                        continuation.yield(try JSONDecoder().decode(RunningList.self, from: Data(line.utf8)))
+                    var list = Data()
+                    for try await byte in bytes {
+                        guard byte == UInt8(ascii: "\n") else {
+                            list.append(byte)
+                            continue
+                        }
+                        if !list.isEmpty { continuation.yield(try JSONDecoder().decode(RunningList.self, from: list)) }
+                        list.removeAll(keepingCapacity: true)
                     }
                     continuation.finish()
                 } catch {
@@ -79,7 +88,7 @@ struct Bridge: Codable, Equatable, Sendable {
             let index: Int
         }
         let wanted = Wanted(terminal: terminal, id: message, index: index)
-        let (data, response) = try await URLSession.shared.data(for: post("api/picture", wanted, quietFor: 30))
+        let (data, response) = try await line.data(for: post("api/picture", wanted, quietFor: 30))
         try check(response, body: data)
         return data
     }
@@ -97,6 +106,16 @@ struct Bridge: Codable, Equatable, Sendable {
         let _: Answer = try await answer(to: post("api/alerts", ["device": device], quietFor: 10))
     }
 
+    /// Has the bridge forget this phone, by the name Apple gave it.
+    func endAlerts(on device: String) async throws {
+        struct Answer: Decodable {}
+        var request = try post("api/alerts", ["device": device], quietFor: 5)
+        request.httpMethod = "DELETE"
+        let _: Answer = try await answer(to: request)
+    }
+
+    private var line: BridgeLine { BridgeLine(bridge: self) }
+
     private func post(_ path: String, _ body: some Encodable, quietFor seconds: TimeInterval) throws -> URLRequest {
         var request = request(path, quietFor: seconds)
         request.httpMethod = "POST"
@@ -105,7 +124,7 @@ struct Bridge: Codable, Equatable, Sendable {
     }
 
     private func answer<Answer: Decodable>(to request: URLRequest) async throws -> Answer {
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await line.data(for: request)
         try check(response, body: data)
         return try JSONDecoder().decode(Answer.self, from: data)
     }
@@ -116,7 +135,6 @@ struct Bridge: Codable, Equatable, Sendable {
 
     private func request(_ path: String, quietFor seconds: TimeInterval) -> URLRequest {
         var request = URLRequest(url: address.appending(path: path), timeoutInterval: seconds)
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.cachePolicy = .reloadIgnoringLocalCacheData
         return request
     }
@@ -124,7 +142,6 @@ struct Bridge: Codable, Equatable, Sendable {
     private func check(_ response: URLResponse, body: Data = Data()) throws {
         switch (response as? HTTPURLResponse)?.statusCode {
         case 200: return
-        case 401: throw BridgeError.refused
         default:
             guard let refusal = try? JSONDecoder().decode(Refusal.self, from: body) else { throw BridgeError.away }
             throw BridgeError.declined(refusal.message)

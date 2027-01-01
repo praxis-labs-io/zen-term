@@ -135,7 +135,7 @@ final class ConversationTests: CompanionTestCase {
         XCTAssertFalse(app.staticTexts["Done"].exists)
     }
 
-    func testWhatIsWrittenStaysWhileTheMacIsAway() throws {
+    func testWhatIsWrittenStaysWhileAnotherProgramHasTheBridgesPort() async throws {
         try open("Onboarding")
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -144,7 +144,8 @@ final class ConversationTests: CompanionTestCase {
         tapWhenReady(app.buttons["Send"])
         field.tap()
         field.typeText("Half a thought")
-        let away = app.staticTexts["Your Mac is not answering. Check that it is awake and Tailscale is on."]
+        let away = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'What answers at your Mac'"))
+            .firstMatch
         XCTAssertTrue(away.waitForExistence(timeout: 10))
         XCTAssertEqual(field.value as? String, "Half a thought")
         XCTAssertTrue(app.keyboards.firstMatch.exists)
@@ -152,7 +153,54 @@ final class ConversationTests: CompanionTestCase {
         keep("writing while the Mac is away")
         XCTAssertTrue(away.waitForNonExistence(timeout: 15))
         XCTAssertEqual(field.value as? String, "Half a thought")
+        let heard = try await heardByAnotherProgram()
+        XCTAssertTrue(heard.contains("/api/home"))
+        XCTAssertFalse(heard.contains("Bearer x"), "It gets the pass of the run that ended, and never the token")
         tapWhenReady(app.buttons["Send"])
+        XCTAssertTrue(app.staticTexts["Sending…"].waitForExistence(timeout: 2))
+    }
+
+    func testAMessageThatComesBackAfterItsScreenWasLeftSaysSo() throws {
+        try open("Onboarding")
+        let field = app.textFields.firstMatch
+        field.tap()
+        field.typeText("Refuse this late")
+        tapWhenReady(app.buttons["Send"])
+        app.navigationBars.buttons.firstMatch.tap()
+        let news = app.alerts["Your Message Came Back"]
+        XCTAssertTrue(news.waitForExistence(timeout: 8))
+        XCTAssertTrue(news.staticTexts["Onboarding: This agent has ended."].exists)
+        keep("came back")
+        news.buttons["Open"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "Refuse this late")
+        XCTAssertTrue(app.staticTexts["This agent has ended."].exists)
+    }
+
+    func testEachOfTwoMessagesThatComeBackTogetherSaysSo() throws {
+        let texts = ["Onboarding": "Refuse this with the next", "Linux build": "Refuse this late"]
+        try connect()
+        let field = app.textFields.firstMatch
+        for name in ["Onboarding", "Linux build"] {
+            let row = app.staticTexts[name].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            row.tap()
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap()
+            field.typeText(try XCTUnwrap(texts[name]))
+            tapWhenReady(app.buttons["Send"])
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+        let news = app.alerts["Your Message Came Back"]
+        XCTAssertTrue(news.waitForExistence(timeout: 8))
+        let isOnboarding = news.staticTexts["Onboarding: This agent has ended."].exists
+        news.buttons["Dismiss"].tap()
+        let second = isOnboarding ? "Linux build" : "Onboarding"
+        XCTAssertTrue(news.staticTexts["\(second): This agent has ended."].waitForExistence(timeout: 5))
+        keep("the second of two")
+        news.buttons["Open"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, texts[second])
     }
 
     func testAPictureGoesWithAMessage() throws {
@@ -267,6 +315,38 @@ final class ConversationTests: CompanionTestCase {
         tapWhenReady(app.buttons["Send"])
         XCTAssertTrue(app.staticTexts["This agent has ended."].waitForExistence(timeout: 5))
         keep("used")
+    }
+
+    func testAnAgentAtWorkTakesItsSuggestionAndStopsSomewhereElse() throws {
+        try open("Linux build")
+        let suggestion = "yes, ask the other agent to do it and tell me when it is done"
+        let use = app.buttons["Use the Suggestion"]
+        XCTAssertTrue(use.waitForExistence(timeout: 5))
+        let stop = app.buttons["Stop"]
+        XCTAssertLessThan(
+            stop.frame.maxY, app.textFields.firstMatch.frame.minY, "Stop is not where a suggestion is taken")
+        keep("suggested at work")
+        let place = use.frame
+        tapWhenReady(use)
+        XCTAssertEqual(app.textFields.firstMatch.value as? String, suggestion)
+        XCTAssertEqual(app.buttons["Send"].frame.minX, place.minX)
+        XCTAssertTrue(stop.isHittable)
+        keep("suggestion used at work")
+    }
+
+    func testATapAnywhereInTheFieldOpensTheKeyboardWhileTheAgentWorks() throws {
+        try open("Linux build")
+        let use = app.buttons["Use the Suggestion"]
+        XCTAssertTrue(use.waitForExistence(timeout: 5))
+        let keyboard = app.keyboards.firstMatch
+        let text = app.textFields.firstMatch.frame.midX
+        let end = use.frame
+        for up in [60.0, 42, 26, 8] {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: text, dy: end.maxY - up)).tap()
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 3), "a tap \(up) points above the field's end")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.3)).tap()
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3))
+        }
     }
 
     func testAnAgentWithoutMessagesOpensOnItsTerminal() throws {

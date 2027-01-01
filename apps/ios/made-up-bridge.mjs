@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 // Serves the app a list of made-up agents that react to an answer, for the simulator: `node made-up-bridge.mjs [port] [light]`.
 import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
+import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
+import { proof } from "../../bridge/access.mjs";
 import { createBridge } from "../../bridge/bridge.mjs";
 import { contextIn, conversation } from "../../bridge/conversation.mjs";
 import { screenGrid } from "../../bridge/grid.mjs";
@@ -166,7 +169,7 @@ const work = (address, shown) => {
   change(address, "status", { status: { app: "claude-code", state: "working" } });
 };
 function takeBack(address) {
-  const back = queueIn(transcripts[address] ?? []).waiting.map(({ content }) => content);
+  const back = waitingAt(address);
   tell(address, ...back.map((content) => ({ type: "queue-operation", operation: "popAll", content, timestamp: `${Date.now()}` })));
   screens[address] = screens[address].replace(/❯ \n/, `❯ ${back.join("\n  ")}\n`);
 }
@@ -212,19 +215,34 @@ function answer(address, key) {
   screens[address] = box("⏺ Answered");
   work(address, "⏺ Going on");
 }
+// One with a picture stays in the queue until the next message. Its upload takes as long as the Mac is busy, so no clock here
+// can be right for it.
+const hasPicture = (text) => text.startsWith("[Image #");
+const waitingAt = (address) => queueIn(transcripts[address] ?? []).waiting.map(({ content }) => content);
+const taken = (text) => [{ type: "queue-operation", operation: "remove", content: text }, mine(text)];
 function takeIn(address, text) {
-  tell(address, { type: "queue-operation", operation: "enqueue", content: text, timestamp: `${Date.now()}` });
+  tell(address, ...waitingAt(address).filter(hasPicture).flatMap(taken), { type: "queue-operation", operation: "enqueue", content: text, timestamp: `${Date.now()}` });
+  if (hasPicture(text)) return;
   setTimeout(() => {
-    if (!queueIn(transcripts[address] ?? []).waiting.some(({ content }) => content === text)) return;
-    tell(address, { type: "queue-operation", operation: "remove", content: text }, mine(text));
+    if (!waitingAt(address).includes(text)) return;
+    tell(address, ...taken(text));
     work(address, `❯ ${text}`);
     if (text.startsWith("Ask me")) ask(address);
   }, 4_000);
 }
 const counted = (text) => text.replace("in 1:30", `in 1:${String(59 - (Math.floor(Date.now() / 1000) % 60)).padStart(2, "0")}`);
+const SUGGESTIONS = { t6: "Run the login tests again, then open the pull request", "desk/t14": "yes, ask the other agent to do it and tell me when it is done" };
+// An agent that works prints more each time the app looks.
+let linesPrinted = 0;
+function printMore(address) {
+  if (address === "desk/t14") screens[address] = box(`⏺ Building for Linux\n\n  Compiled ${++linesPrinted} crates\n\n✻ Working… (1s)`);
+}
 const server = {
   "terminal.get": (address) => state.terminals.get(address),
-  "terminal.read": (address) => ({ text: counted(screens[address] ?? "$ "), complete: true, suggestion: address === "t6" ? "Run the login tests again, then open the pull request" : undefined }),
+  "terminal.read": (address) => {
+    printMore(address);
+    return { text: counted(screens[address] ?? "$ "), complete: true, suggestion: SUGGESTIONS[address] };
+  },
   "terminal.keys": (address, { keys: [key] }) => {
     if (asking.has(address)) return answer(address, key);
     if (key === "up") return takeBack(address);
@@ -239,9 +257,14 @@ const server = {
   },
   "terminal.send": async (address, { text: sent }) => {
     const text = asClaudeWrites(sent);
-    if (address === "t6") throw serverError("exited", "This agent has ended.");
+    if (text === REFUSED_WITH_THE_NEXT) await new Promise((refuse) => (refuseTheHeld = refuse));
+    if (text === REFUSED_LATE) {
+      await pause(3_000);
+      refuseTheHeld();
+    }
+    if (address === "t6" || text === REFUSED_LATE || text === REFUSED_WITH_THE_NEXT) throw serverError("exited", "This agent has ended.");
     const isHeld = Boolean(claudeInput(screens[address]));
-    await pause(isHeld ? 500 : 3_000);
+    if (!hasPicture(text)) await pause(isHeld ? 500 : 3_000);
     if (isHeld) setTimeout(() => takeIn(address, text), 4_000);
     else takeIn(address, text);
     if (text === LOSE_THE_MAC) setTimeout(loseTheMac, 500);
@@ -257,26 +280,59 @@ const server = {
   "terminal.label": (address) => change(address, "labels", { labels: { "zen.workspace": "login" } }),
 };
 
-// A message that has the bridge go away and come back, as a restart does.
+// Long enough to leave the agent's screen before it is refused.
+const REFUSED_LATE = "Refuse this late";
+const REFUSED_WITH_THE_NEXT = "Refuse this with the next";
+let refuseTheHeld = () => {};
+
+const newRun = () => randomBytes(32).toString("base64");
+const access = { token: "x", hosts: new Set([`localhost:${port}`]), tailnet: null, run: newRun() };
+const oldProof = proof({ host: `localhost:${port}`, "zenterm-challenge": newRun() }, access);
+
+// Another program on the bridge's port. It keeps what it hears, and answers as if it let the app in, or with an old proof.
+const heard = [];
+function stranger(request, response) {
+  const told = { "/heard": heard, "/registrations": registrations }[request.url];
+  if (told !== undefined) return response.writeHead(200, { "content-type": "application/json", "x-content-type-options": "nosniff" }).end(JSON.stringify(told));
+  heard.push({ url: request.url, headers: request.headers });
+  const [status, headers] = [[401], [200], [200, oldProof]][heard.length % 3];
+  response.writeHead(status, headers);
+  response.end("{}");
+}
+const strangerPort = Number(port) + 1;
+http.createServer(stranger).listen(strangerPort, "127.0.0.1", () => console.log(`Another program on http://localhost:${strangerPort}`));
+
+// A message that has the bridge go away and come back, as a restart does. Another program has its port meanwhile.
 const LOSE_THE_MAC = "Lose the Mac";
 function loseTheMac() {
   bridge.server.close();
   bridge.server.closeAllConnections();
-  setTimeout(() => bridge.server.listen(Number(port), "127.0.0.1"), 6_000);
+  const other = http.createServer(stranger).listen(Number(port), "127.0.0.1");
+  setTimeout(() => {
+    access.run = newRun();
+    other.close(() => bridge.server.listen(Number(port), "127.0.0.1"));
+    other.closeAllConnections();
+  }, 6_000);
 }
 
 // Long enough to close the app or open another agent before it comes.
 const ALERT_MS = 10_000;
-// The simulator takes an alert from this Mac, so none goes through Apple.
+// The simulator takes an alert from this Mac, so none goes through Apple. `SIMULATOR` names one when several are booted.
+const { SIMULATOR: simulator = "booted" } = process.env;
+let registrations = 0;
 const alerts = {
   async allow({ device }) {
+    registrations += 1;
     console.log("alerts allowed on a phone with a name of", device.length, "characters");
     const message = appMessage({ title: "Pick a color", subtitle: "Needs You · Zen Term", body: "Question: Which color: red or blue?", agent: alertID("x", "t10") });
-    setTimeout(() => execFile("xcrun", ["simctl", "push", "booted", "com.drucial.ZenTerm.companion", "-"], (error) => console.log(error?.message ?? "alert sent")).stdin.end(message), ALERT_MS);
+    setTimeout(() => execFile("xcrun", ["simctl", "push", simulator, "com.drucial.ZenTerm.companion", "-"], (error) => console.log(error?.message ?? "alert sent")).stdin.end(message), ALERT_MS);
+  },
+  async end() {
+    console.log("alerts ended on a phone");
   },
 };
 const bridge = createBridge({
-  access: { token: "x", hosts: new Set([`localhost:${port}`]), tailnet: null },
+  access,
   home: () => ({ ...home(listView(state, workspaces, { connected: true, here: "air", hereID: "a", now: Date.now() }), new Map(), latest()), theme: look }),
   call: async (method, { terminal: address, ...params }) => {
     if (method !== "terminal.read" && method !== "terminal.get") console.log(method, address, JSON.stringify(params));

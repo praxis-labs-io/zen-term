@@ -47,16 +47,29 @@ tailscale serve 4180            # in another pane. Stop it whenever you stop the
 npm run code                    # in a third, shows the code the app scans
 ```
 
+For a bridge with a `--state` of its own, `npm run code -- --state <folder>` shows its code.
+
 HTTPS puts this Mac's tailnet name in a public certificate log. Never use `tailscale funnel`, which is public.
 
-**Don't leave `tailscale serve` running without the bridge.** The app keeps asking, and sends its token each time. Another
-program on this Mac that takes the port would get it.
+**Don't leave `tailscale serve` running without the bridge.** Another program on this Mac that takes the port gets what the
+app asks. It never gets the token, and the app believes nothing it answers, but a message on its way to an agent at that
+moment can be read.
 
 ## Who gets in
 
 - It listens on `127.0.0.1` alone. Tailscale Serve carries a phone's requests to it.
 - Serve says who sent each request, and replaces a login the sender wrote. One that is not this Mac's own login is refused.
-- Every request needs an allowed host name and the token, as `Authorization: Bearer <token>`. One from a web page is refused.
+- Every request needs an allowed host name and the token, as `Authorization: Bearer <token>`, or a pass in its place. One from
+  a web page is refused.
+- The app never sends the token. It sends 32 random bytes with each request, as `zenterm-challenge`, and the bridge answers
+  with `zenterm-run`, a random value of its own for as long as it runs, and `zenterm-proof`, which only the token makes. The
+  app makes the pass from the token and the run, so a pass ends with the bridge that takes it. Each is the HMAC-SHA256, keyed
+  with the token, of lines joined by a line break: `proof`, the run, the host name and the challenge, or `pass`, the run and
+  the host name. All of them are in base64.
+- **Serve has to forward to the port the bridge is on.** With a bridge that runs with `--tailnet` on another port, a program on
+  the port Serve forwards to could pass a phone's requests on to it, and use the pass it is sent. So give a second bridge its
+  own state folder. A bridge without `--tailnet`, and one on another Mac with a copy of the token, give a proof for another
+  host name, and the phone refuses that.
 - The first start writes a random token to `token` in the state folder, in a file only you can read. To replace it, stop the
   bridge, delete the file, start again, and scan a new code. That also ends alerts on each phone that had the old one.
 - It does not start when another user owns or can open the state folder, the token, the push key or the list of phones.
@@ -80,8 +93,8 @@ gives way to the program's name. What an agent says can still name a machine.
 A crash is an agent that exits with an error in a pane that ran it as its command. The server cannot tell one started by hand
 in a shell from a normal exit, so that sends no alert.
 
-To end alerts on each phone until its app opens again, stop the bridge, delete `phones.json` from the state folder and start
-again. "Scan a New Code" in the app does not end them.
+"Scan a New Code" in the app ends them on that phone. To end them on each phone until its app opens again, stop the bridge,
+delete `phones.json` from the state folder and start again.
 
 ## The usage log
 
@@ -132,6 +145,7 @@ ended and how long it took. For an alert it keeps what Apple answered. It holds 
 | `POST /api/picture` | `{"terminal", "id", "index"}` gives one picture of a message in the conversation, by the message's `id` |
 | `GET /api/alerts` | whether the `app` can get alerts |
 | `POST /api/alerts` | `{"device"}` keeps a phone, by the name Apple gave it |
+| `DELETE /api/alerts` | `{"device"}` forgets that phone |
 
 `/api/read` takes the `terminal`, and two more:
 

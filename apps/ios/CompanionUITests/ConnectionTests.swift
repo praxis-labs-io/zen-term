@@ -3,13 +3,31 @@ import XCTest
 /// Starts without a code, so a test that only needs the list belongs to another class.
 @MainActor
 final class ConnectionTests: CompanionTestCase {
-    func testARefusedCodeAsksForAnother() throws {
+    func testACodeWithAnotherTokenSaysSoAndLetsGo() throws {
         enter(try code().replacingOccurrences(of: #""token":""#, with: #""token":"wrong"#))
         XCTAssertTrue(
-            app.staticTexts["Your Mac did not accept that code. Scan a new one."].waitForExistence(timeout: 10))
+            app.staticTexts[
+                "What answers at your Mac is not the bridge this phone connected to. If its token was replaced, scan a new code."
+            ].waitForExistence(timeout: 10))
+        keep("another token")
+        app.buttons["Scan a New Code"].tap()
         enter("not a code")
         XCTAssertTrue(app.staticTexts["That is not a ZenTerm code."].waitForExistence(timeout: 5))
         keep("refused")
+    }
+
+    func testAnotherProgramGetsNoTokenAndThePhoneSaysWhatToDo() async throws {
+        enter(#"{"address":"\#(try anotherProgram())","token":"only-for-the-bridge"}"#)
+        XCTAssertTrue(
+            app.staticTexts[
+                "What answers at your Mac does not show that it is ZenTerm's bridge. If the bridge is running there, it needs an update."
+            ].waitForExistence(timeout: 10))
+        keep("another program")
+        try await Task.sleep(for: .seconds(7))
+        let heard = try await heardByAnotherProgram()
+        XCTAssertTrue(heard.contains("/api/home"))
+        XCTAssertFalse(heard.contains("only-for-the-bridge"))
+        XCTAssertFalse(heard.contains("Bearer"))
     }
 
     func testAMacThatIsAwaySaysSoAndLetsGo() {
@@ -19,6 +37,9 @@ final class ConnectionTests: CompanionTestCase {
                 timeout: 10))
         keep("away")
         app.buttons["Scan a New Code"].tap()
+        XCTAssertTrue(app.staticTexts["Connect to Your Mac"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
         XCTAssertTrue(app.staticTexts["Connect to Your Mac"].waitForExistence(timeout: 5))
     }
 

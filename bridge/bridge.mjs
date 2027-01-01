@@ -1,6 +1,6 @@
 import http from "node:http";
 import { gzipSync } from "node:zlib";
-import { isFromTailnet, refusal } from "./access.mjs";
+import { isFromTailnet, proof, refusal } from "./access.mjs";
 import { act, ACTION_NAMES } from "./actions.mjs";
 import { createMacDraft } from "./mac-draft.mjs";
 import { MAX_PICTURE_BYTES } from "./pictures.mjs";
@@ -94,10 +94,14 @@ export function createBridge({
       await alerts.allow(phone);
       answer(response, 200, {});
     },
+    "DELETE /api/alerts": async (request, response) => {
+      await alerts?.end(await readBody(request));
+      answer(response, 200, {});
+    },
   };
 
   const serve = async (request, response) => {
-    for (const [name, value] of Object.entries(HEADERS)) response.setHeader(name, value);
+    for (const [name, value] of Object.entries({ ...HEADERS, ...proof(request.headers, access) })) response.setHeader(name, value);
     const refused = refusal(request.headers, access);
     if (refused) return answer(response, refused, { message: "Not allowed" });
     const [, route] = Object.entries(routes).find(([name]) => name === `${request.method} ${request.url}`) ?? [];

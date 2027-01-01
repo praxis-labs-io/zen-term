@@ -14,8 +14,8 @@ struct RootView: View {
             }
         }
         .moves(with: companion.bridge)
-        .task(id: companion.isLive) {
-            if companion.isLive, let bridge = companion.bridge { await alerts.check(bridge) }
+        .task(id: companion.isLive && scenePhase != .background) {
+            if companion.isLive, scenePhase != .background, let bridge = companion.bridge { await alerts.check(bridge) }
         }
         .task(id: Following(bridge: companion.bridge, isOnScreen: scenePhase != .background)) {
             if scenePhase != .background { await companion.follow() }
