@@ -27,6 +27,9 @@ test("code is kept as written, without its own indent, and to the end when it ne
   assert.deepEqual(words("```", "a", "b"), ["code: a\nb"]);
   assert.deepEqual(words("````", "```", "````"), ["code: ```"]);
   assert.deepEqual(words("```", "```", "x"), ["code: ", "text: x"]);
+  assert.deepEqual(words("Run ", "```ls -la```", "then wait"), ["text: Run\n```ls -la```\nthen wait"]);
+  assert.deepEqual(words("```", "```js", "a", "```  ", "b"), ["code: ```js\na", "text: b"]);
+  assert.deepEqual(words("~~~ `x`", "a", "~~~~"), ["code: a"]);
 });
 
 test("a table's rows read without their columns side by side", () => {
