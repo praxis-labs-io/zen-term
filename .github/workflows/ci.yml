@@ -555,7 +555,10 @@ jobs:
   linux-app:
     name: Linux app
     needs: changes
-    if: needs.changes.outputs.linux_app != 'false'
+    if: >-
+      always() && !cancelled() && needs.changes.result != 'cancelled'
+      && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+      && !(needs.changes.result == 'success' && needs.changes.outputs.linux_app == 'false')
     runs-on: ubuntu-latest
     env:
       CARGO_BUILD_JOBS: 4
@@ -586,7 +589,10 @@ jobs:
   bridge:
     name: Bridge
     needs: changes
-    if: needs.changes.outputs.bridge != 'false'
+    if: >-
+      always() && !cancelled() && needs.changes.result != 'cancelled'
+      && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+      && !(needs.changes.result == 'success' && needs.changes.outputs.bridge == 'false')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -599,7 +605,10 @@ jobs:
   ios-app:
     name: iPhone app
     needs: changes
-    if: needs.changes.outputs.ios_app != 'false'
+    if: >-
+      always() && !cancelled() && needs.changes.result != 'cancelled'
+      && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+      && !(needs.changes.result == 'success' && needs.changes.outputs.ios_app == 'false')
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
