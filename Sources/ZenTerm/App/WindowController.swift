@@ -124,15 +124,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         controller.onFocusChanged = { [weak self] in self?.syncWindowFocus() }
         controller.onRequestToast = { [weak self] content in self?.toasts.show(content) }
         controller.onToolMissing = { [weak self] in self?.toasts.showDismissible($0) }
-        controller.onProgress = { [weak self] surface, progress in
-            self?.attentionCoordinator.progressChanged(surface: surface, progress: progress)
-        }
-        controller.onProgramStatus = { [weak self] surface, status in
-            self?.attentionCoordinator.programStatusChanged(surface: surface, status: status)
-        }
-        controller.onTitle = { [weak self] surface, title in
-            self?.attentionCoordinator.titleChanged(surface: surface, title: title)
-        }
+        AgentPanes.connect(controller, to: self.attentionCoordinator)
         controller.onSurfaceRegistered = { [weak self] surface, tab in
             self?.attentionCoordinator.register(surface, tab: tab)
         }
@@ -604,6 +596,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .search(let event):
             search.handle(event, from: surface, panel: modeTarget?.host)
         case .recordLoaded(let id, let record): attentionCoordinator.recordLoaded(id, record)
+        case .labelsChanged(let id, let labels): attentionCoordinator.unseenTurnEnds.labelsChanged(id, labels)
         case .openRemotePage(let link): OpenPages.open(link.url, on: link.machine, clickedIn: surface, of: self)
         case .openRemoteFile(let link): remoteFileOpener?.open(link) { [weak self] in self?.showToast($0) }
         case .menuWanted(let point, let link):

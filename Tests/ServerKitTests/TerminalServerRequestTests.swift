@@ -315,6 +315,7 @@ struct TerminalServerStartPolicyTests {
 private final class StatusRecordingDelegate: TerminalSurfaceDelegate {
     var statuses: [TerminalProgramStatus?] = []
     var finishedCommands: [TerminalCommandResult] = []
+    var labels: [[String: String]] = []
 
     func surface(_ surface: TerminalSurface, programStatusDidChange status: TerminalProgramStatus?) {
         statuses.append(status)
@@ -322,6 +323,10 @@ private final class StatusRecordingDelegate: TerminalSurfaceDelegate {
 
     func surface(_ surface: TerminalSurface, commandDidFinish result: TerminalCommandResult) {
         finishedCommands.append(result)
+    }
+
+    func surface(_ surface: TerminalSurface, labelsDidChange labels: [String: String]) {
+        self.labels.append(labels)
     }
 }
 
@@ -351,6 +356,21 @@ struct TerminalServerReattachStatusTests {
             delegate.statuses == [
                 TerminalProgramStatus(state: .idle, app: "claude-code", message: "Waiting")
             ])
+    }
+
+    @Test func aTerminalsChangedLabels_reachOnlyThePaneThatShowsIt() async {
+        let server = TerminalServer(executable: noServer, session: nil)
+        let surface = GhosttySurface { _, _, _ in nil }
+        let delegate = StatusRecordingDelegate()
+        surface.delegate = delegate
+        server.reattach(surface, to: "air/t7", TerminalSurfaceConfig(machine: "air"), labels: ["zen.pane": "7"])
+
+        server.labelsChanged("t7", ["zen.name": "here"])
+        server.labelsChanged("air/t7", ["zen.name": "there"])
+        server.close()
+        await Task.yield()
+
+        #expect(delegate.labels == [["zen.name": "there"]])
     }
 
     @Test func anUnattachedPaneReceivesProgramStatusUpdatesUntilItsStreamComesUp() async {

@@ -27,13 +27,14 @@ final class WindowAttentionCoordinator {
     // What each tab last showed, so the title poll re-renders when a program changes, not on every tick.
     private var tabProcesses: [TabID: ProcessIcon?] = [:]
     private var lastBusyDots = (false, false, false)
-    private lazy var unseenTurnEnds = UnseenTurnEnds(
+    private(set) lazy var unseenTurnEnds = UnseenTurnEnds(
         attention: attention,
         isSeen: { [weak self] id in self?.tab(of: id).map { self?.isSeen(id, in: $0) == true } ?? false },
         label: { [weak self] id, turnUnseen in
             guard let self, let surface = terminalSurface(id) else { return }
             owner.terminalServer?.label(surface, [ServerLabel.turnUnseen: turnUnseen ? "true" : ""])
-        })
+        },
+        seenElsewhere: { [weak self] in self?.surfaceShown($0) })
 
     private(set) lazy var agentSetupToasts = AgentSetupToasts(
         toasts: { [weak owner] in owner?.toasts }, offer: { [weak owner] in owner?.agentSetupOffer })
@@ -625,8 +626,7 @@ final class WindowAttentionCoordinator {
         let crashed = agent.name != nil && CommandResultMessage.isCrash(result)
         if crashed {
             let seen = isSeen(surface, in: id)
-            unseenTurnEnds.agentEnded(surface)
-            takeDownTurnEndNotice(of: surface)
+            dropTurnEnd(of: surface)
             attention.endCrashedAgent(surface, seen: seen)
             agentStates.drop(surface)
             if !seen { raiseAskCard(surface, in: id, message: message) }
@@ -639,13 +639,13 @@ final class WindowAttentionCoordinator {
     }
 
     private func endAgent(_ surface: SurfaceID) {
-        unseenTurnEnds.agentEnded(surface)
-        takeDownTurnEndNotice(of: surface)
+        dropTurnEnd(of: surface)
         attention.endAgent(surface)
         agentStates.drop(surface)
     }
 
-    private func takeDownTurnEndNotice(of surface: SurfaceID) {
+    private func dropTurnEnd(of surface: SurfaceID) {
+        unseenTurnEnds.agentEnded(surface)
         if attention.agentWait(of: surface) == .turnEnd { takeDownNotice(of: surface) }
     }
 

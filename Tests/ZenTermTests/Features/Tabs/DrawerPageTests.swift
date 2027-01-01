@@ -94,6 +94,21 @@ final class DrawerPageTests {
         #expect(loaded == [try #require(drawer.surfaceID): true])
     }
 
+    @Test func aDrawersShell_handsOnItsTerminalsChangedLabels() throws {
+        tab.toggleDrawer(.right)
+        mounted.settle()
+        let drawer = try #require(tab.drawerHandle(.right))
+        let surface = try #require(drawer.surface)
+        var changed: [SurfaceID: [String: String]] = [:]
+        tab.onSurfaceEvent = { _, event in
+            if case .labelsChanged(let id, let labels) = event { changed[id] = labels }
+        }
+
+        surface.delegate?.surface(surface, labelsDidChange: [ServerLabel.name: "lead"])
+
+        #expect(changed == [try #require(drawer.surfaceID): [ServerLabel.name: "lead"]])
+    }
+
     @Test func theOverlayStateSaysWhichEdgeHoldsAPage_openOrHidden_untilThePageCloses() {
         tab.toggleDrawer(.bottom)
         let token = open()

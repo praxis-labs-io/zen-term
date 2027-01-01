@@ -1186,6 +1186,9 @@ public final class TerminalServer {
                 onFinished: { [weak self] address in
                     DispatchQueue.main.async { MainActor.assumeIsolated { self?.terminalEnded(address) } }
                 },
+                onLabels: { [weak self] address, labels in
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.labelsChanged(address, labels) } }
+                },
                 onAppearance: { [weak self] in
                     DispatchQueue.main.async { MainActor.assumeIsolated { self?.onTerminalsAppeared?() } }
                 },
@@ -1304,6 +1307,12 @@ public final class TerminalServer {
         link.reportedPreAttachStatus = false
         surface.delegate?.surface(surface, programStatusDidChange: nil)
         surface.delegate?.surface(surface, commandDidFinish: TerminalCommandResult(exitCode: 0, duration: 0))
+    }
+
+    func labelsChanged(_ address: String, _ labels: [String: String]) {
+        for link in links.values where link.address == address {
+            if let surface = link.surface { surface.delegate?.surface(surface, labelsDidChange: labels) }
+        }
     }
 
     func awakeChanged(_ address: String, _ held: Bool) {

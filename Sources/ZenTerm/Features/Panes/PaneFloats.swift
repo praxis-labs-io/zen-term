@@ -37,6 +37,7 @@ final class PaneFloats: NSObject {
     var onTitle: ((SurfaceID, String) -> Void)?
     // Whether the load changed what the layout saves for the pane.
     var onRecordLoaded: ((TerminalSurface, SurfaceID, PaneRecord, _ changedLayout: Bool) -> Void)?
+    var onLabelsChanged: ((TerminalSurface, SurfaceID, [String: String]) -> Void)?
     var onFolderChanged: (() -> Void)?
     var onSurfaceStartFailed: ((@escaping () -> Void, @escaping () -> Void) -> Void)?
 
@@ -153,6 +154,10 @@ extension PaneFloats: TerminalSurfaceDelegate {
         let entry = entries[index]
         onRecordLoaded?(s, entry.surfaceID, entry.record, LayoutDocument.Record(entry.record) != saved)
         return unlabeled
+    }
+    func surface(_ s: TerminalSurface, labelsDidChange labels: [String: String]) {
+        guard let entry = entry(of: s) else { return }
+        onLabelsChanged?(s, entry.surfaceID, labels)
     }
 
     func surface(_ s: TerminalSurface, titleDidChange title: String) {

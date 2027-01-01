@@ -298,6 +298,18 @@ final class PaneCanvasControllerTests {
         #expect(loaded == [try #require(controller.liveSurfaceIDs.first): true])
     }
 
+    @Test func aTiledPaneHandsOnItsTerminalsChangedLabels() throws {
+        let surface = try focusedSurface()
+        var changed: [SurfaceID: [String: String]] = [:]
+        controller.onSurfaceEvent = { _, event in
+            if case .labelsChanged(let id, let labels) = event { changed[id] = labels }
+        }
+
+        surface.delegate?.surface(surface, labelsDidChange: [ServerLabel.name: "lead"])
+
+        #expect(changed == [try #require(controller.liveSurfaceIDs.first): [ServerLabel.name: "lead"]])
+    }
+
     @Test func commandCompletionRelaysFromPaneToTabOwner() throws {
         var received: TerminalCommandResult?
         controller.onCommandFinished = { received = $1 }
