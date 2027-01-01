@@ -32,9 +32,10 @@ To see a change, build, install and launch again. `xcrun simctl io booted screen
 `CompanionTests` tests the app's own rules against a stand-in for the bridge, and for another program on its port.
 `CompanionUITests` drives the app against the made-up bridge. An answer changes a made-up agent, so start that bridge again
 before each run. It also runs another program on the next port, and on its own port while it is away. `ConnectionTests`
-starts without a code, so delete the app from the simulator first.
+starts without a code. The code outlives the app, so reset the simulator's keychain first.
 
 ```sh
+xcrun simctl keychain booted reset
 TEST_RUNNER_COMPANION_CODE='{"address":"http://localhost:4184","token":"x"}' \
   xcodebuild test -scheme Companion -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath .build \
   -skip-testing:CompanionUITests/AlertTests -skip-testing:CompanionUITests/HiddenAlertTests
