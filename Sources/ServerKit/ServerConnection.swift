@@ -573,6 +573,8 @@ public final class ServerConnection: @unchecked Sendable {
         public var onAwake: @Sendable (_ address: String, _ held: Bool) -> Void
         /// A terminal's program ended for any reason. Its server never restarts it at that address.
         public var onFinished: @Sendable (_ address: String) -> Void
+        /// A terminal's labels, all of them, whenever one changes and at each connection.
+        public var onLabels: @Sendable (_ address: String, _ labels: [String: String]) -> Void
         /// A terminal started, restarted or changed labels, or a connection started.
         public var onAppearance: @Sendable () -> Void
         /// A document on this server or an added machine moved to a new version.
@@ -589,6 +591,7 @@ public final class ServerConnection: @unchecked Sendable {
             onStatus: @escaping @Sendable (String, ServerProgramStatus?) -> Void = { _, _ in },
             onAwake: @escaping @Sendable (String, Bool) -> Void = { _, _ in },
             onFinished: @escaping @Sendable (String) -> Void = { _ in },
+            onLabels: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in },
             onAppearance: @escaping @Sendable () -> Void = {},
             onDocument: @escaping @Sendable (ServerDocumentChange) -> Void = { _ in },
             onMissed: @escaping @Sendable () -> Void = {},
@@ -598,6 +601,7 @@ public final class ServerConnection: @unchecked Sendable {
             self.onStatus = onStatus
             self.onAwake = onAwake
             self.onFinished = onFinished
+            self.onLabels = onLabels
             self.onAppearance = onAppearance
             self.onDocument = onDocument
             self.onMissed = onMissed

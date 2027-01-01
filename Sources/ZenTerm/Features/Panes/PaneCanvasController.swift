@@ -1243,6 +1243,9 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         if LayoutDocument.Record(record) != saved { onLayoutChanged?() }
         return unlabeled
     }
+    func surface(_ s: TerminalSurface, labelsDidChange labels: [String: String]) {
+        surfaceID(of: s).map { onSurfaceEvent?(s, .labelsChanged($0, labels)) }
+    }
     func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {
         guard let id = leafID(of: s) else { return }
         onSurfaceExited?(s)

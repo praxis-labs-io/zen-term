@@ -1,4 +1,5 @@
 import Foundation
+import ServerKit
 import TabKit
 import TerminalKit
 import Testing
@@ -14,9 +15,14 @@ struct UnseenTurnEndsTests {
         let pane = SurfaceIDs.mint()
         var isSeen = false
         var written: [Bool] = []
+        var seenElsewhere = 0
         private(set) lazy var turnEnds = UnseenTurnEnds(
             attention: store, isSeen: { [unowned self] _ in isSeen },
-            label: { [unowned self] _, turnUnseen in written.append(turnUnseen) })
+            label: { [unowned self] _, turnUnseen in written.append(turnUnseen) },
+            seenElsewhere: { [unowned self] in
+                seenElsewhere += 1
+                store.markSeen($0)
+            })
 
         init() {
             store.register(pane, tab: TabID(1))
@@ -24,6 +30,75 @@ struct UnseenTurnEndsTests {
         }
 
         var isWaiting: Bool { store.agentWait(of: pane) == .turnEnd }
+
+        func serverHolds(turnUnseen: Bool) {
+            turnEnds.labelsChanged(pane, turnUnseen ? [ServerLabel.turnUnseen: "true"] : [ServerLabel.name: "lead"])
+        }
+    }
+
+    @Test func aMarkAnotherClientTakesOff_answersTheTurnEnd() {
+        let fixture = Fixture()
+        fixture.store.endTurn(fixture.pane, seen: false)
+        fixture.serverHolds(turnUnseen: true)
+        #expect(fixture.isWaiting, "this app's own mark, heard back")
+
+        fixture.serverHolds(turnUnseen: false)
+
+        #expect(!fixture.isWaiting)
+        #expect(fixture.store.state(tab: TabID(1)) == .idle)
+        #expect(fixture.seenElsewhere == 1)
+        #expect(fixture.written == [true, false], "a reattach writes the last label again, so it has to be the clear")
+    }
+
+    @Test func thisAppsOwnClearHeardLate_neverAnswersTheNextTurnEnd() {
+        let fixture = Fixture()
+        fixture.store.endTurn(fixture.pane, seen: false)
+        fixture.serverHolds(turnUnseen: true)
+        fixture.store.markSeen(fixture.pane)
+        fixture.store.endTurn(fixture.pane, seen: false)
+
+        fixture.serverHolds(turnUnseen: false)
+        #expect(fixture.isWaiting, "the clear of the turn end before this one")
+        fixture.serverHolds(turnUnseen: true)
+        #expect(fixture.isWaiting)
+        #expect(fixture.seenElsewhere == 0)
+
+        fixture.serverHolds(turnUnseen: false)
+        #expect(!fixture.isWaiting)
+    }
+
+    @Test func aMarkTakenOffBeforeTheReport_neverWaits() {
+        let fixture = Fixture()
+        fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
+
+        fixture.serverHolds(turnUnseen: false)
+        fixture.turnEnds.reported(fixture.pane, .done)
+
+        #expect(!fixture.isWaiting)
+        #expect(fixture.seenElsewhere == 0, "nothing was showing to take down")
+    }
+
+    @Test func aMarkRestoredAtRelaunch_isAnsweredFromElsewhereToo() {
+        let fixture = Fixture()
+        fixture.turnEnds.labelsLoaded(fixture.pane, turnUnseen: true)
+        fixture.turnEnds.reported(fixture.pane, .done)
+        #expect(fixture.isWaiting)
+
+        fixture.serverHolds(turnUnseen: false)
+
+        #expect(!fixture.isWaiting)
+    }
+
+    @Test func aLabelChangeOnAPaneThatAsks_answersNothing() {
+        let fixture = Fixture()
+        fixture.store.ask(fixture.pane, seen: false)
+
+        fixture.serverHolds(turnUnseen: true)
+        fixture.serverHolds(turnUnseen: false)
+
+        #expect(fixture.store.agentWait(of: fixture.pane) == .ask)
+        #expect(fixture.seenElsewhere == 0)
+        #expect(fixture.written.isEmpty)
     }
 
     @Test func aMarkedPane_waitsAgainOnceItsAgentReportsRest() {

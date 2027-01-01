@@ -989,7 +989,8 @@ connected and no keyboard focus or open row menu in the sidebar.
     Looking at it, a new turn, typing or the agent exiting answers it. While it waits, `UnseenTurnEnds`
     keeps `zen.turn-unseen` on the pane's terminal, and releasing the pane leaves the label there. A relaunch
     that finds the label waits again, with no card, once the agent reports `idle` or `done`. Any other
-    first report clears the label, as does the pane being seen by then.
+    first report clears the label, as does the pane being seen by then. Another client of the server that
+    clears the label answers the turn end here, as if the pane had been shown.
   - A turn ending answers an ask raised during it. A new turn takes down the card its
     surface raised.
 - **`AgentRoster` says which surfaces run an agent**, per window: its name, where the name

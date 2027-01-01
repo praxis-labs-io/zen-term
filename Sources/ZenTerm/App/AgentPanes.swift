@@ -14,6 +14,12 @@ enum AgentPanes {
         tab.onTitle = { [weak coordinator] in coordinator?.titleChanged(surface: $0, title: $1) }
     }
 
+    static func connect(_ floats: ToolFloatController, to coordinator: WindowAttentionCoordinator) {
+        floats.onProgress = { [weak coordinator] in coordinator?.progressChanged(surface: $0, progress: $1) }
+        floats.onProgramStatus = { [weak coordinator] in coordinator?.programStatusChanged(surface: $0, status: $1) }
+        floats.onTitle = { [weak coordinator] in coordinator?.titleChanged(surface: $0, title: $1) }
+    }
+
     static func running(
         _ id: SurfaceID, _ surface: TerminalSurface, in coordinator: WindowAttentionCoordinator
     ) -> RunningProgram {

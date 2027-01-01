@@ -310,6 +310,9 @@ public protocol TerminalSurfaceDelegate: AnyObject {
     /// The surface reattached to a server terminal that carries `labels`, as the server holds them, before its attach
     /// when a relaunch listing had them and again after it. Returns the labels the terminal is to take after the attach.
     func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String]
+    /// The surface's server terminal carries `labels`, as the server holds them. Sent when this app or another client
+    /// changes one, and again at each reconnect.
+    func surface(_ s: TerminalSurface, labelsDidChange labels: [String: String])
 }
 
 /// Default no-ops, so a consumer implements only the events it needs.
@@ -341,6 +344,7 @@ extension TerminalSurfaceDelegate {
     public func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String] {
         [:]
     }
+    public func surface(_ s: TerminalSurface, labelsDidChange labels: [String: String]) {}
 }
 
 public protocol TerminalSurface: AnyObject {

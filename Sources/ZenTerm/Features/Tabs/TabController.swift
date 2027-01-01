@@ -457,6 +457,9 @@ final class TabController: NSObject {
             self?.onSurfaceEvent?(surface, .recordLoaded(id, record))
             if changedLayout { self?.onLayoutChanged?() }
         }
+        paneFloats.onLabelsChanged = { [weak self] surface, id, labels in
+            self?.onSurfaceEvent?(surface, .labelsChanged(id, labels))
+        }
         paneFloats.onFolderChanged = { [weak self] in self?.onLayoutChanged?() }
         paneFloats.onProgramLaunched = { [weak self] id, command in self?.onProgramLaunched?(id, command) }
         paneFloats.onSurfacesRegistered = { [weak self] ids in self?.onSurfacesRegistered?(ids) }
@@ -2191,6 +2194,9 @@ extension TabController: TerminalSurfaceDelegate {
         drawers[edge]?.surfaceID.map { onSurfaceEvent?(s, .recordLoaded($0, record)) }
         if LayoutDocument.Record(record) != saved { onLayoutChanged?() }
         return unlabeled
+    }
+    func surface(_ s: TerminalSurface, labelsDidChange labels: [String: String]) {
+        drawerSurfaceID(of: s).map { onSurfaceEvent?(s, .labelsChanged($0, labels)) }
     }
     func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {
         guard let edge = drawerEdge(showing: s) else { return }

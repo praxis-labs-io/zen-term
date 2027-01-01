@@ -886,6 +886,10 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         return unlabeled
     }
 
+    func surface(_ s: TerminalSurface, labelsDidChange labels: [String: String]) {
+        surfaceID(of: s).map { onSurfaceEvent?(s, .labelsChanged($0, labels)) }
+    }
+
     func surfaceDidFailToStart(_ s: TerminalSurface) {
         guard let id = idBySurface[ObjectIdentifier(s)], float(of: id) != nil else { return }
         let descriptor = shownSurface === s ? "This tool float" : "A background tool float"

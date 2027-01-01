@@ -92,6 +92,21 @@ final class ScratchAdoptionTests {
         #expect(loaded == [try #require(pane.surfaceID): true])
     }
 
+    @Test func scratch_handsOnItsTerminalsChangedLabels() throws {
+        floats.startScratch(
+            in: tab, config: ShellLaunch.shell(cwd: nil), on: .thisMac, size: .zero, start: { _, _, _, _ in })
+        let pane = try #require(floats.scratch(in: tab))
+        let surface = try #require(pane.surface)
+        var changed: [SurfaceID: [String: String]] = [:]
+        floats.onSurfaceEvent = { _, event in
+            if case .labelsChanged(let id, let labels) = event { changed[id] = labels }
+        }
+
+        surface.delegate?.surface(surface, labelsDidChange: [ServerLabel.name: "lead"])
+
+        #expect(changed == [try #require(pane.surfaceID): [ServerLabel.name: "lead"]])
+    }
+
     @Test func aToggledScratchsPane_leavesWithTheLaunchThatRestartsIt() throws {
         floats.toggle(.scratch)
 

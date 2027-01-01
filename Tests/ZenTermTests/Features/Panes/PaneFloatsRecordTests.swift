@@ -69,6 +69,20 @@ struct PaneFloatsRecordTests {
         #expect(loaded == [try #require(floats.surfaceIDs.first): true])
     }
 
+    @Test func aFloatHandsOnItsTerminalsChangedLabels() throws {
+        let floats = PaneFloats(
+            env: [:], backingScale: nil, makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
+        defer { floats.shutdown(by: .agent) }
+        _ = floats.open(running: nil, cwd: nil, size: nil)
+        let surface = try #require(floats.surfaces.first)
+        var changed: [SurfaceID: [String: String]] = [:]
+        floats.onLabelsChanged = { _, id, labels in changed[id] = labels }
+
+        surface.delegate?.surface(surface, labelsDidChange: [ServerLabel.name: "lead"])
+
+        #expect(changed == [try #require(floats.surfaceIDs.first): [ServerLabel.name: "lead"]])
+    }
+
     @Test func anUnseenTurnEnd_loadsWithOrWithoutARecord_andNeverEntersTheRecordsLabels() {
         var plain = PaneRecord()
         var named = PaneRecord()
