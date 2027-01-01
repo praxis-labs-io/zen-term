@@ -3,6 +3,7 @@ import { gunzipSync } from "node:zlib";
 const EXEC_SECONDS = 5;
 const MOST_HELD_BYTES = 16 * 1024 * 1024;
 const MOST_HELD = 4;
+const MOST_ANSWERED_BYTES = MOST_HELD_BYTES + 1024;
 // Runs in the home folder. It answers nothing without a transcript, or a line with the session, the file's size and where
 // the bytes after it start. Given a session and how much of it is held, it gives what came since, else the last bytes.
 const SCRIPT = `
@@ -32,6 +33,7 @@ export function createRemoteLook(call) {
     const before = held.get(key);
     const end = before && before.from + before.bytes.length;
     const late = await run(machine, [pid, before?.id ?? "", end ?? 0, length, ""]);
+    if (late?.isUnreadable) held.delete(key);
     if (!late?.id) return late;
     const isMore = late.id === before?.id && late.start === end;
     let now = isMore ? { ...before, bytes: Buffer.concat([before.bytes, late.bytes]) } : { id: late.id, from: late.start, bytes: late.bytes };
@@ -52,9 +54,18 @@ export function createRemoteLook(call) {
     const answer = await call("machine.exec", { on: machine, argv, timeout: EXEC_SECONDS }, (EXEC_SECONDS + 2) * 1000).catch(() => null);
     if (answer?.code !== 0) return { isAway: true };
     if (!answer.stdout) return null;
-    const output = gunzipSync(Buffer.from(answer.stdout, "base64"));
+    const output = unzipped(answer.stdout);
+    if (!output) return { isAway: true, isUnreadable: true };
     const line = output.indexOf("\n");
     const [id, size, start] = output.toString("utf8", 0, line).split(" ");
     return { id, size: Number(size), start: Number(start), bytes: output.subarray(line + 1) };
+  }
+}
+
+function unzipped(text) {
+  try {
+    return gunzipSync(Buffer.from(text, "base64"), { maxOutputLength: MOST_ANSWERED_BYTES });
+  } catch {
+    return null;
   }
 }

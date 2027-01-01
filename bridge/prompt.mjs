@@ -1,4 +1,5 @@
 import { BOX_EDGE, TIME_LEFT, claudeInput } from "./screen.mjs";
+import { withoutReordering } from "./screen-text.mjs";
 
 const FOOTER = /\besc to cancel\b/;
 const QUESTION_FOOTER = /\b(enter to select|space to toggle|enter to confirm)\b/;
@@ -25,7 +26,8 @@ export const NOT_ANSWERED = "Not answered";
  * the one that moves `onward`, and says which are `isOn`. It `isWhole` unless it starts off the screen. `above` is the
  * screen without it, or all of it when the prompt is not whole. Null when the screen shows none it can read.
  */
-export function promptOn(text) {
+export function promptOn(screen) {
+  const text = withoutReordering(screen);
   if (claudeInput(text)) return null;
   const lines = text.trimEnd().split("\n").map((line) => line.trimEnd());
   if (!FOOTER.test(lines.at(-1))) return null;

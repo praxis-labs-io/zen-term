@@ -16,7 +16,7 @@ export async function startAlerts({ folder, team, token, log, lastWords, origin 
   const key = await appleKey(folder);
   if (!key) throw new Error(`${folder} holds no push key. Move the AuthKey_<id>.p8 file Apple gave you there, or start without --apple-team.`);
   const send = createAppSender({ ...key, team, origin });
-  const phones = await openPhones(path.join(folder, "phones.json"));
+  const phones = await openPhones(path.join(folder, "phones.json"), token);
   const notify = createNotifier({ send, agentID: (address) => alertID(token, address), phones, log });
   const rule = new AlertRule();
   const tell = createTeller({ lastWords, notify });

@@ -35,7 +35,7 @@ curl -N -H 'Authorization: Bearer x' http://localhost:4184/api/home
 ```
 
 To try a change on your own agents beside a bridge your phone uses, give it another port and another folder:
-`npm start -- --port 4181 --state /tmp/bridge`.
+`npm start -- --port 4181 --state ~/.local/state/zenterm-bridge-try`.
 
 ## On your phone
 
@@ -43,19 +43,23 @@ The phone and this Mac sign in to one tailnet with the same Tailscale login, and
 
 ```sh
 npm start -- --session app --tailnet
-tailscale serve 4180            # in another pane. It stops when you stop it
+tailscale serve 4180            # in another pane. Stop it whenever you stop the bridge
 npm run code                    # in a third, shows the code the app scans
 ```
 
 HTTPS puts this Mac's tailnet name in a public certificate log. Never use `tailscale funnel`, which is public.
+
+**Don't leave `tailscale serve` running without the bridge.** The app keeps asking, and sends its token each time. Another
+program on this Mac that takes the port would get it.
 
 ## Who gets in
 
 - It listens on `127.0.0.1` alone. Tailscale Serve carries a phone's requests to it.
 - Serve says who sent each request, and replaces a login the sender wrote. One that is not this Mac's own login is refused.
 - Every request needs an allowed host name and the token, as `Authorization: Bearer <token>`. One from a web page is refused.
-- The first start writes a random token to `token` in the state folder, in a file only you can read. To replace it, delete the
-  file, start again, and scan a new code.
+- The first start writes a random token to `token` in the state folder, in a file only you can read. To replace it, stop the
+  bridge, delete the file, start again, and scan a new code. That also ends alerts on each phone that had the old one.
+- It does not start when another user owns or can open the state folder, the token, the push key or the list of phones.
 
 ## Alerts
 
@@ -70,12 +74,14 @@ They need a push key from your Apple developer account. One key serves every app
 3. Start the bridge with `--apple-team <id>` too. The app then offers alerts.
 
 **Apple can read an alert.** It holds the agent's name, its state and workspace, and what it asks, why it failed or the first
-words of its last message. A keyed hash stands for the terminal, so an alert names no machine.
+words of its last message. A keyed hash stands for the terminal, and a title that holds `user@machine`, a path or a command
+gives way to the program's name. What an agent says can still name a machine.
 
 A crash is an agent that exits with an error in a pane that ran it as its command. The server cannot tell one started by hand
 in a shell from a normal exit, so that sends no alert.
 
-Deleting `phones.json` from the state folder ends alerts on each phone until its app opens again.
+To end alerts on each phone until its app opens again, stop the bridge, delete `phones.json` from the state folder and start
+again. "Scan a New Code" in the app does not end them.
 
 ## The usage log
 
@@ -86,7 +92,8 @@ ended and how long it took. For an alert it keeps what Apple answered. It holds 
 
 - `start.mjs` reads the options and wires the parts. `bridge.mjs` has the routes, `access.mjs` decides who gets in, and
   `tailnet.mjs` reads this Mac's tailnet name and login.
-- The list: `server-feed.mjs` follows the server, `model.mjs` turns what it says into rows, and `home.mjs` lays them out.
+- The list: `server-feed.mjs` follows the server, `server-records.mjs` leaves out what a machine
+  describes wrongly, `model.mjs` turns the rest into rows, and `home.mjs` lays them out.
   `row-text.mjs` picks a row's words, `row-actions.mjs` what it takes, `program-icons.mjs` its icon, and `latest.mjs` what an
   agent last did.
 - An answer: `actions.mjs` checks it against the terminal as it is now, then sends it.

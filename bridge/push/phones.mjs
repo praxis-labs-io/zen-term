@@ -1,19 +1,26 @@
+import { createHash } from "node:crypto";
 import { keptText, replaceText } from "../kept-file.mjs";
 
 const DEVICE = /^[0-9a-f]{64,200}$/;
 
-/** The phones that allowed alerts, each as the `{ device }` name Apple gave it, kept in `file`. */
-export async function openPhones(file) {
-  let phones = read(await keptText(file, () => "[]"), file);
+/**
+ * The phones that allowed alerts, each as the `{ device }` name Apple gave it, kept in `file`. One that was let in with
+ * another `token` than this one is forgotten.
+ */
+export async function openPhones(file, token) {
+  const pairing = createHash("sha256").update(token).digest("hex");
+  const text = await keptText(file, () => "[]");
+  let phones = read(text, file).filter((phone) => phone.pairing === undefined || phone.pairing === pairing).map(({ device }) => ({ device }));
   let saving = Promise.resolve();
   const replace = (next) => {
     phones = next;
-    const text = JSON.stringify(next);
-    const saved = saving.then(() => replaceText(file, text));
+    const saved = saving.then(() => replaceText(file, textOf(next)));
     saving = saved.catch(() => {});
     return saved;
   };
+  const textOf = (list) => JSON.stringify(list.map(({ device }) => ({ device, pairing })));
   const without = (device) => phones.filter((other) => other.device !== device);
+  if (textOf(phones) !== text) await replace(phones);
 
   return {
     all: () => phones,

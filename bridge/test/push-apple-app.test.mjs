@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createPublicKey, generateKeyPairSync, verify } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import http2 from "node:http2";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -88,18 +88,20 @@ test("alerts start once the folder holds one push key and the team is known", as
   const start = (team) => startAlerts({ folder: made, team, token: "x", log() {} });
   assert.equal(await appleKey(path.join(made, "none")), null);
   await assert.rejects(start("TEAM123456"), /holds no push key/);
-  await writeFile(path.join(made, "AuthKey_ABCDE12345.p8"), PEM);
+  await writeFile(path.join(made, "AuthKey_ABCDE12345.p8"), PEM, { mode: 0o600 });
   assert.equal((await appleKey(made)).id, "ABCDE12345");
   await start("TEAM123456");
   await assert.rejects(start(""), /--apple-team/);
-  await writeFile(path.join(made, "AuthKey_ABCDE67890.p8"), PEM);
+  await chmod(path.join(made, "AuthKey_ABCDE12345.p8"), 0o644);
+  await assert.rejects(start("TEAM123456"), /Other users can open .*AuthKey_ABCDE12345\.p8/);
+  await writeFile(path.join(made, "AuthKey_ABCDE67890.p8"), PEM, { mode: 0o600 });
   await assert.rejects(appleKey(made), /more than one/);
 });
 
 test("a new phone gets its first alert once, and each change after that goes to every phone", { timeout: 5_000 }, async (t) => {
   const { origin, requests } = await apple(t);
   const made = await folder(t);
-  await writeFile(path.join(made, "AuthKey_ABCDE12345.p8"), PEM);
+  await writeFile(path.join(made, "AuthKey_ABCDE12345.p8"), PEM, { mode: 0o600 });
   const logged = [];
   const sent = async (count) => {
     while (logged.length < count) await new Promise(setImmediate);

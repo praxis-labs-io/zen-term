@@ -207,3 +207,10 @@ test("a prompt that turns itself down says soon, so its words stay while the tim
   assert.equal(shown("0:55").about, "Run the tests · ⚠ Claude Code will automatically block this request soon, to avoid holding up a session");
   assert.deepEqual(shown("0:55"), shown("0:54"));
 });
+
+test("a command shows the characters that would reorder it, and so does a choice", () => {
+  const { title, body, choices } = promptOn(COMMAND.replace("mkdir -p /tmp/demo/out &&", "rm \u202Etxt.a &&").replace("3. Yes, and", "3. Yes\u2067, and"));
+  assert.equal(title, "Run this command?");
+  assert.match(body, /^rm \uFFFDtxt\.a && git log/);
+  assert.match(choices[2].label, /^Yes\uFFFD, and/);
+});

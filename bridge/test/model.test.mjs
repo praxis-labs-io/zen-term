@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { home } from "../home.mjs";
 import { applyEvent, blockedStatus, fromSnapshot, listView, workspacesIn } from "../model.mjs";
 
 const terminal = (address, more = {}) => ({
@@ -133,7 +134,7 @@ test("a workspace takes its given name, then its worktree's, then its folder's",
 
 test("a parent on another machine has the address its own row has here", () => {
   const parents = ["d/t1", "a/t1", "gone/t1", "desk/t1", "t1", null];
-  const state = fromSnapshot({ seq: 1, terminals: parents.map((parent, index) => agent(`t${index}`, "idle", { parent })), machines: [{ id: "d", name: "desk", state: "connected" }] });
+  const state = fromSnapshot({ seq: 1, terminals: parents.map((parent, index) => agent(`s${index}`, "idle", { parent })), machines: [{ id: "d", name: "desk", state: "connected" }] });
   const { agents } = listView(state, new Map(), { connected: true, here: "air", hereID: "a", now: NOW });
   assert.deepEqual(agents.map(({ parent }) => parent), ["desk/t1", "t1", "gone/t1", "desk/t1", "t1", null]);
 });
@@ -171,4 +172,45 @@ test("only a Claude Code prompt that Escape turns down takes a reply", () => {
 test("each row names the machine it runs on, and the server's own goes by its real name", () => {
   const { agents } = view(stateOf(agent("t1", "idle"), agent("desk/t1", "idle")));
   assert.deepEqual(agents.map(({ machine, machineName }) => [machine, machineName]), [[null, "air"], ["desk", "desk"]]);
+});
+
+test("a terminal another machine describes wrongly is left out, and the others stay", () => {
+  const wrong = [
+    { argv: [7] }, { argv: "zsh" }, { name: {} }, { title: 7 }, { parent: 7 }, { state: null }, { labels: { "zen.name": 7 } }, { labels: [] }, { created_ms: "1" },
+    { foreground: { name: 7 } }, { foreground: { name: "zsh", argv: [null] } }, { foreground: 7 }, { status: { state: "blocked", msg: 7 } }, { status: "blocked" },
+    { records: { a: null } }, { address: null },
+  ];
+  const drawn = (state) => home(view(state)).rows.map(({ address }) => address);
+  for (const more of wrong) {
+    assert.deepEqual(drawn(stateOf(agent("desk/t1", "idle", more), agent("t2", "idle"))), ["t2"], JSON.stringify(more));
+    const before = stateOf(agent("desk/t1", "idle"), agent("t2", "idle"));
+    const event = (type, data) => applyEvent(before, { seq: 11, type, terminal: "desk/t1", data });
+    assert.deepEqual(drawn(event("created", agent("desk/t1", "idle", more))), ["t2"], JSON.stringify(more));
+    assert.deepEqual(drawn(event("labels", { record: agent("desk/t1", "idle", more) })), ["t2"], JSON.stringify(more));
+  }
+  for (const type of ["created", "status", "turn", "labels", "finished", "foreground", "last_typed", "renamed"])
+    for (const data of [null, 7, "x", []]) drawn(applyEvent(stateOf(agent("desk/t1", "idle"), agent("t2", "idle")), { seq: 11, type, terminal: "desk/t1", data }));
+});
+
+test("parents that go round in a circle, or on for thousands, are cut", () => {
+  const program = (address, parent) => terminal(address, { parent, die_with_parent: true, foreground: { name: "node", argv: ["node"] } });
+  const circle = [program("desk/t1", "desk/t2"), program("desk/t2", "desk/t1"), program("desk/t3", "desk/t3"), agent("t4", "idle", { parent: "desk/t1" })];
+  const shown = view(stateOf(...circle));
+  assert.deepEqual([...shown.agents, ...shown.processes].map(({ parent }) => parent), [null, null, null, null]);
+  assert.equal(home(shown).rows.length, 4);
+  const line = Array.from({ length: 20_000 }, (_, index) => program(`desk/t${index}`, index ? `desk/t${index - 1}` : null));
+  const { processes } = view(stateOf(...line));
+  assert.deepEqual([processes[1].parent, processes[32].parent, processes[33].parent], ["desk/t0", "desk/t31", null]);
+});
+
+test("a machine's wrong workspaces leave every other name as it was", () => {
+  const right = { workspaces: [{ key: "1", folder: "/code/app" }] };
+  for (const workspaces of [7, "x", {}, [null], [{ key: "2" }], [{ key: "2", folder: "/a", name: 7 }], [{ key: "2", folder: "/a", worktree: { name: "x" } }]])
+    assert.deepEqual([...workspacesIn([{ workspaces }, right]).keys()], ["1"], JSON.stringify(workspaces));
+});
+
+test("what an agent asks shows the characters that would reorder it", () => {
+  const asked = { status: { state: "blocked", kind: "permission", msg: "Bash: rm \u202Etxt.a" } };
+  assert.equal(view(stateOf(agent("t1", "blocked", asked))).agents[0].asks.message, "Bash: rm \uFFFDtxt.a");
+  assert.equal(view(stateOf(agent("t1", "error", { status: { state: "error", msg: "\u2066no" } }))).agents[0].message, "\uFFFDno");
 });

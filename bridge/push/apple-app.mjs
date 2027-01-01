@@ -2,6 +2,7 @@ import { createHmac, createPrivateKey, sign } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import http2 from "node:http2";
 import path from "node:path";
+import { checkPrivate } from "../kept-file.mjs";
 
 /** Where Apple takes alerts for an app that Xcode put on the phone. One from the App Store has another address. */
 const SANDBOX = "https://api.sandbox.push.apple.com";
@@ -13,13 +14,15 @@ const TOKEN_MS = 45 * 60 * 1000;
 const GIVE_UP_MS = 15_000;
 const GONE = new Set(["Unregistered", "BadDeviceToken", "DeviceTokenNotForTopic"]);
 
-/** The push key in `folder`, under the name Apple gave its file, or null without one. */
+/** The push key in `folder`, under the name Apple gave its file, or null without one. Throws when someone else can open it. */
 export async function appleKey(folder) {
   const files = await readdir(folder).catch(() => []);
   const found = files.filter((file) => KEY_FILE.test(file));
   if (found.length === 0) return null;
   if (found.length > 1) throw new Error(`${folder} holds more than one push key. Keep the one you use.`);
-  const pem = await readFile(path.join(folder, found[0]), "utf8");
+  const file = path.join(folder, found[0]);
+  await checkPrivate(file);
+  const pem = await readFile(file, "utf8");
   return { id: KEY_FILE.exec(found[0])[1], key: createPrivateKey(pem) };
 }
 

@@ -32,10 +32,12 @@ export function screenLines(text) {
 }
 
 function readable(line) {
-  return line
-    .replace(PRIVATE_GLYPHS, " ")
-    .replace(/\p{Bidi_Control}/gu, "\uFFFD")
-    .replace(EMOJI_BY_CHOICE, "$&\uFE0E");
+  return withoutReordering(line.replace(PRIVATE_GLYPHS, " ")).replace(EMOJI_BY_CHOICE, "$&\uFE0E");
+}
+
+/** Text with each character that reorders what is around it made visible, so a command reads as it runs. */
+export function withoutReordering(text) {
+  return text.replace(/\p{Bidi_Control}/gu, "\uFFFD");
 }
 
 function wrapping(line) {

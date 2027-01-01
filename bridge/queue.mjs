@@ -1,6 +1,6 @@
 import { claudeIn, openTranscripts } from "./transcript.mjs";
 
-const PASTE_TAGS = /<\/?pasted_content[^>]*>\n?/g;
+const PASTE_TAGS = /<\/?pasted_content[^<>]*>\n?/g;
 
 /** What Claude Code puts in a message for each picture in it, whether it was pasted or sent as a path. */
 export const PICTURE_MARK = /\[Image #\d+\] ?/g;

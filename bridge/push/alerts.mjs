@@ -86,8 +86,8 @@ function terminalKey({ address, startedAt }) {
   return `${address.split("/").at(-1)} ${startedAt}`;
 }
 
-// The view's name can be a terminal title, and a shell puts the command or folder there.
+// The view's name can be a terminal title, and a shell puts the command, the folder or `user@machine` there.
 function safeName({ name, program }) {
   const isCommand = name.split(/\s+/).slice(0, -1).includes(program);
-  return isCommand || /[/\\~]/.test(name) ? program : name;
+  return isCommand || /[/\\~]|\S@\S/.test(name) ? program : name;
 }

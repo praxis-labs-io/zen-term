@@ -310,8 +310,8 @@ test("a title that is a command or a path gives way to the program's name", () =
     const { snapshot } = companion([agent("t1", "working", 1, { name: null, title })]);
     return snapshot(LAUNCH + 1, [agent("t1", "blocked", LAUNCH + 1, { name: null, title })]);
   };
-  for (const title of ["~/code/secret", "/code/secret", "claude fix the login", "env X=1 claude --resume", ""]) {
+  for (const title of ["~/code/secret", "/code/secret", "claude fix the login", "env X=1 claude --resume", "someone@build-box", "someone@build-box: code", ""]) {
     assert.deepEqual(titled(title), ["claude: Needs You"], title);
   }
-  assert.deepEqual(titled("Fix the login"), ["Fix the login: Needs You"]);
+  for (const title of ["Fix the login", "Ask @docs for a review"]) assert.deepEqual(titled(title), [`${title}: Needs You`]);
 });

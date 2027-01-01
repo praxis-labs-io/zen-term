@@ -1,32 +1,35 @@
 import { programIcon } from "./program-icons.mjs";
+import { withoutReordering } from "./screen-text.mjs";
+import { isTerminal, isWorkspace } from "./server-records.mjs";
 
 const REPLACES_RECORD = new Set(["created", "restarted"]);
 
 export function fromSnapshot({ seq, terminals, machines }) {
   return {
     seq,
-    terminals: new Map(terminals.map((terminal) => [terminal.address, aged(terminal)])),
+    terminals: new Map(terminals.filter(isTerminal).map((terminal) => [terminal.address, aged(terminal)])),
     machines: new Map(machines.map((machine) => [machine.id, machine])),
   };
 }
 
-/** The state after one zen-server event, as schema/README.md in zen-server says to apply it. */
+/** The state after one zen-server event, as schema/README.md in zen-server says to apply it. A terminal it makes unreadable is left out. */
 export function applyEvent(state, { seq, type, terminal: address, data }, now = Date.now()) {
   if (seq <= state.seq) return state;
   const terminals = new Map(state.terminals);
   const machines = new Map(state.machines);
+  const keep = (terminal) => (isTerminal(terminal) ? terminals.set(address, terminal) : terminals.delete(address));
   if (type === "machine") {
     if (data.state === "removed") machines.delete(data.id);
     else machines.set(data.id, data);
   } else if (type === "removed") {
     terminals.delete(address);
   } else if (REPLACES_RECORD.has(type)) {
-    terminals.set(address, data);
-  } else if (type === "labels" && data.record) {
-    terminals.set(address, data.record);
+    keep(data);
+  } else if (type === "labels" && data?.record) {
+    keep(data.record);
   } else if (terminals.has(address)) {
     const before = terminals.get(address);
-    terminals.set(address, { ...before, ...changes(type, data, before, now) });
+    keep({ ...before, ...changes(type, data, before, now) });
   }
   return { seq, terminals, machines };
 }
@@ -41,7 +44,7 @@ function changes(type, data, before, now) {
     case "foreground":
       return { foreground: data };
     case "status":
-      return { ...data, status_ms: data.status?.state === before.status?.state ? before.status_ms : now };
+      return { ...data, status_ms: data?.status?.state === before.status?.state ? before.status_ms : now };
     case "lost":
       return { ...data, pid: null, foreground: null };
     case "finished":
@@ -49,7 +52,7 @@ function changes(type, data, before, now) {
     case "last_typed":
       return { last_typed: data };
     case "turn":
-      return { turn: data.turn };
+      return { turn: data?.turn };
     default:
       return data;
   }
@@ -59,7 +62,8 @@ function changes(type, data, before, now) {
 export function workspacesIn(documents) {
   const workspaces = new Map();
   for (const document of documents) {
-    for (const workspace of document?.workspaces ?? []) {
+    const listed = document?.workspaces;
+    for (const workspace of Array.isArray(listed) ? listed.filter(isWorkspace) : []) {
       const worktree = workspace.worktree && `${workspace.worktree.parentTitle}: ${workspace.worktree.name}`;
       const name = workspace.pinnedName ?? worktree ?? workspace.name ?? lastPathPart(workspace.folder);
       workspaces.set(workspace.key, { key: workspace.key, name, isWorktree: Boolean(worktree) });
@@ -70,6 +74,8 @@ export function workspacesIn(documents) {
 
 const FAILURE_SHOWN_MS = 60 * 60 * 1000;
 const INTERRUPTED_EXIT = 130;
+// Far more than people nest. A machine can name parents that go round in a circle or go on for thousands.
+const MOST_ABOVE = 32;
 const ASKED_TO_STOP = new Set([1, 2, 15]);
 const STATES = new Set(["blocked", "error", "done", "working", "unknown", "idle"]);
 // Where Escape was seen to turn a prompt down and leave the agent ready for a message.
@@ -81,9 +87,9 @@ export function listView(state, workspaces, { connected, here, hereID, now }) {
   const offline = new Set(
     [...state.machines.values()].filter((machine) => machine.state !== "connected").map((machine) => machine.name),
   );
-  const rows = [...state.terminals.values()]
+  const rows = withParentsThatEnd([...state.terminals.values()]
     .filter((terminal) => terminal.state === "live" || failedLately(terminal, now))
-    .map((terminal) => row(terminal, { workspaces, offline, here, names }));
+    .map((terminal) => row(terminal, { workspaces, offline, here, names })));
   return {
     serverConnected: connected,
     here,
@@ -93,6 +99,16 @@ export function listView(state, workspaces, { connected, here, hereID, now }) {
     processes: rows.filter((each) => each.kind === "process"),
     shells: rows.filter((each) => each.kind === "shell"),
   };
+}
+
+function withParentsThatEnd(rows) {
+  const byAddress = new Map(rows.map((each) => [each.address, each]));
+  const ends = (each) => {
+    let above = each;
+    for (let count = 0; above && count <= MOST_ABOVE; count += 1) above = byAddress.get(above.parent);
+    return !above;
+  };
+  return rows.map((each) => (ends(each) ? each : { ...each, parent: null }));
 }
 
 function failedLately({ reason, exit_code: code, signal, ended_by_user: endedByUser, finished_ms: finished }, now) {
@@ -123,9 +139,9 @@ function row(terminal, { workspaces, offline, here, names }) {
     endsWithParent: terminal.die_with_parent ?? false,
     state: seenState(terminal),
     isTurnOver: reportedState(terminal) === "done",
-    asks: blocked ? { kind: blocked.kind ?? null, message: blocked.msg ?? "" } : null,
+    asks: blocked ? { kind: blocked.kind ?? null, message: withoutReordering(blocked.msg ?? "") } : null,
     takesReply: takesReply(terminal),
-    message: status?.msg ?? "",
+    message: withoutReordering(status?.msg ?? ""),
     stateSince: terminal.status_ms ?? null,
     startedAt: terminal.created_ms,
     readsPassword: foreground?.password_input ?? false,
