@@ -375,6 +375,36 @@ final class LayoutDocumentTests: XCTestCase {
                 .workspaces[0].tabs[0].scratch?.terminal, "air/t2")
     }
 
+    func test_anotherAppsUnnamedPane_waitsUntilThatAppNamesItsTerminal() {
+        func tab(_ key: UUID, _ panes: LayoutDocument.Pane) -> LayoutDocument.Tab {
+            LayoutDocument.Tab(key: key, name: nil, panes: panes, drawers: .init(bottom: nil, right: nil), floats: [])
+        }
+        func workspace(_ key: UUID, _ tabs: [LayoutDocument.Tab]) -> LayoutDocument.Workspace {
+            LayoutDocument.Workspace(
+                key: key, folder: "/repo", configured: false, name: nil, pinnedName: nil, worktree: nil, tabs: tabs)
+        }
+        let (shownKey, tabKey, newTabKey, newKey, newWorkspaceTabKey) = (UUID(), UUID(), UUID(), UUID(), UUID())
+        let shownPanes = LayoutDocument.Pane.split(
+            axis: .vertical, ratio: 0.5, a: .leaf(terminal("/repo", "xps/t23")), b: .leaf(terminal("/repo")))
+        let shown = workspace(shownKey, [tab(tabKey, shownPanes)])
+        let split = LayoutDocument.Pane.split(axis: .horizontal, ratio: 0.5, a: shownPanes, b: .leaf(terminal("/repo")))
+        func incoming(naming address: String?) -> LayoutDocument {
+            LayoutDocument(
+                workspaces: [
+                    workspace(shownKey, [tab(tabKey, split), tab(newTabKey, .leaf(terminal("/repo")))]),
+                    workspace(newKey, [tab(newWorkspaceTabKey, .leaf(terminal("/repo", address)))]),
+                ], core: "xps")
+        }
+
+        XCTAssertEqual(
+            incoming(naming: nil).withholdingUnnamed(shownIn: LayoutDocument(workspaces: [shown])),
+            LayoutDocument(workspaces: [shown], core: "xps"),
+            "another app's split, tab or workspace started a shell here before that app named its terminal")
+        let named = incoming(naming: "xps/t24").withholdingUnnamed(shownIn: LayoutDocument(workspaces: [shown]))
+        XCTAssertEqual(named.workspaces.map(\.key), [shownKey, newKey])
+        XCTAssertEqual(named.workspaces[1].tabs[0].terminals.map(\.terminal), ["xps/t24"])
+    }
+
     func test_aPaneWithNoServerTerminal_keepsItsRecord() {
         let record = PaneRecord(name: "review", parent: 1)
 

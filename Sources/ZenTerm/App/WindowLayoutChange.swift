@@ -144,7 +144,7 @@ final class WindowLayoutChange {
         for restored in opening {
             let arriving = moves.filter { $0.to == restored.layout.key }.map { ($0.key, $0.id) }
             _ = owner.controlCoordinator.restoreWorkspace(
-                restored, receiving: Dictionary(arriving) { first, _ in first }, transit: transit)
+                restored, receiving: Dictionary(arriving) { first, _ in first }, transit: transit, adopts: true)
         }
     }
 
@@ -158,7 +158,8 @@ final class WindowLayoutChange {
             let resolved = restored?.layout.tabs.first { $0.key == tab.key } ?? tab
             let recipe = MachineRecipes.recipe(of: tab, in: workspace, restored: restored)
             owner.controlCoordinator.restoreTab(
-                resolved, as: id, in: workspace, config: recipe.config, recipeTab: recipe.tab, transit: transit)
+                resolved, as: id, in: workspace, config: recipe.config, recipeTab: recipe.tab, transit: transit,
+                adopts: true)
         }
         var order = stored.tabs.map(\.key)
         let listed = Set(order)

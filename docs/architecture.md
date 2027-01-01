@@ -2419,18 +2419,21 @@ reports none.
   connected reread that slot, and a machine coming back then writes what changed here while it
   was away. An event at the slot's version is the echo of its own write. A reread that changes the
   stored copy, or a write that merged onto another writer's change, shows that copy live through
-  `AppDelegate.applyLayout`, one document at a time. `IncomingLayout`
+  `AppDelegate.applyLayout`, one document at a time. A pane that names no terminal yet is its writer's to
+  start, so the copy shown leaves it out until that app names one, unless this app shows an unnamed pane of the
+  same folder in that tab (`LayoutDocument.withholdingUnnamed`, `withholding_unnamed` in `zenterm-core`, which the
+  Linux app applies too). `IncomingLayout`
   first hands over what moved: `LayoutRelocation` plans, from the document and what every window shows, each open tab,
   tiled pane, drawer pane, Scratch pane and float the document lists in another container and no longer in its own. Then every window
   releases, places and closes in turn (`WindowLayoutChange`), so nothing closes before its new container holds it. A
   released pane waits live in `LayoutTransit`, and the tree, drawer, Scratch or floats that list it take it from there. A thing that
   changes window is detached instead and built again under the same token, and its Scratch is adopted. A new workspace builds as a restore builds
-  it, in the window holding its machine's others, else the key window. Each window's workspaces take the
+  it, its panes attached as adoptions, in the window holding its machine's others, else the key window. Each window's workspaces take the
   document's order. Windows that share a machine cannot show that order across them, so a launch takes their order as
   its slot's base and never writes it as a reorder. A workspace or tab the
   document lost closes through the local close path, its surfaces and tab-scoped tool floats
   detached first so no terminal ends. A workspace gaining a tab resolves as a restore resolves
-  it, so the tab takes its config. A pane the document adds, and at launch every pane of another
+  it, so the tab takes its config, and attaches its panes as adoptions. A pane the document adds, and at launch every pane of another
   machine's workspace, takes the token its terminal's `zen.pane` label carries, the one the Mac that added it gave it, unless a live pane here holds
   it. A kept tab takes the document's pane tree: `PaneCanvasController.apply` keeps the pane and
   surface of each address that stays, takes each one `LayoutTransit` holds, attaches each new address, and detaches
