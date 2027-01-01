@@ -271,7 +271,7 @@ test("a reply is only for a Claude Code agent at a prompt Escape was seen to tur
  * A Claude Code whose queue is `waiting`: Up fills its box with it, and Ctrl+U empties the box a line at a time. Its transcript
  * says so once it was read `transcriptLate` times, and the server goes away once it has pressed the key `breaksAt`.
  */
-function queueing(waiting, { record, box = "", taken = false, unsent = [], stuck = false, typing = false, late = 0, transcriptLate = 0, unreadable = false, breaksAt = null, typesAfterUp = false } = {}) {
+function queueing(waiting, { record, box = "", taken = false, unsent = [], stuck = false, typing = false, late = 0, transcriptLate = 0, unreadable = false, breaksAt = null, typesAfterUp = false, isUpLost = false } = {}) {
   let typed = box;
   let readsUntilDrawn = 0;
   let readsUntilWritten = 0;
@@ -288,11 +288,11 @@ function queueing(waiting, { record, box = "", taken = false, unsent = [], stuck
     if (method === "terminal.read") return { text: `⏺ Working\n${EDGE}\n❯ ${readsUntilDrawn-- > 0 ? "" : typed}\n${EDGE}\n  auto mode on`, complete: true };
     did.push(method === "terminal.send" ? `send ${params.text}` : [...new Set(params.keys)].join(" "));
     if (method === "terminal.send" && unsent.includes(params.text)) throw Object.assign(new Error("No"), { kind: "exited" });
-    if (params.keys?.[0] === "up") {
+    if (params.keys?.[0] === "up" && !isUpLost) {
       readsUntilDrawn = late;
       readsUntilWritten = transcriptLate;
       isTyping ||= typesAfterUp;
-      const back = waiting.filter((content) => !content.startsWith("<task-notification>"));
+      const back = waiting.filter((content) => !/^<(task-notification|agent-message|cross-session-message)[ >]/.test(content));
       typed = taken ? "an old prompt" : back.join("\n");
       after = { ...before, waiting: before.waiting.filter(({ content }) => !taken && !back.includes(content)), takenBack: [...before.takenBack, ...(taken ? [] : back.map((content) => ({ content, timestamp: "2" })))] };
     }
@@ -396,6 +396,23 @@ test("a background notice stays queued, so it neither holds a message back nor c
   assert.deepEqual(await queueing([notice, "one"]).take("q1"), { text: "one" });
   const late = queueing([notice, "one"], { transcriptLate: Infinity });
   assert.equal((await sped(t, () => late.take("q1"))).text, "one");
+});
+
+test("what other agents sent stays queued, so it neither holds a message back nor comes with it", async (t) => {
+  const others = ['<agent-message from="a1">\nhelper\n</agent-message>', '<cross-session-message from="uds:/s" name="b">\nsession\n</cross-session-message>'];
+  const zen = '<zen from="t2">pane</zen>';
+  const agent = queueing([...others, "one", zen]);
+  assert.deepEqual(await sped(t, () => agent.take("q2")), { text: "one" });
+  assert.deepEqual(agent.did, ["up", "ctrl+u", `send ${zen}`]);
+  t.mock.timers.reset();
+  const late = queueing([...others, "one", zen], { transcriptLate: Infinity });
+  assert.equal((await sped(t, () => late.take("q2"))).text, `one\n\n${zen}`);
+});
+
+test("when Up did nothing, every message stays queued and none comes to the phone", async (t) => {
+  const agent = queueing(["one", "two"], { isUpLost: true });
+  await assert.rejects(sped(t, () => agent.take("q0")), { kind: "input", message: "The agent did not give the message back." });
+  assert.deepEqual(agent.did, ["up"]);
 });
 
 test("messages that stay in the box at the Mac come to the phone too", async (t) => {

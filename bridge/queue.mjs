@@ -1,6 +1,7 @@
 import { claudeIn, openTranscripts } from "./transcript.mjs";
 
 const PASTE_TAGS = /<\/?pasted_content[^<>]*>\n?/g;
+const STAYS_QUEUED = new Set(["task-notification", "agent-message", "cross-session-message"]);
 
 /** What Claude Code puts in a message for each picture in it, whether it was pasted or sent as a path. */
 export const PICTURE_MARK = /\[Image #\d+\] ?/g;
@@ -44,9 +45,9 @@ function tagOf(content) {
   return /^\s*<([a-z-]+)[\s>]/.exec(content ?? "")?.[1];
 }
 
-/** Whether a message that waits goes to the message box when the queue is taken back. A notice of background work stays queued. */
+/** Whether a message that waits goes to the message box when the queue is taken back. What another agent or background work sent stays queued. */
 export function comesBack({ content }) {
-  return !content?.startsWith("<task-notification>");
+  return !STAYS_QUEUED.has(tagOf(content));
 }
 
 /** What was pasted, without the tags Claude Code puts around it. */
