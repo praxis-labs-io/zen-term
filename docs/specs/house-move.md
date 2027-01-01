@@ -157,6 +157,8 @@ This table goes in root `AGENTS.md`.
 | `docs/specs/linux/plan.md`, `research.md`, `ghostty-spike.md` | 6,418 | What is still true goes to the Linux app's guide and docs, including the plan for each pending command, which step 6 points to. Then delete |
 | `docs/specs/linux/desk-handoff.md`, `README.md` | 1,770 | Delete. Notes for a handoff that finished |
 | `docs/specs/linux/headless-machine.md` | 449 | Move to `planning/specs/placing-terminals.md`. Its two bugs are still open |
+| `docs/specs/house-move.md` | | Move to `planning/specs/`. Delete it once the move is done, as `AGENTS.md` says of a finished spec |
+| `docs/research/` | 597 | Move to `planning/`, where research lives |
 | `docs/agent-evals/` | 5,356 | Move to `planning/evals/` |
 | `.claude/` and `.agents/` test auditor | 1,442 | Keep both, since two tools read them. Check that their text matches below the settings at the top, which differ on purpose |
 

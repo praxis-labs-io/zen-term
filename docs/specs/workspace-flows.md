@@ -119,7 +119,7 @@ This is a suggestion. It narrows the first implementation that closes the [share
 
 It needs no setup, no close journal and no decisions. It is about 3 to 5 pull requests (**inferred**): shared folder matching, the saved identity with a schema every writer understands, attach and list in the app and `zen`, minimal navigation, and the same rules for Git worktrees.
 
-Watching a real comparison handoff, the first step in [Context](workspace-context.md#build-in-steps), can run beside it.
+Once the hold ends, watching a real comparison handoff can run beside it. That is the first step in [Context](workspace-context.md#build-in-steps).
 
 ## Settle where each rule lives before writing tickets
 
