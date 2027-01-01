@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use zenterm_core::config::GeneralConfig;
 use zenterm_core::keymap::Platform;
-use zenterm_core::theme::TerminalTheme;
+use zenterm_core::theme::ThemeFile;
 use zenterm_ghostty::SurfaceConfig;
 use zenterm_server_client::{RunRequest, ServerClient, ServerLaunch, Stop, resolve_executable};
 
@@ -158,7 +158,7 @@ impl Smoke {
 
 fn show(app: &gtk4::Application, client: &ServerClient, address: &str) -> Result<(), String> {
     let config = surface_config(
-        &TerminalTheme::zen_ink(),
+        &ThemeFile::zen_ink(),
         &GeneralConfig::defaults(Platform::Linux),
     );
     let window = gtk4::ApplicationWindow::builder()
@@ -200,13 +200,13 @@ fn smoke(
     let viewer = Viewer::new(
         client,
         address,
-        &surface_config(&TerminalTheme::zen_ink(), &general),
+        &surface_config(&ThemeFile::zen_ink(), &general),
     )?;
     let larger = GeneralConfig {
         font_size: general.font_size + 4.0,
         ..general
     };
-    let config = surface_config(&TerminalTheme::zen_paper(), &larger);
+    let config = surface_config(&ThemeFile::zen_paper(), &larger);
     let window = gtk4::ApplicationWindow::builder()
         .application(app)
         .title("ZenTerm")

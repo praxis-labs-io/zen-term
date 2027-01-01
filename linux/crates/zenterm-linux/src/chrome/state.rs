@@ -9,7 +9,7 @@ use zenterm_core::{
     layout::{Axis, Drawers, Float, LayoutDocument, Pane, Tab, Terminal, Workspace},
     panes::{Direction, PaneFloor, PaneNode, PaneRect, PaneTree, SplitAxis, nearest_leaf},
     tabs::{TabList, TabListState},
-    theme::{ChromeTheme, TerminalTheme},
+    theme::{AppTheme, ChromeTheme, ThemeFile},
 };
 
 // The Mac's `bottom-drawer-fraction` default and the bounds a hand resize keeps the ratio in.
@@ -699,10 +699,6 @@ impl Effect {
         matches!(self, Self::Host(action) if !matches!(action, Action::CopyToClipboard | Action::PasteFromClipboard))
     }
 }
-// The config's `accent-color` overrides the theme's own, and a theme that names none takes the default slot.
-fn chrome_theme(config: &GeneralConfig, theme: &TerminalTheme) -> ChromeTheme {
-    ChromeTheme::derive(theme, config.accent_color.or(theme.accent))
-}
 impl Shell {
     pub fn load(doc: LayoutDocument, folder: String) -> Self {
         let config = GeneralConfig::defaults(Platform::Linux);
@@ -713,7 +709,7 @@ impl Shell {
             filter: MachineFilter::All,
             empty_pick: None,
             sidebar_cursor: None,
-            theme: chrome_theme(&config, &TerminalTheme::zen_ink()),
+            theme: AppTheme::new(&ThemeFile::zen_ink(), config.accent_color).chrome,
             config,
             keymap: default_keymap(Platform::Linux),
             machines: vec![],
@@ -836,14 +832,14 @@ impl Shell {
         };
         self.reconcile(Some(machine), vec![])
     }
-    pub fn configure(&mut self, config: GeneralConfig, theme: TerminalTheme) {
+    pub fn configure(&mut self, config: GeneralConfig, theme: ThemeFile) {
         let ids: Vec<&str> = config
             .floats
             .iter()
             .map(|keyed| keyed.float.id.as_str())
             .collect();
         self.tools.prune(&ids);
-        self.theme = chrome_theme(&config, &theme);
+        self.theme = AppTheme::new(&theme, config.accent_color).chrome;
         self.keymap = config.keymap().keymap;
         self.config = config;
         let gap = self.config.pane_gap;

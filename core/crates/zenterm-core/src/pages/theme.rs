@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::theme::{
-    AccentSlot, ChromeTheme, FillLevel, InkLevel, Rgb, Rgba, StructuralFill, TerminalTheme, blend,
+    AccentSlot, ChromeTheme, FillLevel, InkLevel, Palette, Rgb, Rgba, StructuralFill, ThemeFile, blend,
     callout_fill, legible,
 };
 use crate::tokens::{Border, Icon, Radius, Reading, Spacing, TypeRole, Weight};
@@ -53,11 +53,11 @@ pub fn page_theme(facts: PageThemeFacts) -> Option<HashMap<String, String>> {
         .iter()
         .map(|hex| Rgb::from_hex(hex))
         .collect::<Option<_>>()?;
-    let terminal = TerminalTheme {
+    let terminal = ThemeFile {
         background: Rgb::from_hex(&facts.background)?,
         foreground: Rgb::from_hex(&facts.foreground)?,
-        palette: colors.try_into().ok()?,
-        ..TerminalTheme::zen_ink()
+        palette: Palette::try_from(colors).ok()?,
+        ..ThemeFile::zen_ink()
     };
     let chrome = ChromeTheme::derive(&terminal, Some(facts.accent));
     Some(
@@ -76,12 +76,7 @@ pub fn page_theme_variables(
     let mut values: BTreeMap<String, String> = [
         (
             "--zen-color-scheme",
-            if chrome.background.is_dark() {
-                "dark"
-            } else {
-                "light"
-            }
-            .to_string(),
+            if chrome.is_dark { "dark" } else { "light" }.to_string(),
         ),
         ("--zen-background", chrome.background.hex()),
         ("--zen-ink-normal", css(chrome.ink(InkLevel::Normal))),

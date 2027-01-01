@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use zenterm_core::config::GeneralConfig;
-use zenterm_core::theme::{Rgb, TerminalTheme};
+use zenterm_core::theme::{AppTheme, Rgb, ThemeFile};
 use zenterm_ghostty::{Event, GhosttyWidget, Kind, State, SurfaceCells, SurfaceConfig};
 use zenterm_server_client::{
     AttachRequest, AttachmentEvent, FeedRefusal, Grid, GridGate, ServerClient, SizeOwner, Stop,
@@ -41,8 +41,9 @@ pub enum HostEvent {
     Stopped(Stop),
 }
 
-/// The surface config that draws `theme` with the font `general` names.
-pub fn surface_config(theme: &TerminalTheme, general: &GeneralConfig) -> SurfaceConfig {
+/// The surface config that draws `theme` with the accent and the font `general` names.
+pub fn surface_config(theme: &ThemeFile, general: &GeneralConfig) -> SurfaceConfig {
+    let theme = AppTheme::new(theme, general.accent_color).terminal;
     let color = |rgb: Rgb| [rgb.r, rgb.g, rgb.b];
     SurfaceConfig {
         font_family: Some(general.font_name.clone()),
@@ -51,7 +52,7 @@ pub fn surface_config(theme: &TerminalTheme, general: &GeneralConfig) -> Surface
         foreground: Some(color(theme.foreground)),
         cursor: Some(color(theme.cursor)),
         selection_background: Some(color(theme.selection_background)),
-        selection_foreground: theme.selection_foreground.map(color),
+        selection_foreground: Some(color(theme.selection_foreground)),
         palette: theme.palette.iter().copied().map(color).collect(),
         scroll_multiplier: general.scroll_multiplier,
         ..SurfaceConfig::default()
@@ -404,5 +405,24 @@ fn display(config: &SurfaceConfig) -> ViewerDisplay {
         cursor: config.cursor,
         cell: None,
         palette: config.palette.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zenterm_core::{keymap::Platform, theme::AccentSlot};
+
+    #[test]
+    fn a_terminal_draws_its_cursor_in_the_accent_and_names_its_selected_text() {
+        let theme =
+            ThemeFile::parse("foreground = #0a0b0c\ncursor-color = #010203\npalette = 5=#040506");
+        let general = GeneralConfig {
+            accent_color: Some(AccentSlot::Magenta),
+            ..GeneralConfig::defaults(Platform::Linux)
+        };
+        let config = surface_config(&theme, &general);
+        assert_eq!(config.cursor, Some([4, 5, 6]));
+        assert_eq!(config.selection_foreground, Some([10, 11, 12]));
     }
 }
