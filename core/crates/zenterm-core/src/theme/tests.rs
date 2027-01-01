@@ -420,6 +420,32 @@ fn focus_rings_tints_and_stacked_fills_follow_the_mac_formulas() {
 }
 
 #[test]
+fn a_layer_lies_over_another_unrounded_on_either_channel_scale() {
+    let layer = |red, blue, alpha| ColorLayer {
+        red,
+        green: 0.0,
+        blue,
+        alpha,
+    };
+    assert_eq!(
+        layer(1.0, 0.0, 0.25).over(layer(0.0, 1.0, 1.0)),
+        layer(0.25, 0.75, 1.0)
+    );
+    assert_eq!(
+        layer(255.0, 0.0, 0.25).over(layer(0.0, 255.0, 1.0)),
+        layer(63.75, 191.25, 1.0)
+    );
+    assert_eq!(
+        layer(1.0, 0.0, 0.5).over(layer(0.0, 1.0, 0.5)),
+        layer(0.5 / 0.75, 0.25 / 0.75, 0.75)
+    );
+    assert_eq!(
+        layer(1.0, 0.0, 0.0).over(layer(0.0, 1.0, 0.0)),
+        layer(0.0, 0.0, 0.0)
+    );
+}
+
+#[test]
 fn a_surface_lays_a_tint_over_its_base() {
     let base = Rgb::WHITE.with_alpha(1.0);
     let tint = Rgb::new(0, 0, 255).with_alpha(0.5);

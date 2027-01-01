@@ -1751,9 +1751,9 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
 **`zenterm-core` reads a theme and derives every color, for both apps.** The Mac finds, reads and watches
 the file, and calls `read_theme` with its text and the config's accent once for each theme change. The
 answer is an `AppTheme`: the terminal's colors, all set, and the `ChromeTheme`. `ChromeTheme+Mac` turns
-its values into `NSColor`, so reading `Theme.current` makes no core call. A chip's edge test and the glass
-palettes make one when a view takes its colors, never per frame. The font is the config's, and
-`TerminalTheme.current` joins it to the colors for a terminal.
+its values into `NSColor`, so reading `Theme.current` makes no core call. A tint, one color laid over
+another, a chip's edge test and a glass palette's blends each call the core, when a view takes its colors
+or draws with one. The font is the config's, and `TerminalTheme.current` joins it to the colors for a terminal.
 
 The core maps ANSI slots onto chrome roles (info ansi[4], warning ansi[3],
 destructive ansi[1], accent the theme's slot, working ansi[3], done ansi[4], blocked ansi[1], positive ansi[2], cursor the accent, painted back onto the terminal cursor).
@@ -1763,7 +1763,7 @@ key in `config` overrides it, and moves the search highlight when the theme sets
 `onAccent` is whichever of background and foreground has the higher WCAG contrast with `accent`.
 
 - **Ink levels** `faint` 0.41, `muted` 0.53, `subtle` 0.725, `normal` 1.0: the foreground
-  at that alpha on a dark theme. `inkBoost` lifts fills and tints, never ink.
+  at that alpha on a dark theme. `INK_BOOST` lifts fills and tints, never ink.
 - **A light theme is translated, a dark one never is.** Every rule here is gated on
   `chrome.isDark`, and a dark theme derives exactly the token values:
   - `frame`, the window shell, is the background shaded `FRAME_SHADE` L\* toward black. A

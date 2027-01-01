@@ -121,6 +121,52 @@ impl Rgba {
     }
 }
 
+/// A color and its alpha at full precision. The channels take any scale, as long as both layers share it.
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ColorLayer {
+    pub red: f64,
+    pub green: f64,
+    pub blue: f64,
+    pub alpha: f64,
+}
+
+#[cfg_attr(feature = "ffi", uniffi::export)]
+impl ColorLayer {
+    /// This layer laid over `base` as one color.
+    pub fn over(&self, base: ColorLayer) -> ColorLayer {
+        let alpha = self.alpha + base.alpha * (1.0 - self.alpha);
+        if alpha <= 0.0 {
+            return ColorLayer {
+                red: 0.0,
+                green: 0.0,
+                blue: 0.0,
+                alpha: 0.0,
+            };
+        }
+        let channel = |top: f64, under: f64| {
+            (top * self.alpha + under * base.alpha * (1.0 - self.alpha)) / alpha
+        };
+        ColorLayer {
+            red: channel(self.red, base.red),
+            green: channel(self.green, base.green),
+            blue: channel(self.blue, base.blue),
+            alpha,
+        }
+    }
+}
+
+impl From<Rgba> for ColorLayer {
+    fn from(Rgba { color, alpha }: Rgba) -> Self {
+        Self {
+            red: color.r.into(),
+            green: color.g.into(),
+            blue: color.b.into(),
+            alpha,
+        }
+    }
+}
+
 /// An ANSI palette slot a theme or the config names as the accent.
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -616,9 +662,9 @@ impl ChromeTheme {
 
     /// `level` laid over `base` as one fill, as a focused current row takes hover over active.
     pub fn fill_over(&self, level: FillLevel, base: FillLevel) -> Rgba {
-        let top = self.fill(level).alpha;
+        let (top, base) = (self.fill(level), self.fill(base));
         self.foreground
-            .with_alpha(top + self.fill(base).alpha * (1.0 - top))
+            .with_alpha(ColorLayer::from(top).over(base.into()).alpha)
     }
 
     pub fn structural(&self, fill: StructuralFill) -> Rgba {
@@ -633,21 +679,14 @@ impl ChromeTheme {
 
     /// `role` at `alpha` behind text, outside the fill scale: never beside a sibling [`ChromeTheme::fill`].
     pub fn tint(&self, role: Rgb, alpha: f64) -> Rgba {
-        role.with_alpha((alpha * Self::INK_BOOST).min(1.0))
+        role.with_alpha(tint_alpha(alpha))
     }
 
     /// `tint` laid over `base` as one color, for a surface whose own base may be see-through.
     pub fn surface(tint: Rgba, base: Rgba) -> Rgba {
-        let (ta, ba) = (tint.alpha, base.alpha);
-        let alpha = ta + ba * (1.0 - ta);
-        if alpha <= 0.0 {
-            return Rgb::BLACK.with_alpha(0.0);
-        }
-        let channel = |t: u8, b: u8| {
-            ((f64::from(t) * ta + f64::from(b) * ba * (1.0 - ta)) / alpha).round() as u8
-        };
-        let (t, b) = (tint.color, base.color);
-        Rgb::new(channel(t.r, b.r), channel(t.g, b.g), channel(t.b, b.b)).with_alpha(alpha)
+        let laid = ColorLayer::from(tint).over(base.into());
+        let [r, g, b] = [laid.red, laid.green, laid.blue].map(|channel| channel.round() as u8);
+        Rgb::new(r, g, b).with_alpha(laid.alpha)
     }
 
     pub fn raised(&self, tier: ShadowTier) -> Rgb {
@@ -668,6 +707,12 @@ impl ChromeTheme {
     }
 }
 
+/// The alpha a tint of strength `alpha` paints at.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn tint_alpha(alpha: f64) -> f64 {
+    (alpha * ChromeTheme::INK_BOOST).min(1.0)
+}
+
 /// Whether `fill` holds [`ChromeTheme::UNEDGED_CONTRAST`] against the window shell, `frame`, so it needs no edge.
 #[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn stands_off_shell(fill: Rgb, frame: Rgb) -> bool {
@@ -679,7 +724,6 @@ pub fn stands_off_shell(fill: Rgb, frame: Rgb) -> bool {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChromeTokens {
     pub white_glyph: Rgb,
-    pub ink_boost: f64,
     pub rest_fill: f64,
     pub hairline: f64,
     pub border: f64,
@@ -696,7 +740,6 @@ pub struct ChromeTokens {
 pub fn chrome_tokens() -> ChromeTokens {
     ChromeTokens {
         white_glyph: WHITE_GLYPH,
-        ink_boost: ChromeTheme::INK_BOOST,
         rest_fill: FillLevel::Rest.alpha(),
         hairline: StructuralFill::Hairline.alpha(),
         border: StructuralFill::Border.alpha(),

@@ -460,6 +460,9 @@ window that is never ordered in, then terminates the surfaces and closes the win
 surface, its view, its grid or its external IO ends the whole run. Read the value into a local first, and
 check a start with `SurfaceHostSuite.requireStarted`.
 
+**`#expect` finds a `CGFloat` and a `Double` unequal when their values match.** An expression such as
+`0.2 * 1.15` is a `Double` there. Put the expected value in a local typed `CGFloat`.
+
 **Drain with `drainMainQueue()`.** It fulfills from `OperationQueue.main`, so it also waits out a
 `queue: .main` observer, which is an `OperationQueue.main` operation.
 

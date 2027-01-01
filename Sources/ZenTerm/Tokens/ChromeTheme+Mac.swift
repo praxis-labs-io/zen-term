@@ -2,7 +2,7 @@ import AppKit
 import TerminalKit
 import ZenTermCore
 
-// How the Mac paints the core's chrome theme. Only `standsOffShell` calls the core.
+// How the Mac paints the core's chrome theme. A tint, a surface, a stacked fill and `standsOffShell` call the core.
 extension ChromeTheme {
     static let tokens = chromeTokens()
     static let whiteGlyph = tokens.whiteGlyph
@@ -14,7 +14,6 @@ extension ChromeTheme {
     static let paneVeil = CGFloat(tokens.paneVeil)
     static let toastRecession = tokens.toastRecession.map { CGFloat($0) }
     static let primaryHoverBlend = CGFloat(tokens.primaryHoverBlend)
-    static let inkBoost = CGFloat(tokens.inkBoost)
 
     func hue(_ slot: AccentSlot) -> Rgb { hues[slot.ansiIndex] }
 
@@ -37,17 +36,21 @@ extension ChromeTheme {
 
     var focusRing: NSColor { ink(.muted) }
 
-    func fill(_ level: FillLevel) -> NSColor {
+    func fillAlpha(_ level: FillLevel) -> CGFloat {
         switch level {
-        case .rest: return foreground.nsColor.withAlphaComponent(restFillAlpha)
-        case .hover: return foreground.nsColor.withAlphaComponent(hoverFillAlpha)
-        case .active: return foreground.nsColor.withAlphaComponent(activeFillAlpha)
+        case .rest: return restFillAlpha
+        case .hover: return hoverFillAlpha
+        case .active: return activeFillAlpha
         }
     }
 
+    func fill(_ level: FillLevel) -> NSColor {
+        foreground.nsColor.withAlphaComponent(fillAlpha(level))
+    }
+
     func fill(_ level: FillLevel, over base: FillLevel) -> NSColor {
-        let top = fill(level).alphaComponent
-        return fill(level).withAlphaComponent(top + fill(base).alphaComponent * (1 - top))
+        let (top, under) = (ColorLayer(foreground, fillAlpha(level)), ColorLayer(foreground, fillAlpha(base)))
+        return foreground.nsColor.withAlphaComponent(top.over(base: under).alpha)
     }
 
     func structural(_ fill: StructuralFill) -> NSColor {
@@ -78,23 +81,27 @@ extension ChromeTheme {
 
     // Outside the fill scale because these sit behind text; anything with a sibling fill takes `fill(_:)`, or the pair inverts.
     func tint(_ role: Rgb, alpha: CGFloat) -> NSColor {
-        role.nsColor.withAlphaComponent(min(1, alpha * Self.inkBoost))
+        role.nsColor.withAlphaComponent(tintAlpha(alpha: alpha))
     }
 
     // Below `background-alpha` 1 a pane has no fill of its own, so a bare tint would blend with the desktop.
     static func surface(tint: NSColor, over base: NSColor) -> NSColor {
-        guard let top = tint.usingColorSpace(.sRGB), let bottom = base.usingColorSpace(.sRGB) else {
-            return tint
-        }
-        let ta = top.alphaComponent
-        let ba = bottom.alphaComponent
-        let alpha = ta + ba * (1 - ta)
-        guard alpha > 0 else { return .clear }
-        func channel(_ t: CGFloat, _ b: CGFloat) -> CGFloat { (t * ta + b * ba * (1 - ta)) / alpha }
-        return NSColor(
-            srgbRed: channel(top.redComponent, bottom.redComponent),
-            green: channel(top.greenComponent, bottom.greenComponent),
-            blue: channel(top.blueComponent, bottom.blueComponent),
-            alpha: alpha)
+        guard let top = ColorLayer(tint), let under = ColorLayer(base) else { return tint }
+        return top.over(base: under).nsColor
     }
+}
+
+extension ColorLayer {
+    fileprivate init(_ color: Rgb, _ alpha: CGFloat) {
+        self.init(red: Double(color.r) / 255, green: Double(color.g) / 255, blue: Double(color.b) / 255, alpha: alpha)
+    }
+
+    fileprivate init?(_ color: NSColor) {
+        guard let color = color.usingColorSpace(.sRGB) else { return nil }
+        self.init(
+            red: color.redComponent, green: color.greenComponent, blue: color.blueComponent,
+            alpha: color.alphaComponent)
+    }
+
+    fileprivate var nsColor: NSColor { NSColor(srgbRed: red, green: green, blue: blue, alpha: alpha) }
 }
