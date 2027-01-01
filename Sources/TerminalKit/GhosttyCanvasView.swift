@@ -1,12 +1,13 @@
 import AppKit
 internal import GhosttyKit
+import ZenTermCore
 
 // Never sets `wantsLayer`: libghostty attaches its own Metal layer, making this view layer-hosting. Its host takes
 // every event, so a pointer over the drawing still reaches the pane.
 final class GhosttyCanvasView: NSView {
     var onCursorMove: (() -> Void)?
     // In pixels from the drawing's top left, as the renderer reports it.
-    private var cursorPixels: (rect: CGRect, color: TerminalColor)?
+    private var cursorPixels: (rect: CGRect, color: Rgb)?
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -29,7 +30,7 @@ final class GhosttyCanvasView: NSView {
             CGRect(
                 x: CGFloat(cursor.x), y: CGFloat(cursor.y), width: CGFloat(cursor.width),
                 height: CGFloat(cursor.height)),
-            TerminalColor(red: cursor.r, green: cursor.g, blue: cursor.b)
+            Rgb(r: cursor.r, g: cursor.g, b: cursor.b)
         )
         onCursorMove?()
     }

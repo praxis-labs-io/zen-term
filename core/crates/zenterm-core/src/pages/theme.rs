@@ -3,25 +3,10 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::theme::{
-    AccentSlot, ChromeTheme, FillLevel, InkLevel, Palette, Rgb, Rgba, StructuralFill, ThemeFile, blend,
-    callout_fill, legible,
+    AccentSlot, ChromeTheme, FillLevel, InkLevel, Rgb, Rgba, StructuralFill, blend, callout_fill,
+    legible,
 };
 use crate::tokens::{Border, Icon, Radius, Reading, Spacing, TypeRole, Weight};
-
-/// The theme facts a page's variables are made from, as an app that derives its own chrome theme holds them.
-#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
-#[derive(Debug, Clone, PartialEq)]
-pub struct PageThemeFacts {
-    /// `#rrggbb`.
-    pub background: String,
-    /// `#rrggbb`.
-    pub foreground: String,
-    /// The 16 ANSI colors as `#rrggbb`, 0 to 7 normal, 8 to 15 bright.
-    pub palette: Vec<String>,
-    pub accent: AccentSlot,
-    pub font_name: String,
-    pub font_size: f64,
-}
 
 const CALLOUT_HUES: [(&str, AccentSlot); 5] = [
     ("note", AccentSlot::Blue),
@@ -44,27 +29,16 @@ const SPACING: [i32; 10] = [
     Spacing::S32,
 ];
 
-/// The variables a page takes for `facts`, deriving the chrome theme as the core does. None when a color is not
-/// `#rrggbb` or the palette does not hold 16 colors.
+/// [`page_theme_variables`] for an app that reads them over FFI.
 #[cfg_attr(feature = "ffi", uniffi::export)]
-pub fn page_theme(facts: PageThemeFacts) -> Option<HashMap<String, String>> {
-    let colors: Vec<Rgb> = facts
-        .palette
-        .iter()
-        .map(|hex| Rgb::from_hex(hex))
-        .collect::<Option<_>>()?;
-    let terminal = ThemeFile {
-        background: Rgb::from_hex(&facts.background)?,
-        foreground: Rgb::from_hex(&facts.foreground)?,
-        palette: Palette::try_from(colors).ok()?,
-        ..ThemeFile::zen_ink()
-    };
-    let chrome = ChromeTheme::derive(&terminal, Some(facts.accent));
-    Some(
-        page_theme_variables(&chrome, &facts.font_name, facts.font_size)
-            .into_iter()
-            .collect(),
-    )
+pub fn page_theme(
+    chrome: &ChromeTheme,
+    font_name: &str,
+    font_size: f64,
+) -> HashMap<String, String> {
+    page_theme_variables(chrome, font_name, font_size)
+        .into_iter()
+        .collect()
 }
 
 /// The variables a page takes from `chrome` and the terminal's font.

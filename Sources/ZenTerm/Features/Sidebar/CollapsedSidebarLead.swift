@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // Leads the tab bar with the active workspace's name while the sidebar is collapsed, and switches from a list of the sidebar's rows.
 final class CollapsedSidebarLead: PopoverPicker {
@@ -69,7 +70,7 @@ final class CollapsedSidebarLead: PopoverPicker {
         let chrome = Theme.current.chrome
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
-        func run(_ text: String, _ ink: ChromeTheme.InkLevel) -> NSAttributedString {
+        func run(_ text: String, _ ink: InkLevel) -> NSAttributedString {
             NSAttributedString(
                 string: text,
                 attributes: [
@@ -77,8 +78,8 @@ final class CollapsedSidebarLead: PopoverPicker {
                     .paragraphStyle: paragraph,
                 ])
         }
-        let nameInk: ChromeTheme.InkLevel = isEditing ? .muted : isEmphasized ? .normal : .muted
-        let worktreeInk: ChromeTheme.InkLevel = isEditing ? .muted : isEmphasized ? .normal : .subtle
+        let nameInk: InkLevel = isEditing ? .muted : isEmphasized ? .normal : .muted
+        let worktreeInk: InkLevel = isEditing ? .muted : isEmphasized ? .normal : .subtle
         let label = NSMutableAttributedString(attributedString: run(workspaceName, nameInk))
         if let worktreeName {
             label.append(run(" / ", isEditing ? .muted : .faint))
@@ -214,7 +215,7 @@ final class CollapsedSidebarLead: PopoverPicker {
     override func noMatchesText() -> String { "No open workspace matches" }
 
     private static func content(of row: SidebarRowItem) -> ListRow.Content {
-        var ink = ChromeTheme.InkLevel.normal
+        var ink = InkLevel.normal
         if case .faint = row.variant { ink = .faint }
         var content = row.variant.content(title: row.name, ink: ink)
         content.titleSuffix = row.isActive ? WorkspacePickerList.State.current.rawValue : nil

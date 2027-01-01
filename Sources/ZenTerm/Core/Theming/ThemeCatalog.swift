@@ -1,5 +1,5 @@
 import Foundation
-import TerminalKit
+import ZenTermCore
 
 nonisolated struct ThemeEntry: Equatable, Sendable {
     enum Source: Equatable { case bundled, user }
@@ -11,7 +11,6 @@ nonisolated struct ThemeEntry: Equatable, Sendable {
 }
 
 enum ThemeCatalog {
-    /// Stays in step with `Theme.zenInk`.
     nonisolated static let defaultThemeName = "zen-ink"
 
     // ZenTerm's own themes, in the order they lead the list.
@@ -109,21 +108,19 @@ enum ThemeCatalog {
     static func readingLightness(
         of entries: [ThemeEntry], configRoot: URL = ConfigLoader.defaultRoot
     ) async -> [ThemeEntry] {
-        await readingLightness(of: entries, in: userThemesFolder(in: configRoot), fallback: Theme.zenInk)
+        await readingLightness(of: entries, in: userThemesFolder(in: configRoot))
     }
 
-    // An unreadable file or an unset color draws the fallback, as in `ConfigLoader.loadAppTheme`.
+    // An unreadable file draws Zen Ink, as in `ConfigLoader.loadAppTheme`.
     @concurrent
     private static func readingLightness(
-        of entries: [ThemeEntry], in folder: URL, fallback: TerminalTheme
+        of entries: [ThemeEntry], in folder: URL
     ) async -> [ThemeEntry] {
         entries.map { entry in
             guard entry.source == .user else { return entry }
             let text = try? String(contentsOf: folder.appendingPathComponent(entry.name), encoding: .utf8)
-            let theme = GhosttyThemeParser.parse(
-                text ?? "", fontName: fallback.fontName, fontSize: fallback.fontSize, fallback: fallback)
             var entry = entry
-            entry.isDark = theme.background.isDark
+            entry.isDark = readTheme(text: text, accent: nil).theme.chrome.isDark
             return entry
         }
     }

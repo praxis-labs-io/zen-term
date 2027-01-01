@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 // `NSProgressIndicator` tints from `effectiveAppearance`, which the chrome bans.
 final class Spinner: NSView, ThemeReapplying {
@@ -24,7 +25,7 @@ final class Spinner: NSView, ThemeReapplying {
     private let dots: [CALayer] = (0..<dotCount).map { _ in CALayer() }
     private let stillDot = StateDot()
 
-    var role: KeyPath<ChromeTheme, TerminalColor> = \.accent { didSet { reapplyTheme() } }
+    var role: KeyPath<ChromeTheme, Rgb> = \.accent { didSet { reapplyTheme() } }
 
     var isSpinning = false {
         didSet {
@@ -112,7 +113,7 @@ final class Spinner: NSView, ThemeReapplying {
     }
 
     private func showStep(_ step: Int) {
-        let tail = Theme.current.chrome.background.isDark ? Self.tailOpacities : Self.lightTailOpacities
+        let tail = Theme.current.chrome.isDark ? Self.tailOpacities : Self.lightTailOpacities
         withoutImplicitMotion {
             for (index, dot) in dots.enumerated() {
                 let behind = (step - index + Self.dotCount) % Self.dotCount

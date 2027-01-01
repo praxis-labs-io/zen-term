@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 extension NSTextView {
     // AppKit defaults the caret and the selection to the macOS accent.

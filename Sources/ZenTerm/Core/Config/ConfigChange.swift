@@ -1,4 +1,5 @@
 import Foundation
+import ZenTermCore
 
 nonisolated struct ConfigChange: OptionSet {
     let rawValue: Int
@@ -47,7 +48,9 @@ nonisolated struct ConfigChange: OptionSet {
     ) -> ConfigChange {
         let (old, new) = (oldConfig.general, newConfig.general)
         var change: ConfigChange = []
-        if oldTheme != newTheme { change.insert(.theme) }
+        if oldTheme != newTheme || old.fontName != new.fontName || old.fontSize != new.fontSize {
+            change.insert(.theme)
+        }
         if old.windowChrome != new.windowChrome || old.backdropAlpha != new.backdropAlpha
             || old.paneGap != new.paneGap || old.paneHeaders != new.paneHeaders
             || old.machineTiles != new.machineTiles || old.machineTileTitles != new.machineTileTitles

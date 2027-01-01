@@ -1,9 +1,10 @@
 import TerminalKit
+import ZenTermCore
 
 enum ToastVariant: Equatable, CaseIterable {
     case info, positive, warning, destructive
 
-    func role(in chrome: ChromeTheme) -> TerminalColor {
+    func role(in chrome: ChromeTheme) -> Rgb {
         switch self {
         case .info: return chrome.info
         case .positive: return chrome.positive

@@ -1,6 +1,7 @@
 import AppKit
 import TerminalKit
 import Testing
+import ZenTermCore
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -13,7 +14,7 @@ struct PageChipTests {
 
     private func brand(_ fill: UInt32) -> ProcessIcon.Look {
         let color = { (hex: UInt32) in
-            TerminalColor(red: UInt8(hex >> 16 & 0xFF), green: UInt8(hex >> 8 & 0xFF), blue: UInt8(hex & 0xFF))
+            Rgb(r: UInt8(hex >> 16 & 0xFF), g: UInt8(hex >> 8 & 0xFF), b: UInt8(hex & 0xFF))
         }
         return .brand(fill: color(fill), glyph: color(0xFFFFFF))
     }

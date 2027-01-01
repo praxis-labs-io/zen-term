@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 /// The cursor as a terminal last drew it.
 public struct TerminalCursor: Equatable {
@@ -6,9 +7,9 @@ public struct TerminalCursor: Equatable {
     public var frame: CGRect
     /// The height of the line it is on. An underline cursor's own frame is only as tall as its stroke.
     public var lineHeight: CGFloat
-    public var color: TerminalColor
+    public var color: Rgb
 
-    public init(frame: CGRect, lineHeight: CGFloat, color: TerminalColor) {
+    public init(frame: CGRect, lineHeight: CGFloat, color: Rgb) {
         self.frame = frame
         self.lineHeight = lineHeight
         self.color = color

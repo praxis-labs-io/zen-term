@@ -8,6 +8,7 @@ import Testing
 import ZenTermTestSupport
 
 import struct ZenTermCore.AgentFacts
+import func ZenTermCore.readTheme
 
 @testable import ZenTerm
 
@@ -236,14 +237,11 @@ final class PaneCanvasControllerTests {
         defer { canvas.shutdown(by: .agent) }
         let page = try #require(canvas.pageHandles.first?.page)
         #expect(page.theme == PageTheme.variables(), "a new page took no theme")
-        var terminal = Theme.zenInk
-        terminal.background = TerminalColor(red: 250, green: 248, blue: 240)
-        terminal.foreground = TerminalColor(red: 20, green: 20, blue: 30)
-        Theme.setCurrentForTesting(AppTheme(terminal: terminal))
+        AppConfig.state.theme = readTheme(text: "background = #faf8f0\nforeground = #14141e", accent: nil).theme
 
         canvas.canvasView.reapplyThemeTree()
 
-        #expect(page.theme["--zen-background"] == Theme.current.chrome.background.hex)
+        #expect(page.theme["--zen-background"] == Theme.current.chrome.background.hex())
         #expect(page.theme == PageTheme.variables(), "the theme change never reached the page")
     }
 

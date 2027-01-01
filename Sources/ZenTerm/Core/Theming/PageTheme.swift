@@ -1,5 +1,4 @@
 import Foundation
-import TerminalKit
 import ZenTermCore
 
 // The theme a served page or a rendered Markdown file reads as `--zen-*` variables, and the base stylesheet built on
@@ -17,11 +16,7 @@ enum PageTheme {
     }
 
     static func variables(_ theme: AppTheme = Theme.current) -> [String: String] {
-        let terminal = theme.terminal
-        let facts = PageThemeFacts(
-            background: terminal.background.hex, foreground: terminal.foreground.hex,
-            palette: terminal.ansi.map(\.hex), accent: theme.chrome.accentSlot, fontName: terminal.fontName,
-            fontSize: Double(terminal.fontSize))
-        return pageTheme(facts: facts) ?? [:]
+        let general = GeneralConfig.current
+        return pageTheme(chrome: theme.chrome, fontName: general.fontName, fontSize: general.fontSize)
     }
 }

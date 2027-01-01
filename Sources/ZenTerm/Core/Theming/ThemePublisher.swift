@@ -1,6 +1,5 @@
 import AppLog
 import Foundation
-import TerminalKit
 import ZenTermCore
 
 // Writes `theme.json` for editors in panes; `docs/nvim-theme-protocol.md` is the contract.
@@ -44,13 +43,13 @@ enum ThemePublisher {
         let terminal = theme.terminal
         return Payload(
             name: themeName ?? ThemeCatalog.defaultThemeName,
-            dark: terminal.background.isDark,
-            background: terminal.background.hex,
-            foreground: terminal.foreground.hex,
-            cursor: terminal.cursor.hex,
-            selectionBackground: terminal.selectionBackground.hex,
-            accent: theme.chrome.accent.hex,
-            ansi: terminal.ansi.map(\.hex))
+            dark: theme.chrome.isDark,
+            background: terminal.background.hex(),
+            foreground: terminal.foreground.hex(),
+            cursor: terminal.cursor.hex(),
+            selectionBackground: terminal.selectionBackground.hex(),
+            accent: theme.chrome.accent.hex(),
+            ansi: terminal.palette.map { $0.hex() })
     }
 
     nonisolated static func resolvingColorscheme(_ payload: Payload, configRoot: URL, themeName: String?) -> Payload {
@@ -60,12 +59,9 @@ enum ThemePublisher {
         return payload
     }
 
-    // A second read, because `GhosttyThemeParser` drops the key as unknown.
+    // A second read, because `readTheme` returns only what the app draws.
     nonisolated static func nvimColorscheme(inThemeAt url: URL) -> String? {
-        guard let text = try? String(contentsOf: url, encoding: .utf8),
-            let value = GhosttyThemeParser.entries(text).first(where: { $0.key == "nvim-colorscheme" })?.value
-        else { return nil }
-        return value.isEmpty ? nil : value
+        (try? String(contentsOf: url, encoding: .utf8)).flatMap { ZenTermCore.nvimColorscheme(text: $0) }
     }
 
     private nonisolated static func write(_ payload: Payload, to url: URL) {

@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // Drawn over the window during a drag: the tooltip naming what is in hand, and in the tab bar and the nav the target that takes
 // the drop, the one that refuses it, or the line where a reorder lands.

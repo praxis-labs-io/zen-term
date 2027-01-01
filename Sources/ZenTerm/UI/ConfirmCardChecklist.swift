@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import ZenTermCore
 
 final class ConfirmCardChecklist: NSView {
     enum Mark: Equatable {
@@ -17,7 +18,7 @@ final class ConfirmCardChecklist: NSView {
             }
         }
 
-        var role: KeyPath<ChromeTheme, TerminalColor> {
+        var role: KeyPath<ChromeTheme, Rgb> {
             switch self {
             case .lost: return \.destructive
             case .warning: return \.warning

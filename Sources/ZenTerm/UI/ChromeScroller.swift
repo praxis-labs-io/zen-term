@@ -35,7 +35,7 @@ final class ChromeScroller: NSScroller, ThemeReapplying, HoverSuppressing {
     var knobColor: NSColor {
         let chrome = Theme.current.chrome
         switch knobState {
-        case .rest: return chrome.fill(alpha: ChromeTheme.divider)
+        case .rest: return chrome.structural(.divider)
         case .pointerInLane: return chrome.ink(.faint)
         case .dragging: return chrome.ink(.muted)
         }

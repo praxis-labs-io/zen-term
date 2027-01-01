@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 public struct TerminalSurfaceConfig {
     public var command: String?
@@ -271,7 +272,7 @@ public protocol TerminalSurfaceDelegate: AnyObject {
     func surface(_ s: TerminalSurface, commandDidFinish result: TerminalCommandResult)
     /// The program repainted this surface's background (OSC 11, or an OSC 111 reset to the current
     /// theme color). Foreground, cursor and palette changes send nothing.
-    func surface(_ s: TerminalSurface, backgroundDidChange color: TerminalColor)
+    func surface(_ s: TerminalSurface, backgroundDidChange color: Rgb)
     /// The program ended. `code` is its exit status, nil when a signal ended it or the backend cannot tell.
     func surfaceDidExit(_ s: TerminalSurface, code: Int32?)
     /// The pointer entered a clickable link, or left one (nil). A `String` because an OSC 8 URI may not parse.
@@ -321,7 +322,7 @@ extension TerminalSurfaceDelegate {
     public func surface(_ s: TerminalSurface, progressDidChange p: TerminalProgress?) {}
     public func surface(_ s: TerminalSurface, programStatusDidChange status: TerminalProgramStatus?) {}
     public func surface(_ s: TerminalSurface, commandDidFinish result: TerminalCommandResult) {}
-    public func surface(_ s: TerminalSurface, backgroundDidChange color: TerminalColor) {}
+    public func surface(_ s: TerminalSurface, backgroundDidChange color: Rgb) {}
     public func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {}
     public func surface(_ s: TerminalSurface, hoveredLinkDidChange url: String?) {}
     public func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) {}
@@ -370,7 +371,7 @@ public protocol TerminalSurface: AnyObject {
     var grid: TerminalGrid? { get }
 
     /// The background the terminal last reported (OSC 11), or nil if it never has.
-    var backgroundOverride: TerminalColor? { get }
+    var backgroundOverride: Rgb? { get }
 
     /// How the surface stands with its server terminal. `connected` for a surface the server never served.
     var linkState: TerminalLinkState { get }
@@ -474,7 +475,7 @@ extension TerminalSurface {
 
     public func interrupt(_ done: @escaping (Bool) -> Void) { done(false) }
 
-    public var backgroundOverride: TerminalColor? { nil }
+    public var backgroundOverride: Rgb? { nil }
 
     public var linkState: TerminalLinkState { .connected }
 

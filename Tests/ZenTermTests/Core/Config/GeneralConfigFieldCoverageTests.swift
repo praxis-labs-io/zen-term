@@ -77,15 +77,6 @@ struct GeneralConfigFieldCoverageTests {
         ),
     ]
 
-    private static let color = TerminalColor(red: 20, green: 30, blue: 40)
-
-    private static func theme(_ config: GeneralConfig) -> AppTheme {
-        let terminal = TerminalTheme(
-            fontName: config.fontName, fontSize: config.fontSize, background: color, foreground: color,
-            cursor: color, selectionBackground: color, ansi: Array(repeating: color, count: 16))
-        return AppTheme(terminal: terminal, chrome: ChromeThemeDeriver.derive(from: terminal))
-    }
-
     @Test func everyFieldHasADisposition() {
         #expect(Self.names(in: GeneralConfig.builtIn) == Self.fields.keys.sorted())
         #expect(Self.names(in: LoadedConfig.builtIn) == (Self.loadedFields.keys + ["general"]).sorted())
@@ -102,7 +93,7 @@ struct GeneralConfigFieldCoverageTests {
             mutate(&new)
             #expect(new != old, "\(name) mutator changes nothing")
             let change = ConfigChange.between(
-                old: old, new: new, oldTheme: Self.theme(old.general), newTheme: Self.theme(new.general))
+                old: old, new: new, oldTheme: Theme.builtIn, newTheme: Theme.builtIn)
             switch disposition {
             case .live(let expected): #expect(change == expected, "\(name) does not yield \(expected)")
             case .themeInput, .readAtUse, .relaunchOnly, .readThroughLoadedConfig:

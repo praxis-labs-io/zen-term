@@ -6,8 +6,8 @@ import ZenTermCore
 // The chip a pane's program shows, in its brand's colors or the theme's; a palette group's, in its purpose tint.
 struct ProcessIcon: Equatable {
     enum Look: Equatable {
-        case brand(fill: TerminalColor, glyph: TerminalColor)
-        case artwork(fill: TerminalColor)
+        case brand(fill: Rgb, glyph: Rgb)
+        case artwork(fill: Rgb)
         // The one look whose image arrives at runtime: a site's favicon, compared by identity.
         case favicon(NSImage)
         case neutral
@@ -35,10 +35,10 @@ struct ProcessIcon: Equatable {
 
         func hue(beside accent: AccentSlot) -> AccentSlot? {
             switch self {
-            case .workspace: return [.black, .white].contains(accent.family) ? nil : accent
-            case .tab: return accent.family == .cyan ? .magenta : .cyan
-            case .pane: return accent.family == .yellow ? .green : .yellow
-            case .window: return accent.family == .blue ? .magenta : .blue
+            case .workspace: return [.black, .white].contains(accent.hueFamily) ? nil : accent
+            case .tab: return accent.hueFamily == .cyan ? .magenta : .cyan
+            case .pane: return accent.hueFamily == .yellow ? .green : .yellow
+            case .window: return accent.hueFamily == .blue ? .magenta : .blue
             }
         }
     }
@@ -64,7 +64,7 @@ struct ProcessIcon: Equatable {
     // A kind steps aside for the accent as a purpose tint does, so it never reads as the accent's group.
     func solidHue(beside accent: AccentSlot) -> AccentSlot? {
         guard look == .neutral, let hue else { return look.hue(beside: accent) }
-        return hue.family == accent.family ? nil : hue
+        return hue.hueFamily == accent.hueFamily ? nil : hue
     }
 
     // A mode's chip in a pane header while the mode runs; in the palette it stays neutral like its group.
@@ -208,8 +208,8 @@ struct ProcessIcon: Equatable {
         ProcessIcon(name: name, mark: mark, look: .artwork(fill: rgb(fill)), scale: brandScale)
     }
 
-    private static func rgb(_ hex: UInt32) -> TerminalColor {
-        TerminalColor(red: UInt8(hex >> 16 & 0xFF), green: UInt8(hex >> 8 & 0xFF), blue: UInt8(hex & 0xFF))
+    private static func rgb(_ hex: UInt32) -> Rgb {
+        Rgb(r: UInt8(hex >> 16 & 0xFF), g: UInt8(hex >> 8 & 0xFF), b: UInt8(hex & 0xFF))
     }
 
     private static let agents: [(names: [String], icon: ProcessIcon)] = [

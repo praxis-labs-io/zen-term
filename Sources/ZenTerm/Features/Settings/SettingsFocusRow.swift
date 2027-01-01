@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 class SettingsFocusRow: ListRow {
     var onArrowUp: (() -> Void)?
@@ -20,7 +21,7 @@ class SettingsFocusRow: ListRow {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override var restingFill: NSColor {
-        let base = Theme.current.chrome.fill(alpha: ChromeTheme.settingsGroup)
+        let base = Theme.current.chrome.structural(.settingsGroup)
         return ChromeTheme.surface(tint: super.restingFill, over: base)
     }
 

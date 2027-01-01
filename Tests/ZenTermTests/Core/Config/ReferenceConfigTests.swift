@@ -57,21 +57,7 @@ final class ReferenceConfigTests: XCTestCase {
     func test_referenceTheme_matchesBuiltInDefault() {
         var general = GeneralConfig.builtIn
         general.themeName = ThemeCatalog.defaultThemeName
-        let terminal = ConfigLoader.loadAppTheme(configRoot: docsConfig, general: general).terminal
-        let expected = Theme.zenInk
-        XCTAssertEqual(terminal.background, expected.background)
-        XCTAssertEqual(terminal.foreground, expected.foreground)
-        XCTAssertEqual(terminal.cursor, expected.cursor)
-        XCTAssertEqual(terminal.selectionBackground, expected.selectionBackground)
-        XCTAssertEqual(terminal.ansi, expected.ansi)
-    }
-
-    func test_referenceTheme_picksTheSameAccentAsTheBundledDefault() throws {
-        let reference = docsConfig.appendingPathComponent("themes").appendingPathComponent(
-            ThemeCatalog.defaultThemeName)
-        XCTAssertEqual(
-            GhosttyThemeParser.accentSlot(in: try String(contentsOf: reference, encoding: .utf8)),
-            Theme.zenInkAccent)
+        XCTAssertEqual(ConfigLoader.loadAppTheme(configRoot: docsConfig, general: general), Theme.builtIn)
     }
 
     func test_referenceTheme_namesTheSameColorschemeAsTheBundledDefault() throws {

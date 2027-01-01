@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // Fades a pane toward its own background while a float covers it.
 final class PaneVeilView: NSView {

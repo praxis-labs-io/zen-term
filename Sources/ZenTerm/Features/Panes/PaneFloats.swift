@@ -3,6 +3,7 @@ import AppLog
 import LayoutKit
 import TerminalKit
 import WorktreeKit
+import ZenTermCore
 
 /// A tab's float panes: panes it owns that the window shows in its float slot instead of the split tree.
 final class PaneFloats: NSObject {
@@ -186,7 +187,7 @@ extension PaneFloats: TerminalSurfaceDelegate {
             { [weak self] in self?.retryStart(token) },
             { [weak self] in self?.close(token: token, by: .user) })
     }
-    func surface(_ s: TerminalSurface, backgroundDidChange color: TerminalColor) {
+    func surface(_ s: TerminalSurface, backgroundDidChange color: Rgb) {
         presenter?.surface(s, backgroundDidChange: color)
     }
     func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState) {

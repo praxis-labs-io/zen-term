@@ -10,6 +10,7 @@ import struct ZenTermCore.AddressLabel
 import struct ZenTermCore.AgentFacts
 import enum ZenTermCore.FocusedPane
 import enum ZenTermCore.KeyAction
+import struct ZenTermCore.Rgb
 import struct ZenTermCore.TerminalFacts
 import func ZenTermCore.liveTabName
 
@@ -1205,7 +1206,7 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         guard let id = surfaceID(of: s) else { return }
         onProgramStatus?(id, status)
     }
-    func surface(_ s: TerminalSurface, backgroundDidChange color: TerminalColor) {
+    func surface(_ s: TerminalSurface, backgroundDidChange color: Rgb) {
         guard let id = leafID(of: s) else { return }
         hostByLeaf[id]?.backgroundOverride = color
     }

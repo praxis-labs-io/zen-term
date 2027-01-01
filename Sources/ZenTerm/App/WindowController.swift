@@ -487,7 +487,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 if change.contains(.theme) || change.contains(.terminalBehavior) {
                     for surface in self.allTerminalSurfaces {
                         surface.applyAppearance(
-                            theme: Theme.current.terminal, behavior: GeneralConfig.current.terminalBehavior)
+                            theme: .current, behavior: GeneralConfig.current.terminalBehavior)
                     }
                     self.applySessionFontSize()
                 }

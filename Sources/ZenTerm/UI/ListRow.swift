@@ -32,7 +32,7 @@ class ListRow: ControlView, ThemeReapplying {
         var titleSuffix: String?
         var leading: Leading?
         var trailing: Trailing?
-        var ink: ChromeTheme.InkLevel
+        var ink: InkLevel
         var nesting: Nesting
         var leadingOnTitleLine: Bool
         // The subtitle's descent hangs into the bottom padding, so the row's ink sits as far from its bottom as its top.
@@ -44,7 +44,7 @@ class ListRow: ControlView, ThemeReapplying {
             title: String, subtitle: String? = nil, subtitleTruncation: NSLineBreakMode = .byTruncatingTail,
             subtitleFace: ChromeType.Face = .text, note: String? = nil, titleSuffix: String? = nil,
             leading: Leading? = nil, trailing: Trailing? = nil,
-            ink: ChromeTheme.InkLevel = .normal, nesting: Nesting = .none, leadingOnTitleLine: Bool = false,
+            ink: InkLevel = .normal, nesting: Nesting = .none, leadingOnTitleLine: Bool = false,
             trimsSubtitleDescent: Bool = false, isDestructive: Bool = false
         ) {
             self.title = title
@@ -468,7 +468,7 @@ class ListRow: ControlView, ThemeReapplying {
             dot.layer?.cornerRadius = ChromeMetrics.Radius.capsule(Self.swatchSize)
             dot.layer?.backgroundColor = color.cgColor
             dot.layer?.borderWidth = ChromeMetrics.Border.width
-            dot.layer?.borderColor = chrome.fill(alpha: ChromeTheme.swatchRing).cgColor
+            dot.layer?.borderColor = chrome.structural(.swatchRing).cgColor
             NSLayoutConstraint.activate([
                 dot.widthAnchor.constraint(equalToConstant: Self.swatchSize),
                 dot.heightAnchor.constraint(equalToConstant: Self.swatchSize),
@@ -506,7 +506,7 @@ class ListRow: ControlView, ThemeReapplying {
         check.translatesAutoresizingMaskIntoConstraints = false
         check.image = BrandMark.image("check")
         check.imageScaling = .scaleProportionallyUpOrDown
-        check.contentTintColor = ChromeThemeDeriver.whiteGlyph.nsColor
+        check.contentTintColor = ChromeTheme.whiteGlyph.nsColor
         box.addSubview(check)
         NSLayoutConstraint.activate([
             check.widthAnchor.constraint(equalToConstant: checkboxGlyph),

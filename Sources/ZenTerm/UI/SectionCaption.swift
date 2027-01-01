@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // Rebuilds its own string on a theme swap because a color baked into an attributed run never recolors.
 final class SectionCaption: NSTextField, ThemeReapplying {
@@ -6,7 +7,7 @@ final class SectionCaption: NSTextField, ThemeReapplying {
         didSet { if text != oldValue { reapplyTheme() } }
     }
     private let isRequired: Bool
-    var ink: ChromeTheme.InkLevel = .muted {
+    var ink: InkLevel = .muted {
         didSet { if ink != oldValue { reapplyTheme() } }
     }
 

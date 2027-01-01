@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // Drawn over a tab's panes while one is dragged: the mark of the drop under the pointer, and a dim over the pane in
 // hand.

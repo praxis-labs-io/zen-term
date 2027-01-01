@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // A raised surface lit by a soft accent glow and a fine bright edge, which clips what sits on it.
 final class LitGlassView: NSView, ThemeReapplying {
@@ -95,7 +96,7 @@ final class LitGlassView: NSView, ThemeReapplying {
             chrome.tint(chrome.accent, alpha: ChromeTheme.hairline).cgColor,
             chrome.tint(chrome.accent, alpha: 0).cgColor,
         ]
-        let light = chrome.background.isDark ? chrome.fill(alpha: ChromeTheme.divider) : chrome.raised(.overlay)
-        edge.colors = [chrome.fill(alpha: 0).cgColor, light.cgColor]
+        let light = chrome.isDark ? chrome.structural(.divider) : chrome.raised(.overlay)
+        edge.colors = [chrome.tint(chrome.foreground, alpha: 0).cgColor, light.cgColor]
     }
 }

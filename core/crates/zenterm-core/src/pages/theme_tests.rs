@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use super::{PageThemeFacts, page_theme, page_theme_variables};
+use super::{page_theme, page_theme_variables};
 use crate::theme::{
     AccentSlot, ChromeTheme, Rgb, SOLID_GLYPH_CONTRAST, ThemeFile, blend, contrast_ratio,
 };
@@ -128,29 +128,13 @@ fn a_font_name_is_quoted_so_it_cannot_end_the_declaration() {
 }
 
 #[test]
-fn the_facts_an_app_passes_give_the_variables_its_theme_derives() {
-    let theme = ThemeFile::zen_paper();
-    let facts = PageThemeFacts {
-        background: theme.background.hex(),
-        foreground: theme.foreground.hex(),
-        palette: theme.palette.iter().map(|c| c.hex()).collect(),
-        accent: AccentSlot::Magenta,
-        font_name: "Menlo".into(),
-        font_size: 12.0,
-    };
-    let given = page_theme(facts.clone()).unwrap();
-    let derived = variables(&theme, Some(AccentSlot::Magenta));
-    assert_eq!(given.into_iter().collect::<BTreeMap<_, _>>(), derived);
-    let short = PageThemeFacts {
-        palette: facts.palette[..15].to_vec(),
-        ..facts.clone()
-    };
-    assert_eq!(page_theme(short), None);
-    let unreadable = PageThemeFacts {
-        background: "dark".into(),
-        ..facts
-    };
-    assert_eq!(page_theme(unreadable), None);
+fn the_variables_handed_over_ffi_are_the_ones_linux_reads() {
+    let chrome = ChromeTheme::derive(&ThemeFile::zen_paper(), Some(AccentSlot::Magenta));
+    let given = page_theme(&chrome, "Menlo", 12.0);
+    assert_eq!(
+        given.into_iter().collect::<BTreeMap<_, _>>(),
+        page_theme_variables(&chrome, "Menlo", 12.0)
+    );
 }
 
 #[test]

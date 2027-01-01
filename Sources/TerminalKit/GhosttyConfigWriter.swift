@@ -32,23 +32,18 @@ enum GhosttyConfigWriter {
         if let theme {
             lines.append("font-family = \(theme.fontName)")
             lines.append("font-size = \(fontSize ?? theme.fontSize)")
-            lines.append("background = \(theme.background.hex)")
-            lines.append("foreground = \(theme.foreground.hex)")
-            lines.append("cursor-color = \(theme.cursor.hex)")
-            lines.append("selection-background = \(theme.selectionBackground.hex)")
-            if let color = theme.selectionForeground {
-                lines.append("selection-foreground = \(color.hex)")
-            }
-            if let color = theme.searchForeground { lines.append("search-foreground = \(color.hex)") }
-            if let color = theme.searchBackground { lines.append("search-background = \(color.hex)") }
-            if let color = theme.searchSelectedForeground {
-                lines.append("search-selected-foreground = \(color.hex)")
-            }
-            if let color = theme.searchSelectedBackground {
-                lines.append("search-selected-background = \(color.hex)")
-            }
-            for (index, color) in theme.ansi.enumerated() {
-                lines.append("palette = \(index)=\(color.hex)")
+            let colors = theme.colors
+            lines.append("background = \(colors.background.hex())")
+            lines.append("foreground = \(colors.foreground.hex())")
+            lines.append("cursor-color = \(colors.cursor.hex())")
+            lines.append("selection-background = \(colors.selectionBackground.hex())")
+            lines.append("selection-foreground = \(colors.selectionForeground.hex())")
+            lines.append("search-foreground = \(colors.searchForeground.hex())")
+            lines.append("search-background = \(colors.searchBackground.hex())")
+            lines.append("search-selected-foreground = \(colors.searchSelectedForeground.hex())")
+            lines.append("search-selected-background = \(colors.searchSelectedBackground.hex())")
+            for (index, color) in colors.palette.enumerated() {
+                lines.append("palette = \(index)=\(color.hex())")
             }
         }
         if let opacity = backgroundOpacity(behavior) {

@@ -57,14 +57,15 @@ final class AccentColorConfigTests: XCTestCase {
         try writeConfig("accent-color = magenta\n")
         AppConfig.reload()
 
-        XCTAssertEqual(Theme.current.chrome.accent, Theme.current.terminal.ansi[5])
-        XCTAssertEqual(Theme.current.terminal.cursor, Theme.current.terminal.ansi[5], "the cursor follows the accent")
+        XCTAssertEqual(Theme.current.chrome.accent, Theme.current.terminal.palette[5])
+        XCTAssertEqual(
+            Theme.current.terminal.cursor, Theme.current.terminal.palette[5], "the cursor follows the accent")
         XCTAssertNotEqual(
             Theme.current.chrome.accent,
-            Theme.current.terminal.ansi[AccentSlot.themeDefault.ansiIndex],
+            Theme.current.terminal.palette[AccentSlot.blue.ansiIndex],
             "the key has not moved the accent off its default slot")
-        XCTAssertEqual(Theme.current.chrome.info, Theme.current.terminal.ansi[4])
-        XCTAssertEqual(Theme.current.chrome.destructive, Theme.current.terminal.ansi[1])
+        XCTAssertEqual(Theme.current.chrome.info, Theme.current.terminal.palette[4])
+        XCTAssertEqual(Theme.current.chrome.destructive, Theme.current.terminal.palette[1])
     }
 
     private func writeTheme(_ name: String, _ text: String) throws {
@@ -78,7 +79,7 @@ final class AccentColorConfigTests: XCTestCase {
         AppConfig.reload()
 
         XCTAssertEqual(Theme.current.themeAccent, .green)
-        XCTAssertEqual(Theme.current.chrome.accent, Theme.zenInk.ansi[AccentSlot.green.ansiIndex])
+        XCTAssertEqual(Theme.current.chrome.accent, Theme.builtIn.terminal.palette[AccentSlot.green.ansiIndex])
         XCTAssertEqual(Theme.current.terminal.cursor, Theme.current.chrome.accent)
     }
 
@@ -88,7 +89,7 @@ final class AccentColorConfigTests: XCTestCase {
         AppConfig.reload()
 
         XCTAssertEqual(Theme.current.themeAccent, .cyan)
-        XCTAssertEqual(Theme.current.chrome.accent, TerminalColor(hex: "#00ffff"))
+        XCTAssertEqual(Theme.current.chrome.accent.hex(), "#00ffff")
     }
 
     func test_aThemeWithoutTheKey_takesBlue() throws {
@@ -97,7 +98,7 @@ final class AccentColorConfigTests: XCTestCase {
         AppConfig.reload()
 
         XCTAssertEqual(Theme.current.themeAccent, .blue)
-        XCTAssertEqual(Theme.current.chrome.accent, TerminalColor(hex: "#0000ff"))
+        XCTAssertEqual(Theme.current.chrome.accent.hex(), "#0000ff")
     }
 
     func test_anUnknownThemeToken_takesBlue() throws {
@@ -105,7 +106,7 @@ final class AccentColorConfigTests: XCTestCase {
         try writeConfig("theme = typo\n")
         AppConfig.reload()
 
-        XCTAssertEqual(Theme.current.chrome.accent, TerminalColor(hex: "#0000ff"))
+        XCTAssertEqual(Theme.current.chrome.accent.hex(), "#0000ff")
     }
 
     func test_configKey_overridesTheThemesOwn() throws {
@@ -113,7 +114,7 @@ final class AccentColorConfigTests: XCTestCase {
         try writeConfig("theme = own\naccent-color = magenta\n")
         AppConfig.reload()
 
-        XCTAssertEqual(Theme.current.chrome.accent, TerminalColor(hex: "#ff00ff"))
+        XCTAssertEqual(Theme.current.chrome.accent.hex(), "#ff00ff")
         XCTAssertEqual(Theme.current.themeAccent, .cyan, "the theme's own pick stays known for Settings")
     }
 
@@ -126,6 +127,6 @@ final class AccentColorConfigTests: XCTestCase {
         try writeConfig("accent-color = green\ntheme = greenish\n")
         AppConfig.reload()
 
-        XCTAssertEqual(Theme.current.chrome.accent, TerminalColor(hex: "#00ff00"))
+        XCTAssertEqual(Theme.current.chrome.accent.hex(), "#00ff00")
     }
 }

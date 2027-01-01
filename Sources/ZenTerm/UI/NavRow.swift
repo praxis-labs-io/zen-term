@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class NavRow: ListRow {
     enum Variant: Equatable {
@@ -94,7 +95,7 @@ final class NavRow: ListRow {
         setAccessibilityValue(spoken.isEmpty ? nil : spoken.joined(separator: ", "))
     }
 
-    private var titleInkLevel: ChromeTheme.InkLevel {
+    private var titleInkLevel: InkLevel {
         switch variant {
         case .standard, .symbol: return .normal
         case .leading, .nested(_, faint: false): return isCurrent ? .normal : .subtle
@@ -175,7 +176,7 @@ final class NavRow: ListRow {
 }
 
 extension NavRow.Variant {
-    func content(title: String, ink: ChromeTheme.InkLevel) -> ListRow.Content {
+    func content(title: String, ink: InkLevel) -> ListRow.Content {
         var content = ListRow.Content(title: title, ink: ink)
         switch self {
         case .leading(let process), .faint(let process):

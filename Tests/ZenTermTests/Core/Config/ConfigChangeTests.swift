@@ -5,27 +5,13 @@ import ZenTermCore
 @testable import ZenTerm
 
 final class ConfigChangeTests: XCTestCase {
-    private static func terminalTheme(fontName: String = "Menlo", fontSize: CGFloat = 14)
-        -> TerminalTheme
-    {
-        let color = TerminalColor(red: 20, green: 30, blue: 40)
-        return TerminalTheme(
-            fontName: fontName, fontSize: fontSize, background: color, foreground: color,
-            cursor: color, selectionBackground: color, ansi: Array(repeating: color, count: 16))
-    }
-
-    private func theme(_ config: GeneralConfig) -> AppTheme {
-        let terminal = Self.terminalTheme(fontName: config.fontName, fontSize: config.fontSize)
-        return AppTheme(terminal: terminal, chrome: ChromeThemeDeriver.derive(from: terminal))
-    }
-
     private func change(
         from mutate: (inout LoadedConfig) -> Void, oldTheme: AppTheme? = nil, newTheme: AppTheme? = nil
     ) -> ConfigChange {
         let old = LoadedConfig.builtIn
         var new = old
         mutate(&new)
-        let base = theme(old.general)
+        let base = Theme.builtIn
         return ConfigChange.between(
             old: old, new: new, oldTheme: oldTheme ?? base, newTheme: newTheme ?? base)
     }
@@ -93,18 +79,13 @@ final class ConfigChangeTests: XCTestCase {
     }
 
     func test_themeMove_yieldsTheme() {
-        let terminal = Self.terminalTheme(fontSize: 22)
-        let other = AppTheme(terminal: terminal, chrome: ChromeThemeDeriver.derive(from: terminal))
+        let other = readTheme(text: "background = #141e28", accent: nil).theme
         XCTAssertEqual(change(from: { _ in }, newTheme: other), .theme)
     }
 
     func test_fontChange_reachesObserversAsTheme() {
-        let old = LoadedConfig.builtIn
-        var new = old
-        new.general.fontSize = 20
-        let result = ConfigChange.between(
-            old: old, new: new, oldTheme: theme(old.general), newTheme: theme(new.general))
-        XCTAssertTrue(result.contains(.theme))
+        XCTAssertEqual(change(from: { $0.general.fontSize = 20 }), .theme)
+        XCTAssertEqual(change(from: { $0.general.fontName = "Menlo" }), .theme)
     }
 
     func test_severalFieldsAtOnce_yieldTheUnion() {

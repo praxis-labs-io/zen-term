@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 // Only alpha comes from the production artwork. Both sides of the resolve take color from the same live theme.
 final class BrandTile {

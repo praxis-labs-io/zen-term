@@ -1748,34 +1748,41 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
 
 ### Theming
 
-`ChromeThemeDeriver` maps ANSI slots onto chrome roles (info ansi[4], warning ansi[3],
+**`zenterm-core` reads a theme and derives every color, for both apps.** The Mac finds, reads and watches
+the file, and calls `read_theme` with its text and the config's accent once for each theme change. The
+answer is an `AppTheme`: the terminal's colors, all set, and the `ChromeTheme`. `ChromeTheme+Mac` turns
+its values into `NSColor`, so reading `Theme.current` makes no core call. A chip's edge test and the glass
+palettes make one when a view takes its colors, never per frame. The font is the config's, and
+`TerminalTheme.current` joins it to the colors for a terminal.
+
+The core maps ANSI slots onto chrome roles (info ansi[4], warning ansi[3],
 destructive ansi[1], accent the theme's slot, working ansi[3], done ansi[4], blocked ansi[1], positive ansi[2], cursor the accent, painted back onto the terminal cursor).
 Sixty-seven themes ship; a user file shadows a bundled one. A theme file's `accent-color`
-names its slot (unset: ansi[4]; Zen Ink: ansi[2], kept in `Theme.zenInkAccent`). The same
+names its slot (unset: ansi[4]; Zen Ink: ansi[2]). With no theme file the app draws Zen Ink, which the core embeds. The same
 key in `config` overrides it, and moves the search highlight when the theme sets no search colors. The usage rules are in `docs/design-system.md`.
 `onAccent` is whichever of background and foreground has the higher WCAG contrast with `accent`.
 
 - **Ink levels** `faint` 0.41, `muted` 0.53, `subtle` 0.725, `normal` 1.0: the foreground
   at that alpha on a dark theme. `inkBoost` lifts fills and tints, never ink.
 - **A light theme is translated, a dark one never is.** Every rule here is gated on
-  `background.isDark`, and a dark theme derives exactly the token values:
+  `chrome.isDark`, and a dark theme derives exactly the token values:
   - `frame`, the window shell, is the background shaded `frameShade` L\* toward black. A
     dark theme's is its background. `backdropTint` paints it.
   - Each ink alpha is solved against `frame` to the contrast that level holds on Zen Ink,
     as a power of the theme's full ink contrast, raised to WCAG's 3, 4.5 and 7 where the
     theme reaches them, and never below the dark alpha.
-  - `stateFillScale` steps `fill(.rest / .hover / .active)` down. Structural fills keep
+  - Each `fill(.rest / .hover / .active)` steps down. Structural fills keep
     their strength.
-  - A shadow takes the tier's light shape (`lightBlur`, `lightOffset`, solved to
-    `lightDarkening`), and a drawn one reserves `FloatShadow.room(_:on:)` around its card.
+  - A shadow takes the tier's light shape (`light_blur`, `light_drop`, solved to
+    `light_darkening`), and a drawn one reserves `chrome.shadow(_:).room` around its card.
   - `NSApp.appearance` is aqua, so the window blur, menus and pages are light. A dark
     theme leaves it to the Mac. `theme_appearance` in `zenterm-core` decides it, and Linux
     sets GTK's `gtk-interface-color-scheme` from the same answer.
-- **`fillScale` normalizes fills per theme** against a fixed reference separation, never
-  scaling down. Text is not normalized.
-- **Shadow strength is solved per theme:** each `FloatShadow` tier's (`overlay`, `float`,
+- **Fills are normalized per theme** against a fixed reference separation, never
+  scaled down. Text is not normalized.
+- **Shadow strength is solved per theme:** each `ShadowTier`'s (`overlay`, `float`,
   `modal`) black alpha hits a target CIELAB darkening of the background, capped at the
-  tier's `maxAlpha`.
+  tier's `max_alpha`.
 
 ## Durable storage
 

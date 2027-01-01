@@ -1,5 +1,6 @@
 import AppKit
 import WorktreeKit
+import ZenTermCore
 
 // The branch fills in later: reading `HEAD` is filesystem I/O and can't run on the main thread.
 final class WorkspacePickerRowView: SelectableRowView {
@@ -9,7 +10,7 @@ final class WorkspacePickerRowView: SelectableRowView {
         case closedChild
         case ghost
 
-        var ink: ChromeTheme.InkLevel {
+        var ink: InkLevel {
             switch self {
             case .workspace, .openChild: return .normal
             case .closedChild: return .muted

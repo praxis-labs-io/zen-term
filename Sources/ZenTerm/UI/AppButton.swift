@@ -1,4 +1,5 @@
 import AppKit
+import ZenTermCore
 
 final class AppButton: NSButton, HoverSuppressing {
     enum Variant { case primary, secondary, muted, destructive, link, quietLink }
@@ -283,7 +284,7 @@ final class AppButton: NSButton, HoverSuppressing {
         }
     }
 
-    private func mutedFill(_ chrome: ChromeTheme, _ level: ChromeTheme.FillLevel) -> NSColor {
+    private func mutedFill(_ chrome: ChromeTheme, _ level: FillLevel) -> NSColor {
         sitsOnFill ? chrome.fill(level, over: .rest) : chrome.fill(level)
     }
 

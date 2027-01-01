@@ -1,11 +1,12 @@
 import AppKit
+import ZenTermCore
 
 // Keep the midpoint of broad surfaces. Highlights and glows still fall away to transparent.
 struct ShowcaseGradient {
     let contrast: CGFloat
 
     init(_ chrome: ChromeTheme, enabled: Bool = true) {
-        contrast = enabled && !chrome.background.isDark ? 0.78 : 1
+        contrast = enabled && !chrome.isDark ? 0.78 : 1
     }
 
     func highlight(_ color: NSColor) -> NSColor {
