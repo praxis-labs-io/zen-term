@@ -8,8 +8,8 @@ const WIDE = /^(?:[\u1100-\u115f\u2e80-\u303e\u3041-\ua4cf\uac00-\ud7a3\uf900-\u
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 
 /**
- * A full-screen program's screen for a phone to draw as it is, or null for any other. It is `columns` wide, as its terminal
- * is when `paint` begins with the size, as `readPaint` has it, and else as wide as its widest row. Each of its `rows`
+ * A full-screen program's screen for a phone to draw as it is, or null for any other. It is `columns` wide: its
+ * terminal's width when `paint` begins with its size, else its widest row's. Each of its `rows`
  * holds runs of text that start at a `column` and are `width` columns wide, with the color of their `ink`, and of their `fill` where it is not the terminal's
  * own. Only the last character of a run can be two columns wide.
  */
