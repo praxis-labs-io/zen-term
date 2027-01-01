@@ -36,3 +36,13 @@ extension LayoutDocument.Pane {
         }
     }
 }
+
+extension LayoutDocument {
+    /// What a running app shows of this document another app wrote: a pane that names no terminal yet is left out,
+    /// unless `shown` holds an unnamed pane of the same folder in that tab, matched in order. A tab left with no pane,
+    /// and a workspace with no tab, wait too, until the writer names its terminal.
+    public func withholdingUnnamed(shownIn shown: LayoutDocument) -> LayoutDocument {
+        guard let shownJSON = try? JSONEncoder().encode(shown) else { return self }
+        return coreTransform { try layoutWithholdingUnnamed(json: $0, shownJson: shownJSON) }
+    }
+}

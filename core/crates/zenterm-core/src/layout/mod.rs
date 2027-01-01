@@ -3,6 +3,7 @@ pub mod merge;
 mod tab_merge;
 #[cfg(test)]
 mod tests;
+mod unnamed;
 
 pub use document::{
     AgentNavigation, Axis, CURRENT_SCHEMA, DOCUMENT_NAME, Drawers, Float, LayoutDocument,
@@ -182,4 +183,16 @@ pub fn layout_merge(
     let mine = parse_doc_unvalidated(&mine_json)?;
     let stored = parse_doc_unvalidated(&stored_json)?;
     merge_layouts(&base, &mine, &stored).encode()
+}
+
+/// Leaves out the unnamed panes of `json`, another writer's document, that `shown_json` does not show.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn layout_withholding_unnamed(
+    json: Vec<u8>,
+    shown_json: Vec<u8>,
+) -> Result<Vec<u8>, LayoutUnreadableError> {
+    let shown = parse_doc_unvalidated(&shown_json)?;
+    parse_doc_unvalidated(&json)?
+        .withholding_unnamed(&shown.workspaces)
+        .encode()
 }

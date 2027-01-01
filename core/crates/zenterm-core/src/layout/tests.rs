@@ -768,3 +768,178 @@ fn a_pages_parent_survives_a_merge_and_leaves_the_schema_an_older_app_reads() {
         [Some("air-server/t7".to_string())]
     );
 }
+
+fn unnamed(cwd: &str) -> Pane {
+    Pane::Leaf(Box::new(term(Some(cwd), None)))
+}
+
+fn beside(a: Pane, b: Pane) -> Pane {
+    Pane::Split {
+        axis: Axis::Vertical,
+        ratio: 0.5,
+        a: Box::new(a),
+        b: Box::new(b),
+    }
+}
+
+#[test]
+fn a_new_workspace_whose_terminal_is_unnamed_waits_for_its_writer() {
+    let incoming = doc(vec![workspace("/a", vec![tab(unnamed("/a"))])]);
+
+    assert!(incoming.withholding_unnamed(&[]).workspaces.is_empty());
+}
+
+#[test]
+fn a_named_terminal_shows_at_once() {
+    let incoming = doc(vec![workspace("/a", vec![tab(leaf("t24"))])]);
+
+    assert_eq!(incoming.withholding_unnamed(&[]), incoming);
+}
+
+#[test]
+fn a_new_tab_whose_terminal_is_unnamed_waits_and_the_named_tabs_stay() {
+    let shown = workspace("/a", vec![tab(leaf("t1"))]);
+    let mut incoming = shown.clone();
+    incoming.tabs.push(tab(unnamed("/a")));
+
+    let withheld = doc(vec![incoming]).withholding_unnamed(std::slice::from_ref(&shown));
+
+    assert_eq!(withheld.workspaces, vec![shown]);
+}
+
+#[test]
+fn a_split_whose_new_terminal_is_unnamed_keeps_the_tree_shown() {
+    let shown = workspace("/a", vec![tab(leaf("t1"))]);
+    let mut incoming = shown.clone();
+    incoming.tabs[0].panes = beside(leaf("t1"), unnamed("/a"));
+
+    let withheld = doc(vec![incoming]).withholding_unnamed(std::slice::from_ref(&shown));
+
+    assert_eq!(withheld.workspaces, vec![shown]);
+}
+
+#[test]
+fn the_readers_own_unnamed_pane_stays_matched_by_folder_in_order() {
+    let mut shown = workspace("/a", vec![tab(beside(leaf("t1"), unnamed("/a")))]);
+    let mut incoming = shown.clone();
+    incoming.tabs[0].panes = beside(
+        beside(leaf("t1"), unnamed("/a")),
+        beside(unnamed("/b"), unnamed("/a")),
+    );
+
+    let withheld = doc(vec![incoming]).withholding_unnamed(std::slice::from_ref(&shown));
+
+    shown.tabs[0].panes = beside(leaf("t1"), unnamed("/a"));
+    assert_eq!(withheld.workspaces, vec![shown]);
+}
+
+#[test]
+fn a_page_names_no_terminal_and_still_shows() {
+    let mut page = term(Some("/a"), None);
+    page.page = Some(Page {
+        url: "file:///a/index.html".into(),
+        token: Some(7),
+        session_state: None,
+        served_folders: None,
+        parent: None,
+        agent_id: None,
+        agent_navigation: None,
+    });
+    let incoming = doc(vec![workspace("/a", vec![tab(Pane::Leaf(Box::new(page)))])]);
+
+    assert_eq!(incoming.withholding_unnamed(&[]), incoming);
+}
+
+#[test]
+fn an_unnamed_drawer_scratch_or_float_waits_and_keeps_what_this_app_shows_there() {
+    let mut shown = workspace("/a", vec![tab(leaf("t1"))]);
+    shown.tabs[0].drawers.right = Some(term(Some("/a"), Some("t2")));
+    let mut incoming = shown.clone();
+    incoming.tabs[0].drawers.bottom = Some(term(Some("/a"), None));
+    incoming.tabs[0].drawers.right = Some(term(Some("/a"), None));
+    incoming.tabs[0].scratch = Some(term(Some("/a"), None));
+    incoming.tabs[0].floats = vec![Float {
+        pane: term(Some("/a"), None),
+    }];
+
+    let withheld = doc(vec![incoming]).withholding_unnamed(std::slice::from_ref(&shown));
+
+    assert_eq!(withheld.workspaces, vec![shown]);
+}
+
+#[test]
+fn a_shown_tab_whose_every_pane_is_unnamed_keeps_the_tree_shown() {
+    let mut shown = workspace("/a", vec![tab(leaf("t1"))]);
+    let mut incoming = shown.clone();
+    incoming.tabs[0].panes = unnamed("/a");
+    incoming.tabs[0].drawers.bottom = Some(term(Some("/a"), Some("t1")));
+
+    let withheld = doc(vec![incoming]).withholding_unnamed(std::slice::from_ref(&shown));
+
+    shown.tabs[0].drawers.bottom = Some(term(Some("/a"), Some("t1")));
+    assert_eq!(withheld.workspaces, vec![shown]);
+}
+
+#[test]
+fn the_main_pane_keeps_pointing_at_its_pane_when_one_before_it_waits() {
+    let mut incoming = tab(beside(unnamed("/a"), beside(leaf("t1"), leaf("t2"))));
+    incoming.recipe = Some(Recipe {
+        tab: 0,
+        main_pane: Some(1),
+    });
+    let mut gone_main = incoming.clone();
+    gone_main.recipe = Some(Recipe {
+        tab: 0,
+        main_pane: Some(0),
+    });
+
+    let withheld = doc(vec![workspace("/a", vec![incoming, gone_main])]).withholding_unnamed(&[]);
+
+    let recipes: Vec<_> = withheld.workspaces[0]
+        .tabs
+        .iter()
+        .map(|t| t.recipe.clone())
+        .collect();
+    assert_eq!(
+        recipes,
+        [
+            Some(Recipe {
+                tab: 0,
+                main_pane: Some(0)
+            }),
+            Some(Recipe {
+                tab: 0,
+                main_pane: None
+            })
+        ]
+    );
+}
+
+#[test]
+fn the_readers_own_unnamed_pane_is_the_one_with_its_record() {
+    let mut own = term(Some("/a"), None);
+    own.record = Some(Record {
+        name: Some("mine".into()),
+        parent: None,
+        outlives_parent: false,
+    });
+    let mut other = term(Some("/a"), None);
+    other.record = Some(Record {
+        name: Some("review".into()),
+        parent: None,
+        outlives_parent: false,
+    });
+    let shown = workspace(
+        "/a",
+        vec![tab(beside(leaf("t1"), Pane::Leaf(Box::new(own.clone()))))],
+    );
+    let mut incoming = shown.clone();
+    incoming.tabs[0].panes = beside(
+        Pane::Leaf(Box::new(other)),
+        beside(leaf("t1"), Pane::Leaf(Box::new(own))),
+    );
+
+    let withheld = doc(vec![incoming]).withholding_unnamed(std::slice::from_ref(&shown));
+
+    assert_eq!(withheld.workspaces, vec![shown]);
+}

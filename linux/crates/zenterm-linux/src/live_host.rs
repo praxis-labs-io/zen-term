@@ -21,7 +21,8 @@ use crate::control::{
     socket::{self, SocketChoice},
 };
 use crate::instance_lock::InstanceLock;
-use crate::sync::{self, Documents, LayoutSync, Peer, Reach, Shown, Stored, WriteError};
+use crate::server_documents::ServerDocuments;
+use crate::sync::{self, Documents, LayoutSync, Peer, Reach, Shown, Stored};
 use crate::terminal_host::{HostEvent, TerminalHost, surface_config};
 use gtk4::{glib, prelude::*};
 use serde_json::Value;
@@ -34,7 +35,7 @@ use std::time::{Duration, Instant};
 use zenterm_core::{
     control::{ControlArgs, ControlCommand, ControlRequest, PaneAddress, ViewServer},
     keymap::SCRATCH_FLOAT_ID,
-    layout::{DOCUMENT_NAME, LayoutDocument, Terminal, Workspace},
+    layout::{LayoutDocument, Terminal, Workspace},
 };
 use zenterm_ghostty::{Event, GhosttyWidget, SurfaceConfig};
 use zenterm_server_client::{
@@ -87,6 +88,7 @@ struct Recording {
     jobs: mpsc::Sender<Job>,
     sent: HashMap<sync::Machine, Vec<Workspace>>,
     edits: HashMap<sync::Machine, u64>,
+    restored: HashSet<sync::Machine>,
     settling: bool,
     waits: u8,
 }
@@ -136,8 +138,19 @@ impl Recording {
             id,
             name: shown.name.unwrap_or_default(),
         });
+        let launching = self.restored.insert(shown.machine.clone());
         self.sent.entry(shown.machine.clone()).or_default();
-        let change = shell.reconcile(owner, workspaces);
+        let shown_here = shell.workspaces_of(shown.machine.as_deref());
+        let named = LayoutDocument {
+            workspaces,
+            core: None,
+        };
+        let named = if launching {
+            named
+        } else {
+            named.withholding_unnamed(&shown_here)
+        };
+        let change = shell.reconcile(owner, named.workspaces);
         let mut showing = change.displaced;
         showing.push(shown.machine);
         for machine in showing {
@@ -331,6 +344,7 @@ impl Inner {
 
     fn start(self: &Rc<Self>, id: i64, token: i64, cwd: Option<String>) {
         if !self.panes.borrow().contains_key(&id) {
+            self.starting.borrow_mut().remove(&id);
             return;
         }
         let keys = self
@@ -343,7 +357,6 @@ impl Inner {
         });
         let request = pane_run(&self.socket, token, cwd, &keys.0, &keys.1, vec![], on);
         let client = self.client.clone();
-        self.starting.borrow_mut().insert(id);
         std::thread::spawn(move || match client.run(&request) {
             Ok(started) => on_gtk(move |inner| inner.started(id, token, started.address)),
             Err(e) => {
@@ -664,6 +677,7 @@ impl PaneHost for LiveHost {
             glib::idle_add_local_once(move || inner.record(id, token, None));
         }
         if address.is_none() {
+            inner.starting.borrow_mut().insert(id);
             let cwd = terminal.cwd.clone();
             let inner = Rc::downgrade(inner);
             glib::idle_add_local_once(move || {
@@ -932,33 +946,6 @@ fn may_have_run(error: &ServerError, address: &str) -> bool {
         ServerError::Refused { kind, .. } if kind == "cancelled" => true,
         ServerError::Refused { kind, .. } if kind == "unavailable" => address.contains('/'),
         _ => false,
-    }
-}
-
-#[derive(Clone)]
-struct ServerDocuments(ServerClient);
-
-impl Documents for ServerDocuments {
-    fn read(&self, machine: Option<&str>) -> Result<Stored, String> {
-        let document = self.0.document(DOCUMENT_NAME, machine);
-        let document = document.map_err(|e| e.to_string())?;
-        let json = document.value.map(|value| serde_json::to_vec(&value));
-        Ok(Stored {
-            json: json.transpose().map_err(|e| e.to_string())?,
-            version: document.version,
-        })
-    }
-
-    fn write(&self, machine: Option<&str>, json: &[u8], version: u64) -> Result<u64, WriteError> {
-        let value: Value =
-            serde_json::from_slice(json).map_err(|e| WriteError::Failed(e.to_string()))?;
-        let written = self
-            .0
-            .set_document(DOCUMENT_NAME, Some(&value), version, machine);
-        written.map_err(|error| match error {
-            ServerError::Refused { kind, .. } if kind == "conflict" => WriteError::Conflict,
-            other => WriteError::Failed(other.to_string()),
-        })
     }
 }
 
@@ -1241,6 +1228,7 @@ pub fn run(options: Options) -> glib::ExitCode {
                 jobs: edited.clone(),
                 sent: HashMap::from([(None, stored.clone())]),
                 edits: HashMap::new(),
+                restored: HashSet::from([None]),
                 settling: false,
                 waits: 0,
             }),
@@ -1319,7 +1307,7 @@ mod tests {
         refusal_ended_for_good,
     };
     use serde_json::json;
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     use std::sync::mpsc;
     use zenterm_core::layout::{LayoutDocument, Workspace};
     use zenterm_core::{commands::CommandId, keymap::KeyAction, panes::PaneRect};
@@ -1350,6 +1338,7 @@ mod tests {
             jobs,
             sent: HashMap::from([(None, shell.workspaces_of(None))]),
             edits: HashMap::new(),
+            restored: HashSet::from([None]),
             settling: false,
             waits: 0,
         };
@@ -1396,6 +1385,56 @@ mod tests {
         assert!(!recording.unsent(&shell));
         recording.send(&shell);
         assert!(sent(&queue).is_empty());
+    }
+
+    #[test]
+    fn another_apps_unnamed_pane_waits_until_that_app_names_its_terminal() {
+        let layout = LayoutDocument {
+            workspaces: vec![],
+            core: None,
+        };
+        let mut shell = Shell::load(layout, "/work".into());
+        let (mut recording, queue) = recording(&shell);
+        let unnamed = |split: bool| {
+            let mut workspace = peer_workspace("web");
+            let fresh = json!({"leaf": {"cwd": "/Users/d/web"}});
+            workspace.tabs[0].panes = serde_json::from_value(match split {
+                true => json!({"split": {"axis": "vertical", "ratio": 0.5,
+                    "a": {"leaf": {"terminal": "air/t13yn"}}, "b": fresh}}),
+                false => fresh,
+            })
+            .unwrap();
+            workspace
+        };
+        recording.take(&mut shell, shown(Some(vec![]), 0));
+        recording.take(&mut shell, shown(Some(vec![unnamed(false)]), 0));
+        assert_eq!(shell.spaces.len(), 1);
+        assert_eq!(sent(&queue).last(), Some(&("showing", air(), vec![])));
+        recording.take(&mut shell, shown(Some(vec![peer_workspace("web")]), 0));
+        recording.take(&mut shell, shown(Some(vec![unnamed(true)]), 0));
+        assert_eq!(
+            shell.workspaces_of(air().as_deref()),
+            [peer_workspace("web")]
+        );
+    }
+
+    #[test]
+    fn a_machines_first_document_after_launch_restores_its_unnamed_panes_and_a_readded_machine_waits()
+     {
+        let layout = LayoutDocument {
+            workspaces: vec![],
+            core: None,
+        };
+        let mut shell = Shell::load(layout, "/work".into());
+        let (mut recording, _queue) = recording(&shell);
+        let mut workspace = peer_workspace("web");
+        workspace.tabs[0].panes =
+            serde_json::from_value(json!({"leaf": {"cwd": "/Users/d/web"}})).unwrap();
+        recording.take(&mut shell, shown(Some(vec![workspace.clone()]), 0));
+        assert_eq!(shell.workspaces_of(air().as_deref()), [workspace.clone()]);
+        recording.take(&mut shell, shown(None, 0));
+        recording.take(&mut shell, shown(Some(vec![workspace]), 0));
+        assert_eq!(shell.workspaces_of(air().as_deref()), []);
     }
 
     #[test]
