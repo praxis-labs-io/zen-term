@@ -47,6 +47,8 @@ tailscale serve 4180            # in another pane. Stop it whenever you stop the
 npm run code                    # in a third, shows the code the app scans
 ```
 
+For a bridge with a `--state` of its own, `npm run code -- --state <folder>` shows its code.
+
 HTTPS puts this Mac's tailnet name in a public certificate log. Never use `tailscale funnel`, which is public.
 
 **Don't leave `tailscale serve` running without the bridge.** Another program on this Mac that takes the port gets what the
