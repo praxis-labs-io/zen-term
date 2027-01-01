@@ -51,7 +51,7 @@ Command Line Tools alone. CI builds and tests macOS with Xcode 27.0, and that is
 the toolchain whose results count: `swift format` ships with it, so another
 version can format the same file differently.
 
-There is no Xcode project. Open `Package.swift` if you want a debugger or
+The Mac app has no Xcode project. Open `Package.swift` if you want a debugger or
 Instruments; everything else is the terminal.
 
 ## The gate
@@ -60,7 +60,9 @@ Instruments; everything else is the terminal.
 The CI Lint job runs `bin/lint` and the script tests. A pull request needs the
 `Unit Tests`, `Integration Tests`, `Lint`, `Linux zen`, `Linux app` and
 `zenterm-core (Linux)` checks. `Linux app` is skipped when a change touches no
-Linux input, and a skipped check counts as passed.
+Linux input, and a skipped check counts as passed. `Bridge` runs the bridge's tests and
+`iPhone app` builds the app when a change touches `bridge/`, `apps/ios` or a file of the
+Mac app's they read.
 Pull requests that change only docs or
 skills satisfy the `Unit Tests` and `Integration Tests` checks with skip steps
 on Ubuntu. Changes under `docs/config/` run the macOS builds and tests because
@@ -144,6 +146,8 @@ Sources/
   ServerKit/     the zen-server client and the pane launch script
   AgentSetup/    the zen skills, agent integrations and their installers
   zen/           the control CLI
+apps/ios/        the iPhone app, an Xcode project with its own README
+bridge/          what the phone apps connect to, a Node.js program with its own README
 ```
 
 ## Boundaries

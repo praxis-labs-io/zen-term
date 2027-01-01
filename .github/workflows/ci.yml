@@ -34,6 +34,8 @@ jobs:
     outputs:
       code: ${{ steps.check.outputs.code }}
       linux_app: ${{ steps.check.outputs.linux_app }}
+      bridge: ${{ steps.check.outputs.bridge }}
+      ios_app: ${{ steps.check.outputs.ios_app }}
     steps:
       - uses: actions/checkout@v4
         if: github.event_name == 'pull_request'
@@ -66,6 +68,17 @@ jobs:
             echo 'linux_app=true' >> "$GITHUB_OUTPUT"
           else
             echo 'linux_app=false' >> "$GITHUB_OUTPUT"
+          fi
+          # The bridge holds a copy of ZenTerm's program icons, and the app takes its icons from ZenTerm's.
+          if grep -Eq '^(bridge/|Sources/ZenTerm/UI/ProcessIcon\.swift$|Sources/ZenTerm/Resources/.*\.svg$|\.github/workflows/ci\.yml$)' <<<"$files"; then
+            echo 'bridge=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'bridge=false' >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Eq '^(apps/ios/|bridge/|icon/zen-term-avatar-1024\.png$|Sources/ZenTerm/Resources/.*\.svg$|\.github/workflows/ci\.yml$)' <<<"$files"; then
+            echo 'ios_app=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'ios_app=false' >> "$GITHUB_OUTPUT"
           fi
           code=false
           while IFS= read -r file; do
@@ -551,6 +564,33 @@ jobs:
       - run: bin/build-linux-ghostty
       - run: cargo test --locked --manifest-path linux/Cargo.toml
       - run: cargo build --locked --manifest-path linux/Cargo.toml
+
+  bridge:
+    name: Bridge
+    needs: changes
+    if: needs.changes.outputs.bridge != 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+        working-directory: bridge
+
+  ios-app:
+    name: iPhone app
+    needs: changes
+    if: needs.changes.outputs.ios_app != 'false'
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - run: node apps/ios/make-assets.mjs
+      # The simulator takes a build nobody signed, so this needs no team.
+      - name: Build the app and its UI tests
+        run: >-
+          xcodebuild build-for-testing -project apps/ios/Companion.xcodeproj -scheme Companion
+          -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios CODE_SIGNING_ALLOWED=NO
 
   zenterm-core-linux:
     name: zenterm-core (Linux)
