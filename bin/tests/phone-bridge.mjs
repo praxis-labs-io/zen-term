@@ -47,7 +47,7 @@ const tailscaleIn = (dir) => `#!/bin/sh
 case "$*" in
 'status --json') [ -z "$DOWN" ] || { echo 'failed to connect to local Tailscale service' >&2; exit 1; }
   cat '${dir}/status.json' ;;
-'serve status --json') cat '${dir}/forwards.json' ;;
+'serve status --json') cat '${dir}/forwards.json'; [ -z "$VANISH" ] || rm "$0" ;;
 'serve '*) [ -z "$REFUSE" ] || { echo 'error: Access denied: serve config denied' >&2; exit 1; }
   echo 'serve asked'; node '${dir}/forward.mjs' "$2"; exit $? ;;
 *) echo "unexpected: $*" >&2; exit 1 ;;
@@ -94,7 +94,7 @@ async function clone(t, { node = true, tailscale = true, status = CONNECTED, for
   write(join(dir, 'forward.mjs'), FORWARD);
   write(join(dir, 'status.json'), JSON.stringify(status));
   write(join(dir, 'forwards.json'), JSON.stringify(forwards));
-  tools(stubs, ['bash', 'cat', 'dirname', ...(node ? ['node'] : [])]);
+  tools(stubs, ['bash', 'cat', 'dirname', 'rm', ...(node ? ['node'] : [])]);
   if (tailscale) write(join(stubs, 'tailscale'), tailscaleIn(dir), 0o755);
   for (const session of zenterm) {
     const socket = join(dir, 'run/zenterm-server', `${session === 'app' ? 'default' : session}.sock`);
@@ -232,8 +232,8 @@ const forwardTo = (target) => ({
 });
 for (const [name, forwards, step] of [
   ['in another pane', { Foreground: { a1: forwardTo('http://127.0.0.1:3000') } }, /127\.0\.0\.1:3000\. Press Ctrl-C/],
-  ['in the background', forwardTo('http://127.0.0.1:3000'), /127\.0\.0\.1:3000\. .*tailscale serve --https=443 off/],
-  ['of plain TCP', { TCP: { 443: { TCPForward: '127.0.0.1:22' } } }, /something else\. .*tailscale serve status/],
+  ['in the background', forwardTo('http://127.0.0.1:3000'), /127\.0\.0\.1:3000\. Turn it off: tailscale serve --https=443 off/],
+  ['of plain TCP', { TCP: { 443: { TCPForward: '127.0.0.1:22' } } }, /127\.0\.0\.1:22\. Turn it off: tailscale serve --tcp=443 off/],
 ]) {
   test(`a forward that runs ${name} is refused with nothing started`, LIMIT, async (t) => {
     assert.match(await refused(t, await clone(t, { forwards })), step);
@@ -301,6 +301,12 @@ test('a server at a path of its own is taken from its pane, and from --socket, a
   assert.match(await refused(t, co, { args: ['--socket', co.socket('none')] }), /No ZenTerm answers at .*none\.sock/);
 });
 
+test('a pane whose server moved falls back to the one that answers', LIMIT, async (t) => {
+  const co = await clone(t);
+  const { args } = await startedWith(t, co, { more: { ZEN_PANE: '7', HC_SESSION: 'dev-app', HC_TERMINAL_SOCKET: co.socket('gone') } });
+  assert.ok(args.includes('--session=app'), args.join(' '));
+});
+
 test('the one ZenTerm that answers is taken, and the phone may always reach the bridge', LIMIT, async (t) => {
   const { args } = await startedWith(t, await clone(t, { zenterm: ['dev-app'] }));
   assert.ok(args.includes('--session=dev-app') && args.includes('--tailnet'), args.join(' '));
@@ -344,6 +350,19 @@ test('a forward Tailscale refuses says how to become its operator', LIMIT, async
   assert.match(text, /sudo tailscale set --operator=\$USER/);
   assert.match(text, /✗ `tailscale serve` ended with exit code 1/);
   await allGone(run.pids());
+});
+
+test('a Tailscale that goes missing after the checks stops the bridge', LIMIT, async (t) => {
+  const run = start(t, await clone(t), { more: { VANISH: '1' } });
+  const { code, text } = await run.ended;
+  assert.equal(code, 1);
+  assert.match(text, /✗ `tailscale serve` did not start: .*ENOENT/);
+  inOrder(text, 'bridge stopped');
+  await allGone(run.pids());
+});
+
+test('a port no forward can reach is refused', LIMIT, async (t) => {
+  for (const port of ['0', '65536', 'x']) assert.match(await refused(t, { ...(await clone(t)), port }), /--port takes a number/);
 });
 
 test('the real bridge starts under it, keeps its token to itself and ends with it', LIMIT, async (t) => {

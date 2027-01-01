@@ -40,10 +40,11 @@ run(options);
 
 async function check(args) {
   const given = readOptions(args);
+  const port = Number(given.port);
+  if (!(port >= 1 && port <= 65_535)) throw new Error("--port takes a number from 1 to 65535.");
   const { session, socket } = await serverFor(given, (name) => args.some((word) => word === name || word.startsWith(`${name}=`)));
   if (!(await answers({ path: socket }))) throw new Error(`No ZenTerm answers at ${socket}. Open it, or leave out --session and --socket.`);
   await readTailnet();
-  const port = Number(given.port);
   if (await answers({ port, host: "127.0.0.1" })) {
     throw new Error(`Port ${port} is taken. Stop the program that has it, which may be another bridge, or name a free port with --port.`);
   }
@@ -57,7 +58,7 @@ async function serverFor(given, isNamed) {
   const { ZEN_PANE: pane, HC_TERMINAL_SOCKET: paneSocket, HC_SESSION: paneSession } = process.env;
   if (isNamed("--session")) return given;
   if (isNamed("--socket")) return { session: paneSession || "app", socket: given.socket };
-  if (pane && paneSocket) return { session: paneSession || "app", socket: paneSocket };
+  if (pane && paneSocket && (await answers({ path: paneSocket }))) return { session: paneSession || "app", socket: paneSocket };
   const answering = await thoseThat(SESSIONS, (session) => answers({ path: serverSocket(session) }));
   if (answering.length === 0) throw new Error("ZenTerm is not running. Open it.");
   const inUse = answering.length > 1 ? await thoseThat(answering, hasTerminals) : answering;
@@ -93,12 +94,14 @@ function refuseOtherForward({ Foreground: foreground, ...background }) {
   const isForward = ({ TCP: ports }) => ports?.[HTTPS_PORT] !== undefined;
   const shown = Object.values(foreground ?? {}).find(isForward);
   if (!shown && !isForward(background)) return;
-  const [, site] = Object.entries((shown ?? background).Web ?? {}).find(([host]) => host.endsWith(`:${HTTPS_PORT}`)) ?? [];
-  const { Proxy: target = "something else" } = Object.values(site?.Handlers ?? {})[0] ?? {};
+  const { TCP: ports, Web: sites } = shown ?? background;
+  const { TCPForward: plain } = ports[HTTPS_PORT];
+  const [, site] = Object.entries(sites ?? {}).find(([host]) => host.endsWith(`:${HTTPS_PORT}`)) ?? [];
+  const { Proxy: web = "something else" } = Object.values(site?.Handlers ?? {})[0] ?? {};
   const step = shown
     ? "Press Ctrl-C where `tailscale serve` runs."
-    : `\`tailscale serve status\` shows it. Turn it off: tailscale serve --https=${HTTPS_PORT} off`;
-  throw new Error(`Another Tailscale forward sends this computer's HTTPS address to ${target}. ${step}`);
+    : `Turn it off: tailscale serve --${plain ? "tcp" : "https"}=${HTTPS_PORT} off`;
+  throw new Error(`Another Tailscale forward sends this computer's HTTPS address to ${plain ?? web}. ${step}`);
 }
 
 // A team in Xcode's file is there to build the app, so without a push key it asks for no alerts. One given here does.
@@ -146,6 +149,8 @@ const quoted = (word) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replac
 // In a group of its own, a program is out of reach of the terminal's Ctrl-C, so this script decides the order they end in.
 function start(name, command, args, stdio) {
   const program = spawn(command, args, { detached: true, stdio });
+  program.once("error", (error) => stop(1, `✗ ${name} did not start: ${error.message}`));
+  if (program.pid === undefined) return program;
   cleanUp.stdin.write(`${program.pid}\n`);
   running.unshift(program.pid);
   program.once("exit", (code, signal) => stop(1, `✗ ${name} ended with ${signal ?? `exit code ${code}`}, so both are stopped.`));
