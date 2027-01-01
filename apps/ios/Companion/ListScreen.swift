@@ -8,6 +8,7 @@ struct ListScreen: View {
     @State private var path: [String] = []
     @State private var picked: String?
     @State private var position = ScrollPosition()
+    @State private var isTelling = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -51,20 +52,17 @@ struct ListScreen: View {
         .onChange(of: isByWorkspace) { position.scrollTo(edge: .top) }
         .onChange(of: alerts.tapped, initial: true) { openTapped() }
         .onChange(of: companion.list?.rows) { openTapped() }
-        .onChange(of: path) { alerts.watched = path.last }
-        .alert("Your Message Came Back", isPresented: hasReturned, presenting: companion.returned) { message in
-            Button("Open") { open(message.address) }
+        .onChange(of: path) {
+            alerts.watched = path.last
+            companion.open = path
+        }
+        .onChange(of: companion.returned.first, initial: true) { isTelling = $1 != nil }
+        .onChange(of: isTelling) { if !isTelling { companion.toldOfReturned() } }
+        .alert("Your Message Came Back", isPresented: $isTelling, presenting: companion.returned.first) { message in
+            if let address = message.address { Button("Open") { open(address) } }
             Button("Dismiss", role: .cancel) {}
         } message: {
             Text("\($0.name): \($0.why)")
-        }
-    }
-
-    private var hasReturned: Binding<Bool> {
-        Binding {
-            companion.returned != nil
-        } set: {
-            if !$0 { companion.returned = nil }
         }
     }
 

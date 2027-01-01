@@ -69,6 +69,17 @@ import Testing
         mac.finish()
     }
 
+    @Test func aMessageToAMacThatWasLetGoComesBackInItsNews() async throws {
+        let made = try await MadeUpBridge()
+        let companion = Companion()
+        companion.connect(with: try code(of: made.bridge))
+        let terminal = companion.terminal("t1")
+        terminal.draft.text = "Use blue"
+        companion.disconnect(from: Alerts())
+        companion.cameBack(to: terminal, named: "Docs", because: "No answer came back.")
+        #expect(companion.returned == [.init(address: nil, name: "Docs", why: "No answer came back.\n\nUse blue")])
+    }
+
     private func code(of bridge: Bridge) throws -> String {
         String(decoding: try JSONEncoder().encode(bridge), as: UTF8.self)
     }

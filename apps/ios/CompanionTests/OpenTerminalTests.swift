@@ -10,11 +10,12 @@ import UIKit
         StandIn.Response(status: 409, body: Data(#"{"message":"This agent has ended."}"#.utf8))
     }
 
-    private func row(text: String = "message", note: String = "") throws -> Row {
+    private func row(text: String? = "message", note: String = "") throws -> Row {
+        let text = text.map { "\"\($0)\"" } ?? "null"
         let row = """
             {"address":"t1","kind":"agent","name":"Docs","icon":{"mark":"claude"},"machineName":"air","word":"Working",
             "note":"\(note)","latest":"","offline":false,"endWarning":"","refusal":"",
-            "actions":{"key":false,"text":"\(text)","picture":true,"stop":false,"end":true}}
+            "actions":{"key":false,"text":\(text),"picture":true,"stop":false,"end":true}}
             """
         return try JSONDecoder().decode(Row.self, from: Data(row.utf8))
     }
@@ -86,6 +87,25 @@ import UIKit
         #expect(terminal.draft.pictures.count == 1)
     }
 
+    @Test func aPictureThatIsSlowHoldsUpNoOtherAndKeepsItsPlace() async throws {
+        let (fetched, photos) = AsyncStream<Void>.makeStream()
+        let (slow, quick) = (try #require(await picture()), try #require(await picture()))
+        let adding = Task {
+            await terminal.add([
+                {
+                    for await _ in fetched { break }
+                    return slow
+                }, { quick },
+            ])
+        }
+        try await until { terminal.draft.pictures.count == 1 }
+        #expect(terminal.draft.pictures.first?.jpeg == quick.jpeg)
+        #expect(terminal.draft.awaited.count == 1)
+        photos.yield()
+        await adding.value
+        #expect(terminal.draft.pictures.map(\.preview) == [slow.preview, quick.preview])
+    }
+
     @Test func aReplyGoesAtTheFirstSendOnceItsPromptWasSeenAndNotToOneThatCameSince() async throws {
         let made = try await MadeUpBridge { _ in .init(body: Data(#"{"said":"Sent."}"#.utf8)) }
         terminal.beganTyping(at: try row(text: "reply", note: "Red or blue?"))
@@ -107,6 +127,22 @@ import UIKit
         #expect(terminal.said.contains("No answer came back"))
     }
 
+    @Test func aMessageStillInTheQueueStaysThereAlone() async throws {
+        let queued = #"{"id":"m","kind":"mine","text":"Use blue","status":"Queued","canTakeBack":true}"#
+        let made = try await MadeUpBridge { request in
+            guard request.path == "/api/read" else { return .init(hangsUp: true) }
+            let conversation = #"{"version":"1","items":[\#(queued)]}"#
+            return .init(
+                body: Data(
+                    #"{"mark":"a","lines":[],"isFitted":false,"needsTerminal":false,"conversation":\#(conversation)}"#
+                        .utf8))
+        }
+        await terminal.takeBack(
+            try JSONDecoder().decode(Conversation.Item.self, from: Data(queued.utf8)), on: made.bridge)
+        #expect(terminal.conversation?.items?.count == 1)
+        #expect(terminal.draft.isBlank)
+    }
+
     @Test func aMessageThatComesBackAfterItsScreenWasLeftIsKept() async throws {
         let companion = Companion()
         let made = try await MadeUpBridge(refuses)
@@ -114,11 +150,43 @@ import UIKit
         left.draft.text = "Try again"
         let sending = Task { await left.send(to: try row(), on: made.bridge) }
         try await until { left.outgoing != nil }
-        companion.left(left)
+        companion.open = []
         #expect(try await sending.value == "This agent has ended.")
         #expect(companion.terminal("t1").draft.text == "Try again")
         left.draft.text = ""
-        companion.left(left)
+        companion.open = []
         #expect(companion.terminal("t1") !== left)
+    }
+
+    @Test func whatIsWrittenAfterAnotherAgentWasOpenOverThisOneIsKept() {
+        let companion = Companion()
+        companion.open = ["t1"]
+        let first = companion.terminal("t1")
+        companion.open = ["t1", "t2"]
+        companion.open = ["t1"]
+        first.draft.text = "Later"
+        companion.open = []
+        #expect(companion.terminal("t1").draft.text == "Later")
+    }
+
+    @Test func everyMessageThatComesBackIsToldOfUnlessItsScreenIsInSight() {
+        let companion = Companion()
+        for address in ["t1", "t2", "t3"] { companion.terminal(address).draft.text = "Hello" }
+        companion.open = ["t3"]
+        for address in ["t1", "t2", "t3", "t2"] {
+            companion.cameBack(to: companion.terminal(address), named: address, because: "It has ended.")
+        }
+        #expect(companion.returned.map(\.address) == ["t1", "t2"])
+        companion.toldOfReturned()
+        #expect(companion.returned.map(\.name) == ["t2"])
+    }
+
+    @Test func whatIsWrittenShowsWhereItsAgentTakesNoMessage() async throws {
+        let picture = try #require(await picture())
+        #expect(!terminal.isStranded(at: nil))
+        terminal.draft.pictures = [picture]
+        #expect(terminal.isStranded(at: nil))
+        #expect(terminal.isStranded(at: try row(text: nil)))
+        #expect(!terminal.isStranded(at: try row()))
     }
 }

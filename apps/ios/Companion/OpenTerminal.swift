@@ -22,7 +22,6 @@ final class OpenTerminal {
     private(set) var draft = Draft()
     /// Why a picture that was picked is not in the draft.
     private(set) var pictureRefusal = ""
-    var isOnScreen = false
     /// The size this phone lends the program while it shows it.
     private(set) var fit: GridSize?
     /// A draft someone left in the agent's message box at the Mac.
@@ -42,6 +41,9 @@ final class OpenTerminal {
     var canAnswer: Bool { running == nil && isSettled }
     /// Whether it has a message that was not sent, or is not known to have arrived.
     var holdsMessage: Bool { running != nil || !draft.isBlank }
+
+    /// Whether what was written has no field to show it, as when its agent has ended or failed since.
+    func isStranded(at row: Row?) -> Bool { row?.actions.text == nil && !draft.isBlank }
 
     /// What the agent suggests to send, when it takes a message.
     func suggestion(for row: Row) -> String? { row.actions.text == "message" ? screen?.suggestion : nil }
@@ -121,21 +123,28 @@ final class OpenTerminal {
         return said
     }
 
-    /// Adds what a person picked to the draft, each once `fetch` has it. The draft cannot be sent before.
+    /// Adds what a person picked to the draft, in that order, each once its fetch has it. The draft cannot be sent before.
     func add(_ picks: [() async -> Picture?]) async {
         pictureRefusal = ""
         let places = picks.map { _ in UUID() }
         draft.awaited += places
-        for (place, fetch) in zip(places, picks) where draft.awaited.contains(place) {
-            let picture = await fetch()
-            guard let index = draft.awaited.firstIndex(of: place) else { continue }
-            draft.awaited.remove(at: index)
-            if let picture {
-                draft.pictures.append(picture)
-            } else {
-                pictureRefusal = "This phone could not read a picture, so it is not in your message."
-            }
+        let arrivals = zip(places, picks).map { place, fetch in
+            Task { put(await fetch(), at: place, among: places) }
         }
+        for arrival in arrivals { await arrival.value }
+    }
+
+    private func put(_ picture: Picture?, at place: UUID, among places: [UUID]) {
+        guard let index = draft.awaited.firstIndex(of: place) else { return }
+        draft.awaited.remove(at: index)
+        guard var picture else {
+            pictureRefusal = "This phone could not read a picture, so it is not in your message."
+            return
+        }
+        picture.id = place
+        let later = places.drop { $0 != place }
+        let next = draft.pictures.firstIndex { later.contains($0.id) }
+        draft.pictures.insert(picture, at: next ?? draft.pictures.endIndex)
     }
 
     enum MacDraftEnd: String {
@@ -150,7 +159,7 @@ final class OpenTerminal {
     }
 
     /// Takes a queued message back to be edited, in front of what was written since. Without an answer it may be out of the
-    /// queue already, so what the phone shows of it comes back.
+    /// queue, so what the phone shows of it comes back unless the queue still has it.
     func takeBack(_ message: Conversation.Item, on bridge: Bridge) async {
         guard running == nil else { return }
         let request = TerminalAction(terminal: address, action: "take_back", id: message.id)
@@ -158,12 +167,16 @@ final class OpenTerminal {
             switch await run(request, by: "take_back", on: bridge, landed: {}) {
             case .answered(let answer): answer.text
             case .declined: nil
-            case .unknown: message.text
+            case .unknown(let isRead): isRead && isQueued(message) ? nil : message.text
             }
         guard let text else { return }
         let back = Draft(text, opensKeyboard: true)
         back.takeOn(draft)
         draft = back
+    }
+
+    private func isQueued(_ message: Conversation.Item) -> Bool {
+        conversation?.items?.contains { $0.id == message.id && $0.canTakeBack == true } == true
     }
 
     /// A picture of an earlier message. It is fetched once.
@@ -184,7 +197,8 @@ final class OpenTerminal {
     private enum End {
         case answered(ActionAnswer)
         case declined
-        case unknown
+        /// No answer came. `isRead` says whether the terminal was read since.
+        case unknown(isRead: Bool)
     }
 
     /// Holds every control until the action and `landed` are done, so a second tap cannot follow the first to the next prompt.
@@ -198,7 +212,7 @@ final class OpenTerminal {
         said = progress
         isBrief = true
         defer { running = nil }
-        var end = End.unknown
+        var end = End.unknown(isRead: false)
         do {
             var action = action
             if !pictures.isEmpty { action.pictures = try await sent(pictures, on: bridge) }
@@ -213,7 +227,8 @@ final class OpenTerminal {
             say(Self.unsure, isBrief: false)
             if let mark = action.mark { _ = await screenMovesOn(from: mark, bridge) }
         }
-        await read(bridge)
+        let isRead = await read(bridge)
+        if case .unknown = end { return .unknown(isRead: isRead) }
         return end
     }
 
@@ -250,9 +265,12 @@ final class OpenTerminal {
         return false
     }
 
-    private func read(_ bridge: Bridge) async {
+    /// Answers whether the bridge did.
+    @discardableResult private func read(_ bridge: Bridge) async -> Bool {
         let asked = fit
-        guard let reading = try? await bridge.read(address, seen: conversation?.version, fit: asked) else { return }
+        guard let reading = try? await bridge.read(address, seen: conversation?.version, fit: asked) else {
+            return false
+        }
         if asked != nil, asked == fit, !reading.screen.isFitted {
             fit = nil
             said = "Its pane on the Mac has its own size again."
@@ -264,11 +282,11 @@ final class OpenTerminal {
         }
         macDraft = reading.typed
         let now = reading.screen
-        guard now != screen else { return }
+        guard now != screen else { return true }
         let isOther = now.mark != screen?.mark && now.prompt?.asksTheSame(as: screen?.prompt) != true
         if screen?.prompt != nil, now.prompt == nil { isPastPrompt = true }
         screen = now
-        guard isOther else { return }
+        guard isOther else { return true }
         isSettled = false
         settling?.cancel()
         settling = Task {
@@ -277,6 +295,7 @@ final class OpenTerminal {
             isSettled = true
             isPastPrompt = false
         }
+        return true
     }
 
     func asked(_ row: Row) -> String {

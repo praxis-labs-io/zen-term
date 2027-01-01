@@ -177,6 +177,32 @@ final class ConversationTests: CompanionTestCase {
         XCTAssertTrue(app.staticTexts["This agent has ended."].exists)
     }
 
+    func testEachOfTwoMessagesThatComeBackTogetherSaysSo() throws {
+        let texts = ["Onboarding": "Refuse this with the next", "Linux build": "Refuse this late"]
+        try connect()
+        let field = app.textFields.firstMatch
+        for name in ["Onboarding", "Linux build"] {
+            let row = app.staticTexts[name].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            row.tap()
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap()
+            field.typeText(try XCTUnwrap(texts[name]))
+            tapWhenReady(app.buttons["Send"])
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+        let news = app.alerts["Your Message Came Back"]
+        XCTAssertTrue(news.waitForExistence(timeout: 8))
+        let isOnboarding = news.staticTexts["Onboarding: This agent has ended."].exists
+        news.buttons["Dismiss"].tap()
+        let second = isOnboarding ? "Linux build" : "Onboarding"
+        XCTAssertTrue(news.staticTexts["\(second): This agent has ended."].waitForExistence(timeout: 5))
+        keep("the second of two")
+        news.buttons["Open"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, texts[second])
+    }
+
     func testAPictureGoesWithAMessage() throws {
         try open("Onboarding")
         app.buttons["Add Pictures"].tap()

@@ -257,8 +257,12 @@ const server = {
   },
   "terminal.send": async (address, { text: sent }) => {
     const text = asClaudeWrites(sent);
-    if (text === REFUSED_LATE) await pause(3_000);
-    if (address === "t6" || text === REFUSED_LATE) throw serverError("exited", "This agent has ended.");
+    if (text === REFUSED_WITH_THE_NEXT) await new Promise((refuse) => (refuseTheHeld = refuse));
+    if (text === REFUSED_LATE) {
+      await pause(3_000);
+      refuseTheHeld();
+    }
+    if (address === "t6" || text === REFUSED_LATE || text === REFUSED_WITH_THE_NEXT) throw serverError("exited", "This agent has ended.");
     const isHeld = Boolean(claudeInput(screens[address]));
     if (!hasPicture(text)) await pause(isHeld ? 500 : 3_000);
     if (isHeld) setTimeout(() => takeIn(address, text), 4_000);
@@ -278,6 +282,8 @@ const server = {
 
 // Long enough to leave the agent's screen before it is refused.
 const REFUSED_LATE = "Refuse this late";
+const REFUSED_WITH_THE_NEXT = "Refuse this with the next";
+let refuseTheHeld = () => {};
 
 const newRun = () => randomBytes(32).toString("base64");
 const access = { token: "x", hosts: new Set([`localhost:${port}`]), tailnet: null, run: newRun() };

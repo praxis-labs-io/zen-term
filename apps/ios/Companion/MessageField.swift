@@ -119,8 +119,8 @@ struct MessageField: View {
             isTyping = false
             Task {
                 await dictation.stop()
-                guard let why = await terminal.send(to: row, on: bridge), !terminal.isOnScreen else { return }
-                companion.returned = ReturnedMessage(address: terminal.address, name: row.name, why: why)
+                guard let why = await terminal.send(to: row, on: bridge) else { return }
+                companion.cameBack(to: terminal, named: row.name, because: why)
             }
         case .stop: Task { await terminal.stop(row, on: bridge) }
         case .fill(let suggestion): terminal.draft.text = suggestion

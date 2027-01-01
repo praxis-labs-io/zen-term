@@ -9,15 +9,19 @@ final class Companion {
     /// Why the list on screen may be old, or nothing while it is live.
     private(set) var away: String?
     private(set) var refusal: String?
-    /// A message that came back after its screen was left.
-    var returned: ReturnedMessage?
+    /// The messages that came back after their screens were left, oldest first.
+    private(set) var returned: [ReturnedMessage] = []
 
     var isLive: Bool { list != nil && away == nil }
 
     private var shownTheme: String?
     private var leaving: Task<Void, Never>?
-    /// Those opened since the app started that hold something a person wrote, and the one on screen.
+    /// Those `open`, and those that hold something a person wrote.
     @ObservationIgnored private var terminals: [String: OpenTerminal] = [:]
+    /// The addresses of the open screens. The last one is in sight.
+    @ObservationIgnored var open: [String] = [] {
+        didSet { terminals = terminals.filter { open.contains($0.key) || $0.value.holdsMessage } }
+    }
 
     func connect(with code: String) {
         guard let bridge = Bridge(code: code) else {
@@ -60,8 +64,18 @@ final class Companion {
         return terminal
     }
 
-    func left(_ terminal: OpenTerminal) {
-        if !terminal.holdsMessage { terminals[terminal.address] = nil }
+    /// Keeps the news of a message that came back out of sight. One to a bridge that was let go has no screen to come back to,
+    /// so the news holds its text.
+    func cameBack(to terminal: OpenTerminal, named name: String, because why: String) {
+        let isKept = terminals[terminal.address] === terminal
+        guard !isKept || terminal.address != open.last else { return }
+        let words = isKept || terminal.draft.text.isEmpty ? why : "\(why)\n\n\(terminal.draft.text)"
+        let message = ReturnedMessage(address: isKept ? terminal.address : nil, name: name, why: words)
+        if !returned.contains(message) { returned.append(message) }
+    }
+
+    func toldOfReturned() {
+        if !returned.isEmpty { returned.removeFirst() }
     }
 
     /// Lets the bridge go, then tells it that this phone wants no more alerts. The next bridge is followed once that one
@@ -72,7 +86,8 @@ final class Companion {
         bridge = nil
         list = nil
         away = nil
-        returned = nil
+        returned = []
+        open = []
         terminals = [:]
         leaving = Task { await alerts.end(on: old) }
     }
@@ -100,7 +115,8 @@ final class Companion {
 }
 
 struct ReturnedMessage: Equatable {
-    let address: String
+    /// Where it can be read and sent again, when its bridge is still connected.
+    let address: String?
     let name: String
     let why: String
 }

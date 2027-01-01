@@ -45,12 +45,13 @@ struct AgentScreen: View {
         .simultaneousGesture(TapGesture().onEnded { isTyping = false })
         .safeAreaBar(edge: .top, spacing: 0) { WaitingBar(rows: othersWaiting, open: open) }
         .safeAreaBar(edge: .bottom, spacing: 0) {
-            if let row, let bridge = companion.bridge {
-                AnswerPanel(
-                    row: row, terminal: terminal, bridge: bridge, isAway: companion.away != nil,
-                    isUnderMessages: look == .messages, isTyping: $isTyping)
-            } else if companion.list != nil, !terminal.draft.text.isEmpty {
-                unsent
+            VStack(spacing: 0) {
+                if companion.list != nil, terminal.isStranded(at: row) { unsent }
+                if let row, let bridge = companion.bridge {
+                    AnswerPanel(
+                        row: row, terminal: terminal, bridge: bridge, isAway: companion.away != nil,
+                        isUnderMessages: look == .messages, isTyping: $isTyping)
+                }
             }
         }
         .background(theme.background)
@@ -74,11 +75,6 @@ struct AgentScreen: View {
         .onChange(of: row, initial: true) { lastRow = $1 ?? lastRow }
         .moves(with: look)
         .onChange(of: needsTerminal) { if needsTerminal { picked = nil } }
-        .onAppear { terminal.isOnScreen = true }
-        .onDisappear {
-            terminal.isOnScreen = false
-            companion.left(terminal)
-        }
         .task(id: companion.bridge) {
             if let bridge = companion.bridge { await terminal.follow(bridge) }
         }
@@ -109,11 +105,17 @@ struct AgentScreen: View {
         .onChange(of: terminal.outgoing?.text) { if $1 != nil { position.scrollTo(edge: .bottom) } }
     }
 
-    /// What was written to an agent that has ended since, which has no field any more.
+    /// What was written to an agent that takes no message any more. The panel under it says what came of the last one, while
+    /// the agent has a row.
     private var unsent: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if !terminal.said.isEmpty { Text(terminal.said).foregroundStyle(theme.subtle) }
-            Text("Not sent: \(terminal.draft.text)").textSelection(.enabled)
+            if row == nil, !terminal.said.isEmpty { Text(terminal.said).foregroundStyle(theme.subtle) }
+            if terminal.draft.text.isEmpty {
+                Text("Not sent:")
+            } else {
+                Text("Not sent: \(terminal.draft.text)").textSelection(.enabled)
+            }
+            if !terminal.draft.pictures.isEmpty { PictureStrip(draft: terminal.draft).padding(.top, 10) }
         }
         .font(.subheadline)
         .padding(16)

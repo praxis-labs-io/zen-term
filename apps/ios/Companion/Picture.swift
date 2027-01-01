@@ -3,7 +3,7 @@ import UIKit
 
 /// A picture to send, made small enough for an agent to read.
 struct Picture: Identifiable, Equatable, Sendable {
-    let id = UUID()
+    var id = UUID()
     let jpeg: Data
     let preview: UIImage
 
