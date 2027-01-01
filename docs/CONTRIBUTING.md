@@ -63,8 +63,8 @@ The CI Lint job runs `bin/lint` and the script tests. A pull request needs the
 Linux input, and a skipped check counts as passed. `Bridge` runs the bridge's tests and
 `iPhone app` builds the app when a change touches `bridge/`, `apps/ios` or a file of the
 Mac app's they read.
-Pull requests that change only docs or
-skills satisfy the `Unit Tests` and `Integration Tests` checks with skip steps
+Pull requests that change only docs,
+skills, `apps/ios` or `bridge/` satisfy the `Unit Tests` and `Integration Tests` checks with skip steps
 on Ubuntu. Changes under `docs/config/` run the macOS builds and tests because
 `ReferenceConfigTests` reads those files. The two test jobs run on separate
 macOS runners. Each builds and runs its suite serially with
