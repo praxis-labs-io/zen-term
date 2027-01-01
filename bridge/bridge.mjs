@@ -52,7 +52,7 @@ export function createBridge({
         typeof seen === "string" ? newSince(seen, messages(terminal)) : null,
         grid(terminal).catch(() => null),
       ]);
-      opened(terminal).catch((error) => console.error(`Seen: ${error.message}`));
+      if (!response.destroyed) opened(terminal).catch((error) => console.error(`Seen: ${error.message}`));
       const { above = text, ...prompt } = promptOn(text) ?? {};
       answerSmall(request, response, {
         mark,

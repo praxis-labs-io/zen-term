@@ -162,6 +162,27 @@ test("an agent whose screen was read has been opened", async () => {
   assert.deepEqual(opened, ["t7"]);
 });
 
+test("an agent whose screen did not reach the phone has not been opened", { timeout: 2_000 }, async () => {
+  opened.length = 0;
+  let asked;
+  const isAsked = new Promise((resolve) => { asked = resolve; });
+  let heard;
+  bridge.server.once("request", (_, response) => { heard = response; });
+  let finish;
+  talk = () => new Promise((resolve) => { finish = resolve; asked(); });
+  const request = http.request({ host: "127.0.0.1", port: bridge.server.address().port, method: "POST", path: "/api/read", headers: { authorization: "Bearer secret" } });
+  request.on("error", () => {});
+  request.end(`{"terminal":"t7","seen":""}`);
+  await isAsked;
+  const isGone = new Promise((resolve) => heard.once("close", resolve));
+  request.destroy();
+  await isGone;
+  finish(null);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(opened, []);
+  talk = async () => null;
+});
+
 test("the usage log hears where the app was opened and how each action ended", { timeout: 2_000 }, async () => {
   used.length = 0;
   const phone = { host: "mac.example.ts.net", "x-forwarded-for": "100.64.0.1", "tailscale-user-login": "me@example.com" };
