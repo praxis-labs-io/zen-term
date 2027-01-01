@@ -424,7 +424,16 @@ test("a queue that cannot be read is not called empty, and nothing is pressed", 
 test("a message taken back for a phone that has gone waits again", async () => {
   const agent = queueing(["one", "two"]);
   await agent.take("q0", { isHeard: () => false });
-  assert.deepEqual(agent.did, ["up", "ctrl+u", "send two", "send one"]);
+  assert.deepEqual(agent.did, ["up", "ctrl+u", "send one", "send two"]);
+  const leaves = queueing(["one", "two"]);
+  await leaves.take("q0", { isHeard: () => !leaves.did.includes("send two") });
+  assert.deepEqual(leaves.did, ["up", "ctrl+u", "send two", "send one"]);
+});
+
+test("a phone that goes while the box is emptied leaves every message queued", async (t) => {
+  const agent = queueing(["one", "two"], { transcriptLate: Infinity });
+  await sped(t, () => agent.take("q0", { isHeard: () => !agent.did.includes("ctrl+u") }));
+  assert.deepEqual(agent.did, ["up", "ctrl+u", "send one", "send two"]);
 });
 
 test("when the phone has gone and the transcript is late, the messages stay in the box at the Mac", async (t) => {

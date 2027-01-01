@@ -81,8 +81,7 @@ async function reply(call, { terminal, text, mark }, now) {
   return { ...sent, said: `The prompt was turned down. ${said}` };
 }
 
-// Claude Code takes back every queued message at once, into its message box, so the others are sent again. Cutting them from
-// the box is what could lose them, so that waits until it is known what came back, and from then on each way out gives the text.
+// Up puts every queued message in the box, so nothing is cut there until it is known what came back. The others are sent again.
 async function takeBack(call, { terminal, id }, now, { queue, isHeard }) {
   const before = await queue(terminal);
   if (!before) throw serverError("unread", "Your Mac could not read what waits for this agent. Try again.");
@@ -101,12 +100,14 @@ async function takeBack(call, { terminal, id }, now, { queue, isHeard }) {
   if (!isSure && box === "") throw serverError("input", "The agent did not give the message back.");
   const isEmptied = (isSure || isHeard()) && (await emptyBox(call, terminal, { now, stuck: STILL_IN_BOX }).then(() => true, () => false));
   if (messages.length === 0) return { said: ALREADY_TAKEN, isBrief: true };
-  if (!isSure || !isEmptied) return { text: messages.map(withoutPasteTags).join("\n\n"), said: isEmptied ? MAY_HAVE_TAKEN : STILL_IN_BOX };
+  const texts = messages.map(withoutPasteTags);
+  const isForNobody = isEmptied && !isHeard();
+  if (!isForNobody && (!isSure || !isEmptied)) return { text: texts.join("\n\n"), said: isEmptied ? MAY_HAVE_TAKEN : STILL_IN_BOX };
   const queueAgain = (text) => call("terminal.send", { terminal, text, queue: true });
-  const place = messages.indexOf(wanted.content);
+  const place = isForNobody ? -1 : messages.indexOf(wanted.content);
   const unsent = [];
-  for (const other of messages.filter((_, index) => index !== place).map(withoutPasteTags)) await queueAgain(other).catch(() => unsent.push(other));
-  const text = [...(place === -1 ? [] : [withoutPasteTags(wanted.content)]), ...unsent].join("\n\n");
+  for (const other of texts.filter((_, index) => index !== place)) await queueAgain(other).catch(() => unsent.push(other));
+  const text = [...(place === -1 ? [] : [texts[place]]), ...unsent].join("\n\n");
   if (text && !isHeard()) await queueAgain(text);
   if (unsent.length) return { text, said: "Another queued message could not be queued again, so it is here too." };
   return text ? { text } : { said: ALREADY_TAKEN, isBrief: true };
