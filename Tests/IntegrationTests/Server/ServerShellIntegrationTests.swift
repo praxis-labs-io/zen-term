@@ -106,7 +106,9 @@ final class ServerShellIntegrationTests: ServedSurfaceSuite {
 
         await assertBusyThenIdle(surface)
         await awaitIdlePrompt(surface, grid, count: 3)
-        #expect(spy.titles.contains { $0.contains("cat") }, "the running command's title: \(spy.titles)")
+        await waitUntil("the running command's title", timeout: Self.serverTimeout) {
+            spy.titles.contains { $0.contains("cat") }
+        }
         #expect(promptRows(grid) >= 3)
 
         type("false\r")
