@@ -75,13 +75,12 @@ import UIKit
         let made = try await MadeUpBridge { _ in
             .init(body: Data(#"{"app":true}"#.utf8), hangsUp: isAway.withLock { $0 })
         }
-        let alerts = Alerts()
+        let alerts = Alerts { .init(status: .denied, hidesAlerts: true) }
         await alerts.check(made.bridge)
-        let (isOffered, isHidden) = (alerts.isOffered, alerts.isHidden)
-        #expect(isOffered || isHidden, "Delete the app first. Its alerts are on, so it has nothing to say")
+        #expect(alerts.isHidden)
         isAway.withLock { $0 = true }
         await alerts.check(made.bridge)
-        #expect((alerts.isOffered, alerts.isHidden) == (isOffered, isHidden))
+        #expect(alerts.isHidden)
     }
 
     @Test func aMessageToAMacThatWasLetGoComesBackInItsNews() async throws {

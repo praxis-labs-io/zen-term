@@ -18,7 +18,12 @@ final class Alerts: NSObject {
     var watched: String?
 
     private var bridge: Bridge?
+    private let readSettings: () async -> AlertSettings
     private static let keptName = "nameAtApple"
+
+    init(readSettings: @escaping () async -> AlertSettings = AlertSettings.ofThisPhone) {
+        self.readSettings = readSettings
+    }
 
     /// Run each time the app comes to the screen and the bridge answers. Apple can give a phone another name, and a person
     /// can change the phone's settings meanwhile.
@@ -30,10 +35,10 @@ final class Alerts: NSObject {
             isHidden = false
             return
         }
-        let settings = await UNUserNotificationCenter.current().notificationSettings()
-        isOffered = settings.authorizationStatus == .notDetermined
+        let settings = await readSettings()
+        isOffered = settings.status == .notDetermined
         isHidden = settings.hidesAlerts
-        if !isOffered, settings.authorizationStatus != .denied {
+        if !isOffered, settings.status != .denied {
             UIApplication.shared.registerForRemoteNotifications()
         }
     }
@@ -108,11 +113,18 @@ extension Alerts: @MainActor UNUserNotificationCenterDelegate {
     }
 }
 
-extension UNNotificationSettings {
+struct AlertSettings {
+    let status: UNAuthorizationStatus
     /// Whether an alert is turned off, goes to Notification Center alone, or waits for a summary.
-    fileprivate var hidesAlerts: Bool {
-        authorizationStatus == .denied || scheduledDeliverySetting == .enabled
-            || (authorizationStatus == .authorized && alertStyle == .none && lockScreenSetting != .enabled)
+    let hidesAlerts: Bool
+
+    static func ofThisPhone() async -> Self {
+        let now = await UNUserNotificationCenter.current().notificationSettings()
+        let isQuiet = now.alertStyle == .none && now.lockScreenSetting != .enabled
+        return .init(
+            status: now.authorizationStatus,
+            hidesAlerts: now.authorizationStatus == .denied || now.scheduledDeliverySetting == .enabled
+                || (now.authorizationStatus == .authorized && isQuiet))
     }
 }
 
