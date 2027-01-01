@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import path from "node:path";
-import { parseArgs } from "node:util";
 import { createBridge } from "./bridge.mjs";
 import { createMessages } from "./conversation.mjs";
 import { createFitting } from "./fitting.mjs";
@@ -10,6 +9,7 @@ import { home } from "./home.mjs";
 import { keptText } from "./kept-file.mjs";
 import { createLastWords, createLatest } from "./latest.mjs";
 import { machineLooks } from "./machine-looks.mjs";
+import { readOptions } from "./options.mjs";
 import { createPictures } from "./pictures.mjs";
 import { startAlerts } from "./push/start-alerts.mjs";
 import { createQueue } from "./queue.mjs";
@@ -26,16 +26,7 @@ const APPS = { app: "com.drucial.ZenTerm", "dev-app": "com.drucial.ZenTerm.dev" 
 const LATEST_MS = 2_500;
 const LOOKS_MS = 60_000;
 
-const { values: options } = parseArgs({
-  options: {
-    session: { type: "string", default: "dev-app" },
-    socket: { type: "string" },
-    port: { type: "string", default: "4180" },
-    tailnet: { type: "boolean", default: false },
-    "apple-team": { type: "string" },
-    state: { type: "string", default: path.join(homedir(), ".local/state/zenterm-companion") },
-  },
-});
+const options = readOptions(process.argv.slice(2));
 
 async function appToken(file) {
   const token = (await keptText(file, () => randomBytes(24).toString("base64url"))).trim();
@@ -43,7 +34,7 @@ async function appToken(file) {
   return token;
 }
 
-const { session, port } = options;
+const { session, port, socket: socketPath } = options;
 const tokenFile = path.join(options.state, "token");
 const access = {
   token: await appToken(tokenFile),
@@ -60,7 +51,6 @@ const alerts = options["apple-team"] === undefined
       log: usage.alerted,
       lastWords: (address) => lastWords(address),
     });
-const socketPath = options.socket ?? path.join(homedir(), ".local/state/zenterm-server", session, `${session}.sock`);
 const feed = new ServerFeed({
   socketPath,
   onChange() {

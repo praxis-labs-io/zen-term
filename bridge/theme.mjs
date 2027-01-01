@@ -19,19 +19,27 @@ const INKS = {
   faint: { strength: 0.41, lightContrast: 3 },
 };
 
-/** ZenTerm's theme, read again when ZenTerm writes `file`. `onChange` runs when a color differs. */
+/**
+ * ZenTerm's theme, read again when ZenTerm writes `file`. `onChange` runs when a color differs. Without the file's folder,
+ * as on Linux, where ZenTerm writes none, it stays Zen Ink.
+ */
 export function followTheme({ file, onChange, read = fs.readFileSync, watch = fs.watch }) {
   const readNow = () => {
     const now = published(file, read);
     return { ...themeColors(now), terminal: terminalColors(now) };
   };
   let theme = readNow();
-  watch(path.dirname(file), () => {
+  const follow = () => {
     const now = readNow();
     if (JSON.stringify(now) === JSON.stringify(theme)) return;
     theme = now;
     onChange();
-  });
+  };
+  try {
+    watch(path.dirname(file), follow);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
   return {
     colors: () => ({ dark: theme.dark, colors: theme.colors }),
     terminal: () => theme.terminal,
