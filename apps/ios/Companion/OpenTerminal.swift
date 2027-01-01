@@ -159,7 +159,7 @@ final class OpenTerminal {
     }
 
     /// Takes a queued message back to be edited, in front of what was written since. Without an answer it may be out of the
-    /// queue, so what the phone shows of it comes back unless the queue still has it.
+    /// queue, so what the phone shows of it comes back unless the queue has it.
     func takeBack(_ message: Conversation.Item, on bridge: Bridge) async {
         guard running == nil else { return }
         let request = TerminalAction(terminal: address, action: "take_back", id: message.id)
@@ -167,7 +167,7 @@ final class OpenTerminal {
             switch await run(request, by: "take_back", on: bridge, landed: {}) {
             case .answered(let answer): answer.text
             case .declined: nil
-            case .unknown(let isRead): isRead && isQueued(message) ? nil : message.text
+            case .unknown: await isQueuedAgain(message, on: bridge) ? nil : message.text
             }
         guard let text else { return }
         let back = Draft(text, opensKeyboard: true)
@@ -175,8 +175,19 @@ final class OpenTerminal {
         draft = back
     }
 
-    private func isQueued(_ message: Conversation.Item) -> Bool {
-        conversation?.items?.contains { $0.id == message.id && $0.canTakeBack == true } == true
+    /// Whether the queue has a message that nobody answered for. A bridge that loses the phone while it takes one back queues
+    /// it again as another, a moment later.
+    private func isQueuedAgain(_ message: Conversation.Item, on bridge: Bridge) async -> Bool {
+        running = "take_back"
+        defer { running = nil }
+        for _ in 0..<16 {
+            guard await read(bridge) else { return false }
+            if conversation?.items?.contains(where: { $0.status != nil && $0.text == message.text }) == true {
+                return true
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return false
     }
 
     /// A picture of an earlier message. It is fetched once.
@@ -197,8 +208,7 @@ final class OpenTerminal {
     private enum End {
         case answered(ActionAnswer)
         case declined
-        /// No answer came. `isRead` says whether the terminal was read since.
-        case unknown(isRead: Bool)
+        case unknown
     }
 
     /// Holds every control until the action and `landed` are done, so a second tap cannot follow the first to the next prompt.
@@ -212,7 +222,7 @@ final class OpenTerminal {
         said = progress
         isBrief = true
         defer { running = nil }
-        var end = End.unknown(isRead: false)
+        var end = End.unknown
         do {
             var action = action
             if !pictures.isEmpty { action.pictures = try await sent(pictures, on: bridge) }
@@ -227,8 +237,7 @@ final class OpenTerminal {
             say(Self.unsure, isBrief: false)
             if let mark = action.mark { _ = await screenMovesOn(from: mark, bridge) }
         }
-        let isRead = await read(bridge)
-        if case .unknown = end { return .unknown(isRead: isRead) }
+        await read(bridge)
         return end
     }
 

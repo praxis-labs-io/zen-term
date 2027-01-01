@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import UIKit
 
@@ -127,11 +128,17 @@ import UIKit
         #expect(terminal.said.contains("No answer came back"))
     }
 
-    @Test func aMessageStillInTheQueueStaysThereAlone() async throws {
+    @Test(arguments: [0, 2]) func aMessageTheQueueHasStaysThereAlone(from read: Int) async throws {
         let queued = #"{"id":"m","kind":"mine","text":"Use blue","status":"Queued","canTakeBack":true}"#
+        let again = queued.replacingOccurrences(of: #""m""#, with: #""n""#)
+        let reads = Mutex(0)
         let made = try await MadeUpBridge { request in
             guard request.path == "/api/read" else { return .init(hangsUp: true) }
-            let conversation = #"{"version":"1","items":[\#(queued)]}"#
+            let isBack = reads.withLock { count in
+                defer { count += 1 }
+                return count >= read
+            }
+            let conversation = #"{"version":"\#(isBack)","items":[\#(isBack ? again : "")]}"#
             return .init(
                 body: Data(
                     #"{"mark":"a","lines":[],"isFitted":false,"needsTerminal":false,"conversation":\#(conversation)}"#
