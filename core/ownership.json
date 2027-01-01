@@ -1014,7 +1014,8 @@
     "linux/crates/zenterm-linux/src/media_plugins.rs": "asks this machine's GStreamer which media plugins it lacks and reads its os-release file",
     "linux/crates/zenterm-linux/src/chrome/page_waits.rs": "holds a page's `zen page wait`s on channels the control thread reads, as the Mac's PageMessages and PageVisits hold theirs on its tasks; which visit a wait takes is the core's pages::visits",
     "linux/crates/zenterm-linux/src/chrome/page_delivery.rs": "reads the pane that opened a page from the window and sends it the page's message through zen-server, as the Mac's PageMessageDelivery does; which pane may take it and the envelope are the core's pages::bridge and control rules",
-    "linux/crates/zenterm-linux/src/control/page_reads.rs": "runs zen's page reads, eval, console and waits on the GTK thread's page and waits here for their answers, as the Mac's PageResponder does; what they refuse and the words for a failed script are the core's pages::bridge rules"
+    "linux/crates/zenterm-linux/src/control/page_reads.rs": "runs zen's page reads, eval, console and waits on the GTK thread's page and waits here for their answers, as the Mac's PageResponder does; what they refuse and the words for a failed script are the core's pages::bridge rules",
+    "linux/crates/zenterm-linux/src/server_documents.rs": "reads and writes the layout document over zenterm-server's client"
   },
   "mixed": {
     "linux/crates/zenterm-linux/src/chrome/palette.rs": "draws the palette card and holds the command catalog, scoring, ranking and the next waiting agent",

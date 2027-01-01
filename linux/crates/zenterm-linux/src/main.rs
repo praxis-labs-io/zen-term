@@ -10,6 +10,7 @@ mod live;
 mod live_host;
 mod machine_appearance;
 mod media_plugins;
+mod server_documents;
 mod smoke;
 mod sync;
 mod terminal_host;

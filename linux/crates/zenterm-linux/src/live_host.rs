@@ -21,7 +21,8 @@ use crate::control::{
     socket::{self, SocketChoice},
 };
 use crate::instance_lock::InstanceLock;
-use crate::sync::{self, Documents, LayoutSync, Peer, Reach, Shown, Stored, WriteError};
+use crate::server_documents::ServerDocuments;
+use crate::sync::{self, Documents, LayoutSync, Peer, Reach, Shown, Stored};
 use crate::terminal_host::{HostEvent, TerminalHost, surface_config};
 use gtk4::{glib, prelude::*};
 use serde_json::Value;
@@ -34,7 +35,7 @@ use std::time::{Duration, Instant};
 use zenterm_core::{
     control::{ControlArgs, ControlCommand, ControlRequest, PaneAddress, ViewServer},
     keymap::SCRATCH_FLOAT_ID,
-    layout::{DOCUMENT_NAME, LayoutDocument, Terminal, Workspace},
+    layout::{LayoutDocument, Terminal, Workspace},
 };
 use zenterm_ghostty::{Event, GhosttyWidget, SurfaceConfig};
 use zenterm_server_client::{
@@ -932,33 +933,6 @@ fn may_have_run(error: &ServerError, address: &str) -> bool {
         ServerError::Refused { kind, .. } if kind == "cancelled" => true,
         ServerError::Refused { kind, .. } if kind == "unavailable" => address.contains('/'),
         _ => false,
-    }
-}
-
-#[derive(Clone)]
-struct ServerDocuments(ServerClient);
-
-impl Documents for ServerDocuments {
-    fn read(&self, machine: Option<&str>) -> Result<Stored, String> {
-        let document = self.0.document(DOCUMENT_NAME, machine);
-        let document = document.map_err(|e| e.to_string())?;
-        let json = document.value.map(|value| serde_json::to_vec(&value));
-        Ok(Stored {
-            json: json.transpose().map_err(|e| e.to_string())?,
-            version: document.version,
-        })
-    }
-
-    fn write(&self, machine: Option<&str>, json: &[u8], version: u64) -> Result<u64, WriteError> {
-        let value: Value =
-            serde_json::from_slice(json).map_err(|e| WriteError::Failed(e.to_string()))?;
-        let written = self
-            .0
-            .set_document(DOCUMENT_NAME, Some(&value), version, machine);
-        written.map_err(|error| match error {
-            ServerError::Refused { kind, .. } if kind == "conflict" => WriteError::Conflict,
-            other => WriteError::Failed(other.to_string()),
-        })
     }
 }
 
