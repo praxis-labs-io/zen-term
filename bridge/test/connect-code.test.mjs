@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { drawnCode, qrCode } from "../qr-code.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../connect-code.mjs", import.meta.url));
 const STATUS = { BackendState: "Running", CertDomains: ["mac.example.ts.net"], Self: { UserID: 1, DNSName: "mac.example.ts.net." }, User: { 1: { LoginName: "me@example.com" } } };
@@ -22,15 +23,15 @@ async function showCode(t, { mode = 0o600, folderMode = 0o700 } = {}) {
   await chmod(own, folderMode);
   await mkdir(path.join(home, "bin"));
   await writeFile(path.join(home, "bin/tailscale"), `#!/bin/sh\necho '${JSON.stringify(STATUS)}'\n`, { mode: 0o700 });
-  await writeFile(path.join(home, "bin/swift"), "#!/bin/sh\ncat\n", { mode: 0o700 });
   const run = (...more) => spawnSync(process.execPath, [SCRIPT, ...more], { encoding: "utf8", env: { HOME: home, PATH: `${home}/bin:/usr/bin:/bin` } });
   return { run, own };
 }
 
 test("the code holds the token of the bridge's own state folder", async (t) => {
   const { run, own } = await showCode(t);
-  assert.match(run("--state", own).stdout, /^\{"address":"https:\/\/mac\.example\.ts\.net","token":"token-in-own"\}/);
-  assert.match(run().stdout, /"token":"token-in-zenterm-companion"/);
+  const code = (token) => drawnCode(qrCode(JSON.stringify({ address: "https://mac.example.ts.net", token })));
+  assert.ok(run("--state", own).stdout.startsWith(code("token-in-own")));
+  assert.ok(run().stdout.startsWith(code("token-in-zenterm-companion")));
 });
 
 for (const [name, modes] of [["token", { mode: 0o644 }], ["state folder", { folderMode: 0o755 }]]) {
