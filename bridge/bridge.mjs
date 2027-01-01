@@ -52,7 +52,7 @@ export function createBridge({
         typeof seen === "string" ? newSince(seen, messages(terminal)) : null,
         grid(terminal).catch(() => null),
       ]);
-      opened(terminal).catch((error) => console.error(`Seen: ${error.message}`));
+      if (!response.destroyed) opened(terminal).catch((error) => console.error(`Seen: ${error.message}`));
       const { above = text, ...prompt } = promptOn(text) ?? {};
       answerSmall(request, response, {
         mark,
@@ -78,7 +78,7 @@ export function createBridge({
       const body = await readBody(request);
       const began = now();
       const log = (result) => usage.acted(from(request), ACTION_NAMES.has(body.action) ? body.action : "unknown", result, now() - began);
-      const run = async () => act(call, pictures.inText(body), { queue });
+      const run = async () => act(call, pictures.inText(body), { queue, isHeard: () => !response.destroyed });
       const done = await run().catch((error) => {
         log(error.kind ?? "failed");
         throw error;

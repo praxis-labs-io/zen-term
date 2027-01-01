@@ -13,6 +13,7 @@ function frame(channel, kind, payload) {
   header.writeUInt32LE(payload.length, 5);
   return Buffer.concat([header, payload]);
 }
+const attached = (size) => reply({ result: { channel: 4, terminal: { cols: 80, rows: 24, ...size } } });
 const reply = (body) => frame(0, 0, Buffer.from(JSON.stringify({ jsonrpc: "2.0", id: 1, ...body })));
 
 async function serving(t, frames) {
@@ -37,19 +38,20 @@ async function serving(t, frames) {
 }
 
 test("it watches the terminal, reads one paint, and leaves", async (t) => {
-  const { file, heard } = await serving(t, [reply({ result: { channel: 4 } }), frame(4, 3, Buffer.alloc(4)), frame(4, 0, Buffer.from("❯ hi"))]);
-  assert.equal(await readPaint(file, "desk/t7"), "❯ hi");
+  const { file, heard } = await serving(t, [attached({ cols: 120, rows: 40 }), frame(4, 3, Buffer.alloc(4)), frame(4, 0, Buffer.from("❯ hi"))]);
+  assert.equal(await readPaint(file, "desk/t7"), "\x1b[8;40;120t❯ hi");
   await new Promise((resolve) => setImmediate(resolve));
   const [hello, attach] = heard;
   assert.deepEqual([hello.method, hello.params], ["hello", { framed: true }]);
   assert.deepEqual([attach.method, attach.params.terminal, attach.params.observe], ["terminal.attach", "desk/t7", true]);
+  assert.equal(attach.params.cols, 1, "the server joins wrapped rows for a viewer as wide as the terminal");
 });
 
 test("a paint that came in chunks is whole, and no character is cut in two", async (t) => {
   const long = `${"a".repeat(64 * 1024 - 1)}❯ end`;
   const bytes = Buffer.from(long);
-  const { file } = await serving(t, [reply({ result: { channel: 4 } }), frame(4, 0, bytes.subarray(0, 64 * 1024)), frame(4, 0, bytes.subarray(64 * 1024))]);
-  assert.equal(await readPaint(file, "t7"), long);
+  const { file } = await serving(t, [attached(), frame(4, 0, bytes.subarray(0, 64 * 1024)), frame(4, 0, bytes.subarray(64 * 1024))]);
+  assert.equal(await readPaint(file, "t7"), `\x1b[8;24;80t${long}`);
 });
 
 test("a refusal and a lost server both reject", async (t) => {

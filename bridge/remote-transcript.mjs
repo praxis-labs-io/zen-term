@@ -4,25 +4,26 @@ const EXEC_SECONDS = 5;
 const MOST_HELD_BYTES = 16 * 1024 * 1024;
 const MOST_HELD = 4;
 const MOST_ANSWERED_BYTES = MOST_HELD_BYTES + 1024;
-// Runs in the home folder. It answers nothing without a transcript, or a line with the session, the file's size and where
-// the bytes after it start. Given a session and how much of it is held, it gives what came since, else the last bytes.
+// Runs in the home folder. It answers nothing without a transcript, or a line with the session, the file's size, where the
+// bytes after it start and when the process did. Given a session and how much of it is held, it gives what came since, else the last bytes.
 const SCRIPT = `
 pid=$1 held=$2 end=$3 length=$4 stop=$5
 session=".claude/sessions/$pid.json"
 grep -q "\\"pid\\":$pid[,}]" "$session" 2>/dev/null || exit 0
 id=$(sed -n 's/.*"sessionId":"\\([0-9a-f-]\\{36\\}\\)".*/\\1/p' "$session")
 [ -n "$id" ] || exit 0
+started=$(sed -n 's/.*"startedAt":\\([0-9]*\\).*/\\1/p' "$session")
 for file in .claude/projects/*/"$id.jsonl"; do [ -f "$file" ] && break; done
 [ -f "$file" ] || exit 0
 size=$(($(wc -c < "$file")))
 start=$((size > length ? size - length : 0))
 [ "$id" = "$held" ] && [ "$size" -ge "$end" ] && start=$end
-{ echo "$id $size $start"; tail -c "+$((start + 1))" "$file" | head -c "$((\${stop:-$size} - start))"; } | gzip -1
+{ echo "$id $size $start $started"; tail -c "+$((start + 1))" "$file" | head -c "$((\${stop:-$size} - start))"; } | gzip -1
 `;
 
 /**
  * `look({ machine, pid }, length, known)`: at least the last `length` bytes of the transcript that process writes on that
- * machine, as `{ version, size, bytes }`. It answers `{ isKnown }` for the version that is `known`, null without a
+ * machine, as `{ version, size, startedAt, bytes }`. It answers `{ isKnown }` for the version that is `known`, null without a
  * transcript, and `{ isAway }` when the machine does not say. It keeps what it got, and asks only for the rest.
  */
 export function createRemoteLook(call) {
@@ -46,7 +47,7 @@ export function createRemoteLook(call) {
     if (held.size === MOST_HELD) held.delete(held.keys().next().value);
     held.set(key, { ...now, from: now.from + extra, bytes: now.bytes.subarray(extra) });
     const version = `${late.id} ${late.size}`;
-    return version === known ? { isKnown: true } : { version, size: late.size, bytes: now.bytes };
+    return version === known ? { isKnown: true } : { version, size: late.size, startedAt: late.startedAt, bytes: now.bytes };
   };
 
   async function run(machine, values) {
@@ -57,8 +58,8 @@ export function createRemoteLook(call) {
     const output = unzipped(answer.stdout);
     if (!output) return { isAway: true, isUnreadable: true };
     const line = output.indexOf("\n");
-    const [id, size, start] = output.toString("utf8", 0, line).split(" ");
-    return { id, size: Number(size), start: Number(start), bytes: output.subarray(line + 1) };
+    const [id, size, start, started] = output.toString("utf8", 0, line).split(" ");
+    return { id, size: Number(size), start: Number(start), startedAt: Number(started), bytes: output.subarray(line + 1) };
   }
 }
 

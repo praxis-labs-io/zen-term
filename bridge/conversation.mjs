@@ -28,7 +28,7 @@ const DONE = {
  */
 export function createMessages({ call, folder }) {
   const transcripts = openTranscripts({ call, folder }, {
-    read: (entries) => ({ items: conversation(entries), context: contextIn(entries) }),
+    read: (entries, startedAt) => ({ items: conversation(entries, startedAt), context: contextIn(entries) }),
     isEnough: ({ items }) => items.filter(({ kind }) => kind === "said" || kind === "mine").length >= ENOUGH_MESSAGES,
   });
   return async function messages(terminal) {
@@ -42,12 +42,12 @@ export function createMessages({ call, folder }) {
  * What a phone shows of a Claude Code transcript: its last items, oldest first. `kind` is `mine` for what the person
  * wrote, `said` for the agent's words in `blocks`, `did` for steps it took in a row, and `note` for anything else worth a
  * line. Steps have an `icon`, and the `answers` the person gave. A `mine` the agent has not taken yet has a `status` that
- * says so and may have `canTakeBack`. `pictures` says what came with it, and `pictureCount` how many can be fetched.
+ * says so and may have `canTakeBack`. Only what was queued since `startedAt` waits. `pictures` says what came with it, and `pictureCount` how many can be fetched.
  */
-export function conversation(entries) {
+export function conversation(entries, startedAt) {
   const results = new Map(entries.flatMap(resultsIn));
   const items = onOneBranch(entries).flatMap((entry) => itemsIn(entry, results));
-  const shown = [...withStepsCounted(items, results), ...stillQueued(entries)];
+  const shown = [...withStepsCounted(items, results), ...stillQueued(entries, startedAt)];
   return shown.slice(-MAX_ITEMS).map(({ call, said, ...item }) => item);
 }
 
@@ -97,8 +97,8 @@ function isUpdate({ thinkingDisplay }, { type, thinking }) {
   return type === "thinking" && thinkingDisplay === "updates" && typeof thinking === "string";
 }
 
-function stillQueued(entries) {
-  const { waiting, canTakeBack } = queueIn(entries);
+function stillQueued(entries, startedAt) {
+  const { waiting, canTakeBack } = queueIn(entries, startedAt);
   return waiting
     .filter(({ content }) => typeof content === "string" && content.trim() && !IS_TAGGED.test(content))
     .map(({ id, content }) => ({ ...mine(id, content), status: "Queued", canTakeBack }));

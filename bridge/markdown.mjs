@@ -1,4 +1,5 @@
-const FENCE = /^\s*(```+|~~~+)/;
+// Backticks after a fence of backticks make it code within a line.
+const FENCE = /^\s*(```+(?!.*`)|~~~+)/;
 const HEADING = /^#{1,6}\s+(.*)$/;
 const RULE = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
 const ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
@@ -21,7 +22,7 @@ export function markdownBlocks(markdown) {
     const line = lines[index];
     const fence = FENCE.exec(line)?.[1];
     if (fence) {
-      const end = lines.findIndex((other, at) => at > index && other.trim().startsWith(fence));
+      const end = lines.findIndex((other, at) => at > index && closes(other.trim(), fence));
       const last = end === -1 ? lines.length : end;
       blocks.push({ kind: "code", text: outdented(lines.slice(index + 1, last)) });
       open = null;
@@ -52,6 +53,10 @@ export function markdownBlocks(markdown) {
     }
   }
   return blocks;
+}
+
+function closes(line, fence) {
+  return line.startsWith(fence) && !line.replaceAll(fence[0], "");
 }
 
 function rows(names, body) {
