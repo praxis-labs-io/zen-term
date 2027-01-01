@@ -1,6 +1,7 @@
 import { claudeIn, openTranscripts } from "./transcript.mjs";
 
 const PASTE_TAGS = /<\/?pasted_content[^<>]*>\n?/g;
+const PASTES = /<pasted_content[^<>]*>[^]*?<\/pasted_content[^<>]*>|\[Pasted text #\d+(?: \+\d+ lines)?\]/g;
 const STAYS_QUEUED = new Set(["task-notification", "agent-message", "cross-session-message"]);
 
 /** What Claude Code puts in a message for each picture in it, whether it was pasted or sent as a path. */
@@ -48,6 +49,12 @@ function tagOf(content) {
 /** Whether a message that waits goes to the message box when the queue is taken back. What another agent or background work sent stays queued. */
 export function comesBack({ content }) {
   return !STAYS_QUEUED.has(tagOf(content));
+}
+
+/** Whether the message box shows these messages and nothing after them. It can have scrolled past the first, and it names a paste without its text. */
+export function showsOnly(box, messages) {
+  const bare = (text) => text.replace(PASTES, "\0").replace(/\s+/g, "");
+  return box !== null && bare(messages.join("\n")).endsWith(bare(box));
 }
 
 /** What was pasted, without the tags Claude Code puts around it. */

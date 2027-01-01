@@ -269,9 +269,10 @@ test("a reply is only for a Claude Code agent at a prompt Escape was seen to tur
 
 /**
  * A Claude Code whose queue is `waiting`: Up fills its box with it, and Ctrl+U empties the box a line at a time. Its transcript
- * says so once it was read `transcriptLate` times, and the server goes away once it has pressed the key `breaksAt`.
+ * says so once it was read `transcriptLate` times, and never names those `unwritten`. The server goes away once it has pressed
+ * the key `breaksAt`.
  */
-function queueing(waiting, { record, box = "", taken = false, unsent = [], stuck = false, typing = false, late = 0, transcriptLate = 0, unreadable = false, breaksAt = null, typesAfterUp = false, isUpLost = false } = {}) {
+function queueing(waiting, { record, box = "", taken = false, unsent = [], stuck = false, typing = false, late = 0, transcriptLate = 0, unreadable = false, breaksAt = null, typesAfterUp = false, unwritten = [], isUpLost = false } = {}) {
   let typed = box;
   let readsUntilDrawn = 0;
   let readsUntilWritten = 0;
@@ -293,7 +294,7 @@ function queueing(waiting, { record, box = "", taken = false, unsent = [], stuck
       readsUntilWritten = transcriptLate;
       isTyping ||= typesAfterUp;
       const back = waiting.filter((content) => !/^<(task-notification|agent-message|cross-session-message)[ >]/.test(content));
-      typed = taken ? "an old prompt" : back.join("\n");
+      typed = taken ? "an old prompt" : [...back, ...unwritten].join("\n").replace(/<pasted_content[^]*?<\/pasted_content[^>]*>/g, "[Pasted text #1 +1 lines]");
       after = { ...before, waiting: before.waiting.filter(({ content }) => !taken && !back.includes(content)), takenBack: [...before.takenBack, ...(taken ? [] : back.map((content) => ({ content, timestamp: "2" })))] };
     }
     if (params.keys?.[0] === "ctrl+u") {
@@ -327,13 +328,13 @@ async function sped(t, taking) {
 }
 
 test("a queued message is taken back, and the others wait again in their order", async () => {
-  const agent = queueing(["one", '<pasted_content id="a">\ntwo\n</pasted_content>', "three"]);
+  const agent = queueing(["one", '<pasted_content id="a">\ntwo\n</pasted_content id="a">', "three"]);
   assert.deepEqual(await agent.take("q1"), { text: "two\n" });
   assert.deepEqual(agent.did, ["up", "ctrl+u", "send one", "send three"]);
 });
 
 test("a pasted message waits again without the tags Claude Code put around it", async () => {
-  const agent = queueing(["one", '<pasted_content id="a">\ntwo\n</pasted_content>']);
+  const agent = queueing(["one", '<pasted_content id="a">\ntwo\n</pasted_content id="a">']);
   await agent.take("q0");
   assert.deepEqual(agent.did, ["up", "ctrl+u", "send two\n"]);
 });
@@ -377,7 +378,7 @@ test("a message that cannot wait again comes back with the one taken back", asyn
 });
 
 test("when the transcript is late, every queued message comes back to the phone and none is queued twice", async (t) => {
-  const agent = queueing(["one", '<pasted_content id="a">\ntwo\n</pasted_content>', "three"], { transcriptLate: Infinity });
+  const agent = queueing(["one", '<pasted_content id="a">\ntwo\n</pasted_content id="a">', "three"], { transcriptLate: Infinity });
   const { text, said } = await sped(t, () => agent.take("q1"));
   assert.equal(text, "one\n\ntwo\n\n\nthree");
   assert.match(said, /may already have/);
@@ -412,6 +413,14 @@ test("what other agents sent stays queued, so it neither holds a message back no
 test("when Up did nothing, every message stays queued and none comes to the phone", async (t) => {
   const agent = queueing(["one", "two"], { isUpLost: true });
   await assert.rejects(sped(t, () => agent.take("q0")), { kind: "input", message: "The agent did not give the message back." });
+  assert.deepEqual(agent.did, ["up"]);
+});
+
+test("a message the transcript does not name yet stays in the box at the Mac", async (t) => {
+  const agent = queueing(["one", '<pasted_content id="a">\ntwo\n</pasted_content id="a">'], { transcriptLate: Infinity, unwritten: ["on"] });
+  const { text, said } = await sped(t, () => agent.take("q0"));
+  assert.equal(text, "one\n\ntwo\n");
+  assert.match(said, /so may a newer one/);
   assert.deepEqual(agent.did, ["up"]);
 });
 

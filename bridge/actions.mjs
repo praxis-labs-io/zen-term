@@ -1,6 +1,6 @@
 import { reportedState, takesReply } from "./model.mjs";
 import { isPicturePath } from "./pictures.mjs";
-import { comesBack, withoutPasteTags } from "./queue.mjs";
+import { comesBack, showsOnly, withoutPasteTags } from "./queue.mjs";
 import { claudeInput, readScreen } from "./screen.mjs";
 import { serverError } from "./server-link.mjs";
 
@@ -15,7 +15,7 @@ const CUTS = { before: "ctrl+u", after: "ctrl+k" };
 const UNSURE = "No answer came back, so this may have arrived. Check the screen before you try again.";
 const ALREADY_TAKEN = "The agent already has this message.";
 const MAY_HAVE_TAKEN = "Your Mac did not say which queued messages came back, so here they all are. The agent may already have some of them.";
-const STILL_IN_BOX = "All your queued messages are here. They may still be in the agent's input box at the Mac too.";
+const STILL_IN_BOX = "Your queued messages are here. They may still be in the agent's input box at the Mac, and so may a newer one.";
 const OUTCOMES = {
   stopped: "Stopped.",
   exited: "It ended.",
@@ -98,7 +98,8 @@ async function takeBack(call, { terminal, id }, now, { queue, isHeard }) {
   const box = await filledBox(call, terminal);
   const { messages, isSure } = await takenBackSince(before, () => queue(terminal));
   if (!isSure && box === "") throw serverError("input", "The agent did not give the message back.");
-  const isEmptied = (isSure || isHeard()) && (await emptyBox(call, terminal, { now, stuck: STILL_IN_BOX }).then(() => true, () => false));
+  const mayEmpty = isSure || (isHeard() && showsOnly(await boxed(call, terminal).catch(() => null), messages));
+  const isEmptied = mayEmpty && (await emptyBox(call, terminal, { now, stuck: STILL_IN_BOX }).then(() => true, () => false));
   if (messages.length === 0) return { said: ALREADY_TAKEN, isBrief: true };
   const texts = messages.map(withoutPasteTags);
   const isForNobody = isEmptied && !isHeard();
