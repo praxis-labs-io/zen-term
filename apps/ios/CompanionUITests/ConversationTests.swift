@@ -291,6 +291,38 @@ final class ConversationTests: CompanionTestCase {
         keep("used")
     }
 
+    func testAnAgentAtWorkTakesItsSuggestionAndStopsSomewhereElse() throws {
+        try open("Linux build")
+        let suggestion = "yes, ask the other agent to do it and tell me when it is done"
+        let use = app.buttons["Use the Suggestion"]
+        XCTAssertTrue(use.waitForExistence(timeout: 5))
+        let stop = app.buttons["Stop"]
+        XCTAssertLessThan(
+            stop.frame.maxY, app.textFields.firstMatch.frame.minY, "Stop is not where a suggestion is taken")
+        keep("suggested at work")
+        let place = use.frame
+        tapWhenReady(use)
+        XCTAssertEqual(app.textFields.firstMatch.value as? String, suggestion)
+        XCTAssertEqual(app.buttons["Send"].frame.minX, place.minX)
+        XCTAssertTrue(stop.isHittable)
+        keep("suggestion used at work")
+    }
+
+    func testATapAnywhereInTheFieldOpensTheKeyboardWhileTheAgentWorks() throws {
+        try open("Linux build")
+        let use = app.buttons["Use the Suggestion"]
+        XCTAssertTrue(use.waitForExistence(timeout: 5))
+        let keyboard = app.keyboards.firstMatch
+        let text = app.textFields.firstMatch.frame.midX
+        let end = use.frame
+        for up in [60.0, 42, 26, 8] {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: text, dy: end.maxY - up)).tap()
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 3), "a tap \(up) points above the field's end")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.3)).tap()
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3))
+        }
+    }
+
     func testAnAgentWithoutMessagesOpensOnItsTerminal() throws {
         try open("Pick a color")
         XCTAssertTrue(app.staticTexts["Which color: red or blue?"].firstMatch.waitForExistence(timeout: 5))

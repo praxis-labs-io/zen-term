@@ -225,9 +225,18 @@ function takeIn(address, text) {
   }, 4_000);
 }
 const counted = (text) => text.replace("in 1:30", `in 1:${String(59 - (Math.floor(Date.now() / 1000) % 60)).padStart(2, "0")}`);
+const SUGGESTIONS = { t6: "Run the login tests again, then open the pull request", "desk/t14": "yes, ask the other agent to do it and tell me when it is done" };
+// An agent that works prints more each time the app looks.
+let linesPrinted = 0;
+function printMore(address) {
+  if (address === "desk/t14") screens[address] = box(`⏺ Building for Linux\n\n  Compiled ${++linesPrinted} crates\n\n✻ Working… (1s)`);
+}
 const server = {
   "terminal.get": (address) => state.terminals.get(address),
-  "terminal.read": (address) => ({ text: counted(screens[address] ?? "$ "), complete: true, suggestion: address === "t6" ? "Run the login tests again, then open the pull request" : undefined }),
+  "terminal.read": (address) => {
+    printMore(address);
+    return { text: counted(screens[address] ?? "$ "), complete: true, suggestion: SUGGESTIONS[address] };
+  },
   "terminal.keys": (address, { keys: [key] }) => {
     if (asking.has(address)) return answer(address, key);
     if (key === "up") return takeBack(address);

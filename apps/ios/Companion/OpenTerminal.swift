@@ -43,6 +43,9 @@ final class OpenTerminal {
     /// Whether it has a message that was not sent, or is not known to have arrived.
     var holdsMessage: Bool { running != nil || !draft.isBlank }
 
+    /// What the agent suggests to send, when it takes a message.
+    func suggestion(for row: Row) -> String? { row.actions.text == "message" ? screen?.suggestion : nil }
+
     func isAsking(_ row: Row) -> Bool {
         row.actions.key && !isPastPrompt && (screen?.prompt != nil || lookedFor == asked(row))
     }

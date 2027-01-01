@@ -1,8 +1,8 @@
 import PhotosUI
 import SwiftUI
 
-/// Where a message is written. The round button at its end stops a working agent, fills in what an agent suggests, and
-/// sends once there is something to send.
+/// Where a message is written. The round button at its end fills in what an agent suggests, and sends once there is
+/// something to send. It stops a working agent only while neither is so.
 struct MessageField: View {
     let row: Row
     let terminal: OpenTerminal
@@ -68,8 +68,8 @@ struct MessageField: View {
 
     private var job: Job {
         guard terminal.draft.isBlank else { return .send }
-        if row.actions.stop, !terminal.isAsking(row) { return .stop }
-        return suggestion.map(Job.fill) ?? .send
+        if let suggestion = terminal.suggestion(for: row) { return dictation.state == .off ? .fill(suggestion) : .send }
+        return row.actions.stop && !terminal.isAsking(row) ? .stop : .send
     }
 
     private var end: some View {
@@ -149,7 +149,7 @@ struct MessageField: View {
     }
 
     private var suggestion: String? {
-        row.actions.text == "message" && dictation.state == .off ? terminal.screen?.suggestion : nil
+        dictation.state == .off ? terminal.suggestion(for: row) : nil
     }
 
     private var placeholder: String {

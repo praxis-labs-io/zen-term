@@ -38,6 +38,7 @@ struct AnswerPanel: View {
         .moves(with: row.word)
         .moves(with: note)
         .moves(with: terminal.macDraft)
+        .moves(with: terminal.suggestion(for: row))
         .onChange(of: isTyping) { if isTyping { terminal.beganTyping(at: row) } }
         .onChange(of: isAsking) { if isAsking, terminal.draft.isBlank { isTyping = false } }
         .task(id: terminal.asked(row)) { await terminal.look(at: row, on: bridge) }
@@ -74,7 +75,7 @@ struct AnswerPanel: View {
                 Text(context).font(.caption).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
                     .contentTransition(.numericText())
             }
-            if row.actions.stop, row.actions.text == nil {
+            if row.actions.stop, row.actions.text == nil || terminal.suggestion(for: row) != nil {
                 Button("Stop", systemImage: "stop.fill") { Task { await terminal.stop(row, on: bridge) } }
                     .buttonStyle(.plain)
                     .padding(.horizontal, 16)
