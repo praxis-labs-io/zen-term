@@ -36,7 +36,7 @@ ZenTerm unbinds most of them. `GhosttyUnboundChords.kept` lists what stays, whic
 
 ## Two screens on one terminal
 
-A terminal has one size. The server gives it to the viewer typed into last, else the one that showed it last. Resizing or focusing never takes it.
+A terminal has one size. The server gives it to the viewer typed into last. Until someone types, the machine that started the terminal has it while it shows it, else the viewer that showed it last. Resizing or focusing never takes it.
 
 - **A pane nobody can see never sets it.** `SurfaceVisibility` decides: its tab is behind, its window is minimized, the app is hidden, or the Mac's screen is asleep or locked.
 - **A terminal nobody has shown yet runs at 200x120.** A pane split off while the Mac is locked stays at that size until it is unlocked, like one in a tab behind.
