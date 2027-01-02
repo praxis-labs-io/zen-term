@@ -50,7 +50,7 @@ final class AgentRulesTests: XCTestCase {
 
     func test_aGeminiTitleCanNameALiveAgentThatJoinedUnnamed() {
         let title = "✋ Action Required (repo)"
-        let unnamed = AgentRoster.Agent(name: nil, source: .signal)
+        let unnamed = AgentRoster.Agent(name: nil, source: .status)
         let named = AgentRoster.Agent(name: "antigravity", source: .status)
         let exited = AgentRoster.Agent(name: nil, source: .signal, hasExited: true)
 

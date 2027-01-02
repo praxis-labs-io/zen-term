@@ -18,6 +18,7 @@ final class AgentStateTracker {
     }
 
     private var entries: [SurfaceID: Entry] = [:]
+    private var busy = BusyFallWatch()
     private let clock: MainClock
 
     init(clock: MainClock) {
@@ -30,9 +31,23 @@ final class AgentStateTracker {
         if !isWorkingTitle(title: title) { entries[id]?.restingTitle = title }
     }
 
+    // Kept for every pane too, since an agent can report progress before anything names it.
     func noteProgress(_ progress: String, of id: SurfaceID) {
         entries[id, default: Entry()].progress = progress
         entries[id]?.reportsProgress = true
+    }
+
+    // An agent's exit drops its entry. A pane with no agent has no such exit, so its progress ends with its program.
+    func trackProgress(isRunning: (SurfaceID) -> Bool) {
+        for id in entries.filter(\.value.reportsProgress).keys where busy.fell(id, isBusy: isRunning(id)) {
+            endProgress(of: id)
+        }
+    }
+
+    func endProgress(of id: SurfaceID) {
+        entries[id]?.progress = AgentRules.clearedProgress
+        entries[id]?.reportsProgress = false
+        busy.forget(id)
     }
 
     func noteStatus(_ status: TerminalProgramStatus?, of id: SurfaceID) {
@@ -48,6 +63,11 @@ final class AgentStateTracker {
     func restingTitle(of id: SurfaceID) -> String? { entries[id]?.restingTitle }
 
     func progress(of id: SurfaceID) -> String { entries[id]?.progress ?? AgentRules.clearedProgress }
+
+    func outcome(of id: SurfaceID, agentName: String?) -> AgentStateEngine.Outcome {
+        AgentStateEngine.evaluate(
+            AgentRules.rules(for: agentName), title: title(of: id), progress: progress(of: id), status: status(of: id))
+    }
 
     func publish(_ id: SurfaceID, _ outcome: AgentStateEngine.Outcome) -> AgentSignalState? {
         let next = outcome.state
@@ -93,5 +113,6 @@ final class AgentStateTracker {
 
     func drop(_ id: SurfaceID) {
         entries[id] = nil
+        busy.forget(id)
     }
 }

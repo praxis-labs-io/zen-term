@@ -950,9 +950,12 @@ connected and no keyboard focus or open row menu in the sidebar.
   from OSC 9;4. Codex uses its title for state. Gemini uses its dynamic title and falls
   back to OSC 9;4 when the title has no state. Claude's title flickers to idle mid-turn while
   progress holds working, so without a report Claude's title supplies the row's message.
-- **`AgentStateTracker` publishes transitions, not events.** It holds each agent's latest
+- **`AgentStateTracker` publishes transitions, not events.** It holds each pane's latest
   report, title and progress, and drops anything that does not move the derived state, because
-  Codex's title changes on every spinner frame and its blocked title blinks. A
+  Codex's title changes on every spinner frame and its blocked title blinks. A pane with no agent
+  keeps its title and progress too, so an agent recognized mid-turn reads working at once. Its
+  progress ends when its command finishes, its busy reading falls or its terminal is replaced, so a build that never
+  cleared it does not mark the next agent in that pane as working. A
   working-to-idle fall that no rule explains is held briefly, because that is the shape a
   dropped spinner frame takes, and settles on its own timer since the agent then goes
   quiet; a rule that positively says idle is published at once. An agent's tracked state
@@ -998,9 +1001,11 @@ connected and no keyboard focus or open row menu in the sidebar.
   missing name yields to any real name), and what it last said. `identify` is the one way
   in. A launch whose program is a known or listed agent (`GeneralConfig.agents`, which holds the `ai` line's program too) joins at launch, idle included; any
   surface that sends an OSC 7501 report joins on it, named by its `app`, as does one that
-  sends indeterminate OSC 9;4, an OSC 777 whose title names a known or listed agent as a
-  whole token, and a title an agent's identification pattern recognises. Title patterns
-  identify hand-launched Claude, Codex and Gemini, including panes that joined on progress. An OSC
+  sends an OSC 777 whose title names a known or listed agent as a
+  whole token, or a title an agent's identification pattern recognises. **Progress never adds an
+  agent**: build tools send indeterminate OSC 9;4 too, so it only moves an agent already
+  listed, and `identify` refuses a nameless signal from anything but an OSC 7501 report. Title
+  patterns identify hand-launched Claude, Codex and Gemini. An OSC
   7501 name takes precedence over title and notification guesses. An agent
   leaves when its surface is released, when its command finishes, or when its busy reading falls (the program exited to the
   shell), once its wait is answered. Only a *fall* from busy counts: a surface polled

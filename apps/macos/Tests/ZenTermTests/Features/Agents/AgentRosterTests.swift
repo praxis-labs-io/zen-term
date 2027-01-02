@@ -5,9 +5,29 @@ import XCTest
 final class AgentRosterTests: XCTestCase {
     private let id = SurfaceIDs.mint()
 
-    func test_aRealName_replacesAMissingOne_atTheSameRank() {
+    func test_aSignalThatNamesNoAgent_addsNone_asABuildReportingProgress() {
         let roster = AgentRoster()
+        var changes = 0
+        roster.onLiveChanged = { changes += 1 }
+
         XCTAssertFalse(roster.identify(id, name: nil, source: .signal))
+
+        XCTAssertFalse(roster.contains(id), "a build tool got a row in the Agents list")
+        XCTAssertNil(roster.live(id), "the build's notification would read as an agent waiting")
+        XCTAssertEqual(changes, 0)
+    }
+
+    func test_aStatusReportThatNamesNoProgram_stillAddsItsAgent() {
+        let roster = AgentRoster()
+
+        XCTAssertFalse(roster.identify(id, name: nil, source: .status))
+
+        XCTAssertEqual(roster.live(id), AgentRoster.Agent(name: nil, source: .status))
+    }
+
+    func test_aRealName_replacesAMissingOne_evenFromALowerRank() {
+        let roster = AgentRoster()
+        XCTAssertFalse(roster.identify(id, name: nil, source: .status))
 
         XCTAssertTrue(roster.identify(id, name: "Claude Code", source: .signal))
 
@@ -118,7 +138,7 @@ final class AgentRosterTests: XCTestCase {
         var changes = 0
         roster.onLiveChanged = { changes += 1 }
 
-        roster.identify(id, name: nil, source: .signal)
+        roster.identify(id, name: nil, source: .status)
         XCTAssertEqual(changes, 1)
         roster.identify(id, name: "claude", source: .status)
         roster.setMessage(id, "Running tests")
