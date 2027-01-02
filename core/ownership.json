@@ -1,5 +1,5 @@
 {
-  "about": "Who owns each shared rule. bin/check-rule-ownership reads it; AGENTS.md says how to use it.",
+  "about": "Who owns each shared rule. bin/check-rule-ownership reads it; core/AGENTS.md says how to use it.",
   "rows": [
     {
       "ticket": "ZEN-1564",

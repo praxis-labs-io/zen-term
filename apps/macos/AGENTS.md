@@ -37,7 +37,8 @@ bin/lint
 - **Most tests can't see a dead shortcut.** A key crosses `KeyInterceptor` before any view. Try a new shortcut in a running app.
 - **A config value read once goes stale.** The setting looks broken until a relaunch.
 - **A keyboard layout call off the main thread ends the app with no crash report.** Loading the config makes one.
-- **One main type per file.** A type in `bin/oversized-types.txt` can't grow, so move code out of it first.
+- **One main type per file,** a `struct` or a `final class` where you can. A type in `bin/oversized-types.txt` can't grow, so move code out of it first.
+- **Fix a new lint violation,** or disable the rule at that line with a one-line reason. The rules about tests can't be disabled. After you move a file, run `bin/lint --move <old> <new>`.
 - **Doc comments go on `public` names in the library targets,** never in `ZenTerm` or tests.
 
 ## More

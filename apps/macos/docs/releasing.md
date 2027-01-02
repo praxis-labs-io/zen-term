@@ -182,7 +182,7 @@ person using it. It is not a compatibility promise, and semver's breaking-change
 ## Notes
 
 Notes live in `docs/release-notes/vX.Y.Z.md`, one file per version, curated from the
-git log into copy for the person downloading (the copy rules in `AGENTS.md`). Write the file, then cut the release pointed at it:
+git log into copy for the person downloading (the rules in `core/docs/copy.md`). Write the file, then cut the release pointed at it:
 
 ```
 bin/release --notes-file docs/release-notes/vX.Y.Z.md

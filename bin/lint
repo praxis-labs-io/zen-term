@@ -102,7 +102,7 @@ if [[ $mode == prune ]]; then
     exit 0
 fi
 
-# AGENTS.md's copy rules, for the prose SwiftLint does not read. Each pattern names the rule it enforces.
+# The rules in core/docs/copy.md, for the prose SwiftLint does not read. Each pattern names the rule it enforces.
 lint_docs_copy() {
     local failed=0 rule pattern prose=(docs planning README.md)
     require_files "${prose[@]}" || return 1

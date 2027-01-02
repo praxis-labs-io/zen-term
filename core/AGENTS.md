@@ -22,7 +22,7 @@ bin/build-zenterm-core      # then build the Mac app
 ## Rules for the code here
 
 - **No UI library, and nothing that runs on its own.** No windows, timers or connections. It answers what it is asked.
-- **Pass `Platform` in.** Linux's defaults have to be testable on a Mac, so never choose them at compile time. File access is the one exception.
+- **Pass `Platform` in, never `cfg(target_os)`.** One test run then covers both apps. CI tests the core only on Linux, so a Mac half chosen at compile time goes untested. File access is the one exception.
 - **Make each call do a whole job.** Every call from Swift copies its arguments, so don't call once per row or per frame.
 - **A saved field an older app can't ignore raises the layout's schema.** An app reads the field it doesn't know as missing, and drops it when it saves.
 
@@ -42,3 +42,4 @@ A new module needs a row too. [The order for the rest](../planning/specs/core-mo
 
 - [Design system](docs/design-system.md): the rules both apps draw by. `tokens.rs` has the numbers.
 - [Files in `~/.zenterm`](docs/storage.md): what goes there and how to write it
+- [Copy](docs/copy.md): the rules for any word a person reads

@@ -4,13 +4,14 @@ What to test on the Mac, what to show a person instead, and the traps in testing
 
 ## What to test, and what to show
 
-**Test what can break while it looks fine. Show the rest.** Anything you would catch by looking at the screen goes in a runbook for a person: layout, motion, color, hover and tooltips. Two things stay tested, because the eye misses them: text measured against a fixed wrap width, and a tooltip that names a shortcut from the keymap.
+**Test what can break while it looks fine. Show the rest.** Anything you would catch by looking at the screen goes in a runbook for a person: layout, motion, color, hover and tooltips. Two things stay tested, because the eye misses them: text measured against a fixed wrap width, and a tooltip that names a shortcut from the keymap. Read a tooltip's text directly, never by hovering.
 
 - **Unit tests cover pure logic,** with injected dependencies and clocks. Windows, WebKit, terminals and servers go in `IntegrationTests`.
 - **Add an integration test only when the work item asks for it.** One or two per outside contract is enough.
 - **Pass what a type needs to its initializer.** Production code has no test-only names.
 - **Prove a new test can fail.** `bin/red-proof <filter>` puts the old code back and fails unless the test does.
 - **Use events macOS really sends.** Every arrow key carries `.function` and `.numericPad`, so build key events with `TypedKey`.
+- **A test that throws in CI reports `<unknown>:0`.** Run it locally for its line.
 - **Hand a runbook over in chat, never in a file.** A new shortcut always gets a line in it.
 
 | Limit | Unit | Integration |

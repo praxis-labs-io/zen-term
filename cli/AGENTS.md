@@ -37,7 +37,7 @@ People and agents run `zen` from scripts, so treat these as a contract:
 - **The messages in [the control protocol](../docs/control-protocol.md).** The change that alters one updates that page. Both apps answer them.
 - **Errors go to standard error,** so standard output is always the answer.
 
-A new command needs its Linux half, or a line in the Linux app's [pending commands](../apps/linux/docs/pending-commands.md).
+A new command has to work in both apps. The Linux app refuses, by name, one it doesn't have yet.
 
 ## Traps
 
