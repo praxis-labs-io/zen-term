@@ -7,7 +7,9 @@ use crate::chrome::{
     window::{self, Window},
 };
 use crate::features::machines::machine_appearance::default_title;
-use crate::features::{agents::attention::AgentState, sidebar::sidebar, tabs::names::Names};
+use crate::features::{
+    agents::attention::AgentState, pages::pages, sidebar::sidebar, tabs::names::Names,
+};
 use gtk4::{gdk, glib, prelude::*};
 use std::{cell::RefCell, rc::Rc};
 use zenterm_core::{
@@ -84,7 +86,7 @@ pub(crate) enum Category {
 }
 
 impl Category {
-    fn title(self) -> &'static str {
+    pub(super) fn title(self) -> &'static str {
         match self {
             Self::Workspaces => "Workspaces",
             Self::Tabs => "Tabs",
@@ -96,7 +98,7 @@ impl Category {
             Self::App => "App",
         }
     }
-    fn icon(self) -> Brand {
+    pub(super) fn icon(self) -> Brand {
         match self {
             Self::Workspaces => brand::WORKSPACE,
             Self::Tabs => brand::TAB,
@@ -119,6 +121,11 @@ pub enum Target {
     /// The workspace's key, which outlasts its place in a list another machine can change.
     Workspace(String),
     Pane(i64),
+    /// A page at `address`, opened where the New Page command `placement` opens one.
+    Page {
+        address: String,
+        placement: C,
+    },
 }
 
 /// One row: its title and the words beside it, what it marks, and what it runs.
@@ -157,7 +164,7 @@ impl Item {
         .collect::<Vec<_>>()
         .join(" · ")
     }
-    fn new(title: impl Into<String>, target: Target) -> Self {
+    pub(super) fn new(title: impl Into<String>, target: Target) -> Self {
         Self {
             title: title.into(),
             label: String::new(),
@@ -268,6 +275,7 @@ pub(crate) const CATALOG: &[(R, &str, Category)] = {
         (P(C::ResetFontSize), "Reset Font Size", App),
         (P(C::DismissToast), "Dismiss Notice", App),
         (P(C::DismissAllToasts), "Dismiss All Notices", App),
+        (P(C::ReportIssue), "Report an Issue", App),
     ]
 };
 
@@ -524,6 +532,8 @@ impl Session {
         session
     }
     pub fn filter(&mut self, query: &str) {
+        self.items
+            .retain(|item| !matches!(item.target, Target::Page { .. }));
         let matched = rank(&self.items, query);
         self.shown = matched.clone();
         match self.kind {
@@ -547,6 +557,24 @@ impl Session {
         } else {
             self.first_choice()
         }
+    }
+    /// Lists `pages` above the commands `query` keeps, until the next query, and keeps a row the person moved to
+    /// selected. Answers false, and adds none, when they are listed or the palette holds another query.
+    pub(super) fn lead_with(&mut self, query: &str, pages: Vec<Item>) -> bool {
+        let first = self.items.len();
+        let listed = self
+            .shown
+            .first()
+            .is_some_and(|at| matches!(self.items[*at].target, Target::Page { .. }));
+        if self.kind != Kind::Commands || self.query != query || listed {
+            return false;
+        }
+        if self.selected > 0 {
+            self.selected += pages.len()
+        }
+        self.shown.splice(0..0, first..first + pages.len());
+        self.items.extend(pages);
+        true
     }
     // An unfiltered agent picker starts on the first agent waiting elsewhere than on screen, blocked before done.
     fn first_choice(&self) -> usize {
@@ -687,7 +715,7 @@ impl Palette {
     pub fn chosen(&self) -> Option<Item> {
         self.session.borrow().as_ref()?.chosen().cloned()
     }
-    fn render(&self, ui: &Rc<Window>) {
+    pub(super) fn render(&self, ui: &Rc<Window>) {
         let session = self.session.borrow();
         let Some(session) = session.as_ref() else {
             return;
@@ -786,44 +814,10 @@ pub fn hints(session: &Session) -> Vec<(&'static str, KeyChord)> {
         .unwrap_or_default()
 }
 
-/// Wires the card's search field and backdrop to `ui`.
-pub fn connect(ui: &Rc<Window>) {
-    let weak = Rc::downgrade(ui);
-    ui.palette.entry.connect_changed(move |entry| {
-        let Some(ui) = weak.upgrade() else { return };
-        let filtered = ui
-            .palette
-            .session
-            .borrow_mut()
-            .as_mut()
-            .map(|s| s.filter(&entry.text()));
-        if filtered.is_some() {
-            ui.palette.rest_pointer();
-            ui.palette.render(&ui)
-        }
-    });
-    let click = gtk4::GestureClick::new();
-    let weak = Rc::downgrade(ui);
-    click.connect_pressed(move |_, _, _, _| {
-        if let Some(ui) = weak.upgrade() {
-            close(&ui)
-        }
-    });
-    ui.palette.layer.add_controller(click);
-    let motion = gtk4::EventControllerMotion::new();
-    let weak = Rc::downgrade(ui);
-    motion.connect_motion(move |_, x, y| {
-        if let Some(ui) = weak.upgrade() {
-            point(&ui, x, y)
-        }
-    });
-    ui.palette.card.add_controller(motion);
-}
-
 const POINTER_REST: f64 = Spacing::S4 as f64;
 
 impl Palette {
-    fn rest_pointer(&self) {
+    pub(super) fn rest_pointer(&self) {
         let rest = self
             .pointer
             .get()
@@ -832,7 +826,7 @@ impl Palette {
     }
 }
 
-fn point(ui: &Rc<Window>, x: f64, y: f64) {
+pub(super) fn point(ui: &Rc<Window>, x: f64, y: f64) {
     let palette = &ui.palette;
     palette.pointer.set(Some((x, y)));
     match palette.rest.get() {
@@ -931,6 +925,7 @@ pub(super) fn activate(ui: &Rc<Window>) {
             }
         }
         Target::Pane(pane) => ui.reveal(pane),
+        Target::Page { address, placement } => pages::open(ui, placement, &address),
     }
 }
 
@@ -1001,7 +996,7 @@ mod tests {
         reports::{Report, Update},
     };
     use zenterm_core::{
-        commands::LinuxParity,
+        commands::{LinuxParity, PaletteOnlyCommand},
         keymap::{Platform, RefusedChords, assemble_keymap, default_keymap, parse_keybind},
         layout::{LayoutDocument, Workspace},
         panes::PaneRect,
@@ -1173,6 +1168,7 @@ mod tests {
                 c.linux_parity() == LinuxParity::Shipped
                     && *c != P(C::ToggleCommandPalette)
                     && *c != P(C::EditAddress)
+                    && *c != R::PaletteOnly(PaletteOnlyCommand::OpenPage)
             })
             .collect();
         shipped.push(R::ToggleToolFloat);

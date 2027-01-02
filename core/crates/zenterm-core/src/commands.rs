@@ -28,7 +28,7 @@ pub enum LinuxPlan {
     PaletteCommandList,
     Release,
     KeepAwake,
-    PagesAndReports,
+    RecentPages,
     Worktrees,
     FindField,
     Later,
@@ -445,8 +445,8 @@ impl CommandId {
             Self::OpenSettings => LinuxParity::Pending(LinuxPlan::Later),
             Self::ReloadConfig => LinuxParity::Shipped,
             Self::CheckForUpdates => LinuxParity::Pending(LinuxPlan::Release),
-            Self::ReportIssue => LinuxParity::Pending(LinuxPlan::PagesAndReports),
-            Self::ClearPageHistory => LinuxParity::Pending(LinuxPlan::PagesAndReports),
+            Self::ReportIssue => LinuxParity::Shipped,
+            Self::ClearPageHistory => LinuxParity::Pending(LinuxPlan::RecentPages),
             Self::EditAddress => LinuxParity::Shipped,
             Self::NewToolFloat => LinuxParity::Pending(LinuxPlan::ToolFloatRules),
             Self::IncreaseFontSize => LinuxParity::Shipped,
@@ -545,7 +545,7 @@ impl PaletteOnlyCommand {
 
     pub const fn linux_parity(self) -> LinuxParity {
         match self {
-            Self::OpenPage => LinuxParity::Pending(LinuxPlan::PagesAndReports),
+            Self::OpenPage => LinuxParity::Shipped,
             Self::EditToolFloat => LinuxParity::Pending(LinuxPlan::ToolFloatRules),
             Self::SetFavorite => LinuxParity::Pending(LinuxPlan::PaletteCommandList),
             Self::AddMachine => LinuxParity::Pending(LinuxPlan::MachineStates),
@@ -788,7 +788,7 @@ mod tests {
                 "{state} commands only go down. apps/linux/docs/pending-commands.md says what a new one needs. When one ships, lower the limit here and the count there."
             );
         };
-        holds("pending", 38, |parity| {
+        holds("pending", 36, |parity| {
             matches!(parity, LinuxParity::Pending(_))
         });
         holds("undecided", 0, |parity| {

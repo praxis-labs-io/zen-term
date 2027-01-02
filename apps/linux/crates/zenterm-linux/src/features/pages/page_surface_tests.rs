@@ -1,4 +1,4 @@
-use super::Changes;
+use super::{Changes, named_page, typed_address};
 use gtk4::glib;
 use std::{cell::RefCell, rc::Rc};
 
@@ -38,4 +38,13 @@ fn a_change_reported_while_its_caller_holds_the_shell_is_heard_after_it_lets_go(
             );
         })
         .unwrap()
+}
+
+#[test]
+fn text_that_would_only_run_a_search_names_no_page() {
+    let linear = Some("https://linear.app".to_string());
+    assert_eq!(named_page("linear.app", None), linear);
+    assert_eq!(typed_address("linear.app", None).ok(), linear);
+    assert_eq!(named_page("split pane", None), None);
+    assert!(typed_address("split pane", None).is_ok());
 }
