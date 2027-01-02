@@ -48,7 +48,8 @@ belong in a spec, a research report or the commit.
 | --------------------------------- | ------------------------------------------------------------------ |
 | `docs/architecture.md`            | how the app fits together, and the constraints that shape it       |
 | `apps/macos/docs/swift-conventions.md` | AppKit and Swift traps past what a linter catches                  |
-| `core/docs/design-system.md` | the chrome's tokens and the rules for using them                   |
+| `core/docs/design-system.md` | the design rules both desktop apps follow |
+| `apps/macos/docs/components.md` | which Mac primitive to use for what |
 | `apps/macos/docs/releasing.md` | `bin/release`, versioning guards, notarization, Sparkle            |
 | `apps/macos/docs/third-party-notices.md` | re-probing the notices after a ghostty pin move                    |
 | `docs/control-protocol.md`        | the control socket wire contract `zen` speaks                      |
