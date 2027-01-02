@@ -2,8 +2,22 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinuxParity {
     Shipped,
-    Pending,
+    Pending(LinuxPlan),
     Never { reason: &'static str },
+}
+
+/// The plan for a pending command: a row in `apps/linux/docs/pending-commands.md`, or `Undecided` for one with no plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinuxPlan {
+    PaneMoves,
+    FloatDocking,
+    ToolFloatRules,
+    WorkspaceOrder,
+    MachineStates,
+    PaletteCommandList,
+    Release,
+    KeepAwake,
+    Undecided,
 }
 
 /// Where a person or an agent reaches a command: a row in Settings, a row in the command palette, `zen action`.
@@ -369,11 +383,11 @@ impl CommandId {
             Self::PrevPane => LinuxParity::Shipped,
             Self::NextPane => LinuxParity::Shipped,
             Self::ClosePane => LinuxParity::Shipped,
-            Self::DockFloat => LinuxParity::Pending,
+            Self::DockFloat => LinuxParity::Pending(LinuxPlan::FloatDocking),
             Self::CloseTab => LinuxParity::Shipped,
             Self::CloseWindow => LinuxParity::Shipped,
             Self::NewTab => LinuxParity::Shipped,
-            Self::NewWindow => LinuxParity::Pending,
+            Self::NewWindow => LinuxParity::Pending(LinuxPlan::Undecided),
             Self::PrevTab => LinuxParity::Shipped,
             Self::NextTab => LinuxParity::Shipped,
             Self::MoveTabLeft => LinuxParity::Shipped,
@@ -391,71 +405,71 @@ impl CommandId {
             Self::FlipHorizontal => LinuxParity::Shipped,
             Self::EqualizePanes => LinuxParity::Shipped,
             Self::EqualizeAllPanes => LinuxParity::Shipped,
-            Self::MovePaneTo => LinuxParity::Pending,
-            Self::MoveTabTo => LinuxParity::Pending,
-            Self::MovePaneToNewTab => LinuxParity::Pending,
-            Self::MovePaneToBottomDrawer => LinuxParity::Pending,
-            Self::MovePaneToRightDrawer => LinuxParity::Pending,
-            Self::MovePaneToScratch => LinuxParity::Pending,
-            Self::MovePaneToLayout => LinuxParity::Pending,
-            Self::MovePaneToFloat => LinuxParity::Pending,
+            Self::MovePaneTo => LinuxParity::Pending(LinuxPlan::PaneMoves),
+            Self::MoveTabTo => LinuxParity::Pending(LinuxPlan::PaneMoves),
+            Self::MovePaneToNewTab => LinuxParity::Pending(LinuxPlan::PaneMoves),
+            Self::MovePaneToBottomDrawer => LinuxParity::Pending(LinuxPlan::PaneMoves),
+            Self::MovePaneToRightDrawer => LinuxParity::Pending(LinuxPlan::PaneMoves),
+            Self::MovePaneToScratch => LinuxParity::Pending(LinuxPlan::PaneMoves),
+            Self::MovePaneToLayout => LinuxParity::Pending(LinuxPlan::PaneMoves),
+            Self::MovePaneToFloat => LinuxParity::Pending(LinuxPlan::FloatDocking),
             Self::ToggleBottomDrawer => LinuxParity::Shipped,
             Self::ToggleRightDrawer => LinuxParity::Shipped,
             Self::ToggleFocusMode => LinuxParity::Shipped,
             Self::FillScreen => LinuxParity::Shipped,
             Self::ToggleSidebar => LinuxParity::Shipped,
             Self::FocusSidebar => LinuxParity::Shipped,
-            Self::PeekSidebar => LinuxParity::Pending,
+            Self::PeekSidebar => LinuxParity::Pending(LinuxPlan::Undecided),
             Self::ToggleWorkspacePicker => LinuxParity::Shipped,
             Self::NewWorkspace => LinuxParity::Shipped,
-            Self::CreateWorktree => LinuxParity::Pending,
-            Self::RemoveWorktree => LinuxParity::Pending,
+            Self::CreateWorktree => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::RemoveWorktree => LinuxParity::Pending(LinuxPlan::Undecided),
             Self::ToggleCommandPalette => LinuxParity::Shipped,
-            Self::OpenSettings => LinuxParity::Pending,
+            Self::OpenSettings => LinuxParity::Pending(LinuxPlan::Undecided),
             Self::ReloadConfig => LinuxParity::Shipped,
-            Self::CheckForUpdates => LinuxParity::Pending,
-            Self::ReportIssue => LinuxParity::Pending,
-            Self::ClearPageHistory => LinuxParity::Pending,
+            Self::CheckForUpdates => LinuxParity::Pending(LinuxPlan::Release),
+            Self::ReportIssue => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::ClearPageHistory => LinuxParity::Pending(LinuxPlan::Undecided),
             Self::EditAddress => LinuxParity::Shipped,
-            Self::NewToolFloat => LinuxParity::Pending,
-            Self::IncreaseFontSize => LinuxParity::Pending,
-            Self::DecreaseFontSize => LinuxParity::Pending,
-            Self::ResetFontSize => LinuxParity::Pending,
-            Self::ToggleScrollMode => LinuxParity::Pending,
-            Self::ToggleSearch => LinuxParity::Pending,
-            Self::ScrollToTop => LinuxParity::Pending,
-            Self::ScrollToBottom => LinuxParity::Pending,
-            Self::ScrollPageUp => LinuxParity::Pending,
-            Self::ScrollPageDown => LinuxParity::Pending,
-            Self::SearchNext => LinuxParity::Pending,
-            Self::SearchPrevious => LinuxParity::Pending,
-            Self::SearchSelection => LinuxParity::Pending,
-            Self::ClearScreen => LinuxParity::Pending,
-            Self::SelectAll => LinuxParity::Pending,
-            Self::ScrollToSelection => LinuxParity::Pending,
-            Self::WriteScreenFile => LinuxParity::Pending,
-            Self::WriteScreenFileCopy => LinuxParity::Pending,
-            Self::WriteScreenFileOpen => LinuxParity::Pending,
-            Self::PasteSelection => LinuxParity::Pending,
-            Self::JumpToPreviousPrompt => LinuxParity::Pending,
-            Self::JumpToNextPrompt => LinuxParity::Pending,
-            Self::DismissToast => LinuxParity::Pending,
-            Self::DismissAllToasts => LinuxParity::Pending,
+            Self::NewToolFloat => LinuxParity::Pending(LinuxPlan::ToolFloatRules),
+            Self::IncreaseFontSize => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::DecreaseFontSize => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::ResetFontSize => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::ToggleScrollMode => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::ToggleSearch => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::ScrollToTop => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::ScrollToBottom => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::ScrollPageUp => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::ScrollPageDown => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::SearchNext => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::SearchPrevious => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::SearchSelection => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::ClearScreen => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::SelectAll => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::ScrollToSelection => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::WriteScreenFile => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::WriteScreenFileCopy => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::WriteScreenFileOpen => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::PasteSelection => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::JumpToPreviousPrompt => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::JumpToNextPrompt => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::DismissToast => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::DismissAllToasts => LinuxParity::Pending(LinuxPlan::Undecided),
             Self::PrevWorkspace => LinuxParity::Shipped,
             Self::NextWorkspace => LinuxParity::Shipped,
             Self::PrevMachine => LinuxParity::Shipped,
             Self::NextMachine => LinuxParity::Shipped,
             Self::CloseWorkspace => LinuxParity::Shipped,
             Self::RenameWorkspace => LinuxParity::Shipped,
-            Self::MoveWorkspaceUp => LinuxParity::Pending,
-            Self::MoveWorkspaceDown => LinuxParity::Pending,
+            Self::MoveWorkspaceUp => LinuxParity::Pending(LinuxPlan::WorkspaceOrder),
+            Self::MoveWorkspaceDown => LinuxParity::Pending(LinuxPlan::WorkspaceOrder),
             Self::NextWaitingAgent => LinuxParity::Shipped,
             Self::ToggleAgentPicker => LinuxParity::Shipped,
-            Self::KeepAwake => LinuxParity::Pending,
-            Self::KeepAwakeOff => LinuxParity::Pending,
-            Self::KeepAwakeUntilAgentsFinish => LinuxParity::Pending,
-            Self::KeepAwakeForOneHour => LinuxParity::Pending,
-            Self::KeepAwakeDisplay => LinuxParity::Pending,
+            Self::KeepAwake => LinuxParity::Pending(LinuxPlan::KeepAwake),
+            Self::KeepAwakeOff => LinuxParity::Pending(LinuxPlan::KeepAwake),
+            Self::KeepAwakeUntilAgentsFinish => LinuxParity::Pending(LinuxPlan::KeepAwake),
+            Self::KeepAwakeForOneHour => LinuxParity::Pending(LinuxPlan::KeepAwake),
+            Self::KeepAwakeDisplay => LinuxParity::Pending(LinuxPlan::KeepAwake),
             Self::NewPageTab => LinuxParity::Shipped,
             Self::NewPageLeft => LinuxParity::Shipped,
             Self::NewPageRight => LinuxParity::Shipped,
@@ -512,13 +526,13 @@ impl PaletteOnlyCommand {
 
     pub const fn linux_parity(self) -> LinuxParity {
         match self {
-            Self::OpenPage => LinuxParity::Pending,
-            Self::EditToolFloat => LinuxParity::Pending,
-            Self::SetFavorite => LinuxParity::Pending,
-            Self::AddMachine => LinuxParity::Pending,
-            Self::MachineReconnect => LinuxParity::Pending,
-            Self::MachineLogIn => LinuxParity::Pending,
-            Self::MachineUpdate => LinuxParity::Pending,
+            Self::OpenPage => LinuxParity::Pending(LinuxPlan::Undecided),
+            Self::EditToolFloat => LinuxParity::Pending(LinuxPlan::ToolFloatRules),
+            Self::SetFavorite => LinuxParity::Pending(LinuxPlan::PaletteCommandList),
+            Self::AddMachine => LinuxParity::Pending(LinuxPlan::MachineStates),
+            Self::MachineReconnect => LinuxParity::Pending(LinuxPlan::MachineStates),
+            Self::MachineLogIn => LinuxParity::Pending(LinuxPlan::MachineStates),
+            Self::MachineUpdate => LinuxParity::Pending(LinuxPlan::MachineStates),
         }
     }
 }
@@ -670,7 +684,7 @@ impl RegistryCommand {
             Self::SelectTab => LinuxParity::Shipped,
             Self::SelectWorkspace => LinuxParity::Shipped,
             Self::SelectMachine => LinuxParity::Shipped,
-            Self::ToggleToolFloat => LinuxParity::Pending,
+            Self::ToggleToolFloat => LinuxParity::Pending(LinuxPlan::ToolFloatRules),
             Self::PaletteOnly(command) => command.linux_parity(),
         }
     }
@@ -714,5 +728,28 @@ mod tests {
                 assert!(!reason.trim().is_empty(), "{entry:?}");
             }
         }
+    }
+
+    #[test]
+    fn the_commands_linux_lacks_only_go_down() {
+        let holds = |state: &str, limit: usize, is_in: fn(LinuxParity) -> bool| {
+            let count = RegistryCommand::ALL
+                .iter()
+                .filter(|entry| is_in(entry.linux_parity()))
+                .count();
+            assert_eq!(
+                count, limit,
+                "{state} commands only go down. apps/linux/docs/pending-commands.md says what a new one needs. When one ships, lower the limit here and the count there."
+            );
+        };
+        holds("pending", 56, |parity| {
+            matches!(parity, LinuxParity::Pending(_))
+        });
+        holds("undecided", 31, |parity| {
+            parity == LinuxParity::Pending(LinuxPlan::Undecided)
+        });
+        holds("never", 0, |parity| {
+            matches!(parity, LinuxParity::Never { .. })
+        });
     }
 }

@@ -1,6 +1,6 @@
 # Pending commands
 
-Commands the Mac has and the Linux app doesn't. This page holds the plan for each. `linux_parity` in the core's `commands.rs` holds the list itself, and the app refuses a pending command by name.
+Commands the Mac has and the Linux app doesn't. This page holds the plan for each. `linux_parity` in the core's `commands.rs` holds the list itself and names each plan, with `Undecided` for no plan. The app refuses a pending command by name.
 
 56 of 113 commands are pending. **New Mac features stay paused until 10 or fewer are.** The count only goes down: a new Mac command ships with its Linux half, or takes the place of one that is pending.
 
