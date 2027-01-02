@@ -371,8 +371,8 @@ to main.
   `Bridge` and `iPhone app`. `Linux app` runs for `apps/linux`, `core`, its build inputs and the files of
   `apps/macos` and `cli` it compiles in or tests against, and is skipped otherwise.
   A skipped check counts as passed. Changes under `docs/config/` run the macOS builds and tests
-  because `ReferenceConfigTests` reads those files. A push to `main` that changes only `docs/` or `planning/`
-  starts no CI run, unless it changes `docs/config/`. `Bridge` and `iPhone app` run when a
+  because `ReferenceConfigTests` reads those files. A push to `main` that changes only `docs/` folders,
+  `planning/`, `AGENTS.md` files, `README.md` or `ROADMAP.md` starts no CI run, unless it changes `docs/config/`. `Bridge` and `iPhone app` run when a
   change touches `bridge/`, `apps/ios` or a file of the Mac app's they read, `Bridge` also for
   `bin/phone-bridge`, `bin/lib/phone-bridge.mjs` and `bin/tests/phone-bridge.mjs`, and are skipped otherwise. `Integration Tests Median` runs on `main` only and is not required.
 - **Wait for CI:** Use `bin/wait-ci` from the branch's worktree instead of
