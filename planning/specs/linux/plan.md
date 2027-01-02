@@ -173,7 +173,7 @@ Reach beta readiness by matching ZenTerm's page workflows on Linux. The first we
 
 ### Phase 5: Retire Swift `zen` on Linux (optional)
 
-Once `ControlProtocol`, `ServerKit`, `LayoutKit`, `WorktreeKit`, and `AgentSetup` live in `zenterm-core`, port the `zen` CLI (6,676 lines of Swift on `39a02e703`, **measured**) into the same Rust workspace. That retires the static Linux Swift SDK toolchain and Docker verification step in `bin/linux-zen` ([releasing.md](../../../docs/releasing.md), **verified**).
+Once `ControlProtocol`, `ServerKit`, `LayoutKit`, `WorktreeKit`, and `AgentSetup` live in `zenterm-core`, port the `zen` CLI (6,676 lines of Swift on `39a02e703`, **measured**) into the same Rust workspace. That retires the static Linux Swift SDK toolchain and Docker verification step in `bin/linux-zen` ([releasing.md](../../../apps/macos/docs/releasing.md), **verified**).
 
 ## Keeping both apps in step
 
