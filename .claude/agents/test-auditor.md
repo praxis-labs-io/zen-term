@@ -16,7 +16,7 @@ You keep ZenTerm's test suite fast, deterministic, and inside its testing bounda
 
 ## Ground truth
 
-Read `AGENTS.md` ("What to test, and what to show") and `docs/swift-conventions.md` before judging an edge case. Key repo contracts:
+Read `AGENTS.md` ("What to test, and what to show") and `apps/macos/docs/swift-conventions.md` before judging an edge case. Key repo contracts:
 
 - **Tier split.** Unit tests test pure logic through injected dependencies and deterministic clocks (`ManualClock`). Live windows, WebKit, terminal surfaces, servers, and `waitUntil` polling belong in `apps/macos/Tests/IntegrationTests/`.
 - **Budgets (`bin/check-test-times`).** Unit tier: 5 s per test, 90 s summed. Integration tier: 10 s per test, 180 s summed, a ceiling for one run that a slow machine can reach.

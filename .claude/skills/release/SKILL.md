@@ -35,7 +35,7 @@ artifacts are verified and the website carries the new version.
 - A commit is user-facing if someone who only runs the app would notice, or if it
   changes what they download, install, or read.
 
-Then propose the version (`docs/releasing.md` under "Versioning" governs which: minor unless the
+Then propose the version (`apps/macos/docs/releasing.md` under "Versioning" governs which: minor unless the
 range is only fixes and polish, and never a major because a default or shortcut changed) and
 **get Drew's confirmation before going further**. The version becomes a permanent
 public tag and cannot be walked back, so it is never chosen silently.
@@ -194,7 +194,7 @@ pulled), open a PR, and merge. Render deploys from `main`.
 the notes.
 
 An unsynced site is a real failure. The script reads
-`praxis-labs-io/zen-term` and pins every fetch to the release tag; `docs/releasing.md`,
+`praxis-labs-io/zen-term` and pins every fetch to the release tag; `apps/macos/docs/releasing.md`,
 under "The website reads the repo", holds the three details that cost a wrong document
 if they move.
 

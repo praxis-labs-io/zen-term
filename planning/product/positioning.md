@@ -1,7 +1,6 @@
 # How to describe ZenTerm
 
-[Why I use ZenTerm](why-zenterm.md) is the founder's account. [Where ZenTerm goes next](where-next.md)
-is the product direction. This is copy for the product people can download today, followed by the
+[Why I use ZenTerm](why-zenterm.md) is the founder's account. This is copy for the product people can download today, followed by the
 language from the conversation that informed it.
 
 ## Positioning for 2.1

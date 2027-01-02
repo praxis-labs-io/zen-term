@@ -7,7 +7,7 @@ copyright and license text, which is what each of these licenses asks for.
 The library notices cover the macOS app and both builds of the command-line
 tool. The macOS `zen` ships in `Contents/MacOS`. The static Linux builds ship in
 `Contents/Resources/linux/aarch64` and `Contents/Resources/linux/x86_64`.
-See `docs/third-party-notices.md` for the executable and resource probes.
+See `apps/macos/docs/third-party-notices.md` for the executable and resource probes.
 
 ## Libraries
 

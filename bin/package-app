@@ -9,7 +9,7 @@
 #   --build     CFBundleVersion override (default: commit count). Testing-only: bin/release never
 #               passes it. Build a release variant BELOW the feed's latest version to make the real
 #               signed release show up as an available update, so the whole flow can be exercised
-#               locally. See docs/releasing.md.
+#               locally. See apps/macos/docs/releasing.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -34,7 +34,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# A certificate keeps TCC grants across rebuilds; ad hoc's cdhash requirement loses them (docs/releasing.md).
+# A certificate keeps TCC grants across rebuilds; ad hoc's cdhash requirement loses them (apps/macos/docs/releasing.md).
 if [[ -z "$IDENTITY" ]]; then
     IDENTITY="$(security find-identity -v -p codesigning | awk '/"Apple Development: /{print $2; exit}')"
     IDENTITY="${IDENTITY:--}"
@@ -160,7 +160,7 @@ BIN_SYMBOLS="$(nm "$BIN")" || {
 if grep -qiE 'libintl|bindtextdomain|nl_msg_cat_cntr' <<<"$BIN_SYMBOLS"; then
     echo "✗ $BIN statically links GNU libintl (LGPL-2.1), and the notices do not disclose it" >&2
     echo "  rebuild GhosttyKit with bin/build-ghosttykit (it passes -Di18n=false), then re-probe" >&2
-    echo "  per docs/third-party-notices.md" >&2
+    echo "  per apps/macos/docs/third-party-notices.md" >&2
     exit 1
 fi
 
@@ -255,7 +255,7 @@ SPARKLE_KEYS=""
 if [[ "$VARIANT" == "release" ]]; then
     # v1.0.0 moved this off zen-term-releases, which existed only because a private repo's
     # Releases are not downloadable. A build older than 1.0.0 has the old URL frozen in its
-    # own plist; docs/releasing.md covers the one-time hand-off that brings those across.
+    # own plist; apps/macos/docs/releasing.md covers the one-time hand-off that brings those across.
     SPARKLE_KEYS='  <key>SUFeedURL</key><string>https://github.com/praxis-labs-io/zen-term/releases/latest/download/appcast.xml</string>
   <key>SUPublicEDKey</key><string>M0c0MPZrd8TSeoMNjZi+sNBpEi7t5nYnB6t41Bsm/TU=</string>
   <key>SUEnableAutomaticChecks</key><true/>

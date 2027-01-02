@@ -1,6 +1,6 @@
 # Workspace recipes, sessions and worktrees
 
-Part of the [shared workspace plan](workspaces.md). A workspace groups related work. A recipe starts a fresh session. A session holds the running arrangement. A worktree isolates files. The current Save Workspace label below describes saving a recipe, not creating a durable workspace.
+**On hold** through step 7 of the [house move](house-move.md). Part of the [shared workspace plan](workspaces.md). A workspace groups related work. A recipe starts a fresh session. A session holds the running arrangement. A worktree isolates files. The current Save Workspace label below describes saving a recipe, not creating a durable workspace.
 
 Start with a shell. Arrange the tools. Save once if the arrangement is worth repeating.
 Closing and recovering work never require a save.
