@@ -17,6 +17,26 @@ pub use events::{Event, Kind, State};
 use surface::Surface;
 pub use surface::{SurfaceCells, SurfaceFeeder};
 
+/// Where a terminal's view scrolls to. A prompt is one the shell marks with OSC 133.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scroll {
+    Top,
+    Bottom,
+    PageUp,
+    PageDown,
+    Selection,
+    PreviousPrompt,
+    NextPrompt,
+}
+
+/// What happens to the path of the file a terminal's screen is written to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScreenFilePath {
+    Paste,
+    Copy,
+    Open,
+}
+
 const FRAME_KIND_DMABUF: i32 = 1;
 const FRAME_KIND_MEMORY: i32 = 2;
 
@@ -583,14 +603,57 @@ impl GhosttyWidget {
         owned(unsafe { zt_ghostty_read_selection(self.imp().handle()) })
     }
 
+    fn binding_action(&self, action: &CStr) -> bool {
+        unsafe { zt_ghostty_binding_action(self.imp().handle(), action.as_ptr()) }
+    }
+
     /// Copies the selection to the display's clipboard. False means there was nothing to copy.
     pub fn copy_selection(&self) -> bool {
-        unsafe { zt_ghostty_binding_action(self.imp().handle(), c"copy_to_clipboard".as_ptr()) }
+        self.binding_action(c"copy_to_clipboard")
     }
 
     /// Pastes the display's clipboard as the terminal's paste mode asks.
     pub fn paste_clipboard(&self) -> bool {
-        unsafe { zt_ghostty_binding_action(self.imp().handle(), c"paste_from_clipboard".as_ptr()) }
+        self.binding_action(c"paste_from_clipboard")
+    }
+
+    pub fn scroll(&self, to: Scroll) -> bool {
+        self.binding_action(match to {
+            Scroll::Top => c"scroll_to_top",
+            Scroll::Bottom => c"scroll_to_bottom",
+            Scroll::PageUp => c"scroll_page_up",
+            Scroll::PageDown => c"scroll_page_down",
+            Scroll::Selection => c"scroll_to_selection",
+            Scroll::PreviousPrompt => c"jump_to_prompt:-1",
+            Scroll::NextPrompt => c"jump_to_prompt:1",
+        })
+    }
+
+    /// Clears the screen and the scrollback. False means a full-screen program is drawing.
+    pub fn clear_screen(&self) -> bool {
+        self.binding_action(c"clear_screen")
+    }
+
+    pub fn select_all(&self) -> bool {
+        self.binding_action(c"select_all")
+    }
+
+    /// Pastes the selected text, which need not be what the clipboard holds. False means nothing is selected.
+    pub fn paste_selection(&self) -> bool {
+        let selected = self.selection_text();
+        if let Some(text) = &selected {
+            self.paste_text(text)
+        }
+        selected.is_some()
+    }
+
+    /// Writes the screen and the scrollback to a temporary file, then hands on its path. `Open` runs `xdg-open`.
+    pub fn write_screen_file(&self, path: ScreenFilePath) -> bool {
+        self.binding_action(match path {
+            ScreenFilePath::Paste => c"write_screen_file:paste",
+            ScreenFilePath::Copy => c"write_screen_file:copy",
+            ScreenFilePath::Open => c"write_screen_file:open",
+        })
     }
 
     pub fn paste_text(&self, text: &str) {

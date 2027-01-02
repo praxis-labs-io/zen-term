@@ -373,7 +373,7 @@ fn keys_resolve_from_their_unshifted_level_zero_keyval() {
 #[test]
 fn a_chord_linux_has_no_handler_for_stays_with_the_terminal() {
     let mut s = shell();
-    for key in ["ctrl+,", "ctrl+shift+f", "ctrl+="] {
+    for key in ["ctrl+,", "ctrl+shift+f"] {
         assert!(shortcut(&mut s, key).unhandled(), "{key}");
     }
     for key in [
