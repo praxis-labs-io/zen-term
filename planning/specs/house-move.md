@@ -100,6 +100,7 @@ ZenTerm changes Ghostty through patch files that each build applies. There are 1
 - **It comes before the docs** because the docs step writes the Ghostty guide. Written earlier, the guide would describe patches that are about to go.
 - **It comes after matching names** because both change how the Linux app builds.
 - **It changes two repos.** `zen-server` and this one each move to the fork in their own pull request.
+- **The plan covers the Linux server build too.** Today every Mac that rebuilds the server also builds its Linux copies, which only an app that sets up Linux machines needs. With the patches gone, the server's own CI may build them once per version for a Mac to download.
 
 ## Step 6: The docs
 
