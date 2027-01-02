@@ -13,15 +13,15 @@ extension WorkspaceOrder {
     var navigableWorkspaces: [WorkspaceID] { navigableWorkspaces(skipping: []) }
 
     func navigableWorkspaces(skipping folded: Set<String?>) -> [WorkspaceID] {
-        navigable(skipping: Array(folded)).map(WorkspaceID.init(listed:))
+        navigable(skipping: Array(folded)).map { WorkspaceID(listed: $0) }
     }
 
     func stop(after current: WorkspaceID, _ delta: Int, skipping folded: Set<String?> = []) -> WorkspaceID? {
-        stop(current: current.listed, delta: Int64(delta), skipping: Array(folded)).map(WorkspaceID.init(listed:))
+        stop(current: current.listed, delta: Int64(delta), skipping: Array(folded)).map { WorkspaceID(listed: $0) }
     }
 
     func landing(afterClosing closing: WorkspaceID, skipping folded: Set<String?> = []) -> WorkspaceID? {
-        landing(closing: closing.listed, skipping: Array(folded)).map(WorkspaceID.init(listed:))
+        landing(closing: closing.listed, skipping: Array(folded)).map { WorkspaceID(listed: $0) }
     }
 
     static func adding(_ workspace: WorkspaceController, to workspaces: [WorkspaceController]) -> [WorkspaceController]
@@ -44,7 +44,9 @@ extension WorkspaceOrder {
     }
 
     static func peers(of row: SidebarRowID, in workspaces: [WorkspaceController]) -> [[WorkspaceID]] {
-        workspacePeers(row: row.listed, workspaces: workspaces.map(\.listed)).map { $0.map(WorkspaceID.init(listed:)) }
+        workspacePeers(row: row.listed, workspaces: workspaces.map(\.listed)).map { block in
+            block.map { WorkspaceID(listed: $0) }
+        }
     }
 
     static func moving(
