@@ -16,7 +16,7 @@ work="$(mktemp -d /tmp/zt-XXXX)"
 run="$work/run"
 session="zs$$"
 sock="$run/zen-term/control.session-$session.sock"
-mkdir -m 700 -p "$run" "$work/state" "$work/config" "$work/data" "$work/cache" "$work/bin"
+mkdir -m 700 -p "$run" "$work/state" "$work/config" "$work/data" "$work/cache" "$work/bin" "$work/config/zen-term"
 ln -s "$zen_bin" "$work/bin/zen"
 echo 'output HEADLESS-1 resolution 1600x1000' >"$work/sway.conf"
 iso=(env -i HOME="$HOME" USER="$USER" PATH="$work/bin:$(dirname "$server_bin"):/usr/local/bin:/usr/bin:/bin" SHELL=/bin/bash
@@ -103,6 +103,18 @@ for _ in $(seq 50); do zen pane read "$second" | grep -q ZT_42_ROUNDTRIP && brea
 check "pane send and read round trip" "zen pane read '$second' | grep -q ZT_42_ROUNDTRIP"
 zen pane close "$second" >/dev/null
 check "pane close" "[[ \$(zen list | field '$active_panes') == 1 ]]"
+columns() {
+    rm -f "$work/columns"
+    zen pane send --pane "$first" --enter "stty size >$work/columns" >/dev/null
+    for _ in $(seq 50); do [[ -s $work/columns ]] && break; sleep 0.1; done
+    cut -d' ' -f2 "$work/columns"
+}
+before="$(columns)"
+echo 'font-size = 24' >"$work/config/zen-term/config"
+sleep 1
+check "a saved font size reaches an open terminal" "(( \$(columns) < $before ))"
+: >"$work/config/zen-term/config"
+sleep 1
 
 cat >"$work/paste.py" <<'EOF'
 import os, select, sys, termios, tty

@@ -175,6 +175,13 @@ pub fn default_config(platform: Platform) -> GeneralConfig {
 }
 
 // 14pt on the Mac's 72 dpi. Ghostty sets Linux type at 96 dpi, so the same height is 10.5pt.
+/// The size in points a terminal showing `shown` takes when the config's font size goes from `was` to `now`. A zoomed
+/// size holds until the config's size changes.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn font_size_after_reload(shown: f64, was: f64, now: f64) -> f64 {
+    if was == now { shown } else { now }
+}
+
 fn default_font_size(platform: Platform) -> f64 {
     match platform {
         Platform::Mac => 14.0,

@@ -17,9 +17,11 @@ enum SessionFontSize {
 
     @discardableResult
     static func reseedIfBaseChanged(from config: GeneralConfig) -> Bool {
-        guard config.fontSize != AppConfig.state.baseFontSize else { return false }
-        seed(from: config)
-        return true
+        let was = AppConfig.state.baseFontSize
+        AppConfig.state.baseFontSize = config.fontSize
+        AppConfig.state.fontSize = CGFloat(
+            fontSizeAfterReload(shown: Double(points), was: Double(was), now: Double(config.fontSize)))
+        return config.fontSize != was
     }
 
     static func step(by delta: CGFloat) {

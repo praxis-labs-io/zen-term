@@ -27,6 +27,7 @@ use crate::features::{
     sidebar::sidebar::{self, AgentRow, Key, MachineFilter},
     tabs::names::Names,
 };
+use crate::terminal_host::surface_config;
 use gtk4::{
     Orientation::{Horizontal, Vertical},
     gdk, glib,
@@ -40,7 +41,9 @@ use std::{
 use zenterm_core::tokens::{ControlWidth, Height, IconBadgeSize, Spacing, WindowMetrics};
 use zenterm_core::{
     commands::CommandId as C,
-    config::{ConfigDiagnostic, GeneralConfig, TabBarPosition, config_range},
+    config::{
+        ConfigDiagnostic, GeneralConfig, TabBarPosition, config_range, font_size_after_reload,
+    },
     keymap::{KeyAction as Action, KeyChord, Modifiers},
     layout::LayoutDocument,
     naming::pane_header,
@@ -49,7 +52,7 @@ use zenterm_core::{
     theme::ThemeFile,
     xdg::XdgPaths,
 };
-use zenterm_ghostty::{ScreenFilePath, Scroll};
+use zenterm_ghostty::{ScreenFilePath, Scroll, SurfaceConfig};
 
 /// A menu item's label and what picking it runs.
 pub(crate) type MenuItem = (String, Box<dyn Fn(&Rc<Window>)>);
@@ -624,8 +627,16 @@ impl Window {
         }
         self.saved.replace(Some(settings.clone()));
         let (config, theme) = settings;
+        let (was, now) = (self.shell.borrow().config.font_size, config.font_size);
+        let terminal = surface_config(&theme, &config);
         self.shell.borrow_mut().configure(config, theme);
         self.style();
+        self.host.restyle(&|shown| SurfaceConfig {
+            font_size: shown
+                .font_size
+                .map(|size| font_size_after_reload(size, was, now)),
+            ..terminal.clone()
+        });
         true
     }
     fn style(&self) {
@@ -1433,7 +1444,11 @@ impl Window {
         self.resize_font(&|_| size)
     }
     fn resize_font(&self, resize: &dyn Fn(f64) -> f64) {
-        if let Some(size) = self.host.resize_font(resize) {
+        let resized = self.host.restyle(&|shown| SurfaceConfig {
+            font_size: shown.font_size.map(resize),
+            ..shown.clone()
+        });
+        if let Some(size) = resized {
             self.notices.read_out(&notice_font_size(size))
         }
     }

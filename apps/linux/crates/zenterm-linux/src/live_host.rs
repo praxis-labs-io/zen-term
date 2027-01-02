@@ -719,17 +719,17 @@ impl PaneHost for LiveHost {
         }
     }
 
-    fn resize_font(&self, resize: &dyn Fn(f64) -> f64) -> Option<f64> {
+    fn restyle(&self, next: &dyn Fn(&SurfaceConfig) -> SurfaceConfig) -> Option<f64> {
         let mut config = self.0.config.borrow_mut();
-        let size = config.font_size.map(resize);
-        if size != config.font_size {
-            config.font_size = size;
+        let next = next(&config);
+        if next != *config {
+            *config = next;
             let (panes, tools) = (self.0.panes.borrow(), self.0.tools.borrow());
             for mounted in panes.values().chain(tools.values()) {
                 mounted.host.apply_config(&config)
             }
         }
-        size
+        config.font_size
     }
 
     fn dock(&self, id: i64) -> bool {
