@@ -48,6 +48,7 @@ pub fn awaited(shell: &Shell) -> Vec<(i64, &Page, &str)> {
 
 /// Why a page in another machine's workspace does not load here.
 pub const LOCAL_ONLY: &str = "ZenTerm for Linux opens pages only in workspaces on this machine.";
+const NO_SIDE: &str = "A page can't open beside this pane now. Open it in a new tab.";
 
 /// Sends pane `id`'s first load to `done` once it settles, as soon as its page is made.
 pub fn await_first_load(id: i64, done: Sender<PageLoad>) {
@@ -293,14 +294,17 @@ pub fn run(ui: &Rc<Window>, cmd: C) {
     open(ui, cmd, "")
 }
 
-/// The folder a relative path typed in `shell`'s current tab starts from.
-pub fn typing_folder(shell: &Shell) -> String {
+/// The folder a relative path typed in `shell`'s current tab starts from, or none in another machine's workspace,
+/// where no page opens.
+pub fn typing_folder(shell: &Shell) -> Option<String> {
+    let space = shell.space();
     let session = shell.page().session_folder();
-    session.map_or_else(|| shell.space().workspace.folder.clone(), str::to_string)
+    let folder = session.unwrap_or(&space.workspace.folder);
+    space.machine.is_none().then(|| folder.to_string())
 }
 
-/// Opens `address` where the New Page command `cmd` opens its page. An empty one opens a blank page with its address
-/// field open.
+/// Opens `address` where the New Page command `cmd` opens its page, or sends a notice when it can't open there. An
+/// empty one opens a blank page with its address field open.
 pub fn open(ui: &Rc<Window>, cmd: C, address: &str) {
     let side = match cmd {
         C::NewPageLeft => Some(Direction::Left),
@@ -309,21 +313,28 @@ pub fn open(ui: &Rc<Window>, cmd: C, address: &str) {
         C::NewPageDown => Some(Direction::Down),
         _ => None,
     };
-    if side.is_some() && ui.shown_tool().is_some() {
-        return;
-    }
-    if ui.shell.borrow().space().machine.is_some() {
-        return ui.notifier.notify(&crate::chrome::notify::Notice {
+    let refuse = |body: &str| {
+        ui.notifier.notify(&crate::chrome::notify::Notice {
             pane: None,
             summary: "Can't Open a Page".to_string(),
-            body: LOCAL_ONLY.to_string(),
-        });
+            body: body.to_string(),
+        })
+    };
+    let refuse_side = || {
+        if !address.is_empty() {
+            refuse(NO_SIDE)
+        }
+    };
+    if side.is_some() && ui.shown_tool().is_some() {
+        return refuse_side();
     }
+    let Some(folder) = typing_folder(&ui.shell.borrow()) else {
+        return refuse(LOCAL_ONLY);
+    };
     let rect = ui.rect();
     let mut shell = ui.shell.borrow_mut();
     let token = ui.host.claim_page_token(None, held_tokens(&shell, -1));
     let space = shell.selected;
-    let folder = typing_folder(&shell);
     let opened = page_terminal(address, &folder, token, None, (None, None));
     let pane = match side {
         None => {
@@ -338,7 +349,7 @@ pub fn open(ui: &Rc<Window>, cmd: C, address: &str) {
             let gap = shell.config.pane_gap;
             let ids = (shell.mint(), shell.mint());
             let page = shell.page_mut();
-            let beside = page.focus;
+            let beside = page.tree.focused_leaf;
             let frame = page
                 .tree
                 .root
@@ -347,11 +358,14 @@ pub fn open(ui: &Rc<Window>, cmd: C, address: &str) {
             let roomy = frame.is_some_and(|frame| {
                 PaneFloor::has_room_to_split(frame.width, frame.height, axis(side), gap)
             });
-            let tiled = page.tree.contains(beside) && !page.zoom && !page.in_float_slot(beside);
-            (roomy && tiled).then(|| place_beside(page, beside, side, ids, opened))
+            let covered = page.zoom || page.in_float_slot(page.focus);
+            (roomy && !covered).then(|| place_beside(page, beside, side, ids, opened))
         }
     };
-    let Some(pane) = pane else { return };
+    let Some(pane) = pane else {
+        return refuse_side();
+    };
+    shell.sidebar_cursor = None;
     shell.page_mut().focus(pane);
     drop(shell);
     ui.refresh();
@@ -390,6 +404,17 @@ mod tests {
             LayoutDocument::decode(MAC_LAYOUT.as_bytes()).unwrap(),
             "/home".into(),
         )
+    }
+
+    #[test]
+    fn a_typed_path_starts_from_the_tabs_folder_and_from_none_on_another_machine() {
+        let mut shell = mac_shell();
+        assert_eq!(typing_folder(&shell).as_deref(), Some("/repo"));
+        shell.spaces[0].machine = Some(crate::chrome::state::Machine {
+            id: "peer".into(),
+            name: "peer".into(),
+        });
+        assert_eq!(typing_folder(&shell), None);
     }
 
     fn pages_of(document: &LayoutDocument) -> Vec<serde_json::Value> {

@@ -743,17 +743,16 @@ pub fn pane_resize(
 pub fn action(sc: &mut Scene, req: &ControlRequest, _: &Terminals) -> Result<Done, ControlError> {
     let name = required(req.args.name.as_ref(), "name", "action")?;
     let Some(action) = KeyAction::parse(name) else {
-        let names: Vec<_> = RegistryCommand::ALL
+        let names = RegistryCommand::ALL
             .iter()
+            .filter(|c| !matches!(c, RegistryCommand::PaletteOnly(_)))
             .filter(|c| c.linux_parity() == LinuxParity::Shipped)
             .map(|c| c.action_token())
-            .collect();
+            .collect::<Vec<_>>()
+            .join(", ");
         return Err(error(
             Code::NotFound,
-            format!(
-                "There is no action named {name}. The actions are {}.",
-                names.join(", ")
-            ),
+            format!("There is no action named {name}. The actions are {names}."),
         ));
     };
     if action

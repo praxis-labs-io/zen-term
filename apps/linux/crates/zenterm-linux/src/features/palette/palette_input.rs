@@ -58,7 +58,9 @@ fn find_page(ui: &Rc<Window>, query: String) {
     if typed.is_empty() || ui.palette.kind() != Some(Kind::Commands) {
         return;
     }
-    let folder = pages::typing_folder(&ui.shell.borrow());
+    let Some(folder) = pages::typing_folder(&ui.shell.borrow()) else {
+        return;
+    };
     let weak = Rc::downgrade(ui);
     glib::spawn_future_local(async move {
         let look = typed.clone();
@@ -121,10 +123,23 @@ mod tests {
         session.filter("linear.app");
         assert!(session.lead_with("linear.app", rows()));
         assert_eq!(listed(&mut session), led);
-        assert!(session.lead_with("linear.app", rows()));
-        assert_eq!(listed(&mut session), led, "a second answer adds no rows");
+        assert!(!session.lead_with("linear.app", rows()), "a second answer");
+        session.filter("linear.app");
+        assert_eq!(listed(&mut session), ["About linear.app"]);
         session.filter("linear.ap");
         assert!(!session.lead_with("linear.app", rows()), "a late answer");
         assert_eq!(listed(&mut session), ["About linear.app"]);
+    }
+
+    #[test]
+    fn page_rows_that_arrive_late_keep_the_row_the_person_moved_to() {
+        let commands = ["About linear.app", "Hide linear.app"];
+        let items = commands.map(|title| Item::new(title, Target::PaneHeaders));
+        let mut session = Session::new(Kind::Commands, items.into());
+        session.filter("linear.app");
+        session.step(1);
+        let moved_to = session.chosen().unwrap().title.clone();
+        assert!(session.lead_with("linear.app", page_rows("linear.app", "https://linear.app")));
+        assert_eq!(session.chosen().unwrap().title, moved_to);
     }
 }

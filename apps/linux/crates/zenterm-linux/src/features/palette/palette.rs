@@ -556,14 +556,20 @@ impl Session {
             self.first_choice()
         }
     }
-    /// Lists `pages` above the commands `query` keeps, until the next query. Answers false, and lists none, once the
-    /// palette holds another query.
+    /// Lists `pages` above the commands `query` keeps, until the next query, and keeps a row the person moved to
+    /// selected. Answers false, and adds none, when they are listed or the palette holds another query.
     pub(super) fn lead_with(&mut self, query: &str, pages: Vec<Item>) -> bool {
-        if self.kind != Kind::Commands || self.query != query {
+        let first = self.items.len();
+        let listed = self
+            .shown
+            .first()
+            .is_some_and(|at| matches!(self.items[*at].target, Target::Page { .. }));
+        if self.kind != Kind::Commands || self.query != query || listed {
             return false;
         }
-        self.filter(query);
-        let first = self.items.len();
+        if self.selected > 0 {
+            self.selected += pages.len()
+        }
         self.shown.splice(0..0, first..first + pages.len());
         self.items.extend(pages);
         true

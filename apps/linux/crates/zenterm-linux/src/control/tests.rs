@@ -738,6 +738,7 @@ fn an_action_runs_like_its_shortcut() {
     let listed = missing["message"].as_str().unwrap();
     assert!(listed.contains("split_vertical"), "{listed}");
     assert!(!listed.contains("open_settings"), "{listed}");
+    assert!(!listed.contains("open_page"), "{listed}");
     let pending = rig.refused("action", json!({"name": "open_settings"}));
     assert_eq!(pending["code"], "refused");
     assert_eq!(rig.world.lock().unwrap().changes.len(), 1);
