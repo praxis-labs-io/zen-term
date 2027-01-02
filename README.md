@@ -204,7 +204,7 @@ bin/run
   are the reference config files.
 - [`docs/control-protocol.md`](docs/control-protocol.md) is the wire contract `zen` speaks, for
   writing your own client.
-- [`docs/architecture.md`](docs/architecture.md) is how the app fits together.
+- [`apps/macos/docs/`](apps/macos/docs) explains how each area of the Mac app works.
 - [`apps/macos/docs/swift-conventions.md`](apps/macos/docs/swift-conventions.md) collects the AppKit traps that cost us a
   release each.
 - [`apps/macos/docs/releasing.md`](apps/macos/docs/releasing.md) is how a build gets released, and

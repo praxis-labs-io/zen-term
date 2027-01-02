@@ -1,6 +1,6 @@
 # Workspaces: what stays when the session ends
 
-**Draft for review.** The [durable storage contract](../../docs/architecture.md#durable-storage) has shipped. The workspace model, recovery, handoffs and user library below are proposals. This is the shared plan for two epics: **Workspaces & Sessions** and **Workspace Context**. The [Sessions](workspace-sessions.md) and [Context](workspace-context.md) specs hold the implementation details.
+**Draft for review.** The [durable storage contract](../../core/docs/storage.md) has shipped. The workspace model, recovery, handoffs and user library below are proposals. This is the shared plan for two epics: **Workspaces & Sessions** and **Workspace Context**. The [Sessions](workspace-sessions.md) and [Context](workspace-context.md) specs hold the implementation details.
 
 ## Start with a shell
 
@@ -58,7 +58,7 @@ Use distinct fields for `session` (the existing live layout key), `recipe` and t
 
 ## Storage: workspace work and personal assets
 
-`~/.zenterm` is a **user home**, not a folder that belongs to one workspace. The split below is by ownership. `worktrees/` and the `pages/` of a workspace exist ([Kept pages](../../docs/architecture.md#kept-pages)). Other paths illustrate the proposal, not a schema to create at startup.
+`~/.zenterm` is a **user home**, not a folder that belongs to one workspace. The split below is by ownership. `worktrees/` and the `pages/` of a workspace exist ([Kept pages](../../core/docs/storage.md#kept-pages)). Other paths illustrate the proposal, not a schema to create at startup.
 
 A workspace's folder has its plain name, so a person can find it, and a short suffix when another workspace has that name. `workspace.json` in it records which folder it belongs to. A workspace ID goes in that file when IDs exist, and does not rename the folder.
 
@@ -85,7 +85,7 @@ The library is per user on the owning machine, not a sync service. A user can ke
 
 Start with copies, not live dependencies. Editing or deleting a template must not change existing Pages. Require a review of included files and inputs before promotion. For arbitrary HTML, do not promise automatic sanitization: require a prepared reusable source or let the user create a clean variant. Treat imported content as untrusted. No discovery action runs code.
 
-Use the [storage contract](../../docs/architecture.md#durable-storage) for managed files. Feature owners define formats, conflict handling and deletion. Keep launch settings in config, recovery and authoritative decisions in private state, and credentials out of the store. A workspace folder is not proof of identity or access. No global index is required to read kept work.
+Use the [storage contract](../../core/docs/storage.md) for managed files. Feature owners define formats, conflict handling and deletion. Keep launch settings in config, recovery and authoritative decisions in private state, and credentials out of the store. A workspace folder is not proof of identity or access. No global index is required to read kept work.
 
 ## Context: one decision that survives interruption
 

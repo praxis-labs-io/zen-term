@@ -65,7 +65,7 @@ rows with existing context such as active tab, machine and folder, not invented 
 | Linked checkout | Machine + Git common directory + worktree registration | Git | Until removed |
 
 **Kept work is not session state.** Its location and rules are in
-[Durable storage](../../docs/architecture.md#durable-storage). A durable workspace identifies a body of work
+[Files ZenTerm keeps](../../core/docs/storage.md). A durable workspace identifies a body of work
 by owning machine and an opaque, stable workspace UUID. It is not a recipe ID, session key, Git
 registration, title or path. A session can have none, and creating a terminal never creates one. Two
 sessions and a linked checkout can share one. Resolve a new session through the [shared plan's
@@ -237,7 +237,7 @@ that find a workspace start another one. These are proposed wire additions, not 
 | `workspace.rename`, switch, move, close | Target one session, never the recipe. Close uses the same recovery path for app and headless writers. |
 | `zen worktree list/create/remove` | Resolve Git without a configured entry. Keep explicit workspace selection, base options, `--open`, focus and copy report. Creation without `--open` writes no live session. |
 
-Keep the pane-movement machine and window boundaries in [architecture](../../docs/architecture.md). Git grouping
+Keep the pane-movement machine and window boundaries in [the layout rules](../../apps/macos/docs/layout.md). Git grouping
 uses open checkout facts, not recipe membership. A session move is not a close or save.
 Coordinate with the existing block-move contract: keep its reorder semantics in this scope,
 including merge across Macs. Independent worktree dragging is not required by this epic.

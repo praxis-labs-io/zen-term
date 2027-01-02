@@ -26,7 +26,7 @@ long it stays true:
 | `docs/release-notes/*` | one curated file per version                             | nothing: a shipped one is never edited    |
 | `docs/images/*`        | the README's screenshots                                 | the change that makes one wrong           |
 
-A part's folder is `apps/macos/docs/` or `core/docs/`.
+A part's folder is `apps/macos/docs/`, `cli/docs/` or `core/docs/`.
 
 A new doc goes in the folder that matches. Add a folder only for a kind of doc none of these
 holds, and add its row here. The website, the README and published links read `docs/config/`,
@@ -46,7 +46,14 @@ belong in a spec, a research report or the commit.
 
 | File                              | Holds                                                              |
 | --------------------------------- | ------------------------------------------------------------------ |
-| `docs/architecture.md`            | how the app fits together, and the constraints that shape it       |
+| `apps/macos/docs/terminals.md` | the terminal contract, and what Ghostty does and doesn't do |
+| `apps/macos/docs/layout.md` | panes, tabs, workspaces and windows |
+| `apps/macos/docs/agents.md` | agent state and when it asks for the person |
+| `apps/macos/docs/pages.md` | web pages in panes |
+| `apps/macos/docs/keys-and-config.md` | the path of a key, settings and the sockets |
+| `apps/macos/docs/server.md` | talking to ZenTerm Server, and the saved layout |
+| `cli/docs/worktrees.md` | worktrees and commands on a machine |
+| `core/docs/storage.md` | what goes in `~/.zenterm`, and how to write it |
 | `apps/macos/docs/swift-conventions.md` | AppKit and Swift traps past what a linter catches                  |
 | `core/docs/design-system.md` | the design rules both desktop apps follow |
 | `apps/macos/docs/components.md` | which Mac primitive to use for what |
@@ -71,8 +78,8 @@ live on the website, not in `docs/`.
 It holds the decisions, the model, the protocol and the tickets with their done-when
 lines, and the tickets are written from it. A ticket's pull request updates the spec
 when the code departs from it. A spec describes what will be true, so never read one as what
-the app does today. When the epic ships: fold anything architectural into
-`docs/architecture.md`, then delete the spec. It never goes in Linear. **Linear holds the
+the app does today. When the epic ships: fold what stays true into
+the docs of the part it changed, then delete the spec. It never goes in Linear. **Linear holds the
 work to be done**: each ticket names its change and its done-when lines, and points to the
 spec for the why.
 

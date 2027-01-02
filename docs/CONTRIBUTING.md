@@ -198,7 +198,8 @@ waiting on a move that grows.
 blocking I/O on the main queue. The chrome is the product and a stalled main
 thread is a beachball. Work off-main, hop back to main for the UI update.
 
-[`docs/architecture.md`](architecture.md) is the full picture.
+[`apps/macos/docs/`](../apps/macos/docs) explains each area of the Mac app: terminals, layout, pages,
+keys and config, agents, and the server.
 [`apps/macos/docs/swift-conventions.md`](../apps/macos/docs/swift-conventions.md) is the AppKit traps past what
 a linter catches: read it before touching window sizing, event routing, layers,
 config live-apply, or interaction tests.
@@ -300,7 +301,9 @@ direction, and `planning/research/` and `planning/evals/` hold dated reports.
 | --- | --- |
 | a config key or default | `docs/config/config` |
 | a keyboard shortcut | `docs/config/config` |
-| how a subsystem fits together | `docs/architecture.md` |
+| how an area of the Mac app works | its file in `apps/macos/docs/` |
+| worktrees or commands on a machine | `cli/docs/worktrees.md` |
+| files kept in `~/.zenterm` | `core/docs/storage.md` |
 | an AppKit trap you hit | `apps/macos/docs/swift-conventions.md`, add to it |
 | a dependency or bundled resource | `apps/macos/docs/third-party-notices.md` |
 | a `zen` command or a control socket reply | `docs/control-protocol.md` |

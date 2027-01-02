@@ -74,7 +74,7 @@ empty releases URL, so the bundled server refuses `update`.
 **An update leaves the old server running, and the next launch replaces it.** The core runs the
 LoginItems executable directly, so after Sparkle swaps the bundle the old core runs on from the
 removed file. The new app's first connect restarts it onto the bundled server, and each holder
-keeps its programs through that (`docs/architecture.md`). A program started before the update
+keeps its programs through that ([server](server.md)). A program started before the update
 stays under the old holder, so its permission prompts still come from the old binary's path.
 
 **Gate for a release that changes the protocol generation.** `ServerConnection.generation` and
