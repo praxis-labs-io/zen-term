@@ -14,20 +14,15 @@ use zenterm_core::{
     commands::{CommandId as C, RegistryCommand as R, RegistryCommand::Plain as P},
     keymap::{KeyAction, KeyChord, Keymap, Modifiers, SCRATCH_FLOAT_ID},
     theme::{ZEN_INK_NAME, ZEN_PAPER_NAME},
-    tokens::{Border, Height, Modal, Spacing, WindowMetrics},
+    tokens::{Height, Spacing},
 };
 
 // `PaletteOverlay`'s list height on the Mac: its rows and insets fit up to this, and it is this tall when empty.
-const MAX_LIST_HEIGHT: i32 = 320;
+pub(super) const MAX_LIST_HEIGHT: i32 = 320;
 const EMPTY_LIST_HEIGHT: i32 = Height::XL;
 const LIST_INSET: i32 = Spacing::S8;
 pub(crate) const SEARCH_ROW_HEIGHT: i32 = Height::XL;
 pub(crate) const FOOTER_HEIGHT: i32 = Height::LG;
-// The card's height with a full list, which places its top: `PaletteOverlay.fullHeight` on the Mac.
-const FULL_HEIGHT: i32 =
-    SEARCH_ROW_HEIGHT + Border::WIDTH + MAX_LIST_HEIGHT + Border::WIDTH + FOOTER_HEIGHT;
-// The most of its area a card fills: `ModalShell.fillFraction` on the Mac.
-const FILL_FRACTION: f64 = 0.92;
 const RUN: &str = "Run";
 const SWITCH: &str = "Switch";
 const FOCUS: &str = "Focus";
@@ -567,7 +562,7 @@ impl Session {
 /// The card and the layer that holds it over the window's other content.
 pub struct Palette {
     pub layer: gtk4::Box,
-    card: gtk4::Box,
+    pub(super) card: gtk4::Box,
     entry: gtk4::Entry,
     scroller: gtk4::ScrolledWindow,
     list: gtk4::Box,
@@ -586,22 +581,6 @@ enum Rest {
     Free,
     Unplaced,
     At(f64, f64),
-}
-
-/// The card's frame in an area `width` by `height`, as `(x, y, width, tallest)`: centered across at the palette's
-/// width or the fill fraction, its top where a full card would center, and its bottom no nearer the area's edge than
-/// its top's least margin, as `ModalShell` pins a palette on the Mac.
-pub fn frame(width: i32, height: i32) -> (i32, i32, i32, i32) {
-    let card = Modal::PALETTE.min((f64::from(width) * FILL_FRACTION) as i32);
-    let margin = f64::from(height) * (1. - FILL_FRACTION) / 2.;
-    let top = (f64::from(height - FULL_HEIGHT) / 2.).max(margin);
-    let tallest = f64::from(height) - margin - top;
-    (
-        (width - card) / 2,
-        top.round() as i32,
-        card,
-        tallest.round() as i32,
-    )
 }
 
 impl Palette {
@@ -662,39 +641,6 @@ impl Palette {
             pointer: std::cell::Cell::default(),
             rest: std::cell::Cell::default(),
         }
-    }
-    /// Puts the backdrop over `frame`'s float area, the window's width inside its gutters by `canvas`'s height, and
-    /// the card in it, placed again at each allocation.
-    // The backdrop covers the whole window, wider than the Mac's float area, so a click on the tab bar closes the palette instead of changing the tab under it.
-    pub fn mount(&self, frame: &gtk4::Overlay, canvas: &gtk4::Stack) {
-        frame.add_overlay(&self.layer);
-        frame.add_overlay(&self.card);
-        let (layer, card, canvas) = (
-            self.layer.downgrade(),
-            self.card.downgrade(),
-            canvas.downgrade(),
-        );
-        frame.connect_get_child_position(move |frame, child| {
-            let is = |weak: &glib::WeakRef<gtk4::Box>| weak.upgrade().is_some_and(|w| w == *child);
-            if !is(&layer) && !is(&card) {
-                return None;
-            }
-            let bounds = canvas.upgrade()?.compute_bounds(frame)?;
-            let gutter = WindowMetrics::WINDOW_GUTTER;
-            let (top, height) = (bounds.y() as i32, bounds.height() as i32);
-            let width = frame.width() - 2 * gutter;
-            if is(&layer) {
-                return Some(gdk::Rectangle::new(0, 0, frame.width(), frame.height()));
-            }
-            let (x, y, card, tallest) = super::palette::frame(width, height);
-            let natural = child.measure(gtk4::Orientation::Vertical, card).1;
-            Some(gdk::Rectangle::new(
-                gutter + x,
-                top + y,
-                card,
-                natural.min(tallest),
-            ))
-        });
     }
     pub fn kind(&self) -> Option<Kind> {
         self.session.borrow().as_ref().map(|s| s.kind)
@@ -1472,14 +1418,6 @@ mod tests {
             (session.heading(0), session.heading(1)),
             (Some("api"), Some("api"))
         );
-    }
-
-    #[test]
-    fn the_card_sits_where_the_mac_pins_a_palette() {
-        assert_eq!(frame(1584, 952), (512, 275, 560, 639));
-        assert_eq!(frame(784, 552), (112, 75, 560, 455));
-        assert_eq!(frame(1000, 402), (220, 16, 560, 370));
-        assert_eq!(frame(600, 900), (24, 249, 552, 615));
     }
 
     #[test]
